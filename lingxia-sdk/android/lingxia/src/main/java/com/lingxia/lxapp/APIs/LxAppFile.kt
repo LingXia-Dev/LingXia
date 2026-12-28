@@ -59,7 +59,7 @@ internal object LxAppFile {
     private data class ValidatedRequest(val activity: Activity, val file: File, val resolvedMime: String?)
 
     private fun validateRequest(caller: String, filePath: String, mimeType: String?): ValidatedRequest? {
-        val activity = LxApp.getCurrentActivity()
+        val activity = LxApp.awaitCurrentActivity()
         if (activity == null) {
             LxLog.w(TAG, "$caller: current activity is null")
             return null
@@ -136,6 +136,12 @@ internal object LxAppFile {
         }
     }
 
+    // JNI gets acceptance now. The callback carries the result, including a failed launch.
+    private fun withPickerActivity(block: (LxAppActivity?) -> Unit): Boolean {
+        LxApp.withCurrentActivity(block)
+        return true
+    }
+
     @JvmStatic
     fun chooseFile(
         multiple: Boolean,
@@ -143,18 +149,17 @@ internal object LxAppFile {
         startIn: String?,
         filtersJson: String?,
         callbackId: Long
-    ): Boolean {
-        val activity = LxApp.getCurrentActivity()
+    ): Boolean = withPickerActivity { activity ->
         if (activity == null) {
             LxLog.w(TAG, "chooseFile: current activity is null")
             NativeApi.onCallback(callbackId, false, "1000")
-            return false
+            return@withPickerActivity
         }
 
         if (!multiple) {
             val chooserRoot = resolveLocalChooserRoot(startIn)
             if (chooserRoot != null) {
-                return launchLocalFileChooser(
+                launchLocalFileChooser(
                     activity = activity,
                     rootDir = chooserRoot,
                     chooserMode = LocalFileChooserActivity.MODE_FILE,
@@ -163,6 +168,7 @@ internal object LxAppFile {
                     filtersJson = filtersJson,
                     callbackId = callbackId,
                 )
+                return@withPickerActivity
             }
         }
 
@@ -191,7 +197,6 @@ internal object LxAppFile {
         if (!launched) {
             NativeApi.onCallback(callbackId, false, "1000")
         }
-        return launched
     }
 
     private fun resolveLocalChooserRoot(startIn: String?): File? {
@@ -252,17 +257,16 @@ internal object LxAppFile {
         title: String?,
         startIn: String?,
         callbackId: Long
-    ): Boolean {
-        val activity = LxApp.getCurrentActivity()
+    ): Boolean = withPickerActivity { activity ->
         if (activity == null) {
             LxLog.w(TAG, "chooseDirectory: current activity is null")
             NativeApi.onCallback(callbackId, false, "1000")
-            return false
+            return@withPickerActivity
         }
 
         val chooserRoot = resolveLocalChooserRoot(startIn)
         if (chooserRoot != null) {
-            return launchLocalFileChooser(
+            launchLocalFileChooser(
                 activity = activity,
                 rootDir = chooserRoot,
                 chooserMode = LocalFileChooserActivity.MODE_DIRECTORY,
@@ -271,13 +275,13 @@ internal object LxAppFile {
                 filtersJson = null,
                 callbackId = callbackId,
             )
+            return@withPickerActivity
         }
 
         // ACTION_OPEN_DOCUMENT_TREE yields a SAF tree URI, which no LingXia
         // file API can list or read, so refuse before showing a picker whose
-        // result would be unusable. Returning true: the callback is answered.
+        // result would be unusable.
         NativeApi.onCallback(callbackId, false, ERR_FEATURE_NOT_SUPPORTED)
-        return true
     }
 
     // The core cannot stat a content URI; the provider knows its size.
@@ -544,11 +548,10 @@ internal object LxAppFile {
         NativeApi.onCallback(callbackId, true, JSONObject().put("error", err).toString())
     }
 
-    private fun openEditableHandle(callbackId: Long, args: JSONObject): Boolean {
-        val activity = LxApp.getCurrentActivity() as? LxAppActivity
+    private fun openEditableHandle(callbackId: Long, args: JSONObject): Boolean = withPickerActivity { activity ->
         if (activity == null) {
             emitHandleError(callbackId, "E_IO", null, "no active activity")
-            return true
+            return@withPickerActivity
         }
         val filtersJson = args.optJSONArray("filters")?.toString()
         val startIn = args.optString("startIn", "")
@@ -585,14 +588,12 @@ internal object LxAppFile {
         if (!launched) {
             emitHandleError(callbackId, "E_IO", null, "failed to launch document open picker")
         }
-        return launched
     }
 
-    private fun saveEditableHandle(callbackId: Long, args: JSONObject): Boolean {
-        val activity = LxApp.getCurrentActivity() as? LxAppActivity
+    private fun saveEditableHandle(callbackId: Long, args: JSONObject): Boolean = withPickerActivity { activity ->
         if (activity == null) {
             emitHandleError(callbackId, "E_IO", null, "no active activity")
-            return true
+            return@withPickerActivity
         }
         val suggestedName = args.optString("suggestedName", "untitled")
         val payloadPath = args.optString("payloadPath", "")
@@ -646,7 +647,6 @@ internal object LxAppFile {
         if (!launched) {
             emitHandleError(callbackId, "E_IO", null, "failed to launch document create picker")
         }
-        return launched
     }
 
     private data class SafMeta(

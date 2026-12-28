@@ -141,6 +141,32 @@ extension GpuPageView {
         }
     }
 
+    /// The editing command a chord is.
+    private static func command(_ chord: Int64) -> GpuFrameMenuAction? {
+        switch chord {
+        case 0x20_005A: .undo
+        case 0x40_005A: .redo
+        case 0x20_0043: .copy
+        case 0x20_0058: .cut
+        case 0x20_0056: .paste
+        case 0x20_0041: .selectAll
+        default: nil
+        }
+    }
+
+    /// Left, Right or Delete at an end of the text, and Shift with Up or Down.
+    private static func leaves(_ editor: GpuEditorMirror, _ pressed: UIKey) -> Bool {
+        let flags = pressed.modifierFlags.intersection([.command, .control, .alternate, .shift])
+        let caret = editor.anchor == editor.focus
+        let (start, end) = (caret && editor.focus == 0, caret && editor.focus == editor.length)
+        switch pressed.keyCode {
+        case .keyboardLeftArrow, .keyboardRightArrow: return flags.isEmpty && (start || end)
+        case .keyboardDeleteForward: return end
+        case .keyboardUpArrow, .keyboardDownArrow: return flags == .shift
+        default: return false
+        }
+    }
+
     private static func types(_ pressed: UIKey) -> Bool {
         pressed.modifierFlags.isDisjoint(with: [.command, .control]) && GpuKeyRules.types(pressed.characters)
     }
@@ -179,12 +205,23 @@ extension GpuPageView {
             // An editor keeps its keys unless its `keys` list them or the page binds the chord;
             // Tab otherwise leaves it for focus traversal.
             if !offered, editor.marked == nil, let code = Self.editorKey(pressed), gpuPageEditorKey(token, code, repeats) {
+                credentials.followCore()
                 ime.offered { [weak self] in
                     _ = self?.act(on: pressed, repeats: repeats, ours: true, offered: true)
                 }
                 return true
             }
-            if credentials.focused == nil, editor.marked == nil, let moves = Self.caretMoves(pressed) {
+            if let chord = Self.chordCode(pressed), let command = Self.command(chord),
+               // A credential field takes the paste itself, as it does what the system fills in.
+               command != .paste || credentials.focused == nil {
+                credentials.followCore()
+                runEditorAction(command)
+                return true
+            }
+            // A credential field keeps its caret keys, except where an editor's `keys` may hear them.
+            if editor.marked == nil, let moves = Self.caretMoves(pressed),
+               credentials.focused == nil || Self.leaves(editor, pressed) {
+                credentials.followCore()
                 editor.move(moves)
                 return true
             }

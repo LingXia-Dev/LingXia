@@ -4,8 +4,8 @@
 //! `resources.bundles[].path` that is a local lxapp. A host session also
 //! accepts one more directory while a standalone `lingxia dev listen` holds
 //! its connection; that root leaves when the connection closes. Build outputs
-//! (the session's under `.lingxia`, a `lingxia build`'s `dist`, `node_modules`, …) are not
-//! watched, so a rebuild cannot loop; neither are the lxapp's specs in `tests/`. Outside the
+//! (the session's under `.lingxia`, a `lingxia build`'s `dist`, `node_modules`, …) and
+//! the lxapp's specs in `tests/` are ignored so a rebuild cannot loop. Outside the
 //! roots, the files the last build's GPU, Logic and WebView records list are watched.
 //! The `src/` of each lxapp's route crate is watched too: a saved `.rs` regenerates the native
 //! clients and type-checks the pages against them, without cargo.
@@ -268,7 +268,14 @@ fn is_tool_temp_file(name: &str) -> bool {
 }
 
 pub(super) fn watch_entries(root: &Path) -> Vec<(PathBuf, RecursiveMode)> {
-    let mut entries = vec![(root.to_path_buf(), RecursiveMode::NonRecursive)];
+    // FSEvents holds descriptors for each stream path and its ancestors. A recursive
+    // root lets notify fold the child watches on that volume into one stream path.
+    let mode = if cfg!(target_os = "macos") {
+        RecursiveMode::Recursive
+    } else {
+        RecursiveMode::NonRecursive
+    };
+    let mut entries = vec![(root.to_path_buf(), mode)];
     let Ok(read) = fs::read_dir(root) else {
         return entries;
     };
@@ -291,7 +298,7 @@ fn watch_root(
         watcher
             .watch(&path, mode)
             .with_context(|| format!("Failed to watch {}", path.display()))?;
-        if mode == RecursiveMode::Recursive {
+        if path != root && mode == RecursiveMode::Recursive {
             subtrees.insert(path);
         }
     }
@@ -1478,7 +1485,7 @@ fn subtree_change(
     }
 }
 
-/// The workspace members that build the apps' outside inputs, with their watched `src/`.
+/// The workspace members that build the apps' outside inputs and their watch roots.
 #[derive(Default)]
 struct LinkedBuilds {
     builds: Vec<crate::preflight::LinkedBuild>,
@@ -1500,20 +1507,31 @@ impl LinkedBuilds {
         external: &std::collections::BTreeMap<PathBuf, Vec<String>>,
     ) {
         self.builds = crate::preflight::linked_builds(external.keys().map(PathBuf::as_path));
-        let wanted: BTreeSet<PathBuf> = self
+        let mut wanted: BTreeSet<PathBuf> = self
             .builds
             .iter()
-            .map(|build| build.src.clone())
+            .map(|build| {
+                // One FSEvents root covers both sources and all nested output directories.
+                if cfg!(target_os = "macos") {
+                    build.packages.clone()
+                } else {
+                    build.src.clone()
+                }
+            })
             .filter(|src| src.is_dir())
             .collect();
         for dir in self.watched.difference(&wanted) {
             let _ = watcher.unwatch(dir);
         }
-        for dir in wanted.difference(&self.watched) {
-            if let Err(err) = watcher.watch(dir, RecursiveMode::Recursive) {
+        wanted.retain(|dir| {
+            if !self.watched.contains(dir)
+                && let Err(err) = watcher.watch(dir, RecursiveMode::Recursive)
+            {
                 eprintln!("⚠ lxapp watch: {}: {err}", dir.display());
+                return false;
             }
-        }
+            true
+        });
         self.watched = wanted;
     }
 }
@@ -1532,10 +1550,17 @@ fn refresh_external(
     linked.refresh(watcher, external);
     let wanted: BTreeSet<PathBuf> = external
         .keys()
+        .filter(|file| {
+            !cfg!(target_os = "macos")
+                || (!has_ignored_dir(file, &["dist"])
+                    && !linked.watched.iter().any(|root| file.starts_with(root)))
+        })
         .filter_map(|file| file.parent().map(Path::to_path_buf))
         .collect();
     for dir in dirs.difference(&wanted) {
-        let _ = watcher.unwatch(dir);
+        if !linked.watched.contains(dir) {
+            let _ = watcher.unwatch(dir);
+        }
     }
     for dir in wanted.difference(dirs) {
         if let Err(err) = watcher.watch(dir, RecursiveMode::NonRecursive) {
@@ -2385,11 +2410,48 @@ mod tests {
         assert!(paths.contains(&temp.path().join("public")));
         assert!(!paths.contains(&temp.path().join("node_modules")));
         assert!(!paths.contains(&temp.path().join("dist")));
-        assert!(
-            entries
-                .iter()
-                .any(|(path, mode)| path == temp.path() && *mode == RecursiveMode::NonRecursive)
-        );
+        #[cfg(not(target_os = "macos"))]
+        assert_eq!(entries[0].1, RecursiveMode::NonRecursive);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn many_apps_share_one_stream_path_per_app_and_still_report_nested_edits() {
+        let temp = tempfile::tempdir().unwrap();
+        let base = dunce::canonicalize(temp.path()).unwrap();
+        let (tx, rx) = mpsc::channel();
+        let mut watcher = RecommendedWatcher::new(tx, notify::Config::default()).unwrap();
+        let mut subtrees = BTreeSet::new();
+        let mut edits = BTreeSet::new();
+        for app in 0..9 {
+            let root = base.join(app.to_string());
+            for dir in 0..20 {
+                fs::create_dir_all(root.join(dir.to_string())).unwrap();
+            }
+            watch_root(&mut watcher, &mut subtrees, &root).unwrap();
+            assert_eq!(watch_entries(&root)[0].1, RecursiveMode::Recursive);
+            edits.insert(root.join("19/page.tsx"));
+        }
+        check_edits(rx, edits);
+    }
+
+    #[cfg(target_os = "macos")]
+    fn check_edits(
+        rx: mpsc::Receiver<notify::Result<notify::Event>>,
+        mut edits: BTreeSet<PathBuf>,
+    ) {
+        for file in &edits {
+            write(file, "export {}");
+        }
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        while !edits.is_empty() && std::time::Instant::now() < deadline {
+            if let Ok(Ok(event)) = rx.recv_timeout(Duration::from_millis(100)) {
+                for path in event.paths {
+                    edits.remove(&path);
+                }
+            }
+        }
+        assert!(edits.is_empty(), "missed edits: {edits:?}");
     }
 
     #[test]
@@ -2510,7 +2572,20 @@ mod tests {
         let mut watcher = RecommendedWatcher::new(tx, notify::Config::default()).unwrap();
         let mut linked = LinkedBuilds::default();
         linked.refresh(&mut watcher, &external);
+        #[cfg(not(target_os = "macos"))]
         assert_eq!(linked.watched, [base.join("packages/kit/src")].into());
+        #[cfg(target_os = "macos")]
+        {
+            fs::remove_dir_all(base.join("packages/kit/dist")).unwrap();
+            check_edits(
+                _rx,
+                [
+                    base.join("packages/kit/src/time.ts"),
+                    base.join("packages/kit/dist/new/time.js"),
+                ]
+                .into(),
+            );
+        }
         let kit = linked.source_of(&base.join("packages/kit/src/time.ts"));
         assert_eq!(kit.map(|build| build.name.as_str()), Some("@x/kit"));
         // Its rebuilt `dist` is the app's edit, and the app's own files are not the kit's.

@@ -17,6 +17,7 @@ import { LingXiaWebView } from '../lxapp/LingXiaWebView';
 import { WebViewInfo, WebViewManager } from '../lxapp/WebViewBridge';
 import { GpuRect, sampleFacts } from './GpuEnvironment';
 import { observeFoldStatus } from './GpuFoldAdapter';
+import { carriesFiles, droppedFiles, withOpenFiles } from './GpuFiles';
 import {
   gpuPageMount,
   gpuPageMeasured,
@@ -28,6 +29,8 @@ import {
   gpuPageWebHandoff,
   gpuPageAccessibilityStrings,
   gpuPageInputBlocked,
+  gpuPageFileDrag,
+  gpuPageFileDrop,
   gpuPageTextMenuAction,
   gpuPageTextMenuDismissed,
   gpuPageTextHandleDrag,
@@ -1047,6 +1050,42 @@ export struct GpuPage {
     .onTouch((event: TouchEvent) => this.dragHandle(which, end, event))
   }
 
+  /** A drag from another app is over the page and may carry files. */
+  private filesOver: boolean = false;
+
+  private dragPoint(event: DragEvent): number[] {
+    return [event.getWindowX() - px2vp(this.rect.x), event.getWindowY() - px2vp(this.rect.y)];
+  }
+
+  private fileDrag(event: DragEvent): void {
+    const at = this.dragPoint(event);
+    const taken: boolean = this.filesOver && gpuPageFileDrag(this.page.token, true, at[0], at[1]);
+    event.dragBehavior = DragBehavior.COPY;
+    event.setResult(taken ? DragResult.DROP_ENABLED : DragResult.DROP_DISABLED);
+  }
+
+  private fileDragLeft(): void {
+    this.filesOver = false;
+    gpuPageFileDrag(this.page.token, false, 0, 0);
+  }
+
+  private fileDrop(event: DragEvent): void {
+    const at = this.dragPoint(event);
+    const taken: boolean = this.filesOver && gpuPageFileDrag(this.page.token, true, at[0], at[1]);
+    const handed = taken ? droppedFiles(event) : [];
+    if (handed.length === 0) {
+      event.setResult(DragResult.DRAG_FAILED);
+      this.fileDragLeft();
+      return;
+    }
+    this.filesOver = false;
+    event.setResult(DragResult.DRAG_SUCCESSFUL);
+    // The target keeps its drag-over look until the copies exist and the drop lands.
+    withOpenFiles(handed, (files, omitted): void => {
+      gpuPageFileDrop(this.page.token, at[0], at[1], files, omitted);
+    });
+  }
+
   /** A touch in page vp, whichever component reports it. */
   private pagePoint(touch: TouchObject): number[] {
     return [touch.windowX - px2vp(this.rect.x), touch.windowY - px2vp(this.rect.y)];
@@ -1184,6 +1223,13 @@ export struct GpuPage {
         gpuPageTextMenuDismissed(this.page.token);
       }
     })
+    .onDragEnter((event: DragEvent) => {
+      this.filesOver = carriesFiles(event);
+      this.fileDrag(event);
+    })
+    .onDragMove((event: DragEvent) => this.fileDrag(event))
+    .onDragLeave(() => this.fileDragLeft())
+    .onDrop((event: DragEvent) => this.fileDrop(event))
     .onAreaChange((_: Area, area: Area) => {
       const vp2px = (v: Length) => this.getUIContext().vp2px(Number(v));
       this.rect.x = vp2px(area.globalPosition.x ?? 0);

@@ -17,7 +17,7 @@ const liuli = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 // Facts Liuli reports; the closed list rule 1 allows.
 // The facts a has<X>/can<X>/takes<X> may state, each listed with why in the shared rules.
-const facts = new Set([...sharedFacts.keys()].filter(name => !name.includes('.')));
+const facts = new Set([...sharedFacts.keys()].filter(name => !name.includes('.') && !name.startsWith('prop ')));
 
 
 

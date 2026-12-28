@@ -79,9 +79,10 @@ final class LxAppBrowser: NSObject {
         return true
     }
 
-    /// The core's tabs changed: a tab may have reached or left its start.
+    /// The core's tabs changed: a tab may have reached or left its start or the error page.
     static func tabsChanged() {
         currentController?.applyStartPresentation()
+        currentController?.applyErrorPage()
     }
 
     /// Make an already-open tab the active, displayed one.
@@ -232,6 +233,8 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
     private var attachRetryWorkItem: DispatchWorkItem?
     private var pendingReloadTabId: String?
     private var backEdgePanGesture: UIScreenEdgePanGestureRecognizer?
+    /// What the swipe under way was for when it began; the page may be back before it ends.
+    private var swipeBack = BrowserBack.leavesBrowser
     private var interactionTapGesture: UITapGestureRecognizer?
 
     // In-view overlays shown/hidden instantly — no system sheet/menu animation.
@@ -267,8 +270,13 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
         super.viewWillAppear(animated)
         navigationController?.setNavigationBarHidden(true, animated: false)
         navigationController?.interactivePopGestureRecognizer?.isEnabled = true
-        navigationController?.interactivePopGestureRecognizer?.delegate = nil
+        navigationController?.interactivePopGestureRecognizer?.delegate = self
         observeBrowserAppearance()
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        navigationController?.interactivePopGestureRecognizer?.delegate = nil
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -342,6 +350,7 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
         attachRetryWorkItem = nil
         pendingReloadTabId = nil
         invalidateObservations()
+        activeBrowserWebView?.leaveScreen()
         activeBrowserWebView?.removeFromSuperview()
         activeBrowserWebView?.pauseWebView()
         activeBrowserWebView = nil
@@ -884,10 +893,12 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
         applyActiveModeChrome()
 
         if let webView = findManagedBrowserWebView(tabId: activeTabId) {
-            if activeBrowserWebView !== webView || activeWebViewTabId != activeTabId || webView.superview !== contentContainer {
+            if activeBrowserWebView !== webView || activeWebViewTabId != activeTabId
+                || (webView.superview !== contentContainer && !webView.fillsScreen) {
                 invalidateObservations()
                 // Detach the previous tab's webview without closing it.
                 if activeBrowserWebView !== webView {
+                    activeBrowserWebView?.leaveScreen()
                     activeBrowserWebView?.removeFromSuperview()
                 }
                 activeBrowserWebView = webView
@@ -897,12 +908,12 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
                 observeManagedWebView(webView)
             }
 
-            updateAddressBar(url: webView.url)
+            updateAddressBar(url: pageURL)
             updateNavigationButtons()
             applyStartPresentation()
             if pendingReloadTabId == activeTabId {
                 pendingReloadTabId = nil
-                webView.reload()
+                _ = browserTabReload(activeTabId)
             }
             return
         }
@@ -929,7 +940,7 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
     private func observeManagedWebView(_ webView: WKWebView) {
         urlObservation = webView.observe(\.url, options: [.initial, .new]) { [weak self] webView, _ in
             Task { @MainActor in
-                self?.updateAddressBar(url: webView.url)
+                self?.updateAddressBar(url: self?.pageURL)
                 self?.applyStartPresentation()
             }
         }
@@ -954,6 +965,25 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
         urlObservation = nil
         canGoBackObservation = nil
         canGoForwardObservation = nil
+    }
+
+    fileprivate func applyErrorPage() {
+        guard activeBrowserWebView != nil else { return }
+        updateAddressBar(url: pageURL)
+        updateNavigationButtons()
+    }
+
+    private var hasPageBefore: Bool {
+        guard let webView = activeBrowserWebView, let tabId = activeWebViewTabId else { return false }
+        return webView.canGoBack(inTab: tabId)
+    }
+
+    /// The active tab's address; on the error page the one that failed, so that a wrong letter can
+    /// be corrected.
+    private var pageURL: URL? {
+        LxAppBrowser.activeTabId
+            .flatMap { browserTabFailedUrl($0)?.toString() }
+            .flatMap { URL(string: $0) } ?? activeBrowserWebView?.url
     }
 
     private func updateAddressBar(url: URL?) {
@@ -1019,8 +1049,12 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
         // Pre-interaction history is auto-created (redirects/pushState) and
         // must not light the affordances.
         let interacted = LxAppBrowser.activeTabId.map { LxAppBrowser.interactedTabIds.contains($0) } ?? false
-        NavButtonState.apply(backButton, enabled: (activeBrowserWebView?.canGoBack ?? false) && interacted)
+        NavButtonState.apply(backButton, enabled: hasPageBefore && interacted)
         NavButtonState.apply(forwardButton, enabled: (activeBrowserWebView?.canGoForward ?? false) && interacted)
+        if let tabId = activeWebViewTabId {
+            // The side panel's browser is left by the swipe instead.
+            activeBrowserWebView?.swipesBetweenPages(!LxAppBrowser.activeTabIsAside, inTab: tabId)
+        }
     }
 
     private func configureIconButton(
@@ -1058,8 +1092,8 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
     }
 
     @objc private func backTapped() {
-        guard let webView = activeBrowserWebView, webView.canGoBack else { return }
-        webView.goBack()
+        guard let webView = activeBrowserWebView, let tabId = activeWebViewTabId else { return }
+        webView.goBack(inTab: tabId)
     }
 
     @objc private func forwardTapped() {
@@ -1069,8 +1103,8 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
 
     @objc private func refreshTapped() {
         guard let tabId = LxAppBrowser.activeTabId else { return }
-        if activeWebViewTabId == tabId, let webView = activeBrowserWebView {
-            webView.reload()
+        if activeWebViewTabId == tabId, activeBrowserWebView != nil {
+            _ = browserTabReload(tabId)
             return
         }
 
@@ -1153,7 +1187,7 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
         browserAddressBarFocused()
         // Reveal the full URL for editing and select it for quick replacement,
         // except on a blank new tab, where there is nothing to reveal.
-        if let full = activeBrowserWebView?.url?.absoluteString, !browserUrlIsHidden(full) {
+        if let full = pageURL?.absoluteString, !browserUrlIsHidden(full) {
             textField.text = full
         } else {
             textField.text = ""
@@ -1164,7 +1198,7 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
 
     func textFieldDidEndEditing(_ textField: UITextField) {
         addressIcon.isHidden = false
-        updateAddressBar(url: activeBrowserWebView?.url)
+        updateAddressBar(url: pageURL)
     }
 
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {
@@ -1198,7 +1232,7 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
             target = nil
         }
         guard let target else {
-            updateAddressBar(url: activeBrowserWebView?.url)
+            updateAddressBar(url: pageURL)
             return
         }
         if browserTabNavigate(tabId, target.absoluteString) {
@@ -1207,7 +1241,7 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
             updateAddressBar(url: target)
             attachManagedWebViewIfNeeded()
         } else {
-            updateAddressBar(url: activeBrowserWebView?.url)
+            updateAddressBar(url: pageURL)
         }
     }
 
@@ -1215,16 +1249,38 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
         guard let containerView = gesture.view else { return }
 
         switch gesture.state {
+        case .began:
+            swipeBack = back
         case .ended:
             let translation = gesture.translation(in: containerView).x
             let velocity = gesture.velocity(in: containerView).x
             let threshold = max(containerView.bounds.width * 0.2, 80)
-            if translation > threshold || velocity > 700 {
+            guard translation > threshold || velocity > 700 else { return }
+            switch swipeBack {
+            case .closesMenu:
+                dismissOverflowMenu()
+                dismissTabSwitcher()
+            case .goesBackInPage:
+                // Else WebKit's own swipe did it.
+                if activeBrowserWebView?.allowsBackForwardNavigationGestures == false { backTapped() }
+            case .leavesBrowser:
                 navigationController?.popViewController(animated: true)
             }
         default:
             break
         }
+    }
+
+    private var back: BrowserBack {
+        BrowserBack(
+            menuOpen: menuOverlay != nil || tabSwitcherOverlay != nil,
+            aside: LxAppBrowser.activeTabIsAside,
+            startPageShown: startPresented,
+            canGoBack: hasPageBefore)
+    }
+
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        gestureRecognizer !== navigationController?.interactivePopGestureRecognizer || back == .leavesBrowser
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {

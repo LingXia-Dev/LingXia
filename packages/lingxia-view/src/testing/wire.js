@@ -274,7 +274,16 @@ function screen(host, view, resolved) {
   // The page's shown time, which timers count on; it moves only by `advance`.
   let shownTime = 0;
   const clipboard = [];
-  const bridge = serveBridge(host, rest.actions, served, clipboard);
+  let copyRefused = false, copies = 0;
+  // The system's side of `copy()`: it always takes it, a moment later.
+  host.__lingxiaCopy = (text, html) => {
+    const id = ++copies;
+    clipboard.push(Object.freeze({ text, ...(html === undefined ? {} : { html }) }));
+    queueMicrotask(() => host.__lingxiaCopied(id, true));
+    return id;
+  };
+  host.__lingxiaCopyRefused = () => { copyRefused = true; };
+  const bridge = serveBridge(host, rest.actions, served);
   current = { ...current, actions: bridge.actions, channels: bridge.channels };
   // With `points`, every node's props read in points, as the built-in pack resolves them.
   let buffer;
@@ -325,6 +334,16 @@ function screen(host, view, resolved) {
     return steps.reduce((at, index) => at?.children[index], nodes[0]);
   };
   const editorTags = new Set(['input', 'textarea']);
+  const edgeKeys = new Set(['Backspace', 'Delete', 'ArrowLeft', 'ArrowRight']);
+  // Where `key` leads when the text has nothing left for it. Which end of a selection moves is not known here.
+  const keyEdge = (key, value, start, end) => {
+    if (edgeKeys.has(key)) {
+      if (start !== end) return undefined;
+      return key === 'Backspace' || key === 'ArrowLeft' ? start === 0 && 'start' : end === value.length && 'end';
+    }
+    if (key === 'ArrowUp' || key === 'Shift+ArrowUp') return !value.slice(0, start).includes('\n') && 'start';
+    return (key === 'ArrowDown' || key === 'Shift+ArrowDown') && !value.slice(end).includes('\n') && 'end';
+  };
   // Where `selectText`, or a key after it, left the caret of a field, while its text stays the same.
   let caret = {};
   const place = (node, value, start, end = start) => { caret = { at: path(node), value, start, end }; };
@@ -340,6 +359,34 @@ function screen(host, view, resolved) {
     refresh();
   };
   const json = (node, prop, payload) => fire(node, prop, JSON.stringify(payload));
+  // A command a field hears before it acts. What the field then does by itself is not played: a page
+  // test keeps no typing history.
+  const editorCommand = (name, node, { selection } = {}) => {
+    const handle = node.props[name];
+    if (!handle) throw Error(`${label(node)} has no ${name}`);
+    const outcome = dispatch(host, handle, JSON.stringify({ selection: selected(node, node.props[wired(node, 'value')] ?? '', selection) }), clock);
+    if (!outcome) throw Error(`${label(node)} refused ${name}`);
+    handlerFailed();
+    refresh();
+    return { prevented: outcome === 'prevented' };
+  };
+  // Copy or cut as the field does it: what the handler leaves to it goes on the clipboard.
+  const copySelected = (node, name, { selection } = {}) => {
+    if (node.props.secure) throw Error(`${label(node)} is a password field: it hears no copy or cut`);
+    const value = node.props[wired(node, 'value')] ?? '';
+    const [start, end] = selected(node, value, selection);
+    const before = copies;
+    copyRefused = false;
+    const { prevented } = node.props[name] ? editorCommand(name, node, { selection: { start, end } }) : { prevented: false };
+    if (prevented || copyRefused || start === end) return { prevented };
+    if (copies === before) clipboard.push(Object.freeze({ text: value.slice(start, end) }));
+    const target = again(node) ?? node;
+    // The handler may have changed the text: only what was copied goes.
+    const now = target.props[wired(target, 'value')] ?? '';
+    if (name === 'onCut' && now.slice(start, end) === value.slice(start, end) && target.props[wired(target, 'onInput')])
+      fire(target, 'onInput', now.slice(0, start) + now.slice(end));
+    return { prevented };
+  };
   return {
     get root() { return nodes[0]; },
     get nodes() { return nodes; },
@@ -371,7 +418,7 @@ function screen(host, view, resolved) {
       refresh();
     },
     type: (node, text) => fire(node, 'onInput', text),
-    /** A paste: `onPaste` hears it first; unless it called `preventDefault()`, the plain text goes in as `onChange`, as the host inserts it. */
+    /** A paste: `onPaste` hears it first; unless it called `preventDefault()`, the plain text goes in as `onChange`, as the host inserts it. Without text, nothing changes. */
     paste(node, { text, html, files = [], plain = false, selection } = {}) {
       if (typeof text !== 'string') throw Error('paste takes { text, html?, files?, plain?, selection? }');
       const value = node.props[wired(node, 'value')] ?? '';
@@ -384,11 +431,24 @@ function screen(host, view, resolved) {
         prevented = outcome === 'prevented';
         refresh();
       }
-      if (!prevented) {
+      if (!prevented && text) {
         const inserted = node.tag === 'textarea' ? text.replace(/\r\n?/g, '\n') : text.replace(/\r\n|[\r\n]/g, ' ');
         const target = again(node) ?? node;
         if (target.props[wired(target, 'onInput')]) fire(target, 'onInput', value.slice(0, start) + inserted + value.slice(end));
       }
+      return { prevented };
+    },
+    undo: (node, at) => editorCommand('onUndo', node, at),
+    redo: (node, at) => editorCommand('onRedo', node, at),
+    copy: (node, at) => copySelected(node, 'onCopy', at),
+    cut: (node, at) => copySelected(node, 'onCut', at),
+    selectAll(node, at) {
+      const { prevented } = node.props.onSelectAll ? editorCommand('onSelectAll', node, at) : { prevented: false };
+      const target = again(node);
+      if (prevented || !target) return { prevented };
+      const value = target.props[wired(target, 'value')] ?? '';
+      if (target.props.onSelectionChange) this.selectText(target, 0, value.length);
+      else place(target, value, 0, value.length);
       return { prevented };
     },
     submit: (node, text = node.props[wired(node, 'value')] ?? '') => fire(node, 'onSubmit', text),
@@ -408,14 +468,15 @@ function screen(host, view, resolved) {
       ? json(node, 'onError', imageReasons[code] ? { code, reason: imageReasons[code], message: `${code} in a test` } : { code, message: `${code} in a test` })
       : fire(node, 'onLoad'),
     snap: (node, index) => fire(node, 'onSnapChange', String(index)),
-    /** A key the editor's `keys` lists: unless its handler prevents it, Enter submits or breaks the line and Shift+Enter breaks it, as the host does; Backspace deletes, and is heard only with the caret at the start and nothing selected. */
+    /** A key the editor's `keys` lists, told its edge from the text alone: read from left to right, with a line for each line break. Unless its handler prevents it, Enter submits or breaks the line and Shift+Enter breaks it, as the host does; away from its edge, Backspace or Delete deletes and Left or Right moves the caret, unheard. */
     key(node, key, { selection } = {}) {
       const value = node.props[wired(node, 'value')] ?? '';
       const [start, end] = selected(node, value, selection);
       const handle = node.props[wired(node, 'onKeyDown')];
       if (handle === undefined || handle === 0) throw Error(`${label(node)} has no keys`);
-      const deletes = key === 'Backspace' && end > 0;
-      const outcome = deletes || dispatch(host, handle, JSON.stringify({ key, selection: [start, end] }), clock);
+      const edge = keyEdge(key, value, start, end);
+      const unheard = edgeKeys.has(key) && !edge;
+      const outcome = unheard || dispatch(host, handle, JSON.stringify({ key, selection: [start, end], ...(edge ? { edge } : {}) }), clock);
       if (!outcome) throw Error(`${label(node)} refused key ${JSON.stringify(key)}`);
       handlerFailed();
       refresh();
@@ -424,12 +485,15 @@ function screen(host, view, resolved) {
       const target = again(node) ?? node;
       const edit = text => { if (target.props[wired(target, 'onInput')]) fire(target, 'onInput', text); };
       const multiline = target.tag === 'textarea';
-      if (deletes) {
-        // A caret deletes the whole character before it, as the editor does.
-        const from = start < end ? start : Math.max(0, start - (start > 1 && /[\uDC00-\uDFFF]/.test(value[start - 1]) ? 2 : 1));
-        const left = value.slice(0, from) + value.slice(end);
-        edit(left);
-        place(target, left, from);
+      if (unheard) {
+        // The whole character beside the caret, or what is selected.
+        const back = key === 'Backspace' || key === 'ArrowLeft', deletes = key === 'Backspace' || key === 'Delete';
+        const [from, to] = start < end ? [start, end]
+          : back ? [start - (/[\uDC00-\uDFFF]/.test(value[start - 1]) && start > 1 ? 2 : 1), start]
+          : [start, start + (/[\uD800-\uDBFF]/.test(value[start]) && start + 1 < value.length ? 2 : 1)];
+        const left = deletes ? value.slice(0, from) + value.slice(to) : value;
+        if (deletes) edit(left);
+        place(target, left, deletes || back ? from : to);
       } else if ((key === 'Enter' && multiline && target.props.submitOnEnter !== 1) || (key === 'Shift+Enter' && multiline)) edit(`${value.slice(0, start)}\n${value.slice(end)}`);
       else if ((key === 'Enter' || key === 'Shift+Enter') && target.props[wired(target, 'onSubmit')]) fire(target, 'onSubmit', value);
       return { prevented };
@@ -511,7 +575,7 @@ function screen(host, view, resolved) {
     lastRender: () => ({ nodes: nodes.length, components: host.__lingxiaLastRenderComponents() }),
     /** The other messages the page sent (`nav.go`, …), unanswered, oldest first. */
     takeRequests: () => bridge.take(),
-    /** What the page put on the clipboard with `copy`, oldest first; each copy succeeds. */
+    /** What went on the clipboard, by the page's `copy` or a field's own, oldest first; each succeeds. */
     get clipboard() { return [...clipboard]; },
     async settle() {
       for (let round = 0; round < 50; round++) {
@@ -525,14 +589,6 @@ function screen(host, view, resolved) {
   };
 }
 
-// Logic's answer to the page's `copy(text)`: the text lands on the test's clipboard.
-function answersCopy(message, clipboard, receive) {
-  if (message.kind !== 'req' || message.method !== 'clipboard.writeText') return false;
-  clipboard.push(message.params.text);
-  receive({ v: 2, kind: 'res', id: message.id, ok: true });
-  return true;
-}
-
 const isStream = fn => fn?.[Symbol.toStringTag] === 'AsyncGeneratorFunction';
 const wireError = error => ({ code: typeof error?.code === 'string' ? error.code : 'E_INTERNAL', message: String(error?.message ?? error),
   ...(error?.data !== undefined ? { data: JSON.parse(JSON.stringify(error.data)) } : {}), ...(typeof error?.reason === 'string' ? { reason: error.reason } : {}) });
@@ -540,8 +596,8 @@ const wireError = error => ({ code: typeof error?.code === 'string' ? error.code
 // Plays Logic's side of the page bridge, as on a device: each action and channel is in the page's
 // action catalog, so `useRead`, `useAction` and `useChannel` take them. A unary action is called
 // as its request is taken (a plain return value answers at once); an `async function*` streams its
-// yields and answers with its return value. Copies land on the clipboard; the rest wait for `takeRequests`.
-function serveBridge(host, actions = {}, channels = {}, clipboard) {
+// yields and answers with its return value. The rest wait for `takeRequests`.
+function serveBridge(host, actions = {}, channels = {}) {
   for (const [kind, table] of [['actions', actions], ['channels', channels]])
     for (const name of Object.keys(table)) if (typeof table[name] !== 'function') throw Error(`render: ${kind}.${name} must be a function`);
   const both = Object.keys(actions).filter(name => Object.hasOwn(channels, name));
@@ -635,7 +691,7 @@ function serveBridge(host, actions = {}, channels = {}, clipboard) {
           for (const listener of [...open.get(message.id)?.data ?? []]) listener(copy(message.payload));
         } else if (message.kind === 'ch.close') {
           open.get(message.id)?.end(message.error === undefined ? undefined : copy(message.error));
-        } else if (!answersCopy(message, clipboard, receive)) {
+        } else {
           if (message.kind === 'req' && (message.method === 'host.navigation.setLeaveGuard' || message.method === 'host.navigation.leave')) {
             receive({ v: 2, kind: 'res', id: message.id, ok: true });
           }

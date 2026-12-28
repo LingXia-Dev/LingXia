@@ -134,6 +134,22 @@ test('a command checks its offsets against the text and keeps a surrogate pair w
   } finally { delete globalThis.__lingxiaWarn; }
 });
 
+test('setSelection past a controlled text goes with the longer value the same handler sets', () => {
+  reset();
+  let editor, text;
+  const view = () => {
+    text = useLocal(''); editor = useEditor();
+    return h('page', {}, h('input', { value: text.value, onChange: text.set, ref: editor, 'aria-label': 'T', 'data-testid': 't' }));
+  };
+  render(view);
+  text.set('abc');
+  editor.setSelection(3, 3);
+  assert.deepEqual(byId(render(view), 't').props.selectionRequest.slice(1), [3, 3]);
+  assert.throws(() => editor.setSelection(5, 4), /VIEW_INPUT: setSelection takes UTF-16 offsets/);
+  editor.setSelection(9, 9);
+  assert.throws(() => render(view), /0 <= start <= end <= 3/, 'no longer value came');
+});
+
 test('setSelection on an editor the same handler brings on takes the range when it comes; one that never comes lapses', () => {
   reset();
   let editor, open, mounts = true;

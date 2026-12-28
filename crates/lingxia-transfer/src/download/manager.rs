@@ -26,7 +26,7 @@ const DOWNLOAD_DEFAULT_MAX_RETRIES: u32 = 3;
 const DOWNLOAD_PROXY_READ_TIMEOUT: Duration = Duration::from_secs(120);
 const DOWNLOAD_DEFAULT_RETRY_DELAY: Duration = Duration::from_millis(750);
 const DOWNLOAD_MAX_RETRY_DELAY: Duration = Duration::from_secs(5);
-pub(crate) const DOWNLOAD_CANCELED_ERROR: &str = "Download canceled";
+pub const DOWNLOAD_CANCELED_ERROR: &str = "Download canceled";
 pub(crate) const DOWNLOAD_PAUSED_ERROR: &str = "Download paused";
 const DOWNLOAD_TOO_LARGE_ERROR: &str = "download exceeds byte limit";
 const DOWNLOAD_STORAGE_FULL_ERROR: &str = "no space left on the device";
@@ -34,10 +34,10 @@ static USER_CACHE_DOWNLOADS: OnceLock<DashMap<String, SharedDownloadRegistration
     OnceLock::new();
 static TARGET_PATH_DOWNLOADS: OnceLock<DashMap<String, SharedTargetPathDownload>> = OnceLock::new();
 
-const BROWSER_DOWNLOAD_EVENT_STARTED: &str = "BrowserDownloadStarted";
+pub const BROWSER_DOWNLOAD_EVENT_STARTED: &str = "BrowserDownloadStarted";
 const BROWSER_DOWNLOAD_EVENT_PROGRESS: &str = "BrowserDownloadProgress";
-const BROWSER_DOWNLOAD_EVENT_COMPLETED: &str = "BrowserDownloadCompleted";
-const BROWSER_DOWNLOAD_EVENT_FAILED: &str = "BrowserDownloadFailed";
+pub const BROWSER_DOWNLOAD_EVENT_COMPLETED: &str = "BrowserDownloadCompleted";
+pub const BROWSER_DOWNLOAD_EVENT_FAILED: &str = "BrowserDownloadFailed";
 const BROWSER_DOWNLOAD_EVENT_PAUSED: &str = "BrowserDownloadPaused";
 
 /// What the platform reported about a download it hands over.
@@ -451,6 +451,15 @@ fn download_request_options(behavior: DownloadBehavior) -> RequestOptions {
     } else {
         options
     }
+}
+
+/// `url` as a log may hold it: its path and query can carry a secret.
+pub(crate) fn loggable_url(url: &str) -> String {
+    let Ok(url) = url.parse::<http::Uri>() else {
+        return "?".to_string();
+    };
+    let part = |part: Option<&str>| part.unwrap_or("?").to_string();
+    format!("{}://{}", part(url.scheme_str()), part(url.host()))
 }
 
 fn retry_delay_for_attempt(base: Duration, attempt: u32) -> Duration {
@@ -953,7 +962,7 @@ fn record_started_for_persistence(
         log::warn!(
             "[DownloadManager] failed to persist started task_id={} url={} error={}",
             persistence.task_id,
-            task.request.url,
+            loggable_url(&task.request.url),
             err
         );
     }
@@ -976,7 +985,7 @@ fn record_paused_for_persistence(
         log::warn!(
             "[DownloadManager] failed to persist paused task_id={} url={} error={}",
             persistence.task_id,
-            task.request.url,
+            loggable_url(&task.request.url),
             err
         );
     }
@@ -999,7 +1008,7 @@ fn record_progress_for_persistence(
         log::warn!(
             "[DownloadManager] failed to persist progress task_id={} url={} error={}",
             persistence.task_id,
-            task.request.url,
+            loggable_url(&task.request.url),
             err
         );
     }
@@ -1022,7 +1031,7 @@ fn record_completed_for_persistence(
         log::warn!(
             "[DownloadManager] failed to persist completed task_id={} url={} error={}",
             persistence.task_id,
-            task.request.url,
+            loggable_url(&task.request.url),
             err
         );
     }
@@ -1047,7 +1056,7 @@ fn record_failed_for_persistence(
         log::warn!(
             "[DownloadManager] failed to persist failed task_id={} url={} error={}",
             persistence.task_id,
-            task.request.url,
+            loggable_url(&task.request.url),
             err
         );
     }
@@ -1705,7 +1714,7 @@ async fn run_download_task(
                     log::warn!(
                         "[DownloadManager] retrying download attempt={} url={} downloaded_bytes={} reason={}",
                         attempt,
-                        request.url,
+                        loggable_url(&request.url),
                         failure.downloaded_bytes,
                         failure.error
                     );
@@ -2372,7 +2381,7 @@ async fn send_with_explicit_proxy(
     let response = tokio::time::timeout(task.behavior.request_timeout, pending)
         .await
         .map_err(|_| host_http::HttpError::from("request timeout".to_string()))?
-        .map_err(|e| host_http::HttpError::from(e.to_string()))?;
+        .map_err(|e| host_http::HttpError::from(e.without_url().to_string()))?;
     let status = response.status();
     let headers = response.headers().clone();
     let (tx, rx) = tokio::sync::mpsc::channel(2);
@@ -3136,5 +3145,12 @@ mod browser_proxy_tests {
                 .await
                 .is_err()
         );
+    }
+
+    #[test]
+    fn a_log_holds_the_scheme_and_host_of_an_address() {
+        let url = "https://me:pw@files.example:8443/a/report.pdf?token=secret";
+        assert_eq!(loggable_url(url), "https://files.example");
+        assert_eq!(loggable_url("not an address"), "?");
     }
 }

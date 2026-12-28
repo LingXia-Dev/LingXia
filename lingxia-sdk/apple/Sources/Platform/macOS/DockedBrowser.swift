@@ -170,9 +170,7 @@ final class DockedBrowser: NSObject {
         let point = webContainer.convert(event.locationInWindow, from: nil)
         guard webContainer.bounds.contains(point) else { return }
         tab.userInteracted = true
-        if let webView = tab.webView {
-            updateBackForward(canGoBack: webView.canGoBack, canGoForward: webView.canGoForward)
-        }
+        updateBackForward()
     }
 
     /// The active tab's surface id, so the surface layer can re-anchor the shell
@@ -274,7 +272,7 @@ final class DockedBrowser: NSObject {
             url,
             ephemeralWebData,
             surfaceId) else {
-            LXLog.error("openStandaloneBrowserTab failed url=\(url)", category: "DockedBrowser")
+            LXLog.error("openStandaloneBrowserTab failed url=\(urlCallback ? "(a sign-in)" : LXLog.loggableURL(url))", category: "DockedBrowser")
             return false
         }
         let browserTabId = opened.toString().trimmingCharacters(in: .whitespacesAndNewlines)
@@ -375,24 +373,24 @@ final class DockedBrowser: NSObject {
         activeSurfaceId = surfaceId
         // Show only the active tab's webview.
         for other in tabs where other.surfaceId != surfaceId {
+            other.webView?.leaveScreen()
             other.webView?.isHidden = true
         }
         if let webView = tab.webView {
             webView.isHidden = false
-            if webView.superview !== webContainer {
+            if webView.superview !== webContainer, !webView.fillsScreen {
                 WebViewManager.attachWebViewToContainer(webView, container: webContainer)
             }
             webView.window?.makeFirstResponder(webView)
-            updateBackForward(canGoBack: webView.canGoBack, canGoForward: webView.canGoForward)
-        } else {
-            updateBackForward(canGoBack: false, canGoForward: false)
         }
+        updateBackForward()
         updateTabStripSelection()
     }
 
     private func teardownTab(_ tab: Tab) {
         tab.invalidate()
         if !tab.released { tab.webView?.stopLoading() }
+        tab.webView?.leaveScreen()
         tab.webView?.removeFromSuperview()
         tab.webView = nil
         // removeArrangedSubview FIRST: removeFromSuperview already detaches
@@ -429,6 +427,7 @@ final class DockedBrowser: NSObject {
     private func attach(_ webView: WKWebView, to tab: Tab) {
         if #available(macOS 13.3, *) { webView.isInspectable = true }
         tab.webView = webView
+        BrowserTabZoom.restore(webView)
         observe(webView, tab: tab)
         if tab.surfaceId == activeSurfaceId {
             activate(tab.surfaceId)
@@ -453,16 +452,16 @@ final class DockedBrowser: NSObject {
                 self.updateTabButtonTitle(tab)
             }
         }
-        tab.backObs = webView.observe(\.canGoBack, options: [.initial, .new]) { [weak self, weak tab] webView, _ in
+        tab.backObs = webView.observe(\.canGoBack, options: [.initial, .new]) { [weak self, weak tab] _, _ in
             Task { @MainActor in
                 guard let self, let tab, !self.torn, tab.surfaceId == self.activeSurfaceId else { return }
-                self.updateBackForward(canGoBack: webView.canGoBack, canGoForward: webView.canGoForward)
+                self.updateBackForward()
             }
         }
-        tab.forwardObs = webView.observe(\.canGoForward, options: [.initial, .new]) { [weak self, weak tab] webView, _ in
+        tab.forwardObs = webView.observe(\.canGoForward, options: [.initial, .new]) { [weak self, weak tab] _, _ in
             Task { @MainActor in
                 guard let self, let tab, !self.torn, tab.surfaceId == self.activeSurfaceId else { return }
-                self.updateBackForward(canGoBack: webView.canGoBack, canGoForward: webView.canGoForward)
+                self.updateBackForward()
             }
         }
     }
@@ -483,13 +482,21 @@ final class DockedBrowser: NSObject {
         }
     }
 
-    private func updateBackForward(canGoBack: Bool, canGoForward: Bool) {
+    /// The error page has another page before it than WebKit says; see `WKWebView.goBack(inTab:)`.
+    func updateBackForward() {
+        let tab = activeTab()
         // Pre-interaction history is auto-created (redirects/pushState) and
         // must not light the affordances.
-        let interacted = activeTab()?.userInteracted ?? false
-        NavButtonState.apply(backButton, enabled: canGoBack && interacted)
-        NavButtonState.apply(forwardButton, enabled: canGoForward && interacted)
+        let interacted = tab?.userInteracted ?? false
+        NavButtonState.apply(backButton, enabled: hasPageBefore && interacted)
+        NavButtonState.apply(forwardButton, enabled: (tab?.webView?.canGoForward ?? false) && interacted)
+        if let tab { tab.webView?.swipesBetweenPages(true, inTab: tab.browserTabId) }
         refreshCompactBrowserBar()
+    }
+
+    private var hasPageBefore: Bool {
+        guard let tab = activeTab(), let webView = tab.webView else { return false }
+        return webView.canGoBack(inTab: tab.browserTabId)
     }
 
     private func refreshCompactBrowserBar() {
@@ -498,7 +505,7 @@ final class DockedBrowser: NSObject {
         let interacted = activeTab()?.userInteracted ?? false
         compactBrowserBar.update(
             address: "",
-            canGoBack: interacted && (webView?.canGoBack ?? false),
+            canGoBack: interacted && hasPageBefore,
             canGoForward: interacted && (webView?.canGoForward ?? false),
             canReload: webView != nil,
             tabs: tabs.map { tab in
@@ -522,6 +529,9 @@ final class DockedBrowser: NSObject {
         configureToolButton(backButton, iconName: "icon_back", action: #selector(backClicked))
         configureToolButton(forwardButton, iconName: "icon_forward", action: #selector(forwardClicked))
         configureToolButton(refreshButton, iconName: "icon_browser_refresh", action: #selector(refreshClicked))
+        backButton.followName("lx_common_back")
+        forwardButton.followName("lx_common_forward")
+        refreshButton.followName("lx_common_refresh")
         toolbar.addSubview(backButton)
         toolbar.addSubview(forwardButton)
         toolbar.addSubview(refreshButton)
@@ -532,8 +542,7 @@ final class DockedBrowser: NSObject {
         closeAsideButton.image = LxIcon.image(
             named: "icon_close_x", size: CGSize(width: 14, height: 14))
         closeAsideButton.contentTintColor = LxAppHostTheme.mutedForeground
-        closeAsideButton.toolTip = L10n.string("lx_common_close")
-        closeAsideButton.setAccessibilityLabel(L10n.string("lx_common_close"))
+        closeAsideButton.followName("lx_common_close", toolTip: true)
         closeAsideButton.target = self
         closeAsideButton.action = #selector(closeAsideClicked)
         // Collapse, maximize and close live on the slot strip above; the
@@ -549,6 +558,7 @@ final class DockedBrowser: NSObject {
         maximizeButton.action = #selector(maximizeClicked)
         maximizeButton.isHidden = true
         applyMaximizeState()
+        maximizeButton.onLanguageChange { [weak self] _ in self?.applyMaximizeState() }
         toolbar.addSubview(maximizeButton)
 
         // Title tab strip in the SAME bar. Tabs sit adjacent, leading-packed:
@@ -642,7 +652,7 @@ final class DockedBrowser: NSObject {
         ])
 
         compactBrowserBar = compactBar
-        updateBackForward(canGoBack: false, canGoForward: false)
+        updateBackForward()
         setCompactProjection(compactProjection)
     }
 
@@ -687,6 +697,7 @@ final class DockedBrowser: NSObject {
         icon.contentTintColor = LxAppHostTheme.mutedForeground
 
         let close = tab.closeButton
+        close.followName("lx_common_close")
         close.translatesAutoresizingMaskIntoConstraints = false
         close.isBordered = false
         close.imagePosition = .imageOnly
@@ -774,8 +785,8 @@ final class DockedBrowser: NSObject {
     // MARK: - Actions
 
     @objc private func backClicked() {
-        guard let webView = activeTab()?.webView, webView.canGoBack else { return }
-        webView.goBack()
+        guard let tab = activeTab() else { return }
+        tab.webView?.goBack(inTab: tab.browserTabId)
     }
 
     @objc private func forwardClicked() {
@@ -784,7 +795,8 @@ final class DockedBrowser: NSObject {
     }
 
     @objc private func refreshClicked() {
-        activeTab()?.webView?.reload()
+        guard let tab = activeTab(), tab.webView != nil else { return }
+        _ = browserTabReload(tab.browserTabId)
     }
 
     func setMaximized(_ maximized: Bool) {
@@ -801,7 +813,7 @@ final class DockedBrowser: NSObject {
         maximizeButton.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)?
             .withSymbolConfiguration(.init(pointSize: 11, weight: .medium))
         maximizeButton.toolTip = label
-        maximizeButton.setAccessibilityLabel(label)
+        maximizeButton.setAccessibleName(label)
     }
 
     @objc private func maximizeClicked() { onToggleMaximize?() }

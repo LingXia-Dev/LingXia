@@ -820,7 +820,8 @@ fn read_manifest(shell: &dyn Shell, token: i64, url: &str) {
             finished.store(true, Ordering::Release);
             match result {
                 Ok(bytes) => crate::video::store_manifest(&url, &String::from_utf8_lossy(&bytes)),
-                Err(error) => log::debug!(target: "lingxia_view", "video playlist {url}: {error}"),
+                // The error may repeat the address, which often carries a token.
+                Err(_) => log::debug!(target: "lingxia_view", "a video playlist could not be read"),
             }
             let handle = lock(&MANIFEST_READS).remove(&url);
             drop(handle);
@@ -1026,8 +1027,15 @@ impl HostEvents for HarmonyAdapter {
     fn blank_shown(&self, blank: std::time::Duration) {
         self.shell.blank_shown(self.token, blank.as_millis() as u64);
     }
-    fn copy_text(&self, text: &str) {
-        self.shell.copy_text(text);
+    fn write_clipboard(&self, content: &ClipboardContent, done: ClipboardDone) {
+        // What is typed waits behind a cut.
+        let [done, late] = done.split();
+        dispatch::post_after(crate::ime::CLIPBOARD, Box::new(move || late.tell(false)));
+        self.shell.copy(
+            &content.text,
+            content.html.as_deref(),
+            Box::new(|written| done.tell(written)),
+        );
     }
     fn text_menu(&self, menu: Option<&TextMenu>) {
         let shown = menu.cloned().zip(self.snapshot());

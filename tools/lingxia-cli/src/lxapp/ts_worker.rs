@@ -356,6 +356,21 @@ struct Worker {
     stdout: BufReader<ChildStdout>,
 }
 
+fn worker_start_error(error: std::io::Error) -> anyhow::Error {
+    let message = match error.raw_os_error() {
+        #[cfg(unix)]
+        Some(libc::EMFILE) => {
+            "Failed to start Node.js: too many files are open in this process. Raise the limit in this shell (ulimit -n 10240) and start again."
+        }
+        #[cfg(unix)]
+        Some(libc::ENFILE) => {
+            "Failed to start Node.js: too many files are open on this system. Close some applications and start again."
+        }
+        _ => "Failed to start Node.js TypeScript worker; is Node.js installed?",
+    };
+    anyhow::Error::new(error).context(message)
+}
+
 impl Worker {
     fn spawn(root: &Path, typescript: &Path) -> Result<Self> {
         let mut child = Command::new("node")
@@ -365,7 +380,7 @@ impl Worker {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
-            .context("Failed to start Node.js TypeScript worker; is Node.js installed?")?;
+            .map_err(worker_start_error)?;
         let stdin = child.stdin.take().context("ts worker stdin")?;
         let stdout = BufReader::new(child.stdout.take().context("ts worker stdout")?);
         Ok(Self {
@@ -635,6 +650,22 @@ fn active_worker_pid(root: &Path, typescript: &Path) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn exhausting_descriptors_is_distinct_from_a_missing_node_binary() {
+        for code in [libc::EMFILE, libc::ENFILE] {
+            let error = worker_start_error(std::io::Error::from_raw_os_error(code));
+            let message = error.to_string();
+            assert_eq!(message.contains("ulimit -n 10240"), code == libc::EMFILE);
+            assert!(!message.contains("installed"));
+            assert!(!message.contains("ENFILE") && !message.contains("RLIMIT"));
+            let cause = error.downcast_ref::<std::io::Error>().unwrap();
+            assert_eq!(cause.raw_os_error(), Some(code));
+        }
+        let missing = worker_start_error(std::io::Error::from_raw_os_error(libc::ENOENT));
+        assert!(missing.to_string().contains("is Node.js installed?"));
+    }
 
     fn repo_typescript() -> Option<PathBuf> {
         let dir =

@@ -132,8 +132,12 @@ export const physical = new Map([
 export const facts = new Map([
   ['Env.canDock', 'the window can dock to a screen edge'],
   ['Video.canSeek', 'the player accepts seeks'],
-  ['canUndo', 'the editor has a step to undo'],
-  ['canRedo', 'the editor has a step to redo'],
+  ['canUndo', 'there is a step to undo'],
+  ['prop canUndo', 'there is a step to undo'],
+  ['canRedo', 'there is a step to redo'],
+  ['prop canRedo', 'there is a step to redo'],
+  ['canCopy', 'there is something to copy'],
+  ['prop canCopy', 'there is something to copy'],
   ['hasMore', 'the source has rows beyond those loaded'],
   ['hasMedia', 'the message carries a picture or video'],
   ['canSaveAs', 'the source supplies a saveAs handler'],
@@ -191,7 +195,7 @@ export function nameFindings(name, { number = false, owner = '' } = {}) {
 export const standardTypes = new Map([
   ...['CanvasCompositeOperation', 'CanvasContext', 'CanvasGradient', 'CanvasMatrix', 'CanvasPathMethods', 'CanvasPattern', 'ImageData', 'Path2D', 'TextMetrics']
     .map(name => [name, 'the Canvas 2D API']),
-  ...['ArrowChord', 'PlainArrowKey', 'EditingKeyName', 'EditorKeyName', 'KeyChordName', 'KeyCommandKey', 'KeyCommandName', 'KeyLetter', 'KeyDigit', 'RemoteKeyName', 'MediaKeyName'].map(name => [name, "KeyboardEvent's key names"]),
+  ...['ArrowChord', 'PlainArrowKey', 'EdgeKeyName', 'EditingKeyName', 'EditorKeyName', 'KeyChordName', 'KeyCommandKey', 'KeyCommandName', 'KeyLetter', 'KeyDigit', 'RemoteKeyName', 'MediaKeyName'].map(name => [name, "KeyboardEvent's key names"]),
   ...['AudioContext', 'AudioContextState', 'AudioNode', 'AudioParam', 'AudioBuffer', 'AudioScheduledSourceNode', 'AudioBufferSourceNode',
     'OscillatorNode', 'GainNode', 'StereoPannerNode', 'PannerNode', 'BiquadFilterNode', 'BiquadFilterType', 'DynamicsCompressorNode',
     'AudioDestinationNode', 'AudioListener'].map(name => [name, 'the Web Audio API']),
@@ -227,6 +231,11 @@ export const sharedEvents = new Map([
   ['onTimeUpdate', ['VideoTimeEvent', 'the media events that carry the playback time']],
   ['onSeeked', ['VideoTimeEvent', 'the media events that carry the playback time']],
   ['onPointer', ['PointerInputEvent', "the web's PointerEvent has another shape"]],
+  ['onUndo', ['EditorCommandEvent', 'the commands of a text field carry one shape']],
+  ['onRedo', ['EditorCommandEvent', 'the commands of a text field carry one shape']],
+  ['onCopy', ['EditorCommandEvent', 'the commands of a text field carry one shape']],
+  ['onCut', ['EditorCommandEvent', 'the commands of a text field carry one shape']],
+  ['onSelectAll', ['EditorCommandEvent', 'the commands of a text field carry one shape']],
   ['onWheel', ['WheelInputEvent', "the web's WheelEvent has another shape"]],
 ]);
 

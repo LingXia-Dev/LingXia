@@ -162,6 +162,9 @@ pub(crate) fn prepare_configured_host_assets_with_pairing(
         dev_output,
         &mut cache,
     )?;
+    if let Some(bundle) = &home_bundle {
+        bundles::validate_home_page(config, platforms, &bundle.dist_dir)?;
+    }
     let mut app_json = build_app_json_from_config_with_pairing(
         config,
         home_bundle.as_ref(),

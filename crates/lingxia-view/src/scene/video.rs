@@ -561,8 +561,9 @@ impl Sources {
         let url = match &self.resolver {
             None => Ok(src.to_owned()),
             Some(resolve) => resolve(src).map_err(|error| {
-                log::warn!(target: "lingxia_view", "<video src=\"{src}\">: {error}");
-                VideoError::from_message(&error)
+                let failure = VideoError::from_message(&error);
+                log::warn!(target: "lingxia_view", "{}", refusal_line(src, &error, &failure));
+                failure
             }),
         };
         if self.resolved.len() >= CACHED {
@@ -576,6 +577,17 @@ impl Sources {
 impl Drop for Sources {
     fn drop(&mut self) {
         crate::renderer::video_forget(self.scope);
+    }
+}
+
+/// Names a source among the app's own files. Any other address may carry a token, and the error
+/// may repeat it.
+fn refusal_line(src: &str, error: &str, failure: &VideoError) -> String {
+    match src.split_once(':') {
+        Some((scheme, _)) if !scheme.eq_ignore_ascii_case("lx") => {
+            format!("<video>: a source was refused, {}", failure.code)
+        }
+        _ => format!("<video src=\"{src}\">: {error}"),
     }
 }
 
@@ -663,7 +675,7 @@ mod auto_cap_tests {
 
 #[cfg(test)]
 mod tests {
-    use super::{Landings, Seeks, resume_ms};
+    use super::{Landings, Seeks, VideoError, refusal_line, resume_ms};
 
     #[test]
     fn a_landing_ends_its_own_seek_and_those_before_it() {
@@ -707,6 +719,18 @@ mod tests {
         let mut again = Seeks::default();
         again.finish(4.0);
         assert_eq!(again.since(&seeks), [4.0], "a player opened again");
+    }
+
+    #[test]
+    fn a_refused_web_video_is_logged_without_its_address() {
+        let line = |src: &str| {
+            let error = format!("VIDEO_NOT_GRANTED: {src}");
+            refusal_line(src, &error, &VideoError::from_message(&error))
+        };
+        let web = line("https://media.example/film.mp4?token=secret");
+        assert!(web.contains("VIDEO_NOT_GRANTED"));
+        assert!(!web.contains("media.example") && !web.contains("secret"));
+        assert!(line("assets/intro.mp4").contains("assets/intro.mp4"));
     }
 
     #[test]

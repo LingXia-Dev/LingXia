@@ -1800,7 +1800,7 @@ test('keys: Mod+Shift+C copies the block being edited as Markdown, with what is 
   await settle();
   screen.command('Mod+Shift+C');
   await settle();
-  assert.deepEqual(screen.clipboard, ['Intro **now**', '## Limits']);
+  assert.deepEqual(screen.clipboard, [{ text: 'Intro **now**' }, { text: '## Limits' }]);
   assert.equal(source.getState().history.length, 1, 'only leaving the paragraph wrote its typing');
 });
 

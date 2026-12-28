@@ -88,8 +88,8 @@ pub trait StateListener: Send + Sync + 'static {
         orientation: Option<lingxia_view::scene::video::Orientation>,
     );
     /// Main thread: page `owner`'s View failed and shows recovery.
-    fn failed(&self, owner: i64, error: &str) {
-        let _ = (owner, error);
+    fn failed(&self, owner: i64, failure: &Failure) {
+        let _ = (owner, failure);
     }
     /// Main thread: shown page `owner` owed a frame this long; see `HostEvents::frame_gap`.
     fn frame_gap(&self, owner: i64, owed_ms: u64) {
@@ -1243,7 +1243,7 @@ impl HostEvents for AndroidAdapter {
         if let (Some(failure), Some(listener)) =
             (failure, STATE_LISTENER.get().filter(|_| self.owner != 0))
         {
-            listener.failed(self.owner, &failure.error);
+            listener.failed(self.owner, failure);
         }
         let (message, action) = failure.map_or((-1, -1), recovery_codes);
         let retained = failure.is_some_and(|f| !f.covers_page());
@@ -1267,6 +1267,12 @@ impl HostEvents for AndroidAdapter {
                 ],
             )?;
             Ok(())
+        })
+    }
+    fn can_paste(&self) -> bool {
+        self.java(|env, platform| {
+            env.call_method(platform, jni_str!("canPaste"), jni_sig!("()Z"), &[])?
+                .z()
         })
     }
     fn text_menu(&self, menu: Option<&lingxia_view::session::host::TextMenu>) {
@@ -1326,17 +1332,31 @@ impl HostEvents for AndroidAdapter {
             Ok(())
         })
     }
-    fn copy_text(&self, text: &str) {
-        self.java(|env, platform| {
-            let text = env.new_string(text)?;
+    fn write_clipboard(&self, content: &ClipboardContent, done: ClipboardDone) {
+        // Java hands it back once, through `nativeCopied`.
+        let done = Box::into_raw(Box::new(done));
+        let handed = self.java(|env, platform| {
+            let text = env.new_string(&content.text)?;
+            let html = match &content.html {
+                Some(html) => JObject::from(env.new_string(html)?),
+                None => JObject::null(),
+            };
             env.call_method(
                 platform,
-                jni_str!("copyText"),
-                jni_sig!("(Ljava/lang/String;)V"),
-                &[JValue::Object(&text)],
+                jni_str!("copy"),
+                jni_sig!("(Ljava/lang/String;Ljava/lang/String;J)V"),
+                &[
+                    JValue::Object(&text),
+                    JValue::Object(&html),
+                    JValue::Long(done as i64),
+                ],
             )?;
-            Ok(())
-        })
+            Ok(true)
+        });
+        if !handed {
+            // SAFETY: the call never reached Java, so the box is still ours.
+            drop(unsafe { Box::from_raw(done) });
+        }
     }
     fn warn(&self, message: &str) {
         log(message);

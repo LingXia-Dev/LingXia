@@ -555,7 +555,8 @@ fn read_manifest(shell: &dyn Shell, token: i64, url: &str) {
             finished.store(true, Ordering::Release);
             match result {
                 Ok(bytes) => crate::video::store_manifest(&url, &String::from_utf8_lossy(&bytes)),
-                Err(error) => log::debug!(target: "lingxia_view", "video playlist {url}: {error}"),
+                // The error may repeat the address, which often carries a token.
+                Err(_) => log::debug!(target: "lingxia_view", "a video playlist could not be read"),
             }
             let handle = manifest_reads().remove(&url);
             drop(handle);
@@ -782,10 +783,12 @@ impl HostEvents for WindowsAdapter {
             }
         }));
     }
-    fn copy_text(&self, text: &str) {
-        if let Err(error) = crate::clipboard::set_text(text) {
+    fn write_clipboard(&self, content: &ClipboardContent, done: ClipboardDone) {
+        let written = crate::clipboard::write(content);
+        if let Err(error) = &written {
             log::warn!(target: "lingxia_view", "copy failed: {error}");
         }
+        done.tell(written.is_ok());
     }
     fn text_menu(&self, menu: Option<&lingxia_view::session::host::TextMenu>) {
         crate::text_menu::show(self, menu);

@@ -8,6 +8,7 @@
 -keep class com.lingxia.webview.LingXiaWebView {
     public static void requestWebView(...);
     public static java.lang.String applyHttpProxy(...);
+    public static void clearSharedData(boolean, long);
     void captureScreenshot(long);
     void clearBrowsingData();
     void dismissJsDialogs();

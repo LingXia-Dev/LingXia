@@ -27,7 +27,7 @@ pub enum AppKeyboardAction {
         #[serde(default)]
         raw: bool,
     },
-    /// Press a named key (e.g. `return`, `tab`, `escape`) with modifiers.
+    /// Press a single character or a named key with modifiers.
     Press {
         key: String,
         #[serde(default)]

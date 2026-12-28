@@ -1,7 +1,7 @@
 #if os(macOS)
 import Foundation
 
-/// A press on the menu bar item, an entry of its menu or a banner, or a link: none of them brings
+/// A press on the menu bar item, an entry of its menu or a banner: none of them brings
 /// the window back by itself. The app's own code answers it, and an open made after an `await`
 /// cannot be told from one of its own accord: so the first open within `limit` counts as the
 /// answer and comes in front.
@@ -19,8 +19,8 @@ struct ActOutside {
     }
 
     /// Whether the window comes in front for something the app opened: as the answer to the user,
-    /// or in the app the user is in. With `nothingNew`, a main the window shows already, it never
-    /// comes over another program. Otherwise one that is `putAway`, in the Dock or closed, stays
+    /// or in the app the user is in. With `nothingNew`, a main or an aside the window shows
+    /// already, it never comes over another program. Otherwise one that is `putAway`, in the Dock or closed, stays
     /// there, and one that is up stays where it is while a dev session drives the app.
     /// A `float` never comes over another program by itself, it would take what is typed there.
     mutating func bringsForward(
@@ -30,6 +30,15 @@ struct ActOutside {
     ) -> Bool {
         if float { return take(now: now) || appActive }
         return take(now: now) || appActive || !(putAway || driven || nothingNew)
+    }
+}
+
+extension LxAppShell {
+    /// A synchronous answer can finish without opening anything.
+    static func answerNow(_ answer: () -> Void) {
+        actOutside.mark()
+        defer { _ = actOutside.take() }
+        answer()
     }
 }
 #endif

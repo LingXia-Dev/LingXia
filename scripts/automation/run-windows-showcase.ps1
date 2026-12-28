@@ -368,6 +368,8 @@ try {
           Invoke-SameRouteRelaunchStress
         }
         $testExitCode = Invoke-ShowcaseSuite -ResultDirectory $resultDirectory
+        $warnRun = Join-Path $repoRoot 'scripts\automation\warn-showcase-run.mjs'
+        $runTitle = "Windows Showcase $Shard".Trim()
         if ($testExitCode -ne 0) {
           # A wedged WebView UI thread surfaces as `request timed out` and
           # kills the suite. Recycle the session once before failing the job.
@@ -383,6 +385,7 @@ try {
           # specs fail at random, and a whole-shard retry rarely comes back clean. A cut-off
           # run, or one that failed without a failing case, reruns in full.
           $report = Join-Path $resultDirectory 'report.json'
+          & node $warnRun $runTitle $report --retry
           $lastFailed = ''
           $first = if (Test-Path -LiteralPath $report) { Get-Content -Raw -LiteralPath $report | ConvertFrom-Json } else { $null }
           if ($first -and -not $first.partial -and ($first.failed + $first.timeout + $first.xpass) -gt 0) {
@@ -392,6 +395,7 @@ try {
           $testExitCode = Invoke-ShowcaseSuite -ResultDirectory $resultDirectory -LastFailed $lastFailed
         }
 
+        & node $warnRun $runTitle (Join-Path $resultDirectory 'report.json')
         New-Item -ItemType Directory -Force -Path $resultDirectory | Out-Null
         Write-Host "Collecting Windows session logs..."
           & $lxdev @(Get-LxdevArguments @('logs', '--jsonl', '--limit', '5000')) |

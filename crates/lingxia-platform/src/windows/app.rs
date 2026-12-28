@@ -1,5 +1,4 @@
 use std::fs::{self, File};
-use std::future::Future;
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
@@ -117,6 +116,8 @@ pub enum WindowsTrayChange {
     Icon(String),
     Tooltip(String),
     Visible(bool),
+    /// What the count reads on the item; `None` clears it.
+    Badge(Option<String>),
 }
 
 pub(crate) fn invoke_windows_exclusive_update_ready() -> bool {
@@ -462,8 +463,14 @@ impl crate::traits::links::Links for Platform {
         let url = req.url;
         if req.target == crate::traits::links::OpenUrlTarget::External {
             crate::rt::blocking(move || file::open_url_with_shell(&url)).await?;
-        } else {
+        } else if ["https://", "http://"].iter().any(|web| {
+            url.get(..web.len())
+                .is_some_and(|start| start.eq_ignore_ascii_case(web))
+        }) {
             file::open_with_shell_detached(&url)?;
+        } else {
+            // Nobody asked to leave the app for it.
+            return Err(Error::not_supported("no tab for this address".to_string()));
         }
         Ok(Opened::External)
     }
@@ -526,21 +533,12 @@ impl crate::traits::ui::NativeSurfaces for Platform {
     }
 }
 impl Share for Platform {
-    // Stubbed: the Windows share sheet (DataTransferManager) must be obtained
-    // through IDataTransferManagerInterop with an owning HWND, and the
-    // platform layer deliberately has no access to shell window handles.
-    fn share(
-        &self,
-        request: ShareRequest,
-    ) -> impl Future<Output = Result<ShareOutcome, Error>> + Send {
+    async fn share(&self, request: ShareRequest) -> Result<ShareOutcome, Error> {
         #[cfg(feature = "dev")]
-        let answered = crate::system_answer::try_share(&request);
-        #[cfg(not(feature = "dev"))]
-        let answered = {
-            let _ = request;
-            None
-        };
-        async move { answered.unwrap_or_else(|| not_supported("share")) }
+        if let Some(result) = crate::system_answer::try_share(&request) {
+            return result;
+        }
+        super::share::share(request).await
     }
 }
 
@@ -899,8 +897,9 @@ impl crate::traits::host::DesktopChrome for Platform {
         }
     }
 
-    fn set_tray_badge(&self, _text: &str) -> Result<bool, Error> {
-        Err(Error::not_supported("tray badge on Windows".to_string()))
+    fn set_tray_badge(&self, text: &str) -> Result<bool, Error> {
+        let label = super::badge::badge_label(text);
+        super::shell::tray()?.apply_change(WindowsTrayChange::Badge(label))
     }
 
     fn set_tray_menu(
@@ -948,15 +947,18 @@ impl crate::traits::host::DesktopChrome for Platform {
 impl Platform {
     // Icon, title and visibility need a native path in the host SDK's tray.
     fn set_tray_icon(&self, icon: &str) -> Result<(), Error> {
-        super::shell::tray()?.apply_change(WindowsTrayChange::Icon(icon.to_string()))
+        super::shell::tray()?.apply_change(WindowsTrayChange::Icon(icon.to_string()))?;
+        Ok(())
     }
 
     fn set_tray_title(&self, text: &str) -> Result<(), Error> {
-        super::shell::tray()?.apply_change(WindowsTrayChange::Tooltip(text.to_string()))
+        super::shell::tray()?.apply_change(WindowsTrayChange::Tooltip(text.to_string()))?;
+        Ok(())
     }
 
     fn set_tray_visible(&self, visible: bool) -> Result<(), Error> {
-        super::shell::tray()?.apply_change(WindowsTrayChange::Visible(visible))
+        super::shell::tray()?.apply_change(WindowsTrayChange::Visible(visible))?;
+        Ok(())
     }
 }
 
@@ -978,11 +980,11 @@ impl HostCapabilities for Platform {
                 full_chrome: true,
             }),
             handheld: None,
-            // Taskbar overlay only, and it takes a count.
+            // Both are drawn, and take a count.
             badge: BadgeCapabilities {
                 app_icon: true,
                 app_icon_text: false,
-                tray: false,
+                tray: windows_tray_installed(),
             },
             permissions: PermissionKinds {
                 location: true,

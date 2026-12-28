@@ -45,7 +45,7 @@ pub(crate) struct WebViewInner {
     webtag: WebTag,
 }
 
-use crate::js_dialog::DialogGate;
+use crate::js_dialog::{DialogGate, SiteAnswers};
 use crate::traits::{
     AsyncSchemeHandler, ClickOptions, ContextualSchemeRequest, DownloadHandler, DownloadRequest,
     FileChooserRequest, FileChooserResponse, FillOptions, NativeWebViewId, NavigationHandler,
@@ -1113,8 +1113,8 @@ pub struct EmbeddedWebViewBuilder {
 /// Builder for a third-party document native code opened inside an lxapp page.
 ///
 /// An [`EmbeddedWebViewBuilder`] document without the mailbox to the page. It shows its
-/// `alert`, `confirm` and `prompt` under its own host name, is denied every permission, and no
-/// log holds a URL it loads. Its data is discarded with the view.
+/// `alert`, `confirm` and `prompt` under its own host name and is denied every permission.
+/// Its data is discarded with the view.
 #[must_use = "call .create() to start WebView creation"]
 pub struct WebDocumentWebViewBuilder {
     webtag: WebTag,
@@ -1511,6 +1511,9 @@ pub struct WebView {
     permission_origin_handler: RwLock<Option<PermissionOriginHandler>>,
     message_ingress: Arc<WebMessageIngress>,
     dialogs: Mutex<DialogGate>,
+    site_answers: Mutex<SiteAnswers>,
+    /// The addresses in the history that failed.
+    failed_urls: Mutex<Vec<String>>,
     acts: Mutex<crate::activation::EngineActivation>,
 }
 
@@ -1586,6 +1589,8 @@ impl WebView {
             permission_origin_handler: RwLock::new(None),
             message_ingress: Arc::new(WebMessageIngress::default()),
             dialogs: Mutex::default(),
+            site_answers: Mutex::default(),
+            failed_urls: Mutex::default(),
             acts: Mutex::default(),
         }
     }
@@ -1890,16 +1895,6 @@ impl WebView {
         }
     }
 
-    /// `url` as a log line of this view may hold it.
-    #[cfg(any(target_os = "ios", target_os = "macos"))]
-    pub(crate) fn loggable_url<'a>(&self, url: &'a str) -> std::borrow::Cow<'a, str> {
-        if self.effective_options.rules().logs_urls {
-            url.into()
-        } else {
-            crate::js_dialog::url_without_address(url).into()
-        }
-    }
-
     /// Whether an `alert`, `confirm` or `prompt` opening now shows. When it does, the caller
     /// owes one [`Self::js_dialog_closed`]; otherwise it answers Cancel.
     #[cfg_attr(target_os = "windows", allow(dead_code))]
@@ -1913,11 +1908,30 @@ impl WebView {
         lock_or_recover(&self.dialogs, "js_dialogs").closed(Instant::now());
     }
 
-    /// The view's top-level document was replaced.
-    pub(crate) fn document_committed(&self) {
-        if !self.effective_options.rules().mutes_dialogs_for_good {
-            lock_or_recover(&self.dialogs, "js_dialogs").new_document();
-        }
+    /// The person reloads or enters an address: a muted site may show dialogs again, and a refused
+    /// question may be asked again. Never called for a load the site starts.
+    pub fn person_loads(&self) {
+        lock_or_recover(&self.dialogs, "js_dialogs").person_loads();
+        lock_or_recover(&self.site_answers, "site_answers").person_loads();
+    }
+
+    /// The person acts in the page, or goes back or forward: a muted site mutes no other that
+    /// comes of it.
+    pub fn person_goes(&self) {
+        lock_or_recover(&self.dialogs, "js_dialogs").person_acted(Instant::now());
+    }
+
+    pub(crate) fn goes_to(&self, url: &str) {
+        lock_or_recover(&self.dialogs, "js_dialogs").goes_to(url, Instant::now());
+    }
+
+    /// What the person answered to `question` about `origin` in this view.
+    pub fn site_answer(&self, origin: &str, question: &str) -> Option<bool> {
+        lock_or_recover(&self.site_answers, "site_answers").get(origin, question)
+    }
+
+    pub fn keep_site_answer(&self, origin: &str, question: &str, yes: bool) {
+        lock_or_recover(&self.site_answers, "site_answers").keep(origin, question, yes);
     }
 
     /// Answers a dialog on screen as Cancel, and every later one unseen.
@@ -2257,7 +2271,10 @@ impl WebView {
     #[cfg(any(
         target_os = "ios",
         target_os = "android",
-        all(feature = "webview-input", target_os = "macos"),
+        all(
+            feature = "webview-input",
+            any(target_os = "macos", target_os = "windows")
+        ),
         all(target_os = "linux", target_env = "ohos")
     ))]
     pub(crate) async fn press_via_js(
@@ -2303,7 +2320,10 @@ impl WebView {
     /// line comments — the `\`-continued format string collapses to one line.
     #[cfg(any(
         target_os = "ios",
-        all(feature = "webview-input", target_os = "macos"),
+        all(
+            feature = "webview-input",
+            any(target_os = "macos", target_os = "windows")
+        ),
         all(target_os = "linux", target_env = "ohos")
     ))]
     pub(crate) async fn scroll_via_js(
@@ -2356,7 +2376,10 @@ impl WebView {
     /// Scroll an element into view (`scrollIntoView`).
     #[cfg(any(
         target_os = "ios",
-        all(feature = "webview-input", target_os = "macos"),
+        all(
+            feature = "webview-input",
+            any(target_os = "macos", target_os = "windows")
+        ),
         all(target_os = "linux", target_env = "ohos")
     ))]
     pub(crate) async fn scroll_to_via_js(
@@ -2390,11 +2413,28 @@ impl WebView {
         self.inner.go_back()
     }
 
+    /// Back in a browser tab. `shown` is the address an error document now shown stands for.
+    pub fn go_back_in_browser(&self, shown: Option<&str>) -> Result<(), WebViewError> {
+        crate::error_page::go_back(&self.inner, shown, &self.failed_urls())
+    }
+
+    pub fn note_failed_url(&self, url: &str) {
+        let mut failed = lock_or_recover(&self.failed_urls, "failed_urls");
+        if !failed.iter().any(|known| known == url) {
+            failed.push(url.to_string());
+        }
+    }
+
+    pub fn failed_urls(&self) -> Vec<String> {
+        lock_or_recover(&self.failed_urls, "failed_urls").clone()
+    }
+
     pub fn stop_loading(&self) -> Result<(), WebViewError> {
         self.inner.stop_loading()
     }
 
     pub fn forget_history(&self) -> Result<(), WebViewError> {
+        lock_or_recover(&self.failed_urls, "failed_urls").clear();
         self.inner.forget_history()
     }
 
@@ -2456,7 +2496,7 @@ impl WebView {
     /// callers then synthesize DOM events instead.
     pub async fn trusted_pointer(&self, _input: PointerInput) -> Result<(), WebViewInputError> {
         #[cfg(all(feature = "webview-input", target_os = "windows"))]
-        {
+        if self.inner.input_visible()? {
             return self.inner.trusted_pointer(_input).await;
         }
         #[allow(unreachable_code)]
@@ -2467,7 +2507,7 @@ impl WebView {
     /// an IME commits it (composition events for non-ASCII text).
     pub async fn trusted_insert_text(&self, _text: &str) -> Result<(), WebViewInputError> {
         #[cfg(all(feature = "webview-input", target_os = "windows"))]
-        {
+        if self.inner.input_visible()? {
             return self.inner.trusted_insert_text(_text).await;
         }
         #[allow(unreachable_code)]
@@ -2575,6 +2615,14 @@ impl WebViewController for WebView {
         self.inner.go_back()
     }
 
+    fn go_back_past_errors(
+        &self,
+        shown: Option<&str>,
+        failed: &[String],
+    ) -> Result<(), WebViewError> {
+        self.inner.go_back_past_errors(shown, failed)
+    }
+
     fn stop_loading(&self) -> Result<(), WebViewError> {
         self.inner.stop_loading()
     }
@@ -2680,6 +2728,9 @@ impl WebViewInputController for WebView {
         }
         #[cfg(all(feature = "webview-input", target_os = "windows"))]
         {
+            if !self.inner.input_visible()? {
+                return self.click_via_js(_selector, _options.index, false).await;
+            }
             return self.inner.click_inner(_selector, _options).await;
         }
         #[cfg(target_os = "android")]
@@ -2713,6 +2764,11 @@ impl WebViewInputController for WebView {
         }
         #[cfg(all(feature = "webview-input", target_os = "windows"))]
         {
+            if !self.inner.input_visible()? {
+                return self
+                    .type_via_js(_selector, _options.index, _text, _options.replace)
+                    .await;
+            }
             return self.inner.type_text_inner(_selector, _text, _options).await;
         }
         #[cfg(any(
@@ -2751,7 +2807,7 @@ impl WebViewInputController for WebView {
         {
             // The native path types through a click at the element's center,
             // which a forced fill must not depend on.
-            if _options.force {
+            if _options.force || !self.inner.input_visible()? {
                 return self
                     .type_via_js(_selector, _options.index, _text, true)
                     .await;
@@ -2801,6 +2857,11 @@ impl WebViewInputController for WebView {
         }
         #[cfg(all(feature = "webview-input", target_os = "windows"))]
         {
+            if !self.inner.input_visible()? {
+                return self
+                    .press_via_js(_key, _options.selector.as_deref(), _options.index)
+                    .await;
+            }
             return self.inner.press_inner(_key, _options).await;
         }
         #[cfg(any(
@@ -2836,6 +2897,9 @@ impl WebViewInputController for WebView {
         }
         #[cfg(all(feature = "webview-input", target_os = "windows"))]
         {
+            if !self.inner.input_visible()? {
+                return self.scroll_via_js(None, _dx, _dy).await;
+            }
             return self.inner.scroll_inner(_dx, _dy, _options).await;
         }
         // Android scrolls page content in the native View layer (the DOM
@@ -2869,6 +2933,9 @@ impl WebViewInputController for WebView {
         }
         #[cfg(all(feature = "webview-input", target_os = "windows"))]
         {
+            if !self.inner.input_visible()? {
+                return self.scroll_to_via_js(_selector, None).await;
+            }
             return self.inner.scroll_to_inner(_selector, _options).await;
         }
         #[cfg(target_os = "android")]
@@ -3606,7 +3673,11 @@ pub(crate) fn person_acted(webtag: &WebTag, native_view_id: NativeWebViewId, by_
         return;
     };
     let new = lock_or_recover(&webview.acts, "acts").is_new_act(by_engine, Instant::now());
-    if new && let Some(delegate) = webview.get_delegate() {
+    if !new {
+        return;
+    }
+    webview.person_goes();
+    if let Some(delegate) = webview.get_delegate() {
         delegate.on_person_acted();
     }
 }

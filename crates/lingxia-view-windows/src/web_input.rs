@@ -83,6 +83,7 @@ pub(crate) fn route(page: &Page, hwnd: HWND, msg: u32, wparam: WPARAM, lparam: L
     let Some(surface) = target else {
         return false;
     };
+    let synthetic = !wheel && wparam.0 & 0xffff_0000 == crate::view::SYNTHETIC_MOUSE;
     let (wparam, lparam) = if wheel {
         (wparam, lparam)
     } else {
@@ -105,12 +106,16 @@ pub(crate) fn route(page: &Page, hwnd: HWND, msg: u32, wparam: WPARAM, lparam: L
     post(surface, msg, wparam, lparam);
     if down {
         page.input.borrow_mut().web.held = Some(surface);
-        // SAFETY: this thread's window, so moves outside it still reach the web view.
-        unsafe { SetCapture(hwnd) };
+        if !synthetic {
+            // SAFETY: this thread's window, so moves outside it still reach the web view.
+            unsafe { SetCapture(hwnd) };
+        }
     } else if up && wparam.0 & BUTTONS == 0 {
         page.input.borrow_mut().web.held = None;
-        // SAFETY: releases this thread's capture.
-        let _ = unsafe { ReleaseCapture() };
+        if !synthetic {
+            // SAFETY: releases this thread's capture.
+            let _ = unsafe { ReleaseCapture() };
+        }
     }
     true
 }

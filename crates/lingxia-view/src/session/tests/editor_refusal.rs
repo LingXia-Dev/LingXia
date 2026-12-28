@@ -4,17 +4,21 @@ use super::*;
 use crate::interaction::view::Key;
 use serde_json::{Value, json};
 
-struct Field {
-    bench: Bench,
+pub(super) struct Field {
+    pub(super) bench: Bench,
     identity: Value,
     token: Value,
 }
 
 impl Field {
     /// A page with one editor of `props`, focused; `v` is its cell, `log` a second one.
-    fn open(name: &'static str, start: &str, props: &str) -> Self {
+    pub(super) fn open(name: &'static str, start: &str, props: &str) -> Self {
+        Self::open_as("textarea", name, start, props)
+    }
+
+    pub(super) fn open_as(tag: &str, name: &'static str, start: &str, props: &str) -> Self {
         let page = format!(
-            "function render(){{const v=useLocal('{start}'),log=useLocal('');const say=s=>log.set(log.value+s+' ');return h('page',{{}},h('textarea',{{'data-testid':'q','aria-label':'Q',{props}}}),h('text',{{'data-testid':'log'}},log.value||'-'),h('text',{{'data-testid':'cell'}},v.value||'-'))}}"
+            "function render(){{const v=useLocal('{start}'),log=useLocal('');const say=s=>log.set(log.value+s+' ');return h('page',{{}},h('{tag}',{{'data-testid':'q','aria-label':'Q',{props}}}),h('text',{{'data-testid':'log'}},log.value||'-'),h('text',{{'data-testid':'cell'}},v.value||'-'))}}"
         );
         let bench = Bench::with(name, &page);
         let (identity, token) = bench.focus("q");
@@ -30,13 +34,20 @@ impl Field {
         json!({"op":"edit","identity":self.identity,"token":self.token,"submit":false,"edits":edits})
     }
 
+    /// `request` about this editor.
+    pub(super) fn ask(&self, mut request: Value) -> Value {
+        request["identity"] = self.identity.clone();
+        request["token"] = self.token.clone();
+        self.bench.ask(request)
+    }
+
     /// The editor's state in the reply.
-    fn edit(&self, edits: Value) -> Value {
+    pub(super) fn edit(&self, edits: Value) -> Value {
         self.bench.ask(self.request(edits))["state"].clone()
     }
 
     /// Sends every one of `batches` before the first is answered.
-    fn at_once(&self, batches: &[Value]) {
+    pub(super) fn at_once(&self, batches: &[Value]) {
         for edits in batches {
             let request = self.request(edits.clone());
             self.bench.host.input(request.to_string(), |_| {});
@@ -44,22 +55,22 @@ impl Field {
         self.bench.settle();
     }
 
-    fn state(&self) -> Value {
+    pub(super) fn state(&self) -> Value {
         let query = json!({"op":"query","identity":self.identity,"token":self.token});
         self.bench.ask(query)["state"].clone()
     }
 
-    fn log(&self) -> String {
+    pub(super) fn log(&self) -> String {
         self.bench.text("log")
     }
 
-    fn holds(&self) -> Vec<Hold> {
+    pub(super) fn holds(&self) -> Vec<Hold> {
         let log = self.bench.host.adapter().log.lock().unwrap();
         log.holds.iter().map(|(hold, _)| *hold).collect()
     }
 }
 
-fn typed(text: &str) -> Value {
+pub(super) fn typed(text: &str) -> Value {
     json!({"op":"replace","text":text,"cursor":1,"composing":false})
 }
 

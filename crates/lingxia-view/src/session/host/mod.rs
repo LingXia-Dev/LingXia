@@ -9,7 +9,7 @@ use super::lifecycle::{
 };
 use crate::interaction::frame::PresentedFrame;
 use crate::interaction::view::{AccessibilityAction, Key, Pointer, ViewInteraction};
-use crate::platform::{FrameEnvironment, PlatformAdapter};
+use crate::platform::{ClipboardContent, ClipboardDone, FrameEnvironment, PlatformAdapter};
 use crate::semantics::projection::Projection;
 use crate::{ImageSource, ViewPageId};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -57,8 +57,8 @@ mod webview;
 mod worker;
 
 /// Largest input-method request [`ViewHost::input`] accepts, in bytes.
-pub use super::input_protocol::MAX_PASTE_REQUEST_BYTES;
 pub use super::input_protocol::MAX_REQUEST_BYTES as MAX_INPUT_REQUEST_BYTES;
+pub use super::input_protocol::{MAX_PASTE_REQUEST_BYTES, paste_request};
 pub use bridge::BridgeUpdate;
 pub(crate) use frame_stats::SPARK as HUD_SPARK;
 pub use reveal::{BLANK_TOLERANCE, BUSY_HOLD, FIRST_FRAME_WATCHDOG, REVEAL_DEADLINE};
@@ -508,6 +508,8 @@ struct Main<F> {
     inputs_in_flight: u32,
     /// How many input-method requests went to the worker.
     requests_sent: u64,
+    /// Cuts whose text the clipboard does not have yet, by id.
+    cuts: std::collections::HashMap<u32, dispatch::Asked>,
     /// The session's `text_changes` as of the newest reply, and of the last one the platform took.
     text_changes: u64,
     told_changes: u64,
@@ -572,6 +574,8 @@ struct Main<F> {
     next_automation_call: u64,
     /// Pointer inputs the page accepted, counted for a real press to wait on.
     pointer_seq: u64,
+    /// A queued press can leave the page idle between its down and its up.
+    release_seq: u64,
     /// `settle` calls waiting for input past their seq: that seq and when they began.
     settle_inputs: std::collections::HashMap<u64, (u64, Duration)>,
     /// A test's `advanceFrames`: its call, the steps left and each step's length in ms.
@@ -696,6 +700,25 @@ impl<F> Main<F> {
             || self.prepared.is_some()
             || self.next_prepared.is_some()
             || self.deferred.is_some()
+    }
+
+    /// The flight whose frame, or a later one's, shows all this shown page was asked for until
+    /// now; `None` when it owes none. A page yet to draw owes one only once it is shown blank.
+    fn owed_flight(&self) -> Option<u64> {
+        let shows = self.visible
+            && (self.snapshot.is_some() || self.reveal.blank())
+            && !self.disposed
+            && self.failure.is_none()
+            && !self.gave_up()
+            && self.reveal.counts_frames()
+            && !self.interaction.parked();
+        if !shows {
+            return None;
+        }
+        if (self.pending && self.demand_at.is_some()) || (self.reveal.blank() && !self.busy()) {
+            return Some(self.next_flight + 1);
+        }
+        self.busy().then_some(self.next_flight)
     }
 
     /// The target refused more than [`pump::REFUSED_PRESENTS`] frames in a row: none follows at
@@ -866,6 +889,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     wake_missed: false,
                     inputs_in_flight: 0,
                     requests_sent: 0,
+                    cuts: Default::default(),
                     text_changes: 0,
                     told_changes: 0,
                     replied_input: 0,
@@ -898,6 +922,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     settle_after: Default::default(),
                     next_automation_call: 0,
                     pointer_seq: 0,
+                    release_seq: 0,
                     settle_inputs: Default::default(),
                     frame_steps: None,
                     act_call: None,
@@ -1476,7 +1501,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
             return true;
         }
         if event.phase == crate::interaction::view::PointerPhase::Down {
-            self.inner.dismiss_editor_menu();
+            self.inner.press_text_menu();
             self.inner.dismiss_hints_at([event.x, event.y]);
         }
         self.inner.input_now();
@@ -1505,16 +1530,27 @@ impl<A: PlatformAdapter> ViewHost<A> {
             }
         }
         let page = self.inner.lifecycle.page();
-        let (handled, effects) = {
+        let ((handled, effects), lifted) = {
             let mut main = self.inner.main();
             let result = main.interaction.pointer(event, page);
             main.pointer_down = main.interaction.pointers_down();
             if !main.pointer_down {
                 main.autoclose.set_press(None);
             }
-            result
+            (result, !main.pointer_down)
         };
         self.inner.deliver(effects);
+        if lifted {
+            self.inner.update_text_menu();
+        }
+        if matches!(
+            event.phase,
+            crate::interaction::view::PointerPhase::Up
+                | crate::interaction::view::PointerPhase::Cancel
+        ) {
+            let mut main = self.inner.main();
+            main.release_seq = main.pointer_seq;
+        }
         self.inner.snap_later();
         if event.kind != crate::interaction::view::PointerKind::Touch {
             self.inner.main().cursor_point = Some([event.x, event.y]);
@@ -1634,6 +1670,9 @@ impl<A: PlatformAdapter> ViewHost<A> {
             (moved, effects, main.interaction.wheel_open())
         };
         self.inner.deliver(effects);
+        if moved {
+            self.inner.dismiss_editor_menu();
+        }
         self.inner.snap_later();
         // A wheel without phases ends once quiet; one with phases has usually ended already.
         if let Some(serial) = open {
@@ -1694,6 +1733,11 @@ impl<A: PlatformAdapter> ViewHost<A> {
         let (handled, effects) = self.inner.main().interaction.editor_key(key, repeat);
         self.inner.deliver(effects);
         handled
+    }
+
+    /// Whether the page's `useKeyCommand` binds `key` now.
+    pub fn binds_key(&self, key: Key) -> bool {
+        self.inner.main().interaction.binds_key(key)
     }
 
     /// A platform close request (Android back): the topmost dialog or light-dismiss popover
@@ -1800,7 +1844,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
                         if let (Some(host), Some(text)) = (host.upgrade(), text)
                             && !text.is_empty()
                         {
-                            host.adapter().copy_text(&text);
+                            host.inner.copy_out(text, |_, _| {});
                         }
                     });
                     true
@@ -1826,6 +1870,9 @@ impl<A: PlatformAdapter> ViewHost<A> {
     pub fn cancel(&self) {
         let effects = self.inner.main().interaction.cancel_all();
         self.inner.deliver(effects);
+        self.inner.update_text_menu();
+        let mut main = self.inner.main();
+        main.release_seq = main.pointer_seq;
     }
 
     /// A key moved system focus to the view: keyboard focus walks in and shows its ring. Never
@@ -1910,7 +1957,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     if let (Some(host), Some(text)) = (host.upgrade(), text)
                         && !text.is_empty()
                     {
-                        host.adapter().copy_text(&text);
+                        host.inner.copy_out(text, |_, _| {});
                     }
                 });
                 Some(true)
@@ -2075,6 +2122,26 @@ impl<A: PlatformAdapter> ViewHost<A> {
             Some("data") => self.automation_data(),
             Some("result") => self.automation_result(request["call"].as_u64().unwrap_or(u64::MAX)),
             Some("inputSeq") => Ok(serde_json::json!({ "seq": self.inner.main().pointer_seq })),
+            // Asked again with the `flight` it answered, until that is null.
+            Some("owedFrame") => {
+                // Without a size, or before its Logic has loaded, no frame can start.
+                let can_draw =
+                    self.inner.lifecycle.frame().is_some()
+                        && self.inner.adapter.environment().is_some_and(|environment| {
+                            environment.width > 0 && environment.height > 0
+                        });
+                if !can_draw {
+                    return Ok(serde_json::json!({ "flight": null }));
+                }
+                let main = self.inner.main();
+                let flight = match request["flight"].as_u64() {
+                    Some(asked) => main
+                        .owed_flight()
+                        .and((main.presented_flight < asked).then_some(asked)),
+                    None => main.owed_flight(),
+                };
+                Ok(serde_json::json!({ "flight": flight }))
+            }
             Some("settle") => {
                 let after = request["after"]
                     .as_u64()
@@ -2414,17 +2481,19 @@ impl<A: PlatformAdapter> ViewHost<A> {
     fn automation_result(&self, call: u64) -> Result<serde_json::Value, String> {
         let now = self.inner.adapter.now();
         let mut main = self.inner.main();
-        // A real press settles only after the page took its input; one that never came was lost.
+        let left = !main.visible || main.interaction.parked() || main.disposed;
         if let Some(&(after, began)) = main.settle_inputs.get(&call) {
-            if main.pointer_seq <= after {
-                if now.saturating_sub(began) < PRESS_GRACE {
-                    return Ok(serde_json::json!({ "done": false }));
-                }
-                main.settle_inputs.remove(&call);
+            // A menu can take the up without sending a cancel. Only a missing press times out.
+            let arrived = main.pointer_seq > after;
+            let ended = main.release_seq > after || (arrived && left);
+            if !ended && now.saturating_sub(began) < PRESS_GRACE {
+                return Ok(serde_json::json!({ "done": false }));
+            }
+            main.settle_inputs.remove(&call);
+            if !arrived {
                 main.automation_calls.remove(&call);
                 return Err("E_TIMEOUT: the press never reached the page".into());
             }
-            main.settle_inputs.remove(&call);
         }
         // Work the answer started that has not reached the main thread yet.
         let quiet = main.activating == 0 && main.inputs_in_flight == 0;
@@ -2441,7 +2510,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
         let shown = (!main.dirty && !main.busy()) || (main.acked_flight >= after && !main.moving);
         // An update that failed is the act's outcome: the frame it waited for never comes.
         let failed = main.failure.is_some();
-        let settled = quiet && (shown || failed || main.interaction.parked() || !main.visible);
+        let settled = quiet && (shown || failed || left);
         if settled || matches!(main.automation_calls.get(&call), Some(Some(Err(_))) | None) {
             main.settle_after.remove(&call);
         }
@@ -2712,6 +2781,21 @@ impl<A: PlatformAdapter> Inner<A> {
             .unwrap_or_else(|poison| poison.into_inner())
     }
 
+    /// Puts `text`, not a page's own, on the clipboard; `then` hears whether it is there.
+    fn copy_out(
+        self: &Arc<Self>,
+        text: String,
+        then: impl FnOnce(&Arc<Self>, bool) + Send + 'static,
+    ) {
+        let inner = self.clone();
+        let done = ClipboardDone::new(move |done| {
+            let host = inner.clone();
+            inner.adapter.post(Box::new(move || then(&host, done)));
+        });
+        self.adapter
+            .write_clipboard(&ClipboardContent { text, html: None }, done);
+    }
+
     pub(super) fn motion_now(&self) -> Duration {
         let now = self.adapter.now();
         let main = self.main();
@@ -2778,6 +2862,8 @@ impl<A: PlatformAdapter> Inner<A> {
             // No session means the load failed and showed why; a later job has nothing to run on.
             let id = *inner.page.lock().unwrap_or_else(|p| p.into_inner());
             let (mut asked_frame, mut yielded) = (false, false);
+            let mut writes = Vec::new();
+            let page = inner.lifecycle.page();
             let result = id.filter(|_| inner.current(guard)).map(|id| {
                 std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     let session = app.page(id)?;
@@ -2793,6 +2879,7 @@ impl<A: PlatformAdapter> Inner<A> {
                     if let Some(due) = session.take_standard_due() {
                         inner.standard_reported(due);
                     }
+                    writes = session.take_clipboard_writes();
                     let wanted = session.take_fetches();
                     if !wanted.is_empty() {
                         inner.fetches_wanted(wanted);
@@ -2823,6 +2910,8 @@ impl<A: PlatformAdapter> Inner<A> {
                     host.schedule();
                 }
                 done(&host, result);
+                // After `done`, which keeps what waits for them.
+                host.write_clipboard(page, writes);
                 // After `done`, whose frame for what the job changed then reaches the worker
                 // first: as in a browser, a yield's continuation waits behind a due frame.
                 if yielded {

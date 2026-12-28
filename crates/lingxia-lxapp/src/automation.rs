@@ -1389,7 +1389,7 @@ pub async fn page_input_seq(app: &Arc<LxApp>, page_name: Option<&str>) -> Result
     }
 }
 
-/// Wait until the GPU page took a pointer input past `after` and committed what it did.
+/// Wait for the GPU page's press past `after` to end and its effects to commit.
 pub async fn page_settle(
     app: &Arc<LxApp>,
     page_name: Option<&str>,

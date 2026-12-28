@@ -1256,8 +1256,7 @@ fn refuse_taken_name(name: &str, project_root: &Path) -> Result<()> {
     let root = log_store::canonical_project_root(project_root);
     let all = lingxia_control_protocol::dev_session::broker::list_sessions_spawning(
         &log_store::spawn_broker,
-    )
-    .unwrap_or_default();
+    )?;
     if let Some(taken) = all.iter().find(|session| {
         session
             .name
@@ -1317,8 +1316,7 @@ fn start_background_session(
         |child_pid| {
             let sessions = lingxia_control_protocol::dev_session::broker::list_sessions_spawning(
                 &log_store::spawn_broker,
-            )
-            .context("Failed to query the dev-session broker")?;
+            )?;
             let owner = BackgroundChild {
                 pid: child_pid,
                 target: expected_target.as_deref(),
@@ -1537,8 +1535,7 @@ fn stop_session(project_root: &Path, selector: Option<&str>) -> Result<()> {
             // A name, or TARGET@<dir>, names one session on this machine, so
             // it reaches another project's session too.
             if let Some(query) = selector.map(str::trim).filter(|value| !value.is_empty()) {
-                let all = lingxia_control_protocol::dev_session::broker::list_sessions()
-                    .context("Failed to list dev sessions")?;
+                let all = lingxia_control_protocol::dev_session::broker::list_sessions()?;
                 let named = all.iter().find(|s| s.name.as_deref() == Some(query));
                 let located = || {
                     query.contains('@').then(|| {
@@ -2453,6 +2450,30 @@ mod tests {
             read_pid(&dir.path().join("child.pid")),
             Duration::from_secs(5)
         ));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_denied_broker_query_stops_the_background_owner_after_one_poll() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut polls = Vec::new();
+        let error = run_background_owner::<()>(
+            never_ready_owner(dir.path()),
+            &dir.path().join("dev.log"),
+            Duration::from_secs(2),
+            &AtomicBool::new(false),
+            |pid| {
+                polls.push(sysinfo::Pid::from_u32(pid));
+                Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied).into())
+            },
+        )
+        .unwrap_err();
+        assert_eq!(polls.len(), 1);
+        assert_eq!(
+            error.downcast_ref::<std::io::Error>().unwrap().kind(),
+            std::io::ErrorKind::PermissionDenied
+        );
+        assert!(wait_for_pid_exit(polls[0], Duration::from_secs(5)));
     }
 
     #[cfg(unix)]

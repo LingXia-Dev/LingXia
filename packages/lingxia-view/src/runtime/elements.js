@@ -91,10 +91,10 @@ const wheelEvent = ({ dx, dy, shift, alt, meta, ctrl, ...event }) => Object.free
 const boxTags = new Set(['view', 'popover', 'dialog', 'text', 'button', 'vector', 'scroll', 'list', 'canvas', 'image', 'input', 'textarea', 'checkbox', 'switch', 'slider', 'select', 'video', 'webview']);
 // An editor's `keys` take these, `Mod+Shift+<A-Z>` and every `useKeyCommand` chord.
 const editingKeys = new Set([
-  'ArrowUp', 'ArrowDown', 'Enter', 'Shift+Enter', 'Escape', 'Home', 'End', 'PageUp', 'PageDown',
-  'Backspace', 'Tab', 'Shift+Tab',
+  'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Shift+ArrowUp', 'Shift+ArrowDown',
+  'Enter', 'Shift+Enter', 'Escape', 'Home', 'End', 'PageUp', 'PageDown', 'Backspace', 'Delete', 'Tab', 'Shift+Tab',
 ]);
-const shiftLetterKey = /^Mod\+Shift\+[A-Z]$/;
+const shiftLetterKey = /^Mod\+Shift\+[A-Y]$/;
 const pointerTags = new Set(['view', 'popover', 'button', 'vector', 'canvas']), pointerAxes = new Set(['x', 'y', 'both', 'none']);
 const callbackOf = (callback, kind = 'void', isolated = false, press = undefined, site = undefined) => ({ callback, kind, isolated, press, site });
 
@@ -1184,8 +1184,10 @@ function resolveElement(tag, original, children, identity, depth, parent, locati
       // Keys the page takes from the editor: the map's keys are the capture set.
       if (props.keys !== undefined) {
         const map = props.keys, keys = map && typeof map === 'object' ? Object.keys(map) : null;
+        const refused = keys?.find(key => has(authoringRules.key.keys, key));
+        if (refused) throw Error(`VIEW_INPUT: ${authoringRules.key.keys[refused]}`);
         if (!keys || !keys.length || keys.some(key => !(editingKeys.has(key) || shiftLetterKey.test(key) || isEditorChord(key)) || typeof map[key] !== 'function'))
-          throw Error(`VIEW_INPUT: keys maps ${[...editingKeys].join(', ')}, Mod+Shift+<A-Z> or a useKeyCommand chord to functions`);
+          throw Error(`VIEW_INPUT: keys maps ${[...editingKeys].join(', ')}, Mod+Shift+<A-Y> or a useKeyCommand chord to functions`);
         if (!disabled) {
           wire('keyMap', keys.join(' '));
           // Named `keys` in failures: the page wrote no onKeyDown.
@@ -1203,6 +1205,24 @@ function resolveElement(tag, original, children, identity, depth, parent, locati
       if (props.onPaste !== undefined) {
         if (typeof props.onPaste !== 'function') throw Error('VIEW_INPUT: onPaste takes a function');
         if (!disabled && props.readOnly !== true) on('onPaste', props.onPaste, 'paste');
+      }
+      for (const name of ['onUndo', 'onRedo']) if (props[name] !== undefined) {
+        if (typeof props[name] !== 'function') throw Error(`VIEW_INPUT: ${name} takes a function`);
+        // A read-only editor has nothing to undo: its undo is the page's.
+        if (!disabled && props.readOnly !== true) on(name, props[name], 'command');
+      }
+      for (const name of ['onCopy', 'onCut']) if (props[name] !== undefined) {
+        if (typeof props[name] !== 'function') throw Error(`VIEW_INPUT: ${name} takes a function`);
+        // What a password field holds leaves it no way, and a read-only one cuts nothing.
+        if (!disabled && !secure && (name === 'onCopy' || props.readOnly !== true)) on(name, props[name], 'command');
+      }
+      if (props.onSelectAll !== undefined) {
+        if (typeof props.onSelectAll !== 'function') throw Error('VIEW_INPUT: onSelectAll takes a function');
+        if (!disabled) on('onSelectAll', props.onSelectAll, 'command');
+      }
+      for (const name of ['canUndo', 'canRedo', 'canCopy']) if (props[name] !== undefined) {
+        if (typeof props[name] !== 'boolean') throw Error(`VIEW_INPUT: ${name} takes a boolean`);
+        wire(name, +props[name]);
       }
       // The caret entered or left the editor.
       focusEvents(props, disabled, on);
@@ -1524,7 +1544,7 @@ function authoredRules(tag, props, parent) {
   for (const name of named) {
     const value = props[name];
     for (const rule of authoringRules.prop[name])
-      if ((!rule.on || rule.on.includes(kind)) && (!('value' in rule) || rule.value === value) && breaks(rule, kind, role, props)) throw Error(`VIEW_PROP: ${rule.error}`);
+      if ((!rule.on || rule.on.includes(kind)) && (!('value' in rule) || rule.value === value) && breaks(rule, kind, role, props)) throw Error(`${rule.code ?? 'VIEW_PROP'}: ${rule.error}`);
   }
 }
 

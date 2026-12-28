@@ -11,13 +11,12 @@ final class ProfileRules {
     static final ProfileRules NONE =
             new ProfileRules(
                     false, false, false, false, false, false, false, false, false, false, false,
-                    false, false, false);
+                    false, false, false, false);
 
     final boolean bridgeTransport;
     final boolean embedMailbox;
     final boolean nativeComponentBridge;
     final boolean nativeConsole;
-    final boolean logsUrls;
     final boolean newWindowsWithoutHandler;
     final boolean scriptedWindows;
     final boolean downloads;
@@ -27,13 +26,14 @@ final class ProfileRules {
     final boolean proxy;
     final boolean scrollbars;
     final boolean provenDocumentBinding;
+    final boolean browser;
+    final boolean whiteGround;
 
     private ProfileRules(
             boolean bridgeTransport,
             boolean embedMailbox,
             boolean nativeComponentBridge,
             boolean nativeConsole,
-            boolean logsUrls,
             boolean newWindowsWithoutHandler,
             boolean scriptedWindows,
             boolean downloads,
@@ -42,12 +42,13 @@ final class ProfileRules {
             boolean siteStorage,
             boolean proxy,
             boolean scrollbars,
-            boolean provenDocumentBinding) {
+            boolean provenDocumentBinding,
+            boolean browser,
+            boolean whiteGround) {
         this.bridgeTransport = bridgeTransport;
         this.embedMailbox = embedMailbox;
         this.nativeComponentBridge = nativeComponentBridge;
         this.nativeConsole = nativeConsole;
-        this.logsUrls = logsUrls;
         this.newWindowsWithoutHandler = newWindowsWithoutHandler;
         this.scriptedWindows = scriptedWindows;
         this.downloads = downloads;
@@ -57,6 +58,8 @@ final class ProfileRules {
         this.proxy = proxy;
         this.scrollbars = scrollbars;
         this.provenDocumentBinding = provenDocumentBinding;
+        this.browser = browser;
+        this.whiteGround = whiteGround;
     }
 
     /** A missing or non-boolean rule rejects the token: no rule has a default. */
@@ -69,7 +72,6 @@ final class ProfileRules {
                 rule(rules, "embed_mailbox"),
                 rule(rules, "native_component_bridge"),
                 rule(rules, "native_console"),
-                rule(rules, "logs_urls"),
                 rule(rules, "new_windows_without_handler"),
                 rule(rules, "scripted_windows"),
                 rule(rules, "downloads"),
@@ -78,7 +80,9 @@ final class ProfileRules {
                 rule(rules, "site_storage"),
                 rule(rules, "proxy"),
                 rule(rules, "scrollbars"),
-                rule(rules, "proven_document_binding"));
+                rule(rules, "proven_document_binding"),
+                rule(rules, "browser"),
+                rule(rules, "white_ground"));
     }
 
     private static boolean rule(JSONObject rules, String name) {

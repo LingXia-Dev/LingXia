@@ -29,9 +29,11 @@ import {
   exitWebFullscreen,
   reloadWebView,
   webViewBack,
+  webViewBackPastErrors,
   forgetWebViewHistory,
   dismissWebJsDialogs
 } from '../lxapp/WebViewBridge';
+import { clearSharedWebData } from '../lxapp/WebSharedData';
 import { captureAppScreenshot } from './AppScreenshot';
 import { setKeepScreenOn } from './DisplayAwake';
 import { animationTypeFromInt } from '../lxapp/NavigationBar';
@@ -324,6 +326,11 @@ class NativeBridge {
       return clearBrowsingData(webtag);
     });
 
+    this.register('clearSharedWebData', (what: string, callbackId: string) => {
+      clearSharedWebData(what, callbackId);
+      return true;
+    });
+
     // WebView user agent
     this.register('setUserAgentOverride', (webtag: string, mode: string, userAgent: string) => {
       return setUserAgentOverride(webtag, mode, userAgent);
@@ -344,6 +351,10 @@ class NativeBridge {
 
     this.register('webViewBack', (webtag: string) => {
       return webViewBack(webtag);
+    });
+
+    this.register('webViewBackPastErrors', (webtag: string, failed: string) => {
+      return webViewBackPastErrors(webtag, failed);
     });
 
     this.register('forgetWebViewHistory', (webtag: string) => {
@@ -638,9 +649,12 @@ class NativeBridge {
       title: string,
       body: string,
       activationToken: string,
-      deliverAtMs: string
+      deliverAtMs: string,
+      silent: string,
+      postWhenFrontmost: string
     ): void => {
-      LxAppNotification.show(callbackId, id, title, body, activationToken, deliverAtMs);
+      LxAppNotification.show(callbackId, id, title, body, activationToken, deliverAtMs,
+        silent === 'true', postWhenFrontmost === 'true');
     });
 
     this.register('setAppBadge', (callbackId: string, text: string): void => {

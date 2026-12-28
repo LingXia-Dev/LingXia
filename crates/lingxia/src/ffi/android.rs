@@ -781,23 +781,10 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_onLxAppClosed(
     _class: JClass,
     appid: JString,
     session_id: jlong,
-) -> jboolean {
-    env.with_env(|env| -> Result<jboolean, jni::errors::Error> {
+) -> jint {
+    env.with_env(|env| -> Result<jint, jni::errors::Error> {
         let appid: String = appid.try_to_string(env)?;
-        let Some(lxapp) = lxapp::try_get(&appid) else {
-            warn!("Received close event for unknown lxapp: {}", appid);
-            return Ok(false);
-        };
-        if session_id <= 0 {
-            warn!("Ignoring close event with invalid session_id for {}", appid);
-            return Ok(false);
-        }
-        let session_id = session_id as u64;
-        if session_id != lxapp.session_id() {
-            return Ok(false);
-        }
-        lxapp.on_lxapp_closed(session_id);
-        Ok(true)
+        Ok(crate::close::report(&appid, session_id) as jint)
     })
     .resolve::<ThrowRuntimeExAndDefault>()
 }
@@ -1381,6 +1368,14 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_getCurrentLxApp<'a>(
     .resolve::<ThrowRuntimeExAndDefault>()
 }
 
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_openInitialHome(
+    _env: EnvUnowned,
+    _class: JClass,
+) -> jboolean {
+    crate::bootstrap::open_initial_home(false) as jboolean
+}
+
 /// Get runtime session id for a specific LxApp.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_lingxia_app_NativeApi_getLxAppSessionId<'a>(
@@ -1840,6 +1835,25 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_browserTabAtStart(
     .resolve::<ThrowRuntimeExAndDefault>()
 }
 
+/// The address that failed or crashed, while the error page stands for it; null otherwise.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_browserTabFailedUrl<'a>(
+    mut env: EnvUnowned<'a>,
+    _class: JClass<'a>,
+    tab_id: JString<'a>,
+) -> JString<'a> {
+    env.with_env(|env| -> Result<JString, jni::errors::Error> {
+        let Ok(tab_id) = tab_id.try_to_string(env) else {
+            return Ok(JString::null());
+        };
+        match crate::browser::tab_failed_url(&tab_id.to_string()) {
+            Some(url) => env.new_string(url),
+            None => Ok(JString::null()),
+        }
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
 /// One-shot: true once after the user's New Tab, when the start page should take focus.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_lingxia_app_NativeApi_browserTakeStartFocus(
@@ -1995,6 +2009,44 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_browserTabNavigate(
             Err(_) => return Ok(false),
         };
         Ok(crate::browser::navigate(&tab_id, &url).is_ok())
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_browserTabReload(
+    mut env: EnvUnowned,
+    _class: JClass,
+    tab_id: JString,
+) -> jboolean {
+    env.with_env(|env| -> Result<jboolean, jni::errors::Error> {
+        let tab_id: String = tab_id.try_to_string(env)?.to_string();
+        Ok(crate::browser::reload(&tab_id))
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+/// Puts an image of the tab's page on the clipboard. It is fetched on the way.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_browserCopyImage(
+    mut env: EnvUnowned,
+    _class: JClass,
+    tab_id: JString,
+    url: JString,
+    user_agent: JString,
+    cookie: JString,
+) {
+    env.with_env(|env| -> Result<(), jni::errors::Error> {
+        let tab_id: String = tab_id.try_to_string(env)?.to_string();
+        let url: String = url.try_to_string(env)?.to_string();
+        let user_agent: String = user_agent.try_to_string(env)?.to_string();
+        let cookie: String = cookie.try_to_string(env)?.to_string();
+        let given = |text: String| (!text.is_empty()).then_some(text);
+        if let Err(e) = crate::browser::copy_image(&tab_id, &url, given(user_agent), given(cookie))
+        {
+            error!("[Android] browserCopyImage failed: {}", e);
+        }
+        Ok(())
     })
     .resolve::<ThrowRuntimeExAndDefault>()
 }

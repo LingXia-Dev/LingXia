@@ -35,8 +35,8 @@ pub use wheel::{Magnify, NOTCH, WHEEL_IDLE, Wheel, WheelPhase};
 pub use accessibility::AccessibilityAction;
 use effects::press;
 pub use effects::{
-    AccessibilityEffect, ClickInfo, Dispatch, Effect, HapticKind, PinchReport, PointerReport,
-    Sample, WheelReport,
+    AccessibilityEffect, ClickInfo, Dispatch, EditorTouch, Effect, HapticKind, PinchReport,
+    PointerReport, Sample, WheelReport,
 };
 pub(crate) use keyboard::SCROLL_PAGE;
 pub use keyboard::{CHAR_BASE, DEVICE_BASE, Key, MOD_BASE, MOD_SHIFT_BASE};
@@ -70,6 +70,7 @@ struct Activation {
     scale: f32,
     point: Option<[f32; 2]>,
     word: bool,
+    touch: Option<EditorTouch>,
     keyboard: bool,
     click: ClickInfo,
 }
@@ -85,6 +86,8 @@ struct Gesture {
     dragging: bool,
     moved: bool,
     long_pressed: bool,
+    /// Held past the long press on an editor without the focus, which the release gives it.
+    held_editor: bool,
     /// The innermost `onContextMenu` element under a finger: a long press asks for its menu.
     context: Option<usize>,
     /// A selectable static text under the press, for long-press selection.
@@ -927,6 +930,7 @@ impl ViewInteraction {
                         commit: next.commit,
                         point: None,
                         word: false,
+                        touch: None,
                         keyboard: false,
                     });
                 }
@@ -1111,6 +1115,17 @@ impl ViewInteraction {
         ClickInfo::pointer(kind, modifiers, detail)
     }
 
+    /// The activation just queued came from a finger or pen. A mouse, and a desktop's touch
+    /// screen, open no menu by pressing.
+    fn touched(&mut self, touch: EditorTouch, kind: PointerKind) {
+        if !self.fine_pointer
+            && kind != PointerKind::Mouse
+            && let Some(activation) = &mut self.activation
+        {
+            activation.touch = Some(touch);
+        }
+    }
+
     fn activate_target(
         &mut self,
         index: usize,
@@ -1155,6 +1170,7 @@ impl ViewInteraction {
             scale: frame.scale,
             point,
             word,
+            touch: None,
             keyboard: false,
             click,
         });
@@ -1193,6 +1209,7 @@ impl ViewInteraction {
                         commit: frame.commit,
                         point: activation.point,
                         word: activation.word,
+                        touch: activation.touch,
                         keyboard: activation.keyboard,
                     });
                 } else if let Some(handle) = node.on_click.filter(|handle| *handle != 0) {

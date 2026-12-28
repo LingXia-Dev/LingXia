@@ -24,8 +24,7 @@ export class LxAppPush {
       const rc: number = onPushlinkReceived(url, t);
       hilog.info(DOMAIN, TAG, `PushLink forwarded, trigger=${t}, rc=${rc}`);
     } catch (e) {
-      const err: Error = e as Error;
-      LxLog.e(TAG, `handlePushLink error for ${url}: ${JSON.stringify(err)}`);
+      LxLog.e(TAG, 'handlePushLink failed');
     }
   }
   /**

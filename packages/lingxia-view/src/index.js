@@ -27,6 +27,6 @@ export { useKeyCommand, keyCaps, DIGIT_KEYS } from './runtime/key-commands.js';
 export { useAbortSignal } from './runtime/abort.js';
 export { reveal } from './runtime/reveal.js';
 export { haptics } from './runtime/haptic.js';
-export { requestCopy as copy } from './runtime/actions.js';
+export { copy } from './runtime/clipboard.js';
 export { format } from './runtime/format.js';
 export { dateParts, fromDateParts, isTimeZone } from '@lingxia/logic/time';

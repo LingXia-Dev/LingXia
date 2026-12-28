@@ -1,4 +1,4 @@
-import { cx, useElement, useId, useLocal, type AutoComplete, type Child, type Editor, type ElementHandle, type Local } from '@lingxia/view';
+import { cx, useElement, useId, useLocal, type AutoComplete, type Child, type Editor, type EditorCommandEvent, type ElementHandle, type Local, type PasteEvent } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { useControlSize } from '../density';
 import { Field, type FieldOwnProps } from '../Field/Field';
@@ -10,6 +10,7 @@ import { textInputRecipe as r } from './TextInput.recipe';
 import { inputGroupRecipe } from '../InputGroup/InputGroup.recipe';
 import { joinedCorners, joinedPlace, useJoined } from '../internal/joined';
 import { dataOf } from '../internal/data';
+import { editingOf } from '../internal/editing';
 
 /** Controlled by the app (`value` + `onChange`), or bound to a View-local cell (`bind`). */
 export type TextInputBinding =
@@ -32,7 +33,32 @@ export type TextInputMode = 'text' | 'numeric' | 'decimal' | 'tel' | 'email';
 export type TextInputEnterKeyHint = 'enter' | 'done' | 'go' | 'next' | 'previous' | 'search' | 'send';
 export type TextInputAutoCapitalize = 'none' | 'sentences' | 'words' | 'characters';
 
-export type TextInputProps = FieldOwnProps & TextInputBinding & {
+/**
+ * What the person asks of the text, heard before the field does it, exactly as on the View's `<input>`:
+ * the field goes on by itself unless the handler calls `event.preventDefault()`.
+ */
+export interface TextEditingProps {
+  /** Before a paste goes in, with its `text`, `html` and `files`. */
+  onPaste?: (event: PasteEvent) => void;
+  /** Copy, from a key, a menu or the selection bar; `copy()` in the handler takes the place of the selected text. */
+  onCopy?: (event: EditorCommandEvent) => void;
+  /** Cut; as `onCopy`, and the field then removes the selected text. */
+  onCut?: (event: EditorCommandEvent) => void;
+  /** Undo, from a key, a menu, the selection bar or a gesture. Goes with `onRedo`. */
+  onUndo?: (event: EditorCommandEvent) => void;
+  /** Redo. Goes with `onUndo`. */
+  onRedo?: (event: EditorCommandEvent) => void;
+  /** Select all, from a key, a menu or the selection bar. */
+  onSelectAll?: (event: EditorCommandEvent) => void;
+  /** Whether the menus offer Undo; left out, they do. Needs `onUndo`. */
+  canUndo?: boolean;
+  /** Whether the menus offer Redo; left out, they do. Needs `onRedo`. */
+  canRedo?: boolean;
+  /** Whether the menus offer the Copy and Cut you handle; left out, they do while text is selected. Needs `onCopy` or `onCut`. */
+  canCopy?: boolean;
+}
+
+export type TextInputProps = FieldOwnProps & TextInputBinding & TextEditingProps & {
   /** A `useElement()` or `useEditor()` handle on the text field: to focus it, or edit its text, from code, as a Popover's `initialFocus`. */
   ref?: ElementHandle | Editor;
   /** A button that empties the text, shown while there is text. @default false */
@@ -161,6 +187,7 @@ export function TextInput(props: TextInputProps) {
               onSubmit={onSubmit && (({ value }) => onSubmit(value))}
               onFocus={onFocus}
               onBlur={onBlur}
+              {...editingOf(props)}
               keys={onCancel && { Escape: event => { event.preventDefault(); onCancel(); } }}
               className={inputClass}
             />
@@ -189,6 +216,7 @@ export function TextInput(props: TextInputProps) {
               onSubmit={onSubmit && (({ value }) => onSubmit(value))}
               onFocus={onFocus}
               onBlur={onBlur}
+              {...editingOf(props)}
               keys={onCancel && { Escape: event => { event.preventDefault(); onCancel(); } }}
               className={inputClass}
             />

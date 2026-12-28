@@ -69,6 +69,7 @@ final class LxAppMacAppUIRuntime: NSObject {
 
     private var visibleSurfaceIDs = Set<String>()
     private var openedSurfaceIDs = Set<String>()
+    private var retryInitialHome = false
     /// Runtime edge overrides from `lx.openSurface({surface, edge})`; the
     /// declared `lingxia.yaml` edge applies when absent.
     private var managedEdgeOverrides: [String: LxAppUIConfig.Edge] = [:]
@@ -229,6 +230,12 @@ final class LxAppMacAppUIRuntime: NSObject {
             self?.dismissVisibleIndependentPanels()
         }
         installAppActivationActivators()
+        let opensLxAppOnLaunch = (uiConfig.launch.openOnLaunch ?? true)
+            && rootSurface.content.kind == .lxapp
+        if opensLxAppOnLaunch, rootSurface.role == .main,
+           let home = appConfig.homeAppId, !home.isEmpty, rootSurface.content.appId == home {
+            shell.pendingInitialMain = home
+        }
         guard let ownerAppId = graphOwnerAppId,
               SurfaceSwitcherBridge.replaceDeclaredMains(
                   ownerAppId: ownerAppId,
@@ -243,8 +250,6 @@ final class LxAppMacAppUIRuntime: NSObject {
             throw LxAppUIError.invalidConfig("failed to register declared surfaces")
         }
         refreshChromeActions()
-        let opensLxAppOnLaunch = (uiConfig.launch.openOnLaunch ?? true)
-            && rootSurface.content.kind == .lxapp
         if uiConfig.launch.openOnLaunch ?? true {
             try openSurface(id: uiConfig.launch.initialSurface)
         }
@@ -256,6 +261,12 @@ final class LxAppMacAppUIRuntime: NSObject {
            !launchHomeControlLogic() {
             LXLog.error("Home control Logic failed to launch", category: "MacAppUI")
         }
+    }
+
+    func initialHomeFailed() {
+        retryInitialHome = true
+        openedSurfaceIDs.remove(rootSurface.id)
+        visibleSurfaceIDs.remove(rootSurface.id)
     }
 
     deinit {
@@ -461,6 +472,7 @@ final class LxAppMacAppUIRuntime: NSObject {
             // its appId. Returning false here would fall through to the main
             // tab path — an aside must never enter the sidebar.
             guard let primaryAppId = graphOwnerAppId else { return false }
+            if !openedSurfaceIDs.contains(panelId) { showForPanel(panelId) }
             shell.storeSession(sessionId, for: appId)
             shell.registerPanelWithContent(
                 id: panelId,
@@ -554,6 +566,8 @@ final class LxAppMacAppUIRuntime: NSObject {
             return false
         }
 
+        // One that starts anew where it is opened already is nothing the app opened.
+        if !openedSurfaceIDs.contains(panelId) { showForPanel(panelId) }
         shell.storeSession(sessionId, for: appId)
         // Register the aside lxapp panel slot/content (hidden) before mutating
         // the Rust surface graph. The registerHostAside commit below is the only
@@ -601,8 +615,16 @@ final class LxAppMacAppUIRuntime: NSObject {
         }
     }
 
+    /// Whether a toggle hides `id`. What was open when the window went to the Dock or was closed
+    /// comes back instead. A popover of the menu bar item has a window of its own.
+    private func isOnScreen(_ id: String) -> Bool {
+        guard visibleSurfaceIDs.contains(id) else { return false }
+        if let surface = surfaceById[id], isIndependentPanelSurface(surface) { return true }
+        return shell.window?.isVisible == true && !shell.isPutAway
+    }
+
     private func toggleSurface(id: String, sourceActivatorID: String? = nil) {
-        if visibleSurfaceIDs.contains(id) {
+        if isOnScreen(id) {
             _ = hideManagedSurface(id: id, updateGraph: true)
         } else {
             openSurfaceHandlingError(id: id, sourceActivatorID: sourceActivatorID)
@@ -614,7 +636,7 @@ final class LxAppMacAppUIRuntime: NSObject {
     @discardableResult
     func toggleManagedSurface(id: String) -> Bool {
         if runtimeLxAppPanels[id] != nil {
-            if visibleSurfaceIDs.contains(id) {
+            if isOnScreen(id) {
                 _ = hideManagedSurface(id: id, updateGraph: true)
             } else {
                 _ = openManagedSurface(id: id)
@@ -622,12 +644,21 @@ final class LxAppMacAppUIRuntime: NSObject {
             return true
         }
         guard surfaceById[id] != nil else { return false }
-        if visibleSurfaceIDs.contains(id) {
+        if isOnScreen(id) {
             _ = hideManagedSurface(id: id, updateGraph: true)
         } else {
             _ = openManagedSurface(id: id)
         }
         return true
+    }
+
+    /// The window for what opens in the side panel. Back from a close, it has the main it had.
+    private func showForPanel(_ id: String, nothingNew: Bool = false) {
+        shell.showForOpen(nothingNew: nothingNew || shell.workspaceManager.isPanelVisible(id: id))
+        guard shell.window?.isVisible == true, let ownerAppId = graphOwnerAppId,
+              let activeId = SurfaceSwitcherBridge.snapshot(ownerAppId: ownerAppId)?.activeSurfaceId
+        else { return }
+        visibleSurfaceIDs.insert(activeId)
     }
 
     /// Ensure a declared provider is visible with the core-resolved
@@ -646,7 +677,7 @@ final class LxAppMacAppUIRuntime: NSObject {
                 managedEdgeOverrides[id] = previousEdge
                 return false
             }
-            shell.showForOpen()
+            showForPanel(id)
             guard registerHostAside(
                 primaryAppId,
                 id,
@@ -707,6 +738,7 @@ final class LxAppMacAppUIRuntime: NSObject {
             || (nextRole == .aside && nextEdge != previousEdge)
         let wasVisible = visibleSurfaceIDs.contains(id)
         if wasVisible && !presentationChanged && nextRole != .main {
+            showForPanel(id, nothingNew: true)
             return true
         }
 
@@ -1109,6 +1141,12 @@ final class LxAppMacAppUIRuntime: NSObject {
             positionPanelWindow(for: sourceActivatorID)
         }
 
+        if retryInitialHome, surface.id == rootSurface.id {
+            retryInitialHome = false
+            if LxAppActiveHost.requestHome(using: controller) {
+                shell.pendingInitialMain = surface.content.appId
+            }
+        }
         shell.showForOpen(nothingNew: nothingNew)
         if switcher?.activeSurfaceId == surface.id, openedSurfaceIDs.contains(surface.id) {
             visibleSurfaceIDs.insert(surface.id)
@@ -1127,7 +1165,7 @@ final class LxAppMacAppUIRuntime: NSObject {
 
         switch surface.content.kind {
         case .lxapp:
-            if !openedSurfaceIDs.contains(surface.id) {
+            if !openedSurfaceIDs.contains(surface.id), surface.content.appId != shell.pendingInitialMain {
                 try openLxAppSurface(surface, presentation: .normal)
             }
         case .native:
@@ -1287,7 +1325,7 @@ final class LxAppMacAppUIRuntime: NSObject {
             hostView.unmount()
         }
 
-        let path = normalizedPath(try surface.content.resolvedLxAppPath())
+        let path = normalizedPath(try surface.content.resolvedLxAppPath(main: surface.role == .main))
         let surfaceID = surface.id
         let requestedSourceActivatorID = sourceActivatorID
         independentPanelDisplayTasks[surface.id]?.cancel()
@@ -1327,7 +1365,8 @@ final class LxAppMacAppUIRuntime: NSObject {
     }
 
     private func openAttachPanelSurface(_ surface: LxAppUIConfig.Surface) throws {
-        if let parentID = surface.attachTo, !visibleSurfaceIDs.contains(parentID) {
+        // Only an empty main area gets the parent: a panel docks beside whatever main is there.
+        if let parentID = surface.attachTo, !openedSurfaceIDs.contains(parentID) {
             try openSurface(id: parentID)
         }
 
@@ -1344,7 +1383,7 @@ final class LxAppMacAppUIRuntime: NSObject {
         }
 
         if openedSurfaceIDs.contains(surface.id) {
-            shell.showForOpen()
+            showForPanel(surface.id)
             // The panel is already registered. Re-enter the graph through the
             // commit path so the layout plan places/shows it at the core edge.
             registerHostAsideForSurface(surface)
@@ -1365,7 +1404,7 @@ final class LxAppMacAppUIRuntime: NSObject {
             guard let appId = surface.content.appId, !appId.isEmpty else {
                 throw LxAppUIError.invalidConfig("surface \(surface.id) requires content.appId for lxapp content")
             }
-            openPanelLxapp(surface.id, appId, normalizedPath(try surface.content.resolvedLxAppPath()))
+            openPanelLxapp(surface.id, appId, normalizedPath(try surface.content.resolvedLxAppPath(main: surface.role == .main)))
         case .native:
             guard surface.content.isNativeTerminal else {
                 throw LxAppUIError.unsupported("surface \(surface.id) uses native content that cannot be presented as an aside")
@@ -1385,7 +1424,7 @@ final class LxAppMacAppUIRuntime: NSObject {
             guard let appId = surface.content.appId, !appId.isEmpty else {
                 throw LxAppUIError.invalidConfig("surface \(surface.id) requires content.appId for lxapp content")
             }
-            let path = normalizedPath(try surface.content.resolvedLxAppPath())
+            let path = normalizedPath(try surface.content.resolvedLxAppPath(main: surface.role == .main))
             let panelID: String?
             if case .panel = presentation {
                 panelID = surface.id
@@ -1429,7 +1468,7 @@ final class LxAppMacAppUIRuntime: NSObject {
         logTerminal(
             "runtime.openTerminal surface=\(id) position=\(position.rawValue) reused=\(reused) defaultHeight=\(String(format: "%.1f", defaultHeight)) windowFrameBefore=\(lxTerminalRuntimeFormatRect(shell.hostWindow?.frame ?? .zero))"
         )
-        shell.showForOpen()
+        showForPanel(id)
         let workspace = terminalWorkspaces[id]
             ?? LingXiaTerminalWorkspaceView(surfaceID: id)
         terminalWorkspaces[id] = workspace
@@ -1529,10 +1568,10 @@ final class LxAppMacAppUIRuntime: NSObject {
                     installIndependentPanelOutsideClickMonitorsIfNeeded()
                 }
             } else {
-                shell.showForOpen()
+                shell.showForOpen(nothingNew: mainAreaShows(surface))
             }
         case .aside:
-            shell.showForOpen()
+            shell.showForOpen(inSidePanel: id)
             shell.showPanel(id: id)
         }
     }
@@ -1864,10 +1903,19 @@ final class LxAppMacAppUIRuntime: NSObject {
         handlingAppActivation = true
         defer { handlingAppActivation = false }
         if !appActivationActivators.isEmpty {
-            LxAppShell.actOutside.mark()
-            for activator in appActivationActivators {
-                performActivator(id: activator.id)
+            LxAppShell.answerNow {
+                for activator in appActivationActivators {
+                    performActivator(id: activator.id)
+                }
             }
+            return true
+        }
+        let activeMain = graphOwnerAppId.flatMap {
+            SurfaceSwitcherBridge.snapshot(ownerAppId: $0)?.activeSurfaceId
+        }
+        if retryInitialHome,
+           activeMain == rootSurface.id || (activeMain == nil && getCurrentLxApp().appid.toString().isEmpty) {
+            openSurfaceHandlingError(id: rootSurface.id)
             return true
         }
         // No explicit app-activation activator: the Dock icon brings back a closed
@@ -1876,9 +1924,8 @@ final class LxAppMacAppUIRuntime: NSObject {
         // root also leaves that set when another main is active in a shown window.
         let window = shell.window
         if !(window?.isVisible ?? false), !(window?.isMiniaturized ?? false) {
-            guard openedSurfaceIDs.contains(rootSurface.id),
-                  let ownerAppId = graphOwnerAppId,
-                  let activeId = SurfaceSwitcherBridge.snapshot(ownerAppId: ownerAppId)?.activeSurfaceId
+            guard openedSurfaceIDs.contains(rootSurface.id) || retryInitialHome,
+                  let activeId = activeMain
             else {
                 openSurfaceHandlingError(id: rootSurface.id)
                 return true

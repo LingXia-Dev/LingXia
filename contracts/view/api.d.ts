@@ -296,7 +296,8 @@ export interface Editor extends ElementMembers {
   /**
    * Select `start..end` (UTF-16 offsets, `start <= end`; equal for a caret). A focused editor shows it
    * on the next frame; an unfocused one keeps it for its next focus. An editor the same handler's
-   * render brings on takes it as it arrives, checked against the text it opens with.
+   * render brings on takes it as it arrives, checked against the text it opens with. In a handler that
+   * also changes the value, it applies to the new value.
    */
   setSelection(start: number, end: number): void;
   /**
@@ -861,15 +862,16 @@ export interface PointerEnterEvent extends TimeStamped {}
 export interface PointerLeaveEvent extends TimeStamped {}
 /**
  * An editor's `keys`: the keys it hands to the page first while it keeps the caret. Only the keys listed
- * go to the page. As in the DOM, the editor then handles the key unless the handler calls
- * `event.preventDefault()`, and it does just what it does unlisted: the caret moves, Enter submits
- * or breaks the line, Tab moves focus, a chord runs its `useKeyCommand`. What is typed behind a listed key waits for the
- * frame its handler makes and goes to the field that has focus then, one the handler just built included. A held key
- * repeats; an input method that is composing keeps every key. `Backspace` comes only with the caret at the
- * start and nothing selected; elsewhere the field deletes. `Escape` left out closes the topmost overlay. `Mod` is Cmd on Apple and Ctrl elsewhere,
- * `Alt` is Option on Apple. A listed `Mod+Shift+` letter is the page's even where the platform edits
- * with it (⇧⌘Z redoes on Apple). A listed `Enter` hears a hardware Return before `onSubmit`;
- * the on-screen keyboard's action key still calls `onSubmit`.
+ * go to the page. Unless the handler calls `event.preventDefault()`, a listed key does exactly what it does when
+ * it is not listed: the caret moves, Tab moves on, Escape closes the topmost overlay, a chord goes on to
+ * `useKeyCommand`. Read cells in the handler, not values from the render: several keys can arrive before one
+ * render. What is typed behind a listed key waits for the frame its handler makes and goes to the field that has
+ * focus then, one the handler just built included. A held key repeats; an input method that is composing keeps
+ * every key. `Backspace`, `Delete`, `ArrowLeft` and `ArrowRight` are heard only at the edge of the text (`EdgeKeyName`),
+ * deletes by word or line as `Backspace` and `Delete`; elsewhere the field acts by itself. `Mod` is Cmd on Apple
+ * and Ctrl elsewhere, `Alt` is Option on Apple. Undo and redo are no keys: `onUndo` and `onRedo` hear them from
+ * everywhere. A listed `Enter` hears a hardware Return before `onSubmit`; the on-screen keyboard's action key
+ * still calls `onSubmit`.
  */
 export type EditorKeyName = EditingKeyName | KeyChordName;
 /**
@@ -877,24 +879,36 @@ export type EditorKeyName = EditingKeyName | KeyChordName;
  * line in a `<textarea>` even when `Enter` is listed: list it only to take it.
  */
 export type EditingKeyName =
-  | "ArrowUp" | "ArrowDown" | "Enter" | "Shift+Enter" | "Escape" | "Home" | "End" | "PageUp" | "PageDown"
-  | "Backspace" | "Tab" | "Shift+Tab" | `Mod+Shift+${KeyLetter}`;
+  | "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight" | "Shift+ArrowUp" | "Shift+ArrowDown"
+  | "Enter" | "Shift+Enter" | "Escape" | "Home" | "End" | "PageUp" | "PageDown"
+  | "Backspace" | "Delete" | "Tab" | "Shift+Tab" | `Mod+Shift+${Exclude<KeyLetter, "Z">}`;
 /** A letter key, as a chord names it. */
 export type KeyLetter =
   | "A" | "B" | "C" | "D" | "E" | "F" | "G" | "H" | "I" | "J" | "K" | "L" | "M" | "N" | "O" | "P" | "Q"
   | "R" | "S" | "T" | "U" | "V" | "W" | "X" | "Y" | "Z";
 /** The arrow chords an editor's `keys` and `useKeyCommand` take: `Mod+Shift+` or `Alt+` with Up or Down. */
 export type ArrowChord = "Mod+Shift+ArrowUp" | "Mod+Shift+ArrowDown" | "Alt+ArrowUp" | "Alt+ArrowDown";
-/** A plain arrow `useKeyCommand` takes, a viewer's previous and next: only when nothing focused uses it, never in an editor. */
+/** A plain arrow `useKeyCommand` takes, a viewer's previous and next: only when nothing focused uses it. In an editor, list it in `keys`, where it is heard at the edge. */
 export type PlainArrowKey = "ArrowLeft" | "ArrowRight";
 /** A key an editor's `keys` lists, before the editor handles it. */
 export interface EditorKeyEvent extends CancelableEvent {
   readonly key: EditorKeyName;
   /** The selection when the key arrived, UTF-16 offsets. */
   readonly selection: { readonly start: number; readonly end: number };
+  /**
+   * The field has nothing left for this key: `start` leads to what is before it in reading order, `end` to what is
+   * after. For ArrowUp and ArrowDown, with Shift too, that is the first and the last line as drawn.
+   */
+  readonly edge?: "start" | "end";
 }
+/** Heard only where the field has nothing left for the key, so `edge` is always there. */
+export type EdgeKeyName = "Backspace" | "Delete" | "ArrowLeft" | "ArrowRight";
+/** An `EdgeKeyName` in an editor's `keys`: nothing is selected, and unprevented it does nothing. */
+export interface EditorEdgeKeyEvent extends EditorKeyEvent { readonly edge: "start" | "end" }
 /** An editor's `keys`: a handler per key it hears before the editor. */
-export type EditorKeys = Partial<Record<EditorKeyName, (event: EditorKeyEvent) => void>>;
+export type EditorKeys = {
+  [K in EditorKeyName]?: (event: K extends EdgeKeyName ? EditorEdgeKeyEvent : EditorKeyEvent) => void;
+};
 /**
  * An element's laid-out content box, inside its padding and border, in px, and the widths
  * its content would take at its narrowest (`minContentWidth`: every line broken, as CSS
@@ -914,8 +928,7 @@ export interface Rect { readonly x: number; readonly y: number; readonly width: 
 /**
  * An editor's selection: UTF-16 offsets into its value (`start <= end`; equal for a caret), and where
  * it shows, in page px: `caret` (null while scrolled out of view) and a rect per selected line.
- * `line` is the laid-out line the caret is on, from 0, of `lineCount` (wrapped lines count): ArrowUp
- * leaves a block from line 0, ArrowDown from `lineCount - 1`; both are absent while the editor is scrolled out.
+ * `line` is the laid-out line the caret is on, from 0, of `lineCount` (wrapped lines count); both are absent while the editor is scrolled out.
  * Offsets count hidden shorthand; `caret`, `rects`, `line` and `lineCount` describe what is drawn,
  * after the shorthand this selection reveals.
  */
@@ -956,16 +969,24 @@ export interface CloseRequestEvent extends CancelableEvent {
  * A paste into an editor, before anything is inserted. `files` are a pasted picture or copied files,
  * as copies in the lxapp's temp storage; `omitted` names a flavor the platform left out (too large,
  * or files it could not copy). A picture that comes with text is pasted as the text.
+ * Text over 64 KiB is for the handler alone: the field does not insert it.
  */
 export interface PasteEvent extends CancelableEvent {
+  /** `''` when the source gave only `html` or files. */
   readonly text: string;
   readonly html?: string;
   readonly files: readonly PastedFile[];
-  readonly omitted: readonly ("html" | "files")[];
+  /** With `"text"` (over 2 MiB), `text` is `''`; not prevented, nothing is inserted and the selection stays. */
+  readonly omitted: readonly ("text" | "html" | "files")[];
   /** The UTF-16 range the paste replaces. */
   readonly selection: { readonly start: number; readonly end: number };
   /** "Paste as plain text" or "Paste and Match Style": no `html`. */
   readonly plain: boolean;
+}
+/** A command a text field hears before it acts: from a key, a menu, the selection bar or a gesture. */
+export interface EditorCommandEvent extends CancelableEvent {
+  /** The selection when the command arrived, UTF-16 offsets. */
+  readonly selection: { readonly start: number; readonly end: number };
 }
 /** A pasted or dropped file: an `lx://temp/…` copy (read it with `lx.fs`, upload it by path; copy it into userdata to keep it), its MIME type (`application/octet-stream` when unknown), its original name, and its size in bytes. */
 export interface PastedFile { readonly path: string; readonly type: string; readonly name?: string; readonly size: number }
@@ -1062,12 +1083,15 @@ export declare function reveal(id: string, options?: { block?: 'nearest' | 'star
  * reached through an action. A device or host without haptics ignores it.
  */
 export declare function haptics(kind?: HapticKind): void;
+/** What `copy` puts on the clipboard: `text` for every app, `html` for those that take formatting. */
+export interface ClipboardContent { readonly text: string; readonly html?: string }
 /**
- * From a handler: the page's Logic puts `text` on the system clipboard, as `lx.clipboard.writeText`
- * does, so it pastes in other apps. Settles once it is there; rejects as an action does when the
- * platform refuses it.
+ * Puts text on the system clipboard, with `html` for apps that take formatting, up to 2 MiB each; settles
+ * once it is there. From a handler; in `onCopy` and `onCut`, call it before the first `await`. Rejects with
+ * `E_INVALID_ARG` when both are empty, `E_QUOTA` over the limit and `E_INTERNAL` when the system refuses.
+ * `lx.clipboard` is what Logic calls. `copy` is the page's own, and mocks of `lx.clipboard` do not see it.
  */
-export declare function copy(text: string): Promise<void>;
+export declare function copy(content: string | ClipboardContent): Promise<void>;
 
 /** What the person did to leave: Back, or Home. */
 export type LeaveReason = "back" | "home";
@@ -1116,7 +1140,7 @@ export declare function useBackHandler(onBack: () => void, options?: { enabled?:
 export type KeyDigit = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9";
 /** The ten digit keys, to bind all of them in one `useKeyCommand`. */
 export declare const DIGIT_KEYS: readonly KeyDigit[];
-/** A key `useKeyCommand` binds after `Mod+`; A, C, V, X, Y and Z stay with editing. */
+/** A key `useKeyCommand` binds after `Mod+`; A, C, V, X and Y stay with editing, and Z binds as undo and redo alone. */
 export type KeyCommandKey =
   | "Enter" | "B" | "D" | "E" | "F" | "G" | "H" | "I" | "J" | "K" | "L" | "M" | "N" | "O" | "P" | "Q" | "R" | "S" | "T" | "U" | "W"
   | KeyDigit | "/" | "," | ".";
@@ -1139,7 +1163,7 @@ export type MediaKeyName =
   | "MediaPlayPause" | "MediaPlay" | "MediaPause" | "MediaStop" | "MediaTrackNext" | "MediaTrackPrevious"
   | "MediaFastForward" | "MediaRewind" | "MediaRecord";
 /** A page key command: a chord, or a key bound alone (the Menu key is `ContextMenu`). */
-export type KeyCommandName = KeyChordName | PlainArrowKey | "ContextMenu" | KeyDigit | RemoteKeyName | MediaKeyName;
+export type KeyCommandName = KeyChordName | "Mod+Z" | "Mod+Shift+Z" | PlainArrowKey | "ContextMenu" | KeyDigit | RemoteKeyName | MediaKeyName;
 /** A key as this platform shows it, for `<Kbd>`: `keys` `["⌘", "K"]` or `["Ctrl", "K"]`, `label` "Command K" or "Control K"; an arrow is `↑`, "Up Arrow"; a remote key `["CH+"]`, "Channel Up". */
 export interface KeyCaps { readonly keys: readonly string[]; readonly label: string }
 /** `useKeyCommand`'s options. */
@@ -1155,6 +1179,8 @@ export interface KeyCommandOptions {
  * key-up: a command is a press. The newest mounted binding of a key wins.
  * - A keyboard key (a chord, `ArrowLeft`/`ArrowRight`, a digit, `ContextMenu`) goes to the focus first:
  *   an editor, a slider, a menu, list or tree, an `onContextMenu`. The page gets what focus leaves.
+ * - In a field, undo is the field's; use its `onUndo`. `useKeyCommand("Mod+Shift+Z")` is redo: outside
+ *   Apple, Ctrl+Y runs it too. `enabled: false` grays the Edit menu entry.
  * - A remote or media key means nothing to focus and always reaches the page. A media key no binding
  *   takes goes to the full-screen video, else to the video or `lx.audio` player playing with sound,
  *   else to the one that last did. A video takes it only while its page shows and its box is in view;

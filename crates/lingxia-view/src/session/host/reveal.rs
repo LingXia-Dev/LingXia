@@ -412,6 +412,11 @@ impl Reveal {
         self.pending.is_some()
     }
 
+    /// The page is shown with no frame of its own on screen.
+    pub(super) fn blank(&self) -> bool {
+        self.blank_since.is_some()
+    }
+
     /// Frames this window completes count in the statistics: shown, or only covered.
     pub(super) fn counts_frames(&self) -> bool {
         !self.window_hidden || self.window_covered

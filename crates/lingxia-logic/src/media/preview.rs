@@ -137,6 +137,7 @@ fn start_preview(
         );
     }
 
+    let ready = crate::ui::ensure_may_show(&lxapp, "media.preview")?;
     let (abort_listener, abort_rx) = match signal {
         Some(signal_obj) => {
             let (listener, rx) = AbortListener::attach(&ctx, signal_obj)?;
@@ -153,14 +154,11 @@ fn start_preview(
         show_index_indicator,
     };
 
-    let session = match lingxia_service::media::preview_media(lxapp.platform.clone(), request) {
-        Ok(session) => session,
-        Err(err) => {
-            if let Some(listener) = abort_listener {
-                listener.detach();
-            }
-            return Err(js_error(err));
-        }
+    let finish = async move {
+        ready.await?;
+        let session = lingxia_service::media::preview_media(lxapp.platform.clone(), request)
+            .map_err(js_error)?;
+        session.finish().await.map_err(js_error)
     };
 
     let result_ctx = ctx.clone();
@@ -168,16 +166,16 @@ fn start_preview(
         // Settles on the native end or the caller's abort. No wall-clock timeout: the preview
         // is a person's screen, closed by them or by the signal; a lost native callback is a
         // bug to fix at its source. Dropping an unfinished `finish` closes the preview.
-        let outcome: Option<Result<PreviewEnd, lingxia_error::Error>> = match abort_rx {
-            Some(abort_rx) => match select(Box::pin(session.finish()), abort_rx).await {
-                Either::Left((end, _)) => Some(end),
-                Either::Right(_) => None,
+        let outcome: Option<JSResult<PreviewEnd>> = match abort_rx {
+            Some(abort_rx) => match select(abort_rx, Box::pin(finish)).await {
+                Either::Left(_) => None,
+                Either::Right((end, _)) => Some(end),
             },
-            None => Some(session.finish().await),
+            None => Some(finish.await),
         };
 
         let result: JSResult<JSObject> = match outcome {
-            Some(end) => end.map_err(js_error).and_then(|raw| {
+            Some(end) => end.and_then(|raw| {
                 let index = clamp_item_index(raw.last_index, metas.len());
                 let result = JSObject::new(&result_ctx);
                 result.set("reason", preview_close_reason(&raw.reason))?;

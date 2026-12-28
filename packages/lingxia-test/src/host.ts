@@ -24,6 +24,10 @@ export interface ResolvedHost {
   screenLocked(): boolean;
   /** Whether GPU pages keep working behind a locked screen. */
   runsWhileLocked: boolean;
+  /** Now on the page events' clock; `undefined` where the host records none. */
+  pageEventsNow(): number | undefined;
+  /** Waits for the frames shown pages owe, at most 10 s. */
+  owedFramesPresented(): Promise<void>;
   /** Spec attempts; `undefined` on a host that does not scope resources to them. */
   beginAttempt?(): number;
   endAttempt?(token: number): Promise<AttemptReclaim>;
@@ -91,6 +95,8 @@ export function resolveHost(): ResolvedHost {
       }
       : {}),
     runsWhileLocked: raw?.runsWhileLocked === true,
+    pageEventsNow: () => raw?.pageEventsNow?.() ?? undefined,
+    owedFramesPresented: async () => { await raw?.owedFramesPresented?.(); },
     screenLocked() {
       try {
         return raw?.screenLocked?.() === true;

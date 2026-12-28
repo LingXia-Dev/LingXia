@@ -105,11 +105,6 @@ internal final class LxAppSheetPresentationController: UIPresentationController,
         dimmingView.alpha = 0
         container.insertSubview(dimmingView, at: 0)
 
-        presented.layer.cornerRadius = M.cornerRadius
-        presented.layer.cornerCurve = .continuous
-        presented.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
-        presented.clipsToBounds = true
-
         // The content controller is in place since viewDidLoad: the grabber rises with it.
         grabber.translatesAutoresizingMaskIntoConstraints = false
         presented.addSubview(grabber)

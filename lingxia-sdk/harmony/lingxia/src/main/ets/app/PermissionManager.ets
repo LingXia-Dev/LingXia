@@ -1,5 +1,5 @@
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { abilityAccessCtrl, Permissions } from '@kit.AbilityKit';
+import { abilityAccessCtrl, bundleManager, Permissions } from '@kit.AbilityKit';
 import common from '@ohos.app.ability.common';
 import { onCallback } from 'liblingxia.so';
 import { LxLog } from './LxLog';
@@ -185,6 +185,19 @@ export class PermissionManager {
         ? PermissionManager.requestOnSetting(ctx, missing, anyIsEnough)
         : PermissionManager.requestPermissions(ctx, missing, anyIsEnough);
     });
+  }
+
+  /** Whether the app's module.json5 declares them all; the system grants no other. */
+  public static declares(permissions: Permissions[]): boolean {
+    try {
+      const declared = bundleManager.getBundleInfoForSelfSync(
+        bundleManager.BundleFlag.GET_BUNDLE_INFO_WITH_REQUESTED_PERMISSION).reqPermissionDetails;
+      return permissions.every((permission: Permissions) =>
+        declared.some((detail: bundleManager.ReqPermissionDetail) => detail.name === permission));
+    } catch (error) {
+      LxLog.e(TAG, `requested permissions unknown: ${String(error)}`);
+      return false;
+    }
   }
 
   public static async isGranted(permission: Permissions): Promise<boolean> {

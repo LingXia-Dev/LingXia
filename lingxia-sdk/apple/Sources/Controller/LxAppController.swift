@@ -192,6 +192,7 @@ public final class LxAppController {
     }
 
     /// Open the configured home app using this controller.
+    /// Throws `LxAppErrorPayload` with `OPEN_REJECTED` if another app opens first.
     @discardableResult
     public func openHomeApp(path: String = "") async throws -> LxAppSession {
         guard let homeAppId = LxAppRuntime.shared.info?.lxAppId ?? LxAppCore.getHomeLxAppId() else {
@@ -200,7 +201,31 @@ public final class LxAppController {
                 message: "No home app is available in the current runtime"
             )
         }
-        return try await open(LxAppOpenRequest(appId: homeAppId, path: path))
+        let request = LxAppOpenRequest(appId: homeAppId, path: path)
+        if path.isEmpty, getCurrentLxApp().appid.toString().isEmpty,
+           LxAppActiveHost.requestHome(using: self, waitForOpen: true) {
+            for await event in events {
+                switch event {
+                case .didOpen(let session) where session.presentation == .normal:
+                    guard session.appId == homeAppId else {
+                        throw LxAppErrorPayload(code: "OPEN_REJECTED", message: "Another app opened before home")
+                    }
+                    return session
+                case .didFailOpen(let failed, let error) where failed.appId == homeAppId && failed.presentation == .normal:
+                    throw error
+                default:
+                    continue
+                }
+            }
+            throw CancellationError()
+        }
+        return try await open(request)
+    }
+
+    func initialHomeFailed() {
+        guard let home = LxAppCore.getHomeLxAppId() else { return }
+        let error = LxAppErrorPayload(code: "OPEN_REJECTED", message: "open was rejected for \(home)")
+        emit(.didFailOpen(request: LxAppOpenRequest(appId: home, path: ""), error: error))
     }
 
     // MARK: - Internal

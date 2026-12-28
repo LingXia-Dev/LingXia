@@ -21,6 +21,7 @@ const GATE_TABS: &str = "com.example.asked-gate-tabs";
 /// [`GATE`] with a start page of its `onLaunch`, which takes its time in [`SLOW`].
 const START: &str = "com.example.asked-start";
 const SLOW: &str = "com.example.asked-slow";
+const NEVER: &str = "com.example.asked-never";
 /// [`GATE`] as a main the host configuration declares at `chat`.
 const DECLARED: &str = "com.example.asked-declared";
 /// Its `lxapp.ts` and `sign-in` page are the sign-in gate of the lifecycle guide.
@@ -43,11 +44,8 @@ const PARAMS_LOGIC: &str = r#"
         };
     } });"#;
 
-/// It goes to `note` by itself while its `onLaunch` runs.
-const RESETS: &str = "com.example.asked-resets";
-const RESETS_LOGIC: &str = r#"
-    globalThis.resets = () => lx.nav.reset({ page: "note" });
-    __registerApp({ async onLaunch() { await resets(); } });"#;
+/// Host code moves it while it shows nowhere.
+const MOVED: &str = "com.example.asked-moved";
 
 fn gated_logic() -> String {
     let guide = include_str!("../../../docs/skill/lxapp/lifecycle.md").replace("\r\n", "\n");
@@ -114,7 +112,8 @@ fn store() -> &'static lingxia::testing::TestStore {
         let store = lingxia::testing::TestStore::__desktop(__lingxia_install_routes).home(HOME);
         let packages = tempfile::tempdir().unwrap();
         let ordinary = [
-            HOME, CHAT, TABS, FULL, GATE, GATE_TABS, START, SLOW, DECLARED, GATED, PARAMS, RESETS,
+            HOME, CHAT, TABS, FULL, GATE, GATE_TABS, START, SLOW, NEVER, DECLARED, GATED, PARAMS,
+            MOVED,
         ];
         for appid in ordinary.into_iter().chain(RESERVED) {
             let dir = packages.path().join(appid);
@@ -128,9 +127,9 @@ fn store() -> &'static lingxia::testing::TestStore {
                     let start = "{ page: 'list', params: { id: 'start' } }";
                     format!("const start = {start}, launchMs = {ms};{GATE_LOGIC}")
                 }
+                NEVER => "__registerApp({ onLaunch() { return new Promise(() => {}); } });".into(),
                 GATED => gated_logic(),
                 PARAMS => PARAMS_LOGIC.to_string(),
-                RESETS => RESETS_LOGIC.to_string(),
                 _ => "__registerApp({});".to_string(),
             };
             let mut pages = Vec::new();
@@ -428,42 +427,28 @@ async fn a_tab_asked_of_an_open_lxapp_is_switched_to() {
     ends(TABS).await;
 }
 
-/// The host shows the start page, which is on top then, whatever Logic opened before.
+/// The host shows the start page, which is on top then, whatever its code opened before.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_page_logic_opened_before_the_host_shows_the_lxapp_is_below_its_start_page() {
+async fn a_page_opened_before_the_host_shows_the_lxapp_is_below_its_start_page() {
     let _turn = alone().await;
     opens(HOME, None, json!({}));
-    opens(RESETS, None, json!({}));
-    stands(RESETS, &["note", "home"]).await;
+    opens(MOVED, None, json!({}));
+    stands(MOVED, &["home"]).await;
 
-    closes(RESETS);
-    let reset = "void resets()".to_string();
-    app(RESETS).eval_logic(reset).await.unwrap();
-    for _ in 0..100 {
-        if stack(RESETS) == ["note"] {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-    assert_eq!(stack(RESETS), ["note"]);
-    opens(RESETS, None, json!({}));
-    stands(RESETS, &["note", "home"]).await;
+    closes(MOVED);
+    app(MOVED).relaunch("pages/note/index").unwrap();
+    assert_eq!(stack(MOVED), ["note"]);
+    opens(MOVED, None, json!({}));
+    stands(MOVED, &["note", "home"]).await;
 
     // The start page with params of its own is another page, and keeps them.
-    closes(RESETS);
-    let reset = r#"void lx.nav.reset({ page: "home", params: { id: "1" } })"#.to_string();
-    app(RESETS).eval_logic(reset).await.unwrap();
-    for _ in 0..100 {
-        if stack(RESETS) == ["home 1"] {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-    pushes(RESETS, "note", "");
-    assert_eq!(stack(RESETS), ["home 1", "note"]);
-    opens(RESETS, None, json!({}));
-    stands(RESETS, &["home 1", "note", "home"]).await;
-    ends(RESETS).await;
+    closes(MOVED);
+    app(MOVED).relaunch("pages/home/index?id=1").unwrap();
+    pushes(MOVED, "note", "");
+    assert_eq!(stack(MOVED), ["home 1", "note"]);
+    opens(MOVED, None, json!({}));
+    stands(MOVED, &["home 1", "note", "home"]).await;
+    ends(MOVED).await;
 }
 
 /// The host says that it shows an lxapp after the lxapp switched to another page.
@@ -746,7 +731,58 @@ async fn on_open_answers_what_is_asked_of_an_open_lxapp() {
     ends(GATE).await;
 }
 
-/// Phones and the Mac open home by themselves, with its Logic started before or not.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_first_host_presentation_is_the_runtime_choice() {
+    let _turn = alone().await;
+    opens(HOME, None, json!({}));
+    for (appid, page, expected) in [
+        (START, "list", "list start"),
+        (GATE, "chat", "chat 1"),
+        (CHAT, "chat", "chat 1"),
+        (NEVER, "chat", "chat 1"),
+    ] {
+        let before = store().platform().calls_to("show_lxapp").len();
+        let start = std::time::Instant::now();
+        lxapp::open_lxapp(appid, tap("").start_only()).unwrap();
+        let elapsed = start.elapsed();
+        if appid == NEVER {
+            assert!(elapsed >= Duration::from_millis(1500));
+            assert!(elapsed < Duration::from_secs(3));
+        } else {
+            assert!(
+                elapsed < Duration::from_millis(1500),
+                "{appid}: {elapsed:?}"
+            );
+        }
+        assert_eq!(store().platform().calls_to("show_lxapp").len(), before + 1);
+        let path = presented(appid);
+        assert_eq!(path, format!("pages/{page}/index"));
+        app(appid).set_active_main();
+        host_creates(appid, &path, PageNamedBy::Runtime);
+        stands(appid, &[expected]).await;
+        if matches!(appid, START | GATE) {
+            assert_eq!(heard_by(appid).await, ["launch", "show open"], "{appid}");
+        }
+        ends(appid).await;
+    }
+
+    let link = tap("").set_link_url("https://example.com/chat?id=1".into());
+    let path = tells_host(START, link).unwrap();
+    assert_eq!(path, "pages/chat/index");
+    host_creates(START, &path, PageNamedBy::Runtime);
+    stands(START, &["chat 1"]).await;
+    assert_eq!(
+        heard_by(START).await,
+        [
+            "launch",
+            "asked chat 1 https://example.com/chat?id=1",
+            "show open",
+        ]
+    );
+    ends(START).await;
+}
+
+/// A custom host can create a page directly, with its Logic started before or not.
 #[tokio::test(flavor = "multi_thread")]
 async fn home_opened_by_its_host_gets_the_start_page_of_on_launch() {
     let _turn = alone().await;
@@ -1296,6 +1332,8 @@ async fn shows_and_hides_take_turns_in_any_order_of_events() {
             turns += 1;
         }
     }
+    // The last burst can leave the window shared by these tests minimized.
+    app(HOME).host_window_seen(true);
     assert!(turns > 100, "{turns}");
     ends(GATE).await;
 }

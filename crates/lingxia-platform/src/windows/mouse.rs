@@ -68,9 +68,24 @@ async fn dispatch_action(window: isize, action: &AppMouseAction) -> Result<(), E
                 } else {
                     button_message(button, true)
                 };
-                post_mouse_message(window, point, down, button_mk(button))?;
+                // A dialog can change the hit target before the button comes up.
+                let (receiver, client) = {
+                    let (target, client) = deepest_child_at(window, point);
+                    post_to_child(target, client, down, button_mk(button))?;
+                    (target.0 as isize, client)
+                };
                 tokio::time::sleep(std::time::Duration::from_millis(30)).await;
-                post_mouse_message(window, point, button_message(button, false), 0)?;
+                {
+                    let target = HWND(receiver as *mut _);
+                    let up = button_message(button, false);
+                    if let Err(error) = post_to_child(target, client, up, 0) {
+                        // The press may have dismissed its own popup.
+                        if !unsafe { WindowsAndMessaging::IsWindow(Some(target)).as_bool() } {
+                            return Ok(());
+                        }
+                        return Err(error);
+                    }
+                }
                 if repeat + 1 < presses {
                     tokio::time::sleep(std::time::Duration::from_millis(60)).await;
                 }
@@ -126,8 +141,12 @@ fn post_mouse_message(
     message: u32,
     extra_mk: usize,
 ) -> Result<(), Error> {
-    let marked_keys = extra_mk | lingxia_webview::platform::windows::SYNTHETIC_MOUSE_WPARAM_MARKER;
     let (target, client) = deepest_child_at(window, point);
+    post_to_child(target, client, message, extra_mk)
+}
+
+fn post_to_child(target: HWND, client: POINT, message: u32, extra_mk: usize) -> Result<(), Error> {
+    let marked_keys = extra_mk | lingxia_webview::platform::windows::SYNTHETIC_MOUSE_WPARAM_MARKER;
     let lparam = LPARAM(((client.y as isize) << 16) | (client.x as isize & 0xFFFF));
     unsafe {
         WindowsAndMessaging::PostMessageW(Some(target), message, WPARAM(marked_keys), lparam)
@@ -150,13 +169,79 @@ fn post_wheel_message(
     unsafe {
         let _ = ClientToScreen(target, &mut screen);
     }
-    let delta = (amount * f64::from(WHEEL_DELTA)) as i16;
-    let wparam = WPARAM((delta as u16 as usize) << 16);
+    let wparam = wheel_param(message, amount);
     let lparam = LPARAM(((screen.y as isize) << 16) | (screen.x as isize & 0xFFFF));
     unsafe {
         WindowsAndMessaging::PostMessageW(Some(target), message, wparam, lparam)
             .map_err(|err| Error::internal(format!("PostMessageW failed: {err}")))
     }
+}
+
+fn wheel_param(message: u32, amount: f64) -> WPARAM {
+    // Positive wheel units go up on the vertical axis and right on the horizontal axis.
+    let units = if message == WindowsAndMessaging::WM_MOUSEWHEEL {
+        -amount
+    } else {
+        amount
+    };
+    let delta = (units * f64::from(WHEEL_DELTA)) as i16;
+    WPARAM((delta as u16 as usize) << 16)
+}
+
+#[test]
+fn positive_scroll_goes_down_and_right_without_modifier_keys() {
+    use WindowsAndMessaging::{WM_MOUSEHWHEEL, WM_MOUSEWHEEL};
+    let down = wheel_param(WM_MOUSEWHEEL, 1.0);
+    assert_eq!(down.0 & 0xffff, 0);
+    assert_eq!((down.0 >> 16) as i16, -120);
+    assert_eq!((wheel_param(WM_MOUSEWHEEL, -0.5).0 >> 16) as i16, 60);
+    assert_eq!((wheel_param(WM_MOUSEHWHEEL, 1.0).0 >> 16) as i16, 120);
+}
+
+#[tokio::test]
+async fn a_press_that_dismisses_its_popup_completes_the_click() {
+    use WindowsAndMessaging::{
+        CreateWindowExW, DestroyWindow, MSG, PM_REMOVE, PeekMessageW, WINDOW_EX_STYLE,
+        WM_LBUTTONDOWN, WS_POPUP,
+    };
+    use windows::core::w;
+
+    let popup = unsafe {
+        CreateWindowExW(
+            WINDOW_EX_STYLE(0),
+            w!("STATIC"),
+            None,
+            WS_POPUP,
+            0,
+            0,
+            100,
+            50,
+            None,
+            None,
+            None,
+            None,
+        )
+    }
+    .unwrap();
+    let click = AppMouseAction::Click {
+        x: 10.0,
+        y: 10.0,
+        button: AppMouseButton::Left,
+        click_count: 2,
+    };
+    let (result, ()) = tokio::join!(
+        biased;
+        dispatch_action(popup.0 as isize, &click),
+        async {
+            let mut msg = MSG::default();
+            unsafe {
+                let down = WM_LBUTTONDOWN;
+                assert!(PeekMessageW(&mut msg, Some(popup), down, down, PM_REMOVE).as_bool());
+                DestroyWindow(popup).unwrap();
+            }
+        }
+    );
+    result.unwrap();
 }
 
 /// Walks `ChildWindowFromPointEx` down from `window` to the deepest child
@@ -171,6 +256,11 @@ pub(super) fn deepest_child_at(window: isize, point: (f64, f64)) -> (HWND, POINT
         y: point.1.round() as i32,
     };
     loop {
+        // Composition takes mouse input on the surface, including after WebView2
+        // creates internal windows for a script dialog.
+        if super::gesture::class_of(target) == "LingXiaWebViewSurface" {
+            break;
+        }
         let child = unsafe {
             ChildWindowFromPointEx(
                 target,

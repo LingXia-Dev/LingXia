@@ -39,14 +39,13 @@ pub(crate) struct ProfileRules {
     /// `alert` / `confirm` / `prompt` show their UI. Otherwise they are
     /// answered without one.
     pub(crate) js_dialogs: bool,
-    /// Past the limit on quick dialogs the view never shows one again. Otherwise its next
-    /// document starts afresh.
-    pub(crate) mutes_dialogs_for_good: bool,
+    /// The document may fill the whole screen (Apple). Otherwise its request goes to the creator,
+    /// if anywhere.
+    pub(crate) element_fullscreen: bool,
     /// Camera, microphone and every other permission is denied without asking (Apple,
-    /// Windows). Android and Harmony grant only through the embed mailbox's owner.
+    /// Windows). Android and Harmony grant only through the embed mailbox's owner, but for the
+    /// browser, which asks the person.
     pub(crate) denies_permissions: bool,
-    /// Logs hold the URLs the view loads. Otherwise only their scheme and host.
-    pub(crate) logs_urls: bool,
     /// A new window may open with no creator handler registered.
     pub(crate) new_windows_without_handler: bool,
     /// A script may ask for a new window by itself. Otherwise only right after the person acted.
@@ -56,6 +55,9 @@ pub(crate) struct ProfileRules {
     pub(crate) new_window_https_upgrade: bool,
     /// Creation fails without a creator navigation handler.
     pub(crate) requires_navigation_handler: bool,
+    /// The navigation handler judges the web addresses of frames too. Otherwise the engine keeps
+    /// them, and the handler would take one for the whole page's (Android).
+    pub(crate) judges_frames: bool,
     /// A response may become a download: the navigation is cancelled and the
     /// full request, cookies included, is handed to the creator to perform.
     pub(crate) downloads: bool,
@@ -83,11 +85,14 @@ pub(crate) struct ProfileRules {
     /// (Windows).
     pub(crate) full_context_menu: bool,
     /// Under a painted document lies white, as in a browser, where it paints nothing itself.
-    /// Otherwise the ground its lxapp has (Windows).
+    /// Otherwise the ground its lxapp has (Windows, Harmony, Android).
     pub(crate) white_ground: bool,
     /// A document binds only on proof of its visible commit, never from a
     /// finished load (Android, Harmony). Android mints it no document port.
     pub(crate) proven_document_binding: bool,
+    /// The person browses in it: a page zooms by pinch and may fill the screen (Android), and may
+    /// ask for the camera, the microphone and the location (Android, Harmony).
+    pub(crate) browser: bool,
 }
 
 impl ProfileRules {
@@ -109,13 +114,13 @@ impl SecurityProfile {
                 page_console_recorder: false,
                 platform_baseline: true,
                 js_dialogs: false,
-                mutes_dialogs_for_good: false,
+                element_fullscreen: false,
                 denies_permissions: false,
-                logs_urls: true,
                 new_windows_without_handler: false,
                 scripted_windows: true,
                 new_window_https_upgrade: true,
                 requires_navigation_handler: false,
+                judges_frames: false,
                 downloads: false,
                 reports_blocked_downloads: false,
                 persistent_data: false,
@@ -128,6 +133,7 @@ impl SecurityProfile {
                 full_context_menu: false,
                 white_ground: false,
                 proven_document_binding: false,
+                browser: false,
             },
             SecurityProfile::BrowserTab => ProfileRules {
                 bridge_transport: false,
@@ -138,13 +144,13 @@ impl SecurityProfile {
                 page_console_recorder: true,
                 platform_baseline: false,
                 js_dialogs: true,
-                mutes_dialogs_for_good: false,
+                element_fullscreen: true,
                 denies_permissions: false,
-                logs_urls: true,
                 new_windows_without_handler: true,
                 scripted_windows: true,
                 new_window_https_upgrade: true,
                 requires_navigation_handler: false,
+                judges_frames: false,
                 downloads: true,
                 reports_blocked_downloads: false,
                 persistent_data: true,
@@ -157,6 +163,7 @@ impl SecurityProfile {
                 full_context_menu: true,
                 white_ground: true,
                 proven_document_binding: true,
+                browser: true,
             },
             SecurityProfile::Embedded => ProfileRules {
                 bridge_transport: false,
@@ -167,13 +174,13 @@ impl SecurityProfile {
                 page_console_recorder: false,
                 platform_baseline: false,
                 js_dialogs: false,
-                mutes_dialogs_for_good: false,
+                element_fullscreen: false,
                 denies_permissions: false,
-                logs_urls: true,
                 new_windows_without_handler: false,
                 scripted_windows: true,
                 new_window_https_upgrade: false,
                 requires_navigation_handler: true,
+                judges_frames: false,
                 downloads: false,
                 reports_blocked_downloads: true,
                 persistent_data: false,
@@ -186,6 +193,7 @@ impl SecurityProfile {
                 full_context_menu: false,
                 white_ground: true,
                 proven_document_binding: false,
+                browser: false,
             },
             SecurityProfile::WebDocument => ProfileRules {
                 bridge_transport: false,
@@ -196,13 +204,13 @@ impl SecurityProfile {
                 page_console_recorder: false,
                 platform_baseline: false,
                 js_dialogs: true,
-                mutes_dialogs_for_good: true,
+                element_fullscreen: false,
                 denies_permissions: true,
-                logs_urls: false,
                 new_windows_without_handler: false,
                 scripted_windows: false,
                 new_window_https_upgrade: false,
                 requires_navigation_handler: true,
+                judges_frames: true,
                 downloads: false,
                 reports_blocked_downloads: true,
                 persistent_data: false,
@@ -215,6 +223,7 @@ impl SecurityProfile {
                 full_context_menu: false,
                 white_ground: true,
                 proven_document_binding: false,
+                browser: false,
             },
         }
     }
@@ -223,12 +232,16 @@ impl SecurityProfile {
 impl EffectiveWebViewCreateOptions {
     pub(crate) const fn rules(&self) -> ProfileRules {
         let mut rules = self.profile.rules();
-        // A tab that keeps nothing holds a sign-in, whose URLs are worth an account.
+        // A tab that keeps nothing holds a sign-in.
         if matches!(self.profile, SecurityProfile::BrowserTab)
             && matches!(self.data_mode, WebViewDataMode::Ephemeral)
         {
-            rules.logs_urls = false;
             rules.scripted_windows = false;
+            rules.denies_permissions = true;
+            rules.judges_frames = true;
+            rules.full_context_menu = false;
+            rules.browser = false;
+            rules.element_fullscreen = false;
         }
         rules
     }
@@ -296,13 +309,13 @@ mod tests {
                 page_console_recorder: false,
                 platform_baseline: true,
                 js_dialogs: false,
-                mutes_dialogs_for_good: false,
+                element_fullscreen: false,
                 denies_permissions: false,
-                logs_urls: true,
                 new_windows_without_handler: false,
                 scripted_windows: true,
                 new_window_https_upgrade: true,
                 requires_navigation_handler: false,
+                judges_frames: false,
                 downloads: false,
                 reports_blocked_downloads: false,
                 persistent_data: false,
@@ -315,6 +328,7 @@ mod tests {
                 full_context_menu: false,
                 white_ground: false,
                 proven_document_binding: false,
+                browser: false,
             }
         );
     }
@@ -332,13 +346,13 @@ mod tests {
                 page_console_recorder: true,
                 platform_baseline: false,
                 js_dialogs: true,
-                mutes_dialogs_for_good: false,
+                element_fullscreen: true,
                 denies_permissions: false,
-                logs_urls: true,
                 new_windows_without_handler: true,
                 scripted_windows: true,
                 new_window_https_upgrade: true,
                 requires_navigation_handler: false,
+                judges_frames: false,
                 downloads: true,
                 reports_blocked_downloads: false,
                 persistent_data: true,
@@ -351,6 +365,7 @@ mod tests {
                 full_context_menu: true,
                 white_ground: true,
                 proven_document_binding: true,
+                browser: true,
             }
         );
     }
@@ -368,13 +383,13 @@ mod tests {
                 page_console_recorder: false,
                 platform_baseline: false,
                 js_dialogs: false,
-                mutes_dialogs_for_good: false,
+                element_fullscreen: false,
                 denies_permissions: false,
-                logs_urls: true,
                 new_windows_without_handler: false,
                 scripted_windows: true,
                 new_window_https_upgrade: false,
                 requires_navigation_handler: true,
+                judges_frames: false,
                 downloads: false,
                 reports_blocked_downloads: true,
                 persistent_data: false,
@@ -387,6 +402,7 @@ mod tests {
                 full_context_menu: false,
                 white_ground: true,
                 proven_document_binding: false,
+                browser: false,
             }
         );
     }
@@ -398,9 +414,8 @@ mod tests {
             ProfileRules {
                 embed_mailbox: false,
                 js_dialogs: true,
-                mutes_dialogs_for_good: true,
                 denies_permissions: true,
-                logs_urls: false,
+                judges_frames: true,
                 scripted_windows: false,
                 clears_shared_data: true,
                 ..SecurityProfile::Embedded.rules()
@@ -434,12 +449,29 @@ mod tests {
     #[test]
     fn an_ephemeral_tab_is_guarded_as_a_sign_in() {
         let tab = options(SecurityProfile::BrowserTab);
-        assert!(tab.rules().logs_urls && tab.rules().scripted_windows);
+        let usual = tab.rules();
+        assert!(usual.scripted_windows && !usual.judges_frames);
+        assert!(usual.full_context_menu && usual.browser);
+        assert!(usual.element_fullscreen);
         let ephemeral = EffectiveWebViewCreateOptions {
             data_mode: WebViewDataMode::Ephemeral,
             ..tab
         };
-        assert!(!ephemeral.rules().logs_urls && !ephemeral.rules().scripted_windows);
+        assert!(!ephemeral.rules().scripted_windows);
+        assert!(ephemeral.rules().denies_permissions);
+        assert!(ephemeral.rules().judges_frames);
+        assert!(!ephemeral.rules().full_context_menu);
+        assert!(!ephemeral.rules().browser);
+        assert!(!ephemeral.rules().element_fullscreen);
+    }
+
+    #[test]
+    fn a_page_in_a_browser_tab_may_ask_for_the_camera() {
+        assert!(
+            !options(SecurityProfile::BrowserTab)
+                .rules()
+                .denies_permissions
+        );
     }
 
     // The Java and ArkTS decoders reject a token that lacks any of these.
@@ -459,17 +491,18 @@ mod tests {
             names,
             [
                 "bridge_transport",
+                "browser",
                 "browser_user_agent",
                 "clears_shared_data",
                 "default_lx_scheme",
                 "denies_permissions",
                 "downloads",
+                "element_fullscreen",
                 "embed_mailbox",
                 "full_context_menu",
                 "https_scheme_interception",
                 "js_dialogs",
-                "logs_urls",
-                "mutes_dialogs_for_good",
+                "judges_frames",
                 "native_component_bridge",
                 "native_console",
                 "new_window_https_upgrade",

@@ -2,7 +2,6 @@
 //! closes with the lxapp it was opened over, or with the page the host laid on the window; one
 //! granted to a page ends when the page leaves the stack or the lxapp ends.
 
-use lingxia::web_document::WebDocumentPlacement::Dialog;
 use lingxia::web_document::{WebDocument, WebDocumentEnd, WebDocumentRequest, grant, open};
 use lingxia_platform::fake::Call;
 use lingxia_platform::traits::links::OpenUrlTarget;
@@ -145,17 +144,13 @@ impl SignIn {
     fn over(appid: &str) -> Self {
         let request =
             WebDocumentRequest::new("https://login.example.com/", "example-app://signed-in");
-        let size = Dialog {
-            width: 400.0,
-            height: 500.0,
-        };
         let app = app(appid);
         let open_before: Vec<_> = app
             .runtime_surface_info()
             .into_iter()
             .map(|it| it.id)
             .collect();
-        let document: WebDocument = open(&app, request, size).unwrap();
+        let document: WebDocument = open(&app, request).unwrap();
         let mut opened = app.runtime_surface_info().into_iter().map(|it| it.id);
         let id = opened.find(|id| !open_before.contains(id)).unwrap();
         Self {
@@ -264,6 +259,43 @@ async fn over_a_cover_of_the_hosts_it_shows_and_closes_with_the_cover() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn two_at_once_end_each_by_its_own_callback() {
+    let _window = Window::new();
+    let (first, second) = (SignIn::over(HOME), SignIn::over(HOME));
+    assert!(!second.goes_to(DONE));
+    assert_eq!(second.ends().await.unwrap(), DONE);
+    assert!(!first.ended.is_finished());
+    app(HOME).close_surface(&first.id, "user").unwrap();
+    assert!(closed(first.ends().await));
+}
+
+/// A close is what a page need not show, so a window that never came is no close.
+#[tokio::test(flavor = "multi_thread")]
+async fn one_whose_view_never_came_says_so() {
+    let _window = Window::new();
+    // Android, Apple's systems and HarmonyOS say the first, Windows the second.
+    for reason in ["failed", "unavailable"] {
+        let sign_in = SignIn::over(HOME);
+        assert!(app(HOME).forget_surface_with_reason(&sign_in.id, reason));
+        let ended = sign_in.ends().await;
+        assert_eq!(ended, Err(WebDocumentEnd::Unavailable), "{reason}");
+    }
+}
+
+/// Windows reports a close to the lxapp in front, whoever opened the window.
+#[tokio::test(flavor = "multi_thread")]
+async fn over_a_cover_a_close_by_the_person_ends_it_whichever_lxapp_is_in_front() {
+    let window = Window::new();
+    window.brings(OTHER);
+    let cover = store().cover(HOME, PAGE).unwrap();
+    let sign_in = SignIn::over(HOME);
+    assert!(sign_in.shows());
+    assert!(app(OTHER).forget_surface_with_reason(&sign_in.id, "user"));
+    assert!(closed(sign_in.ends().await));
+    app(HOME).close_surface(&cover, "user").unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_closed_lxapp_ends_its_sign_in() {
     let window = Window::new();
     for by_capsule in [false, true] {
@@ -290,11 +322,7 @@ async fn nothing_opens_over_a_closed_lxapp() {
     window.brings(OTHER);
     closes(OTHER);
     let request = WebDocumentRequest::new("https://login.example.com/", "example-app://signed-in");
-    let size = Dialog {
-        width: 400.0,
-        height: 500.0,
-    };
-    let refused = open(&app(OTHER), request, size).err().unwrap();
+    let refused = open(&app(OTHER), request).err().unwrap();
     assert_eq!(
         (refused.code(), refused.reason()),
         (lingxia_error::code::INVALID_STATE, Some("appClosed"))

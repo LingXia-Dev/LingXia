@@ -50,6 +50,13 @@ struct Entry {
     on_input: Option<u64>,
     on_submit: Option<u64>,
     on_paste: Option<u64>,
+    /// `onUndo` and `onRedo`, and whether the page offers each: its steps, not the editor's.
+    on_history: [Option<u64>; 2],
+    offers_history: [bool; 2],
+    /// `onCopy` and `onCut`, and whether the page says the menus offer what it hears.
+    on_copy: [Option<u64>; 2],
+    offers_copy: Option<bool>,
+    on_select_all: Option<u64>,
     /// A `<textarea>`: a paste keeps its line breaks.
     multiline: bool,
     secure: bool,
@@ -60,6 +67,25 @@ struct Entry {
 }
 
 impl Entry {
+    /// The editor as the platform and the menus see it: a page that hears undo says what it offers,
+    /// except for a composition, which the editor takes back itself.
+    fn state(&self) -> crate::text::input::Snapshot {
+        let mut state = self.editor.snapshot();
+        [state.can_copy, state.can_cut] = self.on_copy.map(|handler| handler.and(self.offers_copy));
+        if !self.editor.preedit_changed() {
+            let own = [&mut state.can_undo, &mut state.can_redo];
+            for (own, (handler, offered)) in own
+                .into_iter()
+                .zip(self.on_history.iter().zip(self.offers_history))
+            {
+                if handler.is_some() {
+                    *own = offered;
+                }
+            }
+        }
+        state
+    }
+
     fn drawn_as(&self, value: &str, shown: Option<&crate::text::editing::ShownMap>) -> bool {
         self.editor.text() == value
             && shown.is_none_or(|shown| {
@@ -350,6 +376,11 @@ impl Inputs {
                         on_input: None,
                         on_submit: None,
                         on_paste: None,
+                        on_history: [None; 2],
+                        offers_history: [true; 2],
+                        on_copy: [None; 2],
+                        offers_copy: None,
+                        on_select_all: None,
                         multiline: false,
                         secure: false,
                         scroll_offset: [0.0; 2],
@@ -391,6 +422,18 @@ impl Inputs {
                 .iter()
                 .find(|(id, _)| *id == field::ON_PASTE)
                 .and_then(|(_, v)| v.as_u64());
+            let handler = |prop| {
+                let mut fields = record.fields.iter();
+                fields
+                    .find(|(id, _)| *id == prop)
+                    .and_then(|(_, value)| value.as_u64())
+            };
+            entry.on_history = [field::ON_UNDO, field::ON_REDO].map(handler);
+            entry.on_copy = [field::ON_COPY, field::ON_CUT].map(handler);
+            entry.on_select_all = handler(field::ON_SELECT_ALL);
+            entry.offers_copy = record.number(field::CAN_COPY).map(|can| can != 0.0);
+            entry.offers_history =
+                [field::CAN_UNDO, field::CAN_REDO].map(|can| record.number(can) != Some(0.0));
             entry.multiline = record.tag == tag::TEXTAREA;
             entry.secure = record.number(field::SECURE) == Some(1.0);
             if entry.editor.uncontrolled() != controlled.is_none() {
@@ -601,7 +644,7 @@ impl Inputs {
             }
             if let (Some(input), Some(entry)) = (&mut node.input, self.entries.get(&*node.identity))
             {
-                let snapshot = entry.editor.snapshot();
+                let snapshot = entry.state();
                 input.scroll_offset = if snapshot.focused {
                     entry.scroll_offset
                 } else {
@@ -859,7 +902,7 @@ impl Inputs {
     pub fn reply(&self, id: &str, needs_view_render: bool) -> InputReply {
         InputReply {
             token: self.token,
-            state: self.entries[id].editor.snapshot(),
+            state: self.entries[id].state(),
             needs_view_render,
             moved_to: None,
         }
@@ -868,12 +911,46 @@ impl Inputs {
     pub(crate) fn selection(&self, id: &str) -> Option<[u32; 2]> {
         Some(ordered(self.entries.get(id)?.editor.snapshot().selection))
     }
+    pub(crate) fn composing(&self, id: &str) -> bool {
+        let entry = self.entries.get(id);
+        entry.is_some_and(|entry| entry.editor.snapshot().composition.is_some())
+    }
+
     /// What a paste into editor `id` needs: its `onPaste` handle, whether it keeps line
     /// breaks, whether it is secure, and the UTF-16 range the paste replaces.
     pub(crate) fn paste_target(&self, id: &str) -> Option<(Option<u64>, bool, bool, [u32; 2])> {
         let entry = self.entries.get(id)?;
         let selection = ordered(entry.editor.snapshot().selection);
         Some((entry.on_paste, entry.multiline, entry.secure, selection))
+    }
+
+    /// What a copy or `cut` in editor `id` finds: its handler, the selected text and where it is.
+    /// `None` when there is nothing to do, or nothing that may leave the editor.
+    pub(crate) fn copied(&self, id: &str, cut: bool) -> Option<(Option<u64>, String, [u32; 2])> {
+        let entry = self.entries.get(id).filter(|entry| !entry.secure)?;
+        let range = ordered(entry.editor.snapshot().selection);
+        let text = self.text_between(id, range)?;
+        let handler = entry.on_copy[usize::from(cut)];
+        (handler.is_some() || !text.is_empty()).then_some((handler, text, range))
+    }
+
+    /// The text of editor `id` between two UTF-16 offsets.
+    pub(crate) fn text_between(&self, id: &str, [start, end]: [u32; 2]) -> Option<String> {
+        let units: Vec<u16> = self.entries.get(id)?.editor.text().encode_utf16().collect();
+        String::from_utf16(units.get(start as usize..end as usize)?).ok()
+    }
+
+    /// The handler editor `id` has for an undo, a redo or a select all; `None` while a composition
+    /// is what an undo takes back; a select all has ended it.
+    pub(crate) fn command_handler(&self, id: &str, command: &Edit) -> Option<u64> {
+        let entry = self.entries.get(id)?;
+        match command.history() {
+            Some(redo) => {
+                entry.on_history[usize::from(redo)].filter(|_| !entry.editor.preedit_changed())
+            }
+            None if matches!(command, Edit::SelectAll) => entry.on_select_all,
+            None => None,
+        }
     }
 
     pub fn handler(&self, id: &str, submit: bool) -> Option<u64> {
@@ -962,14 +1039,6 @@ impl Inputs {
             self.text_changes += u64::from(next.text() != entry.editor.text());
             entry.editor = std::sync::Arc::new(next);
         }
-    }
-
-    /// Whether the caret stands at the start of editor `id`, with nothing selected or composed.
-    pub(crate) fn at_start(&self, id: &str) -> bool {
-        self.entries.get(id).is_some_and(|entry| {
-            let state = entry.editor.snapshot();
-            state.selection == [0, 0] && state.composition.is_none()
-        })
     }
 
     /// Replace editor `id`'s text as typing would and answer the input to report. The focus stays

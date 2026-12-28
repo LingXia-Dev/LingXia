@@ -25,7 +25,8 @@ static MANIFESTS: LazyLock<Mutex<HashMap<String, Vec<hls::Rendition>>>> =
 /// Records the playlist read for `url`; players of it list and pin its renditions from now on.
 pub(crate) fn store_manifest(url: &str, playlist: &str) {
     let renditions = hls::renditions(playlist);
-    log::debug!(target: "lingxia_view", "video renditions {url}: {renditions:?}");
+    let labels: Vec<_> = renditions.iter().map(|r| r.label.as_str()).collect();
+    log::debug!(target: "lingxia_view", "video renditions: {labels:?}");
     lock(&MANIFESTS).insert(url.to_owned(), renditions);
 }
 

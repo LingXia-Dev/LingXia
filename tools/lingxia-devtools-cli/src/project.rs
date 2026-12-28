@@ -56,8 +56,7 @@ fn spawn_broker() -> std::io::Result<()> {
 /// All live sessions for this user, ordered by start time.
 pub fn list_all_sessions() -> Result<Vec<SessionInfo>> {
     let mut sessions =
-        lingxia_control_protocol::dev_session::broker::list_sessions_spawning(&spawn_broker)
-            .context("Failed to query the dev-session broker")?;
+        lingxia_control_protocol::dev_session::broker::list_sessions_spawning(&spawn_broker)?;
     sessions.sort_by_key(|s| s.started_at);
     Ok(sessions)
 }
@@ -97,7 +96,9 @@ pub fn is_ambiguous(err: &anyhow::Error) -> bool {
 /// What to pass as `--session` in a printed hint to reach `info` again from
 /// this directory; `None` when no selector is needed.
 pub fn hint_selector(info: &SessionInfo) -> Option<String> {
-    let all = list_all_sessions().ok()?;
+    let all = list_all_sessions()
+        .inspect_err(|err| eprintln!("{err}"))
+        .ok()?;
     let cwd = std::env::current_dir().ok()?;
     lingxia_control_protocol::dev_session::select::hint_selector(&all, info, &cwd)
 }

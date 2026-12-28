@@ -195,7 +195,11 @@ unsafe extern "C" {
     ) -> i32;
     pub fn OH_ArkUI_KeyEvent_GetType(event: *const ArkUI_UIInputEvent) -> i32;
     pub fn OH_ArkUI_KeyEvent_GetKeyCode(event: *const ArkUI_UIInputEvent) -> i32;
-    pub fn OH_ArkUI_KeyEvent_GetUnicode(event: *const ArkUI_UIInputEvent) -> u32;
+    // API 19.
+    pub fn OH_ArkUI_KeyEvent_IsCapsLockOn(
+        event: *const ArkUI_UIInputEvent,
+        state: *mut bool,
+    ) -> i32;
     pub fn OH_ArkUI_KeyEvent_SetConsumed(event: *const ArkUI_UIInputEvent, consumed: bool);
     pub fn OH_ArkUI_PointerEvent_GetX(event: *const ArkUI_UIInputEvent) -> f32;
     pub fn OH_ArkUI_PointerEvent_GetY(event: *const ArkUI_UIInputEvent) -> f32;
@@ -645,7 +649,6 @@ pub const USAGE_CPU_READ_WRITE_DMA: u64 = (1 << 0) | (1 << 1) | (1 << 3);
 #[link(name = "ohinputmethod")]
 unsafe extern "C" {
     pub fn OH_TextEditorProxy_Create() -> *mut InputMethod_TextEditorProxy;
-    pub fn OH_TextEditorProxy_Destroy(proxy: *mut InputMethod_TextEditorProxy);
     pub fn OH_AttachOptions_Create(show_keyboard: bool) -> *mut InputMethod_AttachOptions;
     pub fn OH_AttachOptions_Destroy(options: *mut InputMethod_AttachOptions);
     pub fn OH_InputMethodController_Attach(

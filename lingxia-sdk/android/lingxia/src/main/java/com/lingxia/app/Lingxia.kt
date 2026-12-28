@@ -108,6 +108,15 @@ object Lingxia {
         deliverAppLinks: Boolean = true,
     ) {
         appLinkDeliveryEnabled = deliverAppLinks
+        activity.addOnNewIntentListener { intent ->
+            // A link can arrive while startup still waits for the native handler.
+            if (deliverAppLinks && LxApp.homeAppId == null &&
+                intent.action == Intent.ACTION_VIEW && intent.data?.scheme == "https"
+            ) {
+                activity.setIntent(intent)
+            }
+            handleAppLink(intent)
+        }
         if (LxApp.homeAppId != null) {
             // Warm relaunch: the runtime is up; resume the live app, else open home.
             openHomeFrom(activity)
@@ -170,8 +179,12 @@ object Lingxia {
         val existingLxAppActivity = LxApp.getCurrentActivity()?.takeUnless {
             it.isFinishing || it.isDestroyed
         }
-        val appLinkDelivered = activity.intent?.getBooleanExtra(APPLINK_CONSUMED_EXTRA, false) == true
-        if (bootstrapOpensHome(existingLxAppActivity?.taskId, appLinkDelivered)) LxApp.openHome()
+        if (LxApp.homeAppId == null) return
+        bootstrapHome(existingLxAppActivity?.taskId, NativeApi::openInitialHome, LxApp::openHome) {
+            // On a cold start the creation callback ran before the handlers existed.
+            handleAppLink(activity.intent)
+            handleNotificationActivation(activity.intent)
+        }
         if (SplashOverlay.launchActive()) {
             // Keep the bootstrap-to-home handoff still while the launch
             // cover or theme starting window is waiting for content.
@@ -199,7 +212,7 @@ object Lingxia {
                 startPendingMs = LxApp::activityStartPendingMs,
                 reopenHome = {
                     Log.w(TAG, "Launch screen in front without home; opening home again")
-                    LxApp.openHome()
+                    bootstrapHome(null, NativeApi::openInitialHome, LxApp::openHome)
                 },
             )
         )
@@ -279,12 +292,6 @@ object Lingxia {
                 capabilities = NativeApi.getAppCapabilities()
                 if (NativeApi.shouldEnableWebViewDebugging()) {
                     enableWebViewDebugging()
-                }
-                // The link handler is registered by init: delivering before it
-                // fails, and this activity's creation callback has already passed.
-                if (context is Activity) {
-                    handleAppLink(context.intent)
-                    handleNotificationActivation(context.intent)
                 }
                 val host = (context as? Activity) ?: lastResumedActivity
                 host?.let { com.lingxia.lxapp.DevServiceMark.attach(it) }
@@ -434,7 +441,7 @@ object Lingxia {
         ownerAppId: String = "",
         ownerSessionId: Long = 0L
     ): String {
-        Log.d(TAG, "launchWithUrl called with URI: $uri, target: $target")
+        Log.d(TAG, "launchWithUrl called with ${loggableUrl(uri)}, target: $target")
         // Mobile uses a single in-app browser experience: "self",
         // "new_browser_tab" and "aside" all open there; an aside tab carries
         // the aside flag so compact chrome applies its one-row group policy.
@@ -461,7 +468,7 @@ object Lingxia {
                     )
                     activity.runOnUiThread {
                         if (!launchExternalUrl(activity, uri, 0)) {
-                            Log.w(TAG, "No external handler for URL: $uri")
+                            Log.w(TAG, "No external handler for ${loggableUrl(uri)}")
                         }
                     }
                     return ""
@@ -478,7 +485,7 @@ object Lingxia {
                     )
                     activity.runOnUiThread {
                         if (!launchExternalUrl(activity, uri, 0)) {
-                            Log.w(TAG, "No external handler for URL: $uri")
+                            Log.w(TAG, "No external handler for ${loggableUrl(uri)}")
                         }
                     }
                     return ""
@@ -497,7 +504,7 @@ object Lingxia {
         if (activity != null) {
             activity.runOnUiThread {
                 if (!launchExternalUrl(activity, uri, 0)) {
-                    Log.w(TAG, "No external handler for URL: $uri")
+                    Log.w(TAG, "No external handler for ${loggableUrl(uri)}")
                 }
             }
             return ""
@@ -507,7 +514,7 @@ object Lingxia {
             return ""
         }
         if (!launchExternalUrl(ctx, uri, 0)) {
-            Log.w(TAG, "No external handler for URL: $uri")
+            Log.w(TAG, "No external handler for ${loggableUrl(uri)}")
         }
         return ""
     }
@@ -542,6 +549,20 @@ object Lingxia {
             Thread.currentThread().interrupt()
             false
         }
+    }
+
+    internal fun loggableUrl(uri: String): String {
+        val address = try {
+            java.net.URI(uri)
+        } catch (_: URISyntaxException) {
+            return "?"
+        }
+        val scheme = address.scheme?.lowercase() ?: return "?"
+        if ((scheme == "lx" || scheme == "lingxia") && uri.startsWith("//", scheme.length + 1)) {
+            return uri.substringBefore('?').substringBefore('#')
+        }
+        val host = address.host
+        return if (host != null && (scheme == "http" || scheme == "https")) "$scheme://$host" else "$scheme:"
     }
 
     private fun launchExternalUrl(context: Context, uri: String, depth: Int): Boolean {
@@ -586,7 +607,7 @@ object Lingxia {
             false
         } catch (e: Exception) {
             // Its message may name the whole address.
-            LxLog.e(TAG, "Failed to open a ${uri.substringBefore(':')}: address: ${e.javaClass.simpleName}")
+            LxLog.e(TAG, "Failed to open ${loggableUrl(uri)}: ${e.javaClass.simpleName}")
             false
         }
     }
@@ -594,18 +615,18 @@ object Lingxia {
     /**
      * Hands an inbound https Intent to the runtime.
      *
-     * The SDK calls this for every activity it sees created. An Intent the runtime accepted is
+     * The SDK calls this at activity creation and for new Intents on the launcher. An accepted Intent is
      * not delivered again; one it could not take yet (`-1`) stays deliverable. Nothing is
      * delivered when the host started with `deliverAppLinks = false`.
      */
     @JvmStatic
     fun handleAppLink(intent: Intent?) {
         com.lingxia.lxapp.DevPairingManager.handleIntent(intent)
-        if (!appLinkDeliveryEnabled) return
+        if (!appLinkDeliveryEnabled || LxApp.homeAppId == null) return
         val data = intent?.data ?: return
         if (intent.action != Intent.ACTION_VIEW || data.scheme != "https") return
         if (intent.getBooleanExtra(APPLINK_CONSUMED_EXTRA, false)) return
-        if (NativeApi.onAppLinkReceived(data.toString()) != -1) {
+        if (NativeApi.onAppLinkReceived(data.toString()) > 0) {
             intent.putExtra(APPLINK_CONSUMED_EXTRA, true)
         }
     }

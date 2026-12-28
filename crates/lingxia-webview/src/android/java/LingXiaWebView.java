@@ -17,12 +17,13 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebChromeClient;
 import android.webkit.CookieManager;
-import android.webkit.DownloadListener;
 import android.webkit.ValueCallback;
 import android.webkit.WebSettings;
 import android.webkit.WebStorage;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import com.lingxia.lxapp.R;
+import com.lingxia.lxapp.WebViews;
 import java.io.ByteArrayOutputStream;
 import androidx.webkit.ProxyConfig;
 import androidx.webkit.ProxyController;
@@ -76,6 +77,8 @@ public class LingXiaWebView extends WebView {
     private final PersonActs personActs = new PersonActs(this);
     /** Progress below its end was reported since the host asked for the load. */
     private boolean loadingSeen;
+    /** The addresses in the history that failed: Back passes them. */
+    private final java.util.Set<String> deadUrls = new java.util.HashSet<>();
     private final AndroidDocumentBridgeState documentBridgeState =
             new AndroidDocumentBridgeState();
 
@@ -136,7 +139,7 @@ public class LingXiaWebView extends WebView {
     private WebChromeClient.CustomViewCallback activeCustomViewCallback;
     private View activeCustomView;
     private CustomViewListener customViewListener;
-    private final JsDialogs jsDialogs = new JsDialogs(this, new JsDialogs.Gate() {
+    final JsDialogs jsDialogs = new JsDialogs(this, new JsDialogs.Gate() {
         @Override
         public String admit(String frameUrl) {
             return admitJsDialog(
@@ -156,6 +159,62 @@ public class LingXiaWebView extends WebView {
                     getNativeViewId());
         }
     });
+    private final SitePermissions sitePermissions = new SitePermissions(new SitePermissions.Host() {
+        @Override
+        public Boolean known(String origin, String question) {
+            int answer = siteAnswer(
+                    getAppId() != null ? getAppId() : "",
+                    getCurrentPath() != null ? getCurrentPath() : "",
+                    getSessionId(),
+                    getNativeViewId(),
+                    origin,
+                    question);
+            return answer < 0 ? null : answer > 0;
+        }
+
+        @Override
+        public void keep(String origin, String question, boolean yes) {
+            keepSiteAnswer(
+                    getAppId() != null ? getAppId() : "",
+                    getCurrentPath() != null ? getCurrentPath() : "",
+                    getSessionId(),
+                    getNativeViewId(),
+                    origin,
+                    question,
+                    yes);
+        }
+
+        @Override
+        public java.util.Set<String> declared() {
+            return WebViews.declaredPermissions(getContext());
+        }
+
+        @Override
+        public Runnable ask(String origin, String question, SitePermissions.Reply reply) {
+            return jsDialogs.permission(origin, siteQuestion(question), reply);
+        }
+
+        @Override
+        public void system(String[] permissions, ValueCallback<Boolean> granted) {
+            if (SitePermissions.isLocation(permissions)) {
+                requestLocation(granted);
+            } else {
+                requestAppPermissions(permissions, granted);
+            }
+        }
+    });
+    private final WebGround ground = new WebGround(new WebGround.Page() {
+        @Override
+        public void evaluate(String script, ValueCallback<String> result) {
+            LingXiaWebView.super.evaluateJavascript(script, result);
+        }
+
+        @Override
+        public void lay(int color) {
+            setBackgroundColor(color);
+        }
+    });
+    final RequestedServers requestedServers = new RequestedServers();
     private static volatile WebPermissionDelegate sWebPermissionDelegate;
 
     public interface CustomViewListener {
@@ -406,19 +465,98 @@ public class LingXiaWebView extends WebView {
         return rules().nativeConsole;
     }
 
-    /** `url` as a log line of this view may hold it: in full, or only its scheme and host. */
+    /** A page the person browses, not one an app shows for its own ends. */
+    boolean isBrowser() {
+        return rules().browser;
+    }
+
     String loggable(String url) {
-        if (url == null || rules().logsUrls) {
-            return url;
+        if (url == null) return "?";
+        try {
+            java.net.URI uri = new java.net.URI(url);
+            if (uri.getScheme() == null) return "?";
+            String scheme = uri.getScheme().toLowerCase(Locale.ROOT);
+            if ((scheme.equals("lx") || scheme.equals("lingxia")) && url.startsWith("//", scheme.length() + 1)) {
+                return url.split("[?#]", 2)[0];
+            }
+            String host = uri.getHost();
+            if (host == null || scheme.equals("file") || scheme.equals("data") || scheme.equals("blob")) {
+                return scheme + ":";
+            }
+            return scheme + "://" + host;
+        } catch (java.net.URISyntaxException e) {
+            return "?";
         }
-        android.net.Uri uri = android.net.Uri.parse(url);
-        String host = uri.getHost();
-        return uri.getScheme() + (host != null && !host.isEmpty() ? "://" + host : ":");
     }
 
     /** Takes the page's open dialogs off the screen, each answered as Cancel. */
     void dismissJsDialogs() {
-        ensureMainThread(jsDialogs::dismissAll);
+        ensureMainThread(this::closeQuestions);
+    }
+
+    /** White lies under the page: the floor of its lxapp no longer shows. */
+    protected boolean hasWhiteGround() {
+        return ground.isWhite();
+    }
+
+    void lookAtGround() {
+        if (rules().whiteGround) {
+            ground.look();
+        }
+    }
+
+    /** A question goes with the page that asked, and with the view it was asked over. */
+    void closeQuestions() {
+        sitePermissions.refuseAll();
+        jsDialogs.dismissAll();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        closeQuestions();
+        super.onDetachedFromWindow();
+    }
+
+    /** Not for a window that goes to the background: its questions are there when it returns. */
+    @Override
+    protected void onVisibilityChanged(View changed, int visibility) {
+        super.onVisibilityChanged(changed, visibility);
+        // The constructor of `View` may already call this.
+        if (sitePermissions != null && !isShown()) {
+            closeQuestions();
+        }
+    }
+
+    private static int siteQuestion(String question) {
+        switch (question) {
+            case SitePermissions.CAMERA: return R.string.lx_browser_ask_camera;
+            case SitePermissions.MICROPHONE: return R.string.lx_browser_ask_microphone;
+            case SitePermissions.CAMERA_AND_MICROPHONE:
+                return R.string.lx_browser_ask_camera_microphone;
+            default: return R.string.lx_browser_ask_location;
+        }
+    }
+
+    /** `host` wants a user name and a password for the page or something on it. */
+    void askLogin(android.webkit.HttpAuthHandler handler, String host) {
+        String loading = requestedServers.loading();
+        String page = loading != null ? loading : getUrl() != null ? getUrl() : "";
+        LoginServer server;
+        try {
+            server = new LoginServer(
+                    loginServer(host, page, loading != null, requestedServers.all()));
+        } catch (org.json.JSONException e) {
+            Log.e(TAG, "Failed to name the server of a login", e);
+            handler.cancel();
+            return;
+        }
+        jsDialogs.login(page, server, (accepted, byPerson, texts) -> {
+            if (accepted) {
+                handler.proceed(texts[0], texts[1]);
+            } else {
+                handler.cancel();
+            }
+        });
     }
 
     /** True when this WebView's profile permits the native-component JS interface. */
@@ -453,7 +591,7 @@ public class LingXiaWebView extends WebView {
             }
             return true;
         } catch (Throwable t) {
-            Log.e(TAG, "Failed to dispatch new-window request: " + loggable(target), t);
+            Log.e(TAG, "Failed to dispatch new-window request: " + loggable(target));
             return false;
         }
     }
@@ -742,21 +880,35 @@ public class LingXiaWebView extends WebView {
     @Override
     public void goBack() {
         ensureMainThread(() -> {
-            loadingSeen = false;
-            LingXiaWebView.super.goBack();
+            int step = stepBack();
+            if (step < 0) {
+                loadingSeen = false;
+                super.goBackOrForward(step);
+            }
         });
+    }
+
+    /** How far back the page before lies, an address that failed passed over; 0 without one. */
+    public int stepBack() {
+        return canGoBack() ? WebViews.stepBack(copyBackForwardList(), deadUrls) : 0;
+    }
+
+    void noteDeadUrl(String url) {
+        deadUrls.add(url);
     }
 
     /** The history begins with the document now shown. */
     public void forgetHistory() {
         ensureMainThread(() -> {
             clearHistory();
+            deadUrls.clear();
             pushWebViewState();
         });
     }
 
     /** Chromium reports a load it gave up nowhere but here: its progress reaches the end. */
     void noteProgress(int progress) {
+        lookAtGround();
         if (progress < 100) {
             loadingSeen = true;
         } else if (loadingSeen) {
@@ -765,6 +917,7 @@ public class LingXiaWebView extends WebView {
     }
 
     void loadingEnded() {
+        requestedServers.loaded();
         loadingSeen = false;
         onLoadingEnded(
             getAppId() != null ? getAppId() : "",
@@ -785,6 +938,26 @@ public class LingXiaWebView extends WebView {
                     return;
                 }
                 settings.setUserAgentString(useDefault ? null : userAgent);
+            }
+        });
+    }
+
+    /**
+     * Clears the HTTP cache of the store most web views share, or with {@code siteData} its cookies
+     * and web storage. Answers with {@code notifySharedDataCleared}.
+     */
+    public static void clearSharedData(final boolean siteData, final long requestId) {
+        ensureMainThreadStatic(() -> {
+            try {
+                if (siteData) {
+                    SharedStore.clearSiteData(() -> notifySharedDataCleared(requestId, null));
+                } else {
+                    SharedStore.clearCache(sApplicationContext);
+                    notifySharedDataCleared(requestId, null);
+                }
+            } catch (Throwable error) {
+                Log.w(TAG, "Failed to clear the shared website data", error);
+                notifySharedDataCleared(requestId, String.valueOf(error));
             }
         });
     }
@@ -846,9 +1019,10 @@ public class LingXiaWebView extends WebView {
             settings.setUseWideViewPort(true);
             settings.setLoadWithOverviewMode(true);
 
-            // Disable zoom
-            settings.setSupportZoom(false);
-            settings.setBuiltInZoomControls(false);
+            // By pinch only: the engine's own buttons stay away.
+            settings.setSupportZoom(options.rules.browser);
+            settings.setBuiltInZoomControls(options.rules.browser);
+            settings.setDisplayZoomControls(false);
 
             // Encoding
             settings.setDefaultTextEncodingName("UTF-8");
@@ -1354,11 +1528,16 @@ public class LingXiaWebView extends WebView {
             callback.invoke(origin, false, false);
             return;
         }
+        requestLocation(granted -> callback.invoke(origin, Boolean.TRUE.equals(granted), false));
+    }
+
+    /** The rough location is enough for a page. */
+    private void requestLocation(ValueCallback<Boolean> callback) {
         android.content.Context ctx = sApplicationContext != null ? sApplicationContext : getContext();
         if (androidx.core.content.ContextCompat.checkSelfPermission(
                 ctx, android.Manifest.permission.ACCESS_COARSE_LOCATION)
                 == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            callback.invoke(origin, true, false);
+            callback.onReceiveValue(true);
             return;
         }
         String[] perms = new String[] {
@@ -1366,11 +1545,10 @@ public class LingXiaWebView extends WebView {
                 android.Manifest.permission.ACCESS_COARSE_LOCATION
         };
         requestAppPermissions(perms, granted -> {
-            boolean ok = Boolean.TRUE.equals(granted)
+            callback.onReceiveValue(Boolean.TRUE.equals(granted)
                     || androidx.core.content.ContextCompat.checkSelfPermission(
                             ctx, android.Manifest.permission.ACCESS_COARSE_LOCATION)
-                            == android.content.pm.PackageManager.PERMISSION_GRANTED;
-            callback.invoke(origin, ok, false);
+                            == android.content.pm.PackageManager.PERMISSION_GRANTED);
         });
     }
 
@@ -1429,6 +1607,32 @@ public class LingXiaWebView extends WebView {
         });
     }
 
+    /** A site in the browser asks for the camera or the microphone; elsewhere it gets its no. */
+    void handleSiteCapture(android.webkit.PermissionRequest request) {
+        if (rules().browser) {
+            sitePermissions.capture(request);
+        } else {
+            request.deny();
+        }
+    }
+
+    void handleSiteLocation(
+            String origin, android.webkit.GeolocationPermissions.Callback callback) {
+        if (rules().browser) {
+            sitePermissions.location(origin, callback);
+        } else {
+            callback.invoke(origin, false, false);
+        }
+    }
+
+    void siteCaptureCanceled(android.webkit.PermissionRequest request) {
+        sitePermissions.captureCanceled(request);
+    }
+
+    void siteLocationCanceled() {
+        sitePermissions.locationCanceled();
+    }
+
     private void requestAppPermissions(String[] perms, ValueCallback<Boolean> callback) {
         WebPermissionDelegate delegate = sWebPermissionDelegate;
         if (delegate != null) {
@@ -1452,52 +1656,52 @@ public class LingXiaWebView extends WebView {
             setDownloadListener(null);
             return;
         }
-        setDownloadListener(new DownloadListener() {
-            @Override
-            public void onDownloadStart(
-                    String url,
-                    String userAgent,
-                    String contentDisposition,
-                    String mimeType,
-                    long contentLength
-            ) {
-                if (url == null || url.trim().isEmpty()) {
-                    Log.w(TAG, "Ignored download callback with empty URL");
-                    return;
-                }
-                if (!hasDownloadHandler()) {
-                    Log.i(TAG, "Download suppressed without handler, url=" + loggable(url));
-                    return;
-                }
+        setDownloadListener(this::requestDownload);
+    }
 
-                // A blocked download is reported by URL; its cookies stay here.
-                String cookie = null;
-                if (rules().downloads) {
-                    try {
-                        cookie = CookieManager.getInstance().getCookie(url);
-                    } catch (Throwable e) {
-                        Log.w(TAG, "Failed to read cookie for download URL: " + loggable(url), e);
-                    }
-                }
+    /** Hands a file over, with what it takes to fetch it. */
+    protected void requestDownload(
+            String url,
+            String userAgent,
+            String contentDisposition,
+            String mimeType,
+            long contentLength
+    ) {
+        if (url == null || url.trim().isEmpty()) {
+            Log.w(TAG, "Ignored download callback with empty URL");
+            return;
+        }
+        if (!hasDownloadHandler()) {
+            Log.i(TAG, "Download suppressed without handler, url=" + loggable(url));
+            return;
+        }
 
-                try {
-                    onDownloadRequested(
-                        getAppId() != null ? getAppId() : "",
-                        getCurrentPath() != null ? getCurrentPath() : "",
-                        getSessionId(),
-                        getNativeViewId(),
-                        url,
-                        userAgent != null ? userAgent : "",
-                        contentDisposition != null ? contentDisposition : "",
-                        mimeType != null ? mimeType : "",
-                        contentLength,
-                        cookie != null ? cookie : ""
-                    );
-                } catch (Throwable t) {
-                    Log.e(TAG, "Failed to dispatch onDownloadRequested", t);
-                }
+        // A blocked download is reported by URL; its cookies stay here.
+        String cookie = null;
+        if (rules().downloads) {
+            try {
+                cookie = CookieManager.getInstance().getCookie(url);
+            } catch (Throwable e) {
+                Log.w(TAG, "Failed to read cookie for download URL: " + loggable(url));
             }
-        });
+        }
+
+        try {
+            onDownloadRequested(
+                getAppId() != null ? getAppId() : "",
+                getCurrentPath() != null ? getCurrentPath() : "",
+                getSessionId(),
+                getNativeViewId(),
+                url,
+                userAgent != null ? userAgent : "",
+                contentDisposition != null ? contentDisposition : "",
+                mimeType != null ? mimeType : "",
+                contentLength,
+                cookie != null ? cookie : ""
+            );
+        } catch (Throwable t) {
+            Log.e(TAG, "Failed to dispatch onDownloadRequested", t);
+        }
     }
 
     public void postMessageToWebView(String message) {
@@ -1617,6 +1821,14 @@ public class LingXiaWebView extends WebView {
             reportPersonActed(false);
         }
         return super.dispatchKeyEvent(event);
+    }
+
+    public void personGoes() {
+        onPersonGoes(
+                getAppId() != null ? getAppId() : "",
+                getCurrentPath() != null ? getCurrentPath() : "",
+                getSessionId(),
+                getNativeViewId());
     }
 
     /** {@code byEngine}: only the engine's word for it, as when a screen reader opens a link. */
@@ -1853,6 +2065,7 @@ public class LingXiaWebView extends WebView {
         });
     }
 
+    /** An app's page never zooms. In the browser the page's own viewport stands. */
     public void resetViewport() {
         try {
             evaluateJavascript(
@@ -1860,8 +2073,10 @@ public class LingXiaWebView extends WebView {
                 "var head=document.head||document.getElementsByTagName('head')[0];" +
                 "if(!head){return;}" +
                 "var meta=document.querySelector('meta[name=viewport]');" +
+                (isBrowser() ? "if(meta){return;}" : "") +
                 "if(!meta){meta=document.createElement('meta');meta.setAttribute('name','viewport');head.appendChild(meta);}" +
-                "meta.setAttribute('content','width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no');" +
+                "meta.setAttribute('content','width=device-width, initial-scale=1.0" +
+                (isBrowser() ? "" : ", maximum-scale=1.0, user-scalable=no") + "');" +
                 "})();",
                 null
             );
@@ -1879,7 +2094,8 @@ public class LingXiaWebView extends WebView {
             @Override
             public void run() {
                 try {
-                    jsDialogs.dismissAll();
+                    closeQuestions();
+                    WebViews.endFullScreen(LingXiaWebView.this);
                     setVisibility(View.GONE);
                     stopLoading();
                     setWebViewClient(new WebViewClient());
@@ -1897,7 +2113,10 @@ public class LingXiaWebView extends WebView {
 
                     try {
                         clearHistory();
-                        clearCache(true);
+                        // The cache is that of the whole store, the browser's for one.
+                        if (ownStore != null) {
+                            clearCache(true);
+                        }
                         clearFormData();
                     } catch (Exception e) {
                         Log.w(TAG, "Error clearing WebView data: " + e.getMessage());
@@ -1958,7 +2177,8 @@ public class LingXiaWebView extends WebView {
     }
 
     void handleRendererProcessGone() {
-        jsDialogs.dismissAll();
+        closeQuestions();
+        WebViews.endFullScreen(this);
         revokeDocumentTransport();
         onRendererProcessGone(
                 getAppId() != null ? getAppId() : "",
@@ -2013,6 +2233,7 @@ public class LingXiaWebView extends WebView {
     native void onFaviconChanged(String appId, String path, long sessionId, long nativeViewId, byte[] pngBytes);
     native void onLoadError(String appId, String path, long sessionId, long nativeViewId, long loadToken, String url, int errorCode, String description);
     native void onPersonActed(String appId, String path, long sessionId, long nativeViewId, boolean byEngine);
+    native void onPersonGoes(String appId, String path, long sessionId, long nativeViewId);
     native void onLoadingEnded(String appId, String path, long sessionId, long nativeViewId);
     boolean checkNavigationPolicy(
             String url, boolean hasUserGesture, boolean isMainFrame, boolean sendsForm) {
@@ -2059,6 +2280,11 @@ public class LingXiaWebView extends WebView {
     );
     native int handleNewWindowPolicy(String appId, String path, long sessionId, long nativeViewId, String url);
     native String admitJsDialog(String appId, String path, long sessionId, long nativeViewId, String frameUrl);
+    /** -1: nothing holds, 0: no, 1: yes. */
+    native int siteAnswer(String appId, String path, long sessionId, long nativeViewId, String origin, String question);
+    native void keepSiteAnswer(String appId, String path, long sessionId, long nativeViewId, String origin, String question, boolean yes);
+    /** The JSON of a {@link LoginServer}; `loading` when `page` is an address on its way. */
+    native static String loginServer(String host, String page, boolean loading, String[] servers);
     native void onJsDialogClosed(String appId, String path, long sessionId, long nativeViewId);
     native void onEmbedMessage(String appId, String path, long sessionId, long nativeViewId, String origin, String wire);
     native void onWebFullscreenChanged(String appId, String path, long sessionId, long nativeViewId, boolean fullscreen);
@@ -2273,4 +2499,5 @@ public class LingXiaWebView extends WebView {
     native boolean dispatchDocumentMessage(long requestId);
     native static void notifyWebViewReady(String appId, String path, long sessionId, long requestId, Object webView);
     native static void notifyWebViewFailed(long requestId, String message);
+    native static void notifySharedDataCleared(long requestId, String error);
 }

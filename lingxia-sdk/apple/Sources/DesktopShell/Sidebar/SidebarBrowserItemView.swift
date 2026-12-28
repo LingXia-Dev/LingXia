@@ -67,7 +67,7 @@ class SidebarBrowserItemView: NSView {
         )
         iconView.imageScaling = .scaleProportionallyUpOrDown
         iconView.contentTintColor = LxAppHostTheme.mutedForeground
-        iconView.setAccessibilityLabel(L10n.string("lx_browser_label"))
+        iconView.followLanguage { $0.setAccessibilityLabel(L10n.string("lx_browser_label")) }
         addSubview(iconView)
 
         // Title
@@ -89,8 +89,7 @@ class SidebarBrowserItemView: NSView {
         closeButton.bezelStyle = .regularSquare
         closeButton.imagePosition = .imageOnly
         closeButton.contentTintColor = LxAppHostTheme.mutedForeground
-        closeButton.toolTip = L10n.string("lx_common_close")
-        closeButton.setAccessibilityLabel(L10n.string("lx_common_close"))
+        closeButton.followName("lx_common_close", toolTip: true)
         closeButton.target = self
         closeButton.action = #selector(closeClicked)
         closeButton.isHidden = true
@@ -101,6 +100,7 @@ class SidebarBrowserItemView: NSView {
         // group header's glyph.
         moreButton.translatesAutoresizingMaskIntoConstraints = false
         moreButton.image = SidebarGroupView.verticalEllipsisImage()
+        moreButton.followName("lx_sidebar_more_actions")
         moreButton.isBordered = false
         moreButton.bezelStyle = .regularSquare
         moreButton.imagePosition = .imageOnly

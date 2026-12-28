@@ -73,6 +73,11 @@ A literal combination that breaks one of these fails the build; a computed one f
 | `aria-actions` | `aria-actions belongs to an element with drag or onPointer, whose gesture the named buttons stand in for` |
 | `reorderFixed` | `a reorderFixed child does not move; give the grip to a child that does` |
 | `reorderHandle` | `reorderHandle needs aria-label naming the item it moves ("Reorder Lena's tablet"): a grip has no words, and a screen reader offers the move actions on it` · `a reorderHandle's pointer lifts its item; it cannot also report onPointer` · `a reorderHandle moves its item, not itself; keep one of reorderHandle and drag` |
+| `onUndo` | `onUndo needs onRedo: who takes undo takes redo` |
+| `onRedo` | `onRedo needs onUndo: who takes redo takes undo` |
+| `canUndo` | `canUndo needs onUndo; without it the field knows its own steps` |
+| `canRedo` | `canRedo needs onRedo; without it the field knows its own steps` |
+| `canCopy` | `canCopy needs onCopy or onCut` |
 | `onDropOver` | `onDropOver needs onDrop on the same element: only a drop target hears a drag; add onDrop` |
 | `onReorder` | `onReorder moves the children, drag moves the element itself; put them on different elements` |
 | `onPinch` | `onPinch needs aria-label: a pinch has no visible name, and the label names the zoom actions a screen reader offers` |

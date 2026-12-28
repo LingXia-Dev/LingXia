@@ -653,6 +653,7 @@ async fn a_switch_after_a_hosts_open_is_heard() {
         (LANDING, PageNamedBy::HostCode, false),
         (LANDING, PageNamedBy::HostConfig, false),
         (LANDING, PageNamedBy::Runtime, false),
+        (ASKED, PageNamedBy::Runtime, false),
         ("", PageNamedBy::HostCode, false),
         (nowhere, PageNamedBy::HostCode, false),
         (LANDING, PageNamedBy::HostCode, true),

@@ -1305,7 +1305,11 @@ internal class LxAppPane(
 
 
     internal fun notifyLxAppClosed(sessionId: Long = currentSessionId): Boolean {
-        return NativeApi.onLxAppClosed(appId, sessionId)
+        if (!hasAppId || appId.isBlank() || sessionId <= 0L || sessionId != currentSessionId) return false
+        return when (NativeApi.onLxAppClosed(appId, sessionId)) {
+            NativeApi.CLOSE_ACCEPTED, NativeApi.CLOSE_GONE -> true
+            else -> false
+        }
     }
 
 

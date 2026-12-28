@@ -10,11 +10,11 @@ use super::registry::NativeDecision;
 use super::scenario::NativeAnswer;
 use super::{dev, registry};
 use lingxia_control_protocol::mock::NATIVE_PREFIX;
-use lxapp::LxApp;
 use lxapp::host::{
     HostCancel, HostFuture, HostHandler, HostInvocationContext, HostOutput, HostStreamItem,
     NativeMockHook, SyncHostHandler,
 };
+use lxapp::{LxApp, PageVisit};
 use rong::{JSContext, JSFunc, JSObject, JSResult, JSValue, Source};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -46,11 +46,11 @@ const NATIVE_RUNNER: &str = r#"(function (mocks) {
   };
   const failure = function (key, error) {
     if (coded(error)) {
-      return { kind: 'error', payload: JSON.stringify({ code: error.code, message: message(error), data: error.data }) };
+      return { kind: 'error', payload: JSON.stringify({ code: error.code, message: message(error), reason: error.reason, data: error.data }) };
     }
     return { kind: 'failed', payload: "mock handler '" + key + "' threw: " + message(error) };
   };
-  const context = function (route, real) {
+  const context = function (route, real, grant) {
     return Object.freeze({
       route: route,
       call: function (input) {
@@ -58,6 +58,10 @@ const NATIVE_RUNNER: &str = r#"(function (mocks) {
         return real(input === undefined ? undefined : JSON.stringify(input)).then(function (result) {
           return result === undefined ? undefined : JSON.parse(result);
         });
+      },
+      grantWebDocument: function (url, options) {
+        if (!grant) throw new TypeError("ctx.grantWebDocument: '" + route + "' answers at once, so no page can show a document for it");
+        return grant(url, options);
       },
       error: function (code, data, text) {
         const error = new Error(text === undefined ? String(code) : String(text));
@@ -78,12 +82,12 @@ const NATIVE_RUNNER: &str = r#"(function (mocks) {
     return value !== null && typeof value === 'object' && typeof value.next === 'function'
       && (typeof value[Symbol.asyncIterator] === 'function' || typeof value[Symbol.iterator] === 'function');
   };
-  const answer = function (key, route, input, sink, real) {
+  const answer = function (key, route, input, sink, real, grant) {
     let found;
     try { found = handler(key); } catch (error) { sink('failed', error.missing || message(error)); return; }
     Promise.resolve().then(function () {
       const parsed = input === undefined ? undefined : JSON.parse(input);
-      return typeof found === 'function' ? found(parsed, context(route, real)) : found;
+      return typeof found === 'function' ? found(parsed, context(route, real, grant)) : found;
     }).then(async function (value) {
       if (!isIterator(value)) { sink('json', text(value)); return; }
       while (true) {
@@ -108,7 +112,7 @@ const NATIVE_RUNNER: &str = r#"(function (mocks) {
     try {
       const found = handler(key);
       const parsed = input === undefined ? undefined : JSON.parse(input);
-      const value = typeof found === 'function' ? found(parsed, context(route, null)) : found;
+      const value = typeof found === 'function' ? found(parsed, context(route, null, null)) : found;
       if (value !== null && typeof value === 'object' && typeof value.then === 'function') {
         return { kind: 'failed', payload: "mock handler '" + key + "' answers a sync route: return the result, not a promise" };
       }
@@ -130,8 +134,14 @@ pub(crate) fn install(ctx: &JSContext, mocks: JSValue) -> JSResult<()> {
     Ok(())
 }
 
+/// Grants the page a web document at a URL, by its options; the document's handle.
+pub type GrantWebDocument = fn(&JSContext, &PageVisit, JSValue, JSObject) -> JSResult<JSObject>;
+
 /// The hook lxapp calls for every native call of a dev build.
-pub struct NativeMocks;
+pub struct NativeMocks {
+    /// `ctx.grantWebDocument`, for the page that calls the route.
+    pub grant_web_document: GrantWebDocument,
+}
 
 /// What `sink` received.
 enum Answer {
@@ -188,7 +198,10 @@ fn decide(appid: &str, route: &str, input: Option<&str>) -> NativeDecision {
 fn rule_error(error: &serde_json::Value) -> lingxia_error::Error {
     let code = error["code"].as_str().unwrap_or("E_INTERNAL").to_string();
     let message = error["message"].as_str().unwrap_or(&code).to_string();
-    let built = lingxia_error::Error::new(code, message);
+    let mut built = lingxia_error::Error::new(code, message);
+    if let Some(reason) = error["reason"].as_str() {
+        built = built.with_reason(reason.to_string());
+    }
     match error.get("data") {
         Some(data) => built.with_data(data.clone()),
         None => built,
@@ -251,6 +264,7 @@ impl NativeMockHook for NativeMocks {
         real: Option<Arc<dyn HostHandler>>,
     ) -> HostFuture<'static> {
         let route = route.to_string();
+        let grant = self.grant_web_document;
         Box::pin(async move {
             let lxapp = invocation.lxapp();
             match decide(&lxapp.appid, &route, input.as_deref()) {
@@ -263,7 +277,7 @@ impl NativeMockHook for NativeMocks {
                     Err(lingxia_error::Error::not_found(detail))
                 }
                 NativeDecision::Select(MockDecision::Mock { key }) => {
-                    run(lxapp, key, route, invocation, input, cancel, real).await
+                    run(lxapp, key, route, invocation, input, cancel, real, grant).await
                 }
             }
         })
@@ -313,7 +327,27 @@ impl NativeMockHook for NativeMocks {
     }
 }
 
+/// `ctx.grantWebDocument(url, options)`: `grant` for the page of `invocation`, if it has one.
+#[doc(hidden)]
+pub fn page_grants(
+    ctx: &JSContext,
+    invocation: &HostInvocationContext,
+    grant: GrantWebDocument,
+) -> JSResult<JSFunc> {
+    let caller = PageVisit::__acquire(invocation);
+    JSFunc::new(
+        ctx,
+        move |ctx: JSContext, url: JSValue, options: JSObject| {
+            let page = caller.as_ref().map_err(|err| {
+                rong::HostError::new(err.static_code(), err.message().to_string())
+            })?;
+            grant(&ctx, page, url, options)
+        },
+    )
+}
+
 /// Run the handler under `key` in the lxapp's Logic and carry its answer back.
+#[allow(clippy::too_many_arguments)]
 async fn run(
     lxapp: Arc<LxApp>,
     key: String,
@@ -322,6 +356,7 @@ async fn run(
     input: Option<String>,
     mut cancel: HostCancel,
     real: Option<Arc<dyn HostHandler>>,
+    grant: GrantWebDocument,
 ) -> lingxia_error::Result<HostOutput> {
     let (tx, mut rx) = mpsc::unbounded_channel::<Answer>();
     let listening = Arc::new(AtomicBool::new(true));
@@ -340,6 +375,7 @@ async fn run(
                     let _ = sink_tx.send(Answer::parse(&kind, payload));
                     listening.load(Ordering::SeqCst)
                 })?;
+                let grants = page_grants(&ctx, &invocation, grant)?;
                 let real = match real {
                     Some(real) => rong::IntoJSValue::into_js_value(
                         JSFunc::new(&ctx, move |input: Option<String>| {
@@ -366,7 +402,7 @@ async fn run(
                     ),
                     None => JSValue::null(&ctx),
                 };
-                answer.call::<_, ()>(None, (key, route, input, sink, real))
+                answer.call::<_, ()>(None, (key, route, input, sink, real, grants))
             })();
             if let Err(err) = started {
                 let _ = tx.send(Answer::Failed(format!("native mocks unavailable: {err}")));
@@ -428,6 +464,58 @@ async fn run(
 
 #[cfg(test)]
 mod tests {
+    use rong::{JSContext, JSEngine, RongJS, Source};
+
+    /// The runner with one handler, and what it reports for a call.
+    async fn answers(handler: &str, call: &str) -> String {
+        let runtime = RongJS::runtime();
+        let ctx: JSContext = runtime.context();
+        let code = format!(
+            r#"(async () => {{
+                const runner = {runner}({{ handler: () => {handler} }});
+                const heard = [];
+                const sink = (kind, payload) => {{ heard.push(`${{kind}} ${{payload}}`); return true; }};
+                const grant = (url, {{ callbackUrl }}) => ({{ source: "lxdoc:1", result: Promise.resolve(`${{callbackUrl}}?from=${{url}}`) }});
+                {call}
+                return JSON.stringify(heard);
+            }})()"#,
+            runner = super::NATIVE_RUNNER,
+        );
+        ctx.eval_async(Source::from_bytes(code)).await.unwrap()
+    }
+
+    const SIGN_IN: &str = r#"async function* (_, ctx) {
+        const document = ctx.grantWebDocument("https://id.example/", { callbackUrl: "app://done" });
+        yield { source: document.source };
+        return { callback: await document.result };
+    }"#;
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_handler_gives_its_page_a_document_and_answers_with_its_end() {
+        let call = "runner.answer('k', 'account.signIn', undefined, sink, null, grant);
+            for (let turn = 0; turn < 50 && heard.length < 2; turn++) await null;";
+        let heard = tokio::task::LocalSet::new()
+            .run_until(answers(SIGN_IN, call))
+            .await;
+        assert_eq!(
+            heard,
+            r#"["event {\"source\":\"lxdoc:1\"}","return {\"callback\":\"app://done?from=https://id.example/\"}"]"#
+        );
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_sync_route_has_no_document_to_give() {
+        let handler = "(_, ctx) => ctx.grantWebDocument('https://id.example/', {})";
+        let call = "heard.push(runner.answerSync('k', 'account.now', undefined).payload);";
+        let heard = tokio::task::LocalSet::new()
+            .run_until(answers(handler, call))
+            .await;
+        assert!(
+            heard.contains("ctx.grantWebDocument: 'account.now' answers at once"),
+            "{heard}"
+        );
+    }
+
     #[test]
     fn a_route_no_mock_and_no_host_answers_names_the_key_to_add() {
         let error = super::missing("notes.list");
@@ -442,10 +530,12 @@ mod tests {
     }
 
     #[test]
-    fn a_rule_error_keeps_its_code_and_data() {
-        let error =
-            super::rule_error(&serde_json::json!({ "code": "LOCKED", "data": { "id": 7 } }));
+    fn a_rule_error_keeps_its_code_reason_and_data() {
+        let error = super::rule_error(
+            &serde_json::json!({ "code": "LOCKED", "reason": "byOther", "data": { "id": 7 } }),
+        );
         assert_eq!(error.static_code(), "LOCKED");
+        assert_eq!(error.reason(), Some("byOther"));
         assert_eq!(error.data(), Some(&serde_json::json!({ "id": 7 })));
     }
 }

@@ -114,4 +114,4 @@ runtime-gated:
 Runtime handlers tag errors with canonical codes (`usage`, `not_found`, `ambiguous`, `timeout`,
 `permission`, `unsupported`, `unavailable`, `stale`, `failed`), which map deterministically to CLI
 exit codes `2..=10` for agent branching. Destructive actions require `--allow-destructive` (or
-`LXDEV_DESKTOP_ALLOW_DESTRUCTIVE=1`), else fail locally with permission exit code `6`.
+`LXDEV_ALLOW_DESTRUCTIVE=1`), else fail locally with permission exit code `6`.

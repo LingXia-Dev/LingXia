@@ -94,6 +94,7 @@ async fn home() -> tokio::sync::MutexGuard<'static, Arc<lingxia::LxApp>> {
                         data: {},
                         onLoad(params) { hear(`load ${JSON.stringify(params)}`); },
                         onShow() { hear("show"); },
+                        onHide() { hear("hide"); },
                         onReady() { hear("ready"); },
                         actions: {
                             greet() { return "hello"; },
@@ -194,6 +195,37 @@ fn float(app: &lingxia::LxApp) -> Option<String> {
     floats
         .next()
         .map(|float| float.content_page_instance_id.unwrap())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cover_hears_each_departure_and_return_once() {
+    let app = home().await;
+    let _sign_in = opens_sign_in().await;
+    hears_its_open(&app).await;
+    app.eval_logic("globalThis.heard = []".into())
+        .await
+        .unwrap();
+    for desktop in [false, true] {
+        for seen in [false, true] {
+            for _ in 0..2 {
+                if desktop {
+                    app.host_window_seen(seen);
+                } else {
+                    lxapp::notify_host_seen(HOME, seen);
+                }
+            }
+            let hooks = until("the cover hears the host", async || {
+                let hooks = app
+                    .eval_logic("globalThis.heard.splice(0)".into())
+                    .await
+                    .ok()?;
+                (!hooks.as_array()?.is_empty()).then_some(hooks)
+            })
+            .await;
+            let expected = if seen { "show" } else { "hide" };
+            assert_eq!(hooks, json!([expected]));
+        }
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

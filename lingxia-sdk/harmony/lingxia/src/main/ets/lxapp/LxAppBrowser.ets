@@ -6,15 +6,25 @@ import { common, ConfigurationConstant } from '@kit.AbilityKit';
 import { LxApp } from './LxApp';
 import { Lingxia } from '../app/Lingxia';
 import { localizedString } from '../app/DisplayLanguageResources';
+import { BLANK_PAGE, WebFirstPages } from './WebFirstPage';
+import { hasPaintedDocument } from './WebGround';
+import { AdmittedDialog, admitWebViewDialog, WebJsDialogHost, WebJsDialogs } from './WebJsDialogs';
+import { webViewAnswers, WebPermissions } from './WebPermissions';
+import { showWebTargetMenu } from './WebTargetMenu';
 import { requestWebFileChooser } from './WebFileChooserBridge';
 import { StatusBarArbiter } from './StatusBarArbiter';
 import { HostPalette } from './HostRole';
 import {
+  exitWebFullscreen,
+  isEphemeralDataMode,
+  handleWebViewDownloadStart,
   handleWebViewLoadError,
   WebViewManager,
   notifyWebViewControllerAttached,
+  registerFullScreenExitHandler,
   WebViewInfo
 } from './WebViewBridge';
+import { cookieFor, loggableUrl, stepBackPastErrors } from './WebViewCore';
 import {
   resolveBrowserNavigationPolicy,
   type BrowserNavigationPolicyResponse
@@ -24,6 +34,8 @@ import {
 	  browserTabClose,
 	  browserTabIsAside,
 	  browserTabNavigate,
+	  browserTabReload,
+	  browserCopyImage,
 	  browserUrlIsHidden as nativeBrowserUrlIsHidden,
 	  browserSystemPagesEnabled,
 	  getBuiltinBrowserAppId,
@@ -34,6 +46,8 @@ import {
 	  openBrowserTab,
 	  openUserNewBrowserTab,
 	  browserTabAtStart,
+	  browserTabFailedUrl,
+	  browserTabFailedUrls,
 	  browserTakeStartFocus,
 	  browserAddressBarFocused,
 	  createBrowserStartPage,
@@ -43,10 +57,13 @@ import {
 	  notifyPageInstanceMounted,
 	  notifyPageInstanceVisible,
 	  notifyPageInstanceHidden,
-	  disposePageInstance
+	  disposePageInstance,
+	  gpuPagesReturnFocus
 	} from 'liblingxia.so';
+import { GpuOverlays } from '../view/GpuOverlays';
 import { GpuPage } from '../view/GpuPage';
 import { GpuPageModel, GpuPages } from '../view/GpuPages';
+import { hideKeyboard } from '../view/SoftKeyboard';
 
 const DOMAIN = 0x0000;
 const TAG = 'LingXia.Browser';
@@ -430,7 +447,7 @@ export class LxAppBrowserManager {
     try {
       return Boolean(browserTabNavigate(tabId, target));
     } catch (error) {
-      LxLog.e(TAG, `navigateActiveTab failed for tabId=${tabId}: ${error}`);
+      LxLog.e(TAG, `navigateActiveTab failed for tabId=${tabId}: ${loggableUrl(target)}`);
       return false;
     }
   }
@@ -444,6 +461,16 @@ export class LxAppBrowserManager {
     } catch (error) {
       LxLog.e(TAG, `openSystemPage failed for ${page}: ${error}`);
       return false;
+    }
+  }
+
+  /** Set by the browser on screen: whether Back did something in it. */
+  public static backInside: (() => boolean) | null = null;
+
+  /** Back in the browser: its menus, then the page's history, then the browser itself. */
+  public static back(): void {
+    if (LxAppBrowserManager.backInside?.() !== true) {
+      LxAppBrowserManager.hide();
     }
   }
 
@@ -571,11 +598,14 @@ interface BrowserTabEntry {
  */
 @Component
 export struct LxAppBrowser {
-  @State private isVisible: boolean = false;
+  @StorageProp('lxDisplayLanguage') languageRevision: number = 0;
+  @State @Watch('coverNotices') private isVisible: boolean = false;
   // The displayable tabs (one mounted `Web` each); only the active one shows.
   @State private tabEntries: Array<BrowserTabEntry> = [];
   @State private activeTabId: string = '';
   @State private visibleTabId: string = '';
+  /** The tabs, by `entryKey`, a web document has painted in: what it leaves unpainted is white. */
+  @State private tabsOnWhite: Array<string> = [];
   @State private url: string = '';
   @State private addressText: string = '';
   @State private addressEditing: boolean = false;
@@ -622,16 +652,41 @@ export struct LxAppBrowser {
 	  // Webtags whose `Web` component has already acked attachment to the runtime.
 	  private ackedWebTags: Set<string> = new Set();
   private pageEpochs: Map<string, string> = new Map();
+  private firstPages: WebFirstPages = new WebFirstPages();
+  /** The web tag of the tab whose page has the whole screen; empty without one. */
+  @State @Watch('coverNotices') private fullScreenTag: string = '';
+  /** What the bar covers at the window's bottom, px, as last laid out. */
+  private barCover: number = 0;
+  /** Only the tab on screen asks: a question of another would seem to be this one's. */
+  private jsDialogs: WebJsDialogs = new WebJsDialogs((webTag: string, frameUrl: string): AdmittedDialog | null => {
+    const entry = this.tabEntries.find((tab: BrowserTabEntry) => tab.webTag === webTag);
+    // A first page can ask before its load has taken the start page away.
+    this.applyStartPresentation();
+    return entry !== undefined && this.onScreen(entry) ? admitWebViewDialog(webTag, entry.controller, frameUrl) : null;
+  });
+  private permissions: WebPermissions = new WebPermissions(
+    this.jsDialogs,
+    (key: string) => localizedString(getContext(this).resourceManager, key),
+    webViewAnswers((webTag: string) =>
+      this.tabEntries.find((tab: BrowserTabEntry) => tab.webTag === webTag)?.nativeGeneration ?? '')
+  );
   private keyboardMonitorTimer: number | null = null;
   private keyboardMonitorActive: boolean = false;
   private keyboardWindow: window.Window | null = null;
 
   aboutToAppear() {
-    this.systemPages = Boolean(browserSystemPagesEnabled());
+    LxAppBrowserManager.backInside = () => this.backInside();
     this.listener = () => {
       const visible = LxAppBrowserManager.isShowing();
       const shown = visible && !this.isVisible;
+      const closed = !visible && this.isVisible;
       this.isVisible = visible;
+      if (shown) {
+        hideKeyboard();
+      }
+      if (closed) {
+        gpuPagesReturnFocus();
+      }
       if (shown && this.avoidBefore === null) {
         // The start page is full height: lifting it would push its field off screen.
         const context = this.getUIContext();
@@ -643,6 +698,8 @@ export struct LxAppBrowser {
         this.avoidBefore = null;
       }
       if (shown) {
+        // The host's configuration is not read yet when this view is made.
+        this.systemPages = Boolean(browserSystemPagesEnabled());
         // A start page that could not be made is retried once per showing, and made before
         // the first New Tab so it opens drawn.
         this.startUnavailable = false;
@@ -651,6 +708,8 @@ export struct LxAppBrowser {
       this.tabCount = LxAppBrowserManager.getTabCount();
       this.syncAppearance();
       if (!visible) {
+        this.jsDialogs.dismiss();
+        this.leaveFullScreen();
         this.clearAttachRetryTimer();
         // Hiding the shell must retain each live Web component. Detaching it
         // discards ArkWeb's document while Rust still owns the browser tab.
@@ -664,6 +723,8 @@ export struct LxAppBrowser {
       const nextActiveTabId = LxAppBrowserManager.getActiveTabId();
       const activeChanged = nextActiveTabId !== this.activeTabId;
       if (activeChanged) {
+        this.jsDialogs.dismiss();
+        this.leaveFullScreen();
         // Keep the currently displayed WebView visible until the target tab's
         // managed WebView has resolved (mirrors iOS: no blank flash), but the
         // chrome state switches immediately — address and back/forward are
@@ -696,6 +757,7 @@ export struct LxAppBrowser {
 	  }
 
 	  aboutToDisappear() {
+	    LxAppBrowserManager.backInside = null;
 	    StatusBarArbiter.suspend(false);
 	    this.clearAttachRetryTimer();
     this.stopKeyboardMonitor();
@@ -705,6 +767,7 @@ export struct LxAppBrowser {
       disposePageInstance(this.startInfo.pageInstanceId, 'programmatic');
       this.startInfo = null;
     }
+	    GpuOverlays.coverBottom(0);
 	    if (this.listener) {
 	      LxAppBrowserManager.unregisterListener(this.listener!);
 	      this.listener = null;
@@ -987,6 +1050,26 @@ export struct LxAppBrowser {
     return null;
   }
 
+  private onScreen(entry: BrowserTabEntry): boolean {
+    return this.isVisible && !this.startShown && entry.tabId === (this.visibleTabId || this.activeTabId);
+  }
+
+  private entryKey(entry: BrowserTabEntry): string {
+    return `${entry.tabId}@${entry.nativeGeneration}`;
+  }
+
+  private layOnWhite(entry: BrowserTabEntry, paints: boolean = false): void {
+    const key = this.entryKey(entry);
+    if (this.tabsOnWhite.includes(key)) {
+      return;
+    }
+    hasPaintedDocument(entry.controller, paints).then((painted: boolean) => {
+      if (painted && !this.tabsOnWhite.includes(key)) {
+        this.tabsOnWhite = [...this.tabsOnWhite, key];
+      }
+    });
+  }
+
   private clearAttachRetryTimer(): void {
     if (this.attachRetryTimerId !== null) {
       clearTimeout(this.attachRetryTimerId);
@@ -998,6 +1081,7 @@ export struct LxAppBrowser {
     this.tabEntries = [];
     this.activeTabId = '';
     this.visibleTabId = '';
+    this.tabsOnWhite = [];
     this.url = '';
     this.addressText = '';
     this.addressEditing = false;
@@ -1026,7 +1110,7 @@ export struct LxAppBrowser {
           Stack() {
             ForEach(this.tabEntries, (entry: BrowserTabEntry) => {
               this.TabWeb(entry)
-            }, (entry: BrowserTabEntry) => `${entry.tabId}@${entry.nativeGeneration}`)
+            }, (entry: BrowserTabEntry) => this.entryKey(entry))
             if (this.startGpuPage !== undefined) {
               GpuPage({
                 page: this.startGpuPage,
@@ -1045,12 +1129,16 @@ export struct LxAppBrowser {
 
           Blank()
             .width('100%')
-            .height(this.contentBottomInset())
+            .height(this.fullScreenTag.length > 0 ? 0 : this.contentBottomInset())
         }
         .width('100%')
         .height('100%')
 
+        if (this.fullScreenTag.length === 0) {
 	        this.BottomBar();
+        }
+
+        WebJsDialogHost({ dialogs: this.jsDialogs })
 
 	        // The tab switcher overlays the whole browser, bar included.
 	        if (this.showTabSwitcher) {
@@ -1067,7 +1155,7 @@ export struct LxAppBrowser {
       .height(this.isVisible ? '100%' : 0)
       .visibility(this.isVisible ? Visibility.Visible : Visibility.None)
       .hitTestBehavior(this.isVisible ? HitTestMode.Default : HitTestMode.None)
-      .padding({ top: px2vp(this.topSafeAreaHeight) })
+      .padding({ top: this.fullScreenTag.length > 0 ? 0 : px2vp(this.topSafeAreaHeight) })
       .backgroundColor(this.colors().canvas)
       .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
     }
@@ -1075,15 +1163,15 @@ export struct LxAppBrowser {
 
   @Builder
   TabWeb(entry: BrowserTabEntry) {
-    Web({ src: '', controller: entry.controller })
+    Web({ src: BLANK_PAGE, controller: entry.controller })
       .width('100%')
       .height('100%')
       // prefers-color-scheme follows the product; sites without a dark
       // style stay as authored rather than being force-inverted.
       .darkMode(this.appearanceDark ? WebDarkMode.On : WebDarkMode.Off)
       .forceDarkAccess(false)
-      .backgroundColor(this.colors().canvas)
-      .visibility(this.isVisible && !this.startShown && entry.tabId === (this.visibleTabId || this.activeTabId) ? Visibility.Visible : Visibility.Hidden)
+      .backgroundColor(this.tabsOnWhite.includes(this.entryKey(entry)) ? Color.White : this.colors().canvas)
+      .visibility(this.onScreen(entry) ? Visibility.Visible : Visibility.Hidden)
       .hitTestBehavior(this.isVisible ? HitTestMode.Default : HitTestMode.None)
       // Observe-only: the first touch marks the tab as user-interacted for
       // the back/forward history gate; the event passes through to the page.
@@ -1115,11 +1203,13 @@ export struct LxAppBrowser {
         const nativeViewToken = WebViewManager.getGenerationForController(entry.webTag, entry.controller);
         const attachKey = `${entry.webTag}@${nativeViewToken}`;
         if (nativeViewToken && !this.ackedWebTags.has(attachKey)) {
-          notifyWebViewControllerAttached(
-            entry.webTag,
-            nativeViewToken
-          );
           this.ackedWebTags.add(attachKey);
+          this.firstPages.open(entry.controller, () => {
+            // The tab may be closed by now.
+            if (WebViewManager.getGenerationForController(entry.webTag, entry.controller) === nativeViewToken) {
+              notifyWebViewControllerAttached(entry.webTag, nativeViewToken);
+            }
+          });
         }
       })
       .onLoadIntercept((event) => {
@@ -1131,7 +1221,7 @@ export struct LxAppBrowser {
         }
         const request = event.data;
         const targetUrl = request.getRequestUrl();
-        if (!targetUrl) {
+        if (!targetUrl || (targetUrl === BLANK_PAGE && this.firstPages.isBlank(entry.controller))) {
           return false;
         }
 
@@ -1145,6 +1235,7 @@ export struct LxAppBrowser {
         } catch {}
 
         if (WebViewManager.consumeDocumentLoad(entry.webTag, entry.controller, targetUrl, isMainFrame)) {
+          this.jsDialogs.loads(entry.webTag, targetUrl);
           return false;
         }
 
@@ -1157,6 +1248,9 @@ export struct LxAppBrowser {
           return true;
         }
         if (policy.decision === 'in_webview') {
+          if (isMainFrame) {
+            this.jsDialogs.loads(entry.webTag, targetUrl);
+          }
           return false;
         }
         if (policy.decision === 'open_external') {
@@ -1180,8 +1274,33 @@ export struct LxAppBrowser {
           this.url
         );
       })
+      .onContextMenuShow((event) => this.onScreen(entry) && showWebTargetMenu(this.getUIContext(), event, {
+        openInNewTab: (url: string) => this.openTargetInNewTab(url),
+        download: (url: string) => this.download(entry, url),
+        copyImage: (url: string): void => {
+          browserCopyImage(entry.tabId, url, entry.controller.getUserAgent(), cookieFor(url));
+        }
+      }))
+      .onDownloadStart((event) => {
+        if (!event) {
+          return;
+        }
+        this.jsDialogs.loadEnds(entry.webTag);
+        handleWebViewDownloadStart(
+          entry.webTag,
+          WebViewManager.getGenerationForController(entry.webTag, entry.controller),
+          event.url ?? '',
+          event.userAgent ?? '',
+          event.contentDisposition ?? '',
+          event.mimetype ?? '',
+          event.contentLength ?? -1
+        );
+      })
       .onErrorReceive((event) => {
         if (!event || !event.request || !event.error || !event.request.isMainFrame()) {
+          return;
+        }
+        if (event.request.getRequestUrl() === BLANK_PAGE && this.firstPages.isBlank(entry.controller)) {
           return;
         }
         handleWebViewLoadError(
@@ -1193,7 +1312,13 @@ export struct LxAppBrowser {
           event.error.getErrorInfo() ?? 'unknown error'
         );
       })
+      // A form goes out again only by the person's hand.
+      .onDataResubmitted((event) => event.handler.cancel())
       .onPageBegin((event) => {
+        if (this.firstPages.begins(entry.controller, event?.url ?? '')) {
+          return;
+        }
+        this.jsDialogs.pageBegins(entry.webTag);
         const pageEpoch = WebViewManager.pageBegin(
           entry.webTag,
           entry.controller,
@@ -1205,7 +1330,11 @@ export struct LxAppBrowser {
           this.pageEpochs.delete(entry.webTag);
         }
       })
-      .onPageVisible(() => {
+      .onFirstContentfulPaint(() => this.layOnWhite(entry, true))
+      .onPageVisible((event) => {
+        if (this.firstPages.shows(entry.controller, event.url)) {
+          return;
+        }
         WebViewManager.documentCommit(
           entry.webTag,
           entry.controller,
@@ -1214,6 +1343,10 @@ export struct LxAppBrowser {
         );
       })
       .onPageEnd((event) => {
+        if (this.firstPages.ends(entry.controller, event?.url ?? '')) {
+          return;
+        }
+        this.layOnWhite(entry);
         WebViewManager.pageEnd(
           entry.webTag,
           entry.controller,
@@ -1228,11 +1361,41 @@ export struct LxAppBrowser {
           this.tabRows = this.buildTabRows();
         }
       })
+      .onPermissionRequest((event) => {
+        this.permissions.capture(entry.webTag, event.request, isEphemeralDataMode(entry.webTag));
+      })
+      .onGeolocationShow((event) => {
+        this.permissions.location(entry.webTag, event, isEphemeralDataMode(entry.webTag));
+      })
+      .onFullScreenEnter((event) => {
+        registerFullScreenExitHandler(entry.webTag, event.handler);
+        if (!this.onScreen(entry)) {
+          exitWebFullscreen(entry.webTag);
+          return;
+        }
+        this.closeMenus();
+        this.fullScreenTag = entry.webTag;
+        this.showSystemBars(false);
+      })
+      .onFullScreenExit(() => this.fullScreenEnded(entry.webTag))
+      .onAlert((event) => this.jsDialogs.alert(entry.webTag, event))
+      .onConfirm((event) => this.jsDialogs.confirm(entry.webTag, event))
+      .onPrompt((event) => this.jsDialogs.prompt(entry.webTag, event))
+      .onBeforeUnload((event) => this.jsDialogs.beforeUnload(event))
+      .onHttpAuthRequest((event) => this.jsDialogs.login(entry.webTag, event, entry.controller.getUrl() ?? ''))
       .onRenderExited(() => {
+        this.jsDialogs.dismiss(entry.webTag);
+        this.fullScreenEnded(entry.webTag);
         this.pageEpochs.delete(entry.webTag);
-        WebViewManager.renderExited(entry.webTag, entry.controller);
+        if (!this.firstPages.crashes(entry.controller)) {
+          WebViewManager.renderExited(entry.webTag, entry.controller);
+        }
       })
       .onProgressChange((event) => {
+        if (this.firstPages.isBlank(entry.controller)) {
+          return;
+        }
+        this.layOnWhite(entry);
         if (event && event.newProgress > 30) {
           this.pushWebViewState(entry);
           if (entry.tabId === this.activeTabId) {
@@ -1340,17 +1503,8 @@ export struct LxAppBrowser {
               .width(32)
               .height(32)
               .margin({ right: 4 })
-              .onClick(() => {
-                const controller = this.activeController();
-                if (!controller) {
-                  return;
-                }
-                try {
-                  controller.refresh();
-                } catch (error) {
-                  hilog.warn(DOMAIN, TAG, `refresh failed: ${error}`);
-                }
-              })
+              .accessibilityText(this.named('lx_common_refresh'))
+              .onClick(() => this.reload())
           }
           .width('100%')
           .height(34)
@@ -1369,16 +1523,9 @@ export struct LxAppBrowser {
             .width(40)
             .height(36)
             .enabled(this.canGoBack)
+            .accessibilityText(this.named('lx_common_back'))
             .onClick(() => {
-              const controller = this.activeController();
-              if (!controller) {
-                return;
-              }
-              try {
-                controller.backward();
-              } catch (error) {
-                hilog.warn(DOMAIN, TAG, `backward failed: ${error}`);
-              }
+              this.goBack();
             })
 
           Image($rawfile('icons/icon_forward.svg'))
@@ -1389,12 +1536,14 @@ export struct LxAppBrowser {
             .width(40)
             .height(36)
             .enabled(this.canGoForward)
+            .accessibilityText(this.named('lx_common_forward'))
             .onClick(() => {
               const controller = this.activeController();
               if (!controller) {
                 return;
               }
               try {
+                this.personGoes(controller);
                 controller.forward();
               } catch (error) {
                 hilog.warn(DOMAIN, TAG, `forward failed: ${error}`);
@@ -1409,17 +1558,8 @@ export struct LxAppBrowser {
               .padding(8)
               .width(40)
               .height(36)
-              .onClick(() => {
-                const controller = this.activeController();
-                if (!controller) {
-                  return;
-                }
-                try {
-                  controller.refresh();
-                } catch (error) {
-                  hilog.warn(DOMAIN, TAG, `refresh failed: ${error}`);
-                }
-              })
+              .accessibilityText(this.named('lx_common_refresh'))
+              .onClick(() => this.reload())
           }
 
           Blank()
@@ -1431,6 +1571,8 @@ export struct LxAppBrowser {
             }
             .width(40)
             .height(36)
+            .accessibilityGroup(true)
+            .accessibilityText(this.named('lx_browser_new_tab'))
             .onClick(() => {
               this.closeMenus();
               LxAppBrowserManager.openNewTab();
@@ -1465,6 +1607,8 @@ export struct LxAppBrowser {
           }
           .width(40)
           .height(36)
+          .accessibilityGroup(true)
+          .accessibilityText(this.named('lx_browser_tabs'))
           .onClick(() => {
             this.toggleTabSwitcher();
           })
@@ -1476,6 +1620,8 @@ export struct LxAppBrowser {
             }
             .width(40)
             .height(36)
+            .accessibilityGroup(true)
+            .accessibilityText(this.named('lx_capsule_more'))
             .onClick(() => {
               this.toggleOverflowMenu();
             })
@@ -1488,6 +1634,7 @@ export struct LxAppBrowser {
             .padding(8)
             .width(40)
             .height(36)
+            .accessibilityText(this.named('lx_common_close'))
             .onClick(() => {
               LxAppBrowserManager.hide();
             })
@@ -1507,7 +1654,18 @@ export struct LxAppBrowser {
     }
     .width('100%')
     .backgroundColor(this.colors().bar)
+    .onAreaChange((_before: Area, area: Area) => {
+      if (Number(area.height) > 0) {
+        this.barCover = display.getDefaultDisplaySync().height - vp2px(Number(area.globalPosition.y ?? 0));
+        this.coverNotices();
+      }
+    })
 	  }
+
+  /** Notices stay above the bar, unless a page fills the screen over it. */
+  private coverNotices(): void {
+    GpuOverlays.coverBottom(this.isVisible && this.fullScreenTag.length === 0 ? this.barCover : 0);
+  }
 
   /** Total bottom-bar height for content and overlay placement. */
 	  private bottomBarHeight(): number {
@@ -1517,6 +1675,11 @@ export struct LxAppBrowser {
 
   private contentBottomInset(): number {
     return this.bottomBarHeight();
+  }
+
+  /** What the screen reader calls a button; reading the revision has it follow the app's language. */
+  private named(name: string): string {
+    return this.languageRevision >= 0 ? localizedString(getContext(this).resourceManager, name) : '';
   }
 
   private tabCountLabel(): string {
@@ -1618,6 +1781,8 @@ export struct LxAppBrowser {
             }
               .width(40)
               .height(36)
+              .accessibilityGroup(true)
+              .accessibilityText(this.named('lx_browser_new_tab'))
               .onClick(() => {
                 this.toggleTabSwitcher();
                 LxAppBrowserManager.openNewTab();
@@ -1649,6 +1814,7 @@ export struct LxAppBrowser {
                   .padding(10)
                   .width(36)
                   .height(36)
+                  .accessibilityText(this.named('lx_surface_close'))
                   .onClick(() => {
                     this.closeTabFromSwitcher(row.tabId);
                   })
@@ -1710,7 +1876,7 @@ export struct LxAppBrowser {
       const answer: string = browserSubmitAddress(this.addressText, this.url, this.activeTabId);
       submitted = answer.length > 0 ? JSON.parse(answer) as AddressSubmit : null;
     } catch (error) {
-      LxLog.e(TAG, `browserSubmitAddress threw: ${error}`);
+      LxLog.e(TAG, 'browserSubmitAddress threw');
     }
     if (submitted?.action === 'search') {
       // The web UI took the words: they stay in the field until the results' address replaces them.
@@ -1751,6 +1917,18 @@ export struct LxAppBrowser {
     }
   }
 
+  private download(entry: BrowserTabEntry, url: string): void {
+    handleWebViewDownloadStart(
+      entry.webTag,
+      WebViewManager.getGenerationForController(entry.webTag, entry.controller),
+      url,
+      entry.controller.getUserAgent(),
+      '',
+      '',
+      -1
+    );
+  }
+
   /**
    * Surface a target=_blank / window.open request as a new managed tab and
    * switch to it (matching iOS). The runtime opens our own browser tab; the
@@ -1788,7 +1966,7 @@ export struct LxAppBrowser {
         ? openAsideBrowserTab(appId, Math.trunc(sessionId), targetUrl)
         : openBrowserTab(appId, Math.trunc(sessionId), targetUrl);
     } catch (error) {
-      LxLog.e(TAG, `onWindowNew: openBrowserTab threw: ${error}`);
+      LxLog.e(TAG, `onWindowNew: openBrowserTab threw: ${loggableUrl(targetUrl)}`);
       return;
     }
     if (!newTabId || newTabId.trim().length === 0) {
@@ -1798,6 +1976,94 @@ export struct LxAppBrowser {
 
     this.closeMenus();
     LxAppBrowserManager.show(newTabId, targetUrl);
+  }
+
+  private reload(): void {
+    if (this.activeController() !== null) {
+      browserTabReload(this.activeTabId);
+    }
+  }
+
+  /** Tells the page, too: it would go on as if it had the screen. */
+  private leaveFullScreen(): boolean {
+    const webTag = this.fullScreenTag;
+    if (webTag.length === 0) {
+      return false;
+    }
+    exitWebFullscreen(webTag);
+    this.fullScreenEnded(webTag);
+    return true;
+  }
+
+  private fullScreenEnded(webTag: string): void {
+    registerFullScreenExitHandler(webTag, null);
+    if (this.fullScreenTag === webTag) {
+      this.fullScreenTag = '';
+      this.showSystemBars(true);
+    }
+  }
+
+  private showSystemBars(shown: boolean): void {
+    Lingxia.mainWindow(getContext(this))
+      .then((main: window.Window) => main.setWindowSystemBarEnable(shown ? ['status', 'navigation'] : []))
+      .catch((error: Error) => LxLog.e(TAG, `full-screen system bars: ${error.message}`));
+  }
+
+  /** The page sees nothing of a button of ours. */
+  private personGoes(controller: webview.WebviewController): void {
+    const entry = this.tabEntries.find((tab: BrowserTabEntry) => tab.controller === controller);
+    if (entry !== undefined) {
+      WebViewManager.personActed(entry.webTag, controller, false);
+    }
+  }
+
+  private goBack(): void {
+    try {
+      const step = this.stepBack();
+      const controller = this.activeController();
+      if (step < 0 && controller) {
+        this.personGoes(controller);
+        controller.backOrForward(step);
+      }
+    } catch (error) {
+      hilog.warn(DOMAIN, TAG, `backward failed: ${error}`);
+    }
+  }
+
+  /** How far the page before lies back; 0 without one. */
+  private stepBack(): number {
+    const controller = this.activeController();
+    if (!controller) {
+      return 0;
+    }
+    return stepBackPastErrors(controller, browserTabFailedUrls(this.activeTabId));
+  }
+
+  /** Asked of the engine: a page that goes on by script tells the bar nothing. */
+  private hasPageBefore(): boolean {
+    try {
+      // History made before the person touched the page is not theirs.
+      return this.interactedTabIds.has(this.activeTabId) && this.stepBack() < 0;
+    } catch (error) {
+      hilog.warn(DOMAIN, TAG, `accessBackward failed: ${error}`);
+      return false;
+    }
+  }
+
+  private backInside(): boolean {
+    if (this.leaveFullScreen()) {
+      return true;
+    }
+    if (this.showOverflowMenu || this.showTabSwitcher) {
+      this.closeMenus();
+      return true;
+    }
+    // A browser in the side panel's place is left at once; its bar has a button for the history.
+    if (!this.isAsideActive && !this.startShown && this.hasPageBefore()) {
+      this.goBack();
+      return true;
+    }
+    return false;
   }
 
   private toggleTabSwitcher(): void {
@@ -1856,7 +2122,7 @@ export struct LxAppBrowser {
     }
     try {
       const managedController = WebViewManager.findBrowserWebview(tabId);
-      if (managedController) {
+      if (managedController && !this.firstPages.isBlank(managedController)) {
         const title = String(managedController.getTitle() ?? '').trim();
         if (title) {
           return title;
@@ -1883,7 +2149,7 @@ export struct LxAppBrowser {
   private updateActiveState(): void {
     this.applyStartPresentation();
     const controller = this.activeController();
-    if (!controller) {
+    if (!controller || this.firstPages.isBlank(controller)) {
       return;
     }
     try {
@@ -1891,7 +2157,7 @@ export struct LxAppBrowser {
       // value actually changed. onProgressChange fires this repeatedly while a
       // page loads; reassigning identical @State each time would repaint the
       // address bar and make it flicker on a same-tab link navigation.
-      const currentUrl = controller.getUrl();
+      const currentUrl: string = browserTabFailedUrl(this.activeTabId) ?? controller.getUrl();
       if (currentUrl && currentUrl !== this.url) {
         this.url = currentUrl;
         this.searchedWords = false;
@@ -1902,7 +2168,7 @@ export struct LxAppBrowser {
       // Pre-interaction history is auto-created (redirects/pushState) and
       // must not light the affordances.
       const interacted = this.interactedTabIds.has(this.activeTabId);
-      const canGoBack = controller.accessBackward() && interacted;
+      const canGoBack = this.hasPageBefore();
       if (canGoBack !== this.canGoBack) {
         this.canGoBack = canGoBack;
       }

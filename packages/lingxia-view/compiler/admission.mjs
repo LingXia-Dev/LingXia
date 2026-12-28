@@ -110,7 +110,12 @@ export function admissionProblems(node) {
     const broken = list.find(rule => (!rule.on || rule.on.includes(kind))
       && (!('value' in rule) || (set && set.includes(rule.value)))
       && roles.every(value => breaks(rule, value)));
-    if (broken) problems.push([attribute, `VIEW_PROP: ${broken.error}`]);
+    if (broken) problems.push([attribute, `${broken.code ?? 'VIEW_PROP'}: ${broken.error}`]);
+  }
+  const keys = named.get('keys')?.value?.expression;
+  if (has(kindOf(kind).props, 'keys') && keys) for (const property of unwrapParens(keys).properties ?? []) {
+    const key = property.key && !property.computed && isStringLike(property.key) ? stringValue(property.key) : undefined;
+    if (has(rules.key.keys, key)) problems.push([property, `VIEW_INPUT: ${rules.key.keys[key]}`]);
   }
   return problems;
 }

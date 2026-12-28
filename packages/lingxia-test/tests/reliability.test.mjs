@@ -125,7 +125,7 @@ test('invalid grep is rejected and watchdog includes explicit cleanup budget', a
   await assert.rejects(run, /regular expression/i);
   delete host.control.grep;
   await run();
-  assert.equal(host.events.find(e => e.type === 'case_started').watchdog_timeout_ms, 62_100);
+  assert.equal(host.events.find(e => e.type === 'case_started').watchdog_timeout_ms, 72_100);
 });
 
 test('state matchers distinguish absent, hidden, disabled and editable targets', async () => {

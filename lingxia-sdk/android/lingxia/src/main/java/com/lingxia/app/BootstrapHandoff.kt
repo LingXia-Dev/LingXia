@@ -38,11 +38,13 @@ internal fun bootstrapHandoff(isTaskRoot: Boolean, taskId: Int, liveAppTaskId: I
         else -> BootstrapHandoff.FINISH
     }
 
-/**
- * Whether a bootstrap asks the runtime to open home. Only a cold start does: over a
- * live app it would reset the activity to home's first page while the runtime's tab
- * state stays where the user was. A delivered App Link's open is the cold open, so its
- * launch decision picks the first page.
- */
-internal fun bootstrapOpensHome(liveAppTaskId: Int?, appLinkDelivered: Boolean): Boolean =
-    liveAppTaskId == null && !appLinkDelivered
+/** A recreated bootstrap can arrive while the runtime is still choosing the first page. */
+internal fun bootstrapHome(
+    liveAppTaskId: Int?,
+    initial: () -> Boolean,
+    resume: () -> Unit,
+    deliverLaunch: () -> Unit = {},
+) {
+    deliverLaunch()
+    if (liveAppTaskId == null && !initial()) resume()
+}

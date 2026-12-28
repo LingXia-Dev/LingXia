@@ -1,12 +1,18 @@
 package com.lingxia.lxapp
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.util.Log
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.WebBackForwardList
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import com.lingxia.app.NativeApi
+import com.lingxia.app.PermissionManager
 import com.lingxia.lxapp.NativeComponents.NativeBridge
 import com.lingxia.view.GpuView
 import com.lingxia.view.GpuWebLayer
@@ -18,9 +24,17 @@ interface WebPage {
     fun getWebTag(): String?
     fun allowsNativeComponentBridge(): Boolean
     fun pause()
+    /** The person goes back or forward by the browser's own buttons: no act in the page. */
+    fun personGoes()
     fun resume()
     /** Lays the page's floor under it, as it is now: a page without a background shows it. */
     fun layFloor()
+    /** How far its `goBack` goes; 0 without a page before. */
+    fun stepBack(): Int
+    /** As a link of the page that asks for a new window. */
+    fun openInNewWindow(url: String)
+    /** As a link of the page to a file. */
+    fun download(url: String)
     var pullToRefreshCallback: ((MotionEvent) -> Boolean)?
 }
 
@@ -40,6 +54,12 @@ interface WebViewModule {
 
     /** Calls [acted] whenever the person taps or hits a key in [view]. */
     fun reportPersonActs(view: WebView, acted: () -> Unit)
+
+    /**
+     * Asks [loads] about a navigation the engine starts without `shouldOverrideUrlLoading`, after
+     * [acted] when the person started it. The answer refuses it; null lets [request] go on.
+     */
+    fun refuseUnasked(request: WebResourceRequest, acted: () -> Unit, loads: () -> Boolean): WebResourceResponse?
 }
 
 /**
@@ -71,7 +91,7 @@ object WebViews {
         val context = view.context
         // Under a cold-start launch cover the launch background is what the user already sees.
         val launch = SplashOverlay.backgroundColor(context)
-        if (launch != null && SplashOverlay.doAfterCoverRemoved { layFloor(view, page) }) {
+        if (launch != null && SplashOverlay.doAfterCoverRemoved { page.layFloor() }) {
             view.setBackgroundColor(launch)
             return
         }
@@ -94,6 +114,36 @@ object WebViews {
             null
         }
     }
+
+    /** The activity a view is in: a page's own context is the application's, its parents' are not. */
+    @JvmStatic
+    fun activityOf(view: View): Activity? =
+        generateSequence(view) { it.parent as? View }
+            .flatMap { generateSequence(it.context) { context -> (context as? ContextWrapper)?.baseContext } }
+            .firstNotNullOfOrNull { it as? Activity }
+
+    /**
+     * Puts an element of [page] over the whole window. [ended] runs once, however it ends;
+     * false, and it never runs, where the page is not on the screen.
+     */
+    @JvmStatic
+    fun showFullScreen(page: View, content: View, ended: Runnable): Boolean =
+        WebFullScreen.show(page, content, ended)
+
+    @JvmStatic
+    fun endFullScreen(page: View) {
+        WebFullScreen.end(page)
+    }
+
+    /** See [BrowserHistory.stepBack]. */
+    @JvmStatic
+    fun stepBack(history: WebBackForwardList, dead: Set<String>): Int = BrowserHistory.stepBack(
+        List(history.size) { history.getItemAtIndex(it).url.orEmpty() }, history.currentIndex, dead
+    )
+
+    /** The permissions the app declares; the system refuses any other. */
+    @JvmStatic
+    fun declaredPermissions(context: Context): Set<String> = PermissionManager.declaredPermissions(context)
 
     @JvmStatic
     fun registerNativeComponents(page: View) = NativeBridge.registerJsInterface(page)

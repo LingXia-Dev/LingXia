@@ -16,7 +16,7 @@ final class UpdateAvailableCard: NSObject {
     private let onRestart: () -> Void
     private let onLater: () -> Void
     private var didChoose = false
-    private let root = NSStackView()
+    let root = NSStackView()
 
     private enum Style {
         static let width: CGFloat = 380
@@ -35,11 +35,10 @@ final class UpdateAvailableCard: NSObject {
         current?.close()
         let card = UpdateAvailableCard(info: info, onRestart: onRestart, onLater: onLater)
         current = card
-        card.build()
         card.show(over: window)
     }
 
-    private init(
+    init(
         info: UpdateReadyInfo,
         onRestart: @escaping () -> Void,
         onLater: @escaping () -> Void
@@ -53,6 +52,7 @@ final class UpdateAvailableCard: NSObject {
             backing: .buffered, defer: true)
         super.init()
         buildChrome()
+        build()
     }
 
     private func buildChrome() {
@@ -92,8 +92,7 @@ final class UpdateAvailableCard: NSObject {
             root.addArrangedSubview(divider())
             // Added directly to the (width-aligned) root so the notes fill the
             // card and stay left-aligned — not boxed inside a nested container.
-            let notesTitle = Self.label(
-                Self.string("lx_update_card_notes_title"), size: 11, weight: .semibold)
+            let notesTitle = Self.label("lx_update_card_notes_title", size: 11, weight: .semibold)
             notesTitle.textColor = LxAppHostTheme.mutedForeground
             root.addArrangedSubview(notesTitle)
 
@@ -107,9 +106,8 @@ final class UpdateAvailableCard: NSObject {
         root.addArrangedSubview(divider())
 
         let primaryKey = info.openStore ? "lx_update_card_open_store" : "lx_update_card_restart"
-        let restart = NSButton(
-            title: Self.string(primaryKey), target: self,
-            action: #selector(restartClicked))
+        let restart = NSButton(title: "", target: self, action: #selector(restartClicked))
+        restart.followLanguage { $0.title = L10n.string(primaryKey) }
         restart.bezelStyle = .rounded
         restart.keyEquivalent = "\r"
 
@@ -120,9 +118,8 @@ final class UpdateAvailableCard: NSObject {
         let spacer = NSView()
         row.addArrangedSubview(spacer)
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let later = NSButton(
-            title: Self.string("lx_update_card_later"), target: self,
-            action: #selector(laterClicked))
+        let later = NSButton(title: "", target: self, action: #selector(laterClicked))
+        later.followLanguage { $0.title = L10n.string("lx_update_card_later") }
         later.bezelStyle = .rounded
         later.keyEquivalent = "\u{1b}"
         row.addArrangedSubview(later)
@@ -139,7 +136,7 @@ final class UpdateAvailableCard: NSObject {
         icon.widthAnchor.constraint(equalToConstant: 52).isActive = true
         icon.heightAnchor.constraint(equalToConstant: 52).isActive = true
 
-        let title = Self.label(Self.string("lx_update_card_title"), size: 16, weight: .semibold)
+        let title = Self.label("lx_update_card_title", size: 16, weight: .semibold)
         title.lineBreakMode = .byTruncatingTail
         let stack = NSStackView(views: [title])
         stack.orientation = .vertical
@@ -147,7 +144,7 @@ final class UpdateAvailableCard: NSObject {
         stack.spacing = 3
         if !info.version.isEmpty {
             let subtitle = Self.label(
-                Self.string("lx_update_card_version", info.version), size: 12, weight: .regular)
+                "lx_update_card_version", info.version, size: 12, weight: .regular)
             subtitle.textColor = LxAppHostTheme.mutedForeground
             stack.addArrangedSubview(subtitle)
         }
@@ -169,7 +166,7 @@ final class UpdateAvailableCard: NSObject {
     }
 
     private func notesView(_ notes: [String]) -> NSView {
-        let title = Self.label(Self.string("lx_update_card_notes_title"), size: 11, weight: .semibold)
+        let title = Self.label("lx_update_card_notes_title", size: 11, weight: .semibold)
         title.textColor = LxAppHostTheme.mutedForeground
 
         let body = NSTextField(labelWithAttributedString: Self.notesAttributed(notes))
@@ -272,15 +269,12 @@ final class UpdateAvailableCard: NSObject {
         }
     }
 
-    private static func label(_ text: String, size: CGFloat, weight: NSFont.Weight) -> NSTextField {
-        let field = NSTextField(labelWithString: text)
+    private static func label(_ key: String, _ args: CVarArg..., size: CGFloat, weight: NSFont.Weight) -> NSTextField {
+        let field = NSTextField(labelWithString: "")
+        field.followLanguage { $0.stringValue = L10n.string(key, arguments: args) }
         field.font = NSFont.systemFont(ofSize: size, weight: weight)
         field.translatesAutoresizingMaskIntoConstraints = false
         return field
-    }
-
-    private static func string(_ key: String, _ args: CVarArg...) -> String {
-        return L10n.string(key, arguments: args)
     }
 }
 

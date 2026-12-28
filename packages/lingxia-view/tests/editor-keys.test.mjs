@@ -31,8 +31,12 @@ test('keys sends its keys as the capture set and calls the handler of the key de
 test('keys takes only the supported keys mapped to functions; a disabled editor gets no map', () => {
   reset();
   const page = props => () => prepare(() => h('page', {}, h('input', { value: '', 'aria-label': 'A', ...props })), { env: {} });
-  assert.throws(page({ keys: { F1() {} } }), /VIEW_INPUT: keys maps ArrowUp, ArrowDown, Enter, Shift\+Enter, Escape, Home, End, PageUp, PageDown, Backspace, Tab, Shift\+Tab, Mod\+Shift\+<A-Z> or a useKeyCommand chord to functions/);
-  for (const key of ['Mod+C', 'Mod+Shift+v', 'Mod+ArrowUp', 'Alt+ArrowLeft', 'Shift+ArrowUp', 'Alt+Enter', 'ArrowLeft', 'ArrowRight'])
+  assert.throws(page({ keys: { F1() {} } }), /VIEW_INPUT: keys maps ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Shift\+ArrowUp, Shift\+ArrowDown, Enter, Shift\+Enter, Escape, Home, End, PageUp, PageDown, Backspace, Delete, Tab, Shift\+Tab, Mod\+Shift\+<A-Y> or a useKeyCommand chord to functions/);
+  for (const [key, use] of [['Mod+Z', 'Mod+Z is not a key of the field; use onUndo (Mod+Shift+Z: onRedo)'], ['Mod+Shift+Z', 'Mod+Z is not a key of the field; use onUndo (Mod+Shift+Z: onRedo)'],
+    ['Mod+Y', 'Mod+Y is not a key of the field; use onRedo'], ['Mod+C', 'Mod+C is not a key of the field; use onCopy'], ['Mod+X', 'Mod+X is not a key of the field; use onCut'], ['Mod+V', 'Mod+V is not a key of the field; use onPaste'],
+    ['Mod+A', 'Mod+A is not a key of the field; use onSelectAll']])
+    assert.throws(page({ keys: { [key]() {} } }), error => error.message.split('\n')[0] === `VIEW_INPUT: ${use}`, key);
+  for (const key of ['Mod+Shift+v', 'Mod+ArrowUp', 'Alt+ArrowLeft', 'Shift+ArrowLeft', 'Shift+Delete', 'Alt+Enter'])
     assert.throws(page({ keys: { [key]() {} } }), /VIEW_INPUT: keys maps/, key);
   assert.throws(page({ keys: { Enter: true } }), /VIEW_INPUT: keys maps/);
   assert.throws(page({ keys: {} }), /VIEW_INPUT: keys maps/);
@@ -127,6 +131,32 @@ test('Enter breaks the line or submits unless prevented; Backspace deletes, and 
   assert.equal(body().props.inputValue, 'hi', 'the character before the caret goes');
   assert.deepEqual(screen.key(screen.getByTestId('line'), 'Enter'), { prevented: false });
   assert.equal(textOf(screen.getByTestId('sent')), 'hi;enter;submit;', 'a single-line editor submits after the handler');
+}));
+
+test('a page test hears a key with its edge, and what the field does by itself away from it', () => withPage(`import { useLocal } from '@lingxia/view';
+export function render() {
+  const text = useLocal('ab\\ncd'), heard = useLocal('');
+  const say = (event: { key: string; edge?: string }) => heard.set(heard.value + event.key + ':' + event.edge + ' ');
+  return <view>
+    <textarea data-testid="f" bind={text} aria-label="A" onSelectionChange={() => {}} keys={{ ArrowUp: say, ArrowDown: say, ArrowLeft: say, ArrowRight: say, Delete: say, Backspace: say }} />
+    <text data-testid="heard">{heard.value}</text>
+  </view>;
+}
+`, screen => {
+  const f = () => screen.getByTestId('f');
+  screen.selectText(f(), 4);
+  screen.key(f(), 'ArrowUp');
+  screen.key(f(), 'ArrowDown');
+  screen.key(f(), 'ArrowRight');
+  assert.equal(textOf(screen.getByTestId('heard')), 'ArrowUp:undefined ArrowDown:end ', 'the caret moves on');
+  screen.key(f(), 'ArrowRight');
+  screen.key(f(), 'Delete');
+  assert.equal(textOf(screen.getByTestId('heard')), 'ArrowUp:undefined ArrowDown:end ArrowRight:end Delete:end ');
+  screen.selectText(f(), 0);
+  screen.key(f(), 'Delete');
+  assert.equal(f().props.inputValue, 'b\ncd');
+  screen.key(f(), 'ArrowLeft');
+  assert.equal(textOf(screen.getByTestId('heard')).split(' ').at(-2), 'ArrowLeft:start');
 }));
 
 test('a keys handler that returns a boolean fails: it returns nothing and keeps the key with preventDefault', () => withPage(`import { useLocal } from '@lingxia/view';

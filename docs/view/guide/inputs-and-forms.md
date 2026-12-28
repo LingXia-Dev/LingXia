@@ -126,7 +126,7 @@ refuse typing, use `bind`.
 | `autoFocus` | all | focus when it first appears |
 | `onSubmit({ value })` | all | the keyboard's action key, or Enter on a single-line editor |
 | `readOnly` | all | takes focus and a selection, so its text can be copied; takes no edits and raises no keyboard, and a date or time field opens no picker |
-| `keys={{ ArrowDown, ArrowUp, Enter, 'Shift+Enter', Escape, Home, End, PageUp, PageDown, Backspace, Tab, 'Mod+Enter', … }}` | all | the listed keys, and any `useKeyCommand` chord, call the page first while the caret stays in the text (Backspace only with the caret at the start and nothing selected; elsewhere the field deletes); the editor then handles the key (Enter submits or breaks the line) unless the handler calls `event.preventDefault()`, as a chat input's Enter that sends must. `event.selection` is where the key arrived; other keys stay with the editor, and an input method that is composing keeps them all. `Shift+Enter`, `Mod+Enter` and the arrow chords arrive from hardware keyboards and automation. `Escape` left out closes the topmost overlay |
+| `keys={{ ArrowUp, ArrowDown, ArrowLeft, ArrowRight, 'Shift+ArrowUp', 'Shift+ArrowDown', Enter, 'Shift+Enter', Escape, Home, End, PageUp, PageDown, Backspace, Delete, Tab, 'Shift+Tab', 'Mod+Enter', … }}` | all | the listed keys, and any `useKeyCommand` chord, call the page first while the caret stays in the text. Unless the handler calls `event.preventDefault()`, a listed key does exactly what it does when it is not listed: the caret moves, Tab moves on, Escape closes the topmost overlay, a chord goes on to `useKeyCommand`. A chat input's Enter that sends must call it, or it also breaks the line. `event.selection` is where the key arrived, and `event.edge` says that the field has nothing left for it (below). Read cells in the handler, not values from the render: several keys can arrive before one render. An input method that is composing keeps every key; `Shift+Enter`, `Mod+Enter` and the arrow keys arrive from hardware keyboards and automation |
 | `onFocus(e)`, `onBlur(e)` | all | the caret enters or leaves the editor (`e.focusVisible` is always true); pressing a button does not blur it, moving to another editor blurs it first; `e.relatedId` is the `id` of the element focus went to or came from, when it moved straight between two |
 
 Every action key calls `onSubmit`: `enterKeyHint` chooses its label, and focus does not move to the
@@ -134,6 +134,43 @@ next field on its own. On a `<textarea>`, `enterKeyHint` `send`, `go`, `done` or
 submit (Shift+Return inserts a newline); otherwise Return inserts a newline. `autoFocus` places focus on mount while no other
 editor has it; call the `focus()` of `useEditor()` to take it from one. A `keys` or `onSubmit` handler
 that moves the focus does it before its first `await`: what is typed behind the key waits only until there.
+
+A text of several fields, such as blocks or cells, leaves one for the next at its edge:
+
+```tsx
+import { useEditor, useLocal } from '@lingxia/view';
+
+export function render() {
+  const first = useEditor();
+  const second = useEditor();
+  const upper = useLocal('The tide goes out');
+  const lower = useLocal('and leaves the boats.');
+  return (
+    <page className="p-4 gap-2">
+      <textarea ref={first} bind={upper} aria-label="First verse" className="border border-line-strong" keys={{
+        ArrowDown: event => { if (event.edge) { event.preventDefault(); second.focus(); } },
+        ArrowRight: () => second.focus(),
+      }} />
+      <textarea ref={second} bind={lower} aria-label="Second verse" className="border border-line-strong" keys={{
+        ArrowUp: event => { if (event.edge) { event.preventDefault(); first.focus(); } },
+        ArrowLeft: () => first.focus(),
+      }} />
+    </page>
+  );
+}
+```
+
+| Key | Heard | `edge` | Unprevented |
+| --- | --- | --- | --- |
+| `Backspace`, `Delete`, also by word or line | nothing selected and nothing left to delete that way | always | nothing |
+| `ArrowLeft`, `ArrowRight` | nothing selected and the caret cannot go further that way | always | nothing |
+| `ArrowUp`, `ArrowDown` | on every line | on the first line for Up, the last for Down, as drawn | one line; from the outer line as unlisted |
+| `Shift+ArrowUp`, `Shift+ArrowDown` | on every line | the same, for the moving end | extends the selection the same way |
+| all others | always | none | as unlisted |
+
+`start` leads to what is before the field in reading order, `end` to what is after: in a left-to-right
+paragraph `ArrowLeft` says `start`, in a right-to-left one `end`. In an empty field `edge` follows the key in
+the same way.
 
 On HarmonyOS an input whose `autoComplete` is `username`, `current-password` or `new-password` is
 typed into through the system's own box: letters typed right behind an Enter that moves the focus
@@ -229,8 +266,135 @@ export function render() {
 - `onPaste(event)` hears a paste before anything is inserted: `text`, the source's `html`, and
   pasted pictures or files as `lx://temp/…` copies in `files`. Call `event.preventDefault()` before
   any `await` and insert your own result with the handle's `replaceRange(event.selection.start,
-  event.selection.end, …)`; otherwise the plain text goes in. macOS pastes pictures and files, iOS
-  pictures; on the other platforms `files` stays empty.
+  event.selection.end, …)`; otherwise the plain text goes in. Android, HarmonyOS, macOS and
+  Windows paste pictures and files, iOS pictures. Text and `html` come up to
+  2 MiB each; `omitted` names what was larger, or too much for one paste together. With `"text"` in it, `text` is `''`; not prevented,
+  nothing is inserted and the selection stays, as with text over 64 KiB, which no field inserts by itself.
+  `text` is `''` too when the source gave only `html` or files, and the field then stays as it is.
+
+### An undo of your own
+
+`onUndo` and `onRedo` hear undo and redo in the field, from a key, a menu, the selection bar or a
+gesture. Unprevented, the field takes back its own typing; a page that keeps its own steps prevents both:
+
+```tsx
+import { useLocal } from '@lingxia/view';
+
+export function render() {
+  const text = useLocal('');
+  const past = useLocal<string[]>([]);
+  const next = useLocal<string[]>([]);
+  return (
+    <page className="p-4 gap-2">
+      <textarea
+        value={text.value}
+        onChange={value => { past.set([...past.value, text.value]); next.set([]); text.set(value); }}
+        aria-label="Note"
+        canUndo={past.value.length > 0}
+        onUndo={event => {
+          event.preventDefault();
+          const last = past.value[past.value.length - 1];
+          if (last === undefined) return;
+          past.set(past.value.slice(0, -1));
+          next.set([...next.value, text.value]);
+          text.set(last);
+        }}
+        canRedo={next.value.length > 0}
+        onRedo={event => {
+          event.preventDefault();
+          const last = next.value[next.value.length - 1];
+          if (last === undefined) return;
+          next.set(next.value.slice(0, -1));
+          past.set([...past.value, text.value]);
+          text.set(last);
+        }}
+        className="border border-line-strong"
+      />
+    </page>
+  );
+}
+```
+
+- Take every undo, or say exactly which you leave to the field. While an input method composes, the
+  field takes back the composition and the handler is not called. If the handler throws, the field does
+  nothing. A rejection comes too late for that: an `async` handler calls `event.preventDefault()` before
+  anything that may fail.
+- `onChange` also brings what an input method is still composing, so the history above can step back
+  into half-typed pinyin or kana. The field's own history keeps only the finished text.
+- `canUndo` and `canRedo` say whether the menus offer the command, grayed or left out. A key press always
+  reaches the handler, so the handler copes with nothing to undo.
+- A password field hears undo and redo. In a read-only field undo is the page's:
+  [`useKeyCommand('Mod+Z', …)`](interaction.md#key-commands), as with nothing focused.
+
+### Copy and cut of your own
+
+`onCopy` and `onCut` hear copy and cut in the field, from a key, a menu or the selection bar. `copy()` in
+the handler takes the place of the selected text, without `preventDefault()`:
+
+```tsx
+import { copy, useLocal } from '@lingxia/view';
+import type { EditorCommandEvent } from '@lingxia/view';
+
+export function render() {
+  const text = useLocal('Two eggs, one lemon');
+  const failed = useLocal(false);
+  const withFormat = ({ selection }: EditorCommandEvent) => {
+    const picked = text.value.slice(selection.start, selection.end);
+    if (!picked) return;
+    const html = `<em>${picked.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</em>`;
+    copy({ text: picked, html }).catch(() => failed.set(true));
+  };
+  return (
+    <page className="p-4 gap-2">
+      <textarea bind={text} onCopy={withFormat} onCut={withFormat} aria-label="Recipe" className="border border-line-strong" />
+      {failed.value ? <text>The clipboard did not take it.</text> : null}
+    </page>
+  );
+}
+```
+
+| The handler | Clipboard | After a cut |
+| --- | --- | --- |
+| does nothing | the selected text | that text is removed |
+| calls `copy(x)` | `x` | the selected text is removed |
+| prevents and calls `copy(x)` | `x` | nothing is removed |
+| prevents | unchanged | nothing is removed |
+
+- Call `copy` before the first `await`.
+- A cut removes exactly the text it copied, once the clipboard has it. Input that arrives meanwhile waits
+  behind it. If the clipboard refuses, or `onCut` throws, nothing is removed.
+- Once prevented, the cut is yours: input goes on while you await `copy`, so remove only what you copied.
+- `canCopy` says whether the menus offer the Copy and Cut you handle; left out, and for the one you do not
+  handle, they do while something is selected. A key press always reaches the handler, so the handler
+  copes with nothing to copy.
+- A password field hears no copy or cut. A read-only field hears copy.
+
+### Select all of your own
+
+`onSelectAll` hears select all in the field, from a key, a menu or the selection bar, in a read-only field
+too. Unprevented, the field selects its text. A page whose fields are parts of one document prevents it and
+picks the whole document:
+
+```tsx
+import { useLocal } from '@lingxia/view';
+
+export function render() {
+  const title = useLocal('Trip');
+  const notes = useLocal('Pack on Friday');
+  const isAllPicked = useLocal(false);
+  const pickAll = (event: { preventDefault(): void }) => {
+    event.preventDefault();
+    isAllPicked.set(true);
+  };
+  return (
+    <page className="p-4 gap-2">
+      <input bind={title} onSelectAll={pickAll} aria-label="Title" className="border border-line-strong" />
+      <textarea bind={notes} onSelectAll={pickAll} aria-label="Notes" className="border border-line-strong" />
+      {isAllPicked.value ? <button onClick={() => { title.set(''); notes.set(''); isAllPicked.set(false); }}><text>Clear all</text></button> : null}
+    </page>
+  );
+}
+```
 
 ## Numbers, dates and times
 

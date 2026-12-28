@@ -1210,7 +1210,7 @@ impl LxApp {
             ));
         }
 
-        // Only a reset installing an empty stack's root marks the page; other entries clear it.
+        // Reusing a pinned page elsewhere clears the root's Back behavior.
         page.set_reset_root(from_reset && stack.is_empty());
         // Add to the back of the stack (most recent)
         stack.push_back(page.instance_id_string());
@@ -1792,15 +1792,39 @@ impl LxApp {
         shown
     }
 
-    /// A host that tells of the page itself has done so before it names the lxapp.
-    pub(crate) fn move_page_with_host(&self, seen: bool) {
-        let moves = match seen {
-            true => self.page_returns_with_host.swap(false, Ordering::SeqCst),
-            false => self.current_page().is_ok_and(|page| page.is_visible()),
+    /// A host cover can be visible even when its lxapp has no main on screen.
+    pub(crate) fn move_pages_with_host(&self, seen: bool, include_current: bool) {
+        if !self.may_show() {
+            return;
+        }
+        let (surfaces, current) = {
+            let state = self.state.lock().unwrap();
+            let surfaces: Vec<_> = state
+                .surfaces
+                .lock()
+                .unwrap()
+                .iter()
+                .filter_map(|(id, surface)| {
+                    let page = surface.content_page_instance_id.clone()?;
+                    Some((id.clone(), surface.kind, page))
+                })
+                .collect();
+            let current = state.page_stack.lock().unwrap().back().cloned();
+            (surfaces, current)
         };
-        if moves {
-            self.page_returns_with_host.store(!seen, Ordering::SeqCst);
-            crate::lxapp::notify_current_page_host_visibility(&self.appid, seen);
+        let mut pages = HashMap::new();
+        if let Some(id) = current {
+            pages.insert(id, include_current);
+        }
+        for (id, kind, page) in surfaces {
+            // Standalone windows have no node in the main window's graph.
+            let visible = kind == SurfaceKind::Window || self.is_surface_on_screen(&id);
+            *pages.entry(page).or_default() |= visible;
+        }
+        for (id, visible) in pages {
+            if let Some(page) = self.get_page_by_instance_id_str(&id) {
+                page.move_with_host(seen, visible);
+            }
         }
     }
 
@@ -1818,7 +1842,6 @@ impl LxApp {
             AppServiceEvent::OnHide => {
                 if reason_of(payload_json.as_deref()).as_deref() != Some("background") {
                     self.returns_with_host.store(false, Ordering::SeqCst);
-                    self.page_returns_with_host.store(false, Ordering::SeqCst);
                 }
                 let closes = reason_of(payload_json.as_deref()).as_deref() == Some("close");
                 // Several tell of the same hide. A close waits for a show that is being told.
@@ -1827,7 +1850,10 @@ impl LxApp {
                 }
                 // On a desktop the page hides before its lxapp and shows after it, whoever
                 // switches: see `holds_page_show`.
-                if !closes && self.is_desktop_main() {
+                if !closes
+                    && self.is_desktop_main()
+                    && self.current_page().is_ok_and(|page| page.is_visible())
+                {
                     crate::lxapp::notify_current_page_host_visibility(&self.appid, false);
                 }
                 turn = Some(self.show_turn.lock().unwrap_or_else(|e| e.into_inner()));

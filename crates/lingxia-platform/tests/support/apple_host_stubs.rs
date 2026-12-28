@@ -52,6 +52,7 @@ host_stub!(review_document(file_path: RustStr, mime_type: RustStr, show_menu: bo
 host_stub!(open_document_external(file_path: RustStr, mime_type: RustStr, show_menu: bool) -> bool);
 host_stub!(reveal_in_file_manager(path: RustStr) -> bool);
 host_stub!(on_home_first_ready());
+host_stub!(initial_home_failed());
 host_stub!(show_splash_campaign(image_path: RustStr, duration_ms: u32));
 host_stub!(update_tabbar_ui(appid: RustStr));
 host_stub!(present_layout(window_id: RustStr, layout_json: RustStr));

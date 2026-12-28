@@ -22,6 +22,7 @@ mod bitmaps;
 mod bridge;
 mod canvas;
 mod chrome;
+mod clipboard;
 mod editing;
 mod environment;
 mod events;
@@ -199,7 +200,7 @@ pub struct ViewSession {
     reveal_input: bool,
     /// The editor keyboard focus is starting, and whether it selects all its text on arrival.
     keyboard_entry: Option<(String, bool)>,
-    /// The last input request was a deletion that the editor's `keys` heard as Backspace.
+    /// The page heard the last input request, as a key or a command.
     key_heard: bool,
     pending_inputs: Option<crate::interaction::input_state::Inputs>,
     input_serial: u64,
@@ -242,6 +243,8 @@ pub struct ViewSession {
     isolate: u64,
     /// The package root `location.href` names, set again on a swapped-in isolate.
     package_base: Option<String>,
+    /// What waits to go to the system clipboard.
+    clipboard: clipboard::Shared,
     /// The page's `fetch`es in flight and their arrived bodies.
     fetches: fetch::Shared,
     /// The page's `ImageBitmap`s, and the blobs waiting to decode.
@@ -585,6 +588,7 @@ impl ViewSession {
             abort,
             words,
             modules,
+            clipboard,
             fetches,
             bitmaps,
             bitmap_decodes,
@@ -728,6 +732,7 @@ impl ViewSession {
             standard_timers,
             isolate: ISOLATES.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             package_base: None,
+            clipboard,
             fetches,
             bitmaps,
             bitmap_decodes,

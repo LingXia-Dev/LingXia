@@ -269,18 +269,17 @@ pub(super) fn draw_tab_cell(
             draw_text(hdc, &label, label_rect, color, DT_CENTER);
         }
 
-        let badge_anchor = if drew_icon { icon_rect } else { item_rect };
-        if is_more {
-            // Folded badges still have to surface, so "more" aggregates them.
-            if tabbar.overflow_has_notification() {
-                draw_red_dot(hdc, badge_anchor);
-            }
-        } else if let Some(item) = item {
-            if let Some(badge) = item.badge.as_ref().filter(|badge| !badge.is_empty()) {
-                draw_badge(hdc, badge_anchor, badge);
-            } else if item.has_red_dot {
-                draw_red_dot(hdc, badge_anchor);
-            }
+        // Folded badges still have to surface, so "more" aggregates them.
+        let badge = item.and_then(|item| item.badge.as_deref());
+        let red_dot = item.map_or(is_more && tabbar.overflow_has_notification(), |item| {
+            item.has_red_dot
+        });
+        match badge.filter(|badge| !badge.is_empty()) {
+            Some(badge) if drew_icon => draw_icon_badge(hdc, icon_rect, badge),
+            Some(badge) => draw_badge(hdc, item_rect, badge),
+            None if red_dot && drew_icon => draw_icon_red_dot(hdc, icon_rect),
+            None if red_dot => draw_red_dot(hdc, item_rect),
+            None => {}
         }
     }
 }

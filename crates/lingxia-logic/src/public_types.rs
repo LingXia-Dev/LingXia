@@ -40,21 +40,24 @@ rong::js_api! {
         /// only say whether a person can see the lxapp, strictly in turn.
         type AppConfig = r###"{
     /**
-     * Runs once when the lxapp starts, before any page loads. It may pick the start page, which
-     * shows when nothing asked for opens; what is asked goes to `onOpen`. Decide locally: with
-     * `onOpen` it holds the launch screen at most 1.5 s. After that, or when it throws, the first
-     * page of `lxapp.json` shows, and a late start page opens over it.
+     * Runs once before pages load. Return the start page or tab here. If this hook throws or is late,
+     * the declared or initial page remains the start page.
+     * At startup, stack moves fail while `onLaunch` and `onOpen` decide (up to 1.5 s together): return the page instead.
+     * After the decision, moves wait for the first page.
+     * Anything shown over a page brings up the start page at once, as do other lxapps, declared surfaces and URLs.
+     * A late choice opens over it. A toast waits for the first page.
+     * Without a window, page UI (including location prompts and toasts) fails with `appClosed`. Ask in `onShow`.
+     * Control Logic can still open other lxapps, declared surfaces and URLs.
      */
     onLaunch?: () => PageTarget | TabTarget | void | Promise<PageTarget | TabTarget | void>;
     /**
      * A page, params or a link was asked of the lxapp from outside: an App Link, a notification,
      * `lx.nav.go({ app, page })`. Return nothing to open it, a target to open that instead,
-     * `'handled'` to open nothing. If it throws, nothing asked for opens. A page that needs a
-     * sign-in: check it here, and return the target, as `lx.nav.go` has no stack before the first
-     * page.
-     *
-     * An open lxapp comes forward meanwhile as it is. One that is starting shows its start page
-     * after 1.5 s, and a late answer is then followed.
+     * `'handled'` to open nothing. If it throws, nothing asked for opens. An open lxapp comes forward as it is.
+     * At startup, stack moves fail while `onLaunch` and `onOpen` decide (up to 1.5 s together): return the page instead.
+     * After the decision, moves wait for the first page.
+     * Anything shown over a page brings up the start page at once, as do other lxapps, declared surfaces and URLs.
+     * A late choice opens over it. A toast waits for the first page.
      */
     onOpen?: (request: OpenRequest) => OpenAnswer | Promise<OpenAnswer>;
     /** A person can see the lxapp now. A cover, float or sheet over it does not count as out of sight. */
@@ -318,13 +321,13 @@ rong::js_api! {
     target?: HostTarget;
     /**
      * When to present; a time not in the future posts now.
-     * @platform Android: may fire late, and a reboot drops it.
+     * @platform Android: may fire late. After a restart, overdue notifications post after unlock.
      * @platform HarmonyOS: needs the agent-reminder privilege.
      */
     schedule?: NotificationSchedule;
     /**
      * No sound. The banner still appears.
-     * @platform HarmonyOS: no effect.
+     * @platform HarmonyOS: shown in the notification panel only, without a banner.
      */
     silent?: boolean;
     /**
@@ -332,7 +335,6 @@ rong::js_api! {
      * `lx.host.banner` would, with an Open button that follows `target`;
      * `system` posts it anyway; `suppress` shows nothing. Where there is no
      * banner (phones), `banner` posts it as `system` does.
-     * @platform macOS, iOS, HarmonyOS: `banner` and `system` still suppress when no banner is shown.
      * @default 'banner'
      */
     whenFrontmost?: 'banner' | 'system' | 'suppress';
@@ -568,6 +570,7 @@ rong::js_api! {
      * @supports control.terminal
      * @throws {E_INVALID_ARG} An unknown option, or an invalid `key` or `placement`.
      * @throws {E_NOT_FOUND} On `opened`: the host does not declare a terminal surface.
+     * @throws {E_INVALID_STATE} On `opened`, this app's pending open failed (`'appClosed'`).
      */
     open(options?: OpenDeclaredOptions): DeclaredSurface;
 }"###;
@@ -2210,7 +2213,7 @@ true
         type OpenAppOptions = r###"{
     /**
      * `main` takes the primary content area; `aside` a companion region beside it. An lxapp that
-     * is new in the main area brings a window that is on screen in front of other programs. One
+     * is new in either brings a window that is on screen in front of other programs. One
      * that shows there already does not, and neither does `lx.nav.go({ app })`;
      * `lx.control.activate()` brings it in front at any time. Under `lingxia dev` the app stays
      * behind in all these cases.
@@ -2247,16 +2250,16 @@ true
      * @throws {E_INVALID_ARG} An empty app id, an unknown option, or an unknown `placement`.
      * @throws {E_NOT_FOUND} On `opened`: an lxapp that cannot be installed.
      * @throws {E_NOT_SUPPORTED} On `opened`: the app's package is built for an older runtime line, or has a manifest this runtime refuses: `reason` `'appIncompatible'`.
-     * @throws {E_INVALID_STATE} On `opened`: the root main surface asked to change role (`reason` `'rootSurfaceLocked'`), or the lxapp is already open in the other role (`'appOpenInOtherRole'`).
+     * @throws {E_INVALID_STATE} On `opened`: the root main surface asked to change role (`reason` `'rootSurfaceLocked'`), the lxapp is already open in the other role (`'appOpenInOtherRole'`), or this app's pending open failed (`'appClosed'`).
      */
     open(target: AppTarget, options: OpenAppOptions): AppSurface;
     /**
      * Open a surface declared in `lingxia.yaml`. A declaration that shows an lxapp
      * resolves to that app's `AppSurface`; narrow on `kind`. One that is
-     * new in the main area brings the window in front, as with `open`.
+     * new in the main area or the side panel brings the window in front, as with `open`.
      * @throws {E_NOT_FOUND} `lingxia.yaml` declares no such surface.
      * @throws {E_PERMISSION_DENIED} Options from an lxapp other than the Control app.
-     * @throws {E_INVALID_STATE} The root main surface asked to change role: `reason` `'rootSurfaceLocked'`.
+     * @throws {E_INVALID_STATE} The root main surface asked to change role (`'rootSurfaceLocked'`), or this app's pending open failed (`'appClosed'`).
      * @throws {E_INVALID_ARG} A `key` on a declaration whose provider cannot make instances.
      */
     openDeclared(id: string, options?: OpenDeclaredOptions): Promise<DeclaredSurface | AppSurface>;
@@ -2373,7 +2376,7 @@ true
      * Windows paints `99+`; the other platforms draw the count as their system does for any app.
      * @supports control.badge
      * @platform macOS: the dock and the menu-bar item; not painted while the tray item is hidden or notifications are denied.
-     * @platform Windows: the taskbar and the notification-area item.
+     * @platform Windows: the taskbar and the notification-area item; not painted there while that item is hidden.
      * @platform iOS: the home-screen icon, numbers only; needs notification permission.
      * @platform HarmonyOS: the home-screen icon.
      * @throws {E_NOT_SUPPORTED} The platform has no badge surface of the requested kind, such as on Android.

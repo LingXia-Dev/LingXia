@@ -92,6 +92,9 @@ pub(super) fn show_webtag_window(
     panel_id: String,
 ) {
     if open_mode == LxAppOpenMode::Panel {
+        if aside_view().asks(&panel_id) {
+            tell_aside_shown(false);
+        }
         remember_runtime_lxapp_aside(&panel_id, webtag.clone(), surface_title.clone());
     }
     let request_key = show_request_key(&webtag, open_mode, &panel_id);
@@ -268,6 +271,7 @@ pub(super) fn hide_lxapp_window(appid: &str, session_id: u64) {
         })
         .unwrap_or_default();
     for panel_id in removed_panel_ids {
+        aside_view().forgets(&panel_id);
         invalidate_show_request(&format!("panel:{panel_id}"));
     }
     for webtag in lingxia_webview::platform::windows::list_content_webtags() {
@@ -327,6 +331,57 @@ fn tell_main_shown(webtag: &WebTag) {
     if let Some(shell) = super::shell::shell() {
         shell.main_shown(&webtag.extract_appid());
     }
+}
+
+fn tell_aside_shown(newly_shown: bool) {
+    if let Some(shell) = super::shell::shell() {
+        shell.aside_shown(newly_shown);
+    }
+}
+
+/// The lxapp the side panel shows, and the one the app asked for that has no page there yet.
+#[derive(Debug, Default)]
+struct AsideView {
+    shown: Option<String>,
+    asked: Option<String>,
+}
+
+impl AsideView {
+    /// The app opens `id`. Whether the panel shows it already.
+    fn asks(&mut self, id: &str) -> bool {
+        let shown = self.shown.as_deref() == Some(id);
+        self.asked = (!shown).then(|| id.to_string());
+        shown
+    }
+
+    /// A plan has the lxapp `active` in front in the panel, its page `presented` or still to
+    /// come. Whether it is one the app asked for that shows only now.
+    fn shows(&mut self, active: Option<&str>, presented: bool) -> bool {
+        // An lxapp that starts anew has no page for a while, and is nothing new then.
+        if presented || self.shown.as_deref() != active {
+            self.shown = active.filter(|_| presented).map(str::to_string);
+        }
+        presented
+            && self
+                .asked
+                .take_if(|asked| Some(asked.as_str()) == active)
+                .is_some()
+    }
+
+    fn forgets(&mut self, id: &str) {
+        self.asked.take_if(|asked| asked == id);
+    }
+}
+
+static ASIDE_VIEW: Mutex<AsideView> = Mutex::new(AsideView {
+    shown: None,
+    asked: None,
+});
+
+fn aside_view() -> std::sync::MutexGuard<'static, AsideView> {
+    ASIDE_VIEW
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// Stop hosting the lxapp aside `panel_id` without hiding its page, which is
@@ -631,6 +686,12 @@ pub fn windows_aside_browser_tab_id(surface_id: &str) -> Option<String> {
         .flatten()
 }
 
+/// The browser tab in front in the side panel.
+pub fn windows_active_aside_browser_tab_id() -> Option<String> {
+    let active = aside_browser_group().active.clone()?;
+    windows_aside_browser_tab_id(&active)
+}
+
 /// End the URL aside `surface_id` while leaving its browser tab and WebView
 /// alive: the tab has moved into the main browser.
 pub fn release_windows_aside_browser_surface(surface_id: &str) -> bool {
@@ -856,6 +917,7 @@ fn sync_runtime_lxapp_asides(plan: &LayoutPresentationPlan) -> bool {
         lingxia_windows_contract::set_aside_panel_maximized(ASIDE_PANEL_ID, false);
         lingxia_windows_contract::set_aside_panel_collapsed(ASIDE_PANEL_ID, None);
         forget_lxapp_aside_focus_state();
+        aside_view().shows(None, false);
         hide_all_runtime_lxapp_asides();
         return false;
     };
@@ -867,6 +929,7 @@ fn sync_runtime_lxapp_asides(plan: &LayoutPresentationPlan) -> bool {
         lingxia_windows_contract::set_aside_panel_collapsed(ASIDE_PANEL_ID, None);
         set_aside_panel_tabs(ASIDE_PANEL_ID, Vec::new());
         forget_lxapp_aside_focus_state();
+        aside_view().shows(None, false);
         hide_all_runtime_lxapp_asides();
         return false;
     }
@@ -896,8 +959,7 @@ fn sync_runtime_lxapp_asides(plan: &LayoutPresentationPlan) -> bool {
         (slot.active_child.is_some() && (slot.collapsed || !slot.visible))
             .then(|| panel_position_for(edge, 3)),
     );
-    // The one strip of the side panel: lxapp children by their app title,
-    // URL children by their page host, in open order.
+    // URL tabs start with the host until the browser reports the document title.
     let tabs = slot
         .children
         .iter()
@@ -973,6 +1035,10 @@ fn sync_runtime_lxapp_asides(plan: &LayoutPresentationPlan) -> bool {
         let _ = hide_host_panel(ASIDE_PANEL_ID);
     }
     refresh_aside_panel(ASIDE_PANEL_ID);
+    let in_front = active_id.filter(|_| slot.visible && !active_is_web);
+    if aside_view().shows(in_front, active_presented) {
+        tell_aside_shown(true);
+    }
     match lxapp_aside_focus_transition(LxappAsideFocusState {
         collapsed: slot.collapsed,
         maximized: slot.visible && slot.maximized,
@@ -1156,17 +1222,7 @@ fn sync_aside_browser_group() {
 
 /// Tab label for a URL aside: the host, falling back to the raw URL.
 fn aside_tab_title(url: &str) -> String {
-    let host = url
-        .split_once("://")
-        .map(|(_, rest)| rest.split(['/', '?', '#']).next().unwrap_or(rest))
-        .map(|authority| authority.rsplit('@').next().unwrap_or(authority))
-        .unwrap_or("")
-        .trim();
-    if host.is_empty() {
-        url.to_string()
-    } else {
-        host.to_string()
-    }
+    lingxia_webview::url_host(url).unwrap_or_else(|| url.to_string())
 }
 
 /// Installs the chrome-to-surface bridge for the aside browser panel.
@@ -1275,14 +1331,17 @@ pub(super) fn present_surface(request: SurfaceRequest, product_name: &str) -> Re
             false,
         ),
         SurfaceContent::Url { url } => {
-            // The host names the WebView it opens for the URL; without one the
-            // URL itself is the tag's path.
+            // The host names the WebView it opens for the URL.
             let webtag = if let Some(resolved) = resolve_url_surface(&request) {
                 cleanup = resolved.cleanup;
                 browser_tab_id = resolved.browser_tab_id;
                 WebTag::new(&resolved.app_id, &resolved.path, Some(resolved.session_id))
             } else {
-                WebTag::new(&request.app_id, url, Some(request.owner_session_id))
+                WebTag::new(
+                    &request.app_id,
+                    request.web_view_path(),
+                    Some(request.owner_session_id),
+                )
             };
             (webtag, url.clone(), true)
         }
@@ -1817,6 +1876,14 @@ fn present_surface_with_handler(webtag: &WebTag, id: &str, target: PresentationT
 #[cfg(test)]
 mod tests {
     #[test]
+    fn a_new_url_aside_shows_only_the_host() {
+        assert_eq!(
+            super::aside_tab_title("https://name@one.example:8443/page?q=1"),
+            "one.example"
+        );
+    }
+
+    #[test]
     fn navigation_in_an_aside_lxapp_retargets_its_aside() {
         let mut entries = HashMap::new();
         entries.insert(
@@ -1942,10 +2009,45 @@ mod tests {
         SURFACES.lock().unwrap().remove(id);
     }
 
+    #[test]
+    fn a_surface_web_view_is_not_named_by_its_address() {
+        let address = "https://user:pw@id.example:8443/private?state=marker#secret";
+        for url_callback in [true, false] {
+            let id = format!("web-view-name-{url_callback}");
+            present_surface(
+                SurfaceRequest {
+                    id: id.clone(),
+                    app_id: "mail".to_string(),
+                    owner_session_id: 1,
+                    content: SurfaceContent::Url {
+                        url: address.to_string(),
+                    },
+                    kind: SurfaceKind::Overlay,
+                    width: f64::NAN,
+                    height: f64::NAN,
+                    width_ratio: f64::NAN,
+                    height_ratio: f64::NAN,
+                    position: SurfacePosition::Center,
+                    role: SurfaceRole::Float,
+                    interaction: SurfaceInteraction::standard(),
+                    chrome: WindowChrome::default(),
+                    ephemeral_web_data: url_callback,
+                    url_callback,
+                    browser_tab_id: None,
+                },
+                "",
+            )
+            .unwrap();
+            let shown = SURFACES.lock().unwrap().remove(&id).unwrap();
+            assert_eq!(shown.webtag, WebTag::new("mail", &id, Some(1)));
+            assert_eq!(shown.title, address);
+        }
+    }
+
     use super::{
-        HashMap, LxappAsideFocus, LxappAsideFocusState, RetargetedLxappAside, RuntimeLxappAside,
-        WebTag, lxapp_aside_focus_for, retarget_runtime_lxapp_aside, runtime_lxapp_aside_hosting,
-        should_hide_runtime_lxapp_aside,
+        AsideView, HashMap, LxappAsideFocus, LxappAsideFocusState, RetargetedLxappAside,
+        RuntimeLxappAside, WebTag, lxapp_aside_focus_for, retarget_runtime_lxapp_aside,
+        runtime_lxapp_aside_hosting, should_hide_runtime_lxapp_aside,
     };
     use super::{
         LayoutPresentationPlan, PENDING_PRESENTS, SURFACES, SurfaceContent, SurfaceInteraction,
@@ -2036,5 +2138,30 @@ mod tests {
             "lingxia-chat",
             Some("lingxia-chat"),
         ));
+    }
+
+    #[test]
+    fn only_what_is_new_in_the_side_panel_counts_and_once_its_page_shows() {
+        let mut view = AsideView::default();
+        assert!(!view.asks("notes"));
+        assert!(!view.shows(Some("notes"), false), "its page is to come");
+        assert!(view.shows(Some("notes"), true));
+        assert!(!view.shows(Some("notes"), true), "a later plan");
+        // Shown already, also while it starts anew.
+        assert!(view.asks("notes"));
+        assert!(!view.shows(Some("notes"), false));
+        assert!(!view.shows(Some("notes"), true));
+        assert!(view.asks("notes"));
+        // Behind another one of the panel, or with the panel gone, it is new again.
+        assert!(!view.asks("chat"));
+        assert!(view.shows(Some("chat"), true));
+        assert!(!view.asks("notes"));
+        assert!(view.shows(Some("notes"), true));
+        assert!(!view.shows(None, false));
+        assert!(!view.asks("notes"));
+        // What the person brings up themselves is not what the app asked for.
+        assert!(!view.shows(Some("chat"), true));
+        view.forgets("notes");
+        assert!(!view.shows(Some("notes"), true), "closed before it showed");
     }
 }

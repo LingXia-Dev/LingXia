@@ -10,6 +10,7 @@ import {
   exitWebFullscreen as coreExitWebFullscreen,
   reloadWebView as coreReloadWebView,
   webViewBack as coreWebViewBack,
+  webViewBackPastErrors as coreWebViewBackPastErrors,
   forgetWebViewHistory as coreForgetWebViewHistory,
   dismissWebJsDialogs as coreDismissWebJsDialogs,
   notifyWebViewControllerCreated as coreNotifyWebViewControllerAttached,
@@ -333,6 +334,10 @@ export function reloadWebView(webtag: string): boolean {
 
 export function webViewBack(webtag: string): boolean {
   return coreWebViewBack(webtag);
+}
+
+export function webViewBackPastErrors(webtag: string, failed: string): boolean {
+  return coreWebViewBackPastErrors(webtag, failed);
 }
 
 export function forgetWebViewHistory(webtag: string): boolean {

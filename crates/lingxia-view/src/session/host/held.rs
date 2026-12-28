@@ -5,6 +5,7 @@ use super::Inner;
 use super::dispatch::{Activation, Shows};
 use crate::interaction::view::Key;
 use crate::platform::{Hold, PlatformAdapter};
+use crate::session::input_protocol::last_of;
 use crate::session::lifecycle::PageTicket;
 use std::sync::Arc;
 use std::time::Duration;
@@ -68,12 +69,22 @@ impl<A: PlatformAdapter> Inner<A> {
     }
 
     /// A key of an on-screen keyboard whose handler may take the focus holds what follows too:
-    /// Return in an editor with `onSubmit` or a next field, a deletion in one that lists
-    /// Backspace. Whether it does; [`Self::handler_ran`] then ends it.
+    /// Return in an editor with `onSubmit` or a next field, a deletion or caret move in one that
+    /// lists its key, a cut, another command in one that hears it. Whether it does;
+    /// [`Self::handler_ran`] then ends it.
     pub(super) fn hold_request(self: &Arc<Self>, request: &str) -> bool {
-        // Most requests are a letter: read here only what may be one of the two.
-        let deletes = request.contains("\"delete");
-        if !deletes && !request.contains("\"submit\":true") {
+        // Most requests are a letter: read here only what may be one of these.
+        let may = [
+            "\"move\"",
+            "\"deleteSurrounding\"",
+            "\"undo\"",
+            "\"redo\"",
+            "\"copy\"",
+            "\"cut\"",
+            "\"selectAll\"",
+            "\"submit\":true",
+        ];
+        if !may.iter().any(|part| request.contains(part)) {
             return false;
         }
         let request: serde_json::Value = serde_json::from_str(request).unwrap_or_default();
@@ -83,9 +94,13 @@ impl<A: PlatformAdapter> Inner<A> {
         let holds = {
             let main = self.main();
             (request["submit"] == true && main.interaction.submits(identity))
-                || (deletes
-                    && request["op"] == "edit"
-                    && main.interaction.hears_backspace(identity))
+                || last_of(&request["edits"]).is_some_and(|edit| match edit.key() {
+                    Some(key) => main.interaction.hears_key(identity, key),
+                    // What is typed behind a cut comes after the text it removes.
+                    None => {
+                        edit.copy() == Some(true) || main.interaction.hears_command(identity, &edit)
+                    }
+                })
         };
         if holds {
             self.await_handler();

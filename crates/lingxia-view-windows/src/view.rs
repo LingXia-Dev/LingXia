@@ -294,7 +294,7 @@ fn at(page: &Page, lparam: LPARAM) -> (f32, f32) {
     page.page_pixels(point(lparam))
 }
 
-/// Set in `lParam` (a reserved bit) by automation's posted keys, which never reach
+/// Set in `lParam` (a reserved bit) by automation's injected keys, which never reach
 /// `GetKeyState`: the modifiers among them are tracked here instead.
 const AUTOMATION_KEY: isize = 1 << 28;
 
@@ -593,7 +593,14 @@ fn handle(
             paint(page, hwnd);
             Some(LRESULT(0))
         }
-        WM_GETDLGCODE => Some(LRESULT(DLGC_WANTALLKEYS as isize)),
+        WM_GETDLGCODE => {
+            let ime = &host.adapter().ime;
+            let mut code = DLGC_WANTALLKEYS;
+            if !host.input_blocked() && (ime.connected() || ime.waits()) {
+                code |= windows::Win32::UI::WindowsAndMessaging::DLGC_WANTCHARS;
+            }
+            Some(LRESULT(code as isize))
+        }
         WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => {
             if host.input_blocked() {
                 return None;
@@ -797,10 +804,18 @@ fn handle(
             let repeat = if again { 1 << 30 } else { 0 };
             key(page, code, held_keys(), repeat).then_some(LRESULT(1))
         }
-        // Alt chords arrive as system keys: Alt+Up/Down are the page's, the rest (Alt alone,
-        // Alt+Space, Alt+F4, mnemonics) the system's.
+        // Alt chords arrive as system keys: Alt+Up/Down are the page's, Alt+Left is Back, the rest
+        // (Alt alone, Alt+Space, Alt+F4, mnemonics) the system's.
         WM_SYSKEYDOWN => {
             let vk = wparam.0 as u16;
+            if crate::keys::is_back(vk, held_keys()) {
+                // What lies over the page goes before the page does.
+                let taken = !repeats(lparam.0)
+                    && !host.adapter().ime.connected()
+                    && (host.close_request() || host.adapter().shell.unused_back(page.hwnd()));
+                page.input.borrow_mut().alt_chord |= taken;
+                return taken.then_some(LRESULT(0));
+            }
             crate::keys::named_chord(vk, held_keys())?;
             press(page, Typed::key(vk, lparam.0, true))
         }
@@ -987,9 +1002,6 @@ fn act(page: &Page, typed: Typed, offered: bool) -> Option<LRESULT> {
                 lparam,
                 system: false,
             };
-            if ime.settles_first(vk, held.command(), again) {
-                return Some(LRESULT(0));
-            }
             // An editor's `keys`, then the page's key commands, before the editor edits.
             if offer(
                 crate::keys::editor_code(vk, held, layout_char(vk)),

@@ -1,4 +1,5 @@
 //! Worker-owned text editing. Platform offsets are UTF-16, layout offsets are UTF-8.
+use crate::interaction::view::Key;
 use parley::{FontContext, LayoutContext, editing::PlainEditor};
 use serde::Serialize;
 use std::ops::Range;
@@ -69,6 +70,9 @@ pub enum Edit {
     FinishComposition,
     Undo,
     Redo,
+    /// The text stays until the clipboard has it, so the session does both.
+    Copy,
+    Cut,
     DeleteSurrounding {
         before: u32,
         after: u32,
@@ -77,13 +81,54 @@ pub enum Edit {
 }
 
 impl Edit {
-    /// Whether it is what a platform sends for Backspace.
-    pub(crate) fn deletes_back(&self) -> bool {
-        use super::caret::{Act, Toward};
+    /// `Some(redo)` for an undo or a redo.
+    pub(crate) fn history(&self) -> Option<bool> {
         match self {
-            Self::Move(motion) => motion.act == Act::Delete && motion.toward == Toward::Back,
-            Self::DeleteSurrounding { before, after, .. } => *before > 0 && *after == 0,
-            _ => false,
+            Self::Undo => Some(false),
+            Self::Redo => Some(true),
+            _ => None,
+        }
+    }
+
+    /// Where a command is among `edits`: a page may hear it before the editor acts, on what the
+    /// edits before it left. A select all with edits behind it only makes way for them.
+    pub(crate) fn command_at(edits: &[Self]) -> Option<usize> {
+        let asked = edits.len().checked_sub(1);
+        edits.iter().enumerate().position(|(at, edit)| {
+            edit.history().is_some()
+                || edit.copy().is_some()
+                || (matches!(edit, Self::SelectAll) && Some(at) == asked)
+        })
+    }
+
+    /// `Some(cut)` for a copy or a cut.
+    pub(crate) fn copy(&self) -> Option<bool> {
+        match self {
+            Self::Copy => Some(false),
+            Self::Cut => Some(true),
+            _ => None,
+        }
+    }
+
+    /// The key it is, of those an editor's `keys` hear from the edit a platform sends for them.
+    pub(crate) fn key(&self) -> Option<Key> {
+        use super::caret::{Act, Toward, Unit};
+        match self {
+            Self::Move(motion) => match (motion.act, motion.toward, motion.unit) {
+                (Act::Delete, Toward::Back, _) => Some(Key::Backspace),
+                (Act::Delete, Toward::Forward, _) => Some(Key::Delete),
+                (Act::Move, Toward::Left, Unit::Character) => Some(Key::Left),
+                (Act::Move, Toward::Right, Unit::Character) => Some(Key::Right),
+                (Act::Extend, Toward::Back, Unit::Line) => Some(Key::ShiftUp),
+                (Act::Extend, Toward::Forward, Unit::Line) => Some(Key::ShiftDown),
+                _ => None,
+            },
+            Self::DeleteSurrounding { before, after, .. } => match (before, after) {
+                (1.., 0) => Some(Key::Backspace),
+                (0, 1..) => Some(Key::Delete),
+                _ => None,
+            },
+            _ => None,
         }
     }
 }
@@ -97,6 +142,11 @@ pub struct Snapshot {
     pub focused: bool,
     pub can_undo: bool,
     pub can_redo: bool,
+    /// Whether the page says the menus offer Copy and Cut; else they do with text selected.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub can_copy: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub can_cut: Option<bool>,
     /// The caret stands between two drawn lines and shows at the end of the first.
     #[serde(skip)]
     pub line_end: bool,
@@ -268,6 +318,8 @@ impl Editor {
             focused: self.focused,
             can_undo: self.history.can_undo() || self.preedit_changed(),
             can_redo: self.history.can_redo() && !self.preedit_changed(),
+            can_copy: None,
+            can_cut: None,
             line_end: self.placed().line_end,
         }
     }
@@ -345,6 +397,8 @@ impl Editor {
                     | Edit::PageValue { .. }
                     | Edit::Undo
                     | Edit::Redo
+                    | Edit::Copy
+                    | Edit::Cut
             );
             let before = record_history.then(|| next.history_point());
             // A select-all that a replacement brings along is not the person's: undoing or
@@ -505,7 +559,8 @@ impl Editor {
         }
     }
 
-    fn preedit_changed(&self) -> bool {
+    /// Whether an undo takes back what is being composed.
+    pub(crate) fn preedit_changed(&self) -> bool {
         self.history
             .pending
             .as_ref()
@@ -681,7 +736,7 @@ impl Editor {
                 };
                 Ok(false)
             }
-            Edit::Move(_) => Ok(false),
+            Edit::Move(_) | Edit::Copy | Edit::Cut => Ok(false),
             Edit::SelectAll => {
                 self.selection = [0, self.visual.raw_text().len()];
                 Ok(false)

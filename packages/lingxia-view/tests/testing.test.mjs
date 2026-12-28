@@ -262,7 +262,7 @@ export function render() {
     const screen = await render(join(root, 'page.tsx'));
     screen.press(screen.getByTestId('copy'));
     await screen.settle();
-    assert.deepEqual(screen.clipboard, ['ana@example.com']);
+    assert.deepEqual(screen.clipboard, [{ text: 'ana@example.com' }]);
     assert.equal(textOf(screen.getByTestId('state')), 'Copied');
     assert.deepEqual(screen.takeRequests(), [], 'the copy is answered, not left unanswered');
   } finally { await rm(root, { recursive: true, force: true }); }

@@ -1,7 +1,7 @@
 //! Files a paste or a drop hands a page. Each is copied into the page's lxapp temp storage off
 //! the page thread; the page sees only the copies, never a native path.
 use crate::{FileSource, WindowsAdapter};
-use lingxia_view::protocol::limits::{PASTE_HTML_BYTES, PASTE_REQUEST_BYTES, TRANSFER_FILES};
+use lingxia_view::protocol::limits::TRANSFER_FILES;
 use lingxia_view::session::host::ViewHost;
 use serde_json::{Value, json};
 use std::ffi::OsString;
@@ -184,47 +184,6 @@ pub(crate) fn drop_json(files: Vec<Value>, omitted: bool) -> String {
     drop.to_string()
 }
 
-/// The input protocol's `paste` request. Html past its cap or the request's budget is left
-/// out and named in `omitted`, never sent to be refused.
-pub(crate) fn paste_request(
-    identity: &str,
-    token: u64,
-    text: &str,
-    html: Option<&str>,
-    files: Vec<Value>,
-    files_omitted: bool,
-) -> Value {
-    let build = |html: Option<&str>, html_omitted: bool| {
-        let mut request = json!({
-            "op": "paste",
-            "identity": identity,
-            "token": token,
-            "text": text,
-            "plain": false,
-        });
-        if let Some(html) = html {
-            request["html"] = json!(html);
-        }
-        if !files.is_empty() {
-            request["files"] = json!(files);
-        }
-        let omitted: Vec<&str> = [(html_omitted, "html"), (files_omitted, "files")]
-            .into_iter()
-            .filter_map(|(left_out, name)| left_out.then_some(name))
-            .collect();
-        if !omitted.is_empty() {
-            request["omitted"] = json!(omitted);
-        }
-        request
-    };
-    let html_fits = html.is_none_or(|html| html.len() <= PASTE_HTML_BYTES);
-    let request = build(html.filter(|_| html_fits), !html_fits);
-    if html_fits && html.is_some() && request.to_string().len() > PASTE_REQUEST_BYTES {
-        return build(None, true);
-    }
-    request
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -273,34 +232,5 @@ mod tests {
         assert_eq!(all, json!({"files": [file]}));
         let some: Value = serde_json::from_str(&drop_json(Vec::new(), true)).unwrap();
         assert_eq!(some, json!({"files": [], "omitted": ["files"]}));
-    }
-
-    #[test]
-    fn a_paste_carries_its_files_and_names_what_it_left_out() {
-        let file = json!({"path": "lx://temp/abc", "type": "text/plain", "size": 1});
-        let request = paste_request("doc", 7, "x", Some("<b>x</b>"), vec![file.clone()], true);
-        assert_eq!(
-            request,
-            json!({
-                "op": "paste", "identity": "doc", "token": 7, "text": "x", "plain": false,
-                "html": "<b>x</b>", "files": [file], "omitted": ["files"],
-            })
-        );
-        let bare = paste_request("doc", 7, "x", None, Vec::new(), false);
-        assert!(bare.get("files").is_none() && bare.get("omitted").is_none());
-    }
-
-    #[test]
-    fn html_past_its_cap_or_the_request_budget_is_left_out_and_named() {
-        let long = "a".repeat(PASTE_HTML_BYTES + 1);
-        let request = paste_request("doc", 1, "x", Some(&long), Vec::new(), false);
-        assert!(request.get("html").is_none());
-        assert_eq!(request["omitted"], json!(["html"]));
-
-        let text = "t".repeat(PASTE_REQUEST_BYTES - PASTE_HTML_BYTES + 1);
-        let html = "h".repeat(PASTE_HTML_BYTES);
-        let request = paste_request("doc", 1, &text, Some(&html), Vec::new(), true);
-        assert!(request.get("html").is_none());
-        assert_eq!(request["omitted"], json!(["html", "files"]));
     }
 }

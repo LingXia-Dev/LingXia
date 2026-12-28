@@ -103,8 +103,6 @@ final class CompactBrowserBar: NSView {
         applyButtonState(addressReloadButton, enabled: canReload)
         applyButtonState(rowReloadButton, enabled: canReload)
         tabsBadge.stringValue = String(min(tabs.count, 99))
-        tabsButton.toolTip = L10n.string("lx_browser_tabs")
-        tabsButton.setAccessibilityLabel(L10n.string("lx_browser_tabs"))
     }
 
     func dismissTabSwitcher() {
@@ -136,7 +134,7 @@ final class CompactBrowserBar: NSView {
         addressField.drawsBackground = false
         addressField.focusRingType = .none
         addressField.font = NSFont.systemFont(ofSize: 13)
-        addressField.placeholderString = L10n.string("lx_browser_address_placeholder")
+        addressField.followLanguage { $0.placeholderString = L10n.string("lx_browser_address_placeholder") }
         addressField.lineBreakMode = .byTruncatingMiddle
         addressField.usesSingleLineMode = true
         addressField.target = self
@@ -146,7 +144,7 @@ final class CompactBrowserBar: NSView {
         configureButton(
             addressReloadButton,
             iconName: "icon_browser_refresh",
-            label: L10n.string("lx_common_refresh"),
+            name: "lx_common_refresh",
             action: #selector(reloadClicked),
             side: 30
         )
@@ -161,37 +159,37 @@ final class CompactBrowserBar: NSView {
         configureButton(
             backButton,
             iconName: "icon_back",
-            label: L10n.string("lx_common_back"),
+            name: "lx_common_back",
             action: #selector(backClicked)
         )
         configureButton(
             forwardButton,
             iconName: "icon_forward",
-            label: L10n.string("lx_common_forward"),
+            name: "lx_common_forward",
             action: #selector(forwardClicked)
         )
         configureButton(
             rowReloadButton,
             iconName: "icon_browser_refresh",
-            label: L10n.string("lx_common_refresh"),
+            name: "lx_common_refresh",
             action: #selector(reloadClicked)
         )
         configureButton(
             newTabButton,
             iconName: "icon_browser_plus",
-            label: L10n.string("lx_browser_new_tab"),
+            name: "lx_browser_new_tab",
             action: #selector(newTabClicked)
         )
         configureButton(
             tabsButton,
             iconName: "icon_browser_tabs",
-            label: L10n.string("lx_browser_tabs"),
+            name: "lx_browser_tabs",
             action: #selector(tabsClicked)
         )
         configureButton(
             dismissButton,
             iconName: "icon_close_x",
-            label: L10n.string("lx_common_close"),
+            name: "lx_common_close",
             action: #selector(dismissClicked)
         )
 
@@ -262,7 +260,7 @@ final class CompactBrowserBar: NSView {
     private func configureButton(
         _ button: NSButton,
         iconName: String,
-        label: String,
+        name: String,
         action: Selector,
         side: CGFloat = 38
     ) {
@@ -274,8 +272,7 @@ final class CompactBrowserBar: NSView {
         button.imageScaling = .scaleProportionallyDown
         button.image = LxIcon.image(named: iconName, size: CGSize(width: 20, height: 20))
         button.contentTintColor = LxAppHostTheme.foreground.withAlphaComponent(0.85)
-        button.toolTip = label
-        button.setAccessibilityLabel(label)
+        button.followName(name, toolTip: true)
         button.target = self
         button.action = action
         NSLayoutConstraint.activate([
@@ -407,7 +404,7 @@ final class CompactBrowserBar: NSView {
         configureButton(
             close,
             iconName: "icon_close_x",
-            label: L10n.string("lx_common_close"),
+            name: "lx_common_close",
             action: #selector(closeTabFromSwitcher(_:)),
             side: 28
         )

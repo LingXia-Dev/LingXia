@@ -35,7 +35,7 @@ test('a block copies its whole code by default; onCopy hears it after, and hasCo
   `);
   screen.press(screen.getByTestId('sample-copy'));
   await screen.settle();
-  assert.deepEqual(screen.clipboard, ['a\nb']);
+  assert.deepEqual(screen.clipboard, [{ text: 'a\nb' }]);
   assert.equal(screen.getByTestId('heard').text, '1');
   assert.equal(screen.queryAll(node => node.testId === 'quiet-copy').length, 0);
 });
@@ -191,7 +191,7 @@ test('Folded: the first lines and a button for the rest, which folds them again;
   assert.equal(textOf(code()).split('\n').length, 6);
   screen.press(screen.getByTestId('folded-copy'));
   await screen.settle();
-  assert.equal(screen.clipboard[0].split('\n').length, 17);
+  assert.equal(screen.clipboard[0].text.split('\n').length, 17);
 });
 
 test('collapsedLines: code at most two lines longer is shown whole, with no button', async () => {

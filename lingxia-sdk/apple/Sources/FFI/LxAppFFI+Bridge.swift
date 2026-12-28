@@ -118,7 +118,7 @@ extension LxApp {
                 return false
             }
             let pathString = page.path
-            if let controller = LxAppActiveHost.activeController {
+            if let controller = LxAppActiveHost.controllerForOpen(appId: appIdString, presentation: presentation) {
                 let openPresentation: LxAppOpenPresentation
                 switch presentation {
                 case 1: openPresentation = .panel
@@ -177,7 +177,7 @@ extension LxApp {
         guard session_id > 0 else { return false }
 
         return executeOnMain {
-            if let controller = LxAppActiveHost.activeController {
+            if let controller = LxAppActiveHost.controllerForClose(appId: appIdString, sessionId: session_id) {
                 Task { @MainActor in
                     _ = await controller.handleClose(appId: appIdString, sessionId: session_id)
                 }
@@ -1097,8 +1097,13 @@ extension LxApp {
         }
     }
 
-    /// Runtime signal: the home page finished its first render — dismiss the
-    /// startup splash overlay.
+    nonisolated static func initialHomeFailed() {
+        DispatchQueue.main.async {
+            LxAppActiveHost.initialHomeFailed()
+        }
+    }
+
+    /// The opening page drew or showed recovery.
     nonisolated static func onHomeFirstReady() {
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
@@ -1167,7 +1172,7 @@ extension LxApp {
             owner_session_id,
             target,
             String(describing: openTarget),
-            urlString
+            LXLog.loggableURL(urlString)
         )
 
         if let handler = LxApp.openUrlHandler {
@@ -1403,15 +1408,18 @@ extension LxApp {
         #if os(iOS)
         MainActor.assumeIsolated { LaunchLink.receive(url) }
         #else
-        deliverAppLink(url) { onApplinkReceived($0) }
+        deliverAppLink(url, deliver: { onApplinkReceived($0) }) {
+            LxAppActiveHost.activeShell?.comeForward()
+        }
         #endif
     }
 
     #if os(macOS)
-    /// `deliver` answers with more than 0 for a link the app takes.
-    static func deliverAppLink(_ url: URL, deliver: (String) -> Int32) {
+    /// The target can still refuse the open and show only a dialog.
+    static func deliverAppLink(_ url: URL, deliver: (String) -> Int32, bringForward: () -> Void) {
         guard deliver(url.absoluteString) > 0 else { return }
         LxAppShell.actOutside.mark()
+        bringForward()
     }
     #endif
 

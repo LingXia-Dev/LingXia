@@ -324,6 +324,30 @@ fn a_toast_opens_the_layer_passing_input_through_and_closes_it_after_its_time() 
 }
 
 #[test]
+fn a_notice_of_the_browser_leaves_a_toast_the_app_relies_on() {
+    let request = |modal, duration| ToastRequest {
+        modal,
+        ..toast("Working", duration)
+    };
+    for (request, kept) in [
+        (request(true, Some(5000)), true),
+        (request(false, None), true),
+        (request(false, Some(5000)), false),
+    ] {
+        let mut model = WindowFeedback::default();
+        assert!(model.toast("app.a", request).is_some());
+        let mut notice = |host: &str| {
+            let shown = model.toast(host, toast("Downloaded", Some(2000)));
+            assert_eq!(shown.is_none(), kept);
+        };
+        notice("");
+        #[cfg(feature = "browser-runtime")]
+        notice(lingxia_browser::BUILTIN_BROWSER_APPID);
+        assert!(model.toast("app.a", toast("Done", None)).is_some());
+    }
+}
+
+#[test]
 fn a_modal_toast_blocks_input_without_taking_focus_until_it_goes() {
     let f = Fixture::new();
     let modal = ToastRequest {

@@ -191,3 +191,29 @@ fn a_closed_page_leaves_nothing_under_its_window_handle() {
     // SAFETY: this thread's window, destroyed once.
     let _ = unsafe { DestroyWindow(parent) };
 }
+
+#[test]
+fn a_page_accepts_characters_once_its_editor_starts_connecting() {
+    use windows::Win32::UI::WindowsAndMessaging::{DLGC_WANTCHARS, WM_GETDLGCODE};
+
+    let parent = host_window();
+    let page = Page::new(
+        1,
+        Arc::new(Quiet::default()),
+        "editor-test",
+        false,
+        parent.0 as isize,
+        Scheme::Auto,
+    )
+    .unwrap();
+    let hwnd = HWND(page.hwnd() as *mut _);
+    let wants_chars = || {
+        let code = unsafe { SendMessageW(hwnd, WM_GETDLGCODE, None, None) };
+        code.0 & DLGC_WANTCHARS as isize != 0
+    };
+    assert!(!wants_chars());
+    crate::ime::focus(page.host().adapter(), "field", 1, None);
+    assert!(wants_chars());
+    drop(page);
+    let _ = unsafe { DestroyWindow(parent) };
+}

@@ -23,6 +23,7 @@ import { setEnvReads } from './runtime/host-words.js';
 
 import { performance } from './runtime/web.js';
 import { fetch, fetchDone, Headers, Request, Response, location, createObjectURL, revokeObjectURL } from './runtime/fetch.js';
+import { copied } from './runtime/clipboard.js';
 import { Event, EventTarget, DOMException } from './runtime/events.js';
 import { AudioContext, AudioNode, AudioParam, AudioBuffer, AudioScheduledSourceNode, AudioBufferSourceNode, OscillatorNode, GainNode, StereoPannerNode, PannerNode, BiquadFilterNode, DynamicsCompressorNode, AudioDestinationNode, AudioListener, AudioSession, audioEvents, session as audioSession } from './runtime/audio.js';
 import { scheduler, setPageTasks, runYields, longTask } from './runtime/task.js';
@@ -120,7 +121,7 @@ export function publishHost(render, catalog, page) {
     __lingxiaOwnedOverlays: () => JSON.stringify({ picker: pickerIdentity(), popovers: ownedPopovers() }),
     __lingxiaCloseOrphans: (picker, ids) => { if (picker) closePicker(); closeOrphans(ids); },
     __lingxiaTakeFrameMeasures: takeFrameMeasures, __lingxiaFrameMeasured: frameMeasured, __lingxiaWireAck: wireAck, __lingxiaTakeReveals: takeReveals, __lingxiaTakeHaptic: takeHaptic, __lingxiaEvalSpans: takeSpans,
-    __lingxiaTakeCanvas: takeCanvas, __lingxiaCanvasFrame: canvasFrame, __lingxiaCanvasRepaint: canvasRepaint, __lingxiaCanvasPicture: canvasPicture, __lingxiaFetchDone: fetchDone, __lingxiaBitmapDone: bitmapDone, __lingxiaTakeLowered: takeLowered, __lingxiaSeedLowered: seedLowered, __lingxiaFieldText: unboundFieldText,
+    __lingxiaTakeCanvas: takeCanvas, __lingxiaCanvasFrame: canvasFrame, __lingxiaCanvasRepaint: canvasRepaint, __lingxiaCanvasPicture: canvasPicture, __lingxiaFetchDone: fetchDone, __lingxiaCopied: copied, __lingxiaBitmapDone: bitmapDone, __lingxiaTakeLowered: takeLowered, __lingxiaSeedLowered: seedLowered, __lingxiaFieldText: unboundFieldText,
     // Read as `__lingxiaRendering.site`, a property: after an abort every guest function throws at
     // its checkpoint. Cleared when a render completes, so it names only a render that never returned.
     __lingxiaRendering: rendering,

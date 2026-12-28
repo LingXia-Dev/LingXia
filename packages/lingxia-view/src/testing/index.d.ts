@@ -4,7 +4,7 @@
  * `type`, `press`, `selectOption`). Roles and names are the ones the engine gives a screen reader
  * and `t.app.view.getByRole`.
  */
-import type { Env, HapticKind, KeyCommandName, Props, VideoErrorCode, WebViewErrorCode, WebViewErrorReason } from "../index.js";
+import type { ClipboardContent, Env, HapticKind, KeyCommandName, Props, VideoErrorCode, WebViewErrorCode, WebViewErrorReason } from "../index.js";
 import type { ServedChannel, TestFile, ViewInput } from "./wire.js";
 
 /** Roles `getByRole` finds; kept in parity with `@lingxia/test`'s `LocatorRole`. */
@@ -138,8 +138,9 @@ export interface Screen {
   type(element: TestElement, text: string): void;
   /**
    * A key: on a text field, one its `keys` lists, at `selection` (default: where `selectText` left the caret, else the end); unless its handler
-   * calls `preventDefault()`, Enter submits or breaks the line and Shift+Enter breaks it. Backspace
-   * deletes, and its handler hears it only with the caret at the start and nothing selected. Enter on an input without `keys` submits it. Enter or Space presses a button or link; Space
+   * calls `preventDefault()`, Enter submits or breaks the line and Shift+Enter breaks it. Backspace, Delete,
+   * ArrowLeft and ArrowRight act by themselves away from the edge, and their handlers hear them only there.
+   * `event.edge` is told from the text alone: read from left to right, with a line for each line break. Enter on an input without `keys` submits it. Enter or Space presses a button or link; Space
    * flips a checkbox or switch.
    */
   press(element: TestElement, key: string, at?: { selection?: { start: number; end: number } }): { prevented: boolean };
@@ -159,8 +160,18 @@ export interface Screen {
   blur(element: TestElement, options?: { visible?: boolean; relatedId?: string }): void;
   /** The person moves the caret to `start`, or selects `start..end`: `onSelectionChange`, with the caret's laid-out `line` of `lineCount` when given. */
   selectText(element: TestElement, start: number, end?: number, lines?: { line: number; lineCount: number }): void;
-  /** A paste: `onPaste` hears it first, then, unless it called `preventDefault()`, the plain text goes in at `selection` (default: where `selectText` left the caret, else the end) as `onChange`. */
+  /** A paste: `onPaste` hears it first, then, unless it called `preventDefault()`, the plain text goes in at `selection` (default: where `selectText` left the caret, else the end) as `onChange`. Without text, nothing changes. */
   paste(element: TestElement, clipboard: { text: string; html?: string; files?: readonly TestFile[]; plain?: boolean; selection?: { start: number; end: number } }): { prevented: boolean };
+  /** Undo asked for in an editor: its `onUndo` hears it. What the field then does by itself is not played, since a page test keeps no typing history. `selection` as in `paste`. */
+  undo(element: TestElement, at?: { selection?: { start: number; end: number } }): { prevented: boolean };
+  /** Redo asked for in an editor; as `undo`. */
+  redo(element: TestElement, at?: { selection?: { start: number; end: number } }): { prevented: boolean };
+  /** Copy asked for in an editor: its `onCopy` hears it first, then, unless it prevented that or called `copy()`, the selected text lands on `clipboard`. `selection` as in `paste`. */
+  copy(element: TestElement, at?: { selection?: { start: number; end: number } }): { prevented: boolean };
+  /** Cut asked for in an editor: as `copy` with its `onCut`, and unprevented the selected text then goes as `onChange`. */
+  cut(element: TestElement, at?: { selection?: { start: number; end: number } }): { prevented: boolean };
+  /** Select all asked for in an editor: its `onSelectAll` hears it first, then, unless it called `preventDefault()`, the whole text is selected, as with `selectText`. `selection` as in `paste`. */
+  selectAll(element: TestElement, at?: { selection?: { start: number; end: number } }): { prevented: boolean };
   /** Files dragged from the desktop and dropped: `onDropOver` hears `over: true` then `false`, then `onDrop` the files; `omitted` adds `"files"`. */
   drop(element: TestElement, files: readonly TestFile[], options?: { omitted?: boolean }): void;
   /** A file drag entering an `onDrop` view (`over`, the default) or leaving it without a drop: its `onDropOver`. */
@@ -202,8 +213,8 @@ export interface Screen {
   command(key: KeyCommandName): boolean;
   /** The pulse a handler asked for with `haptics()` since the last call; `null` for none. */
   haptics(): HapticKind | null;
-  /** What the page put on the clipboard with `copy`, oldest first; each copy succeeds. */
-  readonly clipboard: readonly string[];
+  /** What went on the clipboard, by the page's `copy` or a field's own, oldest first; each succeeds. */
+  readonly clipboard: readonly ClipboardContent[];
   /** The other messages the page sent (`nav.go`, …), unanswered, oldest first. */
   takeRequests(): Array<{ kind: string; [field: string]: unknown }>;
   /** The test's clock, epoch ms. */

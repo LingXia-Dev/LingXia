@@ -15,21 +15,23 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Shell::{
-    NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_STATE, NIF_TIP, NIIF_INFO, NIM_ADD, NIM_DELETE,
-    NIM_MODIFY, NIM_SETVERSION, NIN_BALLOONUSERCLICK, NIN_SELECT, NINF_KEY, NIS_HIDDEN,
-    NOTIFY_ICON_STATE, NOTIFYICON_VERSION_4, NOTIFYICONDATAW, NOTIFYICONIDENTIFIER,
-    Shell_NotifyIconGetRect, Shell_NotifyIconW,
+    NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_STATE, NIF_TIP, NIIF_INFO, NIM_DELETE, NIM_MODIFY,
+    NIN_BALLOONUSERCLICK, NIN_SELECT, NINF_KEY, NIS_HIDDEN, NOTIFY_ICON_STATE, NOTIFYICONDATAW,
+    NOTIFYICONIDENTIFIER, Shell_NotifyIconGetRect, Shell_NotifyIconW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     self, AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu,
     DestroyWindow, GetCursorPos, HICON, MF_CHECKED, MF_GRAYED, MF_SEPARATOR, MF_STRING,
-    PostMessageW, SetForegroundWindow, TPM_NONOTIFY, TPM_RETURNCMD, TPM_TOPALIGN, TrackPopupMenu,
-    WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_CONTEXTMENU, WM_LBUTTONDBLCLK, WM_LBUTTONUP, WM_NULL,
-    WM_RBUTTONUP, WNDCLASSW,
+    PostMessageW, RegisterWindowMessageW, SetForegroundWindow, TPM_NONOTIFY, TPM_RETURNCMD,
+    TPM_TOPALIGN, TrackPopupMenu, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_CONTEXTMENU,
+    WM_LBUTTONDBLCLK, WM_LBUTTONUP, WM_NULL, WM_RBUTTONUP, WNDCLASSW,
 };
 use windows::core::{PCWSTR, w};
 
 const TRAY_CALLBACK_MESSAGE: u32 = WM_APP + 0x5b1;
+// Shell_NotifyIconW can dispatch taskbar and display messages while TRAY_STATE is locked.
+const TRAY_RESTORE_MESSAGE: u32 = WM_APP + 0x5b2;
+const TRAY_REFIT_MESSAGE: u32 = WM_APP + 0x5b3;
 const TRAY_ICON_ID: u32 = 1;
 const NIN_KEYSELECT: u32 = NIN_SELECT | NINF_KEY;
 const UPDATE_READY_COMMAND: usize = 0x7002;
@@ -74,7 +76,98 @@ struct TrayState {
     hwnd: isize,
     icon: isize,
     owns_icon: bool,
+    /// The pixels the icon and its count are drawn in.
+    size: i32,
+    count: Option<Count>,
+    hidden: bool,
     item: TrayItem,
+}
+
+#[derive(Debug)]
+struct Count {
+    label: String,
+    /// The tray's icon with the label on it; 0 when that could not be drawn.
+    icon: isize,
+}
+
+impl Count {
+    fn on(icon: isize, label: String, size: i32) -> Self {
+        let icon = crate::tray_badge::icon_with_count(icon, &label, size).unwrap_or(0);
+        Self { label, icon }
+    }
+}
+
+impl Drop for Count {
+    fn drop(&mut self) {
+        destroy_icon(self.icon);
+    }
+}
+
+impl TrayState {
+    fn data(&self) -> NOTIFYICONDATAW {
+        shown_data(
+            self.hwnd,
+            self.icon,
+            self.count.as_ref(),
+            &self.item.tooltip,
+        )
+    }
+
+    /// Draws the icon and its count anew for a screen of another scale. Whether that was needed.
+    fn fit(&mut self, size: i32) -> bool {
+        if size == self.size {
+            return false;
+        }
+        let Ok((icon, owns_icon)) = load_tray_icon(&self.item, size) else {
+            return false;
+        };
+        if icon == 0 {
+            return false;
+        }
+        let count = (self.count.as_ref()).map(|count| Count::on(icon, count.label.clone(), size));
+        if self.owns_icon {
+            destroy_icon(self.icon);
+        }
+        self.icon = icon;
+        self.owns_icon = owns_icon;
+        self.size = size;
+        self.count = count;
+        true
+    }
+}
+
+/// The size the system shows a tray icon in, on the screen that has the taskbar.
+fn tray_icon_size() -> i32 {
+    use windows::Win32::UI::HiDpi::{GetDpiForSystem, GetDpiForWindow, GetSystemMetricsForDpi};
+
+    unsafe {
+        let taskbar = WindowsAndMessaging::FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null());
+        let dpi = match taskbar.map(|taskbar| GetDpiForWindow(taskbar)) {
+            Ok(dpi) if dpi != 0 => dpi,
+            _ => GetDpiForSystem(),
+        };
+        GetSystemMetricsForDpi(WindowsAndMessaging::SM_CXSMICON, dpi).max(16)
+    }
+}
+
+/// The count is in the tooltip too: a screen reader reads that, not the picture.
+fn shown_data(hwnd: isize, icon: isize, count: Option<&Count>, tooltip: &str) -> NOTIFYICONDATAW {
+    let icon = count
+        .map(|count| count.icon)
+        .filter(|icon| *icon != 0)
+        .unwrap_or(icon);
+    notify_icon_data(
+        hwnd,
+        icon,
+        &counted_tip(tooltip, count.map(|count| count.label.as_str())),
+    )
+}
+
+fn counted_tip(tooltip: &str, count: Option<&str>) -> String {
+    match count {
+        Some(count) => format!("{tooltip} ({count})"),
+        None => tooltip.to_string(),
+    }
 }
 
 static TRAY_STATE: OnceLock<Mutex<Option<TrayState>>> = OnceLock::new();
@@ -126,7 +219,8 @@ pub(crate) fn install_from_ui(asset_dir: &Path) -> Result<(), String> {
     uninstall();
 
     let hwnd = create_tray_window()?;
-    let (icon, owns_icon) = load_tray_icon(&item)?;
+    let size = tray_icon_size();
+    let (icon, owns_icon) = load_tray_icon(&item, size)?;
     if icon == 0 {
         unsafe {
             let _ = DestroyWindow(HWND(hwnd as *mut c_void));
@@ -134,9 +228,9 @@ pub(crate) fn install_from_ui(asset_dir: &Path) -> Result<(), String> {
         return Err("no usable tray icon handle".to_string());
     }
 
-    let mut data = notify_icon_data(hwnd, icon, &item.tooltip);
-    let added = unsafe { Shell_NotifyIconW(NIM_ADD, &data).as_bool() };
-    if !added {
+    // Registered before the window can hear of it.
+    taskbar_created();
+    if !add_icon(notify_icon_data(hwnd, icon, &item.tooltip)) {
         unsafe {
             let _ = DestroyWindow(HWND(hwnd as *mut c_void));
         }
@@ -146,9 +240,6 @@ pub(crate) fn install_from_ui(asset_dir: &Path) -> Result<(), String> {
         return Err("Shell_NotifyIconW(NIM_ADD) failed".to_string());
     }
 
-    data.Anonymous.uVersion = NOTIFYICON_VERSION_4;
-    let _ = unsafe { Shell_NotifyIconW(NIM_SETVERSION, &data) };
-
     let state = TRAY_STATE.get_or_init(|| Mutex::new(None));
     let mut state = state
         .lock()
@@ -157,9 +248,69 @@ pub(crate) fn install_from_ui(asset_dir: &Path) -> Result<(), String> {
         hwnd,
         icon,
         owns_icon,
+        size,
+        count: None,
+        hidden: false,
         item,
     });
     Ok(())
+}
+
+#[cfg(not(test))]
+fn add_icon(mut data: NOTIFYICONDATAW) -> bool {
+    use windows::Win32::UI::Shell::{NIM_ADD, NIM_SETVERSION, NOTIFYICON_VERSION_4};
+
+    let added = unsafe { Shell_NotifyIconW(NIM_ADD, &data).as_bool() };
+    if added {
+        data.Anonymous.uVersion = NOTIFYICON_VERSION_4;
+        let _ = unsafe { Shell_NotifyIconW(NIM_SETVERSION, &data) };
+    }
+    added
+}
+
+#[cfg(test)]
+use tests::add_icon;
+
+/// What the shell sends every window once its taskbar is up again after a restart.
+fn taskbar_created() -> u32 {
+    static MESSAGE: OnceLock<u32> = OnceLock::new();
+    *MESSAGE.get_or_init(|| unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) })
+}
+
+/// The new taskbar knows nothing of the icon: it gets it as it was, hidden if it was hidden.
+fn restore_icon() {
+    let Some(mut state) = TRAY_STATE.get().and_then(|state| state.lock().ok()) else {
+        return;
+    };
+    let Some(state) = state.as_mut() else {
+        return;
+    };
+    let redrawn = state.fit(tray_icon_size());
+    let mut data = state.data();
+    if state.hidden {
+        data.uFlags |= NIF_STATE;
+        data.dwStateMask = NIS_HIDDEN;
+        data.dwState = NIS_HIDDEN;
+    }
+    // The shell sends the message after a change of scale too, with the icon still there.
+    if !add_icon(data) {
+        log::debug!("the taskbar did not take the tray icon again");
+        if redrawn {
+            let _ = unsafe { Shell_NotifyIconW(NIM_MODIFY, &data) };
+        }
+    }
+}
+
+/// The taskbar's screen may have another scale now.
+fn refit_icon() {
+    let Some(mut state) = TRAY_STATE.get().and_then(|state| state.lock().ok()) else {
+        return;
+    };
+    if let Some(state) = state.as_mut()
+        && state.fit(tray_icon_size())
+    {
+        let _ = unsafe { Shell_NotifyIconW(NIM_MODIFY, &state.data()) };
+    }
 }
 
 pub(crate) fn uninstall() {
@@ -173,7 +324,7 @@ pub(crate) fn uninstall() {
         return;
     };
 
-    let data = notify_icon_data(state.hwnd, state.icon, &state.item.tooltip);
+    let data = state.data();
     unsafe {
         let _ = Shell_NotifyIconW(NIM_DELETE, &data);
         let _ = DestroyWindow(HWND(state.hwnd as *mut c_void));
@@ -233,40 +384,51 @@ pub(crate) fn set_menu(items_json: &str) {
     }
 }
 
-/// Apply `lx.control.tray.update` to the installed icon. The title is the tooltip.
+/// Apply `lx.control.tray.update` or a count to the installed icon, and answer whether that is in
+/// sight. The title is the tooltip.
 pub(crate) fn apply_change(
     asset_dir: &Path,
     change: WindowsTrayChange,
-) -> Result<(), lingxia_error::Error> {
+) -> Result<bool, lingxia_error::Error> {
     if let Some(waiting) = &mut *early_changes() {
         waiting.push(change);
-        return Ok(());
+        return Ok(true);
     }
     change_icon(asset_dir, change)
 }
 
-fn change_icon(asset_dir: &Path, change: WindowsTrayChange) -> Result<(), lingxia_error::Error> {
+fn change_icon(asset_dir: &Path, change: WindowsTrayChange) -> Result<bool, lingxia_error::Error> {
     use lingxia_error::Error;
 
-    let state = TRAY_STATE
-        .get()
-        .ok_or_else(|| Error::not_supported("no Windows tray is installed".to_string()))?;
+    let missing = || match change {
+        // Declared, but the system did not take it: the taskbar may show the count.
+        WindowsTrayChange::Badge(_) => Ok(false),
+        _ => Err(Error::not_supported(
+            "no Windows tray is installed".to_string(),
+        )),
+    };
+    let Some(state) = TRAY_STATE.get() else {
+        return missing();
+    };
     let mut state = state
         .lock()
         .map_err(|_| Error::internal("Windows tray icon state is poisoned".to_string()))?;
-    let state = state
-        .as_mut()
-        .ok_or_else(|| Error::not_supported("no Windows tray is installed".to_string()))?;
-    let mut data = notify_icon_data(state.hwnd, state.icon, &state.item.tooltip);
+    let Some(state) = state.as_mut() else {
+        return missing();
+    };
+    let mut data = state.data();
     match change {
         WindowsTrayChange::Icon(icon) => {
             let path = resolve_asset_path(asset_dir, &icon);
+            let size = tray_icon_size();
             let handle = path
                 .is_file()
-                .then(|| crate::app_icon::create_tray_icon_handle_from_path(&path, 32))
+                .then(|| crate::app_icon::create_tray_icon_handle_from_path(&path, size as u32))
                 .flatten()
                 .ok_or_else(|| Error::not_found(format!("tray icon not found: {icon}")))?;
-            data.hIcon = HICON(handle as *mut c_void);
+            let count =
+                (state.count.as_ref()).map(|count| Count::on(handle, count.label.clone(), size));
+            data = shown_data(state.hwnd, handle, count.as_ref(), &state.item.tooltip);
             if !unsafe { Shell_NotifyIconW(NIM_MODIFY, &data).as_bool() } {
                 destroy_icon(handle);
                 return Err(Error::internal("Failed to set tray icon".to_string()));
@@ -275,6 +437,8 @@ fn change_icon(asset_dir: &Path, change: WindowsTrayChange) -> Result<(), lingxi
                 destroy_icon(state.icon);
             }
             state.icon = handle;
+            state.size = size;
+            state.count = count;
             state.owns_icon = true;
             state.item.icon_path = Some(path);
         }
@@ -284,7 +448,7 @@ fn change_icon(asset_dir: &Path, change: WindowsTrayChange) -> Result<(), lingxi
             } else {
                 text
             };
-            data = notify_icon_data(state.hwnd, state.icon, &text);
+            data = shown_data(state.hwnd, state.icon, state.count.as_ref(), &text);
             if !unsafe { Shell_NotifyIconW(NIM_MODIFY, &data).as_bool() } {
                 return Err(Error::internal("Failed to set tray title".to_string()));
             }
@@ -301,9 +465,18 @@ fn change_icon(asset_dir: &Path, change: WindowsTrayChange) -> Result<(), lingxi
             if !unsafe { Shell_NotifyIconW(NIM_MODIFY, &data).as_bool() } {
                 return Err(Error::internal("Failed to set tray visibility".to_string()));
             }
+            state.hidden = !visible;
+        }
+        WindowsTrayChange::Badge(label) => {
+            let count = label.map(|label| Count::on(state.icon, label, state.size));
+            data = shown_data(state.hwnd, state.icon, count.as_ref(), &state.item.tooltip);
+            let taken = unsafe { Shell_NotifyIconW(NIM_MODIFY, &data).as_bool() };
+            let drawn = count.as_ref().is_none_or(|count| count.icon != 0);
+            state.count = count;
+            return Ok(taken && drawn && !state.hidden);
         }
     }
-    Ok(())
+    Ok(!state.hidden)
 }
 
 /// Toggle whether a tray left-click is delivered to JS (`lx.control.tray.onClick`)
@@ -379,7 +552,9 @@ fn show_update_balloon() {
 fn current_icon() -> Option<(isize, isize, String)> {
     let state = TRAY_STATE.get()?.lock().ok()?;
     let state = state.as_ref()?;
-    Some((state.hwnd, state.icon, state.item.tooltip.clone()))
+    let count = state.count.as_ref().map(|count| count.label.as_str());
+    let tooltip = counted_tip(&state.item.tooltip, count);
+    Some((state.hwnd, state.data().hIcon.0 as isize, tooltip))
 }
 
 fn write_tray_tip_sized<const N: usize>(target: &mut [u16; N], text: &str) {
@@ -587,16 +762,16 @@ fn tray_window_class() -> PCWSTR {
     w!("LingXiaTrayIconHost")
 }
 
-fn load_tray_icon(item: &TrayItem) -> Result<(isize, bool), String> {
+fn load_tray_icon(item: &TrayItem, size: i32) -> Result<(isize, bool), String> {
     if let Some(path) = item.icon_path.as_ref()
         && path.is_file()
-        && let Some(icon) = crate::app_icon::create_tray_icon_handle_from_path(path, 32)
+        && let Some(icon) = crate::app_icon::create_tray_icon_handle_from_path(path, size as u32)
     {
         return Ok((icon, true));
     }
     if let Some(path) = crate::app_icon::current_app_icon_path()
         && path.is_file()
-        && let Some(icon) = crate::app_icon::create_tray_icon_handle_from_path(&path, 32)
+        && let Some(icon) = crate::app_icon::create_tray_icon_handle_from_path(&path, size as u32)
     {
         return Ok((icon, true));
     }
@@ -633,6 +808,25 @@ unsafe extern "system" fn tray_window_proc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
+    if message == taskbar_created() {
+        let _ = unsafe { PostMessageW(Some(hwnd), TRAY_RESTORE_MESSAGE, WPARAM(0), LPARAM(0)) };
+        return LRESULT(0);
+    }
+    if message == TRAY_RESTORE_MESSAGE {
+        restore_icon();
+        return LRESULT(0);
+    }
+    if matches!(
+        message,
+        WindowsAndMessaging::WM_DPICHANGED | WindowsAndMessaging::WM_DISPLAYCHANGE
+    ) {
+        let _ = unsafe { PostMessageW(Some(hwnd), TRAY_REFIT_MESSAGE, WPARAM(0), LPARAM(0)) };
+        return LRESULT(0);
+    }
+    if message == TRAY_REFIT_MESSAGE {
+        refit_icon();
+        return LRESULT(0);
+    }
     if message == TRAY_CALLBACK_MESSAGE {
         let notification = (lparam.0 as u32) & 0xffff;
         match notification {
@@ -1002,7 +1196,119 @@ mod tests {
         resolve_surface_lxapp_target,
     };
     use serde_json::json;
-    use windows::Win32::Foundation::{POINT, RECT};
+    use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
+    use windows::Win32::UI::Shell::{NIF_STATE, NIS_HIDDEN, NOTIFYICONDATAW};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        DestroyWindow, DispatchMessageW, MSG, PM_REMOVE, PeekMessageW, SendMessageW,
+    };
+
+    /// Held by the tests that look at the one tray of the process.
+    static TRAY: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    static ADDED: std::sync::Mutex<Vec<(isize, String, bool)>> = std::sync::Mutex::new(Vec::new());
+
+    pub(super) fn add_icon(data: NOTIFYICONDATAW) -> bool {
+        let tip = String::from_utf16_lossy(&data.szTip);
+        let hidden = data.uFlags.contains(NIF_STATE) && data.dwState == NIS_HIDDEN;
+        ADDED.lock().unwrap().push((
+            data.hWnd.0 as isize,
+            tip.trim_end_matches('\0').to_string(),
+            hidden,
+        ));
+        true
+    }
+
+    #[test]
+    fn a_new_taskbar_gets_the_icon_back_as_it_was() {
+        let _tray = TRAY.lock().unwrap_or_else(|e| e.into_inner());
+        let hwnd = super::create_tray_window().unwrap();
+        let window = HWND(hwnd as *mut _);
+        let put = |label: Option<&str>, hidden| {
+            let state = super::TrayState {
+                hwnd,
+                icon: 0,
+                owns_icon: false,
+                size: super::tray_icon_size(),
+                count: label.map(|label| super::Count {
+                    label: label.into(),
+                    icon: 0,
+                }),
+                hidden,
+                item: super::TrayItem {
+                    surface_id: "main".into(),
+                    app_id: "main".into(),
+                    page: None,
+                    query: None,
+                    action_kind: "toggleSurface".into(),
+                    tooltip: "App".into(),
+                    icon_path: None,
+                    #[cfg(not(feature = "browser-shell"))]
+                    window_size: None,
+                },
+            };
+            *(super::TRAY_STATE.get_or_init(Default::default).lock()).unwrap() = Some(state);
+        };
+        let taskbar_restarts = || unsafe {
+            SendMessageW(
+                window,
+                super::taskbar_created(),
+                Some(WPARAM(0)),
+                Some(LPARAM(0)),
+            );
+            let mut message = MSG::default();
+            while PeekMessageW(&mut message, Some(window), 0, 0, PM_REMOVE).as_bool() {
+                DispatchMessageW(&message);
+            }
+            std::mem::take(&mut *ADDED.lock().unwrap())
+        };
+        put(Some("3"), false);
+        assert_eq!(taskbar_restarts(), [(hwnd, "App (3)".to_string(), false)]);
+        put(None, true);
+        assert_eq!(taskbar_restarts(), [(hwnd, "App".to_string(), true)]);
+        *(super::TRAY_STATE.get().unwrap().lock()).unwrap() = None;
+        assert_eq!(taskbar_restarts(), []);
+        let _ = unsafe { DestroyWindow(window) };
+    }
+
+    #[test]
+    fn a_screen_of_another_scale_gets_the_icon_and_its_count_in_its_size() {
+        let path = std::env::temp_dir().join(format!("lingxia-tray-{}.png", std::process::id()));
+        let blue = image::Rgba([20, 40, 220, 255]);
+        image::RgbaImage::from_pixel(64, 64, blue)
+            .save(&path)
+            .unwrap();
+        let mut state = super::TrayState {
+            hwnd: 0,
+            icon: 0,
+            owns_icon: false,
+            size: 0,
+            count: Some(super::Count {
+                label: "99+".into(),
+                icon: 0,
+            }),
+            hidden: false,
+            item: super::TrayItem {
+                surface_id: "main".into(),
+                app_id: "main".into(),
+                page: None,
+                query: None,
+                action_kind: "toggleSurface".into(),
+                tooltip: "App".into(),
+                icon_path: Some(path.clone()),
+                #[cfg(not(feature = "browser-shell"))]
+                window_size: None,
+            },
+        };
+        for size in [16, 24] {
+            assert!(state.fit(size));
+            for icon in [state.icon, state.count.as_ref().unwrap().icon] {
+                let drawn = crate::tray_badge::icon_image(icon).unwrap();
+                assert_eq!(drawn.dimensions(), (size as u32, size as u32));
+            }
+            assert!(!state.fit(size), "it has that size");
+        }
+        super::destroy_icon(state.icon);
+        let _ = std::fs::remove_file(&path);
+    }
 
     #[test]
     fn tray_surface_reads_declared_popover_size() {
@@ -1017,6 +1323,7 @@ mod tests {
 
     #[test]
     fn a_change_made_before_the_icon_is_up_waits_for_it() {
+        let _tray = TRAY.lock().unwrap_or_else(|e| e.into_inner());
         let title = |text: &str| WindowsTrayChange::Tooltip(text.into());
         let assets = std::env::temp_dir().join(format!("lingxia-tray-{}", std::process::id()));
         std::fs::create_dir_all(&assets).unwrap();
@@ -1042,6 +1349,8 @@ mod tests {
         });
         assert_eq!(applied, ["first", "second", "made meanwhile"].map(title));
         assert!(apply_change(&assets, title("no icon came")).is_err());
+        let count = WindowsTrayChange::Badge(Some("3".into()));
+        assert!(!apply_change(&assets, count).unwrap());
         let _ = std::fs::remove_dir_all(&assets);
     }
 

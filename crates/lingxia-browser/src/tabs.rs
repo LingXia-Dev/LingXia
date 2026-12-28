@@ -48,7 +48,7 @@ pub(crate) struct BrowserTabState {
     pub(crate) initial_url: Option<String>,
     pub(crate) current_url: Option<String>,
     pub(crate) title: Option<String>,
-    /// URL `title` was reported for. Titles are never cleared on navigation,
+    /// URL `title` was reported for. Main tabs keep titles across navigation,
     /// so nav-finish must not attribute page A's title to page B.
     pub(crate) title_url: Option<String>,
     /// PNG-encoded favicon of the current page, as reported by the platform
@@ -209,6 +209,13 @@ pub(crate) fn set_title_changed_handler(handler: TitleChangedHandler) {
 
 fn records_browser_history(tab: &BrowserTabState) -> bool {
     tab.data_mode != WebViewDataMode::Ephemeral && tab.callback_surface.is_none() && !tab.standalone
+}
+
+/// A sign-in's tab: a surface waits for its callback URL.
+pub(crate) fn tab_waits_for_callback(tab_id: &str) -> bool {
+    let state = lock_state();
+    let tab = state.tabs.get(tab_id);
+    tab.is_some_and(|tab| tab.callback_surface.is_some())
 }
 
 fn validate_reused_tab_policy(
@@ -664,7 +671,7 @@ fn tab_at_start(tab: &BrowserTabState) -> bool {
         && blank(&tab.current_url)
 }
 
-fn is_blank_url(url: &str) -> bool {
+pub(crate) fn is_blank_url(url: &str) -> bool {
     url.trim().eq_ignore_ascii_case("about:blank")
 }
 
@@ -801,6 +808,16 @@ pub fn browser_tab_info(tab_id: &str) -> Option<BrowserTabInfo> {
         .map(|tab| build_tab_info(&normalized, tab))
 }
 
+/// The address the error document stands for, while it shows.
+pub fn browser_tab_failed_url(tab_id: &str) -> Option<String> {
+    let normalized = normalize_runtime_tab_id(tab_id)?;
+    let state = lock_state();
+    let tab = state.tabs.get(&normalized)?;
+    tab.current_url
+        .clone()
+        .filter(|url| tab.error_document && !is_blank_url(url))
+}
+
 /// The browser tabs that can be behind a side-panel page opened at `url`,
 /// newest first: standalone or aside tabs (whichever the platform's side
 /// panel creates) whose initial URL is `url`. URL-callback tabs belong to
@@ -928,22 +945,31 @@ fn browser_update_tab_info_inner(
             }
         }
         if let Some(value) = normalize_optional_string(title) {
-            // Only non-empty titles update the record: an empty title means "not
-            // yet known" (e.g. a webview's initial KVO fire before the document
-            // title is parsed) and must never clobber a title already reported.
             // Even an unchanged title re-binds title_url: the report is for the
-            // page currently loaded in the tab.
-            tab.title_url = tab.current_url.clone();
+            // page currently loaded in the tab. An error document's names the tab alone: the
+            // address keeps its own title in the history.
+            let of_page = !tab.error_document;
+            tab.title_url = tab.current_url.clone().filter(|_| of_page);
             if tab.title.as_deref() != Some(value.as_str()) {
                 tab.title = Some(value.clone());
                 new_title = Some(value.clone());
-                if records_browser_history(tab)
+                if of_page
+                    && records_browser_history(tab)
                     && let Some(url) = tab.current_url.clone()
                 {
                     changed_title = Some((url, value));
                 }
                 changed = true;
             }
+        } else if cfg!(windows)
+            && expected_generation.is_some()
+            && title.is_some()
+            && (tab.standalone || tab.aside)
+            && tab.title.take().is_some()
+        {
+            // A docked tab shows the host while the current document has no title.
+            tab.title_url = None;
+            changed = true;
         }
         (changed, changed_title, new_title)
     };
@@ -1335,6 +1361,7 @@ fn open_internal_browser_tab_with_scope(
             token,
             data_mode,
             callback_surface.clone(),
+            None,
         ) {
             lock_state().tabs.remove(&tab_id);
             return Err(e);
@@ -1400,6 +1427,7 @@ fn open_internal_browser_tab_with_scope(
                         token,
                         data_mode,
                         callback_surface.clone(),
+                        None,
                     )
                 {
                     lock_state().tabs.remove(&tab_id);
@@ -1790,6 +1818,55 @@ pub(crate) fn discard_browser_tab(tab_id: &str) -> Result<(), lingxia_error::Err
     Ok(())
 }
 
+/// Gives the tab a new view in place of one that crashed. It says so and offers to load `url`
+/// again, or stays blank.
+pub(crate) fn replace_crashed_webview(
+    tab_id: &str,
+    session_id: u64,
+    create_token: u64,
+    url: Option<String>,
+) {
+    let path = browser_tab_path_for_runtime_id(tab_id);
+    let crashed = browser_find_webview_for_generation(tab_id, &path, session_id, create_token);
+    let (token, data_mode, callback_surface) = {
+        let mut state = lock_state();
+        let Some(tab) = state
+            .tabs
+            .get_mut(tab_id)
+            .filter(|tab| tab_generation_matches(tab, session_id, create_token))
+        else {
+            return;
+        };
+        tab.create_token = next_browser_create_token();
+        tab.create_in_flight = true;
+        (
+            tab.create_token,
+            tab.data_mode,
+            tab.callback_surface.clone(),
+        )
+    };
+    if let Some(webview) = crashed {
+        browser_destroy_webview_if_matches(&webview);
+    }
+    if let Err(error) = browser_create_webview(
+        &path,
+        session_id,
+        tab_id,
+        token,
+        data_mode,
+        callback_surface,
+        url,
+    ) {
+        lxapp::warn!("[InternalBrowser] No new view for crashed tab {tab_id}: {error}");
+        if let Some(tab) = lock_state().tabs.get_mut(tab_id)
+            && tab.create_token == token
+        {
+            tab.discarded = true;
+            tab.create_in_flight = false;
+        }
+    }
+}
+
 /// Mark a tab as the active one without touching its WebView. Lets the SDK keep
 /// the Rust-side active tab in sync when switching to an already-live tab, so
 /// the discard policy doesn't mistake a backgrounded tab for the active one.
@@ -1856,6 +1933,7 @@ pub(crate) fn reactivate_browser_tab(tab_id: &str) -> Result<(), lingxia_error::
             token,
             data_mode,
             callback_surface,
+            None,
         ) {
             if let Some(tab) = lock_state().tabs.get_mut(&normalized) {
                 tab.discarded = true;
@@ -2159,6 +2237,44 @@ mod tests {
         lock_state().tabs.remove(&tab_id);
         lock_state().tabs.remove(&other);
         clear_active_browser_tab();
+    }
+
+    #[test]
+    fn a_crashed_tab_leaves_its_old_view_behind_and_can_come_back_without_a_new_one() {
+        let _active = active_tab_test_lock();
+        let tab_id = generate_tab_id();
+        insert_blank_main_tab_for_test(&tab_id, 5);
+        let crashed = next_browser_create_token();
+        lock_state().tabs.get_mut(&tab_id).unwrap().create_token = crashed;
+        let url = "https://example.test/";
+        browser_update_tab_info(&tab_id, Some(url), None);
+
+        replace_crashed_webview(&tab_id, 5, 0, Some(url.to_string()));
+        let token = lock_state().tabs[&tab_id].create_token;
+        assert_eq!(token, crashed, "not its view");
+
+        // No runtime stands behind the test, so the new view cannot be made.
+        replace_crashed_webview(&tab_id, 5, crashed, Some(url.to_string()));
+        {
+            let state = lock_state();
+            let tab = &state.tabs[&tab_id];
+            assert_ne!(tab.create_token, crashed);
+            assert!(tab.discarded && !tab.create_in_flight);
+        }
+        browser_update_tab_info_if_token_matches(
+            &tab_id,
+            5,
+            crashed,
+            Some("https://late.test/"),
+            None,
+        );
+        let current = browser_tab_info(&tab_id).unwrap().current_url;
+        assert_eq!(
+            current.as_deref(),
+            Some(url),
+            "the crashed view says no more"
+        );
+        lock_state().tabs.remove(&tab_id);
     }
 
     #[test]

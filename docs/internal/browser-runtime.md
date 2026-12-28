@@ -45,11 +45,23 @@ flowchart LR
   - **No bridge on tab documents**: browser tabs never install the LingXia bridge. History
     recording skips ephemeral, standalone, callback-window, and load-error documents (tracked via
     explicit error-page flags rather than URL matching).
+  - **A crashed page** gives way to the error document, whose Retry is the person's; nothing loads it
+    again by itself, or a page that crashes on load would do so in a loop. Android's view is dead
+    then, so the tab gets a new one under a new creation token; a surface that holds the tab puts
+    it in the old one's place. An error document that crashed before it was drawn is not tried again.
+  - **The error document** stands for an address that failed. The tab keeps that address
+    (`tab_failed_url`): a shell shows it, and Reload loads it. Back goes through `go_back_in_browser`,
+    from the button as from `lxdev browser back`. ArkWeb and WebView2 give the failed address and the
+    error document a history entry each, so Back passes both, or it would fail again and end where it
+    began. The view keeps the addresses that failed; without one Back is the engine's own call. WebKit gives neither one, so Back there goes to the current entry, not to the one before.
 - **Page script**: snapshots, refs, actionability and synthesized input run in the document as
   `lingxia_webview::page_script`, shared with lxapp page WebViews (`lxdev page snapshot`). Refs
   are numbered past every earlier document of the same tab (or page instance), so a ref never names
   an element of a later document; a change to the script's ops changes both hosts.
-- **Downloads**: owned by `lingxia-transfer` as browser-owned downloads. Any change to the
+- **Downloads**: owned by `lingxia-transfer` as browser-owned downloads. A file is asked for once
+  more, with the cookies the tab's own store has for its address, without the `SameSite=Strict` ones
+  when the page it is asked from may be another site's; a redirect to another origin
+  drops them, no event carries them, and an ephemeral tab's are not kept for a retry. Any change to the
   browser download network policy pauses all active browser downloads under the same lock that
   guards task network capture so downloads cannot leak over direct connections.
 

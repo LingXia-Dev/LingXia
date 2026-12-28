@@ -115,8 +115,11 @@ pub trait Shell: Send + Sync + 'static {
     /// The View takes the gesture under the finger (`true`) or lets it go: while it holds it,
     /// enclosing scroll views and the back swipe stand down.
     fn claim(&self, token: i64, exclusive: bool);
-    /// Put `text` on the system pasteboard.
-    fn copy_text(&self, text: &str);
+    /// Put `text`, with `html` for apps that take formatting, on the system pasteboard; whether it
+    /// took them.
+    fn copy(&self, text: &str, html: Option<&str>) -> bool;
+    /// Whether the system pasteboard holds something a paste takes, without reading it.
+    fn can_paste(&self) -> bool;
     /// Show or move the text menu (frame-contract `TextMenu` JSON), or close it (empty).
     fn text_menu(&self, token: i64, menu: &str);
     /// The mouse or pen cursor over the page (a `cursor` wire name), or empty to leave it.

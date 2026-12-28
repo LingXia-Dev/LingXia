@@ -87,7 +87,7 @@ final class GpuInputConnection extends BaseInputConnection {
     long revision() { return revision; }
     String text() { return text; }
     boolean settled() { return !closed && depth == 0 && queued.length() == 0 && pending.isEmpty() && !submitting; }
-    /** An undo, redo or caret key is out: only the core knows what it leaves. */
+    /** An undo, redo, cut, select all or caret key is out: only the core knows what it leaves. */
     boolean awaitsCore() { return historyPending || movePending; }
     boolean isClosed() { return closed; }
     int anchor() { return anchor; }
@@ -174,23 +174,23 @@ final class GpuInputConnection extends BaseInputConnection {
         return offset >= 0 && offset <= value.length() && !(offset > 0 && offset < value.length()
             && Character.isHighSurrogate(value.charAt(offset-1)) && Character.isLowSurrogate(value.charAt(offset)));
     }
-    static boolean validText(String value) {
-        if (value.length() > MAX_BYTES) return false;
+    static boolean validText(String value) { return fits(value,MAX_BYTES) && wellFormed(value); }
+    static boolean fits(String value, int bytes) {
+        return value.length() <= bytes && value.getBytes(StandardCharsets.UTF_8).length <= bytes;
+    }
+    private static boolean wellFormed(String value) {
         for (int i=0; i<value.length(); i++) {
             char ch = value.charAt(i);
             if (Character.isHighSurrogate(ch)) {
                 if (++i >= value.length() || !Character.isLowSurrogate(value.charAt(i))) return false;
             } else if (Character.isLowSurrogate(ch)) return false;
         }
-        return value.getBytes(StandardCharsets.UTF_8).length <= MAX_BYTES;
+        return true;
     }
     private boolean replace(CharSequence value, int cursor, boolean composing) {
         return replace(value,cursor,composing,false);
     }
     private boolean replace(CharSequence value, int cursor, boolean composing, boolean key) {
-        return replace(value,cursor,composing,key,null);
-    }
-    private boolean replace(CharSequence value, int cursor, boolean composing, boolean key, androidx.core.util.Supplier<Boolean> beforeChange) {
         if (closed || value == null) return false;
         String insert = value.toString();
         if (!validText(insert)) return false;
@@ -202,13 +202,7 @@ final class GpuInputConnection extends BaseInputConnection {
         int selection = (int)Math.max(0, Math.min(next.length(), position));
         JSONObject replacement=GpuFrame.InputEdit.replace(insert,cursor,composing);
         JSONObject[] edits=key && composeStart >= 0 ? new JSONObject[]{GpuFrame.InputEdit.finishComposition(),replacement} : new JSONObject[]{replacement};
-        int previousCount=queued.length(), previousBytes=queuedBytes;
         if (!validText(next) || !boundary(next, selection) || !reserve(edits)) return false;
-        if (beforeChange != null && !beforeChange.get()) {
-            while (queued.length() > previousCount) queued.remove(queued.length()-1);
-            queuedBytes=previousBytes;
-            return false;
-        }
         text = next; anchor = focus = selection;
         composeStart = composing && !insert.isEmpty() ? start : -1;
         composeEnd = composeStart >= 0 ? start + insert.length() : -1;
@@ -290,8 +284,9 @@ final class GpuInputConnection extends BaseInputConnection {
             : DELETE_KEYS.backspace(targetView,candidate,event.getKeyCode(),event);
         if (!deleted) {
             // Nothing to delete here; the core hands it to an editor's `keys` when its own text has nothing either.
-            if (event.getKeyCode() != KeyEvent.KEYCODE_DEL || composeStart >= 0) return true;
-            if (!reserve(GpuFrame.InputEdit.deleteSurrounding(1,0,true))) return false;
+            if (composeStart >= 0) return true;
+            int back=event.getKeyCode() == KeyEvent.KEYCODE_DEL ? 1 : 0;
+            if (!reserve(GpuFrame.InputEdit.deleteSurrounding(back,1-back,true))) return false;
             changed(); return true;
         }
         int start=android.text.Selection.getSelectionEnd(candidate), end=start+text.length()-candidate.length();
@@ -308,15 +303,8 @@ final class GpuInputConnection extends BaseInputConnection {
         if (closed || awaitsCore() || submitting || queued.length() >= MAX_EDITS || pending.size() >= MAX_EDITS) return false;
         submitting=true; composeStart=composeEnd=-1; changed(); return true;
     }
-    private boolean copy(String value) {
-        if (clipboard == null) return false;
-        try {
-            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("",value));
-            return true;
-        } catch (SecurityException | IllegalStateException unavailable) { return false; }
-    }
     private String pasteText() { return clipboardText(clipboard); }
-    /** Plain clipboard text within the editor limits, or null. */
+    /** Plain clipboard text of any length, or null. */
     static String clipboardText(android.content.ClipboardManager clipboard) {
         if (clipboard == null) return null;
         try {
@@ -326,12 +314,12 @@ final class GpuInputConnection extends BaseInputConnection {
             for (int i=0;i<clip.getItemCount();i++) {
                 // URI coercion can block or read external content on the UI thread.
                 CharSequence item=clip.getItemAt(i).getText();
-                if (item == null || (long)value.length()+item.length()+(i==0?0:1) > MAX_BYTES) return null;
+                if (item == null) return null;
                 if (i != 0) value.append('\n');
                 value.append(item);
             }
             String result=value.toString();
-            return validText(result) ? result : null;
+            return wellFormed(result) ? result : null;
         } catch (SecurityException | IllegalStateException unavailable) { return null; }
     }
     /**
@@ -354,7 +342,7 @@ final class GpuInputConnection extends BaseInputConnection {
             return files.isEmpty() ? null : files.toArray(new android.net.Uri[0]);
         } catch (SecurityException | IllegalStateException unavailable) { return null; }
     }
-    /** HTML clipboard text within the editor limits, or null. */
+    /** The clipboard's HTML of any length, or null. */
     static String clipboardHtml(android.content.ClipboardManager clipboard) {
         if (clipboard == null) return null;
         try {
@@ -362,9 +350,7 @@ final class GpuInputConnection extends BaseInputConnection {
             if (clip == null || clip.getItemCount() == 0 || clip.getItemCount() > GpuInput.LIMIT_CLIPBOARD_ITEMS) return null;
             for (int i = 0; i < clip.getItemCount(); i++) {
                 String html = clip.getItemAt(i).getHtmlText();
-                if (html != null && !html.isEmpty() && html.length() <= MAX_BYTES && validText(html)) {
-                    return html;
-                }
+                if (html != null && !html.isEmpty() && wellFormed(html)) return html;
             }
             return null;
         } catch (SecurityException | IllegalStateException unavailable) { return null; }
@@ -375,20 +361,23 @@ final class GpuInputConnection extends BaseInputConnection {
         if (closed || awaitsCore()) return false;
         if (action == android.R.id.undo || action == android.R.id.redo) {
             boolean undo=action == android.R.id.undo;
-            if (!(undo ? canUndo() : canRedo()) || !reserve((undo ? GpuFrame.InputEdit.undo() : GpuFrame.InputEdit.redo()))) return false;
+            // The page may have steps this side does not know of, so the core is always asked.
+            if (depth != 0 || !reserve(undo ? GpuFrame.InputEdit.undo() : GpuFrame.InputEdit.redo())) return false;
             // The mirror has no history. Do not calculate edits against its old selection.
             historyPending=true; changed(); return true;
         }
         if (action == android.R.id.selectAll) {
-            JSONObject selection=GpuFrame.InputEdit.selection(0,text.length());
-            JSONObject[] edits=composeStart >= 0 ? new JSONObject[]{GpuFrame.InputEdit.finishComposition(),selection} : new JSONObject[]{selection};
-            if (!reserve(edits)) return false;
-            composeStart=composeEnd=-1; anchor=0; focus=text.length(); changed(); return true;
+            JSONObject all=GpuFrame.InputEdit.selectAll();
+            if (!reserve(composeStart >= 0 ? new JSONObject[]{GpuFrame.InputEdit.finishComposition(),all} : new JSONObject[]{all})) return false;
+            // The page may take it, so the selection is the core's to tell.
+            movePending=true; changed(); return true;
         }
         if (action == android.R.id.copy || action == android.R.id.cut) {
-            if (secure || anchor == focus) return false;
-            String selected=text.substring(Math.min(anchor,focus),Math.max(anchor,focus));
-            return action == android.R.id.copy ? copy(selected) : replace("",1,false,true,() -> copy(selected));
+            boolean cut=action == android.R.id.cut;
+            // The core hands the clipboard what the page leaves to it, with nothing selected too, and
+            // removes a cut's text once it is there.
+            if (secure || !reserve(cut ? GpuFrame.InputEdit.cut() : GpuFrame.InputEdit.copy())) return false;
+            historyPending=cut; changed(); return true;
         }
         if (action == android.R.id.paste || action == android.R.id.pasteAsPlainText) {
             boolean plain = action == android.R.id.pasteAsPlainText;
@@ -401,7 +390,8 @@ final class GpuInputConnection extends BaseInputConnection {
                 return true;
             }
             String value=pasteText();
-            return value != null && replace(value,1,false,true);
+            // Without text it leaves what is selected.
+            return value != null && !value.isEmpty() && replace(value,1,false,true);
         }
         return false;
     }

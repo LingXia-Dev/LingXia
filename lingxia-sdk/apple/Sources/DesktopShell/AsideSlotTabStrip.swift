@@ -96,9 +96,7 @@ final class AsideSlotTabStripView: NSView {
         collapseButton.image = LxIcon.image(
             named: "icon_aside_collapse", size: CGSize(width: 15, height: 15))
         collapseButton.contentTintColor = LxAppHostTheme.mutedForeground
-        let collapseLabel = L10n.string("lx_aside_collapse")
-        collapseButton.toolTip = collapseLabel
-        collapseButton.setAccessibilityLabel(collapseLabel)
+        collapseButton.followName("lx_aside_collapse", toolTip: true)
         collapseButton.target = self
         collapseButton.action = #selector(collapseTapped)
         addSubview(collapseButton)
@@ -112,6 +110,7 @@ final class AsideSlotTabStripView: NSView {
         maximizeButton.isHidden = true
         addSubview(maximizeButton)
         applyMaximizeState()
+        maximizeButton.onLanguageChange { [weak self] _ in self?.applyMaximizeState() }
 
         NSLayoutConstraint.activate([
             separator.leadingAnchor.constraint(equalTo: leadingAnchor),
@@ -252,7 +251,7 @@ final class AsideSlotTabStripView: NSView {
         maximizeButton.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)?
             .withSymbolConfiguration(.init(pointSize: 11, weight: .medium))
         maximizeButton.toolTip = label
-        maximizeButton.setAccessibilityLabel(label)
+        maximizeButton.setAccessibleName(label)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -373,7 +372,7 @@ private final class AsideSlotTabItemView: NSView {
         closeButton.contentTintColor = LxAppHostTheme.mutedForeground
         closeButton.target = self
         closeButton.action = #selector(closeTapped)
-        closeButton.setAccessibilityLabel(L10n.string("lx_aside_close_tab", tab.title))
+        closeButton.followLanguage { $0.setAccessibleName(L10n.string("lx_aside_close_tab", tab.title)) }
 
         moreButton.translatesAutoresizingMaskIntoConstraints = false
         moreButton.isBordered = false
@@ -383,8 +382,7 @@ private final class AsideSlotTabItemView: NSView {
         moreButton.contentTintColor = LxAppHostTheme.mutedForeground
         moreButton.target = self
         moreButton.action = #selector(moreTapped)
-        moreButton.toolTip = L10n.string("lx_aside_tab_menu")
-        moreButton.setAccessibilityLabel(L10n.string("lx_aside_tab_menu"))
+        moreButton.followName("lx_aside_tab_menu", toolTip: true)
         row.onHoverChanged = { [weak self] hovered in
             self?.hovered = hovered
             self?.applyControls()

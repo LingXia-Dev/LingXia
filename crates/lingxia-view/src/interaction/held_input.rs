@@ -117,14 +117,6 @@ impl<E> HeldInput<E> {
                 .any(|event| matches!(event.source, Source::Key(..)))
     }
 
-    /// `event` turned out to have to wait too: it stays first.
-    pub fn put_back(&mut self, event: E) {
-        self.events.push_front(Event {
-            source: Source::Other,
-            event,
-        });
-    }
-
     /// The next event to act on; `None` while a key holds them back. Without an `editor` a repeat
     /// is dropped with its text: a key held in the field must not press what has the focus now.
     pub fn next(&mut self, editor: bool) -> Option<E> {

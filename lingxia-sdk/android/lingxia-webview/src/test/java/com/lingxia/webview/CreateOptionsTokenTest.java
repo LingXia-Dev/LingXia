@@ -7,19 +7,26 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
+import android.app.Activity;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Base64;
+import android.view.View;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
+import android.widget.FrameLayout;
+import com.lingxia.lxapp.R;
 
 import org.json.JSONObject;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.Shadows;
+import org.robolectric.android.controller.ActivityController;
+import org.robolectric.shadows.ShadowAlertDialog;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -34,7 +41,6 @@ public final class CreateOptionsTokenTest {
         "embed_mailbox",
         "native_component_bridge",
         "native_console",
-        "logs_urls",
         "new_windows_without_handler",
         "scripted_windows",
         "downloads",
@@ -44,6 +50,8 @@ public final class CreateOptionsTokenTest {
         "proxy",
         "scrollbars",
         "proven_document_binding",
+        "browser",
+        "white_ground",
     };
 
     private static JSONObject rules(boolean value) throws Exception {
@@ -80,7 +88,6 @@ public final class CreateOptionsTokenTest {
         assertTrue(options.hasDownloadHandler);
         assertTrue(options.rules.nativeConsole);
         assertTrue(options.rules.downloads);
-        assertFalse(options.rules.logsUrls);
         assertFalse(options.rules.newWindowsWithoutHandler);
         assertFalse(options.rules.siteStorage);
         assertFalse(options.rules.proxy);
@@ -91,6 +98,20 @@ public final class CreateOptionsTokenTest {
         assertFalse(options.rules.embedMailbox);
         assertFalse(options.rules.reportsBlockedDownloads);
         assertFalse(options.rules.persistentData);
+        assertFalse(options.rules.browser);
+        assertFalse(options.rules.whiteGround);
+    }
+
+    @Test
+    public void page_addresses_in_logs_stop_at_the_host() {
+        TestWebView view = new TestWebView(false);
+        assertEquals("https://example.com", view.loggable("https://u:pw@example.com:8443/p?q=s#f"));
+        assertEquals("lingxia://app/a.png", view.loggable("lingxia://app/a.png?v=1#f"));
+        assertEquals("file:", view.loggable("FILE://share/private"));
+        assertEquals("blob:", view.loggable("blob:https://example.com/private"));
+        assertEquals("data:", view.loggable("data:text/plain,private"));
+        assertEquals("tel:", view.loggable("tel:123"));
+        assertEquals("?", view.loggable("not an address"));
     }
 
     @Test
@@ -130,10 +151,11 @@ public final class CreateOptionsTokenTest {
     @Test
     public void permits_nothing_before_a_token_is_applied() {
         ProfileRules none = LingXiaWebView.CreateOptions.unconfigured().rules;
-        assertFalse(none.nativeConsole || none.logsUrls || none.newWindowsWithoutHandler || none.scriptedWindows
+        assertFalse(none.nativeConsole || none.newWindowsWithoutHandler || none.scriptedWindows
                 || none.downloads || none.persistentData || none.siteStorage || none.proxy
                 || none.scrollbars || none.provenDocumentBinding || none.nativeComponentBridge
-                || none.bridgeTransport || none.embedMailbox || none.reportsBlockedDownloads);
+                || none.bridgeTransport || none.embedMailbox || none.reportsBlockedDownloads
+                || none.browser || none.whiteGround);
     }
 
     @Test
@@ -195,7 +217,7 @@ public final class CreateOptionsTokenTest {
         return request(url, method, mainFrame, Collections.emptyMap());
     }
 
-    private static WebResourceRequest request(
+    static WebResourceRequest request(
             final String url,
             final String method,
             final boolean mainFrame,
@@ -225,6 +247,63 @@ public final class CreateOptionsTokenTest {
         Shadows.shadowOf(Looper.getMainLooper()).idle();
         assertEquals(Collections.singletonList("keep"), answers);
         assertEquals(1, view.loadingEnds);
+    }
+
+    @Test
+    public void only_the_browser_zooms_and_without_buttons() throws Exception {
+        TestWebView view = new TestWebView(false);
+        for (boolean browser : new boolean[] {true, false}) {
+            LingXiaWebView.applyWebViewSettings(
+                    view.getSettings(),
+                    decode(options("a_profile", rules(false).put("browser", browser))));
+            assertEquals(browser, view.getSettings().supportZoom());
+            assertEquals(browser, view.getSettings().getBuiltInZoomControls());
+            assertFalse(view.getSettings().getDisplayZoomControls());
+        }
+    }
+
+    @Test
+    public void a_page_that_may_not_fill_the_screen_is_told_so_once() {
+        TestWebView view = new TestWebView(false);
+        LingXiaWebChromeClient client = new LingXiaWebChromeClient(view, null);
+        int[] hidden = {0};
+        client.onShowCustomView(new View(view.getContext()), () -> hidden[0]++);
+        assertEquals("not inside the engine's own call", 0, hidden[0]);
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        client.onHideCustomView();
+        assertEquals(1, hidden[0]);
+    }
+
+    @Test
+    public void back_passes_an_address_that_failed_whoever_asks() {
+        TestWebView view = new TestWebView(false);
+        for (String url : new String[] {"https://a.test/", "https://dead.test/", "about:blank"}) {
+            Shadows.shadowOf(view).pushEntryToHistory(url);
+        }
+        assertEquals("nothing failed", -1, view.stepBack());
+        new LingXiaWebViewClient(view).onReceivedError(view, -2, "no host", "https://dead.test/");
+        view.goBack();
+        assertEquals(0, view.copyBackForwardList().getCurrentIndex());
+        view.goBack();
+        assertEquals("nothing before", 0, view.copyBackForwardList().getCurrentIndex());
+    }
+
+    @Test
+    public void a_question_goes_when_its_float_is_hidden() {
+        ActivityController<Activity> controller = Robolectric.buildActivity(Activity.class).setup();
+        FrameLayout surface = new FrameLayout(controller.get());
+        TestWebView view = new TestWebView(false);
+        surface.addView(view);
+        controller.get().setContentView(surface);
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        List<Boolean> answers = new ArrayList<>();
+        view.jsDialogs.permission("https://a.test/", R.string.lx_browser_ask_camera,
+                (yes, byPerson) -> answers.add(byPerson));
+        assertTrue(answers.isEmpty());
+        surface.setVisibility(View.GONE);
+        assertEquals("no answer of the person", Collections.singletonList(false), answers);
+        assertFalse(ShadowAlertDialog.getLatestAlertDialog().isShowing());
+        controller.pause().stop().destroy();
     }
 
     private static final class TestWebView extends LingXiaWebView {
@@ -258,6 +337,20 @@ public final class CreateOptionsTokenTest {
             lastSentForm = sendsForm;
             return blockNavigation;
         }
+
+        @Override
+        void onLoadError(
+                String appId, String path, long sessionId, long nativeViewId, long loadToken,
+                String url, int errorCode, String description) { }
+
+        @Override
+        String admitJsDialog(
+                String appId, String path, long sessionId, long nativeViewId, String frameUrl) {
+            return "a.test";
+        }
+
+        @Override
+        void onJsDialogClosed(String appId, String path, long sessionId, long nativeViewId) { }
 
         @Override
         void loadingEnded() {

@@ -46,6 +46,7 @@ export const doc: ComponentDoc = {
       'Set `rows` to the length you expect, so the box says how much to write.',
       'Use enterKeyHint="send" for a chat or reply box, so Return sends and Shift+Return adds a line.',
       'To move focus to this field from code — after a failed submit, say — give it a `useElement()` or `useEditor()` handle as `ref` and call its `focus()`: `const ok = await actions.signIn(); if (!ok) password.focus();`.',
+      'To handle a paste, copy, cut, undo, redo or select all yourself, use `onPaste`, `onCopy` and the others: they work as on the View\'s `<textarea>`, so call `event.preventDefault()` to keep the field from doing its own.',
     ],
     dont: [
       'Use it for a name, an email or a code; use TextInput.',

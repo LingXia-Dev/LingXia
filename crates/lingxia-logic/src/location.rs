@@ -1,5 +1,6 @@
 use crate::i18n::{js_error, js_invalid_parameter_error};
 use lingxia_platform::traits::location::{Location, LocationRequest, Position};
+use lingxia_platform::traits::permissions::{PermissionKind, PermissionState, Permissions};
 use lxapp::LxApp;
 use rong::function::Optional;
 use rong::{FromJSObject, IntoJSObject, JSContext, JSObject, JSResult};
@@ -157,6 +158,14 @@ async fn get_location(
     };
 
     let request = async {
+        if !lxapp.may_show()
+            && !matches!(
+                lxapp.platform.permission(PermissionKind::Location).await,
+                Ok(PermissionState::Granted)
+            )
+        {
+            crate::ui::ensure_may_show(&lxapp, "device.location")?.await?;
+        }
         lxapp
             .platform
             .current_location(config)

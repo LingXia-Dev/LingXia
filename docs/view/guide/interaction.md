@@ -442,8 +442,10 @@ From a handler, `haptics(kind = 'selection')` plays a pulse with the frame the h
 came to rest; `'short'` and `'long'` are vibrations, as Logic's `lx.device.haptics(kind)` names them.
 After an `await` or from a timer it plays nothing (`VIEW_HAPTIC` in a dev build); a pulse for a result is
 Logic's `lx.device.haptics()`.
-`copy(text)` puts text on the system clipboard and settles once it is there, rejecting as an action does
-when the platform refuses.
+`copy(text)` puts text on the system clipboard, and `copy({ text, html })` also `html` for apps that take
+formatting, up to 2 MiB each. It settles once it is there, and rejects with
+`E_INVALID_ARG` when both are empty, `E_QUOTA` over the limit and `E_INTERNAL` when the system refuses.
+`lx.clipboard` is what Logic calls; its mocks do not see `copy`.
 
 ## Dialogs, popovers and menus
 
@@ -486,8 +488,9 @@ a key first:
   list or tree keeps its arrows, and a menu, list or tree takes a digit as type-ahead; `ContextMenu`
   opens an `onContextMenu` at or around the focus first. The page gets what focus leaves. Nothing
   runs while an input method composes or the picker is open; your own modal dialog does not stop
-  it, so pass `enabled`. Plain ⌘A, C, V, X, Y, Z stay with editing, and the host keeps its own
-  shortcuts (⌘Q).
+  it, so pass `enabled`. Plain ⌘A, C, V, X and Y stay with editing, and the host keeps its own
+  shortcuts (⌘Q). In a field, undo is the field's; use its `onUndo`. `useKeyCommand('Mod+Shift+Z')`
+  is redo: outside Apple, Ctrl+Y runs it too. `enabled: false` grays the Edit menu entry.
 - **Remote and media keys always reach the page**, as they mean nothing to focus: `ColorF0Red` …
   `ColorF3Blue`, `ChannelUp`, `ChannelDown`, `Info`, `Guide`, `Subtitle`, and `MediaPlayPause`,
   `MediaPlay`, `MediaPause`, `MediaStop`, `MediaTrackNext`, `MediaTrackPrevious`,

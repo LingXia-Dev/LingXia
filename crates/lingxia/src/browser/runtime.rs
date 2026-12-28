@@ -512,8 +512,14 @@ pub(crate) fn go_forward(tab_id: &str) -> bool {
     }
 }
 
-/// Reloads the tab's webview.
-#[cfg(target_os = "windows")]
+/// The person's Reload.
+#[cfg(any(
+    target_os = "windows",
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "android",
+    target_env = "ohos"
+))]
 pub(crate) fn reload(tab_id: &str) -> bool {
     #[cfg(feature = "browser-runtime")]
     return lingxia_browser::reload(tab_id).is_ok();
@@ -521,6 +527,33 @@ pub(crate) fn reload(tab_id: &str) -> bool {
     {
         let _ = tab_id;
         false
+    }
+}
+
+#[cfg(any(
+    target_os = "android",
+    target_os = "ios",
+    target_os = "macos",
+    target_env = "ohos"
+))]
+pub(crate) fn tab_failed_url(tab_id: &str) -> Option<String> {
+    #[cfg(feature = "browser-runtime")]
+    return lingxia_browser::tab_failed_url(tab_id);
+    #[cfg(not(feature = "browser-runtime"))]
+    {
+        let _ = tab_id;
+        None
+    }
+}
+
+#[cfg(target_env = "ohos")]
+pub(crate) fn tab_failed_urls(tab_id: &str) -> Vec<String> {
+    #[cfg(feature = "browser-runtime")]
+    return lingxia_browser::tab_failed_urls(tab_id);
+    #[cfg(not(feature = "browser-runtime"))]
+    {
+        let _ = tab_id;
+        Vec::new()
     }
 }
 
@@ -599,6 +632,22 @@ pub(crate) fn update_tab(tab_id: &str, current_url: Option<&str>, title: Option<
     {
         let _ = (tab_id, current_url, title);
         false
+    }
+}
+
+#[cfg(any(target_os = "android", target_env = "ohos"))]
+pub(crate) fn copy_image(
+    tab_id: &str,
+    url: &str,
+    user_agent: Option<String>,
+    cookie: Option<String>,
+) -> Result<(), lingxia_error::Error> {
+    #[cfg(feature = "browser-runtime")]
+    return lingxia_browser::copy_image(tab_id, url, user_agent, cookie);
+    #[cfg(not(feature = "browser-runtime"))]
+    {
+        let _ = (tab_id, url, user_agent, cookie);
+        unavailable()
     }
 }
 

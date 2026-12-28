@@ -1,5 +1,6 @@
 use super::*;
 use crate::interaction::view::{ClickInfo, Key};
+use crate::text::caret::Edge;
 
 /// A `ClickEvent`'s fields besides its time, as the page's dispatch takes them: how the control
 /// was pressed, and the text with an id the press landed on.
@@ -202,7 +203,7 @@ impl ViewSession {
         })
     }
 
-    /// [`Self::dispatch_call`] for a key or paste: 2 when the handler prevented the host's
+    /// [`Self::dispatch_call`] for a key, a command or a paste: 2 when the handler prevented the host's
     /// own edit, 1 when one ran, 0 when none did.
     pub(super) fn dispatch_cancelable(
         &self,
@@ -609,6 +610,7 @@ impl ViewSession {
         handle: u64,
         identity: &str,
         key: Key,
+        commanded: bool,
     ) -> Result<KeyRun, String> {
         let current = self
             .retained
@@ -620,18 +622,17 @@ impl ViewSession {
             None if self.presented_commit(generation) && handle != 0 => handle,
             _ => return Ok(KeyRun::default()),
         };
-        // The frame that offered Backspace may be older than the text: the field tries first.
-        let own = key == Key::Backspace
-            && self.inputs.focused() == Some(identity)
-            && !self.inputs.at_start(identity);
-        let outcome = if own {
+        // The frame that offered the key may be older than the text.
+        let inputs = self.inputs.clone();
+        let edge = self.key_edge(&inputs, identity, key)?;
+        let outcome = if key.at_edge_only() && edge.is_none() {
             1
         } else {
-            self.hear_key(handle, identity, key)?
+            self.hear_key(handle, identity, key, edge)?
         };
         if outcome != 1
             || self.inputs.focused() != Some(identity)
-            || (key == Key::Backspace && !own)
+            || (key.at_edge_only() && edge.is_some())
         {
             return Ok(KeyRun {
                 ran: outcome != 0,
@@ -652,6 +653,7 @@ impl ViewSession {
         use crate::text::input::Edit;
         let mut left = false;
         match key {
+            _ if commanded => left = true,
             Key::Activate | Key::ShiftEnter
                 if multiline && (key == Key::ShiftEnter || !submit_on_enter) =>
             {
@@ -670,7 +672,7 @@ impl ViewSession {
                 left = motions.is_empty();
                 if !left {
                     let edits: Vec<_> = motions.into_iter().map(Edit::Move).collect();
-                    self.edit_input(token, identity, &edits, false)?;
+                    self.edit_heard(token, identity, &edits)?;
                 }
             }
         }
@@ -679,10 +681,30 @@ impl ViewSession {
 
     /// Calls the `keys` handler of editor `identity` with `key` and the selection it arrives at;
     /// the answer is [`Self::dispatch_cancelable`]'s.
-    fn hear_key(&mut self, handle: u64, identity: &str, key: Key) -> Result<i32, String> {
-        let [start, end] = self.inputs.selection(identity).unwrap_or([0, 0]);
-        let payload =
-            serde_json::json!({ "key": key.editor_name(), "selection": [start, end] }).to_string();
+    fn hear_key(
+        &mut self,
+        handle: u64,
+        identity: &str,
+        key: Key,
+        edge: Option<Edge>,
+    ) -> Result<i32, String> {
+        let selection = self.inputs.selection(identity).unwrap_or([0, 0]);
+        let mut event = serde_json::json!({ "key": key.editor_name(), "selection": selection });
+        if let Some(edge) = edge {
+            event["edge"] = serde_json::json!(edge);
+        }
+        self.hear(handle, event)
+    }
+
+    /// Calls the handler of a command asked for in editor `identity`; the answer is
+    /// [`Self::dispatch_cancelable`]'s.
+    pub(super) fn hear_command(&mut self, handle: u64, identity: &str) -> Result<i32, String> {
+        let selection = self.inputs.selection(identity).unwrap_or([0, 0]);
+        self.hear(handle, serde_json::json!({ "selection": selection }))
+    }
+
+    fn hear(&mut self, handle: u64, payload: serde_json::Value) -> Result<i32, String> {
+        let payload = payload.to_string();
         let encoded = serde_json::to_string(&payload).map_err(|e| e.to_string())?;
         let time = self.event_time();
         self.send_loudness()?;
@@ -691,20 +713,25 @@ impl ViewSession {
         Ok(outcome)
     }
 
-    /// A deletion found nothing before the caret of editor `identity`: its `keys` hear it as
-    /// Backspace, if they list it. Whether a handler ran.
-    pub(super) fn hear_backspace(&mut self, identity: &str) -> Result<bool, String> {
+    /// `key` reached editor `identity` as an edit: its `keys` hear it, if they list it and hear it
+    /// there. The answer is [`Self::dispatch_cancelable`]'s.
+    pub(super) fn hear_edit(&mut self, identity: &str, key: Key) -> Result<i32, String> {
         let handle = self
             .retained
             .as_ref()
             .and_then(|retained| retained.nodes.iter().find(|node| node.identity == identity))
             .and_then(|node| node.key_map.as_ref())
-            .filter(|(_, keys)| keys.contains(&Key::Backspace))
+            .filter(|(_, keys)| keys.contains(&key))
             .map(|(handle, _)| *handle);
-        let Some(handle) = handle else {
-            return Ok(false);
+        let inputs = self.inputs.clone();
+        let Some(handle) = handle.filter(|_| !inputs.composing(identity)) else {
+            return Ok(0);
         };
-        Ok(self.hear_key(handle, identity, Key::Backspace)? != 0)
+        let edge = self.key_edge(&inputs, identity, key)?;
+        if key.at_edge_only() && edge.is_none() {
+            return Ok(0);
+        }
+        self.hear_key(handle, identity, key, edge)
     }
 
     /// Scrolls the text of editor `identity` under a caret that stays; false when it has no room

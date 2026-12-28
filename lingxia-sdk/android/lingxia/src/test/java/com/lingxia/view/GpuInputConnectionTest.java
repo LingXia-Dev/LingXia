@@ -50,14 +50,14 @@ public class GpuInputConnectionTest {
             assertEquals(3,c.connection.focus()); assertTrue(c.connection.commitText("x",1)); assertEquals("onex two",c.text());
         }
     }
-    @Test public void historyShortcutsRespectCapabilitiesAndClosedConnections() throws Exception {
+    @Test public void historyShortcutsAskTheCoreWhateverStepsTheMenusOffer() throws Exception {
         Client c=new Client("hi",2,2);
         android.view.KeyEvent undo=new android.view.KeyEvent(0,0,0,android.view.KeyEvent.KEYCODE_Z,0,android.view.KeyEvent.META_CTRL_ON);
-        assertFalse(c.connection.sendKeyEvent(undo));
-        c.connection.acceptFrame(0,state("hi",2,2).put("canUndo",true));
+        assertFalse(c.connection.canUndo());
         c.connection.beginBatchEdit(); assertFalse(c.connection.sendKeyEvent(undo)); c.connection.endBatchEdit();
         assertTrue(c.connection.sendKeyEvent(undo));
-        c.connection.acknowledge(1,state("",0,0).put("canRedo",true));
+        assertEquals("undo",c.batches.get(0).getJSONObject(0).getString("op"));
+        c.connection.acknowledge(1,state("",0,0));
         assertTrue(c.connection.sendKeyEvent(new android.view.KeyEvent(0,0,0,android.view.KeyEvent.KEYCODE_Z,0,
             android.view.KeyEvent.META_CTRL_ON|android.view.KeyEvent.META_SHIFT_ON)));
         assertEquals("redo",c.batches.get(1).getJSONObject(0).getString("op"));
@@ -98,7 +98,7 @@ public class GpuInputConnectionTest {
         JSONArray batch=c.batches.get(0);
         assertEquals(1,batch.length()); assertEquals(0,batch.getJSONObject(0).getInt("before")); assertEquals(1,batch.getJSONObject(0).getInt("after"));
     }
-    @Test public void backspaceGoesToTheCoreWithNothingLeftToDelete() throws Exception {
+    @Test public void aDeletionGoesToTheCoreWithNothingLeftToDelete() throws Exception {
         Client c=new Client("a",0,0);
         assertTrue(c.connection.sendKeyEvent(deletion(android.view.KeyEvent.KEYCODE_DEL)));
         assertTrue(c.connection.deleteSurroundingText(1,0));
@@ -111,7 +111,8 @@ public class GpuInputConnectionTest {
         assertEquals("a",c.text()); assertTrue(c.connection.commitText("b",1)); assertEquals("ba",c.text());
         c=new Client("a",1,1);
         assertTrue(c.connection.sendKeyEvent(deletion(android.view.KeyEvent.KEYCODE_FORWARD_DEL)));
-        assertTrue("only Backspace",c.batches.isEmpty());
+        JSONObject forward=c.batches.get(0).getJSONObject(0);
+        assertEquals(0,forward.getInt("before")); assertEquals(1,forward.getInt("after")); assertEquals("a",c.text());
         c=new Client("n",0,0); c.connection.setComposingRegion(0,1);
         assertTrue(c.connection.sendKeyEvent(deletion(android.view.KeyEvent.KEYCODE_DEL)));
         assertEquals("a composition keeps its keys",1,c.batches.size());
@@ -132,42 +133,33 @@ public class GpuInputConnectionTest {
         assertTrue(c.connection.settled()); assertTrue(c.connection.selectFromTouch(3,1));
         assertEquals("\ud83d\ude00",c.connection.getSelectedText(0));
     }
-    @org.robolectric.annotation.Implements(android.content.ClipboardManager.class)
-    public static class DeniedClipboard {
-        @org.robolectric.annotation.Implementation protected void setPrimaryClip(android.content.ClipData data) {
-            throw new SecurityException("Clipboard unavailable");
-        }
-    }
-    @Test @Config(shadows=DeniedClipboard.class)
-    public void deniedCutRollsBackReservationWithoutLosingEarlierBatchEdits() throws Exception {
-        Client c=new Client("abc",0,3); c.connection.beginBatchEdit();
-        assertTrue(c.connection.setComposingRegion(0,3));
-        assertFalse(c.connection.performContextMenuAction(android.R.id.cut));
-        assertEquals("abc",c.text()); assertEquals(0,c.connection.composeStart());
-        assertEquals(0,c.connection.anchor()); assertEquals(3,c.connection.focus());
-        for(int i=0;i<63;i++) assertTrue(c.connection.setSelection(0,3));
-        c.connection.endBatchEdit(); assertEquals(64,c.batches.get(0).length());
-        assertEquals("composition",c.batches.get(0).getJSONObject(0).getString("op"));
-    }
     private static android.content.ClipboardManager clipboard() {
         return (android.content.ClipboardManager)RuntimeEnvironment.getApplication().getSystemService(android.content.Context.CLIPBOARD_SERVICE);
     }
     private static void clip(String text) { clipboard().setPrimaryClip(android.content.ClipData.newPlainText("",text)); }
-    @Test public void clipboardUsesSelectionAndFinishesCompositionAtomically() throws Exception {
-        Client c=new Client("a\ud83d\ude00bc",4,1);
-        c.connection.setComposingRegion(0,1);
+    @Test public void copyAndCutAskTheCoreWithNothingSelectedAndInputWaitsBehindACut() throws Exception {
+        Client c=new Client("abc",1,1);
         assertTrue(c.connection.performContextMenuAction(android.R.id.copy));
-        assertEquals("\ud83d\ude00b",clipboard().getPrimaryClip().getItemAt(0).getText().toString());
-        assertEquals("a\ud83d\ude00bc",c.text()); assertEquals(0,c.connection.composeStart());
+        assertFalse("a copy changes nothing",c.connection.awaitsCore());
         assertTrue(c.connection.performContextMenuAction(android.R.id.cut));
-        assertEquals("ac",c.text()); assertEquals(1,c.connection.focus());
-        JSONArray batch=c.batches.get(c.batches.size()-1);
-        assertEquals(2,batch.length()); assertEquals("finishComposition",batch.getJSONObject(0).getString("op"));
+        assertEquals("copy",c.batches.get(0).getJSONObject(0).getString("op"));
+        assertEquals("cut",c.batches.get(1).getJSONObject(0).getString("op"));
+        assertTrue(c.connection.awaitsCore());
+        assertEquals("the text goes once the clipboard has it","abc",c.text());
+    }
+    @Test public void pasteAndSelectAllFinishTheComposition() throws Exception {
+        Client c=new Client("ac",1,1); clip("\ud83d\ude00b");
+        c.connection.setComposingRegion(0,1);
         assertTrue(c.connection.performContextMenuAction(android.R.id.paste));
         assertEquals("a\ud83d\ude00bc",c.text());
+        JSONArray batch=c.batches.get(c.batches.size()-1);
+        assertEquals(2,batch.length()); assertEquals("finishComposition",batch.getJSONObject(0).getString("op"));
         c.connection.setComposingRegion(0,1);
         assertTrue(c.connection.performContextMenuAction(android.R.id.selectAll));
-        assertEquals(-1,c.connection.composeStart()); assertEquals(0,c.connection.anchor()); assertEquals(5,c.connection.focus());
+        assertTrue("the page may take it",c.connection.awaitsCore());
+        batch=c.batches.get(c.batches.size()-1);
+        assertEquals("finishComposition",batch.getJSONObject(0).getString("op")); assertEquals("selectAll",batch.getJSONObject(1).getString("op"));
+        assertFalse("the keyboard stays as it is",c.connection.acknowledge(c.connection.revision(),state(c.text(),0,5)));
         clip("new"); assertTrue(c.connection.performContextMenuAction(android.R.id.pasteAsPlainText));
         assertEquals("new",c.text());
     }
@@ -189,10 +181,11 @@ public class GpuInputConnectionTest {
         }
         clipboard().setPrimaryClip(android.content.ClipData.newRawUri("",android.net.Uri.parse("content://unread/item")));
         assertFalse(c.connection.performContextMenuAction(android.R.id.paste));
+        clipboard().setPrimaryClip(android.content.ClipData.newHtmlText("","","<img>"));
+        assertFalse(c.connection.performContextMenuAction(android.R.id.paste)); assertEquals("no text to paste","abc",c.text());
         clip("unchanged"); c.connection.beginBatchEdit();
         c.connection.setComposingRegion(0,3);
         for(int i=0;i<62;i++) assertTrue(c.connection.setSelection(0,3));
-        assertFalse(c.connection.performContextMenuAction(android.R.id.cut));
         assertFalse(c.connection.performContextMenuAction(android.R.id.selectAll));
         assertEquals("unchanged",clipboard().getPrimaryClip().getItemAt(0).getText().toString());
         assertEquals("abc",c.text()); assertEquals(0,c.connection.composeStart());
@@ -216,11 +209,10 @@ public class GpuInputConnectionTest {
     @Test public void keyboardShortcutsAndMultiplePlainTextItems() throws Exception {
         Client c=new Client("old",3,3);
         assertTrue(c.connection.sendKeyEvent(new android.view.KeyEvent(0,0,0,android.view.KeyEvent.KEYCODE_A,0,android.view.KeyEvent.META_CTRL_ON)));
+        c.connection.acknowledge(c.connection.revision(),state("old",0,3));
         android.content.ClipData data=android.content.ClipData.newPlainText("",new android.text.SpannableString("first"));
         data.addItem(new android.content.ClipData.Item("second")); clipboard().setPrimaryClip(data);
         assertTrue(c.connection.sendKeyEvent(new android.view.KeyEvent(0,0,0,android.view.KeyEvent.KEYCODE_V,0,android.view.KeyEvent.META_CTRL_ON)));
-        assertEquals("first\nsecond",c.text());
-        assertFalse(c.connection.sendKeyEvent(new android.view.KeyEvent(0,0,0,android.view.KeyEvent.KEYCODE_Z,0,android.view.KeyEvent.META_CTRL_ON)));
         assertEquals("first\nsecond",c.text());
     }
     private static JSONObject state(String text,int anchor,int focus) throws Exception {

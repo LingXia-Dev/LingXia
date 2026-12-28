@@ -62,6 +62,7 @@ async fn share(ctx: JSContext, options: JSValue) -> JSResult<JSShareResult> {
         ));
     }
 
+    crate::ui::ensure_may_show(&lxapp, "share")?.await?;
     let _sheet = lxapp.begin_modal_picker().map_err(crate::i18n::js_error)?;
     let result = presented(
         &lxapp.appid,

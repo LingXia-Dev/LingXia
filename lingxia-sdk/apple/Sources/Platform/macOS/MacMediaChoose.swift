@@ -4,6 +4,13 @@ import UniformTypeIdentifiers
 import CLingXiaSwiftAPI
 import CLingXiaRustAPI
 
+/// Runs a modal panel from the run loop. Begun inside a main-queue block it would hold back the
+/// whole main queue, and with it every page and window, until it closes.
+@MainActor
+func outsideMainQueue(_ work: @escaping @MainActor () -> Void) {
+    RunLoop.main.perform(inModes: [.common]) { MainActor.assumeIsolated(work) }
+}
+
 extension LxAppMedia {
     nonisolated static func chooseMedia(
         max_count: UInt32,
@@ -44,7 +51,17 @@ extension LxAppMedia {
 
         configureOpenPanelTypes(panel, mode: mode)
 
-        guard panel.runModal() == .OK else {
+        outsideMainQueue {
+            answerMedia(
+                of: panel, response: panel.runModal(), mode: mode, selectionLimit: selectionLimit, callbackId: callbackId)
+        }
+    }
+
+    @MainActor
+    private static func answerMedia(
+        of panel: NSOpenPanel, response: NSApplication.ModalResponse, mode: String, selectionLimit: Int, callbackId: UInt64
+    ) {
+        guard response == .OK else {
             let _ = onCallback(callbackId, false, LxAppDismissal.userDismissedCode)
             sendDone(callbackId)
             return

@@ -84,6 +84,22 @@ pub(crate) struct InputLayout {
     pub(crate) shown: crate::text::editing::ShownMap,
 }
 
+impl InputLayout {
+    /// A logical page point in the coordinates of `layout`.
+    pub(crate) fn local(
+        &self,
+        node: &NodeSnapshot,
+        input: &InputSnapshot,
+        point: [f32; 2],
+    ) -> [f32; 2] {
+        [
+            point[0] - node.bounds[0] - self.padding[0] + input.scroll_offset[0],
+            point[1] - node.bounds[1] - self.padding[1] - self.text_offset_y
+                + input.scroll_offset[1],
+        ]
+    }
+}
+
 /// A box's ring strokes in `commands`, empty when it has none, so one can fade in.
 #[derive(Clone, Debug)]
 pub(crate) struct RingSlot {

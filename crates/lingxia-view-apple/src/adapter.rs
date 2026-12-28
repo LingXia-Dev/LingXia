@@ -629,8 +629,11 @@ impl HostEvents for AppleAdapter {
     fn blank_shown(&self, blank: std::time::Duration) {
         self.shell.blank_shown(self.token, blank.as_millis() as u64);
     }
-    fn copy_text(&self, text: &str) {
-        self.shell.copy_text(text);
+    fn write_clipboard(&self, content: &ClipboardContent, done: ClipboardDone) {
+        done.tell(self.shell.copy(&content.text, content.html.as_deref()));
+    }
+    fn can_paste(&self) -> bool {
+        self.shell.can_paste()
     }
     fn text_menu(&self, menu: Option<&lingxia_view::session::host::TextMenu>) {
         let json = menu

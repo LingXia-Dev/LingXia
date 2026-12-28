@@ -89,7 +89,7 @@ enum FrontNews {
     Left(String),
     Entered(String),
     /// The window went out of sight with this lxapp in front, or came back.
-    WindowSeen(String, bool),
+    WindowSeen(Option<String>, bool),
 }
 
 /// The lxapps somebody looks at from outside the window; `None` is all of them.
@@ -618,11 +618,9 @@ impl WindowSurfaceController {
             if front.main.is_none() {
                 return false;
             }
-            if changed && !front.shown_later {
-                let app = front.app().cloned();
-                front
-                    .untold
-                    .extend(app.map(|app| FrontNews::WindowSeen(app, seen)));
+            if changed {
+                let app = front.app().filter(|_| !front.shown_later).cloned();
+                front.untold.push_back(FrontNews::WindowSeen(app, seen));
             }
             front.show_if_seen();
         }
@@ -666,8 +664,7 @@ impl WindowSurfaceController {
                     }
                 }
                 Some(FrontNews::WindowSeen(app, seen)) => {
-                    let _ = crate::lxapp::notify_lxapp_host_visibility(&app, seen);
-                    crate::lxapp::notify_current_page_host_visibility(&app, seen);
+                    crate::lxapp::runtime_ops::tell_host_seen(app.as_deref(), seen);
                 }
             }
         }
@@ -1140,7 +1137,6 @@ impl WindowSurfaceController {
     }
 
     /// Whether an lxapp off screen took the float `id` with it.
-    #[cfg(feature = "webview")]
     fn is_float_hidden(&self, id: &str) -> bool {
         let plan = self.manager.lock().unwrap().presentation_plan();
         plan.floats
@@ -2245,7 +2241,7 @@ pub(crate) struct SurfaceRecord {
     pub ephemeral_web_data: bool,
     /// Answers for a URL surface's navigations until the record goes.
     #[cfg(feature = "webview")]
-    pub _document: Option<std::sync::Arc<crate::web_navigation::OpenUrlSurface>>,
+    pub document: Option<std::sync::Arc<crate::web_navigation::OpenUrlSurface>>,
 }
 
 /// What a URL surface shows its web content for.
@@ -2406,15 +2402,13 @@ impl LxApp {
         }
 
         let interaction = request.interaction.unwrap_or_else(|| {
-            if url_callback {
-                lingxia_surface::SurfaceInteraction::url_callback()
-            } else if request.kind == SurfaceKind::Window {
+            if request.kind == SurfaceKind::Window {
                 lingxia_surface::SurfaceInteraction::window()
             } else {
                 lingxia_surface::SurfaceInteraction::standard()
             }
         });
-        validate_surface_interaction(request.kind, url_callback, interaction)?;
+        validate_surface_interaction(request.kind, interaction)?;
 
         // A window-kind surface is a bare standalone window (no sidebar / shell
         // chrome). It is NOT part of the main window's adaptive layout, so it
@@ -2540,7 +2534,7 @@ impl LxApp {
                     url_callback,
                     ephemeral_web_data: web.ephemeral,
                     #[cfg(feature = "webview")]
-                    _document: (content == SurfaceContentKind::Url).then(|| {
+                    document: (content == SurfaceContentKind::Url).then(|| {
                         let callback = web.callback;
                         std::sync::Arc::new(crate::web_navigation::OpenUrlSurface::new(
                             &id,
@@ -2581,6 +2575,13 @@ impl LxApp {
             self.forget_surface(&id);
             if !page_instance_id.is_empty() {
                 let _ = dispose_page_instance_by_id(&page_instance_id, CloseReason::Programmatic);
+            }
+            if url_callback {
+                warn!("A web document was not shown: {err}").with_appid(self.appid.clone());
+                return Err(lingxia_error::Error::invalid_state(
+                    "the system could not show the window over this lxapp",
+                )
+                .with_reason("appNotShown"));
             }
             return Err(err);
         }
@@ -2728,7 +2729,7 @@ impl LxApp {
                     url_callback: false,
                     ephemeral_web_data: false,
                     #[cfg(feature = "webview")]
-                    _document: None,
+                    document: None,
                 },
             );
         }
@@ -2857,18 +2858,15 @@ impl LxApp {
         &self,
         start_url: String,
         callback: crate::web_navigation::CallbackWait,
-        place: impl FnOnce(PageSurfaceRequest) -> PageSurfaceRequest,
     ) -> Result<String, lingxia_error::Error> {
-        let mut request = place(PageSurfaceRequest::new(
+        let request = PageSurfaceRequest::new(
             format!("web-document:{}", uuid::Uuid::new_v4().simple()),
             PageSurfaceTarget::Url(start_url),
-        ));
-        // There a drawer may leave nothing beside it to press.
-        if host_class::host_class() == host_class::HostClass::Mobile
-            && let Some(interaction) = &mut request.interaction
-        {
-            interaction.close_button = true;
-        }
+        );
+        let request = match host_class::host_class() {
+            host_class::HostClass::Mobile => request.sheet(0.9),
+            host_class::HostClass::Desktop => request.dialog(480.0, 640.0),
+        };
         let web = WebContent {
             ephemeral: true,
             callback: Some(callback),
@@ -3577,6 +3575,12 @@ impl LxApp {
         window_controller(PRIMARY_WINDOW, &self.platform).replace_host_mains(registrations)
     }
 
+    pub(crate) fn set_declared_start(&self, url: String) {
+        let controller = window_controller(PRIMARY_WINDOW, &self.platform);
+        let mut starts = controller.declared_starts.lock().unwrap();
+        starts.insert(self.appid.clone(), url);
+    }
+
     /// The page the host configuration declares this lxapp to start at as a main.
     pub(crate) fn declared_start(&self) -> Option<String> {
         let controller = window_controller(PRIMARY_WINDOW, &self.platform);
@@ -3665,8 +3669,9 @@ impl LxApp {
     /// or behind a locked screen. The lxapp in front hears of it, whichever the host names, and
     /// so does every one shown beside or over it.
     pub fn host_window_seen(&self, seen: bool) {
-        let front_told = self.front_main_seen(seen);
-        crate::lxapp::runtime_ops::tell_host_seen(&self.appid, seen, front_told);
+        if !self.front_main_seen(seen) {
+            crate::lxapp::notify_host_seen(&self.appid, seen);
+        }
     }
 
     /// Open as a main of a desktop window. The macOS host brings the mains it declares up itself,
@@ -3689,7 +3694,7 @@ impl LxApp {
             }
     }
 
-    /// [`Self::host_window_seen`] for the lxapp in front only. `false` when there is none.
+    /// Queue the window change in order with main switches. `false` without a desktop main.
     pub fn front_main_seen(&self, seen: bool) -> bool {
         self.has_desktop_window()
             && window_controller(PRIMARY_WINDOW, &self.platform).window_seen(seen)
@@ -4173,7 +4178,6 @@ impl LxApp {
     }
 
     /// Whether the person can see surface `id`: it is shown, and so is the lxapp a float is of.
-    #[cfg(feature = "webview")]
     pub(crate) fn is_surface_on_screen(&self, id: &str) -> bool {
         self.shell_surface_visible(id) == Some(true)
             && !window_controller(PRIMARY_WINDOW, &self.platform).is_float_hidden(id)
@@ -4273,7 +4277,8 @@ impl LxApp {
         if let Some(record) = &removed {
             dispose_surface_content(record, reason);
         }
-        let removed = removed.is_some();
+        // Windows tells the lxapp in front, which need not own the surface.
+        let removed = removed.is_some() || remove_surface_record_from_owner(id, reason);
         // Keep the Adaptive Surface Layout core in sync with removals; the
         // controller re-derives and reconciles aside docking.
         let closed = matches!(
@@ -4693,7 +4698,6 @@ fn lxapp_surface_menu_header(
 
 fn validate_surface_interaction(
     kind: SurfaceKind,
-    url_callback: bool,
     interaction: lingxia_surface::SurfaceInteraction,
 ) -> Result<(), lingxia_error::Error> {
     if kind == SurfaceKind::Window
@@ -4701,14 +4705,6 @@ fn validate_surface_interaction(
     {
         return Err(lingxia_error::Error::invalid_arg(
             "tapOutside dismissal requires an overlay surface",
-        ));
-    }
-    if url_callback
-        && interaction.dismiss == lingxia_surface::FloatDismiss::Manual
-        && !interaction.close_button
-    {
-        return Err(lingxia_error::Error::invalid_arg(
-            "a manual URL callback surface requires closeButton",
         ));
     }
     Ok(())
@@ -4832,6 +4828,11 @@ fn remove_surface_record_from_owner(id: &str, reason: &str) -> bool {
 /// A closed surface unloads its page at once; only `hide` keeps it. A page
 /// that is also on its app's stack or pinned there outlives the surface.
 fn dispose_surface_content(record: &SurfaceRecord, reason: &str) {
+    // What a platform says of a surface whose view never came.
+    #[cfg(feature = "webview")]
+    if let ("failed" | "unavailable", Some(document)) = (reason, &record.document) {
+        document.never_shown();
+    }
     let Some(page_instance_id) = record.content_page_instance_id.as_deref() else {
         return;
     };
@@ -5399,7 +5400,7 @@ mod tests {
             url_callback,
             ephemeral_web_data,
             #[cfg(feature = "webview")]
-            _document: None,
+            document: None,
         }
     }
 
@@ -5414,25 +5415,6 @@ mod tests {
         assert_eq!(callback.target, "https://example.com/login");
         assert!(callback.url_callback);
         assert!(callback.ephemeral_web_data);
-    }
-
-    #[test]
-    fn url_callback_manual_dismissal_requires_native_close_button() {
-        let invalid = lingxia_surface::SurfaceInteraction {
-            close_button: false,
-            dismiss: lingxia_surface::FloatDismiss::Manual,
-            modal: true,
-        };
-        assert!(validate_surface_interaction(SurfaceKind::Overlay, true, invalid).is_err());
-
-        assert!(
-            validate_surface_interaction(
-                SurfaceKind::Overlay,
-                true,
-                lingxia_surface::SurfaceInteraction::url_callback(),
-            )
-            .is_ok()
-        );
     }
 
     #[test]
@@ -5465,7 +5447,6 @@ mod tests {
         assert!(
             validate_surface_interaction(
                 SurfaceKind::Window,
-                false,
                 lingxia_surface::SurfaceInteraction::standard(),
             )
             .is_err()
@@ -5473,7 +5454,6 @@ mod tests {
         assert!(
             validate_surface_interaction(
                 SurfaceKind::Window,
-                false,
                 lingxia_surface::SurfaceInteraction::window(),
             )
             .is_ok()

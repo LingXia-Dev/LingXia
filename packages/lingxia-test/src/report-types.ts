@@ -253,6 +253,8 @@ export interface PageHealthEvent {
   expected: boolean;
   /** Its check was turned off; not graded. */
   opted_out?: true;
+  /** A gap that began in this test and ended after it: a note, not graded. */
+  late?: true;
 }
 
 /** Run-wide page health: what failed the tests, and what happened between them. */
@@ -266,6 +268,8 @@ export interface PageHealthSummary {
    * run: no test could declare it.
    */
   outside: Array<{ after?: string; event: PageHealthEvent }>;
+  /** Gaps that ended after the test they began in, each naming that test. None fails a test. */
+  late: Array<{ test: string; event: PageHealthEvent }>;
 }
 
 /** One response that breaks the OpenAPI contract. */

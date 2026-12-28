@@ -111,14 +111,6 @@ impl SurfaceInteraction {
         }
     }
 
-    pub const fn url_callback() -> Self {
-        Self {
-            close_button: true,
-            dismiss: FloatDismiss::Manual,
-            modal: true,
-        }
-    }
-
     pub const fn window() -> Self {
         Self {
             close_button: false,

@@ -732,16 +732,16 @@ impl Projection<'_> {
             if input.enabled {
                 actions.push(Action::SetSelection);
             }
-            let selected = input
-                .edit
-                .as_ref()
-                .is_some_and(|edit| edit.selection[0] != edit.selection[1]);
+            let [copies, cuts] = input.edit.as_ref().map_or([false; 2], |edit| {
+                let selected = edit.selection[0] != edit.selection[1];
+                [edit.can_copy, edit.can_cut].map(|offered| offered.unwrap_or(selected))
+            });
             if !input.secure && !self.inert {
-                if selected {
+                if copies {
                     actions.push(Action::Copy);
                 }
                 if writable {
-                    if selected {
+                    if cuts {
                         actions.push(Action::Cut);
                     }
                     actions.push(Action::Paste);

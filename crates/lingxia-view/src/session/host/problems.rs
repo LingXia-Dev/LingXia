@@ -64,7 +64,14 @@ impl<A: PlatformAdapter> Inner<A> {
     }
 
     fn copy_problems(self: &Arc<Self>, report: &str) {
-        self.adapter.copy_text(report);
+        self.copy_out(report.to_owned(), |inner, done| {
+            if done {
+                inner.problems_copied();
+            }
+        });
+    }
+
+    fn problems_copied(self: &Arc<Self>) {
         {
             let mut main = self.main();
             main.problems_copied_at = Some(self.adapter.now());

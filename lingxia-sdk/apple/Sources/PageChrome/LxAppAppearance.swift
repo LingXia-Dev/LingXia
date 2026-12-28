@@ -157,6 +157,12 @@ enum LxAppAppearanceRegistry {
         let icon: UIColor
     }
 
+    static func surfaceLine(appId: String) -> CGColor {
+        let dark = resolvedDark(appId: appId) ?? overlayIsDark()
+        let traits = UITraitCollection(userInterfaceStyle: dark ? .dark : .light)
+        return overlayColors.separator.resolvedColor(with: traits).cgColor
+    }
+
     static let overlayColors = OverlayColors(
         scrim: HostRole.color(
             "scrim", light: .black.withAlphaComponent(0.4), dark: .black.withAlphaComponent(0.55)),

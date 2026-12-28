@@ -96,7 +96,7 @@ test('only a committed window can transfer a page handle, and a pinned row still
     return h(listTag, { count: 2, row: i => h('view', { id: `row-${i}`, ref: handle }) });
   });
   const next = { start: 1, end: 2, leading: 40, trailing: 0 };
-  assert.throws(() => prepareWindows({ root: { ...next, pinned: 0, pinnedSpacer: 0 } }), /VIEW_REF/);
+  assert.throws(() => prepareWindows({ root: { ...next, leading: 0, pinned: [0], gaps: [0] } }), /VIEW_REF/);
   prepareWindows({ root: next }); discard();
   handle.reveal();
   assert.equal(takeReveals(), '["row-0"]');

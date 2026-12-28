@@ -203,10 +203,10 @@ class MacNavigationToolbar: NSView {
     }
 
     private func applyLocalizedLabels() {
-        backButton.setAccessibilityLabel(L10n.string("lx_common_back"))
-        homeButton.setAccessibilityLabel(L10n.string("lx_navbar_home"))
+        backButton.setAccessibleName(L10n.string("lx_common_back"))
+        homeButton.setAccessibleName(L10n.string("lx_navbar_home"))
         refreshButton.toolTip = L10n.string("lx_menu_refresh")
-        refreshButton.setAccessibilityLabel(L10n.string("lx_menu_refresh"))
+        refreshButton.setAccessibleName(L10n.string("lx_menu_refresh"))
     }
 
     private func subscribeToState() {
@@ -312,6 +312,7 @@ class MacNavigationToolbar: NSView {
             button.bezelStyle = .regularSquare
             button.imagePosition = .imageOnly
             button.toolTip = item.label
+            button.setAccessibleName(item.label)
             button.identifier = NSUserInterfaceItemIdentifier(item.id)
             button.target = self
             button.action = #selector(hostActionClicked(_:))

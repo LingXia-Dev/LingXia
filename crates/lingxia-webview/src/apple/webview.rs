@@ -11,7 +11,7 @@ use crate::input_helper::INPUT_HELPER_BOOTSTRAP;
 #[cfg(all(feature = "webview-input", target_os = "macos"))]
 use crate::input_helper::build_helper_invocation;
 use crate::input_helper::{build_async_eval_body, parse_wrapped_eval_result};
-use crate::js_dialog::{dialog_title, url_without_address};
+use crate::js_dialog::{dialog_title, url_host, url_without_address};
 use crate::traits::{
     ContextualSchemeRequest, DocumentGeneration, DocumentOutboundGate, FileChooserRequest,
     FileChooserResponse, LoadError, LoadErrorKind, NativeWebViewId, NavigationPolicy,
@@ -30,9 +30,10 @@ use block2::{Block, RcBlock, StackBlock};
 use dispatch2::DispatchQueue;
 use http::{Method, Response, StatusCode};
 use objc2::rc::Weak;
-use objc2::runtime::{AnyObject, NSObject, ProtocolObject};
+use objc2::runtime::{AnyObject, NSObject, ProtocolObject, Sel};
 use objc2::{
-    DefinedClass, MainThreadMarker, MainThreadOnly, class, define_class, msg_send, rc::Retained,
+    DefinedClass, MainThreadMarker, MainThreadOnly, Message, class, define_class, msg_send,
+    rc::Retained, sel,
 };
 #[cfg(all(feature = "webview-input", target_os = "macos"))]
 use objc2_core_foundation::{CFRetained, CGPoint, CGRect};
@@ -40,7 +41,10 @@ use objc2_foundation::{
     NSArray, NSDate, NSDictionary, NSError, NSHTTPCookie, NSHTTPCookieDomain, NSHTTPCookieExpires,
     NSHTTPCookieName, NSHTTPCookieOriginURL, NSHTTPCookiePath, NSHTTPCookiePropertyKey,
     NSHTTPCookieSameSitePolicy, NSHTTPCookieSecure, NSHTTPCookieValue, NSNumber, NSObjectProtocol,
-    NSPoint, NSRect, NSSize, NSString, NSURL, NSURLRequest,
+    NSPoint, NSRect, NSSize, NSString, NSURL, NSURLAuthenticationMethodDefault,
+    NSURLAuthenticationMethodHTTPBasic, NSURLAuthenticationMethodHTTPDigest,
+    NSURLAuthenticationMethodNTLM, NSURLCredential, NSURLCredentialPersistence, NSURLRequest,
+    NSURLSessionAuthChallengeDisposition,
 };
 use objc2_web_kit::{
     WKAudiovisualMediaTypes, WKContentWorld, WKNavigation, WKNavigationDelegate, WKNavigationType,
@@ -77,6 +81,37 @@ fn navigation_type_has_user_gesture(navigation_type: WKNavigationType) -> bool {
             | WKNavigationType::FormSubmitted
             | WKNavigationType::FormResubmitted
     )
+}
+
+/// The page left when the host goes back or forward to another site: by its button, WebKit's swipe
+/// or automation. The view shows the new address before WebKit asks then; for the page's own
+/// `history.back()` it still shows the old one.
+fn site_left_by_the_host<'a>(
+    navigation_type: WKNavigationType,
+    is_main_frame: bool,
+    shown: Option<&str>,
+    committed: Option<&'a str>,
+    target: &str,
+) -> Option<&'a str> {
+    let steps = navigation_type == WKNavigationType::BackForward && is_main_frame;
+    // Within one site a page can make the two addresses differ by itself.
+    committed.filter(|left| steps && shown == Some(target) && url_host(left) != url_host(target))
+}
+
+/// Where to load the page whose form a reload would send once more. A step back that finds no
+/// cached page asks alike, but the view still shows the page it leaves: loaded by its address,
+/// that one would be a new entry, and Back would go round between the two. The person is asked.
+fn address_instead_of_form<'a>(
+    navigation_type: WKNavigationType,
+    sends_form: bool,
+    is_main_frame: bool,
+    shown: Option<&str>,
+    url: &'a str,
+) -> Option<&'a str> {
+    let resubmits = navigation_type == WKNavigationType::FormResubmitted && sends_form;
+    (resubmits && is_main_frame && shown == Some(url))
+        // With its fragment WebKit would only scroll there.
+        .then(|| url.split_once('#').map_or(url, |(address, _)| address))
 }
 
 /// Whether VoiceOver or Switch Control runs: they open a link without a touch or click the view
@@ -655,6 +690,52 @@ fn complete_open_panel_request(completion_ptr: usize, value: *mut AnyObject) {
     handler.call((value,));
 }
 
+/// Sends a message without arguments that WebKit's objects only pass on: no method stands for it,
+/// so `msg_send!` panics in a debug build.
+///
+/// # Safety
+/// `object` answers `selector` with an object of type `T` or nil.
+unsafe fn forwarded<T: Message>(object: &AnyObject, selector: Sel) -> Option<Retained<T>> {
+    unsafe { Retained::retain(forwarded_value::<*mut T>(object, selector)) }
+}
+
+/// As [`forwarded`], for an answer of type `T`: a pointer or a number.
+unsafe fn forwarded_value<T: Copy>(object: &AnyObject, selector: Sel) -> T {
+    let send: unsafe extern "C-unwind" fn(*const AnyObject, Sel) -> T =
+        unsafe { std::mem::transmute(objc2::ffi::objc_msgSend as unsafe extern "C-unwind" fn()) };
+    unsafe { send(object, selector) }
+}
+
+/// What to ask for the server that wants a user name and a password in a view at `page`. `None`
+/// for a proxy, and for certificates, which are WebKit's to judge.
+///
+/// # Safety
+/// `challenge` is an `NSURLAuthenticationChallenge`, or WebKit's stand-in for one.
+unsafe fn login_asked(challenge: &AnyObject, page: &str) -> Option<js_dialog::LoginQuestion> {
+    unsafe {
+        let space = forwarded::<AnyObject>(challenge, sel!(protectionSpace))?;
+        let method = forwarded::<NSString>(&space, sel!(authenticationMethod))?;
+        let asks = [
+            NSURLAuthenticationMethodDefault,
+            NSURLAuthenticationMethodHTTPBasic,
+            NSURLAuthenticationMethodHTTPDigest,
+            NSURLAuthenticationMethodNTLM,
+        ]
+        .contains(&&*method);
+        // Nil unless a proxy asks.
+        let proxy = forwarded::<NSString>(&space, sel!(proxyType));
+        if !asks || proxy.is_some() {
+            return None;
+        }
+        Some(js_dialog::login_question(
+            &forwarded::<NSString>(&space, sel!(protocol))?.to_string(),
+            &forwarded::<NSString>(&space, sel!(host))?.to_string(),
+            forwarded_value(&space, sel!(port)),
+            page,
+        ))
+    }
+}
+
 /// Whose name a dialog carries: the host of the asking frame's origin, else what its URL says.
 fn frame_title(frame: *mut AnyObject) -> String {
     let Some(frame) = (unsafe { (frame as *const objc2_web_kit::WKFrameInfo).as_ref() }) else {
@@ -897,7 +978,7 @@ pub(crate) fn apply_http_proxy(
 /// Outcome of normalizing a native navigation failure: cancellation is
 /// control flow and never becomes an application-visible `LoadError`.
 enum AppleNavigationFailure {
-    Cancelled { description: String },
+    Cancelled,
     Error(LoadError),
 }
 
@@ -925,9 +1006,12 @@ unsafe fn ns_error_to_navigation_failure(error: *mut NSError) -> AppleNavigation
         if user_info.is_null() {
             None
         } else {
-            let key = NSString::from_str("NSErrorFailingURLStringKey");
-            let val: *mut NSString = unsafe { msg_send![user_info, objectForKey: &*key] };
-            unsafe { val.as_ref() }.map(|v| v.to_string())
+            // WebKit no longer sends the address as a string beside it.
+            let key = NSString::from_str("NSErrorFailingURLKey");
+            let val: *mut NSURL = unsafe { msg_send![user_info, objectForKey: &*key] };
+            unsafe { val.as_ref() }
+                .and_then(|url| url.absoluteString())
+                .map(|url| url.to_string())
         }
     };
     let domain: Option<Retained<NSString>> = unsafe { msg_send![error, domain] };
@@ -936,7 +1020,7 @@ unsafe fn ns_error_to_navigation_failure(error: *mut NSError) -> AppleNavigation
         error_code == 102 && domain.is_some_and(|domain| domain.to_string() == "WebKitErrorDomain");
     // NSURLErrorCancelled — supersession, explicit stop, or policy rejection.
     if error_code == -999 || by_policy {
-        return AppleNavigationFailure::Cancelled { description };
+        return AppleNavigationFailure::Cancelled;
     }
     let kind = match error_code {
         -1001 => LoadErrorKind::Timeout,
@@ -963,7 +1047,7 @@ unsafe fn ns_error_to_navigation_failure(error: *mut NSError) -> AppleNavigation
             {
                 LoadErrorKind::Security
             } else if desc.contains("cancel") || desc.contains("aborted") {
-                return AppleNavigationFailure::Cancelled { description };
+                return AppleNavigationFailure::Cancelled;
             } else if desc.contains("bad url")
                 || desc.contains("invalid url")
                 || desc.contains("malformed")
@@ -1023,14 +1107,14 @@ fn submit_navigation_failure(
 ) {
     let key = unsafe { navigation.as_ref() }.map(apple_navigation_object_key);
     let result = match unsafe { ns_error_to_navigation_failure(error) } {
-        AppleNavigationFailure::Cancelled { description } => {
-            log::debug!("Cancelled navigation webtag={webtag} error={description}");
+        AppleNavigationFailure::Cancelled => {
+            log::debug!("Cancelled navigation webtag={webtag}");
             NativeNavigationResult::Cancelled(None)
         }
         AppleNavigationFailure::Error(load_error) => {
             log::warn!(
-                "WebView navigation failed webtag={webtag} error={}",
-                load_error.description
+                "WebView navigation failed webtag={webtag} error={:?}",
+                load_error.kind
             );
             NativeNavigationResult::Failed(load_error)
         }
@@ -1082,6 +1166,14 @@ unsafe fn current_history_item(webview: *mut AnyObject) -> Option<Retained<AnyOb
         let list: *mut AnyObject = msg_send![webview, backForwardList];
         let item: *mut AnyObject = msg_send![list, currentItem];
         Retained::retain(item)
+    }
+}
+
+unsafe fn current_history_url(webview: *mut AnyObject) -> Option<String> {
+    unsafe {
+        let item = current_history_item(webview)?;
+        let url: Option<Retained<NSURL>> = msg_send![&*item, URL];
+        Some(url?.absoluteString()?.to_string())
     }
 }
 
@@ -1211,6 +1303,8 @@ pub struct LingXiaNavigationDelegateIvars {
     native_view_id: NativeWebViewId,
     intercept_https_navigation: bool,
     pending_browser_download_url: RefCell<Option<String>>,
+    /// The document's address when it came.
+    committed_url: RefCell<Option<String>>,
 }
 
 define_class!(
@@ -1259,11 +1353,16 @@ define_class!(
             let webtag = &self.ivars().webtag;
             let native_view_id = self.ivars().native_view_id;
             if let Some(url) = source_page_url_from_webview(webview) {
+                self.ivars().committed_url.replace(Some(url.clone()));
                 normalizer::submit(
                     webtag,
                     native_view_id,
                     NativeSignal::LocationChanged { url },
                 );
+            }
+            // What the document before asked goes with it.
+            if let Some(managed) = current_native_callback_webview(webtag, native_view_id) {
+                managed.inner.dismiss_js_dialogs();
             }
             // Commit evidence: the displayed document was replaced.
             normalizer::submit(
@@ -1335,6 +1434,63 @@ define_class!(
             );
         }
 
+        #[unsafe(method(webView:didReceiveAuthenticationChallenge:completionHandler:))]
+        fn did_receive_authentication_challenge(
+            &self,
+            webview: *mut AnyObject,
+            challenge: &AnyObject,
+            completion_handler: *mut AnyObject,
+        ) {
+            let handler = unsafe {
+                &*(completion_handler
+                    as *const Block<
+                        dyn Fn(NSURLSessionAuthChallengeDisposition, *mut NSURLCredential),
+                    >)
+            }
+            .copy();
+            // WebKit's own way: the page the server has for who does not sign in.
+            let refuse = |handler: &Block<
+                dyn Fn(NSURLSessionAuthChallengeDisposition, *mut NSURLCredential),
+            >| {
+                handler.call((
+                    NSURLSessionAuthChallengeDisposition::PerformDefaultHandling,
+                    std::ptr::null_mut(),
+                ));
+            };
+            let ivars = self.ivars();
+            let managed = current_native_callback_webview(&ivars.webtag, ivars.native_view_id);
+            // The address on its way, while one is.
+            let page = source_page_url_from_webview(webview).unwrap_or_default();
+            let Some((managed, question)) =
+                managed.zip(unsafe { login_asked(challenge, &page) })
+            else {
+                refuse(&handler);
+                return;
+            };
+            managed.inner.ui_delegate.show_js_dialog(
+                webview,
+                DialogKind::Login,
+                &NSString::from_str(&question.message),
+                std::ptr::null_mut(),
+                &question.title,
+                Box::new(move |accepted, user, password| {
+                    let (Some(user), Some(password), true) = (user, password, accepted) else {
+                        refuse(&handler);
+                        return;
+                    };
+                    let credential = NSURLCredential::credentialWithUser_password_persistence(
+                        user,
+                        password,
+                        NSURLCredentialPersistence::ForSession,
+                    );
+                    handler.call((
+                        NSURLSessionAuthChallengeDisposition::UseCredential,
+                        Retained::as_ptr(&credential).cast_mut(),
+                    ));
+                }),
+            );
+        }
+
         #[unsafe(method(webViewWebContentProcessDidTerminate:))]
         fn web_content_process_did_terminate(&self, webview: *mut AnyObject) {
             let webtag = &self.ivars().webtag;
@@ -1398,10 +1554,7 @@ define_class!(
                 !navigation_frame.is_null() && unsafe { msg_send![navigation_frame, isMainFrame] };
             let managed_webview =
                 current_native_callback_webview(webtag, self.ivars().native_view_id);
-            let logged_url = match &managed_webview {
-                Some(managed_webview) => managed_webview.loggable_url(&url).into_owned(),
-                None => url_without_address(&url),
-            };
+            let logged_url = url_without_address(&url);
             log::info!(
                 "Apple decidePolicy webtag={} url={} gesture={} main_frame={} intercept_https={}",
                 webtag,
@@ -1471,11 +1624,40 @@ define_class!(
             if navigation_type == WKNavigationType::LinkActivated && person_acts_are_hidden() {
                 crate::webview::person_acted(webtag, self.ivars().native_view_id, true);
             }
+            let committed = self.ivars().committed_url.borrow().clone();
+            if let Some(left) = site_left_by_the_host(
+                navigation_type,
+                is_main_frame,
+                source_page_url_from_webview(webview).as_deref(),
+                committed.as_deref(),
+                &url,
+            ) {
+                // The new address was told before it was known who goes there: once more, in order.
+                managed_webview.goes_to(left);
+                managed_webview.person_goes();
+                managed_webview.goes_to(&url);
+            }
+
+            let sends_form = Self::navigation_action_sends_form(navigation_action);
+            let shown = source_page_url_from_webview(webview);
+            if let Some(address) = address_instead_of_form(
+                navigation_type,
+                sends_form,
+                is_main_frame,
+                shown.as_deref(),
+                &url,
+            ) {
+                cancel_navigation();
+                if let Err(error) = managed_webview.inner.load_url(address) {
+                    log::warn!("Apple reload by address failed webtag={webtag}: {error}");
+                }
+                return;
+            }
 
             // Check closure-based navigation handler first
             let request =
                 crate::NavigationRequest::new(url.clone(), has_user_gesture, is_main_frame)
-                    .sending_form(Self::navigation_action_sends_form(navigation_action));
+                    .sending_form(sends_form);
             match managed_webview.handle_navigation(&request) {
                 NavigationPolicy::Cancel => {
                     log::info!(
@@ -1487,6 +1669,22 @@ define_class!(
                     return;
                 }
                 NavigationPolicy::Allow => {} // fall through to existing logic
+            }
+
+            // A step back to a form's answer that is no longer kept. WebKit waits for this answer,
+            // and a refusal leaves the page and its history as they were.
+            if navigation_type == WKNavigationType::FormResubmitted && sends_form {
+                let handler =
+                    unsafe { &*(decision_handler as *const Block<dyn Fn(i32)>) }.copy();
+                managed_webview.inner.ui_delegate.show_js_dialog(
+                    webview,
+                    DialogKind::SendAgain,
+                    &NSString::from_str("lx_browser_ask_send_again"),
+                    std::ptr::null_mut(),
+                    &dialog_title(&url),
+                    Box::new(move |accepted, _, _| handler.call((accepted.into(),))),
+                );
+                return;
             }
 
             if !self.ivars().intercept_https_navigation {
@@ -1526,11 +1724,9 @@ define_class!(
             );
             match response {
                 Some(_) => {
-                    // log::info!("Miniapp handling HTTPS navigation, canceling: {}", url);
                     cancel_navigation();
                 }
                 None => {
-                    // log::info!("Miniapp allows HTTPS navigation: {}", url);
                     allow_navigation();
                 }
             }
@@ -1593,7 +1789,7 @@ define_class!(
                 return;
             }
 
-            let logged_url = managed_webview.loggable_url(&request.url);
+            let logged_url = url_without_address(&request.url);
             if !rules.downloads {
                 log::info!(
                     "Apple blocked download webtag={} url={}",
@@ -1682,20 +1878,6 @@ impl LingXiaNavigationDelegate {
         }
     }
 
-    fn extract_source_page_url(&self, webview: *mut AnyObject) -> Option<String> {
-        unsafe {
-            if webview.is_null() {
-                return None;
-            }
-            let current_url: *mut AnyObject = msg_send![webview, URL];
-            if current_url.is_null() {
-                return None;
-            }
-            let absolute: *mut AnyObject = msg_send![current_url, absoluteString];
-            Self::nsstring_ptr_to_string(absolute)
-        }
-    }
-
     fn extract_download_request_from_navigation_response(
         &self,
         webview: *mut AnyObject,
@@ -1757,7 +1939,8 @@ impl LingXiaNavigationDelegate {
                 mime_type,
                 content_length,
                 suggested_filename,
-                source_page_url: self.extract_source_page_url(webview),
+                // The view's own address is that of the file already.
+                source_page_url: current_history_url(webview),
                 cookie: None,
             })
         }
@@ -1778,6 +1961,7 @@ impl LingXiaNavigationDelegate {
                     native_view_id,
                     intercept_https_navigation,
                     pending_browser_download_url: RefCell::new(None),
+                    committed_url: RefCell::new(None),
                 });
 
         unsafe { msg_send![super(delegate), init] }
@@ -1836,7 +2020,7 @@ define_class!(
                                         );
                                         return std::ptr::null_mut();
                                     };
-                                    let logged_url = wv.loggable_url(&url);
+                                    let logged_url = url_without_address(&url);
                                     log::info!(
                                         "Apple createWebView(new-window) webtag={} url={}",
                                         webtag,
@@ -1961,8 +2145,8 @@ define_class!(
                 DialogKind::Alert,
                 message,
                 std::ptr::null_mut(),
-                frame,
-                Box::new(move |_, _| handler.call(())),
+                &frame_title(frame),
+                Box::new(move |_, _, _| handler.call(())),
             );
         }
 
@@ -1982,8 +2166,10 @@ define_class!(
                 DialogKind::Confirm,
                 message,
                 std::ptr::null_mut(),
-                frame,
-                Box::new(move |accepted, _| handler.call((objc2::runtime::Bool::new(accepted),))),
+                &frame_title(frame),
+                Box::new(move |accepted, _, _| {
+                    handler.call((objc2::runtime::Bool::new(accepted),))
+                }),
             );
         }
 
@@ -2003,8 +2189,8 @@ define_class!(
                 DialogKind::Prompt,
                 prompt,
                 default_text,
-                frame,
-                Box::new(move |accepted, text| {
+                &frame_title(frame),
+                Box::new(move |accepted, text, _| {
                     let empty = NSString::new();
                     let text = accepted.then(|| text.unwrap_or(&empty));
                     handler.call((text.map_or(std::ptr::null_mut(), |text| {
@@ -2184,7 +2370,7 @@ impl LingXiaUIDelegate {
         kind: DialogKind,
         message: &NSString,
         default_text: *mut AnyObject,
-        frame: *mut AnyObject,
+        title: &str,
         answer: js_dialog::Answer,
     ) {
         let Some(managed) = self
@@ -2192,38 +2378,43 @@ impl LingXiaUIDelegate {
             .filter(|managed| managed.admit_js_dialog())
         else {
             log::info!(
-                "Apple answered a JavaScript {kind:?} unseen webtag={}",
+                "Apple answered a dialog unseen kind={kind:?} webtag={}",
                 self.ivars().webtag
             );
-            answer(false, None);
+            answer(false, None, None);
             return;
         };
         let dialogs = &self.ivars().dialogs;
         let owner = Arc::downgrade(&managed);
-        let id = dialogs.open(Box::new(move |accepted, text| {
-            if let Some(owner) = owner.upgrade() {
+        let id = dialogs.open(Box::new(move |accepted, text, password| {
+            // Who typed a password is not being held in a row of dialogs, wrong as it may be.
+            let signed_in = kind == DialogKind::Login && accepted;
+            if let Some(owner) = owner.upgrade().filter(|_| !signed_in) {
                 owner.js_dialog_closed();
             }
-            answer(accepted, text);
+            answer(accepted, text, password);
         }));
         let delegate = Weak::new(self);
         let shown = unsafe {
             js_dialog::show(
                 webview,
                 kind,
-                &frame_title(frame),
+                title,
                 message,
                 default_text,
-                move |accepted, text| {
+                move |accepted, text, password| {
                     if let Some(delegate) = delegate.load() {
-                        delegate.ivars().dialogs.answer(id, accepted, text);
+                        delegate
+                            .ivars()
+                            .dialogs
+                            .answer(id, accepted, text, password);
                     }
                 },
             )
         };
         match shown {
             Some(dismiss) => dialogs.shown(id, dismiss),
-            None => dialogs.answer(id, false, None),
+            None => dialogs.answer(id, false, None, None),
         }
     }
 
@@ -2555,6 +2746,18 @@ impl WebViewInner {
                         setInactiveSchedulingPolicy: WK_INACTIVE_SCHEDULING_POLICY_NONE
                     ];
                 }
+            }
+
+            // Only where the containers can tell that the view is away on a screen of its own
+            // (macOS 13).
+            if rules.element_fullscreen
+                && class!(WKWebView)
+                    .instance_method(objc2::sel!(fullscreenState))
+                    .is_some()
+            {
+                let prefs_obj: *mut AnyObject = Retained::as_ptr(&prefs).cast_mut().cast();
+                let _: () =
+                    msg_send![prefs_obj, setElementFullscreenEnabled: objc2::runtime::Bool::YES];
             }
 
             // Web Inspector: `isInspectable` is set once the view exists.
@@ -3041,7 +3244,7 @@ impl WebViewInner {
                 let _: *mut AnyObject = msg_send![self.webview, loadHTMLString: &*data_nsstring, baseURL: &*base_url_obj];
                 log::info!(
                     "Loaded HTML data into WebView with base URL: {}",
-                    request.base_url
+                    url_without_address(request.base_url)
                 );
                 Ok(())
             } else {
@@ -3817,6 +4020,32 @@ impl WebViewController for WebViewInner {
         Ok(())
     }
 
+    /// The SDK's Back button takes the same way.
+    fn go_back_past_errors(
+        &self,
+        shown: Option<&str>,
+        _failed: &[String],
+    ) -> Result<(), WebViewError> {
+        // A failed load has no entry here, so nothing else is passed.
+        let Some(failed_url) = shown.map(str::to_string) else {
+            return self.go_back();
+        };
+        let webview_retained_addr = self.retain_webview_for_dispatch();
+        DispatchQueue::main().exec_async(move || unsafe {
+            let (webview, _) = dispatched_webview(webview_retained_addr);
+            if webview
+                .class()
+                .responds_to(objc2::sel!(lingxiaGoBackFromErrorPageOf:))
+            {
+                let failed_url = NSString::from_str(&failed_url);
+                let _: () = msg_send![&*webview, lingxiaGoBackFromErrorPageOf: &*failed_url];
+            } else {
+                let _: *mut AnyObject = msg_send![&*webview, goBack];
+            }
+        });
+        Ok(())
+    }
+
     fn stop_loading(&self) -> Result<(), WebViewError> {
         let webview_retained_addr = self.retain_webview_for_dispatch();
         DispatchQueue::main().exec_async(move || unsafe {
@@ -4351,6 +4580,9 @@ impl WebViewInner {
                 WebViewInputError::Platform("WebView is not attached to a window".to_string())
             })?;
             let bounds = view.bounds();
+            // The page counts in its own pixels, which the person may have zoomed.
+            let zoom: f64 = msg_send![webview_ptr as *mut AnyObject, pageZoom];
+            let (x, y) = (x * zoom, y * zoom);
             let local_y = if view.isFlipped() {
                 y
             } else {
@@ -4867,6 +5099,12 @@ impl WebViewInner {
                 }
             }
 
+            // A page still on a screen of its own would leave that screen empty behind it.
+            let _: () = msg_send![
+                webview,
+                closeAllMediaPresentationsWithCompletionHandler: std::ptr::null::<Block<dyn Fn()>>()
+            ];
+
             // Remove from superview if attached to prevent memory leaks
             let _: () = msg_send![webview, removeFromSuperview];
 
@@ -5218,7 +5456,7 @@ mod tests {
             let error = &*error as *const NSError as *mut NSError;
             matches!(
                 unsafe { ns_error_to_navigation_failure(error) },
-                AppleNavigationFailure::Cancelled { .. }
+                AppleNavigationFailure::Cancelled
             )
         };
         assert!(ended("WebKitErrorDomain", 102));
@@ -5249,6 +5487,179 @@ mod tests {
         ));
         assert!(!navigation_type_has_user_gesture(WKNavigationType::Other));
         assert!(!navigation_type_has_user_gesture(WKNavigationType::Reload));
+    }
+
+    define_class!(
+        /// Passes every message on, as WebKit's challenge and its protection space do.
+        #[unsafe(super(NSObject))]
+        #[name = "LingXiaTestStandIn"]
+        #[ivars = Retained<AnyObject>]
+        struct StandIn;
+
+        impl StandIn {
+            #[unsafe(method(forwardingTargetForSelector:))]
+            fn target(&self, _selector: Sel) -> *mut AnyObject {
+                Retained::as_ptr(self.ivars()).cast_mut()
+            }
+        }
+    );
+
+    impl StandIn {
+        fn of(object: Retained<AnyObject>) -> Retained<AnyObject> {
+            use objc2::AnyThread;
+            let this = Self::alloc().set_ivars(object);
+            let this: Retained<Self> = unsafe { msg_send![super(this), init] };
+            unsafe { Retained::cast_unchecked(this) }
+        }
+    }
+
+    #[test]
+    fn a_certificate_or_a_proxy_is_no_question_for_a_login() {
+        use objc2::{AnyThread, rc::Allocated};
+        use objc2_foundation::{
+            NSURLAuthenticationMethodServerTrust, NSURLCredential, NSURLProtectionSpace,
+        };
+        let asking = |method: &NSString, proxy: bool| unsafe {
+            let host = NSString::from_str("intranet.example");
+            let kind = NSString::from_str("https");
+            let space: Retained<NSURLProtectionSpace> = if proxy {
+                msg_send![NSURLProtectionSpace::alloc(), initWithProxyHost: &*host, port: 443isize,
+                    type: &*kind, realm: None::<&NSString>, authenticationMethod: method]
+            } else {
+                msg_send![NSURLProtectionSpace::alloc(), initWithHost: &*host, port: 8443isize,
+                    protocol: &*kind, realm: None::<&NSString>, authenticationMethod: method]
+            };
+            let challenge: Allocated<AnyObject> =
+                msg_send![class!(NSURLAuthenticationChallenge), alloc];
+            let challenge: Retained<AnyObject> = msg_send![
+                challenge,
+                initWithProtectionSpace: &*space,
+                proposedCredential: None::<&NSURLCredential>,
+                previousFailureCount: 0isize,
+                failureResponse: None::<&AnyObject>,
+                error: None::<&NSError>,
+                sender: &*NSObject::new()
+            ];
+            login_asked(&StandIn::of(challenge), "https://intranet.example/")
+                .map(|question| (question.title, question.message))
+        };
+        unsafe {
+            assert_eq!(
+                asking(NSURLAuthenticationMethodHTTPBasic, false),
+                Some((
+                    "https://intranet.example:8443".to_string(),
+                    "lx_browser_ask_login".to_string()
+                ))
+            );
+            assert_eq!(asking(NSURLAuthenticationMethodHTTPBasic, true), None);
+            assert_eq!(asking(NSURLAuthenticationMethodServerTrust, false), None);
+        }
+    }
+
+    #[test]
+    fn only_the_person_going_back_ends_the_mute() {
+        use crate::js_dialog::DialogGate;
+        use std::time::Instant;
+        let (muted, other) = ("https://muted.test/", "https://other.test/");
+        let now = Instant::now();
+        let shows_after = |shown: &str, committed: &str, target: &str| {
+            let mut gate = DialogGate::default();
+            gate.goes_to(committed, now);
+            while gate.admit(now) {
+                gate.closed(now);
+            }
+            gate.goes_to(shown, now);
+            let step = WKNavigationType::BackForward;
+            if let Some(left) =
+                site_left_by_the_host(step, true, Some(shown), Some(committed), target)
+            {
+                gate.goes_to(left, now);
+                gate.person_acted(now);
+            }
+            gate.goes_to(target, now);
+            // A later move by the page itself.
+            let there = gate.admit(now);
+            gate.goes_to("https://third.test/", now);
+            (there, gate.admit(now))
+        };
+        assert_eq!(shows_after(other, muted, other), (true, true), "Back");
+        assert_eq!(
+            shows_after(muted, muted, other),
+            (false, false),
+            "history.back()"
+        );
+        let trick = "https://muted.test/pushed";
+        assert_eq!(
+            shows_after(trick, muted, trick),
+            (false, false),
+            "pushState, then history.go()"
+        );
+        let (step, shown) = (WKNavigationType::BackForward, Some(other));
+        assert_eq!(
+            site_left_by_the_host(step, false, shown, Some(muted), other),
+            None
+        );
+        let load = WKNavigationType::Other;
+        assert_eq!(
+            site_left_by_the_host(load, true, shown, Some(muted), other),
+            None
+        );
+    }
+
+    #[test]
+    fn a_failed_load_keeps_the_address_that_failed() {
+        let url = NSURL::URLWithString(&NSString::from_str("https://dead.example/a?b")).unwrap();
+        let error: Retained<NSError> = unsafe {
+            let info: Retained<AnyObject> = msg_send![
+                class!(NSDictionary),
+                dictionaryWithObject: &*url,
+                forKey: &*NSString::from_str("NSErrorFailingURLKey")
+            ];
+            msg_send![
+                class!(NSError),
+                errorWithDomain: &*NSString::from_str("NSURLErrorDomain"),
+                code: -1004isize,
+                userInfo: &*info
+            ]
+        };
+        let failure =
+            unsafe { ns_error_to_navigation_failure(Retained::as_ptr(&error).cast_mut()) };
+        let AppleNavigationFailure::Error(error) = failure else {
+            panic!("a dead address is no cancellation");
+        };
+        assert_eq!(
+            error.failing_url.as_deref(),
+            Some("https://dead.example/a?b")
+        );
+    }
+
+    #[test]
+    fn a_reload_sends_no_form() {
+        let paid = "https://shop.example.com/pay#done";
+        let resubmits = WKNavigationType::FormResubmitted;
+        assert_eq!(
+            address_instead_of_form(resubmits, true, true, Some(paid), paid),
+            Some("https://shop.example.com/pay")
+        );
+        let next = "https://shop.example.com/next";
+        for (navigation_type, sends_form, is_main_frame, shown) in [
+            (WKNavigationType::FormSubmitted, true, true, paid),
+            (WKNavigationType::BackForward, true, true, paid),
+            (WKNavigationType::Reload, false, true, paid),
+            (resubmits, true, false, paid),
+            (resubmits, true, true, next),
+        ] {
+            assert_eq!(
+                address_instead_of_form(
+                    navigation_type,
+                    sends_form,
+                    is_main_frame,
+                    Some(shown),
+                    paid
+                ),
+                None
+            );
+        }
     }
 
     #[test]

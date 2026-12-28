@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, OnceLock, Weak};
+use std::time::Duration;
 
 pub type GpuFuture<T> = Pin<Box<dyn Future<Output = Result<T, String>> + Send>>;
 
@@ -88,10 +89,15 @@ pub trait GpuPageAutomation: Send + Sync {
     fn input_seq(&self) -> GpuFuture<u64> {
         Box::pin(async { Err("E_NOT_SUPPORTED: this GPU page binding counts no input".to_owned()) })
     }
-    /// Resolves once the page took a pointer input past `after` and committed what it did, as
-    /// a semantic act settles; `E_TIMEOUT` when no input reached it.
+    /// Waits for the press past `after` to end and its effects to commit.
+    /// Returns `E_TIMEOUT` when no input reached the page.
     fn settle(&self, _after: u64) -> GpuFuture<()> {
         Box::pin(async { Err("E_NOT_SUPPORTED: this GPU page binding counts no input".to_owned()) })
+    }
+    /// Resolves once the shown page owes no frame asked for before the call; at once when it
+    /// owes none.
+    fn frame_presented(&self) -> GpuFuture<()> {
+        Box::pin(async { Ok(()) })
     }
     /// A PNG of the presented frame. A `<webview>` whose content has not drawn yet fails it
     /// with `E_INVALID_STATE` (`webviewNotReady`), unless `allow_not_ready` takes its placeholder.
@@ -243,6 +249,17 @@ pub fn active_pages() -> Vec<(String, Arc<dyn GpuPageAutomation>)> {
         .collect()
 }
 
+/// `OWED_FRAMES_BUDGET_MS` in `@lingxia/test`.
+const OWED_FRAMES_WAIT: Duration = Duration::from_secs(10);
+
+/// Waits for the frames shown pages owe now; a page that owes none is not waited for.
+pub async fn owed_frames_presented() {
+    let pages = active_pages();
+    let owed = pages.iter().map(|(_, page)| page.frame_presented());
+    // A page that went away owes nothing.
+    let _ = tokio::time::timeout(OWED_FRAMES_WAIT, futures::future::join_all(owed)).await;
+}
+
 /// Register a GPU page by its page instance id; dropping the backend unregisters it.
 pub fn register(instance_id: &str, page: Weak<dyn GpuPageAutomation>) {
     let live = page.upgrade();
@@ -299,5 +316,44 @@ pub(super) fn instance_backend(
     match pages.get(&id).and_then(Weak::upgrade) {
         Some(page) => Ok(Some((id, page))),
         None => Err("E_PAGE_NOT_READY: the GPU page has not presented".into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::time::Instant;
+
+    /// Owes a frame for so long.
+    struct Owing(Duration);
+
+    impl GpuPageAutomation for Owing {
+        fn query(&self, _: &str, _: Option<usize>, _: bool, _: Option<usize>) -> GpuFuture<Value> {
+            Box::pin(async { Ok(Value::Null) })
+        }
+        fn act(&self, _: &str, _: Option<usize>, _: GpuAction) -> GpuFuture<()> {
+            Box::pin(async { Ok(()) })
+        }
+        fn screenshot(&self, _: bool) -> GpuFuture<Vec<u8>> {
+            Box::pin(async { Ok(Vec::new()) })
+        }
+        fn frame_presented(&self) -> GpuFuture<()> {
+            let owed = self.0;
+            Box::pin(async move {
+                tokio::time::sleep(owed).await;
+                Ok(())
+            })
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_test_waits_out_a_long_stall_but_not_one_without_end() {
+        for (owed, waited) in [(3, 3), (3600, 10)] {
+            let page: Arc<dyn GpuPageAutomation> = Arc::new(Owing(Duration::from_secs(owed)));
+            register("test-owing", Arc::downgrade(&page));
+            let began = Instant::now();
+            owed_frames_presented().await;
+            assert_eq!(began.elapsed().as_secs(), waited);
+        }
     }
 }

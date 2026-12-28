@@ -17,6 +17,7 @@ pub(crate) struct Prepared {
     pub(super) words: crate::engine::words::HostWords,
     pub(super) console: crate::engine::console::ConsoleSlot,
     pub(super) modules: crate::engine::script::Modules,
+    pub(super) clipboard: clipboard::Shared,
     pub(super) fetches: fetch::Shared,
     pub(super) bitmaps: bitmaps::Bitmaps,
     pub(super) bitmap_decodes: bitmaps::Shared,
@@ -55,6 +56,7 @@ impl Prepared {
         let renderer = Renderer::default();
         let canvas_measure = Arc::new(std::sync::Mutex::new(canvas::Measurer::new(&renderer)));
         let canvas_pictures = canvas::Pictures::default();
+        let clipboard = clipboard::Shared::default();
         let fetches = fetch::Shared::default();
         let bitmaps = bitmaps::Bitmaps::default();
         let bitmap_decodes = bitmaps::Shared::default();
@@ -88,6 +90,7 @@ impl Prepared {
             crate::engine::refresh_stack(&context);
             crate::engine::intl::install(&context)?;
             crate::engine::web::install(&context)?;
+            clipboard::install(&context, &clipboard)?;
             fetch::install(&context, &fetches)?;
             bitmaps::install(&context, &bitmaps, &bitmap_decodes)?;
             offscreen2d::install(&context, &bitmaps, &canvas_measure, &offscreen2d_encodes)?;
@@ -129,6 +132,7 @@ impl Prepared {
             words,
             console,
             modules,
+            clipboard,
             fetches,
             bitmaps,
             bitmap_decodes,

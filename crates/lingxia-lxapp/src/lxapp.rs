@@ -1777,9 +1777,8 @@ pub struct LxApp {
     /// The last of `onShow` and `onHide` this session heard was `onShow`.
     shown: AtomicBool,
     show_turn: Mutex<()>,
-    /// It left the screen with the whole app, and its page too: both return with it.
+    /// It left the screen with the whole app and returns with it.
     returns_with_host: AtomicBool,
-    page_returns_with_host: AtomicBool,
     /// This session's open has sent its `onShow`; a host foreground before it is that same show.
     pub(crate) open_shown: AtomicBool,
     /// An open is under way and sends the `onShow` itself.
@@ -3178,7 +3177,6 @@ impl LxApp {
             shown: AtomicBool::new(true),
             show_turn: Mutex::new(()),
             returns_with_host: AtomicBool::new(false),
-            page_returns_with_host: AtomicBool::new(false),
             open_shown: AtomicBool::new(false),
             show_due: AtomicBool::new(false),
             held_show: Mutex::new(None),
@@ -5844,7 +5842,6 @@ impl LxApp {
             false => self.start_url(),
         };
         let named_start = (startup_options.start_only && names_start).then(|| raw_url.clone());
-        startup_options.page = None;
 
         let resolved = crate::route::resolve_route(self, &raw_url).unwrap_or_else(|e| {
             error!("Failed to resolve startup url '{}': {}", raw_url, e)
@@ -5859,10 +5856,9 @@ impl LxApp {
         });
 
         startup_options.path = resolved.internal_path();
-        if startup_options.query.is_empty()
-            && let Some(query) = resolved.query.clone()
-        {
-            startup_options.query = query;
+        // A removed start page's params must not reach the initial page.
+        if startup_options.page.take().is_some() || startup_options.query.is_empty() {
+            startup_options.query = resolved.query.unwrap_or_default();
         }
 
         {
@@ -6902,6 +6898,7 @@ mod delayed_destroy_tests {
                     path: path.to_string(),
                     query: String::new(),
                     chosen: false,
+                    start: true,
                 });
                 let mut pages = state.pages_by_id.lock().unwrap();
                 pages.insert(page.instance_id_string(), page.clone());
@@ -8046,55 +8043,74 @@ mod manifest_reload_tests {
     }
 
     #[test]
-    fn a_window_for_a_web_document_ends_with_it() {
-        use crate::web_document::{WebDocumentPlacement, WebDocumentRequest, open};
+    fn a_window_for_a_web_document_has_a_way_out_and_ends_with_it() {
+        use crate::web_document::{WebDocumentRequest, open};
+        use host_class::HostClass::{Desktop, Mobile};
+        use lingxia_platform::fake::{Call, SurfaceSize};
+        use lingxia_platform::traits::ui::SurfacePosition::{Bottom, Center};
         let (_temp, app, _page) = gpu_factory_fixture();
         let request = || WebDocumentRequest::new("https://id.example/", "app-test://signed-in");
-        let sheet = WebDocumentPlacement::Sheet { height_ratio: 0.9 };
-        let refused = open(&app, request(), sheet).err().expect("it is closed");
+        let refused = open(&app, request()).err().expect("it is closed");
         assert_eq!(
             (refused.code(), refused.reason()),
             (lingxia_error::code::INVALID_STATE, Some("appClosed"))
         );
 
         app.set_status(LxAppSessionStatus::Opened);
-        for placement in [
-            sheet,
-            WebDocumentPlacement::Drawer { width: 420.0 },
-            WebDocumentPlacement::Dialog {
-                width: 480.0,
-                height: 640.0,
-            },
-        ] {
-            let document = open(&app, request(), placement).unwrap();
+        let host = host_class::simulate(Desktop);
+        let dialog = SurfaceSize {
+            width: Some(480.0),
+            height: Some(640.0),
+            width_ratio: None,
+            height_ratio: None,
+        };
+        let sheet = SurfaceSize {
+            width: None,
+            height: None,
+            width_ratio: Some(1.0),
+            height_ratio: Some(0.9),
+        };
+        for (class, place, large) in [(Desktop, Center, dialog), (Mobile, Bottom, sheet)] {
+            host.becomes(class);
+            let document = open(&app, request()).unwrap();
             let surfaces = app.runtime_surface_info();
-            assert_eq!(surfaces.len(), 1, "{placement:?}");
+            assert_eq!(surfaces.len(), 1, "{class:?}");
             assert!(surfaces[0].url_callback && surfaces[0].ephemeral_web_data);
+            let shown = app.platform.calls_to("present_surface").pop();
+            assert!(
+                matches!(shown, Some(Call::PresentSurface { close_button: true, position, size, .. }) if position == place && size == large),
+                "{class:?}: {shown:?}"
+            );
             drop(document);
-            assert!(app.runtime_surface_info().is_empty(), "{placement:?}");
+            assert!(app.runtime_surface_info().is_empty(), "{class:?}");
         }
     }
 
     #[test]
-    fn a_drawer_on_a_phone_has_a_way_out() {
-        use crate::web_document::{WebDocumentPlacement, WebDocumentRequest, open};
-        use host_class::HostClass::{Desktop, Mobile};
-        use lingxia_platform::fake::Call;
+    fn a_window_the_system_does_not_show_is_refused_and_forgotten() {
+        use crate::web_document::{WebDocumentRequest, open};
         let (_temp, app, _page) = gpu_factory_fixture();
         app.set_status(LxAppSessionStatus::Opened);
-        let host = host_class::simulate(Desktop);
-        for (class, has_button, width) in [(Desktop, false, 420.0), (Mobile, true, 334.0)] {
-            host.becomes(class);
-            let request = WebDocumentRequest::new("https://id.example/", "app-test://signed-in");
-            let document =
-                open(&app, request, WebDocumentPlacement::Drawer { width: 420.0 }).unwrap();
-            let shown = app.platform.calls_to("present_surface").pop();
-            assert!(
-                matches!(shown, Some(Call::PresentSurface { close_button, .. }) if close_button == has_button),
-                "{class:?}"
-            );
-            drop(document);
+        let cause = "id=1, content=https://id.example/?state=marker";
+        app.platform
+            .fail("present_surface", lingxia_error::Error::internal(cause));
+        let request = WebDocumentRequest::new("https://id.example/", "app-test://signed-in");
+        let refused = open(&app, request).err().unwrap();
+        assert_eq!(
+            (refused.code(), refused.reason()),
+            (lingxia_error::code::INVALID_STATE, Some("appNotShown"))
+        );
+        assert!(!refused.to_string().contains("marker"), "{refused}");
+        assert!(app.runtime_surface_info().is_empty());
+    }
 
+    #[test]
+    fn a_plugins_drawer_on_a_phone_leaves_room_to_press_beside_it() {
+        use host_class::HostClass::{Desktop, Mobile};
+        let (_temp, app, _page) = gpu_factory_fixture();
+        let host = host_class::simulate(Desktop);
+        for (class, width) in [(Desktop, 420.0), (Mobile, 334.0)] {
+            host.becomes(class);
             let drawer = plugin_page::PluginPagePlacement::Drawer { width: 420.0 };
             let page = app.native_surface_request("drawer".into(), "page".into(), None, drawer);
             assert_eq!(page.width, Some(width), "{class:?}");

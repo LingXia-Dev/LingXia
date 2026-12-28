@@ -1,5 +1,5 @@
 import type { InputReceiver, PageGesture, PageHit } from "@lingxia/logic/automation";
-import { errorCode } from "./deadline.js";
+import { errorCode, isPreDispatchPageError } from "./deadline.js";
 import type { QueryMatch } from "./locator.js";
 
 /** How a locator action reached the app: a real injected press, or a semantic dispatch. */
@@ -14,7 +14,7 @@ export interface PressScope {
   hit(options: { css: string; index: number; page?: string; x: number; y: number }): Promise<PageHit>;
   /** The GPU page's (or layer's) count of accepted pointer inputs. */
   inputSeq(options: { page?: string }): Promise<number>;
-  /** Resolves once the page took an input past `after` and committed what it did. */
+  /** Waits for the press past `after` to end and its effects to commit. */
   settle(options: { page?: string; after: number }): Promise<void>;
   /** The app page's gestures: they reach the window the page or layer is in. */
   gesture(): PageGesture;
@@ -117,10 +117,21 @@ export async function realPress(
   const on = receiver ? { window: true as const } : scope.feedback ? { feedback: true as const } : target;
   // A semantic act returns once the page applied it; a real press waits for the same.
   const settles = reaches && match.renderer === "gpu";
-  const after = settles ? await scope.inputSeq(target) : 0;
+  // Navigation on down can replace the current page before the tap returns.
+  const page = scope.feedback ? undefined : receiver?.receiver.pageInstanceId;
+  const pressed = page === undefined ? target : { page };
+  const after = settles ? await scope.inputSeq(pressed) : 0;
   // One gesture, so the system counts a double click's presses as a user's.
   await gesture.perform({ shape: { kind: "tap", at, count: options.taps }, input, ...on });
-  if (settles) await scope.settle({ ...target, after });
+  if (settles) {
+    try {
+      await scope.settle({ ...pressed, after });
+    } catch (error) {
+      // A removed page has no GPU backend left to answer settle.
+      const unavailable = isPreDispatchPageError(error) || errorCode(error) === "E_NOT_SUPPORTED";
+      if (!unavailable || page === undefined || !scope.current || await scope.current() === page) throw error;
+    }
+  }
   // A host whose dispatch answered the receiver pressed where a finger would, even where it
   // then hands the touch to the view it found (iOS).
   return receiver ? { kind: "pressed" } : { kind: "pressed", reason: "receiver_unsupported" };

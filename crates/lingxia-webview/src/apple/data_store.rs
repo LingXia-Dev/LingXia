@@ -14,11 +14,8 @@ use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_foundation::{NSArray, NSDate, NSHTTPCookie, NSSet, NSString};
 use objc2_web_kit::{
-    WKWebsiteDataRecord, WKWebsiteDataStore, WKWebsiteDataTypeCookies, WKWebsiteDataTypeDiskCache,
-    WKWebsiteDataTypeFetchCache, WKWebsiteDataTypeIndexedDBDatabases,
-    WKWebsiteDataTypeLocalStorage, WKWebsiteDataTypeMemoryCache,
-    WKWebsiteDataTypeOfflineWebApplicationCache, WKWebsiteDataTypeServiceWorkerRegistrations,
-    WKWebsiteDataTypeSessionStorage, WKWebsiteDataTypeWebSQLDatabases,
+    WKWebsiteDataRecord, WKWebsiteDataStore, WKWebsiteDataTypeDiskCache,
+    WKWebsiteDataTypeMemoryCache, WKWebsiteDataTypeOfflineWebApplicationCache,
 };
 use std::ptr::NonNull;
 use std::sync::{Arc, Mutex};
@@ -32,56 +29,48 @@ const DATA_STORE_TIMEOUT: Duration = Duration::from_secs(10);
 const DATA_STORE_CLEAR_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Regenerable caches — clearing never logs anyone out.
-fn cache_types() -> Retained<NSSet<NSString>> {
+fn cache_types(_: MainThreadMarker) -> Retained<NSSet<NSString>> {
     // SAFETY: WebKit's data-type constants are immutable NSString statics.
     unsafe {
         NSSet::from_slice(&[
             WKWebsiteDataTypeDiskCache,
             WKWebsiteDataTypeMemoryCache,
-            WKWebsiteDataTypeFetchCache,
             WKWebsiteDataTypeOfflineWebApplicationCache,
         ])
     }
 }
 
-/// Cookies plus site state (Chrome's "cookies and other site data").
-fn site_data_types() -> Retained<NSSet<NSString>> {
-    // SAFETY: WebKit's data-type constants are immutable NSString statics.
-    unsafe {
-        NSSet::from_slice(&[
-            WKWebsiteDataTypeCookies,
-            WKWebsiteDataTypeSessionStorage,
-            WKWebsiteDataTypeLocalStorage,
-            WKWebsiteDataTypeWebSQLDatabases,
-            WKWebsiteDataTypeIndexedDBDatabases,
-            // Parity with Windows, which clears SERVICE_WORKERS for site data.
-            WKWebsiteDataTypeServiceWorkerRegistrations,
-        ])
-    }
+/// The system's own record of use, which parents rely on: no site stored it. By name, because the
+/// oldest system we run on has no constant for it.
+const SCREEN_TIME: &str = "WKWebsiteDataTypeScreenTime";
+
+/// All a site stores itself, Cache Storage too, as on Windows. Named by what it is not, because
+/// the system adds types that have no constant in the oldest one we run on.
+fn site_data_types(mtm: MainThreadMarker) -> Retained<NSSet<NSString>> {
+    let caches = cache_types(mtm);
+    // SAFETY: the set and its strings are immutable.
+    let all = unsafe { WKWebsiteDataStore::allWebsiteDataTypes(mtm) };
+    let own: Vec<_> = all
+        .iter()
+        .filter(|kind| !caches.containsObject(kind) && kind.to_string() != SCREEN_TIME)
+        .collect();
+    NSSet::from_retained_slice(&own)
 }
 
-fn selected_types(options: ClearSiteDataOptions) -> Retained<NSSet<NSString>> {
-    unsafe {
-        let mut types = Vec::new();
-        if options.cache {
-            types.extend([
-                WKWebsiteDataTypeDiskCache,
-                WKWebsiteDataTypeMemoryCache,
-                WKWebsiteDataTypeFetchCache,
-                WKWebsiteDataTypeOfflineWebApplicationCache,
-            ]);
+fn selected_types(
+    options: ClearSiteDataOptions,
+    mtm: MainThreadMarker,
+) -> Retained<NSSet<NSString>> {
+    match (options.cache, options.site_data) {
+        (true, true) => {
+            let both: Vec<_> = cache_types(mtm)
+                .iter()
+                .chain(site_data_types(mtm).iter())
+                .collect();
+            NSSet::from_retained_slice(&both)
         }
-        if options.site_data {
-            types.extend([
-                WKWebsiteDataTypeCookies,
-                WKWebsiteDataTypeSessionStorage,
-                WKWebsiteDataTypeLocalStorage,
-                WKWebsiteDataTypeWebSQLDatabases,
-                WKWebsiteDataTypeIndexedDBDatabases,
-                WKWebsiteDataTypeServiceWorkerRegistrations,
-            ]);
-        }
-        NSSet::from_slice(&types)
+        (true, false) => cache_types(mtm),
+        (false, _) => site_data_types(mtm),
     }
 }
 
@@ -114,7 +103,7 @@ async fn await_store_op<T: Send + 'static>(
 }
 
 fn count_records(
-    types: impl Fn() -> Retained<NSSet<NSString>> + Send + 'static,
+    types: fn(MainThreadMarker) -> Retained<NSSet<NSString>>,
     tx: oneshot::Sender<Result<usize, WebViewError>>,
 ) {
     DispatchQueue::main().exec_async(move || unsafe {
@@ -129,19 +118,21 @@ fn count_records(
             send_once(&tx_for_block, Ok(records.as_ref().count()));
         })
         .copy();
-        store.fetchDataRecordsOfTypes_completionHandler(&types(), &completion);
+        store.fetchDataRecordsOfTypes_completionHandler(&types(mtm), &completion);
     });
 }
 
 /// Count of sites with cached data in the default store.
-pub async fn cache_site_count() -> Result<usize, WebViewError> {
+pub async fn cache_site_count() -> Result<Option<usize>, WebViewError> {
     let (tx, rx) = oneshot::channel();
     count_records(cache_types, tx);
-    await_store_op(rx, "cache usage query", DATA_STORE_TIMEOUT).await
+    await_store_op(rx, "cache usage query", DATA_STORE_TIMEOUT)
+        .await
+        .map(Some)
 }
 
 /// Count of sites with cookies/site data, plus the total cookie count.
-pub async fn site_data_usage() -> Result<SiteDataUsage, WebViewError> {
+pub async fn site_data_usage() -> Result<Option<SiteDataUsage>, WebViewError> {
     let (tx, rx) = oneshot::channel();
     count_records(site_data_types, tx);
     let sites = await_store_op(rx, "site data usage query", DATA_STORE_TIMEOUT).await?;
@@ -162,11 +153,11 @@ pub async fn site_data_usage() -> Result<SiteDataUsage, WebViewError> {
         cookie_store.getAllCookies(&completion);
     });
     let cookies = await_store_op(rx, "cookie count query", DATA_STORE_TIMEOUT).await?;
-    Ok(SiteDataUsage { sites, cookies })
+    Ok(Some(SiteDataUsage { sites, cookies }))
 }
 
 fn clear_types(
-    types: impl Fn() -> Retained<NSSet<NSString>> + Send + 'static,
+    types: fn(MainThreadMarker) -> Retained<NSSet<NSString>>,
     since_unix_ms: Option<u64>,
 ) -> oneshot::Receiver<Result<(), WebViewError>> {
     let (tx, rx) = oneshot::channel();
@@ -185,7 +176,7 @@ fn clear_types(
         let since = since_unix_ms
             .map(|milliseconds| NSDate::dateWithTimeIntervalSince1970(milliseconds as f64 / 1000.0))
             .unwrap_or_else(NSDate::distantPast);
-        store.removeDataOfTypes_modifiedSince_completionHandler(&types(), &since, &completion);
+        store.removeDataOfTypes_modifiedSince_completionHandler(&types(mtm), &since, &completion);
     });
     rx
 }
@@ -232,7 +223,7 @@ pub(crate) async fn clear_site_data_for_url(
             return;
         };
         let store = WKWebsiteDataStore::defaultDataStore(mtm);
-        let types = selected_types(options);
+        let types = selected_types(options, mtm);
         let store_for_records = store.clone();
         let types_for_records = types.clone();
         let tx_state = Arc::new(Mutex::new(Some(tx)));
@@ -279,7 +270,7 @@ pub(crate) async fn clear_site_data_for_url(
 
 #[cfg(test)]
 mod tests {
-    use super::record_matches_host;
+    use super::*;
 
     #[test]
     fn website_data_record_matches_current_site() {
@@ -287,5 +278,42 @@ mod tests {
         assert!(record_matches_host("example.com", "account.example.com"));
         assert!(!record_matches_host("notexample.com", "example.com"));
         assert!(!record_matches_host("example.com", "notexample.com"));
+    }
+
+    #[test]
+    fn site_data_is_all_but_the_caches_and_the_record_of_screen_time() {
+        // SAFETY: the sets are immutable, and nothing here touches a store.
+        let mtm = unsafe { MainThreadMarker::new_unchecked() };
+        let names = |types: Retained<NSSet<NSString>>| {
+            let mut names: Vec<_> = types.iter().map(|kind| kind.to_string()).collect();
+            names.sort();
+            names
+        };
+        let site_data = names(site_data_types(mtm));
+        for kind in [
+            "Cookies",
+            "LocalStorage",
+            "IndexedDBDatabases",
+            "ServiceWorkerRegistrations",
+            "FetchCache",
+            "FileSystem",
+        ] {
+            let kind = format!("WKWebsiteDataType{kind}");
+            assert!(site_data.contains(&kind), "{kind} of {site_data:?}");
+        }
+        let caches = names(cache_types(mtm));
+        assert!(caches.iter().all(|kind| !site_data.contains(kind)));
+        let options = |cache, site_data| ClearSiteDataOptions { cache, site_data };
+        assert_eq!(names(selected_types(options(true, false), mtm)), caches);
+        assert_eq!(names(selected_types(options(false, true), mtm)), site_data);
+        let mut both = [caches, site_data].concat();
+        both.sort();
+        assert_eq!(names(selected_types(options(true, true), mtm)), both);
+        // SAFETY: as above.
+        let all = names(unsafe { WKWebsiteDataStore::allWebsiteDataTypes(mtm) });
+        assert!(!both.iter().any(|kind| kind == SCREEN_TIME));
+        // An older system does not list it.
+        let forgotten = |kind: &&String| !both.contains(kind) && *kind != SCREEN_TIME;
+        assert_eq!(all.iter().find(forgotten), None, "nothing else stays");
     }
 }

@@ -36,8 +36,9 @@ pub type Result<T> = std::result::Result<T, DownloadsError>;
 /// Integration hooks used by other LingXia runtime crates such as browser.
 pub mod runtime {
     pub use crate::download::manager::{
-        DownloadBehavior, DownloadSource, DownloadTask, browser_download_failed_event,
-        run_browser_download_task,
+        BROWSER_DOWNLOAD_EVENT_COMPLETED, BROWSER_DOWNLOAD_EVENT_FAILED,
+        BROWSER_DOWNLOAD_EVENT_STARTED, DOWNLOAD_CANCELED_ERROR, DownloadBehavior, DownloadSource,
+        DownloadTask, browser_download_failed_event, run_browser_download_task,
     };
     pub use crate::download::{
         get_record, get_request_context, has_active_download, record_bridge_event,
@@ -306,7 +307,7 @@ fn continue_lxapp_download(
             log::warn!(
                 "[Downloads] continuing the download failed task_id={} url={} reason={}",
                 record.task_id,
-                err.url,
+                download::manager::loggable_url(&err.url),
                 err.error
             );
         }

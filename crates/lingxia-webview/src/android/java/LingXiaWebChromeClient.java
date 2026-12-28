@@ -14,6 +14,7 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import com.lingxia.lxapp.WebViews;
 import java.lang.ref.WeakReference;
 
 /**
@@ -214,7 +215,12 @@ public class LingXiaWebChromeClient extends WebChromeClient {
             webView.handleShowCustomView(view, callback);
             return;
         }
-        super.onShowCustomView(view, callback);
+        if (webView != null && webView.isBrowser()
+                && WebViews.showFullScreen(webView, view, callback::onCustomViewHidden)) {
+            return;
+        }
+        // Left without an answer the page stays blank. Not from inside the engine's own call.
+        MAIN_HANDLER.post(callback::onCustomViewHidden);
     }
 
     @Override
@@ -224,7 +230,9 @@ public class LingXiaWebChromeClient extends WebChromeClient {
             webView.handleHideCustomView();
             return;
         }
-        super.onHideCustomView();
+        if (webView != null) {
+            WebViews.endFullScreen(webView);
+        }
     }
 
     @Override
@@ -237,8 +245,29 @@ public class LingXiaWebChromeClient extends WebChromeClient {
             webView.handleGeolocationPermission(origin, callback);
             return;
         }
-        if (callback != null) {
+        if (callback == null) {
+            return;
+        }
+        if (webView != null) {
+            webView.handleSiteLocation(origin, callback);
+        } else {
             callback.invoke(origin, false, false);
+        }
+    }
+
+    @Override
+    public void onGeolocationPermissionsHidePrompt() {
+        LingXiaWebView webView = webViewRef.get();
+        if (webView != null) {
+            webView.siteLocationCanceled();
+        }
+    }
+
+    @Override
+    public void onPermissionRequestCanceled(android.webkit.PermissionRequest request) {
+        LingXiaWebView webView = webViewRef.get();
+        if (webView != null) {
+            webView.siteCaptureCanceled(request);
         }
     }
 
@@ -249,7 +278,12 @@ public class LingXiaWebChromeClient extends WebChromeClient {
             webView.handleMediaPermission(request);
             return;
         }
-        if (request != null) {
+        if (request == null) {
+            return;
+        }
+        if (webView != null) {
+            webView.handleSiteCapture(request);
+        } else {
             request.deny();
         }
     }

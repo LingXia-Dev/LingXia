@@ -1121,7 +1121,7 @@ internal class MediaPreviewFragment : Fragment() {
             Log.i(
                 LOG_TAG,
                 "auto_image_inplace_fallback_pager success=$success cacheHit=${bitmap != null} " +
-                    "targetIndex=$targetIndex uri=${target.uri}"
+                    "targetIndex=$targetIndex uri=${Lingxia.loggableUrl(target.uri.toString())}"
             )
             advanceToPagerPosition(targetPagerPosition)
         }
@@ -1139,7 +1139,7 @@ internal class MediaPreviewFragment : Fragment() {
             Log.i(
                 LOG_TAG,
                 "auto_image_inplace_replace_failed reason=$replaceResult " +
-                    "targetIndex=$targetIndex pager=$targetPagerPosition uri=${target.uri}"
+                    "targetIndex=$targetIndex pager=$targetPagerPosition uri=${Lingxia.loggableUrl(target.uri.toString())}"
             )
             return false
         }
@@ -1586,9 +1586,6 @@ internal class MediaPreviewFragment : Fragment() {
 
     private fun logPlaybackState(event: String, extra: String? = null) {
         val item = previewItems.getOrNull(currentIndex)
-        val uriTail = item?.uri?.toString()?.let { value ->
-            if (value.length <= 72) value else value.takeLast(72)
-        } ?: "-"
         val host = sharedPlayerHost
         val details = buildString {
             append("event=").append(event)
@@ -1604,7 +1601,7 @@ internal class MediaPreviewFragment : Fragment() {
             append(" hostAlpha=").append(host?.alpha ?: -1f)
             append(" hostSize=").append(host?.width ?: -1).append('x').append(host?.height ?: -1)
             append(" controls=").append(sharedPlayer?.isControlsVisible() == true)
-            append(" uri=").append(uriTail)
+            append(" uri=").append(item?.uri?.toString()?.let(Lingxia::loggableUrl) ?: "-")
             if (!extra.isNullOrBlank()) {
                 append(' ').append(extra)
             }

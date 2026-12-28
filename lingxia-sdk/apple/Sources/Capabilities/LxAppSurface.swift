@@ -31,7 +31,7 @@ enum LxAppSurfaceContent {
     var logPath: String {
         switch self {
         case .page(_, let path): return path
-        case .url(let url): return url
+        case .url(let url): return LXLog.loggableURL(url)
         }
     }
 }
@@ -457,7 +457,7 @@ enum LxAppSurface {
             )
             let card = FloatCard(
                 appId: appId, surfaceId: id, frame: cardFrame, cornerRadius: transientCornerRadius,
-                strip: urlCallback && closeButton ? DocumentStrip.height : 0)
+                strip: urlCallback ? DocumentStrip.height : 0)
             windowContent.addSubview(card)
             contentHost = card.content
             floatLayout?.card = card
@@ -539,7 +539,7 @@ enum LxAppSurface {
 
         case .url(let urlString):
             guard let url = URL(string: urlString), supportsWebSurfaceURL(url, urlCallback: urlCallback) else {
-                LXLog.error("invalid web surface url id=\(id) url=\(urlString)", category: "Surface", appId: appId, path: urlString)
+                LXLog.error("invalid web surface url id=\(id)", category: "Surface", appId: appId, path: urlCallback ? "(a sign-in)" : LXLog.loggableURL(urlString))
                 return false
             }
             pageInstanceId = ""
@@ -635,7 +635,7 @@ enum LxAppSurface {
         return true
     }
 
-    private static func addCloseButton(
+    static func addCloseButton(
         to overlay: NSView,
         anchoredTo content: NSView? = nil,
         margin: CGFloat = 12,
@@ -646,6 +646,8 @@ enum LxAppSurface {
         let button = SurfaceActionButton(id: id, appId: appId)
         button.translatesAutoresizingMaskIntoConstraints = false
         button.identifier = NSUserInterfaceItemIdentifier("LingXiaSurfaceCloseButton")
+        // Never drawn: the name a screen reader says.
+        button.followLanguage { $0.title = L10n.string("lx_common_close") }
         overlay.addSubview(button, positioned: .above, relativeTo: nil)
         NSLayoutConstraint.activate([
             button.trailingAnchor.constraint(equalTo: anchor.trailingAnchor, constant: -margin),
@@ -745,7 +747,7 @@ enum LxAppSurface {
         urlCallback: Bool
     ) -> Bool {
         guard let url = URL(string: urlString), supportsWebSurfaceURL(url, urlCallback: urlCallback) else {
-            LXLog.error("invalid web surface url id=\(id) url=\(urlString)", category: "Surface", appId: appId, path: urlString)
+            LXLog.error("invalid web surface url id=\(id)", category: "Surface", appId: appId, path: urlCallback ? "(a sign-in)" : LXLog.loggableURL(urlString))
             return false
         }
         let container = NSView()
@@ -924,10 +926,9 @@ enum LxAppSurface {
         button.wantsLayer = true
         button.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.35).cgColor
         button.layer?.cornerRadius = 14
-        button.image = NSImage(
-            systemSymbolName: "chevron.left",
-            accessibilityDescription: "Back"
-        )
+        button.followLanguage {
+            $0.image = NSImage(systemSymbolName: "chevron.left", accessibilityDescription: L10n.string("lx_common_back"))
+        }
         button.contentTintColor = .white
         button.imageScaling = .scaleProportionallyDown
         content.addSubview(button)
@@ -991,7 +992,7 @@ enum LxAppSurface {
             path = pagePath
         case .url(let urlString):
             guard let url = URL(string: urlString), supportsWebSurfaceURL(url, urlCallback: urlCallback) else {
-                LXLog.error("invalid web aside url id=\(id) url=\(urlString)", category: "Surface", appId: appId, path: urlString)
+                LXLog.error("invalid web aside url id=\(id)", category: "Surface", appId: appId, path: urlCallback ? "(a sign-in)" : LXLog.loggableURL(urlString))
                 return false
             }
             return dockBrowserAside(
@@ -1107,7 +1108,7 @@ enum LxAppSurface {
             onCloseTab: onCloseTab,
             onCloseAside: onCloseAside
         ) else {
-            LXLog.error("failed to open docked aside tab id=\(id) url=\(url)", category: "Surface", appId: appId, path: url)
+            LXLog.error("failed to open docked aside tab id=\(id)", category: "Surface", appId: appId, path: urlCallback ? "(a sign-in)" : LXLog.loggableURL(url))
             return false
         }
         guard opened.isNew else {
@@ -1229,25 +1230,27 @@ enum LxAppSurface {
         // `browserTabIdsJson` is the shell strip's listing and leaves aside
         // and standalone tabs out; ask the core per tab instead.
         let tabExists: (String) -> Bool = { browserTabExists($0) }
-        var closing: [(id: String, appId: String)] = []
+        var closing: [(id: String, appId: String, reason: String)] = []
         var seenBrowsers: [ObjectIdentifier] = []
         for (id, entry) in entries {
             // A standalone URL surface (window, float) holds its tab itself.
             if let tabId = entry.browserTabId, !tabExists(tabId) {
-                closing.append((id, entry.appId))
+                // A tab that went before its web view came could not be made.
+                closing.append((id, entry.appId, entry.webView == nil ? "failed" : "user"))
             }
             // A docked aside's tabs belong to its DockedBrowser; ask it once.
             if let browser = entry.dockedBrowser, !seenBrowsers.contains(ObjectIdentifier(browser)) {
                 seenBrowsers.append(ObjectIdentifier(browser))
+                browser.updateBackForward()
                 for surfaceId in browser.surfaceIdsWhoseBrowserTabIsGone(tabExists: tabExists) {
                     if let owner = entries[surfaceId] {
-                        closing.append((surfaceId, owner.appId))
+                        closing.append((surfaceId, owner.appId, "user"))
                     }
                 }
             }
         }
-        for (id, appId) in closing where entries[id] != nil {
-            _ = close(id: id, appId: appId, reason: "user")
+        for (id, appId, reason) in closing where entries[id] != nil {
+            _ = close(id: id, appId: appId, reason: reason)
         }
     }
 
@@ -1702,6 +1705,7 @@ enum LxAppSurface {
             entry.floatAnchorObservers += [
                 observe(NSWindow.didResizeNotification, window),
                 observe(NSWindow.didMoveNotification, window),
+                observe(NSWindow.didChangeBackingPropertiesNotification, window),
             ]
         }
     }
@@ -1757,7 +1761,20 @@ enum LxAppSurface {
                 height: surfaceFrame.maxY - bottomBleed.frame.minY
             )
         }
-        return (bottomBleed ?? contentContext, surfaceFrame)
+        let context = bottomBleed ?? contentContext
+        let scale = context.parentWindow?.backingScaleFactor ?? window?.backingScaleFactor
+            ?? NSScreen.main?.backingScaleFactor ?? 1
+        return (context, alignedFloat(surfaceFrame, in: context.frame, scale: scale))
+    }
+
+    static func alignedFloat(_ frame: NSRect, in region: NSRect, scale: CGFloat) -> NSRect {
+        func pixel(_ value: CGFloat, from origin: CGFloat) -> CGFloat {
+            origin + ((value - origin) * scale).rounded() / scale
+        }
+        let x = pixel(frame.minX, from: region.minX)
+        let y = pixel(frame.minY, from: region.minY)
+        return NSRect(x: x, y: y, width: pixel(frame.maxX, from: region.minX) - x,
+                      height: pixel(frame.maxY, from: region.minY) - y)
     }
 
     /// Whether a float, not shown yet or `window`, lies above one that covers the whole window.
@@ -2115,10 +2132,12 @@ enum LxAppSurface {
         }
     }
 
-    private final class PopupViewController: UIViewController, UIGestureRecognizerDelegate {
+    final class PopupViewController: UIViewController, UIGestureRecognizerDelegate {
         let id: String
         let appId: String
         let contentView = UIView()
+        private let shadow = CALayer()
+        private let line = CALayer()
         /// Where the content goes: all of `contentView`, or what the strip leaves of it.
         let contentHost: UIView
         private let placement: FloatPlacement
@@ -2191,9 +2210,15 @@ enum LxAppSurface {
             if fillsScreen || page != nil {
                 let edge = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(backFromEdgeSwipe(_:)))
                 edge.edges = .left
+                edge.delegate = self
                 view.addGestureRecognizer(edge)
             }
 
+            contentView.layer.cornerRadius = fillsScreen ? 0 : LxAppSurface.transientCornerRadius
+            contentView.layer.masksToBounds = true
+            shadow.shadowRadius = 16
+            shadow.shadowOffset = CGSize(width: 0, height: 4)
+            view.layer.addSublayer(shadow)
             placeContent()
             updateFloor()
             NotificationCenter.default.addObserver(
@@ -2201,8 +2226,6 @@ enum LxAppSurface {
             registerForTraitChanges([UITraitUserInterfaceStyle.self, HostRolesTrait.self]) {
                 (controller: PopupViewController, _) in controller.updateFloor()
             }
-            contentView.layer.cornerRadius = fillsScreen ? 0 : LxAppSurface.transientCornerRadius
-            contentView.layer.masksToBounds = true
             contentView.isUserInteractionEnabled = true
             view.addSubview(contentView)
             if hasStrip { layOutStrip() }
@@ -2214,7 +2237,7 @@ enum LxAppSurface {
                 close.tintColor = .white
                 close.backgroundColor = UIColor.black.withAlphaComponent(0.45)
                 close.layer.cornerRadius = 16
-                close.accessibilityLabel = "Close"
+                close.followLanguage { $0.accessibilityLabel = L10n.string("lx_common_close") }
                 close.addTarget(self, action: #selector(closeFullScreen), for: .touchUpInside)
                 view.addSubview(close)
                 NSLayoutConstraint.activate([
@@ -2243,7 +2266,7 @@ enum LxAppSurface {
                 action.layer.shadowOpacity = 0.12
                 action.layer.shadowRadius = 8
                 action.layer.shadowOffset = CGSize(width: 0, height: 2)
-                action.accessibilityLabel = "Back"
+                action.followLanguage { $0.accessibilityLabel = L10n.string("lx_common_back") }
                 action.addTarget(self, action: #selector(goBack), for: .touchUpInside)
                 view.addSubview(action)
                 NSLayoutConstraint.activate([
@@ -2264,6 +2287,16 @@ enum LxAppSurface {
         private func placeContent() {
             let frame = fillsScreen ? view.bounds : placement.frame(in: view.bounds)
             if contentView.frame != frame { contentView.frame = frame }
+            let corners = FloatCorners(region: view.bounds, card: frame, clip: nil)
+            contentView.layer.maskedCorners = corners.card
+            corners.placeLine(line, on: contentView.layer, scale: traitCollection.displayScale)
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            shadow.frame = frame
+            shadow.shadowOpacity = corners.room > 0 ? 0.18 : 0
+            shadow.shadowPath = UIBezierPath(
+                roundedRect: shadow.bounds, cornerRadius: contentView.layer.cornerRadius).cgPath
+            CATransaction.commit()
         }
 
         /// The document starts below the strip, and the strip below the status bar and the notch.
@@ -2289,6 +2322,7 @@ enum LxAppSurface {
         /// The card is the floor of what it holds, seen until that draws, and in the strip. A web
         /// address expects the browser's.
         @objc private func updateFloor() {
+            line.borderColor = LxAppAppearanceRegistry.surfaceLine(appId: appId)
             guard page != nil || hasStrip else {
                 contentView.backgroundColor = .systemBackground
                 return
@@ -2327,8 +2361,17 @@ enum LxAppSurface {
         }
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-            guard let touchedView = touch.view else { return true }
+            guard gestureRecognizer is UITapGestureRecognizer, let touchedView = touch.view else { return true }
             return !touchedView.isDescendant(of: contentView)
+        }
+
+        /// A web document's own scrolling would take the edge swipe; it waits until that has failed.
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldBeRequiredToFailBy other: UIGestureRecognizer
+        ) -> Bool {
+            gestureRecognizer is UIScreenEdgePanGestureRecognizer && other is UIPanGestureRecognizer
+                && other.view?.isDescendant(of: contentView) == true
         }
     }
 
@@ -2423,7 +2466,7 @@ enum LxAppSurface {
             closeButtonVisible: closeButton,
             dismissOnOutside: dismissOnOutside,
             modal: modal,
-            hasStrip: urlCallback && closeButton
+            hasStrip: urlCallback
         )
         let window = SurfaceWindow(windowScene: windowScene)
         window.passesBackgroundTouches = !modal && !dismissOnOutside
@@ -2514,7 +2557,7 @@ enum LxAppSurface {
         in container: UIView
     ) -> (browserTabId: String?, webView: WKWebView?, delegate: WKNavigationDelegate?)? {
         guard let url = URL(string: urlString), supportsWebSurfaceURL(url, urlCallback: urlCallback) else {
-            LXLog.error("invalid web surface url id=\(id) url=\(urlString)", category: "Surface", appId: appId, path: urlString)
+            LXLog.error("invalid web surface url id=\(id)", category: "Surface", appId: appId, path: urlCallback ? "(a sign-in)" : LXLog.loggableURL(urlString))
             return nil
         }
         if let opened = openStandaloneBrowserTab(
@@ -2526,6 +2569,10 @@ enum LxAppSurface {
         ) {
             let tabId = opened.toString().trimmingCharacters(in: .whitespacesAndNewlines)
             guard !tabId.isEmpty else { return nil }
+            // The ground is in the tab's looks, not the system's, or a dark one opens on white.
+            let dark = LxAppAppearanceRegistry.resolvedDark(appId: getBuiltinBrowserAppId().toString())
+                ?? LxAppAppearanceRegistry.hostIsDark()
+            container.overrideUserInterfaceStyle = dark ? .dark : .light
             return (tabId, nil, nil)
         }
         let wkWebView = InputReportingWebView(
@@ -2544,8 +2591,18 @@ enum LxAppSurface {
         }
         container.addSubview(wkWebView)
         pinToEdges(wkWebView, in: container)
+        layOnWhiteOncePainted(wkWebView)
         loadWebSurfaceURL(url, in: wkWebView)
         return (nil, wkWebView, delegate)
+    }
+
+    /// The card's ground shows until the first document has painted, so that a dark one does not
+    /// flash. From then on what a document leaves unpainted is white, or WebKit's dark canvas where
+    /// it declares `color-scheme: dark`: both only in an opaque view.
+    private static func layOnWhiteOncePainted(_ webView: WKWebView) {
+        webView.whenDocumentHasPainted {
+            WebViewManager.configureWebViewTransparency($0, transparent: false)
+        }
     }
 
     private static func presentInAside(
@@ -2635,6 +2692,7 @@ enum LxAppSurface {
             if #available(iOS 15.0, *) {
                 webView.underPageBackgroundColor = .clear
             }
+            layOnWhiteOncePainted(webView)
             WebViewManager.attachWebViewToContainer(webView, container: container)
             entry.webView = webView
             return
@@ -2853,39 +2911,67 @@ extension LxAppSurface {
         }
 
         func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor @Sendable () -> Void) {
-            ask(over: webView, .alert, message, by: frame) { _, _ in completionHandler() }
+            ask(over: webView, .alert, message, by: Self.asker(frame)) { _, _, _ in completionHandler() }
         }
 
         func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor @Sendable (Bool) -> Void) {
-            ask(over: webView, .confirm, message, by: frame) { accepted, _ in completionHandler(accepted) }
+            ask(over: webView, .confirm, message, by: Self.asker(frame)) { accepted, _, _ in completionHandler(accepted) }
         }
 
         func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor @Sendable (String?) -> Void) {
-            ask(over: webView, .prompt, prompt, defaultText: defaultText, by: frame) { accepted, text in
+            ask(over: webView, .prompt, prompt, defaultText: defaultText, by: Self.asker(frame)) { accepted, text, _ in
                 completionHandler(accepted ? text ?? "" : nil)
             }
         }
 
-        private func ask(
-            over webView: WKWebView, _ kind: WebDialog.Kind, _ message: String,
-            defaultText: String? = nil, by frame: WKFrameInfo,
-            answer: @escaping @MainActor (Bool, String?) -> Void
-        ) {
+        /// A server's user name and password; certificates are WebKit's to judge. Refused, the page
+        /// the server has for that shows.
+        func webView(_ webView: WKWebView, didReceive challenge: URLAuthenticationChallenge, completionHandler: @escaping @MainActor @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+            let space = challenge.protectionSpace
+            let logins = [
+                NSURLAuthenticationMethodDefault, NSURLAuthenticationMethodHTTPBasic,
+                NSURLAuthenticationMethodHTTPDigest, NSURLAuthenticationMethodNTLM,
+            ]
+            guard !space.isProxy(), logins.contains(space.authenticationMethod) else {
+                return completionHandler(.performDefaultHandling, nil)
+            }
+            let page = webView.url?.absoluteString ?? ""
+            let question = loginQuestion(space.protocol ?? "", space.host, space.port, page)
+            ask(
+                over: webView, .login, question.message.toString(), by: page,
+                title: question.title.toString()
+            ) { accepted, user, password in
+                guard accepted, let user, let password else {
+                    return completionHandler(.performDefaultHandling, nil)
+                }
+                completionHandler(
+                    .useCredential, URLCredential(user: user, password: password, persistence: .forSession))
+            }
+        }
+
+        private static func asker(_ frame: WKFrameInfo) -> String {
             let origin = frame.securityOrigin
-            let asker = origin.host.isEmpty
+            return origin.host.isEmpty
                 ? frame.request.url?.absoluteString ?? ""
                 : "\(origin.protocol)://\(origin.host)"
-            let title = urlSurfaceDialogTitle(surfaceId, asker).toString()
-            guard !title.isEmpty else { return answer(false, nil) }
+        }
+
+        private func ask(
+            over webView: WKWebView, _ kind: WebDialog.Kind, _ message: String,
+            defaultText: String? = nil, by asker: String, title: String? = nil,
+            answer: @escaping @MainActor (Bool, String?, String?) -> Void
+        ) {
+            let host = urlSurfaceDialogTitle(surfaceId, asker).toString()
+            guard !host.isEmpty else { return answer(false, nil, nil) }
             let key = UUID()
             let surfaceId = surfaceId
             let dialog = WebDialog.show(
-                over: webView, kind: kind.rawValue, title: title, message: message,
+                over: webView, kind: kind.rawValue, title: title ?? host, message: message,
                 defaultText: defaultText
-            ) { [weak self] accepted, text in
+            ) { [weak self] accepted, text, password in
                 self?.dialogs[key] = nil
                 urlSurfaceDialogClosed(surfaceId)
-                answer(accepted, text)
+                answer(accepted, text, password)
             }
             // The answer comes by itself when nothing could be shown.
             dialogs[key] = dialog
@@ -2894,6 +2980,10 @@ extension LxAppSurface {
         /// The surface goes, and what it asked goes with it, answered as Cancel.
         func dismissDialogs() {
             dialogs.values.forEach { $0.dismiss() }
+        }
+
+        func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType, decisionHandler: @escaping @MainActor @Sendable (WKPermissionDecision) -> Void) {
+            decisionHandler(.deny)
         }
 
         /// A sign-in takes no files. Before 18.4 iOS shows a picker of its own and asks nobody.

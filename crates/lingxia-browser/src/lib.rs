@@ -3,6 +3,8 @@ pub mod page;
 mod automation;
 mod chooser;
 mod downloads;
+#[cfg(any(target_os = "android", target_env = "ohos", test))]
+mod image;
 mod policy;
 mod tabs;
 mod types;
@@ -91,6 +93,18 @@ pub fn open_user_new_tab(owner: Option<(&str, u64)>) -> Result<String, lingxia_e
 /// Whether `tab_id` is on its start, where the shell shows the start page over it.
 pub fn tab_at_start(tab_id: &str) -> bool {
     tabs::browser_tab_info(tab_id).is_some_and(|tab| tab.at_start)
+}
+
+/// The address that failed or crashed, while the error page stands for it in `tab_id`.
+pub fn tab_failed_url(tab_id: &str) -> Option<String> {
+    tabs::browser_tab_failed_url(tab_id)
+}
+
+/// The addresses that failed in the tab's history, for a shell that goes back by itself.
+pub fn tab_failed_urls(tab_id: &str) -> Vec<String> {
+    automation::browser_tab_webview(tab_id)
+        .map(|webview| webview.failed_urls())
+        .unwrap_or_default()
 }
 
 /// Whether the start page over `tab_id` takes focus now; see [`open_user_new_tab`]. The
@@ -574,6 +588,18 @@ pub fn start_download(
         source_page_url,
         cookie,
     )
+}
+
+/// Puts the image at `url`, an http(s) or `data:` address, on the clipboard.
+#[cfg(any(target_os = "android", target_env = "ohos"))]
+pub fn copy_image(
+    tab_id: &str,
+    url: &str,
+    user_agent: Option<String>,
+    cookie: Option<String>,
+) -> Result<(), lingxia_error::Error> {
+    let page = tabs::browser_tab_info(tab_id).and_then(|tab| tab.current_url);
+    image::copy_image(url, user_agent, page, cookie)
 }
 
 #[doc(hidden)]

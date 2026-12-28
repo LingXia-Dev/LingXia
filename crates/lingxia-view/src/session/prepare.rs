@@ -383,7 +383,7 @@ impl ViewSession {
     }
 
     /// The `<List>` rows the interaction keeps built outside their windows, for the next frames.
-    pub fn set_pinned_rows(&mut self, pinned: HashMap<String, usize>) {
+    pub fn set_pinned_rows(&mut self, pinned: HashMap<String, Vec<usize>>) {
         self.pinned_rows = pinned;
     }
 
@@ -1065,6 +1065,7 @@ impl ViewSession {
                     &mut display,
                     &mut lists,
                     &mut offsets,
+                    &self.lists,
                     &self.pinned_rows,
                     &moves,
                     &mut placements,

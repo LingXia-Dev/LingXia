@@ -1,4 +1,6 @@
 use rong_rt::{InstallGlobalExecutorError, RongExecutor};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, LazyLock, Mutex};
 
 fn default_runtime_threads() -> usize {
     std::thread::available_parallelism()
@@ -52,6 +54,10 @@ pub(crate) fn load_bundled_app_config(
             let ui = load_ui_config(runtime);
             if let Some(ui) = ui.as_ref() {
                 config.guest_surfaces = guest_surfaces_from_ui_config(ui);
+                #[cfg(any(target_os = "android", target_os = "ios", target_env = "ohos"))]
+                if let Some(content) = home_main(ui, &config.home_app_id) {
+                    let _ = HOME_MAIN.set(content.clone());
+                }
             }
             if let Some(mut generated) = ui.as_ref().and_then(panels_from_ui_config) {
                 if let Some(existing) = config.panels.as_mut() {
@@ -89,6 +95,257 @@ fn load_ui_config(
     let mut content = String::new();
     reader.read_to_string(&mut content).ok()?;
     serde_json::from_str::<serde_json::Value>(&content).ok()
+}
+
+// Desktop registers the declared start with the window graph. Phones have no such graph.
+#[cfg(any(target_os = "android", target_os = "ios", target_env = "ohos", test))]
+fn home_main<'a>(ui: &'a serde_json::Value, home: &str) -> Option<&'a serde_json::Value> {
+    let id = ui["launch"]["initialSurface"].as_str()?;
+    let main = ui["surfaces"].as_array()?.iter().find(|s| s["id"] == id)?;
+    let content = &main["content"];
+    (main["role"] == "main" && content["kind"] == "lxapp" && content["appId"] == home)
+        .then_some(content)
+}
+
+#[cfg(any(target_os = "android", target_os = "ios", target_env = "ohos"))]
+static HOME_MAIN: std::sync::OnceLock<serde_json::Value> = std::sync::OnceLock::new();
+
+#[cfg(any(target_os = "android", target_os = "ios", target_env = "ohos", test))]
+fn home_start(content: &serde_json::Value) -> Result<lxapp::LxAppStartupOptions, String> {
+    let options =
+        lxapp::LxAppStartupOptions::for_page(content["page"].as_str(), content.get("query"))?;
+    Ok(options.start_only())
+}
+
+#[derive(Default)]
+struct FirstOpen {
+    external: usize,
+    requested: bool,
+    opening: bool,
+    opened: bool,
+}
+
+impl FirstOpen {
+    fn take_home(&mut self) -> bool {
+        if self.opening || self.opened || !self.requested || self.external != 0 {
+            return false;
+        }
+        self.opening = true;
+        true
+    }
+
+    fn home_finished(&mut self, opened: bool) {
+        self.opening = false;
+        self.opened |= opened;
+    }
+}
+
+static FIRST_OPEN: LazyLock<Mutex<FirstOpen>> = LazyLock::new(|| {
+    Mutex::new(FirstOpen {
+        opened: cfg!(windows),
+        ..Default::default()
+    })
+});
+
+static HOME_FINISHED: tokio::sync::Notify = tokio::sync::Notify::const_new();
+
+/// A link or tap keeps the first open through the registry check, until it needs a package.
+pub(crate) struct ExternalOpen<'a> {
+    first: &'a Mutex<FirstOpen>,
+    pending: AtomicBool,
+    start: fn(),
+}
+
+impl<'a> ExternalOpen<'a> {
+    fn reserve(first: &'a Mutex<FirstOpen>, start: fn()) -> Self {
+        let mut state = first.lock().unwrap_or_else(|e| e.into_inner());
+        let pending = !state.opened && !state.opening;
+        if pending {
+            state.external += 1;
+        }
+        Self {
+            first,
+            pending: AtomicBool::new(pending),
+            start,
+        }
+    }
+
+    fn finish(&self, opened: bool) {
+        let pending = self.pending.swap(false, Ordering::Relaxed);
+        if !pending && !opened {
+            return;
+        }
+        let mut first = self.first.lock().unwrap_or_else(|e| e.into_inner());
+        if pending {
+            first.external -= 1;
+        }
+        first.opened |= opened;
+        if opened {
+            HOME_FINISHED.notify_waiters();
+        }
+        if first.take_home() {
+            drop(first);
+            (self.start)();
+        }
+    }
+
+    pub(crate) async fn failed(&self) {
+        self.finish(false);
+        let phone = cfg!(any(
+            target_os = "android",
+            target_os = "ios",
+            target_env = "ohos"
+        ));
+        // An embedded host may never ask for home. Only expect that request during startup.
+        let grace = if phone && lingxia_host_config::home_app_id().is_some() {
+            std::time::Duration::from_secs(6).saturating_sub(lingxia_host_config::since_startup())
+        } else {
+            std::time::Duration::ZERO
+        };
+        self.wait_to_report(grace).await;
+    }
+
+    async fn wait_to_report(&self, grace: std::time::Duration) {
+        let deadline = tokio::time::Instant::now() + grace;
+        loop {
+            let finished = HOME_FINISHED.notified();
+            let requested = {
+                let first = self.first.lock().unwrap_or_else(|e| e.into_inner());
+                if first.opened || first.requested && first.external == 0 && !first.opening {
+                    return;
+                }
+                first.requested
+            };
+            if requested {
+                finished.await;
+            } else if tokio::time::Instant::now() >= deadline {
+                return;
+            } else {
+                let _ = tokio::time::timeout_at(deadline, finished).await;
+            }
+        }
+    }
+
+    pub(crate) fn opened(&self) {
+        self.finish(true);
+    }
+}
+
+impl Drop for ExternalOpen<'_> {
+    fn drop(&mut self) {
+        self.finish(false);
+    }
+}
+
+pub(crate) fn external_open() -> Arc<ExternalOpen<'static>> {
+    Arc::new(ExternalOpen::reserve(&FIRST_OPEN, start_home))
+}
+
+impl ExternalOpen<'static> {
+    pub(crate) async fn prepare(
+        self: &Arc<Self>,
+        prepare: impl Future<Output = Result<(), lingxia_error::Error>>,
+    ) -> Result<(), lingxia_error::Error> {
+        if self.pending.load(Ordering::Relaxed) {
+            let reservation = self.clone();
+            lxapp::__private::ON_NETWORK_NEEDED
+                .scope(Box::new(move || reservation.finish(false)), prepare)
+                .await?;
+        } else {
+            prepare.await?;
+        }
+        // Even an installed target can arrive during home's launch decision.
+        loop {
+            let finished = HOME_FINISHED.notified();
+            if !self.first.lock().unwrap_or_else(|e| e.into_inner()).opening {
+                break;
+            }
+            finished.await;
+        }
+        Ok(())
+    }
+}
+
+/// A rebuilt host resumes home itself only after the first open succeeded.
+#[cfg(any(
+    target_os = "android",
+    target_os = "ios",
+    target_os = "macos",
+    target_env = "ohos",
+    test
+))]
+fn request_home(first: &Mutex<FirstOpen>, start: fn(), wait_for_open: bool) -> bool {
+    let mut first = first.lock().unwrap_or_else(|e| e.into_inner());
+    let first_request = !first.requested;
+    first.requested = true;
+    if first.opened {
+        // A guest won. The host skips home, but no controller event is coming.
+        return first_request && !wait_for_open;
+    }
+    if first.take_home() {
+        drop(first);
+        start();
+    }
+    true
+}
+
+#[cfg(any(
+    target_os = "android",
+    target_os = "ios",
+    target_os = "macos",
+    target_env = "ohos"
+))]
+pub(crate) fn open_initial_home(wait_for_open: bool) -> bool {
+    request_home(&FIRST_OPEN, start_home, wait_for_open)
+}
+
+#[cfg(any(target_os = "ios", target_env = "ohos"))]
+pub(crate) fn retry_initial_home() {
+    let mut first = FIRST_OPEN.lock().unwrap_or_else(|e| e.into_inner());
+    if first.take_home() {
+        drop(first);
+        start_home();
+    }
+}
+
+struct HomeAttempt<'a> {
+    first: &'a Mutex<FirstOpen>,
+    opened: bool,
+}
+
+impl Drop for HomeAttempt<'_> {
+    fn drop(&mut self) {
+        self.first
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .home_finished(self.opened);
+        HOME_FINISHED.notify_waiters();
+        #[cfg(all(not(test), any(target_os = "ios", target_os = "macos")))]
+        if !self.opened {
+            crate::apple::initial_home_failed();
+        }
+    }
+}
+
+fn start_home() {
+    let mut attempt = HomeAttempt {
+        first: &FIRST_OPEN,
+        opened: false,
+    };
+    let Some(home) = lingxia_host_config::home_app_id() else {
+        return;
+    };
+    drop(crate::task::spawn_blocking_handle(move || {
+        let options = lxapp::LxAppStartupOptions::new("")
+            .start_only()
+            .set_release_type(lxapp::resolve_open_channel(home, None));
+        let result = lxapp::open_lxapp(home, options);
+        attempt.opened = result.is_ok();
+        drop(attempt);
+        if let Err(error) = result {
+            log::error!("Failed to open home {home}: {error}");
+        }
+    }));
 }
 
 /// The ids of the declared surfaces marked `guests: true`.
@@ -508,6 +765,16 @@ pub(crate) fn init_with_platform(
             ),
         )
     }?;
+    #[cfg(any(target_os = "android", target_os = "ios", target_env = "ohos"))]
+    if let Some(content) = HOME_MAIN.get()
+        && (content.get("page").is_some() || content.get("query").is_some())
+        && let Some(home) = home_app_id.as_deref().and_then(lxapp::try_get)
+    {
+        match home_start(content) {
+            Ok(options) => lxapp::__private::declare_home_start(&home, &options),
+            Err(error) => log::error!("Invalid home target: {error}"),
+        }
+    }
     if let Err(error) = crate::shell::initialize(runtime.clone()) {
         log::error!("Failed to initialize host shell state: {error}");
     }
@@ -546,6 +813,191 @@ pub(crate) fn init_with_platform(
 mod tests {
     use super::{guest_surfaces_from_ui_config, panels_from_ui_config, seed_display_language};
     use lingxia_host_config::PanelEdge;
+
+    #[test]
+    fn launch_surface_supplies_only_the_home_mains_page_and_typed_params() {
+        let params = serde_json::json!({"id": "x&y", "count": 3, "active": true});
+        let ui = serde_json::json!({
+            "launch": { "initialSurface": "inbox" },
+            "surfaces": [
+                { "id": "other", "role": "main", "content": {
+                    "kind": "lxapp", "appId": "guest", "page": "wrong"
+                }},
+                { "id": "inbox", "role": "main", "content": {
+                    "kind": "lxapp", "appId": "home", "page": "list", "query": params
+                }}
+            ]
+        });
+        assert!(super::home_main(&ui, "guest").is_none());
+        let options = super::home_start(super::home_main(&ui, "home").unwrap()).unwrap();
+        assert_eq!(options.page.as_deref(), Some("list"));
+        assert_eq!(
+            lxapp::startup::parse_query_string(&options.query).unwrap(),
+            params
+        );
+    }
+
+    #[test]
+    fn a_cold_link_is_delivered_before_the_phone_always_requests_home() {
+        use super::{ExternalOpen, request_home};
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static STARTS: AtomicUsize = AtomicUsize::new(0);
+        let start = || {
+            STARTS.fetch_add(1, Ordering::Relaxed);
+        };
+
+        let first = Default::default();
+        let link = ExternalOpen::reserve(&first, start);
+        assert!(request_home(&first, start, false));
+        link.opened();
+        assert!(!request_home(&first, start, false));
+        assert_eq!(STARTS.load(Ordering::Relaxed), 0);
+
+        let refused = Default::default();
+        let link = ExternalOpen::reserve(&refused, start);
+        assert!(request_home(&refused, start, false));
+        assert_eq!(STARTS.load(Ordering::Relaxed), 0);
+        link.finish(false);
+        assert_eq!(STARTS.load(Ordering::Relaxed), 1);
+
+        // The sign-in gate holds the link without ever invoking the handler.
+        let held = Default::default();
+        assert!(request_home(&held, start, false));
+        assert_eq!(STARTS.load(Ordering::Relaxed), 2);
+    }
+
+    #[test]
+    fn a_controller_does_not_wait_for_an_open_that_already_happened() {
+        for wait in [true, false] {
+            let first = Default::default();
+            super::ExternalOpen::reserve(&first, || {}).opened();
+            let answer = super::request_home(&first, || panic!("already open"), wait);
+            assert_eq!(answer, !wait);
+            assert!(!super::request_home(&first, || {}, false));
+        }
+    }
+
+    #[test]
+    fn a_dropped_reservation_releases_home_after_the_last_tap() {
+        let first = Default::default();
+        let link = super::ExternalOpen::reserve(&first, || {});
+        let tap = super::ExternalOpen::reserve(&first, || {});
+        super::request_home(&first, || panic!("the link is still pending"), false);
+        drop(link);
+        assert!(!first.lock().unwrap().opening);
+        drop(tap);
+        assert!(first.lock().unwrap().opening);
+    }
+
+    #[tokio::test]
+    async fn a_fast_failure_speaks_only_after_the_phone_has_a_host() {
+        let first = Default::default();
+        let tap = super::ExternalOpen::reserve(&first, || {});
+        tap.finish(false);
+        let report = tap.wait_to_report(std::time::Duration::from_secs(6));
+        tokio::pin!(report);
+        for requested in [false, true] {
+            if requested {
+                super::request_home(&first, || {}, false);
+            }
+            tokio::select! {
+                biased;
+                _ = &mut report => panic!("the failure notice had no host"),
+                _ = std::future::ready(()) => {}
+            }
+        }
+        first.lock().unwrap().home_finished(true);
+        super::HOME_FINISHED.notify_waiters();
+        report.await;
+    }
+
+    #[tokio::test]
+    async fn a_host_that_never_asks_for_home_does_not_keep_a_failure_notice() {
+        let first = Default::default();
+        let tap = super::ExternalOpen::reserve(&first, || {});
+        tap.finish(false);
+        tokio::time::timeout(
+            std::time::Duration::from_secs(1),
+            tap.wait_to_report(std::time::Duration::from_millis(10)),
+        )
+        .await
+        .unwrap();
+        assert!(!first.lock().unwrap().requested);
+    }
+
+    #[tokio::test]
+    async fn a_package_check_gives_home_the_first_open() {
+        use std::sync::{Arc, LazyLock, Mutex};
+        static FIRST: LazyLock<Mutex<super::FirstOpen>> = LazyLock::new(Default::default);
+        let tap = Arc::new(super::ExternalOpen::reserve(&FIRST, || {}));
+        super::request_home(&FIRST, || panic!("the tap is still pending"), false);
+        let ready = tap.prepare(async {
+            lxapp::__private::ON_NETWORK_NEEDED.with(|release| release());
+            Ok(())
+        });
+        tokio::pin!(ready);
+        tokio::select! {
+            biased;
+            _ = &mut ready => panic!("the target overtook home"),
+            _ = std::future::ready(()) => {}
+        }
+        assert!(FIRST.lock().unwrap().opening);
+        FIRST.lock().unwrap().home_finished(true);
+        super::HOME_FINISHED.notify_waiters();
+        ready.await.unwrap();
+        tap.opened();
+        assert!(!super::request_home(&FIRST, || {}, false));
+    }
+
+    #[tokio::test]
+    async fn an_installed_tap_waits_for_home_already_opening() {
+        use std::sync::{Arc, LazyLock, Mutex};
+        static FIRST: LazyLock<Mutex<super::FirstOpen>> = LazyLock::new(Default::default);
+        super::request_home(&FIRST, || {}, false);
+        let attempt = super::HomeAttempt {
+            first: &FIRST,
+            opened: false,
+        };
+        let tap = Arc::new(super::ExternalOpen::reserve(&FIRST, || {}));
+        let ready = tap.prepare(async { Ok(()) });
+        tokio::pin!(ready);
+        tokio::select! {
+            biased;
+            _ = &mut ready => panic!("the installed target overtook home"),
+            _ = std::future::ready(()) => {}
+        }
+        drop(attempt);
+        ready.await.unwrap();
+        assert!(super::request_home(&FIRST, || {}, false));
+        assert!(FIRST.lock().unwrap().opening);
+    }
+
+    #[test]
+    fn foreground_only_retries_a_requested_failed_home() {
+        let mut first = super::FirstOpen::default();
+        assert!(!first.take_home());
+        let first = std::sync::Mutex::new(first);
+        super::request_home(&first, || {}, false);
+        let mut state = first.lock().unwrap();
+        assert!(!state.take_home());
+        state.home_finished(false);
+        assert!(state.take_home());
+        state.home_finished(true);
+        assert!(!state.take_home());
+    }
+
+    #[test]
+    fn a_failed_home_open_can_be_requested_again() {
+        let first = Default::default();
+        let ask = || super::request_home(&first, || {}, false);
+        assert!(ask());
+        assert!(super::request_home(&first, || panic!("opening"), false));
+        first.lock().unwrap().home_finished(false);
+        assert!(ask());
+        assert!(first.lock().unwrap().opening);
+        first.lock().unwrap().home_finished(true);
+        assert!(!ask());
+    }
 
     #[test]
     fn seeds_saved_display_language_before_runtime_init() {

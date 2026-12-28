@@ -21,6 +21,15 @@ const mocks = defineMocks({
   'GET **/proxy': async (_req, ctx) => ({ json: await (await ctx.fetch('https://h/x')).json() }),
 });
 void mocks;
+
+defineMocks({
+  'native account.signIn': async function* (_input, ctx) {
+    const document = ctx.grantWebDocument('https://id.example/', { callbackUrl: 'example-app://signed-in' });
+    yield { source: document.source };
+    const callback: string = await document.result;
+    return { callback };
+  },
+});
 const root: RootMocks = mocks;
 void root;
 

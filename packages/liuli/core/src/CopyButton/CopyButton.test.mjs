@@ -8,7 +8,7 @@ test('Inline: a press puts the text on the clipboard; the button is renamed Copi
   assert.equal(screen.getByTestId('code').props.ariaLabel, 'Copy');
   screen.press(screen.getByTestId('code'));
   await screen.settle();
-  assert.deepEqual(screen.clipboard, ['LX-7F2C-91QA']);
+  assert.deepEqual(screen.clipboard, [{ text: 'LX-7F2C-91QA' }]);
   assert.equal(screen.getByTestId('code').props.ariaLabel, 'Copied');
   const status = screen.getByTestId('code-status');
   assert.deepEqual([status.props.role, textOf(status), status.props.anchorArea], ['status', 'Copied', 'top']);
@@ -22,7 +22,7 @@ test('InviteLink: a labeled button keeps its words, and copies the link', async 
   const screen = await renderExample('CopyButton/CopyButton', 'InviteLink');
   screen.press(screen.getByTestId('invite'));
   await screen.settle();
-  assert.deepEqual(screen.clipboard, ['https://notes.example.com/s/q3-plan']);
+  assert.deepEqual(screen.clipboard, [{ text: 'https://notes.example.com/s/q3-plan' }]);
   assert.equal(textOf(screen.getByTestId('invite')), 'Copy link');
 });
 
@@ -44,6 +44,6 @@ test('text as a function is built at the press; onCopy hears the copy after it i
   screen.press(screen.getByTestId('add'));
   screen.press(screen.getByTestId('csv'));
   await screen.settle();
-  assert.deepEqual(screen.clipboard, ['rows: 2']);
+  assert.deepEqual(screen.clipboard, [{ text: 'rows: 2' }]);
   assert.equal(textOf(screen.getByTestId('heard')), 'rows: 2');
 });

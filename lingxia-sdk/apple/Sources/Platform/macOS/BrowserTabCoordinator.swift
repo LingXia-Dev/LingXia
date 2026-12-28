@@ -105,7 +105,7 @@ final class BrowserTabCoordinator: NSObject {
 
     // UI
     private var browserView: NSView?
-    private let toolbar = LxAppHostThemeLayerView(role: .surfaceBackground)
+    let toolbar = LxAppHostThemeLayerView(role: .surfaceBackground)
     private let backButton = NSButton()
     private let forwardButton = NSButton()
     private let refreshButton = NSButton()
@@ -408,6 +408,7 @@ final class BrowserTabCoordinator: NSObject {
     /// and therefore collapse to a no-op.
     func synchronizeTabsFromCore() {
         applyStartPresentation()
+        applyErrorPage()
         let data = Data(browserTabIdsJson().toString().utf8)
         guard let coreTabIDs = try? JSONDecoder().decode([String].self, from: data) else {
             return
@@ -617,7 +618,7 @@ final class BrowserTabCoordinator: NSObject {
         guard let webView = findWebView(for: id), let window = webView.window else {
             return nil
         }
-        if webView.superview == nil || webView.superview !== webContainer {
+        if webView.superview !== webContainer, !webView.fillsScreen {
             attachWebViewToContainer(webView)
             activeWebView = webView
             observeActiveWebView(webView)
@@ -664,6 +665,7 @@ final class BrowserTabCoordinator: NSObject {
     }
 
     private func attachWebViewToContainer(_ webView: WKWebView) {
+        guard !webView.fillsScreen else { return }
         let constraintsToDeactivate = webContainer.constraints.filter { constraint in
             constraint.firstItem as AnyObject === webView || constraint.secondItem as AnyObject === webView
         }
@@ -733,9 +735,10 @@ final class BrowserTabCoordinator: NSObject {
             }
         }
 
-        canGoBackObservation = webView.observe(\.canGoBack, options: [.new]) { [weak self] webView, _ in
+        canGoBackObservation = webView.observe(\.canGoBack, options: [.new]) { [weak self] _, _ in
             Task { @MainActor in
-                self?.updateBackButtonState(canGoBack: webView.canGoBack)
+                guard let self else { return }
+                self.updateBackButtonState(canGoBack: self.hasPageBefore)
             }
         }
 
@@ -755,6 +758,7 @@ final class BrowserTabCoordinator: NSObject {
         urlObservation = nil
         canGoBackObservation = nil
         canGoForwardObservation = nil
+        activeWebView?.leaveScreen()
         activeWebView?.removeFromSuperview()
         activeWebView = nil
         updateBackButtonState(canGoBack: false)
@@ -817,7 +821,7 @@ final class BrowserTabCoordinator: NSObject {
 
         guard let openedTab else {
             LXLog.error(
-                "openBrowserTab failed for \(owner.appId)/\(owner.sessionId) url=\(url) stableTabId=\(requestedStableTabId ?? "")",
+                "openBrowserTab failed for \(owner.appId)/\(owner.sessionId) url=\(LXLog.loggableURL(url)) stableTabId=\(requestedStableTabId ?? "")",
                 category: "BrowserTabCoordinator"
             )
             return nil
@@ -1000,11 +1004,12 @@ final class BrowserTabCoordinator: NSObject {
             showBrowserView()
             attachWebViewToContainer(webView)
             activeWebView = webView
+            BrowserTabZoom.restore(webView)
             observeActiveWebView(webView)
             addressField.stringValue = displayableURL(
                 logicalURL(for: tabId, webViewURL: webView.url?.absoluteString)
             )
-            updateBackButtonState(canGoBack: webView.canGoBack)
+            updateBackButtonState(canGoBack: hasPageBefore)
             applyStartPresentation()
             return
         }
@@ -1030,8 +1035,8 @@ final class BrowserTabCoordinator: NSObject {
     // MARK: - Navigation Actions
 
     @objc private func backClicked() {
-        guard let webView = activeWebView, webView.canGoBack else { return }
-        webView.goBack()
+        guard let webView = activeWebView, let activeTabId else { return }
+        webView.goBack(inTab: tabIdString(activeTabId))
         syncAddressFieldSoon(for: webView)
     }
 
@@ -1042,7 +1047,8 @@ final class BrowserTabCoordinator: NSObject {
     }
 
     @objc private func refreshClicked() {
-        activeWebView?.reload()
+        guard activeWebView != nil, let activeTabId else { return }
+        _ = browserTabReload(tabIdString(activeTabId))
     }
 
     // MARK: - Page menu / bookmarks
@@ -1083,7 +1089,7 @@ final class BrowserTabCoordinator: NSObject {
             ? LxAppHostTheme.accent
             : LxAppHostTheme.mutedForeground
         pinButton.toolTip = L10n.string(pinned ? "lx_browser_unpin" : "lx_browser_pin_to_sidebar")
-        pinButton.setAccessibilityLabel(pinButton.toolTip ?? "")
+        pinButton.setAccessibleName(pinButton.toolTip ?? "")
     }
 
     /// Draws the actions the web UI set for the active tab while it shows `url`.
@@ -1115,7 +1121,7 @@ final class BrowserTabCoordinator: NSObject {
                 ? LxAppHostTheme.accent
                 : LxAppHostTheme.mutedForeground
             button.toolTip = action.label
-            button.setAccessibilityLabel(action.label)
+            button.setAccessibleName(action.label)
             button.tag = index
             button.target = self
             button.action = #selector(addressActionClicked(_:))
@@ -1230,7 +1236,7 @@ final class BrowserTabCoordinator: NSObject {
 
     /// Browser-scope keyboard shortcuts (active only while a browser tab is
     /// frontmost): ⌘ plus an address-bar action's key presses it, ⌘Y opens
-    /// history, ⇧⌘C copies the link.
+    /// history, ⇧⌘C copies the link, ⌘+, ⌘- and ⌘0 zoom the page from the address bar too.
     private func handleShortcut(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let key = event.charactersIgnoringModifiers?.lowercased()
@@ -1242,6 +1248,14 @@ final class BrowserTabCoordinator: NSObject {
            let action = addressActions.first(where: { $0.key == key })
         {
             pressAddressAction(action.id)
+            return true
+        }
+        // In the page itself the key is the page's first.
+        if !startPresented, let webView = activeWebView, let browserView, let zoom = BrowserZoom(event),
+           let focused = webView.window?.firstResponder as? NSView,
+           focused.isDescendant(of: browserView), !focused.isDescendant(of: webView)
+        {
+            BrowserTabZoom.apply(zoom, to: webView)
             return true
         }
         if flags == [.command], key == "y", browserSystemPagesEnabled() {
@@ -1309,7 +1323,7 @@ final class BrowserTabCoordinator: NSObject {
 
     // MARK: - Browser View Setup
 
-    private func setupBrowserViewIfNeeded() {
+    func setupBrowserViewIfNeeded() {
         guard browserView == nil else { return }
 
         // Browser keyboard shortcuts (⌘D bookmark, ⌘Y history, ⇧⌘C copy link). Swallowed
@@ -1362,6 +1376,9 @@ final class BrowserTabCoordinator: NSObject {
 
         configureButton(refreshButton, iconName: "icon_browser_refresh", action: #selector(refreshClicked))
         toolbar.addSubview(refreshButton)
+        backButton.followName("lx_common_back")
+        forwardButton.followName("lx_common_forward")
+        refreshButton.followName("lx_common_refresh")
 
         addressBarContainer.translatesAutoresizingMaskIntoConstraints = false
         addressBarContainer.layer?.cornerRadius = 6
@@ -1369,7 +1386,7 @@ final class BrowserTabCoordinator: NSObject {
 
         addressField.translatesAutoresizingMaskIntoConstraints = false
         addressField.font = NSFont.systemFont(ofSize: 13)
-        addressField.placeholderString = L10n.string("lx_browser_address_placeholder")
+        addressField.followLanguage { $0.placeholderString = L10n.string("lx_browser_address_placeholder") }
         addressField.isBordered = false
         addressField.drawsBackground = false
         addressField.focusRingType = .none
@@ -1396,18 +1413,17 @@ final class BrowserTabCoordinator: NSObject {
         pinButton.target = self
         pinButton.action = #selector(pinClicked)
         pinButton.toolTip = L10n.string("lx_browser_pin_to_sidebar")
+        pinButton.setAccessibleName(pinButton.toolTip ?? "")
         pinButton.isHidden = true
         addressBarContainer.addSubview(pinButton)
 
         configureButton(bookmarksButton, iconName: "icon_bookmarks", action: #selector(bookmarksClicked))
-        bookmarksButton.toolTip = L10n.string("lx_browser_bookmarks")
-        bookmarksButton.setAccessibilityLabel(bookmarksButton.toolTip ?? "")
+        bookmarksButton.followName("lx_browser_bookmarks", toolTip: true)
         toolbar.addSubview(bookmarksButton)
         bookmarksButton.isHidden = !pageActionsVisible || !showsBookmarksManager
 
         configureButton(menuButton, iconName: "icon_page_menu", action: #selector(menuClicked))
-        menuButton.toolTip = L10n.string("lx_browser_page_menu")
-        menuButton.setAccessibilityLabel(menuButton.toolTip ?? "")
+        menuButton.followName("lx_browser_page_menu", toolTip: true)
         toolbar.addSubview(menuButton)
         menuButton.isHidden = !pageActionsVisible
 
@@ -1575,7 +1591,7 @@ final class BrowserTabCoordinator: NSObject {
         }
         compactBrowserBar.update(
             address: displayableURL(rawURL),
-            canGoBack: interacted && (activeWebView?.canGoBack ?? false),
+            canGoBack: interacted && hasPageBefore,
             canGoForward: interacted && (activeWebView?.canGoForward ?? false),
             canReload: activeWebView != nil,
             tabs: tabIds.map { id in
@@ -1599,8 +1615,23 @@ final class BrowserTabCoordinator: NSObject {
         closeTab(id: id)
     }
 
+    private var hasPageBefore: Bool {
+        guard let activeWebView, let activeTabId else { return false }
+        return activeWebView.canGoBack(inTab: tabIdString(activeTabId))
+    }
+
+    /// The error page has the address that failed, and another page before it.
+    private func applyErrorPage() {
+        guard let activeWebView, let activeTabId else { return }
+        syncAddressField(logicalURL(for: activeTabId, webViewURL: activeWebView.url?.absoluteString))
+        updateBackButtonState(canGoBack: hasPageBefore)
+    }
+
     private func updateBackButtonState(canGoBack: Bool) {
         NavButtonState.apply(backButton, enabled: canGoBack && activeTabInteracted())
+        if let activeTabId {
+            activeWebView?.swipesBetweenPages(true, inTab: tabIdString(activeTabId))
+        }
         refreshCompactBrowserBar()
     }
 
@@ -1621,7 +1652,7 @@ final class BrowserTabCoordinator: NSObject {
         guard let id = activeTabId, !interactedTabs.contains(id) else { return }
         interactedTabs.insert(id)
         if let webView = activeWebView {
-            updateBackButtonState(canGoBack: webView.canGoBack)
+            updateBackButtonState(canGoBack: hasPageBefore)
             updateForwardButtonState(canGoForward: webView.canGoForward)
         }
     }
@@ -1663,11 +1694,11 @@ final class BrowserTabCoordinator: NSObject {
 
     private func logicalURL(for tabId: String, webViewURL: String?) -> String {
         let raw = webViewURL?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        // The load-error document sits at about:blank; the tab keeps the URL that failed.
+        // The load-error document sits at about:blank; the core keeps the URL that failed.
         if raw.isEmpty || raw.caseInsensitiveCompare("about:blank") == .orderedSame {
             // At its start the tab has no address, whatever it showed before.
             if browserTabAtStart(tabIdString(tabId)) { return "" }
-            return lastObservedURLs[tabId] ?? ""
+            return browserTabFailedUrl(tabIdString(tabId))?.toString() ?? lastObservedURLs[tabId] ?? ""
         }
         return raw
     }

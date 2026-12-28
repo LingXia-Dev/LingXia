@@ -19,12 +19,14 @@ import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.ImageView
 import com.lingxia.app.Lingxia
 import com.lingxia.app.LxLog
 import com.lingxia.lxapp.CoverLayout
+import com.lingxia.lxapp.SurfaceLine
 import com.lingxia.lxapp.DevServiceMark
 import com.lingxia.lxapp.LxApp
 import com.lingxia.lxapp.GpuPage
@@ -84,7 +86,8 @@ internal object LxAppSurface {
         val appId: String,
         val pageInstanceId: String?,
         val overlay: FrameLayout,
-        val contentView: View,
+        /** A browser tab gets a new one after a crash. */
+        var contentView: View,
         val browserTabId: String?,
         val fullScreen: Boolean,
         val modal: Boolean,
@@ -98,6 +101,7 @@ internal object LxAppSurface {
         val inAside: Boolean = false,
         /** The card, in the colour of what it holds. */
         val ground: GradientDrawable? = null,
+        val line: SurfaceLine? = null,
         var windowSnapshot: ImmersiveWindowUi.Snapshot? = null,
     )
 
@@ -129,11 +133,11 @@ internal object LxAppSurface {
         /** What the surface shows, as log context. */
         val logPath: String get() = when {
             urlCallback -> "(a sign-in)"
-            content == CONTENT_URL -> url
+            content == CONTENT_URL -> Lingxia.loggableUrl(url)
             else -> webtag
         }
 
-        val hasStrip: Boolean get() = urlCallback && closeButton
+        val hasStrip: Boolean get() = urlCallback
     }
 
     private enum class PendingVisibility {
@@ -174,9 +178,11 @@ internal object LxAppSurface {
         if (content == CONTENT_PAGE && (webtag.isBlank() || pageInstanceId.isBlank())) return false
         if (content == CONTENT_URL && !isSupportedUrl(url, urlCallback)) return false
         if (content != CONTENT_PAGE && content != CONTENT_URL) return false
-        val activity = LxApp.getCurrentActivity() ?: return false
+        val activity = LxApp.getCurrentActivity()
+        // At a cold start Logic runs before the first activity: a sign-in waits for it.
+        if (activity == null && !urlCallback) return false
         // Home owns what the host opens over any lxapp, as a sign-in's cover: it need not be on screen.
-        if (activity.paneOf(appId) == null && appId != LxApp.homeAppId) {
+        if (activity != null && activity.paneOf(appId) == null && appId != LxApp.homeAppId) {
             LxLog.w(TAG, "present: active appId=${activity.getAppId()} does not match $appId", appId = appId)
             return false
         }
@@ -205,6 +211,23 @@ internal object LxAppSurface {
         synchronized(stateLock) {
             pendingRequests[request.id] = request
         }
+        if (activity != null) {
+            showIn(activity, request)
+            return true
+        }
+        LxApp.withCurrentActivity { first ->
+            val waits = synchronized(stateLock) { pendingRequests.containsKey(id) }
+            when {
+                !waits -> Unit
+                first != null && (first.paneOf(appId) != null || appId == LxApp.homeAppId) ->
+                    showIn(first, request)
+                else -> closePendingRequest(id, appId, "failed")
+            }
+        }
+        return true
+    }
+
+    private fun showIn(activity: LxAppActivity, request: Request) {
         activity.runOnUiThread {
             if (request.content == CONTENT_URL) {
                 val tabId = NativeApi.openStandaloneBrowserTab(
@@ -237,7 +260,6 @@ internal object LxAppSurface {
                 mountWhenReady(activity, request, 0)
             }
         }
-        return true
     }
 
     private var lastPlanSequence = 0L
@@ -348,16 +370,22 @@ internal object LxAppSurface {
     @JvmStatic
     fun close(id: String, appId: String, reason: String): Boolean {
         if (id.isBlank() || appId.isBlank()) return false
-        val activity = LxApp.getCurrentActivity() ?: return false
-        activity.runOnUiThread {
-            val normalizedReason = normalizeReason(reason)
+        val normalizedReason = normalizeReason(reason)
+        val closing = Runnable {
             if (!closeEntry(id, appId, normalizedReason)) {
                 if (!closePendingRequest(id, appId, normalizedReason)) {
                     NativeApi.onSurfaceClosed(appId, id, normalizedReason)
                 }
             }
         }
-        return true
+        val activity = LxApp.getCurrentActivity()
+        if (activity != null) {
+            activity.runOnUiThread(closing)
+            return true
+        }
+        if (synchronized(stateLock) { pendingRequests[id]?.appId != appId }) return false
+        // The first activity may come at this moment and show it: the main thread puts them in order.
+        return android.os.Handler(android.os.Looper.getMainLooper()).post(closing)
     }
 
     /**
@@ -538,6 +566,11 @@ internal object LxAppSurface {
                     }
                 }
             }
+            if (!fillsScreen) {
+                foreground = SurfaceLine(this, cornerRadiusPx, seatedSheet).apply {
+                    setStroke(1, OverlayPalette.of(activity).separator)
+                }
+            }
             clipToOutline = Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP
             // Full-screen drill-in surfaces are page-like, not cards. Keeping a
             // card elevation here can place the WebView above the back affordance
@@ -553,7 +586,8 @@ internal object LxAppSurface {
         val closeButton = if (request.closeButton) createSurfaceCloseButton(activity, request) else null
         closeButton?.let { surface.addView(it) }
         val layOut = {
-            applySafeLayout(activity, rootView, overlay, surface, contentView, closeButton, request)
+            val shown = synchronized(stateLock) { entries[request.id] }?.contentView ?: contentView
+            applySafeLayout(activity, rootView, overlay, surface, shown, closeButton, request)
         }
 
         layOut()
@@ -607,10 +641,12 @@ internal object LxAppSurface {
             modal = request.modal,
             immersive = immersive,
             ground = ground,
+            line = surface.foreground as? SurfaceLine,
         )
         synchronized(stateLock) {
             entries[request.id] = entry
         }
+        followTabView(activity, surface, entry)
 
         if (requestedVisibility == PendingVisibility.HIDE) {
             applyEntryVisibility(activity, entry, false)
@@ -646,18 +682,53 @@ internal object LxAppSurface {
             inAside = true,
         )
         synchronized(stateLock) { entries[request.id] = entry }
+        followTabView(activity, holder, entry)
         val host = request.url.takeIf { request.content == CONTENT_URL }
             ?.let { Uri.parse(it).host?.removePrefix("www.") }
         activity.aside.adopt(
             request.id,
             holder,
             title = {
-                (contentView as? android.webkit.WebView)?.title?.takeIf { it.isNotBlank() && !it.startsWith("http") }
+                (entry.contentView as? android.webkit.WebView)?.title?.takeIf { it.isNotBlank() && !it.startsWith("http") }
                     ?: host ?: request.id
             },
             close = { close(request.id, request.appId, "user") },
         )
         Log.d(TAG, "presented id=${request.id} appId=${request.appId} content=${request.logPath} in side panel")
+    }
+
+    /** The runtime takes a crashed view of a browser tab out of [place] and makes a new one. */
+    private fun followTabView(activity: Activity, place: ViewGroup, entry: Entry) {
+        if (entry.browserTabId == null) return
+        place.setOnHierarchyChangeListener(object : ViewGroup.OnHierarchyChangeListener {
+            override fun onChildViewAdded(parent: View, child: View) = Unit
+
+            override fun onChildViewRemoved(parent: View, child: View) {
+                if (child === entry.contentView) placeNewTabView(activity, place, entry, 0)
+            }
+        })
+    }
+
+    private fun placeNewTabView(activity: Activity, place: ViewGroup, entry: Entry, attempt: Int) {
+        val tabId = entry.browserTabId ?: return
+        if (synchronized(stateLock) { entries[entry.id] } !== entry) return
+        val view = NativeApi.findBrowserTabWebView(tabId)?.takeIf { it !== entry.contentView }
+        if (view == null) {
+            if (attempt < MOUNT_RETRY_COUNT) {
+                activity.window?.decorView?.postDelayed(
+                    { placeNewTabView(activity, place, entry, attempt + 1) },
+                    MOUNT_RETRY_DELAY_MS
+                )
+            } else {
+                LxLog.w(TAG, "no new view for crashed tabId=$tabId", appId = entry.appId)
+            }
+            return
+        }
+        (view.parent as? ViewGroup)?.removeView(view)
+        view.visibility = if (entry.inAside) View.VISIBLE else entry.overlay.visibility
+        val params = entry.contentView.layoutParams
+        entry.contentView = view
+        place.addView(view, 0, params)
     }
 
     /**
@@ -859,9 +930,8 @@ internal object LxAppSurface {
             NativeApi.browserTabClose(entry.browserTabId)
         } else if (entry.pageInstanceId != null) {
             entry.contentView.pause()
-        } else if (entry.contentView is android.webkit.WebView) {
-            entry.contentView.stopLoading()
-            entry.contentView.destroy()
+        } else {
+            (entry.contentView as? android.webkit.WebView)?.let { it.stopLoading(); it.destroy() }
         }
 
         if (notifyNative) {
@@ -1025,6 +1095,21 @@ internal object LxAppSurface {
                     nextUrl: String?
                 ): Boolean =
                     nextUrl == null || !NativeApi.urlSurfaceLoads(surfaceId, nextUrl, true, false)
+
+                override fun shouldInterceptRequest(
+                    view: android.webkit.WebView?,
+                    request: WebResourceRequest?
+                ): WebResourceResponse? {
+                    if (!urlCallback || request?.url == null) return null
+                    return module?.refuseUnasked(
+                        request,
+                        acted = { NativeApi.urlSurfacePersonActed(surfaceId, true) }
+                    ) {
+                        NativeApi.urlSurfaceLoads(
+                            surfaceId, request.url.toString(), request.isForMainFrame, false
+                        )
+                    }
+                }
             }
             webChromeClient = object : WebChromeClient() {
                 // target=_blank / window.open: the runtime decides, the login sheet stays.
@@ -1194,6 +1279,7 @@ internal object LxAppSurface {
     fun restyleFloors(activity: Activity) {
         synchronized(stateLock) { entries.values.toList() }.forEach { entry ->
             entry.ground?.setColor(floorColor(activity, entry.appId, entry.id))
+            entry.line?.setStroke(1, OverlayPalette.of(activity).separator)
         }
     }
 

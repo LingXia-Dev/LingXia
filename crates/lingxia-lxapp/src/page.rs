@@ -72,9 +72,7 @@ pub type GpuChunkReader = Arc<dyn Fn(&str) -> Result<String, lingxia_error::Erro
 /// `about:blank` with no diagnostic.
 const PAGE_SVC_READY_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// Set at most once per process, when the launch face lifts: on home's first
-/// `OnReady`, or on a launch cover's (see [`set_launch_reveal_gate`]). Hosts dismiss
-/// the startup splash overlay on this signal.
+/// The opening main or its launch cover reached `OnReady` (see [`set_launch_reveal_gate`]).
 static HOME_FIRST_READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 static RELAUNCH_OBSERVER: std::sync::OnceLock<fn()> = std::sync::OnceLock::new();
@@ -278,25 +276,42 @@ pub(crate) fn release_launch_cover(page_instance_id: &str) {
     }
 }
 
-/// Told by a desktop shell whose first window waits for `page` that it failed before it drew.
-/// The window does not wait for home then, as if it had rendered.
+/// Show the opening page's recovery panel as soon as it replaces the missing frame.
 #[doc(hidden)]
 pub fn home_failed_to_render(page: &PageInstance) {
-    notify_home_first_ready_once(&page.appid(), &page.instance_id_string());
+    #[cfg(not(windows))]
+    if !page
+        .owning_lxapp()
+        .current_page()
+        .is_ok_and(|current| current.instance_id() == page.instance_id())
+    {
+        return;
+    }
+    notify_home_first_ready_once(page);
 }
 
-fn notify_home_first_ready_once(appid: &str, page_instance_id: &str) {
-    let home = lingxia_host_config::home_app_id() == Some(appid);
-    if HOME_FIRST_READY.load(std::sync::atomic::Ordering::Relaxed)
-        || !home && !lxapp::is_registered_owner(appid)
+fn notify_home_first_ready_once(page: &PageInstance) {
+    if HOME_FIRST_READY.load(Ordering::Relaxed) {
+        return;
+    }
+    let appid = page.appid();
+    if lxapp::is_registered_owner(&appid) {
+        with_launch_reveal(|state| state.rendered_cover(&page.instance_id_string()));
+        return;
+    }
+    let Some(home) = lingxia_host_config::home_app_id() else {
+        return;
+    };
+    // A launch link can put another main in front without ever opening home.
+    if home != appid
+        && (cfg!(target_os = "windows")
+            || page.is_isolated()
+            || lxapp::get_current_lxapp().0 != appid)
     {
         return;
     }
     with_launch_reveal(|state| {
-        if !home {
-            return state.rendered_cover(page_instance_id);
-        }
-        state.rendered(page_instance_id, || {
+        state.rendered(&page.instance_id_string(), || {
             // Without a launch face this signal shows the first window, which must not wait on
             // a page that renders inside it; a desktop asked before showing it.
             lingxia_host_config::splash_visible_for().is_some()
@@ -472,7 +487,7 @@ pub(crate) struct PageInstanceInner {
     dev_theme: Mutex<Option<serde_json::Value>>,
     webview_create_in_flight: AtomicBool,
     initial_setup_succeeded: AtomicBool,
-    /// Installed as the stack root by `lx.nav.reset`; Back leaves the app instead of going home.
+    /// Installed as the start page or by `lx.nav.reset`; Back leaves the app instead of going home.
     reset_root: AtomicBool,
 }
 
@@ -524,6 +539,7 @@ pub struct PageState {
     entry: EntryPhase,
     /// What the container wants, and whether `onShow` has caught up with it.
     visibility: Visibility,
+    returns_with_host: bool,
     /// Tracks whether the current WebView document has completed its bridge handshake.
     bridge_ready: bool,
     /// Logic-enabled pages must wait for AppService bridge readiness before onLoad.
@@ -773,6 +789,7 @@ impl PageInstance {
             render_status: PageRenderStatus::Unstarted,
             entry: EntryPhase::Idle,
             visibility: Visibility::Hidden,
+            returns_with_host: false,
             bridge_ready: false,
             requires_bridge_ready,
             ready_dispatched: false,
@@ -1389,16 +1406,31 @@ impl PageInstance {
     /// Its lxapp's window goes, which no host reports for the page: one that heard `onShow` hears
     /// `onHide`, and none counts as shown any more.
     pub(crate) fn hide_at_close(&self) {
-        let heard_show = {
+        self.dispatch_lifecycle_event(PageLifecycleEvent::OnHide);
+    }
+
+    /// Remember the instance even if its first show is still waiting for load.
+    pub(crate) fn move_with_host(&self, seen: bool, on_screen: bool) {
+        let mut events = Vec::new();
+        {
             let mut state = self.inner.state.lock().unwrap();
-            let heard_show = state.event == Some(PageLifecycleEvent::OnShow);
-            if !heard_show {
-                state.visibility = Visibility::Hidden;
-            }
-            heard_show
-        };
-        if heard_show {
-            self.dispatch_lifecycle_event(PageLifecycleEvent::OnHide);
+            let event = if seen {
+                if !std::mem::take(&mut state.returns_with_host) || !on_screen {
+                    return;
+                }
+                PageLifecycleEvent::OnShow
+            } else {
+                if !on_screen || state.visibility == Visibility::Hidden {
+                    return;
+                }
+                PageLifecycleEvent::OnHide
+            };
+            Self::collect_lifecycle_events(&mut state, event, &mut events);
+            state.returns_with_host = !seen;
+        }
+        self.fire_lifecycle_events(events);
+        if seen {
+            self.mark_active();
         }
     }
 
@@ -1884,6 +1916,9 @@ impl PageInstance {
         ));
 
         state.visibility = Visibility::Hidden;
+        if event == PageLifecycleEvent::OnHide && state.event != Some(PageLifecycleEvent::OnShow) {
+            return;
+        }
         if event == PageLifecycleEvent::OnUnload {
             Self::forget_given(state);
         }
@@ -1917,7 +1952,7 @@ impl PageInstance {
             .iter()
             .any(|(event, _)| *event == PageLifecycleEvent::OnReady)
         {
-            notify_home_first_ready_once(&appid, &self.instance_id_string());
+            notify_home_first_ready_once(self);
         }
 
         for (event, query) in events_to_fire {
@@ -2290,6 +2325,12 @@ impl PageInstance {
         event: PageLifecycleEvent,
         events_to_fire: &mut Vec<(PageLifecycleEvent, Option<String>)>,
     ) {
+        if matches!(
+            event,
+            PageLifecycleEvent::OnShow | PageLifecycleEvent::OnHide | PageLifecycleEvent::OnUnload
+        ) {
+            state.returns_with_host = false;
+        }
         // OnPullDownRefresh is a simple event that fires immediately without state tracking
         if event == PageLifecycleEvent::OnPullDownRefresh {
             events_to_fire.push((event, None));
@@ -4024,7 +4065,16 @@ impl WebViewDelegate for PageInstance {
             ClassifiedNavigation::Started => self.notify_page_started(),
             ClassifiedNavigation::Loaded => self.handle_loaded(),
             ClassifiedNavigation::Failed { description, kind } => {
-                error!("page load failed: {} ({})", description, kind)
+                #[cfg(not(windows))]
+                home_failed_to_render(self);
+                // Windows reports only a numeric status that automation reads. Other engines
+                // can include the failed address in their description.
+                let diagnostic = if cfg!(target_os = "windows") {
+                    format!("{description} ({kind})")
+                } else {
+                    kind.clone()
+                };
+                error!("page load failed: {diagnostic}")
                     .with_appid(self.inner.appid.clone())
                     .with_path(self.inner.path.clone());
                 #[cfg(feature = "automation")]
@@ -4433,6 +4483,7 @@ mod tests {
             render_status: PageRenderStatus::Unstarted,
             entry: EntryPhase::Idle,
             visibility: Visibility::Hidden,
+            returns_with_host: false,
             bridge_ready: false,
             requires_bridge_ready: true,
             ready_dispatched: false,
@@ -4959,6 +5010,24 @@ mod tests {
             &mut Vec::new(),
         );
         assert_eq!(delivered.entry, EntryPhase::Loaded);
+    }
+
+    #[test]
+    fn a_hide_before_load_cancels_the_pending_show_without_a_hook() {
+        use PageLifecycleEvent::*;
+        let mut state = test_page_state();
+        state.render_status = PageRenderStatus::Started;
+        assert!(step(&mut state, OnHide).is_empty());
+        assert!(step(&mut state, OnLoad).is_empty());
+        assert!(step(&mut state, OnShow).is_empty());
+        assert!(step(&mut state, OnHide).is_empty());
+        state.bridge_ready = true;
+        assert_eq!(told(&step(&mut state, OnReady)), [r#"onLoad {}"#]);
+        assert_eq!(told(&step(&mut state, OnShow)), ["onShow"]);
+        assert_eq!(told(&step(&mut state, OnHide)), ["onHide"]);
+        assert!(step(&mut state, OnHide).is_empty());
+        assert_eq!(told(&step(&mut state, OnUnload)), ["onUnload"]);
+        assert!(step(&mut state, OnHide).is_empty());
     }
 
     #[test]

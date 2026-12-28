@@ -47,6 +47,23 @@ test('a single-line editor takes pasted line breaks as spaces', () => withPage(p
   assert.equal(line().props.inputValue, 'one two');
 }));
 
+test('a paste without text leaves what is selected, heard or not', () => withPage(`import { useLocal } from '@lingxia/view';
+export function render() {
+  const text = useLocal('ab'), seen = useLocal('');
+  return <view>
+    <textarea data-testid="heard" bind={text} aria-label="Heard" onPaste={event => seen.set(event.html ?? '')} />
+    <input data-testid="unheard" bind={text} aria-label="Unheard" />
+    <text data-testid="seen">{seen.value}</text>
+  </view>;
+}`, async file => {
+  const screen = await render(file);
+  for (const id of ['heard', 'unheard']) {
+    assert.deepEqual(screen.paste(screen.getByTestId(id), { text: '', html: '<img>', selection: { start: 0, end: 2 } }), { prevented: false });
+    assert.equal(screen.getByTestId(id).props.inputValue, 'ab', id);
+  }
+  assert.equal(screen.getByTestId('seen').text, '<img>');
+}));
+
 test('onPaste takes a function', () => withPage(`export function render() { return <input aria-label="x" value="" onPaste={'no' as never} />; }`, async file => {
   await assert.rejects(render(file), /VIEW_INPUT: onPaste takes a function/);
 }));

@@ -77,8 +77,7 @@ fn session(dev: &mut Child) -> Result<String> {
         if let Some(status) = dev.try_wait()? {
             bail!("`lingxia dev` exited ({status}) before its session was ready");
         }
-        if let Some(session) = broker::list_sessions()
-            .unwrap_or_default()
+        if let Some(session) = broker::list_sessions()?
             .into_iter()
             .find(|session| session.pid == dev.id())
         {

@@ -180,7 +180,7 @@ mod tests {
     #[test]
     fn losing_work_needs_the_destructive_flag() {
         assert!(confirm_destructive(true).is_ok());
-        if !env_flag("LXDEV_DESKTOP_ALLOW_DESTRUCTIVE") {
+        if !env_flag("LXDEV_ALLOW_DESTRUCTIVE") {
             assert!(confirm_destructive(false).is_err());
         }
     }

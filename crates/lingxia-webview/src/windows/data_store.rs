@@ -18,14 +18,13 @@ fn live_webview() -> Result<std::sync::Arc<crate::WebView>, WebViewError> {
     })
 }
 
-/// Always `Ok(0)`: WebView2 cannot enumerate HTTP-cache origins (part of the
-/// `crate::data_store` module contract); clearing is still supported.
-pub async fn cache_site_count() -> Result<usize, WebViewError> {
+/// WebView2 cannot enumerate the sites in its HTTP cache; clearing it works.
+pub async fn cache_site_count() -> Result<Option<usize>, WebViewError> {
     let _ = live_webview()?;
-    Ok(0)
+    Ok(None)
 }
 
-pub async fn site_data_usage() -> Result<SiteDataUsage, WebViewError> {
+pub async fn site_data_usage() -> Result<Option<SiteDataUsage>, WebViewError> {
     let cookies = live_webview()?.list_cookies().await?;
     let sites = cookies
         .iter()
@@ -33,10 +32,10 @@ pub async fn site_data_usage() -> Result<SiteDataUsage, WebViewError> {
         .filter(|domain| !domain.is_empty())
         .collect::<HashSet<_>>()
         .len();
-    Ok(SiteDataUsage {
+    Ok(Some(SiteDataUsage {
         sites,
         cookies: cookies.len(),
-    })
+    }))
 }
 
 pub async fn clear_cache(since_unix_ms: Option<u64>) -> Result<(), WebViewError> {

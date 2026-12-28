@@ -217,8 +217,7 @@ private final class LingXiaTerminalPaneCloseButton: NSButton {
         imagePosition = .imageOnly
         imageScaling = .scaleProportionallyDown
         image = LxIcon.image(named: "icon_close_x", size: CGSize(width: 12, height: 12))
-        toolTip = L10n.string("lx_common_close")
-        setAccessibilityLabel(L10n.string("lx_common_close"))
+        followName("lx_common_close", toolTip: true)
         focusRingType = .none
         wantsLayer = true
         layer?.cornerRadius = 12
@@ -275,10 +274,10 @@ private final class LingXiaTerminalSearchBar: NSVisualEffectView, NSSearchFieldD
     private let caseButton = NSButton(title: "Aa", target: nil, action: nil)
     private let wordButton = NSButton(title: "ab", target: nil, action: nil)
     private let statusLabel = NSTextField(labelWithString: "")
-    private lazy var previousButton = iconButton("chevron.up", toolTip: "Previous Match", action: #selector(previousMatch))
-    private lazy var nextButton = iconButton("chevron.down", toolTip: "Next Match", action: #selector(nextMatch))
-    private lazy var clearButton = iconButton("trash", toolTip: "Clear Search", action: #selector(clearSearch))
-    private lazy var closeButton = iconButton("xmark", toolTip: "Close Search", action: #selector(closeSearch))
+    private lazy var previousButton = iconButton("chevron.up", name: "lx_terminal_search_previous", action: #selector(previousMatch))
+    private lazy var nextButton = iconButton("chevron.down", name: "lx_terminal_search_next", action: #selector(nextMatch))
+    private lazy var clearButton = iconButton("trash", name: "lx_terminal_search_clear", action: #selector(clearSearch))
+    private lazy var closeButton = iconButton("xmark", name: "lx_terminal_search_close", action: #selector(closeSearch))
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -294,14 +293,14 @@ private final class LingXiaTerminalSearchBar: NSVisualEffectView, NSSearchFieldD
         shadow?.shadowOffset = NSSize(width: 0, height: -4)
         shadow?.shadowColor = NSColor.black.withAlphaComponent(0.28)
 
-        field.placeholderString = L10n.string("lx_terminal_search")
+        field.followLanguage { $0.placeholderString = L10n.string("lx_terminal_search") }
         field.delegate = self
         field.sendsSearchStringImmediately = true
         field.target = self
         field.action = #selector(searchChanged)
 
-        configureToggle(caseButton, toolTip: "Match Case")
-        configureToggle(wordButton, toolTip: "Match Whole Word")
+        configureToggle(caseButton, name: "lx_terminal_search_case")
+        configureToggle(wordButton, name: "lx_terminal_search_word")
         statusLabel.textColor = .secondaryLabelColor
         statusLabel.alignment = .center
         statusLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
@@ -400,21 +399,22 @@ private final class LingXiaTerminalSearchBar: NSVisualEffectView, NSSearchFieldD
         onSearch?(identity.query, identity.caseSensitive, identity.wholeWord)
     }
 
-    private func configureToggle(_ button: NSButton, toolTip: String) {
+    /// The letters on it are its title, so the words are only its tooltip.
+    private func configureToggle(_ button: NSButton, name: String) {
         button.setButtonType(.toggle)
         button.bezelStyle = .accessoryBarAction
         button.controlSize = .small
-        button.toolTip = toolTip
+        button.followLanguage { $0.toolTip = L10n.string(name) }
         button.target = self
         button.action = #selector(toggleOption)
         button.widthAnchor.constraint(equalToConstant: 34).isActive = true
     }
 
-    private func iconButton(_ symbol: String, toolTip: String, action: Selector) -> NSButton {
-        let button = NSButton(image: NSImage(systemSymbolName: symbol, accessibilityDescription: toolTip) ?? NSImage(), target: self, action: action)
+    private func iconButton(_ symbol: String, name: String, action: Selector) -> NSButton {
+        let button = NSButton(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage(), target: self, action: action)
         button.bezelStyle = .accessoryBarAction
         button.controlSize = .small
-        button.toolTip = toolTip
+        button.followName(name, toolTip: true)
         button.imageScaling = .scaleProportionallyDown
         button.widthAnchor.constraint(equalToConstant: 28).isActive = true
         return button

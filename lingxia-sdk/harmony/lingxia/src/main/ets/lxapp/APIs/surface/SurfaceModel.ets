@@ -6,6 +6,18 @@ export enum SurfacePosition {
   Top = 4
 }
 
+export interface SurfaceDimensions {
+  screenWidthVp: number;
+  screenHeightVp: number;
+  widthVp: number;
+  heightVp: number;
+  leftVp: number;
+  topVp: number;
+  bottomInset: number;
+  fullWidth: boolean;
+  fullHeight: boolean;
+}
+
 export interface SurfaceLayoutConfig {
   id: string;
   appId: string;
@@ -21,16 +33,9 @@ export interface SurfaceLayoutConfig {
   closeButton: boolean;
   dismissOnOutside: boolean;
   modal: boolean;
-  screenWidthVp: number;
-  screenHeightVp: number;
-  widthVp: number;
-  heightVp: number;
-  leftVp: number;
-  topVp: number;
   position: SurfacePosition;
-  bottomInset: number;
-  fullWidth: boolean;
-  fullHeight: boolean;
+  measure: (width: number, height: number) => SurfaceDimensions;
+  frame: SurfaceDimensions;
   // URL surfaces only: run the Web incognito with a wiped cookie/storage
   // store so each session (auth handoff) starts clean.
   ephemeralWebData: boolean;

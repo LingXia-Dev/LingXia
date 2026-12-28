@@ -6,14 +6,17 @@ import { BusinessError, commonEventManager, pasteboard } from '@kit.BasicService
 import { LxLog } from '../app/LxLog';
 import { GpuFrameTextMenu } from './generated/GpuFrame';
 import {
-  gpuPageClipboardRead, gpuPageFocusByKey, gpuPageReveal, gpuPageScreenshotReply, gpuPagesTimeChanged, gpuPageWebViewPicture
+  gpuPageClipboardRead, gpuPageCopied, gpuPageFocusByKey, gpuPageReveal, gpuPageScreenshotReply, gpuPagesTimeChanged, gpuPageWebViewPicture
 } from 'liblingxia.so';
 import { webview } from '@kit.ArkWeb';
 import { WebViewManager } from '../lxapp/WebViewBridge';
 import { GpuRect } from './GpuEnvironment';
 import { GpuOverlays } from './GpuOverlays';
+import { clipboardFiles, GpuHandedFile, withOpenFiles } from './GpuFiles';
 
 const TAG = 'LingXia.GpuPages';
+const PASTED_TYPES: string[] = [pasteboard.MIMETYPE_TEXT_PLAIN, pasteboard.MIMETYPE_TEXT_HTML,
+  pasteboard.MIMETYPE_TEXT_URI, pasteboard.MIMETYPE_PIXELMAP];
 
 /** Colours the host paints its chrome with while a GPU page is shown (ARGB). */
 export class GpuChrome {
@@ -138,6 +141,8 @@ export class GpuPageModel {
   /** Web views being pictured. */
   picturing: Set<string> = new Set();
   topLayer: boolean = false;
+  /** What a bar of the app covers at the window's bottom, px; only a notice's page hears of it. */
+  coveredBottom: number = 0;
   /** A player is shown full screen: the host hides its bars and the system's meanwhile. */
   videoFullscreen: boolean = false;
   /** The bar-snapshot generation the frame on screen draws; 0 when none. */
@@ -178,6 +183,12 @@ export class GpuPageModel {
 }
 
 export type GpuPageListener = (page: GpuPageModel) => void;
+
+/** What `copy` brings: `html` is empty where the page gave none. */
+class GpuClipboardContent {
+  text: string = '';
+  html: string = '';
+}
 
 /**
  * Registry of live GPU pages by token, fed by Rust through `gpuPageEvent`. The container
@@ -239,16 +250,21 @@ export class GpuPages {
     GpuPages.changed.push(listener);
   }
 
+  /** `menu` without Paste while the clipboard is empty; null when nothing else is offered. */
+  private static pasteable(menu: GpuFrameTextMenu): GpuFrameTextMenu | null {
+    if (menu.actions.indexOf('paste') < 0 || pasteboard.getSystemPasteboard().hasDataSync()) {
+      return menu;
+    }
+    menu.actions = menu.actions.filter((action: string) => action !== 'paste');
+    return menu.actions.length > 0 ? menu : null;
+  }
+
   /** `gpuPageEvent(token, kind, payload)` from Rust; tokens are decimal strings. */
   static event(tokenText: string, kind: string, payload: string): boolean {
     const token = Number.parseInt(tokenText);
-    if (kind === 'copy') {
-      GpuPages.copy(payload);
-      return true;
-    }
     // Both are answered, by what stands in place of a page's token.
-    if (kind === 'cut') {
-      GpuPages.cut(tokenText, payload);
+    if (kind === 'copy') {
+      GpuPages.copy(tokenText, payload);
       return true;
     }
     if (kind === 'readClipboard') {
@@ -328,7 +344,8 @@ export class GpuPages {
         }
         break;
       case 'textMenu':
-        page.textMenu = payload.length > 0 ? JSON.parse(payload) as GpuFrameTextMenu : null;
+        page.textMenu = payload.length > 0
+          ? GpuPages.pasteable(JSON.parse(payload) as GpuFrameTextMenu) : null;
         break;
       case 'cursor':
         page.cursor?.(payload);
@@ -584,36 +601,57 @@ export class GpuPages {
     }
   }
 
-  private static async copy(text: string): Promise<boolean> {
+  private static async copy(requestId: string, payload: string): Promise<void> {
+    let written = false;
     try {
-      await pasteboard.getSystemPasteboard()
-        .setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text));
-      return true;
+      const content = JSON.parse(payload) as GpuClipboardContent;
+      // One record, so an app that takes both pastes one of them. The first is its default type.
+      const flavors: Record<string, pasteboard.ValueType> = {};
+      flavors[pasteboard.MIMETYPE_TEXT_PLAIN] = content.text;
+      if (content.html.length > 0) {
+        flavors[pasteboard.MIMETYPE_TEXT_HTML] = content.html;
+      }
+      await pasteboard.getSystemPasteboard().setData(pasteboard.createData(flavors));
+      written = true;
     } catch (error) {
       LxLog.e(TAG, `copy failed: ${(error as BusinessError)?.message ?? error}`);
-      return false;
     }
+    gpuPageCopied(requestId, written);
   }
 
-  private static async cut(requestId: string, text: string): Promise<void> {
-    const copied = await GpuPages.copy(text);
-    gpuPageClipboardRead(requestId, copied, copied ? text : '');
-  }
-
-  /** What the clipboard holds is told to anyone; the text itself only after a `PasteButton` press. */
+  /** What the clipboard holds is told to anyone; the contents only after a `PasteButton` press. */
   private static async readClipboard(requestId: string): Promise<void> {
     let offered = false;
     let text = '';
+    let html = '';
+    let handed: GpuHandedFile[] = [];
     try {
       const board = pasteboard.getSystemPasteboard();
-      offered = board.hasDataType(pasteboard.MIMETYPE_TEXT_PLAIN);
+      offered = PASTED_TYPES.some((type) => board.hasDataType(type));
       if (offered) {
         const data = await board.getData();
-        text = data.hasType(pasteboard.MIMETYPE_TEXT_PLAIN) ? data.getPrimaryText() : '';
+        text = await GpuPages.flavor(data, pasteboard.MIMETYPE_TEXT_PLAIN);
+        html = await GpuPages.flavor(data, pasteboard.MIMETYPE_TEXT_HTML);
+        // Text that comes with a picture of itself is pasted as text.
+        handed = text.length > 0 ? [] : clipboardFiles(data);
       }
     } catch (error) {
       LxLog.w(TAG, `the clipboard was not read: ${(error as BusinessError)?.message ?? error}`);
     }
-    gpuPageClipboardRead(requestId, offered, text ?? '');
+    await withOpenFiles(handed, (files, omitted): void => {
+      gpuPageClipboardRead(requestId, offered, text, html, files, omitted);
+    });
+  }
+
+  /** Of the first record that has it; the `getPrimary…` calls see only a record's default type. */
+  private static async flavor(data: pasteboard.PasteData, type: string): Promise<string> {
+    for (let index = 0; index < data.getRecordCount(); index++) {
+      const record = data.getRecord(index);
+      if (record.getValidTypes([type]).length > 0) {
+        const value = await record.getData(type);
+        return typeof value === 'string' ? value : '';
+      }
+    }
+    return '';
   }
 }

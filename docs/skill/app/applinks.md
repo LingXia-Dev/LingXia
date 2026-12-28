@@ -81,10 +81,9 @@ entitlement (iOS and macOS), the Android launcher activity's `autoVerify`
 intent filters, and the HarmonyOS entry ability's `skills` entry. Do not
 hand-edit these; the build overwrites them.
 
-Keep what the templates already have: the Android launcher activity's
-`singleTop` and `MainActivity.onNewIntent` calling `Lingxia.handleAppLink(intent)`
-(never `singleTask`: it destroys `LxAppActivity` on each launcher tap), the iOS
-`@UIApplicationDelegateAdaptor(LingxiaAppDelegate.self)` (without it a cold link
+Keep Android's `singleTop` (`singleTask` destroys `LxAppActivity` on each launcher tap).
+`Lingxia.quickStart` handles both launch and later links.
+Keep the iOS `@UIApplicationDelegateAdaptor(LingxiaAppDelegate.self)` (without it a cold link
 opens over home), and the macOS delegate's `Lingxia.handleAppLink(url:)` calls.
 
 Windows has no entry for a link from the system: there it opens in the browser.

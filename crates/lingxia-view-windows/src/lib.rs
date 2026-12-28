@@ -149,6 +149,11 @@ pub trait Shell: Send + Sync + 'static {
         let _ = window;
         false
     }
+    /// Alt+Left the page in `window` did not use; false when there is no page to go back to.
+    fn unused_back(&self, window: isize) -> bool {
+        let _ = window;
+        false
+    }
     /// Logical height of a `chrome: 'full'` window's top drag strip above this page on desktop.
     fn window_top_inset(&self, token: i64) -> f32 {
         let _ = token;

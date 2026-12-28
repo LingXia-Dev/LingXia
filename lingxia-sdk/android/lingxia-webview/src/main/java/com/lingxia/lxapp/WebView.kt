@@ -2,6 +2,7 @@ package com.lingxia.lxapp
 
 
 import android.content.Context
+import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -39,7 +40,16 @@ internal class WebView(context: Context) : LingXiaWebView(context), WebPage {
         layFloor()
     }
 
-    override fun layFloor() = WebViews.layFloor(this, this)
+    override fun layFloor() {
+        if (hasWhiteGround()) setBackgroundColor(Color.WHITE) else WebViews.layFloor(this, this)
+    }
+
+    override fun openInNewWindow(url: String) {
+        handleNewWindowRequest(url)
+    }
+
+    override fun download(url: String) =
+        requestDownload(url, settings.userAgentString, null, null, -1L)
 
     override var pullToRefreshCallback: ((MotionEvent) -> Boolean)? = null
     private var pullClaimedGesture = false

@@ -93,6 +93,7 @@ final class MacTitlebarActionStrip: NSView {
             button.imagePosition = .imageOnly
             button.imageScaling = .scaleProportionallyDown
             button.toolTip = item.label
+            button.setAccessibleName(item.label)
             button.identifier = NSUserInterfaceItemIdentifier(item.id)
             button.target = self
             button.action = #selector(actionClicked(_:))
@@ -143,10 +144,8 @@ final class MacTitlebarActionStrip: NSView {
 @MainActor
 public final class LxAppShell: NSWindowController, NSWindowDelegate {
     private var hasShown = false
-    private var hasComeUp = false
-    /// How long the first window waits out of sight for a cover, as long as a phone's launch
-    /// face at most.
-    private static let coverTimeout: TimeInterval = 6
+    // Registering the switcher can publish a layout before the first open returns.
+    var pendingInitialMain: String?
 
     // MARK: - Layout Constants
 
@@ -255,6 +254,7 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
     internal let workspaceManager = WorkspaceManager()
     nonisolated(unsafe) private var sidebarRefreshObserver: NSObjectProtocol?
     nonisolated(unsafe) private var lxAppRegistryObserver: NSObjectProtocol?
+    private var browserMainRows: (ids: [String], active: String?) = ([], nil)
     nonisolated(unsafe) private var tabBarStateObserver: NSObjectProtocol?
     nonisolated(unsafe) private var automationWindowMutationObserver: NSObjectProtocol?
     nonisolated(unsafe) private var appTerminationObserver: NSObjectProtocol?
@@ -265,7 +265,6 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
     private var lastSavedWindowFrame: (frame: NSRect, maximized: Bool)?
     private var windowFrameSave: DispatchWorkItem?
     private var controllerEventsTask: Task<Void, Never>?
-    private var didRequestHomeOpen = false
     private let startupBehavior: LxAppShellStartupBehavior
     private var toolbarHostActionHandler: ((String) -> Void)?
     private var titlebarHostActionHandler: ((String) -> Void)?
@@ -492,12 +491,17 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
         }
         hasShown = true
         applyRestoredZoomIfNeeded()
-        guard startupBehavior == .automaticHome,
-              !didRequestHomeOpen,
-              !tabManager.hasTabs else { return }
-        didRequestHomeOpen = true
-        Task { @MainActor [controller] in
-            _ = try? await controller.openHomeApp()
+        if startupBehavior == .automaticHome, !tabManager.hasTabs, getCurrentLxApp().appid.toString().isEmpty {
+            pendingInitialMain = LxAppCore.getHomeLxAppId()
+        }
+        guard pendingInitialMain != nil else { return }
+        // Let AppKit hand over a launch URL in this turn.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, pendingInitialMain != nil else { return }
+            if !LxAppActiveHost.requestHome(using: controller) {
+                pendingInitialMain = nil
+                setupInitialTab()
+            }
         }
     }
 
@@ -507,27 +511,21 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
         if hasShown { orderFrontForOpen(nothingNew: nothingNew) } else { show() }
     }
 
+    /// The same for what opens in the side panel. To be asked before the layout shows it there.
+    func showForOpen(inSidePanel id: String) {
+        showForOpen(nothingNew: workspaceManager.isPanelVisible(id: id))
+    }
+
     public func hide() {
         // The user's act was to close it.
         _ = Self.actOutside.take()
         window?.orderOut(nil)
     }
 
-    /// Every way the window comes on screen starts here: the first waits for a cover on its way.
     private func willComeUp() {
-        guard !hasComeUp else { return }
-        hasComeUp = true
-        if holdLaunchWindow() { keepOutOfSightForCover() }
+        (window as? LxAppWindow)?.waitForLaunch(home: pendingInitialMain != nil, cover: holdLaunchWindow())
     }
 
-    private func keepOutOfSightForCover() {
-        (window as? LxAppWindow)?.keepOutOfSight()
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.coverTimeout) { [weak self] in
-            (self?.window as? LxAppWindow)?.comeIntoSight(coverDrawn: false)
-        }
-    }
-
-    /// The cover the first window waited for has drawn, or none comes.
     func launchRevealed() {
         (window as? LxAppWindow)?.comeIntoSight(coverDrawn: true)
     }
@@ -616,8 +614,13 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
         applySidebarMode(configuration.sidebar)
         applyToolbarMode(configuration.toolbar)
         applyChromeStyle(configuration.chrome)
-        if startupBehavior == .automaticHome {
-            setupInitialTab()
+        if startupBehavior == .automaticHome, let home = LxAppCore.getHomeLxAppId() {
+            let current = getCurrentLxApp().appid.toString()
+            if current.isEmpty {
+                pendingInitialMain = home
+            } else if current == home {
+                setupInitialTab()
+            }
         }
     }
 
@@ -1139,6 +1142,7 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
                 LxAppLayoutReconciler.refreshVisibleSlotTabs()
             }
         }
+        onLanguageChange { $0.relabelSidebar() }
         tabBarStateObserver = NotificationCenter.default.addObserver(
             forName: .tabBarStateChanged,
             object: nil,
@@ -1684,6 +1688,7 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
 
     /// `pageInstanceId` names the page at `path`; nil means the app's current page.
     func openLxApp(appId: String, path: String, pageInstanceId: String?, sessionId: UInt64) {
+        pendingInitialMain = nil
         // Opening as a main moves the lxapp out of any aside it was in; its
         // navigation must then reach the main controller.
         detachAsideLxApp(appId: appId)
@@ -1854,8 +1859,17 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
         sidebarView?.setMainOrder(order)
     }
 
+    /// The rows are built from finished texts: hand them over again in the language now in effect.
+    private func relabelSidebar() {
+        applyRuntimeSidebarActions()
+        updateBrowserMainRows(browserMainRows.ids, activeTabId: browserMainRows.active)
+        sidebarView?.reloadLxAppPresentation()
+        browserCoordinator.refreshPageSaveButtons()
+    }
+
     /// The sidebar's browser rows: the graph's main browser tabs, in graph order.
     func updateBrowserMainRows(_ tabIds: [String], activeTabId: String?) {
+        browserMainRows = (tabIds, activeTabId)
         let rows = tabIds.map { id in
             let row = browserCoordinator.sidebarRow(id: id)
             return (id: id, title: row.title, url: row.url, favicon: row.favicon)
@@ -1872,8 +1886,8 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
         raise()
     }
 
-    /// The app opened something in the window, which stays where the user put it. `nothingNew`: a
-    /// main it shows already.
+    /// The app opened something in the window, which stays where the user put it. `nothingNew`:
+    /// the main area or the side panel shows it already.
     func orderFrontForOpen(nothingNew: Bool = false, float: Bool = false) {
         guard Self.actOutside.bringsForward(
             putAway: isPutAway,
@@ -1891,7 +1905,7 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
         if hasShown { orderFrontForOpen(float: true) }
     }
 
-    private var isPutAway: Bool { (window as? LxAppWindow)?.isPutAway == true }
+    var isPutAway: Bool { (window as? LxAppWindow)?.isPutAway == true }
 
     /// Raise this host above other apps. `makeKeyAndOrderFront` only orders
     /// windows of an already-active app. macOS 14+ may still refuse a
@@ -1936,6 +1950,7 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
     /// first page WebView is ready, so provider mount must converge again after
     /// `openSync` completes.
     func mountLxAppMainProvider(appId: String) {
+        guard appId != pendingInitialMain else { return }
         // Attach via the shared presentMain machinery. switchToTab created the VC
         // (and its page instance) before driving setActiveMain, so the common
         // case finds it ready; fall back to ensureViewController for any
@@ -2199,9 +2214,9 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
         sidebarRevealButton.bezelStyle = .regularSquare
         sidebarRevealButton.imagePosition = .imageOnly
         sidebarRevealButton.imageScaling = .scaleProportionallyDown
-        sidebarRevealButton.image = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: L10n.string("lx_sidebar_expand"))
+        sidebarRevealButton.image = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: nil)
         sidebarRevealButton.contentTintColor = LxAppHostTheme.mutedForeground
-        sidebarRevealButton.toolTip = L10n.string("lx_sidebar_expand")
+        sidebarRevealButton.followName("lx_sidebar_expand", toolTip: true)
         sidebarRevealButton.target = self
         sidebarRevealButton.action = #selector(sidebarRevealButtonClicked)
         sidebarRevealButton.isHidden = true
@@ -3455,7 +3470,6 @@ public final class LxAppShell {
     public let controller: LxAppController
     public private(set) var configuration: LxAppShellConfiguration
     public let hostView: LxAppHostView
-    private var didOpenHome = false
     private var controllerEventsTask: Task<Void, Never>?
 
     public init(
@@ -3478,12 +3492,8 @@ public final class LxAppShell {
 
     public func show() {
         iOSLxApp.initialize(autoOpenHome: false)
-        LaunchLink.shellReady { [weak self] in
-            guard let self, !self.didOpenHome else { return }
-            self.didOpenHome = true
-            Task { @MainActor [controller] in
-                _ = try? await controller.openHomeApp()
-            }
+        LaunchLink.shellReady { [weak controller] in
+            LxAppActiveHost.requestHome(using: controller)
         }
     }
     public func hide() {}

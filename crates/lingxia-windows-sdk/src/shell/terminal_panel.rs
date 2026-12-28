@@ -320,12 +320,13 @@ impl TerminalTab {
         out
     }
 
-    fn display_title(&self) -> &str {
+    fn display_title(&self) -> String {
         self.custom_title
             .as_deref()
             .filter(|title| !title.is_empty())
             .or_else(|| Some(self.auto_title.as_str()).filter(|title| !title.is_empty()))
-            .unwrap_or("terminal")
+            .map(str::to_string)
+            .unwrap_or_else(|| lingxia_logic::i18n::t(lingxia_logic::I18nKey::TerminalTitle))
     }
 }
 
@@ -858,7 +859,7 @@ pub(super) fn begin_terminal_tab_rename(panel_id: &str, tab_id: u64) {
                     .tabs
                     .iter()
                     .find(|tab| tab.sessions().contains(&tab_id))
-                    .map(|tab| tab.display_title().to_string())
+                    .map(|tab| tab.display_title())
             }) else {
                 return;
             };
@@ -1949,7 +1950,7 @@ fn stable_tab_title<'a>(
         .flatten()
         .map(str::trim)
         .find(|title| !title.is_empty())
-        .unwrap_or("terminal")
+        .unwrap_or_default()
 }
 
 /// Session id that input/copy/paste route to: the active tab's focused pane.
@@ -2715,7 +2716,7 @@ fn publish_tab_strip(panel_id: &str) {
             .enumerate()
             .map(|(index, tab)| WindowsHostPanelTab {
                 id: tab.focused,
-                title: tab.display_title().to_string(),
+                title: tab.display_title(),
                 active: index == active,
             })
             .collect();
@@ -2734,6 +2735,18 @@ fn publish_tab_strip(panel_id: &str) {
         super::runtime::on_terminal_panel_active_title_changed(panel_id, &title);
     }
 }
+
+/// A tab whose shell gives no title is called by our own word, in the language of the app.
+#[cfg(feature = "terminal-runtime")]
+pub(super) fn rename_untitled_tabs() {
+    let panels: Vec<String> = windows_terminal_panels().keys().cloned().collect();
+    for panel_id in panels {
+        publish_tab_strip(&panel_id);
+    }
+}
+
+#[cfg(not(feature = "terminal-runtime"))]
+pub(super) fn rename_untitled_tabs() {}
 
 /// Publishes the active tab's pane snapshots immediately (tab switches and
 /// structural changes shouldn't wait for the next poll tick).
@@ -2852,7 +2865,7 @@ mod tests {
     fn terminal_title_is_only_a_non_empty_fallback() {
         assert_eq!(stable_tab_title(None, Some("vim")), "vim");
         assert_eq!(stable_tab_title(Some("  "), Some("vim")), "vim");
-        assert_eq!(stable_tab_title(Some("  "), Some("  ")), "terminal");
+        assert_eq!(stable_tab_title(Some("  "), Some("  ")), "");
     }
 
     #[cfg(windows)]

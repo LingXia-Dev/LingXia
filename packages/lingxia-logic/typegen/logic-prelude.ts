@@ -271,6 +271,9 @@ export interface LxAppApi {
 
 /** `lx.nav`: move this lxapp's page stack, or open pages, apps and URLs in shell placements. */
 /**
+ * At startup, stack moves fail with `E_INVALID_STATE` while `onLaunch` and `onOpen` decide (up to 1.5 s together): return the page instead.
+ * After the decision, moves wait for the first page.
+ *
  * Stack moves (`go` to a page or tab, `open` to a page, `back`, `reset`, a handle's `close`) run
  * one at a time in the order issued, each on the stack the earlier ones left. A move identical to
  * the one waiting just before it returns that move's handle or promise; one more past 8 waiting
@@ -290,12 +293,13 @@ export interface NavApi {
    * ```
    * @throws {E_INVALID_ARG} An unknown key, `placement` (use `lx.nav.open`), or params over 8 KB as JSON.
    * @throws {E_NOT_FOUND} A page the app does not declare.
-   * @throws {E_INVALID_STATE} A tab already on the stack (`reason: 'tabAlreadyOpen'`), ten pages stacked (`reason: 'stackFull'`), or 8 moves already waiting.
+   * @throws {E_INVALID_STATE} No page to move from yet, a failed open (`'appClosed'`), a tab already on the stack (`'tabAlreadyOpen'`), ten pages stacked (`'stackFull'`), or 8 moves waiting.
    */
   go<N extends ConfiguredPageName>(target: PageTarget<N>, options?: GoOptions): Promise<void>;
   /**
    * Switch tabs; `params` become the tab's params and reach its `onParams`, or `onLoad` on the first visit.
    * @throws {E_NOT_FOUND} An undeclared tab.
+   * @throws {E_INVALID_STATE} No page to move from yet, or this app's pending open failed (`'appClosed'`).
    */
   go<T extends TabName>(target: TabTarget<T>): Promise<void>;
   /**
@@ -309,7 +313,9 @@ export interface NavApi {
    * @throws {E_INVALID_ARG} Any option, or a URL the in-app browser does not take.
    * @throws {E_NOT_FOUND} An lxapp that cannot be installed, or a surface `lingxia.yaml` does not declare.
    * @throws {E_PERMISSION_DENIED} A declared surface not marked `guests: true`, from an lxapp other than the Control app (`reason` `'notControlApp'`); or the lxapp is taken down (`'appUnderMaintenance'` or `'appSuspended'`).
-   * @throws {E_INVALID_STATE} The lxapp is open as an aside or a sheet: `reason` `'appOpenInOtherRole'`.
+   * @throws {E_NETWORK} The first install could not reach the update provider.
+   * @throws {E_TIMEOUT} The update provider reported a timeout during first install.
+   * @throws {E_INVALID_STATE} The target is open as an aside or a sheet (`'appOpenInOtherRole'`), or this app's pending open failed (`'appClosed'`).
    */
   go(target: AppTarget | UrlTarget | DeclaredTarget): Promise<void>;
   /**
@@ -322,7 +328,8 @@ export interface NavApi {
    * ```
    * @throws {E_INVALID_ARG} `replace`/`reuse` (use `lx.nav.go`), or params over 8 KB as JSON.
    * @throws {E_NOT_FOUND} A page the app does not declare.
-   * @throws {E_INVALID_STATE} 8 moves already waiting; `opened` rejects with it for a tab already on the stack (`reason: 'tabAlreadyOpen'`) or ten pages stacked (`reason: 'stackFull'`).
+   * @throws {E_INVALID_STATE} No page to move from yet, or 8 moves waiting.
+   *   On `opened`, this app's pending open failed (`'appClosed'`), a tab is already on the stack (`'tabAlreadyOpen'`) or ten pages are stacked (`'stackFull'`).
    */
   open<N extends ConfiguredPageName>(target: PageTarget<N>): PageHandle<NavResult<N>, NavMessages<N>>;
   /**
@@ -337,7 +344,7 @@ export interface NavApi {
    * @throws {E_NOT_SUPPORTED} `placement: 'window'` where the host has no windows; `reason` is `'placementUnsupported'`. Pass `['window', 'float']` to fall back.
    * @throws {E_INVALID_ARG} An option the placement does not take, or `replace` / `reuse`.
    * @throws {E_NOT_FOUND} A page the app does not declare.
-   * @throws {E_INVALID_STATE} `key` names a live tab. On `opened`: this app is not open; `reason` is `'appClosed'`.
+   * @throws {E_INVALID_STATE} `key` names a live tab. On `opened`, this app never opened or closed first (`'appClosed'`).
    */
   open<N extends ConfiguredPageName>(target: PageTarget<N>, options: OpenPageOptions): PageSurface<NavResult<N>, NavMessages<N>>;
   /**
@@ -354,6 +361,8 @@ export interface NavApi {
    * ```
    * @supports nav.appSheet
    * @throws {E_INVALID_ARG} `size.height` outside `'40%'` to `'90%'`, or an option a sheet does not take.
+   * @throws {E_NETWORK} On `opened`, the first install could not reach the update provider.
+   * @throws {E_TIMEOUT} On `opened`, the update provider reported a timeout during first install.
    * @throws {E_INVALID_STATE} On `opened`: on a host with sheets, the lxapp is already open in the main area or an aside; close it first: `reason` `'appOpenInOtherRole'`. This app closed before the sheet showed: `reason` `'appClosed'`.
    */
   open(target: AppTarget, options: OpenAppSheetOptions): AppSurface;
@@ -365,7 +374,7 @@ export interface NavApi {
    * const docs = lx.nav.open({ url: 'https://example.com/docs' }, { placement: 'aside', key: 'docs' });
    * ```
    * @throws {E_INVALID_ARG} A URL the in-app browser does not take, an unknown option, or `edge` without `placement: 'aside'`.
-   * @throws {E_INVALID_STATE} `key` names a live page.
+   * @throws {E_INVALID_STATE} `key` names a live page. On `opened`, this app's pending open failed or a docked aside needs an open app (`'appClosed'`).
    */
   open(target: UrlTarget, options?: OpenUrlOptions): TabSurface;
   /** Find a live page or tab this lxapp opened with `{ key }`. A tab of `scope: 'group'` has no `close`: the browser owns it. */
@@ -385,6 +394,7 @@ export interface NavApi {
    * Clear the stack and start at a page or tab; every discarded page's result settles canceled.
    * @throws {E_INVALID_ARG} A target that is neither `{ page }` nor `{ tab }`.
    * @throws {E_NOT_FOUND} A page or tab the app does not declare.
+   * @throws {E_INVALID_STATE} No page to move from yet, or this app's pending open failed (`'appClosed'`).
    */
   reset<N extends ConfiguredPageName, T extends TabName>(target: PageTarget<N> | TabTarget<T>): Promise<void>;
   /**
@@ -725,6 +735,7 @@ export interface UiApi {
    * ```ts
    * try { await save(); } catch (e) { lx.ui.toast(e); }
    * ```
+   * @throws {E_INVALID_STATE} The app is closed with no open in progress (`'appClosed'`).
    */
   toast<E>(
     error: unknown extends E ? E : E extends Error | { readonly code: string } ? E : never,
@@ -744,7 +755,7 @@ export interface UiApi {
    * ```
    * @throws {E_ABORT} `signal` aborted; the dialog is closed.
    * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
-   * @throws {E_INVALID_STATE} No dialog can show now; `reason` is `'appClosed'` when the app is not open.
+   * @throws {E_INVALID_STATE} No dialog can show now. If the app never opens or closes first, `reason` is `'appClosed'`.
    */
   alert<E>(
     error: unknown extends E ? E : E extends Error | { readonly code: string } ? E : never,

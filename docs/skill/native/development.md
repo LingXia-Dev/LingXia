@@ -443,26 +443,29 @@ return (
   there by a link, a redirect or a script. A form sent there ends the document too; you get
   the address, not the form's fields.
 - The document is not bound to `security.network.trustedDomains`, but every
-  navigation is https (http too in a dev session). It has no camera, microphone, location, file picker
-  (Windows, and iOS before 18.4, still show theirs), download or `window.opener`. Each tap or key in it lets one link open another app;
+  navigation is https (http too in a dev session). It has no camera, microphone, file picker
+  (Windows, and iOS before 18.4, still show theirs), download or `window.opener`, and no location except on Apple's systems, which do
+  not ask the host. Each tap or key in it lets one link open another app;
   with VoiceOver only a real link counts, so a button that goes there by script opens it once.
 - It starts signed in nowhere and keeps no cookies, with two exceptions. On HarmonyOS
   the embedded documents of the app share one session: starting or ending a sign-in
-  signs the others out, and IndexedDB is kept. An Android WebView before 119 shares
-  its cookies with the app's other web views and keeps them.
-- No page of yours: `web_document::open(&app, request, placement)` shows the document
-  in a sheet, drawer or dialog; closing it ends `wait()` with `Closed`. Both take any
-  https address, so never one from an lxapp's payload. The window may use the camera and the
-  microphone once the person allows it, for a sign-in that checks a face, but on iOS, macOS and
-  Windows only: Android and HarmonyOS refuse them.
-  On a desktop that window shows, hides and closes with `app`; hidden, it runs on. Opened while
-  a browser tab is in front, it starts unseen. Over a plugin page you opened from Rust it
-  closes with that page.
+  signs the others out, IndexedDB is kept, and none of them has a service worker or
+  `caches`. An Android WebView before 119 shares its cookies with the app's other web
+  views and keeps them.
+- It takes any https address, so never one from an lxapp's payload. A sign-in that checks a face
+  cannot finish in it.
 - A document in a page ends when the page leaves the page stack or the lxapp ends. Closing the
   lxapp ends it too, and any window, but not on the first page or a tab, where the person may
   return to it: put a time limit of your own on `wait()`.
 - A `PageVisit` is good until the page leaves or closes, also when Logic restarts under it
   (documents granted before end `Closed`: grant again).
+
+**No page of yours to show it in, or only a WebView page:** `web_document::open(&app, request)?.wait().await?` shows the
+document in a window of the system's choice, a sheet on phones and tablets, a dialog on desktops, with a
+close button. Closing it is `E_ABORT`. On a desktop it shows, hides and closes with `app`; opened
+behind a browser tab or another lxapp it starts unseen. On Android an `app` other than home that is not on screen gets
+`E_INVALID_STATE` (`appNotShown`). It keeps the same rules, but a link for a new window opens in the
+system browser.
 
 ### Plugin pages
 
@@ -549,6 +552,14 @@ let mut call = page.stream::<SignInPage, Profile>("account.signIn", ());
 let source = call.next().await.unwrap().unwrap().source;
 page.web_document(&source).finish("my-app://signed-in?code=c&state=s"); // or `.close()`, `.crash()`
 let profile = call.result().await.unwrap();
+```
+
+A document a route shows with `web_document::open` is played the same way, while the call runs:
+
+```rust
+let (profile, ()) = tokio::join!(host.call::<Profile>("account.signIn", ()), async {
+    host.web_document().await.finish("my-app://signed-in?code=c&state=s");
+});
 ```
 
 ## Facades

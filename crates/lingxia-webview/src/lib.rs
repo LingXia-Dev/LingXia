@@ -138,13 +138,15 @@ mod windows_document;
 // Public exports
 // WebViewError and LogLevel are defined above
 pub use embed_mailbox::{EmbedWebMessage, canonical_origin};
-pub use error_page::{LoadErrorPage, render_load_error_page};
+pub use error_page::{LoadErrorPage, page_before, render_load_error_page};
 pub use events::{
     NavigationCancellationReason, NavigationEvent, NavigationId, NavigationOutcome,
     NavigationProgress, ObservedWebViewState, WebViewEventObserver, WebViewObservedEvent,
     WebViewStateChange,
 };
-pub use js_dialog::{DialogGate, dialog_title, url_host, url_without_address};
+pub use js_dialog::{
+    DialogGate, LoginServer, SiteAnswers, dialog_title, login_server, url_host, url_without_address,
+};
 pub use traits::{
     ClearSiteDataOptions, ClearSiteDataResult, ClickOptions, ContextualSchemeRequest,
     DocumentBinding, DocumentGeneration, DocumentOutboundGate, DownloadRequest, FileChooserFile,
@@ -181,9 +183,8 @@ pub use webview::{
 ///
 /// Every operation here is profile-wide: all browser tabs share one browser
 /// profile (the platform's default data store), so clears affect every site,
-/// not just the current tab. On Windows, [`cache_site_count`] returns `Ok(0)`
-/// because WebView2 cannot enumerate HTTP-cache origins (clearing still
-/// works). Unsupported platforms return [`WebViewError::Unsupported`].
+/// not just the current tab. [`clearing_limits`] says how far the engine can do it.
+/// Unsupported platforms return [`WebViewError::Unsupported`].
 pub mod data_store {
     /// Profile-wide cookies/site-data footprint.
     #[derive(Debug, Clone, Copy)]
@@ -192,6 +193,32 @@ pub mod data_store {
         pub sites: usize,
         /// Total cookie count across all sites.
         pub cookies: usize,
+    }
+
+    /// Where the engine clears less exactly than it is asked to.
+    #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+    pub struct ClearingLimits {
+        /// Cache and site data go only as a whole, not for a stretch of time.
+        pub all_time_only: bool,
+        /// Clearing site data may leave IndexedDB, service workers and their caches.
+        pub keeps_offline_data: bool,
+        /// Clearing site data leaves what was entered in a server's sign-in dialog, until the app
+        /// ends.
+        pub keeps_server_passwords: bool,
+        /// An lxapp's own pages are cleared too. A web address an app opens is a browser page
+        /// everywhere.
+        pub includes_app_pages: bool,
+    }
+
+    /// What this platform's engine cannot do when it clears. It is the same for every call.
+    pub fn clearing_limits() -> ClearingLimits {
+        let whole = cfg!(any(target_os = "android", target_env = "ohos"));
+        ClearingLimits {
+            all_time_only: whole,
+            keeps_offline_data: whole,
+            keeps_server_passwords: whole || cfg!(any(target_os = "ios", target_os = "macos")),
+            includes_app_pages: whole,
+        }
     }
 
     #[cfg(any(target_os = "ios", target_os = "macos"))]
@@ -204,7 +231,52 @@ pub mod data_store {
         cache_site_count, clear_all_site_data, clear_cache, site_data_usage,
     };
 
-    #[cfg(not(any(target_os = "ios", target_os = "macos", target_os = "windows")))]
+    #[cfg(any(target_os = "android", target_env = "ohos"))]
+    pub use whole_store::*;
+
+    /// The engine clears its whole store and counts nothing in it.
+    #[cfg(any(target_os = "android", target_env = "ohos"))]
+    mod whole_store {
+        use super::SiteDataUsage;
+        use crate::WebViewError;
+        #[cfg(target_os = "android")]
+        use crate::android::clear_shared_data;
+        #[cfg(target_env = "ohos")]
+        use crate::harmony::clear_shared_data;
+
+        pub async fn cache_site_count() -> Result<Option<usize>, WebViewError> {
+            Ok(None)
+        }
+
+        pub async fn site_data_usage() -> Result<Option<SiteDataUsage>, WebViewError> {
+            Ok(None)
+        }
+
+        pub async fn clear_cache(since_unix_ms: Option<u64>) -> Result<(), WebViewError> {
+            clear(false, since_unix_ms).await
+        }
+
+        pub async fn clear_all_site_data(since_unix_ms: Option<u64>) -> Result<(), WebViewError> {
+            clear(true, since_unix_ms).await
+        }
+
+        async fn clear(site_data: bool, since_unix_ms: Option<u64>) -> Result<(), WebViewError> {
+            if since_unix_ms.is_some() {
+                return Err(WebViewError::Unsupported(
+                    "clear website data of a time range".to_string(),
+                ));
+            }
+            clear_shared_data(site_data).await
+        }
+    }
+
+    #[cfg(not(any(
+        target_os = "ios",
+        target_os = "macos",
+        target_os = "windows",
+        target_os = "android",
+        target_env = "ohos"
+    )))]
     mod unsupported {
         use super::SiteDataUsage;
         use crate::WebViewError;
@@ -213,11 +285,11 @@ pub mod data_store {
             WebViewError::Unsupported(action.to_string())
         }
 
-        pub async fn cache_site_count() -> Result<usize, WebViewError> {
+        pub async fn cache_site_count() -> Result<Option<usize>, WebViewError> {
             Err(err("cache usage query"))
         }
 
-        pub async fn site_data_usage() -> Result<SiteDataUsage, WebViewError> {
+        pub async fn site_data_usage() -> Result<Option<SiteDataUsage>, WebViewError> {
             Err(err("site data usage query"))
         }
 
@@ -229,7 +301,13 @@ pub mod data_store {
             Err(err("clear cookies & site data"))
         }
     }
-    #[cfg(not(any(target_os = "ios", target_os = "macos", target_os = "windows")))]
+    #[cfg(not(any(
+        target_os = "ios",
+        target_os = "macos",
+        target_os = "windows",
+        target_os = "android",
+        target_env = "ohos"
+    )))]
     pub use unsupported::*;
 }
 
@@ -302,8 +380,9 @@ pub mod platform {
     #[cfg(any(target_os = "ios", target_os = "macos"))]
     pub mod apple {
         pub use crate::apple::{
-            BRIDGE_DOWNSTREAM_CSP_SOURCE, BRIDGE_DOWNSTREAM_URL,
+            BRIDGE_DOWNSTREAM_CSP_SOURCE, BRIDGE_DOWNSTREAM_URL, LoginQuestion,
             configure_user_agent_override_for_webviews, keep_responsive_for_development,
+            login_question,
         };
     }
 
@@ -311,11 +390,11 @@ pub mod platform {
     pub mod harmony {
         pub use crate::harmony::{
             admit_js_dialog, check_navigation_policy, check_new_window_policy,
-            check_web_permission_policy, complete_pending_screenshot_request, notify_webview_state,
-            on_document_commit, on_file_chooser_requested, on_js_dialog_closed, on_loading_ended,
-            on_page_begin, on_page_end, on_person_acted, on_render_exited,
-            on_web_fullscreen_changed, schemehandler::register_custom_schemes,
-            webview_controller_created, webview_controller_destroyed,
+            check_web_permission_policy, complete_pending_screenshot_request, keep_site_answer,
+            notify_webview_state, on_document_commit, on_file_chooser_requested,
+            on_js_dialog_closed, on_loading_ended, on_page_begin, on_page_end, on_person_acted,
+            on_render_exited, on_web_fullscreen_changed, schemehandler::register_custom_schemes,
+            site_answer, webview_controller_created, webview_controller_destroyed,
         };
 
         #[doc(hidden)]
@@ -346,6 +425,7 @@ pub mod platform {
             content_disposition: &str,
             mime_type: &str,
             content_length: i64,
+            cookie: &str,
         ) -> bool {
             crate::harmony::on_download_start(
                 webtag_str,
@@ -355,6 +435,7 @@ pub mod platform {
                 content_disposition,
                 mime_type,
                 content_length,
+                cookie,
             )
         }
     }

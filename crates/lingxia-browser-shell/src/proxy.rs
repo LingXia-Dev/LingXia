@@ -658,7 +658,7 @@ fn apply_proxy_settings(
         mode_label(settings.mode),
         settings.socks_host,
         settings.socks_port,
-        settings.gfwlist_source_url
+        lingxia_webview::url_without_address(&settings.gfwlist_source_url)
     );
     validate_proxy_settings(settings)?;
 
@@ -803,7 +803,7 @@ fn save_proxy_settings_and_schedule_apply(
         mode_label(settings.mode),
         settings.socks_host,
         settings.socks_port,
-        settings.gfwlist_source_url
+        lingxia_webview::url_without_address(&settings.gfwlist_source_url)
     );
     let (_gfwlist_cache, gfwlist_meta) =
         gfwlist_meta_from_cache_result(load_gfwlist_cache(&app_data_dir));
@@ -899,7 +899,7 @@ async fn refresh_gfwlist_result(
     let settings = load_proxy_settings(app_data_dir)?;
     log::info!(
         "[BrowserShellProxy] refreshGfwList requested: source={} host={} port={}",
-        settings.gfwlist_source_url,
+        lingxia_webview::url_without_address(&settings.gfwlist_source_url),
         settings.socks_host,
         settings.socks_port
     );
@@ -1075,7 +1075,7 @@ pub(crate) fn warmup() {
         mode_label(settings.mode),
         settings.socks_host,
         settings.socks_port,
-        settings.gfwlist_source_url
+        lingxia_webview::url_without_address(&settings.gfwlist_source_url)
     );
 
     let (gfwlist_cache, gfwlist_meta) =

@@ -57,7 +57,7 @@ fn classify_action_sheet_index(index: i64, item_len: usize) -> Result<Option<usi
 /// @throws {E_ABORT} `signal` aborted; the sheet is closed.
 /// @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
 /// @throws {E_INVALID_ARG} An empty or repeated id, an empty label, no items, or an unknown `tone`.
-/// @throws {E_INVALID_STATE} No page can show a sheet now; `reason` is `'appClosed'` when the app is not open.
+/// @throws {E_INVALID_STATE} No page can show a sheet now. If the app never opens or closes first, `reason` is `'appClosed'`.
 async fn show_action_sheet(
     ctx: JSContext,
     options: JSActionSheetOptions,
@@ -105,6 +105,7 @@ pub(crate) async fn action_sheet(
     destructive: bool,
     signal: Option<JSObject>,
 ) -> Result<Option<usize>, RongJSError> {
+    super::wait_for_prompt(ctx, lxapp, "actionSheet", signal.as_ref()).await?;
     let work = hooked_action_sheet(lxapp, item_list, destructive);
     let owner = super::owner_end(lxapp);
     super::dismissable(ctx, signal, owner, work, || {
@@ -146,7 +147,6 @@ async fn present_action_sheet(
     item_list: Vec<String>,
     destructive: bool,
 ) -> Result<Option<usize>, RongJSError> {
-    super::ensure_may_show(lxapp, "actionSheet")?;
     if item_list.is_empty() {
         return Err(js_invalid_parameter_error("items cannot be empty"));
     }

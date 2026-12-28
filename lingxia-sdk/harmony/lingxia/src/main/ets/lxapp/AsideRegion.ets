@@ -754,14 +754,18 @@ export struct AsideRegion {
           })
         }
         if (this.state.maximizeVisible) {
-          this.ControlIcon(
-            this.state.maximized ? $rawfile('icons/icon_fullscreen_exit.svg') : $rawfile('icons/icon_fullscreen_enter.svg'),
-            CONTROL_VP, 1, this.label(this.state.maximized ? 'lx_aside_restore' : 'lx_aside_maximize'),
-            () => AsideRegionModel.toggleMaximized())
+          // Two buttons: what a builder gets by value is not redrawn when it changes.
+          if (this.state.maximized) {
+            this.ControlIcon($rawfile('icons/icon_fullscreen_exit.svg'), CONTROL_VP, 1,
+              'lx_aside_restore', () => AsideRegionModel.toggleMaximized())
+          } else {
+            this.ControlIcon($rawfile('icons/icon_fullscreen_enter.svg'), CONTROL_VP, 1,
+              'lx_aside_maximize', () => AsideRegionModel.toggleMaximized())
+          }
         }
         // The panel stays at the right edge in either layout direction, so its arrows never flip.
         this.ControlIcon($rawfile('icons/icon_aside_collapse.svg'), CONTROL_VP, 1,
-          this.label('lx_aside_collapse'), () => AsideRegionModel.collapse())
+          'lx_aside_collapse', () => AsideRegionModel.collapse())
       }
       .width('100%')
       .height(STRIP_VP)
@@ -833,7 +837,7 @@ export struct AsideRegion {
 
   /** A strip control drawn from the design icon set, at Android's size and inset. */
   @Builder
-  ControlIcon(src: Resource, size: number, opacity: number, label: string, action: () => void) {
+  ControlIcon(src: Resource, size: number, opacity: number, name: string, action: () => void) {
     Image(src)
       .width(size)
       .height(size)
@@ -841,7 +845,7 @@ export struct AsideRegion {
       .objectFit(ImageFit.Contain)
       .colorFilter(iconTint(this.state.colors.muted))
       .opacity(opacity)
-      .accessibilityText(label)
+      .accessibilityText(this.label(name))
       .onClick(action)
   }
 
@@ -857,7 +861,7 @@ export struct AsideRegion {
   @Builder
   CloseButton(id: string, selected: boolean) {
     this.ControlIcon($rawfile('icons/icon_close_x.svg'), CLOSE_VP, selected ? 1 : 0.65,
-      this.label('lx_common_close'), () => AsideRegionModel.close(id))
+      'lx_common_close', () => AsideRegionModel.close(id))
   }
 
   @Builder

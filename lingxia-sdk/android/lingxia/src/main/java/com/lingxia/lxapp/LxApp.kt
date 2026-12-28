@@ -35,7 +35,7 @@ object LxApp {
     var homeAppId: String? = null
         internal set
 
-    private var currentActivity: LxAppActivity? = null
+    @Volatile private var currentActivity: LxAppActivity? = null
     private const val ACTIVITY_WAIT_MS = 10_000L
     /** Prompts raised before an activity could present them. Main thread only. */
     private val activityWaiters = ArrayList<(LxAppActivity?) -> Unit>()
@@ -99,6 +99,24 @@ object LxApp {
             main.postDelayed({
                 if (activityWaiters.remove(block)) block(null)
             }, ACTIVITY_WAIT_MS)
+        }
+    }
+
+    // Document viewers report success synchronously from a blocking worker.
+    internal fun awaitCurrentActivity(): LxAppActivity? {
+        getCurrentActivity()?.let { return it }
+        if (Looper.myLooper() == Looper.getMainLooper()) return null
+        val ready = CountDownLatch(1)
+        var result: LxAppActivity? = null
+        withCurrentActivity {
+            result = it
+            ready.countDown()
+        }
+        return try {
+            if (ready.await(ACTIVITY_WAIT_MS, TimeUnit.MILLISECONDS)) result else null
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            null
         }
     }
 
@@ -184,7 +202,7 @@ object LxApp {
      * instance the open is for; the activity presents the app's current page.
      */
     @JvmStatic
-    fun show(appId: String, webtag: String, sessionId: Long, openMode: Int, panelId: String) {
+    fun show(appId: String, webtag: String, sessionId: Long, openMode: Int, panelId: String): Boolean {
         if (openMode == OPEN_MODE_PANEL) {
             val openAside = Runnable {
                 val activity = getCurrentActivity()
@@ -197,26 +215,19 @@ object LxApp {
             }
             if (Looper.myLooper() == Looper.getMainLooper()) openAside.run()
             else Handler(Looper.getMainLooper()).post(openAside)
-            return
+            return true
         }
         if (openMode == OPEN_MODE_SHEET) {
-            val openSheet = Runnable {
-                if (sessionId <= 0L) return@Runnable
-                val activity = getCurrentActivity()
-                if (activity == null) {
-                    // No screen to present on: release the sheet the core already claimed.
-                    LxLog.w(TAG, "openSheet: no current activity", appId = appId)
-                    NativeApi.onLxAppClosed(appId, sessionId)
-                    return@Runnable
-                }
-                if (NativeApi.onLxAppPageOpened(appId, webtag, sessionId).isBlank()) return@Runnable
+            val activity = getCurrentActivity() ?: return false
+            if (sessionId <= 0L) return false
+            activity.runOnUiThread {
+                if (NativeApi.onLxAppPageOpened(appId, webtag, sessionId).isBlank()) return@runOnUiThread
                 activity.openSheet(appId, sessionId, panelId)
             }
-            if (Looper.myLooper() == Looper.getMainLooper()) openSheet.run()
-            else Handler(Looper.getMainLooper()).post(openSheet)
-            return
+            return true
         }
         openInCurrentActivity(LxAppActivityStartGate.Open(appId, "", sessionId, webtag))
+        return true
     }
 
     /** `LxAppOpenMode::Panel`: the side panel. */
@@ -226,6 +237,8 @@ object LxApp {
     private const val OPEN_MODE_SHEET = 2
 
     /** How long an LxAppActivity start already under way may still take. Main thread only. */
+    @JvmStatic
+    @JvmName("activityStartPendingMs")
     internal fun activityStartPendingMs(): Long = activityStart.pendingMs()
 
     @JvmStatic
@@ -235,17 +248,8 @@ object LxApp {
             LxLog.e(TAG, "Native home app details not available. Cannot open home LxApp.")
             return
         }
-        val current = NativeApi.getCurrentLxApp()
-        val sessionId = current?.takeIf { it.appId == homeId }?.sessionId
-            ?: NativeApi.getLxAppSessionId(homeId)
-        if (sessionId <= 0L) {
-            LxLog.e(TAG, "Missing valid session for home app: $homeId")
-            return
-        }
-        // A live runtime keeps its page and tab state when the activity was destroyed;
-        // reopening at home's first page would show it under the old tab highlight.
-        val path = current?.takeIf { it.appId == homeId }?.path.orEmpty()
-        openInCurrentActivity(LxAppActivityStartGate.Open(homeId, path, sessionId))
+        val sessionId = NativeApi.getLxAppSessionId(homeId)
+        openInCurrentActivity(LxAppActivityStartGate.Open(homeId, "", sessionId, ""))
     }
 
     @JvmStatic

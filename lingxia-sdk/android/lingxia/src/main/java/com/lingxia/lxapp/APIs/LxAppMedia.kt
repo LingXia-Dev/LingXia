@@ -76,6 +76,7 @@ internal object LxAppMedia {
     private const val PLAYER_THUMBNAIL_DEFAULT_WIDTH = 640
     private const val PLAYER_THUMBNAIL_DEFAULT_HEIGHT = 360
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val pendingPreviews = ConcurrentHashMap<Long, Int>()
     private val playerThumbnailSemaphore = Semaphore(1, true)
 
     private data class VideoTrackMetadata(
@@ -97,30 +98,18 @@ internal object LxAppMedia {
         showIndexIndicator: Boolean,
         callbackId: Long
     ) {
-        val activity = LxApp.getCurrentActivity()
-        if (activity == null) {
-            LxLog.w(TAG, "previewMedia: current activity is null")
-            if (callbackId > 0L) {
-                NativeApi.onCallback(callbackId, false, "1000")
-            }
-            return
-        }
         if (items.isEmpty()) {
             LxLog.w(TAG, "previewMedia: invalid media payload")
-            if (callbackId > 0L) {
-                NativeApi.onCallback(callbackId, false, "1000")
-            }
+            if (callbackId > 0L) NativeApi.onCallback(callbackId, false, "1000")
             return
         }
-        val appCompat = activity as? AppCompatActivity
-        if (appCompat == null) {
-            LxLog.w(TAG, "previewMedia: activity is not AppCompatActivity")
-            if (callbackId > 0L) {
-                NativeApi.onCallback(callbackId, false, "1000")
+        if (callbackId > 0L) pendingPreviews[callbackId] = startIndex
+        LxApp.withCurrentActivity { appCompat ->
+            if (callbackId > 0L && pendingPreviews.remove(callbackId) == null) return@withCurrentActivity
+            if (appCompat == null) {
+                if (callbackId > 0L) NativeApi.onCallback(callbackId, false, "1000")
+                return@withCurrentActivity
             }
-            return
-        }
-        appCompat.runOnUiThread {
             MediaPreviewFragment.show(
                 activity = appCompat,
                 payloads = items,
@@ -134,6 +123,11 @@ internal object LxAppMedia {
 
     @JvmStatic
     fun closePreview(callbackId: Long) {
+        pendingPreviews.remove(callbackId)?.let { index ->
+            val result = JSONObject().put("reason", "interrupted").put("lastIndex", index)
+            NativeApi.onCallback(callbackId, true, result.toString())
+            return
+        }
         val activity = LxApp.getCurrentActivity() as? AppCompatActivity ?: return
         activity.runOnUiThread {
             MediaPreviewFragment.close(activity, callbackId)
@@ -1388,24 +1382,15 @@ internal object LxAppMedia {
         cameraFacing: Int,
         callbackId: Long
     ) {
-        val activity = LxApp.getCurrentActivity()
-        if (activity == null) {
-            LxLog.w(TAG, "chooseMedia: current activity is null")
-            com.lingxia.app.NativeApi.onCallback(callbackId, false, "1000")
-            return
-        }
-
         val normalizedSources = if (sources in 0..2) sources else 2
         val allowAlbum = normalizedSources == 0 || normalizedSources == 2
         val allowCamera = normalizedSources == 1 || normalizedSources == 2
 
-        val appCompat = activity as? AppCompatActivity
-        if (appCompat == null) {
-            com.lingxia.app.NativeApi.onCallback(callbackId, false, "1000")
-            return
-        }
-
-        appCompat.runOnUiThread {
+        LxApp.withCurrentActivity { appCompat ->
+            if (appCompat == null) {
+                NativeApi.onCallback(callbackId, false, "1000")
+                return@withCurrentActivity
+            }
             val modeStr = when (mode) { 1 -> "videos"; 2 -> "mix"; else -> "images" }
             if (allowCamera && !allowAlbum) {
                 // Camera-only: honor image/video; Mix is album-only, default to image
@@ -1438,18 +1423,11 @@ internal object LxAppMedia {
 
     @JvmStatic
     fun scanCode(scanTypes: IntArray, onlyFromCamera: Boolean, callbackId: Long) {
-        val activity = LxApp.getCurrentActivity()
-        if (activity == null) {
-            NativeApi.onCallback(callbackId, false, "1000")
-            return
-        }
-        val appCompat = activity as? AppCompatActivity
-        if (appCompat == null) {
-            NativeApi.onCallback(callbackId, false, "1000")
-            return
-        }
-
-        appCompat.runOnUiThread {
+        LxApp.withCurrentActivity { appCompat ->
+            if (appCompat == null) {
+                NativeApi.onCallback(callbackId, false, "1000")
+                return@withCurrentActivity
+            }
             try {
                 val normalizedTypes = if (scanTypes.isNotEmpty()) scanTypes else intArrayOf()
                 MediaModules.scan(appCompat, normalizedTypes, onlyFromCamera, callbackId)

@@ -119,6 +119,50 @@ pub const FETCH_HEAD_SOURCE: &str = "fetch-head:";
 /// (u16 LE), the status (u16 LE) and this mark. Bytes without the mark are a whole `200` body.
 pub const FETCH_TRAILER: &[u8; 4] = b"LXF1";
 
+/// What goes on the system clipboard: `text` for every app, `html` for those that take formatting.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClipboardContent {
+    pub text: String,
+    pub html: Option<String>,
+}
+
+/// Told once, from any thread, whether the clipboard took what it was given. Dropped, it says no:
+/// input waits behind a cut, and must not wait for good.
+pub struct ClipboardDone(Option<Box<dyn FnOnce(bool) + Send>>);
+
+impl ClipboardDone {
+    pub fn new(done: impl FnOnce(bool) + Send + 'static) -> Self {
+        Self(Some(Box::new(done)))
+    }
+
+    pub fn tell(mut self, done: bool) {
+        if let Some(tell) = self.0.take() {
+            tell(done);
+        }
+    }
+
+    /// Two of it, of which the first to answer counts: for a clipboard that may never answer.
+    pub fn split(mut self) -> [Self; 2] {
+        let tell = std::sync::Arc::new(std::sync::Mutex::new(self.0.take()));
+        [tell.clone(), tell].map(|tell| {
+            Self::new(move |done| {
+                let tell = tell.lock().unwrap_or_else(|p| p.into_inner()).take();
+                if let Some(tell) = tell {
+                    tell(done);
+                }
+            })
+        })
+    }
+}
+
+impl Drop for ClipboardDone {
+    fn drop(&mut self) {
+        if let Some(tell) = self.0.take() {
+            tell(false);
+        }
+    }
+}
+
 /// What a fetch brought: the body, its status and type.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FetchAnswer {
@@ -262,9 +306,14 @@ pub trait HostEvents {
     fn cursor(&self, cursor: Option<crate::interaction::cursor::Cursor>) {
         let _ = cursor;
     }
-    /// Put `text` on the system clipboard (an accessibility Copy).
-    fn copy_text(&self, text: &str) {
-        let _ = text;
+    /// Put `content` on the system clipboard and say with `done` whether it is there.
+    fn write_clipboard(&self, content: &ClipboardContent, done: ClipboardDone) {
+        let _ = (content, done);
+    }
+    /// Whether the clipboard holds something to paste, answered without reading it: a read may
+    /// ask the person first.
+    fn can_paste(&self) -> bool {
+        true
     }
     /// Show, move or hide (`None`) the floating text menu.
     fn text_menu(&self, menu: Option<&crate::session::host::TextMenu>) {
@@ -352,4 +401,17 @@ impl<
         + 'static,
 > PlatformAdapter for T
 {
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn of_two_that_answer_for_the_clipboard_the_first_counts() {
+        let (told, answers) = std::sync::mpsc::channel();
+        let done = super::ClipboardDone::new(move |done| told.send(done).unwrap());
+        let [written, late] = done.split();
+        late.tell(false);
+        written.tell(true);
+        assert_eq!(answers.iter().collect::<Vec<_>>(), [false]);
+    }
 }

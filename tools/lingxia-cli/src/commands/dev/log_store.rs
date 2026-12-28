@@ -64,7 +64,7 @@ pub fn dev_dir(project_root: &Path) -> PathBuf {
 pub fn create_session(project_root: &Path) -> Result<DevLogSession> {
     let dev_dir = dev_dir(project_root);
     let logs_dir = dev_dir.join("logs");
-    let live = live_session_ids();
+    let live = live_session_ids()?;
     cleanup_old_logs(&logs_dir, DEFAULT_LOG_RETENTION_DAYS, &live)?;
     prune_session_logs(&logs_dir, KEPT_SESSION_LOGS, &live)?;
     fs::create_dir_all(&logs_dir)
@@ -246,7 +246,7 @@ pub fn register_session_with_content(
         attached: Vec::new(),
         extra: launch_extra(),
     };
-    ensure_current_broker();
+    ensure_current_broker()?;
     Ok(lingxia_control_protocol::dev_session::broker::register_session(info, spawn_broker))
 }
 
@@ -255,11 +255,11 @@ pub fn register_session_with_content(
 /// one that does not answer `info`. Replace those: asked to exit when idle,
 /// else terminated; its live sessions re-register with the new broker by
 /// themselves. A broker another install runs is kept (see [`replaceable`]).
-pub fn ensure_current_broker() {
+pub fn ensure_current_broker() -> Result<()> {
     use lingxia_control_protocol::dev_session::broker;
     let current = broker::BrokerBuild::current(env!("CARGO_PKG_VERSION"));
-    let Some(stale) = stale_broker(broker::probe_broker(), &current) else {
-        return;
+    let Some(stale) = stale_broker(broker::probe_broker()?, &current) else {
+        return Ok(());
     };
     let pid = stale
         .pid
@@ -278,12 +278,20 @@ pub fn ensure_current_broker() {
                 stale.why
             );
         }
-        Err(err) => eprintln!(
-            "⚠ The dev broker{pid} is {} and could not be replaced ({err:#}). Stop that \
-             `lingxia dev-broker` process; the next `lingxia dev` starts a current one.",
-            stale.why
-        ),
+        Err(err) => {
+            if let Some(error) = err.downcast_ref::<std::io::Error>()
+                && error.kind() == std::io::ErrorKind::PermissionDenied
+            {
+                return Err(err);
+            }
+            eprintln!(
+                "⚠ The dev broker{pid} is {} and could not be replaced ({err:#}). Stop that \
+                 `lingxia dev-broker` process; the next `lingxia dev` starts a current one.",
+                stale.why
+            );
+        }
     }
+    Ok(())
 }
 
 /// A running broker that is not this build.
@@ -371,16 +379,15 @@ fn replace_broker(
 ) -> Result<()> {
     use lingxia_control_protocol::dev_session::broker::{self, BrokerProbe};
     let plan = broker_restart_plan(stale);
-    let asked = plan == BrokerRestart::AskToExit
-        && matches!(broker::shutdown_idle_broker(), Ok(true))
-        && wait_broker_gone();
+    let asked =
+        plan == BrokerRestart::AskToExit && broker::shutdown_idle_broker()? && wait_broker_gone()?;
     if !asked {
         // Refused (a session registered meanwhile), or never idle.
         let Some(pid) = stale.pid else {
             return Err(anyhow!("its process could not be identified"));
         };
         terminate_broker_process(pid);
-        if !wait_broker_gone() {
+        if !wait_broker_gone()? {
             return Err(anyhow!("it did not exit"));
         }
     }
@@ -388,7 +395,7 @@ fn replace_broker(
     // come back to re-register and could start their own build instead.
     spawn_broker().context("could not start a new dev broker")?;
     for _ in 0..30 {
-        if let BrokerProbe::Running(info) = broker::probe_broker() {
+        if let BrokerProbe::Running(info) = broker::probe_broker()? {
             return match info
                 .build
                 .as_ref()
@@ -451,23 +458,22 @@ fn terminate_broker_process(pid: u32) {
     }
 }
 
-fn wait_broker_gone() -> bool {
+fn wait_broker_gone() -> Result<bool> {
     use lingxia_control_protocol::dev_session::broker::{self, BrokerProbe};
     for _ in 0..30 {
-        if matches!(broker::probe_broker(), BrokerProbe::Absent) {
-            return true;
+        if matches!(broker::probe_broker()?, BrokerProbe::Absent) {
+            return Ok(true);
         }
         std::thread::sleep(Duration::from_millis(100));
     }
-    false
+    Ok(false)
 }
 
 /// Live sessions for this project, ordered by start time.
 pub fn list_sessions(project_root: &Path) -> Result<Vec<SessionInfo>> {
     let root = canonical_project_root(project_root);
     let mut sessions: Vec<SessionInfo> =
-        lingxia_control_protocol::dev_session::broker::list_sessions_spawning(&spawn_broker)
-            .context("Failed to query the dev-session broker")?
+        lingxia_control_protocol::dev_session::broker::list_sessions_spawning(&spawn_broker)?
             .into_iter()
             .filter(|s| s.project_root == root)
             .collect();
@@ -734,12 +740,12 @@ fn open_append(path: &Path) -> Result<fs::File> {
 }
 
 /// Sessions registered with the broker now; their logs are never pruned, however quiet.
-pub fn live_session_ids() -> HashSet<String> {
-    lingxia_control_protocol::dev_session::broker::list_sessions()
-        .unwrap_or_default()
+pub fn live_session_ids() -> Result<HashSet<String>> {
+    let sessions = lingxia_control_protocol::dev_session::broker::list_sessions()?;
+    Ok(sessions
         .into_iter()
         .map(|session| session.session_id)
-        .collect()
+        .collect())
 }
 
 /// Keep the logs of the `keep` ended sessions written last, and remove every

@@ -139,7 +139,8 @@ item's sibling index for `first:`, `last:`, `odd:` and `even:`, counted over the
 
 Keys let a row keep its local state and resources through inserts, removals and reorders, including
 while it is scrolled out of view. Removing an item from `items` releases its state. Duplicate keys fail
-(`VIEW_LIST`). All keys of a page together may take 256 KiB.
+(`VIEW_LIST`). All keys of a page together may take 256 KiB. The row with the focus stays rendered
+while it is scrolled away, so typing in it goes on.
 
 Hooks may sit directly in `renderItem`: their state follows the item's key.
 

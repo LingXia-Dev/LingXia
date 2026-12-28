@@ -7,6 +7,7 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -33,6 +34,11 @@ class SplashOverlayTest {
         ReflectionHelpers.setStaticField(SplashOverlay::class.java, "launchCover", null)
         ReflectionHelpers.setStaticField(SplashOverlay::class.java, "firstDrawHolds", 0)
         LxApp.homeAppId = "home"
+    }
+
+    @After
+    fun closeHome() {
+        LxApp.homeAppId = null
     }
 
     @Test
@@ -64,9 +70,22 @@ class SplashOverlayTest {
     }
 
     @Test
+    fun openingHomeFromTheHostsOwnScreenDoesNotHoldItsDraw() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup()
+        try {
+            SplashOverlay.attachIfNeeded(activity.get(), "home")
+            assertFalse(SplashOverlay.launchActive())
+            assertFalse(content(activity.get()).viewTreeObserver.dispatchOnPreDraw())
+        } finally {
+            activity.pause().stop().destroy()
+        }
+    }
+
+    @Test
     fun aStalledLaunchReleasesAtTheDeadlineEvenWithoutAnotherDraw() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup()
         try {
+            SplashOverlay.attachBootstrap(activity.get())
             SplashOverlay.attachIfNeeded(activity.get(), "home")
             assertTrue(content(activity.get()).viewTreeObserver.dispatchOnPreDraw())
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(6_000))
@@ -99,6 +118,7 @@ class SplashOverlayTest {
     fun detachingTheContentReleasesItsLaunchHold() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().visible()
         try {
+            SplashOverlay.attachBootstrap(activity.get())
             SplashOverlay.attachIfNeeded(activity.get(), "home")
             val content = content(activity.get())
             assertTrue(SplashOverlay.launchActive())
@@ -111,6 +131,22 @@ class SplashOverlayTest {
                 SplashOverlay::class.java, "firstDrawHolds"))
         } finally {
             activity.pause().stop().destroy()
+        }
+    }
+
+    @Test
+    fun launchLinkKeepsTheStartingWindowUntilTheGuestDraws() {
+        val bootstrap = Robolectric.buildActivity(Activity::class.java).setup()
+        val guest = Robolectric.buildActivity(Activity::class.java).setup()
+        try {
+            SplashOverlay.attachBootstrap(bootstrap.get())
+            SplashOverlay.attachIfNeeded(guest.get(), "guest")
+            assertTrue(content(guest.get()).viewTreeObserver.dispatchOnPreDraw())
+            SplashOverlay.notifyHomeReady()
+            assertFalse(content(guest.get()).viewTreeObserver.dispatchOnPreDraw())
+        } finally {
+            guest.pause().stop().destroy()
+            bootstrap.pause().stop().destroy()
         }
     }
 

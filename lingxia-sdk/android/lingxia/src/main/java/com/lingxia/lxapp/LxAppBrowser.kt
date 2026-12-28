@@ -12,6 +12,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
@@ -198,6 +199,7 @@ internal object LxAppBrowser {
     }
 
     fun dismiss() {
+        WebFullScreen.end()
         parkStartPage()
         startPage?.let { page ->
             NativeApi.findPageViewByPageInstanceId(page.pageInstanceId)?.let { view ->
@@ -225,6 +227,7 @@ internal object LxAppBrowser {
         overlayContainer = null
         contentHost = null
         bottomBar = null
+        coverNotices()
         currentActivity = null
         addressIcon = null
         addressField = null
@@ -353,7 +356,7 @@ internal object LxAppBrowser {
         // Browser history has its own toolbar button. Back on an aside exits
         // the full-screen slot; self mode keeps the familiar history-first
         // behavior.
-        if (!isAsideActive && activeWebView?.canGoBack() == true) {
+        if (!isAsideActive && canStepBack()) {
             navigateBack()
             return true
         }
@@ -511,13 +514,12 @@ internal object LxAppBrowser {
                 if (hasFocus) {
                     NativeApi.browserAddressBarFocused()
                 } else {
-                    updateAddressBar(activeWebView?.url.orEmpty())
+                    updateAddressBar(activeUrl())
                 }
             }
         }
         val refreshBtn = createIconButton(activity, R.drawable.icon_browser_refresh, R.string.lx_common_refresh, 32, palette.secondaryIcon) {
-            activeWebView?.reload()
-            scheduleChromeRefreshSoon()
+            reloadActiveTab()
         }
 
         addressPill.addView(addrIcon)
@@ -555,8 +557,7 @@ internal object LxAppBrowser {
         }
 
         val asideRefreshBtn = createIconButton(activity, R.drawable.icon_browser_refresh, R.string.lx_common_refresh, 32, palette.icon) {
-            activeWebView?.reload()
-            scheduleChromeRefreshSoon()
+            reloadActiveTab()
         }
         asideRefreshBtn.visibility = View.GONE
 
@@ -580,6 +581,7 @@ internal object LxAppBrowser {
         plusButton = plusBtn
         menuButton = menuBtn
         updateNavigationButtons()
+        bar.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> coverNotices() }
         return bar
     }
 
@@ -624,6 +626,7 @@ internal object LxAppBrowser {
     private fun attachWebView(managedWebView: android.webkit.WebView, tabId: String, initialUrl: String) {
         val host = contentHost ?: return
         if (activeWebView !== managedWebView) {
+            WebFullScreen.end()
             activeWebView?.pause()
             activeWebView?.let { previous ->
                 (previous.parent as? ViewGroup)?.removeView(previous)
@@ -645,9 +648,10 @@ internal object LxAppBrowser {
             }
             false
         }
+        WebTargetMenu.install(managedWebView, tabId)
         activeWebView = managedWebView
         activeWebViewTabId = tabId
-        updateAddressBar(initialUrl.ifEmpty { managedWebView.url.orEmpty() })
+        updateAddressBar(initialUrl.ifEmpty { activeUrl() })
         refreshChromeFromActiveWebView()
         scheduleChromeRefreshSoon()
     }
@@ -810,6 +814,7 @@ internal object LxAppBrowser {
         }
 
         if (activeWebViewTabId == normalizedTabId) {
+            WebFullScreen.end()
             activeWebView?.pause()
             activeWebView?.let { view ->
                 (view.parent as? ViewGroup)?.removeView(view)
@@ -841,12 +846,12 @@ internal object LxAppBrowser {
 
     private fun navigateFromAddressBar(activity: Activity) {
         if (isAsideActive) {
-            updateAddressBar(activeWebView?.url.orEmpty())
+            updateAddressBar(activeUrl())
             return
         }
         val raw = addressField?.text?.toString().orEmpty()
         val submitted = runCatching {
-            org.json.JSONObject(NativeApi.browserSubmitAddress(raw, activeWebView?.url.orEmpty(), activeTabId.orEmpty()))
+            org.json.JSONObject(NativeApi.browserSubmitAddress(raw, activeUrl(), activeTabId.orEmpty()))
         }.getOrNull()
         if (submitted?.optString("action") == "search") {
             // The web UI took the words: they stay in the field until the results' address replaces them.
@@ -863,7 +868,7 @@ internal object LxAppBrowser {
             else -> normalizeAddressInput(raw)
         }
         if (targetUrl == null) {
-            updateAddressBar(activeWebView?.url.orEmpty())
+            updateAddressBar(activeUrl())
             return
         }
         // An address-bar navigation is a user interaction.
@@ -871,19 +876,24 @@ internal object LxAppBrowser {
         navigateActiveTab(activity, targetUrl)
     }
 
+    private fun browserOverlay(activity: Activity, @StringRes title: Int, close: () -> Unit) =
+        CoverLayout(activity).apply {
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            isFocusableInTouchMode = true
+            ViewCompat.setAccessibilityPaneTitle(this, Lingxia.localizedString(activity, title))
+            addView(View(activity).apply {
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                setOnClickListener { close() }
+            })
+        }
+
     private fun showTabSwitcher(activity: Activity) {
         val container = overlayContainer ?: return
         closeOverflowMenu()
         closeTabSwitcher()
 
-        val overlay = FrameLayout(activity).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
+        val overlay = browserOverlay(activity, R.string.lx_browser_tabs, ::closeTabSwitcher).apply {
             setBackgroundColor(palette.scrim)
-            isClickable = true
-            setOnClickListener { closeTabSwitcher() }
         }
         // Edge-to-edge bottom sheet: flush with the screen sides/bottom, only
         // the top corners rounded, content padded past the navigation bar.
@@ -908,6 +918,7 @@ internal object LxAppBrowser {
             }
             elevation = dp(activity, 12).toFloat()
             setPadding(dp(activity, 12), dp(activity, 10), dp(activity, 12), dp(activity, 12) + navInset)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             setOnClickListener { }
         }
 
@@ -960,6 +971,7 @@ internal object LxAppBrowser {
 
         overlay.addView(panel)
         container.addView(overlay)
+        overlay.requestFocus()
         tabSwitcher = overlay
     }
 
@@ -998,17 +1010,24 @@ internal object LxAppBrowser {
     }
 
     private fun closeTabSwitcher() {
-        tabSwitcher?.let { view ->
-            (view.parent as? ViewGroup)?.removeView(view)
-        }
+        tabSwitcher?.let { removeBrowserOverlay(it, tabsBadge?.parent as? View) }
         tabSwitcher = null
     }
 
     private fun closeOverflowMenu() {
-        overflowMenu?.let { view ->
-            (view.parent as? ViewGroup)?.removeView(view)
-        }
+        overflowMenu?.let { removeBrowserOverlay(it, menuButton) }
         overflowMenu = null
+    }
+
+    private fun removeBrowserOverlay(overlay: View, opener: View?) {
+        (overlay.parent as? ViewGroup)?.removeView(overlay)
+        // A reader can press a button without giving it keyboard focus. The list may
+        // already have reopened after closing a tab.
+        opener?.post {
+            if (opener.isShown && tabSwitcher == null && overflowMenu == null) {
+                opener.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+            }
+        }
     }
 
     private fun showOverflowMenu(activity: Activity, anchor: View) {
@@ -1019,16 +1038,9 @@ internal object LxAppBrowser {
         }
         closeTabSwitcher()
 
-        val overlay = FrameLayout(activity).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-            setBackgroundColor(Color.TRANSPARENT)
+        val overlay = browserOverlay(activity, R.string.lx_capsule_more, ::closeOverflowMenu).apply {
             elevation = dp(activity, 32).toFloat()
             translationZ = dp(activity, 32).toFloat()
-            isClickable = true
-            setOnClickListener { closeOverflowMenu() }
         }
 
         val panelWidth = dp(activity, 188)
@@ -1068,6 +1080,7 @@ internal object LxAppBrowser {
             }
             elevation = dp(activity, 14).toFloat()
             setPadding(dp(activity, 6), dp(activity, 6), dp(activity, 6), dp(activity, 6))
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             setOnClickListener { }
         }
 
@@ -1094,6 +1107,7 @@ internal object LxAppBrowser {
 
         overlay.addView(panel)
         container.addView(overlay)
+        overlay.requestFocus()
         overlay.bringToFront()
         overflowMenu = overlay
     }
@@ -1152,7 +1166,7 @@ internal object LxAppBrowser {
         val hidden = cleanUrl.isEmpty() || cleanUrl.equals(HIDDEN_NEW_TAB_URL, ignoreCase = true)
         val field = addressField
         if (field != null && !field.hasFocus()) {
-            field.setText(if (hidden) "" else displayUrl(cleanUrl))
+            field.showText(if (hidden) "" else displayUrl(cleanUrl))
         }
 
         val icon = addressIcon ?: return
@@ -1177,14 +1191,14 @@ internal object LxAppBrowser {
         // Pre-interaction history is auto-created (redirects/pushState) and
         // must not light the affordances.
         val interacted = activeTabId?.let(interactedTabIds::contains) == true
-        setButtonEnabled(backButton, view?.canGoBack() == true && interacted)
+        setButtonEnabled(backButton, interacted && canStepBack())
         setButtonEnabled(forwardButton, view?.canGoForward() == true && interacted)
         updateTabsBadge()
     }
 
     private fun updateTabsBadge() {
         val count = tabIdsForMode().size.coerceAtLeast(1)
-        tabsBadge?.text = if (count > 99) "99+" else count.toString()
+        tabsBadge?.showText(if (count > 99) "99+" else count.toString())
     }
 
     private fun refreshChromeFromActiveWebView() {
@@ -1194,9 +1208,19 @@ internal object LxAppBrowser {
             updateTabsBadge()
             return
         }
+        if (attachReplacedWebView()) return
         applyStartPresentation()
-        updateAddressBar(activeWebView?.url.orEmpty())
+        updateAddressBar(activeUrl())
         updateNavigationButtons()
+    }
+
+    /** After a crash the runtime gives the tab a new view. */
+    private fun attachReplacedWebView(): Boolean {
+        val activity = currentActivity ?: return false
+        val live = activeTabId?.let(::findManagedWebView) ?: return false
+        if (live === activeWebView) return false
+        beginAttachActiveTab(activity)
+        return true
     }
 
     // Blank the per-tab chrome immediately on a tab switch and re-derive the
@@ -1207,6 +1231,12 @@ internal object LxAppBrowser {
         setButtonEnabled(forwardButton, false)
         isAsideActive = NativeApi.browserTabIsAside(tabId)
         applyActiveModeChrome(activity)
+    }
+
+    /** Notices stay above the bar, unless a page fills the screen over it. */
+    fun coverNotices() {
+        val bar = bottomBar?.takeUnless { WebFullScreen.isShown() }
+        GpuOverlays.coverBottom(if (bar == null) 0 else (overlayContainer?.height ?: 0) - bar.top)
     }
 
     private fun currentBarHeightDp(): Int = if (isAsideActive) 52 else 96
@@ -1269,7 +1299,7 @@ internal object LxAppBrowser {
         updateAddressBar(targetUrl)
         val navigated = NativeApi.browserTabNavigate(tabId, targetUrl)
         if (!navigated) {
-            Log.w(TAG, "navigate failed: tabId=$tabId url=$targetUrl")
+            Log.w(TAG, "navigate failed: tabId=$tabId url=${Lingxia.loggableUrl(targetUrl)}")
             scheduleChromeRefreshSoon()
             return false
         }
@@ -1278,9 +1308,25 @@ internal object LxAppBrowser {
         return true
     }
 
+    private fun reloadActiveTab() {
+        val tabId = activeWebViewTabId?.takeIf { it == activeTabId } ?: return
+        NativeApi.browserTabReload(tabId)
+        scheduleChromeRefreshSoon()
+    }
+
+    /** The page's address; the one that failed while the error page stands for it. */
+    private fun activeUrl(): String {
+        val tabId = activeWebViewTabId ?: return ""
+        return NativeApi.browserTabFailedUrl(tabId) ?: activeWebView?.url.orEmpty()
+    }
+
+    /** Asked of the engine each time: a page that goes on by script tells the bar nothing. */
+    private fun canStepBack(): Boolean = ((activeWebView as? WebPage)?.stepBack() ?: 0) < 0
+
     private fun navigateBack() {
         val view = activeWebView ?: return
-        if (view.canGoBack()) {
+        if (canStepBack()) {
+            (view as? WebPage)?.personGoes()
             view.goBack()
             scheduleChromeRefreshSoon()
         } else {
@@ -1291,6 +1337,7 @@ internal object LxAppBrowser {
     private fun navigateForward() {
         val view = activeWebView ?: return
         if (view.canGoForward()) {
+            (view as? WebPage)?.personGoes()
             view.goForward()
             scheduleChromeRefreshSoon()
         } else {
@@ -1455,4 +1502,9 @@ internal object LxAppBrowser {
         val resourceId = resources.getIdentifier("navigation_bar_height", "dimen", "android")
         return if (resourceId > 0) resources.getDimensionPixelSize(resourceId) else 0
     }
+}
+
+/** An equal text set again is told as a change: a screen reader hears it and the screen never idles. */
+internal fun TextView.showText(next: String) {
+    if (text.toString() != next) text = next
 }

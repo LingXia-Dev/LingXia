@@ -42,7 +42,7 @@ const AUTOMATION_CLICK: ClickInfo = ClickInfo {
 fn key(name: &str) -> Result<(super::Key, bool), String> {
     use super::Key;
     if let Some(mod_key) = Key::from_editor_name(name)
-        && (mod_key.chord() || mod_key == Key::Backspace)
+        && (mod_key.chord() || matches!(mod_key, Key::Backspace | Key::Delete))
     {
         return Ok((mod_key, false));
     }
@@ -52,6 +52,9 @@ fn key(name: &str) -> Result<(super::Key, bool), String> {
     match name {
         "Control+Home" | "Meta+Home" => return Ok((Key::ModHome, false)),
         "Control+End" | "Meta+End" => return Ok((Key::ModEnd, false)),
+        "Mod+A" => return Ok((Key::Mod('A'), false)),
+        "Mod+C" => return Ok((Key::Mod('C'), false)),
+        "Mod+X" => return Ok((Key::Mod('X'), false)),
         _ => {}
     }
     let (shift, name) = match name.strip_prefix("Shift+") {
@@ -731,13 +734,9 @@ impl ViewInteraction {
             let target = &frame.nodes[node];
             if target.input.is_some() {
                 // A key its `keys` lists goes to the page, as from a hardware keyboard.
-                let editor_key = match key {
-                    super::Key::Tab if shift => super::Key::ShiftTab,
-                    super::Key::Activate if shift => super::Key::ShiftEnter,
-                    _ => key,
-                };
-                if (!shift || matches!(editor_key, super::Key::ShiftTab | super::Key::ShiftEnter))
-                    && self.editor_key_dispatch(&frame, target, editor_key, Some(false))
+                let editor_key = if shift { key.shifted() } else { Some(key) };
+                if editor_key
+                    .is_some_and(|key| self.editor_key_dispatch(&frame, target, key, Some(false)))
                 {
                     return Ok(vec![Effect::Dispatch]);
                 }
@@ -745,6 +744,9 @@ impl ViewInteraction {
                     && let Some(effects) = self.close_request("escape")
                 {
                     return Ok(effects);
+                }
+                if self.editor_command(&frame, target, key) {
+                    return Ok(vec![Effect::Dispatch]);
                 }
                 if let Some(effects) = self.key_command(&frame, key, Some(false)) {
                     return Ok(effects);
@@ -778,14 +780,13 @@ impl ViewInteraction {
         {
             // Selectorless key presses (such as `lxdev host key press return`) reach the focused
             // editor's `keys` map and submit path, matching hardware keyboard input.
-            let editor_key = match key {
-                super::Key::Tab if shift => super::Key::ShiftTab,
-                super::Key::Activate if shift => super::Key::ShiftEnter,
-                _ => key,
-            };
-            if (!shift || matches!(editor_key, super::Key::ShiftTab | super::Key::ShiftEnter))
-                && self.editor_key_dispatch(&frame, editor, editor_key, Some(false))
+            let editor_key = if shift { key.shifted() } else { Some(key) };
+            if editor_key
+                .is_some_and(|key| self.editor_key_dispatch(&frame, editor, key, Some(false)))
             {
+                return Ok(vec![Effect::Dispatch]);
+            }
+            if self.editor_command(&frame, editor, key) {
                 return Ok(vec![Effect::Dispatch]);
             }
             // As from a hardware keyboard: a chord the editor does not list goes to the page's
@@ -814,6 +815,28 @@ impl ViewInteraction {
             return Err(format!("Element not interactable: {name} had no effect"));
         }
         Ok(effects)
+    }
+
+    /// Undo, redo, copy, cut or select all pressed in an editor, as its platform's key would ask for it.
+    fn editor_command(
+        &mut self,
+        frame: &super::PresentedFrame,
+        editor: &crate::scene::node::NodeSnapshot,
+        key: super::Key,
+    ) -> bool {
+        let Some(input) = editor.input.as_ref().filter(|input| input.enabled) else {
+            return false;
+        };
+        let keeps = matches!(key, super::Key::Mod('C' | 'A'));
+        let asked = key.editor_command().is_some() && (keeps || !input.attributes.read_only);
+        if asked {
+            self.dispatches.push(super::Dispatch::EditorCommand {
+                commit: frame.commit,
+                identity: editor.identity.to_string(),
+                key,
+            });
+        }
+        asked
     }
 
     fn select_option(

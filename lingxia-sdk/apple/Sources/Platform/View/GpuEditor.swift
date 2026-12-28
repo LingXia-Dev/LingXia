@@ -45,11 +45,14 @@ final class GpuEditorMirror {
     private var pendingBytes = 0
     private(set) var closed = false
     private var submitting = false
-    /// A caret key, undo, redo or heard paste is out: only the core knows what it leaves. Input
+    /// A caret key, undo, redo, cut, select all or heard paste is out: only the core knows what it leaves. Input
     /// waits for the answer in `GpuIme`.
     private(set) var awaitingCore = false
     private var undoable = false
     private var redoable = false
+    /// The page's `canCopy`, for the copy and the cut it hears.
+    private var copyable: Bool?
+    private var cuttable: Bool?
     private var queued: [Edit] = []
     /// Sent revisions not yet acknowledged, with their byte cost.
     private var pending: [(revision: UInt64, bytes: Int)] = []
@@ -99,12 +102,17 @@ final class GpuEditorMirror {
         composeEnd = end
         undoable = state.canUndo
         redoable = state.canRedo
+        copyable = state.canCopy
+        cuttable = state.canCut
         return true
     }
 
     var settled: Bool { !closed && depth == 0 && queued.isEmpty && pending.isEmpty && !submitting }
     var canUndo: Bool { settled && undoable }
     var canRedo: Bool { settled && redoable }
+    /// Whether the menus offer Copy, and Cut where the text can change.
+    var canCopy: Bool { !secure && (copyable ?? (anchor != focus)) }
+    var canCut: Bool { !secure && (cuttable ?? (anchor != focus)) }
 
     /// The core answered revision `acknowledged`; true when the platform must resync
     /// its view of the text (after undo or redo, or when the page left another text).
@@ -195,8 +203,7 @@ final class GpuEditorMirror {
     /// Replace the composition (or the selection, for `key` input) with `value`; the caret
     /// lands as Android's `commitText` cursor says: past the text for 1.
     @discardableResult
-    func replace(_ value: String, cursor: Int = 1, composing: Bool, key: Bool = false,
-                 before: (() -> Bool)? = nil) -> Bool {
+    func replace(_ value: String, cursor: Int = 1, composing: Bool, key: Bool = false) -> Bool {
         guard !closed, Self.valid(value) else { return false }
         let start = composeStart >= 0 && !key ? composeStart : min(anchor, focus)
         let end = composeEnd >= 0 && !key ? composeEnd : max(anchor, focus)
@@ -207,13 +214,7 @@ final class GpuEditorMirror {
         let caret = max(0, min((next as NSString).length, position))
         let replacement = Edit.replace(text: insert, cursor: Int64(cursor), composing: composing)
         let edits = key && composeStart >= 0 ? [Edit.finishComposition, replacement] : [replacement]
-        let (count, bytes) = (queued.count, queuedBytes)
         guard Self.valid(next), Self.boundary(next as NSString, caret), reserve(edits) else { return false }
-        if let before, !before() {
-            queued.removeLast(queued.count - count)
-            queuedBytes = bytes
-            return false
-        }
         text = next
         anchor = caret
         focus = caret
@@ -221,6 +222,13 @@ final class GpuEditorMirror {
         composeEnd = composeStart >= 0 ? start + inserted : -1
         changed()
         return true
+    }
+
+    /// A paste the page does not hear. Without text it leaves what is selected.
+    @discardableResult
+    func paste(_ value: String?) -> Bool {
+        guard let value, !value.isEmpty else { return false }
+        return replace(value, composing: false, key: true)
     }
 
     private func fit(_ insert: String, _ start: Int, _ end: Int) -> String {
@@ -284,13 +292,13 @@ final class GpuEditorMirror {
 
     /// Backspace or forward delete. What is selected goes, or the character beside the caret,
     /// counted from there: the core may have changed the text since, so no offset of this one holds.
-    /// A Backspace with nothing to delete here still goes to the core, which hands it to an editor's
-    /// `keys` when there is nothing in its own text either.
+    /// With nothing to delete here it still goes to the core, which hands it to an editor's `keys` when
+    /// there is nothing in its own text either.
     @discardableResult
     func deleteKey(forward: Bool) -> Bool {
         if anchor != focus { return replace("", composing: false, key: true) }
         let range = characterBesideCaret(forward: forward)
-        guard range != nil || (!forward && marked == nil) else { return false }
+        guard range != nil || marked == nil else { return false }
         let points = UInt32(range.map { utf16.substring(with: $0).unicodeScalars.count } ?? 1)
         let edit = Edit.deleteSurrounding(before: forward ? 0 : points, after: forward ? points : 0, codePoints: true)
         guard reserve(composeStart >= 0 ? [.finishComposition, edit] : [edit]) else { return false }
@@ -321,17 +329,24 @@ final class GpuEditorMirror {
         return true
     }
 
-    /// The mirror keeps no history: undo and redo wait for the core's state.
+    /// The mirror keeps no history: undo and redo wait for the core's state. The page may have steps
+    /// this side does not know of, so the core is always asked.
     @discardableResult
-    func history(undo: Bool) -> Bool {
-        guard !closed, !awaitingCore, undo ? canUndo : canRedo, reserve([undo ? .undo : .redo])
-        else { return false }
-        awaitingCore = true
+    func history(undo: Bool) -> Bool { command(undo ? .undo : .redo) }
+
+    /// The core hands the clipboard what the page leaves to it, and removes a cut's text once it is
+    /// there. The page hears it with nothing selected too.
+    @discardableResult
+    func copy(cut: Bool) -> Bool { command(cut ? .cut : .copy, changes: cut) }
+
+    private func command(_ command: Edit, changes: Bool = true) -> Bool {
+        guard reserve([command]) else { return false }
+        awaitingCore = changes
         changed()
         return true
     }
 
-    /// A caret key: the core moves, extends or deletes on the lines it drew.
+    /// A caret key or select all: the core moves, extends or deletes on the lines it drew.
     @discardableResult
     func move(_ moves: [Edit]) -> Bool {
         guard reserve(composeStart >= 0 ? [.finishComposition] + moves : moves, unseen: true)
@@ -343,7 +358,8 @@ final class GpuEditorMirror {
         return true
     }
 
-    func selectAll() -> Bool { select(0, length) }
+    @discardableResult
+    func selectAll() -> Bool { move([.selectAll]) }
 
     /// A revision for a paste the page hears first; the text changes here once the core answers.
     func reservePaste() -> UInt64? {
@@ -619,7 +635,7 @@ final class GpuIme {
         guard let edit else { return nil }
         return GpuFrameEditorState(
             text: edit.text, selection: edit.selection, composition: edit.composition,
-            focused: edit.focused, canUndo: edit.canUndo, canRedo: edit.canRedo)
+            focused: edit.focused, canUndo: edit.canUndo, canRedo: edit.canRedo, canCopy: edit.canCopy, canCut: edit.canCut)
     }
 
     private func configure(_ editor: GpuEditorMirror) {
@@ -723,8 +739,8 @@ final class GpuIme {
     /// copies already in the app's temp storage; `filesOmitted` names those that could not be made.
     func paste(_ text: String, html: String?, plain: Bool, files: [GpuFrameHostFile] = [],
                filesOmitted: Bool = false) -> Bool {
-        guard let editor, hearsPaste, GpuEditorMirror.valid(text) else { return false }
-        let message = { (html: String?, omitted: [String]) in
+        guard let editor, hearsPaste else { return false }
+        let message = { (text: String, html: String?, omitted: [String]) in
             GpuFrameInputRequestMessage.paste(identity: editor.identity, token: editor.token, text: text,
                                               html: html, plain: plain, files: files.isEmpty ? nil : files,
                                               omitted: omitted.isEmpty ? nil : omitted)
@@ -732,13 +748,21 @@ final class GpuIme {
         let fits = { (message: GpuFrameInputRequestMessage) in
             (try? JSONEncoder().encode(message)).map { $0.count <= GpuFrameInputLimits.pasteRequestBytes } == true
         }
-        // Html past its cap or the request's budget is left out and named, never sent to be refused.
+        // What is past its cap or the request's budget is left out and named, never sent to be refused.
+        let cap = GpuFrameInputLimits.clipboardBytes
         let html = plain ? nil : html
-        let omitted = filesOmitted ? ["files"] : []
-        var request = message(html, omitted)
-        if let html, html.utf8.count > GpuFrameInputLimits.pasteHtmlBytes || !fits(request) {
-            request = message(nil, ["html"] + omitted)
+        var omitted = filesOmitted ? ["files"] : []
+        var text = text
+        if text.utf8.count > cap {
+            text = ""
+            omitted.append("text")
         }
+        var request = message(text, html, omitted)
+        if let html, html.utf8.count > cap || !fits(request) {
+            omitted.append("html")
+            request = message(text, nil, omitted)
+        }
+        if !text.isEmpty, !fits(request) { request = message("", nil, omitted + ["text"]) }
         guard fits(request), let revision = editor.reservePaste() else { return false }
         let created = epoch
         host?.imeRequest(request) { [weak self] reply in

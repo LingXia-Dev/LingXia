@@ -141,7 +141,7 @@ test('Reference: code keeps its lines in a sideways scroll, colored by its fence
   assert.equal(copy.length, 1, 'the code block has a copy button');
   screen.press(copy[0]);
   await screen.settle();
-  assert.match(screen.clipboard[0], /^const reply = [^\n]+\nif \(reply\.status === 401\) await signIn\(\);$/, 'it copies the code as written');
+  assert.match(screen.clipboard[0].text, /^const reply = [^\n]+\nif \(reply\.status === 401\) await signIn\(\);$/, 'it copies the code as written');
   const grid = screen.queryAll(node => node.props.role === 'grid')[0];
   assert.equal(grid.props.ariaLabel, 'Status, Meaning, Retry');
   const cell = screen.queryAll(node => node.props.role === 'gridcell' && node.props.ariaLabel === 'Retry: after 30 s');

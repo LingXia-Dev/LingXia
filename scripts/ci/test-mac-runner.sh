@@ -149,6 +149,31 @@ echo REPOSITORY=o/r >"$work/etc/settings"
 echo "echo \"\$MISTAKE\"" >>"$work/etc/rules.sh"
 hook && fail "a hook with a mistake lets the job run"
 
+# A lock file: only packages and versions the base has go to our Mac.
+locks=$work/locks
+packages() ( # WANTED WHAT, on the change a function `change` makes
+  rm -rf "${locks:?}" && mkdir "$locks" && cd "$locks" || exit 1
+  git init -q -b main . && git config user.name t && git config user.email t@t && git config commit.gpgsign false
+  printf '[[package]]\nname = "a"\nversion = "1.0.0"\nsource = "registry"\nchecksum = "11"\n\n[[package]]\nname = "ours"\nversion = "0.1.0"\ndependencies = [\n]\n' >Cargo.lock
+  echo '{}' >package-lock.json
+  git add . && git commit -qm base && git switch -qc topic
+  change && git commit -qam topic && git switch -q main
+  [[ $1 == dispatch ]] || git merge -q --no-ff --no-edit topic
+  bash "$scripts/new-packages.sh" 2>/dev/null
+)
+wants() { [[ $(packages "$2") == "new=$1" ]] || fail "$3: wanted new=$1"; }
+change() { sed -i.old 's/^dependencies = \[$/&\n "a",/' Cargo.lock; }
+wants false merge "a crate starts to use a package that is there"
+wants true dispatch "no merge commit"
+change() { sed -i.old 's/1\.0\.0/1.0.1/; s/11/22/' Cargo.lock; }
+wants true merge "a new version"
+change() { sed -i.old 's/11/22/' Cargo.lock; }
+wants true merge "other contents of the same version"
+change() { printf '\n[[package]]\nname = "b"\nversion = "1.0.0"\n' >>Cargo.lock; }
+wants true merge "a new package"
+change() { echo '{"x":1}' >package-lock.json; }
+wants true merge "npm"
+
 # ci.yml: which jobs ask for our label, who chooses and when, and what such a job is given.
 # shellcheck source=mac-runner/rules.sh
 source "$scripts/rules.sh"
@@ -189,7 +214,9 @@ known.each do |job, name|
 end
 mac = jobs['mac']
 %w[fmt workflow-lint].each { |quick| bad << "the plan does not wait for #{quick}" unless needs.('mac').include?(quick) }
-bad << 'new package versions run on our Mac first' unless mac['steps'].last['if'].to_s.include?("dependencies != 'true'")
+bad << 'new package versions run on our Mac first' unless mac['steps'].last['if'] ==
+  "${{ needs.changes.outputs.dependencies != 'true' || steps.packages.outputs.new == 'false' }}"
+bad << 'the plan cannot see the base' unless mac['steps'][0].dig('with', 'fetch-depth').to_i == 2
 bad << 'the plan does not know whether our Mac is up' unless mac['steps'].last['env']['MAC_RUNNER'] == '${{ vars.MAC_RUNNER }}'
 bad << 'the plan does not say for which attempt it is' unless mac['outputs'] == { 'jobs' => '${{ steps.plan.outputs.jobs }}', 'attempt' => '${{ github.run_attempt }}' }
 gated = needs.('ci-success')

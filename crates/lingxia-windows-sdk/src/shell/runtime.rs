@@ -1330,7 +1330,7 @@ pub(crate) fn request_lxapp_main_activation(appid: &str, newly_shown: bool) {
     // Before the look at the screen: the page may get there meanwhile, and then finds the ask.
     requested_lxapp_main().ask(appid, newly_shown);
     if !newly_shown {
-        crate::window_host::come_forward_for_main(false);
+        crate::window_host::come_forward_for_shown(false);
         return;
     }
     #[cfg(feature = "browser-runtime")]
@@ -1341,7 +1341,7 @@ pub(crate) fn request_lxapp_main_activation(appid: &str, newly_shown: bool) {
         && crate::window_host::has_main_on_screen(appid)
         && requested_lxapp_main().take_raise(appid)
     {
-        crate::window_host::come_forward_for_main(true);
+        crate::window_host::come_forward_for_shown(true);
     }
 }
 
@@ -1365,7 +1365,7 @@ fn answer_lxapp_main_activation(appid: &str, raises: bool) {
         reveal_and_sync_sidebar(&owner_appid, appid);
     }
     if raises {
-        crate::window_host::come_forward_for_main(true);
+        crate::window_host::come_forward_for_shown(true);
     }
 }
 
@@ -1520,7 +1520,8 @@ pub(super) fn install() {
     // `lingxia_logic::i18n::t` resolves through `lxapp::display_language`,
     // so a layout re-sync is all a language switch needs.
     lxapp::add_display_language_effective_listener(Box::new(|_| {
-        crate::window_host::rename_caption_buttons();
+        crate::window_host::rename_window_buttons();
+        super::terminal_panel::rename_untitled_tabs();
         if let Some(appid) = shell_owner_appid() {
             sync_shell_layout(&appid);
         }
@@ -2594,39 +2595,76 @@ fn build_address_bar_layout() -> Option<WindowsShellAddressBarLayout> {
     })
 }
 
-/// Session-history availability of the aside panel's visible tab, refreshed
-/// on every browser tabs-changed pass; the aside toolbar dims back/forward
-/// from this.
-static ASIDE_PANEL_NAV_STATE: OnceLock<Mutex<(bool, bool)>> = OnceLock::new();
+#[derive(Default, PartialEq)]
+struct AsideBrowserState {
+    navigation: (bool, bool),
+    titles: HashMap<String, String>,
+}
+
+static ASIDE_BROWSER: OnceLock<Mutex<AsideBrowserState>> = OnceLock::new();
 
 pub(super) fn aside_panel_nav_state() -> (bool, bool) {
-    // Enabled until reported otherwise: hosts without the browser engine
-    // (plain WebView2 asides) never report, so their buttons stay active.
-    ASIDE_PANEL_NAV_STATE
+    // Plain WebView2 asides never report, so their buttons stay active.
+    ASIDE_BROWSER
         .get()
         .and_then(|slot| slot.lock().ok())
-        .map(|state| *state)
+        .map(|state| state.navigation)
         .unwrap_or((true, true))
 }
 
-/// Mirrors the visible aside tab's nav state and repaints the aside toolbar
-/// when it changed.
+pub(super) fn aside_tabs(panel_id: &str) -> Vec<lingxia_windows_contract::WindowsAsidePanelTab> {
+    let mut tabs = lingxia_windows_contract::aside_panel_tabs(panel_id);
+    for tab in tabs.iter_mut().filter(|tab| tab.browser) {
+        if let Some(id) = lingxia_platform::windows::windows_aside_browser_tab_id(&tab.surface_id)
+            && let Some(state) = ASIDE_BROWSER.get().and_then(|slot| slot.lock().ok())
+            && let Some(title) = state.titles.get(&id)
+        {
+            tab.title.clone_from(title);
+        }
+    }
+    tabs
+}
+
+#[cfg(feature = "browser-runtime")]
+fn aside_browser_title(tab: &BrowserTabInfo, failed: Option<&str>) -> Option<String> {
+    // The error document has no title. Its heading belongs to the page.
+    if let Some(url) = failed {
+        return lingxia_webview::url_host(url);
+    }
+    tab.title
+        .as_deref()
+        .map(str::trim)
+        .filter(|title| !title.is_empty())
+        .map(str::to_owned)
+        .or_else(|| {
+            tab.current_url
+                .as_deref()
+                .and_then(lingxia_webview::url_host)
+        })
+}
+
 #[cfg(feature = "browser-runtime")]
 fn refresh_aside_panel_nav_state() {
-    let state = lingxia_browser::tabs()
-        .into_iter()
-        .filter(|tab| lingxia_browser::tab_is_aside(&tab.tab_id))
-        .find(|tab| {
-            let webtag = WebTag::new(
-                lingxia_browser::BUILTIN_BROWSER_APPID,
-                &tab.path,
-                Some(tab.session_id),
-            );
-            crate::window_host::webtag_is_visible(webtag.key())
-        })
-        .map(|tab| (tab.can_go_back, tab.can_go_forward))
-        .unwrap_or((false, false));
-    let slot = ASIDE_PANEL_NAV_STATE.get_or_init(|| Mutex::new((false, false)));
+    let mut state = AsideBrowserState::default();
+    for tab in lingxia_browser::tabs() {
+        let aside = lingxia_browser::tab_is_aside(&tab.tab_id);
+        if !aside && !lingxia_browser::tab_is_standalone(&tab.tab_id) {
+            continue;
+        }
+        let webtag = WebTag::new(
+            lingxia_browser::BUILTIN_BROWSER_APPID,
+            &tab.path,
+            Some(tab.session_id),
+        );
+        if aside && crate::window_host::webtag_is_visible(webtag.key()) {
+            state.navigation = (tab.can_go_back, tab.can_go_forward);
+        }
+        let failed = lingxia_browser::tab_failed_url(&tab.tab_id);
+        if let Some(title) = aside_browser_title(&tab, failed.as_deref()) {
+            state.titles.insert(tab.tab_id, title);
+        }
+    }
+    let slot = ASIDE_BROWSER.get_or_init(|| Mutex::new(AsideBrowserState::default()));
     let changed = slot.lock().map(|mut current| {
         let changed = *current != state;
         *current = state;
@@ -4075,7 +4113,7 @@ pub(crate) fn apply_windows_layout_plan(plan: &LayoutPresentationPlan) {
     {
         native_panels.push(TerminalPanelRequest {
             panel_id: SHELL_TERMINAL_SURFACE_ID.to_string(),
-            label: "Terminal".to_string(),
+            label: lingxia_logic::i18n::t(lingxia_logic::I18nKey::TerminalTitle),
             position: lingxia_host_config::PanelPosition::Bottom,
         });
     }
@@ -4102,6 +4140,10 @@ pub(crate) fn apply_windows_layout_plan(plan: &LayoutPresentationPlan) {
     }
 
     for mut request in native_panels {
+        // Declared as a side panel, opened in the main area.
+        if plan.active_main_id.as_deref() == Some(request.panel_id.as_str()) {
+            continue;
+        }
         if Some(request.panel_id.as_str()) == active {
             if let Some(edge) = edge {
                 request.position = panel_position_from_edge(edge);
@@ -4233,11 +4275,10 @@ fn lxapp_main_focus_action(
 
 fn present_terminal_from_layout(request: TerminalPanelRequest, overlay: bool) {
     let position = panel_position(request.position);
-    let title = if request.label.trim().is_empty() {
-        "Terminal"
-    } else {
-        request.label.trim()
-    };
+    let word = lingxia_logic::i18n::t(lingxia_logic::I18nKey::TerminalTitle);
+    let title = Some(request.label.trim())
+        .filter(|label| !label.is_empty())
+        .unwrap_or(&word);
     match super::terminal_panel::show_existing_windows_terminal_panel(
         &request.panel_id,
         title,
@@ -4361,6 +4402,29 @@ pub(crate) fn restore_maximized_aside_from_keyboard() -> bool {
     shell_owner_appid()
         .and_then(|owner_appid| lxapp::try_get(&owner_appid))
         .is_some_and(|owner| owner.restore_shell_maximized_slot())
+}
+
+/// Alt+Left: pops the page stack of the side panel or of the main area, where the page there
+/// offers Back. Returns whether it did.
+pub(crate) fn go_back_from_keyboard(in_side_panel: bool) -> bool {
+    #[cfg(feature = "browser-runtime")]
+    if !in_side_panel && let Some(tab_id) = presented_browser_tab() {
+        browser_go_back(&tab_id);
+        return true;
+    }
+    let app = if in_side_panel {
+        lxapp_aside_active_app()
+    } else {
+        active_main_lxapp_id().and_then(|appid| lxapp::try_get(&appid))
+    };
+    app.is_some_and(|app| {
+        let offers = (app.current_page())
+            .is_ok_and(|page| app.get_navbar_state(&page.path()).show_back_button);
+        if offers {
+            let _ = app.on_lxapp_event(LxAppUiEventType::NavigationClick, "back".to_string());
+        }
+        offers
+    })
 }
 
 /// The lxapp the lxapp aside slot is showing, if any.
@@ -4866,7 +4930,7 @@ pub(crate) fn sidebar_main_drag_source(command: &WindowsChromeCommand) -> Option
 
 /// The name a dragged aside tab shows under the pointer: its strip title.
 pub(crate) fn aside_tab_drag_label(panel_id: &str, surface_id: &str) -> String {
-    lingxia_windows_contract::aside_panel_tabs(panel_id)
+    aside_tabs(panel_id)
         .into_iter()
         .find(|tab| tab.surface_id == surface_id)
         .map(|tab| tab.title)
@@ -5013,6 +5077,13 @@ fn promote_browser_aside(surface_id: &str) -> bool {
         sync_shell_layout(&owner_appid);
     }
     true
+}
+
+/// The browser tab in front in the side panel. The browser knows its error page, the panel does not.
+fn aside_browser_tab(panel_id: &str) -> Option<String> {
+    (panel_id == lingxia_windows_contract::ASIDE_PANEL_ID)
+        .then(lingxia_platform::windows::windows_active_aside_browser_tab_id)
+        .flatten()
 }
 
 fn dispatch_aside_panel_event(event: WindowsAsidePanelEvent) {
@@ -5378,7 +5449,10 @@ fn handle_chrome_event(appid: &str, event: WindowsChromeCommand) {
             let Some(panel_id) = payload_string(&event, "panel_id") else {
                 return;
             };
-            dispatch_aside_panel_event(WindowsAsidePanelEvent::NavBack { panel_id });
+            match aside_browser_tab(&panel_id) {
+                Some(tab_id) => browser_go_back(&tab_id),
+                None => dispatch_aside_panel_event(WindowsAsidePanelEvent::NavBack { panel_id }),
+            }
             return;
         }
         chrome_command::ASIDE_PANEL_NAV_HOME => {
@@ -5432,7 +5506,10 @@ fn handle_chrome_event(appid: &str, event: WindowsChromeCommand) {
             let Some(panel_id) = payload_string(&event, "panel_id") else {
                 return;
             };
-            dispatch_aside_panel_event(WindowsAsidePanelEvent::NavReload { panel_id });
+            match aside_browser_tab(&panel_id) {
+                Some(tab_id) => browser_reload(&tab_id),
+                None => dispatch_aside_panel_event(WindowsAsidePanelEvent::NavReload { panel_id }),
+            }
             return;
         }
         // Native-panel header events (terminal dock): pure terminal policy,
@@ -6694,9 +6771,16 @@ fn present_main_surface_inner(
 ) -> Result<(), String> {
     #[cfg(feature = "browser-runtime")]
     let mut completion = completion;
-    let content = owner
-        .main_surface_content(surface_id)
-        .ok_or_else(|| format!("unknown main surface: {surface_id}"))?;
+    let content = match owner.main_surface_content(surface_id) {
+        Some(content) => content,
+        // A declared side panel. As on macOS, only a terminal can take the main area instead.
+        None => match panel_target_for_id(surface_id) {
+            Some(PanelTarget::Terminal(request)) => {
+                return present_aside_terminal_as_main(owner, request, completion);
+            }
+            _ => return Err(format!("unknown main surface: {surface_id}")),
+        },
+    };
     let result = crate::window_host::with_host_layout_batch(|| match content {
         lingxia_surface::SurfaceContent::Lxapp { app_id, path } => {
             clear_browser_presentation();
@@ -6776,6 +6860,53 @@ fn present_main_surface_inner(
                 .map_err(|error| Error::internal(error.clone())),
         );
     }
+    result
+}
+
+/// Opens the terminal declared as a side panel in the main area instead. It has no node in the
+/// graph before its first open, so the graph gets it as a main here.
+fn present_aside_terminal_as_main(
+    owner: &LxApp,
+    request: TerminalPanelRequest,
+    completion: Option<ManagedSurfaceCompletion>,
+) -> Result<(), String> {
+    let id = request.panel_id;
+    let content = lingxia_surface::SurfaceContent::Native {
+        capability: "terminal".to_string(),
+        instance_key: None,
+    };
+    let result = crate::window_host::with_host_layout_batch(|| {
+        if !open_managed_native_surface(&id, "terminal", None, "main", "") {
+            return Err(format!("terminal is unavailable: {id}"));
+        }
+        let mut presentation = lingxia_surface::SurfacePresentation::for_content(&content);
+        presentation.automatic_title = Some(lingxia_logic::i18n::t(
+            lingxia_logic::I18nKey::TerminalTitle,
+        ));
+        presentation.capabilities.rename = true;
+        let opened = owner
+            .open_host_main(lxapp::HostMainSurfaceRegistration {
+                id: id.clone(),
+                content,
+                presentation,
+            })
+            .map(|_| ())
+            .map_err(|error| error.to_string());
+        // It is still declared as a side panel, and returns to its edge.
+        owner.register_host_native_aside_declaration(&id, "terminal", panel_edge(request.position));
+        if opened.is_err()
+            && let Err(error) = hide_host_panel(&id)
+        {
+            log::warn!("the terminal {id} stays in the main area: {error}");
+        }
+        opened
+    });
+    PresentationCompletion(completion).finish(
+        result
+            .as_ref()
+            .map(|_| ())
+            .map_err(|error| Error::internal(error.clone())),
+    );
     result
 }
 
@@ -7799,7 +7930,11 @@ fn open_or_present_browser_page(appid: &str, session_id: u64, url: &str) -> bool
             true
         }
         Err(err) => {
-            log::error!("failed to open browser page {url} for {appid}: {err}");
+            log::error!(
+                "failed to open browser page {} for {appid}: {}",
+                lingxia_webview::url_without_address(url),
+                err.code()
+            );
             false
         }
     }
@@ -8423,7 +8558,7 @@ fn commit_address_input(appid: &str, tab_id: &str, raw_input: &str) {
     let tab_id = tab_id.to_string();
     std::mem::drop(lingxia::task::spawn(async move {
         if let Err(err) = navigate_browser_tab(&tab_id, &navigation.url) {
-            log::error!("failed to navigate browser tab {tab_id}: {err}");
+            log::error!("failed to navigate browser tab {tab_id}: {}", err.code());
         }
         // The tabs-changed observer re-syncs as well; sync directly so the
         // capsule reflects the committed URL even without an observer.
@@ -8517,7 +8652,7 @@ fn open_in_main_area(owner: &LxApp, surface_id: &str, open: impl FnOnce() -> boo
     let shown = main_area_shows(owner, surface_id);
     let opened = open();
     if opened {
-        crate::window_host::come_forward_for_main(!shown);
+        crate::window_host::come_forward_for_shown(!shown);
     }
     opened
 }
@@ -8618,6 +8753,7 @@ fn set_managed_surface_visible_inner(
     }
     if shell_surface_is_active(panel_id) && position_override.is_none() {
         sync_shell_layout(&owner_appid);
+        crate::window_host::come_forward_for_shown(false);
         let mut completion = PresentationCompletion(completion);
         completion.finish(Ok(()));
         return true;
@@ -8627,6 +8763,7 @@ fn set_managed_surface_visible_inner(
             owner.focus_shell_surface(panel_id);
         }
         sync_shell_layout(&owner_appid);
+        crate::window_host::come_forward_for_shown(true);
         let mut completion = PresentationCompletion(completion);
         completion.finish(Ok(()));
         return true;
@@ -9087,12 +9224,12 @@ fn panel_item_for_lxapp(
 }
 
 fn show_terminal_panel(appid: &str, request: TerminalPanelRequest) -> Result<(), String> {
+    let shown = shell_surface_is_active(&request.panel_id);
     let position = panel_position(request.position);
-    let title = if request.label.trim().is_empty() {
-        "Terminal"
-    } else {
-        request.label.trim()
-    };
+    let word = lingxia_logic::i18n::t(lingxia_logic::I18nKey::TerminalTitle);
+    let title = Some(request.label.trim())
+        .filter(|label| !label.is_empty())
+        .unwrap_or(&word);
     if let Ok(true) = super::terminal_panel::show_existing_windows_terminal_panel(
         &request.panel_id,
         title,
@@ -9101,7 +9238,7 @@ fn show_terminal_panel(appid: &str, request: TerminalPanelRequest) -> Result<(),
         crate::window_host::give_keyboard_to_host_panel(&request.panel_id);
         register_managed_native_aside(appid, &request.panel_id, request.position);
         sync_shell_layout(appid);
-        sync_shell_owner_host_layout(appid);
+        sync_shell_owner_host_layout(appid, !shown);
         return Ok(());
     }
     if let Err(err) =
@@ -9116,11 +9253,11 @@ fn show_terminal_panel(appid: &str, request: TerminalPanelRequest) -> Result<(),
     }
     register_managed_native_aside(appid, &request.panel_id, request.position);
     sync_shell_layout(appid);
-    sync_shell_owner_host_layout(appid);
+    sync_shell_owner_host_layout(appid, !shown);
     Ok(())
 }
 
-fn sync_shell_owner_host_layout(appid: &str) {
+fn sync_shell_owner_host_layout(appid: &str, newly_shown: bool) {
     let Some(window) = owner_window_handle(appid) else {
         return;
     };
@@ -9128,7 +9265,7 @@ fn sync_shell_owner_host_layout(appid: &str) {
     // its standalone HWND is hidden. Native panels belong to the shell owner,
     // so explicitly refresh that HWND instead of relying on global focus.
     crate::window_host::request_host_window_layout(WindowsHostWindow { window });
-    crate::window_host::come_forward_for_open(window);
+    crate::window_host::come_forward_for_shown(newly_shown);
 }
 
 fn register_managed_aside(
@@ -9245,6 +9382,31 @@ mod tests {
     use lingxia_surface::{Role, SizeClass, Surface, SurfaceManager};
     #[cfg(feature = "browser-runtime")]
     use std::collections::HashSet;
+
+    #[cfg(feature = "browser-runtime")]
+    #[test]
+    fn an_aside_follows_the_page_title_and_shows_the_host_on_failure() {
+        let mut tab = super::BrowserTabInfo {
+            tab_id: "side".into(),
+            path: String::new(),
+            session_id: 1,
+            current_url: Some("https://one.example:8443/path".into()),
+            title: None,
+            can_go_back: false,
+            can_go_forward: false,
+            at_start: false,
+        };
+        let label = super::aside_browser_title;
+        assert_eq!(label(&tab, None).as_deref(), Some("one.example"));
+        tab.title = Some("  Inbox ".into());
+        assert_eq!(label(&tab, None).as_deref(), Some("Inbox"));
+        tab.title = Some("Inbox (2)".into());
+        assert_eq!(label(&tab, None).as_deref(), Some("Inbox (2)"));
+        assert_eq!(
+            label(&tab, Some("https://two.example/fail")).as_deref(),
+            Some("two.example")
+        );
+    }
 
     #[test]
     fn presentation_completion_finishes_exactly_once() {

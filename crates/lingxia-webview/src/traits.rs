@@ -659,6 +659,17 @@ pub trait WebViewController: Send + Sync {
         ))
     }
 
+    /// Navigate back in a browser tab with a failure in its history: past every address of `failed`
+    /// and its error document. `shown` is the address the document now shown stands for, if that is
+    /// an error document. Engines differ in which of the two get a history entry.
+    fn go_back_past_errors(
+        &self,
+        _shown: Option<&str>,
+        _failed: &[String],
+    ) -> Result<(), WebViewError> {
+        self.go_back()
+    }
+
     /// Stop the load under way. Only WebKit needs it: elsewhere a new command replaces the load.
     fn stop_loading(&self) -> Result<(), WebViewError> {
         Err(WebViewError::WebView(
@@ -721,8 +732,8 @@ pub trait WebViewController: Send + Sync {
         _url: &str,
         _options: ClearSiteDataOptions,
     ) -> Result<ClearSiteDataResult, WebViewError> {
-        Err(WebViewError::WebView(
-            "site-scoped data clearing is not implemented for this platform".to_string(),
+        Err(WebViewError::Unsupported(
+            "clear website data of one site".to_string(),
         ))
     }
 
@@ -1046,9 +1057,8 @@ pub enum LoadErrorKind {
 
 /// Error reported when a main-frame page load fails (DNS, network, TLS, etc.).
 ///
-/// `kind` is the stable value for program logic; `description` is platform
-/// diagnostic text for logs and must not be parsed or shown directly as
-/// localized product copy.
+/// Use `kind` for logic and logging. The platform's `description` may contain
+/// the address and must not be parsed or shown as localized product copy.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LoadError {
     /// URL that failed to load, if the platform exposes it.

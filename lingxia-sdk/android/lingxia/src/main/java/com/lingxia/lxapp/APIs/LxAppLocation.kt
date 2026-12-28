@@ -45,14 +45,14 @@ internal object LxAppLocation {
 
     @JvmStatic
     fun requestLocation(callbackId: Long, isHighAccuracy: Boolean, includeAltitude: Boolean, expireTimeMs: Int) {
-        val activity = LxApp.getCurrentActivity()
-        if (activity == null) {
-            LxLog.e(TAG, "requestLocation: current activity is null")
+        val context = LxApp.getCurrentActivity() ?: Lingxia.applicationContext()
+        if (context == null) {
+            LxLog.e(TAG, "requestLocation: no context available")
             com.lingxia.app.NativeApi.onCallback(callbackId, false, "1000")
             return
         }
-        activity.runOnUiThread {
-            requestSingleLocationWithConfig(activity, callbackId, isHighAccuracy, includeAltitude, expireTimeMs)
+        Handler(Looper.getMainLooper()).post {
+            requestSingleLocationWithConfig(context, callbackId, isHighAccuracy, includeAltitude, expireTimeMs)
         }
     }
 
@@ -72,36 +72,40 @@ internal object LxAppLocation {
     }
 
     fun requestSingleLocationWithConfig(
-        activity: Activity,
+        context: Context,
         callbackId: Long,
         isHighAccuracy: Boolean,
         includeAltitude: Boolean,
         expireTimeMs: Int
     ) {
-        val locationManager = activity.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+        val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
         if (locationManager == null) {
             sendFailure(callbackId, 4000)
             return
         }
 
         val hasFinePermission = ContextCompat.checkSelfPermission(
-            activity,
+            context,
             Manifest.permission.ACCESS_FINE_LOCATION,
         ) == PackageManager.PERMISSION_GRANTED
 
         val hasCoarsePermission = ContextCompat.checkSelfPermission(
-            activity,
+            context,
             Manifest.permission.ACCESS_COARSE_LOCATION,
         ) == PackageManager.PERMISSION_GRANTED
 
         if (!hasFinePermission && !hasCoarsePermission) {
-            // On the first request, prompt the system permission dialog and
-            // only continue with the location request after the user decides.
-            PermissionManager.ensurePermissions(activity, PermissionFeature.LOCATION, LOCATION_PERMISSIONS) { granted ->
-                if (granted) {
-                    requestSingleLocationWithConfig(activity, callbackId, isHighAccuracy, includeAltitude, expireTimeMs)
-                } else {
-                    sendFailure(callbackId, 3002)
+            LxApp.withCurrentActivity { activity ->
+                if (activity == null) {
+                    sendFailure(callbackId, 1000)
+                    return@withCurrentActivity
+                }
+                PermissionManager.ensurePermissions(activity, PermissionFeature.LOCATION, LOCATION_PERMISSIONS) { granted ->
+                    if (granted) {
+                        requestSingleLocationWithConfig(activity, callbackId, isHighAccuracy, includeAltitude, expireTimeMs)
+                    } else {
+                        sendFailure(callbackId, 3002)
+                    }
                 }
             }
             return
@@ -185,7 +189,7 @@ internal object LxAppLocation {
         val timeoutMs = if (expireTimeMs > 0) expireTimeMs.toLong() else LOCATION_TIMEOUT_MS
         mainHandler.postDelayed(timeoutRunnable, timeoutMs)
 
-        activity.runOnUiThread {
+        mainHandler.post {
             var started = false
             providers.forEach { provider ->
                 try {

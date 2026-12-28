@@ -8,7 +8,9 @@ use crate::view::Typed;
 use lingxia_view::interaction::held_input::HeldInput;
 use lingxia_view::interaction::ime::ReturnKey;
 use lingxia_view::platform::{EditOutcome, Hold};
-use lingxia_view::session::host::{CaretState, FrameSnapshot, MenuAction, ViewHost, WeakViewHost};
+use lingxia_view::session::host::{
+    CaretState, FrameSnapshot, MenuAction, ViewHost, WeakViewHost, paste_request,
+};
 use lingxia_view::text::caret::{Act, CaretKey, Motion, Toward, Unit, motions};
 use serde_json::{Value, json};
 use std::sync::Mutex;
@@ -99,11 +101,6 @@ impl Mirror {
         )
     }
 
-    fn selected(&self) -> String {
-        let (start, end) = self.selection();
-        String::from_utf16_lossy(&self.text[start..end])
-    }
-
     fn boundary(&self, offset: i32) -> bool {
         offset >= 0 && (offset as usize) <= self.text.len()
     }
@@ -141,6 +138,8 @@ impl Mirror {
         // The core knows how long the text is behind a deletion it has not answered.
         edits.pop();
         edits.push(json!({"op": "selectAll"}));
+        // The page may take it, so the selection is the core's to tell.
+        self.moved = true;
         edits
     }
 
@@ -190,7 +189,8 @@ impl Mirror {
         edits
     }
 
-    fn history(&mut self, op: &str) -> Vec<Value> {
+    /// Undo, redo or cut: only the core knows what it leaves.
+    fn command(&mut self, op: &str) -> Vec<Value> {
         self.moved = true;
         vec![json!({ "op": op })]
     }
@@ -217,7 +217,7 @@ struct State {
     high: Option<u16>,
     /// What was typed while it could not be told into which editor.
     held: HeldInput<Typed>,
-    /// A copy waits for the selection a caret key leaves, or a key the page let pass for its turn.
+    /// A key the page let pass waits for its turn.
     settling: bool,
     /// The key the page took, for what the window does with it should the page let it pass.
     offered: Option<Typed>,
@@ -307,19 +307,6 @@ impl Ime {
         }
         let editor = state.mirror.is_some();
         state.held.next(editor)
-    }
-
-    /// Keeps a copy or cut until the core answers where the caret keys before it went.
-    pub(crate) fn settles_first(&self, vk: u16, ctrl: bool, key: impl FnOnce() -> Typed) -> bool {
-        let mut state = self.state();
-        let copies = ctrl && matches!(vk, 0x43 | 0x58);
-        let unsettled = |m: &Mirror| m.moved && m.in_flight > 0;
-        if !copies || !state.mirror.as_ref().is_some_and(unsettled) {
-            return false;
-        }
-        state.settling = true;
-        state.held.put_back(key());
-        true
     }
 }
 
@@ -789,23 +776,14 @@ pub(crate) fn key(host: &Host, vk: u16, held: Held) -> KeyUse {
 /// An editor menu or shortcut action; false when no editor is connected.
 pub(crate) fn menu_action(host: &Host, action: MenuAction) -> bool {
     let ime = &host.adapter().ime;
-    let Some((selected, secure)) = ime.mirror(|m| (m.selected(), m.secure)) else {
+    let Some(secure) = ime.mirror(|m| m.secure) else {
         return false;
     };
     match action {
-        MenuAction::Copy | MenuAction::Cut => {
-            if selected.is_empty() || secure {
-                return true;
-            }
-            if let Err(error) = crate::clipboard::set_text(&selected) {
-                log::warn!(target: "lingxia_view", "clipboard: {error}");
-                return true;
-            }
-            if action == MenuAction::Cut {
-                edit(host, |m| Some(m.delete_back()));
-            }
-            true
-        }
+        MenuAction::Copy | MenuAction::Cut if secure => true,
+        // The core hands the clipboard what the page leaves to it, with nothing selected too.
+        MenuAction::Copy => edit(host, |_| Some(vec![json!({"op": "copy"})])),
+        MenuAction::Cut => edit(host, |m| Some(m.command("cut"))),
         MenuAction::Paste => {
             let has_on_paste = host
                 .adapter()
@@ -857,8 +835,8 @@ pub(crate) fn menu_action(host: &Host, action: MenuAction) -> bool {
             })
         }
         MenuAction::SelectAll => edit(host, |m| Some(m.select_all())),
-        MenuAction::Undo => edit(host, |m| Some(m.history("undo"))),
-        MenuAction::Redo => edit(host, |m| Some(m.history("redo"))),
+        MenuAction::Undo => edit(host, |m| Some(m.command("undo"))),
+        MenuAction::Redo => edit(host, |m| Some(m.command("redo"))),
     }
 }
 
@@ -867,7 +845,7 @@ fn paste(host: &Host, text: &str, html: Option<&str>, files: Vec<Value>, files_o
     let adapter = host.adapter();
     let Some(request) = adapter.ime.mirror(|m| {
         m.in_flight += 1;
-        crate::transfer::paste_request(&m.identity, m.token, text, html, files, files_omitted)
+        paste_request(&m.identity, m.token, text, html, files, files_omitted)
     }) else {
         return;
     };
@@ -1122,27 +1100,6 @@ mod tests {
         ime.state().mirror = Some(mirror("", 0));
         assert_eq!(typed(&mut ime.state()), ['a', 'b']);
         assert!(!ime.waits());
-    }
-
-    #[test]
-    fn a_copy_behind_a_caret_key_waits_for_the_selection_it_leaves() {
-        let ime = super::Ime::default();
-        let mut editor = mirror("one two", 7);
-        editor.go(&motions(CaretKey::Left, true, true));
-        editor.in_flight = 1;
-        ime.state().mirror = Some(editor);
-        let copy = || Typed::Char {
-            unit: 'c' as u16,
-            lparam: 0,
-        };
-        assert!(
-            !ime.settles_first(0x43, false, copy),
-            "a plain C is a letter"
-        );
-        assert!(ime.settles_first(0x43, true, copy));
-        assert!(ime.next().is_none());
-        ime.state().settling = false;
-        assert_eq!(typed(&mut ime.state()), ['c']);
     }
 
     #[test]

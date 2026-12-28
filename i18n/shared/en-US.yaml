@@ -20,6 +20,8 @@ common:
 webview:
   load_error_title: "Couldn't load this page"
   load_error_message: "Check your connection and try again."
+  crashed_title: "This page stopped working"
+  crashed_message: "Try loading it again."
   retry: "Retry"
 
 # Refusing to open an lxapp the registry reports as unavailable
@@ -134,7 +136,39 @@ browser:
   new_tab: "New Tab"
   tabs: "Tabs"
   downloads: "Downloads"
+  # The name of the file follows.
+  downloading: "Downloading"
+  downloaded: "Downloaded"
+  download_failed: "Download failed"
   settings: "Settings"
+  # A site asks for the camera, the microphone or the place; the title names the site.
+  ask_camera: "This site wants to use your camera."
+  ask_microphone: "This site wants to use your microphone."
+  ask_camera_microphone: "This site wants to use your camera and microphone."
+  ask_location: "This site wants to know your location."
+  allow: "Allow"
+  dont_allow: "Don't Allow"
+  # A server asks who the person is; the title names it. The second is for a server that is not
+  # that of the page, the third is added where the connection is plain http.
+  ask_login: "This site asks for a user name and password."
+  ask_login_elsewhere: "This server is not the site you are visiting. It asks for a user name and password."
+  login_unprotected: "The connection is not encrypted. Others on the network can read your password."
+  user_name: "User name"
+  password: "Password"
+  sign_in: "Sign In"
+  # Back leads to a form's answer that is no longer kept.
+  ask_send_again: "To show this page, what you entered must be sent again, which could repeat an order or a payment."
+  send_again: "Send Again"
+  # A long press on a link or an image.
+  open_link_in_new_tab: "Open in New Tab"
+  copy_link_address: "Copy Link"
+  copy_image: "Copy Image"
+  download_image: "Download Image"
+  download_media: "Download Media"
+  download_linked_file: "Download Linked File"
+  download_pdf: "Download PDF"
+  download_file: "Download File"
+  image_not_copied: "Couldn't copy the image"
 
 # Pull-to-refresh screen-reader announcements (native shells)
 pull_refresh:

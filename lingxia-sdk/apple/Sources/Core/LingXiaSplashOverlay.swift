@@ -20,8 +20,7 @@ private let splashLog = OSLog(subsystem: "LingXia", category: "Splash")
 ///
 /// Assets are looked up by the names the CLI generates
 /// (`LingXiaSplashBackground` color, `LingXiaSplash` cover,
-/// `LingXiaSplashMark` mark); when the color is absent the overlay is
-/// disabled entirely.
+/// `LingXiaSplashMark` mark). Without them the window background stays until first draw.
 ///
 /// The art is one face in every appearance; the ground is its edge colour, or
 /// without art the host theme's canvas for the appearance the OS frame drew.
@@ -34,6 +33,7 @@ enum LingXiaSplashOverlay {
     private static let campaignFadeSeconds: TimeInterval = 0.2
 
     private static var splashWindow: UIWindow?
+    private static var plainBackground = false
     private static var shownThisProcess = false
     private static var homeReadySeen = false
     private static var shownAt: CFAbsoluteTime = 0
@@ -57,8 +57,8 @@ enum LingXiaSplashOverlay {
         attachIfNeeded(to: window)
     }
 
-    /// Cover the screen on the home app's cold start when splash assets exist.
-    static func attachIfNeeded(to window: UIWindow) {
+    /// Cover the cold start until the first page draws.
+    private static func attachIfNeeded(to window: UIWindow) {
         guard !shownThisProcess, !homeReadySeen else { return }
         guard let scene = window.windowScene else {
             os_log("splash skipped: no window scene", log: splashLog, type: .info)
@@ -69,18 +69,17 @@ enum LingXiaSplashOverlay {
         // can never come from different schemes — and the frame this replaces
         // came from the same one. The runtime is told which won, so a campaign
         // can match it.
-        guard let background = resolveBackground() else {
-            os_log("splash skipped: no background configured", log: splashLog, type: .info)
-            return
+        let background = resolveBackground()
+        plainBackground = background == nil
+        if let background {
+            LxAppCore.registerNativeHostAddonOnce()
+            splashMarkLaunchFace(window.traitCollection.userInterfaceStyle == .dark)
+            window.backgroundColor = background
         }
-        LxAppCore.registerNativeHostAddonOnce()
-        // The system appearance is reported to the runtime for the campaign
-        // hook's sake; the face itself is one picture either way.
-        splashMarkLaunchFace(window.traitCollection.userInterfaceStyle == .dark)
 
         let host = UIViewController()
-        host.view.backgroundColor = background
-        let coverImage = resolveCover()
+        host.view.backgroundColor = background ?? window.backgroundColor ?? .systemBackground
+        let coverImage = plainBackground ? nil : resolveCover()
         if let coverImage {
             // The launch face: full bleed, fully opaque from the very first
             // frame — the launch frame's handoff is the only transition onto
@@ -94,7 +93,7 @@ enum LingXiaSplashOverlay {
             cover.contentMode = .scaleAspectFill
             cover.clipsToBounds = true
             host.view.addSubview(cover)
-        } else if let mark = resolveMark() {
+        } else if !plainBackground, let mark = resolveMark() {
             // No cover configured: reproduce the launch frame's own
             // composition — brand color plus the centered mark — so the only
             // transition the user ever sees is into the home page. The
@@ -114,12 +113,6 @@ enum LingXiaSplashOverlay {
             ]
             host.view.addSubview(view)
         }
-
-        // Paint the app's own window too. Anything that shows through before
-        // or behind the cover — the host's first SwiftUI frame, the gap while
-        // the lxapp manager is being presented — is then the brand color
-        // instead of the system default white.
-        window.backgroundColor = background
 
         let splash = UIWindow(windowScene: scene)
         splash.windowLevel = .normal + 100
@@ -212,6 +205,10 @@ enum LingXiaSplashOverlay {
         campaignActive = false
         guard let splash = splashWindow else { return }
         splashWindow = nil
+        if plainBackground {
+            splash.isHidden = true
+            return
+        }
         os_log("splash dismissed after %{public}.2fs", log: splashLog, type: .info,
                CFAbsoluteTimeGetCurrent() - shownAt)
         // The face lifts away: a slight zoom under the fade reads as depth —
@@ -335,11 +332,16 @@ extension UIColor {
 
 #else
 
-/// The splash overlay is a mobile concern. Here both signals end the wait of a first window
-/// kept out of sight for a cover, and do nothing for one shown at once.
+/// Both signals reveal the first window once its page or cover has drawn.
 @MainActor
 enum LingXiaSplashOverlay {
-    static func notifyHomeReady() { LxAppActiveHost.activeShell?.launchRevealed() }
+    static var homeReadySeen = false
+
+    static func notifyHomeReady() {
+        homeReadySeen = true
+        LxAppActiveHost.activeShell?.launchRevealed()
+    }
+
     static func showCampaign(path: String, durationMs: UInt32) { notifyHomeReady() }
 }
 

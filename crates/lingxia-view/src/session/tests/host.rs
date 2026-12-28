@@ -62,6 +62,9 @@ struct Log {
     /// Covers taken off by a frame, with the presents seen by then.
     uncovered: Vec<usize>,
     copied: Vec<String>,
+    copied_html: Vec<Option<String>>,
+    /// When set, the clipboard keeps who asks waiting here.
+    clipboard: Option<Vec<crate::platform::ClipboardDone>>,
     /// Host chrome pushes, in order, with the frames presented before each.
     chrome: Vec<(usize, crate::platform::HostChrome)>,
     /// Edits offered to the input method and what it answered.
@@ -137,6 +140,7 @@ struct Fake {
     edit_outcomes: Mutex<std::collections::VecDeque<EditOutcome>>,
     /// The next frame built says it began, then waits to be let go.
     build_gate: Mutex<Option<(Sender<()>, Receiver<()>)>>,
+    clipboard_empty: std::sync::atomic::AtomicBool,
 }
 
 impl Fake {
@@ -451,8 +455,19 @@ impl HostEvents for Fake {
         let shown = log.shown.len();
         log.uncovered.push(shown);
     }
-    fn copy_text(&self, text: &str) {
-        self.main().copied.push(text.into());
+    fn write_clipboard(
+        &self,
+        content: &crate::platform::ClipboardContent,
+        done: crate::platform::ClipboardDone,
+    ) {
+        let mut log = self.main();
+        log.copied.push(content.text.clone());
+        log.copied_html.push(content.html.clone());
+        if let Some(waiting) = &mut log.clipboard {
+            return waiting.push(done);
+        }
+        drop(log);
+        done.tell(true);
     }
     fn host_chrome(&self, chrome: &crate::platform::HostChrome) {
         let mut log = self.main();
@@ -475,6 +490,11 @@ impl HostEvents for Fake {
     }
     fn clear_webviews(&self) {
         self.main().cleared_webviews += 1;
+    }
+    fn can_paste(&self) -> bool {
+        !self
+            .clipboard_empty
+            .load(std::sync::atomic::Ordering::SeqCst)
     }
     fn text_menu(&self, menu: Option<&crate::session::host::TextMenu>) {
         self.main().menus.push(menu.cloned());
@@ -534,6 +554,7 @@ impl Platform {
                 window_gone: Default::default(),
                 no_video: Default::default(),
                 holds_outgoing: Default::default(),
+                clipboard_empty: Default::default(),
                 costs: Default::default(),
                 edit_outcomes: Default::default(),
                 build_gate: Default::default(),
@@ -3776,6 +3797,12 @@ fn a_page_shown_before_its_first_frame_is_reported_blank_for_as_long_as_it_was()
         blanks(&host).is_empty(),
         "the blank is measured when it ends"
     );
+    let owes = || {
+        host.automation_request(&serde_json::json!({"op": "owedFrame"}))
+            .unwrap()["flight"]
+            .is_u64()
+    };
+    assert!(owes(), "shown blank, it owes its first frame");
     *host.adapter().clock.lock().unwrap() += Duration::from_millis(400);
     host.adapter()
         .pending
@@ -3784,6 +3811,7 @@ fn a_page_shown_before_its_first_frame_is_reported_blank_for_as_long_as_it_was()
     platform.settle(&[&host]);
     assert_eq!(last(&host), ["shown"]);
     assert_eq!(revealed(&host), [true, false]);
+    assert!(!owes());
     let reported = blanks(&host);
     assert_eq!(reported.len(), 1);
     assert!(reported[0] >= Duration::from_millis(400), "{reported:?}");
@@ -3809,6 +3837,28 @@ fn a_page_shown_before_its_first_frame_is_reported_blank_for_as_long_as_it_was()
     host.request_frame();
     platform.settle(&[&host]);
     assert_eq!(blanks(&host).len(), 1, "stale is not blank");
+}
+
+#[test]
+fn a_blank_page_whose_logic_is_not_connected_owes_no_frame() {
+    let worker = ViewWorker::spawn("test-owed-no-logic").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = platform.host(
+        &worker,
+        &source(
+            "function render({data}){return h('text',{},`count ${data.count}`)}\nglobalThis.__lingxiaActionCatalog={__names:[],__modes:{}};",
+        ),
+        true,
+    );
+    host.set_visible(true);
+    host.reveal(false);
+    platform.settle(&[&host]);
+    platform.advance(crate::session::host::FIRST_FRAME_WATCHDOG);
+    assert_eq!(revealed(&host), [true], "shown with nothing drawn");
+    let owed = host
+        .automation_request(&serde_json::json!({"op": "owedFrame"}))
+        .unwrap();
+    assert!(owed["flight"].is_null(), "{owed}");
 }
 
 #[test]
@@ -6660,6 +6710,7 @@ fn an_editor_selection_offers_copy_cut_and_paste_to_assistive_tech() {
         actions(name)
     );
     assert!(host.accessibility(name, AccessibilityAction::Copy));
+    platform.settle(&[&host]);
     assert_eq!(host.adapter().log.lock().unwrap().copied, ["Hello"]);
     assert!(host.accessibility(name, AccessibilityAction::Paste("Hi".into())));
     platform.settle(&[&host]);
@@ -7822,18 +7873,28 @@ mod close_request;
 mod combobox_semantics;
 #[path = "context_menu.rs"]
 mod context_menu;
+#[path = "editor_commands.rs"]
+mod editor_commands;
+#[path = "editor_copy.rs"]
+mod editor_copy;
+#[path = "editor_edges.rs"]
+mod editor_edges;
 #[path = "editor_hold.rs"]
 mod editor_hold;
 #[path = "editor_keys.rs"]
 mod editor_keys;
 #[path = "editor_refusal.rs"]
 mod editor_refusal;
+#[path = "editor_touch_menu.rs"]
+mod editor_touch_menu;
 #[path = "failed_first_frame.rs"]
 mod failed_first_frame;
 #[path = "failed_page.rs"]
 mod failed_page;
 #[path = "fixed_in_popover.rs"]
 mod fixed_in_popover;
+#[path = "focused_row.rs"]
+mod focused_row;
 #[path = "handler_failure.rs"]
 mod handler_failure;
 #[path = "hint_in_control.rs"]

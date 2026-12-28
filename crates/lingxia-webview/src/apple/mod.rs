@@ -9,6 +9,7 @@ use std::sync::{Mutex, OnceLock};
 
 use crate::{UserAgentOverride, WebViewController, WebViewError};
 
+pub use js_dialog::{LoginQuestion, login_question};
 pub(crate) use webview::WebViewInner;
 pub(crate) use webview::{apply_http_proxy, run_on_main_blocking};
 

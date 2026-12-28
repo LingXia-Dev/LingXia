@@ -13,8 +13,11 @@ extension Locale {
 /// Host apps building native chrome get a curated surface via `L10n.AppMenu`
 /// instead. Usage: L10n.string("lx_ui_back") or "lx_ui_back".localized
 public enum L10n {
+    /// Where the language comes from; a test answers it itself.
+    nonisolated(unsafe) static var askLanguage: () -> String = { Lingxia.displayLanguage }
+
     private static var localizedBundle: Bundle {
-        let locale = Lingxia.displayLanguage.replacingOccurrences(of: "_", with: "-")
+        let locale = askLanguage().replacingOccurrences(of: "_", with: "-")
         // The host has narrowed it to a product language; the bundle picks the nearest .lproj.
         let localization = Bundle.preferredLocalizations(
             from: Bundle.lingxiaResources.localizations,
@@ -76,12 +79,20 @@ public enum L10n {
         }
 
         public static var about: String { L10n.string("lx_app_about", hostAppName) }
+        static var services: String { L10n.string("lx_app_services") }
+        static var hide: String { L10n.string("lx_app_hide", hostAppName) }
+        static var hideOthers: String { L10n.string("lx_app_hide_others") }
+        static var showAll: String { L10n.string("lx_app_show_all") }
         public static var quit: String { L10n.string("lx_app_quit", hostAppName) }
         public static var edit: String { L10n.string("lx_app_edit") }
         public static var window: String { L10n.string("lx_app_window") }
         public static var minimize: String { L10n.string("lx_app_minimize") }
         public static var zoom: String { L10n.string("lx_app_zoom") }
+        static var enterFullScreen: String { L10n.string("lx_app_enter_full_screen") }
+        static var exitFullScreen: String { L10n.string("lx_app_exit_full_screen") }
         public static var bringAllToFront: String { L10n.string("lx_app_bring_all_to_front") }
+        public static var undo: String { L10n.string("lx_app_undo") }
+        public static var redo: String { L10n.string("lx_app_redo") }
         public static var cut: String { L10n.string("lx_menu_cut") }
         public static var copy: String { L10n.string("lx_menu_copy") }
         public static var paste: String { L10n.string("lx_menu_paste") }

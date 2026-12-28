@@ -290,7 +290,7 @@ fn backspace_reaches_the_page_only_at_the_start_and_a_held_chord_runs_once() {
 }
 
 /// An editor listing arrow and `Mod+Shift` chords, beside page commands for the same kinds.
-const CHORDS: &str = "function render(){const log=useLocal('');const say=s=>()=>log.set(log.value+s+' ');const take=s=>e=>{e.preventDefault();say(s)()};useKeyCommand('Mod+Shift+ArrowDown',say('page-down'));useKeyCommand('Alt+ArrowUp',say('page-alt'));useKeyCommand('Mod+Shift+V',say('page-plain'));useKeyCommand('Mod+Shift+C',say('page-copy'));return h('page',{},h('textarea',{'data-testid':'q',value:'','aria-label':'Body',keys:{'Mod+Shift+ArrowUp':take('up'),'Alt+ArrowDown':take('alt-down'),'Mod+Shift+V':take('plain'),'Mod+Shift+Z':take('redo')}}),h('text',{'data-testid':'log'},log.value||'-'))}";
+const CHORDS: &str = "function render(){const log=useLocal('');const say=s=>()=>log.set(log.value+s+' ');const take=s=>e=>{e.preventDefault();say(s)()};useKeyCommand('Mod+Shift+ArrowDown',say('page-down'));useKeyCommand('Alt+ArrowUp',say('page-alt'));useKeyCommand('Mod+Shift+V',say('page-plain'));useKeyCommand('Mod+Shift+C',say('page-copy'));return h('page',{},h('textarea',{'data-testid':'q',value:'','aria-label':'Body',keys:{'Mod+Shift+ArrowUp':take('up'),'Alt+ArrowDown':take('alt-down'),'Mod+Shift+V':take('plain')}}),h('text',{'data-testid':'log'},log.value||'-'))}";
 
 #[test]
 fn arrow_and_mod_shift_chords_reach_an_editors_keys_then_the_page_commands() {
@@ -302,27 +302,16 @@ fn arrow_and_mod_shift_chords_reach_an_editors_keys_then_the_page_commands() {
         Some(Key::ModShift('V'))
     );
     assert_eq!(Key::from_command_name("Alt+ArrowUp"), Some(Key::AltUp));
-    for refused in [
-        "Mod+V",
-        "Mod+C",
-        "Mod+Shift+Z",
-        "Mod+ArrowUp",
-        "Alt+ArrowLeft",
-    ] {
+    for refused in ["Mod+V", "Mod+C", "Mod+Y", "Mod+ArrowUp", "Alt+ArrowLeft"] {
         assert_eq!(Key::from_command_name(refused), None, "{refused}");
     }
     let bench = Bench::with("test-editor-keys-arrow-chords", CHORDS);
     bench.focus("q");
     // As adapters send them.
-    for code in [
-        17,
-        20,
-        MOD_SHIFT_BASE + i64::from(b'v'),
-        MOD_SHIFT_BASE + i64::from(b'z'),
-    ] {
+    for code in [17, 20, MOD_SHIFT_BASE + i64::from(b'v')] {
         assert!(bench.key(Key::from_code(code).unwrap()), "code {code}");
     }
-    assert_eq!(bench.text("log"), "up alt-down plain redo ");
+    assert_eq!(bench.text("log"), "up alt-down plain ");
     // Not listed: the page's command for the chord, then the editor's own.
     assert!(bench.key(Key::ModShiftDown));
     assert!(bench.key(Key::AltUp));
@@ -333,8 +322,19 @@ fn arrow_and_mod_shift_chords_reach_an_editors_keys_then_the_page_commands() {
     );
     assert_eq!(
         bench.text("log"),
-        "up alt-down plain redo page-down page-alt page-copy "
+        "up alt-down plain page-down page-alt page-copy "
     );
+}
+
+#[test]
+fn a_listed_chord_the_handler_lets_pass_is_the_page_commands_before_the_carets() {
+    let bench = Bench::with(
+        "test-editor-keys-chord-passed",
+        "function render(){const log=useLocal('');const say=s=>()=>log.set(log.value+s+' ');useKeyCommand('Mod+Shift+ArrowDown',say('page'));return h('page',{},h('textarea',{'data-testid':'q',value:'','aria-label':'Body',keys:{'Mod+Shift+ArrowDown':say('heard')}}),h('text',{'data-testid':'log'},log.value||'-'))}",
+    );
+    bench.focus("q");
+    assert!(bench.key(Key::ModShiftDown));
+    assert_eq!(bench.text("log"), "heard page ");
 }
 
 #[test]
@@ -486,11 +486,6 @@ const PLAIN_ARROWS: &str = "function render(){const log=useLocal('');const v=use
 #[test]
 fn plain_arrows_run_page_commands_only_when_nothing_focused_uses_them() {
     assert_eq!(Key::from_command_name("ArrowLeft"), Some(Key::Left));
-    assert_eq!(
-        Key::from_editor_name("ArrowRight"),
-        None,
-        "an editor's caret keeps them"
-    );
     let bench = Bench::with("test-key-commands-plain-arrows", PLAIN_ARROWS);
     let page_key = |key: Key| {
         let taken = bench.host.key(key, false, false);
@@ -636,13 +631,7 @@ fn menu_goes_to_the_focused_context_menu_first_and_digits_stay_text_in_an_editor
 
 #[test]
 fn bare_keys_are_never_an_editors_keys() {
-    for name in [
-        "ChannelUp",
-        "MediaPlayPause",
-        "ContextMenu",
-        "1",
-        "ArrowLeft",
-    ] {
+    for name in ["ChannelUp", "MediaPlayPause", "ContextMenu", "1"] {
         assert!(Key::from_command_name(name).is_some(), "{name}");
         assert_eq!(Key::from_editor_name(name), None, "{name}");
     }

@@ -160,6 +160,14 @@ the run. Only the hang watchdog, which waits on events and not on any single pol
   record, and a spec that already failed gets them appended to its error. Between specs either
   fails the run (`page_health` / `error_log` diagnostic, listed in the report's
   `page_health.outside`), since nothing could declare it. Neither is absorbed by `test.fail`.
+  A frame gap belongs to the test in which its frame was asked for (`atMs - gapMs`, against the
+  host's `pageEventsNow()`), though only the frame that ends it reports it. So a test ends by
+  waiting for the frames shown pages owe (`owedFramesPresented()`; nothing when none is owed or
+  the machine draws in software, at most 10 s), and fails for its own stall. What comes later still is
+  noted on that test (`late`), listed in `page_health.late` (`{ test, event }`) and warned of in CI, and fails none.
+  A gap begun between two tests is graded by the test it ends in, else it is `outside`.
+  Beside each frame gap the host's log has a `frame gap N ms:` line with the time per stage. A
+  blocked main thread shows as time to the main thread, to vsync or to the screen.
 - **Actionability & gestures**: locators require a unique match, enabled/editable state, stable
   geometry, and an unobscured hit point before dispatch, retrying transient page-transition errors
   (`E_PAGE_NOT_ACTIVE`, `E_PAGE_NOT_READY`) and element refusals, but **never** retrying an
@@ -177,8 +185,9 @@ the run. Only the hang watchdog, which waits on events and not on any single pol
   `selectOption` (reason `value`) and `performAction` (`explicit`). The run emits one `input_dispatch` diagnostic. A press
   the receiver gives to a GPU page (or the layer) returns as a semantic act does: it reads the
   page's pointer-input count (`{op: "inputSeq"}`) before the tap, then `{op: "settle", after}`
-  waits until the count passed it and the frame its effects made is committed. No input within
-  300 ms is `E_TIMEOUT` "the press never reached the page": a host lost it.
+  on that instance waits for release or cancellation and the frame its effects made.
+  If another view takes the release, a press that reached the page settles when the page
+  leaves or after 300 ms. No input within 300 ms is `E_TIMEOUT` "the press never reached the page".
 - **Display & locked screens**: runs keep the display awake on macOS, Windows and HarmonyOS.
   Before each test it runs, the runner asks whether the screen is locked. Where the host says
   GPU pages work behind it (`runsWhileLocked`: macOS, Windows) it opens the app under test if

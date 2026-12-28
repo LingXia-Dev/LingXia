@@ -616,7 +616,7 @@ final class LxMediaPlayer: NSObject {
                 os_log("%@", log: Self.log, type: .info, "MediaPlayer loaded poster")
             } catch {
                 if (error as? URLError)?.code == .cancelled || error is CancellationError { return }
-                LXLog.error("MediaPlayer failed to load poster: \(error.localizedDescription)", category: "Media")
+                LXLog.error("MediaPlayer failed to load poster: \((error as NSError).code)", category: "Media")
             }
         }
     }
@@ -628,7 +628,7 @@ final class LxMediaPlayer: NSObject {
         currentLoadingURL = url
         urlHasEnded = false
 
-        os_log("%@", log: Self.log, type: .info, "MediaPlayer loadVideo seq=\(currentSequence) url=\(url.absoluteString)")
+        os_log("%@", log: Self.log, type: .info, "MediaPlayer loadVideo seq=\(currentSequence) url=\(LXLog.loggableURL(url.absoluteString))")
 
         // Cancel any pending reveal work from previous loads
         revealVideoWorkItem?.cancel()
@@ -698,7 +698,7 @@ final class LxMediaPlayer: NSObject {
         activePlayer.rate = 0
         activePlayer.automaticallyWaitsToMinimizeStalling = true
         playerLayer.player = activePlayer
-        os_log("%@", log: Self.log, type: .info, "MediaPlayer load url=\(url.absoluteString)")
+        os_log("%@", log: Self.log, type: .info, "MediaPlayer load url=\(LXLog.loggableURL(url.absoluteString))")
 
         // Observe player item status - buffering ready
         statusObserver = item.observe(\.status, options: [.new]) { [weak self] item, _ in
@@ -730,7 +730,7 @@ final class LxMediaPlayer: NSObject {
                     }
                 case .failed:
                     let msg = item.error?.localizedDescription ?? "unknown error"
-                    LXLog.error("MediaPlayer item failed seq=\(currentSequence) error=\(msg)", category: "Media")
+                    LXLog.error("MediaPlayer item failed seq=\(currentSequence)", category: "Media")
                     self.currentLoadingURL = nil
                     self.send(.error(code: "load_failed", message: msg))
                     self.stopDisplayLink()
@@ -795,7 +795,7 @@ final class LxMediaPlayer: NSObject {
             guard let self = self else { return }
             guard currentSequence == self.loadingSequence else { return }
             let error = (notification.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? NSError)?.localizedDescription ?? "unknown error"
-            LXLog.error("MediaPlayer item failed to play to end seq=\(currentSequence) error=\(error)", category: "Media")
+            LXLog.error("MediaPlayer item failed to play to end seq=\(currentSequence)", category: "Media")
             self.currentLoadingURL = nil
             self.send(.error(code: "play_failed", message: error))
             self.stopDisplayLink()

@@ -41,13 +41,15 @@ final class FloatCard: NSView {
         updateGround()
     }
 
-    /// Takes the shape for where the card lies now, at its present size. One that touches its
-    /// region needs no edge; near a side the shadow draws in, as its window ends there.
+    private let line = CALayer()
+    private var corners: FloatCorners?
+
+    /// Near a side the shadow draws in, as its window ends there.
     func take(_ corners: FloatCorners) {
         guard let layer, let shape = body.layer else { return }
         shape.maskedCorners = corners.card
         let stands = corners.room > 0
-        self.stands = stands
+        self.corners = corners
         updateHairline()
         let near = min(1, corners.room / Self.shadowReach)
         layer.shadowOpacity = stands ? Self.shadowOpacity : 0
@@ -59,12 +61,10 @@ final class FloatCard: NSView {
             ? CGPath(roundedRect: bounds, cornerWidth: radius, cornerHeight: radius, transform: nil) : nil
     }
 
-    private var stands = false
-
     /// One device pixel, also on another screen.
     private func updateHairline() {
         let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
-        body.layer?.borderWidth = stands ? 1 / scale : 0
+        if let body = body.layer { corners?.placeLine(line, on: body, scale: scale) }
     }
 
     override func viewDidChangeBackingProperties() {
@@ -119,7 +119,8 @@ final class FloatCard: NSView {
             ?? LxAppHostTheme.resolved(.overlayBackground, for: appearance)
         appearance.performAsCurrentDrawingAppearance {
             body.layer?.backgroundColor = ground.cgColor
-            body.layer?.borderColor = (role("line-on-overlay") ?? .separatorColor).cgColor
+            line.borderColor = (NativeComponentColorStyle.parseColor(
+                themeRole("", "line-on-overlay", dark).toString()) ?? NSColor.separatorColor).cgColor
             layer?.shadowColor = (role("shadow") ?? .black).cgColor
         }
         // Against the ground, as a page can have another appearance than its lxapp.

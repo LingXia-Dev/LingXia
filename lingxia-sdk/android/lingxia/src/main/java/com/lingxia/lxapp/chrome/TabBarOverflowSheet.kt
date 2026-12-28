@@ -12,6 +12,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.lingxia.app.NativeApi
+import com.lingxia.lxapp.CoverLayout
 
 /**
  * The tab items a compact strip could not fit, shown as a panel directly above
@@ -76,12 +77,12 @@ internal object TabBarOverflowSheet {
         val rootView = activity.window.decorView as ViewGroup
         val gapBelowAnchor = gapBelowAnchorTop(rootView, anchor)
 
-        val container = FrameLayout(activity).apply {
+        val container = CoverLayout(activity).apply {
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
-            )
-            // Keys go to the panel, not to the page behind it.
+            ).apply { bottomMargin = gapBelowAnchor }
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             isFocusableInTouchMode = true
         }
         var dismissed = false
@@ -105,10 +106,8 @@ internal object TabBarOverflowSheet {
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
-            ).apply {
-                gravity = Gravity.TOP
-                bottomMargin = gapBelowAnchor
-            }
+            )
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             setBackgroundColor(Color.TRANSPARENT)
             setOnClickListener { dismiss() }
         })
@@ -125,7 +124,7 @@ internal object TabBarOverflowSheet {
             val density = activity.resources.displayMetrics.density
             leftMargin = (PANEL_HORIZONTAL_MARGIN_DP * density).toInt()
             rightMargin = (PANEL_HORIZONTAL_MARGIN_DP * density).toInt()
-            bottomMargin = gapBelowAnchor + (PANEL_BOTTOM_GAP_DP * density).toInt()
+            bottomMargin = (PANEL_BOTTOM_GAP_DP * density).toInt()
         }
         container.addView(panel)
         activeRefresh = { nextState, nextIndices ->

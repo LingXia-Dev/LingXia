@@ -26,6 +26,7 @@ final class LxAppMacTrayController: NSObject {
         self.uiConfigURL = uiConfigURL
         self.onActivate = onActivate
         super.init()
+        onLanguageChange { $0.refreshTrayText() }
     }
 
     func installMenuBarActivators(_ activators: [LxAppUIConfig.Activator]) {

@@ -44,7 +44,7 @@ page instance. They advance independently.
   });
   ```
 
-  The first frame is not held: the page paints its initial `data` meanwhile.
+  Once chosen, the page can paint its initial `data` while `onLoad` waits.
   A GPU page marks its loading skeleton `<page aria-busy>`: on a first visit
   the previous page stays on screen for up to 500 ms while it is busy, so data
   that comes fast opens straight on the content.
@@ -90,7 +90,7 @@ page instance. They advance independently.
 - **Every page, link or params asked from outside goes to `onOpen({ link, page, params })` first,**
   whether the lxapp was open or not. Return nothing to open it, a target to open that instead
   (`reuse: true` may go with a page), `'handled'` to open nothing. If it throws, nothing asked for
-  opens. Return the target: before the first page there is no stack, so `lx.nav.go` fails in here.
+  opens. In a cold open, return the page instead of moving the stack.
   `page` is `null` for a link that names no page of the lxapp's own.
 
   It does not hear: the icon, the tray, a `page` declared in `lingxia.yaml`, a restart, your own
@@ -146,6 +146,9 @@ page instance. They advance independently.
   App `onShow` starts before the page's, and the page's `onHide` before the App's. Phones promise
   no order between the two: set what a page's `onShow` reads in `onLaunch` or a store.
 
+- **What is new comes in front.** An lxapp or declared surface that is new in the main area or the
+  side panel brings a window that is on screen in front of other programs; one that shows there
+  already leaves the window where it is, and `lx.control.activate()` brings it.
 - **An aside does not hide the main.** `lx.control.workspace.open({ app: id }, { placement: 'aside' })`
   opens beside the main, which gets no `onHide`. Collapsing a docked aside is
   a page event, not an App event: the aside lxapp's App hooks stay quiet (see
@@ -153,18 +156,14 @@ page instance. They advance independently.
 - **Moving between aside and main does not restart.** Dragging an aside's tab
   onto the sidebar, clicking its Pin, or `lx.control.workspace.open({ app: id }, { placement })` naming
   the other role moves the live lxapp: no `onLaunch`, page stack and state
-  kept; the previous main gets `onHide` (`switchAway`). Desktop only: mobile
-  hosts reject with `E_NOT_SUPPORTED`; the root main and an app already open in
-  the other role with `E_INVALID_STATE` (`rootSurfaceLocked`, `appOpenInOtherRole`).
+  kept; the previous main gets `onHide` (`switchAway`). Only iPhone and iPad
+  reject moves with `E_NOT_SUPPORTED`. The root main and an app already open in
+  the other role return `E_INVALID_STATE` (`rootSurfaceLocked`, `appOpenInOtherRole`).
 - **`onLaunch` may pick the start page,** which shows when nothing asked for
   opens: return a page or tab target (local decisions only). Closed and opened again with its
   Logic alive, the lxapp starts at its own first page, and no hook can return to the last one.
-- **Home's `onLaunch` may run before home is ever seen,** when a link opened another lxapp and the
-  host shows a plugin page over it. The start page it picks and `onShow` come when home opens;
-  a toast, dialog or surface it asks for before fails with `appClosed`; uncaught, that ends
-  `onLaunch` for good. Ask in `onShow`.
-  The picked page may be out of date by then: a sign-in page checks in `onLoad` whether somebody has
-  signed in meanwhile, and goes on.
+- **Logic can start alone**, for control or a plugin page. Without a window, page UI (including location prompts and toasts) fails with `appClosed`. Ask in `onShow`.
+  A page picked then may be stale when home opens. Control Logic can still open other lxapps, declared surfaces and URLs.
 - **`onLaunch` runs once per Logic start.** Restarts start Logic again:
   - `lx.app.update.apply()` closes the session (`onHide`, `close`) and opens
     a new one: `onLaunch`, `onShow` (`open`), then the initial page's `onLoad`.
@@ -177,15 +176,18 @@ page instance. They advance independently.
 ## Cold open
 
 1. The previous main, if any: `App.onHide` (`switchAway`).
-2. `App.onLaunch()`, then `App.onOpen` if something is asked. Together they hold the first page
-   for at most 1.5 s.
+2. `App.onLaunch()`, then `App.onOpen` if something is asked. If `onLaunch` throws or is late,
+   the declared or initial page remains the start page.
 3. `App.onShow` (`open`).
 4. First page: `onLoad(params)` → `onShow` → `onReady`.
 
-In time, their page is the first one, and Back leaves the lxapp. Later, the start page shows,
-`onShow` runs, and the page opens over it when the answer comes. The host's home lxapp is not
-held: its start page may show at once and theirs opens over it. So `App.onShow` may run before
-either has finished; a page's `onLoad` never runs before `onLaunch` has.
+Back leaves the host at a home start page. From a requested page or an `onOpen` answer it goes home.
+At startup, stack moves fail with `E_INVALID_STATE` while `onLaunch` and `onOpen` decide (up to 1.5 s together): return the page instead.
+After the decision, moves wait for the first page.
+Anything shown over a page brings up the start page at once, as do other lxapps, declared surfaces and URLs.
+A late choice opens over it. A toast waits for the first page. `onLoad` still waits for `onLaunch`.
+
+On macOS a tray, a main with `launch: false` or a guest launch main can show its page before the choice.
 
 Other tab pages may be preloaded but get no hook until first selected.
 
@@ -202,7 +204,7 @@ Other tab pages may be preloaded but get no hook until first selected.
 | `lx.nav.reset` | New instance: `onLoad` → `onShow` → `onReady` | Every loaded page, tabs included: `onUnload` |
 | Page asked of an open lxapp, its params as they are there | As a `reuse` | Each page above it: `onUnload` |
 | The same with other params | New instance: `onLoad` → `onShow` → `onReady`. A tab is switched to: as `go({ tab })` | `onHide`, `data` kept |
-| Host background / foreground | `onShow` | `onHide` |
+| Host background / foreground | The same pages return with `onShow` | Every visible page, including surfaces, gets `onHide` after its first `onShow` |
 | Desktop aside collapsed / restored (the lxapp is docked as an aside) | `onShow`, `data` kept | `onHide` |
 
 - **`onParams` or a new page.** A notification or link reaches `onParams` only on a tab, or with the
@@ -215,6 +217,9 @@ Other tab pages may be preloaded but get no hook until first selected.
   hosts may reclaim a hidden lxapp's inactive tab. `data` survives; the next
   show brings `onShow` and a new `onReady`, but no `onLoad`. Do not keep state
   only in the View.
+- **Alt+Left on Windows and Backspace on macOS go back a page** where the page offers Back, unless a
+  text field has the focus. In a View page they close an open dialog or popover first, and no key
+  command can take them; a WebView page keeps them by preventing the key's default.
 - **A collapsed aside hides its page.** On desktop the user can collapse the
   aside an lxapp is docked in (the slot control, or Cmd+Option+\ / Ctrl+Alt+\).
   The page it was showing gets `onHide`; restoring the aside with that page
@@ -224,6 +229,6 @@ Other tab pages may be preloaded but get no hook until first selected.
   page (video, camera) are paused and resumed with it, as they are for a main
   page. Maximizing an aside over the main fires nothing, for the aside or for
   the main underneath: both keep their frames and stay shown.
-- **Surface pages** get `onHide` then `onUnload` as soon as the surface
-  closes. `hide()` keeps the page (only `onHide`); under memory pressure the
+- **Surface pages** get `onUnload` on close, with `onHide` first if shown.
+  `hide()` keeps the page (only `onHide`); under memory pressure the
   host may unload a hidden one, and its handle closes with `reclaimed`.

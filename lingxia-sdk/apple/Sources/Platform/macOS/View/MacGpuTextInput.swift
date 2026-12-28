@@ -139,32 +139,25 @@ extension GpuPageView: GpuImeHost, @preconcurrency NSTextInputClient {
 
     private func copyEditor(cut: Bool) -> Bool {
         if ime.waits, ime.hold({ [weak self] in _ = self?.copyEditor(cut: cut) }) { return true }
-        guard let editor = ime.editor, !editor.secure, editor.anchor != editor.focus else { return false }
-        let selected = editor.substring(editor.selection)
-        let copy = {
-            NSPasteboard.general.clearContents()
-            return NSPasteboard.general.setString(selected, forType: .string)
-        }
-        return cut ? editor.replace("", composing: false, key: true, before: copy) : copy()
+        return ime.editor?.copy(cut: cut) ?? false
     }
 
     private func pasteEditor(plain: Bool = false) -> Bool {
         if ime.waits, ime.hold({ [weak self] in _ = self?.pasteEditor(plain: plain) }) { return true }
         let board = NSPasteboard.general
         guard let editor = ime.editor else { return false }
-        let value = board.string(forType: .string).flatMap { GpuEditorMirror.valid($0) ? $0 : nil }
-        let html = ime.hearsPaste && !plain ? board.string(forType: .html) : nil
+        let value = board.string(forType: .string)
+        let html = ime.hearsPaste && !plain ? board.string(forType: .html).map(GpuClipboardHtml.read) : nil
         let sources = ime.hearsPaste && !plain && !editor.secure ? Self.pastedFiles(board) : []
         guard !sources.isEmpty else {
-            guard let value else { return false }
-            return ime.paste(value, html: html, plain: plain) || editor.replace(value, composing: false, key: true)
+            if value != nil || html != nil, ime.paste(value ?? "", html: html, plain: plain) { return true }
+            return editor.paste(value)
         }
         // The copies are made off the main thread; the page hears the paste once they exist.
         GpuFileTransfer.copy(token, sources) { [weak self] files, omitted in
             guard let self, self.ime.editor === editor else { return }
-            if !self.ime.paste(value ?? "", html: html, plain: false, files: files, filesOmitted: omitted),
-               let value {
-                _ = editor.replace(value, composing: false, key: true)
+            if !self.ime.paste(value ?? "", html: html, plain: false, files: files, filesOmitted: omitted) {
+                editor.paste(value)
             }
         }
         return true
@@ -197,6 +190,26 @@ extension GpuPageView: GpuImeHost, @preconcurrency NSTextInputClient {
     override func selectAll(_ sender: Any?) {
         if ime.waits, ime.hold({ [weak self] in self?.selectAll(sender) }) { return }
         if let editor = ime.editor { _ = editor.selectAll() } else { _ = gpuPageSelectAllText(token) }
+    }
+
+    /// ⌘Z or ⇧⌘Z as `chordCode` numbers them.
+    static func historyChord(undo: Bool) -> Int64 { (undo ? 0x20_0000 : 0x40_0000) + 0x5A }
+    /// ⌘C and ⌘X.
+    static let copyChord: Int64 = 0x20_0000 + 0x43
+    static let cutChord: Int64 = 0x20_0000 + 0x58
+
+    @objc func undo(_ sender: Any?) { askHistory(undo: true) }
+    @objc func redo(_ sender: Any?) { askHistory(undo: false) }
+
+    /// Undo or redo from a menu: the editor's, or else the page's command.
+    private func askHistory(undo: Bool) {
+        if ime.waits, ime.hold({ [weak self] in self?.askHistory(undo: undo) }) { return }
+        let chord = Self.historyChord(undo: undo)
+        guard let editor = ime.editor else {
+            _ = gpuPageKey(token, chord, false, false)
+            return
+        }
+        if !offerEditorKey(chord, false) { editor.history(undo: undo) }
     }
 
     // MARK: NSTextInputClient
@@ -360,6 +373,21 @@ extension GpuPageView: GpuImeHost, @preconcurrency NSTextInputClient {
             _ = editor.selectAll()
         default:
             break
+        }
+    }
+}
+
+extension GpuPageView: NSMenuItemValidation {
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        let writable = ime.input?.readOnly != true
+        switch item.action {
+        case #selector(copy(_:)): return ime.editor?.canCopy ?? true
+        case #selector(cut(_:)): return ime.editor.map { $0.canCut && writable } ?? false
+        case #selector(undo(_:)), #selector(redo(_:)):
+            let undo = item.action == #selector(undo(_:))
+            let own = ime.editor.map { undo ? $0.canUndo : $0.canRedo } ?? false
+            return own || (ime.editor == nil || !writable) && bindsKey(Self.historyChord(undo: undo))
+        default: return true
         }
     }
 }

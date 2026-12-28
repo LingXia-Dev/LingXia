@@ -133,6 +133,19 @@ fn a_window_names_who_asks_and_holds_nobody_in_its_dialogs() {
 }
 
 #[test]
+fn an_answer_about_a_site_goes_with_its_window() {
+    let answer = || url_surface_site_answer("navigation-camera", "https://a.example", "camera");
+    let window = plain_surface("navigation-camera");
+    assert_eq!(answer(), None);
+    url_surface_keep_site_answer("navigation-camera", "https://a.example", "camera", true);
+    assert_eq!(answer(), Some(true));
+
+    drop(window);
+    let _next = plain_surface("navigation-camera");
+    assert_eq!(answer(), None);
+}
+
+#[test]
 fn a_window_takes_its_callback_from_a_new_window_too() {
     let (window, mut result) = callback_window("navigation-new-window");
     assert_eq!(step(&window, CALLBACK, NEW_WINDOW), Step::Cancel);

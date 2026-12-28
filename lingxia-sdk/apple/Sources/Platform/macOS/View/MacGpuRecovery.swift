@@ -23,7 +23,12 @@ extension GpuPageView {
         panel.setAccessibilityElement(true)
         panel.setAccessibilityRole(.group)
         panel.setAccessibilityIdentifier("lx-recovery")
-        let text = NSTextField(wrappingLabelWithString: L10n.string("lx_gpu_recovery_\(Self.messages[Int(message)])"))
+        let text = NSTextField(wrappingLabelWithString: "")
+        let messageKey = "lx_gpu_recovery_\(Self.messages[Int(message)])"
+        text.followLanguage { [weak self] field in
+            field.stringValue = L10n.string(messageKey)
+            self?.needsLayout = true
+        }
         text.alignment = .center
         text.font = .systemFont(ofSize: 15)
         text.setAccessibilityIdentifier("lx-recovery-message")
@@ -50,16 +55,16 @@ extension GpuPageView {
         buttons.orientation = .horizontal
         buttons.spacing = 24
         if back {
-            let button = NSButton(
-                title: L10n.string("lx_gpu_recovery_back"), target: self, action: #selector(recoveryBack(_:)))
+            let button = NSButton(title: "", target: self, action: #selector(recoveryBack(_:)))
+            button.followLanguage { $0.title = L10n.string("lx_gpu_recovery_back") }
             button.isBordered = false
             button.setAccessibilityIdentifier("lx-recovery-back")
             buttons.addArrangedSubview(button)
         }
         if Self.actions.indices.contains(Int(action)) {
-            let button = NSButton(
-                title: L10n.string("lx_gpu_recovery_\(Self.actions[Int(action)])"), target: self,
-                action: #selector(recoveryAction(_:)))
+            let button = NSButton(title: "", target: self, action: #selector(recoveryAction(_:)))
+            let actionKey = "lx_gpu_recovery_\(Self.actions[Int(action)])"
+            button.followLanguage { $0.title = L10n.string(actionKey) }
             button.isBordered = false
             button.setAccessibilityIdentifier("lx-recovery-action")
             button.tag = Int(action)
@@ -118,7 +123,7 @@ extension GpuPageView {
         guard sender.isEnabled else { return }
         sender.isEnabled = false
         if sender.tag != Self.keepWaiting {
-            sender.title = L10n.string("lx_gpu_recovery_retrying")
+            sender.followLanguage { $0.title = L10n.string("lx_gpu_recovery_retrying") }
         }
         gpuPageRetry(token)
     }

@@ -71,7 +71,7 @@ pub(crate) async fn take_app_screenshot_with_info(
 
 /// Bring a host app window in front of other apps' windows, activating the
 /// app and making the window key. The app raises its own window, so this
-/// needs no Accessibility permission. macOS only for now.
+/// needs no Accessibility permission.
 pub(crate) async fn focus_app_window(
     window_id: Option<&str>,
 ) -> Result<lingxia_platform::traits::screenshot::WindowInfo, String> {
@@ -138,12 +138,42 @@ pub(crate) async fn perform_app_keyboard(
     use lingxia_platform::traits::prelude::*;
     let platform =
         lxapp::get_platform().ok_or_else(|| "platform is not initialized".to_string())?;
-    // Development builds reach a feedback overlay or a GPU page in-process; a product takes
-    // the platform's input path for both.
+    // On Windows the focused control may belong to a cover or a web view over the GPU page.
     #[cfg(feature = "devtool")]
     if let Some(app) = lxapp::try_get(&lxapp::get_current_lxapp().0) {
+        // AppKit handles window and menu shortcuts. The in-process path takes Shift alone.
+        use lingxia_platform::traits::keyboard::{AppKeyboardAction, AppKeyboardModifier};
+        let native_chord = cfg!(target_os = "macos")
+            && matches!(&request.action, AppKeyboardAction::Press { modifiers, .. }
+                if modifiers.iter().any(|m| *m != AppKeyboardModifier::Shift));
+        #[cfg(target_os = "macos")]
+        if !native_chord
+            && matches!(
+                request.window_id.as_deref(),
+                None | Some("focused" | "main")
+            )
+        {
+            // A sheet can be key while the page keeps its editor focus. A float can
+            // host the page in a window of its own, so compare actual window IDs.
+            let windows = platform
+                .list_app_windows()
+                .await
+                .map_err(|e| e.to_string())?;
+            let frame = match lxapp::automation::gesture_target(&app, None) {
+                Ok(target) => platform.gesture_window_frame(target).await.ok(),
+                Err(_) => None,
+            };
+            if let Some(id) = native_keyboard_window(
+                &windows,
+                request.window_id.as_deref(),
+                frame.as_ref().map(|frame| frame.window_id.as_str()),
+            ) {
+                request.window_id = Some(id);
+            }
+        }
         let target_overlay = request.window_id.as_deref() == Some("overlay")
-            || (matches!(request.window_id.as_deref(), None | Some("focused"))
+            || (!native_chord
+                && matches!(request.window_id.as_deref(), None | Some("focused"))
                 && lxapp::automation::feedback_state(&app)
                     .get("focused")
                     .and_then(|v| v.as_bool())
@@ -156,11 +186,13 @@ pub(crate) async fn perform_app_keyboard(
                 modifier_reliability: None,
             });
         }
-        // A GPU page takes keys in-process: the platform path makes the window key and front.
-        if matches!(
-            request.window_id.as_deref(),
-            None | Some("focused") | Some("main")
-        ) && lxapp::automation::page_is_gpu(&app, None)
+        if !cfg!(windows)
+            && matches!(
+                request.window_id.as_deref(),
+                None | Some("focused") | Some("main")
+            )
+            && !native_chord
+            && lxapp::automation::page_is_gpu(&app, None)
         {
             lxapp::automation::gpu_page_keyboard(&app, &request.action).await?;
             let window =
@@ -182,4 +214,52 @@ pub(crate) async fn perform_app_keyboard(
         .perform_app_keyboard(request)
         .await
         .map_err(|err| err.to_string())
+}
+
+#[cfg(any(test, all(feature = "devtool", target_os = "macos")))]
+fn native_keyboard_window(
+    windows: &[lingxia_platform::traits::screenshot::WindowInfo],
+    selector: Option<&str>,
+    page_window: Option<&str>,
+) -> Option<String> {
+    let target = windows.iter().find(|window| match selector {
+        Some("main") => window.main,
+        None | Some("focused") => window.focused,
+        _ => false,
+    })?;
+    (Some(target.id.as_str()) != page_window).then(|| target.id.clone())
+}
+
+#[test]
+fn a_key_sheet_or_another_app_window_takes_keys_unless_the_page_owns_it() {
+    use lingxia_platform::traits::screenshot::WindowInfo;
+    let window = |id: &str, main, focused| WindowInfo {
+        id: id.into(),
+        title: String::new(),
+        main,
+        focused,
+        visible: true,
+        width: 400,
+        height: 300,
+    };
+    let mut windows = [window("1", true, false), window("2", false, true)];
+    for selector in [None, Some("focused")] {
+        for page in [Some("1"), None] {
+            assert_eq!(
+                native_keyboard_window(&windows, selector, page).as_deref(),
+                Some("2")
+            );
+        }
+        assert_eq!(native_keyboard_window(&windows, selector, Some("2")), None);
+    }
+    assert_eq!(
+        native_keyboard_window(&windows, Some("main"), Some("1")),
+        None
+    );
+    assert_eq!(
+        native_keyboard_window(&windows, Some("main"), Some("2")).as_deref(),
+        Some("1")
+    );
+    windows[1].focused = false;
+    assert_eq!(native_keyboard_window(&windows, None, Some("1")), None);
 }

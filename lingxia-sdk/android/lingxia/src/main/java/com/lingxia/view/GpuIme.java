@@ -380,9 +380,23 @@ final class GpuIme {
                     if (created == epoch && current == connection) sendPaste(current,text,html,plain,copies,omitted);
                 });
             }
+            private JSONObject pasteMessage(GpuInputConnection current,String text,String html,boolean plain,JSONObject[] files,java.util.List<String> omitted) {
+                return GpuFrame.InputRequest.paste(current.identity,current.token,text,html,plain,
+                    files == null || files.length == 0 ? null : files,omitted.isEmpty() ? null : omitted.toArray(new String[0]));
+            }
             private void sendPaste(GpuInputConnection current,String text,String html,boolean plain,JSONObject[] files,boolean omitted) {
-                JSONObject message=GpuFrame.InputRequest.paste(current.identity,current.token,text,html,plain,
-                    files == null || files.length == 0 ? null : files,omitted ? new String[]{"files"} : null);
+                java.util.ArrayList<String> left=new java.util.ArrayList<>();
+                if (omitted) left.add("files");
+                // What is past its cap or the request's budget is left out and named, never sent to be refused.
+                if (!GpuInputConnection.fits(text,GpuInput.LIMIT_CLIPBOARD_BYTES)) { text=""; left.add("text"); }
+                if (html != null && !GpuInputConnection.fits(html,GpuInput.LIMIT_CLIPBOARD_BYTES)) { html=null; left.add("html"); }
+                JSONObject message=pasteMessage(current,text,html,plain,files,left);
+                if (html != null && !GpuInputConnection.fits(message.toString(),GpuInput.LIMIT_PASTE_REQUEST_BYTES)) {
+                    left.add("html"); message=pasteMessage(current,text,null,plain,files,left);
+                }
+                if (!text.isEmpty() && !GpuInputConnection.fits(message.toString(),GpuInput.LIMIT_PASTE_REQUEST_BYTES)) {
+                    left.add("text"); message=pasteMessage(current,"",null,plain,files,left);
+                }
                 host.request(message,reply -> {
                     if (created != epoch || current != connection) return;
                     if (reply == null || token(reply) != current.token) {

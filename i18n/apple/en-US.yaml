@@ -35,11 +35,19 @@ menu:
 # relying on Cocoa's automatic menu bar. `{app}` is the app's product name.
 app:
   about: "About {app}"
+  services: "Services"
+  hide: "Hide {app}"
+  hide_others: "Hide Others"
+  show_all: "Show All"
   quit: "Quit {app}"
   edit: "Edit"
+  undo: "Undo"
+  redo: "Redo"
   window: "Window"
   minimize: "Minimize"
   zoom: "Zoom"
+  enter_full_screen: "Enter Full Screen"
+  exit_full_screen: "Exit Full Screen"
   bring_all_to_front: "Bring All to Front"
 
 # Shell indicator while a local control session runs (an AI assistant driving the app).

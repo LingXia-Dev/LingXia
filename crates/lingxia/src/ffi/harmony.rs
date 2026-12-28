@@ -317,6 +317,11 @@ pub fn register_custom_schemes() -> bool {
     }
 }
 
+#[napi]
+fn open_initial_home() -> bool {
+    crate::bootstrap::open_initial_home(false)
+}
+
 /// Get LxApp information
 #[napi]
 fn get_lx_app_info(appid: String) -> Option<LxAppInfo> {
@@ -392,6 +397,26 @@ pub fn url_surface_person_acted(surface_id: String, by_engine: bool) {
     lxapp::url_surface_person_acted(&surface_id, by_engine);
 }
 
+#[cfg(feature = "webview")]
+#[napi(object)]
+pub struct LoginServer {
+    pub name: String,
+    pub elsewhere: bool,
+    pub unprotected: bool,
+}
+
+/// See [`lingxia_webview::login_server`].
+#[cfg(feature = "webview")]
+#[napi]
+pub fn login_server(host: String, page: String) -> LoginServer {
+    let server = lingxia_webview::login_server(&host, &page);
+    LoginServer {
+        name: server.name,
+        elsewhere: server.elsewhere,
+        unprotected: server.unprotected,
+    }
+}
+
 /// See [`lxapp::url_surface_dialog_title`]; empty for `None`.
 #[cfg(feature = "webview")]
 #[napi]
@@ -404,6 +429,28 @@ pub fn url_surface_dialog_title(surface_id: String, frame_url: String) -> String
 #[napi]
 pub fn url_surface_dialog_closed(surface_id: String) {
     lxapp::url_surface_dialog_closed(&surface_id);
+}
+
+/// See [`lxapp::url_surface_site_answer`].
+#[cfg(feature = "webview")]
+#[napi]
+pub fn url_surface_site_answer(
+    surface_id: String,
+    origin: String,
+    question: String,
+) -> Option<bool> {
+    lxapp::url_surface_site_answer(&surface_id, &origin, &question)
+}
+
+#[cfg(feature = "webview")]
+#[napi]
+pub fn url_surface_keep_site_answer(
+    surface_id: String,
+    origin: String,
+    question: String,
+    yes: bool,
+) {
+    lxapp::url_surface_keep_site_answer(&surface_id, &origin, &question, yes);
 }
 
 /// See [`lxapp::url_surface_crashed`].
@@ -523,6 +570,21 @@ pub fn browser_tab_navigate(tab_id: String, url: String) -> bool {
     crate::browser::navigate(&tab_id, &url).is_ok()
 }
 
+/// The person's Reload.
+#[napi]
+pub fn browser_tab_reload(tab_id: String) -> bool {
+    crate::browser::reload(&tab_id)
+}
+
+/// Puts the image at `url` on the clipboard; a failure shows on screen.
+#[napi]
+pub fn browser_copy_image(tab_id: String, url: String, user_agent: String, cookie: String) {
+    let given = |text: String| (!text.is_empty()).then_some(text);
+    if let Err(e) = crate::browser::copy_image(&tab_id, &url, given(user_agent), given(cookie)) {
+        log::error!("[Harmony] browserCopyImage failed: {e}");
+    }
+}
+
 /// The user's New Tab: like `openBrowserTab` at `about:blank`, and the start page over it is
 /// owed focus.
 #[napi]
@@ -538,6 +600,26 @@ pub fn open_user_new_browser_tab(appid: String, session_id: i64) -> Option<Strin
 #[napi]
 pub fn browser_tab_at_start(tab_id: String) -> bool {
     crate::browser::tab_at_start(&tab_id)
+}
+
+/// The address that failed or crashed, while the error page stands for it.
+#[napi]
+pub fn browser_tab_failed_url(tab_id: String) -> Option<String> {
+    crate::browser::tab_failed_url(&tab_id)
+}
+
+/// The addresses that failed in the tab's history.
+#[napi]
+pub fn browser_tab_failed_urls(tab_id: String) -> Vec<String> {
+    crate::browser::tab_failed_urls(&tab_id)
+}
+
+/// The step of Back in a browser's `history`, which ends with the page shown; 0 without a page
+/// before. See [`lingxia_webview::page_before`].
+#[napi]
+pub fn step_back_past_errors(history: Vec<String>, failed: Vec<String>) -> i32 {
+    lingxia_webview::page_before(&history, &failed)
+        .map_or(0, |index| index as i32 + 1 - history.len() as i32)
 }
 
 /// One-shot: true once after the user's New Tab, when the start page should take focus.
@@ -863,22 +945,8 @@ fn parse_close_reason(reason: &str) -> CloseReason {
 
 /// Notify that LxApp was closed
 #[napi]
-pub fn on_lxapp_closed(appid: String, session_id: i64) -> bool {
-    if let Some(lxapp) = lxapp::try_get(&appid) {
-        if session_id <= 0 {
-            log::warn!(
-                "on_lxapp_closed called without valid session_id for {}",
-                appid
-            );
-            return false;
-        }
-        if session_id as u64 != lxapp.session_id() {
-            return false;
-        }
-        lxapp.on_lxapp_closed(session_id as u64);
-        return true;
-    }
-    false
+pub fn on_lxapp_closed(appid: String, session_id: i64) -> i32 {
+    crate::close::report(&appid, session_id) as i32
 }
 
 /// The app sheet of `session_id` is laid out and done rising: its `opened` settles.
@@ -989,11 +1057,7 @@ pub fn on_pushlink_received(url: String, trigger: i32) -> i32 {
         2 => "Launch",
         _ => "Unknown",
     };
-    log::info!(
-        "[Harmony] Push Link received: {} (trigger: {})",
-        url,
-        trigger_name
-    );
+    log::info!("[Harmony] Push Link received (trigger: {trigger_name})");
     lingxia_service::applink::deliver(&url)
 }
 
@@ -1341,6 +1405,30 @@ pub fn on_js_dialog_closed(webtag: String, native_view_token: String) -> bool {
     webview_harmony::on_js_dialog_closed(&webtag, &native_view_token)
 }
 
+/// What the person answered to `question` about `origin` in this view.
+#[cfg(feature = "webview")]
+#[napi]
+pub fn site_answer(
+    webtag: String,
+    native_view_token: String,
+    origin: String,
+    question: String,
+) -> Option<bool> {
+    webview_harmony::site_answer(&webtag, &native_view_token, &origin, &question)
+}
+
+#[cfg(feature = "webview")]
+#[napi]
+pub fn keep_site_answer(
+    webtag: String,
+    native_view_token: String,
+    origin: String,
+    question: String,
+    yes: bool,
+) {
+    webview_harmony::keep_site_answer(&webtag, &native_view_token, &origin, &question, yes);
+}
+
 #[cfg(feature = "webview")]
 #[napi]
 pub fn check_web_permission_policy(
@@ -1361,6 +1449,7 @@ pub fn on_download_start(
     content_disposition: String,
     mime_type: String,
     content_length: i64,
+    cookie: String,
 ) -> bool {
     webview_harmony::on_download_start(
         &webtag,
@@ -1370,6 +1459,7 @@ pub fn on_download_start(
         &content_disposition,
         &mime_type,
         content_length,
+        &cookie,
     )
 }
 

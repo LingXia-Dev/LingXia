@@ -36,12 +36,51 @@ pub(crate) fn owner_end(lxapp: &LxApp) -> Option<OwnerEnd> {
         .map(|page| Box::pin(page.unloaded()) as OwnerEnd)
 }
 
-/// Refuses what an lxapp with nothing on screen asks to show.
-fn ensure_may_show(lxapp: &LxApp, what: &str) -> JSResult<()> {
-    if lxapp.may_show() {
-        return Ok(());
+/// Control Logic can navigate without a window of its own.
+pub(crate) async fn wait_for_open(lxapp: &LxApp, what: &str) -> JSResult<()> {
+    if let Some(opening) = lxapp::__private::wait_for_presentation(lxapp)
+        && !opening.await
+    {
+        return Err(app_closed(what));
     }
-    Err(app_closed(what))
+    Ok(())
+}
+
+pub(crate) async fn wait_for_prompt(
+    ctx: &JSContext,
+    lxapp: &LxApp,
+    what: &'static str,
+    signal: Option<&JSObject>,
+) -> JSResult<()> {
+    crate::task_object::abortable(ctx, signal.cloned(), async {
+        ensure_may_show(lxapp, what)?.await
+    })
+    .await
+}
+
+pub(crate) fn ensure_may_show(
+    lxapp: &LxApp,
+    what: &'static str,
+) -> JSResult<impl Future<Output = JSResult<()>> + use<>> {
+    may_show_after(lxapp, what, lxapp::__private::wait_for_presentation(lxapp))
+}
+
+fn may_show_after<F: Future<Output = bool>>(
+    lxapp: &LxApp,
+    what: &'static str,
+    opening: Option<F>,
+) -> JSResult<impl Future<Output = JSResult<()>> + use<F>> {
+    if opening.is_none() && !lxapp.may_show() {
+        return Err(app_closed(what));
+    }
+    Ok(async move {
+        if let Some(opening) = opening
+            && !opening.await
+        {
+            return Err(app_closed(what));
+        }
+        Ok(())
+    })
 }
 
 fn app_closed(what: &str) -> rong::RongJSError {

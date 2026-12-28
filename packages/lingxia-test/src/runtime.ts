@@ -10,7 +10,7 @@ import { createRedactor } from "./redact.js";
 import { clearInline, countStatuses, renderHtml } from "./report.js";
 import { coverageSummary, parseManifest } from "./coverage.js";
 import { ContractError, ContractLedger, parseOpenApiControl, setActiveOpenApi } from "./openapi.js";
-import { PageEventReader, describeEvent, gradePageHealth, validatePageHealthOptions } from "./page-health.js";
+import { PageEventReader, describeEvent, gradePageHealth, partLate, validatePageHealthOptions, type TestWindow } from "./page-health.js";
 import { matchesTags, parseTagFilter, tagSummary, validateTags } from "./tags.js";
 import type { TestApi } from "./test-api.js";
 import type { LingxiaTestController } from "./host-types.js";
@@ -47,6 +47,7 @@ import {
   DEFAULT_TEST_TIMEOUT_MS,
   FORENSICS_BUDGET_MS,
   MAX_DEFER_BUDGET_MS,
+  OWED_FRAMES_BUDGET_MS,
   PACKAGE_NAME,
   VERSION,
   WEDGED_DEFER_BUDGET_MS,
@@ -858,6 +859,23 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
   contractSeq = 0;
   pageEvents.reset();
   const pageOutside: PageHealthSummary["outside"] = [];
+  const pageLate: PageHealthSummary["late"] = [];
+  // Every copy of a test's record, so that a late note is in whichever the report shows.
+  type WindowOwner = { name: string; health: PageHealthOptions | undefined; records: CaseRecord[] };
+  const pageWindows: TestWindow<WindowOwner>[] = [];
+  const noteLateGaps = async (late: ReturnType<typeof partLate<WindowOwner>>["late"]) => {
+    for (const { owner, event } of late) {
+      const graded = gradePageHealth({ events: [event], dropped: 0 }, undefined, owner.health).record;
+      const noted = { ...graded.events[0]!, late: true as const };
+      for (const record of owner.records) {
+        record.page_health = { ...(record.page_health ?? graded), events: [...(record.page_health?.events ?? []), noted] };
+      }
+      if (noted.opted_out) continue;
+      pageLate.push({ test: owner.name, event: noted });
+      await host.emit({ type: "diagnostic", phase: "page_health", level: "warn",
+        message: `A frame asked for in "${owner.name}" came ${event.gapMs} ms later, after it had ended. Noted there; no test fails.\n  ${describeEvent(event)}` });
+    }
+  };
   // Page events outside any test fail the run, naming the test before them.
   const notePageEventsOutside = async (after: string | undefined, before: string) => {
     let read;
@@ -867,7 +885,11 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
         message: `Page events could not be read ${before}: ${readError instanceof Error ? readError.message : String(readError)}` });
       return;
     }
-    if (!read || (read.events.length === 0 && read.dropped === 0)) return;
+    if (!read) return;
+    const parts = partLate(read.events, pageWindows);
+    await noteLateGaps(parts.late);
+    read = { ...read, events: parts.rest };
+    if (read.events.length === 0 && read.dropped === 0) return;
     // Ignore frame_gap events buffered during a dev rebuild before the first test runs.
     const events = after === undefined
       ? read.events.filter((event) => event.kind !== "frame_gap")
@@ -1141,7 +1163,7 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
       name: record.name,
       full_name: record.full_name,
       timeout_ms: timeout,
-      watchdog_timeout_ms: timeout + (item.timeoutCleanup ?? MAX_DEFER_BUDGET_MS) + FORENSICS_BUDGET_MS + WEDGED_DEFER_BUDGET_MS +
+      watchdog_timeout_ms: timeout + (item.timeoutCleanup ?? MAX_DEFER_BUDGET_MS) + OWED_FRAMES_BUDGET_MS + FORENSICS_BUDGET_MS + WEDGED_DEFER_BUDGET_MS +
         (item.requires.systemDialogs ? SYSTEM_DIALOG_CLEANUP_BUDGET_MS : 0),
       covers: record.covers,
       tags: record.tags,
@@ -1187,6 +1209,11 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
 
     const ranBefore = [...cases].reverse().find((entry) => entry.status !== "skipped");
     if (ranBefore) await notePageEventsOutside(ranBefore.full_name, `before "${record.full_name}" started`);
+
+    const pageNow = host.pageEventsNow();
+    const pageWindow: TestWindow<WindowOwner> | undefined = pageNow === undefined ? undefined
+      : { owner: { name: record.full_name, health: item.pageHealth, records: [record] }, from: pageNow };
+    if (pageWindow) pageWindows.push(pageWindow);
 
     // What the spec installs from here on — routes, a mock scenario, test
     // clocks — belongs to this attempt; the host removes it when the
@@ -1654,12 +1681,21 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
 
     // A page failure or a logged error is never the one `test.fail` declared:
     // they have their own declarations, `expectPageFailure` and `expectErrors`.
+    let pageWindowEnd: number | undefined;
     if (status !== "skipped") {
-      let pageRead;
+      let pageRead: Awaited<ReturnType<typeof pageEvents.read>>;
+      // A stall the test began is reported by the frame that ends it: that frame is still its own.
+      if (pageWindow && item.pageHealth?.frameGap !== false) await host.owedFramesPresented().catch(() => undefined);
+      pageWindowEnd = host.pageEventsNow();
       try { pageRead = await pageEvents.read(automationRoot); }
       catch (readError) {
         await host.emit({ type: "diagnostic", phase: "page_health", level: "warn",
           message: `"${record.full_name}": page events could not be read: ${readError instanceof Error ? readError.message : String(readError)}` });
+      }
+      if (pageRead) {
+        const parts = partLate(pageRead.events, pageWindows);
+        pageRead = { ...pageRead, events: parts.rest };
+        await noteLateGaps(parts.late);
       }
       if (pageEvents.available) {
         const graded = gradePageHealth(pageRead, item.expectPageFailure, item.pageHealth, item.expectErrors);
@@ -1679,6 +1715,8 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
         }
       }
     }
+
+    if (pageWindow) pageWindow.to = pageWindowEnd ?? host.pageEventsNow() ?? pageWindow.from;
 
     if (deferErrors.length > 0) {
       // A spec that hung is reported as a timeout; cleanup that could not
@@ -1796,6 +1834,7 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
     attempts.set(key, history);
     const finished = { ...record, attempts: history.length > 1 ? history.map(attempt => ({ ...attempt })) : undefined,
       flaky: record.status === "passed" && history.length > 1 };
+    pageWindow?.owner.records.push(finished);
     const previous = cases.findIndex(item => item.id === id && (item.repeat ?? 1) === repeat);
     if (previous >= 0) cases[previous] = finished; else cases.push(finished);
     await finishCase(host, finished);
@@ -1922,7 +1961,7 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
       specs.map((item) => ({ id: resolvedId(item), title: item.title, covers: item.covers })));
   }
   if (ledger) json.openapi = redact.deep(ledger.summary);
-  const pageSummary = pageHealthSummary(json.cases, pageOutside);
+  const pageSummary = pageHealthSummary(json.cases, pageOutside, pageLate);
   if (pageSummary) json.page_health = redact.deep(pageSummary);
   if (skipUnused.length > 0) json.skipUnused = [...skipUnused];
 
@@ -2366,16 +2405,16 @@ const CONTRACT_CALL_MS = 5_000;
 
 const pageEvents = new PageEventReader();
 
-function pageHealthSummary(cases: readonly CaseRecord[], outside: PageHealthSummary["outside"]): PageHealthSummary | undefined {
+function pageHealthSummary(cases: readonly CaseRecord[], outside: PageHealthSummary["outside"], late: PageHealthSummary["late"]): PageHealthSummary | undefined {
   let events = 0;
   let failed = 0;
   for (const entry of cases) {
-    const graded = entry.page_health?.events.filter((event) => !event.expected && !event.opted_out).length ?? 0;
+    const graded = entry.page_health?.events.filter((event) => !event.expected && !event.opted_out && !event.late).length ?? 0;
     events += graded;
     if (entry.error?.code === "E_PAGE_HEALTH" || entry.error?.code === "E_UNEXPECTED_ERROR" || (graded > 0 && entry.status === "failed")) failed += 1;
   }
-  if (events === 0 && outside.length === 0) return undefined;
-  return { events, cases: failed, outside };
+  if (events === 0 && outside.length === 0 && late.length === 0) return undefined;
+  return { events, cases: failed, outside, late };
 }
 /** Newest captured response already checked, per run. */
 let contractSeq = 0;

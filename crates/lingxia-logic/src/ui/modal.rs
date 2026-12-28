@@ -65,7 +65,7 @@ async fn show_modal(
     (options, signal): (JSModalOptions, Option<JSObject>),
 ) -> JSResult<bool> {
     let lxapp = LxApp::from_ctx(&ctx)?;
-    super::ensure_may_show(&lxapp, "modal")?;
+    super::wait_for_prompt(&ctx, &lxapp, "modal", signal.as_ref()).await?;
     let owner = super::owner_end(&lxapp);
     show_modal_until(ctx, (options, signal), owner).await
 }
@@ -132,7 +132,7 @@ fn watched_modal(appid: &str, options: &JSModalOptions) -> DialogDecision<bool> 
 /// @throws {E_INVALID_ARG} A missing or empty title.
 /// @throws {E_ABORT} `signal` aborted; the dialog is closed.
 /// @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
-/// @throws {E_INVALID_STATE} No dialog can show now; `reason` is `'appClosed'` when the app is not open.
+/// @throws {E_INVALID_STATE} No dialog can show now. If the app never opens or closes first, `reason` is `'appClosed'`.
 async fn alert(ctx: JSContext, subject: JSValue, options: Optional<JSValue>) -> JSResult<()> {
     let title = match dialog_title(&ctx, subject, options.0.as_ref())? {
         Some(title) => title,
@@ -179,7 +179,7 @@ fn dialog_title(
 /// @throws {E_INVALID_ARG} A missing or empty `title`.
 /// @throws {E_ABORT} `signal` aborted; the dialog is closed.
 /// @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
-/// @throws {E_INVALID_STATE} No dialog can show now; `reason` is `'appClosed'` when the app is not open.
+/// @throws {E_INVALID_STATE} No dialog can show now. If the app never opens or closes first, `reason` is `'appClosed'`.
 async fn confirm(ctx: JSContext, title: JSValue, options: Optional<JSValue>) -> JSResult<bool> {
     if !title.is_string() {
         return Err(js_invalid_parameter_error("confirm needs a title").at_argument(1));

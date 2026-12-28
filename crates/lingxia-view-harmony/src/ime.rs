@@ -2,10 +2,10 @@
 //! the IME C API into [`Typed`] input; the IME queries text around the caret synchronously from
 //! its own thread.
 use crate::typing::{
-    Asks, Clipboard, Fill, Ime, Mirror, Next, Press, Typed, extended, go, reaches,
-    replace_all_edits, replay, select_edits, take, takes,
+    Asks, Fill, Ime, Mirror, Next, Press, Turns, Typed, extended, go, reaches, replace_all_edits,
+    replay, select_edits, take, takes,
 };
-use crate::{Shell, dispatch, pages, sys};
+use crate::{dispatch, pages, sys};
 use lingxia_view::interaction::held_input::HeldInput;
 use lingxia_view::interaction::ime::{Keyboard, ReturnKey};
 use lingxia_view::interaction::view::Key;
@@ -92,14 +92,10 @@ fn answered(page: i64, editor: u64, reply: Option<String>) {
 }
 
 /// How long what is typed waits for the clipboard: another device's may take seconds.
-const CLIPBOARD: Duration = Duration::from_secs(2);
+pub(crate) const CLIPBOARD: Duration = Duration::from_secs(2);
 
-/// Main thread: `ask` asks the clipboard for the connected editor, `then` takes the answer.
-fn ask_clipboard(
-    page: i64,
-    ask: impl FnOnce(&dyn Shell, Box<dyn FnOnce(Clipboard) + Send>),
-    then: impl FnOnce(&mut Mirror, u64, Clipboard) -> Next + Send + 'static,
-) {
+/// Main thread: what the clipboard holds is pasted into the connected editor.
+fn ask_clipboard(page: i64) {
     let Some(shell) = pages::with(page, |host| host.adapter().shell.clone()) else {
         return;
     };
@@ -111,11 +107,10 @@ fn ask_clipboard(
     let done = move |clipboard| {
         on_main(move || {
             let next = mirror_of(page, |m| {
-                (m.token == editor).then(|| then(m, asked, clipboard))
+                (m.token == editor).then(|| m.pasted(asked, clipboard))
             });
             match next.flatten() {
-                Some(Next::Ask(request)) => return self::ask(page, editor, &request),
-                Some(Next::Edits(edits)) => send(page, edits, false),
+                Some(Next::Ask(request)) => return ask(page, editor, &request),
                 Some(Next::Bar) => {
                     pages::with(page, |host| host.text_handle_drag(false));
                 }
@@ -124,7 +119,7 @@ fn ask_clipboard(
             resume(page);
         });
     };
-    ask(&*shell, Box::new(done));
+    shell.paste(page, Box::new(done));
 }
 
 fn stop_asking(page: i64, editor: u64, asked: Option<u64>) {
@@ -216,6 +211,19 @@ pub(crate) fn key_up(page: i64, code: i32) {
     held(page, |held| held.input.key_up(code as u32));
 }
 
+/// The page of the connected editor.
+pub(crate) fn connected() -> Option<i64> {
+    mirror(|m| m.page)
+}
+
+/// Main thread: ArkUI focuses `page` again. The input method may have gone to another component
+/// meanwhile; the on-screen keyboard comes with a touch.
+pub(crate) fn returned(page: i64) {
+    if mirror_of(page, |m| !m.proxied()) == Some(true) {
+        os::rejoin();
+    }
+}
+
 /// Another component has the keyboard.
 pub(crate) fn left(page: i64) {
     let gone = !editing(page) && !focusing(page);
@@ -227,7 +235,8 @@ pub(crate) fn left(page: i64) {
     });
 }
 
-/// Main thread: a key press; whether the page took it.
+/// Main thread: a key press; whether the page took it. The input method had it before and did
+/// nothing with it, so nobody but the page types its letter.
 pub(crate) fn press(page: i64, code: i32, press: Press) -> bool {
     // A remote's keys type nothing and follow nothing typed.
     let remote = matches!(
@@ -237,17 +246,13 @@ pub(crate) fn press(page: i64, code: i32, press: Press) -> bool {
     if remote || !waits(page) {
         return act_key(page, press, false);
     }
-    // The input method still gets what it types, and that waits as text.
-    if matches!(press.key, Some(Key::Char(_) | Key::Space)) && editing(page) {
-        return false;
-    }
     held(page, |held| {
         held.input.key(code as u32, press.repeat, Typed::Key(press));
     });
     true
 }
 
-/// `ours`: the system no longer has the key, so what it does with it is done here.
+/// `ours`: the page had the key already and let it pass.
 fn act_key(page: i64, press: Press, ours: bool) -> bool {
     if editing(page) {
         let took = |key| {
@@ -275,7 +280,8 @@ fn act_key(page: i64, press: Press, ours: bool) -> bool {
         if press.key != Some(Key::Tab) {
             let multiline = mirror_of(page, |m| m.multiline) == Some(true);
             let typed = press.typed(multiline);
-            let Some(typed) = typed.filter(|typed| ours || matches!(typed, Typed::Menu(_))) else {
+            // A remote's OK is no Enter: the system brings the keyboard with it.
+            let Some(typed) = typed.filter(|_| ours || press.key != Some(Key::Confirm)) else {
                 return false;
             };
             act(page, typed);
@@ -328,18 +334,7 @@ fn act(page: i64, input: Typed) {
     match mirror_of(page, |m| take(m, input)) {
         Some(Asks::Edits(edits)) => send(page, edits, false),
         Some(Asks::Submit) => send(page, Vec::new(), true),
-        Some(Asks::Copy(text)) => {
-            pages::with(page, |host| host.adapter().shell.copy_text(&text));
-        }
-        Some(Asks::Cut(text)) => {
-            let copied = text.clone();
-            ask_clipboard(
-                page,
-                move |shell, done| shell.cut_text(&copied, done),
-                move |m, asked, clipboard| m.cut(asked, text, clipboard),
-            );
-        }
-        Some(Asks::Paste) => ask_clipboard(page, |shell, done| shell.paste(done), Mirror::pasted),
+        Some(Asks::Paste) => ask_clipboard(page),
         Some(Asks::Nothing) | None => {}
     }
 }
@@ -465,7 +460,11 @@ fn connect(mirror: Mirror) {
     let (page, caret, proxied) = (mirror.page, mirror.caret(), mirror.proxied());
     *MIRROR.lock().unwrap_or_else(|p| p.into_inner()) = Some(mirror);
     pages::with(page, |host| host.caret(true, Some(caret)));
-    let kept = if proxied { os::release() } else { os::attach() };
+    let kept = if proxied {
+        os::release()
+    } else {
+        os::attach(true)
+    };
     if kept {
         *CHANGED.lock().unwrap_or_else(|p| p.into_inner()) = Some(Instant::now());
     }
@@ -771,14 +770,13 @@ mod os {
     use super::*;
 
     struct Connection {
-        editor: *mut sys::InputMethod_TextEditorProxy,
         proxy: *mut sys::InputMethod_InputMethodProxy,
         /// The caret rect the IME last got.
         cursor: Option<[f64; 4]>,
         /// The enter key and text type the IME last got.
         config: (i32, i32),
     }
-    // SAFETY: both are IPC proxies the IME service allows from any thread.
+    // SAFETY: an IPC proxy the IME service allows from any thread.
     unsafe impl Send for Connection {}
 
     static CONNECTION: Mutex<Option<Connection>> = Mutex::new(None);
@@ -813,12 +811,40 @@ mod os {
         }
     }
 
-    /// # Safety
-    /// `editor` came from `OH_TextEditorProxy_Create` and is attached no more.
-    unsafe fn destroy(editor: *mut sys::InputMethod_TextEditorProxy) {
-        editors(|editors| editors.remove(&(editor as usize)));
-        // SAFETY: as above.
-        unsafe { sys::OH_TextEditorProxy_Destroy(editor) };
+    static PROXIES: Mutex<Turns<usize>> = Mutex::new(Turns::new());
+
+    /// The editor proxy for the next attachment, with every callback. None is ever destroyed: an
+    /// input method that ends by itself (a system window opened) answers as detached and still
+    /// calls the last one later.
+    fn next_editor() -> Option<*mut sys::InputMethod_TextEditorProxy> {
+        let mut proxies = PROXIES.lock().unwrap_or_else(|p| p.into_inner());
+        proxies.take(create_editor).map(|editor| editor as _)
+    }
+
+    fn create_editor() -> Option<usize> {
+        // SAFETY: a new proxy of ours; the callbacks are for its type.
+        unsafe {
+            let editor = sys::OH_TextEditorProxy_Create();
+            if editor.is_null() {
+                return None;
+            }
+            sys::OH_TextEditorProxy_SetGetTextConfigFunc(editor, get_text_config);
+            sys::OH_TextEditorProxy_SetInsertTextFunc(editor, insert_text);
+            sys::OH_TextEditorProxy_SetDeleteForwardFunc(editor, delete_forward);
+            sys::OH_TextEditorProxy_SetDeleteBackwardFunc(editor, delete_backward);
+            sys::OH_TextEditorProxy_SetSendKeyboardStatusFunc(editor, keyboard_status);
+            sys::OH_TextEditorProxy_SetSendEnterKeyFunc(editor, enter);
+            sys::OH_TextEditorProxy_SetMoveCursorFunc(editor, move_cursor);
+            sys::OH_TextEditorProxy_SetHandleSetSelectionFunc(editor, set_selection);
+            sys::OH_TextEditorProxy_SetHandleExtendActionFunc(editor, extend_action);
+            sys::OH_TextEditorProxy_SetGetLeftTextOfCursorFunc(editor, left_of_cursor);
+            sys::OH_TextEditorProxy_SetGetRightTextOfCursorFunc(editor, right_of_cursor);
+            sys::OH_TextEditorProxy_SetGetTextIndexAtCursorFunc(editor, index_at_cursor);
+            sys::OH_TextEditorProxy_SetReceivePrivateCommandFunc(editor, private_command);
+            sys::OH_TextEditorProxy_SetSetPreviewTextFunc(editor, set_preview);
+            sys::OH_TextEditorProxy_SetFinishTextPreviewFunc(editor, finish_preview);
+            Some(editor as usize)
+        }
     }
 
     fn text_type(m: &Mirror) -> i32 {
@@ -1026,61 +1052,51 @@ mod os {
         report(editor, |editor| Typed::FinishPreview { editor });
     }
 
-    /// Main thread: attach the IME to the mirrored editor and show the keyboard; whether it goes on
-    /// from another editor. Each editor attaches, as ArkUI's own fields do: the IME reads its text
+    /// Main thread: attach the IME to the mirrored editor, with its keyboard if `show`; whether it
+    /// goes on from another editor. Each editor attaches, as ArkUI's own fields do: the IME reads its text
     /// config only then. The attachment before is replaced, not detached, which would hide the
     /// keyboard: a finger on its keys then meets the page.
-    pub(super) fn attach() -> bool {
+    pub(super) fn attach(show: bool) -> bool {
         let mut connection = CONNECTION.lock().unwrap_or_else(|p| p.into_inner());
-        // SAFETY: the proxy gets every callback before attaching; it lives until the next attach
-        // or detach.
+        let Some(editor) = next_editor() else {
+            drop(connection);
+            log::warn!(target: "lingxia_view", "VIEW_INPUT: no text editor proxy");
+            return release();
+        };
+        // SAFETY: the proxy has every callback and is never destroyed.
         unsafe {
-            let editor = sys::OH_TextEditorProxy_Create();
-            if editor.is_null() {
-                drop(connection);
-                log::warn!(target: "lingxia_view", "VIEW_INPUT: no text editor proxy");
-                return release();
-            }
             if let Some(page) = mirror(|m| m.page) {
                 editors(|editors| editors.insert(editor as usize, page));
             }
-            sys::OH_TextEditorProxy_SetGetTextConfigFunc(editor, get_text_config);
-            sys::OH_TextEditorProxy_SetInsertTextFunc(editor, insert_text);
-            sys::OH_TextEditorProxy_SetDeleteForwardFunc(editor, delete_forward);
-            sys::OH_TextEditorProxy_SetDeleteBackwardFunc(editor, delete_backward);
-            sys::OH_TextEditorProxy_SetSendKeyboardStatusFunc(editor, keyboard_status);
-            sys::OH_TextEditorProxy_SetSendEnterKeyFunc(editor, enter);
-            sys::OH_TextEditorProxy_SetMoveCursorFunc(editor, move_cursor);
-            sys::OH_TextEditorProxy_SetHandleSetSelectionFunc(editor, set_selection);
-            sys::OH_TextEditorProxy_SetHandleExtendActionFunc(editor, extend_action);
-            sys::OH_TextEditorProxy_SetGetLeftTextOfCursorFunc(editor, left_of_cursor);
-            sys::OH_TextEditorProxy_SetGetRightTextOfCursorFunc(editor, right_of_cursor);
-            sys::OH_TextEditorProxy_SetGetTextIndexAtCursorFunc(editor, index_at_cursor);
-            sys::OH_TextEditorProxy_SetReceivePrivateCommandFunc(editor, private_command);
-            sys::OH_TextEditorProxy_SetSetPreviewTextFunc(editor, set_preview);
-            sys::OH_TextEditorProxy_SetFinishTextPreviewFunc(editor, finish_preview);
-            let options = sys::OH_AttachOptions_Create(true);
+            let options = sys::OH_AttachOptions_Create(show);
             let mut proxy = std::ptr::null_mut();
             let code = sys::OH_InputMethodController_Attach(editor, options, &mut proxy);
             sys::OH_AttachOptions_Destroy(options);
             if code != 0 || proxy.is_null() {
-                destroy(editor);
                 drop(connection);
                 log::warn!(target: "lingxia_view", "VIEW_INPUT: input method attach failed ({code})");
                 return release();
             }
             let before = connection.replace(Connection {
-                editor,
                 proxy,
                 cursor: None,
                 config: mirror(|m| (enter_key(m), text_type(m))).unwrap_or_default(),
             });
             drop(connection);
-            if let Some(before) = &before {
-                destroy(before.editor);
-            }
+            editors(|editors| editors.retain(|known, _| *known == editor as usize));
             update();
             before.is_some()
+        }
+    }
+
+    pub(super) fn rejoin() {
+        update();
+        let gone = CONNECTION
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .is_none();
+        if gone {
+            attach(false);
         }
     }
 
@@ -1128,10 +1144,7 @@ mod os {
         if code == DETACHED {
             // The IME went to another input; the next focus attaches again.
             log::warn!(target: "lingxia_view", "VIEW_INPUT: input method detached from the editor");
-            if let Some(gone) = guard.take() {
-                // SAFETY: releases what `attach` created; the proxy is already detached.
-                unsafe { destroy(gone.editor) };
-            }
+            *guard = None;
             return;
         }
         if cursor.is_some() && cursor != connection.cursor {
@@ -1157,11 +1170,9 @@ mod os {
         let Some(connection) = CONNECTION.lock().unwrap_or_else(|p| p.into_inner()).take() else {
             return false;
         };
-        // SAFETY: releases what `attach` created.
-        unsafe {
-            sys::OH_InputMethodController_Detach(connection.proxy);
-            destroy(connection.editor);
-        }
+        // SAFETY: the controller proxy `attach` got; the system checks that it is still its own.
+        unsafe { sys::OH_InputMethodController_Detach(connection.proxy) };
+        editors(BTreeMap::clear);
         true
     }
 
@@ -1169,11 +1180,11 @@ mod os {
         let Some(connection) = CONNECTION.lock().unwrap_or_else(|p| p.into_inner()).take() else {
             return;
         };
-        // SAFETY: releases what `attach` created.
+        // SAFETY: as in `release`.
         unsafe {
             sys::OH_InputMethodProxy_HideKeyboard(connection.proxy);
             sys::OH_InputMethodController_Detach(connection.proxy);
-            destroy(connection.editor);
         }
+        editors(BTreeMap::clear);
     }
 }

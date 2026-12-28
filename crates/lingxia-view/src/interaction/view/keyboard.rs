@@ -41,6 +41,11 @@ pub enum Key {
     /// `Mod+Enter`, for an editor's `keys` or a page's `useKeyCommand` only, as is the one after it.
     ModEnter,
     ModShiftEnter,
+    /// Delete, and Shift with Up or Down, inside an editor whose `keys` list them; a platform sends
+    /// them as edits.
+    Delete,
+    ShiftUp,
+    ShiftDown,
     /// Modifier shortcut (`Mod+B`, `Mod+I`, `Mod+K`, `Mod+1`…`Mod+4`, `Mod+0`, `Mod+/`); a letter
     /// is upper case. Also a page's `useKeyCommand`.
     Mod(char),
@@ -97,8 +102,8 @@ pub const DEVICE_KEYS: [&str; 18] = [
 ];
 const MEDIA_START: u8 = 9;
 
-/// The keys `useKeyCommand` binds after `Mod+` or `Mod+Shift+`. A, C, V, X, Y and Z are left to
-/// editing (select all, copy, paste, cut, redo, undo).
+/// The keys `useKeyCommand` binds after `Mod+` or `Mod+Shift+`. A, C, V, X and Y are left to
+/// editing (select all, copy, paste, cut, redo); Z is [`Key::history`].
 pub const COMMAND_KEYS: &str = "BDEFGHIJKLMNOPQRSTUW0123456789/,.";
 /// What `useKeyCommand` binds after `Mod+Shift+` besides `COMMAND_KEYS`: editing has no use for
 /// them (paste as plain text and copy-as are the app's).
@@ -115,13 +120,17 @@ const NAMED_CHORDS: [(&str, Key); 6] = [
 ];
 
 /// Plain arrows `useKeyCommand` binds: a page's own when nothing focused uses them (a viewer's
-/// previous and next). Never an editor's `keys`: its caret moves with them.
+/// previous and next). An editor's `keys` hear them at the edge of its text.
 const PLAIN_ARROWS: [(&str, Key); 2] = [("ArrowLeft", Key::Left), ("ArrowRight", Key::Right)];
 
-/// The keys an editor's `keys` may list besides every `useKeyCommand` chord and `Mod+Shift+<A-Z>`.
-const EDITING_KEYS: [(&str, Key); 12] = [
+/// The keys an editor's `keys` may list besides every `useKeyCommand` chord and `Mod+Shift+<A-Y>`.
+const EDITING_KEYS: [(&str, Key); 17] = [
     ("ArrowUp", Key::Up),
     ("ArrowDown", Key::Down),
+    ("ArrowLeft", Key::Left),
+    ("ArrowRight", Key::Right),
+    ("Shift+ArrowUp", Key::ShiftUp),
+    ("Shift+ArrowDown", Key::ShiftDown),
     ("Enter", Key::Activate),
     ("Shift+Enter", Key::ShiftEnter),
     ("Escape", Key::Escape),
@@ -130,6 +139,7 @@ const EDITING_KEYS: [(&str, Key); 12] = [
     ("PageUp", Key::PageUp),
     ("PageDown", Key::PageDown),
     ("Backspace", Key::Backspace),
+    ("Delete", Key::Delete),
     ("Tab", Key::Tab),
     ("Shift+Tab", Key::ShiftTab),
 ];
@@ -154,13 +164,44 @@ impl Key {
             || (apple && matches!(self, Key::Home | Key::End))
     }
 
+    /// The caret key it is, and whether Shift extends the selection with it.
+    pub(crate) fn caret_key(self) -> Option<(CaretKey, bool)> {
+        Some(match self {
+            Key::Up => (CaretKey::Up, false),
+            Key::Down => (CaretKey::Down, false),
+            Key::Left => (CaretKey::Left, false),
+            Key::Right => (CaretKey::Right, false),
+            Key::ShiftUp => (CaretKey::Up, true),
+            Key::ShiftDown => (CaretKey::Down, true),
+            Key::Backspace => (CaretKey::Backspace, false),
+            Key::Delete => (CaretKey::Delete, false),
+            _ => return None,
+        })
+    }
+
+    /// The key it is with Shift, for those an editor's `keys` name with it.
+    pub(super) fn shifted(self) -> Option<Key> {
+        Some(match self {
+            Key::Tab => Key::ShiftTab,
+            Key::Activate => Key::ShiftEnter,
+            Key::Up => Key::ShiftUp,
+            Key::Down => Key::ShiftDown,
+            _ => return None,
+        })
+    }
+
+    /// An editor's `keys` hear it only where the editor has nothing left for it.
+    pub(crate) fn at_edge_only(self) -> bool {
+        matches!(self, Key::Backspace | Key::Delete | Key::Left | Key::Right)
+    }
+
     /// What the caret does with a listed key, as unlisted; empty for a key that is not its own.
     pub(crate) fn motions(self, apple: bool) -> Vec<Motion> {
+        if let Some((key, extends)) = self.caret_key() {
+            return caret::motions(key, extends, false);
+        }
         let go = Motion::new;
         match self {
-            Key::Up => caret::motions(CaretKey::Up, false, false),
-            Key::Down => caret::motions(CaretKey::Down, false, false),
-            Key::Backspace => caret::motions(CaretKey::Backspace, false, false),
             // Option goes on from a paragraph's edge to the next one's.
             Key::AltUp if apple => vec![
                 go(Unit::Character, Toward::Back, Act::Move),
@@ -188,11 +229,37 @@ impl Key {
         if let Some(letter) = name
             .strip_prefix("Mod+Shift+")
             .and_then(single)
-            .filter(char::is_ascii_uppercase)
+            .filter(|letter| letter.is_ascii_uppercase() && *letter != 'Z')
         {
             return Some(Key::ModShift(letter));
         }
-        Key::from_command_name(name).filter(|key| !key.bare())
+        Key::from_command_name(name).filter(|key| !key.bare() && !key.history())
+    }
+
+    /// Undo and redo: a command of the field that edits, a page's `useKeyCommand` elsewhere.
+    pub(super) fn history(self) -> bool {
+        matches!(self, Key::Mod('Z') | Key::ModShift('Z'))
+    }
+
+    /// The command it is in an editor.
+    pub(crate) fn editor_command(self) -> Option<crate::text::input::Edit> {
+        use crate::text::input::Edit;
+        match self {
+            Key::Mod('Z') => Some(Edit::Undo),
+            Key::ModShift('Z') => Some(Edit::Redo),
+            Key::Mod('C') => Some(Edit::Copy),
+            Key::Mod('X') => Some(Edit::Cut),
+            Key::Mod('A') => Some(Edit::SelectAll),
+            _ => None,
+        }
+    }
+
+    /// Outside Apple, Ctrl+Y is redo as well.
+    fn redoes(self, apple: bool) -> Key {
+        match self {
+            Key::Mod('Y') if !apple => Key::ModShift('Z'),
+            key => key,
+        }
     }
 
     fn plain_arrow(self) -> bool {
@@ -240,12 +307,15 @@ impl Key {
     pub(crate) fn editor_name(self) -> Option<String> {
         if let Key::ModShift(letter) = self
             && letter.is_ascii_uppercase()
+            && letter != 'Z'
         {
             return Some(format!("Mod+Shift+{letter}"));
         }
         match EDITING_KEYS.iter().find(|(_, key)| *key == self) {
             Some((name, _)) => Some((*name).to_owned()),
-            None => self.command_name().filter(|_| !self.bare()),
+            None => self
+                .command_name()
+                .filter(|_| !self.bare() && !self.history()),
         }
     }
 
@@ -273,9 +343,13 @@ impl Key {
     /// The name a page's `useKeyCommand` binds this key by, when it can bind it.
     pub fn command_name(self) -> Option<String> {
         match self {
-            Key::Mod(key) if COMMAND_KEYS.contains(key) => Some(format!("Mod+{key}")),
+            Key::Mod(key) if COMMAND_KEYS.contains(key) || self.history() => {
+                Some(format!("Mod+{key}"))
+            }
             Key::ModShift(key)
-                if COMMAND_KEYS.contains(key) || SHIFT_COMMAND_KEYS.contains(key) =>
+                if COMMAND_KEYS.contains(key)
+                    || SHIFT_COMMAND_KEYS.contains(key)
+                    || self.history() =>
             {
                 Some(format!("Mod+Shift+{key}"))
             }
@@ -654,7 +728,8 @@ impl ViewInteraction {
             .and_then(|input| input.edit.as_ref())
             .is_some_and(|edit| edit.composition.is_some());
         // Backspace is the page's only at the start: elsewhere the editor deletes a whole
-        // character and repeats while held, which a handler cannot. The worker looks again.
+        // character and repeats while held, which a handler cannot. The worker looks again. The
+        // other keys heard only at an edge reach it as the edits their platform makes of them.
         let at_start = editor
             .input
             .as_ref()
@@ -666,7 +741,14 @@ impl ViewInteraction {
                 None => (false, Vec::new()),
             };
         }
-        if composing || (key == Key::Backspace && !at_start) {
+        let key = key.redoes(Key::APPLE);
+        let edits = editor
+            .input
+            .as_ref()
+            .is_some_and(|input| !input.attributes.read_only);
+        // Undo is the field's, by whatever way it is asked for: the platform sends it as an edit.
+        let own = key.at_edge_only() && !(key == Key::Backspace && at_start);
+        if composing || own || (key.history() && edits) {
             return (false, Vec::new());
         }
         if self.editor_key_dispatch(&frame, editor, key, repeat) {
@@ -740,12 +822,26 @@ impl ViewInteraction {
             })
     }
 
-    /// Whether editor `identity` lists Backspace in its `keys`.
-    pub(crate) fn hears_backspace(&self, identity: &str) -> bool {
+    /// Whether editor `identity` lists `key` in its `keys`.
+    pub(crate) fn hears_key(&self, identity: &str, key: Key) -> bool {
         self.frame
             .as_ref()
             .and_then(|frame| frame.nodes[frame.index_of(identity)?].key_map.as_ref())
-            .is_some_and(|(_, keys)| keys.contains(&Key::Backspace))
+            .is_some_and(|(_, keys)| keys.contains(&key))
+    }
+
+    /// Whether the page hears `command` in editor `identity`.
+    pub(crate) fn hears_command(&self, identity: &str, command: &crate::text::input::Edit) -> bool {
+        self.frame
+            .as_ref()
+            .and_then(|frame| frame.nodes[frame.index_of(identity)?].input.as_ref())
+            .is_some_and(|input| match command.copy() {
+                Some(cut) => input.hears_copy[usize::from(cut)],
+                None if matches!(command, crate::text::input::Edit::SelectAll) => {
+                    input.hears_select_all
+                }
+                None => command.history().is_some() && input.hears_history,
+            })
     }
 
     /// A keyboard focus waits for the frame that shows its target.
@@ -806,12 +902,14 @@ impl ViewInteraction {
         if key.editor_name().is_none() || !keys.contains(&key) {
             return false;
         }
+        let commanded = !key.bare() && self.binds_key(key);
         self.dispatches.push(super::Dispatch::EditorKey {
             commit: frame.commit,
             handle: *handle,
             identity: editor.identity.to_string(),
             key,
             repeat,
+            commanded,
         });
         true
     }
@@ -823,6 +921,10 @@ impl ViewInteraction {
             .iter()
             .filter_map(|(name, repeat)| Some((Key::from_command_name(name)?, *repeat)))
             .collect();
+    }
+
+    pub(crate) fn binds_key(&self, key: Key) -> bool {
+        !self.inert && self.key_commands.iter().any(|(bound, _)| *bound == key)
     }
 
     /// A remote's or media key: it means nothing to focus, so it is always the page's command
@@ -976,7 +1078,7 @@ impl ViewInteraction {
             }
             Key::Space => Key::Activate,
             Key::Mod(key) if shift => Key::ModShift(key),
-            key => key,
+            key => key.redoes(Key::APPLE),
         };
         // With an editor focused, its own path offered the chord already: a decline there
         // (an input method composing) stands.
@@ -1441,4 +1543,15 @@ fn text_editor(node: &NodeSnapshot) -> bool {
             .input
             .as_ref()
             .is_some_and(|input| input.attributes.picker.is_none())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Key;
+
+    #[test]
+    fn ctrl_y_is_redo_and_command_y_is_not() {
+        assert_eq!(Key::Mod('Y').redoes(false), Key::ModShift('Z'));
+        assert_eq!(Key::Mod('Y').redoes(true), Key::Mod('Y'));
+    }
 }

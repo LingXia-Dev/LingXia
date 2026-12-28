@@ -2,26 +2,26 @@ package com.lingxia.webview;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.Context;
-import android.content.ContextWrapper;
 import android.text.InputType;
 import android.util.Log;
 import android.view.View;
-import android.view.ViewParent;
 import android.webkit.JsPromptResult;
 import android.webkit.JsResult;
 import android.webkit.WebView;
 import android.widget.EditText;
-import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 import com.lingxia.app.Lingxia;
 import com.lingxia.lxapp.R;
+import com.lingxia.lxapp.WebViews;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.Map;
 
 /**
- * A page's alert, confirm and prompt. The engine's own need a WebView created with an Activity,
- * and ours are not; it also leaves them on screen when the WebView goes. Main thread only.
+ * A page's alert, confirm and prompt, and our own questions about its site. The engine's own need
+ * a WebView created with an Activity, and ours are not; it also leaves them on screen when the
+ * WebView goes. Main thread only.
  */
 final class JsDialogs {
     private static final String TAG = "LingXiaJsDialogs";
@@ -31,13 +31,41 @@ final class JsDialogs {
         /** The dialog's title, or null to answer it as Cancel, unseen. */
         String admit(String frameUrl);
 
-        /** An admitted dialog was answered. */
+        /** Counts the dialog that is gone as one of a row. */
         void closed();
+    }
+
+    /** What closed a dialog; `texts` holds its fields. */
+    interface Reply {
+        void given(boolean accepted, boolean byPerson, String[] texts);
+    }
+
+    /** One dialog: every way it can end comes here, and the first counts. */
+    private static final class Open {
+        final Reply reply;
+        final boolean login;
+        AlertDialog dialog;
+
+        Open(Reply reply, boolean login) {
+            this.reply = reply;
+            this.login = login;
+        }
+    }
+
+    private static final class Content {
+        String title;
+        String message;
+        int ok = R.string.lx_common_ok;
+        /** 0: the dialog has one button. */
+        int cancel = R.string.lx_common_cancel;
+        boolean login;
+        /** Text the only field starts with; null without one. */
+        String text;
     }
 
     private final WebView webView;
     private final Gate gate;
-    private final Map<JsResult, AlertDialog> open = new IdentityHashMap<>();
+    private final Map<Open, Boolean> open = new IdentityHashMap<>();
 
     JsDialogs(WebView webView, Gate gate) {
         this.webView = webView;
@@ -45,101 +73,180 @@ final class JsDialogs {
     }
 
     void alert(String frameUrl, String message, JsResult result) {
-        show(frameUrl, message, null, false, result);
+        Content content = new Content();
+        content.message = message;
+        content.cancel = 0;
+        show(frameUrl, content, reply(result));
     }
 
     void confirm(String frameUrl, String message, JsResult result) {
-        show(frameUrl, message, null, true, result);
+        Content content = new Content();
+        content.message = message;
+        show(frameUrl, content, reply(result));
     }
 
     void prompt(String frameUrl, String message, String defaultValue, JsPromptResult result) {
-        show(frameUrl, message, defaultValue != null ? defaultValue : "", true, result);
+        Content content = new Content();
+        content.message = message;
+        content.text = defaultValue != null ? defaultValue : "";
+        show(frameUrl, content, reply(result));
+    }
+
+    /** Our own question about a site. Running the result takes it away, answered as no. */
+    Runnable permission(String origin, int message, SitePermissions.Reply reply) {
+        Content content = new Content();
+        content.message = text(message);
+        content.ok = R.string.lx_browser_allow;
+        content.cancel = R.string.lx_browser_dont_allow;
+        return show(origin, content, (accepted, byPerson, texts) -> reply.given(accepted, byPerson));
+    }
+
+    /** Who the person is, asked for a server; the texts are the user name and the password. */
+    void login(String pageUrl, LoginServer server, Reply reply) {
+        Content content = new Content();
+        content.title = server.name;
+        content.message = text(server.elsewhere
+                ? R.string.lx_browser_ask_login_elsewhere : R.string.lx_browser_ask_login);
+        if (server.unprotected) {
+            content.message += "\n\n" + text(R.string.lx_browser_login_unprotected);
+        }
+        content.ok = R.string.lx_browser_sign_in;
+        content.login = true;
+        show(pageUrl, content, reply);
     }
 
     /** Takes every dialog off the screen and answers it as Cancel. */
     void dismissAll() {
-        for (JsResult result : new ArrayList<>(open.keySet())) {
-            AlertDialog dialog = open.get(result);
-            answer(result, false, null);
-            if (dialog != null) {
-                dialog.dismiss();
-            }
+        for (Open each : new ArrayList<>(open.keySet())) {
+            dismiss(each);
         }
     }
 
-    private void show(
-            String frameUrl, String message, String text, boolean cancelable, JsResult result) {
-        Activity activity = activityOf(webView);
+    private void dismiss(Open each) {
+        answer(each, false, false, new String[0]);
+        if (each.dialog != null) {
+            each.dialog.dismiss();
+        }
+    }
+
+    private static Reply reply(JsResult result) {
+        return (accepted, byPerson, texts) -> {
+            if (!accepted) {
+                result.cancel();
+            } else if (result instanceof JsPromptResult && texts.length > 0) {
+                ((JsPromptResult) result).confirm(texts[0]);
+            } else {
+                result.confirm();
+            }
+        };
+    }
+
+    private String text(int id) {
+        return Lingxia.localizedString(webView.getContext(), id);
+    }
+
+    private Runnable show(String frameUrl, Content content, Reply reply) {
+        Open asked = new Open(reply, content.login);
+        Activity activity = WebViews.activityOf(webView);
         boolean onScreen = activity != null && !activity.isFinishing() && !activity.isDestroyed()
-                && webView.isAttachedToWindow();
+                && inSight();
         String title = onScreen ? gate.admit(frameUrl != null ? frameUrl : "") : null;
         if (title == null) {
-            Log.i(TAG, "Answered a JavaScript dialog unseen");
-            result.cancel();
-            return;
+            Log.i(TAG, "Answered a dialog unseen");
+            reply.given(false, false, new String[0]);
+            return () -> { };
         }
         AlertDialog.Builder builder = new AlertDialog.Builder(activity)
-                .setTitle(title)
-                .setMessage(message);
-        EditText field = text != null ? new EditText(activity) : null;
-        if (field != null) {
-            field.setInputType(InputType.TYPE_CLASS_TEXT);
-            field.setText(text);
+                .setTitle(content.title != null ? content.title : title)
+                .setMessage(content.message);
+        ArrayList<EditText> fields = new ArrayList<>();
+        if (content.login) {
+            fields.add(field(activity, InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
+                    text(R.string.lx_browser_user_name)));
+            fields.add(field(activity, InputType.TYPE_TEXT_VARIATION_PASSWORD,
+                    text(R.string.lx_browser_password)));
+        } else if (content.text != null) {
+            EditText field = field(activity, 0, null);
+            field.setText(content.text);
             field.setSelection(field.length());
-            FrameLayout frame = new FrameLayout(activity);
+            fields.add(field);
+        }
+        if (!fields.isEmpty()) {
+            LinearLayout column = new LinearLayout(activity);
+            column.setOrientation(LinearLayout.VERTICAL);
             int inset = Math.round(20 * activity.getResources().getDisplayMetrics().density);
-            frame.setPadding(inset, 0, inset, 0);
-            frame.addView(field);
-            builder.setView(frame);
+            column.setPadding(inset, 0, inset, 0);
+            for (EditText field : fields) {
+                column.addView(field, new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT));
+            }
+            builder.setView(column);
         }
-        builder.setPositiveButton(
-                Lingxia.localizedString(activity, R.string.lx_common_ok),
-                (dialog, which) ->
-                        answer(result, true, field != null ? field.getText().toString() : null));
-        if (cancelable) {
-            builder.setNegativeButton(
-                    Lingxia.localizedString(activity, R.string.lx_common_cancel), null);
+        builder.setPositiveButton(text(content.ok), (dialog, which) -> {
+            String[] texts = new String[fields.size()];
+            for (int i = 0; i < texts.length; i++) {
+                texts[i] = fields.get(i).getText().toString();
+            }
+            answer(asked, true, true, texts);
+        });
+        if (content.cancel != 0) {
+            builder.setNegativeButton(text(content.cancel),
+                    (dialog, which) -> answer(asked, false, true, new String[0]));
         }
+        // Back is how a person says Cancel.
+        builder.setOnCancelListener(canceled -> answer(asked, false, true, new String[0]));
         AlertDialog dialog = builder.create();
         dialog.setCanceledOnTouchOutside(false);
-        // Back, Cancel, or taken away: whatever OK did not answer.
-        dialog.setOnDismissListener(dismissed -> answer(result, false, null));
-        open.put(result, dialog);
+        // Taken away: whatever the person did not answer.
+        dialog.setOnDismissListener(dismissed -> answer(asked, false, false, new String[0]));
+        asked.dialog = dialog;
+        open.put(asked, true);
         try {
             dialog.show();
+            showWholeTitle(dialog);
         } catch (RuntimeException e) {
-            Log.w(TAG, "Could not show a JavaScript dialog", e);
-            answer(result, false, null);
+            Log.w(TAG, "Could not show a dialog", e);
+            answer(asked, false, false, new String[0]);
+        }
+        return () -> dismiss(asked);
+    }
+
+    /**
+     * Neither the view nor what it is in is hidden. The view alone may be `INVISIBLE`: the start
+     * page still lies over a tab when the server of its first load asks for a password.
+     */
+    private boolean inSight() {
+        return webView.isAttachedToWindow() && webView.getVisibility() != View.GONE
+                && webView.getParent() instanceof View && ((View) webView.getParent()).isShown();
+    }
+
+    private static EditText field(Activity activity, int variation, String hint) {
+        EditText field = new EditText(activity);
+        field.setInputType(InputType.TYPE_CLASS_TEXT | variation);
+        field.setHint(hint);
+        return field;
+    }
+
+    /** Cut off, a long host would hide its end, which says whose it is. */
+    private static void showWholeTitle(AlertDialog dialog) {
+        int id = dialog.getContext().getResources().getIdentifier("alertTitle", "id", "android");
+        TextView title = id != 0 ? dialog.findViewById(id) : null;
+        if (title != null) {
+            title.setSingleLine(false);
+            title.setMaxLines(Integer.MAX_VALUE);
+            title.setEllipsize(null);
         }
     }
 
-    private void answer(JsResult result, boolean accepted, String text) {
-        if (open.remove(result) == null) {
+    private void answer(Open asked, boolean accepted, boolean byPerson, String[] texts) {
+        if (open.remove(asked) == null) {
             return;
         }
-        gate.closed();
-        if (!accepted) {
-            result.cancel();
-        } else if (result instanceof JsPromptResult && text != null) {
-            ((JsPromptResult) result).confirm(text);
-        } else {
-            result.confirm();
+        // Who typed a password is not being held in a row of dialogs, wrong as it may be.
+        if (!asked.login || !accepted) {
+            gate.closed();
         }
-    }
-
-    /** The activity a view is in: its own context is the application's, its parents' are not. */
-    private static Activity activityOf(View view) {
-        View current = view;
-        while (current != null) {
-            for (Context context = current.getContext(); context instanceof ContextWrapper;
-                    context = ((ContextWrapper) context).getBaseContext()) {
-                if (context instanceof Activity) {
-                    return (Activity) context;
-                }
-            }
-            ViewParent parent = current.getParent();
-            current = parent instanceof View ? (View) parent : null;
-        }
-        return null;
+        asked.reply.given(accepted, byPerson, texts);
     }
 }

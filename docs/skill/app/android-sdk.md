@@ -2,6 +2,9 @@
 
 Android host hooks beyond `Lingxia.quickStart(activity)`.
 
+The SDK declares `RECEIVE_BOOT_COMPLETED` to restore scheduled notifications after unlock.
+Android can run `Application.onCreate` for a notification, so keep runtime startup in the activity.
+
 ## URL player engine
 
 Replace the default ExoPlayer URL backend of `lx.media.preview` video with an

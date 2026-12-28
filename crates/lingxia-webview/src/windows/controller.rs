@@ -10,7 +10,9 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
-use windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetKeyState, VK_CONTROL, VK_ESCAPE, VK_LEFT, VK_SHIFT,
+};
 
 pub(crate) const WEBVIEW_SCREENSHOT_TIMEOUT: Duration = Duration::from_secs(4);
 const BROWSER_EMULATION_TIMEOUT: Duration = Duration::from_secs(4);
@@ -82,6 +84,10 @@ pub(crate) enum UiCommand {
     GoBack {
         resp: Sender<StdResult<()>>,
     },
+    GoBackPastErrors {
+        failed: Vec<String>,
+        resp: Sender<StdResult<()>>,
+    },
     ForgetHistory {
         resp: Sender<StdResult<()>>,
     },
@@ -118,6 +124,10 @@ pub(crate) enum UiCommand {
     },
     ClearNetworkCapture {
         resp: Sender<StdResult<()>>,
+    },
+    #[cfg(feature = "webview-input")]
+    InputVisible {
+        resp: Sender<bool>,
     },
     /// Invoke a Chrome DevTools Protocol method (e.g. `Input.dispatchMouseEvent`)
     /// and return its raw JSON result.
@@ -820,6 +830,21 @@ impl WebViewInner {
         .map_err(|err| err.into_webview_error("read network capture"))?
     }
 
+    // Hidden renderers can leave input unacknowledged. Choose DOM input before sending
+    // anything, since retrying a timed-out command can deliver the same action twice.
+    #[cfg(feature = "webview-input")]
+    pub(crate) fn input_visible(&self) -> StdResult<bool, crate::WebViewInputError> {
+        self.dispatch_ui(
+            |resp| UiCommand::InputVisible { resp },
+            Some(UI_COMMAND_TIMEOUT),
+        )
+        .map_err(|err| {
+            crate::WebViewInputError::Platform(
+                err.into_webview_error("query input visibility").to_string(),
+            )
+        })
+    }
+
     /// Invoke a Chrome DevTools Protocol method and return its raw JSON
     /// result. Backs the input automation dispatch.
     pub(super) fn dispatch_cdp_command(
@@ -953,6 +978,13 @@ impl WebViewController for WebViewInner {
 
     fn go_back(&self) -> StdResult<()> {
         self.dispatch_command(|resp| UiCommand::GoBack { resp })
+    }
+
+    fn go_back_past_errors(&self, _shown: Option<&str>, failed: &[String]) -> StdResult<()> {
+        self.dispatch_command(|resp| UiCommand::GoBackPastErrors {
+            failed: failed.to_vec(),
+            resp,
+        })
     }
 
     fn forget_history(&self) -> StdResult<()> {
@@ -1175,6 +1207,11 @@ impl Drop for EphemeralProfileGuard {
     }
 }
 
+fn held(key: windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY) -> bool {
+    // SAFETY: reads this thread's own key state.
+    unsafe { GetKeyState(i32::from(key.0)) < 0 }
+}
+
 /// Creates the parent window and the WebView2 controller on the UI thread.
 fn build_ui_state(
     webtag: WebTag,
@@ -1231,10 +1268,39 @@ fn build_ui_state(
                                     if key == u32::from(VK_ESCAPE.0)
                                         && let Some(controller) = controller
                                     {
-                                        ask_about_escape(
+                                        ask_about_key(
                                             &controller.CoreWebView2()?,
                                             accelerator_tag.clone(),
                                             native_view_id,
+                                            unused_escape,
+                                        );
+                                    }
+                                } else if kind == COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN
+                                    && let Some(controller) = controller
+                                {
+                                    // With Alt down a key is a system key.
+                                    let mut key = 0;
+                                    args.VirtualKey(&mut key)?;
+                                    if key != u32::from(VK_LEFT.0) {
+                                        return Ok(());
+                                    }
+                                    let webview = controller.CoreWebView2()?;
+                                    if accelerator_acts.passes_errors() {
+                                        if !held(VK_CONTROL) && !held(VK_SHIFT) {
+                                            args.SetHandled(true)?;
+                                            accelerator_acts.goes_back(&webview);
+                                        }
+                                        return Ok(());
+                                    }
+                                    let mut own_history = windows::core::BOOL::default();
+                                    webview.CanGoBack(&mut own_history)?;
+                                    // With a history of its own the page goes back by itself.
+                                    if !own_history.as_bool() {
+                                        ask_about_key(
+                                            &webview,
+                                            accelerator_tag.clone(),
+                                            native_view_id,
+                                            unused_back,
                                         );
                                     }
                                 }
@@ -1259,7 +1325,7 @@ fn build_ui_state(
             let inject_platform_baseline = effective_options.rules().platform_baseline;
             install_document_scripts(&webview, inject_platform_baseline)?;
         }
-        install_escape_recorder(&webview)?;
+        install_key_recorder(&webview)?;
         if effective_options.rules().embed_mailbox {
             install_embed_mailbox(&webview)?;
         }
@@ -1710,6 +1776,10 @@ pub(crate) fn handle_command(state: &mut UiState, command: UiCommand) -> StdResu
             let result = go_history(&state.webview, HistoryDirection::Back);
             let _ = resp.send(result);
         }
+        UiCommand::GoBackPastErrors { failed, resp } => {
+            state.acts.host_loads();
+            let _ = resp.send(go_back_past_errors(&state.webview, failed));
+        }
         UiCommand::ForgetHistory { resp } => {
             let webtag = WebTag::from(state.webtag_key.as_str());
             let result = network::reset_history(&state.webview, webtag, state.native_view_id);
@@ -1781,6 +1851,26 @@ pub(crate) fn handle_command(state: &mut UiState, command: UiCommand) -> StdResu
                 log.clear();
             }
             let _ = resp.send(Ok(()));
+        }
+        #[cfg(feature = "webview-input")]
+        UiCommand::InputVisible { resp } => {
+            // A composition surface hides before the controller's grace timer expires.
+            let window = match &state.hosting {
+                HostingMode::Windowed => state.hwnd,
+                HostingMode::Composition(surface) => surface.hwnd,
+            };
+            let mut visible = BOOL::default();
+            let shown = unsafe {
+                WindowsAndMessaging::IsWindowVisible(window).as_bool()
+                    && !WindowsAndMessaging::IsIconic(WindowsAndMessaging::GetAncestor(
+                        window,
+                        WindowsAndMessaging::GA_ROOT,
+                    ))
+                    .as_bool()
+                    && state.controller.IsVisible(&mut visible).is_ok()
+                    && visible.as_bool()
+            };
+            let _ = resp.send(shown);
         }
         UiCommand::CallDevToolsProtocol {
             method,

@@ -117,6 +117,8 @@ export class GpuFrameInputEditKinds {
   static readonly FINISH_COMPOSITION: string = "finishComposition";
   static readonly UNDO: string = "undo";
   static readonly REDO: string = "redo";
+  static readonly COPY: string = "copy";
+  static readonly CUT: string = "cut";
   static readonly DELETE_SURROUNDING: string = "deleteSurrounding";
 }
 
@@ -361,6 +363,8 @@ export interface GpuFrameEdit {
   focused: boolean;
   canUndo: boolean;
   canRedo: boolean;
+  canCopy?: boolean | null;
+  canCut?: boolean | null;
 }
 
 /** `Ime` in the frame contract. */
@@ -867,6 +871,8 @@ export interface GpuFrameEditorState {
   focused: boolean;
   canUndo: boolean;
   canRedo: boolean;
+  canCopy?: boolean | null;
+  canCut?: boolean | null;
 }
 
 /** `CopyReply` in the frame contract. */

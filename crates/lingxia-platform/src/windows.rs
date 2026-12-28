@@ -25,6 +25,7 @@ mod registry;
 mod screenshot;
 mod secure_store;
 mod session;
+mod share;
 mod shell;
 mod surface;
 mod toast_activator;
@@ -40,6 +41,7 @@ pub(crate) use app::request_windows_app_exit;
 pub use app::{
     Platform, WindowsTrayChange, current_languages, current_locale, windows_tray_installed,
 };
+pub use badge::taskbar_button_created;
 pub use extension::{
     NativeExtensionModule, NativeExtensionReply, bind_native_extension_thread,
     register_native_extension,
@@ -58,7 +60,8 @@ pub use surface::{WindowsUrlSurfaceWebTag, install_windows_aside_panel_bridge};
 pub use surface::{
     adopt_windows_lxapp_main_as_aside, close_windows_url_surface_for_browser_tab,
     release_windows_aside_browser_surface, release_windows_lxapp_aside,
-    restore_windows_lxapp_aside, windows_aside_browser_tab_id, windows_float_surface_id,
+    restore_windows_lxapp_aside, windows_active_aside_browser_tab_id, windows_aside_browser_tab_id,
+    windows_float_surface_id,
 };
 pub use ui_update::{
     refresh_windows_system_appearance, set_windows_host_appearance_override, sync_windows_ui,

@@ -167,7 +167,7 @@ test('reader: a code block copies its code by default; hasCodeCopyButton={false}
   const { screen } = await mountReader({ doc });
   screen.click(button(screen, '复制'));
   await screen.settle();
-  assert.deepEqual(screen.clipboard, ['const x = 1;\nconsole.log(x);']);
+  assert.deepEqual(screen.clipboard, [{ text: 'const x = 1;\nconsole.log(x);' }]);
   assert.ok(screen.getByText('已复制'), 'the bubble says it is copied');
   const quiet = await mountReader({ doc, noCopy: true });
   assert.equal(quiet.screen.queryByText('复制'), null);

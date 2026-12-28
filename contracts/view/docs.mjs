@@ -384,7 +384,7 @@ const limitNotes = {
   evalLimitMs: 'CPU time at which any render or callback is interrupted (ten times that in wall time for a hang) and the page fails with VIEW_TIMEOUT; scaled like `evalBudgetMs` in debug builds. It only catches runaway scripts, so a slow device running a long render keeps the page.',
   editorTextBytes: 'Text one editor holds, as UTF-8.',
   inputRequestBytes: 'One input-method request from the platform, as UTF-8 JSON.',
-  pasteHtmlBytes: 'The HTML flavor an `onPaste` event carries; a larger one is listed in `omitted`.',
+  clipboardBytes: 'The text and the HTML of one `copy()`, each, and of an `onPaste` event, where a larger one is listed in `omitted`.',
   pasteRequestBytes: 'One paste request from the platform, its text and HTML as UTF-8 JSON.',
   transferFiles: 'Files one paste or drop carries; the platform leaves the rest out and names `files` in `omitted`.',
   inputBatchEdits: 'Edits in one input-method batch.',

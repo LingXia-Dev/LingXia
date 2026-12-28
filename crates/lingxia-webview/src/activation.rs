@@ -33,6 +33,9 @@ pub struct EngineActivation {
     /// The last navigation credited to the person. A redirect of it says so again, however late.
     #[cfg(any(target_os = "windows", test))]
     credited: Option<u64>,
+    /// The last act has led to another app already.
+    #[cfg(any(target_os = "windows", test))]
+    led_out: bool,
 }
 
 impl EngineActivation {
@@ -45,6 +48,10 @@ impl EngineActivation {
                 .is_some_and(|last_act| now.duration_since(last_act) < TRANSIENT_ACTIVATION);
         if !same {
             self.last_act = Some(now);
+            #[cfg(any(target_os = "windows", test))]
+            {
+                self.led_out = false;
+            }
         }
         !same
     }
@@ -74,6 +81,16 @@ impl EngineActivation {
             return EngineWord::SameAct;
         }
         self.asks(user_initiated, now)
+    }
+
+    /// Whether the person asked, by `word`, for an address that `leads_out` to another app or not.
+    /// One act opens one app and is used up then, or a script could start several while the engine
+    /// goes on crediting it.
+    #[cfg(any(target_os = "windows", test))]
+    pub(crate) fn by_person(&mut self, word: EngineWord, leads_out: bool) -> bool {
+        let asked = word != EngineWord::Nothing && !self.led_out;
+        self.led_out |= asked && leads_out;
+        asked
     }
 
     /// The document asks for something the person may have asked for.
@@ -146,5 +163,43 @@ mod tests {
         assert_eq!(engine.navigates(7, true, now), EngineWord::Nothing);
         assert_eq!(engine.navigates(7, true, now), EngineWord::Nothing);
         assert_eq!(engine.navigates(8, true, now), EngineWord::Act);
+    }
+
+    #[test]
+    fn one_act_leads_to_one_other_app() {
+        let mut engine = EngineActivation::default();
+        let start = Instant::now();
+        let at = |ms: u64| start + Duration::from_millis(ms);
+        let by_person = |engine: &mut EngineActivation, id, credited, leads_out, ms| {
+            let word = engine.navigates(id, credited, at(ms));
+            engine.by_person(word, leads_out)
+        };
+        engine.seen(at(0));
+        assert!(!by_person(&mut engine, 1, false, true, 5));
+        assert!(by_person(&mut engine, 2, true, false, 10));
+        assert!(by_person(&mut engine, 3, true, true, 20));
+        assert!(!by_person(&mut engine, 4, true, true, 30));
+        assert!(!by_person(&mut engine, 5, true, false, 40));
+        engine.seen(at(1_000));
+        assert!(by_person(&mut engine, 6, true, true, 1_010));
+    }
+
+    #[test]
+    fn a_link_is_the_persons_however_often_the_engine_credits_it_but_a_host_load_never_is() {
+        let mut engine = EngineActivation::default();
+        let now = Instant::now();
+        let by_person = |engine: &mut EngineActivation, id, credited| {
+            let word = engine.navigates(id, credited, now);
+            engine.by_person(word, false)
+        };
+        engine.host_loads();
+        for _redirect in 0..2 {
+            assert!(!by_person(&mut engine, 1, true));
+        }
+        assert!(!by_person(&mut engine, 2, false));
+        engine.seen(now);
+        for _redirect in 0..2 {
+            assert!(by_person(&mut engine, 3, true));
+        }
     }
 }

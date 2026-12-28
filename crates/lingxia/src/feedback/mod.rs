@@ -182,7 +182,7 @@ impl Feedback {
     pub(crate) fn toast(&self, appid: &str, request: FeedbackToast) -> Result<(), String> {
         let window = self.window(appid)?;
         let duration = request.duration;
-        let key = self.change(window, true, |model| Some(model.toast(appid, request)))?;
+        let key = self.change(window, true, |model| model.toast(appid, request))?;
         if let (Some(key), Some(duration)) = (key, duration) {
             // The duration runs from the toast's first frame: a layer that opens slowly (its
             // first use in a session) must not spend it before the toast is seen.

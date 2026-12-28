@@ -111,6 +111,21 @@ extension WKWebView {
         return url != nil && !isLoading
     }
 
+    /// Whether an element of the page fills the screen. WebKit then holds the view in a window of its
+    /// own and puts it back by itself, so its container must leave it there.
+    @MainActor
+    var fillsScreen: Bool {
+        guard #available(macOS 13.0, *) else { return false }
+        return fullscreenState != .notInFullscreen
+    }
+
+    /// Ends that before the view goes elsewhere; its window would stay on screen, empty.
+    @MainActor
+    func leaveScreen() {
+        guard fillsScreen else { return }
+        closeAllMediaPresentations {}
+    }
+
     /// Hide WebView
     @MainActor
     func pauseWebView() {
@@ -367,6 +382,7 @@ final class WebViewManager {
         reportsPageShow: Bool = true
     ) {
         // Remove from previous parent if any
+        webView.leaveScreen()
         webView.removeFromSuperview()
 
         // Add to new container

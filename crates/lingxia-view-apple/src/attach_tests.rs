@@ -23,7 +23,12 @@ impl Shell for Quiet {
     fn video_fullscreen(&self, _: i64, _: bool) {}
     fn video_orientation(&self, _: i64, _: Option<lingxia_view::scene::video::Orientation>) {}
     fn claim(&self, _: i64, _: bool) {}
-    fn copy_text(&self, _: &str) {}
+    fn copy(&self, _: &str, _: Option<&str>) -> bool {
+        false
+    }
+    fn can_paste(&self) -> bool {
+        false
+    }
     fn text_menu(&self, _: i64, _: &str) {}
     fn host_chrome(&self, _: i64, _: &lingxia_view::platform::HostChrome) {}
     fn ime_presented(&self, _: i64, _: u64, _: &str) {}

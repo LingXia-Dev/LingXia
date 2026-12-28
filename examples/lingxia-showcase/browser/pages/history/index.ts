@@ -1,7 +1,8 @@
 import { hostOf, localDateTime, originOf } from '../../shared/format';
 import { siteIconCache } from '../../logic/siteIcons';
+import { clearInTurn, type ClearingKind } from '../../shared/clearing';
 import { definePage, lx } from '@lingxia/logic';
-import type { ClearBrowsingDataInput, HistoryEntry, HistoryWatchEvent } from '@lingxia/native';
+import type { ClearBrowsingDataInput, ClearingLimits, HistoryEntry, HistoryWatchEvent } from '@lingxia/native';
 
 /** A day heading, or one visit under it; `at` and `day` are local `YYYY-MM-DDTHH:mm`. */
 type HistoryRow =
@@ -20,6 +21,8 @@ interface HistoryData {
   yesterday: string;
   query: string;
   loading: boolean;
+  /** How the clear dialog clears cache and site data; null until it is known. */
+  clearingLimits: ClearingLimits | null;
 }
 
 const initialData: HistoryData = {
@@ -32,6 +35,7 @@ const initialData: HistoryData = {
   yesterday: '',
   query: '',
   loading: true,
+  clearingLimits: null,
 };
 
 const PAGE = 200;
@@ -110,14 +114,24 @@ export default definePage({
       publish();
     }
 
+    async function readClearingLimits() {
+      const usage = await page.native.privacy.getUsage().catch(() => null);
+      page.update((d) => { d.clearingLimits = usage?.clearingLimits ?? null; });
+    }
+
     return {
       async onLoad() {
         // System pages open in their own stack; the bar shows back only when a page is under them.
         void page.navigationBar.update({ homeButton: 'hidden' });
         // The watch opens with a snapshot of the store, then follows each change.
         page.native.history.watch(apply, { signal: page.signal });
+        await readClearingLimits();
       },
       actions: {
+        /** The dialog opens: an engine that was not up when the page loaded may be by now. */
+        async openClear() {
+          await readClearingLimits();
+        },
         async search({ query }: { query: string }) {
           if (pendingSearch !== undefined) clearTimeout(pendingSearch);
           pendingSearch = setTimeout(() => {
@@ -144,9 +158,9 @@ export default definePage({
           await page.native.history.remove({ id });
         },
         /** Answers the toast's text, translated here: the View's `t` works only while rendering. */
-        async clearBrowsingData(input: ClearBrowsingDataInput): Promise<string> {
-          const result = await page.native.privacy.clearBrowsingData(input);
-          return lx.app.t('privacy.cleared', { count: result.historyRemoved });
+        async clearBrowsingData(calls: ClearBrowsingDataInput[]): Promise<{ message: string; failed: ClearingKind[] }> {
+          const { historyRemoved, failed } = await clearInTurn(calls, (call) => page.native.privacy.clearBrowsingData(call));
+          return { message: lx.app.t('privacy.cleared', { count: historyRemoved }), failed };
         },
         async openUrl({ url }: { url: string }) {
           await lx.nav.go({ url });

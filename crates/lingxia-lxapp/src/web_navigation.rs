@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use lingxia_platform::traits::links::{OpenUrlRequest, OpenUrlTarget, open_url_detached};
 use lingxia_webview::url_callback::CallbackUrl;
-use lingxia_webview::{DialogGate, EngineActivation, dialog_title};
+use lingxia_webview::{DialogGate, EngineActivation, SiteAnswers, dialog_title};
 use tokio::sync::oneshot;
 
 use crate::lxapp::LxApp;
@@ -98,6 +98,14 @@ const BROWSERS_REFUSE: [&str; 26] = [
 /// `local+` is Chromium's prefix for schemes an app keeps to itself.
 fn browsers_refuse(scheme: &str) -> bool {
     BROWSERS_REFUSE.contains(&scheme) || scheme.starts_with("local+")
+}
+
+/// Whether no web content may hand `url` to the system, whoever asked for it.
+pub fn web_content_may_not_open(url: &str) -> bool {
+    matches!(
+        Address::of(url),
+        Address::Refused | Address::Inline | Address::File
+    )
 }
 
 /// The lowercased scheme and what follows its colon. One letter is a Windows drive, no scheme.
@@ -294,6 +302,7 @@ struct UrlSurface {
     gate: LeaveGate,
     acts: Mutex<EngineActivation>,
     dialogs: Mutex<DialogGate>,
+    answers: Mutex<SiteAnswers>,
 }
 
 impl UrlSurface {
@@ -333,7 +342,12 @@ impl UrlSurface {
 
     fn loads(&self, url: &str, main_frame: bool, new_window: bool) -> bool {
         match self.step(url, main_frame, new_window) {
-            Step::Load => true,
+            Step::Load => {
+                if main_frame {
+                    lock(&self.dialogs).goes_to(url, Instant::now());
+                }
+                true
+            }
             Step::Cancel => false,
             Step::Leave(address) => {
                 if let Some(app) = self.app.upgrade() {
@@ -360,12 +374,19 @@ impl OpenUrlSurface {
             gate: LeaveGate::default(),
             acts: Mutex::default(),
             dialogs: Mutex::default(),
+            answers: Mutex::default(),
         });
         let mut open = lock(&OPEN);
         let open = open.get_or_insert_default();
         open.retain(|_, surface| surface.strong_count() > 0);
         open.insert(id.to_string(), Arc::downgrade(&surface));
         Self(surface)
+    }
+
+    pub(crate) fn never_shown(&self) {
+        if let Some(callback) = &self.0.callback {
+            callback.end(Err(WebDocumentEnd::Unavailable));
+        }
     }
 }
 
@@ -401,12 +422,19 @@ pub fn url_surface_person_acted(id: &str, by_engine: bool) {
         && lock(&surface.acts).is_new_act(by_engine, Instant::now())
     {
         surface.gate.acted();
+        lock(&surface.dialogs).person_acted(Instant::now());
     }
 }
 
 /// Whether native code waits for a callback URL in the URL surface `id`.
 pub fn url_surface_waits(id: &str) -> bool {
     open_url_surface(id).is_some_and(|surface| surface.callback.is_some())
+}
+
+/// Whether the URL surface `id` waits for a callback that has not come, nor anything else that ends it.
+#[cfg(feature = "testing")]
+pub(crate) fn url_surface_still_waits(id: &str) -> bool {
+    open_url_surface(id).is_some_and(|surface| surface.callback.is_some() && !surface.is_over())
 }
 
 /// The title of an `alert`, `confirm` or `prompt` that the frame at `frame_url` opens in the URL
@@ -421,6 +449,18 @@ pub fn url_surface_dialog_title(id: &str, frame_url: &str) -> Option<String> {
 pub fn url_surface_dialog_closed(id: &str) {
     if let Some(surface) = open_url_surface(id) {
         lock(&surface.dialogs).closed(Instant::now());
+    }
+}
+
+/// What the person answered to `question` about `origin` in the URL surface `id`. It holds until
+/// the surface closes: nothing in one loads on the person's own word.
+pub fn url_surface_site_answer(id: &str, origin: &str, question: &str) -> Option<bool> {
+    lock(&open_url_surface(id)?.answers).get(origin, question)
+}
+
+pub fn url_surface_keep_site_answer(id: &str, origin: &str, question: &str, yes: bool) {
+    if let Some(surface) = open_url_surface(id) {
+        lock(&surface.answers).keep(origin, question, yes);
     }
 }
 

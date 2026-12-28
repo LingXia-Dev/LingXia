@@ -11,9 +11,10 @@ import { HostPalette, floorColor } from './HostRole';
 import { CapsuleMenuBottomSheetComponent } from './CapsuleMenuBottomSheet';
 import { SplashResources } from './SplashOverlay';
 import { extractWebTag, pauseAllComponentsByAppId } from './WebViewBridge';
-import { onLxappOpened, onLxappClosed, onLxappSheetPresented, getTabBar, TabBarItem, TabBarState, getCurrentLxapp, CurrentLxApp, onLxappEvent, UiEventType, splashMarkLaunchFace, gpuPagesCancelTouches } from 'liblingxia.so';
+import { openInitialHome, onLxappOpened, onLxappClosed, onLxappSheetPresented, getTabBar, TabBarItem, TabBarState, getCurrentLxapp, CurrentLxApp, onLxappEvent, UiEventType, splashMarkLaunchFace, gpuPagesCancelTouches } from 'liblingxia.so';
 import { AnimatorResult, window } from '@kit.ArkUI';
 import { LxAppSurface, SurfaceManager } from './APIs/LxAppSurface';
+import { surfaceLine } from './APIs/surface/SurfaceChrome';
 import { AsidePart, AsideRegion, AsideRegionModel, AsideState, LayerFrame, NO_FRAME } from './AsideRegion';
 import { MediaPreviewOverlay, MediaPreviewOverlayManager } from './APIs/media/MediaPreviewOverlay';
 import { CameraCaptureOverlay, CameraCaptureOverlayManager } from './APIs/media/CameraCaptureOverlay';
@@ -24,6 +25,8 @@ import { backClosesKeyboard } from '../view/SoftKeyboard';
 
 const DOMAIN = 0xA000;
 const TAG = 'LingXia.Navigation';
+const CLOSE_ACCEPTED = 1;
+const CLOSE_GONE = 2;
 // Far enough below any phone screen that a sheet translated by it is out of view.
 const SHEET_OFFSCREEN_VP: number = 1200;
 // Sheet geometry and motion shared with Android, iOS and the Runner.
@@ -81,28 +84,30 @@ class GuestSlot {
   readonly webTag: string;
   readonly visible: boolean;
   readonly sheet: boolean;
+  readonly sessionId: number;
   /** A sheet sliding out after its close: still drawn, no longer the sheet. */
   readonly closing: boolean;
 
   constructor(appId: string = '', webTag: string = '', visible: boolean = false, sheet: boolean = false,
-    closing: boolean = false) {
+    closing: boolean = false, sessionId: number = 0) {
     this.appId = appId;
     this.webTag = webTag;
     this.visible = visible;
     this.sheet = sheet;
+    this.sessionId = sessionId;
     this.closing = closing;
   }
 
   with(visible: boolean): GuestSlot {
-    return new GuestSlot(this.appId, this.webTag, visible, this.sheet);
+    return new GuestSlot(this.appId, this.webTag, visible, this.sheet, false, this.sessionId);
   }
 
   exiting(): GuestSlot {
-    return new GuestSlot(this.appId, this.webTag, this.visible, this.sheet, true);
+    return new GuestSlot(this.appId, this.webTag, this.visible, this.sheet, true, this.sessionId);
   }
 
   at(webTag: string): GuestSlot {
-    return new GuestSlot(this.appId, webTag, this.visible, this.sheet, this.closing);
+    return new GuestSlot(this.appId, webTag, this.visible, this.sheet, this.closing, this.sessionId);
   }
 }
 
@@ -150,6 +155,7 @@ export struct LxAppNavigation {
   @State homeAppId: string = ''
   // Webtag of the page instance the home container presents.
   @State homeWebTag: string = ''
+  private homeSessionId: number = 0
   @State errorMessage: string = ''
 
   // The touch areas of the full-window layers above the app containers.
@@ -159,6 +165,7 @@ export struct LxAppNavigation {
   // before the runtime boots — so the OS start window exits straight onto
   // the cover.
   @State private splashVisible: boolean = false
+  private plainBackground: boolean = false
   @State private splashOpacity: number = 1
   @State private splashScale: number = 1
   @State private splashBackground: number = 0xFFFFFFFF
@@ -273,8 +280,8 @@ export struct LxAppNavigation {
     // Keep ordering aligned with zIndex (topmost first).
     try {
       if (LxAppBrowserManager.isShowing()) {
-        hilog.info(DOMAIN, TAG, 'BackPress: closing LxAppBrowser');
-        LxAppBrowserManager.hide();
+        hilog.info(DOMAIN, TAG, 'BackPress: in LxAppBrowser');
+        LxAppBrowserManager.back();
         return true;
       }
     } catch (error) {
@@ -564,11 +571,10 @@ export struct LxAppNavigation {
         this.isReady = true;
         hilog.info(DOMAIN, TAG, `LxApp Navigation ready: ${this.homeAppId}`);
 
-        // A launch link opens in place of home, so home is not stacked under it.
-        if (Lingxia.openLaunchLink()) {
+        Lingxia.openLaunchLink();
+        if (openInitialHome()) {
           return;
         }
-        hilog.info(DOMAIN, TAG, 'Auto-opening home app');
         const sessionId: number = LxApp.getRuntimeSessionId(homeAppId);
         if (!Number.isFinite(sessionId) || sessionId <= 0) {
           this.errorMessage = `Invalid home app session: ${homeAppId}`;
@@ -710,7 +716,7 @@ export struct LxAppNavigation {
     return this.guests.length - 1;
   }
 
-  private showGuest(appId: string, webtag: string, sheet: boolean, sessionId: number = 0): void {
+  private showGuest(appId: string, webtag: string, sheet: boolean, sessionId: number): void {
     const index: number = this.ensureGuestSlot(appId);
     for (let other = 0; other < this.guests.length; other++) {
       if (other === index) {
@@ -732,7 +738,7 @@ export struct LxAppNavigation {
     const alreadyShown: boolean =
       current.appId === appId && current.visible && current.sheet === sheet && !current.closing;
     this.closeTokens[index]++;
-    this.setGuest(index, new GuestSlot(appId, webtag, true, sheet));
+    this.setGuest(index, new GuestSlot(appId, webtag, true, sheet, false, sessionId));
     if (!alreadyShown && current.appId === appId && current.webTag === webtag) {
       // The container keeps the page it had, so nothing else reports it.
       LxAppContainer.notifyForeground(appId);
@@ -865,12 +871,13 @@ export struct LxAppNavigation {
             this.setGuest(index, this.guests[index].with(false));
           }
         }
+        this.homeSessionId = sessionId;
         this.presentHomePage(webtag);
         return;
       }
 
       hilog.info(DOMAIN, TAG, `Showing modal LxApp page: ${webtag}`);
-      this.showGuest(appId, webtag, false);
+      this.showGuest(appId, webtag, false, sessionId);
     } catch (error) {
       LxLog.e(TAG, `Failed to open LxApp ${appId}: ${error}`);
     }
@@ -900,8 +907,12 @@ export struct LxAppNavigation {
 
     try {
       // Call native close handler first - this removes the app from Rust stack
-      const accepted: boolean = onLxappClosed(appId, sessionId);
-      if (!accepted) {
+      const result: number = onLxappClosed(appId, sessionId);
+      const index: number = this.guestIndexOf(appId);
+      const guest = index >= 0 ? this.guest(index) : undefined;
+      const shown = guest && guest.visible && !guest.closing ? guest.sessionId :
+        (appId === this.homeAppId ? this.homeSessionId : 0);
+      if (result !== CLOSE_ACCEPTED && !(result === CLOSE_GONE && shown === sessionId)) {
         hilog.warn(DOMAIN, TAG, `Ignoring stale close callback: ${appId} (session=${sessionId})`);
         return;
       }
@@ -910,16 +921,18 @@ export struct LxAppNavigation {
 
       // Pause native components (video players, etc.) after close is accepted.
       pauseAllComponentsByAppId(appId);
-      const index: number = this.guestIndexOf(appId);
       // A sheet never took its opener off screen, so nothing reopens under it.
-      if (index >= 0 && this.guest(index).visible && this.guest(index).sheet) {
+      if (guest && guest.visible && guest.sheet) {
         hilog.info(DOMAIN, TAG, `Closing sheet LxApp: ${appId}`);
         this.hideGuest(index);
         return;
       }
       if (appId === this.homeAppId) {
         hilog.info(DOMAIN, TAG, `Hiding home app: ${appId}`);
-        // Home app should never be closed, but if it happens, don't hide the container
+        if (result === CLOSE_GONE) {
+          this.homeSessionId = 0;
+          this.homeWebTag = '';
+        }
       } else if (index >= 0) {
         // Only hide: the WebViews stay attached for the next open. Rust
         // destroys them via destroyWebViewController.
@@ -1062,6 +1075,14 @@ export struct LxAppNavigation {
           .height('100%')
         }, (appId: string) => appId)
 
+        if (this.guest(index).sheet) {
+          Column()
+            .width('100%')
+            .height('100%')
+            .border(surfaceLine(this.appearanceDark, this.hostRoles))
+            .borderRadius({ topLeft: SHEET_CORNER_VP, topRight: SHEET_CORNER_VP })
+            .hitTestBehavior(HitTestMode.None)
+        }
         // The grabber only marks the drag band; touches pass to the bar under it.
         Column()
           .width(SHEET_GRABBER_WIDTH_VP)
@@ -1078,6 +1099,8 @@ export struct LxAppNavigation {
         ? sheetSurface(this.guest(index).appId, this.appearanceDark, this.hostRoles) : Color.White)
       .borderRadius(this.guest(index).sheet ? { topLeft: SHEET_CORNER_VP, topRight: SHEET_CORNER_VP } : 0)
       .clip(true)
+      .shadow(this.guest(index).sheet ? { radius: 18, color: '#2E000000', offsetY: 0 } :
+        { radius: 0, color: Color.Transparent })
       .expandSafeArea(
         [SafeAreaType.SYSTEM],
         this.guest(index).sheet ? [SafeAreaEdge.BOTTOM] : [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM]
@@ -1678,12 +1701,7 @@ export struct LxAppNavigation {
     .height('100%')
   }
 
-  /**
-   * Cover the cold start until the home page first renders. Skipped entirely
-   * when the generated splash resources are absent. Needs no runtime: the
-   * cover decodes from module resources, and the hook selection runs on the
-   * host-provided data dir.
-   */
+  /** Keep the start window's background until the first page draws. */
   private showSplash(): void {
     if (SplashResources.shownThisProcess || SplashResources.homeReadySeen) {
       return;
@@ -1693,10 +1711,18 @@ export struct LxAppNavigation {
       return;
     }
     const background = SplashResources.resolveBackground(context);
+    SplashResources.shownThisProcess = true;
+    this.splashVisible = true;
+    this.splashTimeout = setTimeout(() => this.hideSplash(), 6000);
     if (background === null) {
+      this.plainBackground = true;
+      try {
+        this.splashBackground = context.resourceManager.getColorByNameSync('start_window_background');
+      } catch (_error) {
+        // A custom host may have no start window colour.
+      }
       return;
     }
-    SplashResources.shownThisProcess = true;
     this.splashBackground = background;
     // The launch face is build-time art, and the only art that can be
     // identical to the frame the start window already drew — so it is what
@@ -1719,9 +1745,6 @@ export struct LxAppNavigation {
       this.splashImage = SplashResources.loadMark(context);
       this.splashIsMark = true;
     }
-    this.splashVisible = true;
-    // Timeout fallback: a broken page must never leave the launch face stuck.
-    this.splashTimeout = setTimeout(() => this.hideSplash(), 6000);
   }
 
   /// Hand the launch layer to the host's campaign: same layer, new art, and a
@@ -1786,6 +1809,10 @@ export struct LxAppNavigation {
     if (this.splashTimeout !== -1) {
       clearTimeout(this.splashTimeout);
       this.splashTimeout = -1;
+    }
+    if (this.plainBackground) {
+      this.splashVisible = false;
+      return;
     }
     // The cover lifts away: a slight zoom under the fade reads as depth —
     // the home page is beneath it, not after it.

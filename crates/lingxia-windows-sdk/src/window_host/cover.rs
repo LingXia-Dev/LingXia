@@ -6,7 +6,7 @@ mod rules;
 use super::*;
 use rules::{Edges, Float};
 use std::time::Duration;
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetActiveWindow, SetActiveWindow};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetActiveWindow, GetFocus, SetActiveWindow};
 
 thread_local! {
     /// A caption drag runs its own message loop here; activating another window would end it.
@@ -109,6 +109,12 @@ pub(super) fn is_float(window: HWND) -> bool {
     floating_overlays(host_of(window))
         .iter()
         .any(|float| float.window == hwnd_handle(window))
+}
+
+/// Whether `window` is a float or lies in one.
+#[cfg(feature = "shell-chrome")]
+pub(super) fn is_in_float(window: HWND) -> bool {
+    is_float(root_of(window))
 }
 
 /// Whether `window` is laid out over its host's whole window: a cover, or a float over one.
@@ -231,6 +237,23 @@ pub(super) fn activate(window: HWND) {
             let _ = SetActiveWindow(window);
         }
     }
+}
+
+/// The page of a float that was just opened hears the keys without a click into it.
+pub(super) fn give_page_the_keyboard(window: HWND, webtag_key: &str) {
+    let window = hwnd_handle(window);
+    let key = webtag_key.to_string();
+    let _ = post_to_window_thread(
+        window,
+        Box::new(move || {
+            let (foreground, focus) =
+                unsafe { (WindowsAndMessaging::GetForegroundWindow(), GetFocus()) };
+            let focus = (!focus.is_invalid()).then(|| hwnd_handle(focus));
+            if rules::page_takes_keyboard(window, hwnd_handle(foreground), focus) {
+                focus_webview_content(&key);
+            }
+        }),
+    );
 }
 
 /// Runs `work` on the thread of `host`'s windows and waits for it; false when it has not
@@ -833,6 +856,12 @@ pub(super) fn close_front_float(host: HWND) -> bool {
 #[cfg(feature = "shell-chrome")]
 pub(super) fn leaves_caption_in_sight(host: HWND) -> bool {
     draws_own_frame(host) && drawer_in_front(host).is_some()
+}
+
+/// Whether the page of a cover lies where `host` draws its caption.
+#[cfg(feature = "shell-chrome")]
+pub(super) fn hides_caption(host: HWND) -> bool {
+    wants_caption(host) && drawer_in_front(host).is_none()
 }
 
 #[cfg(feature = "shell-chrome")]

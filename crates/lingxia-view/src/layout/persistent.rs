@@ -16,8 +16,8 @@ pub(crate) struct LayoutTree {
     pub(crate) tree: TaffyTree<usize>,
     key: FrameKey,
     nodes: HashMap<String, (NodeId, Option<u64>)>,
-    /// A list's leading, trailing and between spacers, by the list's identity.
-    spacers: HashMap<String, [NodeId; 3]>,
+    /// A list's leading and trailing spacers and those between built rows, by the list's identity.
+    spacers: HashMap<String, Vec<NodeId>>,
     seen: HashSet<NodeId>,
 }
 
@@ -77,7 +77,7 @@ impl LayoutTree {
         Ok(id)
     }
 
-    /// The leading (0), trailing (1) or between (2) spacer of the list at `identity`.
+    /// The leading (0), trailing (1) or a between (2 and on) spacer of the list at `identity`.
     pub(crate) fn spacer(
         &mut self,
         identity: &str,
@@ -93,26 +93,18 @@ impl LayoutTree {
             flex_shrink: 0.0,
             ..Default::default()
         };
-        let id = match self.spacers.get(identity) {
-            Some(pair) => {
-                let id = pair[edge];
-                if self.tree.style(id).map_err(|e| e.to_string())? != &style {
-                    self.tree.set_style(id, style).map_err(|e| e.to_string())?;
-                }
-                id
-            }
-            None => {
-                let mut made = [NodeId::from(0u64); 3];
-                for id in &mut made {
-                    *id = self
-                        .tree
-                        .new_leaf(style.clone())
-                        .map_err(|e| e.to_string())?;
-                }
-                self.spacers.insert(identity.to_owned(), made);
-                made[edge]
-            }
-        };
+        if !self.spacers.contains_key(identity) {
+            self.spacers.insert(identity.to_owned(), Vec::new());
+        }
+        let made = self.spacers.get_mut(identity).unwrap();
+        while made.len() <= edge {
+            let new = self.tree.new_leaf(style.clone());
+            made.push(new.map_err(|e| e.to_string())?);
+        }
+        let id = made[edge];
+        if self.tree.style(id).map_err(|e| e.to_string())? != &style {
+            self.tree.set_style(id, style).map_err(|e| e.to_string())?;
+        }
         self.seen.insert(id);
         Ok(id)
     }
@@ -151,9 +143,9 @@ impl LayoutTree {
                 false
             }
         });
-        spacers.retain(|_, pair| {
-            seen.contains(&pair[0]) || {
-                gone.extend(*pair);
+        spacers.retain(|_, made| {
+            seen.contains(&made[0]) || {
+                gone.append(made);
                 false
             }
         });

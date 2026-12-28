@@ -14,6 +14,7 @@ import { commitGpuCanvases, gpuCanvasLayout, resetGpuCanvases, OffscreenCanvas, 
 import { OffscreenCanvasRenderingContext2D, bitmapIdOf2D } from './offscreen-canvas-2d.js';
 import { ImageBitmap, bitmapId } from './image-bitmap.js';
 import { DOMException } from './events.js';
+import { utf8Length as utf8 } from './data.js';
 
 export { Path2D };
 
@@ -62,7 +63,6 @@ function spacing(value) {
 const noSpacing = spacing('0px');
 const noFilter = Object.freeze({ shown: 'none', steps: Object.freeze([]) });
 const FONT_SIZE = 1e4;
-const utf8 = text => { let n = 0; for (const ch of text) { const c = ch.codePointAt(0); n += c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4; } return n; };
 
 // A font as the FONT op carries it: size with its unit (px, em, rem, %) for native to resolve
 // against the <canvas> element, declared families and one generic slot.

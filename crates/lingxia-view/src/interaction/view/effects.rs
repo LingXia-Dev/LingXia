@@ -123,6 +123,18 @@ pub(super) fn press(frame: &PresentedFrame, node: usize) -> Effect {
     }
 }
 
+/// What a finger or pen did in an editor; each may show the text menu once it is lifted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum EditorTouch {
+    /// Shows the menu only where the caret already was, and closes the one that is open.
+    Tap,
+    /// A long press that gives the editor the focus.
+    Hold,
+    /// A double tap, or a long press in the focused editor: selects the word under it, if any.
+    Word,
+}
+
 /// Work the View worker runs against the frame it was resolved from.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
@@ -133,6 +145,7 @@ pub enum Dispatch {
         commit: CommitTicket,
         point: Option<[f32; 2]>,
         word: bool,
+        touch: Option<EditorTouch>,
         /// Reached by keyboard focus: the session selects a single-line editor's text, or puts
         /// a multiline one's caret at the end, as a browser does on Tab.
         keyboard: bool,
@@ -215,6 +228,8 @@ pub enum Dispatch {
         key: super::Key,
         /// The platform's auto-repeat flag, for what the key does should the page let it pass.
         repeat: Option<bool>,
+        /// A page command binds the key, so let pass it is that command's, not the caret's.
+        commanded: bool,
     },
     /// A key that scrolls and leaves the caret: the editor, or what is around it.
     ScrollEditor { identity: String, key: super::Key },
@@ -307,6 +322,12 @@ pub enum Dispatch {
     SubmitEditor {
         commit: CommitTicket,
         identity: String,
+    },
+    /// Automation's undo, redo, copy or cut in a text editor.
+    EditorCommand {
+        commit: CommitTicket,
+        identity: String,
+        key: Key,
     },
     /// Automation's `blur()`, or keyboard focus moving off the editor: the session blurs it
     /// when it holds focus.

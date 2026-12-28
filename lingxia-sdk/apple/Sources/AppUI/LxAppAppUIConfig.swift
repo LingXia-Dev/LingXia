@@ -182,7 +182,7 @@ struct LxAppUIConfig: Decodable, Sendable {
         var isNativeTerminal: Bool { kind == .native && name == .terminal }
         var isNativeBrowser: Bool { kind == .native && name == .browser }
 
-        func resolvedLxAppPath() throws -> String {
+        func resolvedLxAppPath(main: Bool) throws -> String {
             guard kind == .lxapp else { return "" }
             guard page != nil || query != nil else { return path ?? "" }
             guard let appId, !appId.isEmpty else {
@@ -195,7 +195,7 @@ struct LxAppUIConfig: Decodable, Sendable {
             } else {
                 queryJSON = ""
             }
-            let result = resolveLxAppPageTarget(appId, page ?? "", queryJSON)
+            let result = resolveLxAppPageTarget(appId, page ?? "", queryJSON, main)
             guard result.ok else {
                 throw LxAppUIError.invalidConfig(
                     "cannot resolve page \(page ?? "<initial>") for \(appId): \(result.error.toString())"

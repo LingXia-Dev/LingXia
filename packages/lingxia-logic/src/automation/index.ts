@@ -545,7 +545,7 @@ export interface PluginDriver {
   /** End every open native plugin page, whoever opened it; answers how many were open. */
   closeAllNative(): number;
   /**
-   * Show a document at `url` in a sheet over home, as a host shows a web sign-in, and return its
+   * Show a document at `url` in a window over home, as a host shows a web sign-in, and return its
    * handle at once.
    * @throws {E_INVALID_ARG} `url` is not `https:`, or `callbackUrl` cannot end it.
    * @throws {E_INVALID_STATE} Home is not open.
@@ -555,8 +555,10 @@ export interface PluginDriver {
   openWebDocument(url: string | URL, options: WebDocumentOptions): WebDocument;
   /**
    * Grant the native plugin page in front a document at `url`, as a host's route does for a page
-   * that shows the sign-in itself: hand `source` to its `<webview>`.
-   * @throws {E_INVALID_ARG} `url` is not `https:`, or `callbackUrl` cannot end it.
+   * that shows the sign-in itself: hand `source` to its `<webview>`. For where no route was called;
+   * the mock of a route has `ctx.grantWebDocument`, for the page that called it.
+   * @throws {E_INVALID_ARG} `callbackUrl` cannot end it, or `url` is not `https:`. A dev session
+   * also takes `http:`, on Apple systems only to an IP address or a local name.
    * @throws {E_INVALID_STATE} No native plugin page is open.
    * @throws {E_NOT_SUPPORTED} The page is a WebView page, or the host has no WebView.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `automation` or `host` privilege it needs.
@@ -568,16 +570,17 @@ export interface PluginDriver {
 export interface WebDocument {
   /**
    * The first navigation to `callbackUrl`, query included. Every read is the same promise.
-   * @throws {E_ABORT} It ended first: the person dismissed the sheet, the page took the
+   * @throws {E_ABORT} It ended first: the person dismissed the window, the page took the
    * `<webview>` away or left, or `close()`.
    * @throws {E_INVALID_STATE} The process that rendered it died.
+   * @throws {E_NOT_SUPPORTED} The device could not show it.
    */
   readonly result: Promise<string>;
   /** End the document; nothing if it has ended. */
   close(): void;
 }
 
-/** A web document {@link PluginDriver.grantWebDocument} gave the plugin page in front. */
+/** A web document a grant gave a page: the plugin page in front, or the page that calls a mock. */
 export interface GrantedWebDocument extends WebDocument {
   /** The `src` of the page's `<webview>`; no other page may show it. */
   readonly source: string;
@@ -1657,9 +1660,9 @@ export interface PageDriver {
     page?: string;
   }): Promise<number>;
   /**
-   * Resolves once the GPU page took a pointer input past `after` and committed what it did,
-   * as a semantic act returns.
-   * @throws {E_TIMEOUT} No input reached the page (the press was lost), or it did not settle.
+   * Waits for the press past `after` to end and its effects to commit. A release
+   * taken by another view holds the page for at most 300 ms.
+   * @throws {E_TIMEOUT} No input reached the page, or it did not settle.
    * @throws {E_NOT_SUPPORTED} A WebView page.
    */
   settle(options: PageSettleOptions): Promise<void>;
@@ -2525,7 +2528,7 @@ export type ScenarioNativeAnswer = {
   }
   | {
     /** The route's error. */
-    error: { code: string; message?: string; data?: unknown };
+    error: { code: string; reason?: string; message?: string; data?: unknown };
     result?: never;
     events?: never;
   }
@@ -4415,7 +4418,7 @@ export interface PointerDragOptions extends WindowRef {
 export interface PointerScrollOptions extends PointerAtOptions {
   /** Horizontal scroll delta in page pixels. */
   dx?: number;
-  /** Vertical scroll delta in page pixels. */
+  /** Vertical scroll delta in page pixels. Positive scrolls down. */
   dy?: number;
 }
 
@@ -4752,7 +4755,7 @@ export interface KeyTypeOptions extends WindowRef {
 
 /** Options of `key.press`. */
 export interface KeyPressOptions extends WindowRef {
-  /** Key name: `return`, `tab`, `escape`, `delete`, `space`, arrows. */
+  /** A printable character or a named key (`return`, `tab`, `escape`, `delete`, `space`, arrows). */
   key: string;
   /** Modifiers held during the key. */
   modifiers?: readonly KeyModifier[];

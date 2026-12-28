@@ -15,6 +15,7 @@ export { reveal } from './runtime/reveal.js';
 export { haptics } from './runtime/haptic.js';
 export { useLocal, useRef, useView, useEnv, useId, useAction, useRead, useChannel, useConfirmLeave, useBackHandler, hookIn, hookOut, SizeClassScope, hasLocalUpdates, createView, envReads } from './runtime/hooks.js';
 export { configureActions, takeActionRequests, receiveActionResponse, takeActionErrors, takeHandlerFailure, setLoudFailures, requestLeave } from './runtime/actions.js';
+export { copy } from './runtime/clipboard.js';
 export { measureFrames } from './runtime/frames.js';
 export { configureClasses } from './style/classes.js';
 export { configureI18n, registerCatalogues, registerLanguageCatalogue } from './runtime/i18n.js';

@@ -33,19 +33,17 @@ import {
 } from './WebViewBridge';
 import { ProfileRules } from './WebViewCore';
 import { PersonActs } from './PersonActs';
-import { leaveWebDocument } from './WebDocumentData';
-import { OpenWebJsDialog, WebJsDialogContent, WebJsDialogPanel } from './WebJsDialog';
+import { incognitoScripts, leaveWebDocument } from './WebDocumentData';
+import { admitWebViewDialog, WebJsDialogHost, WebJsDialogs } from './WebJsDialogs';
+import { hasPaintedDocument } from './WebGround';
+import { grantLocation, webViewAnswers, WebCapture, WebPermissions } from './WebPermissions';
 import { localizedString } from '../app/DisplayLanguageResources';
 import { NativeComponentEmbedManager } from './NativeComponents/NativeComponentEmbed';
 import { setEmbedController, teardownEmbedManager } from './NativeComponents/NativeBridgeInternal';
 import { LxLog } from '../app/LxLog';
-import { PermissionManager } from '../app/PermissionManager';
-import { PermissionFeature } from '../app/PermissionGate';
 import {
-  admitJsDialog,
   checkWebPermissionPolicy,
   notifyWebViewState,
-  onJsDialogClosed,
   onWebFullscreenChanged
 } from 'liblingxia.so';
 
@@ -210,6 +208,8 @@ export struct LingXiaWebView {
   @Prop renderHitTest: HitTestMode = HitTestMode.Default
   @Prop appearanceDark: boolean = false
   @Prop syncRender: boolean = false
+  /** Whether the person sees it: a site out of sight asks nothing. */
+  @Prop @Watch('sightChanged') inSight: boolean = true
   controller: webview.WebviewController = new webview.WebviewController()
   /// A GPU page's `<webview>`: true when ArkWeb's own pan should yield a drag of `dx`, `dy` vp.
   yieldsPan?: (dx: number, dy: number) => boolean
@@ -236,14 +236,23 @@ export struct LingXiaWebView {
   private personActs: PersonActs = new PersonActs();
   // Progress below its end was reported since the last top-level load set out.
   private loadingSeen: boolean = false
-  private jsDialogs: Set<OpenWebJsDialog> = new Set()
-  // The compiler ties a dialog to its panel only through a member it is assigned to.
-  private jsDialogController: CustomDialogController | null = null
-  private dismissJsDialogs: () => void = () => {
-    Array.from(this.jsDialogs).forEach((dialog: OpenWebJsDialog) => dialog.finish(false, ''));
+  // A web document has loaded, so what it leaves unpainted is white.
+  @State private onWhite: boolean = false
+  private jsDialogs: WebJsDialogs = new WebJsDialogs((webTag: string, frameUrl: string) =>
+    admitWebViewDialog(webTag, this.controller, frameUrl))
+  private dismissJsDialogs: () => void = () => this.jsDialogs.dismiss()
+  private permissions: WebPermissions = new WebPermissions(
+    this.jsDialogs,
+    (key: string) => localizedString(getContext(this).resourceManager, key),
+    webViewAnswers((webTag: string) => WebViewManager.getGenerationForController(webTag, this.controller) ?? '')
+  )
+
+  private sightChanged(): void {
+    this.jsDialogs.sees(this.webTag, this.inSight);
   }
 
   aboutToAppear() {
+    this.sightChanged();
     WebViewManager.setJsDialogDismisser(this.webTag, this.dismissJsDialogs);
   }
 
@@ -262,6 +271,7 @@ export struct LingXiaWebView {
         }, (componentId: string) => componentId)
       }
       this.buildManagedWeb()
+      WebJsDialogHost({ dialogs: this.jsDialogs })
     }
     .width('100%')
     .height('100%')
@@ -283,50 +293,8 @@ export struct LingXiaWebView {
     return profileRules(this.webTag);
   }
 
-  /** Shows a dialog the page opened, or answers it as Cancel when the runtime says so. */
-  private showJsDialog(
-    frameUrl: string,
-    message: string,
-    text: string | undefined,
-    cancelable: boolean,
-    answer: (accepted: boolean, text: string) => void
-  ): void {
-    const token = WebViewManager.getGenerationForController(this.webTag, this.controller);
-    const title: string = token ? admitJsDialog(this.webTag, token, frameUrl) : '';
-    if (!token || title.length === 0) {
-      hilog.info(DOMAIN, TAG, `Answered a JavaScript dialog unseen for ${this.webTag}`);
-      answer(false, '');
-      return;
-    }
-    const dialog: OpenWebJsDialog = new OpenWebJsDialog((accepted: boolean, value: string) => {
-      this.jsDialogs.delete(dialog);
-      onJsDialogClosed(this.webTag, token);
-      answer(accepted, value);
-    });
-    this.jsDialogs.add(dialog);
-    const resources = getContext(this).resourceManager;
-    const content: WebJsDialogContent = {
-      title,
-      message,
-      text,
-      cancelable,
-      okLabel: localizedString(resources, 'lx_common_ok'),
-      cancelLabel: localizedString(resources, 'lx_common_cancel')
-    };
-    this.jsDialogController = new CustomDialogController({
-      builder: WebJsDialogPanel({
-        content,
-        done: (accepted: boolean, value: string) => dialog.finish(accepted, value)
-      }),
-      autoCancel: false,
-      // Back, which on a phone is how a person says Cancel.
-      onWillDismiss: () => dialog.finish(false, '')
-    });
-    dialog.open(this.jsDialogController);
-  }
-
   private documentStartScripts(): Array<ScriptItem> {
-    const items: Array<ScriptItem> = [];
+    const items: Array<ScriptItem> = incognitoScripts(isEphemeralDataMode(this.webTag));
     if (this.yieldsPan !== undefined) {
       const handOff: ScriptItem = { script: HAND_OFF_SCRIPT, scriptRules: ['*'] };
       items.push(handOff);
@@ -368,6 +336,17 @@ export struct LingXiaWebView {
   private withoutFragment(url: string): string {
     const hash = url.indexOf('#');
     return hash < 0 ? url : url.substring(0, hash);
+  }
+
+  private layOnWhite(paints: boolean = false): void {
+    if (this.onWhite || !this.rules().whiteGround) {
+      return;
+    }
+    hasPaintedDocument(this.controller, paints).then((painted: boolean) => {
+      if (painted) {
+        this.onWhite = true;
+      }
+    });
   }
 
   private commitDocument(url: string): void {
@@ -470,25 +449,27 @@ export struct LingXiaWebView {
         if (!event) {
           return;
         }
+        if (this.rules().browser) {
+          this.permissions.location(this.webTag, event, !this.inSight);
+          return;
+        }
         const token = WebViewManager.getGenerationForController(this.webTag, this.controller);
         if (!this.rules().embedMailbox || !token || !event.origin
           || !checkWebPermissionPolicy(this.webTag, token, event.origin)) {
           event.geolocation.invoke(event.origin ?? '', false, false);
           return;
         }
-        PermissionManager.ensureLocationAccess()
-          .then((granted: boolean) => {
-            event.geolocation.invoke(event.origin, granted, false);
-          })
-          .catch(() => {
-            event.geolocation.invoke(event.origin, false, false);
-          });
+        grantLocation(event);
       })
       .onPermissionRequest((event) => {
         if (!event || !event.request) {
           return;
         }
         const req = event.request;
+        if (this.rules().browser) {
+          this.permissions.capture(this.webTag, req, !this.inSight);
+          return;
+        }
         const token = WebViewManager.getGenerationForController(this.webTag, this.controller);
         const origin = req.getOrigin() ?? '';
         if (!this.rules().embedMailbox || !token || !origin
@@ -496,38 +477,7 @@ export struct LingXiaWebView {
           req.deny();
           return;
         }
-        const requested = req.getAccessibleResource() ?? [];
-        const grantList: Array<string> = [];
-        let needCamera = false;
-        let needMic = false;
-        for (let i = 0; i < requested.length; i++) {
-          const item = requested[i];
-          if (item === 'TYPE_VIDEO_CAPTURE') {
-            needCamera = true;
-            grantList.push(item);
-          } else if (item === 'TYPE_AUDIO_CAPTURE') {
-            needMic = true;
-            grantList.push(item);
-          }
-        }
-        if (grantList.length === 0) {
-          req.deny();
-          return;
-        }
-        const checkPromise = needCamera
-          ? PermissionManager.ensureCameraAccess(PermissionFeature.CAMERA, needMic)
-          : PermissionManager.ensureMicrophoneAccess();
-        checkPromise
-          .then((granted: boolean) => {
-            if (granted) {
-              req.grant(grantList);
-            } else {
-              req.deny();
-            }
-          })
-          .catch(() => {
-            req.deny();
-          });
+        new WebCapture(req).grant();
       })
       .onLoadIntercept((event) => {
         if (event && event.data) {
@@ -548,7 +498,7 @@ export struct LingXiaWebView {
             if (PersonActs.started(request)) {
               WebViewManager.personActed(this.webTag, this.controller, true);
             }
-            return handleWebViewNavigationPolicy(
+            const refused: boolean = handleWebViewNavigationPolicy(
               this.webTag,
               WebViewManager.getGenerationForController(this.webTag, this.controller),
               url,
@@ -556,6 +506,10 @@ export struct LingXiaWebView {
               isMainFrame,
               request.getRequestMethod() === 'POST'
             );
+            if (isMainFrame && !refused) {
+              this.jsDialogs.loads(this.webTag, url);
+            }
+            return refused;
           }
         }
         return false;
@@ -564,6 +518,7 @@ export struct LingXiaWebView {
         if (!event) {
           return;
         }
+        this.jsDialogs.loadEnds(this.webTag);
         handleWebViewDownloadStart(
           this.webTag,
           WebViewManager.getGenerationForController(this.webTag, this.controller),
@@ -595,6 +550,7 @@ export struct LingXiaWebView {
         WebViewManager.loadingEnded(this.webTag, this.controller);
       })
       .onProgressChange((event) => {
+        this.layOnWhite();
         // ArkWeb reports a load it gave up nowhere but here: its progress reaches the end.
         if ((event?.newProgress ?? 100) < 100) {
           this.loadingSeen = true;
@@ -604,6 +560,7 @@ export struct LingXiaWebView {
         }
       })
       .onPageBegin((event) => {
+        this.jsDialogs.pageBegins(this.webTag);
         this.documentCommitted = false;
         this.pageBeginUrl = event?.url ?? '';
         this.mainFrameFailed = false;
@@ -613,6 +570,7 @@ export struct LingXiaWebView {
           event?.url ?? ''
         );
       })
+      .onFirstContentfulPaint(() => this.layOnWhite(true))
       .onPageVisible(() => {
         // Commit with the URL this begin reported: native matches a commit
         // against it exactly. After loadData ArkWeb can report the begin under
@@ -630,6 +588,7 @@ export struct LingXiaWebView {
         this.pushWebViewState();
       })
       .onPageEnd((event) => {
+        this.layOnWhite();
         // lxapp fallback when ArkWeb never delivers onPageVisible, for the
         // document this begin started only: not after a main-frame error, not
         // about:blank, and not an end that names another URL (a late end for a
@@ -689,35 +648,11 @@ export struct LingXiaWebView {
           ''
         );
       })
-      .onAlert((event) => {
-        this.showJsDialog(event.url, event.message, undefined, false, () => event.result.handleConfirm());
-        return true;
-      })
-      .onConfirm((event) => {
-        this.showJsDialog(event.url, event.message, undefined, true, (accepted: boolean) => {
-          if (accepted) {
-            event.result.handleConfirm();
-          } else {
-            event.result.handleCancel();
-          }
-        });
-        return true;
-      })
-      .onPrompt((event) => {
-        this.showJsDialog(event.url, event.message, event.value, true, (accepted: boolean, text: string) => {
-          if (accepted) {
-            event.result.handlePromptConfirm(text);
-          } else {
-            event.result.handleCancel();
-          }
-        });
-        return true;
-      })
-      .onBeforeUnload((event) => {
-        // Never asked: Cancel would keep the page from ever being left.
-        event.result.handleConfirm();
-        return true;
-      })
+      .onAlert((event) => this.jsDialogs.alert(this.webTag, event))
+      .onConfirm((event) => this.jsDialogs.confirm(this.webTag, event))
+      .onPrompt((event) => this.jsDialogs.prompt(this.webTag, event))
+      .onBeforeUnload((event) => this.jsDialogs.beforeUnload(event))
+      .onHttpAuthRequest((event) => this.jsDialogs.login(this.webTag, event, this.controller.getUrl() ?? ''))
       .onAppear(() => {
         hilog.info(DOMAIN, TAG, `WebView component appeared for webTag: ${this.webTag}`);
         if (!this.controllerAcked) {
@@ -758,7 +693,7 @@ export struct LingXiaWebView {
       .mixedMode(MixedMode.None)
       // Transparent keeps the light-container behavior; a dark lxapp must
       // paint its own canvas or the container bleeds white before first paint.
-      .backgroundColor(this.appearanceDark ? '#1C1C1E' : Color.Transparent)
+      .backgroundColor(this.onWhite ? Color.White : this.appearanceDark ? '#1C1C1E' : Color.Transparent)
       .visibility(this.renderVisibility)
       .margin(this.renderMargin)
       .width(this.renderWidth)

@@ -200,6 +200,9 @@ export function jsonStringBytes(value, limit = Infinity) {
   return bytes;
 }
 
+/** How many bytes `text` is as UTF-8. */
+export const utf8Length = text => { let n = 0; for (const ch of text) { const c = ch.codePointAt(0); n += c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4; } return n; };
+
 // View isolates do not require the browser TextEncoder API.
 export function utf8Bytes(value, limit) {
   if (value.length > limit) return Infinity;

@@ -1458,6 +1458,17 @@ impl WebViewController for WebViewInner {
         call_arkts("webViewBack", &[&self.ark_webtag_string()])
     }
 
+    fn go_back_past_errors(
+        &self,
+        _shown: Option<&str>,
+        failed: &[String],
+    ) -> Result<(), WebViewError> {
+        call_arkts(
+            "webViewBackPastErrors",
+            &[&self.ark_webtag_string(), &failed.join("\n")],
+        )
+    }
+
     fn forget_history(&self) -> Result<(), WebViewError> {
         call_arkts("forgetWebViewHistory", &[&self.ark_webtag_string()])
     }
@@ -2877,6 +2888,30 @@ pub fn on_js_dialog_closed(webtag_str: &str, native_view_token: &str) -> bool {
     true
 }
 
+/// What the person answered to `question` about `origin` in this view.
+pub fn site_answer(
+    webtag_str: &str,
+    native_view_token: &str,
+    origin: &str,
+    question: &str,
+) -> Option<bool> {
+    webview_for_native_generation(&WebTag::from(webtag_str), native_view_token)?
+        .site_answer(origin, question)
+}
+
+pub fn keep_site_answer(
+    webtag_str: &str,
+    native_view_token: &str,
+    origin: &str,
+    question: &str,
+    yes: bool,
+) {
+    let webtag = WebTag::from(webtag_str);
+    if let Some(webview) = webview_for_native_generation(&webtag, native_view_token) {
+        webview.keep_site_answer(origin, question, yes);
+    }
+}
+
 pub fn check_web_permission_policy(
     webtag_str: &str,
     native_view_token: &str,
@@ -2970,6 +3005,7 @@ pub fn on_download_start(
     content_disposition: &str,
     mime_type: &str,
     content_length: i64,
+    cookie: &str,
 ) -> bool {
     let webtag = WebTag::from(webtag_str);
     let Some(webview) = webview_for_native_generation(&webtag, native_view_token) else {
@@ -2994,7 +3030,7 @@ pub fn on_download_start(
         content_length: (content_length >= 0).then_some(content_length as u64),
         suggested_filename: None,
         source_page_url: None,
-        cookie: None,
+        cookie: (!cookie.is_empty()).then(|| cookie.to_string()),
     };
     webview.handle_download(request);
     true
@@ -3119,11 +3155,7 @@ pub fn on_load_error(
     // Cancellation is control flow, never an application-visible load error.
     let desc = description.trim().to_ascii_lowercase();
     let result = if desc.contains("cancel") || desc.contains("aborted") {
-        log::debug!(
-            "Cancelled navigation webtag={} error={}",
-            webtag,
-            description
-        );
+        log::debug!("Cancelled navigation webtag={webtag} code={error_code}");
         NativeNavigationResult::Cancelled(None)
     } else {
         NativeNavigationResult::Failed(LoadError {

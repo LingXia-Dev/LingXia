@@ -43,9 +43,10 @@ extension GpuPageView: @preconcurrency UIEditMenuInteractionDelegate {
             return
         }
         textMenu = menu
+        menuShown += 1
         menuChosen = false
         let anchor = CGPoint(x: CGFloat(menu.anchor[0] + menu.anchor[2] / 2), y: CGFloat(menu.anchor[1]))
-        interaction.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: anchor))
+        interaction.presentEditMenu(with: UIEditMenuConfiguration(identifier: menuShown, sourcePoint: anchor))
     }
 
     func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration,
@@ -70,7 +71,8 @@ extension GpuPageView: @preconcurrency UIEditMenuInteractionDelegate {
 
     func editMenuInteraction(_ interaction: UIEditMenuInteraction, willDismissMenuFor configuration: UIEditMenuConfiguration,
                              animator: UIEditMenuInteractionAnimating) {
-        guard textMenu != nil else { return }
+        // The end of an earlier menu may be told once the next one is up.
+        guard textMenu != nil, configuration.identifier as? Int == menuShown else { return }
         textMenu = nil
         if !menuChosen { gpuPageTextMenuDismissed(token) }
     }
@@ -91,45 +93,34 @@ extension GpuPageView: @preconcurrency UIEditMenuInteractionDelegate {
         return []
     }
 
-    private func runEditorAction(_ action: GpuFrameMenuAction) {
+    func runEditorAction(_ action: GpuFrameMenuAction) {
         if ime.waits, ime.hold({ [weak self] in self?.runEditorAction(action) }) { return }
         guard let editor = ime.editor else { return }
         switch action {
-        case .cut, .copy:
-            guard !editor.secure, editor.anchor != editor.focus else { return }
-            let selected = editor.substring(editor.selection)
-            if action == .copy {
-                UIPasteboard.general.string = selected
-            } else {
-                editor.replace("", composing: false, key: true) {
-                    UIPasteboard.general.string = selected
-                    return true
-                }
-            }
+        case .cut: editor.copy(cut: true)
+        case .copy: editor.copy(cut: false)
         case .paste:
             let board = UIPasteboard.general
-            let value = board.string.flatMap { GpuEditorMirror.valid($0) ? $0 : nil }
+            let value = board.string
             let html = ime.hearsPaste
-                ? board.data(forPasteboardType: "public.html").flatMap { String(data: $0, encoding: .utf8) } : nil
+                ? board.data(forPasteboardType: "public.html").flatMap { String(data: $0, encoding: .utf8) }
+                    .map(GpuClipboardHtml.read) : nil
             let sources = ime.hearsPaste && !editor.secure ? Self.pastedFiles(board) : []
             guard !sources.isEmpty else {
-                guard let value else { return }
-                if !ime.paste(value, html: html, plain: false) {
-                    editor.replace(value, composing: false, key: true)
-                }
+                if value != nil || html != nil, ime.paste(value ?? "", html: html, plain: false) { return }
+                editor.paste(value)
                 return
             }
             // The copies are made off the main thread; the page hears the paste once they exist.
             GpuFileTransfer.copy(token, sources) { [weak self] files, omitted in
                 guard let self, self.ime.editor === editor else { return }
-                if !self.ime.paste(value ?? "", html: html, plain: false, files: files, filesOmitted: omitted),
-                   let value {
-                    editor.replace(value, composing: false, key: true)
+                if !self.ime.paste(value ?? "", html: html, plain: false, files: files, filesOmitted: omitted) {
+                    editor.paste(value)
                 }
             }
         case .selectAll: _ = editor.selectAll()
-        case .undo: editor.history(undo: true)
-        case .redo: editor.history(undo: false)
+        case .undo: askHistory(undo: true)
+        case .redo: askHistory(undo: false)
         }
     }
 }

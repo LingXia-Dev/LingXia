@@ -67,7 +67,7 @@ pub(super) fn open() -> i64 {
     crate::inspector::set_clipboard_writer(Arc::new(|text: &str| {
         let owned = text.to_owned();
         lingxia_view_apple::post_main(Box::new(move || {
-            super::bridge::gpu_pages_copy_text(&owned);
+            super::bridge::gpu_pages_copy(&owned, "");
         }));
     }));
 

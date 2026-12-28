@@ -81,6 +81,12 @@ extension GpuPageView: GpuImeHost {
                      Int32(editor.composeStart), Int32(editor.composeEnd))
     }
 
+    /// Undo or redo asked for in the focused editor.
+    func askHistory(undo: Bool) {
+        if ime.waits, ime.hold({ [weak self] in self?.askHistory(undo: undo) }) { return }
+        ime.editor?.history(undo: undo)
+    }
+
     // MARK: Responder
 
     /// With a hardware keyboard the page takes key presses while no editor does.
@@ -113,6 +119,21 @@ extension GpuPageView: GpuImeHost {
     }
 }
 
+/// The system's undo gestures on a GPU page's focused editor, whose steps the core or the page keeps.
+final class GpuUndoManager: UndoManager {
+    private nonisolated(unsafe) weak var page: GpuPageView?
+
+    init(page: GpuPageView?) {
+        self.page = page
+        super.init()
+    }
+
+    override var canUndo: Bool { MainActor.assumeIsolated { page?.ime.editor?.canUndo ?? false } }
+    override var canRedo: Bool { MainActor.assumeIsolated { page?.ime.editor?.canRedo ?? false } }
+    override func undo() { MainActor.assumeIsolated { page?.askHistory(undo: true) } }
+    override func redo() { MainActor.assumeIsolated { page?.askHistory(undo: false) } }
+}
+
 /// UIKit text input for a GPU page's focused editor; the text lives in the core. It lies over the
 /// page, in the page's coordinates, and draws nothing.
 ///
@@ -123,6 +144,9 @@ final class GpuTextInputView: UIView, UITextInput {
     private(set) weak var page: GpuPageView?
     weak var inputDelegate: UITextInputDelegate?
     private var textTokenizer: UITextInputTokenizer?
+    private lazy var history = GpuUndoManager(page: page)
+    /// What a shake, a three-finger gesture and the keyboard's undo buttons ask.
+    override var undoManager: UndoManager? { history }
 
     init(page: GpuPageView) {
         self.page = page
@@ -147,6 +171,24 @@ final class GpuTextInputView: UIView, UITextInput {
     }
 
     // MARK: Responder
+
+    /// What the system's gestures and the keyboard's own buttons ask.
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        guard let page, let editor = page.ime.editor else { return super.canPerformAction(action, withSender: sender) }
+        let writable = page.ime.input?.readOnly != true
+        switch action {
+        case #selector(UIResponderStandardEditActions.copy(_:)): return editor.canCopy
+        case #selector(UIResponderStandardEditActions.cut(_:)): return editor.canCut && writable
+        case #selector(UIResponderStandardEditActions.paste(_:)): return writable && UIPasteboard.general.numberOfItems > 0
+        case #selector(UIResponderStandardEditActions.selectAll(_:)): return editor.length > 0
+        default: return super.canPerformAction(action, withSender: sender)
+        }
+    }
+
+    override func copy(_ sender: Any?) { page?.runEditorAction(.copy) }
+    override func cut(_ sender: Any?) { page?.runEditorAction(.cut) }
+    override func paste(_ sender: Any?) { page?.runEditorAction(.paste) }
+    override func selectAll(_ sender: Any?) { page?.runEditorAction(.selectAll) }
 
     override var canBecomeFirstResponder: Bool { page?.ime.editor != nil }
 

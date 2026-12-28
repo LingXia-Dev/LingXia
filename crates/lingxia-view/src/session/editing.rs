@@ -5,7 +5,8 @@ pub(crate) struct Paste {
     pub text: String,
     pub html: Option<String>,
     pub plain: bool,
-    /// The platform left the html out to keep the request in budget.
+    /// The platform left it out to keep the request in budget.
+    pub text_omitted: bool,
     pub html_omitted: bool,
     pub files: Vec<crate::session::files::HostFile>,
     /// The platform could not copy some files.
@@ -39,6 +40,20 @@ impl ViewSession {
             .input_hits
             .as_ref()
             .and_then(|hits| hits.hit(identity, point, word)))
+    }
+
+    /// Whether `point` is on the text of editor `identity`, as [`Self::hit_test_input`] sees it.
+    pub(crate) fn on_input_text(
+        &self,
+        generation: lifecycle::CommitTicket,
+        identity: &str,
+        point: [f32; 2],
+    ) -> bool {
+        self.presented_layout_commit(generation)
+            && self
+                .input_hits
+                .as_ref()
+                .is_some_and(|hits| hits.on_text(identity, point))
     }
 
     /// Ignore input from frames superseded while the event was queued.
@@ -339,6 +354,21 @@ impl ViewSession {
             .is_some())
     }
 
+    /// A command in an editor as its platform's key or menu would ask for it, focusing it first.
+    pub fn command_editor(
+        &mut self,
+        generation: lifecycle::CommitTicket,
+        identity: &str,
+        command: crate::text::input::Edit,
+    ) -> Result<bool, String> {
+        let Some(focused) = self.focus_input(generation, identity)? else {
+            return Ok(false);
+        };
+        Ok(self
+            .edit_input(focused.token, identity, &[command], false)?
+            .is_some())
+    }
+
     /// Blur whichever editor holds focus, as the platform's blur does. False when none does.
     pub fn blur_focused_editor(&mut self) -> Result<bool, String> {
         let Some(identity) = self.inputs.focused().map(str::to_owned) else {
@@ -371,32 +401,79 @@ impl ViewSession {
         edits: &[crate::text::input::Edit],
         submit: bool,
     ) -> Result<Option<crate::InputReply>, String> {
+        self.edits(token, identity, edits, submit, true)
+    }
+
+    /// The edits of a key its `keys` already heard.
+    pub(super) fn edit_heard(
+        &mut self,
+        token: u64,
+        identity: &str,
+        edits: &[crate::text::input::Edit],
+    ) -> Result<Option<crate::InputReply>, String> {
+        self.edits(token, identity, edits, false, false)
+    }
+
+    /// `hears`: the page's `keys` hear a key among them first.
+    fn edits(
+        &mut self,
+        token: u64,
+        identity: &str,
+        edits: &[crate::text::input::Edit],
+        submit: bool,
+        hears: bool,
+    ) -> Result<Option<crate::InputReply>, String> {
+        use crate::text::input::Edit;
         self.check_input_active()?;
         if !self.inputs.valid(identity, token) {
             return Ok(None);
         }
+        // A command the page hears answers for itself alone, not for the edits it came with.
+        let (before, edits) = edits.split_at(Edit::command_at(edits).unwrap_or(0));
+        // An undo takes the composition back, so its end is left out; a select all takes it in.
+        let ends = matches!(edits.first(), Some(Edit::SelectAll));
+        if before
+            .iter()
+            .any(|edit| ends || !matches!(edit, Edit::FinishComposition))
+        {
+            self.edit_input(token, identity, before, false)?;
+        }
         let mut inputs = self.inputs.clone();
         let mut edits = edits.to_vec();
+        // A keyboard may end its composition with the key; a key the page hears finds none.
+        let key = edits.split_last().and_then(|(last, before)| {
+            let ends = |edit| matches!(edit, &Edit::FinishComposition);
+            last.key().filter(|_| hears && before.iter().all(ends))
+        });
         // A read-only editor keeps its text: the caret and the selection still move.
         if self.read_only(identity) {
-            use crate::text::{caret::Act, input::Edit};
+            use crate::text::caret::Act;
             edits.retain(|edit| match edit {
                 Edit::Move(motion) => motion.act != Act::Delete,
-                Edit::Focus | Edit::Blur | Edit::Selection { .. } | Edit::SelectAll => true,
+                Edit::Focus
+                | Edit::Blur
+                | Edit::Selection { .. }
+                | Edit::SelectAll
+                | Edit::Copy => true,
                 _ => false,
             });
         }
         if submit {
-            edits.push(crate::text::input::Edit::FinishComposition);
+            edits.push(Edit::FinishComposition);
         }
-        // A keyboard may end its composition with the key; at the start there is none.
-        let deletes = edits.split_last().is_some_and(|(last, before)| {
-            use crate::text::input::Edit::FinishComposition;
-            last.deletes_back() && before.iter().all(|edit| matches!(edit, FinishComposition))
-        });
-        let at_start = deletes && inputs.at_start(identity);
-        self.key_heard = at_start && self.hear_backspace(identity)?;
-        let committed = if self.key_heard {
+        let heard = key.map_or(Ok(0), |key| self.hear_edit(identity, key))?;
+        self.key_heard = heard != 0;
+        let mut taken = heard == 2;
+        let command = Edit::command_at(&edits).map(|at| &edits[at]);
+        if let Some(handle) = command.and_then(|edit| inputs.command_handler(identity, edit)) {
+            let outcome = self.hear_command(handle, identity)?;
+            self.key_heard = outcome != 0;
+            taken = outcome == 2;
+        }
+        if let Some(cut) = edits.iter().find_map(Edit::copy) {
+            self.key_heard = self.copy_edit(token, identity, cut)?;
+        }
+        let committed = if taken {
             None
         } else {
             self.apply_edits(&mut inputs, identity, &edits)?
@@ -523,6 +600,40 @@ impl ViewSession {
         motion: crate::text::caret::Motion,
     ) -> Result<Option<crate::text::input::Edit>, String> {
         use crate::text::caret::{WINDOWS, resolve};
+        self.on_layout(inputs, identity, |layout, shown, value, state, column| {
+            resolve(motion, layout, shown, value, state, column, WINDOWS)
+        })
+    }
+
+    /// Where `key` leads when editor `identity`, as `inputs` hold it, has nothing left for it.
+    pub(super) fn key_edge(
+        &mut self,
+        inputs: &crate::interaction::input_state::Inputs,
+        identity: &str,
+        key: crate::interaction::view::Key,
+    ) -> Result<Option<crate::text::caret::Edge>, String> {
+        let Some((key, extends)) = key.caret_key() else {
+            return Ok(None);
+        };
+        self.on_layout(inputs, identity, |layout, shown, value, state, _| {
+            crate::text::caret::leads_out(key, extends, layout, shown, value, state)
+        })
+    }
+
+    /// `read` on the layout of editor `identity` as `inputs` hold it, with its state and the
+    /// column its line moves keep.
+    fn on_layout<T>(
+        &mut self,
+        inputs: &crate::interaction::input_state::Inputs,
+        identity: &str,
+        read: impl FnOnce(
+            &parley::Layout<crate::text::RunBrush>,
+            &crate::text::editing::ShownMap,
+            &str,
+            &crate::text::input::Snapshot,
+            Option<f32>,
+        ) -> Option<T>,
+    ) -> Result<Option<T>, String> {
         let Some((state, column)) = inputs.caret(identity) else {
             return Ok(None);
         };
@@ -538,10 +649,7 @@ impl ViewSession {
         };
         if inputs.drawn_as(identity, &input.value, &shaped.shown) {
             let (layout, shown) = (&shaped.layout, &shaped.shown);
-            let value = &input.value;
-            return Ok(resolve(
-                motion, layout, shown, value, &state, column, WINDOWS,
-            ));
+            return Ok(read(layout, shown, &input.value, &state, column));
         }
         // The text is newer than the frame.
         let width = shaped.width;
@@ -553,15 +661,7 @@ impl ViewSession {
         let Some((layout, shown)) = self.renderer.editor_layout(&records, identity, width) else {
             return Ok(None);
         };
-        Ok(resolve(
-            motion,
-            &layout,
-            &shown,
-            &state.text,
-            &state,
-            column,
-            WINDOWS,
-        ))
+        Ok(read(&layout, &shown, &state.text, &state, column))
     }
 
     /// A paste into an editor with `onPaste`: the page hears it first, and the plain text is
@@ -577,6 +677,7 @@ impl ViewSession {
             text,
             html,
             plain,
+            text_omitted,
             html_omitted,
             files,
             files_omitted,
@@ -585,10 +686,6 @@ impl ViewSession {
         if !self.inputs.valid(identity, token) || self.read_only(identity) {
             return Ok(None);
         }
-        if text.len() > crate::text::input::MAX_TEXT_BYTES {
-            log::error!(target: "lingxia_view", "editor {identity} left out a paste of {} bytes", text.len());
-            return self.edit_input(token, identity, &[], false);
-        }
         let Some((handle, multiline, secure, [start, end])) = self.inputs.paste_target(identity)
         else {
             return Ok(None);
@@ -596,6 +693,10 @@ impl ViewSession {
         let mut handled = false;
         if let Some(handle) = handle.filter(|_| self.presented_commit(self.generation)) {
             let mut omitted = Vec::new();
+            let text_fits = text.len() <= crate::protocol::limits::CLIPBOARD_BYTES;
+            if text_omitted || !text_fits {
+                omitted.push("text");
+            }
             if html_omitted && !plain && !secure {
                 omitted.push("html");
             }
@@ -607,14 +708,14 @@ impl ViewSession {
             let html = html
                 .filter(|_| !plain && !secure && !html_omitted)
                 .filter(|html| {
-                    let fits = html.len() <= crate::protocol::limits::PASTE_HTML_BYTES;
+                    let fits = html.len() <= crate::protocol::limits::CLIPBOARD_BYTES;
                     if !fits {
                         omitted.push("html");
                     }
                     fits
                 });
             let payload = serde_json::json!({
-                "text": text,
+                "text": if text_fits { text.as_str() } else { "" },
                 "html": html,
                 "selection": [start, end],
                 "plain": plain,
@@ -635,9 +736,13 @@ impl ViewSession {
             }
             handled = outcome == 1;
         }
+        let too_long = text.len() > crate::text::input::MAX_TEXT_BYTES;
+        if too_long {
+            log::error!(target: "lingxia_view", "editor {identity} left out a paste of {} bytes", text.len());
+        }
         // A picture-only paste, or one whose files all failed, inserts nothing: an empty
         // replace would delete the selection.
-        if text.is_empty() {
+        if text.is_empty() || too_long {
             let mut reply = self.edit_input(token, identity, &[Edit::FinishComposition], false)?;
             if handled && let Some(reply) = &mut reply {
                 reply.needs_view_render = true;

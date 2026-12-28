@@ -542,7 +542,15 @@ impl ViewInteraction {
                 }) {
                     effects.push(Effect::Clicked);
                     let click = self.pointer_click(index, point, event.kind, event.modifiers);
+                    let touch = if self.gesture.held_editor {
+                        EditorTouch::Hold
+                    } else if click.detail > 1 {
+                        EditorTouch::Word
+                    } else {
+                        EditorTouch::Tap
+                    };
                     let activated = self.activate(index, Some(point), false, click);
+                    self.touched(touch, event.kind);
                     // A switch a finger flips ticks as the platform's own does; a key, a reader or
                     // a mouse flips it silently.
                     if event.kind == PointerKind::Touch
@@ -790,6 +798,7 @@ impl ViewInteraction {
                     .as_ref()
                     .is_none_or(|input| input.edit_token.is_none())
         }) {
+            self.gesture.held_editor = true;
             return Vec::new();
         }
         self.gesture.long_pressed = true;
@@ -805,6 +814,7 @@ impl ViewInteraction {
             true,
             ClickInfo::pointer(kind, modifiers, 1),
         ));
+        self.touched(EditorTouch::Word, kind);
         effects
     }
 

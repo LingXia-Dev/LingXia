@@ -5,13 +5,14 @@
 mod typing;
 
 use lingxia_view::interaction::held_input::HeldInput;
+use lingxia_view::interaction::ime::ReturnKey;
 use lingxia_view::interaction::view::Key;
 use lingxia_view::session::host::MenuAction;
 use lingxia_view::text::caret::CaretKey;
 use serde_json::{Value, json};
 use typing::{
-    Asks, Clipboard, Mirror, Next, Press, Typed, bar_anchor, extended, reaches, replay, take,
-    takes, unsettled,
+    Asks, Clipboard, Contents, Mirror, Next, Press, Turns, Typed, bar_anchor, extended, reaches,
+    replay, take, takes, unsettled, view_key,
 };
 
 fn mirror(token: u64, text: &str) -> Mirror {
@@ -24,8 +25,6 @@ fn ops(asks: Asks) -> Vec<Value> {
     match asks {
         Asks::Edits(edits) => edits,
         Asks::Submit => vec![json!("submit")],
-        Asks::Copy(text) => vec![json!({ "copy": text })],
-        Asks::Cut(text) => vec![json!({ "cut": text })],
         Asks::Paste => vec![json!("paste")],
         Asks::Nothing => Vec::new(),
     }
@@ -38,7 +37,18 @@ fn press(key: Key) -> Press {
         caret: None,
         shift: false,
         ctrl: false,
+        alt: false,
         repeat: false,
+    }
+}
+
+/// `text` composed in the editor of edit token 1.
+fn preview(text: &str) -> Typed {
+    Typed::Preview {
+        editor: 1,
+        text: text.into(),
+        start: -1,
+        end: -1,
     }
 }
 
@@ -69,12 +79,6 @@ fn letters_behind_a_key_go_to_the_editor_connected_by_then_in_order() {
 
 #[test]
 fn a_composition_the_new_editor_never_saw_goes_on_as_plain_letters() {
-    let preview = |text: &str| Typed::Preview {
-        editor: 1,
-        text: text.into(),
-        start: -1,
-        end: -1,
-    };
     let mut next = mirror(2, "x");
     let waited = vec![
         preview("n"),
@@ -120,6 +124,9 @@ fn select_all_behind_an_unanswered_deletion_leaves_the_length_to_the_core() {
         end: 3,
     };
     assert!(ops(take(&mut field, stale)).is_empty());
+    let mut field = mirror(1, "abc");
+    ops(take(&mut field, Typed::Menu(MenuAction::SelectAll)));
+    assert!(field.moved, "the page may take it");
 }
 
 #[test]
@@ -144,6 +151,76 @@ fn a_key_the_page_let_pass_does_what_the_system_does_with_it() {
     assert_eq!(typed(shifted, true), [line]);
     assert_eq!(typed(shifted, false), [json!("submit")]);
     assert!(typed(press(Key::Escape), true).is_empty());
+}
+
+#[test]
+fn a_letter_the_input_method_leaves_is_typed_and_a_chord_types_none() {
+    let typed = |press: Press| {
+        let mut field = mirror(1, "x");
+        if let Some(typed) = press.typed(true) {
+            ops(take(&mut field, typed));
+        }
+        String::from_utf16(&field.text).unwrap()
+    };
+    let b = press(Key::Char('b'));
+    assert_eq!(typed(b), "xb");
+    assert_eq!(typed(press(Key::Space)), "x ");
+    assert_eq!(typed(Press { ctrl: true, ..b }), "x");
+    assert_eq!(typed(Press { alt: true, ..b }), "x");
+    let held = Press { repeat: true, ..b };
+    assert_eq!(typed(held), "xb", "a key held down types on");
+}
+
+#[test]
+fn a_key_types_what_a_us_keyboard_has_on_it() {
+    let typed = |codes: std::ops::RangeInclusive<i32>, shift, caps| -> String {
+        codes
+            .filter_map(|code| match view_key(code, shift, caps) {
+                Some(Key::Char(typed)) => Some(typed),
+                _ => None,
+            })
+            .collect()
+    };
+    let (letters, digits, marks) = (2017..=2042, 2000..=2009, 2056..=2064);
+    assert_eq!(
+        typed(letters.clone(), false, false),
+        "abcdefghijklmnopqrstuvwxyz"
+    );
+    assert_eq!(
+        typed(letters.clone(), true, false),
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    );
+    assert_eq!(typed(2017..=2018, false, true), "AB", "Caps Lock");
+    assert_eq!(typed(2017..=2018, true, true), "ab", "Caps Lock, Shift");
+    assert_eq!(typed(digits.clone(), false, true), "0123456789");
+    assert_eq!(typed(digits, true, false), ")!@#$%^&*(");
+    assert_eq!(typed(marks.clone(), false, false), "`-=[]\\;'/");
+    assert_eq!(typed(marks, true, false), "~_+{}|:\"?");
+    assert_eq!(typed(2043..=2044, false, false), ",.");
+    assert_eq!(typed(2043..=2044, true, false), "<>");
+    assert_eq!(typed(2103..=2122, false, false), "0123456789/*-+.,=()");
+    assert_eq!(view_key(2119, false, false), Some(Key::Activate));
+    assert_eq!(view_key(2047, true, false), None, "Shift itself");
+}
+
+#[test]
+fn a_key_typed_into_a_composition_goes_behind_it() {
+    let typed = |typed: Typed| {
+        let mut field = mirror(1, "x");
+        field.multiline = true;
+        field.return_key = ReturnKey::Newline;
+        ops(take(&mut field, preview("ni")));
+        let edits = ops(take(&mut field, typed));
+        assert_eq!(field.composition, None);
+        assert_eq!(edits[0], json!({"op": "finishComposition"}));
+        String::from_utf16(&field.text).unwrap()
+    };
+    assert_eq!(typed(press(Key::Char('!')).typed(true).unwrap()), "xni!");
+    assert_eq!(typed(press(Key::Activate).typed(true).unwrap()), "xni\n");
+    let mut field = mirror(1, "x");
+    ops(take(&mut field, preview("ni")));
+    ops(take(&mut field, Typed::Insert("\u{4f60}".into())));
+    assert_eq!(String::from_utf16(&field.text).unwrap(), "x\u{4f60}");
 }
 
 #[test]
@@ -257,36 +334,39 @@ fn the_input_method_s_own_buttons_are_the_same_commands() {
 }
 
 #[test]
-fn copy_and_cut_take_the_selection_but_never_from_a_password() {
-    let copied = |field: &mut Mirror, action| ops(take(field, Typed::Menu(action)));
-    let mut field = selected("a\u{1f600}b", 3, 1);
+fn copy_and_cut_ask_the_core_with_nothing_selected_but_never_from_a_password() {
+    let asked = |field: &mut Mirror, action| ops(take(field, Typed::Menu(action)));
+    let mut field = mirror(1, "ab");
+    assert_eq!(asked(&mut field, MenuAction::Copy), [json!({"op": "copy"})]);
+    assert!(!field.moved, "a copy changes nothing");
+    assert_eq!(asked(&mut field, MenuAction::Cut), [json!({"op": "cut"})]);
+    assert!(field.moved, "what is typed waits behind it");
     assert_eq!(
-        copied(&mut field, MenuAction::Copy),
-        [json!({"copy": "\u{1f600}"})]
-    );
-    assert_eq!(field.text.len(), 4);
-    assert_eq!(
-        copied(&mut field, MenuAction::Cut),
-        [json!({"cut": "\u{1f600}"})]
-    );
-    assert_eq!(field.text.len(), 4, "it goes once the clipboard has it");
-    (field.anchor, field.focus) = (1, 1);
-    assert!(
-        copied(&mut field, MenuAction::Copy).is_empty(),
-        "no selection"
+        field.text.len(),
+        2,
+        "the text goes once the clipboard has it"
     );
     let mut secret = selected("abc", 0, 3);
     secret.secure = true;
     for action in [MenuAction::Copy, MenuAction::Cut] {
-        assert!(copied(&mut secret, action).is_empty(), "{action:?}");
+        assert!(asked(&mut secret, action).is_empty(), "{action:?}");
     }
-    assert_eq!(secret.text.len(), 3);
 }
 
 #[test]
 fn a_clipboard_that_has_text_and_gives_none_is_told_from_an_empty_one() {
-    let read = |offered, text: &str| Clipboard::read(offered, text.into());
-    assert_eq!(read(true, "a"), Clipboard::Text("a".into()));
+    let holds = |text: &str, html: &str| Contents {
+        text: text.into(),
+        html: html.into(),
+        ..Contents::default()
+    };
+    let read = |offered, text: &str| Clipboard::read(offered, holds(text, ""));
+    assert_eq!(read(true, "a"), Clipboard::Holds(holds("a", "")));
+    let formatted = holds("", "<b>a</b>");
+    assert_eq!(
+        Clipboard::read(true, formatted.clone()),
+        Clipboard::Holds(formatted)
+    );
     assert_eq!(read(true, ""), Clipboard::Withheld);
     assert_eq!(read(false, ""), Clipboard::Empty);
     let paste = |clipboard| {
@@ -294,10 +374,10 @@ fn a_clipboard_that_has_text_and_gives_none_is_told_from_an_empty_one() {
         let asked = field.ask_clipboard();
         (field.pasted(asked, clipboard), field.moved, field.in_flight)
     };
-    let request =
-        json!({"op": "paste", "identity": "field7", "token": 7, "text": "a\nb", "plain": false});
-    let text = Clipboard::Text("a\nb".into());
-    assert_eq!(paste(text), (Next::Ask(request), true, 1));
+    let request = json!({"op": "paste", "identity": "field7", "token": 7, "text": "a\nb",
+        "html": "<b>a</b>", "plain": false});
+    let both = Clipboard::Holds(holds("a\nb", "<b>a</b>"));
+    assert_eq!(paste(both), (Next::Ask(request), true, 1));
     let bar = paste(Clipboard::Withheld);
     assert_eq!(
         bar,
@@ -308,25 +388,33 @@ fn a_clipboard_that_has_text_and_gives_none_is_told_from_an_empty_one() {
 }
 
 #[test]
-fn a_cut_removes_only_what_the_clipboard_took() {
-    let cut = |clipboard, at: [u32; 2]| {
-        let mut field = selected("abcd", 1, 3);
+fn a_paste_carries_html_and_files_and_names_what_it_left_out() {
+    let file = json!({"path": "lx://temp/abc", "type": "image/png", "size": 3});
+    let paste = |contents| {
+        let mut field = mirror(7, "");
         let asked = field.ask_clipboard();
-        (field.anchor, field.focus) = (at[0], at[1]);
-        let next = field.cut(asked, "bc".into(), clipboard);
-        (next, String::from_utf16(&field.text).unwrap())
+        let Next::Ask(request) = field.pasted(asked, Clipboard::read(true, contents)) else {
+            panic!("nothing pasted");
+        };
+        (request, field.moved, field.in_flight)
     };
-    let took = || Clipboard::Text("bc".into());
-    assert_eq!(
-        cut(took(), [1, 3]),
-        (Next::Edits(vec![removal()]), "ad".into())
-    );
-    assert_eq!(
-        cut(Clipboard::Empty, [1, 3]),
-        (Next::Nothing, "abcd".into())
-    );
-    let moved = cut(took(), [0, 1]);
-    assert_eq!(moved, (Next::Nothing, "abcd".into()), "no longer selected");
+    let rich = Contents {
+        text: "x".into(),
+        html: "<b>x</b>".into(),
+        files: vec![file.clone()],
+        files_omitted: true,
+    };
+    let request = json!({
+        "op": "paste", "identity": "field7", "token": 7, "text": "x", "plain": false,
+        "html": "<b>x</b>", "files": [file], "omitted": ["files"],
+    });
+    assert_eq!(paste(rich), (request, true, 1));
+    // The page hears of files that all failed; the bar would only offer them again.
+    let failed = Contents {
+        files_omitted: true,
+        ..Contents::default()
+    };
+    assert_eq!(paste(failed).0["omitted"], json!(["files"]));
 }
 
 #[test]
@@ -348,7 +436,13 @@ fn what_is_typed_while_the_clipboard_answers_waits_and_stays_in_its_field() {
     assert!(unsettled(false, Some(&field)));
     assert!(field.stop_asking(Some(second)));
     // An answer after all is still pasted.
-    let late = field.pasted(second, Clipboard::Text("p".into()));
+    let late = field.pasted(
+        second,
+        Clipboard::Holds(Contents {
+            text: "p".into(),
+            ..Contents::default()
+        }),
+    );
     assert!(matches!(late, Next::Ask(_)));
     assert_eq!((field.in_flight, field.moved), (1, true));
 }
@@ -426,4 +520,25 @@ fn what_is_typed_for_one_page_reaches_no_other() {
         "a tap in the other page asked for it"
     );
     assert!(reaches(2, None, Some(2)), "it waits for the editor to come");
+}
+
+/// The system calls the editor of the last attachment even after it said "detached".
+#[test]
+fn the_editor_the_system_last_got_is_never_the_next_one() {
+    let mut made = 0;
+    let mut turns = Turns::new();
+    let mut held = None;
+    for _ in 0..5 {
+        let next = turns.take(|| {
+            made += 1;
+            Some(made)
+        });
+        assert!(next.is_some() && next != held);
+        held = next;
+    }
+    assert_eq!(made, 2);
+
+    let mut refused = Turns::<u8>::new();
+    assert_eq!(refused.take(|| None), None);
+    assert_eq!(refused.take(|| Some(1)), Some(1), "asked again");
 }

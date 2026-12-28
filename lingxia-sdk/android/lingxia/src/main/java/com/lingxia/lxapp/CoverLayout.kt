@@ -85,11 +85,16 @@ internal class CoverLayout(
         val layers = (0 until parent.childCount).map(parent::getChildAt).sortedBy(View::getZ)
         val top = layers.indexOfLast { it is CoverLayout && it.active }
         val focusTop = layers.indexOfLast { it is CoverLayout && it.active && it.takesFocus }
-        layers.forEachIndexed { index, layer ->
-            held.getOrPut(layer) { Held() }.apply {
-                hideFromAccessibility(layer, index < top)
-                keepFocusOut(layer, index < focusTop)
-            }
+        val closed = layers.filterIndexed { index, layer ->
+            val hold = held.getOrPut(layer) { Held() }
+            hold.hideFromAccessibility(layer, index < top)
+            hold.keepFocusOut(layer, index < focusTop)
+        }
+        // Once all are closed: focus taken from one layer goes to the next open one.
+        closed.filter(View::hasFocus).forEach { layer ->
+            (layer.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
+                ?.hideSoftInputFromWindow(layer.windowToken, 0)
+            layer.clearFocus()
         }
     }
 
@@ -110,18 +115,15 @@ internal class CoverLayout(
             }
         }
 
-        fun keepFocusOut(layer: View, keepOut: Boolean) {
-            if (layer !is ViewGroup) return
+        /** True when this closed the layer; its focus is then still to be cleared. */
+        fun keepFocusOut(layer: View, keepOut: Boolean): Boolean {
+            if (layer !is ViewGroup) return false
             val before = focusability
             if (keepOut && before == null) {
                 focusability = layer.descendantFocusability
                 focused = layer.findFocus()?.let(::WeakReference)
                 layer.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
-                if (layer.hasFocus()) {
-                    (layer.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
-                        ?.hideSoftInputFromWindow(layer.windowToken, 0)
-                    layer.clearFocus()
-                }
+                return true
             } else if (!keepOut && before != null) {
                 layer.descendantFocusability = before
                 focusability = null
@@ -135,6 +137,7 @@ internal class CoverLayout(
                     } else if (focusability != null) focused = WeakReference(view)
                 }
             }
+            return false
         }
     }
 

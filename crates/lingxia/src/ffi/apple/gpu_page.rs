@@ -158,6 +158,10 @@ mod bridge {
         #[swift_bridge(swift_name = "gpuPageEditorKey")]
         fn gpu_page_editor_key(token: i64, key: i64, repeating: bool) -> bool;
 
+        // Whether the page's `useKeyCommand` binds the key now, for a menu entry to gray without it.
+        #[swift_bridge(swift_name = "gpuPageBindsKey")]
+        fn gpu_page_binds_key(token: i64, key: i64) -> bool;
+
         // Keyboard focus moved into the page (`entered`, `backward` when by Shift-Tab) or out.
         #[swift_bridge(swift_name = "gpuPageFocus")]
         fn gpu_page_focus(token: i64, entered: bool, backward: bool);
@@ -463,6 +467,9 @@ mod bridge {
             accent: u32,
             dark: bool,
         );
+        // Whether the pasteboard holds something a paste takes, without reading it.
+        #[swift_bridge(swift_name = "GpuPages.canPaste")]
+        fn gpu_pages_can_paste() -> bool;
         // Show or move the text menu (frame-contract `TextMenu` JSON), or close it (empty).
         #[swift_bridge(swift_name = "GpuPages.textMenu")]
         fn gpu_pages_text_menu(token: i64, menu: &str);
@@ -488,8 +495,8 @@ mod bridge {
         fn gpu_pages_chrome_snapshot(token: i64, generation: u64);
         #[swift_bridge(swift_name = "GpuPages.claim")]
         fn gpu_pages_claim(token: i64, exclusive: bool);
-        #[swift_bridge(swift_name = "GpuPages.copyText")]
-        fn gpu_pages_copy_text(text: &str);
+        #[swift_bridge(swift_name = "GpuPages.copy")]
+        fn gpu_pages_copy(text: &str, html: &str) -> bool;
         #[swift_bridge(swift_name = "GpuPages.accessibilityEvent")]
         fn gpu_pages_accessibility_event(token: i64, kind: u8, id: u32, text: &str);
 
@@ -986,6 +993,16 @@ fn gpu_page_editor_key(token: i64, key: i64, repeating: bool) -> bool {
     handled
 }
 
+fn gpu_page_binds_key(token: i64, key: i64) -> bool {
+    use lingxia_view_apple::lingxia_view::interaction::view::Key;
+    let Some(key) = Key::from_code(key) else {
+        return false;
+    };
+    let mut bound = false;
+    with_page(token, |page| bound = page.host().binds_key(key));
+    bound
+}
+
 fn gpu_page_focus(token: i64, entered: bool, backward: bool) {
     with_page(token, |page| {
         if entered {
@@ -1084,7 +1101,7 @@ fn gpu_page_copy_selection(token: i64) {
     with_page(token, |page| {
         page.host().copy_text_selection(|text| {
             if let Some(text) = text {
-                bridge::gpu_pages_copy_text(&text);
+                bridge::gpu_pages_copy(&text, "");
             }
         })
     });
@@ -1514,6 +1531,9 @@ mod live {
                 chrome.dark,
             );
         }
+        fn can_paste(&self) -> bool {
+            super::bridge::gpu_pages_can_paste()
+        }
         fn text_menu(&self, token: i64, menu: &str) {
             super::bridge::gpu_pages_text_menu(token, menu);
         }
@@ -1569,8 +1589,8 @@ mod live {
         fn claim(&self, token: i64, exclusive: bool) {
             super::bridge::gpu_pages_claim(token, exclusive);
         }
-        fn copy_text(&self, text: &str) {
-            super::bridge::gpu_pages_copy_text(text);
+        fn copy(&self, text: &str, html: Option<&str>) -> bool {
+            super::bridge::gpu_pages_copy(text, html.unwrap_or_default())
         }
         fn accessibility_event(&self, token: i64, kind: u8, id: u32, text: &str) {
             super::bridge::gpu_pages_accessibility_event(token, kind, id, text);
@@ -1655,6 +1675,12 @@ mod live {
                 crate::gpu_page::can_go_back(token),
                 failure.detail.as_deref().unwrap_or_default(),
             );
+            if failure.message
+                != lingxia_view_apple::lingxia_view::session::host::RecoveryMessage::SlowLoad
+                && let Some(page) = gpu_page::page_of_any(token)
+            {
+                lxapp::home_failed_to_render(&page);
+            }
         }
         fn frame_gap(&self, token: i64, owed_ms: u64) {
             #[cfg(feature = "devtool")]

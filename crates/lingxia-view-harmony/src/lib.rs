@@ -26,7 +26,7 @@ pub use adapter::HarmonyAdapter;
 pub use dispatch::{install as install_main_thread, post_after, post_main};
 pub use lingxia_view;
 pub use napi_sys_ohos;
-pub use typing::Clipboard;
+pub use typing::{Clipboard, Contents};
 
 /// The embedding host's half: ArkTS chrome around the page and the lxapp page binding.
 /// Calls arrive on the main thread unless a method says otherwise.
@@ -110,11 +110,11 @@ pub trait Shell: Send + Sync + 'static {
         let _ = token;
         log::log!(target: "lingxia_view::console", level, "{message}");
     }
-    fn copy_text(&self, text: &str);
-    /// Put `text` on the clipboard; `done` hears it back once it is there. Once, on any thread.
-    fn cut_text(&self, text: &str, done: Box<dyn FnOnce(Clipboard) + Send>);
-    /// Read the clipboard's text; `done` runs once, on any thread.
-    fn paste(&self, done: Box<dyn FnOnce(Clipboard) + Send>);
+    /// Put `text`, with `html` for apps that take formatting, on the clipboard; `done` hears whether
+    /// it is there. Once, on any thread.
+    fn copy(&self, text: &str, html: Option<&str>, done: Box<dyn FnOnce(bool) + Send>);
+    /// Read the clipboard, its files copied into page `token`'s app; `done` runs once, on any thread.
+    fn paste(&self, token: i64, done: Box<dyn FnOnce(Clipboard) + Send>);
     /// Show or move the text menu (frame-contract `TextMenu` JSON), or close it (empty).
     fn text_menu(&self, token: i64, menu: &str);
     /// The mouse or pen cursor over the page (a `cursor` wire name), or empty to leave it.
@@ -176,6 +176,10 @@ mod pages {
         PAGES.with(|pages| pages.borrow().hosts.values().cloned().collect())
     }
 
+    pub(crate) fn node(token: i64) -> Option<sys::ArkUI_NodeHandle> {
+        PAGES.with(|pages| Some(pages.borrow().nodes.get(&token)?.handle))
+    }
+
     pub(crate) fn provider(token: i64) -> Option<*mut sys::ArkUI_AccessibilityProvider> {
         PAGES.with(|pages| {
             let provider = pages.borrow().nodes.get(&token)?.provider;
@@ -230,8 +234,8 @@ mod pages {
         let Some(shell) = with(token, |host| host.adapter().shell.clone()) else {
             return sys::RESULT_FAILED;
         };
-        shell.paste(Box::new(move |clipboard| {
-            let Clipboard::Text(text) = clipboard else {
+        let read = Box::new(move |clipboard: Clipboard| {
+            let Clipboard::Holds(Contents { text, .. }) = clipboard else {
                 return;
             };
             dispatch::post_main(Box::new(move || {
@@ -242,7 +246,8 @@ mod pages {
                     )
                 });
             }));
-        }));
+        });
+        shell.paste(token, read);
         sys::RESULT_SUCCESSFUL
     }
 }
@@ -422,6 +427,15 @@ pub fn release_transient() {
 /// A key moved ArkUI focus to page `token`: keyboard focus walks into it. Main thread only.
 pub fn focus_by_key(token: i64) {
     xcomponent::focus::by_key(token);
+}
+
+/// What covered the pages is gone: the one whose editor is connected takes the hardware keys back.
+/// Main thread only.
+pub fn return_focus() {
+    let page = ime::connected();
+    if let Some((page, node)) = page.and_then(|page| Some((page, pages::node(page)?))) {
+        xcomponent::take_focus(page, node);
+    }
 }
 
 /// The localized phrases the accessibility provider speaks, a JSON object by phrase name;
@@ -655,6 +669,31 @@ impl Page {
         // The core runs a static text's and closes the menu over an editor.
         pages::with(self.token, |host| host.text_menu_action(action)) == Some(true)
             || ime::menu(self.token, action)
+    }
+
+    /// A file drag moved to a virtual-pixel point of the page, or left it (`None`). True when an
+    /// `onDrop` element there takes a drop.
+    pub fn file_drag(&self, point: Option<[f32; 2]>) -> bool {
+        self.with_host(|host| {
+            let scale = host.adapter().placement().0;
+            // Blocked mid-drag: the target it lit stops looking like one.
+            host.file_drag(
+                point
+                    .filter(|_| !host.input_blocked())
+                    .map(|[x, y]| [x * scale, y * scale]),
+            )
+        })
+        .unwrap_or(false)
+    }
+
+    /// Files dropped at a virtual-pixel point; `drop` is the frame contract's `FileDrop`.
+    pub fn file_drop(&self, [x, y]: [f32; 2], drop: &str) {
+        self.with_host(|host| {
+            let scale = host.adapter().placement().0;
+            if let Err(error) = host.file_drop([x * scale, y * scale], drop) {
+                log::warn!(target: "lingxia_view", "file drop: {error}");
+            }
+        });
     }
 
     /// A handle was grabbed or let go; the core hides the text menu meanwhile.

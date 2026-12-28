@@ -288,6 +288,26 @@ fn is_tabbar_page_url(lxapp: &LxApp, url: &str) -> bool {
         .any(|item| normalize_tabbar_path(&item.page_path) == target)
 }
 
+/// Refuse while Logic decides. Once it has decided, wait at the move's turn for the host.
+fn require_first_page(lxapp: &LxApp) -> JSResult<impl Future<Output = JSResult<()>> + use<>> {
+    let opening = lxapp::__private::wait_for_first_page(lxapp);
+    if (opening.is_none() || lxapp::__private::deciding_first_page(lxapp))
+        && lxapp.peek_current_page_path().is_none()
+    {
+        return Err(js_error(lingxia_error::Error::invalid_state(
+            "There is no page to move from yet. In onLaunch or onOpen, return the page instead.",
+        )));
+    }
+    Ok(async move {
+        if let Some(opening) = opening
+            && !opening.await
+        {
+            return Err(super::app_closed("navigation"));
+        }
+        Ok(())
+    })
+}
+
 fn current_page_path(lxapp: &LxApp) -> Result<String, lingxia_error::Error> {
     lxapp
         .peek_current_page_path()
@@ -519,6 +539,7 @@ fn push(
     queue: bool,
 ) -> JSResult<JSObject> {
     let lxapp = LxApp::from_ctx(ctx)?;
+    let ready = require_first_page(&lxapp)?;
     let appid = lxapp.appid.clone();
     let target_url = configured_page_url(&lxapp, &name, params.as_ref())?;
     let mut turn = if queue {
@@ -545,12 +566,14 @@ fn push(
         if let Some(turn) = turn.as_mut() {
             turn.wait().await;
         }
+        let ready = ready.await;
         if open_gate.canceled() {
             open_gate.settle(false);
             let _ = result_tx.send(canceled_result(&open_ctx));
             return Err(canceled_open_error());
         }
         let opened = async {
+            ready?;
             if queue {
                 let _ = lxapp
                     .cancel_active_plugin_flow_for_host_nav()
@@ -806,7 +829,9 @@ fn go(ctx: JSContext, target_val: JSValue, options: Optional<JSValue>) -> JSResu
         NavTarget::Page { name, params } if reuse => {
             let url = configured_page_url(&lxapp, &name, params.as_ref())?;
             let key = format!("reuse:{replace_current}:{url}");
+            let ready = require_first_page(&lxapp)?;
             return queued(&ctx, &key, move || async move {
+                ready.await?;
                 go_reuse(&task_ctx, name, params, replace_current).await
             });
         }
@@ -825,13 +850,17 @@ fn go(ctx: JSContext, target_val: JSValue, options: Optional<JSValue>) -> JSResu
                 "replace:{}",
                 configured_page_url(&lxapp, &name, params.as_ref())?
             );
+            let ready = require_first_page(&lxapp)?;
             return queued(&ctx, &key, move || async move {
+                ready.await?;
                 replace(&task_ctx, name, params).await
             });
         }
         NavTarget::Tab { name, params } => {
             let key = format!("tab:{}", tab_url(&lxapp, &name, params.as_ref())?);
+            let ready = require_first_page(&lxapp)?;
             return queued(&ctx, &key, move || async move {
+                ready.await?;
                 switch_tab(&task_ctx, name, params).await
             });
         }
@@ -995,7 +1024,9 @@ fn reset(ctx: JSContext, target: JSValue) -> JSResult<JSObject> {
             return Err(js_invalid("reset takes a { page } or { tab } target"));
         }
     };
+    let ready = require_first_page(&lxapp)?;
     queued(&ctx, &format!("reset:{target_url}"), move || async move {
+        ready.await?;
         lxapp.relaunch(&target_url).map(|_| ()).map_err(js_error)
     })
 }

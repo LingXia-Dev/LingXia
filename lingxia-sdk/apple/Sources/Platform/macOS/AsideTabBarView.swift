@@ -100,7 +100,7 @@ final class AsideTabBarView: NSView {
             separator.heightAnchor.constraint(equalToConstant: 1),
         ])
         setAccessibilityRole(.tabGroup)
-        setAccessibilityLabel(L10n.string("lx_aside_page_tabs"))
+        followLanguage { $0.setAccessibilityLabel(L10n.string("lx_aside_page_tabs")) }
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -172,7 +172,7 @@ final class AsideTabBarView: NSView {
                     button.toolTip = title
                 }
             }
-            button.setAccessibilityLabel(title)
+            button.setAccessibleName(title)
             button.setButtonType(.momentaryChange)
             button.translatesAutoresizingMaskIntoConstraints = false
             button.heightAnchor.constraint(equalToConstant: 22).isActive = true

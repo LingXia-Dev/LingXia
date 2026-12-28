@@ -540,10 +540,10 @@ actions — bookmark, pin, copy link, open externally; an lxapp's More actions);
   window, and takes no keyboard.
 - A window that is on screen comes over another program for the same presses, and for one thing
   the app does by itself: `lx.control.workspace.open` or a declared surface puts something new into
-  the main area. What the main area shows already stays behind, however it got there, and so do an
-  lxapp shown by `lx.nav.go({ app })`, the main left by a close and the one left by a move to the
-  side. `lx.control.activate()` brings the app in front at any time. A dev session keeps the window
-  behind in all these cases. The side panel does not follow this yet: there it differs by system.
+  the main area or the side panel, an lxapp once its page shows. What shows there already stays
+  behind, however it got there, and so do an lxapp shown by `lx.nav.go({ app })`, the main left by
+  a close and the one left by a move to the side. `lx.control.activate()` brings the app in front
+  at any time. A dev session keeps the window behind in all these cases.
 - The layout lists the floats lowest first, as they were opened. A press raises a float over the
   others, for its return with the lxapp too; one that lies under a modal float, or is modal,
   stays where it is.
@@ -551,8 +551,11 @@ actions — bookmark, pin, copy link, open externally; an lxapp's More actions);
   only the host's own cover and drawer take the whole window. Its ground comes at once, dimmed
   when modal; the float comes with its first content, or after 1 s with a spinner, from the edge it lies at
   (centred: it fades in).
-- On macOS a float that touches no side of what it lies over has a soft shadow and a hairline, the
-  theme's line on an overlay. One that touches a side has neither. Windows gives it the system's.
+- On Windows the window's buttons over a cover lie on a plate in the window's colour, so they are
+  readable on any picture. Over a drawer, which only dims the window, they have none.
+- Each exposed side of a float or sheet has a soft shadow and a one-pixel hairline above the
+  page in the host theme's current `line-on-overlay`. A side flush with its region has neither.
+  Windows uses the system frame.
 - A press on the ground closes a float that a tap outside closes, and does nothing else. A press on the
   sidebar never closes one. Under a modal float the card gets no press, no key and no screen
   reader; the sidebar and the window's buttons work.
@@ -561,10 +564,11 @@ actions — bookmark, pin, copy link, open externally; an lxapp's More actions);
 
 - Back acts on the page stack of the region that has focus: an aside page pops
   its own stack, never the main's.
-- The keyboard Back (Backspace on macOS) is taken only when the page left the
-  key unhandled, so an editable element keeps deleting text. Windows has no
-  keyboard Back: Backspace is not a Back key there, and WebView2 gives the
-  shell no unhandled-key path that would spare typing.
+- The keyboard Back is Backspace on macOS and Alt+Left on Windows. A text field
+  with the focus keeps it. In a View page it closes an open dialog or popover
+  first, and a page cannot bind it. A WebView page keeps it while it has a modal
+  open or when it prevents the key's default. A browser tab goes back in its own
+  history. A float has no keyboard Back.
 - Cmd+Option+\ (Ctrl+Alt+\ on Windows) collapses the side panel or restores it
   (as an overlay when it cannot dock), wherever focus is. Focus moves into the
   aside page when it returns and back to the main when it goes.
@@ -958,13 +962,15 @@ entries draws them itself. With more than one main, a drawer button showing
 their count opens the switcher.
 
 Android system Back handles overlays first, then the active lxapp's page
-history and leave guard. At a guest root it dismisses that guest. At another
-root page of the home lxapp it returns to the configured entry page; another
-Back at that entry backgrounds the host task, preserving its session and
-process. Only that explicit root outcome permits backgrounding: an empty
-stack, missing app, or failed navigation must not leave the host. Navbar Back
-remains page navigation. Three-button Back and the Android back gesture use
-the same dispatcher; this does not implement predictive-back animations.
+history and leave guard. At a guest root it dismisses that guest. At a start
+page (initial, declared or chosen by `onLaunch`) or a reset root, Back backgrounds
+the host task, preserving its session and process. At another root page of the
+home lxapp, Back and Home return to its declared start page and params, or its
+initial page if none is declared. Only an explicit root outcome
+permits backgrounding. An empty stack, missing app, or failed navigation must
+not leave the host. Navbar Back remains page navigation. Three-button Back
+and the Android back gesture use the same dispatcher. This does not implement
+predictive-back animations.
 
 ### 9.2 Asides
 
@@ -1133,13 +1139,13 @@ notifications — are on `lx.host`, never on `lx.control`.
   sheet whatever its position. A window defaults to 960 × 720 dp/pt, clamped
   to the work area. Sizes are hints, clamped by
   admission (§4.3); a non-finite, negative or malformed size fails with
-  `E_INVALID_ARG`, while too little room degrades instead of failing. On Android and
-  iOS a float is placed again when its window changes size; on HarmonyOS it keeps its first place.
+  `E_INVALID_ARG`, while too little room degrades instead of failing. On a touch host,
+  a float is placed again from its original hints when its window changes size.
 - `interaction.closeButton` adds the standard circular close control. Over a web document native
   code owns it lies in a strip of its own, 48 high, below the status bar and the notch; the float
   keeps its size and the document gets the rest. Over anything else it lies on the content.
-  Such a document's drawer has it on touch hosts only; a plugin page's drawer that native code opens
-  leaves 56 dp/pt beside it there, measured on the narrower side of the screen. On iOS, which has no
+  On a touch host a plugin page's drawer that native code opens
+  leaves 56 dp/pt beside it, measured on the narrower side of the screen. On iOS, which has no
   Back, so does every float of full height at a side that only a tap outside closes. A float
   with `dismiss: 'none'` needs it or its own close path. A modal float blocks
   input to what it covers (§5.5) and restores focus on close.

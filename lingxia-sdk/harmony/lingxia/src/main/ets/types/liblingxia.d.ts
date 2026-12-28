@@ -234,10 +234,25 @@ declare module 'liblingxia.so' {
    */
   export function urlSurfaceLoads(surfaceId: string, url: string, mainFrame: boolean, newWindow: boolean): boolean;
   export function urlSurfacePersonActed(surfaceId: string, byEngine: boolean): void;
+  /** Who asks for a user name and a password. */
+  export interface LoginServer {
+    name: string;
+    /** It is not the server of the page. */
+    elsewhere: boolean;
+    /** The connection is known to be plain http. */
+    unprotected: boolean;
+  }
+
+  /** `host` asks in a view at `page`, the address that loads in it if one does. */
+  export function loginServer(host: string, page: string): LoginServer;
+
   /** The title of a dialog the frame opens in the URL surface; '' answers it as Cancel, unseen. */
   export function urlSurfaceDialogTitle(surfaceId: string, frameUrl: string): string;
   /** Owed once for each dialog that showed. */
   export function urlSurfaceDialogClosed(surfaceId: string): void;
+  /** What the person answered to `question` about `origin` in this surface; null before that. */
+  export function urlSurfaceSiteAnswer(surfaceId: string, origin: string, question: string): boolean | null;
+  export function urlSurfaceKeepSiteAnswer(surfaceId: string, origin: string, question: string, yes: boolean): void;
   export function urlSurfaceCrashed(surfaceId: string): void;
 
   /**
@@ -270,6 +285,15 @@ declare module 'liblingxia.so' {
 
   /** Whether the tab is at its start, where the start page shows over it. */
   export function browserTabAtStart(tabId: string): boolean;
+
+  /** The address that failed or crashed, while the error page stands for it. */
+  export function browserTabFailedUrl(tabId: string): string | null;
+
+  /** The step of Back in `history`, which ends with the page shown; 0 without a page before. */
+  export function stepBackPastErrors(history: string[], failed: string[]): number;
+
+  /** The addresses that failed in the tab's history. */
+  export function browserTabFailedUrls(tabId: string): string[];
 
   /** True once after the user's New Tab: the start page takes focus. */
   export function browserTakeStartFocus(tabId: string): boolean;
@@ -314,6 +338,11 @@ declare module 'liblingxia.so' {
    * browser runtime, which swaps the lxapp start page for a web view as needed.
    */
   export function browserTabNavigate(tabId: string, url: string): boolean;
+
+  /** The person's Reload. */
+  export function browserTabReload(tabId: string): boolean;
+  /** Puts the image at `url` on the clipboard; a failure shows on screen. */
+  export function browserCopyImage(tabId: string, url: string, userAgent: string, cookie: string): void;
 
   /**
    * Sync the Rust-side active browser tab when switching to an already-live tab.
@@ -363,6 +392,8 @@ declare module 'liblingxia.so' {
    */
   export function getNavigationBarState(appid: string, path: string): NavigationBarState;
 
+  export function openInitialHome(): boolean;
+
   /**
    * Notify that LxApp was opened
    * @param appid - LxApp ID
@@ -377,9 +408,9 @@ declare module 'liblingxia.so' {
    * Notify that LxApp was closed
    * @param appid - LxApp ID
    * @param session_id - Runtime session id used to guard stale callbacks
-   * @returns true when close event matches current session and is accepted
+   * @returns 0 for a stale callback, 1 for the current session, 2 when the app is gone
    */
-  export function onLxappClosed(appid: string, session_id: number): boolean;
+  export function onLxappClosed(appid: string, session_id: number): number;
 
   /** The app sheet of `session_id` is laid out and done rising. */
   export function onLxappSheetPresented(appid: string, session_id: number): void;
@@ -631,6 +662,22 @@ declare module 'liblingxia.so' {
   /** An admitted JavaScript dialog was answered. */
   export function onJsDialogClosed(webtag: string, nativeViewToken: string): boolean;
 
+  /** What the person answered to `question` about `origin` in this view; null before that. */
+  export function siteAnswer(
+    webtag: string,
+    nativeViewToken: string,
+    origin: string,
+    question: string
+  ): boolean | null;
+
+  export function keepSiteAnswer(
+    webtag: string,
+    nativeViewToken: string,
+    origin: string,
+    question: string,
+    yes: boolean
+  ): void;
+
   export function checkWebPermissionPolicy(
     webtag: string,
     nativeViewToken: string,
@@ -647,7 +694,8 @@ declare module 'liblingxia.so' {
     userAgent: string,
     contentDisposition: string,
     mimeType: string,
-    contentLength: number
+    contentLength: number,
+    cookie: string
   ): boolean;
 
   /**
@@ -705,6 +753,8 @@ declare module 'liblingxia.so' {
   export function gpuPagesCancelTouches(): void;
   /** Answers a `focusGained` event whose focus a key moved: keyboard focus walks into the page. */
   export function gpuPageFocusByKey(token: number): void;
+  /** What covered the pages closed: the hardware keys go back to the field that was edited. */
+  export function gpuPagesReturnFocus(): void;
   export function gpuPageReveal(token: number, surfaceHoldsFrame: boolean): void;
   /** The container holds a picture over the page until its `uncover` event. */
   export function gpuPageCover(token: number): void;
@@ -729,8 +779,22 @@ declare module 'liblingxia.so' {
   export function gpuPageScrollsRightAt(token: number, screenX: number, screenY: number): boolean;
   export function gpuPageTextMenuAction(token: number, action: number): boolean;
   export function gpuPageTextMenuDismissed(token: number): void;
-  /** Answers `gpuPageEvent(0, 'readClipboard', id)`: whether the clipboard says it holds text, and the text. */
-  export function gpuPageClipboardRead(requestId: string, offered: boolean, text: string): void;
+  /** A pasted or dropped file, open for the length of the call it is passed to. */
+  export interface GpuPageFile {
+    fd: number;
+    name: string;
+    mime: string;
+  }
+  /** Answers a `readClipboard` event, whose token is the request's id: whether the clipboard says it holds something to
+   *  paste, and what it handed over; `omitted` when a file of it could not be opened. */
+  export function gpuPageClipboardRead(requestId: string, offered: boolean, text: string, html: string,
+    files: GpuPageFile[], omitted: boolean): void;
+  /** Answers a `copy` event, whose token is the request's id: whether the clipboard took it. */
+  export function gpuPageCopied(requestId: string, written: boolean): void;
+  /** A file drag from another app over a point of the page (vp), or `inside` no more; whether an
+   *  element there takes a drop. */
+  export function gpuPageFileDrag(token: number, inside: boolean, x: number, y: number): boolean;
+  export function gpuPageFileDrop(token: number, x: number, y: number, files: GpuPageFile[], omitted: boolean): void;
   export function gpuPageAutofillText(token: number, identity: string, text: string): void;
   export function gpuPageAutofillSubmit(token: number, identity: string): void;
   export function gpuPageKeyboardReturns(token: number): boolean;

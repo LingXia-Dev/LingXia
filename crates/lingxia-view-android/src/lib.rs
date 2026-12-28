@@ -10,7 +10,7 @@ use lingxia_view::interaction::view::{
     AccessibilityAction, Key, Magnify, Modifiers, Pointer, PointerKind, PointerPhase, Wheel,
     WheelPhase,
 };
-use lingxia_view::platform::{Clock, Task};
+use lingxia_view::platform::{ClipboardDone, Clock, Task};
 use lingxia_view::session::host::{
     CaretState, LogicPort, StaleMark, TransitionEvent, ViewHost, ViewWorker,
 };
@@ -160,6 +160,7 @@ pub fn register_natives(env: &mut Env, class: &JClass) -> jni::errors::Result<()
         ),
         method!("nativeHostRelease", "(J)V", host_release),
         method!("nativeRunTask", "(J)V", run_task),
+        method!("nativeCopied", "(JZ)V", copied),
         method!("nativeLoad", "(JLjava/lang/String;)V", load),
         method!("nativeReload", "(J)V", reload),
         method!("nativePark", "(J)V", park),
@@ -471,6 +472,23 @@ extern "system" fn run_task<'a>(mut env: EnvUnowned<'a>, _: JClass<'a>, task: jl
             // SAFETY: boxed by `AndroidAdapter::post_after` and handed to Java once.
             let task = unsafe { Box::from_raw(task as *mut Task) };
             task();
+        }
+        Ok(())
+    })
+}
+
+/// The clipboard took what it was given, or did not, even after the view is disposed.
+extern "system" fn copied<'a>(
+    mut env: EnvUnowned<'a>,
+    _: JClass<'a>,
+    done: jlong,
+    written: jboolean,
+) {
+    run(&mut env, |_| {
+        if done != 0 {
+            // SAFETY: boxed by `AndroidAdapter::write_clipboard` and handed to Java once.
+            let done = unsafe { Box::from_raw(done as *mut ClipboardDone) };
+            done.tell(written);
         }
         Ok(())
     })

@@ -18,6 +18,7 @@ import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import com.lingxia.app.Lingxia
 import com.lingxia.app.NativeApi
+import com.lingxia.lxapp.chrome.OverlayPalette
 import org.json.JSONObject
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -64,6 +65,8 @@ internal class SheetRegion(private val activity: LxAppActivity) {
     }
     private val backdrop = View(activity)
     private val sheetCard = SheetCard().apply {
+        elevation = dp(12f).toFloat()
+        foreground = SurfaceLine(this, dp(CORNER_RADIUS_DP).toFloat(), seated = true)
         clipToOutline = true
         clipChildren = true
         clipToPadding = true
@@ -344,6 +347,7 @@ internal class SheetRegion(private val activity: LxAppActivity) {
         (grabberPill.background as GradientDrawable).setColor(
             NativeApi.themeColor("", "line-strong-on-overlay", dark)
                 ?: if (dark) GRABBER_DARK else GRABBER_LIGHT)
+        (sheetCard.foreground as SurfaceLine).setStroke(1, OverlayPalette.of(activity).separator)
         val cornerPx = dp(CORNER_RADIUS_DP).toFloat()
         sheetCard.outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) {

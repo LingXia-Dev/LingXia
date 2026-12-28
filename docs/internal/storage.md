@@ -235,7 +235,7 @@ directory under 32 MB, never dropping the file just written. `lx.control.cache.c
 ## Host cache maintenance
 
 `lx.control.cache.clear()` removes unprotected lxapp usercache, idle session temp,
-shared runtime artwork, the HTTP store, and WebView HTTP cache where supported.
+shared runtime artwork, the HTTP store, and the WebView's HTTP cache, never its cookies.
 The startup pass trims the HTTP store to its budget. Package maintenance also
 reclaims orphaned installs and staged archives, preserving referenced paths,
 active work, recent writes, and paths with uncertain timestamps.

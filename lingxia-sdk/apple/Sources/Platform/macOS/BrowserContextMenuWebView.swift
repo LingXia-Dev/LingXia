@@ -26,10 +26,24 @@ private func startBrowserTabDownloadBridge(
 final class BrowserContextMenuWebView: InputReportingWebView {
     private static let logger = Logger(subsystem: "LingXia", category: "BrowserContextMenu")
 
-    private struct DownloadCandidate: Decodable {
+    struct DownloadCandidate: Decodable {
         let url: String
         let suggestedFilename: String?
-        let menuTitle: String
+        let kind: Kind
+
+        enum Kind: String, Decodable {
+            case image, media, link, pdf, file
+        }
+
+        var menuTitle: String {
+            switch kind {
+            case .image: L10n.string("lx_browser_download_image")
+            case .media: L10n.string("lx_browser_download_media")
+            case .link: L10n.string("lx_browser_download_linked_file")
+            case .pdf: L10n.string("lx_browser_download_pdf")
+            case .file: L10n.string("lx_browser_download_file")
+            }
+        }
     }
 
     private struct BrowserRequestContext {
@@ -62,6 +76,11 @@ final class BrowserContextMenuWebView: InputReportingWebView {
             controller.startRefreshing()
             return true
         }
+        if currentPath?.hasPrefix("/tabs/") == true, ownsWindowKeyFocus, let zoom = BrowserZoom(event) {
+            // The page has the key first; WebKit sends it here again when it had no use for it.
+            if !super.performKeyEquivalent(with: event) { BrowserTabZoom.apply(zoom, to: self) }
+            return true
+        }
         return super.performKeyEquivalent(with: event)
     }
 
@@ -80,7 +99,7 @@ final class BrowserContextMenuWebView: InputReportingWebView {
     }
 
     override func rightMouseDown(with event: NSEvent) {
-        guard let currentPath, currentPath.hasPrefix("/tabs/") else {
+        guard offersDownloads else {
             super.rightMouseDown(with: event)
             return
         }
@@ -94,15 +113,30 @@ final class BrowserContextMenuWebView: InputReportingWebView {
         }
     }
 
+    /// A browser tab's menu starts with a download. A sign-in, the one tab that keeps nothing,
+    /// has none, and no address of it is looked up or logged.
+    var offersDownloads: Bool {
+        currentPath?.hasPrefix("/tabs/") == true && configuration.websiteDataStore.isPersistent
+    }
+
     private func resolveDownloadCandidate(
         for event: NSEvent,
         completion: @escaping (DownloadCandidate?) -> Void
     ) {
-        let point = convert(event.locationInWindow, from: nil)
-        let domX = max(0, min(bounds.width, point.x))
-        let domY = max(0, min(bounds.height, bounds.height - point.y))
+        findDownloadCandidate(at: convert(event.locationInWindow, from: nil), completion: completion)
+    }
+
+    /// The link or the picture at `point` of this view, which counts from the top as the page does.
+    func findDownloadCandidate(
+        at point: NSPoint,
+        completion: @escaping (DownloadCandidate?) -> Void
+    ) {
         let js = """
-        (function(x, y) {
+        (function(viewX, viewY, zoom) {
+          // The page counts in its own pixels, and a pinch shows a part of it.
+          const shown = window.visualViewport;
+          const x = viewX / zoom / shown.scale + shown.pageLeft - window.scrollX;
+          const y = viewY / zoom / shown.scale + shown.pageTop - window.scrollY;
           const EXT_TO_MIME = {
             jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif',
             webp: 'image/webp', svg: 'image/svg+xml', avif: 'image/avif', bmp: 'image/bmp',
@@ -176,17 +210,6 @@ final class BrowserContextMenuWebView: InputReportingWebView {
             if (!name || !mime) return name;
             return withExtension(name, mime);
           }
-          function titleFor(url, kind) {
-            if (/\\.pdf(?:$|[?#])/i.test(url)) {
-              return 'Download PDF';
-            }
-            switch (kind) {
-              case 'image': return 'Download Image';
-              case 'media': return 'Download Media';
-              case 'link': return 'Download Linked File';
-              default: return 'Download File';
-            }
-          }
           function backgroundImageUrl(node) {
             try {
               const style = window.getComputedStyle(node);
@@ -235,18 +258,13 @@ final class BrowserContextMenuWebView: InputReportingWebView {
             }
             return null;
           }
-          function firstDescendantUrl(node) {
-            if (!node || typeof node.querySelector !== 'function') return null;
-            const descendant = node.querySelector('img, video, audio, source, a[href], [src], [data-src]');
-            return descendant ? extractCandidate(descendant) : null;
-          }
           function candidate(url, kind, fallbackName, mimeOverride) {
             if (!url) return null;
             const mime = mimeOverride || mimeFromUrl(url) || null;
             return {
               url,
               suggestedFilename: inferFilename(url, mime, fallbackName || null),
-              menuTitle: titleFor(url, kind)
+              kind: /\\.pdf(?:$|[?#])/i.test(url) ? 'pdf' : kind
             };
           }
           function bingDetailMediaCandidate() {
@@ -266,6 +284,8 @@ final class BrowserContextMenuWebView: InputReportingWebView {
           function extractCandidate(node) {
             if (!node || node.nodeType !== 1) return null;
             const tag = node.tagName;
+            // The page's ground, and a document of its own that cannot be looked into.
+            if (['HTML', 'BODY', 'IFRAME', 'FRAME'].includes(tag)) return null;
             if (tag === 'IMG') {
               const url = normalizeUrl(node.currentSrc || node.src || node.getAttribute('src') || node.getAttribute('data-src'));
               if (url) {
@@ -313,7 +333,7 @@ final class BrowserContextMenuWebView: InputReportingWebView {
               return candidate(dataUrl, inferredKind, null);
             }
 
-            return firstDescendantUrl(node);
+            return null;
           }
 
           const stack = typeof document.elementsFromPoint === 'function'
@@ -349,12 +369,12 @@ final class BrowserContextMenuWebView: InputReportingWebView {
           }
 
           return null;
-        })(\(domX), \(domY));
+        })(\(point.x), \(point.y), \(pageZoom));
         """
 
         evaluateJavaScript(js) { result, error in
             guard error == nil else {
-                Self.logger.error("Resolve download candidate JS failed path=\(self.currentPath ?? "-", privacy: .public) error=\(String(describing: error), privacy: .public)")
+                Self.logger.error("Resolve download candidate JS failed path=\(self.currentPath ?? "-", privacy: .public)")
                 completion(nil)
                 return
             }
@@ -377,7 +397,7 @@ final class BrowserContextMenuWebView: InputReportingWebView {
                 return
             }
 
-            Self.logger.info("Resolved download candidate path=\(self.currentPath ?? "-", privacy: .public) title=\(candidate.menuTitle, privacy: .public) url=\(candidate.url, privacy: .public)")
+            Self.logger.info("Resolved download candidate path=\(self.currentPath ?? "-", privacy: .public) kind=\(candidate.kind.rawValue, privacy: .public) url=\(LXLog.loggableURL(candidate.url), privacy: .public)")
             completion(candidate)
         }
     }
@@ -388,7 +408,7 @@ final class BrowserContextMenuWebView: InputReportingWebView {
 
     private func presentDownloadContextMenu(for event: NSEvent, candidate: DownloadCandidate) {
         pendingDownloadCandidate = candidate
-        Self.logger.info("Presenting custom browser download menu path=\(self.currentPath ?? "-", privacy: .public) title=\(candidate.menuTitle, privacy: .public) url=\(candidate.url, privacy: .public)")
+        Self.logger.info("Presenting custom browser download menu path=\(self.currentPath ?? "-", privacy: .public) kind=\(candidate.kind.rawValue, privacy: .public) url=\(LXLog.loggableURL(candidate.url), privacy: .public)")
 
         let menu = super.menu(for: event) ?? NSMenu()
         let item = NSMenuItem(
@@ -430,9 +450,9 @@ final class BrowserContextMenuWebView: InputReportingWebView {
                 ""
             )
             if started {
-                Self.logger.info("Browser download bridge accepted tab=\(tabId, privacy: .public) url=\(candidate.url, privacy: .public)")
+                Self.logger.info("Browser download bridge accepted tab=\(tabId, privacy: .public) url=\(LXLog.loggableURL(candidate.url), privacy: .public)")
             } else {
-                Self.logger.error("Browser download bridge rejected tab=\(tabId, privacy: .public) url=\(candidate.url, privacy: .public)")
+                Self.logger.error("Browser download bridge rejected tab=\(tabId, privacy: .public) url=\(LXLog.loggableURL(candidate.url), privacy: .public)")
             }
         }
     }

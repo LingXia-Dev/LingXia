@@ -83,10 +83,13 @@ interface GpuPlatform {
     void uncover();
     /** Colours for the host chrome around this page (ARGB), from the palette it renders with. */
     void hostChrome(int canvas, int bar, int barLine, int content, int contentMuted, int accent, boolean dark);
+    /** Whether the clipboard holds something, without reading it: a read is shown to the person. */
+    boolean canPaste();
     /** Show or update the floating text menu ({@code {target, anchor, actions}} JSON), or close it for null. */
     void textMenu(String menu);
-    /** Put text on the clipboard: an accessibility Copy of a static selection. */
-    void copyText(String text);
+    /** Put text on the clipboard, with HTML (or null) for apps that take formatting; answered once
+     *  through {@code GpuView.nativeCopied(done, written)}. Any thread. */
+    void copy(String text, String html, long done);
     /** The mouse or stylus cursor over the page ({@code cursor} wire name), or null to leave it. */
     void cursor(String name);
 }

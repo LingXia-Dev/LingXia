@@ -70,8 +70,8 @@ extension GpuPageView {
         case .copy: copy(nil)
         case .paste: paste(nil)
         case .selectAll: selectAll(nil)
-        case .undo: _ = ime.editor?.history(undo: true)
-        case .redo: _ = ime.editor?.history(undo: false)
+        case .undo: undo(nil)
+        case .redo: redo(nil)
         }
     }
 }

@@ -191,6 +191,17 @@ pub(crate) fn resolve<B: Brush>(
             // The end of a paragraph is a stop of its own: deleting its last word joins nothing.
             if from.index() < end.index() && end.index() < next.index() {
                 end
+            } else if from.index() == end.index()
+                && let Some(newline) = from.downstream_cluster(layout)
+            {
+                // One line break at a time; a move goes on to a word on that line.
+                let start = cursor(layout, newline.text_range().end, false);
+                let line = Selection::new(start, start).hard_line_end(layout, false);
+                if motion.act != Act::Delete && next.index() < line.focus().index() {
+                    next
+                } else {
+                    start
+                }
             } else {
                 next
             }
@@ -205,9 +216,19 @@ pub(crate) fn resolve<B: Brush>(
                         .get(last.text_range())
                         .is_some_and(|last| !last.starts_with(char::is_whitespace))
             });
-            match last {
+            let word = match last {
                 Some(last) => cursor(layout, last.text_range().start, false),
                 None => from.previous_logical_word(layout),
+            };
+            // A word on a line above is reached one line break at a time.
+            let start = Selection::new(from, from)
+                .hard_line_start(layout, false)
+                .focus();
+            match start.upstream_cluster(layout) {
+                Some(newline) if word.index() < start.index() => {
+                    cursor(layout, newline.text_range().start, false)
+                }
+                _ => word,
             }
         }
         Unit::Word => word(layout, &shown.shown_text(value), from.index(), forward),
@@ -286,6 +307,66 @@ pub(crate) fn resolve<B: Brush>(
         line_end: target.affinity() == Affinity::Upstream,
         column: kept,
     })
+}
+
+/// A side of the text in reading order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Edge {
+    Start,
+    End,
+}
+
+/// The side of the text that `key` (with Shift when it `extends`) leads out of, when an editor drawn
+/// in `layout` has nothing left for it: no line for Up or Down, no text for the others.
+pub(crate) fn leads_out<B: Brush>(
+    key: CaretKey,
+    extends: bool,
+    layout: &Layout<B>,
+    shown: &ShownMap,
+    value: &str,
+    state: &Snapshot,
+) -> Option<Edge> {
+    use CaretKey::*;
+    let [anchor, focus] = state.selection;
+    let lines = matches!(key, Up | Down);
+    let forward = match key {
+        Backspace | Up => false,
+        Delete | Down => true,
+        Left => layout.is_rtl(),
+        Right => !layout.is_rtl(),
+        Home | End => return None,
+    };
+    if !lines && anchor != focus {
+        return None;
+    }
+    let edge = if forward { Edge::End } else { Edge::Start };
+    // An empty editor's layout holds its placeholder.
+    if value.is_empty() {
+        return Some(edge);
+    }
+    // A plain move leaves a selection from its edge on that side.
+    let (from, line_end) = match (extends || anchor == focus, forward) {
+        (true, _) => (focus, state.line_end),
+        (false, true) => (anchor.max(focus), true),
+        (false, false) => (anchor.min(focus), false),
+    };
+    let here = cursor(layout, shown.display_byte(value, from)?, line_end);
+    let out = match key {
+        Left => here.previous_visual(layout) == here,
+        Right => here.next_visual(layout) == here,
+        Backspace => here.upstream_cluster(layout).is_none(),
+        Delete => here.downstream_cluster(layout).is_none(),
+        _ => {
+            let [line, count] = caret_line(layout, &here.geometry(layout, 0.0));
+            if forward {
+                line + 1 >= count
+            } else {
+                line == 0
+            }
+        }
+    };
+    out.then_some(edge)
 }
 
 /// Whether the text runs to the right, so that Right goes forward: at the caret for a word, on

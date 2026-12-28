@@ -20,6 +20,8 @@ common:
 webview:
   load_error_title: "无法打开此页面"
   load_error_message: "请检查网络连接后重试。"
+  crashed_title: "此页面已停止运行"
+  crashed_message: "请尝试重新加载。"
   retry: "重试"
 
 # 注册表判定小程序不可用时的拒绝提示
@@ -134,7 +136,39 @@ browser:
   new_tab: "新建标签页"
   tabs: "标签页"
   downloads: "下载"
+  # The name of the file follows.
+  downloading: "正在下载"
+  downloaded: "已下载"
+  download_failed: "下载失败"
   settings: "设置"
+  # A site asks for the camera, the microphone or the place; the title names the site.
+  ask_camera: "此网站想使用相机。"
+  ask_microphone: "此网站想使用麦克风。"
+  ask_camera_microphone: "此网站想使用相机和麦克风。"
+  ask_location: "此网站想获取当前位置。"
+  allow: "允许"
+  dont_allow: "不允许"
+  # A server asks who the person is; the title names it. The second is for a server that is not
+  # that of the page, the third is added where the connection is plain http.
+  ask_login: "此网站要求输入用户名和密码。"
+  ask_login_elsewhere: "此服务器不属于你正在访问的网站。它要求输入用户名和密码。"
+  login_unprotected: "连接未加密。网络中的其他人可以读取你的密码。"
+  user_name: "用户名"
+  password: "密码"
+  sign_in: "登录"
+  # Back leads to a form's answer that is no longer kept.
+  ask_send_again: "要显示此页面，需要再次发送你填写的内容，这可能会重复下单或付款。"
+  send_again: "再次发送"
+  # A long press on a link or an image.
+  open_link_in_new_tab: "在新标签页中打开"
+  copy_link_address: "复制链接"
+  copy_image: "复制图片"
+  download_image: "下载图片"
+  download_media: "下载媒体文件"
+  download_linked_file: "下载链接的文件"
+  download_pdf: "下载 PDF"
+  download_file: "下载文件"
+  image_not_copied: "无法复制图片"
 
 # 下拉刷新的读屏播报（移动端原生壳）
 pull_refresh:

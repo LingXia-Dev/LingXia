@@ -327,16 +327,20 @@ unsafe fn window_server_image(
     }
     let n: isize = msg_send![window, windowNumber];
     if n <= 0 {
-        return Err("window is not on screen".to_string());
+        return Err("The window is off screen".into());
     }
     ids.push(n as usize as *const std::ffi::c_void);
     let array =
         unsafe { CFArray::new(None, ids.as_mut_ptr(), ids.len() as isize, std::ptr::null()) }
-            .ok_or("CFArrayCreate failed")?;
+            .ok_or("The window list could not be created")?;
 
     // Cocoa screen space (origin bottom-left of the primary screen) to Quartz (top-left).
     let on_screen: CGRect = msg_send![window, convertRectToScreen: frame];
     let screens: *mut AnyObject = msg_send![class!(NSScreen), screens];
+    let count: usize = msg_send![screens, count];
+    if count == 0 {
+        return Err("No display is available".into());
+    }
     let primary: *mut AnyObject = msg_send![screens, objectAtIndex: 0usize];
     let primary_frame: CGRect = msg_send![primary, frame];
     let bounds = CGRect::new(
@@ -347,7 +351,7 @@ unsafe fn window_server_image(
         on_screen.size,
     );
     unsafe { CGWindowListCreateImageFromArray(bounds, &array, CGWindowImageOption::BestResolution) }
-        .ok_or_else(|| "the window server returned no image of the window".to_string())
+        .ok_or_else(|| "The window server returned no image".into())
 }
 
 /// Whether the window server shows windows now: a locked screen or a sleeping display yields a
@@ -497,38 +501,43 @@ async fn take_app_screenshot_macos(window_id: Option<&str>) -> Result<Vec<u8>, E
         // `nextDrawable` stalling 1 s, so capture it from the view tree and each GPU page's
         // latest prepared frame instead.
         let occlusion: usize = msg_send![window, occlusionState];
-        let window_visible = occlusion & (1 << 1) != 0;
-        let composite = (window_visible && screen_shows_windows())
-            .then(|| window_server_image(window, frame).ok())
-            .flatten();
-        let rep: Option<objc2::rc::Retained<AnyObject>> = if let Some(image) = composite {
+        let composite = occlusion & (1 << 1) != 0 && screen_shows_windows();
+        let server = composite.then(|| {
+            let image = window_server_image(window, frame)?;
             let allocated: objc2::rc::Allocated<AnyObject> =
                 msg_send![class!(NSBitmapImageRep), alloc];
-            msg_send![allocated, initWithCGImage: &*image]
-        } else {
+            let bitmap: Option<objc2::rc::Retained<AnyObject>> =
+                msg_send![allocated, initWithCGImage: &*image];
+            let bitmap = bitmap.ok_or("The window server bitmap could not be created")?;
+            if !has_visible_pixels(&bitmap) {
+                return Err("The window server image is transparent".into());
+            }
+            Ok(bitmap)
+        });
+        let rep = capture_with_fallback(server, || {
             let bounds: CGRect = msg_send![content_view, bounds];
             let cached: Option<objc2::rc::Retained<AnyObject>> =
                 msg_send![content_view, bitmapImageRepForCachingDisplayInRect: bounds];
-            if let Some(cached) = &cached {
-                let _: () = msg_send![
-                    content_view,
-                    cacheDisplayInRect: bounds,
-                    toBitmapImageRep: &**cached
-                ];
-                // GPU pages present through Metal drawables, which caching cannot see; the
-                // SDK draws their last presented frames over the bitmap when it is linked.
-                if let Some(capture) = objc2::runtime::AnyClass::get(c"LingXiaGpuCapture") {
-                    let _: () =
-                        msg_send![capture, overlayContentView: content_view, into: &**cached];
-                }
+            let cached = cached.ok_or("the view cache could not create a bitmap")?;
+            let _: () = msg_send![
+                content_view,
+                cacheDisplayInRect: bounds,
+                toBitmapImageRep: &*cached
+            ];
+            // A cached bitmap alone omits layers drawn outside the view tree.
+            let capture = objc2::runtime::AnyClass::get(c"LingXiaGpuCapture")
+                .ok_or("the host lacks off-screen capture support")?;
+            let error: Option<objc2::rc::Retained<objc2_foundation::NSString>> =
+                msg_send![capture, overlayContentView: content_view, into: &*cached];
+            if let Some(error) = error {
+                return Err(error.to_string());
             }
-            cached
-        };
-        let Some(rep) = rep else {
-            let _ = sender.send(Err("could not create the window's bitmap".to_string()));
-            return;
-        };
-        let _ = sender.send(Ok(SendRep(rep)));
+            if !has_visible_pixels(&cached) {
+                return Err("the cached bitmap is transparent".into());
+            }
+            Ok(cached)
+        });
+        let _ = sender.send(rep.map(SendRep));
     });
 
     let rep = match timeout(SNAPSHOT_TIMEOUT, rx).await {
@@ -578,6 +587,100 @@ async fn take_app_screenshot_macos(window_id: Option<&str>) -> Result<Vec<u8>, E
     })
     .await
     .map_err(|e| Error::internal(format!("app screenshot encode worker failed: {e}")))?
+}
+
+#[cfg(target_os = "macos")]
+unsafe fn has_visible_pixels(rep: &objc2::runtime::AnyObject) -> bool {
+    use objc2::msg_send;
+    use objc2::runtime::AnyObject;
+
+    unsafe {
+        let width: isize = msg_send![rep, pixelsWide];
+        let height: isize = msg_send![rep, pixelsHigh];
+        if width <= 0 || height <= 0 {
+            return false;
+        }
+        let alpha: bool = msg_send![rep, hasAlpha];
+        if !alpha {
+            return true;
+        }
+        let planar: bool = msg_send![rep, isPlanar];
+        let bits: isize = msg_send![rep, bitsPerPixel];
+        let sample: isize = msg_send![rep, bitsPerSample];
+        let samples: isize = msg_send![rep, samplesPerPixel];
+        if !planar && bits == 32 && sample == 8 && samples == 4 {
+            let stride: isize = msg_send![rep, bytesPerRow];
+            let format: usize = msg_send![rep, bitmapFormat];
+            let data: *mut u8 = msg_send![rep, bitmapData];
+            if data.is_null() || stride / 4 < width {
+                return false;
+            }
+            // The bitmap owns the rows. Padding at the end of a row is not a pixel.
+            return (0..height).any(|y| {
+                let row = std::slice::from_raw_parts(data.offset(y * stride), width as usize * 4);
+                row_has_alpha(row, format)
+            });
+        }
+        // Let AppKit interpret planar and high-precision samples.
+        (0..height).any(|y| {
+            objc2::rc::autoreleasepool(|_| {
+                (0..width).any(|x| {
+                    let color: *mut AnyObject = msg_send![rep, colorAtX: x, y: y];
+                    if color.is_null() {
+                        return false;
+                    }
+                    let alpha: f64 = msg_send![color, alphaComponent];
+                    alpha > 0.0
+                })
+            })
+        })
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn row_has_alpha(row: &[u8], format: usize) -> bool {
+    const ALPHA_FIRST: usize = 1;
+    const LITTLE_ENDIAN_32: usize = 1 << 9;
+    // Little-endian storage reverses the four bytes of the pixel.
+    let first = (format & ALPHA_FIRST != 0) ^ (format & LITTLE_ENDIAN_32 != 0);
+    let alpha = if first { 0 } else { 3 };
+    row.as_chunks::<4>().0.iter().any(|pixel| pixel[alpha] != 0)
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn a_transparent_row_fails_but_a_black_pixel_is_visible() {
+    assert!(!row_has_alpha(&[255, 255, 255, 0], 0));
+    assert!(row_has_alpha(&[0, 0, 0, 0, 0, 0, 0, 255], 0));
+    assert!(row_has_alpha(&[255, 0, 0, 0], 1));
+    assert!(!row_has_alpha(&[255, 0, 0, 0], 1 | (1 << 9)));
+}
+
+#[cfg(target_os = "macos")]
+fn capture_with_fallback<T>(
+    server: Option<Result<T, String>>,
+    cached: impl FnOnce() -> Result<T, String>,
+) -> Result<T, String> {
+    match server {
+        Some(Ok(bitmap)) => Ok(bitmap),
+        Some(Err(error)) => cached().map_err(|reason| format!("{error} and {reason}.")),
+        None => cached(),
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn a_missing_server_image_only_fails_if_the_view_cache_also_fails() {
+    let missing = || Some(Err("server unavailable".to_owned()));
+    assert_eq!(capture_with_fallback(missing(), || Ok(42)), Ok(42));
+    let refused = || Err::<i32, _>("no frame".to_owned());
+    assert_eq!(capture_with_fallback(Some(Ok(7)), refused), Ok(7));
+    let error = capture_with_fallback(missing(), refused).unwrap_err();
+    assert!(error.contains("server unavailable") && error.contains("no frame"));
+    assert_eq!(
+        capture_with_fallback(None, refused).unwrap_err(),
+        "no frame"
+    );
 }
 
 #[cfg(target_os = "macos")]

@@ -686,18 +686,22 @@ fn begin_host_caption_drag(host: HWND, overlay: HWND, lparam: LPARAM) {
 }
 
 /// The overlay's pixels, premultiplied BGRA from the top. `glyphs` is how much of each pixel
-/// the glyphs take, drawn in white on black.
+/// the glyphs take, drawn in white on black. `plate` puts the window's own ground under the
+/// buttons: what a cover shows there may be a picture of any colour.
 fn compose_caption(
     client: RECT,
     strip: i32,
+    plate: bool,
     interaction: OverlayInteraction,
     glyphs: &[u32],
 ) -> Vec<u32> {
     let width = (client.right - client.left).max(0) as usize;
-    let (_, icon, dark) = crate::shell::windows_shell_frame_colors();
+    let (background, icon, dark) = crate::shell::windows_shell_frame_colors();
     // Nonzero alpha keeps the otherwise transparent drag strip and buttons hit-testable; what
     // lies lower beside the buttons is the page's.
     const TOUCHABLE: u32 = 0x0100_0000;
+    // The glyphs stay readable on it over black as over white.
+    const PLATE_ALPHA: u32 = 204;
     let mut pixels: Vec<u32> = (0..glyphs.len())
         .map(|index| {
             if index < strip.max(0) as usize * width {
@@ -722,25 +726,51 @@ fn compose_caption(
             ),
         };
         let glyph = if close_hover { 0xffffff } else { icon };
+        let round = plate && button == WindowsFrameButton::Minimize;
         for y in rect.top.max(0)..rect.bottom {
             for x in rect.left.max(0)..rect.right {
                 let index = y as usize * width + x as usize;
                 let Some(taken) = glyphs.get(index).map(|pixel| (pixel >> 8) & 0xff) else {
                     continue;
                 };
-                let over = |glyph: u32, ground: u32| {
-                    (glyph * taken * 255 + ground * ground_alpha * (255 - taken) + 32512) / 65025
+                let inside = if round {
+                    lower_left_coverage(rect, x, y)
+                } else {
+                    255
                 };
-                pixels[index] =
-                    [16, 8, 0]
-                        .into_iter()
-                        .fold(over(255, 255) << 24, |pixel, shift| {
-                            pixel | over((glyph >> shift) & 0xff, (ground >> shift) & 0xff) << shift
-                        });
+                let layers = [
+                    (
+                        background,
+                        if plate { PLATE_ALPHA * inside / 255 } else { 0 },
+                    ),
+                    (ground, (ground_alpha * inside / 255).max(1)),
+                    (glyph, taken),
+                ];
+                let channel = |of: &dyn Fn(u32) -> u32| {
+                    layers.iter().fold(0, |under, &(color, alpha)| {
+                        (of(color) * alpha + under * (255 - alpha) + 127) / 255
+                    })
+                };
+                pixels[index] = [16, 8, 0]
+                    .into_iter()
+                    .fold(channel(&|_| 255) << 24, |pixel, shift| {
+                        pixel | channel(&|color| (color >> shift) & 0xff) << shift
+                    });
             }
         }
     }
     pixels
+}
+
+/// How much of the pixel lies inside `rect` with its lower left corner rounded, of 255.
+fn lower_left_coverage(rect: RECT, x: i32, y: i32) -> u32 {
+    let radius = crate::dpi::px(8) as f32;
+    let right = radius - ((x - rect.left) as f32 + 0.5);
+    let up = radius - ((rect.bottom - y) as f32 - 0.5);
+    if right <= 0.0 || up <= 0.0 {
+        return 255;
+    }
+    ((radius - right.hypot(up) + 0.5).clamp(0.0, 1.0) * 255.0) as u32
 }
 
 fn upload_overlay(hwnd: HWND) {
@@ -796,7 +826,13 @@ fn upload_overlay(hwnd: HWND) {
         );
         let _ = GdiFlush();
         let pixels = std::slice::from_raw_parts_mut(bits as *mut u32, (width * height) as usize);
-        let drawn = compose_caption(client, strip, interaction, pixels);
+        let drawn = compose_caption(
+            client,
+            strip,
+            cover::hides_caption(host),
+            interaction,
+            pixels,
+        );
         pixels.copy_from_slice(&drawn);
         let size = windows::Win32::Foundation::SIZE {
             cx: width,
@@ -901,7 +937,7 @@ mod tests {
             hover: Some(WindowsFrameButton::Close),
             pressed: None,
         };
-        let pixels = compose_caption(client, 42, hover, &glyphs);
+        let pixels = compose_caption(client, 42, false, hover, &glyphs);
         let alpha = |index: usize| pixels[index] >> 24;
         assert_eq!([alpha(at(100, 41)), alpha(at(100, 42))], [1, 0]);
         assert_eq!(alpha(at(maximize.left as usize, 47)), 1);
@@ -909,6 +945,41 @@ mod tests {
         assert_eq!(pixels[middle(maximize)], 0xff00_0000 | icon);
         assert_eq!(pixels[middle(close)], 0xffff_ffff);
         assert_eq!(pixels[at(599, 0)], 0xffe8_2b2b);
+    }
+
+    #[test]
+    fn over_a_cover_the_buttons_can_be_told_from_any_picture() {
+        let _scale = crate::dpi::enter_test_scale(1.0);
+        let client = RECT {
+            left: 0,
+            top: 0,
+            right: 400,
+            bottom: 28,
+        };
+        let glyphs = vec![0; 400 * 28];
+        let pixels = compose_caption(client, 28, true, OverlayInteraction::default(), &glyphs);
+        let [(_, minimize), (_, maximize), _] = window_frame_button_rects(client);
+        let light = |rgb: u32| {
+            [(16, 0.2126), (8, 0.7152), (0, 0.0722)]
+                .into_iter()
+                .map(|(shift, share)| share * (f64::from((rgb >> shift) & 0xff) / 255.0).powf(2.2))
+                .sum::<f64>()
+        };
+        let (_, icon, _) = crate::shell::windows_shell_frame_colors();
+        let plate = pixels[(10 * 400 + maximize.left + 2) as usize];
+        for picture in [0x00_0000, 0xff_ffff, 0x80_8080] {
+            let through = 255 - (plate >> 24);
+            let seen = [16, 8, 0].into_iter().fold(0, |rgb, shift| {
+                let channel = |of: u32| (of >> shift) & 0xff;
+                rgb | (channel(plate) + channel(picture) * through / 255).min(255) << shift
+            });
+            let (a, b) = (light(seen), light(icon));
+            let contrast = (a.max(b) + 0.05) / (a.min(b) + 0.05);
+            assert!(contrast >= 3.0, "{contrast} over {picture:06x}");
+        }
+        // The rounded corner and the strip beside it stay the picture's, and take a press.
+        let corner = pixels[(27 * 400 + minimize.left) as usize];
+        assert_eq!([corner >> 24, pixels[0] >> 24], [1, 1]);
     }
 
     #[test]

@@ -284,6 +284,7 @@ private final class BannerView: NSView {
                 target: callbacks,
                 action: #selector(BannerCallbacks.dismiss)
             )
+            close.followName("lx_common_close")
             close.isBordered = false
             close.imagePosition = .imageOnly
             close.contentTintColor = .tertiaryLabelColor
@@ -341,7 +342,7 @@ private final class BannerView: NSView {
     }
 
     private static var closeImage: NSImage {
-        let symbol = NSImage(systemSymbolName: "xmark", accessibilityDescription: L10n.string("lx_common_close"))
+        let symbol = NSImage(systemSymbolName: "xmark", accessibilityDescription: nil)
             ?? NSImage()
         return symbol.withSymbolConfiguration(
             NSImage.SymbolConfiguration(pointSize: 9, weight: .medium)

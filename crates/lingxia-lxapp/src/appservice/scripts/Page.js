@@ -55,11 +55,6 @@
     },
     configurable: true,
   });
-  // A View `copy(text)`: the same write as `lx.clipboard.writeText`, so Logic's mocks see it.
-  Object.defineProperty(globalThis, "__lxCopyForView", {
-    value: (params, svc) => lxOf(svc).clipboard.writeText(params.text),
-    configurable: true,
-  });
   Object.defineProperty(globalThis, "__lxCaptureTimers", {
     value: captureTimers,
     enumerable: false,

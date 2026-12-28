@@ -94,6 +94,8 @@ mod system_appearance;
 #[cfg(all(target_os = "windows", feature = "terminal-runtime"))]
 mod terminal_fonts;
 #[cfg(all(target_os = "windows", feature = "runtime"))]
+mod tray_badge;
+#[cfg(all(target_os = "windows", feature = "runtime"))]
 mod tray_icon;
 #[cfg(all(target_os = "windows", feature = "host-api"))]
 pub mod window_host;
@@ -1054,6 +1056,7 @@ fn register_generated_mains(owner_app_id: &str, mains: &[GeneratedMainSurface]) 
                     )
                     .map_err(WindowsHostError::InvalidUi)?;
                     let path = options
+                        .start_only()
                         .resolved_url(&app)
                         .map_err(|error| WindowsHostError::InvalidUi(error.to_string()))?;
                     lingxia_surface::SurfaceContent::Lxapp {

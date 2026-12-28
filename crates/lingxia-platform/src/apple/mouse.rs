@@ -480,7 +480,7 @@ unsafe fn gpu_page_at(
 /// The view under window point `location` in `content_view`'s tree: what a real event there
 /// reaches.
 #[cfg(target_os = "macos")]
-unsafe fn view_at(
+pub(super) unsafe fn view_at(
     content_view: *mut objc2::runtime::AnyObject,
     location: objc2_foundation::NSPoint,
 ) -> Option<*mut objc2::runtime::AnyObject> {
