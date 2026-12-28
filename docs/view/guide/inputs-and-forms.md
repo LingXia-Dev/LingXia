@@ -268,7 +268,7 @@ export function render() {
   any `await` and insert your own result with the handle's `replaceRange(event.selection.start,
   event.selection.end, …)`; otherwise the plain text goes in. Android, HarmonyOS, macOS and
   Windows paste pictures and files, iOS pictures. Text and `html` come up to
-  2 MiB each; `omitted` names what was larger. With `"text"` in it, `text` is `''`; not prevented,
+  2 MiB each; `omitted` names what was larger, or too much for one paste together. With `"text"` in it, `text` is `''`; not prevented,
   nothing is inserted and the selection stays, as with text over 64 KiB, which no field inserts by itself.
   `text` is `''` too when the source gave only `html` or files, and the field then stays as it is.
 
@@ -319,6 +319,8 @@ export function render() {
   field takes back the composition and the handler is not called. If the handler throws, the field does
   nothing. A rejection comes too late for that: an `async` handler calls `event.preventDefault()` before
   anything that may fail.
+- `onChange` also brings what an input method is still composing, so the history above can step back
+  into half-typed pinyin or kana. The field's own history keeps only the finished text.
 - `canUndo` and `canRedo` say whether the menus offer the command, grayed or left out. A key press always
   reaches the handler, so the handler copes with nothing to undo.
 - A password field hears undo and redo. In a read-only field undo is the page's:

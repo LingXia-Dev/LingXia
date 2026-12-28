@@ -95,6 +95,13 @@ function editorMembers(cell, describe) {
       }
       const at = target('setSelection');
       if (!at) return;
+      // Past the end of a controlled text it can only mean the value this handler sets, seen in the render.
+      if (!cell.editor.binding && cell.editor.sent === undefined && end > at.value.length) {
+        checkRange({ length: Infinity }, start, end, 'setSelection');
+        pendingSelection.add(cell);
+        request(start, end);
+        return;
+      }
       checkRange(at.value, start, end, 'setSelection');
       // After a replaceRange in the same handler, still part of its undo step.
       request(start, end, cell.selection?.length === 4 && page.updates.has(cell) && liveEdit(cell));
