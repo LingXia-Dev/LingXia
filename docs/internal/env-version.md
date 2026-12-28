@@ -59,6 +59,10 @@ servers; a `dev` build cannot switch. Bootstrap reads
 `app_state/service-env.json` before initializing services; a missing or invalid
 override falls back to the build env.
 
+A Runner's launch chooses its service env (`LINGXIA_RUNNER_ENV`, from `lingxia dev --env`), whatever
+its build env is. Only a host that called `register_runner_host` reads the variable: it must not move
+a product app to the dev service.
+
 `serviceEnv.set({ env })` persists the target and
 requests exit; the new server and in-app App Link hosts take effect on the next
 launch, because providers are built once at startup and are never hot-swapped.
