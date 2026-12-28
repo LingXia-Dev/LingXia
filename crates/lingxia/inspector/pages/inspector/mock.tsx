@@ -90,7 +90,7 @@ export type MockActions = {
   setTab: (p: { tab: string }) => Promise<unknown>;
   reloadMockApp: () => Promise<unknown>;
   openScenarioEntry: (p: { installedMs: number; page: string }) => Promise<unknown>;
-  clearScenario: () => Promise<unknown>;
+  clearScenario: (p?: { installedMs: number }) => Promise<unknown>;
   resetMocks: () => Promise<unknown>;
   setMockRestart: (p: { restart: boolean }) => Promise<unknown>;
   dismissMockError: () => Promise<unknown>;
@@ -526,7 +526,7 @@ function ActiveScenario({
   const unknown = active.rules.length - counted.length;
   const summary = unknown
     ? `${hits} confirmed · ${unknown} rule counts unavailable`
-    : hits ? `${hits} ${hits === 1 ? 'call' : 'calls'} answered` : 'Waiting for a matching call';
+    : hits ? `${hits} ${hits === 1 ? 'matching call' : 'matching calls'}` : 'Waiting for a matching call';
   return (
     <view className="flex-col shrink-0 border-b border-line bg-accent-soft">
       <view className="flex-row items-center gap-2 px-3 py-1.5">
@@ -542,7 +542,7 @@ function ActiveScenario({
           <button
             aria-label="Network since scenario activation"
             onClick={() => {
-              const owner = active.appid ? ` owner:${active.appid}` : '';
+              const owner = active.appid ? ` appid:${active.appid}` : '';
               void actions.setNetFilter({ reset: true, query: `since:${active.installedMs}${owner}` });
               void actions.setTab({ tab: 'network' });
             }}
@@ -560,7 +560,7 @@ function ActiveScenario({
         </button>
         <button
           disabled={disabled}
-          onClick={() => void actions.clearScenario()}
+          onClick={() => void actions.clearScenario({ installedMs: active.installedMs })}
           className="px-2 py-1 rounded bg-surface border border-line hover:bg-neutral-soft shrink-0"
         >
           <text className={cx('text-xs font-medium', disabled ? 'text-faint' : 'text-text')}>Clear scenario</text>
@@ -682,7 +682,7 @@ export function MockPanel({ mock, actions }: { mock: MockData; actions: MockActi
               ? 'Another change is in progress…'
               : mock.stale
                 ? 'Reading the selection…'
-                : session.scenario && !session.scenario.suspended
+                : session.scenario && !session.blocked && !session.scenario.suspended
                   ? 'Scenario rules take priority over Mock and Real.'
                   : mock.restart
                     ? 'Reload the lxapp after changes. Runner stays open.'
@@ -764,7 +764,7 @@ export function MockPanel({ mock, actions }: { mock: MockData; actions: MockActi
           actions={actions}
         />
         <view className="flex-1 min-w-0 flex-col overflow-hidden">
-          {session.scenario && (
+          {session.scenario && !session.blocked && (
             <ActiveScenario
               key={String(session.scenario.installedMs)}
               active={session.scenario}

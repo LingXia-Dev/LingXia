@@ -480,9 +480,11 @@ impl InspectorSession {
                 json!({"installedMs":params["installedMs"], "page":params["page"]}),
                 "Open page".into(),
             )),
-            "clearScenario" => {
-                Ok(self.change_mocks(mock_method::CLEAR, json!({}), "No scenario".into()))
-            }
+            "clearScenario" => Ok(self.change_mocks(
+                mock_method::CLEAR,
+                json!({"installedMs":params["installedMs"]}),
+                "No scenario".into(),
+            )),
             "resetMocks" => Ok(self.change_mocks(
                 mock_method::RESET,
                 json!({}),

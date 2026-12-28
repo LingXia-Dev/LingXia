@@ -132,17 +132,17 @@ test('an installed scenario distinguishes waiting for requests from partial matc
   assert.ok(waiting.screen.getByText(/^Waiting for a matching call/));
   scenario.rules[0].hits = 3;
   const active = await mockTab({ scenario }, { restart: true });
-  assert.ok(active.screen.getByText('3 calls answered'));
+  assert.ok(active.screen.getByText('3 matching calls'));
   assert.ok(active.screen.getByText(/Scenario rules take priority/));
   const reload = await mockTab({}, { restart: true });
   assert.ok(reload.screen.getByText(/Runner stays open/));
   const paused = await mockTab({ scenario: { ...scenario, suspended: true } });
-  assert.equal(paused.screen.queryByText(/calls answered/), null);
+  assert.equal(paused.screen.queryByText(/matching calls/), null);
 });
 
 test('a scenario on top shows what reached it, and a blocked network the way out', async () => {
   const { screen, asked, button } = await mockTab({
-    blocked: true,
+    blocked: false,
     scenario: {
       label: 'wifi:b', appid: 'shop', suspended: false,
       rules: [{ index: 1, target: 'GET **/w', hits: 1 }, { index: 2, target: 'function f' }],
@@ -155,11 +155,10 @@ test('a scenario on top shows what reached it, and a blocked network the way out
   assert.ok(screen.getByText('Answers shop before the handlers'));
   assert.ok(screen.getByText('1 confirmed · 1 rule counts unavailable'));
   assert.ok(screen.getByText('?×'));
-  screen.click(button('Recover by clearing scenario'));
   screen.click(button('Clear scenario'));
   screen.click(button('Dismiss'));
   await screen.settle();
-  assert.deepEqual(asked.map(([name]) => name), ['clearScenario', 'clearScenario', 'dismissMockError']);
+  assert.deepEqual(asked.map(([name]) => name), ['clearScenario', 'dismissMockError']);
 });
 
 test('what a clear left behind can be cleared again, and a list that cannot be read is not empty', async () => {
@@ -245,7 +244,7 @@ test('network includes fallback requests since activation, scoped to the app', a
   screen.click(button('Network since scenario activation'));
   await screen.settle();
   assert.deepEqual(asked, [
-    ['setNetFilter', { reset: true, query: 'since:987 owner:shop' }],
+    ['setNetFilter', { reset: true, query: 'since:987 appid:shop' }],
     ['setTab', { tab: 'network' }],
   ]);
 });
@@ -304,4 +303,14 @@ test('group disclosure and search never apply a scenario', async () => {
   await screen.settle();
   assert.ok(visible());
   assert.deepEqual(asked, []);
+});
+
+test('a blocked transition offers recovery instead of stale active actions', async () => {
+  const { screen, asked, button } = await mockTab({ blocked: true, scenario: {
+    label: 'wifi:b', installedMs: 111, preview: { entries: [{ page: 'map', label: 'Map' }] }, rules: [],
+  } });
+  assert.equal(screen.queryByRole('button', { name: 'Open Map' }), null);
+  screen.click(button('Recover by clearing scenario'));
+  await screen.settle();
+  assert.deepEqual(asked, [['clearScenario', undefined]]);
 });

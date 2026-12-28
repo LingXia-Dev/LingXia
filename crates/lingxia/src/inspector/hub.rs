@@ -1993,6 +1993,7 @@ fn parse_query_tokens(raw: &str) -> Vec<QueryToken> {
                     | "kind"
                     | "app"
                     | "owner"
+                    | "appid"
                     | "mime"
                     | "type"
                     | "larger-than"
@@ -2144,6 +2145,10 @@ fn matches_single_net_token(
         Some("answer") => entry.answer.as_deref() == Some(v),
         Some("origin") => entry.origin.to_ascii_lowercase() == v,
         Some("kind") => entry.kind.to_ascii_lowercase().contains(v),
+        Some("appid") => entry
+            .owner
+            .as_deref()
+            .is_some_and(|id| id.eq_ignore_ascii_case(v)),
         Some("app" | "owner") => entry
             .owner
             .as_deref()
@@ -3704,8 +3709,12 @@ mod tests {
         for id in 1..=2 {
             hub.ingest_network_event(end_event(id, json!({"origin":"mock","answer":"scenario","answeredBy":"rule 1 (Home)","time":1000+id})));
         }
+        hub.ingest_network_event(end_event(
+            3,
+            json!({"origin":"mock","answer":"scenario","owner":"demo-admin","time":1003}),
+        ));
         let filter = NetFilter {
-            query: "since:1002 answer:scenario is:mock".into(),
+            query: "since:1002 appid:demo answer:scenario is:mock".into(),
             ..Default::default()
         };
         let data = hub.build_view_data(&filter, &LogFilter::default(), Some("n-2"));

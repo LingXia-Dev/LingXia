@@ -147,22 +147,30 @@ impl DevServerState {
         if name == method::RELOAD {
             return session.host(methods::lxapp::RESTART, Some(json!({"appid":CURRENT_APP})));
         }
+        // Check inside the change lock. Another client may have replaced the scenario
+        // between the Inspector snapshot and its click.
+        let checked = if params["installedMs"].is_u64() {
+            let mut status = session.host(network::STATUS, None)?;
+            if status["scenario"]["installedMs"] != params["installedMs"]
+                || status["suspended"] == true
+                || status["transitionPending"] == true
+            {
+                return Err(error(
+                    "invalid_scenario",
+                    "the active scenario changed or is unavailable",
+                ));
+            }
+            Some(status["scenario"].take())
+        } else {
+            None
+        };
         if name == method::OPEN_ENTRY {
-            let status = session.host(network::STATUS, None)?;
-            let active = &status["scenario"];
+            let active =
+                checked.ok_or_else(|| error("invalid_params", "missing scenario installation"))?;
             let page = params["page"]
                 .as_str()
                 .ok_or_else(|| error("invalid_params", "missing page"))?;
             let entries = active["preview"]["entries"].as_array();
-            if !params["installedMs"].is_u64()
-                || active["installedMs"] != params["installedMs"]
-                || status["suspended"] == true
-            {
-                return Err(error(
-                    "invalid_scenario",
-                    "this scenario is no longer active",
-                ));
-            }
             if !entries.is_some_and(|list| list.iter().any(|e| e["page"] == page)) {
                 return Err(error(
                     "invalid_params",
@@ -173,7 +181,11 @@ impl DevServerState {
                 "appid":active["appid"].as_str().unwrap_or(CURRENT_APP), "page":page, "shortcut":true
             })));
         }
-        let mut restarts = CURRENT_APP.to_string();
+        let mut restarts = checked
+            .as_ref()
+            .and_then(|active| active["appid"].as_str())
+            .unwrap_or(CURRENT_APP)
+            .to_string();
         let mut result = match name {
             method::SELECT => {
                 let mode = params["mode"]
@@ -190,13 +202,9 @@ impl DevServerState {
             method::USE => {
                 let scenario = Scenario::from_params(&params, &self.scenario_roots())?;
                 let mut appid = params["appid"].as_str().map(str::to_owned);
-                if let Some(expected) = params["installedMs"].as_u64() {
-                    let status = session.host(network::STATUS, None)?;
-                    let active = &status["scenario"];
-                    if active["installedMs"] != expected
-                        || active["source"] != scenario.source
+                if let Some(active) = checked {
+                    if active["source"] != scenario.source
                         || active["variant"].as_str() != scenario.variant.as_deref()
-                        || status["suspended"] == true
                     {
                         return Err(error(
                             "invalid_scenario",
@@ -2252,6 +2260,18 @@ mod tests {
                 )
                 .is_err()
         );
+        assert!(
+            state
+                .mock_request(&session, method::CLEAR, json!({"installedMs":2}))
+                .is_err()
+        );
+        session.status["transitionPending"] = json!(true);
+        assert!(
+            state
+                .mock_request(&session, method::OPEN_ENTRY, params.clone())
+                .is_err()
+        );
+        session.status["transitionPending"] = json!(false);
         state
             .mock_request(&session, method::OPEN_ENTRY, params)
             .unwrap();
