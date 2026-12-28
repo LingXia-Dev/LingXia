@@ -94,6 +94,13 @@ impl Version {
             return Err(VersionError::InvalidFormat);
         }
 
+        if parts.iter().any(|part| {
+            part.is_empty()
+                || !part.bytes().all(|b| b.is_ascii_digit())
+                || (part.len() > 1 && part.starts_with('0'))
+        }) {
+            return Err(VersionError::InvalidComponent);
+        }
         let major = parts[0]
             .parse()
             .map_err(|_| VersionError::InvalidComponent)?;
@@ -379,12 +386,11 @@ impl UpdatePackageInfo {
         installed_version: Option<&str>,
         installed_checksum: Option<&str>,
     ) -> bool {
+        let Ok(candidate) = Version::parse(&self.version) else {
+            return false;
+        };
         let Some(installed) = installed_version else {
             return true;
-        };
-        // An unreadable server version cannot be shown to be newer.
-        let Ok(candidate) = Version::parse(self.version.trim()) else {
-            return false;
         };
         let Ok(installed) = Version::parse(installed.trim()) else {
             return true;
@@ -538,6 +544,26 @@ pub trait UpdateProvider: Send + Sync + 'static {
     ) -> BoxFuture<'a, Result<Option<UpdatePackageInfo>, ProviderError>>;
 }
 
+// Keep the request and stage in order, including republished drafts with
+// identical versions. Unrelated targets can still download concurrently.
+#[doc(hidden)]
+pub fn package_update_lock(scope: String) -> std::sync::Arc<tokio::sync::Mutex<()>> {
+    use std::{
+        collections::HashMap,
+        sync::{Arc, LazyLock, Mutex, Weak},
+    };
+    type Locks = HashMap<String, Weak<tokio::sync::Mutex<()>>>;
+    static REQUESTS: LazyLock<Mutex<Locks>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+    let mut locks = REQUESTS.lock().unwrap_or_else(|e| e.into_inner());
+    locks.retain(|_, lock| lock.strong_count() > 0);
+    if let Some(lock) = locks.get(&scope).and_then(Weak::upgrade) {
+        return lock;
+    }
+    let lock = Arc::new(tokio::sync::Mutex::new(()));
+    locks.insert(scope, Arc::downgrade(&lock));
+    lock
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
@@ -589,6 +615,10 @@ mod tests {
         assert!(Version::parse("1.2.3").is_ok());
         assert!(Version::parse("1").is_err());
         assert!(Version::parse("1.2").is_err());
+        for bad in ["01.2.3", "1.+2.3", "1.2.4294967296", "1.2.3-rc.1"] {
+            assert!(Version::parse(bad).is_err());
+            assert!(!package(bad, "a").should_replace(Channel::Release, None, None));
+        }
         assert!(Version::parse("1.2.3.4").is_err());
     }
 
@@ -676,6 +706,10 @@ mod tests {
         assert!(!zero_minor.matches(&Version::parse("0.2.0").unwrap()));
         assert!(zero_minor.matches(&Version::parse("0.2.5").unwrap()));
         assert!(!zero_minor.matches(&Version::parse("0.3.0").unwrap()));
+
+        let patch = PluginVersionReq::parse("^0.0.7").unwrap();
+        assert!(patch.matches(&Version::parse("0.0.7").unwrap()));
+        assert!(!patch.matches(&Version::parse("0.0.8").unwrap()));
 
         for rejected in [
             "",

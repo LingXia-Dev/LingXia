@@ -208,3 +208,10 @@ fn response_floor_does_not_identify_the_package_format() {
         );
     }
 }
+
+#[tokio::test]
+async fn exact_query_cannot_stage_another_version() {
+    let host = TestHost::new(Channel::Release);
+    assert!(ensure_target_version_ready(&host, "1.1.0").await.is_err());
+    assert_eq!(host.downloads.load(Ordering::SeqCst), 0);
+}

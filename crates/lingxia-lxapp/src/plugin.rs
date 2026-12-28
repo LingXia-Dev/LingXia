@@ -524,7 +524,13 @@ pub(crate) async fn check_plugin_update(
     })
 }
 
-fn archive_dest_path(downloads_dir: &Path, plugin_id: &str, url: &str, version: &str) -> PathBuf {
+fn archive_dest_path(
+    downloads_dir: &Path,
+    plugin_id: &str,
+    url: &str,
+    version: &str,
+    digest: &str,
+) -> PathBuf {
     use std::collections::hash_map::DefaultHasher;
     use std::hash::{Hash, Hasher};
     let mut hasher = DefaultHasher::new();
@@ -532,6 +538,7 @@ fn archive_dest_path(downloads_dir: &Path, plugin_id: &str, url: &str, version: 
     plugin_id.hash(&mut hasher);
     url.hash(&mut hasher);
     version.hash(&mut hasher);
+    digest.hash(&mut hasher);
     downloads_dir.join(format!(
         "lxplugin_{:016x}_{}.tar.zst",
         hasher.finish(),
@@ -547,7 +554,13 @@ async fn download_plugin_archive(
 ) -> Result<PathBuf, lingxia_error::Error> {
     let downloads_dir = plugin_downloads_dir(runtime);
     fs::create_dir_all(&downloads_dir)?;
-    let archive_path = archive_dest_path(&downloads_dir, plugin_id, &pkg.url, &pkg.version);
+    let archive_path = archive_dest_path(
+        &downloads_dir,
+        plugin_id,
+        &pkg.url,
+        &pkg.version,
+        &pkg.checksum_sha256,
+    );
     let _protection =
         protect_from_cleanup([archive_path.clone(), archive_path.with_extension("part")]);
     if archive_path.exists() && archive::verify_sha256(&archive_path, &pkg.checksum_sha256).is_ok()
@@ -1386,6 +1399,9 @@ async fn stage_plugin_candidate(
     req: &PluginVersionReq,
     require_match: bool,
 ) -> Result<Option<String>, lingxia_error::Error> {
+    let _request = lingxia_update::package_update_lock(download_key(fingermark, plugin_id))
+        .lock_owned()
+        .await;
     let Some((pkg, resolved_channel)) =
         check_plugin_update(host_appid, plugin_id, req, host_channel).await?
     else {
@@ -1430,10 +1446,11 @@ async fn stage_plugin_candidate(
         }
     }
 
-    // Already staged with the same version + checksum?
     if let Some(pending) = &state.pending
         && Path::new(&pending.zip_path).is_file()
-        && pkg.matches_installed(
+        && Version::parse(&pending.version_string()).is_ok_and(|v| req.matches(&v))
+        && !pkg.should_replace(
+            resolved_channel,
             Some(&pending.version_string()),
             pending.checksum_sha256.as_deref(),
         )
@@ -1452,10 +1469,10 @@ async fn stage_plugin_candidate(
         let _ = fs::remove_file(&archive_path);
         lingxia_error::Error::invalid_data(format!("{plugin_id} lxplugin.json: {e}"))
     })?;
-    if manifest.lx_plugin_id != plugin_id {
+    if manifest.lx_plugin_id != plugin_id || manifest.version != pkg.version {
         let _ = fs::remove_file(&archive_path);
         return Err(lingxia_error::Error::invalid_arg(format!(
-            "staged plugin {} lxplugin.json has mismatched lxPluginId '{}'",
+            "staged plugin {} lxplugin.json has mismatched version or lxPluginId '{}'",
             plugin_id, manifest.lx_plugin_id
         )));
     }

@@ -615,7 +615,17 @@ impl UpdateManager {
         version: &str,
     ) -> Result<PathBuf, lingxia_error::Error> {
         lxapp_runtime::refuse_registered_owner(lxappid)?;
-        let dest = self.dest_path_for_url(url);
+        let identity = format!(
+            "{}:{}:{}",
+            lxapp_fingermark(lxappid, release_type),
+            version,
+            checksum_sha256
+        );
+        let dest = self.downloads_dir.join(format!(
+            "{}_{}",
+            Self::hash_url(&identity),
+            filename_from_url_or_hash(url)
+        ));
         let _cleanup_protection =
             crate::cache::protect_from_cleanup([dest.clone(), dest.with_extension("part")]);
         if dest.exists() {
@@ -706,12 +716,6 @@ impl UpdateManager {
         )
         .with_appid(lxappid);
         Ok(dest)
-    }
-
-    /// Compute a destination path for the provided URL inside the downloads directory.
-    fn dest_path_for_url(&self, url: &str) -> PathBuf {
-        let name = filename_from_url_or_hash(url);
-        self.downloads_dir.join(name)
     }
 
     /// Utility: hash url to a deterministic short hex string.

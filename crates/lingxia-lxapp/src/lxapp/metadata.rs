@@ -469,6 +469,22 @@ pub(crate) fn stage_download(
         let mut table = txn
             .open_table(DOWNLOADED_TABLE)
             .map_err(|e| metadata_error("open downloaded table", e))?;
+        if let Some(value) = table
+            .get(key.as_str())
+            .map_err(|e| metadata_error("read pending install", e))?
+        {
+            let old: PendingUpdateRecord = serde_json::from_slice(value.value())?;
+            if std::path::Path::new(&old.zip_path).is_file()
+                && (record.version < old.version
+                    || (release_type == Channel::Release
+                        && record.version == old.version
+                        && record.checksum_sha256 != old.checksum_sha256))
+            {
+                return Err(lingxia_error::Error::invalid_data(
+                    "a newer or conflicting package is already pending",
+                ));
+            }
+        }
         let serialized = serde_json::to_vec(&record)?;
         table
             .insert(key.as_str(), serialized.as_slice())
@@ -733,13 +749,6 @@ pub(crate) struct InstalledPluginRecord {
 }
 
 impl InstalledPluginRecord {
-    pub(crate) fn high_water(&self) -> &SemanticVersion {
-        self.failed
-            .as_ref()
-            .unwrap_or(&self.version)
-            .max(&self.version)
-    }
-
     pub fn version_string(&self) -> String {
         self.version.to_version_string()
     }
@@ -755,13 +764,6 @@ pub(crate) struct PendingPluginRecord {
 }
 
 impl PendingPluginRecord {
-    pub(crate) fn high_water(&self) -> &SemanticVersion {
-        self.failed
-            .as_ref()
-            .unwrap_or(&self.version)
-            .max(&self.version)
-    }
-
     pub fn version_string(&self) -> String {
         self.version.to_version_string()
     }
