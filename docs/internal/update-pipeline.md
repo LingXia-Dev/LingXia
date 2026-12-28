@@ -66,12 +66,20 @@ dependency. The bundled floor still applies to matching copies.
   protected through staging. Activation consumes the matching pending record
   and writes the whole application and plugin set in one redb transaction.
   Packages without a lock resolve plugins per session.
+- Offline archive installs and built-in assets with a release lock require a
+  verified snapshot for the same app or the original compressed plugin at
+  `lxplugin/<id>/<lowercase-sha256>.lxplugin` in host assets. An unpacked
+  directory cannot establish the archive digest. Check every pin before
+  selecting the new app. On failure remove only directories created by that
+  attempt. A reused directory still belongs to the previous installation.
 - Release OTA installs occupy a separate trial key. Reads prefer the trial.
   Both slots and pending plugin directories survive orphan cleanup. Only a
   matching installation path can confirm the trial at page `OnReady`.
-  A trial that fails setup before execution can restore a primary
-  slot for the next open. Its failed version blocks reactivation. Setup success
-  marks possible user data writes, after which recovery requires a forward fix.
+  If setup fails or a trial directory disappears before execution, select
+  the previous primary for normal validation on the next open.
+  Quarantine a failed first install when no primary exists. In either case
+  block the failed release until a higher version arrives. Once execution
+  may have begun, recovery requires a forward fix.
   Silence, process exit and timeout alone cannot justify rollback.
 - An OTA-managed app whose setup fails can stage a newer signed candidate
   using the host platform and update provider without a live app. Normal open

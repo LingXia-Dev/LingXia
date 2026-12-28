@@ -62,7 +62,12 @@ no version for.
 Use the [build and launch rules](runtime-compatibility.md#build-and-launch-decisions)
 when changing CLI output. A patch must preserve its line's View contract.
 For a new line, verify the [published readers](runtime-compatibility.md#evidence-and-limits)
-before preparing the version PR and before tagging.
+before preparing the version PR and before tagging. Register its first
+`ABI/hash` under `major.minor` in
+[`view-lines.json`](../../tools/lingxia-cli/src/commands/publish/view-lines.json).
+Fetch release tags and run `node scripts/release/verify-view-contract.mjs X.Y.Z`.
+A new decoder must retain every supported historical reader. Never change a
+published entry to match a newer compiler.
 
 A change to CLI-generated output that a host line inside the window cannot read
 must either emit the old form for that `minRuntime` or raise the CLI's
