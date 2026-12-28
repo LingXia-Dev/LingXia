@@ -2200,7 +2200,7 @@ export function render({ data, actions }: View) {
               </view>
             )}
 
-            <view className="flex-row items-center gap-1">
+            <view className="flex-row items-center gap-0.5 bg-surface-sunken p-0.5 rounded-md border border-line">
               <button
                 aria-label="All levels"
                 aria-pressed={allLevels}
