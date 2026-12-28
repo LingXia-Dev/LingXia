@@ -1067,7 +1067,19 @@ mod tests {
                 keys(&["native notes.*", "GET /v[12]/"]),
             )
             .unwrap();
-        assert_eq!(selected(&mocks), ["real", "mixed", "mock", "mock", "mixed"]);
+        // The live regex also selects the versioned prefix of the summary endpoint.
+        assert!(matches!(
+            mocks.decide("app", "GET", "https://h/v1/qoe/summary").0,
+            MockDecision::Mock { .. }
+        ));
+        assert_eq!(
+            mocks.decide("app", "GET", "https://h/qoe/summary").0,
+            MockDecision::Real
+        );
+        assert_eq!(
+            selected(&mocks),
+            ["mixed", "mixed", "mock", "mock", "mixed"]
+        );
         // `*` leaves out what `**` also takes, and `?` the calls with a query.
         for (target, key) in [("GET **/files/*", 4), ("GET **/qoe/summary?", 0)] {
             mocks
