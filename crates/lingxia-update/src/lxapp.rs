@@ -128,13 +128,10 @@ fn ensure_runtime_version_compatible<H: LxAppUpdateHost>(
     host: &H,
     pkg: &UpdatePackageInfo,
 ) -> Result<(), UpdateError> {
+    // The service may raise the advertised floor. Only the authenticated
+    // archive can identify its own format and readable package line.
     pkg.ensure_runtime_compatible(host.runtime_version(), host.target_appid())
-        .map_err(runtime_compatibility_to_update_error)?;
-    crate::ensure_package_line_readable(
-        pkg.min_runtime_trimmed(),
-        host.target_appid(),
-        &pkg.version,
-    )
+        .map_err(runtime_compatibility_to_update_error)
 }
 
 pub fn spawn_background_update_check<H: LxAppUpdateHost>(host: H, current_version: Option<String>) {

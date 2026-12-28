@@ -190,3 +190,21 @@ async fn an_app_the_provider_does_not_publish_is_only_not_found() {
     assert_eq!(error.code(), lingxia_error::code::NOT_FOUND);
     assert_eq!(error.reason(), None);
 }
+
+#[test]
+fn response_floor_does_not_identify_the_package_format() {
+    let mut host = TestHost::new(Channel::Release);
+    for (floor, allowed) in [
+        ("0.1.0", true),
+        ("1.0.9", true),
+        ("1.1.0", false),
+        ("bad", false),
+    ] {
+        host.package.min_runtime = Some(floor.into());
+        assert_eq!(
+            ensure_runtime_version_compatible(&host, &host.package).is_ok(),
+            allowed,
+            "{floor}"
+        );
+    }
+}
