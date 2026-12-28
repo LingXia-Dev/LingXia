@@ -53,7 +53,7 @@ async function inspector(tab, mock) {
     return { ok: true };
   };
   const names = ['setTab', 'clearActive', 'selectMock', 'useScenario', 'clearScenario', 'resetMocks',
-    'setMockRestart', 'dismissMockError', 'copyText'];
+    'reloadMockApp', 'openScenarioEntry', 'setMockRestart', 'dismissMockError', 'copyText'];
   const screen = await render(page, {
     data: { tab, mock },
     actions: Object.fromEntries(names.map((name) => [name, action(name)])),
@@ -64,7 +64,7 @@ async function inspector(tab, mock) {
 test('a press asks for exactly one change, named by its target', async () => {
   const { screen, asked, button } = await mockTab();
   for (const name of ['GET **/cart: Mock', 'native notes.list: Real', 'orders.submit: Real',
-    'All apps: Mock', 'Reset mocks', 'Use scenario wifi', 'Reapply scenario wifi:b', 'Copy key GET **/offers',
+    'All apps: Mock', 'Reset mocks', 'Use scenario wifi', 'Reload app', 'Copy key GET **/offers',
     // Selected already.
     'GET **/cart: Real', 'native notes.list: Mock', 'Auto-reload app']) {
     screen.click(button(name));
@@ -77,7 +77,7 @@ test('a press asks for exactly one change, named by its target', async () => {
     ['selectMock', { mode: 'all' }],
     ['resetMocks', undefined],
     ['useScenario', { name: 'wifi' }],
-    ['useScenario', { name: 'wifi:b' }],
+    ['reloadMockApp', undefined],
     ['copyText', { text: '"GET **/offers"', label: 'Copied handler key' }],
     ['setMockRestart', { restart: true }],
   ]);
@@ -115,7 +115,7 @@ test('filters narrow their own lists without hiding errors or changing the selec
   screen.fill(screen.getByRole('textbox', { name: 'Filter handlers' }), 'notes');
   await screen.settle();
   assert.equal(screen.queryByRole('button', { name: 'Use scenario wifi' }), null);
-  assert.ok(button('Reapply scenario wifi:b'));
+  assert.ok(screen.getByText('Active'));
   assert.equal(screen.queryByRole('button', { name: 'GET **/cart: Mock' }), null);
   assert.ok(button('native notes.list: Real'));
   assert.ok(screen.getByText('mocks/cart.ts:12: TypeError: x'));
@@ -214,4 +214,26 @@ test('outside a dev session it says how to start one, and a host without one has
   // The tab it was left on in a host with one.
   const { screen: left } = await inspector('mock', null);
   assert.ok(left.getByRole('textbox', { name: 'Filter network requests' }));
+});
+
+test('preview is local, a static scenario stays active and only a stateful one resets', async () => {
+  const scenario = { label: 'wifi:b', rules: [{ index: 1, hits: 1, installed: false }] };
+  const { screen, button, asked } = await mockTab({ scenario });
+  screen.click(button('Preview scenario wifi'));
+  await screen.settle();
+  assert.ok(screen.getByText('Wi-Fi'));
+  assert.ok(screen.getByText(/^All rules used up/));
+  assert.equal(screen.queryByRole('button', { name: 'Reset state' }), null);
+  assert.equal(screen.queryByRole('button', { name: 'Use scenario wifi:b' }), null);
+  assert.deepEqual(asked, []);
+  const stateful = await mockTab({ scenario, scenarios: [{
+    name: 'wifi:b', active: true, stateful: true, entries: [{ label: 'Map', page: 'map' }],
+  }] });
+  stateful.screen.click(stateful.button('Open Map'));
+  stateful.screen.click(stateful.button('Reset state'));
+  await stateful.screen.settle();
+  assert.deepEqual(stateful.asked, [
+    ['openScenarioEntry', { name: 'wifi:b', page: 'map' }],
+    ['useScenario', { name: 'wifi:b' }],
+  ]);
 });

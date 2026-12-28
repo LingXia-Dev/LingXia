@@ -480,6 +480,14 @@ impl InspectorSession {
                     format!("Scenario {name}"),
                 ))
             }
+            "reloadMockApp" => {
+                Ok(self.change_mocks(mock_method::RELOAD, json!({}), "Reload app".into()))
+            }
+            "openScenarioEntry" => Ok(self.change_mocks(
+                mock_method::OPEN_ENTRY,
+                json!({"name":params["name"], "page":params["page"]}),
+                "Open page".into(),
+            )),
             "clearScenario" => {
                 Ok(self.change_mocks(mock_method::CLEAR, json!({}), "No scenario".into()))
             }
@@ -503,7 +511,9 @@ impl InspectorSession {
 
     /// Start one change on the Mock tab; its outcome shows there.
     fn change_mocks(&self, method: &'static str, mut params: Value, doing: String) -> Value {
-        params["restart"] = json!(self.lock_ui().mock_restart);
+        if !matches!(method, mock_method::RELOAD | mock_method::OPEN_ENTRY) {
+            params["restart"] = json!(self.lock_ui().mock_restart);
+        }
         let ui = Arc::clone(&self.ui);
         let started = self.mocks.change(method, params, doing, move |applied| {
             let mut ui = ui.lock().unwrap_or_else(|poisoned| poisoned.into_inner());

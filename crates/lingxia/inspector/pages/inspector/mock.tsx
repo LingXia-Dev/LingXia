@@ -25,6 +25,16 @@ type MockFunctions = {
   rows?: MockRow[];
 };
 
+type Scenario = {
+  name: string;
+  group?: string;
+  about?: string | null;
+  active?: boolean;
+  error?: string;
+  stateful?: boolean;
+  entries?: { label: string; page: string }[] | null;
+};
+
 type MockSession = {
   whole: Selected;
   /** What an app without mocks gets. */
@@ -38,7 +48,7 @@ type MockSession = {
     suspended: boolean;
   } | null;
   /** Null until read. */
-  scenarios: { name: string; about?: string | null; active?: boolean; error?: string }[] | null;
+  scenarios: Scenario[] | null;
   testRun: boolean;
   changing: boolean;
   blocked: boolean;
@@ -63,6 +73,8 @@ export type MockData = {
 export type MockActions = {
   selectMock: (p: { mode: 'all' | 'none'; target?: string }) => Promise<unknown>;
   useScenario: (p: { name: string }) => Promise<unknown>;
+  reloadMockApp: () => Promise<unknown>;
+  openScenarioEntry: (p: { name: string; page: string }) => Promise<unknown>;
   clearScenario: () => Promise<unknown>;
   resetMocks: () => Promise<unknown>;
   setMockRestart: (p: { restart: boolean }) => Promise<unknown>;
@@ -364,8 +376,9 @@ function Scenarios({
 }) {
   const filter = useLocal('');
   const query = filter.value.trim().toLowerCase();
+  const preview = useLocal('');
   const visible = (session.scenarios ?? []).filter(
-    (item) => !query || item.name.toLowerCase().includes(query) || item.about?.toLowerCase().includes(query),
+    (item) => !query || item.group?.toLowerCase().includes(query) || item.name.toLowerCase().includes(query) || item.about?.toLowerCase().includes(query),
   );
   return (
     <view className="h-2/5 sm:h-auto sm:w-80 shrink-0 flex-col border-b sm:border-b-0 sm:border-r border-line bg-surface">
@@ -390,43 +403,52 @@ function Scenarios({
             None yet. Each JSON file under tests/scenarios/ is one.
           </text>
         )}
-        {visible.map((scenario) => (
-          <view
-            key={scenario.name}
-            className={cx(
-              'flex-row items-start gap-2 px-3 py-2 border-b border-line/50',
-              scenario.active && 'bg-accent-soft',
-            )}
-          >
-            <view className="flex-1 min-w-0 flex-col">
-              <text
-                className={cx(
-                  'font-mono text-xs break-all mb-0.5',
-                  scenario.active ? 'font-semibold text-accent' : 'text-text',
+        {visible.map((scenario, index) => {
+          const open = preview.value === scenario.name;
+          const [file, variant] = scenario.name.split(':');
+          const heading = scenario.group && file !== visible[index - 1]?.name.split(':')[0];
+          return (
+            <view key={scenario.name} className="flex-col border-b border-line/50">
+              {heading && (
+                <text className="px-3 py-1 text-xs font-semibold text-muted bg-surface-sunken">{scenario.group}</text>
+              )}
+              <view className={cx('flex-row items-center gap-2 px-3 py-1', scenario.active && 'bg-accent-soft')}>
+                <button
+                  aria-label={`Preview scenario ${scenario.name}`}
+                  aria-expanded={open}
+                  onClick={() => preview.set(open ? '' : scenario.name)}
+                  className="flex-1 min-w-0 flex-col items-start py-1 rounded hover:bg-neutral-soft"
+                >
+                  <text className={cx('text-xs break-all', scenario.active ? 'font-semibold text-accent' : 'text-text')}>
+                    {open ? '▾ ' : '▸ '}{variant ?? file}
+                  </text>
+                </button>
+                {scenario.active ? (
+                  <text className="text-xs font-medium text-accent">Active</text>
+                ) : !scenario.error && (
+                  <button
+                    aria-label={`Use scenario ${scenario.name}`}
+                    disabled={disabled}
+                    onClick={() => void actions.useScenario({ name: scenario.name })}
+                    className="px-2 py-0.5 rounded border shrink-0 bg-surface-raised border-line hover:bg-neutral-soft"
+                  >
+                    <text className={cx('text-xs font-medium', disabled ? 'text-faint' : 'text-text')}>Use</text>
+                  </button>
                 )}
-              >
-                {scenario.name}
-              </text>
-              {(scenario.error || scenario.about) && (
-                <text className={cx('text-xs', scenario.error ? 'text-danger' : 'text-muted')}>
-                  {scenario.error ?? scenario.about}
-                </text>
+              </view>
+              {scenario.error ? (
+                <text className="px-3 pb-2 text-xs text-danger">{scenario.error}</text>
+              ) : (open || scenario.active || query) && (
+                <view className="px-3 pb-2 gap-1 flex-col">
+                  <text className="text-xs text-muted select-text">{scenario.about || scenario.name}</text>
+                  {scenario.entries && scenario.entries.length > 0 && !scenario.active && (
+                    <text className="text-xs text-muted">Pages · {scenario.entries.map((entry) => entry.label).join(', ')}</text>
+                  )}
+                </view>
               )}
             </view>
-            {!scenario.error && (
-              <button
-                aria-label={`${scenario.active ? 'Reapply' : 'Use'} scenario ${scenario.name}`}
-                disabled={disabled}
-                onClick={() => void actions.useScenario({ name: scenario.name })}
-                className="px-2 py-0.5 rounded border shrink-0 bg-surface-raised border-line hover:bg-neutral-soft"
-              >
-                <text className={cx('text-xs font-medium', disabled ? 'text-faint' : 'text-text')}>
-                  {scenario.active ? 'Reapply' : 'Use'}
-                </text>
-              </button>
-            )}
-          </view>
-        ))}
+          );
+        })}
       </scroll>
     </view>
   );
@@ -434,16 +456,19 @@ function Scenarios({
 
 function ActiveScenario({
   active,
+  item,
   disabled,
   actions,
 }: {
   active: NonNullable<MockSession['scenario']>;
+  item?: Scenario;
   disabled: boolean;
   actions: MockActions;
 }) {
   const expanded = useLocal(false);
   const counted = active.rules.filter((rule) => typeof rule.hits === 'number');
   const matched = counted.filter((rule) => (rule.hits ?? 0) > 0).length;
+  const exhausted = active.rules.length > 0 && active.rules.every((rule) => rule.installed === false);
   const unknown = active.rules.length - counted.length;
   return (
     <view className="flex-col shrink-0 border-b border-line bg-accent-soft">
@@ -455,10 +480,11 @@ function ActiveScenario({
           <text className="text-xs text-muted">
             {active.suspended
               ? 'Paused during the test run'
+              : exhausted ? 'All rules used up. New requests follow the handler selection.'
               : unknown > 0
                 ? `Rules matched: ${matched} · ${unknown} unknown`
                 : matched === 0
-                  ? 'No matches yet. Refresh the page or repeat the action.'
+                  ? 'No matches yet. Trigger a request in the app.'
                   : `Rules matched: ${matched} of ${active.rules.length}`}
           </text>
         </view>
@@ -477,6 +503,23 @@ function ActiveScenario({
           <text className={cx('text-xs font-medium', disabled ? 'text-faint' : 'text-text')}>Clear</text>
         </button>
       </view>
+      {item && !active.suspended && (item.stateful || !!item.entries?.length) && (
+        <view className="flex-row flex-wrap items-center gap-2 px-3 pb-2">
+          {item.stateful && (
+            <button disabled={disabled} onClick={() => void actions.useScenario({ name: item.name })}
+              className="rounded px-2 py-1 bg-surface border border-line hover:bg-neutral-soft">
+              <text className="text-xs font-medium text-text">Reset state</text>
+            </button>
+          )}
+          {item.entries?.map((entry, index) => (
+            <button key={String(index)} disabled={disabled}
+              onClick={() => void actions.openScenarioEntry({ name: item.name, page: entry.page })}
+              className="rounded px-2 py-1 bg-surface border border-line hover:bg-neutral-soft">
+              <text className="text-xs font-medium text-accent">Open {entry.label}</text>
+            </button>
+          ))}
+        </view>
+      )}
       {expanded.value && (
         <scroll className="max-h-32 bg-surface border-t border-line">
           <text className="px-3 py-1 text-xs text-muted">
@@ -556,6 +599,10 @@ export function MockPanel({ mock, actions }: { mock: MockData; actions: MockActi
                     ? 'Reload the lxapp after changes. Runner stays open.'
                     : 'Changes apply to new requests.'}
         </text>
+        <button disabled={disabled} onClick={() => void actions.reloadMockApp()}
+          className="px-2 py-1 rounded border bg-surface border-line hover:bg-neutral-soft">
+          <text className="text-xs font-medium text-text">Reload app</text>
+        </button>
         <button
           onClick={() => void actions.setMockRestart({ restart: !mock.restart })}
           aria-pressed={mock.restart}
@@ -632,6 +679,7 @@ export function MockPanel({ mock, actions }: { mock: MockData; actions: MockActi
             <ActiveScenario
               key={session.scenario.label}
               active={session.scenario}
+              item={session.scenarios?.find((row) => row.active)}
               disabled={disabled}
               actions={actions}
             />

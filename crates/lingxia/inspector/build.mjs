@@ -33,6 +33,8 @@ const actionNames = [
   'replayRequest',
   'selectMock',
   'useScenario',
+  'reloadMockApp',
+  'openScenarioEntry',
   'clearScenario',
   'resetMocks',
   'setMockRestart',

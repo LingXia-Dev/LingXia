@@ -498,14 +498,13 @@ fn scenario_rows(found: &Value, active: &Value) -> Vec<Value> {
             let variant = text(usable)
                 .strip_prefix(name)
                 .and_then(|rest| rest.strip_prefix(':'));
-            let about = match variant {
-                Some(variant) => list(&found["variants"])
-                    .find(|one| one["name"] == variant)
-                    .map(|one| one["description"].clone()),
-                None => None,
-            };
+            let details = variant.and_then(|key| list(&found["variants"]).find(|one| one["name"] == key)).unwrap_or(&Value::Null);
+            let about = details.get("description").cloned();
             json!({
                 "name": usable,
+                "group": found["title"].as_str().unwrap_or(name),
+                "entries": details.get("entries").filter(|v|v.is_array()).unwrap_or(&found["entries"]),
+                "stateful": found["stateful"] == true || details["stateful"] == true,
                 "about": about
                     .filter(Value::is_string)
                     .unwrap_or_else(|| match &found["description"] {
@@ -594,8 +593,8 @@ mod tests {
         assert_eq!(
             view["scenarios"],
             json!([
-                { "name": "wifi", "about": "Wi-Fi", "active": false },
-                { "name": "wifi:b", "about": "Net B", "active": true },
+                { "name": "wifi", "about": "Wi-Fi", "active": false, "group":"Wi-Fi","entries":null,"stateful":false },
+                { "name": "wifi:b", "about": "Net B", "active": true, "group":"Wi-Fi","entries":null,"stateful":false },
                 { "name": "broken", "error": "not valid JSON" },
             ])
         );
