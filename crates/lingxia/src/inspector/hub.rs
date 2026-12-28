@@ -121,6 +121,8 @@ pub struct NetworkEntry {
     pub seq: u64,
     pub source: NetworkSource,
     pub origin: String,
+    answer: Option<String>,
+    answered_by: Option<String>,
     pub kind: String,
     pub owner: Option<String>,
     pub page_path: Option<String>,
@@ -319,18 +321,39 @@ pub struct LogFilter {
     pub collapse_dups: bool,
 }
 
+impl LogFilter {
+    fn all_levels() -> Vec<String> {
+        ["error", "warn", "info", "debug", "verbose"]
+            .into_iter()
+            .map(str::to_owned)
+            .collect()
+    }
+
+    pub(super) fn toggle_level(&mut self, level: &str) {
+        let all = Self::all_levels();
+        if !all.iter().any(|item| item == level) {
+            return;
+        }
+        if self.levels.len() == all.len() {
+            self.levels.clear();
+        }
+        if let Some(index) = self.levels.iter().position(|item| item == level) {
+            self.levels.remove(index);
+            if self.levels.is_empty() {
+                self.levels = all;
+            }
+        } else {
+            self.levels.push(level.to_owned());
+        }
+    }
+}
+
 impl Default for LogFilter {
     fn default() -> Self {
         Self {
             source: "all".into(),
             app: "all".into(),
-            levels: vec![
-                "error".into(),
-                "warn".into(),
-                "info".into(),
-                "debug".into(),
-                "verbose".into(),
-            ],
+            levels: Self::all_levels(),
             query: String::new(),
             regex: false,
             collapse_dups: true,
@@ -349,6 +372,8 @@ pub struct UiPrefs {
     pub response_mode: String,
     pub split_ratio: f64,
     pub auto_scroll: bool,
+    /// Restart the lxapp after each change on the Mock tab.
+    pub mock_restart: bool,
 }
 
 impl Default for UiPrefs {
@@ -362,6 +387,7 @@ impl Default for UiPrefs {
             response_mode: "pretty".into(),
             split_ratio: 0.48,
             auto_scroll: true,
+            mock_restart: false,
         }
     }
 }
@@ -381,7 +407,8 @@ pub type ChangeListener = Arc<dyn Fn() + Send + Sync>;
 struct Inner {
     logs: VecDeque<LogEntry>,
     requests: VecDeque<NetworkEntry>,
-    /// Index from `NetworkEntry::id` to current position in `requests` (rebuilt on pop_front).
+    reading: Option<String>,
+    /// Index from `NetworkEntry::id` to current position in `requests`.
     request_index: HashMap<String, usize>,
     /// Approximate body bytes each request holds, and their sum.
     body_costs: HashMap<String, usize>,
@@ -398,6 +425,7 @@ impl Inner {
         Self {
             logs: VecDeque::with_capacity(512),
             requests: VecDeque::with_capacity(256),
+            reading: None,
             request_index: HashMap::new(),
             body_costs: HashMap::new(),
             body_total: 0,
@@ -422,6 +450,7 @@ impl Inner {
             }
         }
         self.request_index.clear();
+        self.reading = None;
         self.body_costs.clear();
         self.body_total = 0;
     }
@@ -449,7 +478,7 @@ impl Inner {
             if self.body_total <= MAX_TOTAL_BODY_BYTES {
                 break;
             }
-            if idx == keep_idx {
+            if idx == keep_idx || self.reading.as_ref() == Some(&req.id) {
                 continue;
             }
             let Some(cost) = self.body_costs.get_mut(&req.id).filter(|cost| **cost > 0) else {
@@ -482,7 +511,7 @@ impl Inner {
             if total <= MAX_TOTAL_IMAGE_BYTES {
                 break;
             }
-            if idx == protected {
+            if idx == protected || self.reading.as_ref() == Some(&req.id) {
                 continue;
             }
             if let Some(img) = req.response_image.take() {
@@ -509,7 +538,11 @@ impl Inner {
             return;
         }
         if self.requests.len() >= MAX_REQUESTS {
-            if let Some(oldest) = self.requests.pop_front()
+            let skip = self
+                .requests
+                .front()
+                .is_some_and(|r| self.reading.as_ref() == Some(&r.id));
+            if let Some(oldest) = self.requests.remove(usize::from(skip))
                 && let Some(cost) = self.body_costs.remove(&oldest.id)
             {
                 self.body_total = self.body_total.saturating_sub(cost);
@@ -856,6 +889,8 @@ impl InspectorHub {
             seq,
             source: NetworkSource::View,
             origin: origin.to_string(),
+            answer: obs.answer.as_ref().map(|a| a.kind.to_string()),
+            answered_by: obs.answer.map(|a| a.by),
             kind: "view-fetch".to_string(),
             owner: (!obs.appid.is_empty()).then_some(obs.appid),
             page_path: (!obs.page_path.is_empty()).then_some(obs.page_path),
@@ -939,6 +974,8 @@ impl InspectorHub {
                             seq,
                             source: NetworkSource::Logic,
                             origin,
+                            answer: event["answer"].as_str().map(str::to_owned),
+                            answered_by: event["answeredBy"].as_str().map(str::to_owned),
                             kind: event
                                 .get("kind")
                                 .and_then(Value::as_str)
@@ -1089,6 +1126,8 @@ impl InspectorHub {
                                 seq,
                                 source: NetworkSource::Logic,
                                 origin,
+                                answer: event["answer"].as_str().map(str::to_owned),
+                                answered_by: event["answeredBy"].as_str().map(str::to_owned),
                                 kind: event
                                     .get("kind")
                                     .and_then(Value::as_str)
@@ -1172,6 +1211,23 @@ impl InspectorHub {
             inner.logs.clear();
         }
         self.notify();
+    }
+
+    pub(super) fn other_stream_open(&self, appid: &str, since: u64) -> bool {
+        let inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        inner.requests.iter().any(|r| {
+            r.owner.as_deref() == Some(appid)
+                && r.kind == "sse"
+                && r.outcome == "inFlight"
+                && (r.started_ms < since || r.answer.as_deref() != Some("scenario"))
+        })
+    }
+
+    pub(super) fn keep_open_request(&self, id: Option<&str>) {
+        let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        inner.reading = id
+            .filter(|id| inner.request_index.contains_key(*id))
+            .map(str::to_owned);
     }
 
     pub fn get_request(&self, id: &str) -> Option<NetworkEntry> {
@@ -1293,6 +1349,7 @@ impl InspectorHub {
                     "id": r.id,
                     "source": r.source.as_str(),
                     "origin": r.origin,
+                    "answer": r.answer,
                     "kind": r.kind,
                     "owner": r.owner,
                     "method": r.method,
@@ -1375,6 +1432,8 @@ impl InspectorHub {
             parse_query_tokens(&log_filter.query)
         };
 
+        let mut level_counts = HashMap::<&str, usize>::new();
+        let mut matched = 0;
         let mut log_rows: Vec<Value> = Vec::new();
         let mut prev_key: Option<LogKey> = None;
 
@@ -1382,7 +1441,7 @@ impl InspectorHub {
             if regex_error.is_some() {
                 continue;
             }
-            if !matches_log_filter(
+            if !matches_log_scope(
                 entry,
                 log_filter,
                 &parsed_log_query,
@@ -1390,6 +1449,12 @@ impl InspectorHub {
             ) {
                 continue;
             }
+            // Other levels remain discoverable within the same source, app and search.
+            *level_counts.entry(&entry.level).or_default() += 1;
+            if !log_filter.levels.contains(&entry.level) {
+                continue;
+            }
+            matched += 1;
             if log_filter.collapse_dups {
                 let key = (
                     entry.source,
@@ -1422,6 +1487,8 @@ impl InspectorHub {
             "console": {
                 "total": total_logs,
                 "filtered": log_rows.len(),
+                "matched": matched,
+                "levelCounts": level_counts,
                 "errorCount": error_count,
                 "warnCount": warn_count,
                 "apps": apps,
@@ -1921,9 +1988,12 @@ fn parse_query_tokens(raw: &str) -> Vec<QueryToken> {
                     | "host"
                     | "source"
                     | "origin"
+                    | "answer"
+                    | "since"
                     | "kind"
                     | "app"
                     | "owner"
+                    | "appid"
                     | "mime"
                     | "type"
                     | "larger-than"
@@ -2069,8 +2139,16 @@ fn matches_single_net_token(
         Some("status" | "status-code") => matches_status_token(entry, v),
         Some("domain" | "host") => entry.host.to_lowercase().contains(v),
         Some("source") => entry.source.as_str() == v,
+        Some("since") => v
+            .parse::<u64>()
+            .is_ok_and(|start| entry.started_ms >= start),
+        Some("answer") => entry.answer.as_deref() == Some(v),
         Some("origin") => entry.origin.to_ascii_lowercase() == v,
         Some("kind") => entry.kind.to_ascii_lowercase().contains(v),
+        Some("appid") => entry
+            .owner
+            .as_deref()
+            .is_some_and(|id| id.eq_ignore_ascii_case(v)),
         Some("app" | "owner") => entry
             .owner
             .as_deref()
@@ -2236,7 +2314,7 @@ fn sort_network_entries(
     });
 }
 
-fn matches_log_filter(
+fn matches_log_scope(
     entry: &LogEntry,
     filter: &LogFilter,
     tokens: &[QueryToken],
@@ -2249,9 +2327,6 @@ fn matches_log_filter(
         && !filter.app.is_empty()
         && entry.appid.as_deref() != Some(filter.app.as_str())
     {
-        return false;
-    }
-    if !filter.levels.iter().any(|lvl| lvl == &entry.level) {
         return false;
     }
     if filter.query.trim().is_empty() {
@@ -2705,6 +2780,8 @@ fn request_detail_json(r: &NetworkEntry) -> Value {
     obj.insert("id".into(), json!(r.id));
     obj.insert("source".into(), json!(r.source.as_str()));
     obj.insert("origin".into(), json!(r.origin));
+    obj.insert("answer".into(), json!(r.answer));
+    obj.insert("answeredBy".into(), json!(r.answered_by));
     obj.insert("kind".into(), json!(r.kind));
     obj.insert("owner".into(), json!(r.owner));
     obj.insert("pagePath".into(), json!(r.page_path));
@@ -2829,133 +2906,6 @@ fn request_detail_json(r: &NetworkEntry) -> Value {
     obj.insert("events".into(), json!(r.events));
     obj.insert("eventCount".into(), json!(r.events.len()));
     Value::Object(obj)
-}
-
-fn truncate_for_agent(text: &str, max_chars: usize) -> String {
-    let mut out = String::new();
-    for (i, ch) in text.chars().enumerate() {
-        if i >= max_chars {
-            out.push_str("\n... (truncated)");
-            break;
-        }
-        out.push(ch);
-    }
-    out
-}
-
-/// Build a concise, structured, auto-redacted Markdown snippet for pasting a
-/// single network request directly into a coding agent prompt.
-pub fn build_agent_request_context(r: &NetworkEntry) -> String {
-    let mut out = String::new();
-    out.push_str(&format!(
-        "### LingXia Network Request\n- **{}** `{}` -> **{}** ({})\n",
-        r.method,
-        r.url,
-        format_status(r),
-        format_duration(r.duration_ms, &r.outcome),
-    ));
-
-    let mut meta = vec![format!(
-        "**Source**: {} ({}/{})",
-        r.source.as_str(),
-        r.origin,
-        r.kind
-    )];
-    if let Some(owner) = r.owner.as_deref().filter(|s| !s.is_empty()) {
-        meta.push(format!("**App**: `{owner}`"));
-    }
-    if let Some(page) = r.page_path.as_deref().filter(|s| !s.is_empty()) {
-        meta.push(format!("**Page**: `{page}`"));
-    }
-    meta.push(format!("**Time**: {}", r.time_label));
-    out.push_str(&format!("- {}\n", meta.join(" | ")));
-
-    if r.ttfb_ms.is_some() || r.duration_ms.is_some() {
-        let ttfb = r.ttfb_ms.unwrap_or(0.0).max(0.0);
-        let total = r.duration_ms.unwrap_or(ttfb).max(ttfb);
-        let setup =
-            (r.dns_ms.unwrap_or(0.0) + r.connect_ms.unwrap_or(0.0) + r.tls_ms.unwrap_or(0.0))
-                .min(ttfb)
-                .max(0.0);
-        let sent_end = r.request_sent_ms.map(|s| s.min(ttfb).max(setup));
-        let send = sent_end.map(|end| (end - setup).max(0.0));
-        let wait = (ttfb - sent_end.unwrap_or(setup)).max(0.0);
-        let dl = (total - ttfb).max(0.0);
-        let mut parts = Vec::new();
-        if let Some(d) = r.dns_ms {
-            parts.push(format!("DNS {d:.1}ms"));
-        }
-        if let Some(c) = r.connect_ms {
-            parts.push(format!("TCP {c:.1}ms"));
-        }
-        if let Some(t) = r.tls_ms {
-            parts.push(format!("TLS {t:.1}ms"));
-        }
-        if r.connection_reused {
-            parts.push("Reused Conn".to_string());
-        }
-        if let Some(s) = send {
-            parts.push(format!("Request Sent {s:.1}ms"));
-        }
-        if r.ttfb_ms.is_some() {
-            parts.push(format!("Waiting (TTFB) {wait:.1}ms"));
-        }
-        if r.duration_ms.is_some() {
-            parts.push(format!("Download {dl:.1}ms"));
-            parts.push(format!("Total {total:.1}ms"));
-        }
-        out.push_str(&format!("- **Timing**: {}\n", parts.join(" · ")));
-    }
-
-    if let Some(err) = r.error.as_deref().filter(|s| !s.is_empty()) {
-        out.push_str(&format!("- **Error**: {}\n", redact_text_secrets(err)));
-    }
-
-    if !r.request_headers.is_empty() {
-        out.push_str("\n#### Request Headers\n```\n");
-        for (k, v) in r.request_headers.iter().take(24) {
-            out.push_str(&format!("{k}: {v}\n"));
-        }
-        out.push_str("```\n");
-    }
-
-    if let Some(body) = &r.request_body {
-        let text = truncate_for_agent(&body.pretty(), 2000);
-        let lang = if body.json().is_some() { "json" } else { "" };
-        out.push_str(&format!("\n#### Request Body\n```{lang}\n{text}\n```\n"));
-    }
-    if request_body_missing(r) {
-        out.push_str(&format!(
-            "\n_Request body ({}) was not captured whole._\n",
-            format_bytes(r.request_bytes)
-        ));
-    }
-
-    if !r.response_headers.is_empty() {
-        out.push_str("\n#### Response Headers\n```\n");
-        for (k, v) in r.response_headers.iter().take(24) {
-            out.push_str(&format!("{k}: {v}\n"));
-        }
-        out.push_str("```\n");
-    }
-
-    if let Some(body) = &r.response_body {
-        let text = truncate_for_agent(&body.pretty(), 3000);
-        let lang = if body.json().is_some() { "json" } else { "" };
-        out.push_str(&format!("\n#### Response Body\n```{lang}\n{text}\n```\n"));
-    } else if !r.events.is_empty() {
-        let sample: Vec<&Value> = r.events.iter().take(10).collect();
-        let text = truncate_for_agent(
-            &serde_json::to_string_pretty(&sample).unwrap_or_default(),
-            3000,
-        );
-        out.push_str(&format!(
-            "\n#### Stream Events ({} total)\n```json\n{text}\n```\n",
-            r.events.len()
-        ));
-    }
-
-    out
 }
 
 pub fn parse_url_parts(url: &str) -> (String, String, Vec<(String, String)>) {
@@ -3141,6 +3091,8 @@ mod tests {
             seq: 1,
             source: NetworkSource::Logic,
             origin: "network".into(),
+            answer: None,
+            answered_by: None,
             kind: "fetch".into(),
             owner: Some("app.demo".into()),
             page_path: None,
@@ -3189,6 +3141,19 @@ mod tests {
     }
 
     #[test]
+    fn console_selects_from_all_combines_levels_and_returns_to_all() {
+        let mut filter = LogFilter::default();
+        filter.toggle_level("error");
+        assert_eq!(filter.levels, ["error"]);
+        filter.toggle_level("warn");
+        assert_eq!(filter.levels, ["error", "warn"]);
+        filter.toggle_level("error");
+        assert_eq!(filter.levels, ["warn"]);
+        filter.toggle_level("warn");
+        assert_eq!(filter.levels, LogFilter::all_levels());
+    }
+
+    #[test]
     fn collapses_consecutive_duplicate_logs_and_enriches_json_and_stacks() {
         let hub = InspectorHub::new_for_test();
         let make_msg = |appid: Option<&str>, level: LogLevel, text: &str| LogMessage {
@@ -3218,6 +3183,23 @@ mod tests {
 
         let data = hub.build_view_data(&NetFilter::default(), &LogFilter::default(), None);
         assert_eq!(data["console"]["total"], 4);
+        assert_eq!(data["console"]["matched"], 4);
+        assert_eq!(data["console"]["filtered"], 3);
+        assert_eq!(
+            data["console"]["levelCounts"],
+            json!({"info": 3, "error": 1})
+        );
+        let errors = hub.build_view_data(
+            &NetFilter::default(),
+            &LogFilter {
+                levels: vec!["error".into()],
+                ..Default::default()
+            },
+            None,
+        );
+        assert_eq!(errors["console"]["matched"], 1);
+        assert_eq!(errors["console"]["levelCounts"]["info"], 3);
+        assert_eq!(errors["console"]["rows"][0]["level"], "error");
         assert_eq!(data["console"]["errorCount"], 1);
         assert_eq!(data["console"]["apps"], json!(["demo", "subapp"]));
         let rows = data["console"]["rows"].as_array().unwrap();
@@ -3239,6 +3221,7 @@ mod tests {
             },
             None,
         );
+        assert_eq!(filtered["console"]["levelCounts"], json!({"info": 1}));
         let frows = filtered["console"]["rows"].as_array().unwrap();
         assert_eq!(frows.len(), 1);
         assert_eq!(frows[0]["json"]["role"], "admin");
@@ -3287,6 +3270,7 @@ mod tests {
             method: "GET".into(),
             url: slow_url,
             origin: ViewFetchOrigin::Network,
+            answer: None,
             started_ms: 1_700_000_000_100,
             ttfb_ms: Some(45.0),
             duration_ms: 185.0,
@@ -3353,7 +3337,7 @@ mod tests {
         );
         assert!(filtered_with_sel["network"]["selected"].is_null());
 
-        // Request vs. Response timing breakdown & Copy-for-Agent context
+        // Request vs. Response timing breakdown
         let post_detail =
             hub.build_view_data(&NetFilter::default(), &LogFilter::default(), Some("n-1"));
         assert_eq!(post_detail["network"]["selected"]["requestSentMs"], 2.5);
@@ -3361,13 +3345,6 @@ mod tests {
         assert_eq!(post_detail["network"]["selected"]["downloadMs"], 4.0);
         assert_eq!(sorted["network"]["selected"]["waitingMs"], 45.0);
         assert_eq!(sorted["network"]["selected"]["downloadMs"], 140.0);
-
-        let entry = hub.get_request("n-1").unwrap();
-        let agent_md = build_agent_request_context(&entry);
-        assert!(agent_md.contains("### LingXia Network Request"));
-        assert!(agent_md.contains("Request Sent 2.5ms"));
-        assert!(agent_md.contains("Waiting (TTFB) 5.5ms"));
-        assert!(agent_md.contains("ALPHA_99"));
     }
 
     #[test]
@@ -3487,13 +3464,6 @@ mod tests {
         let row1 = &view1["network"]["rows"][0];
         assert!(row1["setupPct"].as_f64().unwrap() > 0.0);
 
-        let md1 = build_agent_request_context(&hub.get_request("n-91").unwrap());
-        assert!(md1.contains("DNS 10.0ms"));
-        assert!(md1.contains("TCP 20.0ms"));
-        assert!(md1.contains("TLS 30.0ms"));
-        assert!(md1.contains("Request Sent 5.0ms"));
-        assert!(md1.contains("Waiting (TTFB) 35.0ms"));
-
         let view2 = hub.build_view_data(&NetFilter::default(), &LogFilter::default(), Some("n-92"));
         let sel2 = &view2["network"]["selected"];
         assert_eq!(sel2["connectionReused"], true);
@@ -3501,8 +3471,6 @@ mod tests {
         assert_eq!(sel2["requestSentMs"], 1.0);
         assert_eq!(sel2["waitingMs"], 20.0);
         assert_eq!(sel2["downloadMs"], 10.0);
-        let md2 = build_agent_request_context(&hub.get_request("n-92").unwrap());
-        assert!(md2.contains("Reused Conn"));
     }
 
     fn end_event(id: u64, extra: Value) -> Value {
@@ -3533,6 +3501,7 @@ mod tests {
             method: "GET".into(),
             url: test_url("https", "api.local", "/v1/page?token=hush"),
             origin: ViewFetchOrigin::Network,
+            answer: None,
             started_ms: 1_700_000_000_000,
             ttfb_ms: None,
             duration_ms: 0.0,
@@ -3546,6 +3515,27 @@ mod tests {
             error: None,
             cancelled: false,
         }
+    }
+
+    #[test]
+    fn view_fetch_scenario_answers_are_searchable() {
+        let hub = InspectorHub::new_for_test();
+        hub.ingest_view_fetch(ViewFetchObservation {
+            in_flight: false,
+            origin: ViewFetchOrigin::Mock,
+            answer: Some(lxapp::host::ViewFetchAnswer {
+                kind: "scenario",
+                by: "rule 1 (Home)".into(),
+            }),
+            ..view_fetch(7)
+        });
+        let filter = NetFilter {
+            query: "answer:scenario is:mock".into(),
+            ..Default::default()
+        };
+        let data = hub.build_view_data(&filter, &LogFilter::default(), Some("v-7"));
+        assert_eq!(data["network"]["rows"].as_array().unwrap().len(), 1);
+        assert_eq!(data["network"]["selected"]["answeredBy"], "rule 1 (Home)");
     }
 
     #[test]
@@ -3631,12 +3621,7 @@ mod tests {
             br#"{"password":"hush"}"#
         );
         let shown = hub.build_view_data(&NetFilter::default(), &LogFilter::default(), Some("n-1"));
-        for text in [
-            shown.to_string(),
-            build_curl(&entry),
-            build_agent_request_context(&entry),
-            format!("{entry:?}"),
-        ] {
+        for text in [shown.to_string(), build_curl(&entry), format!("{entry:?}")] {
             assert!(!text.contains("hush"), "{text}");
         }
     }
@@ -3739,6 +3724,55 @@ mod tests {
         });
         assert!(hub.get_request("n-1").is_none());
         assert!(hub.get_request("v-1").is_none());
+    }
+
+    #[test]
+    fn scenario_requests_remain_mocked_and_can_be_scoped_to_a_run() {
+        let hub = InspectorHub::new_for_test();
+        for id in 1..=2 {
+            hub.ingest_network_event(end_event(id, json!({"origin":"mock","answer":"scenario","answeredBy":"rule 1 (Home)","time":1000+id})));
+        }
+        hub.ingest_network_event(end_event(
+            3,
+            json!({"origin":"mock","answer":"scenario","owner":"demo-admin","time":1003}),
+        ));
+        let filter = NetFilter {
+            query: "since:1002 appid:demo answer:scenario is:mock".into(),
+            ..Default::default()
+        };
+        let data = hub.build_view_data(&filter, &LogFilter::default(), Some("n-2"));
+        assert_eq!(data["network"]["rows"].as_array().unwrap().len(), 1);
+        assert_eq!(data["network"]["selected"]["answeredBy"], "rule 1 (Home)");
+        assert_eq!(data["network"]["selected"]["canReplay"], false);
+    }
+
+    #[test]
+    fn only_open_streams_outside_the_current_scenario_warn() {
+        let hub = InspectorHub::new_for_test();
+        hub.ingest_network_event(end_event(
+            1,
+            json!({"kind":"sse","outcome":"inFlight","time":10,"answer":"scenario"}),
+        ));
+        assert!(!hub.other_stream_open("demo", 10));
+        assert!(hub.other_stream_open("demo", 11));
+        assert!(!hub.other_stream_open("other", 11));
+        hub.ingest_network_event(end_event(1, json!({"kind":"sse","time":10})));
+        assert!(!hub.other_stream_open("demo", 11));
+    }
+
+    #[test]
+    fn capture_rollover_keeps_the_open_request_until_deselected() {
+        let hub = InspectorHub::new_for_test();
+        hub.ingest_network_event(end_event(1, json!({"responseBody":"reading"})));
+        hub.keep_open_request(Some("n-1"));
+        for id in 2..=MAX_REQUESTS as u64 + 2 {
+            hub.ingest_network_event(end_event(id, json!({})));
+        }
+        assert!(hub.get_request("n-1").unwrap().response_body.is_some());
+        assert!(hub.get_request("n-3").is_none());
+        hub.keep_open_request(None);
+        hub.ingest_network_event(end_event(2000, json!({})));
+        assert!(hub.get_request("n-1").is_none());
     }
 
     #[test]

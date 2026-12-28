@@ -188,8 +188,9 @@ test('rename shows the not-implemented error', async (t) => {
 });
 ```
 
-- Pattern: a glob over the whole URL (`**` any, `*` no `/`, `{a,b}`), a
-  `RegExp`, or `{ url, method?, times? }`. The newest matching route wins.
+- Pattern: a glob from the scheme on (`**` any, `*` no `/`, `{a,b}`; the query
+  counts only when the glob has a `?`), a `RegExp`, or
+  `{ url, method?, times? }`. The newest matching route wins.
 - Handler: fulfill (`status`, `headers`, `body` or `json`, `delayMs`),
   `{ abort: 'failed' }`, `{ continue: true, patchJson? }` (the real response,
   merge-patched), `{ hang: true }`, `{ sequence: [a, b, c] }` (call order, the
@@ -255,8 +256,9 @@ redacted) as a starting point for scenarios.
   pages. A WebView page stops it; unlock and rerun. The clipboard, system
   dialogs and web content inside a GPU page need an unlocked screen. A lock
   during a run fires `onHide` on macOS, not on Windows.
-- **Mocks follow the session**: a run sees the selection `lxdev mock status`
-  shows (the header prints it); `lxdev test --mock all|none` overrides it.
+- **Mocks follow the session**: a run sees the selection `lxdev mock`
+  shows (the header prints it), unless `lxdev test --mock all|none`, a preset
+  or `test.mock` in `lxdev.json` picks one.
 
 ## Layout
 

@@ -81,6 +81,7 @@ fn locators_match_test_ids_roles_names_and_tags_in_reading_order() {
     assert_eq!(buttons["count"], 2);
     assert_eq!(buttons["items"][1]["enabled"], false);
     assert_eq!(one("h1, [role=\"heading\"]")["text"], "Bills");
+    assert_eq!(one("h1")["attributes"]["aria-level"], "1");
     let amount = one("input, textarea, [role=\"textbox\"]");
     assert_eq!(
         (

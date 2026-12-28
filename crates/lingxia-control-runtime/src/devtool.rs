@@ -316,14 +316,20 @@ pub(crate) async fn lxapp_dev_restart(
         return Err(format!("lxapp is not active: {appid}"));
     };
     let previous_session = app.runtime_info().session_id;
-    let previous_page = app.current_page().map_err(|error| error.to_string())?;
-    let previous_page_id = previous_page.instance_id_string();
-    let previous_load = *previous_page.subscribe_loaded().borrow();
+    let previous_page = app.current_page().ok().map(|page| {
+        let load = *page.subscribe_loaded().borrow();
+        (page.instance_id_string(), load)
+    });
     let simulated_device = device_get().ok();
 
     app.cold_restart_and_wait()
         .await
         .map_err(|err| err.to_string())?;
+    // Logic that did not start took its first page along: open it anew.
+    if previous_page.is_none() {
+        app.relaunch(&app.initial_route())
+            .map_err(|err| err.to_string())?;
+    }
     let deadline = tokio::time::Instant::now()
         .checked_add(timeout)
         .ok_or_else(|| "restart timeout is too large".to_string())?;
@@ -340,8 +346,7 @@ pub(crate) async fn lxapp_dev_restart(
                     return Err(format!("reloaded page WebView failed: {error}"));
                 }
                 let load = *page.subscribe_loaded().borrow();
-                let reload_finished =
-                    page.instance_id_string() != previous_page_id || load != previous_load;
+                let reload_finished = previous_page != Some((page.instance_id_string(), load));
                 // A page hidden at restart (covered by a tab, window
                 // inactive) is reloaded once its new onLoad lands; its
                 // onReady belongs to the next show. The restart took back
@@ -776,8 +781,15 @@ pub(crate) async fn lxapp_dev_nav_to(
     appid: Option<&str>,
     page_name: &str,
     query: Option<serde_json::Value>,
+    shortcut: bool,
 ) -> Result<LxAppDevPageInfo, String> {
-    lxapp_dev_nav_with_kind(appid, page_name, query, lxapp::NavigationType::Forward).await
+    lxapp_dev_nav_with_kind(
+        appid,
+        page_name,
+        query,
+        (!shortcut).then_some(lxapp::NavigationType::Forward),
+    )
+    .await
 }
 
 /// Replace the current page with a configured page by page name.
@@ -786,7 +798,13 @@ pub(crate) async fn lxapp_dev_nav_redirect(
     page_name: &str,
     query: Option<serde_json::Value>,
 ) -> Result<LxAppDevPageInfo, String> {
-    lxapp_dev_nav_with_kind(appid, page_name, query, lxapp::NavigationType::Replace).await
+    lxapp_dev_nav_with_kind(
+        appid,
+        page_name,
+        query,
+        Some(lxapp::NavigationType::Replace),
+    )
+    .await
 }
 
 /// Switch to a configured tab page by page name.
@@ -795,7 +813,13 @@ pub(crate) async fn lxapp_dev_nav_switch_tab(
     page_name: &str,
     query: Option<serde_json::Value>,
 ) -> Result<LxAppDevPageInfo, String> {
-    lxapp_dev_nav_with_kind(appid, page_name, query, lxapp::NavigationType::SwitchTab).await
+    lxapp_dev_nav_with_kind(
+        appid,
+        page_name,
+        query,
+        Some(lxapp::NavigationType::SwitchTab),
+    )
+    .await
 }
 
 /// Relaunch the lxapp at a configured page by page name.
@@ -804,7 +828,7 @@ pub(crate) async fn lxapp_dev_nav_relaunch(
     page_name: &str,
     query: Option<serde_json::Value>,
 ) -> Result<LxAppDevPageInfo, String> {
-    lxapp_dev_nav_with_kind(appid, page_name, query, lxapp::NavigationType::Launch).await
+    lxapp_dev_nav_with_kind(appid, page_name, query, Some(lxapp::NavigationType::Launch)).await
 }
 
 /// Navigate back in the current page stack and return the destination page.
@@ -838,10 +862,11 @@ async fn lxapp_dev_nav_with_kind(
     appid: Option<&str>,
     page_name: &str,
     query: Option<serde_json::Value>,
-    kind: lxapp::NavigationType,
+    kind: Option<lxapp::NavigationType>,
 ) -> Result<LxAppDevPageInfo, String> {
     let _looks_on = appid.map(|id| lxapp::someone_looks_on(Some(id.trim())));
     let app = resolve_nav_lxapp(appid)?;
+    let kind = kind.unwrap_or_else(|| auto::shortcut_navigation(&app, page_name));
     let (page, name) = auto::navigate(&app, page_name, query.as_ref(), kind, false).await?;
     wait_dev_page_runtime_ready(&app, &page, name.as_deref()).await
 }

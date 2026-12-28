@@ -68,7 +68,11 @@ impl From<EvalError> for lingxia_error::Error {
 pub fn rong_error(error: RongJSError) -> lingxia_error::Error {
     if let Some(host) = error.as_host_error() {
         let data = host.data.as_ref().map(error_data_to_json);
-        return host_error(host.code.to_string(), host.message.clone(), data);
+        let built = host_error(host.code.to_string(), host.message.clone(), data);
+        return match host.reason() {
+            Some(reason) => built.with_reason(reason.to_string()),
+            None => built,
+        };
     }
     lingxia_error::Error::internal(error.to_string())
 }
@@ -99,6 +103,32 @@ fn error_data_to_json(data: &ErrorData) -> Value {
     }
 }
 
+/// An error's `data` as Rong carries it to JS.
+#[cfg(feature = "js-appservice")]
+pub fn error_data_from_json(value: &Value) -> ErrorData {
+    match value {
+        Value::Null => ErrorData::Null,
+        Value::Bool(value) => ErrorData::Bool(*value),
+        Value::Number(value) => {
+            if let Some(value) = value.as_i64() {
+                ErrorData::from(value)
+            } else if let Some(value) = value.as_u64() {
+                ErrorData::from(value)
+            } else {
+                ErrorData::from(value.as_f64().unwrap_or_default())
+            }
+        }
+        Value::String(value) => ErrorData::String(value.clone()),
+        Value::Array(values) => ErrorData::Array(values.iter().map(error_data_from_json).collect()),
+        Value::Object(values) => ErrorData::Object(
+            values
+                .iter()
+                .map(|(key, value)| (key.clone(), error_data_from_json(value)))
+                .collect(),
+        ),
+    }
+}
+
 const REQUIRES_RUNTIME_UPGRADE_CODE: u32 = 6002;
 
 /// This host's runtime is below the package's `minRuntime`.
@@ -122,6 +152,19 @@ pub fn is_app_incompatible(error: &lingxia_error::Error) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{host_error, is_requires_runtime_upgrade, requires_runtime_upgrade};
+
+    #[cfg(feature = "js-appservice")]
+    #[test]
+    fn error_data_survives_the_way_to_js_and_back() {
+        let data = serde_json::json!({
+            "id": 7, "big": u64::MAX, "ratio": 0.5, "none": null,
+            "owners": [{ "name": "Ada", "locked": true }]
+        });
+        assert_eq!(
+            super::error_data_to_json(&super::error_data_from_json(&data)),
+            data
+        );
+    }
 
     #[test]
     fn a_host_error_number_becomes_its_code_and_an_e_code_keeps_its_own() {

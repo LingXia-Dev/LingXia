@@ -29,6 +29,9 @@ test("the scenario schema takes rules and variants", () => {
     { native: "notes.import", events: [{ done: 1 }], result: { imported: 1 }, delayMs: 10 },
     { native: "notes.*", times: 2, sequence: [{ result: [] }, { error: { code: "E_INTERNAL" } }] },
   ];
+  const entries = [{ label: "Map", page: "network-map" }];
+  assert.deepEqual(issues({ entries, variants: { a: { name: "A day", entries: [], rules } } }, scenarioSchema), []);
+  assert.ok(issues({ entries: [{ label: "Map", page: "../map" }], rules }, scenarioSchema).length);
   assert.deepEqual(issues({ $schema: "x", name: "checkout", description: "d", rules }, scenarioSchema), []);
   assert.deepEqual(
     issues({ name: "wifi", variants: { a: { rules: [rules[0]] }, "off-line.2": { description: "x", rules } } }, scenarioSchema),
@@ -85,6 +88,7 @@ test("the lxdev.json schema describes test presets", () => {
       outputRoot: "test-results",
       openapi: ["api.yaml"],
       tags: "unit",
+      mock: "all",
       presets: { ci: ["--tag", "unit,routed", "--profile", "empty"], nightly: [] },
     },
   };
@@ -97,6 +101,7 @@ test("the lxdev.json schema describes test presets", () => {
     { test: { entry: ["tests/"] } },
     { test: { tags: [1] } },
     { test: { outputRoot: "" } },
+    { test: { mock: "on" } },
   ]) {
     assert.notDeepEqual(issues(bad, lxdevSchema), [], JSON.stringify(bad));
   }

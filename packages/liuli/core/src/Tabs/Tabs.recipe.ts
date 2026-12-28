@@ -4,6 +4,7 @@ export const tabsParts = {
   scroller: 'scroll',
   list: 'view',
   track: 'view',
+  current: 'view',
   indicator: 'view',
   tab: 'button',
   content: 'view',
@@ -42,6 +43,9 @@ export const tabsRecipe = {
     base: 'self-start min-w-full relative flex-row',
     // The rule is the list's, so the indicator can sit on it inside the scroll's clip.
     underline: 'pb-1 border-b border-line',
+  },
+  current: {
+    base: 'absolute top-0 start-0 size-px',
   },
   track: {
     base: 'absolute inset-0 rtl:-scale-x-100',

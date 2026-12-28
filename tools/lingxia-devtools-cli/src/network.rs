@@ -75,11 +75,14 @@ pub fn execute(info: &SessionInfo, options: NetworkOptions) -> Result<()> {
     let ws = info.ws_url.as_str();
     match options.command {
         NetworkCommand::Status { json } => {
-            let session = crate::mock::Live { ws: ws.to_string() };
-            let mut status = crate::mock::status(&session)?;
-            if crate::mock::companion_support(&session).is_ok()
-                && let Ok(result) = crate::mock::Session::companion(
-                    &session,
+            let mut status = crate::mock::status(ws)?;
+            // Without a companion there are none to add; one that did not answer the status
+            // would keep this waiting again.
+            let functions = &status["functions"];
+            if !functions.is_null()
+                && functions["timedOut"] != true
+                && let Ok(Some(result)) = client::execute_command(
+                    ws,
                     companion_method::SCENARIO_CALLS,
                     Some(json!({ "since": 0 })),
                 )
@@ -539,6 +542,7 @@ pub(crate) fn print_status(status: &Value) {
     if status["mock"]["apps"]
         .as_array()
         .is_some_and(|apps| !apps.is_empty())
+        || crate::mock::blocked_without_handlers(&status["mock"]).is_some()
     {
         for line in crate::mock::selection_lines(&status["mock"]) {
             println!("{line}");

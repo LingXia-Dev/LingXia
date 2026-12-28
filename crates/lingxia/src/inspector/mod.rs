@@ -4,11 +4,13 @@
 
 mod controller;
 mod hub;
+mod mocks;
 
 pub use controller::InspectorSession;
 pub use hub::{
     INSPECTOR_APPID, InspectorHub, LogEntry, LogFilter, NetFilter, NetworkEntry, UiPrefs,
 };
+pub use mocks::{MockClient, set_mock_client};
 
 #[cfg(target_os = "android")]
 pub(crate) use lingxia_view_android::lingxia_view;

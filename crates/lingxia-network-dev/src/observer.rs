@@ -117,6 +117,8 @@ pub(crate) fn emit_mocked(
     let mut ev = json!({
         "type": "end",
         "origin": "mock",
+        "answeredBy": call.answered_by(),
+        "answer": call.answer_kind(),
         "id": id,
         "owner": call.appid,
         "kind": call.kind,

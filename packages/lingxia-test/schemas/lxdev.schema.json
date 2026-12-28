@@ -40,6 +40,10 @@
             { "type": "array", "items": { "type": "string", "minLength": 1 } }
           ]
         },
+        "mock": {
+          "enum": ["all", "none"],
+          "description": "Default --mock: a run answers from mocks/ handlers (all) or the real backend (none), whatever the session's selection (Functions too, when the companion switches mocks), unless the preset or the command line gives --mock."
+        },
         "presets": {
           "type": "object",
           "description": "Named `lxdev test` argument lists for `--preset NAME`. The preset's arguments go after the defaults above and before the command line's: repeatable flags add up, a flag given later wins. No --secret-arg, --preset, --cancel-active, or credential-named --arg; keep secrets in a gitignored --secrets-file.",

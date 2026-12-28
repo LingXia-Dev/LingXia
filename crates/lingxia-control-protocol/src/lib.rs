@@ -141,7 +141,7 @@ pub mod methods {
             /// Answered from the run's memory, never queued behind another command: a
             /// slow one would starve the run's events until the client's hang watchdog
             /// ends a run that is still going.
-            pub const IMMEDIATE: &[&str] = &[POLL, CANCEL];
+            pub const IMMEDIATE: &[&str] = &[POLL, CANCEL, ACTIVE];
         }
 
         /// The dev session's source watcher (`lingxia dev` rebuild-and-reload
@@ -178,8 +178,8 @@ pub mod methods {
         /// to a companion that declared
         /// [`crate::dev_session::capabilities::SCENARIO_FUNCTION`] and
         /// `mock.*` requests to one that declared
-        /// [`crate::dev_session::capabilities::MOCK`]; both a client and the
-        /// runtime may send them.
+        /// [`crate::dev_session::capabilities::MOCK`]. A client only reads
+        /// with them; its changes are [`mock`]'s. A test run sends all.
         pub mod companion {
             /// `{ companion: bool, capabilities: [..] }`.
             pub const CAPABILITIES: &str = "session.companion.capabilities";
@@ -197,6 +197,63 @@ pub mod methods {
             pub const UNSUPPORTED: &str = "companion_unsupported";
             /// The transport refused the request before dispatch; prior rules are unchanged.
             pub const NOT_SENT: &str = "companion_not_sent";
+            /// The companion did not answer in time; it may still apply the request.
+            pub const TIMEOUT: &str = "request_timeout";
+            /// The companion's answer does not say what applied.
+            pub const INVALID_ANSWER: &str = "companion_invalid_answer";
+        }
+
+        /// Who answers the app's calls, HTTP, native and Function alike: what
+        /// `lxdev mock` and the Runner's Inspector send. The dev server
+        /// answers these itself, over [`network`] and [`companion`].
+        ///
+        /// A change runs alone: another one meanwhile gets [`BUSY`], and one
+        /// during a test run [`TEST_RUN_ACTIVE`]. A change that applied to one
+        /// side only fails with a `partial_*` code whose `data` names each
+        /// side's state. `restart: true` then restarts the lxapp and adds
+        /// `restarted`.
+        pub mod mock {
+            pub const PREFIX: &str = "session.mock.";
+            /// `session.network.status` with the companion's hits on its
+            /// rules, plus `functions`: null without a companion, `{
+            /// unavailable }` when it does not tell, else its `mock.status`;
+            /// `changing` while a change runs, when it may show half of one;
+            /// `testRun` from a run's start until its teardown is through;
+            /// `loadErrors`, `[{ appid, error }]` for each `mocks/` that did
+            /// not load as it was saved last; and
+            /// `functionRulesLeft` (`true`, or `"unknown"`) when the companion
+            /// still answers from a scenario the host no longer has.
+            pub const STATUS: &str = "session.mock.status";
+            /// The session's scenario files, and the directories they are
+            /// in: `{ roots, scenarios: [{ name, title?, description?, use:
+            /// [name], variants, rules, path } | { name, path, error }] }`.
+            pub const SCENARIOS: &str = "session.mock.scenarios";
+            /// Args: `{ mode: "all" | "none", targets?: [target], restart? }`.
+            /// Returns `{ scope, http?, functions?, status?, statusError? }`:
+            /// each half it switched, and the host's selection after it.
+            pub const SELECT: &str = "session.mock.select";
+            /// Install a scenario: `{ name, appid?, restart? }` for one of the
+            /// session's files, or `{ scenario, source, variant?, appid?,
+            /// restart? }` for a file the client read. Returns `{ scope,
+            /// status }`.
+            pub const USE: &str = "session.mock.use";
+            /// Drop the scenario. Args: `{ restart? }`. Returns `{ scope,
+            /// cleared, http, function }`.
+            pub const CLEAR: &str = "session.mock.clear";
+            /// The startup selection, no scenario, fresh handler state. Args:
+            /// `{ restart? }`. Returns `{ scope, phases, status?, statusError? }`.
+            pub const RESET: &str = "session.mock.reset";
+            pub const RELOAD: &str = "session.mock.reload";
+            pub const OPEN_ENTRY: &str = "session.mock.openEntry";
+            /// Error code: another change is in progress. Nothing changed.
+            pub const BUSY: &str = "mock_busy";
+            /// Error code: a test run is active. Nothing changed.
+            pub const TEST_RUN_ACTIVE: &str = "test_run_active";
+            /// How long a test start waits for a change in progress.
+            pub const TEST_START_WAIT_MS: u64 = 60_000;
+            /// How long a client waits for a change: the companion may rebuild
+            /// and the lxapp restart.
+            pub const CHANGE_TIMEOUT_MS: u64 = 300_000;
         }
 
         /// Mocks, network scenarios and recordings for a running lxapp's
@@ -238,27 +295,33 @@ pub mod methods {
             pub const UNWATCH: &str = "session.network.unwatch";
             /// Answered from memory without touching the app: neither the dev
             /// server nor the host queues them behind another command, so a
-            /// long `eval` never ends the live feed's lease or stalls a body.
-            pub const IMMEDIATE: &[&str] = &[WATCH, UNWATCH, BODY];
+            /// long `eval` never ends the live feed's lease or stalls a body or a
+            /// status.
+            pub const IMMEDIATE: &[&str] = &[WATCH, UNWATCH, BODY, STATUS, MOCK_STATUS];
             /// Load an lxapp's mock handlers and its `mocks/config.json`
-            /// selection. Args: `{ appid, source, keys, config?: { mock,
-            /// overrides }, baseline?: "all" | "none" }` — `source` is the
-            /// bundled `mocks/index.ts`, a script whose value is its default
-            /// export; `keys` its handler keys in order; no `config` means
-            /// the file is absent. Starts handler state over. Returns
+            /// selection. Args: `{ appid, source, lines, grants?, keys,
+            /// config?: { mock, overrides }, baseline?: "all" | "none" }` —
+            /// `source` is the bundled `mocks/index.ts`, a script whose value
+            /// is its default export, `lines` where its lines come from;
+            /// `grants` a plugin playground's bundled `mocks/grants.ts`;
+            /// `keys` its handler keys in order; no `config` means the file
+            /// is absent. Starts handler state over. Returns
             /// `{ handlers, generation }`; an invalid load keeps the
             /// previous one and errors.
             pub const MOCK_LOAD: &str = "session.network.mock.load";
             /// All initial mock loads finished, including a session with no mocks.
+            /// Returns `{ ready, restarting, reloadOwed }`: whether Logic that
+            /// started without them starts again now, or waits for a test run.
             pub const MOCK_READY: &str = "session.network.mock.ready";
             /// Drop an lxapp's mock handlers and config: its `mocks/` is
             /// gone. Args: `{ appid }`. Returns `{ unloaded }` (false when
             /// none were loaded).
             pub const MOCK_UNLOAD: &str = "session.network.mock.unload";
             /// Select mocks or real for the dev session. Args: `{ owner?:
-            /// "dev", mode: "all" | "none", targets?: [http target] }`;
-            /// without targets it replaces the owner's entries. Returns
-            /// `{ mode, entries }`.
+            /// "dev", mode: "all" | "none", targets?: [http target],
+            /// dryRun?: bool }`; without targets it replaces the owner's
+            /// entries. Returns `{ mode, entries }`; `dryRun` only checks
+            /// the targets and returns `{ valid }`.
             pub const MOCK_SET: &str = "session.network.mock.set";
             /// Start handler state over for every app. Args: `{ owner? }`
             /// also drops that owner's selection. Returns `{ generation }`.

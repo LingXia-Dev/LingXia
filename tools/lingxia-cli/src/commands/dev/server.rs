@@ -2,12 +2,13 @@ use super::log_store::{DevLogSession, create_session};
 use crate::config::AppEnv;
 use anyhow::{Context, Result, anyhow};
 use lingxia_control_protocol::{
-    ControlRequest,
+    ControlError, ControlRequest, ControlResponse,
     dev_session::{
         DEV_SESSION_MAX_MESSAGE_BYTES, DevSessionEvent, DevSessionMessage, DevSessionRole,
         DevSocket, ViewWire,
     },
 };
+use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
@@ -29,6 +30,10 @@ const COMMAND_TIMEOUT_BUFFER: Duration = Duration::from_secs(5);
 /// How long a relayed call waits for an app its host reports in the background.
 /// Long enough for a spec that leaves the app and comes back on purpose.
 const APP_BACKGROUND_GRACE: Duration = Duration::from_secs(5);
+/// How long the cold restarts of Logic that started without the mocks may take.
+const LOGIC_RESTART_WAIT: Duration = Duration::from_secs(60);
+/// The same for a test start, which is not sent any more after 55 s.
+const GATED_START_WAIT: Duration = Duration::from_secs(40);
 /// An attach's open: a connected app in front answers at once.
 const ATTACH_OPEN_TIMEOUT: Duration = Duration::from_secs(15);
 /// Closing a replaced or ended listen's lxapp; a frozen app is not waited on longer.
@@ -49,6 +54,42 @@ impl std::fmt::Display for AppInBackground {
 }
 
 impl std::error::Error for AppInBackground {}
+
+/// A runtime call the app answered with an error.
+#[derive(Debug)]
+struct RefusedByApp(String);
+
+impl std::fmt::Display for RefusedByApp {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for RefusedByApp {}
+
+/// What became of a save under an lxapp's `mocks/`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MocksReload {
+    Done,
+    /// It is not valid; what loaded before answers.
+    Refused,
+    /// A test run has the app, another mock change goes on, or the app is away.
+    Later,
+}
+
+/// The test run the connected app has.
+#[derive(Debug, PartialEq)]
+enum LiveRun {
+    None,
+    /// As `session.test.active` names it.
+    Active(serde_json::Value),
+    /// The app does not say.
+    Unknown(String),
+}
+/// Error code of a call that found no app connected: nothing was sent.
+const RUNTIME_UNAVAILABLE: &str = "runtime_unavailable";
+/// Error code of a call whose app went away before it answered.
+const RUNTIME_DISCONNECTED: &str = "runtime_disconnected";
 const DEV_LXAPP_HTTP_PREFIX: &str = "/__lingxia/dev/lxapp/";
 /// zstd window of the dev bundle archive (16 MiB); the client allows the same.
 const DEV_BUNDLE_WINDOW_LOG: u32 = 24;
@@ -330,6 +371,8 @@ impl SessionLogWriter {
 
 #[path = "companion_relay.rs"]
 mod companion_relay;
+#[path = "mock_control.rs"]
+mod mock_control;
 #[path = "operator_relay.rs"]
 mod operator_relay;
 
@@ -386,15 +429,45 @@ pub(crate) struct DevServerState {
     companion_scenario_lock: Mutex<()>,
     /// Mock selection owners the companion holds (`dev`, `test:<run>`).
     companion_mock_owners: Mutex<std::collections::HashSet<String>>,
-    /// Orders mock reset/selection changes and terminal cleanup.
+    /// Orders a test run's mock changes and terminal cleanup.
     companion_mock_lock: Mutex<()>,
+    /// The same for the `dev` owner, whose switch may wait for a rebuild.
+    companion_dev_mock_lock: Mutex<()>,
     /// Owners whose cleanup was rejected or timed out. A later test must not
     /// run against companion state whose precedence is unknown.
     companion_cleanup_failed: Mutex<std::collections::HashSet<String>>,
+    /// Held by the one change to who answers the app's calls (`session.mock.*`), and while a
+    /// test run starts. Taken before the build and command locks.
+    mock_change: Mutex<()>,
+    /// Counts it being taken and given back: odd while it is held.
+    mock_turns: AtomicU64,
+    /// Disconnects whose leftovers in the companion still wait to be dropped. Counted with the
+    /// connection's end, under the runtime lock.
+    mock_cleanups: AtomicU64,
+    /// Connections whose app still gets the session's mocks.
+    mock_startups: AtomicU64,
     /// Each watched lxapp's last valid `mocks/`.
     mocks: Mutex<Vec<super::mocks::AppMocks>>,
-    /// `--mock all` startup is held on a failed push until a reload succeeds.
-    mocks_gated: AtomicBool,
+    /// Held while one app's handlers go to the runtime and into `mocks`: a startup push must
+    /// not put back what a save just replaced. Taken after `mock_change`.
+    mock_loads: Mutex<()>,
+    /// `--mock all` startup is held while an app's push has failed, until a save mends it.
+    /// With the connection it was found on: one that is gone does not speak for its successor.
+    mocks_gated: Mutex<(u64, bool)>,
+    /// Those apps, and why. Changes, and is read for the gate, under `mock_loads`.
+    mocks_failed: Mutex<BTreeMap<String, String>>,
+    /// Lxapps whose last save under `mocks/` did not load, and why: what
+    /// loaded before answers.
+    mocks_refused: Mutex<BTreeMap<String, String>>,
+    /// The mocks the app took last, by lxapp: a save made while no app was connected may turn
+    /// out not to load.
+    mocks_accepted: Mutex<BTreeMap<String, super::mocks::AppMocks>>,
+    /// Lxapps that were attached and are not any more: a save still on its way is not loaded.
+    detached: Mutex<std::collections::HashSet<String>>,
+    /// Lxapps whose handlers were sent to the app, also when no answer said it took them.
+    mocks_sent: Mutex<std::collections::HashSet<String>>,
+    /// Logic runs without the mocks until a test run that outlived its connection ends.
+    reload_owed: AtomicBool,
     /// Lxapps a standalone `lingxia dev listen` attached to this session.
     attached: Mutex<Vec<AttachedLxapp>>,
     /// Commands into the watcher thread. `None` until it is running.
@@ -414,9 +487,9 @@ pub(crate) struct DevServerState {
     stale: Mutex<std::collections::BTreeSet<String>>,
     /// The dist hash of the bundle each lxapp last synced at a restart or page swap; absent
     /// while unknown, which always reloads.
-    synced: Mutex<std::collections::BTreeMap<String, String>>,
+    synced: Mutex<BTreeMap<String, String>>,
     /// What keeps each lxapp's theme from applying, as the terminal already names it.
-    theme_faults: Mutex<std::collections::BTreeMap<String, String>>,
+    theme_faults: Mutex<BTreeMap<String, String>>,
     /// The host's theme was saved in this session: an app that connects later was built before.
     host_theme_saved: AtomicBool,
     /// The app did not take the last host theme.
@@ -634,13 +707,14 @@ struct AttachedLxapp {
 /// Removes the attach when the listen connection ends, including on panic
 /// after the lxapp was registered.
 struct DetachOnDrop<'a> {
-    state: &'a DevServerState,
+    state: &'a Arc<DevServerState>,
     app_id: String,
 }
 
 impl Drop for DetachOnDrop<'_> {
     fn drop(&mut self) {
         self.state.detach_attached(&self.app_id);
+        DevServerState::unload_mocks(self.state, &self.app_id);
     }
 }
 
@@ -690,9 +764,21 @@ impl DevServerState {
             companion_scenario_lock: Mutex::new(()),
             companion_mock_owners: Mutex::new(std::collections::HashSet::new()),
             companion_mock_lock: Mutex::new(()),
+            companion_dev_mock_lock: Mutex::new(()),
             companion_cleanup_failed: Mutex::new(std::collections::HashSet::new()),
+            mock_change: Mutex::new(()),
+            mock_turns: AtomicU64::new(0),
+            mock_cleanups: AtomicU64::new(0),
+            mock_startups: AtomicU64::new(0),
             mocks: Mutex::new(Vec::new()),
-            mocks_gated: AtomicBool::new(false),
+            mock_loads: Mutex::new(()),
+            mocks_gated: Mutex::new((0, false)),
+            mocks_failed: Mutex::new(BTreeMap::new()),
+            mocks_refused: Mutex::new(BTreeMap::new()),
+            mocks_accepted: Mutex::new(BTreeMap::new()),
+            detached: Mutex::new(std::collections::HashSet::new()),
+            mocks_sent: Mutex::new(std::collections::HashSet::new()),
+            reload_owed: AtomicBool::new(false),
             attached: Mutex::new(Vec::new()),
             watch_commands: Mutex::new(None),
             watch_release: AtomicBool::new(false),
@@ -700,8 +786,8 @@ impl DevServerState {
             presented: Mutex::new(Vec::new()),
             present_lock: Mutex::new(()),
             stale: Mutex::new(std::collections::BTreeSet::new()),
-            synced: Mutex::new(std::collections::BTreeMap::new()),
-            theme_faults: Mutex::new(std::collections::BTreeMap::new()),
+            synced: Mutex::new(BTreeMap::new()),
+            theme_faults: Mutex::new(BTreeMap::new()),
             host_theme_saved: AtomicBool::new(false),
             host_theme_owed: AtomicBool::new(false),
             installed_host: AtomicBool::new(false),
@@ -777,6 +863,7 @@ impl DevServerState {
                     spec.app_id
                 ));
             }
+            self.lock_detached().remove(&spec.app_id);
             attached.push(spec);
         }
         self.publish_attached();
@@ -808,13 +895,157 @@ impl DevServerState {
     }
 
     fn detach_attached(&self, app_id: &str) {
-        self.lock_attached().retain(|item| item.app_id != app_id);
+        {
+            let mut attached = self.lock_attached();
+            attached.retain(|item| item.app_id != app_id);
+            self.lock_detached().insert(app_id.to_string());
+        }
         self.publish_attached();
         self.close_presented(app_id);
         let _ = super::lxapp_manifest::remove_manifest(&self.store(), app_id);
         self.output.remove_app(app_id);
         if let Some(sender) = self.watch_sender() {
             let _ = sender.send(super::lxapp_watch::WatchCmd::Remove(app_id.to_string()));
+        }
+    }
+
+    /// An attached lxapp's handlers, before it opens. Like at the session's
+    /// start, a `mocks/` that is not valid is an error.
+    fn load_attached_mocks(&self, app_id: &str, source: &Path) -> Result<()> {
+        let root = super::mocks::root_for(source);
+        // An earlier attachment's may still be there, or on their way.
+        let left = self.has_mocks(app_id);
+        if super::mocks::load_app(app_id, &root)?.is_none() && !left {
+            return Ok(());
+        }
+        match self.reload_mocks(app_id, &root) {
+            MocksReload::Done => Ok(()),
+            MocksReload::Refused => Err(anyhow!(
+                "its mocks/ cannot be loaded: {}",
+                self.mock_load_errors()
+                    .remove(app_id)
+                    .unwrap_or_else(|| "the app refused it".into())
+            )),
+            MocksReload::Later => Err(anyhow!(
+                "its mocks/ cannot be loaded now: a test run or another mock change is active, or the app is in the background; attach it again after that"
+            )),
+        }
+    }
+
+    /// A detached lxapp's handlers are not a later attachment's. They go once
+    /// no test run or other change needs them to stay.
+    fn unload_mocks(state: &Arc<Self>, app_id: &str) {
+        let (state, app_id) = (Arc::clone(state), app_id.to_string());
+        thread::spawn(move || {
+            while !state.try_unload_mocks(&app_id) {
+                thread::sleep(Duration::from_millis(500));
+            }
+        });
+    }
+
+    /// Whether a detached lxapp's handlers are gone, or a new attachment's.
+    fn try_unload_mocks(&self, app_id: &str) -> bool {
+        {
+            // A save that was on its way is through.
+            let _loads = self.lock_mock_loads();
+            if !self.lock_detached().contains(app_id) {
+                return true;
+            }
+            if !self.has_mocks(app_id) {
+                self.forget_mocks(app_id);
+                return true;
+            }
+        }
+        if self.test_run_active() || self.app_is_away() {
+            return false;
+        }
+        let Some(_change) = self.hold_mock_changes() else {
+            return false;
+        };
+        if self.test_run_active() || !self.drop_detached_mocks(app_id) {
+            return false;
+        }
+        // Logic may have waited for this one alone.
+        if self.mocks_gated()
+            && let Some(runtime) = self.runtime_entry()
+        {
+            self.release_mock_gate(&runtime, LOGIC_RESTART_WAIT);
+        }
+        true
+    }
+
+    fn has_mocks(&self, app_id: &str) -> bool {
+        self.lock_mocks().iter().any(|app| app.app_id == app_id)
+            || self.lock_mocks_sent().contains(app_id)
+    }
+
+    /// Drop a detached lxapp's handlers, here and in the app. The caller holds
+    /// changes and no test run is active. False when the app is away.
+    fn drop_detached_mocks(&self, app_id: &str) -> bool {
+        let _loads = self.lock_mock_loads();
+        if !self.lock_detached().contains(app_id) || !self.has_mocks(app_id) {
+            return true;
+        }
+        if self.runtime_sender().is_some()
+            && let Err(error) = self.runtime_request(
+                lingxia_control_protocol::methods::session::network::MOCK_UNLOAD,
+                serde_json::json!({ "appid": app_id }),
+                Duration::from_secs(10),
+            )
+        {
+            if error.is::<AppInBackground>() {
+                return false;
+            }
+            eprintln!("[lingxia dev] the mocks of {app_id} were not dropped: {error:#}");
+        }
+        self.lock_mocks().retain(|app| app.app_id != app_id);
+        self.forget_mocks(app_id);
+        true
+    }
+
+    fn forget_mocks(&self, app_id: &str) {
+        self.lock_mocks_failed().remove(app_id);
+        self.lock_mocks_refused().remove(app_id);
+        self.lock_mocks_accepted().remove(app_id);
+        self.lock_mocks_sent().remove(app_id);
+    }
+
+    fn lock_mocks_sent(&self) -> std::sync::MutexGuard<'_, std::collections::HashSet<String>> {
+        self.mocks_sent
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn lock_detached(&self) -> std::sync::MutexGuard<'_, std::collections::HashSet<String>> {
+        self.detached
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn lock_mocks_accepted(
+        &self,
+    ) -> std::sync::MutexGuard<'_, BTreeMap<String, super::mocks::AppMocks>> {
+        self.mocks_accepted
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Whether Logic waits for mocks that did not get through. A change of it
+    /// holds only for the newest connection that said so.
+    fn mocks_gated(&self) -> bool {
+        self.mocks_gated
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .1
+    }
+
+    fn set_mocks_gated(&self, runtime_id: u64, gated: bool) {
+        let mut now = self
+            .mocks_gated
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if runtime_id >= now.0 {
+            *now = (runtime_id, gated);
         }
     }
 
@@ -890,85 +1121,299 @@ impl DevServerState {
         params: serde_json::Value,
         timeout: Duration,
     ) -> Result<serde_json::Value> {
-        let sender = self
-            .runtime_sender()
+        let runtime = self
+            .runtime_entry()
             .ok_or_else(|| anyhow!("the runtime is not connected"))?;
+        self.request_from(&runtime, method, params, timeout)
+    }
+
+    /// [`runtime_request`](Self::runtime_request) for one connection, never
+    /// the one that replaced it.
+    fn request_from(
+        &self,
+        (id, _): &(u64, Sender<DevSessionMessage>),
+        method: &str,
+        params: serde_json::Value,
+        timeout: Duration,
+    ) -> Result<serde_json::Value> {
+        if self.current_runtime_id() != Some(*id) {
+            return Err(anyhow!("the runtime reconnected"));
+        }
+        let Some(wait) = self.exchange(*id, method, params, timeout) else {
+            return Err(anyhow!("the runtime disconnected"));
+        };
+        match wait {
+            RelayWait::Answered(message) => match *message {
+                DevSessionMessage::Response(response) => match response.error {
+                    Some(error) => Err(RefusedByApp(error.message).into()),
+                    None => Ok(response.result.unwrap_or_default()),
+                },
+                _ => Err(anyhow!("unexpected response to {method}")),
+            },
+            RelayWait::Background => Err(AppInBackground.into()),
+            RelayWait::TimedOut | RelayWait::Disconnected => Err(anyhow!("{method} got no answer")),
+        }
+    }
+
+    /// Send one request to the runtime connection `runtime_id` and wait for
+    /// what comes of it; `None` when that is not connected any more.
+    fn exchange(
+        &self,
+        runtime_id: u64,
+        method: &str,
+        params: serde_json::Value,
+        timeout: Duration,
+    ) -> Option<RelayWait> {
         let id = uuid::Uuid::new_v4().to_string();
         let (tx, rx) = mpsc::channel();
-        self.register_pending_result(id.clone(), tx);
         let request = DevSessionMessage::Request(ControlRequest {
             id: id.clone(),
             method: method.to_string(),
             params: Some(params),
         });
-        if sender.send(request).is_err() {
-            let _ = self.take_pending_result(&id);
-            return Err(anyhow!("the runtime disconnected"));
-        }
-        match self.await_runtime(&rx, timeout) {
-            RelayWait::Answered(message) => match *message {
-                DevSessionMessage::Response(response) => match response.error {
-                    Some(error) => Err(anyhow!("{}", error.message)),
-                    None => Ok(response.result.unwrap_or_default()),
-                },
-                _ => Err(anyhow!("unexpected response to {method}")),
-            },
-            RelayWait::Background => {
-                let _ = self.take_pending_result(&id);
-                Err(AppInBackground.into())
-            }
-            RelayWait::TimedOut | RelayWait::Disconnected => {
-                let _ = self.take_pending_result(&id);
-                Err(anyhow!("{method} got no answer"))
-            }
-        }
+        let wait = self
+            .send_to_current(runtime_id, &id, tx, request)
+            .then(|| self.await_runtime(&rx, timeout));
+        let _ = self.take_pending_result(&id);
+        wait
     }
 
     /// Push one lxapp's mocks to the runtime. Kept well under the runtime's
     /// 30 s startup idle window, which each load re-arms.
-    fn push_mocks(&self, app: &super::mocks::AppMocks) -> Result<serde_json::Value> {
-        self.runtime_request(
+    fn push_mocks(
+        &self,
+        runtime: &(u64, Sender<DevSessionMessage>),
+        app: &super::mocks::AppMocks,
+    ) -> Result<serde_json::Value> {
+        self.lock_mocks_sent().insert(app.app_id.clone());
+        self.request_from(
+            runtime,
             lingxia_control_protocol::methods::session::network::MOCK_LOAD,
             app.load_params(super::mocks::baseline()),
             Duration::from_secs(10),
         )
     }
 
-    /// Release Logic startup once every app's mocks have settled. Under
-    /// `--mock all`, an incomplete load must keep startup gated.
-    fn push_all_mocks(&self) {
-        let apps = self.lock_mocks().clone();
-        let mut failed = false;
-        for app in apps {
-            if let Err(error) = self.push_mocks(&app) {
-                failed = true;
-                eprintln!(
-                    "[lingxia dev] mocks of {} not loaded into the runtime: {error:#}",
-                    app.app_id
-                );
-            }
-        }
-        if failed && super::mocks::baseline() == Some(lingxia_control_protocol::mock::MockMode::All)
-        {
-            eprintln!(
-                "[lingxia dev] mock initialization failed; Logic stays gated under --mock all until mocks/ reloads cleanly"
-            );
-            self.mocks_gated.store(true, Ordering::SeqCst);
+    /// Load every app's mocks, then release Logic startup. The loads come
+    /// before the wait for the last connection's leftovers in the companion,
+    /// which stays within the app's own wait for its mocks. For a connection's
+    /// start only: that cleanup needs the change a caller may hold.
+    fn push_all_mocks(&self, runtime: &(u64, Sender<DevSessionMessage>)) {
+        let apps: Vec<String> = {
+            let _loads = self.lock_mock_loads();
+            let mocks = self.lock_mocks();
+            mocks.iter().map(|app| app.app_id.clone()).collect()
+        };
+        if !self.push_mocks_of(runtime, apps) {
             return;
         }
-        self.mocks_gated.store(false, Ordering::SeqCst);
-        if let Err(error) = self.runtime_request(
-            lingxia_control_protocol::methods::session::network::MOCK_READY,
-            serde_json::json!({ "baseline": super::mocks::baseline() }),
-            Duration::from_secs(10),
-        ) {
-            eprintln!("[lingxia dev] mock initialization was not acknowledged: {error:#}");
+        if !self.await_mock_cleanup(Duration::from_secs(20)) {
+            eprintln!(
+                "[lingxia dev] the companion still drops the mocks of the last connection; the app starts before it is through"
+            );
+        }
+        // What a run of the last process selected is above the session's.
+        self.settle_test_runs(runtime);
+        self.release_mock_gate(runtime, LOGIC_RESTART_WAIT);
+    }
+
+    /// Load what the app did not take or answer to, and no other: the
+    /// handlers that are there keep their state. The caller holds changes, and
+    /// waits this long for restarts.
+    fn push_failed_mocks(&self, runtime: &(u64, Sender<DevSessionMessage>), wait: Duration) {
+        let failed = self.lock_mocks_failed().keys().cloned().collect();
+        if self.push_mocks_of(runtime, failed) {
+            self.release_mock_gate(runtime, wait);
         }
     }
 
-    /// A save under an lxapp's `mocks/`: bundle it again and push it. An
-    /// invalid save keeps the last valid mocks answering. Never rebuilds
-    /// or restarts the app.
+    /// Load these apps' mocks. False when the connection is another by now.
+    fn push_mocks_of(&self, runtime: &(u64, Sender<DevSessionMessage>), apps: Vec<String>) -> bool {
+        for app_id in apps {
+            let _loads = self.lock_mock_loads();
+            // As it is by now: a save may have replaced or removed it.
+            let app = self
+                .lock_mocks()
+                .iter()
+                .find(|app| app.app_id == app_id)
+                .cloned();
+            let Some(app) = app else {
+                continue;
+            };
+            let mut pushed = self.push_mocks(runtime, &app);
+            let mut taken = app;
+            // Saved while no app was there to refuse it: the last it took goes on answering.
+            let refused = pushed
+                .as_ref()
+                .err()
+                .filter(|error| error.is::<RefusedByApp>())
+                .map(|error| format!("{error:#}"));
+            let accepted = self.lock_mocks_accepted().get(&app_id).cloned();
+            if let (Some(refused), Some(accepted)) = (refused, accepted) {
+                pushed = self.push_mocks(runtime, &accepted);
+                if pushed.is_ok() {
+                    eprintln!(
+                        "[lingxia dev] mocks of {app_id} rejected by the runtime — {refused}; the last valid ones keep answering"
+                    );
+                    self.lock_mocks_refused().insert(app_id.clone(), refused);
+                    let mut mocks = self.lock_mocks();
+                    mocks.retain(|app| app.app_id != app_id);
+                    mocks.push(accepted.clone());
+                    taken = accepted;
+                }
+            }
+            if self.current_runtime_id() != Some(runtime.0) {
+                // Its successor has a push of its own, and what failed here is not its.
+                return false;
+            }
+            self.note_mock_load(&app_id, pushed.as_ref().err());
+            match pushed {
+                Ok(_) => {
+                    self.lock_mocks_accepted().insert(app_id, taken);
+                }
+                Err(error) => eprintln!(
+                    "[lingxia dev] mocks of {app_id} not loaded into the runtime: {error:#}"
+                ),
+            }
+        }
+        true
+    }
+
+    /// Let Logic start once no app's mocks are missing. Under `--mock all` an
+    /// incomplete load must keep it gated. Returns when Logic that had not
+    /// waited, or had given up, runs under the mocks as well; when it does not
+    /// yet, the gate stays for the next test start to ask again.
+    fn release_mock_gate(&self, runtime: &(u64, Sender<DevSessionMessage>), wait: Duration) {
+        {
+            let _loads = self.lock_mock_loads();
+            if self.current_runtime_id() != Some(runtime.0) {
+                return;
+            }
+            // A save may have mended meanwhile what failed at first.
+            let gated = !self.lock_mocks_failed().is_empty()
+                && super::mocks::baseline() == Some(lingxia_control_protocol::mock::MockMode::All);
+            self.set_mocks_gated(runtime.0, gated);
+            if gated {
+                eprintln!(
+                    "[lingxia dev] mock initialization failed; Logic stays gated under --mock all until mocks/ reloads cleanly"
+                );
+                return;
+            }
+        }
+        let deadline = Instant::now() + wait;
+        loop {
+            let ready = self.request_from(
+                runtime,
+                lingxia_control_protocol::methods::session::network::MOCK_READY,
+                serde_json::json!({ "baseline": super::mocks::baseline() }),
+                Duration::from_secs(10),
+            );
+            if let Ok(ready) = &ready {
+                self.reload_owed
+                    .store(ready["reloadOwed"] == true, Ordering::SeqCst);
+            }
+            match ready {
+                Ok(ready) if ready["reloadOwed"] == true => {
+                    // The test run that outlived its connection ends first.
+                    self.set_mocks_gated(runtime.0, true);
+                    return;
+                }
+                Ok(ready) if ready["restarting"] != true => return,
+                Ok(_) if Instant::now() >= deadline => {
+                    self.set_mocks_gated(runtime.0, true);
+                    eprintln!(
+                        "[lingxia dev] Logic still restarts under the mocks; a test starts after it"
+                    );
+                    return;
+                }
+                Ok(_) => thread::sleep(Duration::from_millis(250)),
+                Err(error) => {
+                    // The app's return to the foreground or the next save tries again.
+                    self.set_mocks_gated(runtime.0, true);
+                    if self.current_runtime_id() == Some(runtime.0) {
+                        eprintln!(
+                            "[lingxia dev] mock initialization was not acknowledged: {error:#}"
+                        );
+                    }
+                    return;
+                }
+            }
+        }
+    }
+
+    /// A test run that outlived its connection kept Logic from the mocks: see
+    /// it end, however it does, and start Logic again then.
+    fn follow_owed_reload(&self, runtime: &(u64, Sender<DevSessionMessage>)) {
+        while self.reload_owed.load(Ordering::SeqCst)
+            && self.current_runtime_id() == Some(runtime.0)
+        {
+            thread::sleep(Duration::from_secs(1));
+            if self.settle_between_changes(runtime) {
+                self.push_missed_mocks();
+            }
+        }
+    }
+
+    /// The app is back from the background, or its test run is over: load what
+    /// it did not answer to, and start again what waited for the run's end.
+    fn push_missed_mocks(&self) {
+        let missed = || !self.lock_mocks_failed().is_empty() || self.mocks_gated();
+        if !missed() || self.test_run_active() {
+            return;
+        }
+        let Some(_change) = self.hold_mock_changes() else {
+            return;
+        };
+        if let Some(runtime) = self.runtime_entry()
+            && missed()
+            && !self.test_run_active()
+        {
+            self.push_failed_mocks(&runtime, LOGIC_RESTART_WAIT);
+        }
+    }
+
+    /// The connected app says which test run it has. What another left behind
+    /// is over: it ended unseen, or with the process it ran in.
+    fn settle_test_runs(&self, runtime: &(u64, Sender<DevSessionMessage>)) -> LiveRun {
+        let followed = self.lock_active_test_run().clone();
+        if followed.is_none() && !self.companion_has_runs() {
+            return LiveRun::None;
+        }
+        let mut active = match self.request_from(
+            runtime,
+            lingxia_control_protocol::methods::session::test::ACTIVE,
+            serde_json::json!({}),
+            Duration::from_secs(10),
+        ) {
+            Ok(active) => active,
+            Err(error) => return LiveRun::Unknown(format!("{error:#}")),
+        };
+        let run = active["run"].take();
+        let live = run["run_id"].as_str();
+        if let Some((run_id, _)) = followed
+            && live != Some(run_id.as_str())
+        {
+            self.settle_watch_leases(&run_id, false);
+            let mut active = self.lock_active_test_run();
+            if active.as_ref().is_some_and(|(id, _)| *id == run_id) {
+                *active = None;
+            }
+            drop(active);
+            if let Some(presentations) = self.presentations.get() {
+                presentations.end_run(&run_id);
+            }
+            if let Some(operator) = self.operator.get() {
+                operator.release_run(&run_id, None);
+            }
+        }
+        self.drop_ended_runs(live);
+        if live.is_none() {
+            LiveRun::None
+        } else {
+            LiveRun::Active(run)
+        }
+    }
+
     /// A saved lxapp `theme.json`: checked, shipped in the build so pages opened later read it,
     /// then pushed to the open pages and chrome. A failing theme keeps the last good one; a
     /// deleted one gives way to the host's or the default.
@@ -1046,9 +1491,7 @@ impl DevServerState {
         }
     }
 
-    fn lock_theme_faults(
-        &self,
-    ) -> std::sync::MutexGuard<'_, std::collections::BTreeMap<String, String>> {
+    fn lock_theme_faults(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, String>> {
         self.theme_faults
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -1213,18 +1656,56 @@ impl DevServerState {
         }
     }
 
-    pub(crate) fn reload_mocks(&self, app_id: &str, root: &Path) {
+    fn lock_mock_loads(&self) -> std::sync::MutexGuard<'_, ()> {
+        self.mock_loads
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Why an lxapp's `mocks/` is not what answers, by lxapp.
+    pub(super) fn mock_load_errors(&self) -> BTreeMap<String, String> {
+        let mut errors = self.lock_mocks_failed().clone();
+        errors.extend(self.lock_mocks_refused().clone());
+        errors
+    }
+
+    fn lock_mocks_refused(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, String>> {
+        self.mocks_refused
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn lock_mocks_failed(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, String>> {
+        self.mocks_failed
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Whether the runtime has `app_id`'s mocks as they are here.
+    fn note_mock_load(&self, app_id: &str, error: Option<&anyhow::Error>) {
+        let mut failed = self.lock_mocks_failed();
+        match error {
+            None => failed.remove(app_id),
+            Some(error) => failed.insert(app_id.to_string(), format!("{error:#}")),
+        };
+    }
+
+    /// A save under an lxapp's `mocks/`: bundle it again and push it. An
+    /// invalid save keeps the last valid mocks answering. Never rebuilds
+    /// or restarts the app.
+    pub(crate) fn reload_mocks(&self, app_id: &str, root: &Path) -> MocksReload {
+        if self.app_is_away() {
+            return MocksReload::Later;
+        }
         let previous = self
             .lock_mocks()
             .iter()
             .find(|app| app.app_id == app_id)
-            .map(|app| app.bundle.keys.len());
+            .map(|app| app.bundle.keys.len())
+            // The app refused those.
+            .filter(|_| !self.lock_mocks_failed().contains_key(app_id));
         let loaded = match super::mocks::load_app(app_id, root) {
-            Ok(Some(app)) => app,
-            Ok(None) => {
-                self.unload_mocks(app_id);
-                return;
-            }
+            Ok(app) => app,
             Err(error) => {
                 let kept = match previous {
                     Some(count) if count > 0 => format!(
@@ -1234,61 +1715,108 @@ impl DevServerState {
                     _ => "no mock handlers are loaded".to_string(),
                 };
                 eprintln!("  ✗ {error:#}; {kept}");
-                return;
+                self.lock_mocks_refused()
+                    .insert(app_id.to_string(), format!("{error:#}"));
+                return MocksReload::Refused;
             }
         };
-        let handlers = loaded.bundle.keys.len();
-        let result = if self.runtime_sender().is_some() {
-            Some(self.push_mocks(&loaded))
-        } else {
-            None
+        // Bundling took its time: a test that began since keeps the handlers it started with.
+        let Some(change) = self.hold_mock_changes() else {
+            return MocksReload::Later;
         };
-        match result {
-            Some(Err(error)) => {
-                eprintln!("  ✗ mocks of {app_id} rejected by the runtime — {error:#}");
-                return;
-            }
-            Some(Ok(_)) => println!(
-                "  ✓ mocks reloaded ({handlers} handler{}), state reset",
-                if handlers == 1 { "" } else { "s" }
+        if self.watch_paused() || self.test_run_active() {
+            return MocksReload::Later;
+        }
+        let loads = self.lock_mock_loads();
+        if self.lock_detached().contains(app_id) {
+            return MocksReload::Done;
+        }
+        let runtime = self.runtime_entry();
+        let pushed = runtime.as_ref().map(|runtime| match &loaded {
+            Some(loaded) => self.push_mocks(runtime, loaded),
+            None => self.request_from(
+                runtime,
+                lingxia_control_protocol::methods::session::network::MOCK_UNLOAD,
+                serde_json::json!({ "appid": app_id }),
+                Duration::from_secs(30),
             ),
+        });
+        if let (Some(Err(error)), Some((id, _))) = (&pushed, &runtime) {
+            if self.current_runtime_id() != Some(*id) || error.is::<AppInBackground>() {
+                // Its successor gets it, or the app when it is back.
+                return MocksReload::Later;
+            }
+            self.lock_mocks_refused()
+                .insert(app_id.to_string(), format!("{error:#}"));
+            match loaded {
+                Some(_) => {
+                    eprintln!("  ✗ mocks of {app_id} rejected by the runtime — {error:#}")
+                }
+                None => eprintln!(
+                    "  ✗ mocks of {app_id} removed, but the runtime did not drop them — {error:#}"
+                ),
+            }
+            return MocksReload::Refused;
+        }
+        match &loaded {
+            Some(loaded) if runtime.is_some() => {
+                self.lock_mocks_accepted()
+                    .insert(app_id.to_string(), loaded.clone());
+            }
+            Some(_) => {}
+            None => {
+                self.lock_mocks_accepted().remove(app_id);
+                self.lock_mocks_sent().remove(app_id);
+            }
+        }
+        // One that was attached while no app was there waits for this to open.
+        let mended = runtime.is_some() && self.lock_mocks_failed().contains_key(app_id);
+        self.note_mock_load(app_id, None);
+        self.lock_mocks_refused().remove(app_id);
+        match &loaded {
+            Some(loaded) => {
+                let handlers = loaded.bundle.keys.len();
+                let s = if handlers == 1 { "" } else { "s" };
+                if runtime.is_some() {
+                    println!("  ✓ mocks reloaded ({handlers} handler{s}), state reset");
+                } else {
+                    println!(
+                        "  ✓ mocks bundled ({handlers} handler{s}; runtime not connected yet)"
+                    );
+                }
+            }
+            // The app has no mocks from now on, here and in the runtime.
             None => println!(
-                "  ✓ mocks bundled ({handlers} handler{}; runtime not connected yet)",
-                if handlers == 1 { "" } else { "s" }
+                "  ✓ {app_id}: mocks/ removed; mock: {}",
+                super::mocks::no_mocks_line(super::mocks::baseline())
             ),
         }
         {
             let mut mocks = self.lock_mocks();
             mocks.retain(|app| app.app_id != app_id);
-            mocks.push(loaded);
+            mocks.extend(loaded);
         }
-        if result.is_some() && self.mocks_gated.load(Ordering::SeqCst) {
-            self.push_all_mocks();
+        // Taken again below; no test starts before Logic is released.
+        drop(loads);
+        if let Some(runtime) = &runtime
+            && self.mocks_gated()
+        {
+            self.release_mock_gate(runtime, LOGIC_RESTART_WAIT);
         }
+        drop(change);
+        if mended {
+            self.catch_up_current();
+        }
+        MocksReload::Done
     }
 
-    /// `mocks/` (or its `index.ts`) is gone: the app has no mocks from now
-    /// on, in the runtime and in what the session reports.
-    fn unload_mocks(&self, app_id: &str) {
-        let pushed = self.runtime_sender().is_some().then(|| {
-            self.runtime_request(
-                lingxia_control_protocol::methods::session::network::MOCK_UNLOAD,
-                serde_json::json!({ "appid": app_id }),
-                Duration::from_secs(30),
-            )
-        });
-        if !matches!(&pushed, Some(Err(_))) {
-            self.lock_mocks().retain(|app| app.app_id != app_id);
-        }
-        match pushed {
-            Some(Err(error)) => eprintln!(
-                "  ✗ mocks of {app_id} removed, but the runtime did not drop them — {error:#}"
-            ),
-            _ => println!(
-                "  ✓ {app_id}: mocks/ removed; mock: {}",
-                super::mocks::no_mocks_line(super::mocks::baseline())
-            ),
-        }
+    /// Whether the connected app is in the background for longer than it is
+    /// waited for.
+    pub(crate) fn app_is_away(&self) -> bool {
+        self.runtime_sender().is_some()
+            && self
+                .app_background_since()
+                .is_some_and(|since| since.elapsed() >= APP_BACKGROUND_GRACE)
     }
 
     fn lock_watch_leases(
@@ -1532,13 +2060,17 @@ impl DevServerState {
     }
 
     fn claim_runtime_sender(&self, sender: Sender<DevSessionMessage>) -> (u64, bool) {
-        let runtime_id = self.next_runtime_id.fetch_add(1, Ordering::AcqRel);
         let mut guard = self
             .runtime_sender
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
+        // Under the lock: the later connection has the higher one.
+        let runtime_id = self.next_runtime_id.fetch_add(1, Ordering::AcqRel);
         let replaced_id = guard.as_ref().map(|(id, _)| *id);
         let replaced = replaced_id.is_some();
+        if replaced {
+            self.mock_cleanups.fetch_add(1, Ordering::SeqCst);
+        }
         *guard = Some((runtime_id, sender));
         // The replaced connection's runs hold nothing any more.
         if let (Some(replaced_id), Some(operator)) = (replaced_id, self.operator.get()) {
@@ -1572,6 +2104,7 @@ impl DevServerState {
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         if guard.as_ref().is_some_and(|(id, _)| *id == runtime_id) {
             *guard = None;
+            self.mock_cleanups.fetch_add(1, Ordering::SeqCst);
             // The run lived in that runtime: it is interrupted, not over,
             // until the grace decides.
             let active = self
@@ -1693,6 +2226,17 @@ impl DevServerState {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
+    /// Why no app is connected.
+    fn not_connected(&self) -> &'static str {
+        if self.runtime_rejected.load(Ordering::Acquire) {
+            "devtool runtime is not connected: a runtime peer was rejected for a missing or \
+             wrong session token; rebuild the app with `lingxia dev` in this session (or \
+             reinstall the Runner)"
+        } else {
+            "devtool runtime is not connected"
+        }
+    }
+
     fn runtime_entry(&self) -> Option<(u64, Sender<DevSessionMessage>)> {
         self.runtime_sender
             .lock()
@@ -1713,6 +2257,30 @@ impl DevServerState {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .insert(command_id, tx);
+    }
+
+    /// Send a request whose answer is waited for without end: only while
+    /// `runtime_id` is the connection, whose end then ends the wait.
+    fn send_to_current(
+        &self,
+        runtime_id: u64,
+        id: &str,
+        answer: Sender<DevSessionMessage>,
+        request: DevSessionMessage,
+    ) -> bool {
+        let runtime = self
+            .runtime_sender
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let Some((_, sender)) = runtime.as_ref().filter(|(id, _)| *id == runtime_id) else {
+            return false;
+        };
+        self.register_pending_result(id.to_string(), answer);
+        let sent = sender.send(request).is_ok();
+        if !sent {
+            let _ = self.take_pending_result(id);
+        }
+        sent
     }
 
     fn take_pending_result(&self, command_id: &str) -> Option<Sender<DevSessionMessage>> {
@@ -1801,12 +2369,10 @@ impl DevServerState {
         }
         // A dev scenario and the live mock selection fail closed with the
         // connection, on both sides.
+        Self::drop_dev_mocks(state);
+        // Apart from `dev`, whose drop waits for a switch still rebuilding.
         let companion = state.clone();
         std::thread::spawn(move || {
-            companion
-                .clear_companion_owner(lingxia_control_protocol::scenario::DEV_OWNER.to_string());
-            companion
-                .drop_companion_mock_owner(lingxia_control_protocol::mock::DEV_OWNER.to_string());
             for run_id in released {
                 let owner = lingxia_control_protocol::scenario::test_owner(&run_id);
                 companion.clear_companion_owner(owner.clone());
@@ -1913,7 +2479,60 @@ impl DevServerState {
         ended.then(|| lingxia_control_protocol::scenario::test_owner(run_id))
     }
 
-    #[cfg(test)]
+    /// A test start whose client gave up can still happen: `change` keeps mock
+    /// changes back until the app has said what came of it, or is gone. From
+    /// then on the run itself does.
+    fn settle_late_start(
+        &self,
+        answer: &mpsc::Receiver<DevSessionMessage>,
+        runtime: &(u64, Sender<DevSessionMessage>),
+        change: Option<mock_control::MockChange<'_>>,
+    ) {
+        let Ok(result) = answer.recv() else {
+            return;
+        };
+        use lingxia_control_protocol::methods::session::test;
+        let mut ended = self.observe_test_response(test::START, &result);
+        let started = match result {
+            DevSessionMessage::Response(response) if response.error.is_none() => response
+                .result
+                .and_then(|run| Some(run.get("run_id")?.as_str()?.to_string())),
+            _ => None,
+        };
+        // Nobody follows the run.
+        if ended.is_none()
+            && let Some(run_id) = started
+            && let Ok(cancelled) = self.request_from(
+                runtime,
+                test::CANCEL,
+                serde_json::json!({ "run_id": run_id, "reason": "its client gave up on the start" }),
+                Duration::from_secs(20),
+            )
+        {
+            let answer = DevSessionMessage::success(run_id, Some(cancelled));
+            ended = self.observe_test_response(test::CANCEL, &answer);
+        }
+        if let Some(owner) = ended {
+            self.clear_companion_owner(owner.clone());
+            self.drop_companion_mock_owner(owner);
+        }
+        drop(change);
+        // A cancelled run still tears down. Its lease ends this at the latest.
+        while self.test_run_active()
+            && self.current_runtime_id() == Some(runtime.0)
+            && !self.settle_between_changes(runtime)
+        {
+            thread::sleep(Duration::from_millis(500));
+        }
+    }
+
+    /// Whether no test run has the app, with what an ended one left dropped. A
+    /// start in between would have what it selected dropped as well.
+    fn settle_between_changes(&self, runtime: &(u64, Sender<DevSessionMessage>)) -> bool {
+        self.hold_mock_changes()
+            .is_some_and(|_change| self.settle_test_runs(runtime) == LiveRun::None)
+    }
+
     pub(crate) fn test_run_active(&self) -> bool {
         self.lock_active_test_run()
             .as_ref()
@@ -2058,7 +2677,7 @@ impl DevServerState {
         }
     }
 
-    fn lock_synced(&self) -> std::sync::MutexGuard<'_, std::collections::BTreeMap<String, String>> {
+    fn lock_synced(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, String>> {
         self.synced
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -2319,6 +2938,12 @@ impl DevServerState {
         for app_id in presented {
             if self.current_runtime_id() != Some(runtime_id) {
                 return;
+            }
+            if self.attached_spec(&app_id).is_some()
+                && self.lock_mocks_failed().contains_key(&app_id)
+            {
+                eprintln!("  ✗ {app_id} opens when its mocks/ loads");
+                continue;
             }
             match self.show(&app_id, DEFAULT_COMMAND_TIMEOUT) {
                 Ok(()) => {}
@@ -3001,7 +3626,7 @@ fn handle_hello_connection(
             state.runtime_connected_now();
             handle_devtool_connection(websocket, writer, state)
         }
-        DevSessionRole::Controller => handle_client_connection(websocket, state.as_ref()),
+        DevSessionRole::Controller => handle_client_connection(websocket, state),
         DevSessionRole::Companion => Err(anyhow!(
             "Companion participants use the supervised session transport"
         )),
@@ -3882,6 +4507,8 @@ fn handle_devtool_connection(
         .peer_addr()
         .is_ok_and(|peer| peer.ip().is_loopback());
     let link_sender = outgoing_tx.clone();
+    let push_sender = outgoing_tx.clone();
+    let startup = state.begin_mock_startup();
     let (runtime_id, replaced_runtime) = state.claim_runtime_sender(outgoing_tx);
     let link = RuntimeLink {
         id: runtime_id,
@@ -3890,6 +4517,7 @@ fn handle_devtool_connection(
     };
     if replaced_runtime {
         eprintln!("[lingxia dev] devtool runtime reconnected; replacing stale runtime connection");
+        DevServerState::drop_dev_mocks(state);
     } else {
         match state.runtime_build().and_then(|build| build.view) {
             Some(view) => println!("  ✓ app connected (View wire {view})"),
@@ -3899,10 +4527,13 @@ fn handle_devtool_connection(
     // The runtime's mocks end with its connection: load them again, off
     // this thread, which routes the answers.
     let pushing = Arc::clone(state);
+    let runtime = (runtime_id, push_sender);
     thread::spawn(move || {
         pushing.push_host_theme();
-        pushing.push_all_mocks();
+        pushing.push_all_mocks(&runtime);
+        drop(startup);
         pushing.catch_up(runtime_id);
+        pushing.follow_owed_reload(&runtime);
     });
 
     let result = thread::scope(|scope| {
@@ -3979,7 +4610,10 @@ fn route_runtime_message(
                 // What the background held back: an open, a reload of a rebuilt lxapp.
                 if came_back {
                     let state = Arc::clone(state);
-                    thread::spawn(move || state.catch_up_current());
+                    thread::spawn(move || {
+                        state.push_missed_mocks();
+                        state.catch_up_current();
+                    });
                 }
             }
             match event_tx.try_send(events) {
@@ -4013,11 +4647,31 @@ fn route_runtime_message(
                 .starts_with(lingxia_control_protocol::methods::session::companion::PREFIX) =>
         {
             let state = Arc::clone(state);
+            // Not to a successor, whose own request may have the same id.
+            let sender = link.sender.clone();
+            let runtime_id = link.id;
             thread::spawn(move || {
-                let reply = state.companion_reply(request.id, &request.method, request.params);
-                if let Some(sender) = state.runtime_sender() {
-                    let _ = sender.send(reply);
-                }
+                let reply = state.companion_reply_to(
+                    Some(runtime_id),
+                    request.id,
+                    &request.method,
+                    request.params,
+                );
+                let _ = sender.send(reply);
+            });
+        }
+        // The Runner's Inspector. A change waits on this very connection.
+        DevSessionMessage::Request(request)
+            if request
+                .method
+                .starts_with(lingxia_control_protocol::methods::session::mock::PREFIX) =>
+        {
+            let link = link.clone();
+            let state = Arc::clone(state);
+            thread::spawn(move || {
+                let runtime = Some((link.id, link.sender.clone()));
+                let reply = state.mock_reply(runtime, request.id, &request.method, request.params);
+                let _ = link.sender.send(reply);
             });
         }
         // Answered here, never relayed; a drive can wait on the phone.
@@ -4103,7 +4757,7 @@ fn finish_attach_error(
 
 fn handle_lxapp_attach(
     mut websocket: WebSocket<DevSocket>,
-    state: &DevServerState,
+    state: &Arc<DevServerState>,
     id: String,
     params: Option<serde_json::Value>,
 ) -> Result<()> {
@@ -4131,6 +4785,9 @@ fn handle_lxapp_attach(
         return finish_attach_error(&mut websocket, id, format!("{err:#}"));
     }
     if let Err(err) = state.build_attached(&app_id) {
+        return finish_attach_error(&mut websocket, id, format!("{err:#}"));
+    }
+    if let Err(err) = state.load_attached_mocks(&app_id, &spec.source) {
         return finish_attach_error(&mut websocket, id, format!("{err:#}"));
     }
     // A View of another contract would refuse every page; a WebView lxapp needs none.
@@ -4304,7 +4961,7 @@ fn hold_attach(websocket: &mut WebSocket<DevSocket>) {
 
 fn handle_client_connection(
     mut websocket: WebSocket<DevSocket>,
-    state: &DevServerState,
+    state: &Arc<DevServerState>,
 ) -> Result<()> {
     let message = read_wire_message(&mut websocket)?;
     let DevSessionMessage::Request(ControlRequest { id, method, params }) = message else {
@@ -4394,8 +5051,26 @@ fn handle_client_connection(
         return Ok(());
     }
 
+    if mock_control::changes_one_side(&method) {
+        let message =
+            format!("{method} changes only one side of the session; a client sends session.mock.*");
+        send_wire_message(
+            &mut websocket,
+            &DevSessionMessage::error(id, "one_sided_change", message),
+        )?;
+        let _ = websocket.close(None);
+        return Ok(());
+    }
+
     if method.starts_with(lingxia_control_protocol::methods::session::companion::PREFIX) {
         let reply = state.companion_reply(id, &method, params);
+        send_wire_message(&mut websocket, &reply)?;
+        let _ = websocket.close(None);
+        return Ok(());
+    }
+
+    if method.starts_with(lingxia_control_protocol::methods::session::mock::PREFIX) {
+        let reply = state.mock_reply(None, id, &method, params);
         send_wire_message(&mut websocket, &reply)?;
         let _ = websocket.close(None);
         return Ok(());
@@ -4436,7 +5111,7 @@ fn handle_client_connection(
         return Ok(());
     }
 
-    let Some(runtime_sender) = state.runtime_sender() else {
+    let Some((runtime_id, runtime_sender)) = state.runtime_entry() else {
         if method.as_str() == lingxia_control_protocol::methods::session::test::POLL
             && let Some(run_id) = params
                 .as_ref()
@@ -4448,17 +5123,9 @@ fn handle_client_connection(
             let _ = websocket.close(None);
             return Ok(());
         }
-        let error = if state.runtime_rejected.load(Ordering::Acquire) {
-            "devtool runtime is not connected: a runtime peer was rejected for a missing or \
-             wrong session token; rebuild the app with `lingxia dev` in this session (or \
-             reinstall the Runner)"
-                .to_string()
-        } else {
-            "devtool runtime is not connected".to_string()
-        };
         send_wire_message(
             &mut websocket,
-            &DevSessionMessage::error(id, "runtime_unavailable", error),
+            &DevSessionMessage::error(id, RUNTIME_UNAVAILABLE, state.not_connected()),
         )?;
         let _ = websocket.close(None);
         return Ok(());
@@ -4486,10 +5153,80 @@ fn handle_client_connection(
         return Ok(());
     }
 
-    let relay_guards = state.lock_for_relay(&method);
-    if method == lingxia_control_protocol::methods::session::test::START
-        && let Some(reason) = state.companion_cleanup_error()
-    {
+    let starts_test = method == lingxia_control_protocol::methods::session::test::START;
+    let asked = Instant::now();
+    let mock_change = if starts_test {
+        let held = state.hold_mock_changes();
+        if held.is_none() {
+            send_wire_message(
+                &mut websocket,
+                &DevSessionMessage::error(
+                    id,
+                    lingxia_control_protocol::methods::session::mock::BUSY,
+                    "a mock change is still in progress; start the test when it is through",
+                ),
+            )?;
+            let _ = websocket.close(None);
+            return Ok(());
+        }
+        held
+    } else {
+        None
+    };
+    if starts_test {
+        let runtime = (runtime_id, runtime_sender.clone());
+        // A run that ends between this and the start would leave the new one its answers.
+        let held = match state.settle_test_runs(&runtime) {
+            LiveRun::None => None,
+            LiveRun::Active(run) => Some(ControlError {
+                code: lingxia_control_protocol::dev_session::session_test::RUN_IN_PROGRESS.into(),
+                message: format!("test run {} is active", run["run_id"]),
+                data: Some(run),
+            }),
+            LiveRun::Unknown(reason) => Some(ControlError {
+                code: "test_run_unknown".into(),
+                message: format!(
+                    "the app did not say whether the last test run is over: {reason}; start the test again"
+                ),
+                data: None,
+            }),
+        };
+        if let Some(error) = held {
+            send_wire_message(
+                &mut websocket,
+                &DevSessionMessage::Response(ControlResponse {
+                    id,
+                    result: None,
+                    error: Some(error),
+                }),
+            )?;
+            let _ = websocket.close(None);
+            return Ok(());
+        }
+        if state.mocks_gated() {
+            // It may have been the app's one slow answer, or a restart a run held up.
+            state.push_failed_mocks(&runtime, GATED_START_WAIT.saturating_sub(asked.elapsed()));
+        }
+        // What was detached during the last run is not this one's.
+        let detached: Vec<String> = state.lock_detached().iter().cloned().collect();
+        for app_id in detached {
+            state.drop_detached_mocks(&app_id);
+        }
+        if state.mocks_gated() {
+            send_wire_message(
+                &mut websocket,
+                &DevSessionMessage::error(
+                    id,
+                    "mocks_not_loaded",
+                    "the app does not run under the session's mocks yet; `lingxia dev` prints why. Saving a fix loads them; an app that still restarts takes the test a moment later",
+                ),
+            )?;
+            let _ = websocket.close(None);
+            return Ok(());
+        }
+    }
+    let mut relay_guards = Some(state.lock_for_relay(&method));
+    if starts_test && let Some(reason) = state.companion_cleanup_error() {
         send_wire_message(
             &mut websocket,
             &DevSessionMessage::error(id, "companion_cleanup_unconfirmed", reason),
@@ -4498,72 +5235,92 @@ fn handle_client_connection(
         return Ok(());
     }
     let command_timeout = command_timeout(params.as_ref());
+    if starts_test
+        && let Some((code, reason)) = late_start(
+            asked.elapsed(),
+            state.current_runtime_id() == Some(runtime_id),
+        )
+    {
+        send_wire_message(&mut websocket, &DevSessionMessage::error(id, code, reason))?;
+        let _ = websocket.close(None);
+        return Ok(());
+    }
     let relayed_method = method.clone();
     let (result_tx, result_rx) = mpsc::channel::<DevSessionMessage>();
-    state.register_pending_result(id.clone(), result_tx);
     let bridged_command = DevSessionMessage::Request(ControlRequest {
         id: id.clone(),
         method,
         params,
     });
 
-    runtime_sender.send(bridged_command).map_err(|_| {
-        let _ = state.take_pending_result(&id);
-        anyhow!("Failed to forward command to devtool")
-    })?;
+    if starts_test {
+        if !state.send_to_current(runtime_id, &id, result_tx, bridged_command) {
+            send_wire_message(
+                &mut websocket,
+                &DevSessionMessage::error(id, RUNTIME_UNAVAILABLE, state.not_connected()),
+            )?;
+            let _ = websocket.close(None);
+            return Ok(());
+        }
+    } else {
+        state.register_pending_result(id.clone(), result_tx);
+        runtime_sender.send(bridged_command).map_err(|_| {
+            let _ = state.take_pending_result(&id);
+            anyhow!("Failed to forward command to devtool")
+        })?;
+    }
 
-    match wait_for_result(&result_rx, command_timeout, APP_BACKGROUND_GRACE, || {
+    let wait = wait_for_result(&result_rx, command_timeout, APP_BACKGROUND_GRACE, || {
         state.app_background_since()
-    }) {
+    });
+    // The app still has the start in its queue.
+    let start_is_out = starts_test && matches!(wait, RelayWait::TimedOut | RelayWait::Background);
+    if !start_is_out {
+        let _ = state.take_pending_result(&id);
+    }
+    let sent = match wait {
         RelayWait::Answered(result) => {
             let ended_owner = state.observe_test_response(&relayed_method, &result);
             let sent = send_wire_message(&mut websocket, &result);
             // Fallback for the host's own cleanup; not under the command
             // lock, and never in the way of the run's result.
-            drop(relay_guards);
+            relay_guards.take();
             if let Some(owner) = ended_owner {
                 state.clear_companion_owner(owner.clone());
                 state.drop_companion_mock_owner(owner);
             }
-            sent?;
+            sent
         }
-        RelayWait::TimedOut => {
-            let _ = state.take_pending_result(&id);
-            send_wire_message(
-                &mut websocket,
-                &DevSessionMessage::error(id, "request_timeout", "request timed out"),
-            )?;
-        }
-        RelayWait::Background => {
-            let _ = state.take_pending_result(&id);
-            send_wire_message(
-                &mut websocket,
-                &DevSessionMessage::error(
-                    id,
-                    "app_in_background",
-                    format!(
-                        "the app is in the background (screen locked or another app in front) \
-                         and did not answer within {}s; unlock the device or bring the app to \
-                         the foreground, then retry",
-                        APP_BACKGROUND_GRACE.as_secs()
-                    ),
+        RelayWait::TimedOut => send_wire_message(
+            &mut websocket,
+            &DevSessionMessage::error(id, "request_timeout", "request timed out"),
+        ),
+        RelayWait::Background => send_wire_message(
+            &mut websocket,
+            &DevSessionMessage::error(
+                id,
+                "app_in_background",
+                format!(
+                    "the app is in the background (screen locked or another app in front) \
+                     and did not answer within {}s; unlock the device or bring the app to \
+                     the foreground, then retry",
+                    APP_BACKGROUND_GRACE.as_secs()
                 ),
-            )?;
-        }
-        RelayWait::Disconnected => {
-            let _ = state.take_pending_result(&id);
-            send_wire_message(
-                &mut websocket,
-                &DevSessionMessage::error(
-                    id,
-                    "runtime_disconnected",
-                    "request channel disconnected",
-                ),
-            )?;
-        }
-    }
+            ),
+        ),
+        RelayWait::Disconnected => send_wire_message(
+            &mut websocket,
+            &DevSessionMessage::error(id, RUNTIME_DISCONNECTED, "request channel disconnected"),
+        ),
+    };
     let _ = websocket.close(None);
-    Ok(())
+    if start_is_out {
+        // The app may be away for long.
+        drop(websocket);
+        relay_guards.take();
+        state.settle_late_start(&result_rx, &(runtime_id, runtime_sender), mock_change);
+    }
+    sent
 }
 
 fn held_run_id(request: &ControlRequest) -> Option<String> {
@@ -4609,6 +5366,27 @@ fn wait_for_result(
             Err(mpsc::RecvTimeoutError::Timeout) => {}
             Err(mpsc::RecvTimeoutError::Disconnected) => return RelayWait::Disconnected,
         }
+    }
+}
+
+/// Why a test start that waited its turn must not go out any more: nobody
+/// would follow the run.
+fn late_start(waited: Duration, connected: bool) -> Option<(&'static str, &'static str)> {
+    use lingxia_control_protocol::methods::session::mock::TEST_START_WAIT_MS;
+    // The client waits this long on top of the command's own time, which the run still needs.
+    let patience = Duration::from_millis(TEST_START_WAIT_MS) - Duration::from_secs(5);
+    if !connected {
+        Some((
+            RUNTIME_UNAVAILABLE,
+            "the app reconnected while the test waited to start; start it again",
+        ))
+    } else if waited > patience {
+        Some((
+            "session_busy",
+            "the session was busy for too long; start the test again when it is free",
+        ))
+    } else {
+        None
     }
 }
 
@@ -4750,8 +5528,9 @@ where
 #[cfg(test)]
 mod tests {
     use super::{
-        AttachedLxapp, BootstrapRejection, DevServerState, PairingServerState, RelayWait,
-        RuntimeLink, TEST_RUN_LEASE, accept_websocket, dev_port, handle_watch_request,
+        AttachedLxapp, BootstrapRejection, DevServerState, LiveRun, MocksReload,
+        PairingServerState, RUNTIME_UNAVAILABLE, RelayWait, RuntimeLink, TEST_RUN_LEASE,
+        WatchLease, accept_websocket, dev_port, handle_watch_request, late_start,
         persist_runtime_events, read_wire_message, resolve_lxapp_dir, route_runtime_message,
         send_wire_message, session_token, wait_for_result,
     };
@@ -4766,6 +5545,7 @@ mod tests {
     use std::net::{SocketAddr, TcpListener};
     use std::path::PathBuf;
     use std::sync::atomic::AtomicBool;
+    use std::sync::mpsc::Sender;
     use std::sync::{Arc, mpsc};
     use std::thread;
     use std::time::{Duration, Instant};
@@ -5417,14 +6197,282 @@ mod tests {
         .unwrap();
         let state = authenticated_state();
         // Created after the session started: the reload loads it.
-        state.reload_mocks("demo.app", root);
+        assert_eq!(state.reload_mocks("demo.app", root), MocksReload::Done);
         assert_eq!(state.lock_mocks().len(), 1);
+        // One that does not load says where, until it is mended.
+        std::fs::write(
+            root.join("mocks/index.ts"),
+            "export default {\n  'GET **/a': {,\n}",
+        )
+        .unwrap();
+        assert_eq!(state.reload_mocks("demo.app", root), MocksReload::Refused);
+        assert_eq!(state.lock_mocks().len(), 1);
+        let errors = state.mock_load_errors();
+        assert!(
+            errors["demo.app"].starts_with("mocks/index.ts: 2:"),
+            "{errors:?}"
+        );
+        // A save waits for an app that is in the background.
+        std::fs::write(
+            root.join("mocks/index.ts"),
+            "export default { 'GET **/a': { json: {} }, 'GET **/b': { json: {} } };\n",
+        )
+        .unwrap();
+        let (sender, sent) = mpsc::channel();
+        let (id, _) = state.claim_runtime_sender(sender);
+        *state.app_background_since.lock().unwrap() =
+            Instant::now().checked_sub(super::APP_BACKGROUND_GRACE);
+        assert_eq!(state.reload_mocks("demo.app", root), MocksReload::Later);
+        assert!(sent.try_recv().is_err());
+        assert_eq!(state.lock_mocks()[0].bundle.keys.len(), 1);
+        state.set_app_foreground(true);
+        state.clear_runtime_sender(id);
+        state
+            .mock_cleanups
+            .store(0, std::sync::atomic::Ordering::SeqCst);
+        // A test began while it was bundled.
+        state.lock_watch_leases().insert(
+            "test".into(),
+            WatchLease {
+                expires: Instant::now() + Duration::from_secs(60),
+                ttl: Duration::from_secs(60),
+                run_id: None,
+            },
+        );
+        assert_eq!(state.reload_mocks("demo.app", root), MocksReload::Later);
+        state.lock_watch_leases().clear();
+        *state.lock_active_test_run() = Some(("run".into(), Instant::now()));
+        assert_eq!(state.reload_mocks("demo.app", root), MocksReload::Later);
+        *state.lock_active_test_run() = None;
         std::fs::remove_dir_all(root.join("mocks")).unwrap();
-        state.reload_mocks("demo.app", root);
+        assert_eq!(state.reload_mocks("demo.app", root), MocksReload::Done);
+        assert!(state.mock_load_errors().is_empty());
         assert!(
             state.lock_mocks().is_empty(),
             "no mocks/ is reported as none, not the last loaded"
         );
+        // A save that was on its way when its lxapp was detached is not loaded.
+        std::fs::create_dir_all(root.join("mocks")).unwrap();
+        std::fs::write(root.join("mocks/index.ts"), "export default {};\n").unwrap();
+        state.lock_detached().insert("demo.app".into());
+        assert_eq!(state.reload_mocks("demo.app", root), MocksReload::Done);
+        assert!(state.lock_mocks().is_empty());
+    }
+
+    /// An app that gives these answers, one a request, and then none. The
+    /// requests it got come out of the receiver.
+    fn answering_app(
+        state: &Arc<DevServerState>,
+        answers: Vec<(
+            &'static str,
+            std::result::Result<serde_json::Value, &'static str>,
+        )>,
+    ) -> (
+        (u64, Sender<DevSessionMessage>),
+        mpsc::Receiver<serde_json::Value>,
+    ) {
+        let (sender, sent) = mpsc::channel();
+        let (id, _) = state.claim_runtime_sender(sender.clone());
+        let state = Arc::clone(state);
+        let (seen, requests) = mpsc::channel();
+        thread::spawn(move || {
+            for (method, answer) in answers {
+                let Ok(DevSessionMessage::Request(request)) = sent.recv() else {
+                    return;
+                };
+                assert_eq!(request.method, method);
+                let _ = seen.send(request.params.unwrap_or_default());
+                let reply = state.take_pending_result(&request.id).unwrap();
+                let answer = match answer {
+                    Ok(result) => DevSessionMessage::success(request.id, Some(result)),
+                    Err(message) => DevSessionMessage::error(request.id, "failed", message),
+                };
+                reply.send(answer).unwrap();
+            }
+        });
+        ((id, sender), requests)
+    }
+
+    const ACTIVE: &str = "session.test.active";
+    const LOAD: &str = "session.network.mock.load";
+    const READY: &str = "session.network.mock.ready";
+
+    fn app_mocks(app_id: &str, key: &str) -> super::super::mocks::AppMocks {
+        let temp = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(temp.path().join("mocks")).unwrap();
+        std::fs::write(
+            temp.path().join("mocks/index.ts"),
+            format!("export default {{ '{key}': {{ json: {{}} }} }};\n"),
+        )
+        .unwrap();
+        super::super::mocks::load_app(app_id, temp.path())
+            .unwrap()
+            .unwrap()
+    }
+
+    #[test]
+    fn a_run_the_app_does_not_have_any_more_is_over() {
+        let state = Arc::new(authenticated_state());
+        let run = serde_json::json!({ "run_id": "a" });
+        let (runtime, _requests) = answering_app(
+            &state,
+            vec![
+                (ACTIVE, Ok(serde_json::json!({ "run": run }))),
+                (ACTIVE, Err("busy")),
+                (ACTIVE, Ok(serde_json::json!({ "run": null }))),
+            ],
+        );
+        assert_eq!(
+            state.settle_test_runs(&runtime),
+            LiveRun::None,
+            "none is followed"
+        );
+        *state.lock_active_test_run() = Some(("a".into(), Instant::now()));
+        assert_eq!(state.settle_test_runs(&runtime), LiveRun::Active(run));
+        // No answer is no reason to start another.
+        assert_eq!(
+            state.settle_test_runs(&runtime),
+            LiveRun::Unknown("busy".into())
+        );
+        assert!(state.test_run_active());
+        assert_eq!(state.settle_test_runs(&runtime), LiveRun::None);
+        assert!(!state.test_run_active());
+    }
+
+    #[test]
+    fn a_test_start_nobody_waits_for_is_followed_to_its_end() {
+        let state = Arc::new(authenticated_state());
+        let run = serde_json::json!({ "run": { "run_id": "late" } });
+        let (runtime, requests) = answering_app(
+            &state,
+            vec![
+                (
+                    "session.test.cancel",
+                    Ok(serde_json::json!({ "run_id": "late", "state": "running" })),
+                ),
+                (ACTIVE, Ok(run.clone())),
+                (ACTIVE, Ok(run)),
+                (ACTIVE, Ok(serde_json::json!({ "run": null }))),
+            ],
+        );
+        let (answer, answered) = mpsc::channel();
+        answer
+            .send(DevSessionMessage::success(
+                "start",
+                Some(serde_json::json!({ "run_id": "late", "state": "running" })),
+            ))
+            .unwrap();
+        state.settle_late_start(&answered, &runtime, state.hold_mock_changes());
+        assert!(!state.test_run_active());
+        assert_eq!(requests.try_iter().count(), 4);
+        // The connection ended first.
+        drop(answer);
+        state.settle_late_start(&answered, &runtime, None);
+    }
+
+    #[test]
+    fn only_the_mocks_the_app_did_not_take_are_sent_again() {
+        let state = Arc::new(authenticated_state());
+        *state.lock_mocks() = vec![app_mocks("a", "GET **/a"), app_mocks("b", "GET **/b")];
+        state
+            .lock_mocks_failed()
+            .insert("b".into(), "no answer".into());
+        let ready = serde_json::json!({ "ready": true });
+        let (_runtime, requests) = answering_app(
+            &state,
+            vec![(LOAD, Ok(serde_json::json!({}))), (READY, Ok(ready))],
+        );
+        state.push_missed_mocks();
+        let sent: Vec<_> = requests.try_iter().collect();
+        assert_eq!(
+            (sent.len(), &sent[0]["appid"]),
+            (2, &serde_json::json!("b"))
+        );
+        assert!(state.lock_mocks_failed().is_empty());
+        // Nothing is missing any more.
+        state.push_missed_mocks();
+        assert!(!state.mocks_gated());
+    }
+
+    #[test]
+    fn a_save_the_app_refuses_on_its_return_leaves_the_last_valid_one() {
+        let state = Arc::new(authenticated_state());
+        let (valid, saved) = (app_mocks("a", "GET **/a"), app_mocks("a", "GET **/b"));
+        state
+            .lock_mocks_accepted()
+            .insert("a".into(), valid.clone());
+        *state.lock_mocks() = vec![saved];
+        let (runtime, requests) = answering_app(
+            &state,
+            vec![
+                (LOAD, Err("unclosed")),
+                (LOAD, Ok(serde_json::json!({}))),
+                (READY, Ok(serde_json::json!({ "ready": true }))),
+            ],
+        );
+        state.push_all_mocks(&runtime);
+        assert_eq!(requests.try_iter().count(), 3);
+        assert_eq!(*state.lock_mocks(), [valid]);
+        assert_eq!(state.mock_load_errors()["a"], "unclosed");
+        assert!(state.lock_mocks_failed().is_empty(), "the app has mocks");
+    }
+
+    #[test]
+    fn a_restart_owed_after_a_test_run_holds_the_next_start() {
+        let state = Arc::new(authenticated_state());
+        let (runtime, requests) = answering_app(
+            &state,
+            vec![
+                (
+                    READY,
+                    Ok(serde_json::json!({ "ready": true, "reloadOwed": true })),
+                ),
+                (
+                    READY,
+                    Ok(serde_json::json!({ "ready": true, "restarting": true })),
+                ),
+                (
+                    READY,
+                    Ok(serde_json::json!({ "ready": true, "restarting": false })),
+                ),
+            ],
+        );
+        state.release_mock_gate(&runtime, Duration::ZERO);
+        assert!(state.mocks_gated());
+        // The run is over, which nobody saw: the app restarts, and the wait lasts until it has.
+        state.follow_owed_reload(&runtime);
+        assert!(!state.mocks_gated());
+        assert_eq!(requests.try_iter().count(), 3);
+        // What an earlier connection finds out late is not this one's.
+        state.set_mocks_gated(runtime.0 - 1, true);
+        assert!(!state.mocks_gated());
+    }
+
+    #[test]
+    fn a_detached_lxapps_mocks_go_once_no_test_needs_them() {
+        let state = Arc::new(authenticated_state());
+        *state.lock_mocks() = vec![app_mocks("a", "GET **/a")];
+        assert!(state.try_unload_mocks("a"), "it is attached");
+        assert_eq!(state.lock_mocks().len(), 1);
+        state.lock_detached().insert("a".into());
+        *state.lock_active_test_run() = Some(("run".into(), Instant::now()));
+        assert!(!state.try_unload_mocks("a"));
+        assert_eq!(state.lock_mocks().len(), 1);
+        *state.lock_active_test_run() = None;
+        assert!(state.try_unload_mocks("a"));
+        assert!(state.lock_mocks().is_empty());
+        // Sent, and never answered: the app may have it.
+        state.lock_mocks_sent().insert("a".into());
+        let (_runtime, requests) = answering_app(
+            &state,
+            vec![(
+                "session.network.mock.unload",
+                Ok(serde_json::json!({ "unloaded": true })),
+            )],
+        );
+        assert!(state.try_unload_mocks("a"));
+        assert_eq!(requests.try_iter().count(), 1);
+        assert!(!state.has_mocks("a"));
     }
 
     fn desktop_state(stop: Arc<AtomicBool>) -> Arc<DevServerState> {
@@ -5625,6 +6673,27 @@ mod tests {
         other
             .recv_timeout(Duration::from_secs(5))
             .expect("other commands still take turns");
+    }
+
+    #[test]
+    fn a_test_start_nobody_waits_for_any_more_is_refused() {
+        assert_eq!(late_start(Duration::from_secs(54), true), None);
+        let busy = late_start(Duration::from_secs(56), true).unwrap();
+        assert_eq!(busy.0, "session_busy");
+        let gone = late_start(Duration::ZERO, false).unwrap();
+        assert_eq!(gone.0, RUNTIME_UNAVAILABLE);
+    }
+
+    #[test]
+    fn mocks_are_pushed_to_the_connection_they_are_for() {
+        let state = Arc::new(authenticated_state());
+        let (old, old_rx) = mpsc::channel();
+        let (id, _) = state.claim_runtime_sender(old.clone());
+        let (new, new_rx) = mpsc::channel();
+        state.claim_runtime_sender(new);
+        DevServerState::drop_dev_mocks(&state);
+        state.push_all_mocks(&(id, old));
+        assert!(old_rx.try_recv().is_err() && new_rx.try_recv().is_err());
     }
 
     fn pause(lease: &str, ttl_ms: u64, run_id: Option<&str>) -> WatchPauseArgs {

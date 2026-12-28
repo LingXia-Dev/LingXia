@@ -523,6 +523,7 @@ fn run_watch(
     let mut native_dirty: BTreeSet<String> = BTreeSet::new();
     // Saves under `mocks/` reload the mocks only: no rebuild, no restart.
     let mut mocks_dirty: BTreeSet<String> = BTreeSet::new();
+    let mut mocks_away = false;
     // Saves of an lxapp's `theme.json`, or of one it extends, push the theme only: no rebuild,
     // no restart.
     let mut themes_dirty: BTreeSet<String> = BTreeSet::new();
@@ -824,8 +825,18 @@ fn run_watch(
                 }
                 deferred = false;
                 for app_id in std::mem::take(&mut mocks_dirty) {
-                    if let Some(root) = roots.iter().find(|root| root.app_id == app_id) {
-                        state.reload_mocks(&app_id, &super::mocks::root_for(&root.path));
+                    if let Some(root) = roots.iter().find(|root| root.app_id == app_id)
+                        && state.reload_mocks(&app_id, &super::mocks::root_for(&root.path))
+                            == super::server::MocksReload::Later
+                    {
+                        if state.app_is_away() && !std::mem::replace(&mut mocks_away, true) {
+                            println!(
+                                "  • the mocks of {app_id} are loaded when the app is back from the background"
+                            );
+                        }
+                        mocks_dirty.insert(app_id);
+                    } else {
+                        mocks_away = false;
                     }
                 }
                 push_themes(

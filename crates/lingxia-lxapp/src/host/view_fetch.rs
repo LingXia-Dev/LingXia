@@ -22,10 +22,17 @@ pub struct ViewFetchResponse {
 
 pub type ViewFetchResult = Result<ViewFetchResponse, lingxia_error::Error>;
 
+/// Attribution of a synthetic response, including one that failed.
+#[derive(Debug, Clone)]
+pub struct ViewFetchAnswer {
+    pub kind: &'static str,
+    pub by: String,
+}
+
 /// The hook's verdict on one request.
 pub enum ViewFetchStep {
     /// This is the answer; the network is never asked.
-    Answer(ViewFetchResult),
+    Answer(ViewFetchResult, Option<ViewFetchAnswer>),
     /// The network answers; `then` sees what it brought and returns what the page gets.
     Network(Box<dyn FnOnce(ViewFetchResult) -> ViewFetchResult + Send>),
 }
@@ -71,6 +78,7 @@ pub struct ViewFetchObservation {
     pub method: String,
     pub url: String,
     pub origin: ViewFetchOrigin,
+    pub answer: Option<ViewFetchAnswer>,
     pub started_ms: u64,
     pub ttfb_ms: Option<f64>,
     pub duration_ms: f64,

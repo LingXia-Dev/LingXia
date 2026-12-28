@@ -59,6 +59,11 @@ fn active_run(active: AutomationActiveRun) -> TestActiveRun {
     }
 }
 
+/// Whether a test run has the app, its teardown included.
+pub(crate) fn run_active() -> bool {
+    runtime().is_ok_and(|runtime| runtime.active().is_some())
+}
+
 fn runtime() -> Result<&'static AutomationRuntime, String> {
     static RUNTIME: OnceLock<Result<AutomationRuntime, String>> = OnceLock::new();
     RUNTIME

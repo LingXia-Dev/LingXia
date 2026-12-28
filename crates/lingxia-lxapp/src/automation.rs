@@ -521,6 +521,18 @@ fn normalize_tabbar_path(url: &str) -> String {
     trimmed
 }
 
+/// Pick the default destination for a page shortcut using the live app configuration.
+pub fn shortcut_navigation(app: &LxApp, name: &str) -> NavigationType {
+    if app
+        .find_page_path_by_name(name)
+        .is_some_and(|path| is_tabbar_page_url(app, &path))
+    {
+        NavigationType::SwitchTab
+    } else {
+        NavigationType::Forward
+    }
+}
+
 fn is_tabbar_page_url(app: &LxApp, url: &str) -> bool {
     let Some(tabbar) = app.get_tabbar() else {
         return false;

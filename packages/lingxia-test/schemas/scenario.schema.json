@@ -6,6 +6,7 @@
   "type": "object",
   "properties": {
     "$schema": { "type": "string" },
+    "entries": { "$ref": "#/$defs/entries" },
     "name": { "type": "string", "description": "Shown by `lxdev mock list` and `lxdev mock`, in the session log and in failure reports." },
     "description": { "type": "string", "description": "Shown by `lxdev mock list`." },
     "rules": { "$ref": "#/$defs/rules", "description": "Shared by every variant. The first rule that matches a call answers it; nothing matched goes to the mock selection." },
@@ -16,6 +17,8 @@
         "^[A-Za-z0-9._-]+$": {
           "type": "object",
           "properties": {
+            "name": { "type": "string", "description": "Optional display name. The variant key stays the CLI and test ID." },
+            "entries": { "$ref": "#/$defs/entries" },
             "description": { "type": "string" },
             "rules": { "$ref": "#/$defs/rules", "minItems": 1 }
           },
@@ -32,6 +35,19 @@
     { "required": ["variants"] }
   ],
   "$defs": {
+    "entries": {
+      "type": "array",
+      "description": "Optional Inspector shortcuts. A variant replaces the shared list. Applying rules never opens a page.",
+      "items": {
+        "type": "object",
+        "required": ["label", "page"],
+        "additionalProperties": false,
+        "properties": {
+          "label": { "type": "string", "pattern": "\\S" },
+          "page": { "type": "string", "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*$" }
+        }
+      }
+    },
     "rules": {
       "type": "array",
       "maxItems": 200,
@@ -47,7 +63,7 @@
         "http": {
           "type": "string",
           "pattern": "^\\s*(\\*|[A-Za-z-]+)\\s+\\S",
-          "description": "`METHOD url`: `GET **/wifi/main`, `* **/wifi/*` for any method; the URL is a glob or `/regex/flags`."
+          "description": "`METHOD url`: `GET **/wifi/main`, `* **/wifi/*` for any method; the URL is a glob or `/regex/flags`. A glob matches any query unless it has a `?`: `/a?page=1` that query, `/a?` none."
         },
         "match": {
           "type": "object",

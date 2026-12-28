@@ -105,6 +105,19 @@ test('Icons: a count is read with the name ("Inbox, 3"); an icon-only tab is sti
   assert.equal(screen.getByTestId('mail-inbox').props.ariaLive, undefined, 'the count is not announced');
 });
 
+test('a restored selection is revealed on layout without a press', async () => {
+  const screen = await renderPage(`
+    import { Tabs } from '@liulidesign/core/Tabs';
+    export function render() { return <page><Tabs label="Sections" value="last" width="content"
+      onChange={() => {}} items={[{ value: 'first', label: 'First' }, { value: 'last', label: 'Last' }]} data-testid="tabs" /></page>; }
+  `);
+  const marker = screen.getByTestId('tabs-reveal');
+  assert.ok(marker.props.onLayout);
+  assert.ok(screen.getByTestId('tabs-last').props.elementId);
+  screen.layout(marker, { width: 1, height: 1 });
+  assert.equal(screen.getByTestId('tabs-last').props.ariaSelected, 1);
+});
+
 test('with no tabs there is no indicator to draw', async () => {
   const screen = await renderPage(`
     import { Tabs } from '@liulidesign/core/Tabs';

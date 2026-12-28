@@ -3,9 +3,10 @@
 //! the automation runtime's route table.
 
 use lingxia_control_protocol::methods::session::network as method;
-use lingxia_control_protocol::mock::{DEV_OWNER, MockMode};
+use lingxia_control_protocol::mock::{DEV_OWNER, MockMode, SourceLines};
 use lingxia_network_dev::dev as network;
 use serde_json::{Value, json};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 pub(crate) fn handle(handler: &str, args: Option<Value>) -> Result<Option<Value>, String> {
     let args = args.unwrap_or(Value::Null);
@@ -42,6 +43,7 @@ pub(crate) fn handle(handler: &str, args: Option<Value>) -> Result<Option<Value>
                 scenario,
                 text("variant").as_deref(),
                 text("source").as_deref(),
+                text("fileId").as_deref(),
                 dry_run,
                 generation,
             )
@@ -98,10 +100,21 @@ pub(crate) fn handle(handler: &str, args: Option<Value>) -> Result<Option<Value>
                 network::mock_baseline(mode_arg(&args, "baseline")?);
             }
             network::mocks_ready();
-            if network::take_offline_recovery() {
-                reload_offline_logic();
+            // A run that outlived its connection keeps its app; the server asks again after it.
+            // So does what a restart that is still at work may have missed.
+            if !RESTARTING.load(Ordering::Acquire)
+                && !crate::session_test::run_active()
+                && network::take_reload_when_ready()
+            {
+                reload_logic();
             }
-            Ok(Some(json!({ "ready": true })))
+            // Asked again until this is over: a test must not start under a restart.
+            let restarting = RESTARTING.load(Ordering::Acquire);
+            Ok(Some(json!({
+                "ready": true,
+                "restarting": restarting,
+                "reloadOwed": !restarting && network::reload_owed(),
+            })))
         }
         method::MOCK_LOAD => {
             let appid = text("appid").ok_or("(usage): appid is required")?;
@@ -111,10 +124,15 @@ pub(crate) fn handle(handler: &str, args: Option<Value>) -> Result<Option<Value>
                 .ok_or("(usage): source is required")?;
             let keys: Vec<String> = serde_json::from_value(args["keys"].clone())
                 .map_err(|_| "(usage): keys must be an array of handler keys".to_string())?;
+            let lines = match args.get("lines") {
+                None | Some(Value::Null) => SourceLines::default(),
+                Some(lines) => serde_json::from_value(lines.clone())
+                    .map_err(|err| format!("(usage): lines: {err}"))?,
+            };
             let grants = args.get("grants").and_then(Value::as_str);
             let baseline = mode_arg(&args, "baseline")?;
             let config = args.get("config").filter(|config| !config.is_null());
-            network::mock_load(&appid, source, grants, &keys, config, baseline)
+            network::mock_load(&appid, source, lines, grants, &keys, config, baseline)
                 .map(Some)
                 .map_err(|err| format!("(usage): {err}"))
         }
@@ -137,6 +155,11 @@ pub(crate) fn handle(handler: &str, args: Option<Value>) -> Result<Option<Value>
                 Some(targets) => serde_json::from_value(targets.clone())
                     .map_err(|_| "(usage): targets must be an array of strings".to_string())?,
             };
+            if args["dryRun"] == true {
+                return network::mock_check(&targets)
+                    .map(|()| Some(json!({ "valid": true })))
+                    .map_err(|err| format!("(usage): {err}"));
+            }
             network::mock_set(mode, targets)
                 .map(Some)
                 .map_err(|err| format!("(usage): {err}"))
@@ -213,22 +236,41 @@ pub(crate) fn session_ended() {
     network::session_ended();
 }
 
-/// Logic that started offline (the dev server was not reachable yet) reloads under the
-/// connected session's mocks, through the same cold restart a dev rebuild uses.
-fn reload_offline_logic() {
+/// Whether [`reload_logic`] is at work.
+static RESTARTING: AtomicBool = AtomicBool::new(false);
+
+/// Logic that started before the dev server was reachable, or gave up waiting for the mocks,
+/// starts under the session's, through the same cold restart a dev rebuild uses.
+fn reload_logic() {
+    struct Done;
+    impl Drop for Done {
+        fn drop(&mut self) {
+            RESTARTING.store(false, Ordering::Release);
+        }
+    }
     let apps: Vec<String> = lxapp::list_lxapps()
         .into_iter()
-        .filter(|app| app.status == "opened")
+        .filter(|app| matches!(app.status.as_str(), "opened" | "opening"))
         .map(|app| app.appid)
         .collect();
-    log::info!("dev server connected after an offline start; reloading Logic for {apps:?}");
+    log::info!("the dev session's mocks are ready; starting Logic again for {apps:?}");
     // Off the bridge thread: the server waits for this reply before it drives the app.
+    RESTARTING.store(true, Ordering::Release);
+    let done = Done;
     std::thread::spawn(move || {
+        let _done = done;
         for appid in apps {
+            // One that is only opening has no page to start again yet.
+            let opened = std::time::Instant::now() + std::time::Duration::from_secs(10);
+            while lxapp::try_get(&appid).is_some_and(|app| app.runtime_info().status == "opening")
+                && std::time::Instant::now() < opened
+            {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
             let restart =
                 crate::devtool::lxapp_dev_restart(&appid, std::time::Duration::from_secs(30));
             if let Err(error) = crate::util::run_async(restart) {
-                log::warn!("reload after offline start failed for {appid}: {error}");
+                log::warn!("Logic of {appid} did not start under the mocks: {error}");
             }
         }
     });

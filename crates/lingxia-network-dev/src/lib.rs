@@ -1625,7 +1625,9 @@ const SSE_INTERCEPTOR: &str = r#"(function (OriginalSSE, host) {
   // The detail of a `fetch failed` error, else its message.
   const detailOf = function (error) {
     try {
-      if (error && error.data && typeof error.data.detail === 'string') return error.data.detail;
+      // Logic's own `fetch` gives the failure as its error's cause.
+      const data = error && (error.data || (error.cause && error.cause.data));
+      if (data && typeof data.detail === 'string') return data.detail;
     } catch (_) {}
     return errorText(error);
   };
@@ -1933,6 +1935,12 @@ const MOCK_RUNNER: &str = r#"(function (host) {
       return 'error';
     }
   };
+  // ` threw at mocks/devices.ts:12: why`, without the place when the stack does not tell.
+  const threw = function (error) {
+    let place;
+    try { place = typeof error.stack === 'string' ? host.mockPlace(error.stack) : undefined; } catch (_) {}
+    return ' threw' + (place ? ' at ' + place : '') + ': ' + message(error);
+  };
   const decode = function (bytes) {
     if (typeof Decoder !== 'function') return Promise.reject(new TypeError('mock handler cannot decode a binary body here'));
     return Promise.resolve(new Decoder().decode(bytes));
@@ -2025,7 +2033,7 @@ const MOCK_RUNNER: &str = r#"(function (host) {
       }, function (error) {
         if (done) return;
         cleanup();
-        try { resolve(host.mockFailed(key, "mock handler '" + key + "' threw: " + message(error), call)); }
+        try { resolve(host.mockFailed(key, "mock handler '" + key + "'" + threw(error), call)); }
         catch (failure) { reject(failure); }
       });
     });
@@ -2035,7 +2043,7 @@ const MOCK_RUNNER: &str = r#"(function (host) {
     const map = instance();
     return map !== null && typeof map === 'object' ? map[key] : undefined;
   };
-  const runner = Object.freeze({ run: run, handler: handler });
+  const runner = Object.freeze({ run: run, handler: handler, threw: threw });
   Object.defineProperty(globalThis, SLOT, { value: runner });
   return runner;
 })"#;
@@ -2345,6 +2353,17 @@ fn interceptor_host(ctx: &JSContext, resolve: Resolve) -> JSResult<JSObject> {
             },
         )?,
     )?;
+    let place_target = resolve.clone();
+    host.set(
+        "mockPlace",
+        JSFunc::new(
+            ctx,
+            move |ctx: JSContext, stack: String| -> Option<String> {
+                let target = place_target(&ctx)?;
+                registry::with_registry(|routes| routes.mocks.locate(&target.appid, &stack))
+            },
+        )?,
+    )?;
     let failed_target = resolve.clone();
     host.set(
         "mockFailed",
@@ -2405,11 +2424,11 @@ fn mock_failure(appid: Option<&str>, key: &str, detail: String) -> rong::RongJSE
 /// `{ generation, map }` when the app's mocks changed since `known` (the
 /// bundle evaluated again: fresh handler state), else `undefined`.
 fn mock_instance(ctx: &JSContext, appid: &str, known: u64) -> JSResult<JSValue> {
-    let Some((generation, source)) = registry::with_registry(|routes| {
+    let Some((generation, source, script)) = registry::with_registry(|routes| {
         routes
             .mocks
             .set(appid)
-            .map(|set| (set.generation, set.source.clone()))
+            .map(|set| (set.generation, set.source.clone(), set.script.clone()))
     }) else {
         return Err(fetch_failed_with(format!(
             "no mocks are loaded for lxapp '{appid}'"
@@ -2419,7 +2438,7 @@ fn mock_instance(ctx: &JSContext, appid: &str, known: u64) -> JSResult<JSValue> 
         return Ok(JSValue::undefined(ctx));
     }
     let map = ctx
-        .eval::<JSValue>(Source::from_bytes(source.to_string()))
+        .eval::<JSValue>(Source::from_bytes(source.to_string()).with_name(script))
         .map_err(|err| {
             mock_failure(
                 Some(appid),
@@ -2692,6 +2711,7 @@ pub fn install_logic_fetch_interceptor(ctx: &JSContext) -> JSResult<()> {
                 if left_alone(&appid) {
                     return Ok(());
                 }
+                registry::with_registry(|routes| routes.mocks.logic_starts(&appid));
                 dev::wait_for_mocks().await.map_err(auto_err)
             }
         })?,

@@ -20,7 +20,8 @@ never imports them; release builds contain none.
 
 With none of them, everything is real. Tests see the session's selection as it
 stands, live changes included; `lxdev test --mock all|none` overrides it for one
-run. Specs add scenario states with [`t.scenario.use`](#in-tests).
+run (`--mock session` keeps it when `lxdev.json` sets `test.mock`). Specs add
+scenario states with [`t.scenario.use`](#in-tests).
 
 ## `mocks/index.ts`: the handlers
 
@@ -60,10 +61,12 @@ export default defineMocks({
 });
 ```
 
-- **Keys** are HTTP targets, `'METHOD url-glob'` (`*` for any method; the
-  glob covers the whole URL, `**` any text, `*` no `/`; or `/regex/flags`),
-  written out in the default export: no spreads or computed keys. The first
-  key that matches answers.
+- **Keys** are HTTP targets, `'METHOD url-glob'` (`*` for any method; `**` any
+  text, `*` no `/`; or `/regex/flags`). A glob without `?` matches any query;
+  with one it covers the query too (`/a?page=1`; `/a?` is `/a` without a
+  query). They are written out in the default export: no spreads or computed
+  keys. The first key that matches answers; `lxdev mock` names a key an
+  earlier one hides.
 - **Values** are an answer or a handler `(req, ctx) => answer`. An answer is
   a [scenario](#scenarios) `http` answer without `sequence`, `times`,
   `match` or `bodyBase64`: code handles those. `defineMocks` rejects an
@@ -84,13 +87,13 @@ export default defineMocks({
 - **Reload.** A dev session follows `mocks/` live, without rebuilding or
   restarting: saves anywhere under it, a `mocks/` created after the start,
   and deleting it (the app then has no mocks). An invalid save keeps the last
-  valid handlers.
+  valid handlers; `lxdev mock` then says what is wrong.
 - **State.** Module state lives until a save under `mocks/`,
   `lxdev mock reset`, an app restart, or the next test. `lxdev mock` counts
-  handler hits since the last load, save, reset or test, and says since when.
+  handler hits since the last of these, and says since when.
 - **Errors fail the call, loudly**: a handler that throws or returns no valid
   answer rejects the `fetch` with `TypeError: fetch failed`
-  (`error.data.detail` names the handler). A call sent to mocks with no
+  (`error.cause.data.detail` names the handler, and the file and line it threw at). A call sent to mocks with no
   matching key fails the same way, naming the key to add; nothing falls
   through to real. A selected native route with no key fails `E_NOT_FOUND`.
 - **Never shipped.** Any build fails when product code imports `mocks/`.
@@ -120,16 +123,19 @@ export default defineMocks({
 Function name (`orders.submit`, switched by the companion).
 
 - A change applies to later calls: pages already loaded keep their data;
-  `lxdev app restart` reloads them.
+  `--restart` on the same command (or `lxdev app restart`) reloads them.
+- The Runner's Inspector switches the same things on its Mock tab.
+- Nothing can be switched while a test run is active.
 - `lingxia dev` and `lxdev mock` print the effective selection and which layer
   set it; `lxdev network status` names who answered each call (route, rule,
   mock or real).
 
 ## In tests
 
-- A test answers from the session's selection (`mocks/config.json`, over it
-  `lingxia dev --mock`). To run a whole suite against mocks:
-  `lingxia dev --background --mock all`, then `lxdev test`.
+- A test answers from the session's selection as it stands, `lxdev mock`
+  changes included. To run a whole suite against mocks: `lxdev test --mock all`,
+  or `test.mock: "all"` in `lxdev.json`. Functions follow when the companion
+  switches mocks.
 - Each test starts with fresh handler state. A test adds a scenario with
   `t.scenario.use`: [Scenarios in tests](./testing.md#scenarios-in-tests).
 - With `lxdev test --openapi`, a handler's answer is checked like a routed
@@ -139,7 +145,17 @@ Function name (`orders.submit`, switched by the companion).
 
 A scenario puts the app into a named product state — "gateway offline",
 "payment result unknown" — on top of the selection. One file per business
-scenario under `tests/scenarios/`; its name is the path without `.json`.
+scenario under `tests/scenarios/`. Its name is the path without `.json`.
+Use `name` for a display title and `description` for what to check in the app.
+Both are optional on a file or a variant. Keep the variant key stable for scripts.
+Optional `"entries": [{"label":"Cart","page":"cart"}]` adds Inspector shortcuts.
+A variant can replace the list or clear it with `[]`. A shortcut switches to a
+tab or opens a page on click. Applying rules never navigates.
+
+The Inspector keeps installed answers until **Apply changes**. For automatic
+reinstallation use `lxdev mock use cart:empty --watch`. Changes to other
+variants leave the current sequence and limited-use rules alone. **Reset state**
+restarts those rules. Match counts track calls, including ones passed through.
 
 ```json
 {
@@ -171,7 +187,7 @@ answers, and a call none matches goes to the selection.
 |---|---|---|---|
 | Target | `"http": "METHOD url-glob"` | `"native": "notes.*"` | `"function": "orders.submit"` |
 | Narrow | `match.json`: the request's JSON body | `match.input`: the route's input | `match.args`: the call's arguments |
-| Answer | `status`, `statusText`, `headers`, `json` \| `body` \| `bodyBase64`, `contentType`, `delayMs`; or `abort: "failed"`, `hang: true`, `sse: [...]`, `continue: true` (the next layer answers; with `patchJson`, patched) | `result` (with `events: [...]` first, for a stream route) or `error: { code, data }`; `delay` | `result`, `error: { code, … }`, or `fault: "notRun"` / `"unknown"`; `delay` |
+| Answer | `status`, `statusText`, `headers`, `json` \| `body` \| `bodyBase64`, `contentType`, `delayMs`; or `abort: "failed"`, `hang: true`, `sse: [...]`, `continue: true` (the next layer answers; with `patchJson`, patched) | `result` (with `events: [...]` first, for a stream route) or `error: { code, message?, data? }`; `delayMs` | `result`, `error: { code, … }`, or `fault: "notRun"` / `"unknown"`; `delayMs` |
 
 Every rule also takes `sequence: [answer, …]` (call order, the last repeats),
 `times: n` and `note`; an `http` answer's strings expand `{{now}}` / `{{now-2h}}` / `{{nowMs}}`.
@@ -181,6 +197,8 @@ Every rule also takes `sequence: [answer, …]` (call order, the last repeats),
 - Unknown fields are errors, named by path (`variants.paid.rules[0]: …`).
   `use` validates the whole file first; an invalid file leaves the active
   scenario answering.
+- A Worker project's CLI may generate a scenario schema with its Functions,
+  arguments and error codes; point `$schema` at that file to complete them.
 - `function` rules and Function targets need the dev session's companion to
   support them; otherwise nothing of the scenario is installed and the
   message says why.

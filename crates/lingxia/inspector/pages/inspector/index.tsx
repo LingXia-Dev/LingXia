@@ -10,6 +10,7 @@ import {
   useList,
   useLocal,
 } from '@lingxia/view';
+import { MockPanel, type MockActions, type MockData } from './mock';
 
 type HeaderPair = { name: string; value: string };
 
@@ -19,6 +20,8 @@ type NetRow = {
   id: string;
   source: 'view' | 'logic';
   origin: string;
+  answer?: string;
+  answeredBy?: string;
   kind: string;
   owner?: string | null;
   method: string;
@@ -48,6 +51,8 @@ type NetDetail = {
   id: string;
   source: 'view' | 'logic';
   origin: string;
+  answer?: string;
+  answeredBy?: string;
   kind: string;
   owner: string | null;
   pagePath: string | null;
@@ -123,7 +128,7 @@ type LogRow = {
 };
 
 type InspectorData = {
-  tab: 'network' | 'console';
+  tab: 'network' | 'console' | 'mock';
   preserveLog: boolean;
   autoScroll: boolean;
   detailTab: 'headers' | 'payload' | 'response' | 'timing' | 'events';
@@ -160,10 +165,14 @@ type InspectorData = {
     filtered: number;
     errorCount: number;
     warnCount: number;
+    matched: number;
+    levelCounts: Partial<Record<LogRow['level'], number>>;
     apps?: string[];
     regexError: string | null;
     rows: LogRow[];
   };
+  /** Null when the host has no dev session to ask. */
+  mock: MockData | null;
 };
 
 type Actions = {
@@ -203,9 +212,8 @@ type Actions = {
   copyCurl: (p: { id: string }) => Promise<unknown>;
   copyPayload: (p: { id: string }) => Promise<unknown>;
   copyResponse: (p: { id: string }) => Promise<unknown>;
-  copyForAgent: (p: { id: string }) => Promise<unknown>;
   replayRequest: (p: { id: string }) => Promise<unknown>;
-};
+} & MockActions;
 
 type View = { data: InspectorData; actions: Actions };
 
@@ -389,7 +397,10 @@ function logAccentBar(level: string): string {
   }
 }
 
-function originTag(row: { origin: string; kind: string }): string | null {
+function originTag(row: { origin: string; kind: string; answer?: string }): string | null {
+  if (row.answer === 'scenario') return 'MOCK · SCENARIO';
+  if (row.answer === 'unhandled') return 'MOCK · UNHANDLED';
+  if (row.answer === 'route') return 'MOCK · ROUTE';
   if (row.origin === 'mock') return 'MOCK';
   if (row.origin === 'local') return 'LOCAL';
   if (row.kind === 'sse') return 'SSE';
@@ -736,7 +747,7 @@ function DetailDrawer({
             {originTag(detail) && (
               <button
                 onClick={() => onToggleFilterToken(
-                    detail.origin === 'network' ? `kind:${detail.kind}` : `is:${detail.origin}`,
+                    detail.answer && detail.answer !== 'handler' ? `answer:${detail.answer}` : detail.origin === 'network' ? `kind:${detail.kind}` : `is:${detail.origin}`,
                   )}
                 aria-label={`Filter by ${originTag(detail)}`}
                 className="px-1.5 py-0.5 rounded bg-warning-soft shrink-0 hover:opacity-80"
@@ -764,13 +775,6 @@ function DetailDrawer({
             )}
           </view>
           <view className="flex-row items-center gap-1 flex-wrap">
-            <button
-              onClick={() => void actions.copyForAgent({ id: detail.id })}
-              aria-label="Copy structured context for Agent"
-              className="px-2 py-1 rounded bg-accent-soft border border-accent/30 hover:bg-neutral-soft"
-            >
-              <text className="text-xs font-semibold text-accent">Copy for Agent</text>
-            </button>
             {detail.canReplay && (
               <button
                 onClick={() => void actions.replayRequest({ id: detail.id })}
@@ -887,6 +891,7 @@ function DetailDrawer({
                     ? [{ name: 'Connection', value: 'New connection' }]
                     : []),
                 { name: 'Source / Origin', value: `${detail.source} / ${detail.origin} (${detail.kind})` },
+                ...(detail.answeredBy ? [{ name: 'Answered by', value: detail.answeredBy }] : []),
                 ...(detail.owner ? [{ name: 'Owner App', value: detail.owner }] : []),
                 ...(detail.pagePath ? [{ name: 'Page Path', value: detail.pagePath }] : []),
                 { name: 'Started At', value: detail.timeLabel },
@@ -1332,13 +1337,16 @@ export function render({ data, actions }: View) {
   const showNetHelp = useLocal<boolean>(false);
   const showLogHelp = useLocal<boolean>(false);
 
-  const tab = data?.tab ?? 'network';
+  // A tab last left in a host with mocks is not in this one.
+  const tab = data?.tab === 'mock' && !data.mock ? 'network' : (data?.tab ?? 'network');
   const net = data?.network ?? { total: 0, filtered: 0, errorCount: 0, rows: [], selected: null };
   const con = data?.console ?? {
     total: 0,
     filtered: 0,
     errorCount: 0,
     warnCount: 0,
+    matched: 0,
+    levelCounts: {},
     apps: [],
     regexError: null,
     rows: [],
@@ -1371,12 +1379,13 @@ export function render({ data, actions }: View) {
   const currentApp = logFilter.app ?? 'all';
   const consoleApps = con.apps ?? [];
   const showAppFilter = consoleApps.length > 1 || currentApp !== 'all';
+  const allLevels = logFilter.levels.length === LOG_LEVELS.length;
   const hasActiveLogFilter =
     Boolean(logFilter.query) ||
     logFilter.source !== 'all' ||
     currentApp !== 'all' ||
     logFilter.regex ||
-    logFilter.levels.length < LOG_LEVELS.length;
+    !allLevels;
 
   const splitRatio = data?.splitRatio ?? 0.48;
   const effectiveSplitRatio = dragRatio.value ?? splitRatio;
@@ -1446,22 +1455,37 @@ export function render({ data, actions }: View) {
   };
 
   // Desktop keyboard shortcuts.
-  useKeyCommand('Mod+K', () => {
-    void actions.clearActive();
-  });
-  useKeyCommand('Mod+F', () => {
-    if (tab === 'network') {
-      netSearchRef.focus();
-    } else {
-      logSearchRef.focus();
-    }
-  });
+  useKeyCommand(
+    'Mod+K',
+    () => {
+      void actions.clearActive();
+    },
+    { enabled: tab !== 'mock' },
+  );
+  useKeyCommand(
+    'Mod+F',
+    () => {
+      if (tab === 'network') {
+        netSearchRef.focus();
+      } else {
+        logSearchRef.focus();
+      }
+    },
+    { enabled: tab !== 'mock' },
+  );
   useKeyCommand('Mod+1', () => {
     void actions.setTab({ tab: 'network' });
   });
   useKeyCommand('Mod+2', () => {
     void actions.setTab({ tab: 'console' });
   });
+  useKeyCommand(
+    'Mod+3',
+    () => {
+      void actions.setTab({ tab: 'mock' });
+    },
+    { enabled: Boolean(data?.mock) },
+  );
   useKeyCommand(
     'Mod+Shift+R',
     () => {
@@ -1545,6 +1569,7 @@ export function render({ data, actions }: View) {
         <view className="flex-row items-center gap-1">
           <button
             onClick={() => void actions.setTab({ tab: 'network' })}
+            aria-pressed={tab === 'network'}
             className={cx(
               'flex-row items-center gap-1.5 px-3 py-1 rounded-md',
               tab === 'network' ? 'bg-accent-soft' : 'hover:bg-neutral-soft',
@@ -1572,6 +1597,7 @@ export function render({ data, actions }: View) {
 
           <button
             onClick={() => void actions.setTab({ tab: 'console' })}
+            aria-pressed={tab === 'console'}
             className={cx(
               'flex-row items-center gap-1.5 px-3 py-1 rounded-md',
               tab === 'console' ? 'bg-accent-soft' : 'hover:bg-neutral-soft',
@@ -1600,32 +1626,54 @@ export function render({ data, actions }: View) {
               </view>
             )}
           </button>
+
+          {data?.mock && (
+            <button
+              onClick={() => void actions.setTab({ tab: 'mock' })}
+              aria-pressed={tab === 'mock'}
+              className={cx(
+                'flex-row items-center gap-1.5 px-3 py-1 rounded-md',
+                tab === 'mock' ? 'bg-accent-soft' : 'hover:bg-neutral-soft',
+              )}
+            >
+              <text
+                className={cx(
+                  'text-xs font-semibold',
+                  tab === 'mock' ? 'text-accent' : 'text-muted',
+                )}
+              >
+                Mock
+              </text>
+            </button>
+          )}
         </view>
 
-        <view className="flex-row items-center gap-2">
-          <button
-            onClick={() => void actions.setPreserveLog({ preserve: !preserveLog })}
-            aria-pressed={preserveLog}
-            className={cx(
-              'flex-row items-center gap-1.5 px-2 py-1 rounded border',
-              preserveLog
-                ? 'bg-accent-soft border-accent/30 text-accent'
-                : 'bg-surface border-line text-muted hover:bg-neutral-soft',
-            )}
-          >
-            <text className={cx('text-xs font-medium', preserveLog ? 'text-accent' : 'text-muted')}>
-              Preserve
-            </text>
-          </button>
+        {tab !== 'mock' && (
+          <view className="flex-row items-center gap-2">
+            <button
+              onClick={() => void actions.setPreserveLog({ preserve: !preserveLog })}
+              aria-pressed={preserveLog}
+              className={cx(
+                'flex-row items-center gap-1.5 px-2 py-1 rounded border',
+                preserveLog
+                  ? 'bg-accent-soft border-accent/30 text-accent'
+                  : 'bg-surface border-line text-muted hover:bg-neutral-soft',
+              )}
+            >
+              <text className={cx('text-xs font-medium', preserveLog ? 'text-accent' : 'text-muted')}>
+                Preserve
+              </text>
+            </button>
 
-          <button
-            onClick={() => void actions.clearActive()}
-            className="flex-row items-center gap-1.5 px-2.5 py-1 rounded bg-surface-raised border border-line hover:bg-neutral-soft"
-          >
-            <text className="text-xs text-text font-medium">Clear</text>
-            <text className="font-mono text-xs text-faint">{formatChord(keyCaps('Mod+K'))}</text>
-          </button>
-        </view>
+            <button
+              onClick={() => void actions.clearActive()}
+              className="flex-row items-center gap-1.5 px-2.5 py-1 rounded bg-surface-raised border border-line hover:bg-neutral-soft"
+            >
+              <text className="text-xs text-text font-medium">Clear</text>
+              <text className="font-mono text-xs text-faint">{formatChord(keyCaps('Mod+K'))}</text>
+            </button>
+          </view>
+        )}
       </view>
 
       {/* Network Panel */}
@@ -2152,46 +2200,41 @@ export function render({ data, actions }: View) {
               </view>
             )}
 
-            <view className="flex-row items-center gap-1">
+            <view className="flex-row items-center gap-0.5 bg-surface-sunken p-0.5 rounded-md border border-line">
+              <button
+                aria-label="All levels"
+                aria-pressed={allLevels}
+                onClick={() => void actions.setLogFilter({ levels: [] })}
+                className={cx('px-2 py-0.5 rounded', allLevels ? 'bg-accent-soft' : 'hover:bg-neutral-soft')}
+              >
+                <text className={cx('text-xs font-medium', allLevels ? 'text-accent' : 'text-muted')}>All levels</text>
+              </button>
               {LOG_LEVELS.map((lvl) => {
-                const active = logFilter.levels.includes(lvl.id);
-                const count =
-                  lvl.id === 'error'
-                    ? con.errorCount
-                    : lvl.id === 'warn'
-                      ? con.warnCount
-                      : 0;
+                const active = !allLevels && logFilter.levels.includes(lvl.id);
                 return (
                   <button
                     key={lvl.id}
-                    onClick={() => void actions.setLogFilter({ toggleLevel: lvl.id })}
+                    aria-label={lvl.label}
+                    onClick={(event) => void actions.setLogFilter(
+                      event.altKey ? { levels: [lvl.id] } : { toggleLevel: lvl.id },
+                    )}
                     aria-pressed={active}
                     className={cx(
-                      'flex-row items-center gap-1 px-2 py-0.5 rounded border',
-                      active
-                        ? 'bg-surface border-line-strong text-text'
-                        : 'bg-transparent border-transparent text-faint hover:bg-neutral-soft',
+                      'flex-row items-center gap-1 px-2 py-0.5 rounded',
+                      !active ? 'hover:bg-neutral-soft' : lvl.id === 'error' ? 'bg-danger-soft'
+                        : lvl.id === 'warn' ? 'bg-warning-soft' : 'bg-accent-soft',
                     )}
                   >
-                    <text
-                      className={cx(
-                        'text-xs font-medium',
-                        active
-                          ? lvl.id === 'error'
-                            ? 'text-danger'
-                            : lvl.id === 'warn'
-                              ? 'text-warning'
-                              : 'text-text'
-                          : 'text-faint',
-                      )}
-                    >
+                    <text className={cx(
+                      'text-xs font-medium',
+                      !active ? 'text-muted' : lvl.id === 'error' ? 'text-danger'
+                        : lvl.id === 'warn' ? 'text-warning' : 'text-accent',
+                    )}>
                       {lvl.label}
                     </text>
-                    {count > 0 && (
-                      <text className="font-mono text-xs tabular-nums text-muted">
-                        {count}
-                      </text>
-                    )}
+                    <text className="font-mono text-xs tabular-nums text-muted">
+                      {String(con.levelCounts?.[lvl.id] ?? 0)}
+                    </text>
                   </button>
                 );
               })}
@@ -2232,13 +2275,14 @@ export function render({ data, actions }: View) {
             </button>
 
             <text className="font-mono text-xs text-faint tabular-nums">
-              {con.filtered}/{con.total}
+              {con.matched}/{con.total} logs{con.filtered < con.matched ? ` · ${con.filtered} rows` : ''}
             </text>
           </view>
 
           {showLogHelp.value && (
             <view className="flex-row items-center gap-1.5 px-3 py-1.5 bg-surface-sunken border-b border-line shrink-0 flex-wrap">
               <text className="text-xs font-semibold text-muted mr-1">Click to insert:</text>
+              <text className="text-xs text-muted">Click levels to combine. Alt/Option-click to isolate one.</text>
               {LOG_FILTER_SYNTAX.map((item) => (
                 <button
                   key={item.token}
@@ -2309,7 +2353,7 @@ export function render({ data, actions }: View) {
                     )}
                   >
                     <view className={cx('w-0.5 self-stretch shrink-0 mr-1', logAccentBar(row.level))} />
-                    <text className="w-20 shrink-0 font-mono text-xs text-faint tabular-nums pt-0.5">
+                    <text className="shrink-0 font-mono text-xs text-faint tabular-nums pt-0.5 mr-1">
                       {row.timeLabel}
                     </text>
                     <view className={cx('px-1.5 py-0.5 rounded shrink-0', sourceBadgeTone(row.source))}>
@@ -2451,6 +2495,9 @@ export function render({ data, actions }: View) {
           )}
         </view>
       )}
+
+      {/* Mock Panel */}
+      {tab === 'mock' && data?.mock && <MockPanel mock={data.mock} actions={actions} />}
 
       {/* Transient Toast — anchored bottom-left so it never overlaps Console's bottom-right pill */}
       {showToast && (

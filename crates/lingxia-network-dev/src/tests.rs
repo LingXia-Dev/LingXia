@@ -300,19 +300,26 @@ pub(crate) mod interceptor {
                         },
                     )?;
                     ctx.global().set("__record", record)?;
-                    // `__mockLoad(source, keys, config?)` loads the app's
+                    // `__mockLoad(source, keys, config?, lines?)` loads the app's
                     // mocks as `session.network.mock.load` does;
                     // `__mockReset()` starts handler state over.
                     let mock_load = JSFunc::new(
                         &ctx,
                         move |source: String,
                               keys: Vec<String>,
-                              config: Option<String>|
+                              config: Option<String>,
+                              lines: rong::function::Optional<String>|
                               -> JSResult<f64> {
                             let config =
                                 config.map(|text| serde_json::from_str::<Value>(&text).unwrap());
                             registry::with_registry(|routes| {
-                                routes.mocks.load(appid, &source, &keys, config.as_ref())
+                                let generation =
+                                    routes.mocks.load(appid, &source, &keys, config.as_ref())?;
+                                if let Some(lines) = &lines.0 {
+                                    let lines = serde_json::from_str(lines).unwrap();
+                                    routes.mocks.set_lines(appid, lines);
+                                }
+                                Ok::<_, String>(generation)
                             })
                             .map(|generation| generation as f64)
                             .map_err(auto_err)
@@ -781,6 +788,28 @@ ${{error && error.stack}}` }});
     }
 
     #[test]
+    fn mocks_that_do_not_load_still_keep_the_app_from_real_services() {
+        let _serial = serial();
+        const APP: &str = "network-mock-refused";
+        let load = |baseline| {
+            let keys = ["GET **/{a".to_string()];
+            dev::mock_load(APP, "({})", Default::default(), None, &keys, None, baseline)
+        };
+        let answer =
+            || registry::with_registry(|routes| routes.mocks.decide(APP, "GET", "https://h/a")).0;
+        let refused = load(Some(MockMode::All)).unwrap_err();
+        let blocked = matches!(
+            answer(),
+            super::super::mocks::MockDecision::Unhandled { .. }
+        );
+        // Without `--mock` the same file blocks nothing.
+        let refused_too = load(None).is_err();
+        let real = matches!(answer(), super::super::mocks::MockDecision::Real);
+        assert!(refused.contains("unclosed"), "{refused}");
+        assert!(blocked && refused_too && real);
+    }
+
+    #[test]
     fn aborting_an_async_mock_does_not_wait_for_or_apply_its_answer() {
         let _serial = serial();
         const APP: &str = "network-mock-cancel";
@@ -1019,8 +1048,55 @@ ${{error && error.stack}}` }});
             .iter()
             .rfind(|event| event["url"] == "https://api.test/played")
             .unwrap();
+        assert_eq!(played["origin"], "mock");
+        assert_eq!(played["answer"], "handler");
+        assert!(
+            played["answeredBy"]
+                .as_str()
+                .unwrap()
+                .contains("GET **/played")
+        );
         assert!(played["durationMs"].as_f64().unwrap() >= 60.0, "{played}");
         drop(events);
+        clear_run(OWNER);
+        registry::with_registry(|routes| {
+            routes.mocks.sets.retain(|set| set.appid != APP);
+            routes.calls.forget_app(APP);
+        });
+    }
+
+    #[test]
+    fn a_handlers_error_names_the_file_and_line_it_was_thrown_at() {
+        let _serial = serial();
+        const APP: &str = "network-interceptor-mock-place";
+        const OWNER: &str = "network-interceptor-mock-place-run";
+        let out = eval_with_interceptor(
+            APP,
+            OWNER,
+            r#"(async () => {
+          const source = `({
+  'GET **/throws': async () => {
+    await null;
+    throw new Error('boom');
+  },
+  'GET **/text': () => { throw 'boom'; },
+})`;
+          const lines = { sources: ['mocks/devices.ts'], points: [[3, 4, 0, 11]] };
+          __mockLoad(source, ['GET **/throws', 'GET **/text'], JSON.stringify({ mock: 'all' }), JSON.stringify(lines));
+          const detail = (path) => fetch('https://api.test' + path).catch((error) => error.data.detail);
+          const out = [await detail('/throws'), await detail('/text')];
+          // The lines belong to the load, so they survive a reset.
+          __mockReset();
+          out.push(await detail('/throws'));
+          return JSON.stringify(out);
+        })()"#,
+        );
+        let out: Vec<String> = serde_json::from_str(&out).unwrap();
+        let located = "mock handler 'GET **/throws' threw at mocks/devices.ts:12: boom";
+        assert_eq!(
+            out,
+            [located, "mock handler 'GET **/text' threw: boom", located]
+        );
         clear_run(OWNER);
         registry::with_registry(|routes| {
             routes.mocks.sets.retain(|set| set.appid != APP);
@@ -1423,7 +1499,7 @@ ${{error && error.stack}}` }});
             .iter()
             .filter(|route| {
                 let url = route["http"].as_str().unwrap_or_default();
-                url.contains(&base) || url.ends_with("/closed") || url.contains("api.test/fake")
+                url.contains(&base) || url.ends_with("/closed?") || url.contains("api.test/fake")
             })
             .collect();
         assert_eq!(routes.len(), 2, "{out}");
@@ -1614,6 +1690,7 @@ ${{error && error.stack}}` }});
 
     #[test]
     fn a_shut_down_context_leaves_none_of_its_fetches_pending() {
+        let _serial = serial();
         let rt = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -2503,10 +2580,17 @@ mod scenarios {
             url_pattern("https://api.test/v1/me?token=abc&x=1"),
             "https://api.test/v1/me?token=*&x=1"
         );
+        // A recorded URL answers itself alone, not the same path with a query.
+        let plain = url_pattern("https://api.test/v1/items#top");
+        assert_eq!(plain, "https://api.test/v1/items?");
+        let matcher = super::super::scenario::parse_url_string(&plain).unwrap();
+        assert!(matcher.is_match("https://api.test/v1/items"));
+        assert!(!matcher.is_match("https://api.test/v1/items?page=2"));
         let regex = url_pattern("https://api.test/v1/{id}?token=abc");
         assert!(regex.starts_with("/^") && regex.ends_with("$/"), "{regex}");
         let matcher = super::super::scenario::parse_url_string(&regex).unwrap();
         assert!(matcher.is_match("https://api.test/v1/{id}?token=other"));
+        assert!(matcher.is_match("https://api.test/v1/{id}?token=other#top"));
         assert!(!matcher.is_match("https://api.test/v1/x?token=other"));
 
         let mut calls = capture::CallLog::new();
@@ -2766,7 +2850,7 @@ mod scenarios {
         assert_eq!(
             routes[0],
             json!({
-                "http": "POST https://api.test/auth/token", "status": 200,
+                "http": "POST https://api.test/auth/token?", "status": 200,
                 "contentType": "application/json; charset=utf-8",
                 "json": { "access_token": "***", "refresh_token": "***", "expires_in": 60 }
             })
@@ -2839,6 +2923,25 @@ mod scenarios {
         );
         registry.clear_run(DEV_SESSION_OWNER);
         assert_eq!(decide(&mut registry, "GET", "https://h/x"), None);
+    }
+
+    #[test]
+    fn scenario_status_keeps_the_installed_preview_and_marks_unreachable_rules() {
+        let mut registry = Registry::default();
+        install_dev(
+            &mut registry,
+            json!({
+                "description":"Original",
+                "rules":[{"http":"GET **/a","status":200},{"http":"GET **/b","status":200}],
+                "variants":{"b":{"rules":[{"http":"GET **/a","status":503},{"http":"GET **/b","times":1,"status":503}]}}
+            }),
+            Some("b"),
+        );
+        let status = super::super::dev::status_of(&registry);
+        let active = &status["scenario"];
+        assert_eq!(active["preview"]["about"], "Original");
+        assert_eq!(active["rules"][2]["shadowedBy"], 1);
+        assert!(active["rules"][3]["shadowedBy"].is_null());
     }
 
     #[test]
@@ -3175,16 +3278,19 @@ mod view_fetch_steering {
         );
         route("https://cdn.test/gone", json!({ "abort": "failed" }));
 
-        let ViewFetchStep::Answer(Ok(busy)) = fetch("https://cdn.test/levels/1") else {
+        let ViewFetchStep::Answer(Ok(busy), Some(source)) = fetch("https://cdn.test/levels/1")
+        else {
             panic!("a fulfill route answers without the network");
         };
+        assert_eq!(source.kind, "route");
+        assert!(source.by.contains("levels"));
         assert_eq!(busy.status, 503);
         assert_eq!(busy.content_type.as_deref(), Some("application/json"));
         assert_eq!(
             serde_json::from_slice::<Value>(&busy.body).unwrap(),
             json!({ "busy": true })
         );
-        let ViewFetchStep::Answer(Err(gone)) = fetch("https://cdn.test/gone") else {
+        let ViewFetchStep::Answer(Err(gone), Some(_)) = fetch("https://cdn.test/gone") else {
             panic!("an abort route rejects");
         };
         assert!(gone.message().contains("aborted by test route"), "{gone}");

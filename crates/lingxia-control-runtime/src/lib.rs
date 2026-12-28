@@ -81,7 +81,45 @@ pub fn start_runner_inspector() {
         lingxia_network_dev::observer::set_inspector_tap(Some(std::sync::Arc::new(|event| {
             lingxia::inspector::ingest_network_event(event);
         })));
+        #[cfg(feature = "test-runtime")]
+        lingxia::inspector::set_mock_client(std::sync::Arc::new(session_mock));
     }
+}
+
+/// Ask the dev session this host runs in. Without one nothing is sent.
+#[cfg(all(
+    feature = "devtool",
+    feature = "test-runtime",
+    any(
+        target_os = "android",
+        target_os = "ios",
+        target_os = "macos",
+        target_env = "ohos",
+        target_os = "windows"
+    )
+))]
+fn session_mock(
+    method: &str,
+    params: serde_json::Value,
+) -> Result<serde_json::Value, ControlError> {
+    let Some(upstream) = lingxia_network_dev::companion::upstream() else {
+        return Err(ControlError {
+            code: methods::session::companion::NOT_SENT.into(),
+            message: "this host has no dev session connection".into(),
+            data: None,
+        });
+    };
+    let answer = util::run_async(async { Ok::<_, String>(upstream(method, params).await) })
+        .map_err(|message| ControlError {
+            code: "internal".into(),
+            message,
+            data: None,
+        })?;
+    answer.map_err(|error| ControlError {
+        code: error.code,
+        message: error.message,
+        data: error.data,
+    })
 }
 
 /// What this build's features turn on: the `lingxia dev` session bridge, the product's

@@ -29,6 +29,8 @@ pub(crate) enum UrlMatcher {
     Glob {
         pattern: String,
         regex: Regex,
+        /// The pattern has a `?`, so it covers the query too.
+        query: bool,
     },
     Regex {
         source: String,
@@ -38,9 +40,11 @@ pub(crate) enum UrlMatcher {
 }
 
 impl UrlMatcher {
-    /// Playwright-style URL glob over the whole URL: `**` matches any run of
-    /// characters, `*` any run without `/`, `{a,b}` alternatives. Everything
-    /// else, `?` included, is literal so query strings can be written as-is.
+    /// URL glob: `**` matches any run of characters, `*` any run without `/`,
+    /// `{a,b}` alternatives, everything else is literal. A glob without `?`
+    /// matches whatever the query is; one with `?` covers the query as well,
+    /// where a URL without a query has an empty one (`/a?` is `/a` alone).
+    /// The fragment never counts: it is not part of the request.
     pub(crate) fn glob(pattern: &str) -> Result<Self, String> {
         if pattern.is_empty() {
             return Err("route URL pattern must not be empty".into());
@@ -64,8 +68,20 @@ impl UrlMatcher {
                     out.push(')');
                 }
                 ',' if in_group => out.push('|'),
+                // Whether a glob writes a query holds for all of it.
+                '?' if in_group => {
+                    return Err(format!(
+                        "route URL pattern '{pattern}' has a '?' inside '{{…}}'; write a pattern \
+                         for each"
+                    ));
+                }
                 other => out.push_str(&regex::escape(other.encode_utf8(&mut [0; 4]))),
             }
+        }
+        if pattern.contains('#') {
+            return Err(format!(
+                "route URL pattern '{pattern}' has a '#'; a URL is matched without its fragment"
+            ));
         }
         if in_group {
             return Err(format!(
@@ -77,6 +93,7 @@ impl UrlMatcher {
         Ok(Self::Glob {
             pattern: pattern.to_string(),
             regex,
+            query: pattern.contains('?'),
         })
     }
 
@@ -108,8 +125,186 @@ impl UrlMatcher {
 
     pub(crate) fn is_match(&self, url: &str) -> bool {
         match self {
-            Self::Glob { regex, .. } | Self::Regex { regex, .. } => regex.is_match(url),
+            Self::Glob { regex, query, .. } => {
+                let url = url.split('#').next().unwrap_or(url);
+                match (query, url.split_once('?')) {
+                    (true, None) => regex.is_match(&format!("{url}?")),
+                    (false, Some((base, _))) => regex.is_match(base),
+                    _ => regex.is_match(url),
+                }
+            }
+            Self::Regex { regex, .. } => regex.is_match(url),
         }
+    }
+
+    /// Whether this certainly matches every URL `other` matches. Only what
+    /// can be proven is claimed.
+    pub(crate) fn covers(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Glob { pattern, .. }, _) if pattern == "**" => true,
+            (
+                Self::Regex { source, flags, .. },
+                Self::Regex {
+                    source: covered,
+                    flags: covered_flags,
+                    ..
+                },
+            ) => source == covered && flags == covered_flags,
+            // Plain text that the pattern writes before its query.
+            (Self::Regex { source, .. }, Self::Glob { pattern, .. }) => {
+                let base = pattern.split('?').next().unwrap_or(pattern);
+                literal(source).is_some_and(|text| {
+                    stand_ins(base)
+                        .is_some_and(|urls| urls.iter().flatten().all(|url| url.contains(&text)))
+                })
+            }
+            (Self::Glob { .. }, Self::Regex { .. }) => false,
+            (
+                Self::Glob { pattern, query, .. },
+                Self::Glob {
+                    pattern: covered,
+                    query: covered_query,
+                    ..
+                },
+            ) => {
+                if pattern == covered {
+                    return true;
+                }
+                // Without `?`, `other` matches every query; this one may not. And a
+                // wildcard before a query reaches into the query itself:
+                // `**/a?b=1` also matches `/x?next=/a?b=1`, whose path is `/x`.
+                let reaches = covered
+                    .split('?')
+                    .next()
+                    .is_some_and(|base| base.contains('*'));
+                if *query && !covered_query || !*query && *covered_query && reaches {
+                    return false;
+                }
+                // One of its alternatives takes all of a covered one: two that share the
+                // stand-ins may leave out what lies between.
+                let (own, all) = alternatives(pattern);
+                if !all {
+                    return false;
+                }
+                let own: Vec<Self> = match own.as_slice() {
+                    [_] => Vec::new(),
+                    own => own
+                        .iter()
+                        .filter_map(|glob| Self::glob(glob).ok())
+                        .collect(),
+                };
+                let own: Vec<&Self> = if own.is_empty() {
+                    vec![self]
+                } else {
+                    own.iter().collect()
+                };
+                stand_ins(covered).is_some_and(|covered| {
+                    covered.iter().all(|urls| {
+                        own.iter()
+                            .any(|glob| urls.iter().all(|url| glob.is_match(url)))
+                    })
+                })
+            }
+        }
+    }
+
+    /// Whether both may match one URL that [`samples`](Self::samples) of
+    /// neither shows, or that they show for more than there is: a regex may
+    /// take a sample for what stands in for a wildcard.
+    pub(crate) fn may_meet(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Glob { pattern, .. }, Self::Glob { pattern: other, .. }) => {
+                let ((globs, all), (others, all_others)) =
+                    (alternatives(pattern), alternatives(other));
+                // A sample shows all there is of a glob that leaves nothing open.
+                let exact = |glob: &str, other: &str| {
+                    !glob.contains('*') && (glob.contains('?') || !other.contains('?'))
+                };
+                let meet = |glob: &str, other: &str| {
+                    !exact(glob, other) && !exact(other, glob) && paths_meet(glob, other)
+                };
+                // Two literal suffixes are covered by the longer one's sample.
+                // Wildcards can intersect at a URL neither sample contains.
+                let literal_suffix = |glob: &str| {
+                    glob.strip_prefix("**/")
+                        .is_some_and(|tail| !tail.contains(['*', '?']))
+                };
+                !all || !all_others
+                    || globs.iter().any(|glob| {
+                        others.iter().any(|other| {
+                            !(literal_suffix(glob) && literal_suffix(other)) && meet(glob, other)
+                        })
+                    })
+            }
+            (Self::Regex { .. }, Self::Regex { .. }) => true,
+            (
+                Self::Regex {
+                    source,
+                    regex,
+                    flags,
+                },
+                glob @ Self::Glob { pattern, query, .. },
+            )
+            | (
+                glob @ Self::Glob { pattern, query, .. },
+                Self::Regex {
+                    source,
+                    regex,
+                    flags,
+                },
+            ) => {
+                // An anchored, mandatory literal prefix can prove disjointness
+                // even when the glob accepts arbitrary queries.
+                if let Some(start) = source.strip_prefix('^')
+                    && !flags.contains(['i', 'm'])
+                    && !start.contains('|')
+                {
+                    let prefix = start
+                        .split([
+                            '.', '*', '+', '?', '(', ')', '[', ']', '{', '}', '^', '$', '\\',
+                        ])
+                        .next()
+                        .unwrap_or("");
+                    let fixed = pattern.split(['*', '{', '?']).next().unwrap_or("");
+                    if !start[prefix.len()..].starts_with(['*', '?', '{'])
+                        && !prefix.starts_with(fixed)
+                        && !fixed.starts_with(prefix)
+                    {
+                        return false;
+                    }
+                }
+                // A regex searches the whole URL. An arbitrary prefix or query can
+                // contain its match even when every representative URL misses it.
+                !query
+                    || pattern.contains('*')
+                    || source.contains('#')
+                    || glob.samples().iter().any(|url| {
+                        let base = url.split('?').next().unwrap_or(url);
+                        regex.is_match(url) || glob.is_match(base) && regex.is_match(base)
+                    })
+            }
+        }
+    }
+
+    /// URLs this matches, as wide as the pattern allows: `**` spans a `/`, a
+    /// glob without `?` has a query, and each of `{a,b}` is there. None for
+    /// a regex.
+    pub(crate) fn samples(&self) -> Vec<String> {
+        let Self::Glob { pattern, query, .. } = self else {
+            return Vec::new();
+        };
+        let (start, rest) = match pattern.strip_prefix("**") {
+            Some(rest) if rest.starts_with('/') => ("https://any.test", rest),
+            Some(rest) => ("https://any.test/~~", rest),
+            None => ("", pattern.as_str()),
+        };
+        let end = if *query { "" } else { "?~~" };
+        // Not a name a target would write.
+        alternatives(&rest.replace("**", "*/*").replace('*', "~~"))
+            .0
+            .into_iter()
+            .map(|url| format!("{start}{url}{end}"))
+            .collect()
     }
 
     pub(crate) fn label(&self) -> String {
@@ -118,6 +313,136 @@ impl UrlMatcher {
             Self::Regex { source, flags, .. } => format!("/{source}/{flags}"),
         }
     }
+}
+
+/// `text` with each of its `{a,b}` groups written out, and whether that says
+/// all of it: past [`MAX_ALTERNATIVES`] a group shows its first one only, and
+/// a `*` that meets another at a group's edge would read as `**`.
+fn alternatives(text: &str) -> (Vec<String>, bool) {
+    const MAX_ALTERNATIVES: usize = 32;
+    const EDGE: char = '\u{0}';
+    let (mut texts, mut all) = (vec![String::new()], true);
+    let mut rest = text;
+    while let Some((before, group)) = rest.split_once('{') {
+        let (group, after) = group.split_once('}').unwrap_or((group, ""));
+        let mut each: Vec<&str> = group.split(',').collect();
+        if texts.len() * each.len() > MAX_ALTERNATIVES {
+            each.truncate(1);
+            all = false;
+        }
+        texts = texts
+            .iter()
+            .flat_map(|text| {
+                each.iter()
+                    .map(move |one| format!("{text}{before}{EDGE}{one}{EDGE}"))
+            })
+            .collect();
+        rest = after;
+    }
+    for text in &mut texts {
+        text.push_str(rest);
+        let parts: Vec<&str> = text.split(EDGE).filter(|part| !part.is_empty()).collect();
+        all &= !parts
+            .windows(2)
+            .any(|pair| pair[0].ends_with('*') && pair[1].starts_with('*'));
+        *text = parts.concat();
+    }
+    (texts, all)
+}
+
+/// Whether one URL may match both globs, without `{…}`: their paths compared
+/// from the end, where a leading `**` takes whatever is left.
+fn paths_meet(one: &str, other: &str) -> bool {
+    let parts = |glob: &str| {
+        let (path, query) = match glob.split_once('?') {
+            Some((path, query)) => (path, Some(query.to_string())),
+            None => (glob, None),
+        };
+        match path.strip_prefix("**") {
+            Some(rest) => match rest.strip_prefix('/') {
+                Some(rest) => (rest.to_string(), query, true),
+                None => (format!("*{rest}"), query, true),
+            },
+            None => (path.to_string(), query, false),
+        }
+    };
+    // A glob with a query matches the whole URL. Its wildcard can consume
+    // the outer '?' in /checkout?next=/pay?mode=live.
+    let reaches_query = |pattern: &str| {
+        pattern
+            .split_once('?')
+            .is_some_and(|(path, _)| path.contains('*'))
+    };
+    if reaches_query(one) && !other.contains('?') || reaches_query(other) && !one.contains('?') {
+        return true;
+    }
+    let (path, query, open) = parts(one);
+    let (other_path, other_query, other_open) = parts(other);
+    if let (Some(query), Some(other)) = (query, other_query)
+        && query != other
+        && !query.contains('*')
+        && !other.contains('*')
+    {
+        return false;
+    }
+    let (mut names, mut others) = (path.rsplit('/'), other_path.rsplit('/'));
+    loop {
+        match (names.next(), others.next()) {
+            (Some(name), Some(other)) if name.contains("**") || other.contains("**") => {
+                return true;
+            }
+            (Some(name), Some(other)) => {
+                let takes = |glob: &str, name: &str| {
+                    UrlMatcher::glob(glob).is_ok_and(|glob| glob.is_match(name))
+                };
+                let meet = match (name.contains('*'), other.contains('*')) {
+                    (true, true) => true,
+                    (true, false) => takes(name, other),
+                    (false, true) => takes(other, name),
+                    (false, false) => name == other,
+                };
+                if !meet {
+                    return false;
+                }
+            }
+            (None, None) => return true,
+            (None, Some(_)) => return open,
+            (Some(_), None) => return other_open,
+        }
+    }
+}
+
+/// What another pattern must match to match all that `glob` does, for each of
+/// its alternatives: characters no pattern writes in place of its wildcards,
+/// `**` once with more `/` than a pattern asks for and once empty. `None` when
+/// they are too many.
+fn stand_ins(glob: &str) -> Option<Vec<[String; 2]>> {
+    let long = ["\u{2}"; 8].join("/");
+    let (globs, all) = alternatives(glob);
+    all.then(|| {
+        globs
+            .iter()
+            .map(|glob| {
+                [long.as_str(), ""].map(|any| glob.replace("**", any).replace('*', "\u{1}"))
+            })
+            .collect()
+    })
+}
+
+/// The text a regex without metacharacters looks for.
+fn literal(source: &str) -> Option<String> {
+    let mut text = String::new();
+    let mut chars = source.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => text.push(chars.next().filter(char::is_ascii_punctuation)?),
+            '.' | '*' | '+' | '?' | '(' | ')' | '[' | ']' | '{' | '}' | '|' | '^' | '$' => {
+                return None;
+            }
+            other => text.push(other),
+        }
+    }
+    Some(text)
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -422,6 +747,8 @@ struct Answered {
 /// One rule of an installed scenario, for status and reports.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct RuleSlot {
+    pub shadowed_by: Option<usize>,
+    pub times: Option<u64>,
     pub index: usize,
     /// `GET **/wifi/main`, `function orders.submit`.
     pub target: String,
@@ -436,12 +763,14 @@ pub(crate) struct RuleSlot {
 /// A scenario installed by a dev session or a test run.
 #[derive(Debug, Clone)]
 pub(crate) struct InstalledScenario {
+    pub preview: serde_json::Value,
     pub id: u64,
     pub owner: String,
     pub appid: String,
     pub name: Option<String>,
     pub variant: Option<String>,
     pub source: Option<String>,
+    pub file_id: Option<String>,
     pub rules: Vec<RuleSlot>,
     pub installed_ms: u64,
     pub calls: VecDeque<ScenarioCall>,
@@ -2116,6 +2445,173 @@ mod tests {
 
         assert!(UrlMatcher::glob("").is_err());
         assert!(UrlMatcher::glob("**/{a,b").is_err());
+        assert!(UrlMatcher::glob("**/{a?x=1,b}").is_err());
+        assert!(UrlMatcher::glob("**/{a,b}?x=1").is_ok());
+        // A URL is matched without its fragment, so this would never answer.
+        assert!(UrlMatcher::glob("**/a#top").is_err());
+    }
+
+    #[test]
+    fn two_globs_meet_where_their_paths_end_alike() {
+        let many = format!("**/{{{}}}/{{a,b}}", ["x"; 20].join(","));
+        for (one, other, expected) in [
+            ("https://h/v1/*", "**/devices", true),
+            ("https://h/**?env=dev", "**/devices", true),
+            ("https://h/v1/*", "**/users/me", false),
+            ("https://h/*.json", "**/devices", false),
+            ("https://h/v1/*", "**", true),
+            ("https://h/*/b", "https://h/a/*", true),
+            ("https://h/*/b", "https://i/a/*", false),
+            ("https://h/{a,c}/*", "https://h/{b,c}/*.json", true),
+            ("https://h/{a,c}/*", "https://h/{b,d}/*.json", false),
+            ("https://h/a", "**/a?x=1", true),
+            // Its sample says it.
+            ("https://h/a", "**/{a,b}", false),
+            ("https://h/*?a=1", "**/x?a=2", false),
+            ("**/devices/*", "**/users", true),
+            ("**/orders/*/submit", "**/orders/42/*", true),
+            ("**/checkout", "**/pay?mode=live", true),
+            ("**/orders/*/submit", "**/orders/42/preview", false),
+            (many.as_str(), "**/users", true),
+        ] {
+            let glob = |pattern| UrlMatcher::glob(pattern).unwrap();
+            assert_eq!(glob(one).may_meet(&glob(other)), expected, "{one} {other}");
+            assert_eq!(glob(other).may_meet(&glob(one)), expected, "{other} {one}");
+        }
+    }
+
+    #[test]
+    fn a_regex_meets_a_glob_it_may_find_something_in() {
+        for (regex, glob, expected) in [
+            (r"^https://h/v[12]/items$", "https://i/token?grant=1", false),
+            (r"^https://h/v[12]/items$", "https://i/token", false),
+            (r"^https://h/v[12]/items$", "https://h/v1/items", true),
+            (r"^https://h/v[12]/items$", "**/v1/items", true),
+            (r"/items$", "**/v1/items", true),
+            (r"/items$", "**/users", true),
+            (r"/items\?page=", "**/v1/items", true),
+            (r"/items#top", "https://h/items?", true),
+            // A bare `?` is the URL without one as well.
+            (r"^https://h/items$", "https://h/items?", true),
+            (r"^https://h/items$", "https://h/items?page=1", false),
+            (r"/items", "https://h/*", true),
+            (r"private", "**/orders", true),
+            (r"private", "https://h/orders", true),
+        ] {
+            let (one, other) = (
+                UrlMatcher::regex(regex, "").unwrap(),
+                UrlMatcher::glob(glob).unwrap(),
+            );
+            assert_eq!(one.may_meet(&other), expected, "{regex} {glob}");
+            assert_eq!(other.may_meet(&one), expected, "{glob} {regex}");
+        }
+    }
+
+    #[test]
+    fn a_globs_sample_is_a_url_it_matches() {
+        for (glob, samples) in [
+            ("**", &["https://any.test/~~?~~"][..]),
+            ("**/devices/*", &["https://any.test/devices/~~?~~"]),
+            ("**/a/**/b?page=*", &["https://any.test/a/~~/~~/b?page=~~"]),
+            (
+                "https://h/{a,b}/*.{png,jpg}",
+                &[
+                    "https://h/a/~~.png?~~",
+                    "https://h/a/~~.jpg?~~",
+                    "https://h/b/~~.png?~~",
+                    "https://h/b/~~.jpg?~~",
+                ],
+            ),
+        ] {
+            let glob = UrlMatcher::glob(glob).unwrap();
+            assert_eq!(glob.samples(), samples);
+            for sample in samples {
+                assert!(glob.is_match(sample), "{sample}");
+            }
+        }
+        let regex = UrlMatcher::regex("a", "").unwrap();
+        assert!(regex.samples().is_empty());
+        assert!(UrlMatcher::glob("**").unwrap().covers(&regex));
+        assert!(!UrlMatcher::glob("**/a").unwrap().covers(&regex));
+    }
+
+    #[test]
+    fn a_glob_covers_the_query_only_when_it_writes_one() {
+        let matches = |glob: &str, url: &str| UrlMatcher::glob(glob).unwrap().is_match(url);
+        for url in [
+            "https://h/v1/devices",
+            "https://h/v1/devices?page=1",
+            "https://h/v1/devices?next=/v1/users",
+            "https://h/v1/devices#top",
+            "https://h/v1/devices?page=1#top",
+        ] {
+            assert!(matches("**/devices", url), "{url}");
+            assert!(!matches("**/users", url), "{url}");
+        }
+        assert!(!matches("**/devices", "https://h/v1/devices/7?page=1"));
+
+        assert!(matches("**/devices?page=1", "https://h/devices?page=1"));
+        assert!(matches("**/devices?page=1", "https://h/devices?page=1#top"));
+        assert!(!matches("**/devices?page=1", "https://h/devices?page=2"));
+        assert!(!matches("**/devices?page=1", "https://h/devices"));
+        assert!(matches("**/devices?*", "https://h/devices?page=1"));
+        assert!(matches("**/devices?*", "https://h/devices"));
+        // A bare `?`: no query at all.
+        assert!(matches("**/devices?", "https://h/devices"));
+        assert!(!matches("**/devices?", "https://h/devices?page=1"));
+    }
+
+    #[test]
+    fn a_glob_covers_another_only_when_that_is_certain() {
+        let covers = |first: &str, later: &str| {
+            let matcher = |url| super::super::scenario::parse_url_string(url).unwrap();
+            matcher(first).covers(&matcher(later))
+        };
+        for (first, later) in [
+            ("**/a", "**/a"),
+            ("**", "https://h/a?b=1"),
+            ("**/devices/*", "**/devices/7"),
+            ("**/devices/*", "https://h/devices/7"),
+            ("**/devices", "https://h/devices?page=1"),
+            ("**/devices?*", "**/devices?page=1"),
+            ("https://h/**", "https://h/a/b"),
+            ("**", "/devices/"),
+            ("/devices/i", "/devices/i"),
+            ("**/a/**", "**/a/b/*"),
+            ("**/a/**", "**/a/**/b"),
+            ("https://h/*/{a,b}", "https://h/x/{b,a}"),
+            // Plain text the pattern writes too.
+            ("/devices\\//", "**/devices/*"),
+            ("/orders/", "**/{orders,orders-old}"),
+        ] {
+            assert!(covers(first, later), "{first} over {later}");
+        }
+        for (first, later) in [
+            ("**/devices/7", "**/devices/*"),
+            ("**/devices/*", "**/devices/7/name"),
+            // `/redirect?next=/devices?page=1` is the later one's alone.
+            ("**/devices", "**/devices?page=1"),
+            ("https://h/*.json", "https://h/*.json?v=1"),
+            ("**/devices?page=1", "**/devices"),
+            ("**/devices?*", "**/devices"),
+            ("https://h/devices/*", "**/devices/7"),
+            ("**/a/*", "**/a/**"),
+            ("**/a/*/b", "**/a/**/b"),
+            ("**/a", "**/{a,b}"),
+            // `https://h/file` is the later one's alone.
+            ("https://h/{,*/**}", "https://h/**"),
+            // Two `*` that meet are not a `**`: `https://h/a/b`.
+            ("https://h/*{*,x}", "https://h/**"),
+            ("https://h/{a,*}*", "https://h/**"),
+            ("https://h/{a,*}{*,b}", "https://h/**"),
+            ("/orders/", "**/{orders,carts}"),
+            ("/ab/", "**/a**b"),
+            ("/a.b/", "**/a.b"),
+            // True, but not proven.
+            ("/devices/i", "/devices/"),
+        ] {
+            assert!(!covers(first, later), "{first} over {later}");
+        }
     }
 
     #[test]
@@ -2527,12 +3023,14 @@ mod tests {
     #[test]
     fn scenario_calls_count_seq_past_their_trim() {
         let mut scenario = InstalledScenario {
+            preview: serde_json::Value::Null,
             id: 1,
             owner: "run".into(),
             appid: "app".into(),
             name: None,
             variant: None,
             source: None,
+            file_id: None,
             rules: Vec::new(),
             installed_ms: 0,
             calls: VecDeque::new(),

@@ -287,6 +287,18 @@ impl Call {
         out
     }
 
+    pub(crate) fn answer_kind(&self) -> &'static str {
+        if self.mock.is_some() {
+            "handler"
+        } else if self.unhandled {
+            "unhandled"
+        } else if self.route.as_ref().is_some_and(|r| r.rule.is_some()) {
+            "scenario"
+        } else {
+            "route"
+        }
+    }
+
     /// `rule 2 (wifi:b)`, `route **/x`, `mock (GET **/x) · config`,
     /// `unhandled · live`, `real · --mock`, or `real`.
     pub(crate) fn answered_by(&self) -> String {
@@ -716,16 +728,19 @@ impl Recording {
 }
 
 /// A route URL for exactly `url`, secrets wildcarded: a glob when `url` has
-/// no glob syntax of its own, otherwise an anchored regex string.
+/// no glob syntax of its own, otherwise an anchored regex string. A glob ends
+/// in `?` when `url` has no query, so `/items` does not answer `/items?page=2`.
 pub(crate) fn url_pattern(url: &str) -> String {
     let url = url.split('#').next().unwrap_or(url);
     if !url.contains(['*', '{', '}']) {
-        return redact_url(url, "*");
+        let glob = redact_url(url, "*");
+        return if glob.contains('?') { glob } else { glob + "?" };
     }
     let placeholder = "\u{0}";
     let masked = redact_url(url, placeholder);
     let escaped = regex::escape(&masked).replace(placeholder, "[^&#]*");
-    format!("/^{escaped}$/")
+    // A regex sees the fragment the app wrote; a glob does not.
+    format!("/^{escaped}(?:#.*)?$/")
 }
 
 /// `application/json`, `text/json` and `application/<x>+json`, parameters
