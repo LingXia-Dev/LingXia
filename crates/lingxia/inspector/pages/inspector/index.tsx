@@ -2351,7 +2351,7 @@ export function render({ data, actions }: View) {
                     )}
                   >
                     <view className={cx('w-0.5 self-stretch shrink-0 mr-1', logAccentBar(row.level))} />
-                    <text className="w-20 shrink-0 font-mono text-xs text-faint tabular-nums pt-0.5">
+                    <text className="shrink-0 font-mono text-xs text-faint tabular-nums pt-0.5 mr-1">
                       {row.timeLabel}
                     </text>
                     <view className={cx('px-1.5 py-0.5 rounded shrink-0', sourceBadgeTone(row.source))}>
