@@ -629,8 +629,15 @@ jobs:
       attempt: ${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          # The merge commit and what it is compared with.
+          fetch-depth: 2
+      - id: packages
+        if: ${{ needs.changes.outputs.dependencies == 'true' }}
+        continue-on-error: true
+        run: bash scripts/ci/mac-runner/new-packages.sh >> "$GITHUB_OUTPUT"
       - id: plan
-        if: ${{ needs.changes.outputs.dependencies != 'true' }}
+        if: ${{ needs.changes.outputs.dependencies != 'true' || steps.packages.outputs.new == 'false' }}
         continue-on-error: true
         # Less than the job's: a slow GitHub must cost our Mac, not every macOS job.
         timeout-minutes: 3
