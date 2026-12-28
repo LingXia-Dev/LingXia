@@ -14,6 +14,12 @@ pub(crate) mod words;
 
 pub use bytecode::set_bytecode_dir;
 
+/// Read a page or chunk header without compiling or executing script.
+#[doc(hidden)]
+pub fn module_contract(header: &str) -> Result<String, String> {
+    compatibility::validate(header).map(|m| m.contract)
+}
+
 // The View engine is Logic's (`view_engine`, from build.rs); the rest of the crate names engine
 // types only through here.
 #[cfg(view_engine = "jscore")]

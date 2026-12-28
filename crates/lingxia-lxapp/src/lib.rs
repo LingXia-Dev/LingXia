@@ -77,6 +77,7 @@ thread_local! {
     /// Whether [`headless_views`] holds this thread's GPU views, which fail at once without a factory.
     pub(crate) static GPU_VIEWS_HELD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
+mod preflight;
 #[cfg(all(feature = "test-utils", feature = "js-appservice"))]
 pub mod test_context;
 mod update;
@@ -264,6 +265,7 @@ pub fn js_lxapp_supported() -> bool {
 
 #[doc(hidden)]
 pub mod __private {
+    pub use crate::preflight::register_view_reader;
     pub use lingxia_log::{LogBuilder, LogLevel, LogTag};
 
     tokio::task_local! {

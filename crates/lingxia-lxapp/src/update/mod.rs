@@ -236,7 +236,13 @@ impl UpdateManager {
                     ));
                 }
                 config.ensure_runtime_satisfies(lxappid, crate::SDK_RUNTIME_VERSION)?;
-                config.ensure_extensions_linked(lxappid)
+                config.ensure_extensions_linked(lxappid)?;
+                crate::preflight::directory(
+                    &staging,
+                    config.renderer,
+                    &config.pages,
+                    config.logic_entry().is_some(),
+                )
             })
         {
             let _ = fs::remove_dir_all(&staging);
@@ -463,6 +469,12 @@ impl UpdateManager {
         }
         manifest.ensure_runtime_satisfies(lxappid, crate::SDK_RUNTIME_VERSION)?;
         manifest.ensure_extensions_linked(lxappid)?;
+        crate::preflight::directory(
+            install_path,
+            manifest.renderer,
+            &manifest.pages,
+            manifest.logic_entry().is_some(),
+        )?;
         Ok(manifest)
     }
 

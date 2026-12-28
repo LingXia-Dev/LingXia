@@ -725,6 +725,12 @@ fn validate_staged_plugin(
         )));
     }
     manifest.ensure_runtime_satisfies(crate::SDK_RUNTIME_VERSION)?;
+    crate::preflight::directory(
+        staging_dir,
+        manifest.renderer,
+        &manifest.pages,
+        manifest.logic_entry().is_some(),
+    )?;
     Ok(manifest)
 }
 
@@ -858,6 +864,13 @@ fn load_valid_installed_plugin(
     manifest
         .ensure_runtime_satisfies(crate::SDK_RUNTIME_VERSION)
         .ok()?;
+    crate::preflight::directory(
+        &dir,
+        manifest.renderer,
+        &manifest.pages,
+        manifest.logic_entry().is_some(),
+    )
+    .ok()?;
     Some((dir, manifest))
 }
 

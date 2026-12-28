@@ -3583,6 +3583,21 @@ impl LxApp {
 
         config.ensure_runtime_satisfies(&self.appid, crate::SDK_RUNTIME_VERSION)?;
         config.ensure_extensions_linked(&self.appid)?;
+        if matches!(self.bundle_source, LxAppBundleSource::Installed) {
+            crate::preflight::directory(
+                &bundle_dir,
+                config.renderer,
+                &config.pages,
+                config.logic_entry().is_some(),
+            )?;
+        } else if self.is_ota_managed() {
+            crate::preflight::check(
+                config.renderer,
+                &config.pages,
+                config.logic_entry().is_some(),
+                |path| self.read_text(path),
+            )?;
+        }
 
         let mut tabbar = config
             .tabBar

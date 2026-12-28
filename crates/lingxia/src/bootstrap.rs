@@ -566,7 +566,10 @@ pub(crate) fn init_with_platform(
         target_env = "ohos",
         target_os = "windows"
     ))]
-    crate::gpu_page::install_stream_video();
+    {
+        crate::gpu_page::register_view_reader();
+        crate::gpu_page::install_stream_video();
+    }
     #[cfg(any(
         target_os = "android",
         target_os = "ios",
