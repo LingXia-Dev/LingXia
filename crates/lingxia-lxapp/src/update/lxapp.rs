@@ -417,6 +417,12 @@ impl UpdateManager {
         }
         let previous_path = installed.map(|rec| PathBuf::from(rec.install_path));
 
+        if let Some(sha) = &downloaded.checksum_sha256
+            && let Err(err) = archive::verify_sha256(&archive_path, sha)
+        {
+            metadata::downloaded_remove_if_current(&downloaded)?;
+            return Err(err);
+        }
         let version = downloaded.version.to_version_string();
         let (install_path, _cleanup_protection) = match Self::install_archive_to_dir(
             &runtime,
@@ -435,7 +441,11 @@ impl UpdateManager {
             }
         };
 
-        if let Err(e) = Self::validate_downloaded_lxapp_manifest(lxappid, &version, &install_path) {
+        if let Err(e) = Self::validate_downloaded_lxapp_manifest(lxappid, &version, &install_path)
+            .and_then(|config| {
+                crate::plugin::snapshot::open(&install_path, &config, downloaded.snapshot.as_ref())
+            })
+        {
             if let Err(cleanup_err) = fs::remove_dir_all(&install_path) {
                 crate::error!(
                     "Failed to rollback invalid downloaded update at {}: {}",
@@ -458,6 +468,7 @@ impl UpdateManager {
             &version,
             &install_path,
             checksum.as_deref(),
+            downloaded.snapshot.clone(),
         ) {
             if let Err(cleanup_err) = fs::remove_dir_all(&install_path) {
                 crate::error!(

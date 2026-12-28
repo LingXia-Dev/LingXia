@@ -3657,23 +3657,29 @@ impl LxApp {
                 plugin_page::resolve_owner(self);
             }
             let declared_plugins = self.config().plugins.clone();
-            match crate::plugin::apply_pending_and_lock_plugins(
-                &self.platform,
-                &self.appid,
-                &self.fingermark,
-                &declared_plugins,
-            ) {
-                Ok(locked) => {
-                    *self
-                        .locked_plugins
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner()) = locked;
-                }
-                Err(err) => {
-                    warn!("Failed to initialize locked plugins during setup: {}", err)
-                        .with_appid(self.appid.clone());
-                }
-            }
+            let snapshot = if matches!(self.bundle_source, LxAppBundleSource::Installed) {
+                let record = metadata::get(&self.appid, self.release_type)?;
+                crate::plugin::snapshot::open(
+                    &self.lxapp_dir,
+                    &self.config(),
+                    record.as_ref().and_then(|r| r.snapshot.as_ref()),
+                )?
+            } else {
+                None
+            };
+            let locked = match snapshot {
+                Some(locked) => locked,
+                None => crate::plugin::apply_pending_and_lock_plugins(
+                    &self.platform,
+                    &self.appid,
+                    &self.fingermark,
+                    &declared_plugins,
+                )?,
+            };
+            *self
+                .locked_plugins
+                .lock()
+                .unwrap_or_else(|e| e.into_inner()) = locked;
             self.host_permissions = permissions::HostPermissions::start(
                 &self.appid,
                 self.release_type.into(),

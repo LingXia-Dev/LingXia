@@ -250,6 +250,7 @@ impl UpdateManager {
             version,
             &destination,
             None,
+            None,
         )?;
         Ok(destination)
     }
@@ -289,8 +290,28 @@ impl UpdateManager {
         archive_path: &Path,
     ) -> Result<(), lingxia_error::Error> {
         lxapp_runtime::refuse_registered_owner(lxappid)?;
-        let previous_path =
-            metadata::get(lxappid, release_type)?.map(|rec| PathBuf::from(rec.install_path));
+        let checksum = archive::sha256_hex(archive_path)?;
+        let previous = metadata::get(lxappid, release_type)?;
+        let candidate = SemanticVersion::from_version(
+            &Version::parse(version)
+                .map_err(|e| lingxia_error::Error::invalid_arg(e.to_string()))?,
+        );
+        if let Some(current) = &previous
+            && !candidate.should_replace(
+                release_type,
+                Some(&checksum),
+                &current.version,
+                current.checksum_sha256.as_deref(),
+            )
+        {
+            return Err(lingxia_error::Error::invalid_arg(
+                "archive does not advance the installed version",
+            ));
+        }
+        let previous_path = previous.map(|rec| PathBuf::from(rec.install_path));
+        let staged = metadata::downloaded_get(lxappid, release_type)?
+            .filter(|r| r.version == candidate && r.checksum_sha256.as_deref() == Some(&checksum));
+        let snapshot = staged.as_ref().and_then(|r| r.snapshot.as_ref());
 
         let (install_path, _cleanup_protection) = Self::install_archive_to_dir(
             &self.lxapp.platform,
@@ -300,7 +321,9 @@ impl UpdateManager {
             archive_path,
         )?;
 
-        if let Err(e) = Self::validate_downloaded_lxapp_manifest(lxappid, version, &install_path) {
+        if let Err(e) = Self::validate_downloaded_lxapp_manifest(lxappid, version, &install_path)
+            .and_then(|config| crate::plugin::snapshot::open(&install_path, &config, snapshot))
+        {
             if let Err(cleanup_err) = fs::remove_dir_all(&install_path) {
                 crate::error!(
                     "Failed to rollback invalid installation at {}: {}",
@@ -312,13 +335,13 @@ impl UpdateManager {
             return Err(e);
         }
 
-        let checksum = archive::sha256_hex(archive_path).ok();
         if let Err(e) = Self::record_install_metadata(
             lxappid,
             release_type,
             version,
             &install_path,
-            checksum.as_deref(),
+            Some(&checksum),
+            snapshot.cloned(),
         ) {
             if let Err(cleanup_err) = fs::remove_dir_all(&install_path) {
                 crate::error!(
@@ -344,7 +367,9 @@ impl UpdateManager {
             .with_appid(lxappid);
         }
 
-        if let Err(e) = metadata::downloaded_remove(lxappid, release_type) {
+        if let Some(record) = staged
+            && let Err(e) = metadata::downloaded_remove_if_current(&record)
+        {
             crate::warn!(
                 "Failed to clean up download metadata and archive for {}:{:?}: {}",
                 lxappid,
@@ -408,7 +433,7 @@ impl UpdateManager {
         lxappid: &str,
         version: &str,
         install_path: &Path,
-    ) -> Result<(), lingxia_error::Error> {
+    ) -> Result<LxAppConfig, lingxia_error::Error> {
         let manifest = Self::validate_installed_lxapp_manifest(install_path)?;
         if manifest.appId != lxappid {
             return Err(lingxia_error::Error::invalid_arg(format!(
@@ -425,7 +450,8 @@ impl UpdateManager {
             )));
         }
         manifest.ensure_runtime_satisfies(lxappid, crate::SDK_RUNTIME_VERSION)?;
-        manifest.ensure_extensions_linked(lxappid)
+        manifest.ensure_extensions_linked(lxappid)?;
+        Ok(manifest)
     }
 
     fn validate_installed_lxapp_manifest(
@@ -613,26 +639,49 @@ impl UpdateManager {
                     ))
                 })?;
             let config = Self::read_package_manifest(manifest_val, lxappid, version)?;
+            if config.appId != lxappid || config.version != version {
+                return Err(lingxia_error::Error::invalid_data(
+                    "downloaded application identity mismatch",
+                ));
+            }
+            config.ensure_runtime_satisfies(lxappid, crate::SDK_RUNTIME_VERSION)?;
+            config.ensure_extensions_linked(lxappid)?;
+            if let Some(snapshot) = crate::plugin::snapshot::prepare(
+                &self.lxapp.platform,
+                lxappid,
+                release_type,
+                &dest,
+                &config,
+            )
+            .await?
+            {
+                return Ok(Some(snapshot));
+            }
             crate::plugin::ensure_plugins_staged_for_lxapp_update(
                 &self.lxapp.platform,
                 lxappid,
                 release_type,
                 &config.plugins,
             )
-            .await
+            .await?;
+            Ok(None)
         }
         .await;
-        if let Err(err) = stage_plugins {
+        let staged = stage_plugins.inspect_err(|_| {
             let _ = fs::remove_file(&dest);
-            return Err(err);
-        }
+        })?;
 
-        if let Err(e) = metadata::downloaded_upsert(
+        let (snapshot, _guards) = match staged {
+            Some((snapshot, guards)) => (Some(snapshot), guards),
+            None => (None, Vec::new()),
+        };
+        if let Err(e) = metadata::stage_download(
             lxappid,
             release_type,
             version,
             &dest,
             Some(checksum_sha256),
+            snapshot,
         ) {
             let _ = fs::remove_file(&dest);
             return Err(lingxia_error::Error::io(format!(
@@ -677,6 +726,7 @@ impl UpdateManager {
         version: &str,
         install_path: &Path,
         checksum_sha256: Option<&str>,
+        snapshot: Option<crate::plugin::snapshot::Snapshot>,
     ) -> Result<(), lingxia_error::Error> {
         let installed_at = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -695,6 +745,7 @@ impl UpdateManager {
             install_path.to_string_lossy().to_string(),
             installed_at,
         );
+        record.snapshot = snapshot;
         record.checksum_sha256 = checksum_sha256
             .map(str::trim)
             .filter(|value| !value.is_empty())

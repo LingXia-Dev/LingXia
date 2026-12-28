@@ -29,6 +29,8 @@ pub(crate) struct LxAppRecord {
     /// first-installs that never went through OTA.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checksum_sha256: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snapshot: Option<crate::plugin::snapshot::Snapshot>,
 }
 
 impl LxAppRecord {
@@ -48,6 +50,7 @@ impl LxAppRecord {
             install_path,
             last_open_at,
             checksum_sha256: None,
+            snapshot: None,
         }
     }
 
@@ -218,6 +221,8 @@ pub(crate) struct PendingUpdateRecord {
     pub zip_path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checksum_sha256: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snapshot: Option<crate::plugin::snapshot::Snapshot>,
 }
 
 pub(crate) fn downloaded_get(
@@ -241,16 +246,6 @@ pub(crate) fn downloaded_get(
     } else {
         Ok(None)
     }
-}
-
-pub(crate) fn downloaded_remove(
-    lxappid: &str,
-    release_type: Channel,
-) -> Result<(), lingxia_error::Error> {
-    if let Some(record) = downloaded_get(lxappid, release_type)? {
-        downloaded_remove_if_current(&record)?;
-    }
-    Ok(())
 }
 
 /// A newer download may have taken this slot while the old one was unpacked.
@@ -301,11 +296,30 @@ pub(crate) fn downloaded_upsert(
     zip_path: &std::path::Path,
     checksum_sha256: Option<&str>,
 ) -> Result<(), lingxia_error::Error> {
+    stage_download(
+        lxappid,
+        release_type,
+        version,
+        zip_path,
+        checksum_sha256,
+        None,
+    )
+}
+
+pub(crate) fn stage_download(
+    lxappid: &str,
+    release_type: Channel,
+    version: &str,
+    zip_path: &std::path::Path,
+    checksum_sha256: Option<&str>,
+    snapshot: Option<crate::plugin::snapshot::Snapshot>,
+) -> Result<(), lingxia_error::Error> {
     super::refuse_registered_owner(lxappid)?;
     let parsed_version = Version::parse(version).map_err(|_| {
         lingxia_error::Error::invalid_arg(format!("Invalid semantic version: {}", version))
     })?;
     let record = PendingUpdateRecord {
+        snapshot,
         lxappid: lxappid.to_string(),
         release_type,
         version: SemanticVersion::from_version(&parsed_version),
@@ -743,8 +757,24 @@ pub(crate) fn installed_paths() -> Result<BTreeSet<String>, lingxia_error::Error
     {
         let (_, value) = entry.map_err(|e| metadata_error("read installed record", e))?;
         let record: LxAppRecord = serde_json::from_slice(value.value())?;
+        if let Some(snapshot) = record.snapshot {
+            paths.extend(snapshot.into_values().map(|r| r.install_path));
+        }
         if !record.install_path.trim().is_empty() {
             paths.insert(record.install_path);
+        }
+    }
+    let downloads = txn
+        .open_table(DOWNLOADED_TABLE)
+        .map_err(|e| metadata_error("open downloads for snapshot cleanup", e))?;
+    for entry in downloads
+        .iter()
+        .map_err(|e| metadata_error("iterate downloads", e))?
+    {
+        let (_, value) = entry.map_err(|e| metadata_error("read pending snapshot", e))?;
+        let record: PendingUpdateRecord = serde_json::from_slice(value.value())?;
+        if let Some(snapshot) = record.snapshot {
+            paths.extend(snapshot.into_values().map(|r| r.install_path));
         }
     }
     let plugins_table = txn

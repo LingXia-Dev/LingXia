@@ -5,6 +5,8 @@
 //! Internal runtime page/resource paths use the reserved prefix:
 //! `lxplugin/<lxPluginId>/<path>` and `lx://lxplugin/<lxPluginId>/<path>`.
 
+pub(crate) mod snapshot;
+
 use crate::archive;
 use crate::cache::{CleanupProtection, protect_from_cleanup, touch_modified_time};
 use crate::lxapp::config::{
@@ -1280,6 +1282,14 @@ pub(crate) async fn check_and_stage_declared_plugin_updates(
     lxapp: &Arc<crate::lxapp::LxApp>,
 ) -> Option<String> {
     if !lxapp.is_ota_managed() || !crate::provider::has_update_provider() {
+        return None;
+    }
+    // Release pins advance only with their owning app.
+    if lxapp
+        .lxapp_dir
+        .join(lingxia_update::PLUGIN_LOCK_FILE)
+        .is_file()
+    {
         return None;
     }
     let declared = lxapp.config().plugins.clone();
