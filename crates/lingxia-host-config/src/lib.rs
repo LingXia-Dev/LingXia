@@ -19,9 +19,14 @@ pub fn register_runner_host() {
 /// Whether this host is a Runner rather than a product app in a dev session.
 pub fn runner_active() -> bool {
     runner_identity(
-        RUNNER_HOST.load(Ordering::Acquire),
+        is_registered_runner(),
         std::env::var("LINGXIA_RUNNER").ok().as_deref(),
     )
+}
+
+/// Whether the host registered itself, whatever its environment variables say.
+pub(crate) fn is_registered_runner() -> bool {
+    RUNNER_HOST.load(Ordering::Acquire)
 }
 
 fn runner_identity(registered: bool, marker: Option<&str>) -> bool {

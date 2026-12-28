@@ -13,6 +13,7 @@ use thiserror::Error;
 use crate::{AppConfig, AppEnv, LingxiaServers};
 
 const PERSIST_FILE: &str = "service-env.json";
+const RUNNER_ENV: &str = "LINGXIA_RUNNER_ENV";
 
 static STATE: OnceLock<Installed> = OnceLock::new();
 static FILE_LOCK: Mutex<()> = Mutex::new(());
@@ -78,12 +79,38 @@ pub fn install(
         let _guard = file_lock();
         read_override(app_data_dir).ok().flatten()
     };
-    let snapshot = resolve(config, persisted);
+    let launched = std::env::var(RUNNER_ENV).ok();
+    let snapshot = match runner_env(crate::is_registered_runner(), launched.as_deref()) {
+        Some(env) => resolve_runner(config, env),
+        None => resolve(config, persisted),
+    };
     let installed = Installed {
         data_dir: app_data_dir.to_path_buf(),
         snapshot,
     };
     install_once(&STATE, installed)
+}
+
+/// The service env a Runner was launched for. Only a registered Runner is asked: the variable
+/// must not move a product app to the dev service, where packages may be unsigned.
+fn runner_env(registered: bool, launched: Option<&str>) -> Option<AppEnv> {
+    launched.filter(|_| registered).and_then(AppEnv::parse)
+}
+
+/// A Runner's launch, not its package, chooses the service env.
+fn resolve_runner(config: &AppConfig, service_env: AppEnv) -> ServiceEnvSnapshot {
+    let snapshot = resolve(config, None);
+    ServiceEnvSnapshot {
+        service_env,
+        next_launch_env: service_env,
+        available: vec![service_env],
+        lingxia_server: config
+            .lingxia_servers
+            .get(service_env)
+            .map(str::to_string)
+            .or_else(|| snapshot.build_lingxia_server.clone()),
+        ..snapshot
+    }
 }
 
 fn install_once(
@@ -595,6 +622,23 @@ mod tests {
             dev: Some("https://dev.example".into()),
             prod: Some("https://prod.example".into()),
         }
+    }
+
+    #[test]
+    fn a_runner_runs_on_the_service_it_was_launched_for() {
+        for build_env in [AppEnv::Dev, AppEnv::Prod] {
+            for launched in [AppEnv::Dev, AppEnv::Prod] {
+                let env = runner_env(true, Some(launched.as_str())).unwrap();
+                let snapshot = resolve_runner(&config(build_env, Default::default(), None), env);
+                assert_eq!(snapshot.build_env, build_env);
+                assert_eq!(snapshot.service_env, launched);
+                assert_eq!(snapshot.next_launch_env, launched);
+                assert!(!snapshot.can_toggle());
+            }
+        }
+        assert_eq!(runner_env(false, Some("dev")), None);
+        assert_eq!(runner_env(true, Some("staging")), None);
+        assert_eq!(runner_env(true, None), None);
     }
 
     #[test]
