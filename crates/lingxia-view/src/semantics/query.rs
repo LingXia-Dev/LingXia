@@ -518,6 +518,9 @@ fn attributes(node: &NodeSnapshot) -> Value {
             out.insert((*name).into(), json!(state.to_string()));
         }
     }
+    if let Some(level) = node.heading_level.or(node.aria_level) {
+        out.insert("aria-level".into(), json!(level.to_string()));
+    }
     if let Some(label) = &node.accessibility_label {
         out.insert("aria-label".into(), json!(label));
     }
