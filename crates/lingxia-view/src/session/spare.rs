@@ -46,6 +46,7 @@ impl Prepared {
         chunks: Option<crate::engine::chunks::ChunkLoader>,
         chunk_build_id: Option<String>,
         warm: &[String],
+        contract: &str,
     ) -> Result<Self, String> {
         let dev_globals = crate::engine::dev_globals();
         let context = runtime.context();
@@ -76,7 +77,7 @@ impl Prepared {
         let words = crate::engine::words::HostWords::install(&context)?;
         let standard_timers = std_timers::install(&context)?;
         let (installed, _) = budget.run(&abort, eval_limit(), eval_limit(), || {
-            crate::engine::compatibility::install(&context)?;
+            crate::engine::compatibility::install_reader(&context, contract)?;
             crate::engine::install_dev_globals(&context, &dev_warnings)?;
             canvas::install(
                 &context,
@@ -110,6 +111,7 @@ impl Prepared {
                 abort_view,
                 chunks,
                 chunk_build_id.clone(),
+                contract,
             )?;
             for specifier in warm {
                 modules.require(&context, specifier)?;

@@ -36,10 +36,17 @@ fn parse_manifest(source: &str) -> Result<Manifest, String> {
     serde_json::from_str(header).map_err(|error| format!("VIEW_COMPAT: invalid manifest: {error}"))
 }
 
-/// The module's manifest, once it was built for exactly this host's View contract.
+// Each pair binds one decoder to one published wire layout. ABI 7 in
+// 0.40.0 ends at field 292. The current decoder appends field 293.
+fn supported(contract: &str) -> bool {
+    contract == CONTRACT
+        || include_str!("readers.txt")
+            .lines()
+            .any(|line| line == format!("{ABI}/{CONTRACT} {ABI}/{contract}"))
+}
 pub(crate) fn validate(source: &str) -> Result<Manifest, String> {
     let manifest = parse_manifest(source)?;
-    if manifest.view_abi != ABI || manifest.contract != CONTRACT {
+    if manifest.view_abi != ABI || !supported(&manifest.contract) {
         return Err(format!(
             "VIEW_COMPAT: this View bundle needs View contract {}/{}, but the native host has {ABI}/{CONTRACT}; build the lxapp and the app with the same LingXia version",
             manifest.view_abi, manifest.contract
@@ -77,9 +84,17 @@ fn ua_platform(platform: &'static str) -> &'static str {
     }
 }
 
+#[cfg(test)]
 pub(crate) fn install(context: &super::JSContext) -> Result<(), String> {
+    install_reader(context, CONTRACT)
+}
+
+pub(crate) fn install_reader(context: &super::JSContext, contract: &str) -> Result<(), String> {
+    if !supported(contract) {
+        return Err("VIEW_COMPAT: unsupported reader".into());
+    }
     let host = serde_json::json!({
-        "viewAbi": ABI, "contract": CONTRACT, "version": env!("CARGO_PKG_VERSION"),
+        "viewAbi": ABI, "contract": contract, "version": env!("CARGO_PKG_VERSION"),
         "platform": PLATFORM, "uaPlatform": ua_platform(PLATFORM),
     });
     context
@@ -106,7 +121,7 @@ mod tests {
     }
 
     #[test]
-    fn only_a_module_of_this_exact_contract_loads_and_it_is_checked_before_any_code_runs() {
+    fn unknown_contracts_are_rejected_before_any_code_runs() {
         let source = |manifest: serde_json::Value| {
             format!("{PREFIX}{manifest}\nthrow new Error('must not execute');")
         };

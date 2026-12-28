@@ -482,7 +482,14 @@ mod tests {
         let context = runtime.context();
         crate::engine::script::harden(&context).unwrap();
         let (abort, view) = Abort::install(&context).unwrap();
-        let modules = crate::engine::script::Modules::boot(&context, view, None, None).unwrap();
+        let modules = crate::engine::script::Modules::boot(
+            &context,
+            view,
+            None,
+            None,
+            crate::protocol::VIEW_CONTRACT,
+        )
+        .unwrap();
         modules
             .run_page(&context, &crate::session::tests::page(body))
             .unwrap();

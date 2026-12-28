@@ -1303,6 +1303,13 @@ jobs:
       - name: Test lingxia-view (with hot-swap)
         run: bash scripts/ci/cargo-test-required.sh -p lingxia-view --lib --features hot-swap,gpu
 
+      - name: Render the published 0.40 View runtime on the current host
+        run: |
+          git fetch --depth=1 origin tag lingxia-view-v0.40.0
+          export LX_VIEW_040="$RUNNER_TEMP/view-040.js"
+          git show lingxia-view-v0.40.0:crates/lingxia-view/src/session/tests/runtime.js > "$LX_VIEW_040"
+          bash scripts/ci/cargo-test-required.sh -p lingxia-view --lib --features hot-swap,gpu render_published_040_runtime -- --ignored
+
       # Ignored by default for machines without a GPU, so nothing else runs them.
       - name: Test the GPU renderer against the CPU's pixels
         run: |

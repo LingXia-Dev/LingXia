@@ -60,7 +60,7 @@ pub(super) fn ensure_host_renders(
         );
     }
     for (app_id, need) in &needs {
-        if let Some((host, source)) = hosts.iter().find(|(host, _)| !host.renders(need)) {
+        if let Some((host, source)) = hosts.iter().find(|(host, root)| !renders(host, root, need)) {
             bail!(
                 "{app_id}: this View bundle needs View contract {need}, but the native host has {host} (lingxia-view at {}); {FIX}",
                 source.display()
@@ -68,6 +68,13 @@ pub(super) fn ensure_host_renders(
         }
     }
     Ok(())
+}
+
+fn renders(host: &ViewWire, root: &Path, need: &ViewWire) -> bool {
+    host.renders(need)
+        || (host.view_abi == need.view_abi
+            && std::fs::read_to_string(root.join("src/engine/readers.txt"))
+                .is_ok_and(|pairs| pairs.lines().any(|pair| pair == format!("{host} {need}"))))
 }
 
 fn app_id(dist: &Path) -> String {
