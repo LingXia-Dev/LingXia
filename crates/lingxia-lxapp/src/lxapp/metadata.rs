@@ -31,6 +31,10 @@ pub(crate) struct LxAppRecord {
     pub checksum_sha256: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub snapshot: Option<crate::plugin::snapshot::Snapshot>,
+    #[serde(default)]
+    started: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    failed: Option<SemanticVersion>,
 }
 
 impl LxAppRecord {
@@ -51,7 +55,16 @@ impl LxAppRecord {
             last_open_at,
             checksum_sha256: None,
             snapshot: None,
+            started: false,
+            failed: None,
         }
+    }
+
+    pub(crate) fn high_water(&self) -> &SemanticVersion {
+        self.failed
+            .as_ref()
+            .unwrap_or(&self.version)
+            .max(&self.version)
     }
 
     pub fn version_string(&self) -> String {
@@ -114,35 +127,154 @@ pub(crate) fn get(
     let table = txn
         .open_table(INSTALLED_TABLE)
         .map_err(|e| metadata_error("open installed table", e))?;
-    if let Some(value) = table
-        .get(key.as_str())
-        .map_err(|e| metadata_error("read record", e))?
-    {
-        let record: LxAppRecord = serde_json::from_slice(value.value())?;
-        Ok(Some(record))
-    } else {
-        Ok(None)
+    for slot in [format!("{key}::trial"), key] {
+        if let Some(value) = table
+            .get(slot.as_str())
+            .map_err(|e| metadata_error("read install", e))?
+        {
+            return Ok(Some(serde_json::from_slice(value.value())?));
+        }
     }
+    Ok(None)
 }
 
-pub(crate) fn upsert(record: &LxAppRecord) -> Result<(), lingxia_error::Error> {
-    let key = key_for(&record.lxappid, record.release_type);
+// The primary stays in place until the trial renders.
+// Both slots are install records, so the orphan sweep protects both sets.
+enum Change<'a> {
+    Install(&'a LxAppRecord),
+    Touch(i64),
+    Started(&'a std::path::Path),
+    Ready(&'a std::path::Path),
+    Failed(&'a std::path::Path),
+}
+
+fn change(appid: &str, channel: Channel, change: Change<'_>) -> Result<(), lingxia_error::Error> {
+    let key = key_for(appid, channel);
+    let trial = format!("{key}::trial");
     let db = database()?;
     let txn = db
         .begin_write()
-        .map_err(|e| metadata_error("begin write transaction", e))?;
+        .map_err(|e| metadata_error("begin install", e))?;
     {
         let mut table = txn
             .open_table(INSTALLED_TABLE)
-            .map_err(|e| metadata_error("open installed table", e))?;
-        let serialized = serde_json::to_vec(record)?;
+            .map_err(|e| metadata_error("open installs", e))?;
+        let read = |slot: &str| -> Result<Option<LxAppRecord>, lingxia_error::Error> {
+            table
+                .get(slot)
+                .map_err(|e| metadata_error("read install", e))?
+                .map(|v| serde_json::from_slice(v.value()).map_err(Into::into))
+                .transpose()
+        };
+        let candidate = read(&trial)?;
+        let mut pending = candidate.is_some();
+        let previous = read(&key)?;
+        let current = candidate.or_else(|| previous.clone());
+        let next = match change {
+            Change::Install(new) => {
+                pending = channel == Channel::Release && new.checksum_sha256.is_some();
+                if pending
+                    && let Some(old) = &current
+                    && &new.version <= old.high_water()
+                {
+                    return Err(lingxia_error::Error::invalid_data(
+                        "release already activated or quarantined",
+                    ));
+                }
+                let mut next = new.clone();
+                // A prior trial may already have written user data.
+                next.started = pending && current.is_some_and(|old| old.started);
+                next
+            }
+            event => {
+                let Some(mut record) = current else {
+                    return Ok(());
+                };
+                match event {
+                    Change::Touch(ts) => record.last_open_at = ts,
+                    Change::Started(dir)
+                        if pending
+                            && !record.started
+                            && dir == std::path::Path::new(&record.install_path) =>
+                    {
+                        record.started = true
+                    }
+                    Change::Ready(dir)
+                        if pending
+                            && record.started
+                            && dir == std::path::Path::new(&record.install_path) =>
+                    {
+                        record.started = false;
+                        pending = false;
+                    }
+                    Change::Failed(dir)
+                        if pending
+                            && !record.started
+                            && dir == std::path::Path::new(&record.install_path) =>
+                    {
+                        let Some(mut healthy) = previous else {
+                            return Ok(());
+                        };
+                        healthy.failed = Some(record.version);
+                        record = healthy;
+                        pending = false;
+                    }
+                    _ => return Ok(()),
+                }
+                record
+            }
+        };
+        if !pending {
+            table
+                .remove(trial.as_str())
+                .map_err(|e| metadata_error("clear trial", e))?;
+        }
+        let slot = if pending { &trial } else { &key };
+        let bytes = serde_json::to_vec(&next)?;
         table
-            .insert(key.as_str(), serialized.as_slice())
-            .map_err(|e| metadata_error("write installed record", e))?;
+            .insert(slot.as_str(), bytes.as_slice())
+            .map_err(|e| metadata_error("write install", e))?;
     }
     txn.commit()
-        .map_err(|e| metadata_error("commit installed write", e))?;
+        .map_err(|e| metadata_error("commit install", e))?;
     Ok(())
+}
+
+pub(crate) fn upsert(record: &LxAppRecord) -> Result<(), lingxia_error::Error> {
+    change(
+        &record.lxappid,
+        record.release_type,
+        Change::Install(record),
+    )
+}
+
+pub(crate) fn before_execution(
+    app: &super::LxApp,
+    success: bool,
+) -> Result<(), lingxia_error::Error> {
+    if !matches!(app.bundle_source, super::LxAppBundleSource::Installed)
+        || app.release_type != Channel::Release
+    {
+        return Ok(());
+    }
+    change(
+        &app.appid,
+        app.release_type,
+        if success {
+            Change::Started(&app.lxapp_dir)
+        } else {
+            Change::Failed(&app.lxapp_dir)
+        },
+    )
+}
+
+pub(crate) fn mark_ready(app: &super::LxApp) -> Result<(), lingxia_error::Error> {
+    if !matches!(app.bundle_source, super::LxAppBundleSource::Installed)
+        || app.release_type != Channel::Release
+    {
+        return Ok(());
+    }
+    change(&app.appid, app.release_type, Change::Ready(&app.lxapp_dir))
 }
 
 /// Drop every channel's record of `lxappid` under the running service env;
@@ -162,9 +294,11 @@ pub(crate) fn remove(lxappid: &str, release_type: Channel) -> Result<(), lingxia
         let mut table = txn
             .open_table(INSTALLED_TABLE)
             .map_err(|e| metadata_error("open installed table", e))?;
-        table
-            .remove(key.as_str())
-            .map_err(|e| metadata_error("delete installed record", e))?;
+        for slot in [format!("{key}::trial"), key] {
+            table
+                .remove(slot.as_str())
+                .map_err(|e| metadata_error("delete installed record", e))?;
+        }
     }
     txn.commit()
         .map_err(|e| metadata_error("commit installed delete", e))?;
@@ -204,11 +338,7 @@ pub(crate) fn touch_last_open(
     release_type: Channel,
     ts: i64,
 ) -> Result<(), lingxia_error::Error> {
-    if let Some(mut record) = get(lxappid, release_type)? {
-        record.last_open_at = ts;
-        upsert(&record)?;
-    }
-    Ok(())
+    change(lxappid, release_type, Change::Touch(ts))
 }
 
 // Downloaded updates API
@@ -603,6 +733,13 @@ pub(crate) struct InstalledPluginRecord {
 }
 
 impl InstalledPluginRecord {
+    pub(crate) fn high_water(&self) -> &SemanticVersion {
+        self.failed
+            .as_ref()
+            .unwrap_or(&self.version)
+            .max(&self.version)
+    }
+
     pub fn version_string(&self) -> String {
         self.version.to_version_string()
     }
@@ -618,6 +755,13 @@ pub(crate) struct PendingPluginRecord {
 }
 
 impl PendingPluginRecord {
+    pub(crate) fn high_water(&self) -> &SemanticVersion {
+        self.failed
+            .as_ref()
+            .unwrap_or(&self.version)
+            .max(&self.version)
+    }
+
     pub fn version_string(&self) -> String {
         self.version.to_version_string()
     }
@@ -862,6 +1006,38 @@ mod tests {
             install_path.to_string(),
             0,
         )
+    }
+
+    #[test]
+    fn only_unstarted_trials_can_restore_the_confirmed_install() {
+        use std::path::Path;
+        init_for_tests();
+        let appid = uuid::Uuid::new_v4().to_string();
+        let channel = Channel::Release;
+        let old = format!("{appid}-old");
+        let new = format!("{appid}-new");
+        let read = || get(&appid, channel).unwrap().unwrap();
+        upsert(&record(&appid, &old)).unwrap();
+        let mut trial = record(&appid, &new);
+        trial.checksum_sha256 = Some("a".repeat(64));
+        trial.version.patch = 1;
+        upsert(&trial).unwrap();
+        let paths = installed_paths().unwrap();
+        assert!(paths.contains(&old) && paths.contains(&new));
+        change(&appid, channel, Change::Ready(Path::new(&old))).unwrap();
+        assert!(installed_paths().unwrap().contains(&old));
+        change(&appid, channel, Change::Failed(Path::new(&new))).unwrap();
+        assert_eq!(read().install_path, old);
+        assert!(upsert(&trial).is_err());
+        trial.version.patch = 2;
+        upsert(&trial).unwrap();
+        change(&appid, channel, Change::Started(Path::new(&new))).unwrap();
+        change(&appid, channel, Change::Failed(Path::new(&new))).unwrap();
+        assert_eq!(read().install_path, new);
+        change(&appid, channel, Change::Ready(Path::new(&new))).unwrap();
+        assert!(!read().started);
+        assert!(!installed_paths().unwrap().contains(&old));
+        remove_all(&appid).unwrap();
     }
 
     #[test]

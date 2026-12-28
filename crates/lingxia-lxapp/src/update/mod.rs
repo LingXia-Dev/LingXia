@@ -311,7 +311,7 @@ impl UpdateManager {
             && !candidate.should_replace(
                 release_type,
                 Some(&checksum),
-                &current.version,
+                current.high_water(),
                 current.checksum_sha256.as_deref(),
             )
         {
@@ -365,7 +365,8 @@ impl UpdateManager {
             return Err(e);
         }
 
-        if let Some(prev) = previous_path
+        if release_type == Channel::Draft
+            && let Some(prev) = previous_path
             && prev.exists()
             && prev != install_path
             && let Err(e) = fs::remove_dir_all(&prev)

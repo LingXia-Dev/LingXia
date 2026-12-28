@@ -3239,7 +3239,7 @@ impl LxApp {
             release_type,
             AppSessionClass::StandardApp,
         );
-        app.setup().inspect_err(|e| {
+        app.setup_for_execution().inspect_err(|e| {
             if app.is_ota_managed() {
                 UpdateManager::repair_on_next_open(
                     app.platform.clone(),
@@ -3271,7 +3271,7 @@ impl LxApp {
         // Mark as home lxapp
         app.is_home_lxapp = true;
 
-        app.setup().inspect_err(|e| {
+        app.setup_for_execution().inspect_err(|e| {
             if app.is_ota_managed() {
                 UpdateManager::repair_on_next_open(
                     app.platform.clone(),
@@ -3653,6 +3653,12 @@ impl LxApp {
     }
 
     /// Initialize paths and load configuration
+    fn setup_for_execution(&mut self) -> Result<(), lingxia_error::Error> {
+        let result = self.setup();
+        metadata::before_execution(self, result.is_ok())?;
+        result
+    }
+
     fn setup(&mut self) -> Result<(), lingxia_error::Error> {
         self.initialize_paths()?;
         if matches!(self.bundle_source, LxAppBundleSource::Synthetic) {
