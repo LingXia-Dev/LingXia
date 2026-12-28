@@ -419,9 +419,9 @@ fn declares_every_extension_for_test(appid: &str) -> bool {
 /// product does not configure a home lxapp.
 pub const HOST_SURFACE_OWNER_APP_ID: &str = "app.lingxia.host-surface-owner";
 
-/// The Runner's owner of its sign-in plugin. Reserved in every launch, whether or not it is
+/// The lxapp that owns a registered plugin. Reserved in every launch, whether or not one is
 /// registered: what an earlier launch left under this id is not a project's to read.
-pub const RUNNER_SIGN_IN_APP_ID: &str = "app.lingxia.runner.sign-in";
+const PLUGIN_OWNER_APP_ID: &str = "app.lingxia.plugin-owner";
 
 fn registered_plugin_owner_id() -> Option<&'static str> {
     #[cfg(all(feature = "dev", feature = "js-appservice"))]
@@ -452,7 +452,7 @@ fn hidden_lxapp(appid: &str) -> bool {
 }
 
 pub(crate) fn refuse_registered_owner(appid: &str) -> Result<(), lingxia_error::Error> {
-    if appid == RUNNER_SIGN_IN_APP_ID || is_registered_owner(appid) {
+    if appid == PLUGIN_OWNER_APP_ID {
         return Err(lingxia_error::Error::not_supported(format!(
             "lxapp '{appid}' is reserved for native plugin pages"
         )));

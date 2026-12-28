@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 pub const HOME: &str = "com.example.project";
-pub const OWNER: &str = "com.example.sign-in";
+pub const OWNER: &str = "app.lingxia.plugin-owner";
 // An id needs no dot.
 pub const PLUGIN: &str = "account";
 pub const OTHER: &str = "com.example.pay";

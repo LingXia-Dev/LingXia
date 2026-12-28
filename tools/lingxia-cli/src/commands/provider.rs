@@ -15,6 +15,8 @@
 //!       3. `LINGXIA_PROVIDER_<NAME>_GIT` (+ `_REV` to pin, else `_REF` branch)
 //!   - extra cargo features (additive to the provider's defaults) come from the
 //!     host crate's `[package.metadata.lingxia.providers.<NAME>] features = [..]`.
+//!   - `as = "<dependency>"` there names the dependency for a host whose code must
+//!     not name the crate; without it the crate's own name is used.
 
 use anyhow::{Context, Result, anyhow, bail};
 use std::collections::{BTreeMap, BTreeSet};
@@ -55,6 +57,8 @@ struct ResolvedProvider {
     feature: String,
     /// Injected crate's package name, read from its `[package].name`.
     crate_name: String,
+    /// What the host's code calls the crate: its own name, or the host's `as`.
+    dependency: String,
     /// Local source directory (a `--provider-path`/env path, or a git clone).
     dir: PathBuf,
     /// The provider's dependency names — intersected with workspace members to
@@ -86,7 +90,7 @@ pub fn inject(
     };
     for name in with_provider {
         let resolved = resolve_provider(rust_lib_dir, name, provider_path)?;
-        let provider_git_source = dependency_git_source(rust_lib_dir, &resolved.crate_name)?;
+        let provider_git_source = dependency_git_source(rust_lib_dir, &resolved.dependency)?;
         guard.features.push(resolved.feature.clone());
         patch_native_manifest(rust_lib_dir, &resolved, &mut guard)?;
         if let Some(git_source) = provider_git_source {
@@ -250,12 +254,14 @@ fn resolve_provider(
 ) -> Result<ResolvedProvider> {
     let dir = resolve_source_dir(name, provider_path)?;
     let (crate_name, deps) = provider_crate(&dir)?;
+    let host = host_metadata(host_dir, name)?;
     Ok(ResolvedProvider {
         feature: name.to_string(),
+        dependency: host.dependency.unwrap_or_else(|| crate_name.clone()),
         crate_name,
         dir,
         deps,
-        features: host_requested_features(host_dir, name)?,
+        features: host.features,
     })
 }
 
@@ -315,30 +321,34 @@ fn same_path(a: &Path, b: &Path) -> bool {
     }
 }
 
-/// Cargo features the host crate asked to enable on the provider, from
-/// `[package.metadata.lingxia.providers.<name>] features = [..]`. Empty when the
-/// host doesn't declare any (the provider's own default features then apply).
-fn host_requested_features(host_dir: &Path, name: &str) -> Result<Vec<String>> {
+/// `[package.metadata.lingxia.providers.<name>]` of the host crate.
+#[derive(Default, serde::Deserialize)]
+struct HostMetadata {
+    /// Cargo features to enable on the provider, beside its defaults.
+    #[serde(default)]
+    features: Vec<String>,
+    #[serde(rename = "as")]
+    dependency: Option<String>,
+}
+
+fn host_metadata(host_dir: &Path, name: &str) -> Result<HostMetadata> {
     let manifest = host_dir.join("Cargo.toml");
     let text =
         fs::read_to_string(&manifest).with_context(|| format!("reading {}", manifest.display()))?;
     let value: toml::Value =
         toml::from_str(&text).with_context(|| format!("parsing {}", manifest.display()))?;
-    let features = value
-        .get("package")
-        .and_then(|v| v.get("metadata"))
-        .and_then(|v| v.get("lingxia"))
-        .and_then(|v| v.get("providers"))
-        .and_then(|v| v.get(name))
-        .and_then(|v| v.get("features"))
-        .and_then(|v| v.as_array())
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|v| v.as_str().map(str::to_string))
-                .collect()
-        })
-        .unwrap_or_default();
-    Ok(features)
+    let declared = ["package", "metadata", "lingxia", "providers", name]
+        .iter()
+        .try_fold(&value, |value, key| value.get(key));
+    match declared {
+        Some(declared) => declared.clone().try_into().with_context(|| {
+            format!(
+                "[package.metadata.lingxia.providers.{name}] in {}",
+                manifest.display()
+            )
+        }),
+        None => Ok(HostMetadata::default()),
+    }
 }
 
 enum Source {
@@ -472,13 +482,13 @@ fn patch_native_manifest(
     let existing_dependency = parsed
         .get("dependencies")
         .and_then(toml::Value::as_table)
-        .and_then(|dependencies| dependencies.get(&provider.crate_name));
+        .and_then(|dependencies| dependencies.get(&provider.dependency));
     let feature_values = parsed
         .get("features")
         .and_then(toml::Value::as_table)
         .and_then(|features| features.get(&provider.feature))
         .and_then(toml::Value::as_array);
-    let dependency_feature = format!("dep:{}", provider.crate_name);
+    let dependency_feature = format!("dep:{}", provider.dependency);
     let feature_is_inert = feature_values.is_some_and(Vec::is_empty);
     let feature_is_active = feature_values.is_some_and(|values| {
         values
@@ -567,7 +577,7 @@ fn override_dependency_source(
     }
 
     let mut parsed: toml::Value = toml::from_str(manifest).context("parsing native manifest")?;
-    parsed["dependencies"][&provider.crate_name] = toml::Value::Table(spec);
+    parsed["dependencies"][&provider.dependency] = toml::Value::Table(spec);
     toml::to_string(&parsed).context("serializing provider dependency override")
 }
 
@@ -579,7 +589,8 @@ fn dep_table_toml(provider: &ResolvedProvider) -> Result<String> {
         .collect::<Vec<_>>()
         .join(", ");
     Ok(format!(
-        "\n[dependencies.{}]\npath = {}\noptional = true\nfeatures = [{feats}]\n",
+        "\n[dependencies.{}]\npackage = \"{}\"\npath = {}\noptional = true\nfeatures = [{feats}]\n",
+        provider.dependency,
         provider.crate_name,
         toml_path(&provider.dir)
     ))
@@ -786,6 +797,42 @@ mod tests {
     }
 
     #[test]
+    fn a_host_names_the_dependency_when_its_code_must_not_name_the_crate() {
+        let temp = tempfile::tempdir().unwrap();
+        for (dir, manifest) in [
+            (
+                "host",
+                "[package]\nname = \"host\"\nversion = \"0.1.0\"\n\n[features]\ncloud = []\n\n\
+                 [package.metadata.lingxia.providers.cloud]\nas = \"provider\"\n\
+                 features = [\"dev\"]\n\n[workspace]\n",
+            ),
+            (
+                "cloud",
+                "[package]\nname = \"cloud-client\"\nversion = \"0.1.0\"\n\n[features]\ndev = []\n\n\
+                 [workspace]\n",
+            ),
+        ] {
+            fs::create_dir_all(temp.path().join(dir).join("src")).unwrap();
+            fs::write(temp.path().join(dir).join("src/lib.rs"), "").unwrap();
+            fs::write(temp.path().join(dir).join("Cargo.toml"), manifest).unwrap();
+        }
+        let native = temp.path().join("host");
+        let cloud = temp.path().join("cloud");
+        let _guard = inject(&native, &["cloud".into()], cloud.to_str()).unwrap();
+        let patched = fs::read_to_string(native.join("Cargo.toml")).unwrap();
+        let parsed: toml::Value = toml::from_str(&patched).unwrap();
+        assert_eq!(
+            parsed["features"]["cloud"][0].as_str(),
+            Some("dep:provider")
+        );
+        let dependency = &parsed["dependencies"]["provider"];
+        assert_eq!(dependency["package"].as_str(), Some("cloud-client"));
+        assert_eq!(dependency["features"][0].as_str(), Some("dev"));
+        // Cargo itself resolves the manifest.
+        super::cargo_metadata(&native).unwrap();
+    }
+
+    #[test]
     fn local_provider_accepts_quoted_keys_and_commented_features() {
         let temp = tempfile::tempdir().unwrap();
         let manifest = temp.path().join("Cargo.toml");
@@ -803,6 +850,7 @@ path = "../old"
         let provider = ResolvedProvider {
             feature: "cloud".into(),
             crate_name: "lingxia-cloud-client".into(),
+            dependency: "lingxia-cloud-client".into(),
             dir: temp.path().join("cloud"),
             deps: Default::default(),
             features: vec!["dev".into()],
@@ -859,6 +907,7 @@ lingxia-cloud-client = { git = "https://example.invalid/cloud.git", rev = "abc",
         let provider = ResolvedProvider {
             feature: "cloud".to_string(),
             crate_name: "lingxia-cloud-client".to_string(),
+            dependency: "lingxia-cloud-client".to_string(),
             dir: provider_dir.clone(),
             deps: Default::default(),
             features: vec!["dev".to_string()],
@@ -931,6 +980,7 @@ features = []
         let provider = ResolvedProvider {
             feature: "cloud".to_string(),
             crate_name: "lingxia-cloud-client".to_string(),
+            dependency: "lingxia-cloud-client".to_string(),
             dir: provider_dir.clone(),
             deps: Default::default(),
             features: vec!["dev".to_string()],
@@ -981,6 +1031,7 @@ other = { path = "../other" }
         let provider = ResolvedProvider {
             feature: "cloud".to_string(),
             crate_name: "lingxia-cloud-client".to_string(),
+            dependency: "lingxia-cloud-client".to_string(),
             dir: provider_dir.clone(),
             deps: Default::default(),
             features: Vec::new(),

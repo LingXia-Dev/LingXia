@@ -9,7 +9,7 @@ use lingxia_update::public_key_base64url;
 use lxapp::ProviderErrorCode;
 use lxapp::plugin_page::{
     self, PluginPagePlacement, PluginPageRequest, RegisteredPlugin, prepare_registered_plugin,
-    register_owner,
+    register_plugin,
 };
 use plugin_shop::{
     OTHER, OWNER, PLUGIN, Project, SILENT, STRANGER, UNANSWERED, answers, launched_for,
@@ -33,7 +33,7 @@ async fn signed_or_refused() {
         shop,
         files: _files,
     } = open_project(|| {
-        register_owner(OWNER, PLUGIN, "^1.0.0", &[public_key_base64url(&PUBLISHER)]).unwrap();
+        register_plugin(PLUGIN, "^1.0.0", &[public_key_base64url(&PUBLISHER)]).unwrap();
     });
     let here = lxapp::SDK_RUNTIME_VERSION;
 

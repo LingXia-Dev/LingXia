@@ -25,6 +25,8 @@ stay on platform flows. Session classes (Control app vs guest) are separate:
   downloads need only the network.
 - Non-public addresses stay blocked either way (local fixtures need an active
   dev session).
+- Whatever the grant, plain `http://` and `ws://` work only in a dev session; a
+  release refuses them, so serve resources over https.
 
 ## Implement the registry
 
@@ -82,20 +84,3 @@ impl lingxia::HostAddon for AppHostAddon {
 - The grant is fixed per instance. Recreate the instance to apply a change;
   native code that serves its own content can await
   `LxApp::wait_permissions_ready()` (it also completes on denial).
-
-## Runner grants
-
-Without a registry provider, constrain named apps in the Runner's environment:
-
-```sh
-LINGXIA_RUNNER_LXAPP_PERMISSIONS='{"com.example.reader":{"domains":["api.example.com"]}}' lingxia dev
-```
-
-Whatever the grant, an lxapp reaches plain `http://` and `ws://` only in a dev
-session; a release refuses them, so serve its resources over https.
-
-The JSON maps app ids to `{"domains": [...], "privileges": [...]}`. An omitted
-field is unconstrained, `[]` denies, and an unlisted app stays unrestricted
-(list it with empty arrays to test a denial). Malformed JSON denies every app.
-Restart the Runner to apply changes. A host has one provider: leave the
-variable unset when a real registry is linked in.

@@ -2,7 +2,7 @@
 //!
 //! The home lxapp declares the plugin; which lxapp is in front makes no difference. The page runs
 //! in home's Logic, as any other page of that plugin, and answers with `lx.plugin.close(value)`.
-//! A development host may register another owner for one plugin, see [`register_owner`]; below,
+//! A development host may register another owner for one plugin, see [`register_plugin`]; below,
 //! "owner" is that lxapp, else home.
 
 use super::{
@@ -39,29 +39,20 @@ pub fn is_declarable(plugin_id: &str, version: &str) -> bool {
     super::config::is_safe_plugin_component(plugin_id) && plugin.version_req().is_ok()
 }
 
-/// Has the lxapp `appid`, which is never shown and declares only this plugin, own its pages instead
-/// of home. Once, before any lxapp is created; a home that declares the plugin itself wins.
-/// On the prod service the owner's plugin installs only when signed for one of
+/// Has the runtime own the pages of the plugin `plugin_id` instead of home, through an lxapp that is
+/// never shown and declares only this plugin. Once, before any lxapp is created; a home that declares
+/// the plugin itself wins. On the prod service the plugin installs only when signed for one of
 /// `trusted_public_keys` (two at most), also in a dev build; without a key it does not install
 /// there. The dev service needs no signature. What other lxapps install follows the host's keys.
 #[cfg(feature = "dev")]
 #[doc(hidden)]
-pub fn register_owner(
-    appid: &str,
+pub fn register_plugin(
     plugin_id: &str,
     version: &str,
     trusted_public_keys: &[String],
 ) -> Result<(), lingxia_error::Error> {
-    if appid != super::RUNNER_SIGN_IN_APP_ID {
-        super::ensure_ordinary_app_target(appid)?;
-    }
-    if !super::config::is_safe_plugin_component(appid)
-        || appid.trim() != appid
-        || !super::config::is_safe_plugin_component(plugin_id.trim())
-    {
-        return Err(lingxia_error::Error::invalid_arg(
-            "invalid plugin owner or plugin id",
-        ));
+    if !super::config::is_safe_plugin_component(plugin_id.trim()) {
+        return Err(lingxia_error::Error::invalid_arg("invalid plugin id"));
     }
     let plugin = super::config::LxPlugin {
         lx_plugin_id: plugin_id.trim().to_string(),
@@ -72,23 +63,22 @@ pub fn register_owner(
         .map_err(|e| lingxia_error::Error::invalid_arg(e.to_string()))?;
     lingxia_update::verify_trusted_keys(trusted_public_keys)
         .map_err(|e| lingxia_error::Error::invalid_arg(e.to_string()))?;
-    let sources = super::LXAPP_SOURCE_OVERRIDES.get_or_init(Default::default);
-    let sources = sources.lock().unwrap_or_else(|e| e.into_inner());
-    if lingxia_host_config::home_app_id() == Some(appid) || sources.contains_key(appid) {
+    if lingxia_host_config::home_app_id() == Some(super::PLUGIN_OWNER_APP_ID) {
         return Err(lingxia_error::Error::invalid_arg(format!(
-            "plugin page owner id '{appid}' is already in use"
+            "lxapp id '{}' is reserved for the plugin's owner",
+            super::PLUGIN_OWNER_APP_ID
         )));
     }
     OWNER
         .set(Some(Owner {
-            appid: appid.to_string(),
+            appid: super::PLUGIN_OWNER_APP_ID.to_string(),
             plugin,
             trusted_public_keys: trusted_public_keys.to_vec(),
             home_declares: Default::default(),
         }))
         .map_err(|_| {
             lingxia_error::Error::invalid_state(
-                "register the plugin page owner once, before creating any lxapp",
+                "register the plugin once, before creating any lxapp",
             )
         })
 }
@@ -120,7 +110,7 @@ pub struct RegisteredPlugin {
 pub async fn prepare_registered_plugin() -> Result<RegisteredPlugin, lingxia_error::Error> {
     let (Some(Some(registered)), Some(manager)) = (OWNER.get(), super::get_lxapps_manager()) else {
         return Err(lingxia_error::Error::invalid_state(
-            "no plugin page owner is registered, or the runtime has not started",
+            "no plugin is registered, or the runtime has not started",
         ));
     };
     // The host opens home by itself; asking before would open its files too early.

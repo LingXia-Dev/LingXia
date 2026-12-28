@@ -1,6 +1,7 @@
 use super::*;
 use crate::config::has_host_config;
 
+mod settings;
 #[cfg(target_os = "windows")]
 pub(super) mod windows_interactive;
 
@@ -21,10 +22,6 @@ const RUNNER_LXAPP_PATH_ENV: &str = "LINGXIA_LXAPP_PATH";
 const RUNNER_WEB_URL_ENV: &str = "LINGXIA_RUNNER_WEB_URL";
 const RUNNER_DEV_WS_URL_ENV: &str = "LINGXIA_DEV_WS_URL";
 const RUNNER_ENV_ENV: &str = "LINGXIA_RUNNER_ENV";
-/// Cloud server for this launch. `lingxia dev` resolves it from the server
-/// `lingxia account login lingxia` saved for `--env`.
-const RUNNER_SERVER_ENV: &str = "LINGXIA_RUNNER_SERVER";
-const RUNNER_SERVER_ARG: &str = "--lingxia-server";
 const RUNNER_HEADLESS_ENV: &str = "LINGXIA_RUNNER_HEADLESS";
 const RUNNER_HEADLESS_ARG: &str = "--headless";
 /// The host's home lxapp id when the launched lxapp is it: the Runner draws no
@@ -164,6 +161,8 @@ pub(super) fn execute_runner_dev(
             "`--headless` is only supported with an explicit http:// or https:// Runner target."
         ));
     }
+    let launch_env = settings::RunnerSettings::load()?
+        .launch_env(runner_env, account_lingxia_server(runner_env));
     let platform_name = "runner";
     take_over_target_session(&session_root, platform_name)?;
     let runner_slot = RunnerSlot::new(&session_root, broker_instance());
@@ -248,6 +247,7 @@ pub(super) fn execute_runner_dev(
                 &runner_slot,
                 &ws_url,
                 runner_env,
+                &launch_env,
             )?,
             (LxAppRunnerHost::Windows, RunnerDevTarget::LxApp(path)) => {
                 launch_windows_runner_for_lxapp(
@@ -257,12 +257,18 @@ pub(super) fn execute_runner_dev(
                     &runner_slot,
                     &ws_url,
                     runner_env,
+                    &launch_env,
                     &stop_requested,
                 )?
             }
-            (LxAppRunnerHost::MacOs, RunnerDevTarget::Web(url)) => {
-                launch_runner_for_web(&runner_slot, url, &ws_url, options.headless, runner_env)?
-            }
+            (LxAppRunnerHost::MacOs, RunnerDevTarget::Web(url)) => launch_runner_for_web(
+                &runner_slot,
+                url,
+                &ws_url,
+                options.headless,
+                runner_env,
+                &launch_env,
+            )?,
             (LxAppRunnerHost::Windows, RunnerDevTarget::Web(url)) => launch_windows_runner_for_web(
                 &session_root,
                 &runner_slot,
@@ -270,6 +276,7 @@ pub(super) fn execute_runner_dev(
                 &ws_url,
                 options.headless,
                 runner_env,
+                &launch_env,
                 &stop_requested,
             )?,
         };
@@ -358,6 +365,7 @@ fn launch_runner_for_lxapp(
     slot: &RunnerSlot,
     ws_url: &str,
     runner_env: crate::config::AppEnv,
+    launch_env: &[(String, String)],
 ) -> Result<RunnerProcess> {
     platform::apple::ensure_macos()?;
     ensure_valid_lxapp_dir(lxapp_path)?;
@@ -381,6 +389,7 @@ fn launch_runner_for_lxapp(
     }
 
     let mut command = Command::new(&executable_path);
+    command.envs(launch_env.iter().cloned());
     command.env(RUNNER_MARKER_ENV, "1");
     command.env(RUNNER_LXAPP_PATH_ENV, runnable);
     command.env(RUNNER_DEV_WS_URL_ENV, ws_url);
@@ -390,9 +399,6 @@ fn launch_runner_for_lxapp(
     // A `--background` session keeps the user's front app.
     if env::var_os(BACKGROUND_CHILD_ENV).is_some() {
         command.env(LAUNCH_INACTIVE_ENV, "1");
-    }
-    if let Some(server) = runner_lingxia_server(runner_env) {
-        command.env(RUNNER_SERVER_ENV, server);
     }
     match read_lxapp_app_id(runnable)
         .ok()
@@ -437,6 +443,7 @@ fn launch_runner_for_web(
     ws_url: &str,
     headless: bool,
     runner_env: crate::config::AppEnv,
+    launch_env: &[(String, String)],
 ) -> Result<RunnerProcess> {
     platform::apple::ensure_macos()?;
     crate::runner_cache::ensure_matching_runner()?;
@@ -455,6 +462,7 @@ fn launch_runner_for_web(
     }
 
     let mut command = Command::new(&executable_path);
+    command.envs(launch_env.iter().cloned());
     command.env(RUNNER_MARKER_ENV, "1");
     command.env(RUNNER_WEB_URL_ENV, url);
     command.env(RUNNER_DEV_WS_URL_ENV, ws_url);
@@ -464,9 +472,6 @@ fn launch_runner_for_web(
     // A `--background` session keeps the user's front app.
     if env::var_os(BACKGROUND_CHILD_ENV).is_some() {
         command.env(LAUNCH_INACTIVE_ENV, "1");
-    }
-    if let Some(server) = runner_lingxia_server(runner_env) {
-        command.env(RUNNER_SERVER_ENV, server);
     }
     if headless {
         command.env(RUNNER_HEADLESS_ENV, "1");
@@ -724,6 +729,7 @@ fn installed_windows_runner_exe_path() -> Result<PathBuf> {
 /// Launch contract: `--asset-dir` (host assets), `LINGXIA_LXAPP_PATH`
 /// (live lxapp bundle), and `LINGXIA_DEV_WS_URL` (devtool bridge).
 /// Host identity is generated into `app.json`.
+#[allow(clippy::too_many_arguments)]
 fn launch_windows_runner_for_lxapp(
     lxapp_path: &Path,
     runnable: &Path,
@@ -731,6 +737,7 @@ fn launch_windows_runner_for_lxapp(
     slot: &RunnerSlot,
     ws_url: &str,
     runner_env: crate::config::AppEnv,
+    launch_env: &[(String, String)],
     stop_requested: &AtomicBool,
 ) -> Result<RunnerProcess> {
     platform::host_support::ensure_supported_host(&PlatformType::Windows)?;
@@ -746,7 +753,6 @@ fn launch_windows_runner_for_lxapp(
     if host_home.is_some() {
         note_host_home();
     }
-    let lingxia_server = runner_lingxia_server(runner_env);
     let launch_args = windows_runner_launch_args(
         runnable,
         &assets_dir,
@@ -755,7 +761,6 @@ fn launch_windows_runner_for_lxapp(
         runner_env,
         &resource_lxapp_paths,
         host_home.as_deref(),
-        lingxia_server.as_deref(),
     )?;
 
     // Only the Windows spawn paths use these.
@@ -767,6 +772,7 @@ fn launch_windows_runner_for_lxapp(
             &exe_path,
             session_root,
             &launch_args,
+            launch_env,
             &slot.dir,
             stop_requested,
         )?;
@@ -776,12 +782,13 @@ fn launch_windows_runner_for_lxapp(
         );
         RunnerProcess::WindowsShell(WindowsShellRunnerProcess { launch })
     } else {
-        shell_execute_windows_runner(&exe_path, session_root, &launch_args)?
+        shell_execute_windows_runner(&exe_path, session_root, &launch_args, launch_env)?
     };
 
     #[cfg(not(target_os = "windows"))]
     let child = {
         let mut command = Command::new(&exe_path);
+        command.envs(launch_env.iter().cloned());
         command.env(RUNNER_MARKER_ENV, "1");
         command.args(&launch_args);
         command.stdin(Stdio::null());
@@ -796,74 +803,6 @@ fn launch_windows_runner_for_lxapp(
         })?)
     };
 
-    println!(
-        "{} Launched {}{}",
-        "[runner]".cyan(),
-        exe_path.display(),
-        profile_note(&exe_path)
-    );
-    Ok(child)
-}
-
-fn launch_windows_runner_for_web(
-    session_root: &Path,
-    slot: &RunnerSlot,
-    url: &str,
-    ws_url: &str,
-    headless: bool,
-    runner_env: crate::config::AppEnv,
-    stop_requested: &AtomicBool,
-) -> Result<RunnerProcess> {
-    platform::host_support::ensure_supported_host(&PlatformType::Windows)?;
-    crate::runner_cache::ensure_matching_runner()?;
-    let assets_dir =
-        prepare_windows_runner_web_assets(&slot.dir, &slot.data_instance, ws_url, runner_env)?;
-    let exe_path = installed_windows_runner_exe_path()?;
-    terminate_existing_windows_runner_processes(&exe_path, ws_url)?;
-    let state_root = slot.dir.join("state");
-    let launch_args = windows_web_runner_launch_args(
-        url,
-        &state_root,
-        ws_url,
-        &assets_dir,
-        headless,
-        runner_env,
-        runner_lingxia_server(runner_env).as_deref(),
-    );
-
-    #[cfg(not(target_os = "windows"))]
-    let _ = (session_root, stop_requested);
-    #[cfg(target_os = "windows")]
-    let child = if headless {
-        spawn_windows_runner_headless(&exe_path, session_root, &launch_args)?
-    } else if windows_interactive::is_ssh_session() {
-        let launch = windows_interactive::launch_runner(
-            &exe_path,
-            session_root,
-            &launch_args,
-            &slot.dir,
-            stop_requested,
-        )?;
-        RunnerProcess::WindowsShell(WindowsShellRunnerProcess { launch })
-    } else {
-        shell_execute_windows_runner(&exe_path, session_root, &launch_args)?
-    };
-
-    #[cfg(not(target_os = "windows"))]
-    let child = {
-        let mut command = Command::new(&exe_path);
-        command.env(RUNNER_MARKER_ENV, "1");
-        command.args(&launch_args);
-        command.stdin(Stdio::null());
-        command.stdout(Stdio::inherit());
-        command.stderr(Stdio::inherit());
-        RunnerProcess::Child(command.spawn().with_context(|| {
-            format!(
-                "Failed to launch Windows Runner executable: {}",
-                exe_path.display()
-            )
-        })?)
-    };
     println!(
         "{} Launched {}{}",
         "[runner]".cyan(),
@@ -874,6 +813,70 @@ fn launch_windows_runner_for_web(
 }
 
 #[allow(clippy::too_many_arguments)]
+fn launch_windows_runner_for_web(
+    session_root: &Path,
+    slot: &RunnerSlot,
+    url: &str,
+    ws_url: &str,
+    headless: bool,
+    runner_env: crate::config::AppEnv,
+    launch_env: &[(String, String)],
+    stop_requested: &AtomicBool,
+) -> Result<RunnerProcess> {
+    platform::host_support::ensure_supported_host(&PlatformType::Windows)?;
+    crate::runner_cache::ensure_matching_runner()?;
+    let assets_dir =
+        prepare_windows_runner_web_assets(&slot.dir, &slot.data_instance, ws_url, runner_env)?;
+    let exe_path = installed_windows_runner_exe_path()?;
+    terminate_existing_windows_runner_processes(&exe_path, ws_url)?;
+    let state_root = slot.dir.join("state");
+    let launch_args =
+        windows_web_runner_launch_args(url, &state_root, ws_url, &assets_dir, headless, runner_env);
+
+    #[cfg(not(target_os = "windows"))]
+    let _ = (session_root, stop_requested);
+    #[cfg(target_os = "windows")]
+    let child = if headless {
+        spawn_windows_runner_headless(&exe_path, session_root, &launch_args, launch_env)?
+    } else if windows_interactive::is_ssh_session() {
+        let launch = windows_interactive::launch_runner(
+            &exe_path,
+            session_root,
+            &launch_args,
+            launch_env,
+            &slot.dir,
+            stop_requested,
+        )?;
+        RunnerProcess::WindowsShell(WindowsShellRunnerProcess { launch })
+    } else {
+        shell_execute_windows_runner(&exe_path, session_root, &launch_args, launch_env)?
+    };
+
+    #[cfg(not(target_os = "windows"))]
+    let child = {
+        let mut command = Command::new(&exe_path);
+        command.envs(launch_env.iter().cloned());
+        command.env(RUNNER_MARKER_ENV, "1");
+        command.args(&launch_args);
+        command.stdin(Stdio::null());
+        command.stdout(Stdio::inherit());
+        command.stderr(Stdio::inherit());
+        RunnerProcess::Child(command.spawn().with_context(|| {
+            format!(
+                "Failed to launch Windows Runner executable: {}",
+                exe_path.display()
+            )
+        })?)
+    };
+    println!(
+        "{} Launched {}{}",
+        "[runner]".cyan(),
+        exe_path.display(),
+        profile_note(&exe_path)
+    );
+    Ok(child)
+}
+
 fn windows_web_runner_launch_args(
     url: &str,
     state_root: &Path,
@@ -881,7 +884,6 @@ fn windows_web_runner_launch_args(
     assets_dir: &Path,
     headless: bool,
     runner_env: crate::config::AppEnv,
-    lingxia_server: Option<&str>,
 ) -> Vec<String> {
     let mut launch_args = vec![
         "--web-url".to_string(),
@@ -898,11 +900,9 @@ fn windows_web_runner_launch_args(
     if headless {
         launch_args.extend([RUNNER_HEADLESS_ARG.to_string(), "1".to_string()]);
     }
-    push_runner_server(&mut launch_args, lingxia_server);
     launch_args
 }
 
-#[allow(clippy::too_many_arguments)]
 fn windows_runner_launch_args(
     lxapp_path: &Path,
     assets_dir: &Path,
@@ -911,7 +911,6 @@ fn windows_runner_launch_args(
     runner_env: crate::config::AppEnv,
     resource_lxapp_paths: &[WindowsRunnerResourceLxAppPath],
     host_home_app_id: Option<&str>,
-    lingxia_server: Option<&str>,
 ) -> Result<Vec<String>> {
     let mut args = vec![
         "--lxapp-path".to_string(),
@@ -933,24 +932,15 @@ fn windows_runner_launch_args(
         args.push(RUNNER_HOST_HOME_ARG.to_string());
         args.push(app_id.to_string());
     }
-    push_runner_server(&mut args, lingxia_server);
     Ok(args)
 }
 
 /// Server saved by `lingxia account login lingxia` for `env`.
-fn runner_lingxia_server(env: crate::config::AppEnv) -> Option<String> {
+fn account_lingxia_server(env: crate::config::AppEnv) -> Option<String> {
     crate::cli_config::CliConfig::load()
         .ok()
         .and_then(|config| config.publish)
         .and_then(|publish| publish.lingxia_server_for(env).map(str::to_string))
-}
-
-fn push_runner_server(args: &mut Vec<String>, server: Option<&str>) {
-    let Some(server) = server.map(str::trim).filter(|value| !value.is_empty()) else {
-        return;
-    };
-    args.push(RUNNER_SERVER_ARG.to_string());
-    args.push(server.to_string());
 }
 
 fn windows_runner_resource_lxapp_paths(
@@ -1105,6 +1095,7 @@ fn spawn_windows_runner_headless(
     exe_path: &Path,
     working_dir: &Path,
     launch_args: &[String],
+    launch_env: &[(String, String)],
 ) -> Result<RunnerProcess> {
     use std::os::windows::process::CommandExt;
 
@@ -1112,6 +1103,7 @@ fn spawn_windows_runner_headless(
     let mut command = Command::new(exe_path);
     command
         .current_dir(working_dir)
+        .envs(launch_env.iter().cloned())
         .env(RUNNER_MARKER_ENV, "1")
         .args(launch_args)
         .stdin(Stdio::null())
@@ -1152,6 +1144,7 @@ fn shell_execute_windows_runner(
     exe_path: &Path,
     lxapp_path: &Path,
     launch_args: &[String],
+    launch_env: &[(String, String)],
 ) -> Result<RunnerProcess> {
     use ::windows::Win32::Foundation::HANDLE;
     use ::windows::Win32::System::Threading::GetProcessId;
@@ -1165,8 +1158,12 @@ fn shell_execute_windows_runner(
     use std::mem::size_of;
 
     // ShellExecuteExW gives the child our environment block (no per-child env
-    // param), so stamp the runner marker on this process. Safe in practice: a
-    // single write of a var no other thread reads, done just before launch.
+    // param), so stamp the Runner's variables on this process.
+    for (name, value) in launch_env {
+        // SAFETY: Windows guards the environment of a process against concurrent use.
+        unsafe { std::env::set_var(name, value) };
+    }
+    // SAFETY: as above.
     unsafe { std::env::set_var(RUNNER_MARKER_ENV, "1") };
     let inactive = launches_inactive();
     if inactive {
@@ -1948,7 +1945,6 @@ mod tests {
             crate::config::AppEnv::Dev,
             &resources,
             None,
-            Some("https://api.example.com"),
         )
         .unwrap();
 
@@ -1966,10 +1962,6 @@ mod tests {
         );
         assert!(args.iter().any(|arg| arg.contains("com.example.extra")));
         assert!(!args.iter().any(|arg| arg == "--host-home-app-id"));
-        assert!(
-            args.windows(2)
-                .any(|pair| pair == ["--lingxia-server", "https://api.example.com"])
-        );
     }
 
     fn write_lxapp(dir: &std::path::Path, app_id: &str) {
@@ -2041,11 +2033,9 @@ mod tests {
             std::path::Path::new(r"D:\sessions\assets"),
             true,
             crate::config::AppEnv::Dev,
-            None,
         );
 
         assert!(args.windows(2).any(|pair| pair == ["--headless", "1"]));
-        assert!(!args.iter().any(|arg| arg == "--lingxia-server"));
         assert!(
             args.windows(2)
                 .any(|pair| pair == ["--web-url", "http://127.0.0.1:5173/"])

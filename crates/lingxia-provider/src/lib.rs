@@ -111,6 +111,25 @@ impl From<ProviderError> for lingxia_error::Error {
     }
 }
 
+/// The product a development host runs as, for the provider linked into it at build time. A product
+/// host names both in `lingxia.yaml`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Product {
+    pub lingxia_id: Option<String>,
+    pub lingxia_server: Option<String>,
+}
+
+impl Product {
+    /// The product `lingxia dev` started the Runner as.
+    pub fn from_env() -> Self {
+        let set = |name| std::env::var(name).ok().filter(|value| !value.is_empty());
+        Self {
+            lingxia_id: set("LINGXIA_RUNNER_ID"),
+            lingxia_server: set("LINGXIA_RUNNER_SERVER"),
+        }
+    }
+}
+
 /// Error type for fingerprint operations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FingerprintError {

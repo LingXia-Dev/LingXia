@@ -4397,23 +4397,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "lingxia-runner-config"
-version = "0.40.0"
-dependencies = [
- "lingxia-provider",
- "serde",
- "serde_json",
- "toml",
-]
-
-[[package]]
 name = "lingxia-runner-lib"
 version = "0.40.0"
 dependencies = [
  "libc",
  "lingxia",
  "lingxia-control-runtime",
- "lingxia-runner-config",
  "serde",
  "serde_json",
 ]
@@ -4425,7 +4414,6 @@ dependencies = [
  "lingxia",
  "lingxia-control-runtime",
  "lingxia-lxapp",
- "lingxia-runner-config",
  "lingxia-windows-build",
  "lingxia-windows-sdk",
  "serde",

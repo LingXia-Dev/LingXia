@@ -142,8 +142,7 @@ timeout keeps the last known grant, or the default allow. Offline devices stay
 usable, and revocation lands when the record next refreshes (grants and
 statuses share one freshness window), not instantly. An unreadable or invalid
 grant denies the instance: the registry asserted a policy, and guessing would
-widen it. Malformed `LINGXIA_RUNNER_LXAPP_PERMISSIONS` denies every app for the
-same reason. Both Runner entrypoints register their identity before SDK
+widen it. Both Runner entrypoints register their identity before SDK
 initialization, including direct launches without the CLI environment marker.
 
 ## Host automation authority and surface handles
@@ -168,12 +167,12 @@ classes, its terminal and automation scope, its surfaces and its `lx.ui` dialogs
 the lxapp is open. A closed lxapp may also serve a plugin page that native code opens.
 Normally home declares the plugin and owns the page, even when a link started another lxapp.
 
-In the Runner the plugin's owner is not home but a lxapp of the Runner's own that is never
-shown, has the session class `StandardApp` and declares only the sign-in plugin. Its id is
+A development host may register a plugin that does not belong to home. Its owner is then an lxapp
+that is never shown, has the session class `StandardApp` and declares only that plugin. Its id is
 reserved: no project, dev source, dev plugin or open can take it. An identity change does not
 close it. A project that declares the plugin itself is the owner instead.
-On the prod service its plugin installs only when signed for the Runner's own key, whatever the
-Runner's build env is; the dev service needs no signature, as for every package. Other packages
+On the prod service its plugin installs only when signed for a key named at registration, whatever
+the build env is; the dev service needs no signature, as for every package. Other packages
 follow the host's keys. Mocks, scenarios, recordings and the Inspector pass it by: it is no part of
 the project.
 

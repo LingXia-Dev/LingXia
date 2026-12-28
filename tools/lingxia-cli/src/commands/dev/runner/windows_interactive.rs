@@ -26,7 +26,6 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::BOOL;
 
 const RUNNER_MARKER_ENV: &str = "LINGXIA_RUNNER";
-const RUNNER_LXAPP_PERMISSIONS_ENV: &str = "LINGXIA_RUNNER_LXAPP_PERMISSIONS";
 /// For Task Scheduler to run the launch script; without a desktop sign-in it never does.
 const SCRIPT_START_TIMEOUT: Duration = Duration::from_secs(30);
 /// For the process to appear once the script runs; a busy machine takes a while.
@@ -263,13 +262,12 @@ pub(super) fn launch_runner(
     exe_path: &Path,
     working_dir: &Path,
     launch_args: &[String],
+    launch_env: &[(String, String)],
     state_dir: &Path,
     stop_requested: &AtomicBool,
 ) -> Result<InteractiveLaunch> {
-    let environment = runner_launch_environment(
-        std::env::var_os(RUNNER_LXAPP_PERMISSIONS_ENV)
-            .map(|value| value.to_string_lossy().into_owned()),
-    );
+    let mut environment = launch_env.to_vec();
+    environment.push((RUNNER_MARKER_ENV.to_string(), "1".to_string()));
     launch_interactive(
         exe_path,
         working_dir,
@@ -279,14 +277,6 @@ pub(super) fn launch_runner(
         "Runner",
         stop_requested,
     )
-}
-
-fn runner_launch_environment(network_permissions: Option<String>) -> Vec<(String, String)> {
-    let mut environment = vec![(RUNNER_MARKER_ENV.to_string(), "1".to_string())];
-    if let Some(value) = network_permissions {
-        environment.push((RUNNER_LXAPP_PERMISSIONS_ENV.to_string(), value));
-    }
-    environment
 }
 
 pub(in crate::commands::dev) fn launch_app(
@@ -876,40 +866,6 @@ mod tests {
             parse_user_sid("\"desktop\\admin\",\"S-1-5-21-1-2-3-1001\"\r\n"),
             Some("S-1-5-21-1-2-3-1001".to_string())
         );
-    }
-
-    #[test]
-    fn runner_launch_forwards_permission_grants_without_changing_json() {
-        let grant = r#"{"demo":{"domains":["api.example.com"],"privileges":["downloads"]}}"#;
-        let environment = runner_launch_environment(Some(grant.to_string()));
-        assert_eq!(
-            environment[1],
-            (RUNNER_LXAPP_PERMISSIONS_ENV.to_string(), grant.to_string())
-        );
-        let script = render_launch_script(
-            Path::new(r"C:\Runner\runner.exe"),
-            &[],
-            Some(""),
-            Path::new(r"C:\Runner\lingxia.exe"),
-            &environment,
-            Path::new(r"C:\state\interactive.log"),
-            Path::new(r"D:\state\launch-1.state"),
-        );
-        assert!(script.contains(
-            r#"environment("LINGXIA_RUNNER_LXAPP_PERMISSIONS") = "{""demo"":{""domains"":[""api.example.com""],""privileges"":[""downloads""]}}""#
-        ));
-        assert_eq!(
-            runner_launch_environment(None),
-            vec![(RUNNER_MARKER_ENV.to_string(), "1".to_string())]
-        );
-        // Empty and malformed values must reach the denying provider, not
-        // disappear and accidentally select another permission source.
-        for value in ["", "invalid-json"] {
-            assert_eq!(
-                runner_launch_environment(Some(value.to_string()))[1].1,
-                value
-            );
-        }
     }
 
     #[test]
