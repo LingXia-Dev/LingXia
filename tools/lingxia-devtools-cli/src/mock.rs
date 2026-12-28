@@ -271,6 +271,7 @@ fn refused_for_now(err: &anyhow::Error) -> bool {
 /// saved again: what was wrong may have been elsewhere.
 pub(crate) fn watch(
     path: &Path,
+    variant: Option<&str>,
     install: &dyn Fn(&Loaded) -> Result<Value>,
     initial: Option<(String, bool)>,
     intervals: (Duration, Duration),
@@ -284,6 +285,12 @@ pub(crate) fn watch(
             .ok()
     };
     let mut rejected = matches!(initial, Some((_, false))).then(saved_at);
+    let preview = |loaded: &Loaded| loaded.file.resolve(variant).ok().map(|s| s.preview);
+    let mut applied = initial
+        .as_ref()
+        .filter(|(_, ok)| *ok)
+        .and_then(|(text, _)| files::parse_text(path, text).ok())
+        .and_then(|file| preview(&file));
     let mut last = initial.map(|(text, _)| text);
     let mut waiting = false;
     while !stop() {
@@ -296,9 +303,18 @@ pub(crate) fn watch(
             waiting = false;
             continue;
         }
-        let installed = files::parse_text(path, &text)
+        let parsed = files::parse_text(path, &text);
+        let next = parsed.as_ref().ok().and_then(preview);
+        if next.is_some() && next == applied && rejected.is_none() && !waiting {
+            last = Some(text);
+            continue;
+        }
+        let installed = parsed
             .map_err(|err| anyhow!(err))
             .and_then(|loaded| install(&loaded));
+        if installed.is_ok() {
+            applied = next;
+        }
         // This save is still owed.
         let refused = installed.as_ref().is_err_and(refused_for_now);
         if !refused {
@@ -814,6 +830,7 @@ pub fn execute(info: Option<&SessionInfo>, options: MockOptions, json: bool) -> 
                 );
                 watch(
                     &target.path,
+                    target.variant.as_deref(),
                     &|loaded| install(loaded).map(|mut used| used["status"].take()),
                     initial,
                     (WATCH_INTERVAL, WATCH_RETRY),
@@ -1059,7 +1076,11 @@ pub(crate) fn list_lines(found: &[Found]) -> Vec<String> {
                 "{:<width$}  {rules} rule{}  {}",
                 format!("{}:{name}", found.name),
                 plural(rules),
-                variant.description.as_deref().unwrap_or(""),
+                [variant.name.as_deref(), variant.description.as_deref()]
+                    .into_iter()
+                    .flatten()
+                    .collect::<Vec<_>>()
+                    .join(" · "),
                 width = width
             ));
         }
@@ -1270,7 +1291,8 @@ mod tests {
         let path = dir.path().join("wifi.json");
         std::fs::write(&path, WIFI).unwrap();
         // What each look finds, and how the session answers an install then.
-        let steps: [(Option<String>, Option<&str>); 12] = [
+        let steps: [(Option<String>, Option<&str>); 13] = [
+            (Some(format!("  {WIFI}")), None),
             (Some(WIFI.replace("\"B\"", "\"B2\"")), None),
             // Unchanged: nothing to do.
             (None, None),
@@ -1296,6 +1318,7 @@ mod tests {
         let mut events = Vec::new();
         watch(
             &path,
+            Some("b"),
             &|loaded| {
                 if let Some(code) = steps[*step.borrow() - 1].1 {
                     return Err(CommandError {
@@ -1361,6 +1384,7 @@ mod tests {
             let mut installed = 0;
             watch(
                 &path,
+                None,
                 &|_| Ok(json!({})),
                 initial,
                 (Duration::from_millis(1), Duration::from_millis(1)),
