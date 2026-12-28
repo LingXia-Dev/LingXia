@@ -108,6 +108,18 @@ test('nothing can be changed during a test run or another change', async () => {
   }
 });
 
+test('a mixed handler is discoverable from both selection filters', async () => {
+  const { screen, button } = await mockTab({
+    apps: [{ ...session.apps[0], http: [{ key: 'POST **/orders', hits: 0, selected: 'mixed' }] }],
+  });
+  for (const filter of ['Real', 'Mocked']) {
+    screen.click(button(`Filter handlers: ${filter}`));
+    await screen.settle();
+    assert.ok(button('POST **/orders: Mock'));
+    assert.ok(screen.getByText(/^Mixed · Another rule may/));
+  }
+});
+
 test('filters narrow their own lists without hiding errors or changing the selection', async () => {
   const { screen, button, asked } = await mockTab();
   assert.ok(screen.getByText('Mixed'));

@@ -209,7 +209,7 @@ function Rows({
             )}
             {row.selected === 'mixed' && (
               <text className="text-xs text-muted">
-                Another target sends some of these calls the other way
+                Mixed · Another rule may change which requests are mocked
               </text>
             )}
           </view>
@@ -615,8 +615,8 @@ export function MockPanel({ mock, actions }: { mock: MockData; actions: MockActi
   const issues = scope.value === 'Unhandled' || scope.value === 'Errors';
   const matches = (row: MockRow) => row.key.toLowerCase().includes(query) && (
     scope.value === 'All' || (scope.value === 'Used' && row.hits > 0) ||
-    (scope.value === 'Real' && row.selected === 'real') ||
-    (scope.value === 'Mocked' && row.selected === 'mock')
+    (scope.value === 'Real' && (row.selected === 'real' || row.selected === 'mixed')) ||
+    (scope.value === 'Mocked' && (row.selected === 'mock' || row.selected === 'mixed'))
   );
   const session = mock.session;
   // Stays when the session is gone: what failed may be why.
