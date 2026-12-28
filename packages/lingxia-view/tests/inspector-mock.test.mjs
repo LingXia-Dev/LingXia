@@ -27,8 +27,8 @@ const session = {
   functions: { mocked: 1, total: 2, rows: [{ key: 'orders.submit', hits: 3, selected: 'mock' }] },
   scenario: null,
   scenarios: [
-    { name: 'wifi', about: 'Wi-Fi', active: false },
-    { name: 'wifi:b', about: 'Net B', active: true },
+    { name: 'wifi', file: 'wifi', group: 'Network', about: 'Wi-Fi', active: false },
+    { name: 'wifi:b', file: 'wifi', variant: 'b', about: 'Net B', active: true },
     { name: 'broken', error: 'not valid JSON' },
   ],
   testRun: false,
@@ -89,7 +89,7 @@ test('it says what did not answer, what failed and what never can', async () => 
   assert.ok(screen.getByText('mocks/cart.ts:12: TypeError: x'));
   assert.ok(screen.getByText(/^Never answers: GET \*\*\/cart\/\* comes first/));
   assert.ok(screen.getByText('1/2 mocked'));
-  assert.ok(screen.getByText('not valid JSON'));
+  assert.ok(screen.getByText('broken · not valid JSON'));
   assert.equal(screen.queryByRole('button', { name: 'Use scenario broken' }), null);
 });
 
@@ -129,15 +129,15 @@ test('an installed scenario distinguishes waiting for requests from partial matc
     rules: [{ index: 1, target: 'GET **/clients', hits: 0 }, { index: 2, target: 'GET **/events', hits: 0 }],
   };
   const waiting = await mockTab({ scenario });
-  assert.ok(waiting.screen.getByText(/^No matches yet/));
+  assert.ok(waiting.screen.getByText(/^Waiting for a matching call/));
   scenario.rules[0].hits = 3;
   const active = await mockTab({ scenario }, { restart: true });
-  assert.ok(active.screen.getByText('Rules matched: 1 of 2'));
+  assert.ok(active.screen.getByText('3 calls answered'));
   assert.ok(active.screen.getByText(/Scenario rules take priority/));
   const reload = await mockTab({}, { restart: true });
   assert.ok(reload.screen.getByText(/Runner stays open/));
   const paused = await mockTab({ scenario: { ...scenario, suspended: true } });
-  assert.equal(paused.screen.queryByText(/^Rules matched/), null);
+  assert.equal(paused.screen.queryByText(/calls answered/), null);
 });
 
 test('a scenario on top shows what reached it, and a blocked network the way out', async () => {
@@ -153,10 +153,10 @@ test('a scenario on top shows what reached it, and a blocked network the way out
   await screen.settle();
   assert.ok(screen.getByText('GET **/w'));
   assert.ok(screen.getByText('Answers shop before the handlers'));
-  assert.ok(screen.getByText('Rules matched: 1 · 1 unknown'));
+  assert.ok(screen.getByText('1 confirmed · 1 rule counts unavailable'));
   assert.ok(screen.getByText('?×'));
+  screen.click(button('Recover by clearing scenario'));
   screen.click(button('Clear scenario'));
-  screen.click(button('Clear'));
   screen.click(button('Dismiss'));
   await screen.settle();
   assert.deepEqual(asked.map(([name]) => name), ['clearScenario', 'clearScenario', 'dismissMockError']);
@@ -167,7 +167,7 @@ test('what a clear left behind can be cleared again, and a list that cannot be r
     { rulesLeft: true, scenarios: null, apps: [], rest: 'mock' },
     { scenariosNote: 'The scenarios cannot be read: timed out' },
   );
-  screen.click(button('Clear scenario'));
+  screen.click(button('Recover by clearing scenario'));
   await screen.settle();
   assert.deepEqual(asked, [['clearScenario', undefined]]);
   assert.ok(screen.getByText('The scenarios cannot be read: timed out'));
@@ -222,19 +222,19 @@ test('preview is local, a static scenario stays active and only a stateful one r
   screen.click(button('Preview scenario wifi'));
   await screen.settle();
   assert.ok(screen.getByText('Wi-Fi'));
-  assert.ok(screen.getByText(/^All rules used up/));
+  assert.ok(screen.getByText(/All rules used up/));
   assert.equal(screen.queryByRole('button', { name: 'Reset state' }), null);
   assert.equal(screen.queryByRole('button', { name: 'Use scenario wifi:b' }), null);
   assert.deepEqual(asked, []);
-  const stateful = await mockTab({ scenario, scenarios: [{
-    name: 'wifi:b', active: true, stateful: true, entries: [{ label: 'Map', page: 'map' }],
-  }] });
+  const stateful = await mockTab({ scenario: { ...scenario, installedMs: 12, preview: {
+    stateful: true, entries: [{ label: 'Map', page: 'map' }],
+  } } });
   stateful.screen.click(stateful.button('Open Map'));
   stateful.screen.click(stateful.button('Reset state'));
   await stateful.screen.settle();
   assert.deepEqual(stateful.asked, [
-    ['openScenarioEntry', { name: 'wifi:b', page: 'map' }],
-    ['useScenario', { name: 'wifi:b' }],
+    ['openScenarioEntry', { installedMs: 12, page: 'map' }],
+    ['useScenario', { name: 'wifi:b', installedMs: 12, resetState: true }],
   ]);
 });
 
@@ -264,5 +264,44 @@ test('handler scopes separate traffic and issues without changing routing', asyn
   await screen.settle();
   assert.ok(screen.getByText(/^No handler answered/));
   assert.equal(screen.queryByText('mocks/cart.ts:12: TypeError: x'), null);
+  assert.deepEqual(asked, []);
+});
+
+test('a disk edit stays separate from the installed description and state', async () => {
+  const { screen, button, asked } = await mockTab({
+    scenario: { label: 'wifi:b', installedMs: 19, preview: { about: 'Old answer', stateful: true }, rules: [
+      { index: 1, target: 'GET **/wifi', hits: 2, timesLeft: 1 },
+      { index: 2, target: 'GET **/a', hits: 0, shadowedBy: 1 },
+    ] },
+    scenarios: [{ name: 'wifi:b', file: 'wifi', variant: 'b', active: true, changed: true, about: 'New answer' }],
+  });
+  assert.ok(screen.getByText('Old answer'));
+  assert.equal(screen.queryByRole('button', { name: 'Reset state' }), null);
+  screen.click(button('Show rules'));
+  screen.click(button('Preview scenario wifi:b'));
+  await screen.settle();
+  assert.ok(screen.getByText('New answer'));
+  assert.ok(screen.getByText(/Covered by #1/));
+  assert.ok(screen.getByText(/1 left/));
+  screen.click(button('Apply changes'));
+  await screen.settle();
+  assert.deepEqual(asked, [['useScenario', { name: 'wifi:b', installedMs: 19, resetState: false }]]);
+});
+
+test('group disclosure and search never apply a scenario', async () => {
+  const { screen, button, asked } = await mockTab({ scenarios: [
+    ...session.scenarios, { name: 'other:flight-mode', file: 'other', variant: 'flight-mode' },
+  ] });
+  const visible = () => screen.queryByRole('button', { name: 'Use scenario other:flight-mode' });
+  assert.equal(visible(), null);
+  screen.click(button('Scenario group other'));
+  await screen.settle();
+  assert.ok(visible());
+  screen.click(button('Scenario group other'));
+  await screen.settle();
+  assert.equal(visible(), null);
+  screen.fill(screen.getByRole('textbox', { name: 'Filter scenarios' }), 'flight mode');
+  await screen.settle();
+  assert.ok(visible());
   assert.deepEqual(asked, []);
 });

@@ -481,6 +481,9 @@ fn scenario_view(status: &Value) -> Value {
     }
     json!({
         "label": scenario["label"],
+        "preview": scenario["preview"],
+        "source": scenario["source"],
+        "variant": scenario["variant"],
         "appid": scenario["appid"],
         "installedMs": scenario["installedMs"],
         "rules": list(&scenario["rules"]).collect::<Vec<_>>(),
@@ -499,20 +502,19 @@ fn scenario_rows(found: &Value, active: &Value) -> Vec<Value> {
             let variant = text(usable)
                 .strip_prefix(name)
                 .and_then(|rest| rest.strip_prefix(':'));
-            let details = variant.and_then(|key| list(&found["variants"]).find(|one| one["name"] == key)).unwrap_or(&Value::Null);
-            let about = details.get("description").cloned();
+            let details = variant.and_then(|key| list(&found["variants"]).find(|one| one["name"] == key)).unwrap_or(found);
+            let preview = &details["preview"];
+            let selected = active["source"] == name && active["variant"].as_str() == variant;
             json!({
                 "name": usable,
+                "file": name,
+                "variant": variant,
                 "group": found["title"].as_str().unwrap_or(name),
-                "entries": details.get("entries").filter(|v|v.is_array()).unwrap_or(&found["entries"]),
-                "stateful": found["stateful"] == true || details["stateful"] == true,
-                "about": about
-                    .filter(Value::is_string)
-                    .unwrap_or_else(|| match &found["description"] {
-                        Value::Null => found["title"].clone(),
-                        description => description.clone(),
-                    }),
-                "active": active["source"] == name && active["variant"].as_str() == variant,
+                "title": preview["title"],
+                "entries": preview["entries"],
+                "about": preview["about"].as_str().or(details["description"].as_str()).or(found["description"].as_str()),
+                "active": selected,
+                "changed": selected && preview.is_object() && active["preview"].is_object() && *preview != active["preview"],
             })
         })
         .collect()
@@ -591,14 +593,18 @@ mod tests {
             view["functions"]["rows"],
             json!([{ "key": "orders.submit", "hits": 3, "selected": "mock" }])
         );
-        assert_eq!(
-            view["scenarios"],
-            json!([
-                { "name": "wifi", "about": "Wi-Fi", "active": false, "group":"Wi-Fi","entries":null,"stateful":false },
-                { "name": "wifi:b", "about": "Net B", "active": true, "group":"Wi-Fi","entries":null,"stateful":false },
-                { "name": "broken", "error": "not valid JSON" },
-            ])
-        );
+        let rows = &view["scenarios"];
+        assert_eq!(rows[0]["group"], "Wi-Fi");
+        assert_eq!(rows[1]["about"], "Net B");
+        assert_eq!(rows[1]["active"], true);
+        assert_eq!(rows[2]["error"], "not valid JSON");
+        let mut file = scenarios[0].clone();
+        file["variants"][0]["preview"] = json!({"revision":"new","about":"Updated"});
+        let mut current = status();
+        current["scenario"]["preview"] = json!({"revision":"old","about":"Installed"});
+        let changed = session_view(&current, Some(&[file]));
+        assert_eq!(changed["scenarios"][1]["changed"], true);
+        assert_eq!(changed["scenario"]["preview"]["about"], "Installed");
         assert_eq!(view["scenario"]["label"], "wifi:b");
     }
 

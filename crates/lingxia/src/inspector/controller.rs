@@ -468,7 +468,7 @@ impl InspectorSession {
                 };
                 Ok(self.change_mocks(
                     mock_method::USE,
-                    json!({ "name": name }),
+                    json!({ "name": name, "installedMs":params["installedMs"], "resetState":params["resetState"] }),
                     format!("Scenario {name}"),
                 ))
             }
@@ -477,7 +477,7 @@ impl InspectorSession {
             }
             "openScenarioEntry" => Ok(self.change_mocks(
                 mock_method::OPEN_ENTRY,
-                json!({"name":params["name"], "page":params["page"]}),
+                json!({"installedMs":params["installedMs"], "page":params["page"]}),
                 "Open page".into(),
             )),
             "clearScenario" => {

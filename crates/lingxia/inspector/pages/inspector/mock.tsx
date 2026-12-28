@@ -25,14 +25,22 @@ type MockFunctions = {
   rows?: MockRow[];
 };
 
-type Scenario = {
-  name: string;
+type Preview = {
+  title?: string | null;
   group?: string;
   about?: string | null;
-  active?: boolean;
-  error?: string;
+
   stateful?: boolean;
   entries?: { label: string; page: string }[] | null;
+};
+
+type Scenario = Preview & {
+  name: string;
+  file: string;
+  variant?: string | null;
+  active?: boolean;
+  changed?: boolean;
+  error?: string;
 };
 
 type MockSession = {
@@ -43,10 +51,13 @@ type MockSession = {
   functions: MockFunctions | null;
   scenario: {
     label: string;
-    installedMs?: number;
+    installedMs: number;
+    preview?: Preview;
+    source?: string;
+    variant?: string;
     otherStream?: boolean;
     appid: string | null;
-    rules: { index: number; target: string; hits?: number; installed?: boolean }[];
+    rules: { index: number; target: string; hits?: number; installed?: boolean; timesLeft?: number; shadowedBy?: number }[];
     suspended: boolean;
   } | null;
   /** Null until read. */
@@ -74,11 +85,11 @@ export type MockData = {
 
 export type MockActions = {
   selectMock: (p: { mode: 'all' | 'none'; target?: string }) => Promise<unknown>;
-  useScenario: (p: { name: string }) => Promise<unknown>;
+  useScenario: (p: { name: string; installedMs?: number; resetState?: boolean }) => Promise<unknown>;
   setNetFilter: (p: { reset: boolean; query: string }) => Promise<unknown>;
   setTab: (p: { tab: string }) => Promise<unknown>;
   reloadMockApp: () => Promise<unknown>;
-  openScenarioEntry: (p: { name: string; page: string }) => Promise<unknown>;
+  openScenarioEntry: (p: { installedMs: number; page: string }) => Promise<unknown>;
   clearScenario: () => Promise<unknown>;
   resetMocks: () => Promise<unknown>;
   setMockRestart: (p: { restart: boolean }) => Promise<unknown>;
@@ -367,6 +378,75 @@ function Functions({
   );
 }
 
+function displayName(id: string) {
+  const name = id.replace(/[-_]+/g, ' ');
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+function Disclosure({ open }: { open: boolean }) {
+  return (
+    <view className="w-5 h-5 shrink-0 items-center justify-center">
+      <text className="text-sm font-semibold text-accent">{open ? '▼' : '▶'}</text>
+    </view>
+  );
+}
+
+function ScenarioGroup({ rows, searching, initial, disabled, paused, actions }: {
+  rows: Scenario[]; searching: boolean; initial: boolean; disabled: boolean; paused: boolean; actions: MockActions;
+}) {
+  const expanded = useLocal<boolean | null>(null);
+  const preview = useLocal('');
+  const first = rows[0];
+  const open = searching || (expanded.value ?? initial);
+  if (first.error) {
+    return <text className="px-3 py-2 text-xs text-danger select-text">{first.name} · {first.error}</text>;
+  }
+  return (
+    <view className="flex-col border-b border-line">
+      <button aria-label={`Scenario group ${first.file}`} aria-expanded={open} disabled={searching}
+        onClick={() => expanded.set(!open)}
+        className="flex-row items-center gap-1 px-2 py-1.5 bg-surface-sunken hover:bg-neutral-soft">
+        <Disclosure open={open} />
+        <text className="flex-1 min-w-0 text-xs font-semibold text-text break-all">{first.group || first.file}</text>
+        <text className="text-xs text-muted tabular-nums">{String(rows.length)}</text>
+      </button>
+      {open && rows.map((row) => {
+        const show = preview.value === row.name;
+        return (
+          <view key={row.name} className={cx('flex-col border-t border-line/50', row.active && 'bg-accent-soft')}>
+            <view className="flex-row items-center gap-2 pl-4 pr-3 py-1">
+              <button aria-label={`Preview scenario ${row.name}`} aria-expanded={show}
+                onClick={() => preview.set(show ? '' : row.name)}
+                className="flex-1 min-w-0 flex-row items-center gap-1 py-1 rounded hover:bg-neutral-soft">
+                <Disclosure open={show} />
+                <text className={cx('flex-1 min-w-0 text-xs break-all', row.active ? 'font-semibold text-accent' : 'text-text')}>
+                  {row.title || (row.variant ? displayName(row.variant) : 'Default')}
+                </text>
+              </button>
+              {row.active ? (
+                <text className="text-xs font-medium text-accent">{paused ? 'Paused' : row.changed ? 'Updated' : 'Active'}</text>
+              ) : (
+                <button aria-label={`Use scenario ${row.name}`} disabled={disabled}
+                  onClick={() => void actions.useScenario({ name: row.name })}
+                  className="px-2 py-0.5 rounded border shrink-0 bg-surface-raised border-line hover:bg-neutral-soft">
+                  <text className={cx('text-xs font-medium', disabled ? 'text-faint' : 'text-text')}>Use</text>
+                </button>
+              )}
+            </view>
+            {show && (
+              <view className="pl-10 pr-3 pb-2 gap-1 flex-col">
+                {row.about && <text className="text-xs text-muted select-text">{row.about}</text>}
+                {!!row.entries?.length && <text className="text-xs text-muted">Pages · {row.entries.map((entry) => entry.label).join(', ')}</text>}
+                <text className="text-xs font-mono text-faint select-text break-all">{row.name}</text>
+              </view>
+            )}
+          </view>
+        );
+      })}
+    </view>
+  );
+}
+
 function Scenarios({
   session,
   note,
@@ -380,10 +460,17 @@ function Scenarios({
 }) {
   const filter = useLocal('');
   const query = filter.value.trim().toLowerCase();
-  const preview = useLocal('');
-  const visible = (session.scenarios ?? []).filter(
-    (item) => !query || item.group?.toLowerCase().includes(query) || item.name.toLowerCase().includes(query) || item.about?.toLowerCase().includes(query),
-  );
+  const groups = new Map<string, Scenario[]>();
+  let activeFile = '';
+  for (const row of session.scenarios ?? []) {
+    if (row.active) activeFile = row.file;
+    if (query && ![row.name, row.group, row.title, row.about, row.variant && displayName(row.variant)]
+      .some((part) => part?.toLowerCase().includes(query))) continue;
+    const file = row.file || row.name;
+    const group = groups.get(file);
+    if (group) group.push(row);
+    else groups.set(file, [row]);
+  }
   return (
     <view className="h-2/5 sm:h-auto sm:w-80 shrink-0 flex-col border-b sm:border-b-0 sm:border-r border-line bg-surface">
       <view className="flex-row items-center gap-2 px-3 py-1.5 border-b border-line shrink-0">
@@ -398,7 +485,7 @@ function Scenarios({
         />
       </view>
       <scroll className="flex-1">
-        {query && visible.length === 0 && (
+        {query && groups.size === 0 && (
           <text className="px-3 py-2 text-xs text-muted">No matching scenarios</text>
         )}
         {note && <text className="px-3 py-2 text-xs text-danger select-text">{note}</text>}
@@ -407,52 +494,11 @@ function Scenarios({
             None yet. Each JSON file under tests/scenarios/ is one.
           </text>
         )}
-        {visible.map((scenario, index) => {
-          const open = preview.value === scenario.name;
-          const [file, variant] = scenario.name.split(':');
-          const heading = scenario.group && file !== visible[index - 1]?.name.split(':')[0];
-          return (
-            <view key={scenario.name} className="flex-col border-b border-line/50">
-              {heading && (
-                <text className="px-3 py-1 text-xs font-semibold text-muted bg-surface-sunken">{scenario.group}</text>
-              )}
-              <view className={cx('flex-row items-center gap-2 px-3 py-1', scenario.active && 'bg-accent-soft')}>
-                <button
-                  aria-label={`Preview scenario ${scenario.name}`}
-                  aria-expanded={open}
-                  onClick={() => preview.set(open ? '' : scenario.name)}
-                  className="flex-1 min-w-0 flex-col items-start py-1 rounded hover:bg-neutral-soft"
-                >
-                  <text className={cx('text-xs break-all', scenario.active ? 'font-semibold text-accent' : 'text-text')}>
-                    {open ? '▾ ' : '▸ '}{variant ?? file}
-                  </text>
-                </button>
-                {scenario.active ? (
-                  <text className="text-xs font-medium text-accent">Active</text>
-                ) : !scenario.error && (
-                  <button
-                    aria-label={`Use scenario ${scenario.name}`}
-                    disabled={disabled}
-                    onClick={() => void actions.useScenario({ name: scenario.name })}
-                    className="px-2 py-0.5 rounded border shrink-0 bg-surface-raised border-line hover:bg-neutral-soft"
-                  >
-                    <text className={cx('text-xs font-medium', disabled ? 'text-faint' : 'text-text')}>Use</text>
-                  </button>
-                )}
-              </view>
-              {scenario.error ? (
-                <text className="px-3 pb-2 text-xs text-danger">{scenario.error}</text>
-              ) : (open || scenario.active || query) && (
-                <view className="px-3 pb-2 gap-1 flex-col">
-                  <text className="text-xs text-muted select-text">{scenario.about || scenario.name}</text>
-                  {scenario.entries && scenario.entries.length > 0 && !scenario.active && (
-                    <text className="text-xs text-muted">Pages · {scenario.entries.map((entry) => entry.label).join(', ')}</text>
-                  )}
-                </view>
-              )}
-            </view>
-          );
-        })}
+        {Array.from(groups, ([file, rows], index) => (
+          <ScenarioGroup key={file} rows={rows} searching={!!query} disabled={disabled}
+            initial={activeFile ? file === activeFile : index === 0}
+            paused={!!session.scenario?.suspended} actions={actions} />
+        ))}
       </scroll>
     </view>
   );
@@ -471,25 +517,25 @@ function ActiveScenario({
 }) {
   const expanded = useLocal(false);
   const counted = active.rules.filter((rule) => typeof rule.hits === 'number');
-  const matched = counted.filter((rule) => (rule.hits ?? 0) > 0).length;
+  const hits = counted.reduce((sum, rule) => sum + (rule.hits ?? 0), 0);
+  const preview = active.preview;
+  const title = preview?.title || (active.variant && displayName(active.variant));
+  const group = preview?.group || active.source;
+  const label = group ? (title ? `${group} / ${title}` : group) : active.label;
   const exhausted = active.rules.length > 0 && active.rules.every((rule) => rule.installed === false);
   const unknown = active.rules.length - counted.length;
+  const summary = unknown
+    ? `${hits} confirmed · ${unknown} rule counts unavailable`
+    : hits ? `${hits} ${hits === 1 ? 'call' : 'calls'} answered` : 'Waiting for a matching call';
   return (
     <view className="flex-col shrink-0 border-b border-line bg-accent-soft">
       <view className="flex-row items-center gap-2 px-3 py-1.5">
         <view className="flex-1 min-w-0 flex-col">
           <text className="text-xs font-semibold text-accent truncate">
-            {active.suspended ? 'Paused' : 'Active'} · {active.label}
+            {active.suspended ? 'Paused' : exhausted ? 'Exhausted' : 'Active'} · {label}
           </text>
           <text className="text-xs text-muted">
-            {active.suspended
-              ? 'Paused during the test run'
-              : exhausted ? 'All rules used up. New requests follow the handler selection.'
-              : unknown > 0
-                ? `Rules matched: ${matched} · ${unknown} unknown`
-                : matched === 0
-                  ? 'No matches yet. Trigger a request in the app.'
-                  : `Rules matched: ${matched} of ${active.rules.length}`}
+            {active.suspended ? 'Paused during the test run' : exhausted ? `${summary} · All rules used up` : summary}
           </text>
         </view>
         {!!active.installedMs && (
@@ -502,7 +548,7 @@ function ActiveScenario({
             }}
             className="px-2 py-1 rounded hover:bg-neutral-soft shrink-0"
           >
-            <text className="text-xs font-medium text-accent">Network</text>
+            <text className="text-xs font-medium text-accent">View requests</text>
           </button>
         )}
         <button
@@ -517,23 +563,27 @@ function ActiveScenario({
           onClick={() => void actions.clearScenario()}
           className="px-2 py-1 rounded bg-surface border border-line hover:bg-neutral-soft shrink-0"
         >
-          <text className={cx('text-xs font-medium', disabled ? 'text-faint' : 'text-text')}>Clear</text>
+          <text className={cx('text-xs font-medium', disabled ? 'text-faint' : 'text-text')}>Clear scenario</text>
         </button>
       </view>
+      {preview?.about && <text className="text-xs text-text px-3 pb-2 select-text">{preview.about}</text>}
       {active.otherStream && !active.suspended && (
         <text className="text-xs text-warning px-3 pb-2">An SSE stream outside this scenario is still open. Live updates may change the app.</text>
       )}
-      {item && !active.suspended && (item.stateful || !!item.entries?.length) && (
+      {!active.suspended && (item?.changed || (item && preview?.stateful) || !!preview?.entries?.length) && (
         <view className="flex-row flex-wrap items-center gap-2 px-3 pb-2">
-          {item.stateful && (
-            <button disabled={disabled} onClick={() => void actions.useScenario({ name: item.name })}
+          {item?.changed && <text className="text-xs text-warning">File changed · Previous rules still active</text>}
+          {item && (item.changed || preview?.stateful) && (
+            <button disabled={disabled} onClick={() => void actions.useScenario({
+              name: item.name, installedMs: active.installedMs, resetState: !item.changed,
+            })}
               className="rounded px-2 py-1 bg-surface border border-line hover:bg-neutral-soft">
-              <text className="text-xs font-medium text-text">Reset state</text>
+              <text className="text-xs font-medium text-text">{item.changed ? 'Apply changes' : 'Reset state'}</text>
             </button>
           )}
-          {item.entries?.map((entry, index) => (
+          {preview?.entries?.map((entry, index) => (
             <button key={String(index)} disabled={disabled}
-              onClick={() => void actions.openScenarioEntry({ name: item.name, page: entry.page })}
+              onClick={() => void actions.openScenarioEntry({ installedMs: active.installedMs, page: entry.page })}
               className="rounded px-2 py-1 bg-surface border border-line hover:bg-neutral-soft">
               <text className="text-xs font-medium text-accent">Open {entry.label}</text>
             </button>
@@ -552,7 +602,8 @@ function ActiveScenario({
                 {rule.target}
               </text>
               <text className="shrink-0 font-mono text-xs text-muted tabular-nums">
-                {rule.installed === false ? 'used up · ' : ''}
+                {rule.shadowedBy ? `Covered by #${rule.shadowedBy} · ` : rule.installed === false ? 'used up · '
+                  : typeof rule.timesLeft === 'number' ? `${rule.timesLeft} left · ` : ''}
                 {rule.hits ?? '?'}×
               </text>
             </view>
@@ -683,7 +734,7 @@ export function MockPanel({ mock, actions }: { mock: MockData; actions: MockActi
         <Notice
           tone="danger"
           text="The app's network calls are blocked: a scenario change did not finish on both sides."
-          action="Clear scenario"
+          action="Recover by clearing scenario"
           disabled={disabled}
           onAction={() => void actions.clearScenario()}
         />
@@ -696,7 +747,7 @@ export function MockPanel({ mock, actions }: { mock: MockData; actions: MockActi
               ? 'Function rules of a cleared scenario still answer: the companion did not drop them.'
               : 'Function rules of a cleared scenario may still answer: the companion does not say.'
           }
-          action="Clear scenario"
+          action="Recover by clearing scenario"
           disabled={disabled}
           onAction={() => void actions.clearScenario()}
         />
@@ -715,7 +766,7 @@ export function MockPanel({ mock, actions }: { mock: MockData; actions: MockActi
         <view className="flex-1 min-w-0 flex-col overflow-hidden">
           {session.scenario && (
             <ActiveScenario
-              key={session.scenario.label}
+              key={String(session.scenario.installedMs)}
               active={session.scenario}
               item={session.scenarios?.find((row) => row.active)}
               disabled={disabled}
