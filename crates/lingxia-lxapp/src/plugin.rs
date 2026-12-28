@@ -438,7 +438,7 @@ fn no_released_version(plugin_id: &str, req: &PluginVersionReq) -> lingxia_error
 }
 
 /// Query the update provider for a plugin matching `req`, for the lxapp `host_appid`.
-/// On `Channel::Draft`, falls back to `Channel::Release` when no draft package exists.
+/// On `Channel::Draft`, falls back to `Channel::Release` when no draft package matches.
 pub(crate) async fn check_plugin_update(
     host_appid: &str,
     plugin_id: &str,
@@ -462,6 +462,7 @@ pub(crate) async fn check_plugin_update(
     let provider = crate::get_provider();
     let spec = req.as_spec_string();
     let exact_version = req.exact_version();
+    let mut out_of_range = None;
 
     for &channel in channels {
         let target = UpdateTarget::Plugin {
@@ -510,12 +511,15 @@ pub(crate) async fn check_plugin_update(
             ))
         })?;
         if !req.matches(&parsed) {
-            return Err(plugin_install_error::out_of_range(plugin_id, &parsed, req));
+            out_of_range = out_of_range.max(Some(parsed));
+            continue;
         }
         return Ok(Some((verified, channel)));
     }
 
-    Ok(None)
+    out_of_range.map_or(Ok(None), |newest| {
+        Err(plugin_install_error::out_of_range(plugin_id, &newest, req))
+    })
 }
 
 fn archive_dest_path(downloads_dir: &Path, plugin_id: &str, url: &str, version: &str) -> PathBuf {
