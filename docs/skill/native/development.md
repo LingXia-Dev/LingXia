@@ -465,7 +465,8 @@ return (
 ### Plugin pages
 
 A sign-in or payment page of yours over every lxapp is a page of a plugin that the home lxapp
-declares, opened from Rust:
+declares, opened from Rust. While it is open, the plugin may change the product's language
+(`lx.control.preferences.language`):
 
 ```rust
 use lingxia::plugin_page::{self, PluginPagePlacement, PluginPageRequest, PluginPageResult};

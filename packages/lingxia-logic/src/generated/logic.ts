@@ -444,10 +444,10 @@ export interface HostApi {
 }
 
 /**
- * `lx.control`: running the product. Only the Control app — the lxapp
- * `lingxia.yaml` names in `app.controlAppId` — gets past it; any other
- * lxapp's call fails `E_PERMISSION_DENIED` with `reason` `'notControlApp'`.
- * `lx.app.info.role` tells which one this is.
+ * `lx.control`: the Control app runs the product. Control surfaces also have
+ * access to `preferences`, and a plugin page that native code opened to its
+ * `language`. Any other lxapp's call fails `E_PERMISSION_DENIED` with `reason`
+ * `'notControlApp'`. `lx.app.info.role` tells an lxapp which one it is.
  */
 export interface ControlApi {
   /**
@@ -2269,15 +2269,14 @@ export type LanguagePreference = 'auto' | (string & {});
 
 /**
  * `lx.control.preferences.language` — the product's language preference: `'auto'`
- * or a canonical BCP-47 tag; only the Control app and control surfaces get
- * past it. A system locale change under `'auto'` moves `lx.app.language` and
- * leaves this quiet.
+ * or a canonical BCP-47 tag. The Control app and control surfaces can use it.
+ * So can a plugin page that native code opened; its watches end with the page.
  */
 export type LanguagePreferenceApi = Live<LanguagePreference> & {
     /**
      * Persist the product's language.
      * @throws {E_INVALID_ARG} A tag that is not valid BCP-47.
-     * @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app or a control surface.
+     * @throws {E_PERMISSION_DENIED} From any other caller.
      */
     set(preference: LanguagePreference): Promise<void>;
 };

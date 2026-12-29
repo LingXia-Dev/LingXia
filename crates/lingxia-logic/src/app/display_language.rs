@@ -1,5 +1,6 @@
 use crate::authorization::{self, LogicRoute};
 use crate::i18n::{js_error, js_invalid_parameter_error};
+use lxapp::lx::LxPluginScope;
 use lxapp::{
     DISPLAY_LANGUAGE_CHANGE_EVENT, DISPLAY_LANGUAGE_STATE_CHANGE_EVENT, register_app_handler,
 };
@@ -37,13 +38,35 @@ pub(super) fn init_app(ctx: &JSContext, app: &JSObject) -> JSResult<()> {
     Ok(())
 }
 
-/// `lx.control.preferences.language` — the product's language preference. Every context gets it;
-/// each call authorizes, so only the Control app and control surfaces get past it.
-pub(super) fn init_host(ctx: &JSContext, preferences: &JSObject) -> JSResult<()> {
+pub(crate) fn init_preferences(
+    ctx: &JSContext,
+    preferences: &JSObject,
+    plugin: Option<&LxPluginScope>,
+) -> JSResult<()> {
     let namespace = JSObject::new(ctx);
-    namespace.set("get", JSFunc::new(ctx, get_preference)?.name("get")?)?;
-    namespace.set("set", JSFunc::new(ctx, set_preference)?.name("set")?)?;
-    namespace.set("watch", JSFunc::new(ctx, watch_preference)?.name("watch")?)?;
+    let get_scope = plugin.cloned();
+    let get = JSFunc::new(ctx, move |ctx: JSContext| -> JSResult<String> {
+        authorization::require_scoped(
+            &ctx,
+            LogicRoute::AppDisplayLanguagePreferenceGet,
+            get_scope.as_ref(),
+        )?;
+        Ok(lxapp::display_language_state().preference.to_string())
+    })?;
+    let set_scope = plugin.cloned();
+    let set = JSFunc::new(ctx, move |ctx: JSContext, preference: JSValue| {
+        set_preference(ctx, preference, set_scope.clone())
+    })?;
+    let watch_scope = plugin.cloned();
+    let watch = JSFunc::new(
+        ctx,
+        move |ctx: JSContext, callback: JSValue, options: Optional<JSValue>| {
+            watch_preference(ctx, callback, options, watch_scope.as_ref())
+        },
+    )?;
+    namespace.set("get", get.name("get")?)?;
+    namespace.set("set", set.name("set")?)?;
+    namespace.set("watch", watch.name("watch")?)?;
     preferences.set("language", namespace)?;
     Ok(())
 }
@@ -97,22 +120,19 @@ fn watch(ctx: JSContext, callback: JSFunc, options: Optional<JSValue>) -> JSResu
     })
 }
 
-fn get_preference(ctx: JSContext) -> JSResult<String> {
-    authorization::require(&ctx, LogicRoute::AppDisplayLanguagePreferenceGet)?;
-    Ok(lxapp::display_language_state().preference.to_string())
-}
-
-/// Persist `'auto'`, or any canonical BCP-47 tag.
-async fn set_preference(ctx: JSContext, preference: JSValue) -> JSResult<()> {
-    let (_, preference) = authorization::require_before_decode(
+async fn set_preference(
+    ctx: JSContext,
+    preference: JSValue,
+    plugin: Option<LxPluginScope>,
+) -> JSResult<()> {
+    authorization::require_scoped(
         &ctx,
         LogicRoute::AppDisplayLanguagePreferenceSet,
-        || {
-            preference
-                .to_rust::<String>()
-                .map_err(|error| error.at_argument(1))
-        },
+        plugin.as_ref(),
     )?;
+    let preference = preference
+        .to_rust::<String>()
+        .map_err(|error| error.at_argument(1))?;
     let preference = preference
         .parse::<lxapp::DisplayLanguagePreference>()
         .map_err(js_invalid_parameter_error)?;
@@ -126,47 +146,56 @@ fn watch_preference(
     ctx: JSContext,
     callback: JSValue,
     options: Optional<JSValue>,
+    plugin: Option<&LxPluginScope>,
 ) -> JSResult<JSFunc> {
+    let lifetime =
+        authorization::require_scoped(&ctx, LogicRoute::AppDisplayLanguagePreferenceWatch, plugin)?;
     let scope = ctx.clone();
     lxapp::lx::subscribe(&scope, options.0, move || {
-        let (_, callback) = authorization::require_before_decode(
-            &ctx,
-            LogicRoute::AppDisplayLanguagePreferenceWatch,
-            || {
-                callback
-                    .to_rust::<JSFunc>()
-                    .map_err(|error| error.at_argument(1))
-            },
-        )?;
+        let callback = callback
+            .to_rust::<JSFunc>()
+            .map_err(|error| error.at_argument(1))?;
         let callback =
             crate::callback::reported(&ctx, "lx.control.preferences.language.watch", callback)?;
-        let last_revision = Rc::new(Cell::new(0));
+        let last_revision = Rc::new(Cell::new(None));
         let last_preference: Rc<RefCell<Option<String>>> = Rc::default();
-        let event_revision = last_revision.clone();
-        let event_preference = last_preference.clone();
-        let event_callback = callback.clone();
+        let page = lifetime.clone();
+        let deliver = move |revision: u64, preference: String| {
+            // A queued delivery can beat the unsubscribe on the Logic worker.
+            if page
+                .as_ref()
+                .is_some_and(|page| page.has_changed().is_err())
+                || last_revision.get().is_some_and(|last| revision <= last)
+            {
+                return;
+            }
+            last_revision.set(Some(revision));
+            if last_preference.borrow().as_ref() == Some(&preference) {
+                return;
+            }
+            *last_preference.borrow_mut() = Some(preference.clone());
+            let _ = callback.call::<_, ()>(None, (preference,));
+        };
+        let event_deliver = deliver.clone();
         let handler = JSFunc::new(&ctx, move |event: StateEvent| {
-            if event.revision <= event_revision.get() {
-                return;
-            }
-            event_revision.set(event.revision);
-            if event_preference.borrow().as_deref() == Some(event.state.preference.as_str()) {
-                return;
-            }
-            *event_preference.borrow_mut() = Some(event.state.preference.clone());
-            let _ = event_callback.call::<_, ()>(None, (event.state.preference,));
+            event_deliver(event.revision, event.state.preference);
         })?;
         let token = register_app_handler(&ctx, DISPLAY_LANGUAGE_STATE_CHANGE_EVENT, handler)?;
+        let off = lxapp::app_handler_unsub(&ctx, DISPLAY_LANGUAGE_STATE_CHANGE_EVENT, token);
+        let cleanup = lifetime.and_then(|mut page| {
+            let off = off.clone();
+            ctx.spawn_task_with_handle(async move {
+                let _ = page.changed().await;
+                off.unsubscribe();
+            })
+        });
         let snapshot = lxapp::display_language_state_update();
-        if last_preference.borrow().is_none() || snapshot.revision > last_revision.get() {
-            let preference = snapshot.state.preference.to_string();
-            last_revision.set(snapshot.revision);
-            let changed = last_preference.borrow().as_deref() != Some(preference.as_str());
-            *last_preference.borrow_mut() = Some(preference.clone());
-            if changed {
-                let _ = callback.call::<_, ()>(None, (preference,));
+        deliver(snapshot.revision, snapshot.state.preference.to_string());
+        JSFunc::new(&ctx, move || {
+            if let Some(task) = &cleanup {
+                task.abort();
             }
-        }
-        crate::callback::unsubscriber(&ctx, DISPLAY_LANGUAGE_STATE_CHANGE_EVENT, token)
+            off.unsubscribe();
+        })
     })
 }

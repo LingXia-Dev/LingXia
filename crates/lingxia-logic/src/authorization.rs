@@ -2,6 +2,7 @@ use crate::i18n::js_invalid_parameter_error;
 use lingxia_service::navigation::{NavigationError, NavigationTarget};
 use lxapp::AppSessionClass;
 use lxapp::host::{self, EffectiveRoutePolicy, HostInvocationContext, RouteAudience};
+use lxapp::lx::LxPluginScope;
 use rong::{JSContext, JSResult};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
@@ -224,6 +225,15 @@ impl LogicRoute {
         }
     }
 
+    const fn admits_native_plugin_page(self) -> bool {
+        matches!(
+            self,
+            Self::AppDisplayLanguagePreferenceGet
+                | Self::AppDisplayLanguagePreferenceSet
+                | Self::AppDisplayLanguagePreferenceWatch
+        )
+    }
+
     pub(crate) const fn name(self) -> &'static str {
         match self {
             Self::AppExit => "lx.control.exit",
@@ -341,7 +351,6 @@ pub(crate) fn invocation_from_context(ctx: &JSContext) -> JSResult<HostInvocatio
     HostInvocationContext::for_logic_context(ctx)
 }
 
-/// The sole authorization point for privileged direct Logic routes.
 pub(crate) fn authorize(
     invocation: &HostInvocationContext,
     route: LogicRoute,
@@ -353,12 +362,42 @@ fn authorize_caller(
     caller: &host::AuthenticatedCaller,
     route: LogicRoute,
 ) -> Result<(), LogicAuthorizationDenied> {
+    authorize_scoped(caller, route, None).map(|_| ())
+}
+
+pub(crate) fn require_scoped(
+    ctx: &JSContext,
+    route: LogicRoute,
+    plugin: Option<&LxPluginScope>,
+) -> JSResult<Option<tokio::sync::watch::Receiver<()>>> {
+    let invocation = invocation_from_context(ctx)?;
+    authorize_scoped(invocation.caller(), route, plugin).map_err(denial_error)
+}
+
+/// The sole authorization point for privileged direct Logic routes. A plugin never falls back
+/// to its owner's class. The receiver closes when what admitted the plugin ends.
+fn authorize_scoped(
+    caller: &host::AuthenticatedCaller,
+    route: LogicRoute,
+    plugin: Option<&LxPluginScope>,
+) -> Result<Option<tokio::sync::watch::Receiver<()>>, LogicAuthorizationDenied> {
     let metadata = logic_route_inventory()
         .get(route.name())
         .expect("every Logic route enum value has immutable policy metadata");
+    let denied = LogicAuthorizationDenied { route };
+    if let Some(plugin) = plugin {
+        let owner = caller.app_scope().identity();
+        if !route.admits_native_plugin_page()
+            || owner.session_id() != plugin.lxapp().session_id()
+            || owner.app_id() != plugin.host_appid()
+        {
+            return Err(denied);
+        }
+        return plugin.native_page_lifetime().map(Some).ok_or(denied);
+    }
     host::authorize(caller, metadata.policy())
-        .then_some(())
-        .ok_or(LogicAuthorizationDenied { route })
+        .then_some(None)
+        .ok_or(denied)
 }
 
 /// Name the class that would have been admitted. A ControlSurface author told
@@ -369,6 +408,10 @@ pub(crate) fn denial_error(denied: LogicAuthorizationDenied) -> rong::RongJSErro
         RouteAudience::ControlSurfaceOnly | RouteAudience::ControlSurfaceApp(_) => {
             "the host-bundled control surface"
         }
+        RouteAudience::ControlAppOrSurface if route.admits_native_plugin_page() => {
+            "the Control app, control surfaces and a plugin page that native code opened"
+        }
+        RouteAudience::ControlAppOrSurface => "the Control app or a control surface",
         _ => "the Control app",
     };
     // The reason tells "your role cannot" apart from a person refusing a permission.
@@ -698,6 +741,9 @@ mod tests {
             let expected = match route.audience() {
                 RouteAudience::AppSessionOnly => "any",
                 RouteAudience::ControlAppOnly => "controlApp",
+                RouteAudience::ControlAppOrSurface if route.admits_native_plugin_page() => {
+                    "controlAppOrSurfaceOrNativePluginPage"
+                }
                 RouteAudience::ControlAppOrSurface => "controlAppOrSurface",
                 RouteAudience::ControlSurfaceOnly
                 | RouteAudience::ControlSurfaceApp(_)
@@ -713,7 +759,7 @@ mod tests {
     }
 
     #[test]
-    fn host_preferences_serve_home_and_control_surfaces_only() {
+    fn host_preferences_admit_only_home_and_control_surfaces_as_lxapps() {
         let shared: Vec<LogicRoute> = LogicRoute::ALL
             .iter()
             .copied()

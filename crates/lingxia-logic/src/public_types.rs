@@ -631,14 +631,13 @@ rong::js_api! {
         type AppLanguageApi = r###"Live<string>"###;
 
         /// `lx.control.preferences.language` — the product's language preference: `'auto'`
-        /// or a canonical BCP-47 tag; only the Control app and control surfaces get
-        /// past it. A system locale change under `'auto'` moves `lx.app.language` and
-        /// leaves this quiet.
+        /// or a canonical BCP-47 tag. The Control app and control surfaces can use it.
+        /// So can a plugin page that native code opened; its watches end with the page.
         type LanguagePreferenceApi = r###"Live<LanguagePreference> & {
     /**
      * Persist the product's language.
      * @throws {E_INVALID_ARG} A tag that is not valid BCP-47.
-     * @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app or a control surface.
+     * @throws {E_PERMISSION_DENIED} From any other caller.
      */
     set(preference: LanguagePreference): Promise<void>;
 }"###;

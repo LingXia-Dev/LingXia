@@ -39,7 +39,10 @@ export default definePlugin({
   One flow per plugin at a time. On desktop a float covers the lxapp that opened it, never the
   sidebar, and hides and returns with that lxapp: the call stays pending meanwhile.
 - Inside a plugin, `lx` is scoped: `lx.nav` moves only among its own pages; `lx.storage`
-  and `lx.fs` are its own; `lx.host` and `lx.control` are absent.
+  and `lx.fs` are its own; `lx.host` is absent. `lx.control` is `undefined`, except from `setup` on in a
+  page that native code opened: there it holds `preferences.language`, the product's
+  [language](./core.md#product-settings). Offer a language choice only `if (lx.control)`; `lx.app.info.role`
+  is the owner's and does not tell. Watches end with the page.
 - A host's native code can open a page itself (`lingxia::plugin_page`), over any lxapp, as a full-window
   **cover** (only the page can end it), a bottom **sheet** or a full-height left **drawer**
   over the window (both dismissable = canceled). Back goes to the page's `useBackHandler` first; then it

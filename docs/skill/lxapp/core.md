@@ -96,9 +96,10 @@ No lxapp keeps its own copy or offers its own picker.
   lxapp has them. Re-set the strings you hand to native chrome (modals, action
   sheets) when they change.
 - `lx.control.preferences.language` / `.appearance` / `.contrast`
-  are the user's choice (`'auto'` or a value; contrast `'more'` puts View pages in `env.highContrast`) and can be set. Only the Control app may call them;
+  are the user's choice (`'auto'` or a value, for the language a BCP-47 tag; contrast `'more'` puts View pages in `env.highContrast`) and can be set. Only the Control app and control surfaces may call them;
   elsewhere they reject `E_PERMISSION_DENIED`. A system change under `'auto'`
   moves only the first pair.
+- A [plugin](./plugins.md#writing-one) page that the host's native code opened may set the language too, such as on a first screen before any Settings.
 
 ## Features and permission
 

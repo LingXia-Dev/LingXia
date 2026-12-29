@@ -224,6 +224,10 @@ name = "registered_plugin_dev"
 required-features = ["testing", "standard", "webview", "automation", "devtool"]
 
 [[test]]
+name = "plugin_language"
+required-features = ["testing", "standard", "webview", "automation", "devtool"]
+
+[[test]]
 name = "plugin_page_over_link"
 required-features = ["testing", "standard", "webview", "automation", "devtool"]
 

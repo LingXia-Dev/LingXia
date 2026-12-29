@@ -441,10 +441,10 @@ export interface HostApi {
 }
 
 /**
- * `lx.control`: running the product. Only the Control app — the lxapp
- * `lingxia.yaml` names in `app.controlAppId` — gets past it; any other
- * lxapp's call fails `E_PERMISSION_DENIED` with `reason` `'notControlApp'`.
- * `lx.app.info.role` tells which one this is.
+ * `lx.control`: the Control app runs the product. Control surfaces also have
+ * access to `preferences`, and a plugin page that native code opened to its
+ * `language`. Any other lxapp's call fails `E_PERMISSION_DENIED` with `reason`
+ * `'notControlApp'`. `lx.app.info.role` tells an lxapp which one it is.
  */
 export interface ControlApi {
   /**
