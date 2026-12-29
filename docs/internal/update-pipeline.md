@@ -45,6 +45,9 @@ Encode plugin caret ranges in `targetVersion`. Deploy server support before
 enabling these clients. Recheck identity, signature, range and package
 requirements on the host.
 
+An installed app opens without waiting for a background download. A missing
+install joins the update queue and rechecks local state before fetching.
+
 An exact request must open that version. If another version is live, keep
 it running and ask the caller to close it and retry. Leave unrelated
 pending updates staged.
@@ -78,13 +81,14 @@ dependency. The bundled floor still applies to matching copies.
 - Release OTA installs occupy a separate trial key. Reads prefer the trial.
   Both slots and pending plugin directories survive orphan cleanup. Only a
   matching installation path can confirm the trial at page `OnReady`.
-  Retry transient setup errors on the same trial. For a package format
-  refusal or a missing trial directory before execution, select
-  the previous primary for normal validation on the next open.
-  Quarantine a failed first install when no primary exists. In either case
-  block the failed release until a higher version arrives. Once execution
-  may have begun, recovery requires a forward fix.
-  Silence, process exit and timeout alone cannot justify rollback.
+  Retry transient setup errors on the same trial.
+- If trial files disappear before execution, use the previous install if
+  available. Allow a fresh download of the same release only with its
+  original digest. After execution may have begun, allow identical repair
+  or a newer release and never fall back to older code.
+- A confirmed format refusal before execution restores the previous install
+  or quarantines a failed first install. Require a higher version to replace
+  that release. Silence, process exit and timeout alone cannot justify rollback.
 - An OTA-managed app whose setup fails can stage a newer signed candidate
   using the host platform and update provider without a live app. Compare
   against the actual install, even after a bundled home install fails. Normal open

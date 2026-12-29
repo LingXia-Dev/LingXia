@@ -54,11 +54,12 @@ flowchart LR
 
 - **Private bootstrap edge**: runtime bootstrap is exported only through a private internal link
   boundary so downstream extensions cannot call bootstrap directly or mint host authority tokens.
-- **Home app refresh order**: dev-path sources serve directly; otherwise a dev session, changed
-  dev bundled-asset digest, or newer bundled version triggers reinstall before any pending
-  downloaded update is applied. The bundle is copied and validated beside the install and
-  renamed into place: a killed install leaves the previous one or none, never a partial copy
-  whose `lxapp.json` reads as current.
+- **Home app refresh order.** Serve dev paths directly. Otherwise check the installed
+  Home's Runtime target before comparing versions. A retired target yields to the
+  bundled Home even at an equal or lower app version. Stage and validate the bundle
+  before replacing the install, then recheck pending updates. A dev session or changed
+  dev bundle also forces a refresh. Preserve [trial recovery](update-pipeline.md#release-activation-and-recovery)
+  when execution may have begun.
 - **Bundled plugins**: a `type: lxplugin` bundle ships at `lxplugin/<lxPluginId>/` in host
   assets. [Pinned releases](update-pipeline.md#release-activation-and-recovery) use their own verified set.
   For unpinned sessions, a bundled copy satisfying the declared range replaces any

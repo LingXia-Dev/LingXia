@@ -16,7 +16,7 @@ fixes to older hosts without forcing users to upgrade for ordinary updates.
 ## Build and launch decisions
 
 A Runtime line is `major.minor`. Write `minRuntime` as `major.minor.patch`.
-For example, SDK 0.40.0 satisfies 0.40.9. Every required feature must be
+For example, SDK 0.41.0 satisfies 0.41.9. Every required feature must be
 available from the first patch of the line.
 
 | Decision | Rule |
