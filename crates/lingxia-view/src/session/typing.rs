@@ -16,7 +16,7 @@ pub(super) struct Checks {
 impl Checks {
     const MOST: f64 = 0.1;
     /// The part of the time that passes.
-    const SHARE: f64 = 0.25;
+    const SHARE: f64 = 0.08;
 
     pub(super) fn new() -> Self {
         Self {
@@ -123,6 +123,11 @@ impl Typing {
     }
 }
 
+fn types(edit: &Edit) -> bool {
+    matches!(edit, Edit::Replace { .. } | Edit::DeleteSurrounding { .. })
+        || matches!(edit, Edit::Move(motion) if motion.act == Act::Delete)
+}
+
 fn typing_source(edits: &[Edit]) -> EditSource {
     if edits.iter().any(|edit| match edit {
         Edit::Replace { text, .. } => !text.is_empty(),
@@ -189,7 +194,10 @@ impl ViewSession {
         reconciled: u64,
         named: bool,
     ) -> Result<Option<crate::InputReply>, String> {
-        self.check_typing_focus(id, token, reconciled, false)?;
+        // A caret or an empty edit is no letter another editor could miss.
+        if edits.iter().any(types) {
+            self.check_typing_focus(id, token, reconciled, false)?;
+        }
         // All adapters replace the entire named field for automation, including when it is empty.
         let named = named
             || (edits.iter().any(|e| matches!(e, Edit::SelectAll))
@@ -414,8 +422,8 @@ mod tests {
         assert!(checks.allowed(now));
         now += ms(300);
         checks.took(now);
-        now += ms(700);
-        assert!(!checks.allowed(now), "200 ms too many, 175 made up");
+        now += ms(2400);
+        assert!(!checks.allowed(now), "200 ms too many, 192 made up");
         now += ms(200);
         assert!(checks.allowed(now));
         now += ms(60_000);
