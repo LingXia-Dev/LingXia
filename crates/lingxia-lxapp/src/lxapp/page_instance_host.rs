@@ -883,7 +883,7 @@ impl LxApp {
 
         // A parked off-stack instance is the warm re-entry path: adopt the
         // most recently active one instead of cold-creating a WebView.
-        if let Some(page) = self.most_recent_off_stack_page(&path) {
+        if let Some(page) = self.adopt_off_stack_page(&path) {
             page.set_query(query);
             return page;
         }
