@@ -1,5 +1,7 @@
 package com.lingxia.lxapp.chrome
 
+import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.graphics.Canvas
 import android.graphics.Bitmap
 import android.graphics.BlendMode
@@ -17,6 +19,7 @@ import android.view.View
 import android.view.ViewOutlineProvider
 import android.widget.ImageView
 import com.caverock.androidsvg.SVG
+import com.lingxia.app.LxLog
 import java.io.File
 
 /** Template glyph for native chrome. Raster formats go through the platform decoder; SVG is a path. */
@@ -40,6 +43,25 @@ internal object ChromeIcon {
         if (isTemplateGlyph(path) && loaded !is SvgTemplateDrawable) {
             drawable.setTint(tint)
         }
+        return drawable
+    }
+
+    /** The icon at [path], or null when there is none or it does not decode; a debuggable app logs why. */
+    fun loadOrNull(context: Context, path: String, tint: Int): Drawable? {
+        if (path.isBlank()) return null
+        val file = File(path)
+        val loaded = if (!file.exists()) null else runCatching {
+            if (path.endsWith(".svg", ignoreCase = true)) loadSvg(file, tint)
+            else Drawable.createFromPath(file.absolutePath)
+        }.getOrNull()
+        if (loaded == null) {
+            if ((context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                LxLog.w("LingXia.ChromeIcon", "tab icon ${if (file.exists()) "does not decode" else "is missing"}: $path")
+            }
+            return null
+        }
+        val drawable = loaded.mutate()
+        if (isTemplateGlyph(path) && loaded !is SvgTemplateDrawable) drawable.setTint(tint)
         return drawable
     }
 

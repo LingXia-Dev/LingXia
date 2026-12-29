@@ -353,6 +353,8 @@ class LxAppActivity : AppCompatActivity() {
     internal var imeContentBottomInset: Int = 0
     /** A visible bottom navigation strip; only opaque TabBars reserve it in root padding. */
     internal var navBarHasBottomInset: Boolean = false
+    /** Navigation buttons at the bottom; 0 under gesture navigation. */
+    internal var tappableBottomInset: Int = 0
     internal var isMediaFullscreen = false
     internal var isPageFullscreen = false  // For page-level fullscreen (landscape + custom navbar)
     private var forceHostImmersive = false
@@ -563,6 +565,8 @@ class LxAppActivity : AppCompatActivity() {
             val navBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
             navBarHasBottomInset = navVisible && maxOf(navBottom, sysBars.bottom) > 0
             systemBottomInset = resolveContentBottomInset(insets)
+            tappableBottomInset = insets.getInsets(WindowInsetsCompat.Type.tappableElement()).bottom
+            mainPane.tabBar?.setKeyboardUp(keyboardVisible)
 
             val currentBg = mainPane.tabBar?.config?.backgroundColor ?: tabBarConfig?.backgroundColor
             val isTabBarTransparent = currentBg == Color.TRANSPARENT ||

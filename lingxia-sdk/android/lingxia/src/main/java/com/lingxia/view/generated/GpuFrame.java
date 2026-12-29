@@ -96,6 +96,13 @@ public final class GpuFrame {
     public static final String MENU_ACTION_SELECT_ALL = "selectAll";
     public static final String MENU_ACTION_UNDO = "undo";
     public static final String MENU_ACTION_REDO = "redo";
+    public static final String GLASS_TIER_SOLID = "solid";
+    public static final String GLASS_TIER_GLASS = "glass";
+    public static final String GLASS_SOLID_BY_CPU = "cpu";
+    public static final String GLASS_SOLID_BY_ACCESSIBILITY = "accessibility";
+    public static final String GLASS_SOLID_BY_THEME = "theme";
+    public static final String GLASS_SOLID_BY_TEST = "test";
+    public static final String GLASS_SOLID_BY_DEVICE = "device";
 
     public static final class FrameSnapshot {
         public final JSONObject json;
@@ -1024,6 +1031,8 @@ public final class GpuFrame {
         public WebGpuStats webgpu() { JSONObject o = GpuFrame.readObject(json, "webgpu", false); return o == null ? null : new WebGpuStats(o); }
         /** `content`: AutomationContent? */
         public AutomationContent content() { JSONObject o = GpuFrame.readObject(json, "content", false); return o == null ? null : new AutomationContent(o); }
+        /** `glass`: GlassDrawn? */
+        public GlassDrawn glass() { JSONObject o = GpuFrame.readObject(json, "glass", false); return o == null ? null : new GlassDrawn(o); }
     }
 
     public static final class WebGpuStats {
@@ -1477,6 +1486,17 @@ public final class GpuFrame {
         public String identity() { return GpuFrame.readString(json, "identity", false); }
     }
 
+    public static final class GlassDrawn {
+        public final JSONObject json;
+        public GlassDrawn(JSONObject json) { this.json = json; }
+        /** `page`: GlassTier? */
+        public String page() { return GpuFrame.readString(json, "page", false); }
+        /** `bar`: GlassTier? */
+        public String bar() { return GpuFrame.readString(json, "bar", false); }
+        /** `solidBy`: GlassSolidBy? */
+        public String solidBy() { return GpuFrame.readString(json, "solidBy", false); }
+    }
+
     /** A request object: the tag, then key/value pairs; arrays become JSON lists, null stays null. */
     static JSONObject message(String tag, String variant, Object... pairs) {
         JSONObject out = new JSONObject();
@@ -1694,6 +1714,7 @@ public final class GpuFrame {
             case "SemanticRoots": return SemanticRoots.class;
             case "TextMenu": return TextMenu.class;
             case "TextMenuTarget": return TextMenuTarget.class;
+            case "GlassDrawn": return GlassDrawn.class;
             default: throw new IllegalArgumentException(name);
         }
     }
@@ -1759,6 +1780,7 @@ public final class GpuFrame {
             case "SemanticRoots": return new SemanticRoots(json);
             case "TextMenu": return new TextMenu(json);
             case "TextMenuTarget": return new TextMenuTarget(json);
+            case "GlassDrawn": return new GlassDrawn(json);
             default: throw new IllegalArgumentException(name);
         }
     }

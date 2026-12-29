@@ -34,6 +34,8 @@ public final class GpuOverlays {
     private static native void run(long task);
     /** The app went to the background or memory runs low: kept overlays close. */
     private static native void release();
+    /** The page beneath overlay {@code token} covers this box of it, each a share of its size. */
+    private static native void place(long token, float x, float y, float width, float height);
     private static boolean watchingMemory;
     private static long stackCount;
     private static boolean prewarmScheduled;
@@ -166,6 +168,11 @@ public final class GpuOverlays {
         for (Overlay overlay : OVERLAYS.values()) overlay.clearBar();
     }
 
+    /** The overlay's glass looks at page {@code page}, 0 for none. */
+    public static void beneath(long token, long page) {
+        MAIN.post(() -> { Overlay overlay = OVERLAYS.get(token); if (overlay != null) overlay.lookAt(GpuPage.contentOf(page)); });
+    }
+
     /** Take key focus (the soft keyboard goes), or give it back to the window below. */
     public static void focus(long token, boolean focused) {
         MAIN.post(() -> { Overlay overlay = OVERLAYS.get(token); if (overlay != null) overlay.focus(focused); });
@@ -219,6 +226,7 @@ public final class GpuOverlays {
     }
 
     private static final class Overlay {
+        final long token;
         final GpuView page;
         final Root root;
         Activity host;
@@ -235,8 +243,15 @@ public final class GpuOverlays {
         View silenced;
         int silencedImportance;
         Object backCallback;
+        /** The page the overlay's glass looks at. */
+        View beneath;
+        /** After the layout that moved either, when both windows know where they are. */
+        final Runnable place = this::place;
+        final View.OnLayoutChangeListener moved =
+            (view, l, t, r, b, oldL, oldT, oldR, oldB) -> { MAIN.removeCallbacks(place); MAIN.post(place); };
 
         Overlay(long token, Root reused, Activity reusedHost) {
+            this.token = token;
             Context context = Lingxia.applicationContext();
             if (context == null) throw new IllegalStateException("SDK context unavailable");
             page = new GpuView(context, null, WORKER, token, new GpuView.Listener() {
@@ -252,10 +267,31 @@ public final class GpuOverlays {
             root.owner = this;
             root.addView(page, new FrameLayout.LayoutParams(-1, -1));
             clearBar();
+            page.addOnLayoutChangeListener(moved);
             if (reused != null && reusedHost != null) {
                 host = reusedHost;
                 added = true;
             }
+        }
+
+        void lookAt(View view) {
+            if (beneath != null) beneath.removeOnLayoutChangeListener(moved);
+            beneath = view;
+            if (view == null) return;
+            view.addOnLayoutChangeListener(moved);
+            place();
+        }
+
+        /** The overlay fills the screen; the page may sit in a pane, or beside a display cutout. */
+        void place() {
+            if (beneath == null || !beneath.isAttachedToWindow() || !page.isAttachedToWindow()
+                || page.getWidth() == 0 || page.getHeight() == 0) return;
+            int[] at = new int[2], own = new int[2];
+            beneath.getLocationOnScreen(at);
+            page.getLocationOnScreen(own);
+            float width = page.getWidth(), height = page.getHeight();
+            GpuOverlays.place(token, (at[0] - own[0]) / width, (at[1] - own[1]) / height,
+                beneath.getWidth() / width, beneath.getHeight() / height);
         }
 
         void attach(Activity activity) {
@@ -392,6 +428,8 @@ public final class GpuOverlays {
 
         void close() {
             detach();
+            lookAt(null);
+            MAIN.removeCallbacks(place);
             root.owner = null;
             page.dispose();
         }

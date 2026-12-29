@@ -207,7 +207,9 @@ final class GpuRecovery {
         if (panel == null) return;
         int padding = Math.round(16 * host.getResources().getDisplayMetrics().density);
         int bottom = Math.max(insets.bottom, systemBottom);
-        panel.setPadding(padding, banner ? 0 : padding, padding, padding + (banner ? bottom : 0));
+        // In place of a page it runs under the bars, whose own ground is drawn in the page's frame.
+        if (banner) panel.setPadding(padding, 0, padding, padding + bottom);
+        else panel.setPadding(padding + insets.left, padding + insets.top, padding + insets.right, padding + insets.bottom);
         if (banner && panel.getChildCount() > 1) {
             LinearLayout.LayoutParams first = (LinearLayout.LayoutParams)panel.getChildAt(1).getLayoutParams();
             first.topMargin = padding;
@@ -218,7 +220,8 @@ final class GpuRecovery {
             line.setLayoutParams(edge);
         }
         FrameLayout.LayoutParams layout = (FrameLayout.LayoutParams)panel.getLayoutParams();
-        layout.setMargins(insets.left, insets.top, insets.right, banner ? 0 : insets.bottom);
+        if (banner) layout.setMargins(insets.left, insets.top, insets.right, 0);
+        else layout.setMargins(0, 0, 0, 0);
         panel.setLayoutParams(layout);
     }
 
