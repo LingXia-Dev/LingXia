@@ -383,8 +383,22 @@ impl ViewSession {
     }
 
     /// The `<List>` rows the interaction keeps built outside their windows, for the next frames.
-    pub fn set_pinned_rows(&mut self, pinned: HashMap<String, Vec<usize>>) {
+    pub fn set_pinned_rows(&mut self, mut pinned: HashMap<String, Vec<usize>>) {
+        if self.wire.borrow().single_pin {
+            for rows in pinned.values_mut() {
+                rows.truncate(1);
+            }
+        }
         self.pinned_rows = pinned;
+    }
+
+    fn window_json(&self, windows: &crate::layout::list_layout::Windows) -> Result<String, String> {
+        if self.wire.borrow().single_pin {
+            crate::layout::list_layout::single_pin_json(windows)
+        } else {
+            serde_json::to_string(windows)
+        }
+        .map_err(|e| e.to_string())
     }
 
     /// The regions the reader or a reveal moved that no presented frame shows yet, each with
@@ -790,7 +804,7 @@ impl ViewSession {
         let win_json = if native_input {
             String::new()
         } else {
-            serde_json::to_string(&windows).map_err(|e| e.to_string())?
+            self.window_json(&windows)?
         };
         let invoke = if native_input {
             FrameInvoke::None
@@ -1070,7 +1084,7 @@ impl ViewSession {
                     &moves,
                     &mut placements,
                 )? {
-                    let win_json = serde_json::to_string(&windows).map_err(|e| e.to_string())?;
+                    let win_json = self.window_json(&windows)?;
                     prepared_js = true;
                     let started = std::time::Instant::now();
                     let (refined, timings) = self.execute_frame(|| {
@@ -1420,7 +1434,7 @@ impl ViewSession {
                     &self.pinned_rows,
                 )?;
             }
-            let win_json = serde_json::to_string(&windows).map_err(|e| e.to_string())?;
+            let win_json = self.window_json(&windows)?;
             let (refined, timings) = self.execute_frame(|| {
                 decode_call(
                     &self.context,

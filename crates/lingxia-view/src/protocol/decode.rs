@@ -22,6 +22,7 @@ struct Page {
 /// a node header the record it became, with each record's depth.
 /// Also the scales its steps were resolved against.
 pub struct Wire {
+    pub(crate) single_pin: bool,
     serial: u64,
     records: std::sync::Arc<[Record]>,
     offsets: HashMap<i64, usize>,
@@ -34,6 +35,7 @@ pub struct Wire {
 impl Default for Wire {
     fn default() -> Self {
         Self {
+            single_pin: false,
             serial: 0,
             records: Default::default(),
             offsets: Default::default(),
@@ -45,6 +47,13 @@ impl Default for Wire {
 }
 
 impl Wire {
+    pub(crate) fn for_contract(contract: &str) -> Self {
+        Self {
+            single_pin: contract == "3a5ef554981e0803",
+            ..Self::default()
+        }
+    }
+
     /// The buffer's serial; 0 when nothing may reference it.
     pub fn serial(&self) -> u64 {
         self.serial
@@ -304,6 +313,7 @@ fn walk(
     budgets(&records)?;
     element_ids(&records)?;
     let wire = Wire {
+        single_pin: previous.is_some_and(|w| w.single_pin),
         serial,
         records: Default::default(),
         offsets,
@@ -362,6 +372,14 @@ impl FieldCx<'_, '_> {
         let (tag, parent, scales) = (self.tag, self.parent, self.scales);
         let mut decode_field = || -> Result<bool, String> {
             admission::field(tag, self.parent_tag, id)?;
+            // 0.40 sent field 285 as a single pinnedSpacer. Patches may
+            // also replay the already normalized field from an earlier frame.
+            if id == field::LIST_GAPS
+                && value.is_number()
+                && self.previous.is_some_and(|w| w.single_pin)
+            {
+                *value = Value::Array(vec![value.take()]);
+            }
             if id == field::LIST_ITEM_KEYS {
                 // `listId` goes first, so a delta finds the roster it changes.
                 let list = node

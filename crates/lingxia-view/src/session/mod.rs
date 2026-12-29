@@ -699,7 +699,7 @@ impl ViewSession {
             uncontrolled: Default::default(),
             input_records: None,
             paint_records: None,
-            wire: Default::default(),
+            wire: std::cell::RefCell::new(crate::protocol::Wire::for_contract(&manifest.contract)),
             scales: crate::protocol::scales::Scales::builtin(),
             animation_inventory: Default::default(),
             animation_visible: Default::default(),
@@ -794,7 +794,7 @@ impl ViewSession {
     pub fn reset(&mut self) -> Result<(), String> {
         self.eval("__lingxiaReset()")?;
         self.clear_page_timers();
-        *self.wire.borrow_mut() = Default::default();
+        *self.wire.borrow_mut() = crate::protocol::Wire::for_contract(&self.modules.contract);
         self.wire.borrow_mut().set_scales(self.scales.clone())?;
         self.animations.clear()?;
         self.pending_animation = None;

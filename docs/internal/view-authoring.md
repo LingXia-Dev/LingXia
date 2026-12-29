@@ -408,10 +408,12 @@ diagnostics, generated into the runtime (`viewContract`) and the crate
 (`VIEW_CONTRACT`). The host selects an exact reader for the page's ABI and
 contract. The native contract is implicit. Each line of
 `crates/lingxia-view/src/engine/readers.txt` names a decoder and the published
-contract it also reads. The 0.40.0 decoder layout ends at field 292. Its
-successor appends field 293. ABI 8 adds named video status properties
-`live` and `canSeek` that the published ABI 7 runtime can ignore. The host
-advertises ABI 7 only for the registered ABI 7 hash. Adding an entry requires checking the old IDs,
+contract it also reads. The 0.40.0 layout ends at field 292. Its field 285
+is a scalar `pinnedSpacer`. The reader converts it to a single gap and sends
+at most one pinned row back to that runtime. Current pages use arrays for
+both. ABI 8 adds video status properties `live` and `canSeek` that the
+published ABI 7 runtime can ignore. The host advertises ABI 7 only for the
+registered ABI 7 hash. Adding an entry requires checking the old IDs,
 admission rules and runtime hooks and rendering the published runtime in CI.
 
 The SDK checks headers before activation. Each isolate advertises the selected
