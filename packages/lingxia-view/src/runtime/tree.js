@@ -25,7 +25,7 @@ import { resetCanvas, commitCanvases } from './canvas.js';
 import { resetGpuDevices } from './webgpu/device.js';
 import { resetAnimationFrames } from './animation-frame.js';
 import { resetImageBitmaps } from './image-bitmap.js';
-import { commitRefs, resetRefs } from './element.js';
+import { commitRefs, resetRefs, inputAnswered } from './element.js';
 import { resetTimers } from './timers.js';
 import { resetMotion } from './motion.js';
 import { resetKeyCommands } from './key-commands.js';
@@ -340,11 +340,12 @@ export function dispatch(handle, value, timeStamp, detail) {
   // The picker's state is not in cells.
   if (hasPicker()) page.invalidated = true;
   let cancel = null;
-  const previousTime = page.eventTime;
+  const previousTime = page.eventTime, previousInput = page.input;
   try {
     // A synchronous replaceRange inherits the event that triggered it.
     if (typeof timeStamp !== 'number') timeStamp = Date.now();
     page.eventTime = timeStamp;
+    page.input = entry.kind === 'input' ? entry.callback : undefined;
     const epoch = actionEpochNow();
     hapticTurn(true);
     cancel = cancelEvent(entry, value, timeStamp);
@@ -369,6 +370,7 @@ export function dispatch(handle, value, timeStamp, detail) {
     if (cancel) return cancel.state.prevented ? 'prevented' : true;
     // The text a bound editor is to show instead of the one it reported; marked, since it may be empty.
     const left = entry.kind === 'input' ? editorLeft(entry.callback, value) : undefined;
+    if (page.input) inputAnswered(page.input, left ?? value);
     return left === undefined ? true : `=${left}`;
   } catch (thrown) {
     const error = sited(thrown);
@@ -388,6 +390,7 @@ export function dispatch(handle, value, timeStamp, detail) {
     return ran;
   } finally {
     page.eventTime = previousTime;
+    page.input = previousInput;
   }
 }
 

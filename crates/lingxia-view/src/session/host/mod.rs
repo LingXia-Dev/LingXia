@@ -1241,6 +1241,18 @@ impl<A: PlatformAdapter> ViewHost<A> {
         self.inner.main().no_frames_ahead = true;
     }
 
+    #[cfg(test)]
+    pub(crate) fn exhaust_typing_checks(&self) {
+        self.inner.work(
+            Guard::Page(self.inner.lifecycle.page()),
+            |_, session| {
+                session.typing_checks.exhaust();
+                Ok(())
+            },
+            |_, result| result.unwrap().unwrap(),
+        );
+    }
+
     /// The next `frames` frames panic while they are prepared.
     #[cfg(test)]
     pub(crate) fn panic_preparing(&self, frames: u32) {

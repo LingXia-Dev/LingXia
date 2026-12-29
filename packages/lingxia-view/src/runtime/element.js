@@ -8,7 +8,7 @@ import { marksDropped } from './dropped.js';
 
 const sources = new WeakMap(), kinds = new WeakMap();
 let attached = new Map();
-const pendingFocus = new Set(), pendingSelection = new Set(), pendingScroll = new Set();
+const pendingFocus = new Set(), pendingSelection = new Map(), pendingScroll = new Set();
 // Page-wide, so an editor mounting with a handle's request can tell a new one from one it predates.
 let selectionSeq = 0;
 // Never reset: the wire anchor's `seq`, so native sees each request as a change.
@@ -73,9 +73,13 @@ function editorMembers(cell, describe) {
       throw Error(`VIEW_INPUT: ${call}() needs ${describe()}'s editor to hold its text with value, bind or defaultValue`);
     return { editor, value: editor.sent ?? editor.value, own: true };
   };
-  const request = (start, end, edit) => {
+  const request = (start, end, edit, check = false) => {
     cell.selection = [++selectionSeq, start, end, ...(edit ? [1] : [])];
-    cell.writesAt = cell.editor.binding ? editorText(cell.editor.binding).writes : 0;
+    const editor = attached.has(cell) ? cell.editor : undefined;
+    const bound = editor?.binding && editorText(editor.binding);
+    cell.writesAt = bound?.writes ?? 0;
+    pendingSelection.set(cell, { check, range: cell.selection, input: page.input ?? editor?.onChange,
+      value: page.input ? undefined : bound?.value ?? editor?.sent ?? editor?.value });
     touch(cell);
   };
   return {
@@ -88,23 +92,16 @@ function editorMembers(cell, describe) {
       // An editor the render this handler causes brings on takes the range then; its text is checked there.
       if (!attached.has(cell)) {
         outsideRender('setSelection');
-        pendingSelection.add(cell);
-        cell.selection = [++selectionSeq, start, end];
-        touch(cell);
+        request(start, end, false, true);
         return;
       }
       const at = target('setSelection');
       if (!at) return;
-      // Past the end of a controlled text it can only mean the value this handler sets, seen in the render.
-      if (!cell.editor.binding && cell.editor.sent === undefined && end > at.value.length) {
-        checkRange({ length: Infinity }, start, end, 'setSelection');
-        pendingSelection.add(cell);
-        request(start, end);
-        return;
-      }
-      checkRange(at.value, start, end, 'setSelection');
+      // Past the end it can only mean the text this handler still sets, seen in the render.
+      const later = end > at.value.length && (!!page.input || (!cell.editor.binding && cell.editor.sent === undefined));
+      checkRange(later ? { length: Infinity } : at.value, start, end, 'setSelection');
       // After a replaceRange in the same handler, still part of its undo step.
-      request(start, end, cell.selection?.length === 4 && page.updates.has(cell) && liveEdit(cell));
+      request(start, end, cell.selection?.length === 4 && page.updates.has(cell) && liveEdit(cell), later);
     } },
     replaceRange: { enumerable: true, value(start, end, text) {
       const at = target('replaceRange');
@@ -166,13 +163,45 @@ export function scrollRequest(cell, mounting) {
 // The handle's last replaceRange is still the editor's own: no set() of its cell since.
 const liveEdit = cell => !cell.editor.binding || editorText(cell.editor.binding).writes === cell.writesAt;
 
+// The first answer is the text the handler left. Later inputs can reach the same
+// callback before the render that mounts the editor taking the selection.
+export function inputAnswered(input, value) {
+  if (!pendingSelection.size) return;
+  for (const pending of pendingSelection.values()) {
+    if (pending.input !== input) continue;
+    const old = pending.value;
+    pending.value = value;
+    if (old === undefined || old === value) continue;
+    const [seq, start, end] = pending.range;
+    if (end > old.length) continue;
+    const extra = value.length - old.length;
+    // Among identical letters prefer an insertion at the requested caret.
+    if (extra > 0 && value.startsWith(old.slice(0, start)) && value.endsWith(old.slice(start))) {
+      pending.range = [seq, start + extra, end + extra];
+      continue;
+    }
+    let left = 0, right = old.length, tail = value.length;
+    while (left < right && left < tail && old.codePointAt(left) === value.codePointAt(left))
+      left += old.codePointAt(left) > 0xffff ? 2 : 1;
+    while (right > left && tail > left && old[right - 1] === value[tail - 1]) { right--; tail--; }
+    if (right < old.length && /[\uDC00-\uDFFF]/.test(old[right])) { right++; tail++; }
+    // A caret follows an insertion. A range excludes insertions at either edge.
+    const from = start < left ? start : start >= right ? start + tail - right : left;
+    const to = end <= left ? end : end >= right ? end + tail - right : tail;
+    pending.range = [seq, from, start === end ? from : Math.max(from, to)];
+  }
+}
+
 /** The selection request of an editor `cell` wires: its undo-step mark lapses once its cell was set. */
 export function editorRequest(cell) {
-  const request = cell.selection;
+  let request = cell.selection;
   if (!request) return undefined;
-  if (pendingSelection.has(cell)) {
+  const pending = pendingSelection.get(cell);
+  if (pending) {
     const { binding, value } = cell.editor;
-    checkRange(binding ? editorText(binding).value : typeof value === 'string' ? value : '', request[1], request[2], 'setSelection');
+    const text = binding ? editorText(binding).value : typeof value === 'string' ? value : '';
+    if (pending.value === text) request = cell.selection = pending.range;
+    if (pending.check) checkRange(text, request[1], request[2], 'setSelection');
   }
   return request.length === 4 && !liveEdit(cell) ? request.slice(0, 3) : request;
 }
@@ -249,7 +278,7 @@ export function attachRef(tag, props, wire, binding, canvasMode) {
   const { candidate } = render;
   if (candidate.refs.has(cell)) throw Error(kind === 'canvas' ? 'VIEW_CANVAS: a useCanvas handle attaches to one <canvas>' : `VIEW_REF: a ${kind === 'editor' ? 'useEditor' : kind === 'list' ? 'useList' : 'useElement'} handle attaches to one element`);
   // The editor's text as this render gives it: its cell, or the controlled value and onChange.
-  if (kind === 'editor') cell.editor = binding ? { binding } : { value: props.value, onChange: props.onChange };
+  if (kind === 'editor') cell.editor = { binding, value: props.value, onChange: props.onChange };
   const ref = { cell, id: props.id ?? cell.elementName };
   noteRef(ref);
   if (props.id === undefined) wire('elementId', cell.elementName);
@@ -271,7 +300,7 @@ export function commitRefs(refs) {
   pendingFocus.clear();
   // A handle leaves its focus requests behind with its element: a later mount starts clean.
   for (const cell of before.keys()) if (!attached.has(cell)) { cell.focusLeft = cell.focusCount; cell.scroll = undefined; }
-  for (const cell of pendingSelection) if (!attached.has(cell)) {
+  for (const [cell, request] of pendingSelection) if (request.check && !attached.has(cell)) {
     cell.selection = undefined;
     if (!cell.warned && marksDropped()) {
       cell.warned = true;

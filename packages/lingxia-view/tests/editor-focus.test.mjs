@@ -233,6 +233,20 @@ test('replaceRange inside the onInput beside bind is still one undo step; a set(
   assert.deepEqual(body.props.selectionRequest.slice(1), [6, 6], 'the handler set a value from elsewhere');
 });
 
+test('a selection follows each input since its last request, including both edges of a range', () => {
+  reset();
+  const view = () => {
+    const v = useLocal(''), e = useEditor();
+    return h('page', {}, h('textarea', { bind: v, ref: e, 'aria-label': 'Body', 'data-testid': 'b', onChange(t) {
+      if (t === 'abc') e.setSelection(0, 0);
+      if (t === 'abcd') e.setSelection(1, 3);
+    } }));
+  };
+  const input = byId(render(view), 'b').props.onInput;
+  for (const value of ['abc', 'abcd', 'a😀bcd', 'a😀bc!d']) dispatch(input, value);
+  assert.deepEqual(byId(render(view), 'b').props.selectionRequest.slice(1), [3, 5]);
+});
+
 test('selection requests are numbered page-wide, so a mounting editor can tell a new one from an old one', () => {
   let a, b;
   const view = () => { a = useEditor(); b = useEditor(); return h('page', {}, h('input', { defaultValue: 'one', ref: a, 'aria-label': 'A', 'data-testid': 'a' }), h('input', { defaultValue: 'two', ref: b, 'aria-label': 'B', 'data-testid': 'b' })); };
