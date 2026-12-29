@@ -2665,6 +2665,14 @@ pub(super) fn chrome_rects_for_state(
 static ASIDE_TAB_DROP_TARGETED: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
+pub(crate) fn sidebar_material_rect(state: &WindowsChromeState) -> Option<RECT> {
+    let layout = shell_layout(&state.layout)?;
+    if !is_desktop_card(layout) || layout.tab_bar.as_ref()?.tab_rail {
+        return None;
+    }
+    sidebar_drop_rect(state)
+}
+
 /// The sidebar column an aside tab can be dropped on, while it shows.
 pub(crate) fn sidebar_drop_rect(state: &WindowsChromeState) -> Option<RECT> {
     let layout = shell_layout(&state.layout)?;

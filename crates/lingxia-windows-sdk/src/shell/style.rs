@@ -205,6 +205,19 @@ fn rgba(color: u32) -> lingxia_theme::Rgba {
     lingxia_theme::Rgba([r, g, b, 0xff])
 }
 
+/// How much of `ground` lies over Mica, of 255, so the palette's text reads on it.
+pub(super) fn share_over_material(ground: u32, palette: &ShellPalette, dark: bool) -> u32 {
+    // Further than Mica strays from its own colour.
+    let worst = if dark { 0x333333 } else { 0xd6d6d6 };
+    let share = lingxia_theme::share_over(
+        rgba(ground),
+        rgba(palette.text_primary),
+        rgba(palette.text_muted),
+        rgba(worst),
+    );
+    (share * 255.0).round() as u32
+}
+
 /// What a symbol needs against its ground to be made out.
 const SYMBOL_CONTRAST: f64 = 3.0;
 

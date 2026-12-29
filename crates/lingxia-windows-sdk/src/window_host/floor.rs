@@ -3,7 +3,8 @@
 use super::*;
 use lingxia_theme::Role;
 use windows::Win32::Graphics::Gdi::{
-    CreateRectRgnIndirect, CreateSolidBrush, FillRgn, HRGN, InvalidateRect,
+    BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateRectRgnIndirect, DIB_RGB_COLORS, ExtSelectClipRgn,
+    HRGN, InvalidateRect, RGN_AND, RestoreDC, SRCCOPY, SaveDC, StretchDIBits,
 };
 
 /// Lets every page's WebView come up on its floor.
@@ -80,14 +81,43 @@ pub(super) fn paint(hdc: HDC, host: HWND, active_key: &str) -> bool {
     painted
 }
 
+/// One opaque pixel, stretched: a brush leaves alpha 0, which a window over Mica shows through.
 fn fill(hdc: HDC, rect: RECT, region: Option<HRGN>, color: u32) {
     let [_, r, g, b] = color.to_be_bytes();
-    // SAFETY: a paint DC on the host thread; the region and brush are freed here.
+    let pixel = [b, g, r, 255];
+    let info = BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER {
+            biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: 1,
+            biHeight: 1,
+            biPlanes: 1,
+            biBitCount: 32,
+            biCompression: BI_RGB.0,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    // SAFETY: a paint DC on the host thread, restored; the region is freed here.
     unsafe {
         let region = region.unwrap_or_else(|| CreateRectRgnIndirect(&rect));
-        let brush = CreateSolidBrush(COLORREF(u32::from_le_bytes([r, g, b, 0])));
-        let _ = FillRgn(hdc, region, brush);
-        let _ = DeleteObject(brush.into());
+        let saved = SaveDC(hdc);
+        ExtSelectClipRgn(hdc, Some(region), RGN_AND);
+        StretchDIBits(
+            hdc,
+            rect.left,
+            rect.top,
+            rect.right - rect.left,
+            rect.bottom - rect.top,
+            0,
+            0,
+            1,
+            1,
+            Some(pixel.as_ptr().cast()),
+            &info,
+            DIB_RGB_COLORS,
+            SRCCOPY,
+        );
+        let _ = RestoreDC(hdc, saved);
         let _ = DeleteObject(region.into());
     }
 }

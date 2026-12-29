@@ -76,6 +76,11 @@ mod host_shell;
 mod layered_text;
 #[cfg(all(target_os = "windows", feature = "components"))]
 mod native_components;
+#[cfg(all(
+    target_os = "windows",
+    any(feature = "components", feature = "shell-chrome")
+))]
+mod opaque_child;
 #[cfg(all(target_os = "windows", feature = "components"))]
 mod pull_to_refresh;
 #[cfg(all(target_os = "windows", feature = "host-api"))]

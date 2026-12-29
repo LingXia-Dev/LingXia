@@ -98,7 +98,9 @@ pub(crate) use chrome::{
     TabbarOverflowHit, TabbarOverflowLayout, paint_tabbar_overflow, tabbar_overflow_hit,
     tabbar_overflow_layout, tabbar_overflow_panel_radius,
 };
-pub(crate) use chrome::{aside_tab_drag_source, set_aside_tab_drop_targeted, sidebar_drop_rect};
+pub(crate) use chrome::{
+    aside_tab_drag_source, set_aside_tab_drop_targeted, sidebar_drop_rect, sidebar_material_rect,
+};
 pub(crate) use chrome::{
     bottom_tabbar_rect, collapsed_sidebar_tabbar_click_command, collapsed_sidebar_tabbar_popup,
     collapsed_sidebar_tabbar_popup_hit, navigation_bar_rect, paint_collapsed_sidebar_tabbar_popup,
@@ -216,6 +218,31 @@ pub fn windows_shell_background_color() -> u32 {
 /// "follow system" simulated appearance into the icon actually shown.
 pub fn windows_system_dark_mode() -> bool {
     theme::is_dark()
+}
+
+/// What lies over the system material behind the sidebar.
+#[derive(Clone, Copy)]
+pub(crate) struct SidebarMaterial {
+    /// `0xRRGGBB`.
+    pub ground: u32,
+    /// Its opacity over the material, of 255.
+    pub alpha: u32,
+    pub dark: bool,
+}
+
+/// `None` where the sidebar is solid.
+pub(crate) fn sidebar_material() -> Option<SidebarMaterial> {
+    if !theme::sidebar_material_enabled() || lxapp::theme::host_glass_solid() {
+        return None;
+    }
+    let palette = style::shell_palette();
+    let ground = palette.sidebar_background;
+    let dark = theme::chrome_is_dark();
+    Some(SidebarMaterial {
+        ground,
+        alpha: style::share_over_material(ground, &palette, dark),
+        dark,
+    })
 }
 
 pub(crate) fn windows_shell_frame_colors() -> (u32, u32, bool) {
