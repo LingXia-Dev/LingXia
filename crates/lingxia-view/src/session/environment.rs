@@ -59,6 +59,14 @@ impl ViewSession {
         }
     }
 
+    /// Whether this page's glass is drawn as glass, which how a held thumb is laid out follows.
+    pub(crate) fn set_shows_glass(&mut self, shows: bool) {
+        if std::mem::replace(&mut self.renderer.shows_glass, shows) != shows {
+            self.retained = None;
+            self.input_dirty = true;
+        }
+    }
+
     /// Fast path for host frames whose typed environment is unchanged since the last apply.
     pub(crate) fn set_typed_environment(
         &mut self,
@@ -145,7 +153,9 @@ impl ViewSession {
             .as_object_mut()
             .and_then(|object| object.remove("palette"))
         {
-            Some(pushed) => crate::theme::Palette::decode(&pushed)?.for_look(dark),
+            Some(pushed) => crate::theme::Palette::decode(&pushed)?
+                .for_look(dark)
+                .with_high_contrast(high_contrast),
             None => crate::theme::Palette::builtin_for(dark, high_contrast),
         };
         if self.renderer.dark != dark || self.renderer.palette != palette {

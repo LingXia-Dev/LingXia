@@ -20,6 +20,7 @@ fn panel(index: usize) -> NodeSnapshot {
         duration: std::time::Duration::from_millis(300),
         bounce: 0.0,
         hides: Vec::new(),
+        stops: [false; 2],
         ghost: false,
     });
     panel
@@ -149,6 +150,27 @@ fn a_flick_carries_on_to_the_next_point_and_past_the_ends_the_element_resists() 
         "a cancelled drag still ends"
     );
     assert_eq!(settle(&mut interaction), [0]);
+}
+
+#[test]
+fn an_element_flush_with_the_edge_stops_there() {
+    let mut interaction = ViewInteraction::default();
+    let page = PageTicket::new(1);
+    let mut sheet = panel(0);
+    sheet.drag.as_mut().unwrap().stops = [true, false];
+    present(&mut interaction, vec![sheet], 1);
+    interaction.pointer(pointer(PointerPhase::Down, 150.0, 0.0), page);
+    interaction.pointer(pointer(PointerPhase::Move, 130.0, 0.0), page);
+    interaction.pointer(pointer(PointerPhase::Move, 30.0, 0.0), page);
+    assert_eq!(offset(&interaction), 0.0, "no gap opens under it");
+    interaction.set_drag_offset("sheet", -3.0, false);
+    assert_eq!(offset(&interaction), 0.0, "nor does its spring overshoot");
+    interaction.pointer(pointer(PointerPhase::Move, 50.0, 0.0), page);
+    assert_eq!(
+        offset(&interaction),
+        20.0,
+        "it leaves with the finger at once"
+    );
 }
 
 #[test]

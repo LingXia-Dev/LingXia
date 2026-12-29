@@ -50,6 +50,9 @@ pub(super) struct TestOverride {
     pub(super) high_contrast: Option<bool>,
     /// The clock `useNow` and event `timeStamp`s read, epoch ms; it stands still.
     pub(super) now: Option<u64>,
+    /// The glass tier the page and its bar keep, in place of the device's.
+    #[cfg(feature = "dev")]
+    pub(super) glass: Option<crate::scene::glass::GlassTier>,
 }
 
 /// The text sizes a test may pin, as factors of the default.
@@ -287,6 +290,14 @@ impl HostEnvironment {
         self.test
     }
 
+    /// The glass tier a dev run locked; a product build has no lock.
+    pub(super) fn glass_lock(&self) -> Option<crate::scene::glass::GlassTier> {
+        #[cfg(feature = "dev")]
+        return self.test.and_then(|test| test.glass);
+        #[cfg(not(feature = "dev"))]
+        None
+    }
+
     pub(super) fn still(&self) -> bool {
         self.test.is_some_and(|test| test.still)
     }
@@ -370,12 +381,27 @@ impl HostEnvironment {
         a: &crate::platform::FrameEnvironment,
         b: &crate::platform::FrameEnvironment,
     ) -> bool {
-        self.repaints_only(a, b) || self.relayouts_only(a, b)
+        // A tab selection is host paint. Even a View that read appearance can reuse its records.
+        (a.tab_bar != b.tab_bar
+            && (a.width, a.height, a.scale) == (b.width, b.height, b.scale)
+            && a.value == b.value)
+            || self.repaints_only(a, b)
+            || self.relayouts_only(a, b)
     }
 
     /// `a` and `b` are the same for this page: host-context and capsule keys count only once its
     /// View read one, so a surface or chrome push leaves other pages as they are.
     pub(super) fn same(
+        &self,
+        a: &crate::platform::FrameEnvironment,
+        b: &crate::platform::FrameEnvironment,
+    ) -> bool {
+        a.tab_bar == b.tab_bar && self.same_at_rest(a, b)
+    }
+
+    /// [`Self::same`] for a page off screen: the bar over it draws its selected cell only while
+    /// that slides, so one at rest elsewhere makes the same picture.
+    pub(super) fn same_at_rest(
         &self,
         a: &crate::platform::FrameEnvironment,
         b: &crate::platform::FrameEnvironment,
@@ -393,8 +419,10 @@ impl HostEnvironment {
         if a == b {
             return true;
         }
-        // The page draws its material under the tab bar, and its floor: neither is in `env`.
-        if a.tab_bar != b.tab_bar || a.floats != b.floats {
+        // A moving selection still schedules the next paint via same(). Allow the frame
+        // in flight to land or a slide faster than the GPU can starve presentation.
+        let plate = |bar: crate::platform::ChromeShape| (bar.rect, bar.radius);
+        if a.tab_bar.map(plate) != b.tab_bar.map(plate) || a.floats != b.floats {
             return false;
         }
         if (a.width, a.height, a.scale) != (b.width, b.height, b.scale) {
@@ -571,6 +599,9 @@ fn palette(
         .iter()
         .map(|(name, color)| (name.clone(), color.hex().into()))
         .collect();
+    if let Some(glass) = looks.pack().glass {
+        return serde_json::json!({ "revision": revision, "colors": colors, "app": app, "glass": glass });
+    }
     serde_json::json!({ "revision": revision, "colors": colors, "app": app })
 }
 
@@ -707,6 +738,30 @@ mod tests {
             env.language, "en",
             "the page reads the lxapp's narrowing of the host language"
         );
+    }
+
+    #[test]
+    fn a_sliding_lens_repaints_without_discarding_the_previous_sample() {
+        let host = HostEnvironment::default();
+        let first = crate::platform::FrameEnvironment {
+            floats: false,
+            width: 400,
+            height: 800,
+            scale: 1.0,
+            value: env_with(json!({"appearance": "light"})),
+            tab_bar: Some(crate::platform::ChromeShape {
+                rect: [100., 720., 200., 64.],
+                radius: 32.,
+                lens: Some([4., 4., 64., 56.]),
+            }),
+        };
+        let mut next = first.clone();
+        next.tab_bar.as_mut().unwrap().lens = Some([68., 4., 64., 56.]);
+        assert!(!host.same(&first, &next));
+        assert!(host.without_view(&first, &next));
+        assert!(HostEnvironment::same_as_read(&first, &next, true, true));
+        next.tab_bar.as_mut().unwrap().rect[0] += 10.;
+        assert!(!HostEnvironment::same_as_read(&first, &next, true, true));
     }
 
     #[test]

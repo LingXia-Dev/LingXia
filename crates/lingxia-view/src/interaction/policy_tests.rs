@@ -1403,6 +1403,25 @@ fn a_long_press_on_a_link_selects_in_selectable_text_and_presses_otherwise() {
 }
 
 #[test]
+fn modal_scrim_blocks_page_scrolling_but_the_sheet_can_scroll() {
+    let mut page = node("page", "scroll", [0.0, 0.0, 100.0, 100.0]);
+    page.scroll = Some(region("page", None, 0.0, 50.0));
+    let mut sheet = node("layer/d", "dialog", [0.0, 60.0, 100.0, 40.0]);
+    sheet.panel = true;
+    sheet.modal = true;
+    let mut list = node("layer/d/list", "scroll", sheet.bounds);
+    list.scroll = Some(region("list", None, 0.0, 100.0));
+    let open = frame(vec![page.clone(), sheet.clone(), list]);
+    assert_eq!(open.scroll_hit([50.0, 20.0]), None);
+    assert_eq!(open.scroll_hit([50.0, 80.0]).as_deref(), Some("list"));
+    sheet.modal = false;
+    assert_eq!(
+        frame(vec![page, sheet]).scroll_hit([50.0, 20.0]).as_deref(),
+        Some("page")
+    );
+}
+
+#[test]
 fn an_open_panel_keeps_pointer_queries_from_what_lies_beneath() {
     let mut below = node("page/b", "view", [0.0, 0.0, 100.0, 100.0]);
     below.hover_style = true;
@@ -1452,6 +1471,7 @@ fn touch_exploration_skips_actions_a_swipe_row_covers() {
         duration: std::time::Duration::from_millis(200),
         bounce: 0.0,
         hides: Vec::new(),
+        stops: [false; 2],
         ghost: false,
     });
     let mut delete = node("actions/del", "button", [60.0, 0.0, 40.0, 40.0]);

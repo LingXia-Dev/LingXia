@@ -326,7 +326,7 @@ impl<A: PlatformAdapter> Inner<A> {
             });
         #[cfg(not(feature = "gpu"))]
         let webgpu = serde_json::Value::Null;
-        serde_json::json!({
+        let mut report = serde_json::json!({
             "composite": presenter("composite"),
             "backdropCache": presenter("backdropCache"),
             "passes": presenter("passes"),
@@ -415,7 +415,14 @@ impl<A: PlatformAdapter> Inner<A> {
             "stagesMs": telemetry.stage_medians(
                 now.saturating_sub(window.unwrap_or(super::frame_stats::DEFAULT_WINDOW)),
             ),
-        })
+        });
+        // What the page's and the bar's glass draws, and what holds it.
+        report["glass"] = main
+            .snapshot
+            .as_ref()
+            .and_then(|snapshot| snapshot.counters.get("glass").cloned())
+            .into();
+        report
     }
 }
 

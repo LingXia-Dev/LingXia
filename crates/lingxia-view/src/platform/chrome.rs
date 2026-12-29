@@ -13,9 +13,10 @@ pub struct HostChrome {
     pub bar: [u8; 4],
     /// Their separator.
     pub bar_line: [u8; 4],
-    /// Titles and icons on the bars.
+    /// Titles and icons on the bars; the unselected tab items on an immersive bar over the page,
+    /// whose glass is guarded for this ink.
     pub content: [u8; 4],
-    /// Unselected tab items.
+    /// Unselected tab items on a standard bar.
     pub content_muted: [u8; 4],
     /// The selected tab item.
     pub accent: [u8; 4],

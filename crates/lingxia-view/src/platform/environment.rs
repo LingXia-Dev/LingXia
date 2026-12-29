@@ -139,6 +139,18 @@ impl DeviceFacts {
                 || ChromeShape {
                     rect: [x, y, w, h],
                     radius: (shape.radius / self.scale).clamp(0.0, w.min(h) / 2.0),
+                    lens: shape
+                        .lens
+                        .map(|rect| rect.map(|px| px / self.scale))
+                        .filter(|&[left, top, width, height]| {
+                            shape.radius > 0.0
+                                && left >= 0.0
+                                && top >= 0.0
+                                && width > 0.0
+                                && height > 0.0
+                                && left + width <= w + 0.5
+                                && top + height <= h + 0.5
+                        }),
                 },
             )
         });
@@ -311,18 +323,29 @@ mod tests {
         facts.tab_bar = Some(ChromeShape {
             rect: [100.0, 1600.0, 628.0, 120.0],
             radius: 200.0,
+            lens: Some([8., 8., 120., 104.]),
         });
         assert_eq!(
             facts.environment().unwrap().tab_bar,
             Some(ChromeShape {
                 rect: [50.0, 800.0, 314.0, 60.0],
                 radius: 30.0,
+                lens: Some([4., 4., 60., 52.]),
             }),
             "a radius past half the height is a pill"
         );
+        for bad in [
+            [f32::NAN, 0., 10., 10.],
+            [0., 0., 10., -1.],
+            [600., 0., 100., 80.],
+        ] {
+            facts.tab_bar.as_mut().unwrap().lens = Some(bad);
+            assert_eq!(facts.environment().unwrap().tab_bar.unwrap().lens, None);
+        }
         facts.tab_bar = Some(ChromeShape {
             rect: [0.0, 0.0, f32::NAN, 10.0],
             radius: 0.0,
+            lens: None,
         });
         assert_eq!(facts.environment().unwrap().tab_bar, None);
     }

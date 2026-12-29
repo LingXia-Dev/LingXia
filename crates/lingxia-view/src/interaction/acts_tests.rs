@@ -92,6 +92,7 @@ fn element(tag: &'static str, way: Way) -> NodeSnapshot {
                 duration: std::time::Duration::from_millis(300),
                 bounce: 0.0,
                 hides: Vec::new(),
+                stops: [false; 2],
                 ghost: false,
             })
         }

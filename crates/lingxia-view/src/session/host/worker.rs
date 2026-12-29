@@ -100,6 +100,11 @@ pub struct ViewWorker {
     /// The app session key a shared worker serves.
     key: Option<String>,
     keep_alive: Duration,
+    /// How the host tab bar's glass keeps up. One app session is one lxapp in one pane, whose
+    /// tab pages all share this worker: the bar is watched across a tab switch.
+    bar_glass: Mutex<super::glass::Watch>,
+    /// The bar watch's clock: each page's adapter clock starts with that page.
+    epoch: Instant,
 }
 
 impl Drop for ViewWorker {
@@ -140,6 +145,8 @@ impl ViewWorker {
             queue: Self::start(name, None)?,
             key: None,
             keep_alive: Duration::ZERO,
+            bar_glass: Default::default(),
+            epoch: Instant::now(),
         }))
     }
 
@@ -218,6 +225,15 @@ impl ViewWorker {
         self.key.as_deref()
     }
 
+    pub(super) fn bar_glass(&self) -> std::sync::MutexGuard<'_, super::glass::Watch> {
+        self.bar_glass.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// Now on the bar watch's clock, which every page of this worker shares.
+    pub(super) fn bar_now(&self) -> Duration {
+        self.epoch.elapsed()
+    }
+
     /// The worker for `key`, started on first use and stopped a moment after its last
     /// owner drops unless another page takes it first.
     pub fn shared(key: &str) -> Result<Arc<Self>, String> {
@@ -252,6 +268,8 @@ impl ViewWorker {
             queue: queue.clone(),
             key: Some(key.into()),
             keep_alive,
+            bar_glass: Default::default(),
+            epoch: Instant::now(),
         });
         shared.insert(
             key.into(),

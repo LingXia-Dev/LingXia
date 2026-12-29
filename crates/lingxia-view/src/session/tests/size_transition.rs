@@ -206,3 +206,132 @@ fn reversing_mid_flight_continues_from_the_size_on_screen() {
     assert!(frames.windows(2).all(|w| w[0].0 >= w[1].0), "{frames:?}");
     assert_eq!(frames.last().unwrap().0, 20);
 }
+
+#[test]
+fn glass_id_links_sibling_geometry_without_carrying_the_old_action() {
+    let module = super::source(
+        "function render(){const open=useLocal(false);return h('page',{},open.value?h('view',{glassId:'player',style:{glass:'regular',width:160,height:80,borderRadius:12}}):h('button',{glassId:'player',onClick(){open.set(true)},style:{glass:'regular',width:44,height:44,borderRadius:22}},'Play'))}",
+    );
+    check_linked_glass(&module, [12.0; 4]);
+}
+
+#[test]
+fn grouped_glass_tracks_individual_corners() {
+    let module = super::source(
+        "function render(){const open=useLocal(false);return h('page',{},h('view',{style:{glassMerge:4}},open.value?h('view',{glassId:'player',style:{glass:'regular',width:160,height:80,borderRadius:12,borderTopRightRadius:4}}):h('button',{glassId:'player',onClick(){open.set(true)},style:{glass:'regular',width:44,height:44,borderRadius:22}},'Play')))}",
+    );
+    check_linked_glass(&module, [12.0, 4.0, 12.0, 12.0]);
+}
+
+fn check_linked_glass(module: &str, radii: [f32; 4]) {
+    use crate::scene::composite::{Layer, Step};
+    let mut page = ViewSession::new(module).unwrap();
+    page.set_animation_surface(Some(SURFACE), Duration::ZERO)
+        .unwrap();
+    let frame = |page: &mut ViewSession, ms, rebuild| {
+        let at = Duration::from_millis(ms);
+        let frame = page
+            .prepare_view_animated(200, 100, 1.0, rebuild, None, at, Ok)
+            .unwrap();
+        assert!(
+            page.animation_presented(SURFACE, page.generation(), at)
+                .unwrap()
+        );
+        let plan = frame.composition_plan().unwrap();
+        let shape = plan
+            .steps()
+            .iter()
+            .find_map(|step| match step {
+                Step::Push(Layer::LiquidGlass { shapes, .. }) => Some(shapes[0]),
+                _ => None,
+            })
+            .unwrap();
+        (shape, frame.nodes.iter().find_map(|n| n.on_click))
+    };
+    let (closed, play) = frame(&mut page, 0, true);
+    assert!(page.click(page.generation(), play.unwrap()).unwrap());
+    let (start, action) = frame(&mut page, 16, true);
+    assert_eq!(start, closed);
+    assert_eq!(action, None);
+    let (middle, _) = frame(&mut page, 116, false);
+    assert!(middle.bounds[2] > 44.0 && middle.bounds[2] < 160.0);
+    assert!(middle.radii[0] > 12.0 && middle.radii[0] < 22.0);
+    let (end, _) = frame(&mut page, 1016, false);
+    assert_eq!(end.bounds[2..], [160.0, 80.0]);
+    assert_eq!(end.radii, radii);
+    if radii[0] != radii[1] {
+        assert!(middle.radii[1] < middle.radii[0]);
+    }
+}
+
+#[test]
+fn duplicate_glass_owners_explain_how_to_fix_the_link() {
+    let module = super::source(
+        "function render(){return h('page',{},h('view',{glassId:'player','data-testid':'mini'}),h('view',{glassId:'player','data-testid':'expanded'}))}",
+    );
+    let mut page = ViewSession::new(&module).unwrap();
+    let error = page.layout(200, 100, 1.0).err().unwrap();
+    assert!(error.contains("glassId") && error.contains("player"));
+    assert!(
+        error.contains("mini") && error.contains("expanded"),
+        "{error}"
+    );
+}
+
+#[test]
+fn a_glass_menu_expands_from_its_invoker_above_and_below() {
+    use crate::scene::composite::{Layer, Step};
+    for top in [0, 160] {
+        let module = super::source(
+            "function render(){const open=useLocal(false);return h('page',{},h('button',{id:'invoker',onClick(){open.set(!open.value)},style:{position:'absolute',left:20,top:TOP,width:40,height:40,borderRadius:20}},'Open'),h('popover',{id:'actions',anchor:'invoker',open:open.value,onOpenChange(){},role:'menu','aria-label':'Actions',className:'starting:grow exit:shrink',style:{glass:'regular',width:120,height:80,borderRadius:8,transition:{properties:['transform'],durationMs:200,delayMs:0,easing:'linear'}}}))}"
+        ).replace("TOP", &top.to_string()).replace("__lingxiaPublish(render);", "configureClasses([{name:'starting:grow',when:{state:'starting'},style:{scale:0.5}},{name:'exit:shrink',when:{state:'exit'},style:{scale:0.5}}]);__lingxiaPublish(render);");
+        let mut page = ViewSession::new(&module).unwrap();
+        page.set_animation_surface(Some(SURFACE), Duration::ZERO)
+            .unwrap();
+        let frame = |page: &mut ViewSession, ms, rebuild| {
+            let at = Duration::from_millis(ms);
+            let display = page
+                .prepare_view_animated(240, 200, 1.0, rebuild, None, at, Ok)
+                .unwrap();
+            page.animation_presented(SURFACE, page.generation(), at)
+                .unwrap();
+            display
+        };
+        let closed = frame(&mut page, 0, true);
+        let open = closed.nodes.iter().find_map(|n| n.on_click).unwrap();
+        assert!(page.click(page.generation(), open).unwrap());
+        let bounds = |page: &mut ViewSession, ms, rebuild| {
+            let plan = frame(page, ms, rebuild).composition_plan().unwrap();
+            plan.steps()
+                .iter()
+                .find_map(|s| match s {
+                    Step::Push(Layer::LiquidGlass { shapes, .. }) => {
+                        Some((shapes[0].bounds, shapes[0].radii))
+                    }
+                    _ => None,
+                })
+                .unwrap()
+        };
+        let (start, first) = bounds(&mut page, 16, true);
+        let (end, last) = bounds(&mut page, 316, false);
+        let settled = frame(&mut page, 332, false);
+        let close = settled.nodes.iter().find_map(|n| n.on_click).unwrap();
+        assert!(page.click(page.generation(), close).unwrap());
+        let (leaving, exit) = bounds(&mut page, 348, true);
+        assert_eq!(leaving, end);
+        let (midway, middle) = bounds(&mut page, 448, false);
+        assert_eq!(first, [20.0; 4]);
+        assert_eq!(last, [8.0; 4]);
+        assert_eq!(exit, last);
+        assert_eq!(middle, [14.0; 4]);
+        for i in 0..4 {
+            assert!(
+                (midway[i] - (start[i] + end[i]) * 0.5).abs() < 0.1,
+                "{midway:?} {start:?} {end:?}"
+            );
+        }
+        assert_eq!(start[2], end[2] * 0.5);
+        assert_eq!(start[0], (40.0 + end[0]) * 0.5);
+        assert_eq!(start[1], (top as f32 + 20.0 + end[1]) * 0.5);
+    }
+}

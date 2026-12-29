@@ -459,11 +459,17 @@ const FRAMES_PER_COLLECTION: u32 = 8;
 const JIT_BETWEEN_FRAMES: std::time::Duration = std::time::Duration::from_millis(4);
 
 impl ViewSession {
-    /// Timings and counters of the last prepared frame.
     /// Compiles what the JIT queued, and collects garbage when enough frames have built up
     /// since the last collection; returns whether it did either. The host calls it on the
     /// worker between frames.
     pub fn collect_between_frames(&self) -> bool {
+        self.maintain_between_frames(true)
+    }
+
+    fn maintain_between_frames(&self, allow_maintenance: bool) -> bool {
+        if !allow_maintenance {
+            return false;
+        }
         if self.lowered_due.replace(false) && !self.lowered_taken.replace(true) {
             self.persist_lowered();
         }

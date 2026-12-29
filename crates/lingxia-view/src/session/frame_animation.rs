@@ -74,12 +74,9 @@ impl FrameAnimations<'_> {
                 let realized: BTreeSet<_> = records
                     .iter()
                     .zip(retained.nodes.iter())
-                    .filter(|(record, _)| {
-                        record.has(field::ANIMATION)
-                            || record.has(field::TRANSITION)
-                            || eases_parts(record)
-                    })
+                    .filter(|(record, _)| record.has(field::ANIMATION))
                     .map(|(_, node)| node.identity.clone())
+                    .chain(transitions.iter().map(|input| input.identity.clone()))
                     .collect();
                 let mut prepared = timeline.prepare_frame(
                     *now,
@@ -151,16 +148,36 @@ fn transition_inputs(
     let mut inputs = Vec::new();
     for (index, record) in records.iter().enumerate() {
         let parts = eases_parts(record);
+        let link = record
+            .string(field::GLASS_ID)
+            .filter(|_| retained.glasses[index].is_some());
         let definition = match record.fields.transition()? {
+            authored if link.is_some() => transition::TransitionDef::glass(authored),
             Some(definition) if parts => definition.with_parts(),
             Some(definition) => definition,
             None if parts => transition::TransitionDef::parts(),
             None => continue,
         };
         let blocked = blocked.get_or_insert_with(|| retained.transform_blocked());
-        let target = retained.resolved(index, blocked[index]);
-        let [_, _, w, h] = retained.nodes[index].bounds;
-        // Presence values resolve as the build did: on the node's ground.
+        let mut target = retained.resolved(index, blocked[index]);
+        let node = &retained.nodes[index];
+        let [_, _, w, h] = node.bounds;
+        // A pressed button may have a transient scale. Its resting
+        // geometry still belongs to the link when the press releases.
+        if let Some(id) = link
+            && let Some(parent) = retained.parents[index]
+            && !retained.top_layer[index]
+        {
+            target.glass = Some(Arc::new(transition::GlassLink {
+                id: id.to_owned(),
+                parent: retained.nodes[parent].identity.clone(),
+                radii: node
+                    .radii
+                    .unwrap_or([[node.radius; 2]; 4])
+                    .map(|[x, y]| x.min(y).min(w.min(h) * 0.5)),
+            }));
+        }
+        // Presence values resolve as the build did: lines inside a lifted surface take its pair.
         let palette = palette.under(retained.grounds[index]);
         let presence = |id| {
             record

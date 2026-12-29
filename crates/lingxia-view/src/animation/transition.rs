@@ -24,10 +24,12 @@ pub enum Property {
     Size,
     /// A `<vector>`'s path geometry.
     Path,
+    /// The visible rim of a linked glass surface.
+    GlassRadius,
 }
 
 /// The paint properties; `Layout` is reconciled on its own.
-const PROPERTIES: [Property; 9] = [
+const PROPERTIES: [Property; 10] = [
     Property::Opacity,
     Property::Transform,
     Property::Background,
@@ -37,11 +39,12 @@ const PROPERTIES: [Property; 9] = [
     Property::Parts,
     Property::Ring,
     Property::Path,
+    Property::GlassRadius,
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TransitionDef {
-    properties: [bool; 11],
+    properties: [bool; 12],
     duration: Duration,
     delay: Duration,
     timing: Timing,
@@ -67,7 +70,7 @@ impl TransitionDef {
     pub fn decode(source: &serde_json::Value) -> Result<Self, String> {
         let invalid = || "VIEW_TRANSITION: invalid transition".to_string();
         let wire = Wire::deserialize(source).map_err(|_| invalid())?;
-        let mut properties = [false; 11];
+        let mut properties = [false; 12];
         for name in &wire.properties {
             let index = match name.as_str() {
                 "opacity" => Property::Opacity,
@@ -114,9 +117,27 @@ impl TransitionDef {
         self.properties[property as usize]
     }
 
+    pub(crate) fn glass(authored: Option<Self>) -> Self {
+        let mut definition = authored.unwrap_or(Self {
+            properties: [false; 12],
+            duration: Duration::from_millis(300),
+            delay: Duration::ZERO,
+            timing: Timing::Spring(0.0),
+        });
+        definition.properties[Property::GlassRadius as usize] = true;
+        if authored.is_none()
+            || definition.covers(Property::Layout)
+            || definition.covers(Property::Size)
+        {
+            definition.properties[Property::Layout as usize] = true;
+            definition.properties[Property::Size as usize] = true;
+        }
+        definition
+    }
+
     /// Only slider parts: 150 ms on the standard ease, as Tailwind's default transition.
     pub fn parts() -> Self {
-        let mut properties = [false; 11];
+        let mut properties = [false; 12];
         properties[Property::Parts as usize] = true;
         Self {
             properties,
@@ -134,10 +155,22 @@ impl TransitionDef {
         self
     }
 
+    /// Press colors and transforms often use a fast bounce. Only explicit
+    /// layout or size timing should change the motion of the linked surface.
+    fn geometry_timing(&self) -> Self {
+        if self.covers(Property::GlassRadius) && !self.covers(Property::Layout) {
+            Self::glass(None)
+        } else {
+            *self
+        }
+    }
+
     /// The timing `property` runs on: parts keep their own fixed ease.
     fn timing_for(&self, property: Property) -> Self {
         if property == Property::Parts {
             Self::parts()
+        } else if property == Property::GlassRadius {
+            self.geometry_timing()
         } else {
             *self
         }
@@ -234,10 +267,20 @@ impl ShadowLayer {
     };
 }
 
+/// Links only geometry within one coordinate space. State, focus and
+/// event handlers continue to belong to the component's own identity.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct GlassLink {
+    pub id: String,
+    pub parent: crate::scene::node::Identity,
+    pub radii: [f32; 4],
+}
+
 /// One node's paint values after state variants, as the scene resolved them.
 /// `None` marks a value transitions cannot interpolate (a gradient, a raster shadow).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Resolved {
+    pub(crate) glass: Option<std::sync::Arc<GlassLink>>,
     pub opacity: f64,
     /// `None` when the box cannot take a transform.
     pub transform: Option<Decomposed>,
@@ -261,6 +304,7 @@ pub struct Resolved {
 #[derive(Clone, Debug, PartialEq)]
 enum Value {
     Number(f64),
+    Radii([f64; 4]),
     Transform(Decomposed),
     Color([u8; 4]),
     Shadows(Vec<ShadowLayer>),
@@ -273,6 +317,7 @@ enum Value {
 impl Resolved {
     fn value(&self, property: Property) -> Option<Value> {
         match property {
+            Property::GlassRadius => Some(Value::Radii(self.glass.as_ref()?.radii.map(f64::from))),
             Property::Opacity => Some(Value::Number(self.opacity)),
             Property::Transform => self.transform.map(Value::Transform),
             Property::Background => self.background.map(Value::Color),
@@ -289,6 +334,9 @@ impl Resolved {
 
 fn mix(from: &Value, to: &Value, t: f64) -> Value {
     match (from, to) {
+        (Value::Radii(a), Value::Radii(b)) => {
+            Value::Radii(std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t))
+        }
         (Value::Number(a), Value::Number(b)) => Value::Number(a + (b - a) * t),
         (Value::Transform(a), Value::Transform(b)) => Value::Transform(a.mix(b, t)),
         (Value::Color(a), Value::Color(b)) => Value::Color(mix_oklab(*a, *b, t)),
@@ -454,6 +502,7 @@ impl std::ops::Deref for Channels {
 /// The numeric channels a spring moves one by one; colours and shadows move by progress.
 fn channels(value: &Value) -> Option<Channels> {
     match value {
+        Value::Radii(r) => Some(Channels::new(r)),
         Value::Number(v) => Some(Channels::new(&[*v])),
         Value::Transform(t) => Some(Channels::new(&[
             t.translate[0],
@@ -469,6 +518,7 @@ fn channels(value: &Value) -> Option<Channels> {
 
 fn with_channels(to: &Value, c: &[f64]) -> Value {
     match to {
+        Value::Radii(_) => Value::Radii([c[0], c[1], c[2], c[3]]),
         Value::Number(_) => Value::Number(c[0]),
         Value::Transform(t) => Value::Transform(Decomposed {
             translate: [c[0], c[1]],
@@ -782,6 +832,7 @@ struct Node {
 /// The paint values a transition currently overrides; absent fields use the base style.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Overrides {
+    pub(crate) glass_radii: Option<[f32; 4]>,
     pub opacity: Option<f64>,
     pub transform: Option<Decomposed>,
     pub background: Option<[u8; 4]>,
@@ -830,6 +881,14 @@ impl Transitions {
     ) -> Result<Self, String> {
         let mut next = BTreeMap::new();
         let mut moving = 0;
+        let links: BTreeMap<_, _> = self
+            .0
+            .values()
+            .filter_map(|node| {
+                let link = node.target.glass.as_ref()?;
+                (!node.ghost && node.exit.is_none()).then_some((link.id.as_str(), node))
+            })
+            .collect();
         for input in inputs {
             let Input {
                 identity,
@@ -843,7 +902,18 @@ impl Transitions {
                 return Err("VIEW_TRANSITION: instance budget exceeded".into());
             }
             let mut instances = BTreeMap::new();
-            let old = self.0.get(&*identity);
+            let own = self.0.get(&*identity);
+            let source = target.glass.as_ref().and_then(|link| {
+                let old = *links.get(link.id.as_str())?;
+                (old.target.glass.as_ref()?.parent == link.parent).then_some(old)
+            });
+            let shared = source.is_some_and(|old| own.is_none_or(|node| !std::ptr::eq(node, old)));
+            let old = source.or_else(|| {
+                own.filter(|node| {
+                    node.target.glass.as_ref().map(|link| &link.id)
+                        == target.glass.as_ref().map(|link| &link.id)
+                })
+            });
             let entering = old.is_none_or(|old| old.ghost);
             if entering {
                 // Enters from its `starting:` values, or from where its exit ghost had got to.
@@ -879,6 +949,9 @@ impl Transitions {
                 }
             } else if let Some(old) = old {
                 for property in PROPERTIES {
+                    if shared && property != Property::GlassRadius {
+                        continue;
+                    }
                     if !definition.covers(property) {
                         continue;
                     }
@@ -916,15 +989,16 @@ impl Transitions {
                         )?,
                     );
                 }
+                let geometry = definition.geometry_timing();
                 if let Some(instance) = old
-                    .layout_motion(&target, &definition, now, policy)?
+                    .layout_motion(&target, &geometry, now, policy)?
                     .filter(|_| moving < crate::protocol::limits::LAYOUT_MOTIONS)
                 {
                     instances.insert(Property::Layout, instance);
                     moving += 1;
                 }
                 if let Some(instance) = old
-                    .size_motion(&target, &definition, now, policy)?
+                    .size_motion(&target, &geometry, now, policy)?
                     .filter(|_| moving < crate::protocol::limits::LAYOUT_MOTIONS)
                 {
                     instances.insert(Property::Size, instance);
@@ -1084,6 +1158,9 @@ impl Transitions {
                 (Property::Shadow, Value::Shadows(v)) => overrides.shadows = Some(v),
                 (Property::Layout, Value::Offset(v)) => offset = Some(v),
                 (Property::Size, Value::Offset(v)) => overrides.size = Some(v),
+                (Property::GlassRadius, Value::Radii(v)) => {
+                    overrides.glass_radii = Some(v.map(|r| r.max(0.0) as f32))
+                }
                 (Property::Parts, Value::Parts(v)) => overrides.parts = Some(v),
                 (Property::Ring, Value::Ring(v)) => overrides.ring = Some(v),
                 (Property::Path, Value::Paths(v)) => overrides.paths = Some(v),
@@ -1165,6 +1242,7 @@ mod tests {
 
     fn style(opacity: f64) -> Resolved {
         Resolved {
+            glass: None,
             opacity,
             transform: Some(Decomposed::default()),
             translate_only: false,
@@ -1185,6 +1263,66 @@ mod tests {
         keep: true,
         scale: 1.0,
     };
+
+    #[test]
+    fn press_timing_does_not_shorten_the_glass_handoff() {
+        let press = TransitionDef::decode(&crate::test_value(
+            r#"{"properties":["transform"],"durationMs":90,"delayMs":0,"easing":"linear"}"#,
+        ))
+        .unwrap();
+        let def = TransitionDef::glass(Some(press));
+        assert_eq!(def.timing_for(Property::Transform).duration, ms(90));
+        assert_eq!(def.geometry_timing().duration, ms(300));
+        assert_eq!(def.timing_for(Property::GlassRadius), def.geometry_timing());
+    }
+
+    #[test]
+    fn linked_glass_reverses_from_the_sample_and_respects_motion_and_parent_scope() {
+        let definition = TransitionDef::glass(None);
+        let item = |identity: &str, parent: &str, x, radius| {
+            let mut target = style(1.0);
+            target.position = Some([x, 0.0]);
+            target.size = Some([44.0 + x, 44.0]);
+            target.glass = Some(std::sync::Arc::new(GlassLink {
+                id: "player".into(),
+                parent: parent.into(),
+                radii: [radius; 4],
+            }));
+            [(identity.to_owned(), definition, target)]
+        };
+        let a = || item("play", "rail", 0.0, 22.0);
+        let b = || item("expanded", "rail", 80.0, 12.0);
+        let initial = Transitions::default().reconcile(a(), ms(0), MOVE).unwrap();
+        let mut open = initial.reconcile(b(), ms(0), MOVE).unwrap();
+        open.start(ms(0));
+        let mid = open.overrides("expanded", ms(90)).unwrap();
+        let close = open.reconcile(a(), ms(90), MOVE).unwrap();
+        let reversed = close.overrides("play", ms(90)).unwrap();
+        let delta = 80.0 + mid.transform.unwrap().translate[0];
+        assert!((reversed.transform.unwrap().translate[0] - delta).abs() < 1e-6);
+        assert!((reversed.size.unwrap()[0] - (80.0 + mid.size.unwrap()[0])).abs() < 1e-6);
+        assert_eq!(reversed.glass_radii, mid.glass_radii);
+        let still = Policy {
+            start: false,
+            keep: false,
+            scale: 1.0,
+        };
+        assert!(
+            open.reconcile(a(), ms(90), still)
+                .unwrap()
+                .overrides("play", ms(90))
+                .unwrap()
+                .is_empty()
+        );
+        let remote = item("elsewhere", "other", 0.0, 22.0);
+        assert!(
+            open.reconcile(remote, ms(90), MOVE)
+                .unwrap()
+                .overrides("elsewhere", ms(90))
+                .unwrap()
+                .is_empty()
+        );
+    }
 
     #[test]
     fn interruption_continues_from_the_sampled_value_and_removal_cancels() {

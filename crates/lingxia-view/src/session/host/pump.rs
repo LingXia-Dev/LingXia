@@ -330,10 +330,13 @@ impl<A: PlatformAdapter> Inner<A> {
             }
             let exact_same = main.environment.as_ref() == Some(&environment);
             let same = exact_same
-                || main
-                    .environment
-                    .as_ref()
-                    .is_some_and(|held| main.host_environment.same(held, &environment));
+                || main.environment.as_ref().is_some_and(|held| {
+                    if main.visible {
+                        main.host_environment.same(held, &environment)
+                    } else {
+                        main.host_environment.same_at_rest(held, &environment)
+                    }
+                });
             let without_view = !same
                 && main
                     .environment
@@ -752,12 +755,14 @@ impl<A: PlatformAdapter> Inner<A> {
         }
     }
 
-    /// With a frame queued for the display and nothing else for the worker, collect the
-    /// page's garbage now rather than inside a later frame's View step.
-    fn collect_between_frames(self: &Arc<Self>, page: PageTicket) {
+    /// With a frame queued for the display and nothing else for the worker, run between-frame
+    /// maintenance (lowered-style persistence, deferred JIT compilation, and proactive GC) now
+    /// rather than inside a later frame's View step. Left until pointer contact ends so drags
+    /// never stall on JIT compilation or collection.
+    pub(super) fn collect_between_frames(self: &Arc<Self>, page: PageTicket) {
         let idle = |inner: &Arc<Self>| {
             let main = inner.main();
-            main.in_flight.is_none() && !main.pending && !main.disposed
+            main.in_flight.is_none() && !main.pending && !main.disposed && !main.pointer_down
         };
         if !idle(self) {
             return;
@@ -765,13 +770,27 @@ impl<A: PlatformAdapter> Inner<A> {
         self.work_at(
             true,
             Guard::Page(page),
-            move |inner, session| Ok(idle(inner) && session.collect_between_frames()),
+            move |inner, session| Ok(idle(inner) && session.maintain_between_frames(true)),
             |_, _| {},
         );
     }
 
-    /// Start the next frame while the last one waits for its vsync, when one is wanted: the
-    /// worker draws it while the main thread presents.
+    /// Draws another frame of the same View, from any thread.
+    fn redrawer(self: &Arc<Self>) -> Arc<dyn Fn() + Send + Sync> {
+        let inner = Arc::downgrade(self);
+        Arc::new(move || {
+            let Some(strong) = inner.upgrade() else {
+                return;
+            };
+            let inner = inner.clone();
+            strong.adapter.post(Box::new(move || {
+                if let Some(inner) = inner.upgrade() {
+                    inner.schedule();
+                }
+            }));
+        })
+    }
+
     pub(super) fn schedule_more(self: &Arc<Self>) {
         let wanted = {
             let main = self.main();
@@ -813,7 +832,7 @@ impl<A: PlatformAdapter> Inner<A> {
 
     #[allow(clippy::type_complexity)]
     fn prepare(
-        &self,
+        self: &Arc<Self>,
         session: &mut crate::ViewSession,
         request: Request,
         now: Duration,
@@ -872,17 +891,66 @@ impl<A: PlatformAdapter> Inner<A> {
         let surface = request.surface;
         // A tab bar floating over the page takes the page theme's material, under an open dialog
         // and the HUD.
-        let material = {
+        let surface_color = session.renderer.palette.role(lingxia_theme::Role::Surface);
+        let glass_lock = self.main().host_environment.glass_lock();
+        // The first look can wait for the GPU to open: never with the UI thread's lock held.
+        let on_cpu = self.adapter.on_cpu();
+        let cap = match glass_lock {
+            _ if on_cpu => crate::scene::glass::GlassTier::Solid,
+            Some(lock) => lock,
+            None => crate::renderer::glass_gate::look(),
+        };
+        // Retained transitions can still carry a lens from before a preference change.
+        let reduced = crate::scene::glass::reduce_transparency()
+            || value.high_contrast == Some(true)
+            || session.renderer.palette.high_contrast();
+        let solid = crate::scene::glass::GlassTier::Solid;
+        let cap = if reduced || session.renderer.palette.solid_glass() {
+            solid
+        } else {
+            cap
+        };
+        let solid_by = (cap == solid).then(|| {
+            if on_cpu {
+                "cpu"
+            } else if reduced {
+                "accessibility"
+            } else if session.renderer.palette.solid_glass() {
+                "theme"
+            } else if glass_lock.is_some() {
+                "test"
+            } else {
+                "device"
+            }
+        });
+        session.set_shows_glass(cap != solid);
+        let static_glass = value.reduced_motion == Some(true) || value.motion_scale == Some(0.0);
+        // Only drawn as a lens on Liquid: elsewhere a slide must not cost a frame past its own.
+        let cell_lens = {
+            let at = tab_bar
+                .filter(|_| !static_glass && cap == crate::scene::glass::GlassTier::Liquid)
+                .and_then(|bar| Some((bar.rect, bar.lens?)));
+            self.main().glass_cell.follow(at, now)
+        };
+        let mut material = {
             let env = &session.environment;
             let logical = |px: u16| f32::from(px) / scale.max(f32::MIN_POSITIVE);
             let inset = |key: &str| env[key]["bottom"].as_f64().unwrap_or(0.0) as f32;
-            crate::scene::chrome_material::paints(
-                session.renderer.palette.role(lingxia_theme::Role::Surface),
-                env["appearance"].as_str() == Some("dark"),
+            let dark = env["appearance"].as_str() == Some("dark");
+            let pill_glass =
+                crate::scene::chrome_material::bar_glass(dark, reduced, &session.renderer.palette);
+            crate::scene::chrome_material::paints_with_glass(
+                crate::scene::chrome_material::BarInk {
+                    surface: surface_color,
+                    text: session.renderer.palette.role(lingxia_theme::Role::Text),
+                    hairline: 1.0 / scale.max(f32::MIN_POSITIVE),
+                },
+                dark,
                 [logical(width), logical(height)],
                 tab_bar,
                 inset("insets"),
                 inset("safeArea"),
+                pill_glass.map(|glass| (glass, cell_lens)),
             )
         };
         let hud = request.hud.as_ref().map(|hud| {
@@ -920,6 +988,21 @@ impl<A: PlatformAdapter> Inner<A> {
         session.set_scroll_moves(request.scroll_moves.clone());
         session.set_gliding(request.gliding.clone());
         session.set_scroll_bases(request.bases.clone());
+        let (glass_pointer, glass_press) = {
+            let main = self.main();
+            (main.glass_pointer, main.glass_press)
+        };
+        let mut press_glow = glass_press
+            .filter(|_| !static_glass)
+            .and_then(|press| press.glow(now).map(|glow| (press.at, glow)));
+        let mut lights = super::glass::Lights::default();
+        let mut has_glass = false;
+        let mut adaptive_glass = false;
+        let mut adaptive_bar_glass = false;
+        let bar_present = !material.is_empty();
+        let (mut page_glass, mut bar_glass) = (None, bar_present.then_some(solid));
+        // An opaque fill also spares the CPU blending the page through it.
+        let opaque = reduced || on_cpu;
         let prepared = session.prepare_view_sampled(
             width,
             height,
@@ -933,7 +1016,44 @@ impl<A: PlatformAdapter> Inner<A> {
                 if !caret {
                     display.hide_caret();
                 }
+                let band = crate::scene::chrome_material::cap_band(&mut material, cap);
+                let host = super::glass::apply(&mut material, cap, opaque);
+                if cap != solid {
+                    crate::scene::chrome_material::page_edges(&mut display, &mut material);
+                }
+                let applied = super::glass::apply(&mut display.commands, cap, opaque);
+                if on_cpu {
+                    super::glass::flatten(&mut display, &mut material);
+                } else if applied.turned {
+                    super::glass::flatten_turned(&mut display);
+                }
                 display.push_under_top_layer("lingxia:chrome-material", material);
+                page_glass = applied.tier;
+                // A rectangular bar blurs the page: no glass, until the cap leaves a plain fill.
+                bar_glass = if band && cap != solid {
+                    None
+                } else {
+                    bar_glass.max(host.tier)
+                };
+                if let Some(overlay) = self.adapter.overlay() {
+                    let redraw = (cap != solid && applied.tier.is_some()).then(|| self.redrawer());
+                    crate::renderer::beneath::watch(overlay, redraw);
+                }
+                adaptive_glass = applied.eligible && !reduced;
+                adaptive_bar_glass = (host.eligible || band) && !reduced;
+                has_glass = (applied.dynamic || host.dynamic) && !static_glass;
+                if has_glass {
+                    lights = super::glass::Lights::collect(&display.commands)?;
+                    display.set_glass_light_pos(
+                        lights
+                            .local(glass_pointer)
+                            .map(|[px, py]| [px * scale, py * scale]),
+                    );
+                    press_glow = press_glow.filter(|(at, _)| lights.pressed(*at));
+                    display.set_glass_press_glow(press_glow.map(|([px, py], glow)| {
+                        [px * scale, py * scale, glow.radius * scale, glow.intensity]
+                    }));
+                }
                 if let Some(problems) = problems {
                     display.push_overlay("lingxia:dev-problems", problems);
                 }
@@ -949,6 +1069,22 @@ impl<A: PlatformAdapter> Inner<A> {
                 }
             },
         );
+        {
+            let mut main = self.main();
+            main.glass_lights = lights;
+            main.has_liquid_glass = has_glass;
+            if !has_glass {
+                main.glass_pointer = None;
+            }
+            // A press that began while this frame was drawn waits for the next.
+            let drawn = main.glass_press.map(|press| press.started)
+                == glass_press.map(|press| press.started);
+            if drawn && press_glow.is_none() {
+                main.glass_press = None;
+            }
+        }
+        let glass_moves =
+            cell_lens > 0.0 || has_glass && press_glow.is_some_and(|(_, glow)| glow.moving);
         let (frame, nodes) = match prepared {
             Ok(prepared) => prepared,
             // Host requests never wait for a drawable: only the paint does.
@@ -996,6 +1132,16 @@ impl<A: PlatformAdapter> Inner<A> {
             "imageBitmapBytes".into(),
             session.image_bitmap_bytes().into(),
         );
+        if page_glass.or(bar_glass).is_some() || glass_lock.is_some() {
+            counters.insert(
+                "glass".into(),
+                serde_json::json!({
+                    "page": page_glass.map(crate::scene::glass::GlassTier::name),
+                    "bar": bar_glass.map(crate::scene::glass::GlassTier::name),
+                    "solidBy": solid_by,
+                }),
+            );
+        }
         if single_target {
             counters.insert("presenterSingleTarget".into(), true.into());
         }
@@ -1033,14 +1179,16 @@ impl<A: PlatformAdapter> Inner<A> {
             gpu_scope: session.renderer.videos.scope(),
             overrun: session.take_overrun(),
             canvas_overruns: session.take_canvas_overruns(),
+            adaptive_glass,
+            adaptive_bar_glass,
             canvas_stepped: session.take_canvas_stepped(),
             picture_poll: session.canvas_picture_poll(),
             followup: if self.logic {
-                None
+                glass_moves.then_some(false)
             } else if session.has_local_updates() {
                 Some(true)
             } else {
-                session.canvas_due().then_some(false)
+                (session.canvas_due() || glass_moves).then_some(false)
             },
             json: Default::default(),
         });
@@ -1243,6 +1391,8 @@ impl<A: PlatformAdapter> Inner<A> {
             timing.held = hidden;
             let shown = if hidden {
                 self.adapter.hold(frame);
+                // It hid without what this frame drew with.
+                self.adapter.release_transient();
                 Ok(true)
             } else {
                 self.adapter.present(frame)
@@ -1674,6 +1824,27 @@ impl<A: PlatformAdapter> Inner<A> {
             main.telemetry.presented(now, &snapshot, &timing);
             // A covered window's frames count: they complete on the refresh tick, unpresented.
             if main.visible && main.reveal.counts_frames() {
+                // A locked tier says nothing of the device's own.
+                if !timing.held && main.host_environment.glass_lock().is_none() {
+                    let backlog = main.drawn.as_ref().map_or(Duration::ZERO, |drawn| {
+                        super::glass::gpu_backlog(drawn, pacing.interval)
+                    });
+                    let work = super::glass::frame_work(&timing).max(backlog);
+                    if snapshot.adaptive_glass
+                        && let Some(smooth) = main.glass_watch.record(now, pacing.interval, work)
+                    {
+                        crate::renderer::glass_gate::scrolled(smooth);
+                    }
+                    if snapshot.adaptive_bar_glass
+                        && let Some(smooth) = self.worker.bar_glass().record(
+                            self.worker.bar_now(),
+                            pacing.interval,
+                            work,
+                        )
+                    {
+                        crate::renderer::glass_gate::scrolled(smooth);
+                    }
+                }
                 let record = main.telemetry.stats.record(
                     super::frame_stats::Presented {
                         demand: pacing.demand,
