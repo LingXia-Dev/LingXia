@@ -54,6 +54,15 @@ export function ElevationSpecimen() {
   );
 }
 
+/** A floating Liquid Glass pill over a vivid backdrop. */
+export function LiquidGlassSpecimen() {
+  return (
+    <view className="w-28 h-14 items-center justify-center rounded-container bg-gradient-to-br from-accent/45 via-info/35 to-hue-6/45">
+      <view className="w-16 h-7 rounded-full glass-regular" />
+    </view>
+  );
+}
+
 /** One dot's path as a still: spacing shrinks along the trail, as an ease-out move does. */
 export function MotionSpecimen() {
   return (

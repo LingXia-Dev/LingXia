@@ -263,6 +263,14 @@
     "text": "悬浮：在滚动内容之上的唯一主操作",
     "source": "e55b1420"
   },
+  "Button.examples.LinkedGlass": {
+    "text": "播放图标展开成暂停按钮",
+    "source": "aef003bf"
+  },
+  "Button.examples.LiquidGlass": {
+    "text": "液态玻璃：悬浮在丰富内容或滚动内容之上",
+    "source": "f4a611be"
+  },
   "Button.examples.Sizes": {
     "text": "小、中、大",
     "source": "6094bcf5"
@@ -326,6 +334,10 @@
   "ButtonGroup.examples.IconsAttached": {
     "text": "相连的图标按钮",
     "source": "dc0d6663"
+  },
+  "ButtonGroup.examples.LiquidGlass": {
+    "text": "液态玻璃：悬浮在丰富内容之上的按钮",
+    "source": "d9087edd"
   },
   "ButtonGroup.examples.Overflow": {
     "text": "保持单行：放不下的移入“更多”菜单",
@@ -3014,6 +3026,10 @@
   "Tooltip.tagline": {
     "text": "悬停提示",
     "source": "2bc48ca8"
+  },
+  "TopBar.examples.Floating": {
+    "text": "悬浮的玻璃控件",
+    "source": "f71773bf"
   },
   "TopBar.examples.WithSearch": {
     "text": "中间放一个搜索框",

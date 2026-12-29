@@ -9,7 +9,7 @@ const pause = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, m
 // Home's category cards and each category page's tiles, in order; core's gallery.test.mjs keeps these
 // equal to the gallery.
 const categories: Record<string, string[]> = {
-  'category-foundations': ['color', 'typography', 'shape-and-spacing', 'elevation', 'motion', 'gestures', 'playground'],
+  'category-foundations': ['color', 'typography', 'shape-and-spacing', 'elevation', 'liquid-glass', 'motion', 'gestures', 'playground'],
   'category-actions': ['button', 'toggle-button', 'icon-button', 'button-group', 'copy-button'],
   'category-inputs': ['text-input', 'text-area', 'date-input', 'time-input', 'slider', 'field', 'search-field', 'number-input', 'calendar', 'date-range-input', 'form-layout', 'file-input', 'composer', 'list-input', 'input-group', 'tokenizer'],
   'category-selection': ['checkbox', 'radio-group', 'switch', 'select', 'segmented-control', 'combobox', 'checkbox-list', 'token', 'multi-select', 'transfer-list'],

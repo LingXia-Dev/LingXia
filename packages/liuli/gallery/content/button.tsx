@@ -1,5 +1,5 @@
 // Generated from the doc file by scripts/generate.mjs; do not edit.
-import { Hero, VariantsEveryday, VariantTonal, VariantDestructive, VariantLink, ToPage, WithIcons, Sizes, WrappedLabel, StateDefault, StateBusy, StateDisabled, StateSecondaryDisabled, DisabledWithReason, AsyncAction, Floating } from '../../core/src/Button/Button.examples';
+import { Hero, VariantsEveryday, VariantTonal, VariantDestructive, VariantLink, LiquidGlass, ToPage, WithIcons, Sizes, WrappedLabel, StateDefault, StateBusy, StateDisabled, StateSecondaryDisabled, DisabledWithReason, AsyncAction, Floating, LinkedGlass } from '../../core/src/Button/Button.examples';
 import { t } from '@lingxia/view';
 import { Lead, PageSection, Stage, StageGrid } from '../components/Layout';
 import { doc } from '../components/docText';
@@ -22,6 +22,9 @@ export function Content() {
         </Stage>
         <Stage caption={doc("Button.examples.VariantLink", "Link, a quiet way out beside a form")}>
           <VariantLink />
+        </Stage>
+        <Stage caption={doc("Button.examples.LiquidGlass", "Liquid Glass, floating over rich or scrolling content")}>
+          <LiquidGlass />
         </Stage>
         <Stage caption={doc("Button.examples.ToPage", "Going to a page with `to`: a link drawn as a button")}>
           <ToPage />
@@ -63,6 +66,9 @@ export function Content() {
         </Stage>
         <Stage caption={doc("Button.examples.Floating", "Floating: one main action over content that scrolls")}>
           <Floating />
+        </Stage>
+        <Stage caption={doc("Button.examples.LinkedGlass", "A play icon expands into a pause button")}>
+          <LinkedGlass />
         </Stage>
       </PageSection>
     </>
