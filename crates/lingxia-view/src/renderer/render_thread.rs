@@ -259,7 +259,7 @@ pub fn present(
                         .unwrap_or(0)
                 };
                 let present = if metrics.is_some() {
-                    started.elapsed().as_micros() as u64
+                    super::present_work_us(started.elapsed().as_micros() as u64, timings)
                 } else {
                     0
                 };

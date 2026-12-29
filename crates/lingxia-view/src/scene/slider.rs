@@ -1,7 +1,9 @@
 use crate::protocol::Record;
 use crate::protocol::field;
+use crate::scene::glass::ResolvedGlassMaterial;
 use crate::scene::paint::Paint;
 use serde::Serialize;
+use std::sync::Arc;
 
 /// The default thumb's diameter.
 pub const THUMB: f32 = 24.0;
@@ -137,6 +139,7 @@ pub(crate) struct Part {
     pub shadow: Option<serde_json::Value>,
     pub ring: Option<serde_json::Value>,
     pub scale: [f32; 2],
+    pub glass: Option<String>,
 }
 
 impl Default for Part {
@@ -151,6 +154,7 @@ impl Default for Part {
             shadow: None,
             ring: None,
             scale: [1.0; 2],
+            glass: None,
         }
     }
 }
@@ -183,6 +187,7 @@ impl Part {
                 field::BORDER_COLOR => part.border_color = value.as_str().map(str::to_owned),
                 field::BOX_SHADOW => part.shadow = Some(value),
                 field::RING => part.ring = Some(value),
+                field::GLASS => part.glass = value.as_str().map(str::to_owned),
                 field::TRANSFORM => {
                     let scale = crate::scene::transform::StaticTransform::parse(&value)?
                         .decomposed([0.0; 2])
@@ -229,11 +234,22 @@ pub struct PartValues {
     sizes: [f64; 6],
     /// Track, secondary, range, thumb and border colours.
     colors: [[u8; 4]; 5],
+    // Keep the lens alive through release, including a reversal before it settles.
+    lens: Option<Arc<ResolvedGlassMaterial>>,
 }
 
 impl PartValues {
+    pub(crate) fn thumb_cover(&self) -> Option<[u8; 4]> {
+        (self.lens.is_some() && self.colors[3][3] > 0).then_some(self.colors[3])
+    }
+
     pub(crate) fn mix(&self, to: &Self, t: f64) -> Self {
         Self {
+            lens: if t >= 1.0 {
+                to.lens.clone()
+            } else {
+                to.lens.clone().or_else(|| self.lens.clone())
+            },
             sizes: std::array::from_fn(|i| self.sizes[i] + (to.sizes[i] - self.sizes[i]) * t),
             colors: std::array::from_fn(|i| {
                 crate::animation::transition::mix_oklab(self.colors[i], to.colors[i], t)
@@ -247,6 +263,7 @@ impl SliderPaint {
         let mut values = PartValues {
             sizes: [0.0; 6],
             colors: [[0; 4]; 5],
+            lens: None,
         };
         for (slot, command) in self.slots.iter().enumerate() {
             match command.map(|index| &commands[index]) {
@@ -269,6 +286,16 @@ impl SliderPaint {
                         values.sizes[3..].copy_from_slice(&[along, across, *radius].map(f64::from));
                     }
                 }
+                Some(Paint::Backdrop { clip, glass, .. }) if slot == 3 => {
+                    values.lens = glass.as_deref().copied().map(Arc::new);
+                    values.colors[slot] = [255, 255, 255, 0];
+                    let [along, across] = if self.vertical {
+                        [clip.bounds[3], clip.bounds[2]]
+                    } else {
+                        [clip.bounds[2], clip.bounds[3]]
+                    };
+                    values.sizes[3..].copy_from_slice(&[along, across, clip.radius].map(f64::from));
+                }
                 Some(Paint::Border { color, .. }) => values.colors[slot] = *color,
                 _ => {}
             }
@@ -284,9 +311,10 @@ impl SliderPaint {
         values: &PartValues,
     ) -> Vec<Paint> {
         let mut out = commands.to_vec();
-        let thumb = self.slots[3].map(|index| &commands[index - first]);
-        let Some(Paint::Rect { bounds: was, .. }) = thumb.cloned() else {
-            return out;
+        let was = match self.slots[3].map(|index| &commands[index - first]) {
+            Some(Paint::Rect { bounds, .. }) => *bounds,
+            Some(Paint::Backdrop { clip, .. }) => clip.bounds,
+            _ => return out,
         };
         let [w, h, r] = [values.sizes[3], values.sizes[4], values.sizes[5]].map(|v| v as f32);
         let [w, h] = if self.vertical { [h, w] } else { [w, h] };
@@ -321,18 +349,16 @@ impl SliderPaint {
                     bounds[across + 2] = height;
                     *color = values.colors[slot];
                 }
-                (
-                    Some(3),
-                    Paint::Rect {
-                        color,
-                        bounds,
-                        radius,
-                        ..
-                    },
-                ) => {
-                    *bounds = grown;
-                    *radius = r;
-                    *color = values.colors[3];
+                (Some(3), thumb) => {
+                    *thumb = match values.lens.as_deref() {
+                        Some(material) => thumb_lens(*material, grown, r),
+                        None => Paint::Rect {
+                            bounds: grown,
+                            radius: r,
+                            corners: None,
+                            color: values.colors[3],
+                        },
+                    };
                 }
                 (
                     Some(4),
@@ -358,6 +384,57 @@ impl SliderPaint {
     }
 }
 
+fn thumb_lens(material: ResolvedGlassMaterial, bounds: [f32; 4], radius: f32) -> Paint {
+    Paint::Backdrop {
+        node: 0,
+        clip: crate::scene::node::ClipSnapshot {
+            bounds,
+            radius,
+            radii: None,
+            transform: None,
+        },
+        blur: material.blur_radius,
+        saturation: material.saturation,
+        opacity: 1.0,
+        brightness_clamp: None,
+        glass: Some(Box::new(material)),
+        glass_shapes: None,
+    }
+}
+
+/// What a thumb with `glass` is made of; `shows` is whether it can be a lens here.
+fn thumb_material(
+    thumb: &Part,
+    palette: &crate::theme::Palette,
+    shows: bool,
+) -> Option<ResolvedGlassMaterial> {
+    let variant = thumb.glass.as_deref().filter(|v| *v != "none")?;
+    let surface = palette.role(lingxia_theme::Role::Surface);
+    let dark = u16::from(surface[0]) + u16::from(surface[1]) + u16::from(surface[2]) < 384;
+    // Active lenses have transparent thumb fills. Keep their solid fallback visible.
+    let mut lens = crate::scene::glass::resolve_from_theme(variant, dark, false, palette)?;
+    lens.text_range = [0.0, 1.0];
+    lens.lens = true;
+    // The thumb moves and grows as the finger does; a light of its own would redraw it at rest.
+    lens.interactive = false;
+    lens.fallback_fill = palette
+        .role(lingxia_theme::Role::Knob)
+        .map(|v| f32::from(v) / 255.0);
+    lens.fallback_fill[3] = 1.0;
+    if !shows {
+        lens.mode = crate::scene::glass::GlassTier::Solid;
+    }
+    Some(lens)
+}
+
+/// A lens swells to refract what it passes over; an opaque knob that size would hide the track.
+fn thumb_scale(thumb: &Part, lens: Option<&ResolvedGlassMaterial>) -> [f32; 2] {
+    match lens {
+        Some(lens) if lens.mode == crate::scene::glass::GlassTier::Solid => [1.0; 2],
+        _ => thumb.scale,
+    }
+}
+
 /// Draws the track, secondary, range and thumb at `[left, width, center]` of the control box.
 pub(crate) fn paint(
     range: &SliderSnapshot,
@@ -365,6 +442,7 @@ pub(crate) fn paint(
     [left, width, center]: [f32; 3],
     accent: [u8; 4],
     palette: &crate::theme::Palette,
+    shows_glass: bool,
     commands: &mut Vec<crate::scene::paint::Paint>,
 ) -> Result<SliderPaint, String> {
     let mut slots = SliderPaint::default();
@@ -422,9 +500,15 @@ pub(crate) fn paint(
         line(2, &Part::of(record, field::RANGE_STYLE)?, lit, filled)?;
     }
     let thumb = Part::of(record, field::THUMB_STYLE)?;
+    let glass_material = if range.enabled {
+        thumb_material(&thumb, palette, shows_glass)
+    } else {
+        None
+    };
+    let scale = thumb_scale(&thumb, glass_material.as_ref());
     let [w, h] = [
-        thumb.width.unwrap_or(THUMB) * thumb.scale[0],
-        thumb.height.or(thumb.width).unwrap_or(THUMB) * thumb.scale[1],
+        thumb.width.unwrap_or(THUMB) * scale[0],
+        thumb.height.or(thumb.width).unwrap_or(THUMB) * scale[1],
     ];
     let bounds = [
         start + track_width * share(range.value) - w / 2.0,
@@ -433,7 +517,9 @@ pub(crate) fn paint(
         h,
     ];
     let radius = thumb.radius.unwrap_or(f32::MAX).min(w.min(h) / 2.0);
-    if let Some(source) = &thumb.shadow {
+    if glass_material.is_none()
+        && let Some(source) = &thumb.shadow
+    {
         for shadow in crate::scene::shadow::BoxShadow::parse(source)?
             .into_iter()
             .rev()
@@ -452,12 +538,16 @@ pub(crate) fn paint(
         }
     }
     slots.slots[3] = Some(commands.len());
-    commands.push(Paint::Rect {
-        corners: None,
-        color: fill(&thumb, lit)?,
-        bounds,
-        radius,
-    });
+    if let Some(material) = glass_material {
+        commands.push(thumb_lens(material, bounds, radius));
+    } else {
+        commands.push(Paint::Rect {
+            corners: None,
+            color: fill(&thumb, lit)?,
+            bounds,
+            radius,
+        });
+    }
     if thumb.border > 0.0 {
         slots.slots[4] = Some(commands.len());
         commands.push(Paint::Border {
@@ -481,12 +571,18 @@ pub(crate) fn paint(
 /// is symmetric across the track, so only bounds move; a thumb's shadow keeps falling down.
 pub(crate) fn turn_up(commands: &mut [Paint], turn: f32) {
     for paint in commands {
-        if let Paint::Rect { bounds, .. }
-        | Paint::Border { bounds, .. }
-        | Paint::Shadow { bounds, .. } = paint
-        {
-            let [x, y, w, h] = *bounds;
-            *bounds = [y, turn - x - w, h, w];
+        match paint {
+            Paint::Rect { bounds, .. }
+            | Paint::Border { bounds, .. }
+            | Paint::Shadow { bounds, .. } => {
+                let [x, y, w, h] = *bounds;
+                *bounds = [y, turn - x - w, h, w];
+            }
+            Paint::Backdrop { clip, .. } => {
+                let [x, y, w, h] = clip.bounds;
+                clip.bounds = [y, turn - x - w, h, w];
+            }
+            _ => {}
         }
     }
 }
@@ -547,6 +643,7 @@ pub(crate) struct Switch {
     pub on_pressed: [u8; 4],
     pub off: [u8; 4],
     pub press_layer: [u8; 4],
+    pub shows_glass: bool,
 }
 
 /// The colour of a mark filled with `value` while pressed: a solid role's own pressed shade, else
@@ -587,6 +684,12 @@ pub(crate) fn paint_switch(
         Some(value) => palette.resolve(value),
         None => Ok(default),
     };
+    let glass_material = thumb_material(&thumb, palette, switch.shows_glass);
+    // A lens is the press's own feedback, and the track keeps its colour under it.
+    let pressed = switch.pressed
+        && glass_material
+            .as_ref()
+            .is_none_or(|lens| lens.mode == crate::scene::glass::GlassTier::Solid);
     // A pressed track deepens, on or off, authored or not: the text-colour layer would lighten
     // it in dark. Only a translucent off track takes the layer.
     let resting = fill(
@@ -597,7 +700,7 @@ pub(crate) fn paint_switch(
             switch.off
         },
     )?;
-    let deepened = switch.pressed && (switch.checked || resting[3] == 255);
+    let deepened = pressed && (switch.checked || resting[3] == 255);
     let color = if !deepened {
         resting
     } else if switch.checked {
@@ -616,7 +719,7 @@ pub(crate) fn paint_switch(
         bounds,
         radius,
     });
-    if switch.pressed && !deepened {
+    if pressed && !deepened {
         commands.push(Paint::Rect {
             corners: None,
             color: switch.press_layer,
@@ -635,10 +738,8 @@ pub(crate) fn paint_switch(
     } else {
         0.0
     };
-    let [w, h] = [
-        (size[0] + stretch) * thumb.scale[0],
-        size[1] * thumb.scale[1],
-    ];
+    let scale = thumb_scale(&thumb, glass_material.as_ref());
+    let [w, h] = [(size[0] + stretch) * scale[0], size[1] * scale[1]];
     let middle = if switch.checked != switch.rtl {
         left + width - gap - (size[0] + stretch) / 2.0
     } else {
@@ -646,7 +747,9 @@ pub(crate) fn paint_switch(
     };
     let knob = [middle - w / 2.0, switch.center - h / 2.0, w, h];
     let round = thumb.radius.unwrap_or(f32::MAX).min(w.min(h) / 2.0);
-    if let Some(source) = &thumb.shadow {
+    if glass_material.is_none()
+        && let Some(source) = &thumb.shadow
+    {
         for shadow in crate::scene::shadow::BoxShadow::parse(source)?
             .into_iter()
             .rev()
@@ -665,12 +768,16 @@ pub(crate) fn paint_switch(
         }
     }
     slots.slots[3] = Some(commands.len());
-    commands.push(Paint::Rect {
-        corners: None,
-        color: fill(&thumb, palette.role(lingxia_theme::Role::Knob))?,
-        bounds: knob,
-        radius: round,
-    });
+    if let Some(material) = glass_material {
+        commands.push(thumb_lens(material, knob, round));
+    } else {
+        commands.push(Paint::Rect {
+            corners: None,
+            color: fill(&thumb, palette.role(lingxia_theme::Role::Knob))?,
+            bounds: knob,
+            radius: round,
+        });
+    }
     if thumb.border > 0.0 {
         slots.slots[4] = Some(commands.len());
         commands.push(Paint::Border {
@@ -693,6 +800,38 @@ pub(crate) fn paint_switch(
 mod tests {
     use super::*;
 
+    #[test]
+    fn high_contrast_preserves_the_active_lens_as_a_solid_thumb() {
+        let palette = crate::theme::Palette::builtin_for(false, true);
+        let thumb = Part {
+            glass: Some("clear".into()),
+            ..Part::default()
+        };
+        let material = thumb_material(&thumb, &palette, true).unwrap();
+        assert_eq!(material.mode, crate::scene::glass::GlassTier::Solid);
+        assert_eq!(material.fallback_fill[3], 1.0);
+        assert_eq!(material.text_range, [0.0, 1.0]);
+        assert!(material.lens && !material.interactive);
+    }
+
+    #[test]
+    fn a_lens_swells_only_where_it_is_glass() {
+        let mut thumb = Part {
+            glass: Some("clear".into()),
+            scale: [1.15, 1.55],
+            ..Part::default()
+        };
+        let scale = |thumb: &Part, high_contrast, shows| {
+            let palette = crate::theme::Palette::builtin_for(false, high_contrast);
+            thumb_scale(thumb, thumb_material(thumb, &palette, shows).as_ref())
+        };
+        assert_eq!(scale(&thumb, false, true), [1.15, 1.55]);
+        assert_eq!(scale(&thumb, false, false), [1.0, 1.0]);
+        assert_eq!(scale(&thumb, true, true), [1.0, 1.0]);
+        thumb.glass = None;
+        assert_eq!(scale(&thumb, true, false), [1.15, 1.55]);
+    }
+
     fn rect(color: [u8; 4], bounds: [f32; 4], radius: f32) -> Paint {
         Paint::Rect {
             corners: None,
@@ -700,6 +839,32 @@ mod tests {
             bounds,
             radius,
         }
+    }
+
+    #[test]
+    fn a_lens_reverses_without_losing_its_background() {
+        let slider = SliderPaint {
+            slots: [None, None, None, Some(0), None],
+            vertical: false,
+        };
+        let solid = [rect([255; 4], [10.0, 10.0, 20.0, 20.0], 10.0)];
+        let lens = [thumb_lens(
+            ResolvedGlassMaterial::shipped("clear", false),
+            [4.0, 8.0, 32.0, 24.0],
+            12.0,
+        )];
+        let rest = slider.values(&solid);
+        let pressed = slider.values(&lens);
+        let half = rest.mix(&pressed, 0.5);
+        assert_eq!(half.thumb_cover().unwrap()[3], 128);
+        let reverse = half.mix(&rest, 0.5);
+        assert!(reverse.thumb_cover().unwrap()[3] > 128);
+        let drawn = slider.apply(&solid, 0, &reverse);
+        assert!(
+            matches!(&drawn[0], Paint::Backdrop { clip, .. } if clip.bounds == [8.5, 9.5, 23.0, 21.0])
+        );
+        assert!(reverse.mix(&rest, 1.0).lens.is_none());
+        assert!(pressed.thumb_cover().is_none());
     }
 
     #[test]
@@ -760,6 +925,7 @@ mod tests {
                 on_pressed: palette.role(Role::AccentSolidPressed),
                 off: palette.role(Role::Line),
                 press_layer: [255, 255, 255, 51],
+                shows_glass: true,
             };
             let mut commands = Vec::new();
             paint_switch(&switch, &record(background), &palette, &mut commands).unwrap();
@@ -789,6 +955,39 @@ mod tests {
         assert!(!off.contains(&[255, 255, 255, 51]), "no lightening layer");
         // ...and only a translucent one takes the layer.
         assert!(track(Some("#00b05080"), false).contains(&[255, 255, 255, 51]));
+    }
+
+    #[test]
+    fn a_track_keeps_its_colour_under_a_held_lens() {
+        use lingxia_theme::Role;
+        let fields = [(
+            field::THUMB_STYLE,
+            serde_json::json!([field::GLASS, "clear"]),
+        )];
+        let record =
+            crate::scene::test_prelude::node(crate::protocol::tag::SWITCH, None, "s", &fields);
+        for (high_contrast, role) in [(false, Role::AccentSolid), (true, Role::AccentSolidPressed)]
+        {
+            let palette = crate::theme::Palette::builtin_for(false, high_contrast);
+            let switch = Switch {
+                right: 100.0,
+                center: 20.0,
+                checked: true,
+                pressed: true,
+                rtl: false,
+                on: palette.role(Role::AccentSolid),
+                on_pressed: palette.role(Role::AccentSolidPressed),
+                off: palette.role(Role::Line),
+                press_layer: [255, 255, 255, 51],
+                shows_glass: true,
+            };
+            let mut commands = Vec::new();
+            paint_switch(&switch, &record, &palette, &mut commands).unwrap();
+            let Paint::Rect { color, .. } = commands[0] else {
+                panic!("the track is drawn first");
+            };
+            assert_eq!(color, palette.role(role), "high contrast {high_contrast}");
+        }
     }
 
     #[test]
@@ -825,6 +1024,7 @@ mod tests {
                 on_pressed: palette.role(Role::AccentSolidPressed),
                 off: palette.role(Role::Line),
                 press_layer: [255, 255, 255, 51],
+                shows_glass: true,
             };
             let mut commands = Vec::new();
             paint_switch(&switch, &record, &palette, &mut commands).unwrap();

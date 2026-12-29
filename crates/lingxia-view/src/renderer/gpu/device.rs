@@ -360,6 +360,13 @@ impl Devices {
         let required_limits = renderer_limits()
             .using_resolution(available.clone())
             .using_alignment(available);
+        #[cfg(any(
+            target_os = "android",
+            target_env = "ohos",
+            windows,
+            all(target_os = "macos", target_arch = "x86_64")
+        ))]
+        crate::renderer::glass_gate::judge(&adapter);
         let descriptor = wgpu::DeviceDescriptor {
             label: Some("LingXia UI"),
             // Timestamps measure sampled redraws; nothing depends on them.

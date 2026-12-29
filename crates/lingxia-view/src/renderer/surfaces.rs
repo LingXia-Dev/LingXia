@@ -25,6 +25,28 @@ fn retained() -> MutexGuard<'static, Option<super::gpu::Context>> {
     RETAINED.lock().unwrap_or_else(|p| p.into_inner())
 }
 
+/// Opens the GPU device and builds the renderer while the first page loads, once per process.
+/// The first attach waits for it, and would otherwise do the same work itself.
+pub fn warm() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        super::render_thread::run(|| {
+            let _binding = gpu_binding();
+            if retained().is_some() {
+                return;
+            }
+            let context = super::gpu::Context::default();
+            match context.warm() {
+                Ok(true) => *retained() = Some(context),
+                Ok(false) => {}
+                Err(error) => {
+                    log::warn!(target: "lingxia_view", "VIEW_SURFACE: warming the GPU: {error}")
+                }
+            }
+        });
+    });
+}
+
 fn registry() -> Result<MutexGuard<'static, HashMap<u64, Shared>>, String> {
     SURFACES
         .lock()
@@ -108,7 +130,7 @@ fn lock_down() -> MutexGuard<'static, Down> {
     DOWN.lock().unwrap_or_else(|p| p.into_inner())
 }
 
-pub(crate) fn presenter(id: u64) -> Result<Option<Shared>, String> {
+pub fn presenter(id: u64) -> Result<Option<Shared>, String> {
     Ok(registry()?.get(&id).cloned())
 }
 
@@ -225,6 +247,12 @@ pub fn attach(
         Err(error) if error.starts_with(LOST) => lock_down().failed(Instant::now()),
         Err(_) => {}
     }
+    // A window that refuses a surface for a moment says nothing about the GPU.
+    if let Err(error) = &opened
+        && !error.starts_with(super::gpu::SURFACE_REFUSED)
+    {
+        super::glass_gate::without_gpu();
+    }
     let presenter = opened?;
     *retained() = Some(presenter.context());
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
@@ -294,6 +322,26 @@ pub fn suspend(id: u64) {
     drop(_layers);
     drop(_binding);
     if let Some(context) = context {
+        context.reclaim();
+    }
+}
+
+/// Memory pressure: every page's presenter drops what only speeds up coming frames.
+pub fn release_transient() {
+    let _binding = gpu_binding();
+    let presenters: Vec<Shared> = registry()
+        .map(|surfaces| surfaces.values().cloned().collect())
+        .unwrap_or_default();
+    let mut contexts = Vec::new();
+    for presenter in presenters {
+        if let Ok(mut presenter) = lock(&presenter) {
+            presenter.release_transient();
+            contexts.push(presenter.context());
+        }
+    }
+    drop(_binding);
+    // Pages share one device.
+    if let Some(context) = contexts.pop() {
         context.reclaim();
     }
 }
@@ -494,7 +542,10 @@ fn present_with_discipline(id: u64, revision: u64) -> Result<Option<[u64; 4]>, S
         let mut held = lock(&presenter)?;
         match held.try_present(revision)? {
             super::gpu::PresentOutcome::Presented => {
-                return Ok(Some(held.presentation_timings_us()));
+                let timings = held.presentation_timings_us();
+                drop(held);
+                super::beneath::shown(id);
+                return Ok(Some(timings));
             }
             super::gpu::PresentOutcome::Refused => return Ok(None),
             super::gpu::PresentOutcome::Outdated(width, height) => (width, height),
@@ -689,6 +740,7 @@ pub(crate) fn rebind(id: u64) -> Result<(), String> {
             let [scene, images, encode, submit] = timings;
             let present = crate::renderer::micros(presenting);
             super::gpu::video::note_rebind(Some([render, present, scene, images, encode, submit]));
+            super::beneath::shown(id);
         }
         super::gpu::PresentOutcome::Refused => {}
         super::gpu::PresentOutcome::Outdated(width, height) => {

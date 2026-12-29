@@ -310,6 +310,62 @@ with no text on it does not count). Transforms (`uppercase` etc.) are paint-only
 
 ## Paint
 
+- Apply the app's glass look to frame commands after composing host chrome, and keep
+  retained recipes intact: an accessibility change applies to the next frame. Count the
+  rectangular tab bar's plain blur too. Only presented frames contribute timing samples. When
+  separate renderer timings exist, exclude JS rebuild work and retain main-thread and render costs.
+- A device shows glass or it does not, for the whole app and the whole run
+  (`renderer/glass_gate.rs`): nothing learned while running shows before the next launch. Macs
+  with Apple silicon show it, as do iPhones from the 11 (A13) and iPads from the A14. Any other
+  computer must draw on a discrete GPU; an integrated one shows none. Any other phone must have
+  shipped with Android 13 or run HarmonyOS, offer Vulkan 1.3, and have a large GPU: ten Mali
+  cores, or an Adreno of the 7xx generation on whose class digit is 3 or more. One that does not
+  say, a Maleoon included, shows none.
+- While glass is on, a frame is missed when its CPU work, or its wait on a GPU still busy with
+  earlier frames, passes both 20ms and the refresh. A launch where most of 90 consecutive glass
+  frames miss is noted in the app's data folder; two in a row turn glass off from the next launch
+  until the driver or the View version changes. iPhones, iPads and Apple silicon are not watched.
+- Solid on such a device is the theme's fallback fill at the least opacity, from 96%, that its ink
+  reads over, and a pressed Switch or Slider keeps an opaque knob that does not swell.
+  Accessibility and a theme's `"glass": "solid"` keep the fill opaque.
+- Where a page draws on the CPU (no `gpu` feature, or its own GPU surface failed:
+  `Presenter::on_cpu`) glass is always solid and opaque, whatever other pages show, and is
+  lowered to ordinary paints before a frame is prepared, so a page with no other backdrop
+  stays off the compositor. A GPU keeps composing it, which costs less than drawing the page again.
+- Reduced transparency and high contrast force solid immediately; power saving changes nothing.
+- Glass on other glass samples nothing (`ResolvedGlassMaterial::on_glass`): a wash of its ink, or an
+  opaque fill for prominent, whose label then does not bound the outer surface. Shapes of one
+  `glass-merge` are a single surface, not nested.
+- Glass over a live `<webview>` looks at the page's canvas there: the web view's pixels are the
+  system's.
+- A surface samples the page without a whole-surface pass of its own unless something still
+  undrawn lies beneath it, so separate cards share one.
+- The frame report (`lxdev page frame`) says under `glass` what is drawn: `page` and `bar` are the
+  highest tier in each, or `null` without glass, as for a rectangular bar's plain blur; `solidBy`
+  says why both are solid (`cpu`, `accessibility`, `theme`, `test` or `device`), `null` while glass is drawn.
+  The session decides the tier once a frame and writes it into each material's `mode`; the
+  compositor draws that and decides nothing. GPU stats count what it drew in `glassModeCounts`
+  (solid, liquid). `glassPassUs` measures CPU time
+  encoding the liquid shader pass. Its command buffer precedes the next draw
+  or copy in the same submit. Settle pending content before a backdrop reads it.
+  Submit each Vello draw before another draw can overwrite shared uploads.
+- Coalesce edge fades along the scroll axis per viewport and side before the first bar. Keep the
+  largest coverage and strongest requested separation within each top layer. The fade takes the
+  nearest solid background the scroll sits on, else the canvas. A scroll over a picture or video
+  that covers it has no fade.
+- A press lights only the glass it lands on (`scene::glass::pressed`), stays while held and fades after
+  the finger lifts or drags away; it never lights a neighbour in the same pass or on the page.
+- A held slider or switch thumb is a lens (`ResolvedGlassMaterial::lens`), not a pane: the page under it
+  stays sharp and untinted, drawn in towards the rim. At rest the thumb is an opaque capsule.
+- Glass follows the page's appearance and never turns with what is under it, as on iOS 27. The neutral
+  recipes are measured from the system's `glassEffect` on a device: `regular` lays 52% white in light
+  and 40% `#505050` in dark over the page, `clear` 10% white in both.
+- Under light ink the glass is held to a luminance, not to a value per channel, so a saturated page
+  keeps its hue. `regular` holds its strongest text to 4.5:1 and muted text and icons to 3:1, so dark
+  glass over a bright page is darker than the system's; `prominent` holds all text to 4.5:1 and `clear`
+  everything to 3:1, for bold labels. A tab bar holds its items' `text` to 4.5:1, not the selected
+  item's accent.
+- Glass whose tint is opaque (`prominent`) captures and blurs nothing.
 - One display list feeds CPU and GPU backends; tests compare their pixels.
 - The CPU renderer is the crate's own (`renderer/raster`); `vello_gpu` and glifo
   link only with the `gpu` feature. `vello_cpu` draws `<canvas>` drawings alone
@@ -614,6 +670,16 @@ call; every later one takes at most one frame and creates no window. So a closed
 layer is hidden, not destroyed, and released on background or memory pressure.
 An overlay's frames are see-through (`DisplayList::set_see_through`): no frame
 fill, a surface that composites with alpha, and no kept opaque bases.
+Its glass cannot see the window beneath in its own frame, so a dialog's sheet names
+the page under it (`renderer::beneath`) and samples that page's last on-screen
+texture on the shared device, drawing again whenever that page shows a new frame. Where
+the page fills only part of the overlay (a card with a toolbar, a window clear of a
+display cutout) the host says which
+(`beneath::place`). With no such texture (a WebView page, the CPU,
+another device, another size) the glass is solid and fully opaque.
+A dialog left open over a page switch (`LxApp::tell_page_shown`) looks at the new page once that has
+a frame, and until then at the old one, which is not trimmed meanwhile. A host reports the place again
+whenever the page or its window moves.
 
 Pages of one `appId:session` share a worker by key, so nothing slow runs on it:
 decode and CPU raster use process pools (a newer CPU frame replaces one not
@@ -697,8 +763,12 @@ Direct3D 12 drivers show stale colours in its transparent blocks otherwise.
 ## Hidden pages and returns
 
 A hidden GPU page is frozen: no frames, input or semantics.
-The lxapp's surface retention policy decides whether it keeps its surface (~32 MB each
-at 1080×2504):
+It gives up the textures only a new frame draws with (`release_transient`), and its render targets
+too where it keeps its surface (`trim`); a shown page that goes on drawing gives up textures it has
+not used for 120 frames. While an overlay's glass still shows a hidden page, its trim waits
+(`beneath::trim`).
+The lxapp's surface retention policy decides whether it also keeps its surface, which holds
+its last frame (~32 MB each at 1080×2504):
 
 | Page | Keeps its surface |
 | --- | --- |

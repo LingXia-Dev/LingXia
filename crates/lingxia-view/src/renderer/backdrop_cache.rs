@@ -7,18 +7,23 @@ use crate::scene::{
     node::ClipSnapshot,
     paint::Paint,
 };
-use std::collections::VecDeque;
+use std::{collections::VecDeque, sync::Arc};
 
 /// Everything a filtered backdrop's pixels depend on.
-#[derive(Clone, PartialEq)]
+#[derive(Clone)]
 pub(crate) struct BackdropKey {
     pub size: [u16; 2],
     pub scale: f32,
+    /// The page's background, which no command draws.
+    pub canvas: [u8; 4],
+    // Only the light on an earlier surface can change this capture.
+    light: Option<[f32; 2]>,
+    glow: Option<[f32; 4]>,
     /// The sources of the images drawn beneath and the pixel buffers they resolved to.
     pub images: Vec<(String, usize)>,
     /// Every command before the backdrop: the content beneath it and the groups it sits in,
     /// with a transform only where one places them. Scrolling under the glass changes these.
-    pub beneath: Vec<Paint>,
+    pub beneath: Beneath,
     /// Each layer video's picture size beneath once its layer shows a frame: that clears its box.
     pub layers: Vec<Option<[u16; 2]>>,
     /// The frames each player beneath has bound: a live canvas or video changes every one.
@@ -30,11 +35,46 @@ pub(crate) struct BackdropKey {
     pub filter_scale: f32,
 }
 
+/// The first `len` of a frame's commands, which every backdrop of the frame shares: one copy
+/// of the page for each glass on it would cost more than the glass.
+#[derive(Clone, Default)]
+pub(crate) struct Beneath {
+    page: Arc<Vec<Paint>>,
+    len: usize,
+}
+
+impl std::ops::Deref for Beneath {
+    type Target = [Paint];
+    fn deref(&self) -> &[Paint] {
+        &self.page[..self.len]
+    }
+}
+
+impl PartialEq for Beneath {
+    fn eq(&self, other: &Self) -> bool {
+        self.len == other.len && (Arc::ptr_eq(&self.page, &other.page) || **self == **other)
+    }
+}
+
+impl PartialEq for BackdropKey {
+    /// The commands last: they are the page, and the rest tells most backdrops apart.
+    fn eq(&self, other: &Self) -> bool {
+        self.same_backdrop(other)
+            && self.light == other.light
+            && self.glow == other.glow
+            && self.layers == other.layers
+            && self.frames == other.frames
+            && self.images == other.images
+            && self.beneath == other.beneath
+    }
+}
+
 impl BackdropKey {
     /// The same filter over the same box, whatever lies beneath.
     fn same_backdrop(&self, other: &Self) -> bool {
         self.size == other.size
             && self.scale == other.scale
+            && self.canvas == other.canvas
             && self.clip == other.clip
             && self.blur == other.blur
             && self.saturation == other.saturation
@@ -44,28 +84,106 @@ impl BackdropKey {
 }
 
 /// The key of each backdrop `plan` filters, in the order it filters them.
-pub(crate) fn keys(plan: &Plan, display: &crate::DisplayList) -> VecDeque<BackdropKey> {
+pub(crate) fn keys(
+    plan: &Plan,
+    display: &crate::DisplayList,
+    include_glass: bool,
+) -> VecDeque<BackdropKey> {
+    let (pointer, press) = (display.glass_light_pos, display.glass_press_glow);
     let (width, height) = plan.dimensions();
+    let mut lit = Vec::<[f32; 4]>::new();
+    // Up to the last backdrop filtered: what is drawn after it changes no key.
+    let end = plan
+        .steps()
+        .iter()
+        .filter_map(|step| match step {
+            Step::Push(Layer::Backdrop { paint, .. }) => Some(*paint),
+            Step::Push(Layer::LiquidGlass { paint, .. }) if include_glass => Some(*paint),
+            _ => None,
+        })
+        .max();
+    let Some(end) = end else {
+        return VecDeque::new();
+    };
+    let page = Page::new(&display.commands[..end.min(display.commands.len())]);
     plan.steps()
         .iter()
         .filter_map(|step| {
-            let Step::Push(Layer::Backdrop {
-                clip,
-                blur,
-                saturation,
-                paint,
-                ..
-            }) = step
-            else {
-                return None;
+            let (clip, blur, saturation_amt, luma_clamp, paint) = match step {
+                Step::Push(Layer::Backdrop {
+                    clip,
+                    blur,
+                    saturation,
+                    paint,
+                    ..
+                }) => (
+                    *clip,
+                    *blur,
+                    saturation.amount(),
+                    saturation.luma_clamp(),
+                    *paint,
+                ),
+                Step::Push(Layer::LiquidGlass {
+                    shapes,
+                    material,
+                    paint,
+                    ..
+                }) if include_glass => {
+                    // A resize can pass through zero. The compositor still consumes
+                    // this slot before skipping the empty surface.
+                    let bounds = crate::scene::glass::union_bounds(shapes).unwrap_or_default();
+                    let clip = ClipSnapshot {
+                        bounds,
+                        radius: 0.0,
+                        radii: None,
+                        transform: None,
+                    };
+                    (
+                        clip,
+                        material.blur_radius,
+                        material.saturation,
+                        [0.0, 1.0],
+                        *paint,
+                    )
+                }
+                _ => return None,
             };
-            let beneath = beneath(&display.commands[..(*paint).min(display.commands.len())]);
+            let glass = match step {
+                Step::Push(Layer::LiquidGlass { material, .. }) => Some(material),
+                _ => None,
+            };
+            let margin = glass.map_or(0.0, |m| f32::from(m.refraction_margin()));
+            let [x, y, w, h] = clip.extent();
+            let overlaps_lit = lit.iter().any(|&[a, b, c, d]| {
+                a < x + w + margin && b < y + h + margin && a + c > x - margin && b + d > y - margin
+            });
+            if let Some(m) = glass
+                && m.interactive
+                && m.mode == crate::scene::glass::GlassTier::Liquid
+            {
+                let close = |p| crate::scene::glass::near([x, y, w, h], p, m.pixel_scale);
+                if pointer.is_some_and(close) || press.is_some_and(|[px, py, ..]| close([px, py])) {
+                    let pad = margin;
+                    lit.push([x - pad, y - pad, w + 2.0 * pad, h + 2.0 * pad]);
+                }
+            }
+            let beneath = page.beneath(paint);
+            let media = page.media(&beneath);
             Some(BackdropKey {
                 size: [width, height],
                 scale: display.scale,
-                images: images(&beneath, display),
-                layers: beneath
-                    .iter()
+                canvas: display.canvas,
+                light: pointer.filter(|_| overlaps_lit),
+                glow: press.filter(|_| overlaps_lit),
+                images: {
+                    #[allow(unused_mut)]
+                    let mut images = images(media.clone(), display);
+                    #[cfg(feature = "gpu")]
+                    images.extend(display.underlay.as_ref().map(|under| under.key()));
+                    images
+                },
+                layers: media
+                    .clone()
                     .filter_map(|paint| match paint {
                         Paint::Video { player, .. } => {
                             Some(crate::renderer::video::layer_size(player))
@@ -73,19 +191,18 @@ pub(crate) fn keys(plan: &Plan, display: &crate::DisplayList) -> VecDeque<Backdr
                         _ => None,
                     })
                     .collect(),
-                frames: beneath
-                    .iter()
+                frames: media
                     .filter_map(|paint| match paint {
                         Paint::Video { player, .. } => Some(crate::renderer::video::frames(player)),
                         _ => None,
                     })
                     .collect(),
                 beneath,
-                clip: *clip,
-                blur: *blur,
-                saturation: saturation.amount(),
-                luma_clamp: saturation.luma_clamp(),
-                filter_scale: crate::scene::backdrop_region::filter_scale(*blur),
+                clip,
+                blur,
+                saturation: saturation_amt,
+                luma_clamp,
+                filter_scale: crate::scene::backdrop_region::filter_scale(blur),
             })
         })
         .collect()
@@ -93,11 +210,64 @@ pub(crate) fn keys(plan: &Plan, display: &crate::DisplayList) -> VecDeque<Backdr
 
 /// `commands` with each transform only where a later paint first draws or clips under it: a node
 /// animating sets its own and restores its parent's, which moves no pixel beneath a backdrop.
-fn beneath(commands: &[Paint]) -> Vec<Paint> {
+struct Page {
+    commands: Arc<Vec<Paint>>,
+    /// How many of `commands` come from before each of the page's own.
+    before: Vec<usize>,
+    /// Where `commands` draws something whose pixels change on their own.
+    media: Vec<usize>,
+}
+
+impl Page {
+    fn new(commands: &[Paint]) -> Self {
+        let mut before = Vec::with_capacity(commands.len());
+        let commands = placed(commands, |len| before.push(len));
+        let media = commands
+            .iter()
+            .enumerate()
+            .filter(|(_, paint)| {
+                matches!(
+                    paint,
+                    Paint::Image { .. }
+                        | Paint::WebHole { .. }
+                        | Paint::Video { .. }
+                        | Paint::Canvas { .. }
+                )
+            })
+            .map(|(at, _)| at)
+            .collect();
+        Self {
+            commands: Arc::new(commands),
+            before,
+            media,
+        }
+    }
+
+    /// What is drawn before the page's command `paint`.
+    fn beneath(&self, paint: usize) -> Beneath {
+        Beneath {
+            page: Arc::clone(&self.commands),
+            len: self
+                .before
+                .get(paint)
+                .copied()
+                .unwrap_or(self.commands.len()),
+        }
+    }
+
+    fn media(&self, beneath: &Beneath) -> impl Iterator<Item = &Paint> + Clone {
+        let end = self.media.partition_point(|&at| at < beneath.len);
+        self.media[..end].iter().map(|&at| &self.commands[at])
+    }
+}
+
+/// `commands` as [`Page`] keeps them, saying before each how many it has kept.
+fn placed(commands: &[Paint], mut kept: impl FnMut(usize)) -> Vec<Paint> {
     let mut placed = kurbo::Affine::IDENTITY;
     let mut set = placed;
     let mut beneath = Vec::with_capacity(commands.len());
     for paint in commands {
+        kept(beneath.len());
         if let Paint::Transform(matrix) = paint {
             set = *matrix;
             continue;
@@ -119,18 +289,21 @@ fn beneath(commands: &[Paint]) -> Vec<Paint> {
     beneath
 }
 
-/// The images `beneath` draws, each with its pixel buffer (0 while unloaded): an image changing
+/// The images `media` draws, each with its pixel buffer (0 while unloaded): an image changing
 /// elsewhere on the page keeps the backdrop. A canvas names its images by index, so with one
 /// beneath every image counts.
-fn images(beneath: &[Paint], display: &crate::DisplayList) -> Vec<(String, usize)> {
+fn images<'a>(
+    media: impl Iterator<Item = &'a Paint> + Clone,
+    display: &crate::DisplayList,
+) -> Vec<(String, usize)> {
     let pixels = |src: &String| {
         display
             .images
             .get(src)
             .map_or(0, |image| std::sync::Arc::as_ptr(image.pixels()) as usize)
     };
-    let mut images: Vec<(String, usize)> = if beneath
-        .iter()
+    let mut images: Vec<(String, usize)> = if media
+        .clone()
         .any(|paint| matches!(paint, Paint::Canvas { .. }))
     {
         display
@@ -139,8 +312,7 @@ fn images(beneath: &[Paint], display: &crate::DisplayList) -> Vec<(String, usize
             .map(|src| (src.clone(), pixels(src)))
             .collect()
     } else {
-        beneath
-            .iter()
+        media
             .filter_map(|paint| match paint {
                 Paint::Image { src, .. } => Some(src.clone()),
                 Paint::WebHole { picture, .. } => Some(picture.clone()),
@@ -265,8 +437,11 @@ pub(crate) fn test_key(index: u16) -> BackdropKey {
     BackdropKey {
         size: [index, 0],
         scale: 1.0,
+        canvas: [255; 4],
+        light: None,
+        glow: None,
         images: Vec::new(),
-        beneath: Vec::new(),
+        beneath: Beneath::default(),
         layers: Vec::new(),
         frames: Vec::new(),
         clip: ClipSnapshot {
@@ -286,12 +461,42 @@ pub(crate) fn test_key(index: u16) -> BackdropKey {
 mod tests {
     use super::*;
 
+    fn whole(paints: Vec<Paint>) -> Beneath {
+        Beneath {
+            len: paints.len(),
+            page: Arc::new(paints),
+        }
+    }
+
+    /// Every backdrop's share of the page is what filtering its own prefix alone gives.
+    #[test]
+    fn backdrops_share_one_copy_of_the_page() {
+        let module = crate::session::tests::source(
+            "function render(){return h('view',{style:{width:200,height:200}},...[0,1,2,3].map(i=>h('view',{style:{width:60,height:40,translate:[i*3,0],backdropFilter:'blur(12px)'}},h('text',{},'row '+i))))}",
+        );
+        let mut page = crate::ViewSession::new(&module).unwrap();
+        let list = page.layout(200, 200, 1.0).unwrap();
+        let plan = list.composition_plan().unwrap();
+        let keys = keys(&plan, &list, false);
+        let at: Vec<usize> = (0..list.commands.len())
+            .filter(|&at| matches!(list.commands[at], Paint::Backdrop { .. }))
+            .collect();
+        assert_eq!((keys.len(), at.len()), (4, 4));
+        for (key, at) in keys.iter().zip(at) {
+            assert!(Arc::ptr_eq(&key.beneath.page, &keys[0].beneath.page));
+            assert!(*key.beneath == *placed(&list.commands[..at], |_| ()));
+        }
+    }
+
     fn key() -> BackdropKey {
         BackdropKey {
             size: [1084, 2412],
             scale: 3.0,
+            canvas: [255; 4],
+            light: None,
+            glow: None,
             images: Vec::new(),
-            beneath: vec![Paint::PopClip],
+            beneath: whole(vec![Paint::PopClip]),
             layers: vec![None],
             frames: vec![3],
             clip: ClipSnapshot {
@@ -312,8 +517,11 @@ mod tests {
         let mut cache = BackdropCache::default();
         cache.insert(key(), 1, 10, 100);
         assert_eq!(cache.get(&key()), Some(1), "an unchanged backdrop hits");
-        let changes: [fn(&mut BackdropKey); 9] = [
-            |k| k.beneath.push(Paint::PopOpacity),
+        let changes: [fn(&mut BackdropKey); 12] = [
+            |k| k.canvas = [0, 0, 0, 255],
+            |k| k.light = Some([10.0, 10.0]),
+            |k| k.glow = Some([10.0, 10.0, 12.0, 0.2]),
+            |k| k.beneath = whole(vec![Paint::PopClip, Paint::PopOpacity]),
             |k| k.clip.bounds[1] = 380.0,
             |k| k.blur = 24.0,
             |k| k.saturation = 1.8,

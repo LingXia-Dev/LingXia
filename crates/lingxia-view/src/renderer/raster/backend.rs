@@ -224,7 +224,9 @@ impl Backend for RasterBackend<'_> {
         let mut changed = None;
         match layer {
             Layer::Clip(shape) => clip = Some(*shape),
-            Layer::Opacity(a) | Layer::Backdrop { opacity: a, .. } => {
+            Layer::Opacity(a)
+            | Layer::Backdrop { opacity: a, .. }
+            | Layer::LiquidGlass { opacity: a, .. } => {
                 alpha = (a.clamp(0.0, 1.0) * 255.0).round() as u8
             }
             Layer::Mask(mask) => {
@@ -282,32 +284,49 @@ impl Backend for RasterBackend<'_> {
         _frame: (u16, u16),
         extent: Extent,
     ) -> Result<Pixmap, String> {
-        let Layer::Backdrop {
-            clip,
-            blur,
-            saturation,
-            ..
-        } = layer
-        else {
-            return Err("VIEW_COMPOSITE: expected backdrop".into());
-        };
-        let (width, height) = (source.width(), source.height());
-        let Some((filtered, region, kept)) = self.filtered(source, *clip, *blur, saturation)?
-        else {
-            return self.blank(extent);
-        };
-        let mut output = Pixmap::new(width, height);
-        place(
-            &mut output,
-            &filtered,
-            kept,
-            &region,
-            &[*clip],
-            self.limit,
-            self.buffers,
-            self.workers,
-        )?;
-        Ok(output)
+        match layer {
+            Layer::Backdrop {
+                clip,
+                blur,
+                saturation,
+                ..
+            } => {
+                let (width, height) = (source.width(), source.height());
+                let Some((filtered, region, kept)) =
+                    self.filtered(source, *clip, *blur, saturation)?
+                else {
+                    return self.blank(extent);
+                };
+                let mut output = Pixmap::new(width, height);
+                place(
+                    &mut output,
+                    &filtered,
+                    kept,
+                    &region,
+                    &[*clip],
+                    self.limit,
+                    self.buffers,
+                    self.workers,
+                )?;
+                Ok(output)
+            }
+            Layer::LiquidGlass {
+                shapes, material, ..
+            } => {
+                let mut output = Pixmap::new(source.width(), source.height());
+                paint_solid_glass_raster(
+                    &mut output,
+                    shapes,
+                    material,
+                    &[],
+                    self.limit,
+                    self.buffers,
+                    self.workers,
+                )?;
+                Ok(output)
+            }
+            _ => Err("VIEW_COMPOSITE: expected backdrop or liquid glass".into()),
+        }
     }
 
     const INLINE_BACKDROPS: bool = true;
@@ -320,31 +339,44 @@ impl Backend for RasterBackend<'_> {
         _frame: (u16, u16),
         clips: &[ClipSnapshot],
     ) -> Result<(), String> {
-        let Layer::Backdrop {
-            clip,
-            blur,
-            saturation,
-            ..
-        } = layer
-        else {
-            return Err("VIEW_COMPOSITE: expected backdrop".into());
-        };
-        let Some((filtered, region, kept)) = self.filtered(target, *clip, *blur, saturation)?
-        else {
-            return Ok(());
-        };
-        let mut clips = clips.to_vec();
-        clips.push(*clip);
-        place(
-            target,
-            &filtered,
-            kept,
-            &region,
-            &clips,
-            self.limit,
-            self.buffers,
-            self.workers,
-        )
+        match layer {
+            Layer::Backdrop {
+                clip,
+                blur,
+                saturation,
+                ..
+            } => {
+                let Some((filtered, region, kept)) =
+                    self.filtered(target, *clip, *blur, saturation)?
+                else {
+                    return Ok(());
+                };
+                let mut clips = clips.to_vec();
+                clips.push(*clip);
+                place(
+                    target,
+                    &filtered,
+                    kept,
+                    &region,
+                    &clips,
+                    self.limit,
+                    self.buffers,
+                    self.workers,
+                )
+            }
+            Layer::LiquidGlass {
+                shapes, material, ..
+            } => paint_solid_glass_raster(
+                target,
+                shapes,
+                material,
+                clips,
+                self.limit,
+                self.buffers,
+                self.workers,
+            ),
+            _ => Err("VIEW_COMPOSITE: expected backdrop or liquid glass".into()),
+        }
     }
 }
 
@@ -608,6 +640,66 @@ fn backdrop(
     super::blur::box_blur(&mut small, sw, sh, sigma / factor as f32, scratch);
     super::blur::upsample_window(&small, sw, sh, factor, px, [pad, pad, fw, fh]);
     out
+}
+
+fn rgba_f32_to_premul([r, g, b, a]: [f32; 4]) -> Px {
+    let to_u8 = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    super::canvas::premultiply([to_u8(r), to_u8(g), to_u8(b), to_u8(a)])
+}
+
+/// CPU Raster renders `Layer::LiquidGlass` as Tier 0 (`Solid`): `fallback_fill` + 1px `fallback_border`.
+fn paint_solid_glass_raster(
+    target: &mut Pixmap,
+    shapes: &[crate::scene::glass::GlassShape],
+    material: &crate::scene::glass::ResolvedGlassMaterial,
+    clips: &[ClipSnapshot],
+    limit: Option<IRect>,
+    buffers: &mut Buffers,
+    workers: &mut Vec<Buffers>,
+) -> Result<(), String> {
+    let fill = rgba_f32_to_premul(material.fallback_fill);
+    let border = rgba_f32_to_premul(material.fallback_border);
+    let rows = limit.map_or(0..i32::from(target.height()), |l| l.y0..l.y1);
+    let stroke_style = kurbo::Stroke::new(1.0);
+    banded_rows(target, rows, buffers, workers, &|painter| {
+        hold(painter, limit);
+        push_clips(painter, clips);
+        let visible = painter.visible();
+        // Opaque fills cover the shadow interior, including adjacent group members.
+        for shape in shapes {
+            if let Some(g) = shape.elevation(material.pixel_scale) {
+                let [x, y, w, h] = g.shape.bounds.map(|n| n as f32);
+                let [l, t, width, height] = g.extent.map(f64::from);
+                let shadow = super::shadow::ShadowCov::new(
+                    [x, y, x + w, y + h],
+                    g.shape.radii[0][0] as f32,
+                    g.sigma,
+                    Affine::IDENTITY,
+                    IRect::covering(l, t, l + width, t + height),
+                );
+                painter.draw(
+                    &shadow,
+                    Source::Solid(rgba_f32_to_premul([
+                        0.0,
+                        0.0,
+                        0.0,
+                        shape.elevation_alpha(material.pixel_scale),
+                    ])),
+                );
+            }
+        }
+        for shape in shapes {
+            let path = shape.path();
+            if let Some(mask) = super::fill::fill(path.iter(), Affine::IDENTITY, visible, 0) {
+                painter.draw(&mask, Source::Solid(fill));
+            }
+            let outline = kurbo::stroke(path.iter(), &stroke_style, &Default::default(), 0.2);
+            if let Some(mask) = super::fill::fill(outline.iter(), Affine::IDENTITY, visible, 0) {
+                painter.draw(&mask, Source::Solid(border));
+            }
+        }
+        Ok(())
+    })
 }
 
 #[cfg(test)]

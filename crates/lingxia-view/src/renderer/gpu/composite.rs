@@ -2,8 +2,11 @@
 use crate::{
     renderer::gpu::blur::{BlurPass, Edge, Source},
     renderer::gpu::color_filter::SaturationPass,
+    renderer::gpu::kawase::{self, KawaseBlurPass},
+    renderer::gpu::liquid_glass::{GlassPassParams, LiquidGlassPass},
     renderer::gpu::pass::{SceneRenderer, Target},
     scene::composite::{Backend, Extent, Layer},
+    scene::glass::{GlassShape, GlassTier, ResolvedGlassMaterial, union_bounds},
     scene::node::ClipSnapshot,
 };
 use std::ops::Range;
@@ -52,6 +55,21 @@ pub struct CompositeStats {
     pub lookup_us: u64,
     pub other_submit_us: u64,
     pub total_us: u64,
+    /// Number of Liquid Glass layers rendered in this frame.
+    pub glass_groups: u32,
+    /// The same by what they drew, ordered solid, liquid.
+    pub glass_mode_counts: [u32; 2],
+    /// CPU time encoding the Liquid Glass shader pass (µs).
+    pub glass_pass_us: u64,
+    /// Glass layers that reused their blurred page, as when only the pointer's light moved.
+    pub glass_cache_hits: u32,
+}
+
+impl CompositeStats {
+    fn record_glass(&mut self, mode: GlassTier) {
+        self.glass_groups += 1;
+        self.glass_mode_counts[mode as usize] += 1;
+    }
 }
 
 /// One scene draw of a composited frame: which step issued it, its target size and CPU µs.
@@ -74,6 +92,22 @@ pub struct Compositor {
     pool: crate::renderer::gpu::surface::Pool,
     saturation: Option<SaturationPass>,
     blur: Option<BlurPass>,
+    kawase: Option<KawaseBlurPass>,
+    liquid_glass: Option<LiquidGlassPass>,
+    /// The display's light and press glow, for the time of its render.
+    glass_light_pos: Option<[f32; 2]>,
+    glass_press_glow: Option<[f32; 4]>,
+    /// The page under the overlay being drawn, for the time of its render.
+    underlay: Option<super::underlay::Underlay>,
+    /// What glass sees where the page is cut open to a live web view, whose pixels are the
+    /// system's: the page's canvas.
+    canvas: [u8; 4],
+    /// Where those holes are, in device pixels.
+    holes: Vec<kurbo::Rect>,
+    /// Frames in a row drawn without composition.
+    direct_frames: u64,
+    /// Cached `(sharp_bg, blur_bg)` pairs keyed by `BackdropKey`, reused when only the light moves.
+    glass_blurs: crate::renderer::backdrop_cache::BackdropCache<(Surface, Surface)>,
     depth: Vec<(u16, u16, wgpu::TextureView)>,
     depth_allocations: u64,
     images: crate::renderer::gpu::images::ImageTextures,
@@ -98,10 +132,18 @@ impl Compositor {
     /// Discard idle textures and depth on suspend. Older leases cannot refill the pool.
     pub fn clear(&mut self) {
         self.backdrops.clear();
+        self.glass_blurs.clear();
         self.pool.clear();
         self.depth.clear();
         self.images.clear();
         self.glyph_cache = Default::default();
+    }
+
+    /// Drop what only speeds up coming frames: filtered backdrops and idle textures.
+    pub(crate) fn release_transient(&mut self) {
+        self.backdrops.clear();
+        self.glass_blurs.clear();
+        self.pool.release_idle();
     }
 
     pub fn texture_stats(&self) -> TextureStats {
@@ -126,6 +168,15 @@ impl Compositor {
             pool: Default::default(),
             saturation: None,
             blur: None,
+            kawase: None,
+            liquid_glass: None,
+            glass_light_pos: None,
+            glass_press_glow: None,
+            underlay: None,
+            canvas: [0; 4],
+            holes: Vec::new(),
+            direct_frames: 0,
+            glass_blurs: Default::default(),
             depth: Vec::new(),
             depth_allocations: 0,
             images: Default::default(),
@@ -163,6 +214,22 @@ impl Compositor {
         self.budget_warned
     }
 
+    /// The page drew a frame without composition: after some of them it keeps nothing for one.
+    pub(crate) fn drew_direct(&mut self) {
+        self.direct_frames += 1;
+        if self.direct_frames == super::surface::IDLE_FRAMES {
+            self.release_transient();
+            self.depth.clear();
+        }
+    }
+
+    /// What glass over `region` sees where the page is cut open there, if it is.
+    fn behind_holes(&self, region: &crate::scene::backdrop_region::Region) -> Option<[u8; 4]> {
+        let region = region.bounds();
+        (self.underlay.is_some() || self.holes.iter().any(|hole| hole.overlaps(region)))
+            .then_some(self.canvas)
+    }
+
     /// Fit `plan` beside the textures earlier frames still hold; a frame that does not fit
     /// draws its deepest groups flattened rather than failing. Also returns how many.
     pub(crate) fn fit(
@@ -170,9 +237,12 @@ impl Compositor {
         plan: crate::scene::composite::Plan,
     ) -> (crate::scene::composite::Plan, u32) {
         let (width, height) = plan.dimensions();
-        self.pool.set_frame(width, height);
+        self.direct_frames = 0;
+        self.pool.start_frame(width, height);
         // Cached backdrops are only a speedup; they yield before the frame loses a group.
-        while plan.working_bytes() > self.pool.available() && self.backdrops.evict_oldest() {}
+        while plan.working_bytes() > self.pool.available()
+            && (self.backdrops.evict_oldest() || self.glass_blurs.evict_oldest())
+        {}
         let available = self.pool.available();
         let (plan, flattened) = plan.within(available);
         if flattened > 0 && !self.budget_warned {
@@ -232,7 +302,15 @@ impl Compositor {
     where
         F: FnMut(Range<usize>, (u16, u16), &mut Scene, &mut TextureBindings) -> Result<(), String>,
     {
-        self.render_keyed(plan, device, queue, draw, Default::default(), None)
+        self.render_keyed(
+            plan,
+            device,
+            queue,
+            draw,
+            Default::default(),
+            None,
+            Vec::new(),
+        )
     }
 
     fn render_keyed<F>(
@@ -243,6 +321,7 @@ impl Compositor {
         draw: F,
         backdrops: std::collections::VecDeque<crate::renderer::backdrop_cache::BackdropKey>,
         kept: Option<Kept>,
+        reaches: Vec<[f32; 4]>,
     ) -> Result<Surface, String>
     where
         F: FnMut(Range<usize>, (u16, u16), &mut Scene, &mut TextureBindings) -> Result<(), String>,
@@ -256,12 +335,22 @@ impl Compositor {
             draw,
             backdrops,
             uncleared: Vec::new(),
+            glass_commands: Vec::new(),
             pending: Vec::new(),
             targets: Vec::new(),
+            reaches,
             kept,
         };
-        let surface = plan.render(&mut gpu)?;
-        gpu.settle(&surface)?;
+        let result = plan.render(&mut gpu).and_then(|surface| {
+            gpu.settle(&surface)?;
+            Ok::<_, String>(surface)
+        });
+        // A rejected frame can still have published sharp/blur cache entries.
+        if !gpu.glass_commands.is_empty() {
+            queue.submit(gpu.glass_commands.drain(..));
+            gpu.resources.stats.submits += 1;
+        }
+        let surface = result?;
         for (target, record) in gpu.targets.iter().zip(&mut gpu.resources.draws) {
             if target.same(&surface) {
                 record.kind = "root";
@@ -273,6 +362,11 @@ impl Compositor {
     /// Backdrop images held for later frames: their count and bytes.
     pub fn cached_backdrops(&self) -> (usize, u64) {
         (self.backdrops.len(), self.backdrops.bytes())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn cached_glass(&self) -> usize {
+        self.glass_blurs.len()
     }
 
     /// Backdrops captured and filtered so far, rather than taken from the cache.
@@ -312,7 +406,26 @@ impl Compositor {
         let started = std::time::Instant::now();
         let cull = kept.as_ref().map(|kept| kept.bounds());
         let (plan, flattened) = self.fit(display.composition_plan()?);
-        let backdrops = crate::renderer::backdrop_cache::keys(&plan, display);
+        let backdrops = crate::renderer::backdrop_cache::keys(&plan, display, true);
+        // Scrolling under glass gives it a new key each frame, and an old one does not return.
+        self.glass_blurs.retain(|key| backdrops.contains(key));
+        let glasses = plan
+            .steps()
+            .iter()
+            .filter(|step| {
+                matches!(
+                    step,
+                    crate::scene::composite::Step::Push(
+                        Layer::Backdrop { .. } | Layer::LiquidGlass { .. }
+                    )
+                )
+            })
+            .count();
+        let reaches = if glasses > 1 {
+            display.reaches()?
+        } else {
+            Vec::new()
+        };
         let plan_us = crate::renderer::micros(started);
         // Move caches out for the callback's lifetime; restore them on errors too.
         let mut images = std::mem::take(&mut self.images);
@@ -329,6 +442,11 @@ impl Compositor {
                 )
             })
             .collect();
+        self.glass_light_pos = display.glass_light_pos;
+        self.glass_press_glow = display.glass_press_glow;
+        self.underlay = display.underlay.clone();
+        self.canvas = display.canvas;
+        self.holes = display.web_holes()?;
         let result = self.render_keyed(
             &plan,
             device,
@@ -367,7 +485,12 @@ impl Compositor {
             },
             backdrops,
             kept,
+            reaches,
         );
+        self.glass_light_pos = None;
+        self.glass_press_glow = None;
+        self.underlay = None;
+        self.holes.clear();
         images.retain(
             display
                 .bitmaps()
@@ -395,8 +518,13 @@ struct Gpu<'a, F> {
     uncleared: Vec<Surface>,
     /// Work recorded for a surface and not drawn yet: one pass draws it when the surface is read.
     pending: Vec<Pending>,
+    // Glass binds private uniforms. Submit it ahead of the next consumer, in
+    // the same queue call, without deferring Vello's shared scratch uploads.
+    glass_commands: Vec<wgpu::CommandBuffer>,
     /// Each draw's target, beside its record, to mark the output's draws once it is known.
     targets: Vec<Surface>,
+    /// What each drawn index can touch; empty when no second backdrop could profit.
+    reaches: Vec<[f32; 4]>,
     /// The previous frame's output and the boxes this frame changes: drawn only there.
     kept: Option<Kept>,
 }
@@ -460,6 +588,9 @@ struct Pending {
     /// the set keeps them.
     content: Option<TextureBindings>,
     placed: Vec<(TextureId, wgpu::TextureView)>,
+    /// What the recording draws over, as frame boxes `[x0, y0, x1, y1]`: elsewhere the target
+    /// already holds everything beneath.
+    touched: Vec<[f32; 4]>,
     /// Surfaces the scene samples, held so the pool cannot lease them out before the pass.
     sources: Vec<Surface>,
     held_bytes: u64,
@@ -478,6 +609,13 @@ impl Pending {
 }
 
 impl<F> Gpu<'_, F> {
+    fn blank_surface(&mut self, extent: Extent) -> Result<Surface, String> {
+        let (width, height) = size(extent);
+        let surface = self.resources.pool.lease(self.device, width, height)?;
+        self.uncleared.push(surface.clone());
+        Ok(surface)
+    }
+
     /// A pooled surface for a target the next pass overwrites entirely: no clear pass, no submit.
     fn overwritten(&mut self, width: u16, height: u16) -> Result<Surface, String> {
         self.resources.pool.lease(self.device, width, height)
@@ -494,6 +632,7 @@ impl<F> Gpu<'_, F> {
             scene: Scene::new(size.width, size.height),
             content: None,
             placed: Vec::new(),
+            touched: Vec::new(),
             sources: Vec::new(),
             held_bytes: 0,
         });
@@ -515,6 +654,28 @@ impl<F> Gpu<'_, F> {
             self.settle(target)?;
         }
         Ok(self.pending(target))
+    }
+
+    /// [`Self::settle`] before a backdrop reads `surface` under `area` (frame `[x, y, w, h]`).
+    /// Each settle is a pass over the whole surface, the dearest thing a tiled GPU does, so work
+    /// recorded elsewhere waits: a column of cards takes one pass, not one each. The blur's
+    /// fringe may then miss a neighbour's shadow, which glass has no business sampling.
+    fn settle_under(&mut self, surface: &Surface, area: [f32; 4]) -> Result<(), String> {
+        let [x, y, w, h] = area;
+        let clear = !self.uncleared.iter().any(|held| held.same(surface))
+            && self
+                .pending
+                .iter()
+                .find(|p| p.target.same(surface))
+                .is_none_or(|p| {
+                    p.touched.iter().all(|&[x0, y0, x1, y1]| {
+                        x0 >= x + w || x1 <= x || y0 >= y + h || y1 <= y || x0 >= x1 || y0 >= y1
+                    })
+                });
+        if clear {
+            return Ok(());
+        }
+        self.settle(surface)
     }
 
     /// Draw `surface`'s recorded work, or clear it if it is still blank, before it is read.
@@ -554,7 +715,8 @@ impl<F> Gpu<'_, F> {
             multiview_mask: None,
         }));
         let started = std::time::Instant::now();
-        self.queue.submit([encoder.finish()]);
+        self.queue
+            .submit(self.glass_commands.drain(..).chain([encoder.finish()]));
         self.resources.stats.other_submit_us += crate::renderer::micros(started);
         self.resources.stats.clears += 1;
         self.resources.stats.submits += 1;
@@ -587,7 +749,7 @@ impl<F> Gpu<'_, F> {
         let (width, height) = (size.width, size.height);
         let pixels = u64::from(width) * u64::from(height);
         let depth = self.resources.depth_view(self.device, &size);
-        let [encode, submit] = self.resources.renderer.draw(
+        let [encode, submit] = self.resources.renderer.draw_after(
             self.device,
             self.queue,
             scene,
@@ -598,6 +760,7 @@ impl<F> Gpu<'_, F> {
                 depth: Some(&depth),
                 init,
             },
+            &mut self.glass_commands,
         )?;
         let stats = &mut self.resources.stats;
         stats.draws += 1;
@@ -628,6 +791,10 @@ fn image(scene: &mut Scene, source: &Surface, id: TextureId, at: (f64, f64)) {
         at.1 + size.height as f64,
     ));
     scene.reset_paint_transform();
+}
+
+fn corners([x, y, w, h]: [f32; 4]) -> [f32; 4] {
+    [x, y, x + w, y + h]
 }
 
 fn size([x0, y0, x1, y1]: Extent) -> (u16, u16) {
@@ -677,18 +844,20 @@ where
     fn root(&mut self, extent: Extent) -> Result<Surface, String> {
         let (width, height) = size(extent);
         let Some(kept) = self.kept.as_ref() else {
-            return self.blank(extent);
+            return self.blank_surface(extent);
         };
         let size = kept.surface.size();
         if (size.width, size.height) != (width, height) {
             self.kept = None;
-            return self.blank(extent);
+            return self.blank_surface(extent);
         }
         let surface = kept.surface.clone();
         let [r, g, b, a] = kept.canvas;
+        let boxes: Vec<_> = kept.boxes.iter().map(|b| b.map(f32::from)).collect();
         // The boxes start from the page background, which is opaque: drawn over the kept
         // frame, they replace it there.
         let index = self.pending(&surface);
+        self.pending[index].touched.extend(boxes);
         let scene = &mut self.pending[index].scene;
         origin(scene, extent);
         hold(scene, &self.kept);
@@ -704,10 +873,7 @@ where
     }
 
     fn blank(&mut self, extent: Extent) -> Result<Surface, String> {
-        let (width, height) = size(extent);
-        let surface = self.resources.pool.lease(self.device, width, height)?;
-        self.uncleared.push(surface.clone());
-        Ok(surface)
+        self.blank_surface(extent)
     }
 
     fn draw(
@@ -723,6 +889,12 @@ where
         let started = std::time::Instant::now();
         let index = self.pending(target);
         let pending = &mut self.pending[index];
+        match self.reaches.get(span.clone()) {
+            Some(reaches) => pending
+                .touched
+                .extend(reaches.iter().filter(|r| r[0] < r[2] && r[1] < r[3])),
+            None => pending.touched.push(extent.map(f32::from)),
+        }
         origin(&mut pending.scene, extent);
         hold(&mut pending.scene, &self.kept);
         for clip in clips {
@@ -753,7 +925,8 @@ where
             source.texture().size(),
         );
         let started = std::time::Instant::now();
-        self.queue.submit([encoder.finish()]);
+        self.queue
+            .submit(self.glass_commands.drain(..).chain([encoder.finish()]));
         self.resources.stats.other_submit_us += crate::renderer::micros(started);
         let stats = &mut self.resources.stats;
         stats.copies += 1;
@@ -779,6 +952,7 @@ where
         let started = std::time::Instant::now();
         let index = self.pending_beside(target, source)?;
         let pending = &mut self.pending[index];
+        pending.touched.push(source_extent.map(f32::from));
         let at = (f64::from(source_extent[0]), f64::from(source_extent[1]));
         if let Some((blurred, scale)) = &blurred {
             let id = pending.place(blurred);
@@ -814,9 +988,9 @@ where
         }
         match layer {
             Layer::Clip(clip) => scene.push_clip_path(&smooth_path(clip)),
-            Layer::Opacity(alpha) | Layer::Backdrop { opacity: alpha, .. } => {
-                scene.push_opacity_layer(*alpha)
-            }
+            Layer::Opacity(alpha)
+            | Layer::Backdrop { opacity: alpha, .. }
+            | Layer::LiquidGlass { opacity: alpha, .. } => scene.push_opacity_layer(*alpha),
             Layer::Mask(_) | Layer::Blur(_) => scene.push_layer(None, None, None, None, None),
         }
         image(scene, source, id, at);
@@ -851,12 +1025,28 @@ where
         frame: (u16, u16),
         extent: Extent,
     ) -> Result<Surface, String> {
-        let Layer::Backdrop { clip, .. } = layer else {
-            return Err("VIEW_COMPOSITE: expected backdrop".into());
-        };
-        match self.backdrop(source, source_extent, layer, frame)? {
-            Some((filtered, region)) => self.place(&filtered, &region, clip, extent),
-            None => self.blank(extent),
+        match layer {
+            Layer::Backdrop { clip, .. } => {
+                match self.backdrop(source, source_extent, layer, frame)? {
+                    Some((filtered, region)) => self.place(&filtered, &region, clip, extent),
+                    None => self.blank_surface(extent),
+                }
+            }
+            Layer::LiquidGlass {
+                shapes,
+                merge_k,
+                material,
+                ..
+            } => self.liquid_glass_surface(
+                source,
+                source_extent,
+                shapes,
+                *merge_k,
+                *material,
+                frame,
+                extent,
+            ),
+            _ => Err("VIEW_COMPOSITE: expected backdrop or liquid glass".into()),
         }
     }
 
@@ -870,32 +1060,51 @@ where
         frame: (u16, u16),
         clips: &[ClipSnapshot],
     ) -> Result<(), String> {
-        let Layer::Backdrop { clip, .. } = layer else {
-            return Err("VIEW_COMPOSITE: expected backdrop".into());
-        };
-        let Some((filtered, region)) = self.backdrop(target, target_extent, layer, frame)? else {
-            return Ok(());
-        };
-        let index = self.pending_beside(target, &filtered)?;
-        let pending = &mut self.pending[index];
-        let id = pending.place(&filtered);
-        let scene = &mut pending.scene;
-        origin(scene, target_extent);
-        hold(scene, &self.kept);
-        for clip in clips {
-            scene.push_clip_path(&smooth_path(clip));
+        match layer {
+            Layer::Backdrop { clip, .. } => {
+                let Some((filtered, region)) =
+                    self.backdrop(target, target_extent, layer, frame)?
+                else {
+                    return Ok(());
+                };
+                let index = self.pending_beside(target, &filtered)?;
+                let pending = &mut self.pending[index];
+                pending.touched.push(corners(clip.extent()));
+                let id = pending.place(&filtered);
+                let scene = &mut pending.scene;
+                origin(scene, target_extent);
+                hold(scene, &self.kept);
+                for clip in clips {
+                    scene.push_clip_path(&smooth_path(clip));
+                }
+                scene.push_clip_path(&smooth_path(clip));
+                image_paint(scene, &filtered, Default::default(), id);
+                scene.set_paint_transform(region.placement());
+                scene.fill_rect(&region.bounds());
+                scene.reset_paint_transform();
+                scene.pop_clip();
+                for _ in clips {
+                    scene.pop_clip();
+                }
+                release(scene, &self.kept);
+                Ok(())
+            }
+            Layer::LiquidGlass {
+                shapes,
+                merge_k,
+                material,
+                ..
+            } => self.liquid_glass_into(
+                target,
+                target_extent,
+                shapes,
+                *merge_k,
+                *material,
+                frame,
+                clips,
+            ),
+            _ => Err("VIEW_COMPOSITE: expected backdrop or liquid glass".into()),
         }
-        scene.push_clip_path(&smooth_path(clip));
-        image_paint(scene, &filtered, Default::default(), id);
-        scene.set_paint_transform(region.placement());
-        scene.fill_rect(&region.bounds());
-        scene.reset_paint_transform();
-        scene.pop_clip();
-        for _ in clips {
-            scene.pop_clip();
-        }
-        release(scene, &self.kept);
-        Ok(())
     }
 
     fn reuse(
@@ -945,7 +1154,6 @@ impl<F> Gpu<'_, F> {
         else {
             return Err("VIEW_COMPOSITE: expected backdrop".into());
         };
-        self.settle(source)?;
         let key = self.backdrops.pop_front();
         let Some(region) =
             crate::scene::backdrop_region::Region::new(*clip, frame.0, frame.1, *blur)?
@@ -958,6 +1166,33 @@ impl<F> Gpu<'_, F> {
         {
             return Ok(None);
         }
+        let filtered = self.cached_filter(
+            source,
+            source_extent,
+            clip.extent(),
+            &region,
+            *blur,
+            *saturation,
+            key,
+            frame,
+            false,
+        )?;
+        Ok(Some((filtered, region)))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn cached_filter(
+        &mut self,
+        source: &Surface,
+        source_extent: Extent,
+        under: [f32; 4],
+        region: &crate::scene::backdrop_region::Region,
+        blur: f32,
+        saturation: crate::scene::color_filter::Saturation,
+        key: Option<crate::renderer::backdrop_cache::BackdropKey>,
+        frame: (u16, u16),
+        fills_holes: bool,
+    ) -> Result<Surface, String> {
         let started = std::time::Instant::now();
         let cached = key
             .as_ref()
@@ -965,11 +1200,33 @@ impl<F> Gpu<'_, F> {
         self.resources.stats.lookup_us += crate::renderer::micros(started);
         if let Some(filtered) = cached {
             self.resources.stats.backdrop_hits += 1;
-            return Ok(Some((filtered, region)));
+            return Ok(filtered);
         }
+        // Only a miss reads the source. Keep cached layers in the pending draw.
+        self.settle_under(source, under)?;
         self.resources.backdrop_filters += 1;
         self.resources.stats.backdrop_misses += 1;
-        let filtered = self.filtered(source, source_extent, &region, *blur, *saturation)?;
+        let filtered = match self.resources.behind_holes(region).filter(|_| fills_holes) {
+            Some(canvas) => {
+                let under = self.resources.underlay.clone();
+                let filled = self.over_underlay(
+                    source,
+                    source_extent,
+                    under.as_ref(),
+                    canvas,
+                    region,
+                    frame,
+                )?;
+                let extent = [
+                    region.x,
+                    region.y,
+                    region.x + region.width,
+                    region.y + region.height,
+                ];
+                self.filtered(&filled, extent, region, blur, saturation)?
+            }
+            None => self.filtered(source, source_extent, region, blur, saturation)?,
+        };
         if let Some(key) = key {
             let bytes = u64::from(region.filtered_width) * u64::from(region.filtered_height) * 4;
             // A quarter of the frame's lease budget, itself under `compositeBytes`;
@@ -981,7 +1238,7 @@ impl<F> Gpu<'_, F> {
                 .insert(key, filtered.clone(), bytes, budget);
             self.resources.stats.lookup_us += crate::renderer::micros(started);
         }
-        Ok(Some((filtered, region)))
+        Ok(filtered)
     }
 
     /// The owner's surface: `filtered` stretched over the backdrop's region, within its clip.
@@ -1072,7 +1329,8 @@ impl<F> Gpu<'_, F> {
                 )?;
         }
         let started = std::time::Instant::now();
-        self.queue.submit([encoder.finish()]);
+        self.queue
+            .submit(self.glass_commands.drain(..).chain([encoder.finish()]));
         self.resources.stats.other_submit_us += crate::renderer::micros(started);
         let stats = &mut self.resources.stats;
         stats.submits += 1;
@@ -1109,11 +1367,475 @@ impl<F> Gpu<'_, F> {
                 Edge::Transparent,
             )?;
         let started = std::time::Instant::now();
-        self.queue.submit([encoder.finish()]);
+        self.queue
+            .submit(self.glass_commands.drain(..).chain([encoder.finish()]));
         self.resources.stats.other_submit_us += crate::renderer::micros(started);
         let stats = &mut self.resources.stats;
         stats.submits += 1;
         stats.filter_pixels += u64::from(width) * u64::from(height);
         Ok((blurred, f64::from(scale)))
+    }
+
+    /// Filters what `shapes` show of `source`; `None` where the glass draws nothing.
+    #[allow(clippy::too_many_arguments)]
+    fn glass(
+        &mut self,
+        source: &Surface,
+        source_extent: Extent,
+        shapes: &[GlassShape],
+        merge_k: f32,
+        material: ResolvedGlassMaterial,
+        frame: (u16, u16),
+    ) -> Result<Option<Glass>, String> {
+        // Consume the slot even for solid and undamaged glass so the next backdrop never looks up
+        // this layer's pixels.
+        let key = self.backdrops.pop_front();
+        self.resources.stats.record_glass(material.mode);
+        let Some(bounds) = union_bounds(shapes) else {
+            return Ok(None);
+        };
+        let union_clip = ClipSnapshot {
+            bounds,
+            radius: 0.0,
+            radii: None,
+            transform: None,
+        };
+        let filtered = match material.mode {
+            GlassTier::Solid => None,
+            GlassTier::Liquid => {
+                let Some(drawn) = self.run_liquid_glass_pass(
+                    source,
+                    source_extent,
+                    union_clip,
+                    key,
+                    shapes,
+                    merge_k,
+                    material,
+                    frame,
+                )?
+                else {
+                    return Ok(None);
+                };
+                Some(drawn)
+            }
+        };
+        Ok(Some(Glass { bounds, filtered }))
+    }
+
+    /// Draws glass into `target`, over what it already holds.
+    #[allow(clippy::too_many_arguments)]
+    fn liquid_glass_into(
+        &mut self,
+        target: &mut Surface,
+        target_extent: Extent,
+        shapes: &[GlassShape],
+        merge_k: f32,
+        material: ResolvedGlassMaterial,
+        frame: (u16, u16),
+        clips: &[ClipSnapshot],
+    ) -> Result<(), String> {
+        let Some(glass) = self.glass(target, target_extent, shapes, merge_k, material, frame)?
+        else {
+            return Ok(());
+        };
+        let index = match &glass.filtered {
+            Some((filtered, _)) => self.pending_beside(target, filtered)?,
+            None => self.pending(target),
+        };
+        let pending = &mut self.pending[index];
+        pending.touched.push(corners(glass.bounds));
+        let id = glass
+            .filtered
+            .as_ref()
+            .map(|(filtered, _)| pending.place(filtered));
+        let scene = &mut pending.scene;
+        origin(scene, target_extent);
+        hold(scene, &self.kept);
+        for clip in clips {
+            scene.push_clip_path(&smooth_path(clip));
+        }
+        glass.paint(scene, id, shapes, &material);
+        for _ in clips {
+            scene.pop_clip();
+        }
+        release(scene, &self.kept);
+        Ok(())
+    }
+
+    /// Glass on a surface of its own, of `extent`: a group that fades or nests.
+    #[allow(clippy::too_many_arguments)]
+    fn liquid_glass_surface(
+        &mut self,
+        source: &Surface,
+        source_extent: Extent,
+        shapes: &[GlassShape],
+        merge_k: f32,
+        material: ResolvedGlassMaterial,
+        frame: (u16, u16),
+        extent: Extent,
+    ) -> Result<Surface, String> {
+        let Some(glass) = self.glass(source, source_extent, shapes, merge_k, material, frame)?
+        else {
+            return self.blank_surface(extent);
+        };
+        let (width, height) = size(extent);
+        let output = self.overwritten(width, height)?;
+        let mut scene = Scene::new(width, height);
+        origin(&mut scene, extent);
+        let mut bindings = TextureBindings::new();
+        let id = glass.filtered.as_ref().map(|(filtered, _)| {
+            bindings.insert(TextureId(1), filtered.view().clone());
+            TextureId(1)
+        });
+        glass.paint(&mut scene, id, shapes, &material);
+        self.render(
+            &scene,
+            &bindings,
+            &output,
+            TargetInit::Clear(Default::default()),
+            "backdrop",
+        )?;
+        Ok(output)
+    }
+
+    /// `region` of `source` over the page beneath the overlay, stretched to the `frame`.
+    fn over_underlay(
+        &mut self,
+        source: &Surface,
+        source_extent: Extent,
+        under: Option<&super::underlay::Underlay>,
+        behind_holes: [u8; 4],
+        region: &crate::scene::backdrop_region::Region,
+        frame: (u16, u16),
+    ) -> Result<Surface, String> {
+        let output = self.overwritten(region.width, region.height)?;
+        let mut scene = Scene::new(region.width, region.height);
+        scene.set_transform(kurbo::Affine::translate((
+            -f64::from(region.x),
+            -f64::from(region.y),
+        )));
+        let mut bindings = TextureBindings::new();
+        let whole = kurbo::Rect::new(0.0, 0.0, f64::from(frame.0), f64::from(frame.1));
+        let [r, g, b, _] = behind_holes;
+        scene.set_paint(peniko::color::AlphaColor::<peniko::color::Srgb>::from_rgba8(r, g, b, 255));
+        scene.fill_rect(&whole);
+        if let Some((view, [width, height], place)) =
+            under.and_then(|under| Some((under.view.as_ref()?, under.size, under.place)))
+        {
+            let [x, y, w, h] = place.map(f64::from);
+            let place = kurbo::Rect::from_origin_size(
+                (x * whole.width(), y * whole.height()),
+                (w * whole.width(), h * whole.height()),
+            );
+            bindings.insert(TextureId(1), view.clone());
+            scene.set_paint(vello_gpu::Image {
+                image: vello_gpu::ImageSource::external_texture(
+                    TextureId(1),
+                    vello_gpu::TextureRegion::Rect(vello_gpu::RectU16::new(0, 0, width, height)),
+                    true,
+                ),
+                sampler: Default::default(),
+            });
+            scene.set_paint_transform(
+                kurbo::Affine::translate(place.origin().to_vec2())
+                    * kurbo::Affine::scale_non_uniform(
+                        place.width() / f64::from(width),
+                        place.height() / f64::from(height),
+                    ),
+            );
+            scene.fill_rect(&place);
+            scene.reset_paint_transform();
+        }
+        bindings.insert(TextureId(2), source.view().clone());
+        image(
+            &mut scene,
+            source,
+            TextureId(2),
+            (f64::from(source_extent[0]), f64::from(source_extent[1])),
+        );
+        self.render(
+            &scene,
+            &bindings,
+            &output,
+            TargetInit::Clear(Default::default()),
+            "underlay",
+        )?;
+        Ok(output)
+    }
+
+    /// Captures the expanded background region, runs `BlurPass` + `LiquidGlassPass` in a single
+    /// command encoder, and returns the premultiplied glass texture covering `region`.
+    #[allow(clippy::too_many_arguments)]
+    fn run_liquid_glass_pass(
+        &mut self,
+        source: &Surface,
+        source_extent: Extent,
+        union_clip: ClipSnapshot,
+        key: Option<crate::renderer::backdrop_cache::BackdropKey>,
+        shapes: &[GlassShape],
+        merge_k: f32,
+        material: ResolvedGlassMaterial,
+        frame: (u16, u16),
+    ) -> Result<Option<(Surface, crate::scene::backdrop_region::Region)>, String> {
+        let Some(region) = crate::scene::backdrop_region::Region::new_with_margin(
+            union_clip,
+            frame.0,
+            frame.1,
+            material.blur_radius,
+            material.refraction_margin(),
+        )?
+        else {
+            return Ok(None);
+        };
+        if let Some(kept) = &self.kept
+            && !kept.touches(region.bounds())
+        {
+            return Ok(None);
+        }
+        let (x, y) = (
+            region.x.checked_sub(source_extent[0]),
+            region.y.checked_sub(source_extent[1]),
+        );
+        let (Some(x), Some(y)) = (x, y) else {
+            return Err("VIEW_COMPOSITE: liquid glass region outside its source".into());
+        };
+        if region.x + region.width > source_extent[2] || region.y + region.height > source_extent[3]
+        {
+            return Err("VIEW_COMPOSITE: liquid glass region outside its source".into());
+        }
+
+        // Its tint is all it shows: no capture, no blur.
+        let hides_page = material.hides_page();
+        let cached = key
+            .as_ref()
+            .filter(|_| !hides_page)
+            .and_then(|k| self.resources.glass_blurs.get(k))
+            .filter(|(s, _)| {
+                let sz = s.size();
+                sz.width == region.width && sz.height == region.height
+            });
+        // Only a fresh capture reads the source. On a hit, keep recording
+        // placement alongside the pending labels and controls.
+        if cached.is_none() && !hides_page {
+            self.settle_under(source, union_clip.bounds)?;
+        }
+        let output = self.overwritten(region.width, region.height)?;
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        let (sharp, blurred, cache_hit) = if let Some((sharp, blurred)) = cached {
+            self.resources.stats.glass_cache_hits += 1;
+            (sharp, blurred, true)
+        } else if hides_page {
+            let tint = self.overwritten(1, 1)?;
+            let [r, g, b, _] = material.tint_color.map(f64::from);
+            encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("lingxia glass tint"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: tint.view(),
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color { r, g, b, a: 1.0 }),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                ..Default::default()
+            });
+            (tint.clone(), tint, false)
+        } else {
+            let under = self.resources.underlay.clone();
+            let behind_holes = self.resources.behind_holes(&region);
+            let sharp = match behind_holes {
+                Some(canvas) => self.over_underlay(
+                    source,
+                    source_extent,
+                    under.as_ref(),
+                    canvas,
+                    &region,
+                    frame,
+                )?,
+                None => self.overwritten(region.width, region.height)?,
+            };
+            let (iterations, kawase_offset) = kawase::schedule(material.blur_radius);
+            let mip_dims = kawase::mip_sizes(region.width, region.height, iterations);
+            let mut mips = Vec::with_capacity(mip_dims.len());
+            for (mw, mh) in mip_dims {
+                mips.push(self.overwritten(mw, mh)?);
+            }
+            if behind_holes.is_none() {
+                encoder.copy_texture_to_texture(
+                    wgpu::TexelCopyTextureInfo {
+                        texture: source.texture(),
+                        mip_level: 0,
+                        origin: wgpu::Origin3d {
+                            x: u32::from(x),
+                            y: u32::from(y),
+                            z: 0,
+                        },
+                        aspect: wgpu::TextureAspect::All,
+                    },
+                    sharp.texture().as_image_copy(),
+                    wgpu::Extent3d {
+                        width: u32::from(region.width),
+                        height: u32::from(region.height),
+                        depth_or_array_layers: 1,
+                    },
+                );
+            }
+            let mip_textures: Vec<&wgpu::Texture> = mips.iter().map(|s| s.texture()).collect();
+            self.resources
+                .kawase
+                .get_or_insert_with(|| KawaseBlurPass::new(self.device))
+                .apply(
+                    self.device,
+                    &mut encoder,
+                    sharp.texture(),
+                    &mip_textures,
+                    kawase_offset,
+                )?;
+            let blurred = mips.swap_remove(0);
+            if let Some(key) = key {
+                let sharp_bytes = u64::from(region.width) * u64::from(region.height) * 4;
+                let blur_sz = blurred.size();
+                let blur_bytes = u64::from(blur_sz.width) * u64::from(blur_sz.height) * 4;
+                let budget = crate::renderer::gpu::surface::lease_budget(frame.0, frame.1) / 4;
+                self.resources.glass_blurs.insert(
+                    key,
+                    (sharp.clone(), blurred.clone()),
+                    sharp_bytes + blur_bytes,
+                    budget,
+                );
+            }
+            (sharp, blurred, false)
+        };
+
+        let ox = f32::from(region.x);
+        let oy = f32::from(region.y);
+        let local_shapes: Vec<GlassShape> = shapes
+            .iter()
+            .map(|s| GlassShape {
+                bounds: [s.bounds[0] - ox, s.bounds[1] - oy, s.bounds[2], s.bounds[3]],
+                radii: s.radii,
+            })
+            .collect();
+        let press_glow = match self.resources.glass_press_glow.filter(|&[gx, gy, ..]| {
+            // The whole of a fused group is one piece of glass; the one beside it is not.
+            material.interactive
+                && shapes.iter().any(|shape| {
+                    crate::scene::glass::pressed(shape.bounds, [gx, gy], material.pixel_scale)
+                })
+        }) {
+            Some([gx, gy, gr, gi]) => [gx - ox, gy - oy, gr, gi],
+            None => [0.0; 4],
+        };
+        let params = GlassPassParams {
+            capture_width: region.width,
+            capture_height: region.height,
+            light_pos: self
+                .resources
+                .glass_light_pos
+                .filter(|_| material.interactive)
+                .map(|[x, y]| [x - ox, y - oy]),
+            press_glow,
+            merge_k,
+            material,
+            shapes: local_shapes,
+        };
+        let started = std::time::Instant::now();
+        self.resources
+            .liquid_glass
+            .get_or_insert_with(|| LiquidGlassPass::new(self.device))
+            .apply(
+                self.device,
+                &mut encoder,
+                sharp.texture(),
+                blurred.texture(),
+                output.texture(),
+                &params,
+            )?;
+        self.glass_commands.push(encoder.finish());
+        let elapsed = crate::renderer::micros(started);
+        let stats = &mut self.resources.stats;
+        stats.glass_pass_us += elapsed;
+        if !cache_hit && !hides_page {
+            stats.copies += 1;
+            let cap_px = u64::from(region.width) * u64::from(region.height);
+            stats.copy_pixels += cap_px;
+            stats.capture_pixels += cap_px;
+            let blur_sz = blurred.size();
+            stats.filter_pixels += u64::from(blur_sz.width) * u64::from(blur_sz.height);
+        }
+        Ok(Some((output, region)))
+    }
+}
+
+fn srgb_rgba(c: [f32; 4]) -> peniko::color::AlphaColor<peniko::color::Srgb> {
+    peniko::color::AlphaColor::<peniko::color::Srgb>::new(c)
+}
+
+fn paint_glass_elevation(scene: &mut Scene, shapes: &[GlassShape], scale: f32) {
+    for shape in shapes {
+        scene.set_paint(srgb_rgba([0.0, 0.0, 0.0, shape.elevation_alpha(scale)]));
+        if let Some(g) = shape.elevation(scale) {
+            let [x, y, w, h] = g.shape.bounds;
+            scene.push_clip_path(&g.knockout());
+            scene.fill_blurred_rounded_rect(
+                &kurbo::Rect::new(x, y, x + w, y + h),
+                g.shape.radii[0][0] as f32,
+                g.sigma,
+            );
+            scene.pop_clip();
+        }
+    }
+}
+
+/// Glass ready to draw: its box, and what shows through it with the region that covers.
+struct Glass {
+    bounds: [f32; 4],
+    filtered: Option<(Surface, crate::scene::backdrop_region::Region)>,
+}
+
+impl Glass {
+    /// `id` is how the scene names the filtered surface.
+    fn paint(
+        &self,
+        scene: &mut Scene,
+        id: Option<TextureId>,
+        shapes: &[GlassShape],
+        material: &ResolvedGlassMaterial,
+    ) {
+        match self.filtered.as_ref().zip(id) {
+            Some(((filtered, region), id)) => image(
+                scene,
+                filtered,
+                id,
+                (f64::from(region.x), f64::from(region.y)),
+            ),
+            None => paint_solid_glass(scene, shapes, material),
+        }
+    }
+}
+
+/// The device-pixel line just inside a shape's edge, whole pixels where the edge is on one.
+fn hairline(shape: &GlassShape) -> kurbo::BezPath {
+    let [x, y, w, h] = shape.bounds;
+    GlassShape {
+        bounds: [x + 0.5, y + 0.5, (w - 1.0).max(0.0), (h - 1.0).max(0.0)],
+        radii: shape.radii.map(|r| (r - 0.5).max(0.0)),
+    }
+    .path()
+}
+
+fn paint_solid_glass(scene: &mut Scene, shapes: &[GlassShape], material: &ResolvedGlassMaterial) {
+    paint_glass_elevation(scene, shapes, material.pixel_scale);
+    let fill = srgb_rgba(material.fallback_fill);
+    let border = srgb_rgba(material.fallback_border);
+    let stroke = kurbo::Stroke::new(1.0);
+    for shape in shapes {
+        let path = shape.path();
+        scene.set_paint(fill);
+        scene.fill_path(&path);
+        scene.set_paint(border);
+        scene.set_stroke(stroke.clone());
+        scene.stroke_path(&hairline(shape));
     }
 }

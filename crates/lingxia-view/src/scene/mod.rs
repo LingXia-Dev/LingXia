@@ -11,6 +11,7 @@ pub mod composite;
 pub mod cost;
 pub(crate) mod damage;
 pub(crate) mod display;
+pub mod glass;
 pub(crate) mod gradient;
 pub(crate) mod hud;
 pub mod image;

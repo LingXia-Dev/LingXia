@@ -29,8 +29,14 @@ impl Texture {
     }
 }
 
+/// Frames an unused texture waits for another use: a page that goes on drawing with less gives the
+/// memory back. One at rest keeps it until it draws again or hides.
+pub(super) const IDLE_FRAMES: u64 = 120;
+
 struct State {
-    free: Vec<Texture>,
+    /// Unused textures, the longest unused first, with the frame that last used each.
+    free: Vec<(Texture, u64)>,
+    frame: u64,
     bytes: u64,
     budget: u64,
     generation: u64,
@@ -42,6 +48,7 @@ impl Default for State {
     fn default() -> Self {
         Self {
             free: Vec::new(),
+            frame: 0,
             bytes: 0,
             budget: lease_budget(0, 0),
             generation: 0,
@@ -75,7 +82,8 @@ impl Drop for Lease {
             // Dropped while unwinding too: a poisoned pool must not panic a second time.
             let mut pool = pool.lock().unwrap_or_else(|p| p.into_inner());
             if pool.generation == self.generation {
-                pool.free.push(self.resource.clone());
+                let frame = pool.frame;
+                pool.free.push((self.resource.clone(), frame));
             } else {
                 pool.bytes -= self.resource.bytes();
             }
@@ -113,32 +121,54 @@ pub(crate) struct Pool {
     state: Arc<Mutex<State>>,
 }
 
-impl Pool {
-    pub(crate) fn clear(&mut self) {
-        let mut state = self.state.lock().unwrap();
-        let idle_bytes: u64 = state.free.iter().map(Texture::bytes).sum();
-        state.free.clear();
-        state.bytes -= idle_bytes;
-        state.generation += 1;
+impl State {
+    fn idle_bytes(&self) -> u64 {
+        self.free.iter().map(|(texture, _)| texture.bytes()).sum()
     }
 
-    /// Size the budget for frames of `width`×`height`.
-    pub(crate) fn set_frame(&mut self, width: u16, height: u16) {
-        self.state.lock().unwrap().budget = lease_budget(width, height);
+    /// Drops the unused textures last used before `frame`.
+    fn drop_idle(&mut self, frame: u64) {
+        let kept = self.free.partition_point(|(_, used)| *used < frame);
+        for (texture, _) in self.free.drain(..kept) {
+            self.bytes -= texture.bytes();
+        }
+    }
+}
+
+impl Pool {
+    /// Drops every unused texture; the ones still leased are dropped when they return.
+    pub(crate) fn clear(&mut self) {
+        self.release_idle();
+        self.state.lock().unwrap().generation += 1;
+    }
+
+    /// Drops every unused texture.
+    pub(crate) fn release_idle(&mut self) {
+        self.state.lock().unwrap().drop_idle(u64::MAX);
+    }
+
+    /// Starts a frame of `width`×`height`: sizes the budget and lets go of what frames stopped using.
+    pub(crate) fn start_frame(&mut self, width: u16, height: u16) {
+        let mut state = self.state.lock().unwrap();
+        state.budget = lease_budget(width, height);
+        state.frame += 1;
+        let oldest = state.frame.saturating_sub(IDLE_FRAMES);
+        state.drop_idle(oldest);
     }
 
     /// Bytes a new plan may still lease: the budget less what earlier frames hold.
     pub(crate) fn available(&self) -> u64 {
         let state = self.state.lock().unwrap();
-        let idle: u64 = state.free.iter().map(Texture::bytes).sum();
-        state.budget.saturating_sub(state.bytes - idle)
+        state
+            .budget
+            .saturating_sub(state.bytes - state.idle_bytes())
     }
 
     pub(crate) fn stats(&self) -> TextureStats {
         let state = self.state.lock().unwrap();
         TextureStats {
             bytes: state.bytes,
-            idle_bytes: state.free.iter().map(Texture::bytes).sum(),
+            idle_bytes: state.idle_bytes(),
             allocations: state.allocations,
             reuses: state.reuses,
             depth_textures: 0,
@@ -162,11 +192,11 @@ impl Pool {
                  ({max_side} px a side)"
             ));
         }
-        let resource = if let Some(index) = state.free.iter().rposition(|entry| {
+        let resource = if let Some(index) = state.free.iter().rposition(|(entry, _)| {
             entry.texture.width() == u32::from(width) && entry.texture.height() == u32::from(height)
         }) {
             state.reuses += 1;
-            state.free.remove(index)
+            state.free.remove(index).0
         } else {
             while state.bytes + bytes > state.budget {
                 if state.free.is_empty() {
@@ -175,7 +205,7 @@ impl Pool {
                 // `Lease::drop` appends to `free`, so index 0 is the oldest unused texture
                 // (e.g. a stale root surface from an earlier resize step), keeping active
                 // filter/scratch textures warm at the tail.
-                let evicted = state.free.remove(0);
+                let (evicted, _) = state.free.remove(0);
                 state.bytes -= evicted.bytes();
             }
             let texture = super::create_texture(
@@ -285,5 +315,27 @@ mod tests {
             compositor.fit(Plan::flattened(RETINA.0, RETINA.1, 1, nested(8)).unwrap().0);
         assert_eq!(flattened, 0);
         assert!(compositor.cached_backdrops().0 < 5);
+    }
+
+    #[test]
+    #[ignore = "requires a GPU adapter; run explicitly with --features gpu -- --ignored"]
+    fn textures_the_page_stops_using_are_let_go() {
+        let domain = crate::renderer::gpu::Context::default();
+        let mut context = domain.lock().unwrap();
+        let id = pollster::block_on(context.device(None)).expect("GPU adapter required");
+        let device = &context.devices[id].device;
+        let mut pool = Pool::default();
+        pool.start_frame(400, 800);
+        drop(pool.lease(device, 400, 800).unwrap());
+        drop(pool.lease(device, 64, 64).unwrap());
+        for _ in 0..IDLE_FRAMES {
+            pool.start_frame(400, 800);
+            drop(pool.lease(device, 64, 64).unwrap());
+        }
+        assert_eq!(pool.stats().bytes, 400 * 800 * 4 + 64 * 64 * 4);
+        pool.start_frame(400, 800);
+        assert_eq!(pool.stats().bytes, 64 * 64 * 4, "the one still used stays");
+        pool.release_idle();
+        assert_eq!(pool.stats().bytes, 0);
     }
 }
