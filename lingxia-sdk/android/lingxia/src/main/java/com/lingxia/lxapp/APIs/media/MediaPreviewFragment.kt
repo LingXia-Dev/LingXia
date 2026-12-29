@@ -256,6 +256,9 @@ internal class MediaPreviewFragment : Fragment() {
             override fun onPageSelected(position: Int) {
                 handlePageSelected(position)
             }
+            override fun onPageScrolled(position: Int, positionOffset: Float, positionOffsetPixels: Int) {
+                moveSharedPlayerWithItsPage(position + positionOffset)
+            }
             override fun onPageScrollStateChanged(state: Int) {
                 onPagerScrollStateChanged(state)
             }
@@ -504,11 +507,11 @@ internal class MediaPreviewFragment : Fragment() {
     private fun onPagerScrollStateChanged(state: Int) {
         sharedPlayerScrollState = state
         logPlaybackState("scroll_state", "state=${scrollStateName(state)}")
-        // Hide the player view while the user (or programmatic settle) is
-        // mid-swipe so the underlying ViewPager pages — which carry the
-        // first-frame placeholders — remain visible during the gesture.
-        // Once the page settles we re-evaluate visibility based on the
-        // newly-current item.
+        // A video on screen moves with its page while the user (or a settle)
+        // is mid-swipe. One not revealed yet is hidden, so the underlying
+        // ViewPager pages, which carry the first-frame placeholders, remain
+        // visible. Once the page settles we re-evaluate visibility based on
+        // the newly-current item.
         when (state) {
             ViewPager2.SCROLL_STATE_DRAGGING,
             ViewPager2.SCROLL_STATE_SETTLING -> {
@@ -516,14 +519,37 @@ internal class MediaPreviewFragment : Fragment() {
                 // were prewarming a *specific* target index, but the user is
                 // now choosing a different page themselves.
                 cancelPendingPrewarm()
-                if (suppressScrollHostHideForPrewarmGen != sharedPlayerActivationGen) {
+                if (suppressScrollHostHideForPrewarmGen != sharedPlayerActivationGen &&
+                    !sharedPlayerMovesWithItsPage()
+                ) {
                     sharedPlayerHost?.visibility = View.INVISIBLE
                 }
             }
             ViewPager2.SCROLL_STATE_IDLE -> {
+                sharedPlayerHost?.translationX = 0f
                 applySharedPlayerForCurrentItem()
             }
         }
+    }
+
+    /// Whether the player shows its page's video. Hiding it for a swipe would leave that page
+    /// black where no first frame is extracted, as on low-end devices.
+    private fun sharedPlayerMovesWithItsPage(): Boolean {
+        val host = sharedPlayerHost ?: return false
+        return sharedPlayerActivationPager != Int.MIN_VALUE &&
+            sharedPlayerFrameReveal.wasRevealed(sharedPlayerActivationGen) &&
+            isSharedPlayerVisuallyRevealed(host) &&
+            // Still covered just after its reveal: only a hidden player is revealed again.
+            transitionOverlay?.visibility != View.VISIBLE
+    }
+
+    private fun moveSharedPlayerWithItsPage(scrolledTo: Float) {
+        // A jump without a scroll leaves the state idle: the player stays in place for it.
+        if (sharedPlayerScrollState == ViewPager2.SCROLL_STATE_IDLE) return
+        if (!sharedPlayerMovesWithItsPage()) return
+        val host = sharedPlayerHost ?: return
+        val toEnd = if (viewPager?.layoutDirection == View.LAYOUT_DIRECTION_RTL) -1f else 1f
+        host.translationX = (sharedPlayerActivationPager - scrolledTo) * host.width * toEnd
     }
 
     private fun ensureSharedPlayer(): LxMediaPlayer {
