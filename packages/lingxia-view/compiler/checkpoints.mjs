@@ -1,6 +1,7 @@
 // Abort checkpoints spliced into built View code, after esbuild so no minifier rewrites them.
 import rewritePattern from 'regexpu-core';
 import {
+  at,
   forEachChild,
   isFunctionLike,
   isNumericLiteral,
@@ -230,6 +231,63 @@ function loweredRegex(node) {
   return null;
 }
 
+function patternText(node) {
+  if (isStringLiteral(node)) return node.value;
+  if (node.type !== 'TemplateElement') return;
+  const tag = node.parent?.parent?.tag;
+  return tag?.object?.name === 'String' && tag.property?.name === 'raw' ? node.value.raw : node.value.cooked;
+}
+
+function hasProperty(text) {
+  for (const [escape] of text.matchAll(/\\\\|\\[pP]\{[A-Za-z0-9_=]+\}/g)) {
+    if (escape.length === 2) continue;
+    try { lowerPattern(escape, 'v'); return true; } catch { /* Unknown property. */ }
+  }
+  return false;
+}
+
+// Use the pre-edit positions, before checkpoints and expanded ranges move later columns.
+export function patternSites(remaining, map, files, fallback) {
+  if (!remaining.length) return [];
+  if (map) {
+    let source = 0, line = 0, column = 0;
+    const lines = map.mappings.split(';').map(text => {
+      let generated = 0;
+      const segments = [];
+      for (const segment of text.split(',')) {
+        if (!segment) continue;
+        const [delta, file, row, col] = decodeSegment(segment);
+        generated += delta;
+        if (file === undefined) continue;
+        source += file; line += row; column += col;
+        segments.push({ generated, source, line, column });
+      }
+      return segments;
+    });
+    return remaining.map(point => {
+      const segments = lines[point.line] ?? [];
+      const best = segments.findLast(segment => segment.generated <= point.character) ?? segments[0];
+      const file = best && map.sources[best.source];
+      return file ? `${file}:${best.line + 1}:${best.column + 1}` : fallback;
+    });
+  }
+  // Minified bundles have no map. Match surviving values against the original modules.
+  const texts = new Set(remaining.map(point => point.text)), sites = [];
+  for (const file of files) {
+    if (!file || !PROPERTY_ESCAPE.test(file.text)) continue;
+    const lowered = new Set();
+    const visit = node => {
+      if (isTypeNode(node)) return;
+      if (node.callee?.name === 'RegExp' && isStringLike(node.arguments?.[1]) && /[uv]/.test(stringValue(node.arguments[1])))
+        for (const piece of patternPieces(node.arguments[0]) ?? []) lowered.add(piece.at);
+      if (texts.has(patternText(node)) && !lowered.has(node.start)) sites.push(at(node));
+      forEachChild(node, visit);
+    };
+    visit(file);
+  }
+  return sites.length ? sites : [fallback];
+}
+
 /**
  * Splices `CHECKPOINT` at the top of every loop body, the entry of every function body, the first
  * line of every `catch` and `finally` block and every class static block, and lowers Unicode
@@ -243,7 +301,7 @@ export function insertCheckpoints(code) {
     const { line, character } = file.getLineAndCharacterOfPosition(reserved.node.start);
     throw Error(`${reserved.message} (built code ${line + 1}:${character + 1})`);
   }
-  const inserts = [];
+  const inserts = [], remaining = [], lowered = new Set();
   let count = 0;
   const add = (at, text, remove = 0) => inserts.push({ at, text, remove });
   const intoBlock = block => { add(block.start + 1, CHECKPOINT); count++; };
@@ -261,9 +319,15 @@ export function insertCheckpoints(code) {
   const visit = (node, bounded) => {
     const regex = loweredRegex(node);
     if (regex) {
-      for (const edit of regex.edits) add(edit.at, edit.text, edit.remove);
+      for (const edit of regex.edits) {
+        add(edit.at, edit.text, edit.remove);
+        lowered.add(edit.at);
+      }
       if (!regex.nested) return;
     }
+    const text = patternText(node);
+    if (text && !lowered.has(node.start) && PROPERTY_ESCAPE.test(text) && hasProperty(text))
+      remaining.push({ text, ...file.getLineAndCharacterOfPosition(node.start) });
     let closer = null;
     // A bounded function (the WebGPU binding's own) takes no checkpoint, nor do its loops; its
     // marker goes. A nested function is checked again: only the binding's own carry the marker.
@@ -312,7 +376,7 @@ export function insertCheckpoints(code) {
   let out = '', last = 0;
   for (const { at, text, remove } of ordered) { out += code.slice(last, at) + text; last = at + remove; }
   out += code.slice(last);
-  return { code: out, count, remap: (mappings, prefixLines = 0) => remap(mappings, code, out, ordered, prefixLines) };
+  return { code: out, count, remaining, remap: (mappings, prefixLines = 0) => remap(mappings, code, out, ordered, prefixLines) };
 }
 
 const isIdentifier = (node, name) => node?.type === 'Identifier' && node.name === name;

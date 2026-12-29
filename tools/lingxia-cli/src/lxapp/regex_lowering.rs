@@ -6,18 +6,19 @@ use anyhow::{Result, anyhow};
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{
     Argument, BinaryOperator, CallExpression, Expression, NewExpression, RegExpLiteral,
+    StringLiteral, TaggedTemplateExpression, TemplateElement,
 };
 use oxc_ast_visit::{Visit, walk};
-use oxc_parser::Parser;
+use oxc_parser::{ParseOptions, Parser};
 use oxc_span::{GetSpan, SourceType};
 use regex_syntax::hir::{Class, HirKind};
 
 const SURROGATES: (u32, u32) = (0xD800, 0xDFFF);
 
-/// `code` with every property escape it can see lowered; unchanged when it has none.
-pub(crate) fn lower(code: &str) -> Result<String> {
+/// Unlowered strings keep their offsets in the original code for source mapping.
+pub(super) fn lower(code: &str) -> Result<(String, Vec<usize>)> {
     if !code.contains("p{") && !code.contains("P{") {
-        return Ok(code.to_string());
+        return Ok((code.to_string(), Vec::new()));
     }
     let allocator = Allocator::default();
     let parsed = Parser::new(&allocator, code, SourceType::cjs()).parse();
@@ -27,6 +28,7 @@ pub(crate) fn lower(code: &str) -> Result<String> {
     let mut finder = Finder {
         code,
         edits: Vec::new(),
+        remaining: Vec::new(),
     };
     finder.visit_program(&parsed.program);
     let mut edits = finder.edits;
@@ -39,7 +41,7 @@ pub(crate) fn lower(code: &str) -> Result<String> {
         last = end;
     }
     out.push_str(&code[last..]);
-    Ok(out)
+    Ok((out, finder.remaining))
 }
 
 /// A piece of fixed pattern text: its value, the source range it is written back to, and how.
@@ -53,9 +55,38 @@ struct Piece {
 struct Finder<'s> {
     code: &'s str,
     edits: Vec<(usize, usize, String)>,
+    remaining: Vec<usize>,
 }
 
 impl Finder<'_> {
+    fn check_string(&mut self, start: usize, text: &str) {
+        // The enclosing constructor has already scheduled its replacements.
+        if !has_escape(text) || self.edits.iter().any(|edit| edit.0 == start) {
+            return;
+        }
+        static ESCAPE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+            regex::Regex::new(r"\\\\|\\[pP]\{[A-Za-z0-9_=]+\}").unwrap()
+        });
+        // The JS grammar is stricter about property names than the range lookup.
+        if ESCAPE.find_iter(text).any(|m| {
+            if m.len() == 2 {
+                return false;
+            }
+            let pattern = format!("/{}/v", m.as_str());
+            let allocator = Allocator::default();
+            Parser::new(&allocator, &pattern, SourceType::cjs())
+                .with_options(ParseOptions {
+                    parse_regular_expression: true,
+                    ..Default::default()
+                })
+                .parse()
+                .diagnostics
+                .is_empty()
+        }) {
+            self.remaining.push(start);
+        }
+    }
+
     fn pieces(&self, expression: &Expression<'_>, out: &mut Vec<Piece>) -> bool {
         match expression {
             Expression::StringLiteral(literal) => {
@@ -138,6 +169,8 @@ impl Finder<'_> {
             if text == piece.text {
                 continue;
             }
+            // A single piece can also contain a property the range lookup did not know.
+            self.check_string(piece.start, &text);
             let written = if piece.template {
                 template_text(&text)
             } else {
@@ -149,6 +182,29 @@ impl Finder<'_> {
 }
 
 impl<'a> Visit<'a> for Finder<'_> {
+    fn visit_string_literal(&mut self, literal: &StringLiteral<'a>) {
+        if let Some(text) = literal.value.as_str() {
+            self.check_string(literal.span.start as usize, text);
+        }
+    }
+
+    fn visit_tagged_template_expression(&mut self, tagged: &TaggedTemplateExpression<'a>) {
+        if tagged.tag.is_specific_member_access("String", "raw") {
+            for quasi in &tagged.quasi.quasis {
+                self.check_string(quasi.span.start as usize, quasi.value.raw.as_str());
+            }
+            self.visit_expressions(&tagged.quasi.expressions);
+        } else {
+            walk::walk_tagged_template_expression(self, tagged);
+        }
+    }
+
+    fn visit_template_element(&mut self, quasi: &TemplateElement<'a>) {
+        if let Some(text) = quasi.value.cooked.and_then(|value| value.as_str()) {
+            self.check_string(quasi.span.start as usize, text);
+        }
+    }
+
     fn visit_reg_exp_literal(&mut self, literal: &RegExpLiteral<'a>) {
         let flags = literal.regex.flags.to_string();
         if let Some(mut lowered) = lower_parts(&[literal.regex.pattern.text.as_str()], &flags) {
@@ -327,7 +383,8 @@ mod tests {
     #[test]
     fn a_literal_and_a_constructor_lose_their_property_escapes() {
         let code = "const a = /^\\p{Script=Ogham}+$/u;\nconst b = new RegExp(\"[x\\\\p{sc=Ogham}]\", \"gu\");\nconst c = /\\p{L}/;\n";
-        let lowered = lower(code).unwrap();
+        let (lowered, remaining) = lower(code).unwrap();
+        assert!(remaining.is_empty());
         assert!(lowered.contains(&format!("/^[{OGHAM}]+$/u")), "{lowered}");
         assert!(
             lowered.contains(&format!("\"[x{}]\"", OGHAM.replace('\\', "\\\\"))),
@@ -342,7 +399,8 @@ mod tests {
     #[test]
     fn a_class_spanning_an_interpolation_takes_the_ranges_as_members() {
         let code = "const p = new RegExp(`([${tokens.join('')}][\\\\p{Script=Ogham}_])` + tail + '\\\\P{Any}', 'gu');";
-        let lowered = lower(code).unwrap();
+        let (lowered, remaining) = lower(code).unwrap();
+        assert!(remaining.is_empty());
         assert_eq!(
             lowered,
             format!(
@@ -356,7 +414,7 @@ mod tests {
     fn a_v_class_takes_nested_classes_and_a_complement_stays_a_complement() {
         let code = "const p = /[\\p{Script=Ogham}--\\P{Script=Ogham}]/iv;";
         assert_eq!(
-            lower(code).unwrap(),
+            lower(code).unwrap().0,
             format!("const p = /[[{OGHAM}]--[^{OGHAM}]]/iv;")
         );
     }
@@ -365,16 +423,41 @@ mod tests {
     fn a_u_complement_is_spelled_out_with_lone_surrogates() {
         let code = "const p = /\\P{Script=Ogham}/u;";
         assert_eq!(
-            lower(code).unwrap(),
+            lower(code).unwrap().0,
             "const p = /[\\u{0}-\\u{167F}\\u{169D}-\\u{10FFFF}]/u;"
         );
         let code = "const p = /[\\p{Cs}]/u;";
-        assert_eq!(lower(code).unwrap(), "const p = /[\\u{D800}-\\u{DFFF}]/u;");
+        assert_eq!(
+            lower(code).unwrap().0,
+            "const p = /[\\u{D800}-\\u{DFFF}]/u;"
+        );
+    }
+
+    #[test]
+    fn only_unlowered_strings_and_template_parts_warn_once_each() {
+        let code = r#"
+            // '\\p{L}'
+            const word = '[\\p{L}\\p{N}]+';
+            const raw = String.raw`\p{Letter}`;
+            const suffix = `x${part}\\P{Script=Greek}`;
+            new RegExp(`${word}|x`, 'gu');
+            RegExp('\\p{L}', 'u');
+            const text = ['\\p{', '\\P{}', '\\p{not_a_property}', '\\p{l}', '\\\\p{L}'];
+        "#;
+        let (_, remaining) = lower(code).unwrap();
+        assert_eq!(
+            remaining,
+            [
+                code.find("'[").unwrap(),
+                code.find(r"\p{Letter}").unwrap(),
+                code.find(r"\\P{Script").unwrap()
+            ]
+        );
     }
 
     #[test]
     fn an_unknown_property_is_left_for_the_engine_to_name() {
         let code = "const p = /\\p{RGI_Emoji}/v;";
-        assert_eq!(lower(code).unwrap(), code);
+        assert_eq!(lower(code).unwrap().0, code);
     }
 }

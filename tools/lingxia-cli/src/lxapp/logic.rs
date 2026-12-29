@@ -30,6 +30,7 @@ pub enum LogicBuildStatus {
 #[derive(Debug, Clone)]
 pub struct LogicBuildReport {
     pub status: LogicBuildStatus,
+    pub warnings: Vec<String>,
 }
 
 pub fn build(
@@ -48,6 +49,7 @@ pub fn build(
         write_logic_record(options, &[])?;
         return Ok(LogicBuildReport {
             status: LogicBuildStatus::Disabled,
+            warnings: Vec::new(),
         });
     };
 
@@ -68,6 +70,7 @@ pub fn build(
         write_logic_record(options, &[])?;
         return Ok(LogicBuildReport {
             status: LogicBuildStatus::Skipped,
+            warnings: Vec::new(),
         });
     }
 
@@ -114,6 +117,7 @@ pub fn build(
     let modules: Vec<PathBuf> = bundler.module_vars.keys().cloned().collect();
     write_logic_record(options, &modules)?;
 
+    let warnings = std::mem::take(&mut bundler.warnings);
     let bundle = bundler.render_bundle(options.release)?;
     let output_path = project.output_dir.join(logic_entry);
     if let Some(parent) = output_path.parent() {
@@ -126,6 +130,7 @@ pub fn build(
         .with_context(|| format!("Failed to write {}", output_path.display()))?;
     Ok(LogicBuildReport {
         status: LogicBuildStatus::Built { output_path },
+        warnings,
     })
 }
 
@@ -559,6 +564,7 @@ struct LogicBundler<'a> {
     visiting: HashSet<PathBuf>,
     view_only: Vec<String>,
     map_lines: bool,
+    warnings: Vec<String>,
 }
 
 impl<'a> LogicBundler<'a> {
@@ -570,6 +576,7 @@ impl<'a> LogicBundler<'a> {
             visiting: HashSet::new(),
             view_only: Vec::new(),
             map_lines: false,
+            warnings: Vec::new(),
         }
     }
 
@@ -714,13 +721,14 @@ impl<'a> LogicBundler<'a> {
             &dependency_vars,
         )?;
         let source_lines = self.map_lines.then(|| source.lines().count());
-        let (transpiled, mut points) = transpile_module(&path, &rewritten, source_lines)?;
+        let label = relative_to(&path, &project_root);
+        let (transpiled, mut points) =
+            transpile_module(&path, &rewritten, source_lines, &label, &mut self.warnings)?;
 
         let module_var = format!("__lx_mod_{}", self.modules.len());
         // The module body goes in as transpiled, not re-indented: a line-based
         // indent also shifts every continuation line of a multi-line template
         // literal, which changes the string the program sees.
-        let label = relative_to(&path, &project_root);
         let header = format!("//#region {label}\nconst {module_var} = (() => {{\n");
         for point in &mut points {
             point[0] += header.matches('\n').count() as u32;
@@ -1655,6 +1663,8 @@ fn transpile_module(
     path: &Path,
     source: &str,
     source_lines: Option<usize>,
+    label: &str,
+    warnings: &mut Vec<String>,
 ) -> Result<(String, Vec<[u32; 3]>)> {
     let allocator = Allocator::default();
     let source_type = SourceType::from_path(path)
@@ -1693,12 +1703,30 @@ fn transpile_module(
 
     let mut codegen = Codegen::new();
     codegen = codegen.with_options(CodegenOptions {
-        source_map_path: source_lines.map(|_| path.to_path_buf()),
+        source_map_path: (source_lines.is_some() || source.contains("p{") || source.contains("P{"))
+            .then(|| path.to_path_buf()),
         ..CodegenOptions::default()
     });
     let built = codegen.build(&program);
-    let code = crate::lxapp::regex_lowering::lower(&built.code)
+    let (code, remaining) = crate::lxapp::regex_lowering::lower(&built.code)
         .with_context(|| format!("Failed to lower patterns in {}", path.display()))?;
+    if !remaining.is_empty() {
+        let mut cursor = built.map.as_ref().map(|map| map.lookup_cursor());
+        for offset in remaining {
+            let before = &built.code[..offset];
+            let line = before.matches('\n').count() as u32;
+            let column = before.rsplit('\n').next().unwrap().encode_utf16().count() as u32;
+            let place = cursor
+                .as_mut()
+                .and_then(|map| map.lookup_token_approx(line, column))
+                .filter(|token| token.get_source_id().is_some())
+                .map_or_else(
+                    || label.to_owned(),
+                    |token| format!("{label}:{}", token.get_src_line() + 1),
+                );
+            warnings.push(format!("{place}: HarmonyOS cannot run this pattern with \\p{{…}} or \\P{{…}}. Write the pattern directly in the RegExp call."));
+        }
+    }
     let points = match (&built.map, source_lines) {
         // Lowering a pattern that spans lines may move the lines after it: no place beats a
         // wrong one.
@@ -2126,6 +2154,32 @@ mod tests {
         assert!(
             error.contains("pages/home/index.ts:3: `lx` is not imported; add `import { lx } from '@lingxia/logic'`"),
             "{error}"
+        );
+    }
+
+    #[test]
+    fn an_indirect_pattern_warns_at_the_original_module_line() {
+        let temp = TempDir::new().unwrap();
+        let project = test_project(temp.path());
+        write(
+            temp.path(),
+            "words.ts",
+            r#"type Word = string;
+
+const word: Word = '[\\p{L}\\p{N}]+';
+export const pattern = new RegExp(`${word}|x`, 'gu');"#,
+        );
+        let mut bundler = LogicBundler::new(&project);
+        bundler
+            .add_entry(temp.path().join("words.ts"), ModuleRole::Plain)
+            .unwrap();
+        assert_eq!(bundler.warnings.len(), 1);
+        let warning = &bundler.warnings[0];
+        assert!(
+            warning.starts_with("words.ts:3:")
+                && warning.contains("HarmonyOS")
+                && warning.contains("RegExp"),
+            "{warning}"
         );
     }
 
