@@ -13,7 +13,9 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 mod plugin_views;
-use plugin_views::{BROKEN, HELD, Views, calls, calls_with, plugin, until, view, write};
+use plugin_views::{
+    BROKEN, HELD, Views, calls, calls_with, opens_channel, plugin, until, view, write,
+};
 
 const HOME: &str = "com.example.restart-home";
 const ACCOUNT: &str = "com.example.account";
@@ -99,6 +101,12 @@ async fn home() -> tokio::sync::MutexGuard<'static, Arc<lingxia::LxApp>> {
                             greet() { return "hello"; },
                             finish() { lx.plugin.close({ signedIn: true }); },
                             finishBroken() { lx.plugin.close("\ud800"); },
+                            talk(_, channel) {
+                                hear("talks");
+                                channel.closed.then(({ error }) => {
+                                    hear(`closed ${error?.code}`);
+                                });
+                            },
                         },
                     });
                     registerPlugin({
@@ -225,6 +233,48 @@ async fn a_cover_hears_each_departure_and_return_once() {
             assert_eq!(hooks, json!([expected]));
         }
     }
+}
+
+/// A View that is gone closes nothing any more: Logic still hears, once, that its channel ended.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_channel_ends_with_the_view_that_opened_it() {
+    let app = home().await;
+    let mut sign_in = opens_sign_in().await;
+    let id = sign_in.page_instance_id().to_string();
+    hears_its_open(&app).await;
+    let heard = async || app.eval_logic("globalThis.heard".into()).await.unwrap();
+    for closes_page in [false, true] {
+        app.eval_logic("globalThis.heard = []".into())
+            .await
+            .unwrap();
+        opens_channel(&id, "talk").await;
+        until("the page has the channel", async || {
+            (heard().await == json!(["talks"])).then_some(())
+        })
+        .await;
+        if closes_page {
+            dismisses(&app).await;
+        } else {
+            let view = view(&id).unwrap();
+            let endpoint = view.clone() as Arc<dyn lxapp::GpuPageView>;
+            view.page.reload_gpu_view(&endpoint).unwrap();
+        }
+        until("the channel ends", async || {
+            let heard = heard().await;
+            heard
+                .as_array()?
+                .iter()
+                .any(|it| it.as_str().is_some_and(|it| it.starts_with("closed")))
+                .then_some(())
+        })
+        .await;
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        let mut heard = heard().await;
+        let heard = heard.as_array_mut().unwrap();
+        heard.retain(|it| it.as_str().unwrap().starts_with("closed"));
+        assert_eq!(*heard, [json!("closed E_ABORT")]);
+    }
+    ends(&mut sign_in).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
