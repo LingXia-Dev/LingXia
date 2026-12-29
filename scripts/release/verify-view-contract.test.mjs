@@ -18,7 +18,7 @@ function repository(t) {
   mkdirSync(dirname(source), { recursive: true });
   const table = join(root, "tools/lingxia-cli/src/commands/publish/view-lines.json");
   mkdirSync(dirname(table), {recursive:true});
-  const targets = {"0.40":"7/aaaa","0.41":"7/aaaa","0.42":"7/bbbb","1.0":"7/bbbb"};
+  const targets = { "0.41": "7/aaaa", "0.42": "7/bbbb", "1.0": "7/bbbb" };
   writeFileSync(table, JSON.stringify(targets));
   return {
     targets(values) { writeFileSync(table, JSON.stringify(values)); },
@@ -94,15 +94,17 @@ test("a checkout without the release tags is no proof", (t) => {
   assert.ok(repo.verify("0.41.0").ok, "a new line has none yet");
 });
 
-
-test("a partial tag set and a mismatched CLI baseline both fail", (t) => {
+test("retired lines need no reader, supported lines require the original contract", (t) => {
   const repo = repository(t);
-  repo.contract("aaaa");
-  repo.release("lingxia-sdk-v0.40.1");
-  assert.equal(repo.verify("0.41.0").ok, false);
+  repo.contract("old");
   repo.release("lingxia-sdk-v0.40.0");
-  repo.targets({"0.40":"7/wrong","0.41":"7/aaaa"});
-  assert.equal(repo.verify("0.41.0").ok, false);
-  repo.targets({"0.40":"7/aaaa"});
-  assert.equal(repo.verify("0.41.0").ok, false);
+  repo.contract("aaaa");
+  assert.ok(repo.verify("0.41.0").ok);
+  repo.release("lingxia-sdk-v0.41.1");
+  repo.targets({ "0.41": "7/aaaa", "0.42": "7/aaaa" });
+  assert.equal(repo.verify("0.42.0").ok, false);
+  repo.release("lingxia-sdk-v0.41.0");
+  assert.ok(repo.verify("0.42.0").ok);
+  repo.targets({ "0.41": "7/wrong", "0.42": "7/aaaa" });
+  assert.equal(repo.verify("0.42.0").ok, false);
 });

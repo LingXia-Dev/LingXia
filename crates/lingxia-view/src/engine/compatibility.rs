@@ -36,8 +36,7 @@ fn parse_manifest(source: &str) -> Result<Manifest, String> {
     serde_json::from_str(header).map_err(|error| format!("VIEW_COMPAT: invalid manifest: {error}"))
 }
 
-// The hash covers the ABI. A 0.40 reader uses the same field IDs through
-// 292 and ignores the additive live/canSeek keys in video status objects.
+// Only explicit decoder and wire pairs extend the native contract.
 fn reader_abi(contract: &str) -> Option<u32> {
     if contract == CONTRACT {
         return Some(ABI);
@@ -135,12 +134,6 @@ mod tests {
         let manifest = || crate::session::tests::manifest();
         assert!(validate(&source(manifest())).is_ok());
         let mut refused = Vec::new();
-        let mut published = manifest();
-        published["contract"] = "3a5ef554981e0803".into();
-        published["viewAbi"] = 7.into();
-        assert!(validate(&source(published.clone())).is_ok());
-        published["viewAbi"] = 8.into();
-        refused.push(published);
         for abi in [ABI - 1, ABI + 1] {
             let mut other = manifest();
             other["viewAbi"] = abi.into();

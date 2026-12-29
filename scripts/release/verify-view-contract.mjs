@@ -54,17 +54,17 @@ if (first) {
 // The build window may move independently of this execution baseline.
 const readerFile = "crates/lingxia-view/src/engine/readers.txt";
 const readers = new Set(existsSync(readerFile) ? readFileSync(readerFile, "utf8").split(/\r?\n/) : []);
+const targets = JSON.parse(readFileSync("tools/lingxia-cli/src/commands/publish/view-lines.json", "utf8"));
+const targetLine = major + "." + minor;
+const supported = Object.keys(targets).map(line => line.split(".").map(Number));
 const lines = new Map();
 for (const release of releases) {
   const [, ma, mi, pa] = release;
-  if (+ma === 0 && +mi < 40) continue;
+  if (!supported.some(([m, n]) => +ma > m || (+ma === m && +mi >= n))) continue;
   if (+ma > +major || (+ma === +major && +mi >= +minor)) continue;
   const line = ma + "." + mi;
   if (!lines.has(line) || +pa < +lines.get(line)[3]) lines.set(line, release);
 }
-const targets = JSON.parse(readFileSync("tools/lingxia-cli/src/commands/publish/view-lines.json", "utf8"));
-const targetLine = major + "." + minor;
-if (!Object.hasOwn(targets, "0.40")) stop("Missing published View baseline 0.40");
 for (const line of Object.keys(targets)) {
   const [ma, mi] = line.split(".").map(Number);
   if (ma > +major || (ma === +major && mi >= +minor)) continue;

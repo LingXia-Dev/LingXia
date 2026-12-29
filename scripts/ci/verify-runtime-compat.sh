@@ -60,9 +60,4 @@ required=(bash scripts/ci/cargo-test-required.sh)
   commands::publish::plugins:: locked_plugins_ship published_pages_and_catalogues lxapp_publish_ \
   published_versions_have_one_spelling build_target_window min_runtime
 "${required[@]}" -p lingxia-view --lib --features hot-swap,gpu -- \
-  unknown_contracts_are_rejected published_page_cannot_import
-LX_VIEW_040=$(mktemp)
-export LX_VIEW_040
-trap 'unlink "$LX_VIEW_040"' EXIT
-git show lingxia-view-v0.40.0:crates/lingxia-view/src/session/tests/runtime.js > "$LX_VIEW_040"
-bash scripts/ci/cargo-test-required.sh -p lingxia-view --lib --features hot-swap,gpu render_published_040_runtime -- --ignored
+  unknown_contracts_are_rejected the_next_page_opens_on_a_spare

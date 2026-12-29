@@ -222,54 +222,6 @@ mod tests {
     }
 
     #[test]
-    fn published_page_cannot_import_a_current_chunk() {
-        let mut app = ViewApp::new(2).unwrap();
-        app.set_chunks(Some(runtime_chunk(&Arc::new(AtomicUsize::new(0)))));
-        let mut header = crate::session::tests::manifest();
-        header["viewAbi"] = 7.into();
-        header["contract"] = "3a5ef554981e0803".into();
-        let module = crate::session::tests::script_module(r#"require("lx:view/rt");"#, header);
-        let error = app.create(&module, false).err().unwrap();
-        assert!(error.contains("different View contracts"), "{error}");
-    }
-
-    #[test]
-    #[ignore = "CI supplies the published runtime from the immutable release tag"]
-    fn render_published_040_runtime() {
-        let runtime = std::fs::read_to_string(std::env::var_os("LX_VIEW_040").unwrap()).unwrap();
-        assert!(runtime.contains("3a5ef554981e0803"));
-        let mut header = crate::session::tests::manifest();
-        header["viewAbi"] = 7.into();
-        header["contract"] = "3a5ef554981e0803".into();
-        let module = crate::session::tests::script_module(
-            &format!(
-                "{runtime}\nfunction render(){{return h('text',{{}},'released')}}\n__lingxiaPublish(render);"
-            ),
-            header,
-        );
-        let mut app = ViewApp::new(2).unwrap();
-        let id = app.create(&module, false).unwrap();
-        assert_eq!(text(&mut app, id), "released");
-
-        let mut header = crate::session::tests::manifest();
-        header["viewAbi"] = 7.into();
-        header["contract"] = "3a5ef554981e0803".into();
-        let list = crate::session::tests::script_module(
-            &format!(
-                "{runtime}\nfunction render(){{return h(listTag,{{count:100,height:()=>40,style:{{height:120}},row:i=>h('text',{{style:{{height:40}}}},String(i))}})}}\n__lingxiaPublish(render);"
-            ),
-            header,
-        );
-        let id = app.create(&list, false).unwrap();
-        let page = app.page(id).unwrap();
-        page.layout(320, 640, 1.0).unwrap();
-        let key = page.lists.keys().next().unwrap().clone();
-        page.set_pinned_rows([(key, vec![95])].into());
-        let display = page.layout(320, 640, 1.0).unwrap();
-        assert!(display.nodes.iter().any(|n| n.text == "95"));
-    }
-
-    #[test]
     fn the_next_page_opens_on_a_spare_that_already_ran_its_runtime() {
         let loads = Arc::new(AtomicUsize::new(0));
         let mut app = ViewApp::new(4).unwrap();

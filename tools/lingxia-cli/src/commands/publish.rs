@@ -1268,26 +1268,26 @@ mod tests {
             format!(
                 "{}{}\n",
                 crate::lxapp::VIEW_MODULE_HEADER,
-                serde_json::json!({"viewAbi":7,"contract":hash})
+                serde_json::json!({"viewAbi":8,"contract":hash})
             )
         };
         let check = |floor| super::check_release_wire(dir.path(), &manifest, floor);
         let page = dir.path().join("page.js");
         let catalogue = dir.path().join("_view/i18n/en.js");
         std::fs::create_dir_all(catalogue.parent().unwrap()).unwrap();
-        let published = header("3a5ef554981e0803");
+        let published = header("20fb4440776960c7");
         std::fs::write(&page, &published).unwrap();
         std::fs::write(&catalogue, &published).unwrap();
-        check("0.40.9").unwrap();
+        check("0.41.9").unwrap();
         assert!(
-            check("9999.0.0")
+            check("0.40.0")
                 .unwrap_err()
                 .to_string()
                 .contains("no published View contract")
         );
         for path in [&page, &catalogue] {
             std::fs::write(path, header("unknown")).unwrap();
-            let error = check("0.40.9").unwrap_err().to_string();
+            let error = check("0.41.9").unwrap_err().to_string();
             assert!(
                 error.contains(path.file_name().unwrap().to_str().unwrap()),
                 "{error}"

@@ -64,13 +64,13 @@ when changing CLI output. A patch must preserve its line's View contract.
 When retiring a line, raise the relevant floor in the release PR and document
 which packages need rebuilding. Keep both floors at or below the new SDK line.
 
-For a new line, check the [published readers](view-authoring.md#module-compatibility)
-before preparing the version PR and before tagging. Register its first
-`ABI/hash` under `major.minor` in
+Before preparing a new release line, register its first View `ABI/hash`
+under `major.minor` in
 [`view-lines.json`](../../tools/lingxia-cli/src/commands/publish/view-lines.json).
 Fetch release tags and run `node scripts/release/verify-view-contract.mjs X.Y.Z`.
-A new decoder must retain every supported historical reader. Never change a
-published entry to match a newer compiler.
+The oldest entry starts the supported View lines. Keep each line's original
+contract and [reader](view-authoring.md#module-compatibility) until explicitly
+retiring it. Never change a published entry to match a newer compiler.
 
 A change to CLI-generated output that a host line inside the window cannot read
 must either emit the old form for that `minRuntime` or raise the CLI's

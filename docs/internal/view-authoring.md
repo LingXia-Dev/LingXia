@@ -405,22 +405,12 @@ module.exports, abort)` and caches each `lx:view/*` chunk's `module.exports`
 per page context. The manifest line declares `viewAbi`, `contract` and the
 compiler version. `contract` is a hash of `schema.json` without its docs and
 diagnostics, generated into the runtime (`viewContract`) and the crate
-(`VIEW_CONTRACT`). The host selects an exact reader for the page's ABI and
-contract. The native contract is implicit. Each line of
-`crates/lingxia-view/src/engine/readers.txt` names a decoder and the published
-contract it also reads. The 0.40.0 layout ends at field 292. Its field 285
-is a scalar `pinnedSpacer`. The reader converts it to a single gap and sends
-at most one pinned row back to that runtime. Current pages use arrays for
-both. ABI 8 adds video status properties `live` and `canSeek` that the
-published ABI 7 runtime can ignore. The host advertises ABI 7 only for the
-registered ABI 7 hash. Adding an entry requires checking the old IDs,
-admission rules and runtime hooks and rendering the published runtime in CI.
+(`VIEW_CONTRACT`). A module needs the native ABI and hash or an explicit
+host/module pair in `crates/lingxia-view/src/engine/readers.txt`. Register
+a pair only when the decoder and runtime hooks support that wire format.
 
-The SDK checks headers before activation. Each isolate advertises the selected
-contract to the wrapper and runtime, which independently check it before
-author code runs. Chunks and catalogues must match the page. Reusing a warm
-context or swapping a page in place requires the same contract. Unknown
-headers remain errors. Never rewrite signed modules to change their hashes.
+The SDK checks headers before activation. Chunks, catalogues, warm contexts
+and hot swaps must match the page contract. Never rewrite a signed module.
 
 - `__lx_abort` is the page's abort flag (`Uint32Array(1)`). Module boot declares
   the realm-global `let`s `__lx_b`, a countdown, and `__lx_cp`, which reads the flag

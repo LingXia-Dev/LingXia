@@ -166,41 +166,6 @@ const SPARE_ROWS: usize = 2;
 const KEEP_SLACK: f64 = 0.5;
 pub(crate) type Windows = HashMap<String, Request>;
 
-// 0.40 accepts one detached row and one scalar spacer. Limit pins before
-// computing the window so leading and trailing extents match that row.
-pub(crate) fn single_pin_json(windows: &Windows) -> Result<String, serde_json::Error> {
-    #[derive(Serialize)]
-    #[serde(rename_all = "camelCase")]
-    struct Window {
-        start: usize,
-        end: usize,
-        leading: f64,
-        trailing: f64,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        pinned: Option<usize>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        pinned_spacer: Option<f64>,
-    }
-    let legacy: HashMap<_, _> = windows
-        .iter()
-        .map(|(id, w)| {
-            debug_assert!(w.pinned.len() <= 1 && w.pinned.len() == w.gaps.len());
-            (
-                id,
-                Window {
-                    start: w.start,
-                    end: w.end,
-                    leading: w.leading,
-                    trailing: w.trailing,
-                    pinned: w.pinned.first().copied(),
-                    pinned_spacer: w.gaps.first().copied(),
-                },
-            )
-        })
-        .collect();
-    serde_json::to_string(&legacy)
-}
-
 pub(crate) fn invalidate_measurements(lists: &mut Lists) {
     for state in lists.values_mut() {
         state.measurement_dirty = true;
