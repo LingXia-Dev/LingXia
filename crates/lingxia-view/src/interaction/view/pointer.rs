@@ -789,6 +789,12 @@ impl ViewInteraction {
         if commit != frame.commit {
             return Vec::new();
         }
+        let point = self.logical(self.gesture.down[0], self.gesture.down[1]);
+        if frame::editable(&frame.nodes[index])
+            && frame.press_hit(point, self.touch_target) != Some(index)
+        {
+            return self.cancel_press();
+        }
         // A field focuses on a completed tap only: held on an unfocused one, the press stays
         // and its release focuses it (sliding off or a cancel does not). A focused one selects.
         if frame.node(index).is_some_and(|node| {
@@ -806,7 +812,6 @@ impl ViewInteraction {
         effects.push(Effect::Haptic {
             pulse: crate::interaction::view::HapticKind::Selection,
         });
-        let point = self.logical(self.gesture.down[0], self.gesture.down[1]);
         let (kind, modifiers) = self.gesture.pointer;
         effects.extend(self.activate(
             index,
