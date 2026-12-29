@@ -330,7 +330,7 @@ how each host draws the result.
 | Aside minimum | 240 dp/pt wide; 180 high at top or bottom | Narrowest docked aside |
 | Visible slots | 2 in `regular`, 1 in `compact` | Ceiling on docked slots |
 | Portrait ratio | 1.2 | Height over width at which a touch host is clearly portrait |
-| Floating tab bar | 60 cell / 60 high / 12 margin dp | Touch tab bar, floating shape |
+| Floating tab bar, phone tab capsule | cell (W − 40) ÷ n within 56–96 / 64 high / 4 padding / 32 radius / 16 margin dp/pt | Touch tab bar, floating shape; a phone's `immersive` bottom bar |
 | Tab column | 80 dp | Touch tab bar, column shape |
 | Touch side panel minimum | 320 dp | Narrowest side of a touch host's main / side-panel split |
 | Phone tab slots | 5 | Bottom tab bar slots before **More** |
@@ -623,7 +623,7 @@ field is rejected (`E_INVALID_ARG`). An lxapp without a tab bar gets `E_INVALID_
 | Desktop, expanded sidebar | Child rows under the lxapp's group header (§7.2) |
 | Desktop, icon rail | A page panel that floats out from the lxapp's rail item (§7.2) |
 | Touch host in `regular` | The floating tab bar or the tab column (§8.3) |
-| Phone (`compact`) | The bottom tab bar, at the platform's bar height: five slots, the fifth becoming **More** beyond five; a tablet's bar shows all declared tabs |
+| Phone (`compact`) | The bottom tab bar, at the platform's bar height: five slots, the fifth becoming **More** beyond five; a tablet's bar shows all declared tabs. An `immersive` bar on a phone is a centred capsule instead: its cells share the width down to the 56 minimum, then fewer show and **More**, a popover anchored to its cell, takes the rest; its bottom gap overlaps the system's gesture area, 8 clear of a gesture handle, but clears navigation buttons, which keep a scrim; the soft keyboard hides it |
 | Inside an aside | A 28 pt row of page tabs under the navigation bar: icon and label, scrolling on overflow, a pop-up menu below 240 pt of width; the current tab in the selected colour over a 2 pt underline, without fill chips |
 
 On a desktop only the active main lxapp's group is expanded; switching mains
@@ -637,6 +637,11 @@ aggregate onto the group header.
   shows that lxapp, whatever page it is on.
 - A tab item is highlighted after a switch to its tab page. On a page that is
   not a tab page no item is selected.
+- Tapping the selected tab does not navigate. On iOS it scrolls a WebView tab page's
+  document to its top, at once under reduced motion; a GPU page does not scroll yet.
+- A screen reader hears a tab's badge with its name. **More** speaks for its folded tabs:
+  the selected one, then each badged one. A bare red dot is not announced yet: it has no
+  SDK string.
 - The two levels are visible at once and styled differently. The expanded rows
   carry a thin vertical attribution line on their left.
 
@@ -651,23 +656,43 @@ line.
   page's theme (`theme_for(appid)`), in the page's appearance: it follows the
   page, never the system or the host on its own.
 - **Immersive.** The page runs on under the bar, which is a material: the GPU
-  View blurs the page under the bar's strip and tints it with the theme's
-  `surface`; the host draws only the items. Its opacity is the framework's,
-  never the lxapp's, and labels keep 4.5:1 against it. With reduced
-  transparency or high contrast, and on a WebView page, the bar is a solid
-  plate in `surface`.
+  View draws a floating pill in the page's `regular` glass, and under a strip blurs
+  the page and tints it with the theme's `surface`; the host draws only the items. Its
+  opacity is the framework's, never the lxapp's. As in the system's bar, a pill the size
+  of the selected cell shades the glass (`text` at 12% in light, black at 24% in dark),
+  the selected item takes `accent` and the others `text`. The bar keeps the page's
+  appearance over any content. The glass is guarded so `text` keeps
+  4.5:1 over any page. The one exception is the selected item's `accent`, which is not held:
+  a light bar over a dark page would have to be nearly solid even for 3:1, and the pill marks
+  the item too. The indicator moves between cells while the hit targets stay fixed.
+  On Liquid, the cell bends the blurred page and catches light along its inner
+  edge only while it moves; at rest it is flat. Glyphs stay sharp above it. The flat indicator remains
+  visible on all tiers. Reduced motion places it immediately. Increasing text
+  size raises the target cell width from 56 up to 96. The last visible cell opens **More** when
+  needed. The list scrolls within the available height and reveals the active
+  row on opening. Use actual cell positions for hits in either writing direction.
+  With reduced transparency or high contrast, and on a WebView page, the
+  bar is a solid plate in `surface`. iOS follows
+  both settings live and Android its high-contrast text; HarmonyOS exposes neither to apps,
+  so its GPU pages keep the glass.
+- **Scrubbing.** While a finger slides the indicator, the cell under it takes the selected
+  ink and weight. Navigation and the accessibility selection wait for the release, and a
+  cancelled slide puts the ink back.
 - **Desktop and inside an aside.** The rows are host chrome and take the host
   theme's roles.
 
 An item's single `icon` is a template the host tints with these colours.
-A raster icon keeps its own colours.
+A raster icon keeps its own colours. An item whose icon is missing or fails to
+load is its label alone, larger and centred in the cell; without a label, a
+monogram from the page path.
 
 ---
 
 ## 7. Desktop shell
 
 macOS and Windows, and a Runner desktop preset. The two platforms MUST match in
-structure, spacing, selection and separation; only system controls differ.
+structure, spacing, selection and separation. System controls and background
+materials follow the desktop platform.
 
 ### 7.1 Layout
 
@@ -686,6 +711,31 @@ layer, with clear boundaries between regions. Floats sit above the content
 layer, and dialogs above every surface (§1.5).
 
 ### 7.2 Sidebar and main switcher
+
+The host owns the sidebar material. It never samples a page texture or changes
+the page viewport when a peek opens. The docked sidebar and rail share a base.
+macOS 26 uses regular glass for both modes and extends the main background
+behind the dock. `LxAppPageExtension` draws that extension and passes every click to the
+page. Older systems use sidebar and popover materials. Windows requests Mica for the dock
+and the rail on Windows 11 build 22621 or later; peeks and rail menus there are solid. Only
+the GDI background fill admits the system material. Keep the main window's non-client
+frame unchanged. Unsupported systems and text hints use solid fills.
+GDI fills and text leave alpha at 0, which Mica shows through: a child window drawn with
+GDI over it must be opaque (`opaque_child::make_opaque`, or `fill_opaque` for a fill).
+
+Inactive windows use the flat base; on macOS before 26 the system material draws its own
+inactive look. On macOS a window is active while it is main, so a sheet or file panel that
+takes key status leaves the material. Reduced transparency, increased
+contrast, the product's own contrast preference included, and a host theme with `"glass": "solid"` disable the material; so does
+energy saver on Windows, where the system drops it anyway.
+
+The ground's own colour (`shell`, or `surface-overlay` for a rail menu) covers at
+least 60% of the material on every platform, and more where the theme's text
+needs it (`lingxia_theme::share_over`): over the material's worst case `text`
+keeps 4.5:1 and `text-muted` 3:1, with 15% in hand, since the system blends in the
+display's own colour space. Each SDK states that worst case for its own
+materials. Selection, focus and drop targets remain native in
+every state.
 
 macOS and Windows share structure, spacing rules, selection and separation;
 their metrics are each platform's own:
@@ -899,13 +949,14 @@ The presented main lxapp's tabs never sit in a sidebar. They form the touch tab
 bar, shown only on a tab page of that main, outside the sidebar budget.
 
 - **Floating tab bar**, while the window is clearly portrait (H ≥ 1.2 × W)
-  and the bar has at most five tabs: a pill of 60 dp cells (icon over label),
-  60 dp high, 12 dp in from the main region's leading and bottom edges, where a
-  phone's bar would be. Five cells clear a fold's crease even beside the app
+  and the bar has at most five tabs: the phone capsule's pill (§6.2), its
+  cells sharing the main region's width within 56–96 dp, 16 dp in from the
+  main region's leading edge and above the system area, where a phone's bar
+  would be. Five cells clear a fold's crease even beside the app
   rail. The page keeps clear of the strip the bar stands in (an immersive page
-  runs under it), and the strip takes the page background. The pill is
-  translucent, more so when the bar is immersive, but always a plate: labels
-  never sit directly on the page. The soft keyboard hides it while it is up.
+  runs under it and pads itself by it), and the strip takes the page
+  background. The pill is a plate: labels never sit directly on the page. The
+  soft keyboard hides it while it is up.
 - **Tab column** otherwise: an 80 dp column at the screen's right edge, its
   cells low, where a holding hand reaches them. A near-square open foldable is
   held like a book, by its sides, so it takes the column too. The column keeps
@@ -914,9 +965,14 @@ bar, shown only on a tab page of that main, outside the sidebar budget.
   is opaque: the page does not run under it, and an immersive bar takes the
   navigation-bar colour.
 
-A platform with its own touch tab bar control (iOS `UITabBarController`) uses
-it and lets the system place it; the shapes above are what the other hosts and
-the Runner draw.
+Android and the Runner draw these shapes; iOS and HarmonyOS follow, and meanwhile keep
+the bottom strip on a large screen. On an iPad an `immersive` bar is a centred capsule at
+the top of a regular window of at least 680 × 440 pt: 44 pt tall, icon and label side by
+side, each cell as wide as the longest label needs within 72–176 pt, folding into **More**
+when the window runs out. It stands in the navigation row when the page hides its
+navigation bar and the capsule clears the width of the host's close controls on both
+sides; otherwise it takes a row of its own below, since a shown bar centres its title
+where the tabs would be. **More** opens below it.
 
 ### 8.4 Status band
 
@@ -955,7 +1011,8 @@ device frames.
 
 ### 9.1 Main
 
-The main is full screen. The active lxapp's tab bar is at the bottom (§6.2).
+The main is full screen. The active lxapp's tab bar is at the bottom, an
+`immersive` one as a centred capsule (§6.2).
 Sidebar, pins, rail and sidebar actions do not render; an app that needs quick
 entries draws them itself. With more than one main, a drawer button showing
 their count opens the switcher.
@@ -1314,6 +1371,7 @@ Code uses these roots; only the case changes between languages (Rust
 | sidebar | `sidebar` | — | tabbar (the lxapp's), rail (the collapsed form) |
 | main switcher | `switcher` | — | — |
 | touch tab bar | `touch_tab_bar`; shapes `floating`, `tab_rail` (the tab column) | — | sidebar |
+| tab capsule | `capsule` (a phone's `immersive` bottom bar) | — | pill, island |
 | sidebar action | `sidebar_action` | `lx.control.sidebarActions`, `SidebarAction` | activator, launcher |
 | pin | `pin` | — | favorite, shortcut |
 | size class | `size_class` | `sizeClass` (`compact` \| `regular`) | medium, expanded, breakpoint |

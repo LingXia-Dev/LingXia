@@ -376,14 +376,13 @@ pub(crate) fn paint_sidebar_peek(hdc: HDC, peek: &SidebarPeekLayout, cursor: Opt
     }
 }
 
-/// Turns the painted frame into premultiplied ARGB: a tinted body, a soft
+/// Turns the painted frame into premultiplied ARGB: an opaque body, a soft
 /// shadow toward the workspace, then the slide shift for everything outside
 /// the rail column, which never moves.
 pub(crate) fn compose_sidebar_peek_pixels(
     pixels: &mut [u32],
     peek: &SidebarPeekLayout,
     shift: i32,
-    ground: Option<(u32, u32)>,
 ) {
     let (width, height) = peek.size();
     if width <= 0 || height <= 0 || pixels.len() < (width * height) as usize {
@@ -397,13 +396,7 @@ pub(crate) fn compose_sidebar_peek_pixels(
         for (x, pixel) in row.iter_mut().enumerate() {
             let x = x as i32;
             *pixel = if rect_contains(&body, (x, y)) {
-                let opaque = 0xff00_0000 | *pixel;
-                match ground {
-                    Some((base, tinted)) if opaque == base && !rect_contains(&rail, (x, y)) => {
-                        tinted
-                    }
-                    _ => opaque,
-                }
+                0xff00_0000 | (*pixel & 0x00ff_ffff)
             } else {
                 let distance = if x >= body.right {
                     x - body.right
@@ -927,37 +920,12 @@ mod tests {
     }
 
     #[test]
-    fn peek_transmits_only_through_the_exposed_background() {
-        for position in [
-            WindowsShellTabBarPosition::Left,
-            WindowsShellTabBarPosition::Right,
-        ] {
-            let peek = peek_layout_for(client(), &rail_layout(position)).unwrap();
-            let (w, h) = peek.size();
-            let body = peek.local_body();
-            let rail = offset_rect(peek.rail, -peek.frame.left, -peek.frame.top);
-            let x = if rail.left == body.left {
-                rail.right + 2
-            } else {
-                body.left + 2
-            };
-            let mut pixels = vec![0x00ffffff; (w * h) as usize];
-            let i = (10 * w + x) as usize;
-            pixels[i + 1] = 0x00112233;
-            compose_sidebar_peek_pixels(&mut pixels, &peek, 0, Some((0xffffffff, 0x70707070)));
-            assert_eq!(pixels[i], 0x70707070);
-            assert_eq!(pixels[i + 1], 0xff112233);
-            assert_eq!(pixels[(10 * w + rail.left + 2) as usize], 0xffffffff);
-        }
-    }
-
-    #[test]
-    fn composed_frame_keeps_ink_opaque_and_fades_the_shadow() {
+    fn composed_frame_is_opaque_body_and_fading_shadow() {
         let peek =
             peek_layout_for(client(), &rail_layout(WindowsShellTabBarPosition::Left)).unwrap();
         let (width, height) = peek.size();
         let mut pixels = vec![0x0012_3456; (width * height) as usize];
-        compose_sidebar_peek_pixels(&mut pixels, &peek, 0, None);
+        compose_sidebar_peek_pixels(&mut pixels, &peek, 0);
         let at = |x: i32, y: i32| pixels[(y * width + x) as usize];
         let body = peek.local_body();
         assert_eq!(at(body.left + 3, 10), 0xff12_3456);
@@ -976,7 +944,7 @@ mod tests {
             *pixel = (index as u32 % width as u32) & 0x00ff_ffff;
         }
         let mut shifted = painted.clone();
-        compose_sidebar_peek_pixels(&mut shifted, &peek, -10, None);
+        compose_sidebar_peek_pixels(&mut shifted, &peek, -10);
         let rail_right = peek.rail.right - peek.frame.left;
         let row = (10 * width) as usize;
         for x in [0, rail_right - 1] {
@@ -1002,7 +970,7 @@ mod tests {
         for (index, pixel) in pixels.iter_mut().enumerate() {
             *pixel = index as u32 % width as u32;
         }
-        compose_sidebar_peek_pixels(&mut pixels, &peek, 10, None);
+        compose_sidebar_peek_pixels(&mut pixels, &peek, 10);
         let rail_left = peek.rail.left - peek.frame.left;
         let row = (10 * width) as usize;
         assert_eq!(

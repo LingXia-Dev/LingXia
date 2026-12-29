@@ -310,24 +310,13 @@ pub(super) fn close(owner: HWND) -> bool {
 /// Follows the owner's layout: fresh content repaints in place; a pin, a
 /// size-class change, a resize or a hidden owner closes the peek.
 pub(super) fn sync(owner: HWND) {
-    sync_peek(owner, false);
-}
-
-pub(super) fn refresh_material(owner: HWND) {
-    sync_peek(owner, true);
-}
-
-fn sync_peek(owner: HWND, force: bool) {
     let Some(mut peek) = peek_for_owner(owner) else {
         return;
     };
     let owner_thread = unsafe { WindowsAndMessaging::GetWindowThreadProcessId(owner, None) };
     if owner_thread != unsafe { GetCurrentThreadId() } {
         let handle = hwnd_handle(owner);
-        let _ = post_to_window_thread(
-            handle,
-            Box::new(move || sync_peek(hwnd_from_handle(handle), force)),
-        );
+        let _ = post_to_window_thread(handle, Box::new(move || sync(hwnd_from_handle(handle))));
         return;
     }
     let _scale = crate::dpi::enter_window_message(owner);
@@ -340,7 +329,7 @@ fn sync_peek(owner: HWND, force: bool) {
     let previous = peek.layout.clone();
     peek.layout.refresh_from(next);
     let moved = screen != peek.screen;
-    if !force && !moved && previous == peek.layout {
+    if !moved && previous == peek.layout {
         return;
     }
     peek.screen = screen;
@@ -631,9 +620,6 @@ unsafe extern "system" fn peek_proc(
             }
             return LRESULT(WindowsAndMessaging::HTCLIENT as isize);
         }
-        WindowsAndMessaging::WM_SHOWWINDOW if wparam.0 == 0 => {
-            super::sidebar_material::remove_overlay(hwnd);
-        }
         WindowsAndMessaging::WM_ERASEBKGND => return LRESULT(1),
         WindowsAndMessaging::WM_PAINT => {
             unsafe {
@@ -692,7 +678,6 @@ unsafe extern "system" fn peek_proc(
             return LRESULT(0);
         }
         WindowsAndMessaging::WM_DESTROY => {
-            super::sidebar_material::remove_overlay(hwnd);
             let handle = hwnd_handle(hwnd);
             peeks().retain(|_, peek| peek.window != handle);
         }
@@ -891,15 +876,12 @@ fn upload(window: HWND, peek: &SidebarPeek) {
         }
         let old_bitmap = SelectObject(dc, HGDIOBJ(bitmap.0));
         crate::shell::paint_sidebar_peek(dc, &peek.layout, peek.cursor);
-        // Complete GDI writes before reading the DIB on the CPU.
-        let _ = windows::Win32::Graphics::Gdi::GdiFlush();
         let pixels = std::slice::from_raw_parts_mut(bits.cast::<u32>(), (width * height) as usize);
-        let shift = peek.layout.slide_shift(progress);
-        let mut body = client_to_screen(hwnd_from_handle(peek.owner), peek.layout.body);
-        body.left += shift.max(0);
-        body.right += shift.min(0);
-        let ground = super::sidebar_material::overlay(window, body, false);
-        crate::shell::compose_sidebar_peek_pixels(pixels, &peek.layout, shift, ground);
+        crate::shell::compose_sidebar_peek_pixels(
+            pixels,
+            &peek.layout,
+            peek.layout.slide_shift(progress),
+        );
         let size = SIZE {
             cx: width,
             cy: height,
@@ -911,7 +893,7 @@ fn upload(window: HWND, peek: &SidebarPeek) {
             SourceConstantAlpha: 255,
             AlphaFormat: AC_SRC_ALPHA as u8,
         };
-        if WindowsAndMessaging::UpdateLayeredWindow(
+        let _ = WindowsAndMessaging::UpdateLayeredWindow(
             window,
             Some(screen),
             None,
@@ -921,11 +903,7 @@ fn upload(window: HWND, peek: &SidebarPeek) {
             COLORREF(0),
             Some(&blend),
             WindowsAndMessaging::ULW_ALPHA,
-        )
-        .is_err()
-        {
-            super::sidebar_material::remove_overlay(window);
-        }
+        );
         if !old_bitmap.is_invalid() {
             let _ = SelectObject(dc, old_bitmap);
         }
