@@ -2,9 +2,10 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { AsideRegionModel, AsideState } from './AsideRegion';
 import { LxLog } from '../app/LxLog';
 import { webview } from '@kit.ArkWeb';
-import { window, display, FrameCallback, componentSnapshot, componentUtils } from '@kit.ArkUI';
+import { i18n } from '@kit.LocalizationKit';
+import { AnimatorResult, window, display, FrameCallback, componentSnapshot, componentUtils } from '@kit.ArkUI';
 import { image } from '@kit.ImageKit';
-import { common, ConfigurationConstant } from '@kit.AbilityKit';
+import { common, ConfigurationConstant, Configuration, EnvironmentCallback } from '@kit.AbilityKit';
 import { LxApp } from './LxApp';
 import { floorColor } from './HostRole';
 import { Lingxia } from '../app/Lingxia';
@@ -26,10 +27,10 @@ import { GpuPage } from '../view/GpuPage';
 import { GpuChrome, GpuPageModel, GpuPages } from '../view/GpuPages';
 import { NavigationBar, NavigationBarState, NAVBAR_TOTAL_HEIGHT, isColorDark } from './NavigationBar';
 import { NavigationButton, CapsuleButton, CAPSULE_ID, CAPSULE_ROW_ID } from './LxAppDrawables';
-import { TabBar, tabBarExtraBottomHeight } from './TabBar';
+import { TabBar, tabBarExtraBottomHeight, capsuleOcclusion, capsulePillWidth, capsuleCells, TAB_BAR_CAPSULE_PADDING, TAB_BAR_CAPSULE_HEIGHT, TAB_BAR_CAPSULE_MARGIN } from './TabBar';
 import { TabBarPosition, TabBarItem, UiEventType } from 'liblingxia.so';
 import liblingxia, { gpuPageChromeSnapshot, gpuPageDeclineChromeSnapshot, gpuPageCloseRequest, gpuPageScrollsRightAt, tabBarVisibleOn, gpuPageTransitionStart, gpuPageTransitionFrame, gpuPageTransitionEnd, TabBarState, getNavigationBarState, isPullDownRefreshEnabled, reportPullRefreshIndicator, onPageShow, onLxappEvent, setSurfaceViewport, setSurfaceWidth, themeRole, syncLxappHostUI } from 'liblingxia.so';
-import { notePageOrigin, noteTabBarHeight, clearTabBarHeight, setCapsuleGeometryListener } from './capsuleGeometry';
+import { notePageOrigin, noteTabBarHeight, clearTabBarHeight, dropTabBarHeight, setCapsuleGeometryListener } from './capsuleGeometry';
 import { NAVIGATION_ACTION_BACK, NAVIGATION_ACTION_HOME, CAPSULE_ACTION_CLOSE } from '../app/NativeBridge';
 import { AnimationType, EDGE_BACK_SWIPE_ZONE_WIDTH_VP } from './LxAppNavigation';
 import { RefreshHeader } from './RefreshHeader';
@@ -64,6 +65,34 @@ const COLOR_TRANSPARENT = Color.Transparent;
 function resolveCanvasColor(appId: string, webTag: string, dark: boolean, revision: number): ResourceColor {
   return floorColor(appId, webTag, dark, revision) || COLOR_TRANSPARENT;
 }
+
+/** A theme role as ARGB, or `fallback` before the runtime is up. */
+function resolveRoleArgb(appId: string, role: string, dark: boolean, fallback: number): number {
+  try {
+    const hex: string = themeRole(appId, role, dark);
+    if (hex.length !== 7 && hex.length !== 9) {
+      return fallback;
+    }
+    const rgb: number = parseInt(hex.substring(1, 7), 16);
+    const alpha: number = hex.length === 9 ? parseInt(hex.substring(7, 9), 16) : 0xFF;
+    return ((alpha << 24) | rgb) >>> 0;
+  } catch (_error) {
+    return fallback;
+  }
+}
+
+/** A theme role as a colour, or `fallback` before the runtime is up. */
+function resolveRole(appId: string, role: string, dark: boolean, fallback: ResourceColor): ResourceColor {
+  try {
+    const color: string = themeRole(appId, role, dark);
+    return color.length > 0 ? color : fallback;
+  } catch (_error) {
+    return fallback;
+  }
+}
+
+// A screen narrower than this on its short side is a phone.
+const COMPACT_MAX_VP = 600;
 
 /** The pull-to-refresh spinner: the theme's `accent`; empty keeps the system colour. */
 function resolveRefreshIndicatorColor(appId: string, dark: boolean): string {
@@ -164,6 +193,8 @@ export struct LxAppContainer {
   @State navbarRefreshKey: number = 0  // Force NavigationBar refresh when data changes
   @State appearanceDark: boolean = false
   @StorageProp('lxHostRoles') private rolesRevision: number = 0
+  /** The GPU page shown before its first frame; its tab bar keeps a solid plate meanwhile. */
+  @State frameAwaitedTag: string = ''
   /** The page column's picture from before a scheme change, until the page shows the new one.
    *  Kept out of state so the PixelMaps are not wrapped; `schemeFadeShown` redraws it. */
   private schemeFade: SchemeFadePicture[] = []
@@ -281,7 +312,42 @@ export struct LxAppContainer {
   @Watch('reportRefreshIndicator') @State private pullOffsetVp: number = 0
   // `Refresh`'s own phase: whether a pull is held, and whether it is past the trigger.
   @Watch('reportRefreshIndicator') @State private refreshStatus: RefreshStatus = RefreshStatus.Inactive
-  @State private keyboardOffsetVp: number = 0
+  @Watch('keyboardChanged') @State private keyboardOffsetVp: number = 0
+  // The web area's width (vp), which a phone capsule centres in.
+  @State private shellWidthVp: number = 0
+  @State private shellHeightVp: number = 0
+  @State private capsuleTextScale: number = 1;
+  private capsuleEnvironment: number = -1;
+  // The item component remounts on a Rust patch. Keep its in-flight selection here.
+  @State private lensSlot: number = -1;
+  private lensAnimation: AnimatorResult | null = null;
+
+  private moveLens(slot: number, duration: number): void {
+    const running = this.lensAnimation;
+    this.lensAnimation = null;
+    running?.cancel();
+    if (slot < 0 || this.lensSlot < 0 || this.lensSlot === slot || duration <= 0 || this.hidden) {
+      this.lensSlot = slot;
+      return;
+    }
+    const slide: AnimatorResult = this.getUIContext().createAnimator({
+      duration: duration, easing: 'ease-out', delay: 0, fill: 'forwards', direction: 'normal',
+      iterations: 1, begin: this.lensSlot, end: slot
+    });
+    slide.onFrame = (value: number) => {
+      if (this.lensAnimation === slide) {
+        this.lensSlot = value;
+      }
+    };
+    slide.onFinish = () => {
+      if (this.lensAnimation === slide) {
+        this.lensAnimation = null;
+        this.lensSlot = slot;
+      }
+    };
+    this.lensAnimation = slide;
+    slide.play();
+  }
 
   private webViewUiCallback = (action: string, info: WebViewInfo) => {
     this.handleWebViewUiEvent(action, info);
@@ -377,6 +443,18 @@ export struct LxAppContainer {
     this.initStatusBarHeight();
 
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    this.capsuleTextScale = context.config.fontSizeScale ?? 1;
+    const callback: EnvironmentCallback = {
+      onConfigurationUpdated: (config: Configuration): void => {
+        const scale = config.fontSizeScale ?? 1;
+        if (scale !== this.capsuleTextScale) {
+          this.capsuleTextScale = scale;
+          this.barsRedrawn();
+        }
+      },
+      onMemoryLevel: (_level: number): void => {}
+    };
+    this.capsuleEnvironment = context.getApplicationContext().on('environment', callback);
     const hostDark = context?.config?.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
     this.appearanceDark = LxAppContainer.appearanceByApp.get(this.appId) ?? hostDark;
     LxAppContainer.setAppearanceNow(this.appearanceDark);
@@ -482,6 +560,11 @@ export struct LxAppContainer {
   }
 
   aboutToDisappear() {
+    this.moveLens(-1, 0);
+    if (this.capsuleEnvironment >= 0) {
+      (Lingxia.context as common.UIAbilityContext).getApplicationContext().off('environment', this.capsuleEnvironment);
+      this.capsuleEnvironment = -1;
+    }
     GpuPages.off(this.gpuCreated);
     GpuPages.off(this.gpuDisposed);
     GpuPages.off(this.gpuChanged);
@@ -1142,9 +1225,22 @@ export struct LxAppContainer {
           bottomInset: this.isTabBarVertical() ? 0 : this.bottomIndicatorInset,
           covered: this.isGpuTopLayer() || this.hidden,
           themeBar: this.currentGpuChrome()?.bar ?? 0,
+          themeContent: this.currentGpuChrome()?.content ?? 0,
           themeMuted: this.currentGpuChrome()?.contentMuted ?? 0,
           themeAccent: this.currentGpuChrome()?.accent ?? 0,
           themeLine: this.currentGpuChrome()?.barLine ?? 0,
+          capsuleWidth: this.isTabBarCapsule() ? this.shellWidthVp : 0,
+          viewportHeight: this.shellHeightVp,
+          textScale: this.capsuleTextScale,
+          lensSlot: this.lensSlot,
+          onLensTarget: (slot: number, duration: number): void => this.moveLens(slot, duration),
+          keyboardUp: this.capsuleHidden(),
+          awaitingFrame: this.frameAwaitedTag !== '' && this.frameAwaitedTag === this.currentWebTag,
+          plateColor: resolveRole(this.appId, 'surface', this.appearanceDark, '#FFFFFF'),
+          edgeColor: resolveRole(this.appId, 'line', this.appearanceDark, '#DDDDDD'),
+          plateTextArgb: resolveRoleArgb(this.appId, 'text', this.appearanceDark, 0xFF172033),
+          plateAccentArgb: resolveRoleArgb(this.appId, 'accent', this.appearanceDark, 0),
+          dark: this.appearanceDark,
           onTabSelected: (appId: string, index: number, item: TabBarItem): void => this.handleTabSelected(index)
         })
           // Above the left-edge swipe strip so the first tab stays tappable.
@@ -1152,13 +1248,13 @@ export struct LxAppContainer {
           .id(this.barId(BAR_BOTTOM))
           .onAreaChange((_oldArea: Area, newArea: Area): void => {
             if (!this.isTabBarVertical()) {
-              noteTabBarHeight(this.appId, Number(newArea.height));
+              this.noteBottomOcclusion(Number(newArea.height));
             } else {
               clearTabBarHeight(this.appId);
             }
           })
           .onDisAppear((): void => {
-            clearTabBarHeight(this.appId);
+            dropTabBarHeight(this.appId);
           })
           .accessibilityLevel(this.isGpuTopLayer() ? 'no-hide-descendants' : 'auto')
       }, (key: number) => `lx-tabbar-${this.appId}-${key}`)
@@ -1167,6 +1263,40 @@ export struct LxAppContainer {
 
   private tabBarRemountKeys(): number[] {
     return [this.tabBarRefreshKey];
+  }
+
+  /** A phone's immersive bottom bar floats as a centred capsule; a standard one stays a strip. */
+  private isTabBarCapsule(): boolean {
+    if ((this.tabBarState?.items?.length ?? 0) === 0 || this.isTabBarVertical() || !this.isTabBarTransparent() ||
+      this.shellWidthVp <= 0) {
+      return false;
+    }
+    const screen = display.getDefaultDisplaySync();
+    return Math.min(screen.width, screen.height) / screen.densityPixels < COMPACT_MAX_VP;
+  }
+
+  /**
+   * What the bar covers of a page from the window's bottom edge: a capsule from its own top,
+   * nothing while the keyboard hides it; a strip its whole height.
+   */
+  private noteBottomOcclusion(stripHeightVp: number): void {
+    if (this.isTabBarCapsule()) {
+      noteTabBarHeight(this.appId, this.capsuleHidden() ? 0 : capsuleOcclusion(this.bottomIndicatorInset));
+    } else {
+      noteTabBarHeight(this.appId, stripHeightVp);
+    }
+  }
+
+  /** A capsule the keyboard hides covers nothing; its strip keeps its size, so no area change says so. */
+  keyboardChanged(): void {
+    if (this.isTabBarCapsule()) {
+      this.noteBottomOcclusion(0);
+    }
+  }
+
+  /** The keyboard hides a capsule, whatever the bar's visibility asks. */
+  private capsuleHidden(): boolean {
+    return this.isTabBarCapsule() && this.keyboardOffsetVp > 0;
   }
 
   /** The same rule as getTabBarCoverage, so the bar never shows where no room was kept for it. */
@@ -1465,7 +1595,11 @@ export struct LxAppContainer {
     .onAreaChange((_, newValue) => {
       try {
         this.webAreaWidthVp = Number(newValue.width) || 0;
+        if (Math.abs(this.webAreaWidthVp - this.shellWidthVp) >= 1) {
+          this.shellWidthVp = this.webAreaWidthVp;
+        }
         this.webAreaHeightVp = Number(newValue.height) || 0;
+        this.shellHeightVp = this.webAreaHeightVp;
         this.barsRedrawn();
         notePageOrigin(
           Number((newValue.globalPosition?.x as number) ?? 0),
@@ -1736,7 +1870,7 @@ export struct LxAppContainer {
     // between the navbar and the web area.
     if (this.tabBarState?.isVisible !== true) return 0;
     if (this.isTabBarVertical()) return 0; // Side TabBars do not affect vertical spacing
-    // A transparent TabBar overlays the WebView, so allow content underneath (padding = 0)
+    // An immersive bar floats over the page, which pads by the page chrome bottom inset.
     const transparent = this.isTabBarTransparent();
     if (transparent) {
       return 0;
@@ -1906,7 +2040,12 @@ export struct LxAppContainer {
     }
     if (gpuPage !== undefined) {
       // Nothing to keep on screen: show it now, floored until its first frame.
-      GpuPages.reveal(gpuPage, () => {});
+      this.frameAwaitedTag = gpuPage.revealed ? '' : newWebTag;
+      GpuPages.reveal(gpuPage, () => {
+        if (this.frameAwaitedTag === newWebTag) {
+          this.frameAwaitedTag = '';
+        }
+      });
     }
     this.transitionTo(newWebTag, path);
     return true;
@@ -2534,8 +2673,31 @@ export struct LxAppContainer {
     if (!tabBarVisibleOn(this.appId, extracted ? extracted.path : this.path)) {
       return 0;
     }
+    if (this.isTabBarCapsule()) {
+      return this.capsuleHidden() ? 0 : TAB_BAR_CAPSULE_MARGIN + capsuleOcclusion(this.bottomIndicatorInset);
+    }
     const tabBarSize: number = (this.tabBarState?.dimension as number) ?? TAB_BAR_HORIZONTAL_HEIGHT;
     return tabBarSize + tabBarExtraBottomHeight(this.bottomIndicatorInset, this.isTabBarTransparent());
+  }
+
+  /** The capsule over a GPU page, `[width, height, top margin, ...selectionRect]` in device pixels; empty for a strip. */
+  private getGpuTabBarPill(webTag: string): number[] {
+    if (!this.isTabBarCapsule() || this.getTabBarCoverage(webTag) <= 0) {
+      return [];
+    }
+    const px = (vp: number): number => this.getUIContext().vp2px(vp);
+    const width = capsulePillWidth(this.shellWidthVp, this.tabBarState?.items?.length ?? 0,
+      this.tabBarState?.overflowStartIndex ?? -1, this.capsuleTextScale);
+    const pill: number[] = [px(width), px(TAB_BAR_CAPSULE_HEIGHT), px(TAB_BAR_CAPSULE_MARGIN)];
+    if (webTag === this.currentWebTag && this.lensSlot >= 0) {
+      const cell = capsuleCells(this.shellWidthVp, this.tabBarState?.items?.length ?? 0,
+        this.tabBarState?.overflowStartIndex ?? -1, this.capsuleTextScale)[0];
+      const inset = TAB_BAR_CAPSULE_PADDING;
+      const start = inset + this.lensSlot * cell;
+      const left = i18n.isRTL(i18n.System.getSystemLanguage()) ? width - start - cell : start;
+      pill.push(px(left), px(inset), px(cell), px(TAB_BAR_CAPSULE_HEIGHT - 2 * inset));
+    }
+    return pill;
   }
 
   /**
@@ -2548,6 +2710,7 @@ export struct LxAppContainer {
       GpuPage({
         page: page,
         chromeInsets: this.getGpuChromeInsets(page.webTag),
+        tabBarPill: this.getGpuTabBarPill(page.webTag),
         pageVisible: this.isGpuPageShown(page.webTag),
         floor: resolveCanvasColor(this.appId, page.webTag, this.pageAppearanceDark(page.webTag), this.rolesRevision),
         appearanceDark: this.pageAppearanceDark(page.webTag),

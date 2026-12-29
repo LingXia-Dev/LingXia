@@ -7,7 +7,8 @@ import { accessibility } from '@kit.AccessibilityKit';
 import { autoFillManager } from '@kit.AbilityKit';
 import { Lingxia } from '../app/Lingxia';
 import {
-  GpuAutofillField, GpuClipMount, GpuFeedback, GpuPageModel, GpuRecovery, GpuSelectionHandles, GpuWebViewMount,
+  GpuAutofillField, GpuClipMount, GpuFeedback, GpuPageModel, GpuPages, GpuRecovery, GpuSelectionHandles,
+  GpuWebViewMount,
 } from './GpuPages';
 import { GpuFrameTextMenu } from './generated/GpuFrame';
 import { HostOverlays } from '../lxapp/HostOverlays';
@@ -449,6 +450,8 @@ export struct GpuPage {
   @ObjectLink page: GpuPageModel;
   /** Host bars over the page: top, right, bottom, left, device pixels. */
   @Prop @Watch('remeasure') chromeInsets: number[] = [0, 0, 0, 0];
+  /** A phone capsule's `[width, height, top margin]` in device pixels, then its selected cell's box; empty for a strip. */
+  @Prop @Watch('remeasure') tabBarPill: number[] = [];
   @Prop @Watch('visibilityChanged') pageVisible: boolean = true;
   /** The page floor, shown until the surface holds a frame: an empty surface is black. */
   @Prop floor: ResourceColor = Color.White;
@@ -610,6 +613,10 @@ export struct GpuPage {
       };
       const onWindowVisible = (visible: boolean): void => {
         hilog.info(LOG_DOMAIN, LOG_TAG, `gpu window visible token=${this.page.token} visible=${visible}`);
+        // System events can be missed while the app is suspended.
+        if (visible) {
+          this.remeasure();
+        }
         gpuPageWindowVisible(this.page.token, visible);
       };
       // Both fire again when the panel changes height: a candidate row, another input method.
@@ -736,7 +743,7 @@ export struct GpuPage {
     }
     const context = Lingxia.context as common.UIAbilityContext;
     const facts = sampleFacts(context, this.win, this.rect, this.chromeInsets, getDisplayLanguage(), this.config,
-      this.keyboardTop);
+      this.keyboardTop, this.tabBarPill);
     facts.dark = this.appearanceDark;
     this.systemBottom = facts.system_insets[2];
     gpuPageMeasured(this.page.token, JSON.stringify(facts), this.rect.x, this.rect.y);
@@ -1245,6 +1252,7 @@ export struct GpuPage {
       this.pageHeight = Number(area.height);
       this.trackOnScreen();
       this.remeasure();
+      GpuPages.moved(this.page.token);
     })
   }
 }

@@ -195,6 +195,8 @@ class GpuClipboardContent {
  * hosts a `GpuPage` for a page's webtag in place of its WebView.
  */
 export class GpuPages {
+  /** Hears that page `token` was laid out; the window overlays set it. */
+  static moved: (token: number) => void = () => {};
   /** ArkWeb errors: the controller has no `Web` yet; the snapshot cannot be taken yet. */
   private static readonly WEB_NOT_ATTACHED = 17100001;
   private static readonly WEB_NOT_ENABLED = 17100004;
@@ -301,6 +303,9 @@ export class GpuPages {
     switch (kind) {
       case 'overlayInput':
         GpuOverlays.input(token, payload === 'true');
+        return true;
+      case 'overlayBeneath':
+        GpuOverlays.look(token, payload === '' ? undefined : Number.parseInt(payload));
         return true;
       case 'overlayFocus':
         GpuOverlays.focus(token, payload === 'true');

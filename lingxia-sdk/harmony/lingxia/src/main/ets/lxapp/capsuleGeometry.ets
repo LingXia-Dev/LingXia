@@ -61,22 +61,48 @@ export function notePageOrigin(x: number, y: number): void {
 
 let tabBarAppId: string | null = null;
 let tabBarHeightVp = 0;
+// Last value pushed to the page; a remount re-measuring it must not resync, or the resync remounts again.
+let notifiedAppId: string | null = null;
+let notifiedHeightVp = -1;
 
+/** What the tab bar covers from the window's bottom edge; 0 is a known nothing, not unmeasured. */
 export function noteTabBarHeight(appId: string, heightVp: number): void {
-  const h = roundVp(heightVp);
-  tabBarAppId = h > 0 ? appId : null;
-  tabBarHeightVp = h > 0 ? h : 0;
+  const h = Math.max(0, roundVp(heightVp));
+  tabBarAppId = appId;
+  tabBarHeightVp = h;
+  if (notifiedAppId !== appId || notifiedHeightVp !== h) {
+    notifiedAppId = appId;
+    notifiedHeightVp = h;
+    try {
+      listener?.();
+    } catch {
+      // Harmony kills the ability on an uncaught onAreaChange throw.
+    }
+  }
+}
+
+/**
+ * A bar leaving is unmeasured, not 0: only a page that shows the bar reads this, and it waits for
+ * the replacement's measure, which stays silent when the height is the one already pushed.
+ */
+export function dropTabBarHeight(appId: string): void {
+  if (tabBarAppId === appId) {
+    tabBarAppId = null;
+    tabBarHeightVp = 0;
+  }
 }
 
 export function clearTabBarHeight(appId?: string): void {
   if (!appId || tabBarAppId === appId) {
     tabBarAppId = null;
     tabBarHeightVp = 0;
+    notifiedAppId = null;
+    notifiedHeightVp = -1;
   }
 }
 
 export function measuredTabBarInset(appId: string): string {
-  if (tabBarAppId !== appId || tabBarHeightVp <= 0) {
+  if (tabBarAppId !== appId) {
     return 'null';
   }
   return tabBarHeightVp.toFixed(2);

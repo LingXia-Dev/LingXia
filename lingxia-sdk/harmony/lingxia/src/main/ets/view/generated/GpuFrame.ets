@@ -64,6 +64,21 @@ export class GpuFrameMenuActionValues {
   static readonly REDO: string = "redo";
 }
 
+/** `GlassTier` values. */
+export class GpuFrameGlassTierValues {
+  static readonly SOLID: string = "solid";
+  static readonly GLASS: string = "glass";
+}
+
+/** `GlassSolidBy` values. */
+export class GpuFrameGlassSolidByValues {
+  static readonly CPU: string = "cpu";
+  static readonly ACCESSIBILITY: string = "accessibility";
+  static readonly THEME: string = "theme";
+  static readonly TEST: string = "test";
+  static readonly DEVICE: string = "device";
+}
+
 /** `SemanticAction` variants, by its `kind` key. */
 export class GpuFrameSemanticActionKinds {
   static readonly CLICK: string = "click";
@@ -637,6 +652,7 @@ export interface GpuFrameAutomationFrame {
   audio?: Object | null;
   webgpu?: GpuFrameWebGpuStats | null;
   content?: GpuFrameAutomationContent | null;
+  glass?: GpuFrameGlassDrawn | null;
 }
 
 /** `WebGpuStats` in the frame contract. */
@@ -900,4 +916,11 @@ export interface GpuFrameTextMenu {
 export interface GpuFrameTextMenuTarget {
   kind: string;
   identity?: string | null;
+}
+
+/** `GlassDrawn` in the frame contract. */
+export interface GpuFrameGlassDrawn {
+  page?: string | null;
+  bar?: string | null;
+  solidBy?: string | null;
 }

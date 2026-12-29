@@ -1,5 +1,5 @@
 import { display, FrameNode, window } from '@kit.ArkUI';
-import { gpuOverlayEscape } from 'liblingxia.so';
+import { gpuOverlayEscape, gpuOverlayPlace } from 'liblingxia.so';
 import { Lingxia } from '../app/Lingxia';
 import { LxLog } from '../app/LxLog';
 import { GpuPage } from './GpuPage';
@@ -49,6 +49,12 @@ class Overlay {
   closed: boolean = false;
   /** Kept for a later show: a new sub-window costs the system a surface. */
   hidden: boolean = false;
+  /** The page its glass shows, by token. */
+  beneath: number | undefined = undefined;
+  /** The display its window was sized for, in px. */
+  size: number[] = [0, 0];
+  /** Follows the main window: a turn, a fold or a split moves the page under this one. */
+  follow: (() => void) | undefined = undefined;
 
   constructor(page: GpuPageModel) {
     this.page = page;
@@ -250,6 +256,7 @@ export class GpuOverlays {
   }
 
   static open(page: GpuPageModel): void {
+    GpuPages.moved = GpuOverlays.pageMoved;
     const overlay = new Overlay(page);
     GpuOverlays.clearBar(overlay);
     GpuOverlays.overlays.set(page.token, overlay);
@@ -274,20 +281,81 @@ export class GpuOverlays {
     }
     overlay.win = win;
     await win.loadContentByName(ROUTE);
-    const info = display.getDefaultDisplaySync();
-    await win.resize(info.width, info.height);
-    await win.moveWindowTo(0, 0);
+    await GpuOverlays.fit(overlay);
     await win.setWindowLayoutFullScreen(true);
     await win.setWindowBackgroundColor('#00000000');
     await win.setWindowFocusable(overlay.focused);
     await win.setWindowTouchable(overlay.blocking);
+    if (overlay.closed) {
+      return;
+    }
+    overlay.follow = () => {
+      GpuOverlays.fit(overlay)
+        .then(() => GpuOverlays.place(overlay))
+        .catch((error: Error) => LxLog.w(TAG, `fit: ${error.message}`));
+    };
+    stage.getMainWindowSync().on('windowRectChange', overlay.follow);
     if (overlay.hidden) {
       return;
     }
+    GpuOverlays.place(overlay);
     await win.showWindow();
+    GpuOverlays.place(overlay);
     if (overlay.focused) {
       GpuOverlays.shiftFocus(overlay, true);
     }
+  }
+
+  /** Sizes the window to the display. */
+  private static async fit(overlay: Overlay): Promise<void> {
+    const info = display.getDefaultDisplaySync();
+    const win = overlay.win;
+    if (win === null || (overlay.size[0] === info.width && overlay.size[1] === info.height)) {
+      return;
+    }
+    overlay.size = [info.width, info.height];
+    await win.resize(info.width, info.height);
+    await win.moveWindowTo(0, 0);
+  }
+
+  /** Page `token` was laid out: an overlay's own, or one that overlays look at. */
+  private static pageMoved(token: number): void {
+    GpuOverlays.overlays.forEach((overlay: Overlay) => {
+      if (overlay.page.token === token || overlay.beneath === token) {
+        GpuOverlays.place(overlay);
+      }
+    });
+  }
+
+  static look(token: number, page: number | undefined): void {
+    const overlay = GpuOverlays.overlays.get(token);
+    if (overlay !== undefined) {
+      overlay.beneath = page;
+      GpuOverlays.place(overlay);
+    }
+  }
+
+  /** Tells the renderer where the page lies on the overlay, whose window is the whole display. */
+  private static place(overlay: Overlay): void {
+    const stage = Lingxia.windowStage;
+    const own = overlay.win?.getWindowProperties().windowRect;
+    if (!stage || overlay.beneath === undefined || own === undefined || own.width <= 0 || own.height <= 0) {
+      return;
+    }
+    const main = stage.getMainWindowSync();
+    const node = main.getUIContext().getAttachedFrameNodeById(`lx-gpu-page-${overlay.beneath}`);
+    if (node === null) {
+      return;
+    }
+    const density = display.getDefaultDisplaySync().densityPixels;
+    const at = node.getPositionToWindowWithTransform();
+    const size = node.getMeasuredSize();
+    const rect = main.getWindowProperties().windowRect;
+    gpuOverlayPlace(overlay.page.token,
+      (rect.left + (at.x ?? 0) * density - own.left) / own.width,
+      (rect.top + (at.y ?? 0) * density - own.top) / own.height,
+      (size.width ?? 0) / own.width,
+      (size.height ?? 0) / own.height);
   }
 
   static input(token: number, block: boolean): void {
@@ -337,7 +405,10 @@ export class GpuOverlays {
       return;
     }
     overlay.hidden = false;
-    overlay.win?.showWindow().catch((error: Error) => LxLog.e(TAG, `show: ${error.message}`));
+    GpuOverlays.place(overlay);
+    overlay.win?.showWindow()
+      .then(() => GpuOverlays.place(overlay))
+      .catch((error: Error) => LxLog.e(TAG, `show: ${error.message}`));
   }
 
   /** Moves key focus to the overlay, or back to the main window. */
@@ -366,6 +437,14 @@ export class GpuOverlays {
     overlay.closed = true;
     if (overlay.focused) {
       GpuOverlays.shiftFocus(overlay, false);
+    }
+    if (overlay.follow !== undefined) {
+      try {
+        Lingxia.windowStage?.getMainWindowSync().off('windowRectChange', overlay.follow);
+      } catch (error) {
+        LxLog.w(TAG, `the main window is gone: ${error}`);
+      }
+      overlay.follow = undefined;
     }
     overlay.win?.destroyWindow().catch((error: Error) => LxLog.e(TAG, `close failed: ${error.message}`));
     overlay.win = null;
