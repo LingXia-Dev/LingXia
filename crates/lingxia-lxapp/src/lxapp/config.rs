@@ -800,19 +800,22 @@ mod tests {
             }
             LxAppConfig::from_value(value).unwrap()
         };
-        for min in [None, Some("0.39.9")] {
+        let (major, minor) = lingxia_update::OLDEST_READABLE_PACKAGE_LINE;
+        let host = format!("{major}.{minor}.0");
+        for min in [None, Some("0.30.1")] {
             let error = config(min)
-                .ensure_runtime_satisfies("demo", "0.41.0")
+                .ensure_runtime_satisfies("demo", &host)
                 .unwrap_err();
             assert!(crate::error::is_app_incompatible(&error));
         }
         assert!(
-            config(Some("0.40.9"))
-                .ensure_runtime_satisfies("demo", "0.40.0")
+            config(Some(&format!("{major}.{minor}.9")))
+                .ensure_runtime_satisfies("demo", &host)
                 .is_ok()
         );
-        let error = config(Some("0.41.0"))
-            .ensure_runtime_satisfies("demo", "0.40.0")
+        let next = format!("{major}.{}.0", minor + 1);
+        let error = config(Some(&next))
+            .ensure_runtime_satisfies("demo", &host)
             .unwrap_err();
         assert!(crate::error::is_requires_runtime_upgrade(&error), "{error}");
     }

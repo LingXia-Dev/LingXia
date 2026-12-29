@@ -13,9 +13,10 @@ pub fn bind_test_lxapp(ctx: &JSContext, appid: &str) -> Arc<LxApp> {
     std::fs::create_dir_all(root.join("pages/home")).unwrap();
     std::fs::write(
         root.join("lxapp.json"),
-        format!(
-            r#"{{"appId":"{appid}","minRuntime":"0.40.0","version":"1.0.0","logic":true,"renderer":"gpu","pages":[{{"name":"home","path":"pages/home/index.js"}}]}}"#
-        ),
+        serde_json::json!({"appId":appid,"minRuntime":crate::SDK_RUNTIME_VERSION,
+            "version":"1.0.0","logic":true,"renderer":"gpu",
+            "pages":[{"name":"home","path":"pages/home/index.js"}]})
+        .to_string(),
     )
     .unwrap();
     let (data, cache) = (root.join("data"), root.join("cache"));

@@ -1034,11 +1034,12 @@ mod tests {
         use super::*;
         use serde_json::json;
         let tmp = tempfile::tempdir().unwrap();
+        let floor = crate::versions::min_runtime_floor();
         let app = tmp.path().join("shop");
         fs::create_dir_all(&app).unwrap();
         fs::write(
             app.join("lxapp.json"),
-            json!({"minRuntime":"0.40.0","plugins":{"p":{"lxPluginId":"pay","version":"1.0.0"}}})
+            json!({"minRuntime":floor,"plugins":{"p":{"lxPluginId":"pay","version":"1.0.0"}}})
                 .to_string(),
         )
         .unwrap();
@@ -1049,8 +1050,7 @@ mod tests {
             version: "1.0.0".into(),
         }];
         let mut tar = tar::Builder::new(zstd::stream::write::Encoder::new(Vec::new(), 0).unwrap());
-        let manifest =
-            json!({"lxPluginId":"pay","version":"1.0.0","minRuntime":"0.40.0"}).to_string();
+        let manifest = json!({"lxPluginId":"pay","version":"1.0.0","minRuntime":floor}).to_string();
         let mut header = tar::Header::new_gnu();
         header.set_size(manifest.len() as u64);
         header.set_mode(0o644);
@@ -1073,7 +1073,7 @@ mod tests {
             bytes
         );
         assert!(
-            crate::commands::publish::verify_plugin_archive(&bytes, "other", "1.0.0", "0.40.0")
+            crate::commands::publish::verify_plugin_archive(&bytes, "other", "1.0.0", &floor)
                 .is_err()
         );
     }

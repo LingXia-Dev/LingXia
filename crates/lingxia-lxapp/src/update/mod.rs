@@ -1011,7 +1011,8 @@ mod tests {
     #[test]
     fn downloaded_manifest_must_name_the_expected_app_and_version() {
         let dir = install_dir(
-            r#"{"minRuntime":"0.40.0","appId":"shop","version":"1.2.0","pages":[{"name":"home","path":"pages/home/index"}]}"#,
+            &serde_json::json!({"minRuntime":crate::SDK_RUNTIME_VERSION,"appId":"shop","version":"1.2.0",
+                "pages":[{"name":"home","path":"pages/home/index"}]}).to_string(),
         );
         UpdateManager::validate_downloaded_lxapp_manifest("shop", "1.2.0", dir.path()).unwrap();
         assert!(
@@ -1032,7 +1033,7 @@ mod tests {
             format!(r#"{{"appId":"shop","version":"1.2.0",{pages}}}"#),
             format!(r#"{{"appId":"shop","version":"1.2.0","minRuntime":"{older}",{pages}}}"#),
             format!(
-                r#"{{"minRuntime":"0.40.0","appId":"shop","version":"1.2.0",{pages},"tabBar":{{"style":{{}},"list":[]}}}}"#
+                r#"{{"minRuntime":"{major}.{minor}.0","appId":"shop","version":"1.2.0",{pages},"tabBar":{{"style":{{}},"list":[]}}}}"#
             ),
         ] {
             let dir = install_dir(&manifest);
@@ -1051,8 +1052,10 @@ mod tests {
 
     #[test]
     fn a_package_needing_an_extension_this_host_lacks_asks_for_a_host_update() {
-        let manifest = r#"{"minRuntime":"0.40.0","appId":"shop","version":"1.2.0","pages":[{"name":"home","path":"pages/home/index"}],"nativeExtensions":{"com.test.absent":"1.0"}}"#;
-        let dir = install_dir(manifest);
+        let manifest = serde_json::json!({"minRuntime":crate::SDK_RUNTIME_VERSION,"appId":"shop",
+            "version":"1.2.0","pages":[{"name":"home","path":"pages/home/index"}],
+            "nativeExtensions":{"com.test.absent":"1.0"}});
+        let dir = install_dir(&manifest.to_string());
         let error = UpdateManager::validate_downloaded_lxapp_manifest("shop", "1.2.0", dir.path())
             .unwrap_err();
         assert!(

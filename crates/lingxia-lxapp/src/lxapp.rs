@@ -8239,13 +8239,14 @@ mod manifest_reload_tests {
         );
         std::fs::write(
             plugin_root.join("lxplugin.json"),
-            r#"{
-              "minRuntime": "0.40.0",
+            serde_json::json!({
+              "minRuntime": crate::SDK_RUNTIME_VERSION,
               "lxPluginId": "com.example.account",
               "version": "1.0.0",
               "renderer": "gpu",
               "pages": [{"name": "signin", "path": "pages/signin/index"}]
-            }"#,
+            })
+            .to_string(),
         )
         .unwrap();
         crate::plugin::register_dev_plugin_source(&appid, "com.example.account", plugin_root);
@@ -9763,8 +9764,8 @@ mod manifest_reload_tests {
         );
         std::fs::write(
             plugin_root.join("lxplugin.json"),
-            r#"{
-              "minRuntime": "0.40.0",
+            serde_json::json!({
+              "minRuntime": crate::SDK_RUNTIME_VERSION,
               "lxPluginId": "com.example.pay",
               "version": "1.2.0",
               "maxTextScale": 1.4,
@@ -9772,7 +9773,8 @@ mod manifest_reload_tests {
                 {"name": "checkout", "path": "pages/checkout/index"},
                 {"name": "confirm", "path": "pages/confirm/index"}
               ]
-            }"#,
+            })
+            .to_string(),
         )
         .unwrap();
         crate::plugin::register_dev_plugin_source(&appid, "com.example.pay", plugin_root.clone());
@@ -9928,15 +9930,16 @@ mod manifest_reload_tests {
         );
         std::fs::write(
             plugin_root.join("lxplugin.json"),
-            r#"{
-              "minRuntime": "0.40.0",
+            serde_json::json!({
+              "minRuntime": crate::SDK_RUNTIME_VERSION,
               "lxPluginId": "com.example.account",
               "version": "1.0.0",
               "pages": [
                 {"name": "signin", "path": "pages/signin/index"},
                 {"name": "manage", "path": "pages/manage/index"}
               ]
-            }"#,
+            })
+            .to_string(),
         )
         .unwrap();
         crate::plugin::register_dev_plugin_source(&appid, "com.example.account", plugin_root);
