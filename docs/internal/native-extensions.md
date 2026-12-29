@@ -14,7 +14,7 @@ requires in `nativeExtensions`.
 ## 2. Registration
 
 - The extension's build script reads `[package.metadata.lingxia.extension]` and prints
-  `cargo::metadata=lingxia_extension_{id,version,lib,package,routes}`. Cargo forwards it only
+  `cargo::metadata=lingxia_extension_{id,version,lib,package,routes,access}`. Cargo forwards it only
   to direct dependents, as `DEP_<LINKS>_LINGXIA_EXTENSION_*`, so `links` must equal the id.
 - Every route of an extension lives under the last label of its id (`scanner.*` for
   `com.foo.scanner`); its build refuses another. A host's build script refuses a route two
@@ -54,7 +54,14 @@ Under `access = "default"`, the registry privilege model: default allow, home im
 restricts. Under `access = "granted"`, only home, or an app whose registry grant's privilege
 allowlist names the id (or `*`). Everything else is refused: no provider, no record, a record
 without permissions, a failed or timed-out lookup with no standing grant, and a grant that
-leaves privileges unconstrained. There is no host opt-out. A pending or closed session holds
+leaves privileges unconstrained. There is no host opt-out. Under `access = "host"`, for an
+extension that hands out the machine (running programs), only the appIds the host crate names
+in `[package.metadata.lingxia.extension-apps]`: neither home nor any registry grant stands in
+for being named, since both are decided outside the build that chose to link it. The extension
+publishes its `access` to its dependents (`lingxia_extension_access`), so the host's build
+refuses a missing entry, and one for an extension of another access, which would keep nobody
+out; `install()` hands the names to `name_extension_apps` before any session exists. One
+published without `access` predates it and is `default`; an unknown one fails the build. A pending or closed session holds
 nothing either way. A call refused for want of the declaration or of the privilege class
 logs which, once per app, id and reason, naming whether the grant must name the id; a refusal
 for the audience, a closed session or a pending grant logs nothing. Logging sits in the call

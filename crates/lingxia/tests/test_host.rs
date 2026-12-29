@@ -223,6 +223,27 @@ async fn addons_and_session_classes_apply_per_test_host() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn extension_names_follow_the_test_host_until_drop() {
+    use lingxia::host::host_names_app;
+    const ID: &str = "com.test.tool";
+    let host = lingxia::test_host!().named_for(ID);
+    let first = host.lxapp();
+    assert!(host_names_app(ID, &first.appid));
+    let host = host.with_permissions(lingxia::provider::LxAppPermissions::privileges([
+        "downloads",
+    ]));
+    let second = host.lxapp();
+    assert!(!host_names_app(ID, &first.appid));
+    assert!(host_names_app(ID, &second.appid));
+    let host = host.as_class(lingxia::AppSessionClass::ControlApp);
+    let last = host.lxapp();
+    assert!(!host_names_app(ID, &second.appid));
+    assert!(host_names_app(ID, &last.appid));
+    drop(host);
+    assert!(!host_names_app(ID, &last.appid));
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn call_as_tells_route_errors_from_framework_ones() {
     use lingxia::testing::RouteError;
     let host = lingxia::test_host!();

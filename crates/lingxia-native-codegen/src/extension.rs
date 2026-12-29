@@ -10,6 +10,11 @@ const LIB_KEY: &str = "LINGXIA_EXTENSION_LIB";
 const PACKAGE_KEY: &str = "LINGXIA_EXTENSION_PACKAGE";
 /// Its route names, comma-separated, so the host's build script finds two that collide.
 const ROUTES_KEY: &str = "LINGXIA_EXTENSION_ROUTES";
+/// Its `access`; absent from one built before it was published.
+const ACCESS_KEY: &str = "LINGXIA_EXTENSION_ACCESS";
+
+/// Where a host names the lxapps that may call an extension whose `access` is `"host"`.
+const APPS_TABLE: &str = "[package.metadata.lingxia.extension-apps]";
 
 /// `[package.metadata.lingxia.extension]` and what Cargo says about the same crate.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,14 +37,32 @@ pub enum Access {
     Default,
     /// `access = "granted"`: only home, and an app whose registry grant's allowlist names the id.
     Granted,
+    /// `access = "host"`: only the lxapps the host's `Cargo.toml` names, home included.
+    Host,
 }
 
 impl Access {
+    /// As `Cargo.toml` spells it.
+    fn name(self) -> &'static str {
+        match self {
+            Self::Default => "default",
+            Self::Granted => "granted",
+            Self::Host => "host",
+        }
+    }
+
+    fn parse(name: &str) -> Option<Self> {
+        [Self::Default, Self::Granted, Self::Host]
+            .into_iter()
+            .find(|access| access.name() == name)
+    }
+
     /// The `lingxia::host::ExtensionAccess` variant.
     pub(crate) fn variant(self) -> &'static str {
         match self {
             Self::Default => "Default",
             Self::Granted => "Granted",
+            Self::Host => "Host",
         }
     }
 }
@@ -71,13 +94,13 @@ pub fn read_manifest(cargo_toml: &str) -> Result<Option<ExtensionManifest>> {
     {
         bail!("[package.metadata.lingxia.extension] has an unknown key `{key}`");
     }
-    let access = match manifest.get("access").map(|access| access.as_str()) {
-        None | Some(Some("default")) => Access::Default,
-        Some(Some("granted")) => Access::Granted,
-        Some(_) => bail!(
-            "[package.metadata.lingxia.extension] `access` is \"default\" or \"granted\" (only \
-             home and apps whose registry grant names the id)"
-        ),
+    let access = match manifest.get("access") {
+        None => Access::Default,
+        Some(access) => access.as_str().and_then(Access::parse).with_context(|| {
+            "[package.metadata.lingxia.extension] `access` is \"default\", \"granted\" (only \
+             home and apps whose registry grant names the id) or \"host\" (only the apps the \
+             host names)"
+        })?,
     };
     let Some(id) = manifest.get("id").and_then(toml::Value::as_str) else {
         bail!(
@@ -242,6 +265,7 @@ pub(crate) fn metadata_lines(
         (LIB_KEY, manifest.lib.as_str()),
         (PACKAGE_KEY, manifest.package.as_str()),
         (ROUTES_KEY, routes.as_str()),
+        (ACCESS_KEY, manifest.access.name()),
     ]
     .into_iter()
     .map(|(key, value)| format!("cargo::metadata={}={value}", key.to_ascii_lowercase()))
@@ -256,6 +280,9 @@ pub(crate) struct LinkedExtension {
     /// The name the host crate reaches it by: its lib name, or the host's rename.
     pub(crate) krate: String,
     pub(crate) routes: Vec<String>,
+    pub(crate) access: Access,
+    /// The lxapps the host names for it; only under [`Access::Host`].
+    pub(crate) apps: Vec<String>,
 }
 
 /// The extensions among a crate's direct dependencies, by id: Cargo passes an extension's
@@ -291,11 +318,22 @@ pub(crate) fn linked_extensions(
             .filter(|route| !route.is_empty())
             .map(str::to_string)
             .collect();
+        let access = match vars.get(&format!("DEP_{prefix}_{ACCESS_KEY}")) {
+            None => Access::Default,
+            Some(name) => Access::parse(name).with_context(|| {
+                format!(
+                    "extension `{id}` has access \"{name}\", which this \
+                     lingxia-native-codegen does not know; update it"
+                )
+            })?,
+        };
         linked.push(LinkedExtension {
             id: id.clone(),
             version: field(VERSION_KEY)?,
             krate,
             routes,
+            access,
+            apps: Vec::new(),
         });
     }
     linked.sort_by(|a, b| a.id.cmp(&b.id));
@@ -339,6 +377,61 @@ fn dependency_renames(
         .collect())
 }
 
+/// Gives each linked extension the lxapps the host's `Cargo.toml` names for it. An extension
+/// with `access = "host"` must be named, `[]` for nobody; one of another access must not, since
+/// the list would restrict nothing. An id the host does not link here is left alone: it may link
+/// on another platform.
+fn name_apps(linked: &mut [LinkedExtension], cargo_toml: &str) -> Result<()> {
+    let table: toml::Table = toml::from_str(cargo_toml).context("parse Cargo.toml")?;
+    let named = table
+        .get("package")
+        .and_then(|package| package.get("metadata"))
+        .and_then(|metadata| metadata.get("lingxia"))
+        .and_then(|lingxia| lingxia.get("extension-apps"));
+    let named = match named {
+        None => None,
+        Some(named) => Some(
+            named
+                .as_table()
+                .with_context(|| format!("{APPS_TABLE} must be a table"))?,
+        ),
+    };
+    for ext in linked {
+        let id = &ext.id;
+        let apps = named.and_then(|named| named.get(id));
+        if ext.access != Access::Host {
+            if apps.is_some() {
+                bail!(
+                    "{APPS_TABLE} names lxapps for `{id}`, whose access is \"{}\": the list \
+                     would keep nobody out; remove it",
+                    ext.access.name()
+                );
+            }
+            continue;
+        }
+        let apps = apps.with_context(|| {
+            format!(
+                "native extension `{id}` may be called only by the lxapps this host names. Add \
+                 to its Cargo.toml:\n\n{APPS_TABLE}\n\"{id}\" = [\"<appId>\"]\n\nor `[]` for \
+                 nobody"
+            )
+        })?;
+        ext.apps = apps
+            .as_array()
+            .and_then(|apps| {
+                apps.iter()
+                    .map(|app| {
+                        app.as_str()
+                            .filter(|app| !app.is_empty() && !app.contains(char::is_whitespace))
+                            .map(str::to_string)
+                    })
+                    .collect::<Option<Vec<_>>>()
+            })
+            .with_context(|| format!("{APPS_TABLE} `{id}` must be a list of appIds"))?;
+    }
+    Ok(())
+}
+
 /// `mod __lingxia_extensions`: `install()` installs every linked extension's routes and
 /// `LINKED` is their `(id, version)` table, plus the crate's own if it is extension `own`.
 /// The install chain a crate's registry ends with: a host crate (`links`) installs the
@@ -353,13 +446,11 @@ pub(crate) fn install_chain(
     own: Option<(&str, &str)>,
     own_routes: &[String],
 ) -> Result<String> {
-    let linked = if links {
-        linked_extensions(vars, cargo_toml, workspace_toml)?
-    } else {
-        Vec::new()
-    };
+    let mut linked = Vec::new();
     if links {
+        linked = linked_extensions(vars, cargo_toml, workspace_toml)?;
         refuse_route_collisions(&linked, own_routes)?;
+        name_apps(&mut linked, cargo_toml)?;
     }
     Ok(render_chain(&linked, own))
 }
@@ -395,6 +486,12 @@ pub(crate) fn render_chain(linked: &[LinkedExtension], own: Option<(&str, &str)>
             "        ::{}::__lingxia_install_routes();\n",
             ext.krate
         ));
+        if ext.access == Access::Host {
+            out.push_str(&format!(
+                "        ::lingxia::host::name_extension_apps({:?}, &{:?});\n",
+                ext.id, ext.apps
+            ));
+        }
     }
     out.push_str("    }\n    pub const LINKED: &[(&str, &str)] = &[\n");
     let entries = linked
@@ -529,12 +626,16 @@ mod tests {
                     version: "0.4.1".into(),
                     krate: "bar_pay".into(),
                     routes: Vec::new(),
+                    access: Access::Default,
+                    apps: Vec::new(),
                 },
                 LinkedExtension {
                     id: "com.foo.scanner".into(),
                     version: "1.2.0".into(),
                     krate: "scan".into(),
                     routes: Vec::new(),
+                    access: Access::Default,
+                    apps: Vec::new(),
                 },
             ]
         );
@@ -680,7 +781,7 @@ mod tests {
     }
 
     #[test]
-    fn access_is_default_or_granted() {
+    fn access_is_default_granted_or_host() {
         let declared = |access: &str| {
             manifest(&format!(
                 "links = \"com.foo.pay\"\n[package.metadata.lingxia.extension]\n\
@@ -692,8 +793,91 @@ mod tests {
             declared("access = \"granted\"\n").unwrap().unwrap().access,
             Access::Granted
         );
-        let err = declared("access = \"deny\"\n").unwrap_err().to_string();
-        assert!(err.contains("\"granted\""), "{err}");
+        assert_eq!(
+            declared("access = \"host\"\n").unwrap().unwrap().access,
+            Access::Host
+        );
+        for wrong in ["\"deny\"", "true"] {
+            let err = declared(&format!("access = {wrong}\n"))
+                .unwrap_err()
+                .to_string();
+            assert!(
+                err.contains("\"granted\"") && err.contains("\"host\""),
+                "{err}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_host_names_the_lxapps_of_an_extension_that_asks_for_it() {
+        let run = ExtensionManifest {
+            access: Access::Host,
+            ..extension("com.foo.run", "foo-run")
+        };
+        let mut vars = published(&run, "1.0.0");
+        vars.extend(published(&extension("com.bar.pay", "bar-pay"), "0.4.1"));
+        let chain = |names: &str| {
+            let host = format!("[package]\nname = \"host\"\n{names}");
+            install_chain(true, vars.clone(), &host, None, None, &[]).map_err(|e| e.to_string())
+        };
+        let apps = |list: &str| chain(&format!("{APPS_TABLE}\n{list}\n"));
+
+        let named = apps("\"com.foo.run\" = [\"agent\", \"com.b.agent\"]\n\"com.not.here\" = []");
+        assert!(
+            named.as_ref().unwrap().contains(
+                "::lingxia::host::name_extension_apps(\"com.foo.run\", &[\"agent\", \"com.b.agent\"]);"
+            ),
+            "{named:?}"
+        );
+        assert!(
+            !named
+                .unwrap()
+                .contains("name_extension_apps(\"com.bar.pay\"")
+        );
+        assert!(
+            apps("\"com.foo.run\" = []")
+                .unwrap()
+                .contains("name_extension_apps(\"com.foo.run\", &[]);")
+        );
+
+        for (what, refused, says) in [
+            ("no table", chain(""), "\"com.foo.run\" = [\"<appId>\"]"),
+            ("not named", apps(""), "\"com.foo.run\" = [\"<appId>\"]"),
+            (
+                "no list",
+                apps("\"com.foo.run\" = \"agent\""),
+                "a list of appIds",
+            ),
+            (
+                "an empty appId",
+                apps("\"com.foo.run\" = [\"\"]"),
+                "a list of appIds",
+            ),
+            (
+                "one that is open to all",
+                apps("\"com.foo.run\" = []\n\"com.bar.pay\" = [\"agent\"]"),
+                "would keep nobody out",
+            ),
+        ] {
+            let err = refused.unwrap_err();
+            assert!(err.contains(says), "{what}: {err}");
+        }
+    }
+
+    #[test]
+    fn an_extension_that_publishes_no_access_has_the_default_one() {
+        let mut vars = published(&extension("com.foo.scanner", "foo-scanner"), "1.2.0");
+        vars.retain(|(name, _)| !name.ends_with(ACCESS_KEY));
+        let host = "[package]\nname = \"host\"\n";
+        let linked = linked_extensions(vars.clone(), host, None).unwrap();
+        assert_eq!(linked[0].access, Access::Default);
+        // One from a newer LingXia is refused rather than opened to everyone.
+        vars.push((
+            "DEP_COM.FOO.SCANNER_LINGXIA_EXTENSION_ACCESS".into(),
+            "newer".into(),
+        ));
+        let err = linked_extensions(vars, host, None).unwrap_err().to_string();
+        assert!(err.contains("\"newer\""), "{err}");
     }
 
     #[test]

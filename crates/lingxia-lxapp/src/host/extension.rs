@@ -45,6 +45,45 @@ pub fn linked_extension_version(id: &str) -> Option<&'static str> {
     linked().as_ref()?.get(id).copied()
 }
 
+/// By extension id, the lxapps this host's `Cargo.toml` names for an extension whose `access`
+/// is `"host"`.
+static NAMED_APPS: Mutex<Option<HashMap<String, HashSet<String>>>> = Mutex::new(None);
+
+fn named_apps() -> MutexGuard<'static, Option<HashMap<String, HashSet<String>>>> {
+    NAMED_APPS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Names `apps` for extension `id`; the host's generated install chain calls it.
+#[doc(hidden)]
+pub fn name_extension_apps(id: &str, apps: &[&str]) {
+    named_apps()
+        .get_or_insert_with(HashMap::new)
+        .entry(id.to_string())
+        .or_default()
+        .extend(apps.iter().map(|app| app.to_string()));
+}
+
+/// Whether this host names `appid` for extension `id`.
+#[doc(hidden)]
+pub fn host_names_app(id: &str, appid: &str) -> bool {
+    named_apps()
+        .as_ref()
+        .and_then(|named| named.get(id))
+        .is_some_and(|apps| apps.contains(appid))
+}
+
+#[cfg(feature = "testing")]
+pub(super) fn forget_test_app(appid: &str) {
+    if let Some(named) = named_apps().as_mut() {
+        named.retain(|_, apps| {
+            apps.remove(appid);
+            !apps.is_empty()
+        });
+    }
+}
+
 /// A native extension's host-wide state, such as an SDK session: opened by the first call that
 /// needs it, shared by every lxapp that calls the extension. Its `Drop` runs on a LingXia
 /// thread once no session or `Ext` uses it, and the next activation waits for it, so it may
