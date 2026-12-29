@@ -200,7 +200,7 @@ impl UpdateManager {
             record.install_path
         )
         .with_appid(lxappid);
-        let _ = metadata::remove(lxappid, release_type);
+        metadata::remove_stale_primary(&record)?;
         Ok(false)
     }
 

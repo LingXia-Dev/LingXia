@@ -410,11 +410,19 @@ pub(crate) fn mark_ready(app: &super::LxApp) -> Result<(), lingxia_error::Error>
 /// Drop every channel's record of `lxappid` under the running service env;
 /// another env's records still back that env's installs and data.
 pub(crate) fn remove_all(lxappid: &str) -> Result<(), lingxia_error::Error> {
-    remove(lxappid, Channel::Release)?;
-    remove(lxappid, Channel::Draft)
+    remove(lxappid, Channel::Release, None)?;
+    remove(lxappid, Channel::Draft, None)
 }
 
-pub(crate) fn remove(lxappid: &str, release_type: Channel) -> Result<(), lingxia_error::Error> {
+pub(crate) fn remove_stale_primary(record: &LxAppRecord) -> Result<(), lingxia_error::Error> {
+    remove(&record.lxappid, record.release_type, Some(record))
+}
+
+fn remove(
+    lxappid: &str,
+    release_type: Channel,
+    stale: Option<&LxAppRecord>,
+) -> Result<(), lingxia_error::Error> {
     let key = key_for(lxappid, release_type);
     let db = database()?;
     let txn = db
@@ -424,11 +432,32 @@ pub(crate) fn remove(lxappid: &str, release_type: Channel) -> Result<(), lingxia
         let mut table = txn
             .open_table(INSTALLED_TABLE)
             .map_err(|e| metadata_error("open installed table", e))?;
-        for slot in [format!("{key}::trial"), key] {
+        if let Some(expected) = stale {
+            // An open may have observed the old primary before a concurrent activation.
+            let Some(bytes) = table
+                .get(key.as_str())
+                .map_err(|e| metadata_error("read primary", e))?
+            else {
+                return Ok(());
+            };
+            let current: LxAppRecord = serde_json::from_slice(bytes.value())?;
+            if current.install_path != expected.install_path
+                || current.version != expected.version
+                || current.needs_forward_repair()
+                || std::path::Path::new(&current.install_path)
+                    .join("lxapp.json")
+                    .try_exists()?
+            {
+                return Ok(());
+            }
+        } else {
             table
-                .remove(slot.as_str())
-                .map_err(|e| metadata_error("delete installed record", e))?;
+                .remove(format!("{key}::trial").as_str())
+                .map_err(|e| metadata_error("delete trial", e))?;
         }
+        table
+            .remove(key.as_str())
+            .map_err(|e| metadata_error("delete installed record", e))?;
     }
     txn.commit()
         .map_err(|e| metadata_error("commit installed delete", e))?;
@@ -1180,7 +1209,10 @@ mod tests {
         for existing in [false, true] {
             let appid = uuid::Uuid::new_v4().to_string();
             if existing {
+                let stale = record(&appid, "stale");
+                upsert(&stale).unwrap();
                 upsert(&record(&appid, "primary")).unwrap();
+                remove_stale_primary(&stale).unwrap();
             }
             let mut trial = record(&appid, &format!("missing-{appid}"));
             trial.version.patch = 1;
@@ -1191,6 +1223,10 @@ mod tests {
                 restored.map(|r| r.install_path),
                 existing.then(|| "primary".to_string())
             );
+            if let Some(primary) = get(&appid, Channel::Release).unwrap() {
+                remove_stale_primary(&primary).unwrap();
+                assert!(get(&appid, Channel::Release).unwrap().is_none());
+            }
             let mut changed = trial.clone();
             changed.checksum_sha256 = Some("b".repeat(64));
             assert!(upsert(&changed).is_err());

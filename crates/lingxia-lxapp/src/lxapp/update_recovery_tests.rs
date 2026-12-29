@@ -155,7 +155,7 @@ fn trial_retries_after_user_directory_io_recovers() {
     let channel = Channel::Release;
     f.install_channel(channel);
     let mut record = metadata::get(&f.appid, channel).unwrap().unwrap();
-    metadata::remove(&f.appid, channel).unwrap();
+    metadata::remove_all(&f.appid).unwrap();
     record.checksum_sha256 = Some("a".repeat(64));
     metadata::upsert(&record).unwrap();
     let blocker = f
