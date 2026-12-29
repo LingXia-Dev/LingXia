@@ -391,7 +391,7 @@ fn prepare_plugin_bundle(
             source.bundle_dir.display()
         ));
     }
-    let version = read_lxplugin_version(&manifest, plugin_id, &config_key)?;
+    let version = read_lxplugin_version(&manifest, plugin_id, &config_key, true)?;
     let asset_name = plugin_asset_name(plugin_id);
     let (output_dir, into_session) = plugin_output_dir(
         &source.bundle_dir,
@@ -425,13 +425,18 @@ fn prepare_plugin_bundle(
             prepared.dist_dir.display()
         ));
     }
-    read_lxplugin_version(&built, plugin_id, &config_key)?;
+    read_lxplugin_version(&built, plugin_id, &config_key, false)?;
     Ok(prepared)
 }
 
 /// The `version` of an `lxplugin.json` whose `lxPluginId` is `plugin_id`. A `minRuntime` must lie
 /// in the host lines this CLI builds, as for a bundled lxapp.
-fn read_lxplugin_version(path: &Path, plugin_id: &str, config_key: &str) -> Result<String> {
+fn read_lxplugin_version(
+    path: &Path,
+    plugin_id: &str,
+    config_key: &str,
+    source: bool,
+) -> Result<String> {
     let value: serde_json::Value = serde_json::from_str(&fs::read_to_string(path)?)
         .with_context(|| format!("{} is not valid JSON", path.display()))?;
     let declared = value
@@ -456,8 +461,13 @@ fn read_lxplugin_version(path: &Path, plugin_id: &str, config_key: &str) -> Resu
             path.display()
         )
     })?;
-    crate::versions::plugin_build_target(&value)
-        .with_context(|| format!("{config_key}: {}", path.display()))?;
+    if source {
+        crate::versions::plugin_build_target(&value).map(|_| ())
+    } else {
+        crate::versions::packaged_plugin_target(&value)
+            .and_then(|min| crate::versions::ensure_build_target(&min))
+    }
+    .with_context(|| format!("{config_key}: {}", path.display()))?;
     Ok(version.to_string())
 }
 
@@ -1941,11 +1951,25 @@ mod tests {
         let manifest = temp.path().join("lxplugin.json");
         let read = |json: &str| {
             fs::write(&manifest, json).unwrap();
-            read_lxplugin_version(&manifest, "com.example.account", "resources.bundles[x]")
+            read_lxplugin_version(
+                &manifest,
+                "com.example.account",
+                "resources.bundles[x]",
+                true,
+            )
         };
         assert_eq!(
             read(r#"{"lxPluginId":"com.example.account","version":"1.2.0"}"#).unwrap(),
             "1.2.0"
+        );
+        assert!(
+            read_lxplugin_version(
+                &manifest,
+                "com.example.account",
+                "resources.bundles[x]",
+                false
+            )
+            .is_err()
         );
         let floor = crate::versions::min_runtime_floor();
         let at_floor = format!(

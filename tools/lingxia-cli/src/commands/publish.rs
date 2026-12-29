@@ -895,7 +895,11 @@ fn parse_lxplugin_manifest(val: &serde_json::Value) -> Result<(String, String, S
 fn apply_packaged_manifest(meta: &mut PackageMeta, package: &Path) -> Result<()> {
     let (id, version, min_runtime) = match meta.target.as_str() {
         "lxapp" => parse_lxapp_manifest(&read_archive_manifest(package, "lxapp.json")?)?,
-        "lxplugin" => parse_lxplugin_manifest(&read_archive_manifest(package, "lxplugin.json")?)?,
+        "lxplugin" => {
+            let manifest = read_archive_manifest(package, "lxplugin.json")?;
+            crate::versions::packaged_plugin_target(&manifest)?;
+            parse_lxplugin_manifest(&manifest)?
+        }
         _ => return Ok(()),
     };
     if (&id, &version, &min_runtime) != (&meta.target_id, &meta.version, &meta.min_runtime) {
@@ -1019,9 +1023,9 @@ pub(crate) fn verify_plugin_archive(
     floor: &str,
 ) -> Result<()> {
     let manifest = check_plugin_identity(bytes, id, version)?;
-    if let Some(min) = crate::versions::lxplugin_min_runtime(&manifest)? {
-        lingxia_update::ensure_runtime_satisfies(&min, floor, id, version)?;
-    }
+    let min = crate::versions::packaged_plugin_target(&manifest)?;
+    lingxia_update::ensure_package_line_readable(Some(&min), id, version)?;
+    lingxia_update::ensure_runtime_satisfies(&min, floor, id, version)?;
     Ok(())
 }
 

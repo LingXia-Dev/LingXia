@@ -134,6 +134,12 @@ pub fn plugin_build_target(manifest: &serde_json::Value) -> anyhow::Result<Strin
     Ok(target)
 }
 
+/// Defaults belong to the source build. Never infer a target for existing bytes.
+pub fn packaged_plugin_target(manifest: &serde_json::Value) -> anyhow::Result<String> {
+    lxplugin_min_runtime(manifest)?
+        .ok_or_else(|| anyhow::anyhow!("packaged lxplugin.json requires minRuntime"))
+}
+
 pub fn check_package_version(raw: &str) -> anyhow::Result<()> {
     if !lingxia_update::Version::parse(raw).is_ok_and(|v| v.to_string() == raw) {
         anyhow::bail!("expected a canonical major.minor.patch version, got {raw:?}");
