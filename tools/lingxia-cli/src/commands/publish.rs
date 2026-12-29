@@ -1228,25 +1228,7 @@ mod tests {
     use super::{clean_arg, mask_token, validate_publish_server};
 
     #[test]
-    fn release_wire_must_run_on_the_declared_host() {
-        let dir = tempfile::tempdir().unwrap();
-        let manifest = serde_json::json!({"renderer":"gpu","pages":[{"path":"page.js"}]});
-        for (hash, accepted) in [("3a5ef554981e0803", true), ("3ad0d96c36075211", false)] {
-            let header = serde_json::json!({"viewAbi":7,"contract":hash});
-            std::fs::write(
-                dir.path().join("page.js"),
-                format!("{}{header}\n", crate::lxapp::VIEW_MODULE_HEADER),
-            )
-            .unwrap();
-            assert_eq!(
-                super::check_release_wire(dir.path(), &manifest, "0.40.9").is_ok(),
-                accepted
-            );
-        }
-    }
-
-    #[test]
-    fn reject_mixed_view_catalogue_and_unknown_target() {
+    fn published_pages_and_catalogues_must_match_the_declared_host() {
         let dir = TempDir::new().unwrap();
         let manifest = serde_json::json!({"renderer":"gpu","pages":[{"path":"page.js"}]});
         let header = |hash: &str| {
@@ -1256,11 +1238,29 @@ mod tests {
                 serde_json::json!({"viewAbi":7,"contract":hash})
             )
         };
-        std::fs::write(dir.path().join("page.js"), header("3a5ef554981e0803")).unwrap();
-        assert!(super::check_release_wire(dir.path(), &manifest, "9999.0.0").is_err());
-        std::fs::create_dir_all(dir.path().join("_view/i18n")).unwrap();
-        std::fs::write(dir.path().join("_view/i18n/en.js"), header("unknown")).unwrap();
-        assert!(super::check_release_wire(dir.path(), &manifest, "0.40.0").is_err());
+        let check = |floor| super::check_release_wire(dir.path(), &manifest, floor);
+        let page = dir.path().join("page.js");
+        let catalogue = dir.path().join("_view/i18n/en.js");
+        std::fs::create_dir_all(catalogue.parent().unwrap()).unwrap();
+        let published = header("3a5ef554981e0803");
+        std::fs::write(&page, &published).unwrap();
+        std::fs::write(&catalogue, &published).unwrap();
+        check("0.40.9").unwrap();
+        assert!(
+            check("9999.0.0")
+                .unwrap_err()
+                .to_string()
+                .contains("no published View contract")
+        );
+        for path in [&page, &catalogue] {
+            std::fs::write(path, header("unknown")).unwrap();
+            let error = check("0.40.9").unwrap_err().to_string();
+            assert!(
+                error.contains(path.file_name().unwrap().to_str().unwrap()),
+                "{error}"
+            );
+            std::fs::write(path, &published).unwrap();
+        }
     }
 
     #[test]

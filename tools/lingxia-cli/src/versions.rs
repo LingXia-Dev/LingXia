@@ -247,16 +247,16 @@ mod tests {
             assert!(super::check_package_version(bad).is_err());
         }
         assert!(super::check_package_version("0.10.1").is_ok());
-        assert_eq!(
-            super::plugin_build_target(&serde_json::json!({})).unwrap(),
-            super::min_runtime_floor()
-        );
     }
 
     #[test]
     fn min_runtime_floor_is_the_compat_line_patch_zero() {
         let (major, minor) = major_minor(env!("LINGXIA_RUST_CRATE_VERSION"));
         assert_eq!(min_runtime_floor(), format!("{major}.{minor}.0"));
+        assert_eq!(
+            super::plugin_build_target(&serde_json::json!({})).unwrap(),
+            super::min_runtime_floor()
+        );
     }
 
     #[test]

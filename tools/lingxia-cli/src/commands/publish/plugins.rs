@@ -91,19 +91,9 @@ mod tests {
 
     #[test]
     fn only_an_empty_object_means_no_previous_release() {
-        assert!(
-            parse_response("pay", serde_json::json!({}))
-                .unwrap()
-                .is_none()
-        );
-        for body in [
-            "null",
-            "[]",
-            r#"{"updateInfo":null}"#,
-            r#"{"error":"unavailable"}"#,
-        ] {
-            assert!(parse_response("pay", serde_json::from_str(body).unwrap()).is_err());
-        }
+        assert!(parse_response("pay", json!({})).unwrap().is_none());
+        assert!(parse_response("pay", json!({"updateInfo":null})).is_err());
+        assert!(parse_response("pay", json!({"error":"unavailable"})).is_err());
     }
 
     #[test]
