@@ -11,11 +11,11 @@ use std::collections::HashMap;
 use std::rc::{Rc, Weak};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
-use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BeginPaint, CreateSolidBrush, DIB_RGB_COLORS,
-    DeleteObject, EndPaint, FillRect, HDC, InvalidateRect, PAINTSTRUCT, ScreenToClient,
-    SetDIBitsToDevice, UpdateWindow,
+    BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BeginPaint, DIB_RGB_COLORS, EndPaint, HDC,
+    InvalidateRect, PAINTSTRUCT, SRCCOPY, ScreenToClient, SetDIBitsToDevice, StretchDIBits,
+    UpdateWindow,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::Ime::{
@@ -1303,15 +1303,13 @@ fn draw(dc: HDC, dirty: RECT, frame: Option<&CpuFrame>, fill: u32) {
         right: dirty.right.min(width),
         ..dirty
     };
-    // SAFETY: a brush made and deleted here; the bitmap rows outlive the call.
+    // SAFETY: the bitmap rows outlive the call.
     unsafe {
-        let brush = CreateSolidBrush(COLORREF(fill));
         for rect in [beside, below] {
             if rect.left < rect.right && rect.top < rect.bottom {
-                FillRect(dc, &rect, brush);
+                fill_opaque(dc, &rect, fill);
             }
         }
-        let _ = DeleteObject(brush.into());
         if let Some(frame) = frame {
             let info = BITMAPINFO {
                 bmiHeader: BITMAPINFOHEADER {
@@ -1341,6 +1339,43 @@ fn draw(dc: HDC, dirty: RECT, frame: Option<&CpuFrame>, fill: u32) {
                 DIB_RGB_COLORS,
             );
         }
+    }
+}
+
+/// Fills `rect` with COLORREF `color`, opaque. A GDI brush leaves alpha 0, and a window over Mica
+/// blends its pixels by their alpha: such a fill shows the desktop's colour instead.
+fn fill_opaque(dc: HDC, rect: &RECT, color: u32) {
+    let [red, green, blue, _] = color.to_le_bytes();
+    let pixel = [blue, green, red, 255];
+    let info = BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER {
+            biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: 1,
+            biHeight: 1,
+            biPlanes: 1,
+            biBitCount: 32,
+            biCompression: BI_RGB.0,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    // SAFETY: one 32-bit pixel, stretched over the caller's live DC.
+    unsafe {
+        StretchDIBits(
+            dc,
+            rect.left,
+            rect.top,
+            rect.right - rect.left,
+            rect.bottom - rect.top,
+            0,
+            0,
+            1,
+            1,
+            Some(pixel.as_ptr().cast()),
+            &info,
+            DIB_RGB_COLORS,
+            SRCCOPY,
+        );
     }
 }
 

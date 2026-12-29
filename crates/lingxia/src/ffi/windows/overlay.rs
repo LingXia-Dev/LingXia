@@ -203,6 +203,11 @@ impl OverlaySurface for WinSurface {
         });
     }
 
+    fn set_beneath(&self, page: Option<i64>) {
+        lingxia_view_windows::lingxia_view::renderer::beneath::set(self.token, page);
+        on_overlay(self.token, move |overlay| overlay.look_at(page));
+    }
+
     fn set_focus(&self, focused: bool) {
         on_overlay(self.token, move |overlay| overlay.focus(focused));
     }

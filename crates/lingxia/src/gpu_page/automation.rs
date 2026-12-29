@@ -333,6 +333,7 @@ impl<T: ?Sized + Automated> GpuPageAutomation for GpuAutomation<T> {
                     .high_contrast
                     .map(|high| if high { "high" } else { "standard" }),
                 "now": pin.now,
+                "glass": pin.glass.map(|glass| glass.name()),
             }),
             None => json!({"op": "environment", "clear": true}),
         })

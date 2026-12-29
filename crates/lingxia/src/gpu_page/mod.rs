@@ -97,9 +97,6 @@ pub(crate) trait NativePage: Send + Sync + 'static {
         Ok(())
     }
     fn retain_surface(&self, retained: bool) -> Result<(), lingxia_error::Error>;
-    fn trim_surface(&self) -> Result<(), lingxia_error::Error> {
-        Ok(())
-    }
     /// `{op: query|act|screenshot, css, index, all, maxText, action: {kind, text, force}}`,
     /// answered after the presented frame.
     #[cfg_attr(not(feature = "automation"), allow(dead_code))]
@@ -429,13 +426,6 @@ impl GpuPageView for Endpoint {
             return Ok(());
         }
         self.native.retain_surface(retained)
-    }
-
-    fn trim_surface(&self) -> Result<(), lingxia_error::Error> {
-        if self.lease.disposed() {
-            return Ok(());
-        }
-        self.native.trim_surface()
     }
 
     fn dispose(&self) {
@@ -945,6 +935,13 @@ pub(crate) fn native_view(page: &PageInstance) -> Option<Arc<dyn NativePage>> {
     live(token).map(|endpoint| endpoint.native.clone())
 }
 
+/// The live token of the page `appid` shows, unless that is a WebView page.
+pub(crate) fn current_token(appid: &str) -> Option<Token> {
+    let page = lxapp::try_get(appid)?.current_page().ok()?;
+    let token = *registry().pages.get(&page.instance_id_string())?;
+    live(token).map(|_| token)
+}
+
 /// The page a live token belongs to.
 pub(crate) fn page_of(token: Token) -> Option<PageInstance> {
     live(token).and_then(|endpoint| lxapp::find_page_by_instance_id(&endpoint.lease.page))
@@ -1055,6 +1052,8 @@ mod tests;
 pub(crate) fn warm() {
     #[cfg(target_os = "android")]
     lingxia_view_android::warm();
+    #[cfg(target_env = "ohos")]
+    lingxia_view_harmony::lingxia_view::renderer::surfaces::warm();
 }
 
 /// Connects GPU `<video>` audibility and focus-loss pause, and View Web Audio, to the host audio

@@ -59,7 +59,7 @@ impl NativeWindow {
 }
 
 static NEXT: AtomicU64 = AtomicU64::new(1);
-type Shared = Arc<Mutex<Presenter>>;
+pub(super) type Shared = Arc<Mutex<Presenter>>;
 /// Held only to look up or insert; each presenter has its own lock, so one
 /// page's encode or attach never blocks another page's present.
 static SURFACES: LazyLock<Mutex<HashMap<u64, Shared>>> =
@@ -82,7 +82,7 @@ fn registry() -> Result<std::sync::MutexGuard<'static, HashMap<u64, Shared>>, St
         .map_err(|_| "VIEW_SURFACE: poisoned presenters".into())
 }
 
-fn presenter(id: u64) -> Result<Option<Shared>, String> {
+pub(super) fn presenter(id: u64) -> Result<Option<Shared>, String> {
     Ok(registry()?.get(&id).cloned())
 }
 
@@ -100,10 +100,16 @@ pub fn release_transient_all() {
     let Ok(presenters) = registry().map(|r| r.values().cloned().collect::<Vec<_>>()) else {
         return;
     };
+    let mut context = None;
     for presenter in presenters {
         if let Ok(mut presenter) = lock(&presenter) {
             presenter.release_transient();
+            context = Some(presenter.context());
         }
+    }
+    // Pages share one device.
+    if let Some(context) = context {
+        context.reclaim();
     }
 }
 
@@ -218,6 +224,20 @@ pub(super) fn suspend(id: u64) {
     }
 }
 
+/// The page is hidden: only its surface, with the last frame, stays.
+pub(super) fn trim(id: u64) {
+    let mut context = None;
+    if let Ok(Some(presenter)) = presenter(id)
+        && let Ok(mut presenter) = lock(&presenter)
+    {
+        presenter.trim();
+        context = Some(presenter.context());
+    }
+    if let Some(context) = context {
+        context.reclaim();
+    }
+}
+
 pub(super) fn detach(id: u64) {
     if let Ok(mut surfaces) = registry() {
         surfaces.remove(&id);
@@ -251,6 +271,7 @@ pub(super) fn prepare(
         "passes": presenter.pass_timings_us(),
         "transientBytes": presenter.transient_bytes(),
         "compositeBytes": presenter.composite_bytes(),
+        "composite": presenter.composite_stats(),
         "sceneCacheHit": presenter.scene_cache_hit(),
         "videoQuads": presenter.drew_quads(),
         "gpuDevices": presenter.context().device_count()?,
@@ -271,8 +292,14 @@ pub(super) fn present(id: u64, revision: u64) -> Result<Option<[u64; 4]>, String
     let Some(presenter) = presenter(id)? else {
         return Ok(None);
     };
-    let mut presenter = lock(&presenter)?;
-    Ok(presenter
-        .present(revision)?
-        .then(|| presenter.presentation_timings_us()))
+    let timings = {
+        let mut presenter = lock(&presenter)?;
+        presenter
+            .present(revision)?
+            .then(|| presenter.presentation_timings_us())
+    };
+    if timings.is_some() {
+        lingxia_view::renderer::beneath::shown(id);
+    }
+    Ok(timings)
 }

@@ -200,6 +200,9 @@ impl NativePage for AndroidPage {
     }
     fn retain_surface(&self, retained: bool) -> Result<(), lingxia_error::Error> {
         let token = self.token;
+        if retained {
+            lingxia_view_android::trim_surface(token);
+        }
         with_env(|env| {
             env.call_static_method(
                 class(),

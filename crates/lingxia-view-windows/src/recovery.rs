@@ -16,11 +16,11 @@ use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
 use windows::Win32::UI::WindowsAndMessaging::{
     BS_PUSHBUTTON, CreateWindowExW, DefWindowProcW, DestroyWindow, ES_CENTER, ES_MULTILINE,
-    ES_READONLY, GetClientRect, GetParent, HMENU, HWND_TOP, IDC_ARROW, LoadCursorW, PostMessageW,
-    RegisterClassW, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SendMessageW, SetWindowPos, SetWindowTextW,
-    ShowWindow, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_COMMAND, WM_CTLCOLORSTATIC,
-    WM_ERASEBKGND, WM_PAINT, WM_SETFONT, WNDCLASSW, WS_CHILD, WS_CLIPSIBLINGS, WS_TABSTOP,
-    WS_VISIBLE,
+    ES_READONLY, GetClientRect, GetParent, HMENU, HWND_TOP, IDC_ARROW, LWA_ALPHA, LoadCursorW,
+    PostMessageW, RegisterClassW, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SendMessageW,
+    SetLayeredWindowAttributes, SetWindowPos, SetWindowTextW, ShowWindow, WINDOW_EX_STYLE,
+    WINDOW_STYLE, WM_APP, WM_COMMAND, WM_CTLCOLORSTATIC, WM_ERASEBKGND, WM_PAINT, WM_SETFONT,
+    WNDCLASSW, WS_CHILD, WS_CLIPSIBLINGS, WS_EX_LAYERED, WS_TABSTOP, WS_VISIBLE,
 };
 use windows::core::{HSTRING, w};
 
@@ -117,21 +117,30 @@ pub(crate) fn show(
             lpszClassName: class,
             ..Default::default()
         });
-        let Ok(window) = CreateWindowExW(
-            WINDOW_EX_STYLE(0),
-            class,
-            None,
-            // Shown once its buttons are in: a reader never meets the message alone.
-            WS_CHILD | WS_CLIPSIBLINGS,
-            0,
-            0,
-            0,
-            0,
-            Some(HWND(page as *mut _)),
-            None,
-            Some(instance.into()),
-            None,
-        ) else {
+        let create = |style: WINDOW_EX_STYLE| {
+            CreateWindowExW(
+                style,
+                class,
+                None,
+                // Shown once its buttons are in: a reader never meets the message alone.
+                WS_CHILD | WS_CLIPSIBLINGS,
+                0,
+                0,
+                0,
+                0,
+                Some(HWND(page as *mut _)),
+                None,
+                Some(instance.into()),
+                None,
+            )
+        };
+        // Layered, the panel and its controls are opaque as one: GDI text and fills leave alpha
+        // 0, which a window over Mica shows through. A child may be only from Windows 8 on, by
+        // the app's manifest.
+        let layered = create(WS_EX_LAYERED).inspect(|window| {
+            let _ = SetLayeredWindowAttributes(*window, COLORREF(0), 255, LWA_ALPHA);
+        });
+        let Ok(window) = layered.or_else(|_| create(WINDOW_EX_STYLE(0))) else {
             return;
         };
         let scale = scale(page);

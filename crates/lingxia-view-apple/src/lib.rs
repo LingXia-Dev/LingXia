@@ -21,6 +21,13 @@ mod surface;
 pub use adapter::AppleAdapter;
 pub use lingxia_view;
 
+/// Memory pressure: pages drop memory kept only to speed up coming frames.
+pub fn release_transient() {
+    lingxia_view::renderer::cpu::PageScratch::release_all();
+    #[cfg(feature = "gpu")]
+    render::run(lingxia_view::renderer::surfaces::release_transient);
+}
+
 /// Runs `task` on the main thread, exactly once.
 pub fn post_main(task: lingxia_view::platform::Task) {
     dispatch::post_after(std::time::Duration::ZERO, task);
@@ -444,7 +451,9 @@ impl Page {
     pub fn trim(&self) {
         let id = self.gpu();
         if id != 0 {
-            render::run_now(move || lingxia_view::renderer::surfaces::trim_covered(id));
+            lingxia_view::renderer::beneath::trim(id, move || {
+                render::run_now(move || lingxia_view::renderer::surfaces::trim_covered(id));
+            });
         }
     }
 
@@ -537,6 +546,7 @@ impl Page {
 
 impl Drop for Page {
     fn drop(&mut self) {
+        lingxia_view::renderer::beneath::gone(self.host.adapter().token);
         self.host.dispose();
         #[cfg(feature = "gpu")]
         {

@@ -136,6 +136,13 @@ impl OverlaySurface for HarmonySurface {
         lingxia_view_harmony::post_main(Box::new(move || arkts(token, "overlayInput", block)));
     }
 
+    fn set_beneath(&self, page: Option<i64>) {
+        lingxia_view_harmony::lingxia_view::renderer::beneath::set(self.token, page);
+        let token = self.token;
+        let page = page.map(|page| page.to_string()).unwrap_or_default();
+        lingxia_view_harmony::post_main(Box::new(move || arkts(token, "overlayBeneath", &page)));
+    }
+
     fn set_focus(&self, focused: bool) {
         let token = self.token;
         let focused = if focused { "true" } else { "false" };
@@ -189,6 +196,13 @@ impl Drop for HarmonySurface {
             arkts(token, "overlayClose", "");
         }));
     }
+}
+
+/// The page under overlay `token` covers this share of it.
+#[napi]
+pub fn gpu_overlay_place(token: i64, x: f64, y: f64, width: f64, height: f64) {
+    let share = [x, y, width, height].map(|v| v as f32);
+    lingxia_view_harmony::lingxia_view::renderer::beneath::place(token, share);
 }
 
 /// Back while an overlay's dialog holds focus: Escape for its page, which cancels the dialog.
