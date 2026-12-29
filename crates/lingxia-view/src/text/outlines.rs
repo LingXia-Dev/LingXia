@@ -52,6 +52,8 @@ struct Face {
     /// No glyf, CFF or CFF2: only the platform can outline it.
     external: bool,
     units_per_em: f64,
+    /// The weight a face without a weight axis is drawn at.
+    weight: Option<f32>,
     /// Glyph and variation (an index into `variations`) to its path and when it was last used.
     glyphs: HashMap<(u16, usize), (Arc<BezPath>, u64)>,
     /// The variation coordinates glyphs were outlined at; few per face.
@@ -98,6 +100,11 @@ fn describe(font: &parley::FontData) -> Face {
             .as_ref()
             .and_then(|f| f.head().ok())
             .map_or(1000.0, |head| f64::from(head.units_per_em())),
+        weight: parsed.as_ref().and_then(|f| {
+            use skrifa::MetadataProvider;
+            let fixed = f.axes().get_by_tag(Tag::new(b"wght")).is_none();
+            fixed.then(|| f.attributes().weight.value())
+        }),
         glyphs: HashMap::new(),
         variations: Vec::new(),
         tick: 0,
@@ -107,6 +114,16 @@ fn describe(font: &parley::FontData) -> Face {
 /// Whether `font`'s glyphs are drawn from platform outlines.
 pub(crate) fn external(font: &parley::FontData) -> bool {
     with_face(font, |face| face.external)
+}
+
+/// Whether the run's bold is synthesized. fontique starts at more than 200 above the face, which
+/// leaves semibold regular over a face that has only regular, as many Android phones have for
+/// Chinese; Android itself starts at 200 above, from semibold.
+pub(crate) fn emboldens(run: &parley::layout::Run<'_, impl parley::Brush>) -> bool {
+    let wanted = run.font_attrs().weight.value();
+    run.synthesis().embolden()
+        || wanted >= 600.0
+            && with_face(run.font(), |face| face.weight).is_some_and(|own| wanted - own >= 200.0)
 }
 
 /// Outlines a glyph the face has not kept, outside the faces lock, and keeps it.
