@@ -20,6 +20,11 @@ Uploads a package to the LingXia server (OS stores are `lingxia store`).
 - Publishing an lxapp to release resolves plugin ranges against the app's
   `minRuntime` and pins versions and digests in the archive. Publish the
   plugins first. Draft keeps the declared ranges.
+- Publish plugin fixes above the latest compatible version on their target
+  Runtime. A release with no verifiable predecessor behind a newer head is refused.
+- For prod plugin dependencies signed with a different key, set
+  `LINGXIA_PLUGIN_PUBLIC_KEYS` to one or two comma-separated trusted public
+  keys. Otherwise the CLI verifies with the publishing key's public half.
 - `lingxia publish <PACKAGE|DIR>` uploads a host package `lingxia package`
   wrote (Android APK, macOS or Windows update zip), from any directory; a
   `dist/<platform>` directory resolves to its manifest's update payload.

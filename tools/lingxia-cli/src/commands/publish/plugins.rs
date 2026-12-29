@@ -24,10 +24,135 @@ pub(super) fn query(
         .get(url.as_str())
         .call()
         .with_context(|| format!("query plugin {id}@{requirement}"))?;
+    require_ok(response.status().as_u16(), id)?;
     parse_response(
         id,
         serde_json::from_str(&response.body_mut().read_to_string()?)?,
     )
+}
+
+fn require_ok(status: u16, id: &str) -> Result<()> {
+    if status != 200 {
+        bail!("plugin {id}: expected HTTP 200, received {status}");
+    }
+    Ok(())
+}
+
+// The newest release on the publisher's Runtime may be older than the
+// global head. Compare both when advancing the whole line.
+pub(super) fn predecessors(
+    channel: &str,
+    base: &str,
+    next: &Version,
+    floor: &str,
+    mut lookup: impl FnMut(Option<&str>) -> Result<Option<Value>>,
+) -> Result<Vec<Value>> {
+    let req = PluginVersionReq::parse(base)?;
+    let parse = |pkg: &Value| -> Result<Version> {
+        let raw = pkg["version"]
+            .as_str()
+            .context("missing updateInfo.version")?;
+        crate::versions::check_package_version(raw)?;
+        let v = Version::parse(raw)?;
+        if !req.matches(&v) {
+            bail!("plugin API check: {v} outside {base}");
+        }
+        Ok(v)
+    };
+    let Some(head) = lookup(None)? else {
+        return Ok(Vec::new());
+    };
+    let latest = parse(&head)?;
+    if channel != "release" {
+        return Ok(if latest < *next {
+            vec![head]
+        } else {
+            Vec::new()
+        });
+    }
+    if latest == *next {
+        bail!("plugin {next} already released");
+    }
+    let mut result = Vec::new();
+    if let Some(pkg) = lookup(Some(floor))? {
+        let prev = parse(&pkg)?;
+        if prev >= *next || prev > latest {
+            bail!(
+                "cannot verify API for {next}: latest compatible release on Runtime {floor} is {prev}"
+            );
+        }
+        if prev == latest {
+            if pkg["sha256"] != head["sha256"] {
+                bail!("plugin release identity changed during publish");
+            }
+            return Ok(vec![pkg]);
+        }
+        result.push(pkg);
+    }
+    if latest < *next {
+        result.push(head);
+    }
+    if result.is_empty() {
+        bail!("cannot establish predecessor of {next} on Runtime {floor}");
+    }
+    Ok(result)
+}
+
+pub(super) fn download(
+    server: &str,
+    id: &str,
+    channel: &str,
+    pkg: &Value,
+    env: super::AppEnv,
+    signing_key: Option<&str>,
+) -> Result<Vec<u8>> {
+    let url = super::non_empty_str(&pkg["downloadUrl"], "updateInfo.downloadUrl")?;
+    let version = super::non_empty_str(&pkg["version"], "updateInfo.version")?;
+    let sha = super::non_empty_str(&pkg["sha256"], "updateInfo.sha256")?;
+    if matches!(env, super::AppEnv::Prod) {
+        use lingxia_update as update;
+        let keys = match std::env::var("LINGXIA_PLUGIN_PUBLIC_KEYS") {
+            Ok(value) => value.split(',').map(|s| s.trim().to_owned()).collect(),
+            Err(_) => vec![update::public_key_base64url(&update::parse_signing_seed(
+                signing_key.context("prod publish requires --update-signing-key")?,
+            )?)],
+        };
+        update::verify_trusted_keys(&keys)?;
+        let target = update::UpdateVerifyTarget {
+            kind: "lxplugin".into(),
+            target_id: id.into(),
+            channel: channel.into(),
+            platform: "any".into(),
+            exact_version: Some(version.clone()),
+        };
+        let package = update::UpdatePackageInfo {
+            version: version.clone(),
+            url: url.clone(),
+            checksum_sha256: sha.clone(),
+            size: None,
+            release_notes: None,
+            min_runtime: None,
+            authentication: Some(
+                serde_json::from_value(pkg["authentication"].clone())
+                    .context("missing plugin authentication")?,
+            ),
+        };
+        let verified = update::verify_checked_update_as_prod_build(package, &target, &keys)?;
+        if !verified.checksum_sha256.eq_ignore_ascii_case(&sha) {
+            bail!("plugin {id}: signed checksum mismatch");
+        }
+    }
+    let resolved = if url.starts_with('/') {
+        format!("{}{url}", server.trim_end_matches('/'))
+    } else {
+        url
+    };
+    let mut response = crate::http_client::create_agent(30).get(&resolved).call()?;
+    require_ok(response.status().as_u16(), id)?;
+    let mut bytes = Vec::new();
+    std::io::Read::read_to_end(&mut response.body_mut().as_reader(), &mut bytes)?;
+    lingxia_update::verify_archive_bytes(&bytes, &sha.to_ascii_lowercase())?;
+    Ok(bytes)
 }
 
 fn parse_response(id: &str, mut body: Value) -> Result<Option<Value>> {
@@ -88,6 +213,42 @@ pub(super) fn lock(
 mod tests {
     use super::parse_response;
     use serde_json::json;
+
+    #[test]
+    fn release_checks_fail_closed_on_unavailable_history() {
+        let check = |branch: &str| {
+            super::predecessors(
+                "release",
+                "^1.0.0",
+                &super::Version::parse("1.0.1").unwrap(),
+                "0.40.0",
+                |floor| {
+                    Ok(Some(
+                        json!({"version":if floor==Some("0.40.0"){branch}else{"1.2.0"}}),
+                    ))
+                },
+            )
+        };
+        assert_eq!(check("1.0.0").unwrap(), vec![json!({"version":"1.0.0"})]);
+        assert!(check("1.2.0").is_err());
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            use std::io::{Read, Write};
+            let (mut conn, _) = listener.accept().unwrap();
+            let mut request = [0; 4096];
+            assert!(conn.read(&mut request).unwrap() > 0);
+            conn.write_all(b"HTTP/1.1 503 Unavailable\r\nContent-Length: 2\r\n\r\n{}")
+                .unwrap();
+        });
+        assert!(
+            super::query(&url, "pay", "release", "^1.0.0", None)
+                .unwrap_err()
+                .to_string()
+                .contains("503")
+        );
+        server.join().unwrap();
+    }
 
     #[test]
     fn only_an_empty_object_means_no_previous_release() {
