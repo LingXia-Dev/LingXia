@@ -1616,8 +1616,9 @@ impl<A: PlatformAdapter> Inner<A> {
             if filling && !fillable {
                 self.adapter.autofill_ended();
             }
-            self.main().reconciled = snapshot.generation.get();
+            // Switching editors can flush the old connection's last open batch.
             self.adapter.reconcile(&snapshot);
+            self.main().reconciled = snapshot.generation.get();
             connected = true;
         } else {
             self.main().dirty = true;

@@ -6727,7 +6727,7 @@ ${compose(hook, seen)}`;}
   var kinds = /* @__PURE__ */ new WeakMap();
   var attached = /* @__PURE__ */ new Map();
   var pendingFocus = /* @__PURE__ */ new Set();
-  var pendingSelection = /* @__PURE__ */ new Set();
+  var pendingSelection = /* @__PURE__ */ new Map();
   var pendingScroll = /* @__PURE__ */ new Set();
   var selectionSeq = 0;
   var scrollSeq = 0;
@@ -6781,9 +6781,17 @@ ${compose(hook, seen)}`;}
         throw Error(`VIEW_INPUT: ${call2}() needs ${describe2()}'s editor to hold its text with value, bind or defaultValue`);
       return { editor: editor2, value: editor2.sent ?? editor2.value, own: true };
     };
-    const request2 = (start, end4, edit) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    const request2 = (start, end4, edit, check2 = false) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       cell.selection = [++selectionSeq, start, end4, ...edit ? [1] : []];
-      cell.writesAt = cell.editor.binding ? editorText(cell.editor.binding).writes : 0;
+      const editor2 = attached.has(cell) ? cell.editor : void 0;
+      const bound2 = editor2?.binding && editorText(editor2.binding);
+      cell.writesAt = bound2?.writes ?? 0;
+      pendingSelection.set(cell, {
+        check: check2,
+        range: cell.selection,
+        input: page.input ?? editor2?.onChange,
+        value: page.input ? void 0 : bound2?.value ?? editor2?.sent ?? editor2?.value
+      });
       touch(cell);
     };
     return {
@@ -6795,21 +6803,14 @@ ${compose(hook, seen)}`;}
       setSelection: { enumerable: true, value(start, end4) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
         if (!attached.has(cell)) {
           outsideRender("setSelection");
-          pendingSelection.add(cell);
-          cell.selection = [++selectionSeq, start, end4];
-          touch(cell);
+          request2(start, end4, false, true);
           return;
         }
         const at = target("setSelection");
         if (!at) return;
-        if (!cell.editor.binding && cell.editor.sent === void 0 && end4 > at.value.length) {
-          checkRange({ length: Infinity }, start, end4, "setSelection");
-          pendingSelection.add(cell);
-          request2(start, end4);
-          return;
-        }
-        checkRange(at.value, start, end4, "setSelection");
-        request2(start, end4, cell.selection?.length === 4 && page.updates.has(cell) && liveEdit(cell));
+        const later = end4 > at.value.length && (!!page.input || !cell.editor.binding && cell.editor.sent === void 0);
+        checkRange(later ? { length: Infinity } : at.value, start, end4, "setSelection");
+        request2(start, end4, cell.selection?.length === 4 && page.updates.has(cell) && liveEdit(cell), later);
       } },
       replaceRange: { enumerable: true, value(start, end4, text) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
         const at = target("replaceRange");
@@ -6858,12 +6859,45 @@ ${compose(hook, seen)}`;}
     return cell?.scroll && (!mounting || pendingScroll.has(cell)) ? cell.scroll : void 0;
   }
   var liveEdit = (cell) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return !cell.editor.binding || editorText(cell.editor.binding).writes === cell.writesAt};
+  function inputAnswered(input, value) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    if (!pendingSelection.size) return;
+    for (const pending6 of pendingSelection.values()) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+      if (pending6.input !== input) continue;
+      const old = pending6.value;
+      pending6.value = value;
+      if (old === void 0 || old === value) continue;
+      const [seq2, start, end4] = pending6.range;
+      if (end4 > old.length) continue;
+      const extra = value.length - old.length;
+      if (extra > 0 && value.startsWith(old.slice(0, start)) && value.endsWith(old.slice(start))) {
+        pending6.range = [seq2, start + extra, end4 + extra];
+        continue;
+      }
+      let left = 0, right = old.length, tail = value.length;
+      while (left < right && left < tail && old.codePointAt(left) === value.codePointAt(left))
+        {if(--__lx_b<0&&__lx_cp())throw __lx_abort;left += old.codePointAt(left) > 65535 ? 2 : 1;}
+      while (right > left && tail > left && old[right - 1] === value[tail - 1]) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+        right--;
+        tail--;
+      }
+      if (right < old.length && /[\uDC00-\uDFFF]/.test(old[right])) {
+        right++;
+        tail++;
+      }
+      const from = start < left ? start : start >= right ? start + tail - right : left;
+      const to = end4 <= left ? end4 : end4 >= right ? end4 + tail - right : tail;
+      pending6.range = [seq2, from, start === end4 ? from : Math.max(from, to)];
+    }
+  }
   function editorRequest(cell) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-    const request2 = cell.selection;
+    let request2 = cell.selection;
     if (!request2) return void 0;
-    if (pendingSelection.has(cell)) {
+    const pending6 = pendingSelection.get(cell);
+    if (pending6) {
       const { binding, value } = cell.editor;
-      checkRange(binding ? editorText(binding).value : typeof value === "string" ? value : "", request2[1], request2[2], "setSelection");
+      const text = binding ? editorText(binding).value : typeof value === "string" ? value : "";
+      if (pending6.value === text) request2 = cell.selection = pending6.range;
+      if (pending6.check) checkRange(text, request2[1], request2[2], "setSelection");
     }
     return request2.length === 4 && !liveEdit(cell) ? request2.slice(0, 3) : request2;
   }
@@ -6919,7 +6953,7 @@ ${compose(hook, seen)}`;}
       throw Error(tag === "canvas" ? gpu2 ? `VIEW_CANVAS: a context="webgpu" canvas takes useElement() as its ref; ${kind === "canvas" ? "useCanvas() draws a 2D canvas, and this one's engine draws through onContext" : "it has no 2D handle"}` : `VIEW_CANVAS: ref takes the handle useCanvas() returns${kind === "element" ? '; useElement() fits a context="webgpu" canvas' : ""}` : kind === "canvas" ? `VIEW_REF: a useCanvas handle attaches to a <canvas>; a ${name2} takes useElement()` : kind === "editor" ? `VIEW_REF: a useEditor handle attaches to an <input> or <textarea>; a ${name2} takes useElement()` : kind === "list" ? `VIEW_REF: a useList handle attaches to a <List>; a ${name2} takes useElement()` : `VIEW_REF: ref on ${name2} takes the handle ${editor2 ? "useElement() or useEditor()" : list2 ? "useElement() or useList()" : "useElement()"} returns`);
     const { candidate } = render;
     if (candidate.refs.has(cell)) throw Error(kind === "canvas" ? "VIEW_CANVAS: a useCanvas handle attaches to one <canvas>" : `VIEW_REF: a ${kind === "editor" ? "useEditor" : kind === "list" ? "useList" : "useElement"} handle attaches to one element`);
-    if (kind === "editor") cell.editor = binding ? { binding } : { value: props.value, onChange: props.onChange };
+    if (kind === "editor") cell.editor = { binding, value: props.value, onChange: props.onChange };
     const ref2 = { cell, id: props.id ?? cell.elementName };
     noteRef(ref2);
     if (props.id === void 0) wire("elementId", cell.elementName);
@@ -6940,7 +6974,7 @@ ${compose(hook, seen)}`;}
       cell.focusLeft = cell.focusCount;
       cell.scroll = void 0;
     }}
-    for (const cell of pendingSelection) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;if (!attached.has(cell)) {
+    for (const [cell, request2] of pendingSelection) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;if (request2.check && !attached.has(cell)) {
       cell.selection = void 0;
       if (!cell.warned && marksDropped()) {
         cell.warned = true;
@@ -18498,10 +18532,11 @@ ${site}` : ""}`);
     const previous = entry.isolated ? new Map(page.updates) : void 0;
     if (hasPicker()) page.invalidated = true;
     let cancel = null;
-    const previousTime = page.eventTime;
+    const previousTime = page.eventTime, previousInput = page.input;
     try {
       if (typeof timeStamp !== "number") timeStamp = Date.now();
       page.eventTime = timeStamp;
+      page.input = entry.kind === "input" ? entry.callback : void 0;
       const epoch3 = actionEpochNow();
       hapticTurn(true);
       cancel = cancelEvent(entry, value, timeStamp);
@@ -18523,6 +18558,7 @@ ${site}` : ""}`);
       });
       if (cancel) return cancel.state.prevented ? "prevented" : true;
       const left = entry.kind === "input" ? editorLeft(entry.callback, value) : void 0;
+      if (page.input) inputAnswered(page.input, left ?? value);
       return left === void 0 ? true : `=${left}`;
     } catch (thrown2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       const error = sited(thrown2);
@@ -18542,6 +18578,7 @@ ${site}` : ""}`);
       return ran2;
     } finally {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       page.eventTime = previousTime;
+      page.input = previousInput;
     }
   }
   function describe(renderPage, view2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;

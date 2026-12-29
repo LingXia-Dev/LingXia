@@ -26,6 +26,7 @@ struct Log {
     prepared: Vec<ThreadId>,
     /// The focused editor's identity in each frame the input method reconciled with.
     reconciled: Vec<Option<String>>,
+    on_reconcile: Option<Task>,
     /// Times the page's last autofillable field left.
     autofill_ended: usize,
     /// Display sizes of frames the fake target accepted.
@@ -359,6 +360,10 @@ impl AccessibilitySink for Fake {
 }
 impl InputMethod for Fake {
     fn reconcile(&self, frame: &FrameSnapshot) {
+        let flush = self.main().on_reconcile.take();
+        if let Some(flush) = flush {
+            flush();
+        }
         let focused = frame
             .frame
             .nodes

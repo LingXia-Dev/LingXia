@@ -49,6 +49,13 @@ impl Keyboard {
         self.send(json!([typed(text)]));
     }
 
+    fn flush_on_switch(&self, text: &str) {
+        let host = self.bench.host.clone();
+        let request = self.request(json!([typed(text)])).to_string();
+        self.bench.host.adapter().log.lock().unwrap().on_reconcile =
+            Some(Box::new(move || host.input(request, |_| {})));
+    }
+
     fn drawn(&self) -> String {
         let snapshot = self.bench.host.snapshot().unwrap();
         let node = snapshot
@@ -129,6 +136,114 @@ fn a_burst_before_render_is_heard_even_when_the_old_draft_would_draw_it() {
         k.type_text(letter);
     }
     k.check("abc", "old:-|old:- |new:a|new:ab|new:abc|");
+}
+
+#[test]
+fn typing_continues_from_what_the_old_handler_heard_before_a_slow_render() {
+    let page = PAGE
+        .replace("value:next.value", "bind:first")
+        .replace("editor.focus();", "")
+        .replace("ref:editor", "autoFocus:true");
+    for report in [
+        None,
+        Some(json!([])),
+        Some(json!([{"op":"selection","anchor":3,"focus":3}])),
+        Some(json!([{"op":"finishComposition"}])),
+    ] {
+        let k = Keyboard::open("test-typing-slow", &page);
+        k.bench.host.exhaust_typing_checks();
+        for text in ["- ", "a", "b", "c"] {
+            k.type_text(text);
+        }
+        if let Some(report) = report {
+            k.send(report);
+            k.bench.host.request_frame();
+            k.bench.platform.settle(&[]);
+            k.type_text("d");
+        } else {
+            k.flush_on_switch("d");
+        }
+        k.check("abcd", "old:- |old:a|old:ab|old:abc|new:abcd|");
+        assert!(k.bench.ask(k.request(json!([typed("late")]))).is_null());
+    }
+}
+
+#[test]
+fn a_slow_secure_editor_keeps_its_last_batch_private() {
+    let page = PAGE.replace(
+        "'textarea',{key:'old'",
+        "'input',{type:'password',key:'old'",
+    );
+    for secure in [false, true] {
+        let page = if secure {
+            page.replace(
+                "'textarea',{key:'new'",
+                "'input',{type:'password',key:'new'",
+            )
+        } else {
+            page.clone()
+        };
+        let k = Keyboard::open("test-typing-slow-private", &page);
+        k.bench.host.exhaust_typing_checks();
+        k.type_text("- ");
+        k.type_text("a");
+        k.send(json!([]));
+        k.flush_on_switch("secret");
+        if secure {
+            k.check("secret", "old:- |old:a|new:secret|");
+        } else {
+            k.check("", "old:- |old:a|");
+        }
+    }
+}
+
+#[test]
+fn a_requested_caret_follows_the_letters_typed_before_it_lands() {
+    let page = r#"function render(){
+        const v=useLocal('hello'), editor=useEditor(), moved=useLocal(false);
+        const field=(id,ref)=>h('textarea',{key:id,'data-testid':id,'aria-label':id,ref,bind:v,
+            onChange(t){if(t==='# hello'){
+                v.set('hello');MOVE editor.setSelection(0,0);
+            }}});
+        return h('page',{},moved.value?field('new',editor):field('old',REF),
+            h('text',{'data-testid':'saved'},v.value))
+    }"#;
+    for (id, action, handle) in [
+        ("old", "", "editor"),
+        ("new", "moved.set(true);editor.focus();", "undefined"),
+    ] {
+        let page = page.replace("MOVE", action).replace("REF", handle);
+        let mut k = Keyboard::open("test-typing-caret", &page);
+        k.bench.host.exhaust_typing_checks();
+        k.send(json!([{"op":"selection","anchor":0,"focus":0}]));
+        k.type_text("# ");
+        k.type_text("a");
+        k.bench.settle();
+        assert_eq!(k.bench.text("saved"), "ahello");
+        (k.identity, k.token) = k.bench.focus(id);
+        for letter in ["b", "c", "d"] {
+            k.type_text(letter);
+        }
+        k.bench.settle();
+        assert_eq!(k.bench.text("saved"), "abcdhello");
+    }
+}
+
+#[test]
+fn a_requested_range_stays_around_the_same_characters() {
+    let page = r#"function render(){
+        const v=useLocal('a😀b'), editor=useEditor();
+        return h('page',{},h('textarea',{'data-testid':'old','aria-label':'Field',ref:editor,bind:v,
+            onChange(t){if(t==='a#😀b'){v.set('a😀b');editor.setSelection(1,3)}}}))
+    }"#;
+    let k = Keyboard::open("test-typing-range-carry", page);
+    k.bench.host.exhaust_typing_checks();
+    k.send(json!([{"op":"selection","anchor":1,"focus":1}]));
+    k.type_text("#");
+    k.type_text("🌿");
+    k.bench.settle();
+    let reply = k.bench.ask(k.request(json!([typed("x")])));
+    assert_eq!(reply["state"]["text"], "a🌿xb");
 }
 
 #[test]

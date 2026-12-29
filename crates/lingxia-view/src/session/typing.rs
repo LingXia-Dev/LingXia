@@ -39,6 +39,11 @@ impl Checks {
     fn took(&mut self, now: Instant) {
         self.left -= self.passed(now);
     }
+
+    #[cfg(test)]
+    pub(super) fn exhaust(&mut self) {
+        self.left = f64::NEG_INFINITY;
+    }
 }
 
 #[derive(Default)]
@@ -190,8 +195,11 @@ impl ViewSession {
             || (edits.iter().any(|e| matches!(e, Edit::SelectAll))
                 && edits.iter().any(|e| matches!(e, Edit::Replace { .. })));
         if self.inputs.valid(id, token) {
-            self.typing = Typing::default();
+            // A request on the live connection retires its predecessor. The focus move
+            // this connection asked for still awaits the render, even across empty edits.
+            self.typing.handoff = None;
             let source = if named {
+                self.typing.pending = None;
                 EditSource::Direct
             } else {
                 typing_source(edits)
@@ -229,7 +237,6 @@ impl ViewSession {
             };
             let changes = self.text_changes();
             self.set_host_behind(false);
-            self.typing.pending = None;
             let source = typing_source(&next);
             let Some(answer) = self.edits(current, &target, &next, false, source)? else {
                 return Ok(None);
