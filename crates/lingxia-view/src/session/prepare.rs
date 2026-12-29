@@ -371,6 +371,12 @@ impl ViewSession {
         )
     }
 
+    /// The focused editor and its selection.
+    pub(super) fn selection(&self) -> Option<(String, [u32; 2])> {
+        let id = self.inputs.focused()?;
+        Some((id.to_owned(), self.inputs.selection(id)?))
+    }
+
     /// A focused field waits for a frame to be revealed.
     pub fn wants_reveal(&self) -> bool {
         self.reveal_input

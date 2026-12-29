@@ -197,3 +197,27 @@ fn automation_presses_a_key_at_the_edge_and_away_from_it() {
     press("Shift+ArrowUp");
     assert_eq!(field.log(), "Delete:end2 Shift+ArrowUp:start1 ");
 }
+
+#[test]
+fn a_selection_extended_by_a_key_shows_and_is_told_without_a_caret_to_draw() {
+    let bench = super::editor_keys::Bench::with(
+        "test-edge-extend",
+        "function render(){const v=useLocal('abcde'),sel=useLocal('-');return h('page',{},h('textarea',{'data-testid':'f','aria-label':'F',bind:v,onSelectionChange:r=>sel.set(r.start+'-'+r.end)}),h('text',{'data-testid':'sel'},sel.value))}",
+    );
+    let (identity, token) = bench.focus("f");
+    let ask = |edits: Value| {
+        bench.ask(
+            json!({"op":"edit","identity":identity,"token":token,"submit":false,"edits":edits}),
+        )
+    };
+    ask(select(5, 5));
+    for start in [4, 3] {
+        // The platform asks for no frame: only the core knows that the selection moved.
+        ask(go("character", "left", "extend"));
+        let snapshot = bench.host.snapshot().unwrap();
+        let mut nodes = snapshot.frame.nodes.iter();
+        let input = nodes.find_map(|node| node.input.as_ref()).unwrap();
+        assert_eq!(input.edit.as_ref().unwrap().selection, [5, start]);
+        assert_eq!(bench.text("sel"), format!("{start}-5"));
+    }
+}

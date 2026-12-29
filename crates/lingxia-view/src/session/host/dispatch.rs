@@ -1447,6 +1447,7 @@ impl<A: PlatformAdapter> Inner<A> {
             move |inner, session| {
                 inner.requests_ran.fetch_max(number, Ordering::AcqRel);
                 session.set_host_behind(told != session.text_changes());
+                let selection = session.selection();
                 let Answer {
                     result,
                     changes,
@@ -1474,8 +1475,15 @@ impl<A: PlatformAdapter> Inner<A> {
                     None
                 };
                 // The platform can ignore a reply to a connection it already dropped.
-                let (reveal, serial) = (retired || session.wants_reveal(), session.input_serial());
-                Ok((result, update, reveal, serial, shows, tells, cut, put))
+                let frame = if retired || session.wants_reveal() {
+                    Wants::Reveal
+                } else if !needs_view && selection != session.selection() {
+                    Wants::Redraw
+                } else {
+                    Wants::Nothing
+                };
+                let serial = session.input_serial();
+                Ok((result, update, frame, serial, shows, tells, cut, put))
             },
             move |inner, result| {
                 inner.main().inputs_in_flight -= 1;
@@ -1485,23 +1493,23 @@ impl<A: PlatformAdapter> Inner<A> {
                     }
                     return;
                 };
-                let (value, update, error, reveal, serial, shows, tells, cut, put) = match result {
-                    Ok((Ok(value), update, reveal, serial, shows, tells, cut, put)) => (
+                let (value, update, error, frame, serial, shows, tells, cut, put) = match result {
+                    Ok((Ok(value), update, frame, serial, shows, tells, cut, put)) => (
                         Some(value),
                         update,
                         None,
-                        reveal,
+                        frame,
                         Some(serial),
                         shows,
                         tells,
                         cut,
                         put,
                     ),
-                    Ok((Err(error), update, reveal, serial, shows, ..)) => (
+                    Ok((Err(error), update, frame, serial, shows, ..)) => (
                         None,
                         update,
                         Some(error),
-                        reveal,
+                        frame,
                         Some(serial),
                         shows,
                         None,
@@ -1512,7 +1520,7 @@ impl<A: PlatformAdapter> Inner<A> {
                         None,
                         None,
                         Some(error),
-                        false,
+                        Wants::Nothing,
                         None,
                         Shows::Next,
                         None,
@@ -1527,9 +1535,8 @@ impl<A: PlatformAdapter> Inner<A> {
                     let mut main = inner.main();
                     main.replied_input = main.replied_input.max(serial);
                 }
-                // A focus under a keyboard already up moves nothing else: its reveal needs a frame.
-                if reveal && inner.lifecycle.is_current_page(page) {
-                    inner.main().dirty = true;
+                if frame != Wants::Nothing && inner.lifecycle.is_current_page(page) {
+                    inner.main().dirty |= frame == Wants::Reveal;
                     inner.schedule();
                 }
                 if let Some((connection, update)) = update {
@@ -1571,6 +1578,16 @@ impl<A: PlatformAdapter> Inner<A> {
             },
         );
     }
+}
+
+/// The frame an answered request needs that the platform cannot know of.
+#[derive(PartialEq)]
+enum Wants {
+    Nothing,
+    /// A selection moves without a caret to draw, and the page hears of it by frame.
+    Redraw,
+    /// A focus under a keyboard already up moves nothing else.
+    Reveal,
 }
 
 /// A request of the input method that waits for its answer.
