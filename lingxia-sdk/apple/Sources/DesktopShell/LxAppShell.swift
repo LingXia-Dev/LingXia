@@ -890,10 +890,15 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
         // shell, not lost; project it now that there is something to draw it.
         applyRuntimeSidebarActions()
 
-        // Base layer — solid color fills entire window, visible through padding gaps
+        // A peek grows over the workspace. The permanent material stays in the committed slot.
+        let backing = SidebarBackdrop(.docked)
+        backing.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(backing, positioned: .below, relativeTo: sidebar)
+
+        // Keep the gaps around the content cards opaque.
         let base = LxAppHostThemeLayerView(role: .shell)
         base.translatesAutoresizingMaskIntoConstraints = false
-        contentView.addSubview(base, positioned: .below, relativeTo: sidebar)
+        contentView.addSubview(base, positioned: .below, relativeTo: backing)
 
         // Shadow wrapper — provides elevation shadow without clipping
         let shadowWrapper = NSView()
@@ -903,7 +908,27 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
         shadowWrapper.layer?.shadowOpacity = 0.15
         shadowWrapper.layer?.shadowRadius = 8
         shadowWrapper.layer?.shadowOffset = CGSize(width: -2, height: 0)
+        // Extend only the live card's leading edge. Its existing anchors still
+        // own the viewport, including when a docked aside changes the card.
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) {
+            let extensionView = LxAppPageExtension(frame: .zero)
+            extensionView.translatesAutoresizingMaskIntoConstraints = false
+            extensionView.automaticallyPlacesContentView = false
+            extensionView.contentView = shadowWrapper
+            contentView.addSubview(extensionView, positioned: .below, relativeTo: backing)
+            NSLayoutConstraint.activate([
+                extensionView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+                extensionView.trailingAnchor.constraint(equalTo: shadowWrapper.trailingAnchor),
+                extensionView.topAnchor.constraint(equalTo: shadowWrapper.topAnchor),
+                extensionView.bottomAnchor.constraint(equalTo: shadowWrapper.bottomAnchor),
+            ])
+        } else {
+            contentView.addSubview(shadowWrapper)
+        }
+        #else
         contentView.addSubview(shadowWrapper)
+        #endif
 
         // Content container — floating panel with rounded corners, clips content
         // The native card is also the page's pre-first-paint placeholder.
@@ -959,7 +984,7 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
         }
 
         configureSidebarRevealButton()
-        contentView.addSubview(sidebarRevealButton, positioned: .above, relativeTo: shadowWrapper)
+        contentView.addSubview(sidebarRevealButton, positioned: .above, relativeTo: sidebar)
 
         let workspaceRoot = workspaceManager.rootView
         workspaceRoot.translatesAutoresizingMaskIntoConstraints = false
@@ -998,7 +1023,11 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
             topAccessoryHeight,
 
             base.topAnchor.constraint(equalTo: topAccessoryContainer.bottomAnchor),
-            base.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+            backing.topAnchor.constraint(equalTo: sidebarSlot.topAnchor),
+            backing.leadingAnchor.constraint(equalTo: sidebarSlot.leadingAnchor),
+            backing.trailingAnchor.constraint(equalTo: sidebarSlot.trailingAnchor),
+            backing.bottomAnchor.constraint(equalTo: sidebarSlot.bottomAnchor),
+            base.leadingAnchor.constraint(equalTo: sidebarSlot.trailingAnchor),
             base.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
             base.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
 

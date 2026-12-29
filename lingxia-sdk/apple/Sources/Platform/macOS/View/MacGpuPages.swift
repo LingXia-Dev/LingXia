@@ -431,6 +431,7 @@ final class GpuPageView: NSView {
         let live = liveScale
         gpuPageRaster(token, live == scale ? 0 : Float(live))
         gpuPageSetSimulatedHinge(token, ignoresSimulation ? "" : localSimulatedHingeJSON(in: window))
+        gpuPageSetReduceTransparency(NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency)
         gpuPageMeasured(
             token,
             UInt32((bounds.width * scale).rounded()),
@@ -451,7 +452,8 @@ final class GpuPageView: NSView {
             ignoresSimulation ? RustVec<Float>() : Self.textScale(),
             GpuPageView.hourCycle(),
             UInt8(Calendar.current.firstWeekday),
-            TimeZone.autoupdatingCurrent.identifier
+            TimeZone.autoupdatingCurrent.identifier,
+            simulatedTabBar(scale: scale)
         )
         fitContents(width: (bounds.width * live).rounded())
         if !attached, presentable {
@@ -513,6 +515,15 @@ final class GpuPageView: NSView {
     private func fitContents(width: CGFloat) {
         guard let layer = metalView.layer, layer.bounds.width > 0 else { return }
         layer.contentsScale = width / layer.bounds.width
+    }
+
+    /// A simulated phone's bottom bar, as the strip it covers; empty without one.
+    private func simulatedTabBar(scale: CGFloat) -> RustVec<Float> {
+        let shape = RustVec<Float>()
+        let bottom = simulation?.chromeBottom ?? 0
+        guard bottom > 0 else { return shape }
+        for value in [0, bounds.height - bottom, bounds.width, bottom, 0] { shape.push(value: Float(value * scale)) }
+        return shape
     }
 
     /// The simulated device's text size as `[authored, shown]` rows; empty at the Mac's own,

@@ -317,8 +317,8 @@ class SidebarGroupView: NSView, NSTextFieldDelegate {
             themeCGColor(LxAppHostTheme.step(.line, on: .shell))
         appNameLabel.textColor = LxAppHostTheme.foreground
         chevronIndicator.contentTintColor = LxAppHostTheme.mutedForeground
-        closeButton.contentTintColor = LxAppHostTheme.mutedForeground.withAlphaComponent(0.9)
-        menuButton.contentTintColor = LxAppHostTheme.mutedForeground.withAlphaComponent(0.9)
+        closeButton.contentTintColor = LxAppHostTheme.mutedForeground
+        menuButton.contentTintColor = LxAppHostTheme.mutedForeground
         itemsBackground.layer?.backgroundColor = NSColor.clear.cgColor
     }
 

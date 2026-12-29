@@ -56,6 +56,10 @@ public enum GpuOverlays {
         MainActor.assumeIsolated { hosts[token]?.focus(focused) }
     }
 
+    static func beneath(token: Int64, page: Int64) {
+        MainActor.assumeIsolated { hosts[token]?.look(at: GpuPages.existingView(for: page)) }
+    }
+
     static func close(token: Int64) {
         MainActor.assumeIsolated { hosts.removeValue(forKey: token)?.close() }
     }
@@ -149,6 +153,8 @@ final class GpuOverlayHost: NSObject {
     let window: GpuOverlayWindow
     let view: GpuPageView
     private var appearance: NSKeyValueObservation?
+    /// The page the overlay's glass looks at.
+    private weak var beneath: GpuPageView?
     /// While blocking, clicks on the window controls go to the window below, as under a sheet.
     private var controls: Any?
     private var forwarding = false
@@ -218,6 +224,30 @@ final class GpuOverlayHost: NSObject {
         guard let parent else { return }
         let frame = Self.cover(parent, region: region, whole: whole)
         if window.frame != frame { window.setFrame(frame, display: true) }
+        place()
+    }
+
+    func look(at page: GpuPageView?) {
+        let center = NotificationCenter.default
+        if let beneath, beneath !== page {
+            center.removeObserver(self, name: NSView.frameDidChangeNotification, object: beneath)
+        }
+        if let page, beneath !== page {
+            page.postsFrameChangedNotifications = true
+            center.addObserver(self, selector: #selector(place), name: NSView.frameDidChangeNotification, object: page)
+        }
+        beneath = page
+        place()
+    }
+
+    /// Tells the renderer where the page lies on the overlay, which covers the card's toolbar too.
+    @objc private func place() {
+        let cover = window.frame
+        guard let beneath, let holder = beneath.window, cover.width > 0, cover.height > 0 else { return }
+        let box = holder.convertToScreen(beneath.convert(beneath.bounds, to: nil))
+        gpuOverlayPlace(
+            token, Float((box.minX - cover.minX) / cover.width), Float((cover.maxY - box.maxY) / cover.height),
+            Float(box.width / cover.width), Float(box.height / cover.height))
     }
 
     func block(_ block: Bool) {

@@ -116,7 +116,12 @@ enum LxAppHostTheme {
             ?? platformDefault(role, dark: dark)
     }
 
-    private static func isDark(_ appearance: NSAppearance) -> Bool {
+    /// How much of `role` lies over a system material that at worst looks like `beneath`.
+    static func share(of role: LxAppHostThemeRole, over beneath: String, for appearance: NSAppearance) -> CGFloat {
+        CGFloat(hostGroundShare(roleName(role), beneath, isDark(appearance)))
+    }
+
+    static func isDark(_ appearance: NSAppearance) -> Bool {
         appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
     }
 
@@ -208,6 +213,102 @@ final class LxAppHostThemeLayerView: NSView {
             let color = LxAppHostTheme.resolved(role, for: effectiveAppearance)
             layer?.backgroundColor = alpha.map(color.withAlphaComponent)?.cgColor ?? color.cgColor
         }
+    }
+}
+
+/// A sibling below the sidebar keeps AppKit vibrancy out of the product's text and icons.
+@MainActor
+final class SidebarBackdrop: NSView {
+    enum Placement { case docked, peek, panel }
+    private let placement: Placement
+    private let tint = NSView()
+    private var material: NSView?
+
+    init(_ placement: Placement) {
+        self.placement = placement
+        super.init(frame: .zero)
+        wantsLayer = true
+        tint.wantsLayer = true
+        tint.autoresizingMask = [.width, .height]
+        addSubview(tint)
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(refresh), name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        for name in [NSWindow.didBecomeMainNotification, NSWindow.didResignMainNotification,
+                     NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+            if let window { NotificationCenter.default.removeObserver(self, name: name, object: window) }
+            if let newWindow {
+                NotificationCenter.default.addObserver(self, selector: #selector(refresh), name: name, object: newWindow)
+            }
+        }
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        refresh()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        refresh()
+    }
+
+    private func makeMaterial() -> NSView {
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *), placement != .panel {
+            let glass = NSGlassEffectView(frame: bounds)
+            glass.contentView = NSView(frame: bounds)
+            glass.style = .regular
+            glass.cornerRadius = 0
+            return glass
+        }
+        #endif
+        let effect = NSVisualEffectView(frame: bounds)
+        effect.material = placement == .docked ? .sidebar : .popover
+        effect.blendingMode = placement == .peek ? .withinWindow : .behindWindow
+        effect.state = placement == .panel ? .active : .followsWindowActiveState
+        return effect
+    }
+
+    /// The material over what suits its look least: black in light, bright colours in dark. Glass lets
+    /// more of it through than the older materials do; in dark it dims a white page, not a colourful one.
+    private var worstBeneath: String {
+        let dark = LxAppHostTheme.isDark(effectiveAppearance)
+        if material is NSVisualEffectView { return dark ? "#505050" : "#d0d0d0" }
+        return dark ? "#ffffff" : "#858585"
+    }
+
+    @objc private func refresh() {
+        let workspace = NSWorkspace.shared
+        // A sheet or file panel takes key status while its window stays main. The rail's nonactivating
+        // child panel hides on app deactivation and becomes neither.
+        let active = placement == .panel
+            || window.map { $0.canBecomeMain ? $0.isMainWindow : $0.isKeyWindow } == true
+        let enabled = window != nil && !hostGlassSolid() && !workspace.accessibilityDisplayShouldReduceTransparency
+            && !workspace.accessibilityDisplayShouldIncreaseContrast
+        if enabled, material == nil {
+            let effect = makeMaterial()
+            effect.autoresizingMask = [.width, .height]
+            addSubview(effect, positioned: .below, relativeTo: tint)
+            material = effect
+        } else if !enabled {
+            material?.removeFromSuperview()
+            material = nil
+        }
+        let role: LxAppHostThemeRole = placement == .panel ? .overlayBackground : .shell
+        let color = LxAppHostTheme.resolved(role, for: effectiveAppearance)
+        // The older material draws its own inactive look (`followsWindowActiveState`). Glass stays
+        // mounted under the flat base, so reactivating does not rebuild it.
+        let translucent = enabled && (active || material is NSVisualEffectView)
+        let alpha = translucent
+            ? LxAppHostTheme.share(of: role, over: worstBeneath, for: effectiveAppearance)
+            : 1
+        tint.layer?.backgroundColor = themeCGColor(color.withAlphaComponent(alpha))
     }
 }
 #endif

@@ -298,7 +298,9 @@ private final class SidebarRailFloatWindow: NSPanel {
         // is keeping it alive. A page list has rows to click, so it does.
         ignoresMouseEvents = !interactive
 
-        let backdrop = LxAppHostThemeLayerView(role: .overlayBackground)
+        let backdrop: NSView = interactive
+            ? SidebarBackdrop(.panel)
+            : LxAppHostThemeLayerView(role: .overlayBackground)
         backdrop.wantsLayer = true
         backdrop.layer?.cornerRadius = radius
         backdrop.layer?.borderWidth = 1
@@ -3430,7 +3432,8 @@ final class SidebarActionRowView: NSView {
             }
         iconView.imageScaling = .scaleProportionallyDown
         iconView.wantsLayer = true
-        iconView.alphaValue = disabled ? 0.42 : (self.active ? 1 : 0.82)
+        // The sidebar's share is computed for muted ink at full strength.
+        iconView.alphaValue = disabled ? 0.42 : 1
         iconView.translatesAutoresizingMaskIntoConstraints = false
         addSubview(iconView)
         if let icon {

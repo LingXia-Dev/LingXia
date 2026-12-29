@@ -71,11 +71,66 @@ extension TabBarItem {
     var cachedPagePath: String { page_path.toString() }
     var cachedText: String { text.toString() }
     var cachedIconPath: String { icon_path.toString() }
+    /// What assistive technology calls the tab.
+    var spokenName: String { cachedText.isEmpty ? cachedPagePath : cachedText }
+}
+
+/// The badge a tab shows, or nil. A bare red dot has no wording of its own.
+func tabItemBadge(appId: String, position: Int) -> String? {
+    guard let badge = getTabBarItem(appId, Int32(position))?.badge.toString(), !badge.isEmpty else { return nil }
+    return badge
+}
+
+/// "More" speaks for the folded tabs from `start` on: the selected one, then every badged one.
+fileprivate func tabOverflowValue(appId: String, items: [TabBarItem], from start: Int, selected: Int) -> String? {
+    guard start >= 0, start < items.count else { return nil }
+    var current: [String] = []
+    var badged: [String] = []
+    for position in start..<items.count {
+        let item = items[position]
+        let badge = tabItemBadge(appId: appId, position: position)
+        let spoken = [item.spokenName, badge].compactMap { $0 }.joined(separator: ", ")
+        if item.cachedIndex == selected { current.append(spoken) } else if badge != nil { badged.append(spoken) }
+    }
+    let parts = current + badged
+    return parts.isEmpty ? nil : parts.joined(separator: ", ")
 }
 
 /// Host-owned overflow label follows the product display language.
 fileprivate func tabBarMoreLabel() -> String {
     L10n.string("lx_tabbar_more")
+}
+
+/// The selection pill's spring from one cell to the next, on the clock Core Animation runs it by.
+struct TabPillSlide {
+    static let damping: CGFloat = 0.86
+    static let frequency: CGFloat = 28.7
+
+    let from: CGRect
+    let to: CGRect
+    /// Lengths of the slide per second at its start, carried over from the slide it replaces.
+    var velocity: CGFloat = 0
+
+    func progress(at time: CFTimeInterval) -> CGFloat {
+        guard time > 0 else { return 0 }
+        let t = CGFloat(time), decay = Self.damping * Self.frequency
+        let turn = Self.frequency * (1 - Self.damping * Self.damping).squareRoot()
+        return 1 + exp(-decay * t) * ((velocity - decay) / turn * sin(turn * t) - cos(turn * t))
+    }
+
+    func frame(at time: CFTimeInterval) -> CGRect {
+        let p = progress(at: time)
+        func mix(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * p }
+        return CGRect(x: mix(from.minX, to.minX), y: mix(from.minY, to.minY),
+                      width: mix(from.width, to.width), height: mix(from.height, to.height))
+    }
+
+    /// Points per second across.
+    func speed(at time: CFTimeInterval) -> CGFloat {
+        let step = 0.001
+        return (frame(at: time + step).midX - frame(at: max(0, time - step)).midX)
+            / CGFloat(time + step - max(0, time - step))
+    }
 }
 
 /// TabBar styling helpers
@@ -93,6 +148,61 @@ enum TabBarMetrics {
     /// them: the 24pt icon starts 11pt down (about half its height, as in
     /// WeChat), and the label may reach into the home-indicator inset.
     static let uikitStripItemTopInset: CGFloat = 9
+    /// A phone's immersive bottom bar: a centred capsule of cells inside the full-width strip.
+    static let capsuleHeight: CGFloat = 64
+    static let capsulePadding: CGFloat = 4
+    static let capsuleMinCell: CGFloat = 56
+    static let capsuleMaxCell: CGFloat = 96
+    static let capsuleSideMargin: CGFloat = 16
+    static let capsuleIconSize: CGFloat = 24
+    static let capsuleIconLabelSpacing: CGFloat = 3
+    static let capsuleLabelSize: CGFloat = 10
+    /// A cell without an icon shows its label alone, larger.
+    static let capsuleLabelOnlySize: CGFloat = 13
+    /// The lower part of the home-indicator inset that holds the indicator, with 8 pt clear above it.
+    static let capsuleHomeOverlap: CGFloat = 13
+    /// A regular-width window's top capsule: a navigation row tall, icon and label side by side,
+    /// each cell as wide as the longest label needs.
+    static let topBarHeight: CGFloat = 44
+    static let topBarLabelSize: CGFloat = 13
+    static let topBarIconLabelSpacing: CGFloat = 6
+    static let topBarCellPadding: CGFloat = 14
+    static let topBarMinCell: CGFloat = 72
+    static let topBarMaxCell: CGFloat = 176
+
+    /// `capsuleCells` for the top capsule, whose cells want `natural` points each.
+    static func topBarCells(width: CGFloat, items: Int, overflowStart: Int, natural: CGFloat) -> (cell: CGFloat, fold: Int) {
+        let room = width - 2 * capsuleSideMargin - 2 * capsulePadding
+        let slots = overflowStart >= 0 && overflowStart < items ? overflowStart + 1 : items
+        let cell = min(topBarMaxCell, max(topBarMinCell, natural.rounded(.up)))
+        let fits = max(2, Int(room / cell))
+        if slots > fits { return (cell, fits - 1) }
+        return (cell, slots < items ? overflowStart : -1)
+    }
+
+    /// The capsule's gap to the screen's bottom edge.
+    static func capsuleBottomGap(safeBottom: CGFloat) -> CGFloat {
+        max(capsuleSideMargin, safeBottom - capsuleHomeOverlap)
+    }
+
+    /// The bar's height with a capsule: from the capsule's top to the screen's bottom edge.
+    static func capsuleBarHeight(safeBottom: CGFloat) -> CGFloat {
+        capsuleHeight + capsuleBottomGap(safeBottom: safeBottom)
+    }
+
+    /// Cell width and first folded item of a capsule on a screen `width` wide: cells shrink to
+    /// the minimum, then fewer show and "more" takes the rest. `overflowStart` is the runtime's
+    /// fold, -1 for none.
+    static func capsuleCells(width: CGFloat, items: Int, overflowStart: Int, textScale: CGFloat = 1) -> (cell: CGFloat, fold: Int) {
+        let room = width - 2 * capsuleSideMargin - 2 * capsulePadding
+        let slots = overflowStart >= 0 && overflowStart < items ? overflowStart + 1 : items
+        let fits = max(2, Int(room / min(capsuleMaxCell, capsuleMinCell * max(1, textScale))))
+        // A fold shows as many slots as fit, "more" included, which then share the room.
+        let shown = max(1, min(slots, fits))
+        let cell = min(capsuleMaxCell, max(capsuleMinCell, (room / CGFloat(shown)).rounded(.down)))
+        if slots > fits { return (cell, fits - 1) }
+        return (cell, slots < items ? overflowStart : -1)
+    }
 }
 
 #if os(iOS)
@@ -383,7 +493,8 @@ struct MacOSLxAppTabBar: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
         .buttonStyle(PlainButtonStyle())
-        .accessibilityLabel(item.cachedText)
+        .accessibilityLabel(item.spokenName)
+        .accessibilityValue(tabItemBadge(appId: appId, position: index) ?? "")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .hostChrome(item.cachedText, role: "tab", selected: isSelected) {
             onTabSelected(item.cachedIndex, item.cachedPagePath)
@@ -464,6 +575,10 @@ struct MacOSLxAppTabBar: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
         .buttonStyle(PlainButtonStyle())
+        .accessibilityLabel(tabBarMoreLabel())
+        .accessibilityValue(
+            tabOverflowValue(appId: appId, items: items, from: overflowStart, selected: selectedIndex) ?? "")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .hostChrome(tabBarMoreLabel(), role: "tab", selected: isSelected, press: onMoreRequested)
     }
 
@@ -576,6 +691,12 @@ import QuickLookThumbnailing
 fileprivate enum UIKitTabIconLoader {
     private static var cachedSVG: [String: UIImage] = [:]
     private static var pendingSVG: [String: [(UIImage?) -> Void]] = [:]
+    /// Remembered so a rebuilt bar falls back at once instead of rasterizing again.
+    private static var failedSVG: Set<String> = []
+
+    static func hasFailed(path: String) -> Bool {
+        path.hasPrefix("/") && (failedSVG.contains(path) || !FileManager.default.fileExists(atPath: path))
+    }
 
     static func load(path: String, completion: @escaping (UIImage?) -> Void) -> UIImage? {
         if path.hasPrefix("SF:") {
@@ -607,6 +728,8 @@ fileprivate enum UIKitTabIconLoader {
             Task { @MainActor in
                 if let image {
                     cachedSVG[path] = image
+                } else {
+                    failedSVG.insert(path)
                 }
                 let callbacks = pendingSVG.removeValue(forKey: path) ?? []
                 callbacks.forEach { $0(image) }
@@ -616,31 +739,97 @@ fileprivate enum UIKitTabIconLoader {
     }
 }
 
+/// Loads a tab icon into `imageView`. A missing or undecodable icon draws nothing: the view
+/// hides and `onFailure` lets the item show its label alone instead.
 @MainActor
 func applyUIKitTabIcon(
     to imageView: UIImageView,
     path: String,
     tint: UIColor,
-    fallback: String = "circle.fill"
+    appId: String = "",
+    onFailure: (() -> Void)? = nil
 ) {
     let template = TabBarHelper.isTemplateIcon(path)
+    imageView.tintColor = template ? tint : nil
     let apply: (UIImage?) -> Void = { [weak imageView] image in
         guard let imageView else { return }
-        imageView.image = (image ?? UIImage(systemName: fallback))?
-            .withRenderingMode(template ? .alwaysTemplate : .alwaysOriginal)
-        imageView.tintColor = template ? tint : nil
+        guard let image else {
+            #if DEBUG
+            LXLog.warn(
+                "Tab icon failed to load: \(path) exists=\(FileManager.default.fileExists(atPath: path))",
+                category: "LxAppTabBar",
+                appId: appId
+            )
+            #endif
+            imageView.image = nil
+            imageView.isHidden = true
+            onFailure?()
+            return
+        }
+        imageView.image = image.withRenderingMode(template ? .alwaysTemplate : .alwaysOriginal)
     }
-    if let image = UIKitTabIconLoader.load(path: path, completion: apply) {
+    if UIKitTabIconLoader.hasFailed(path: path) {
+        apply(nil)
+    } else if let image = UIKitTabIconLoader.load(path: path, completion: apply) {
         apply(image)
     } else if path.hasPrefix("/"),
               (path as NSString).pathExtension.lowercased() == "svg" {
-        // Avoid flashing the old generic circle while the local SVG is being
-        // rasterized. The completion installs either the real image or the
-        // fallback if Quick Look rejects the file.
+        // Rasterizing: the completion installs the image or falls back to the label.
         imageView.image = nil
         imageView.tintColor = tint
     } else {
         apply(nil)
+    }
+}
+
+/// The selection pill behind a whole item: always as round as it is tall.
+final class TabItemPill: UIView {
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        layer.cornerRadius = bounds.height / 2
+    }
+}
+
+private extension TabPillSlide {
+    func animations() -> [CASpringAnimation] {
+        [("position", NSValue(cgPoint: CGPoint(x: from.midX, y: from.midY)), NSValue(cgPoint: CGPoint(x: to.midX, y: to.midY))),
+         ("bounds.size", NSValue(cgSize: from.size), NSValue(cgSize: to.size))].map { path, start, end in
+            let spring = CASpringAnimation(keyPath: path)
+            spring.mass = 1
+            spring.stiffness = Self.frequency * Self.frequency
+            spring.damping = 2 * Self.damping * Self.frequency
+            spring.initialVelocity = velocity
+            spring.fromValue = start
+            spring.toValue = end
+            spring.duration = spring.settlingDuration
+            return spring
+        }
+    }
+}
+
+/// A first-letter stand-in for an item with neither icon nor label.
+func tabItemMonogram(_ item: TabBarItem) -> String {
+    let parts = item.cachedPagePath.split(separator: "/").map { String($0) }
+        .map { ($0 as NSString).deletingPathExtension }
+        .filter { !$0.isEmpty && $0 != "index" }
+    return parts.last?.first.map { String($0).uppercased() } ?? String(item.cachedIndex + 1)
+}
+
+private final class CapsuleTabButton: UIButton {
+    weak var caption: UILabel?
+    weak var glyph: UIImageView?
+    weak var iconBox: UIView?
+    var overflow = false
+    override var isHighlighted: Bool {
+        didSet {
+            let down = isHighlighted
+            let reduced = UIAccessibility.isReduceMotionEnabled
+            UIView.animate(withDuration: reduced ? 0 : (down ? 0.09 : 0.17), delay: 0,
+                           options: [.allowUserInteraction, .beginFromCurrentState]) {
+                self.transform = down && !reduced ? CGAffineTransform(scaleX: 1.045, y: 1.045) : .identity
+                self.alpha = down ? 0.82 : 1
+            }
+        }
     }
 }
 
@@ -666,6 +855,130 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
     var chrome: GpuHostChrome? {
         didSet { if chrome != oldValue { refreshLayout() } }
     }
+    /// The GPU page under the bar has no frame on screen yet, so no material under the capsule.
+    var awaitingFrame = false {
+        didSet { if awaitingFrame != oldValue, capsule { refreshLayout() } }
+    }
+    /// The theme's text, for items over the page's glass, which is guarded for it. The selected
+    /// one takes the accent, over the indicator plate.
+    private var glassInk: UIColor?
+
+    /// Immersive horizontal bars share the same capsule in both size classes.
+    static func usesCapsule(_ config: TabBar) -> Bool {
+        let idiom = UIDevice.current.userInterfaceIdiom
+        return (idiom == .phone || idiom == .pad) && config.position == 0 && config.presentation == 1
+    }
+    var isCapsule: Bool { tabBarConfig.map(Self.usesCapsule) ?? false }
+    private var capsule: Bool { isCapsule }
+    private var sideBySide: Bool { capsule && atTop }
+    private let lens = TabItemPill()
+    private var lensLink: CADisplayLink?
+    private var slide: TabPillSlide?
+    private static let slideKey = "slide.position"
+    /// How long until a page's frame drawn from now is on screen, four refreshes as measured. The
+    /// pill itself moves at once, so a page told where it is now draws its glass a cell behind.
+    private var pageLead: CFTimeInterval {
+        let refresh = lensLink?.duration ?? 0
+        return 4 * (refresh > 0 ? refresh : 1.0 / 60)
+    }
+
+    /// Where a page's next frame finds the selection pill.
+    var selectionFrame: CGRect? {
+        guard capsule, !lens.isHidden, lens.superview != nil else { return nil }
+        guard let slide, lensLink != nil else { return lens.frame }
+        return slide.frame(at: slideTime() + pageLead)
+    }
+
+    /// How far into its slide the pill is on screen.
+    private func slideTime() -> CFTimeInterval {
+        // Core Animation fills in the start once it has committed the animation.
+        guard let begin = lens.layer.animation(forKey: Self.slideKey)?.beginTime, begin > 0 else { return 0 }
+        return max(0, lens.layer.convertTime(CACurrentMediaTime(), from: nil) - begin)
+    }
+
+    @objc private func sampleLens() {
+        guard window != nil, capsule, chrome != nil, !isHidden else {
+            stopSamplingLens()
+            return
+        }
+        guard let cell = selectionFrame else { return }
+        for case let page as GpuPageView in superview?.subviews ?? [] where !page.isHidden && page.alpha > 0 {
+            page.reportLens(cell)
+        }
+    }
+
+    private func stopSamplingLens() {
+        lensLink?.invalidate()
+        lensLink = nil
+        slide = nil
+    }
+    private weak var capsuleStack: UIStackView?
+    private weak var moreButton: UIButton?
+    private var keyboardUp = false
+    private weak var capsuleView: UIView?
+    /// Only the bottom placement yields to the keyboard.
+    var atTop = false {
+        didSet {
+            guard atTop != oldValue else { return }
+            dismissOverflowPanel()
+            previewSlot = nil
+            refreshLayout()
+            reportedCapsule = .null
+            setNeedsLayout()
+            LxAppCapsuleButtons.republishPageChrome()
+        }
+    }
+    var capsuleHidden: Bool { capsule && keyboardUp && !atTop }
+    /// The capsule's frame and corner radius in this view, or nil for a strip.
+    var capsuleShape: (frame: CGRect, radius: CGFloat)? {
+        guard capsule, !capsuleHidden, let capsuleView else { return nil }
+        // A page samples before the bar's next layout pass: a stale frame would misplace the material.
+        layoutIfNeeded()
+        return (capsuleView.convert(capsuleView.bounds, to: self), capsuleView.layer.cornerRadius)
+    }
+
+    /// Each state's ink and the selection pill's fill. Without a pill the selected icon keeps
+    /// the standard bar's indicator.
+    private struct ItemInk {
+        let normal: UIColor
+        let selected: UIColor
+        let pill: UIColor?
+    }
+
+    private func itemInk(config: TabBar) -> ItemInk {
+        let dark = WebViewManager.resolvedDarkAppearance(appId: appId)
+        // The selection shades the glass, as the system bar's does, and the accent marks the item.
+        let pill = { (text: UIColor) in
+            dark ? UIColor.black.withAlphaComponent(0x3D / 255) : text.withAlphaComponent(0x1F / 255)
+        }
+        if let glassInk {
+            return ItemInk(normal: glassInk, selected: chrome?.accent ?? glassInk, pill: pill(glassInk))
+        }
+        if capsule {
+            let text = WebViewManager.declaredRoleColor(appId: appId, role: "text", dark: dark) ?? .label
+            let accent = WebViewManager.declaredRoleColor(appId: appId, role: "accent", dark: dark)
+                ?? PlatformColor(argb: config.selected_color)
+            return ItemInk(normal: text, selected: accent, pill: pill(text))
+        }
+        return ItemInk(
+            normal: PlatformColor(argb: config.color),
+            selected: PlatformColor(argb: config.selected_color),
+            pill: nil
+        )
+    }
+
+    private func itemColor(selected: Bool, config: TabBar) -> UIColor {
+        let ink = itemInk(config: config)
+        return selected ? ink.selected : ink.normal
+    }
+
+    private func itemFont(selected: Bool, labelOnly: Bool = false) -> UIFont {
+        let size = labelOnly ? TabBarMetrics.capsuleLabelOnlySize
+            : sideBySide ? TabBarMetrics.topBarLabelSize : TabBarMetrics.capsuleLabelSize
+        guard glassInk != nil || capsule else { return UIFont.systemFont(ofSize: size, weight: .medium) }
+        let font = UIFont.systemFont(ofSize: size, weight: selected ? .semibold : .medium)
+        return capsule ? UIFontMetrics(forTextStyle: .caption2).scaledFont(for: font, maximumPointSize: labelOnly ? 22 : sideBySide ? 20 : 16, compatibleWith: traitCollection) : font
+    }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -681,6 +994,56 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
         backgroundColor = UIColor.clear
         clipsToBounds = false
         isUserInteractionEnabled = true
+        accessibilityTraits = .tabBar
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(fontChanged), name: UIContentSizeCategory.didChangeNotification, object: nil)
+        center.addObserver(self, selector: #selector(keyboardShown), name: UIResponder.keyboardWillShowNotification, object: nil)
+        center.addObserver(self, selector: #selector(keyboardHidden), name: UIResponder.keyboardWillHideNotification, object: nil)
+    }
+
+    @objc private func fontChanged() {
+        guard capsule else { return }
+        dismissOverflowPanel()
+        refreshLayout()
+    }
+
+    private var reportedCapsule: CGRect = .null
+    private var capsuleLaidWidth: CGFloat = 0
+
+    /// A GPU page reads the capsule's laid-out frame as its tab bar shape.
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        // A turned phone gives the capsule another width: its cells and fold follow.
+        if capsule, bounds.width > 0, bounds.width != capsuleLaidWidth {
+            if overflowPanel != nil { dismissOverflowPanel() }
+            capsuleLaidWidth = bounds.width
+            refreshLayout()
+            return
+        }
+        positionLens(animated: false)
+        let frame = capsuleShape?.frame ?? .null
+        guard frame != reportedCapsule else { return }
+        reportedCapsule = frame
+        NotificationCenter.default.post(name: GpuHostChrome.barChanged, object: self)
+        if capsule, !frame.isNull { LxAppCapsuleButtons.republishPageChrome() }
+    }
+
+    /// Only a keyboard on screen hides the capsule: a hardware keyboard's bar sits off it.
+    @objc private func keyboardShown(_ note: Notification) {
+        guard let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+        let screen = window?.screen.bounds ?? UIScreen.main.bounds
+        setKeyboardUp(end.height > 0 && end.minY < screen.maxY)
+    }
+    @objc private func keyboardHidden() { setKeyboardUp(false) }
+
+    private func setKeyboardUp(_ up: Bool) {
+        guard keyboardUp != up else { return }
+        let wasHidden = capsuleHidden
+        keyboardUp = up
+        guard capsuleHidden != wasHidden else { return }
+        refreshLayout()
+        // A WebView page pads by what the capsule covers.
+        LxAppCapsuleButtons.republishPageChrome()
     }
 
     /// Map any tap in the strip to the slot that owns that x, so a leftover
@@ -691,9 +1054,14 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
         }
         if let stack = viewWithTag(LxAppTabBarOverflowChrome.stripStackTag) as? UIStackView,
            !stack.arrangedSubviews.isEmpty {
-            let count = stack.arrangedSubviews.count
-            let index = min(count - 1, max(0, Int(point.x / bounds.width * CGFloat(count))))
-            let slot = stack.arrangedSubviews[index]
+            let at = convert(point, to: stack)
+            // The top capsule's padding takes touches too: its cells alone are under 44 pt tall.
+            let slack = sideBySide ? TabBarMetrics.capsulePadding : 0
+            if capsule && !stack.bounds.insetBy(dx: -slack, dy: -slack).contains(at) { return nil }
+            // UIKit mirrors the physical frames, not arrangedSubviews.
+            guard let slot = stack.arrangedSubviews.min(by: {
+                abs($0.frame.midX - at.x) < abs($1.frame.midX - at.x)
+            }) else { return nil }
             let local = convert(point, to: slot)
             if let hit = slot.hitTest(local, with: event) {
                 return hit
@@ -713,6 +1081,9 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
     /// page chrome). Dismiss first or a leftover card sits on the next lxapp.
     override func willMove(toSuperview newSuperview: UIView?) {
         if newSuperview == nil {
+            previewSlot = nil
+            paintCapsuleCells()
+            stopSamplingLens()
             dismissOverflowPanel()
         }
         super.willMove(toSuperview: newSuperview)
@@ -740,7 +1111,7 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
         let previousIndex = selectedIndex
         self.selectedIndex = index
 
-        if previousIndex != index, let config = tabBarConfig {
+        if previousIndex != index, let config = tabBarConfig, !updateCapsuleSelection(config) {
             setupUIKitLayout(items: config.getItems(appId: appId), config: config)
         }
 
@@ -761,6 +1132,9 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
             return
         }
 
+        glassInk = chrome.flatMap { chrome in
+            (freshConfig.background_color >> 24) & 0xFF == 0 && freshConfig.position == 0 ? chrome.content : nil
+        }
         if let chrome {
             // An immersive bar stays see-through; the page draws its plate.
             if (freshConfig.background_color >> 24) & 0xFF == 0xFF { freshConfig.background_color = chrome.bar.toARGB() }
@@ -780,7 +1154,7 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
         self.isOpaque = ((freshConfig.background_color >> 24) & 0xFF) == 0xFF
 
         let items = freshConfig.getItems(appId: appId)
-        if overflowStart(itemCount: items.count, config: freshConfig) < 0 {
+        if capsuleHidden || overflowStart(itemCount: items.count, config: freshConfig) < 0 {
             dismissOverflowPanel()
         }
 
@@ -789,9 +1163,13 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
         // (and the new page's onShow) would close a card the user just opened.
         setupUIKitLayout(items: items, config: freshConfig)
 
+        // During the rebuild's own layout pass the cells have no width yet: place the lens once they do.
+        layoutIfNeeded()
+        positionLens(animated: false)
+
         // Apply visibility state
-        self.isHidden = !freshConfig.is_visible
-        self.alpha = freshConfig.is_visible ? 1.0 : 0.0
+        self.isHidden = !freshConfig.is_visible || capsuleHidden
+        self.alpha = freshConfig.is_visible && !capsuleHidden ? 1.0 : 0.0
         if !freshConfig.is_visible {
             dismissOverflowPanel()
         }
@@ -818,6 +1196,8 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
 
         if isVertical {
             setupVerticalLayout(items: items, config: config, containerView: containerView)
+        } else if capsule {
+            setupCapsuleLayout(items: items, config: config, containerView: containerView)
         } else {
             setupHorizontalLayout(items: items, config: config, containerView: containerView)
         }
@@ -828,7 +1208,7 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
             containerView.leadingAnchor.constraint(equalTo: leadingAnchor),
             containerView.trailingAnchor.constraint(equalTo: trailingAnchor),
             containerView.bottomAnchor.constraint(
-                equalTo: isVertical ? bottomAnchor : safeAreaLayoutGuide.bottomAnchor)
+                equalTo: isVertical || capsule ? bottomAnchor : safeAreaLayoutGuide.bottomAnchor)
         ])
         // A GPU page's bottom bar meets the page with its bar line, as the navigation bar does.
         if chrome != nil, !isVertical, isOpaque {
@@ -868,6 +1248,252 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
         ])
     }
 
+    private func capsuleLayout(itemCount: Int, config: TabBar) -> (cell: CGFloat, fold: Int) {
+        let width = bounds.width > 0 ? bounds.width : UIScreen.main.bounds.width
+        if sideBySide { return topBarLayout(itemCount: itemCount, config: config, width: width) }
+        return TabBarMetrics.capsuleCells(width: width, items: itemCount, overflowStart: Int(config.overflow_start_index),
+            textScale: itemFont(selected: false).pointSize / TabBarMetrics.capsuleLabelSize)
+    }
+
+    private func topBarLayout(itemCount: Int, config: TabBar, width: CGFloat) -> (cell: CGFloat, fold: Int) {
+        let font = UIFontMetrics(forTextStyle: .caption2).scaledFont(
+            for: UIFont.systemFont(ofSize: TabBarMetrics.topBarLabelSize, weight: .semibold),
+            maximumPointSize: 20, compatibleWith: traitCollection)
+        let natural = { (text: String, icon: Bool) -> CGFloat in
+            (text as NSString).size(withAttributes: [.font: font]).width + 2 * TabBarMetrics.topBarCellPadding
+                + (icon ? TabBarMetrics.capsuleIconSize + TabBarMetrics.topBarIconLabelSpacing : 0)
+        }
+        let start = Int(config.overflow_start_index)
+        let widest = config.getItems(appId: appId)
+            .map { natural($0.cachedText, !$0.cachedIconPath.isEmpty) }.max() ?? 0
+        let layout = TabBarMetrics.topBarCells(width: width, items: itemCount, overflowStart: start, natural: widest)
+        guard layout.fold >= 0 else { return layout }
+        return TabBarMetrics.topBarCells(
+            width: width, items: itemCount, overflowStart: start, natural: max(widest, natural(tabBarMoreLabel(), true)))
+    }
+
+    /// How wide the top capsule stands in a window `width` wide.
+    func topBarWidth(in width: CGFloat) -> CGFloat {
+        guard let config = tabBarConfig else { return 0 }
+        let count = config.getItems(appId: appId).count
+        let layout = topBarLayout(itemCount: count, config: config, width: width)
+        return CGFloat(layout.fold >= 0 ? layout.fold + 1 : count) * layout.cell + 2 * TabBarMetrics.capsulePadding
+    }
+
+    private var previewSlot: UIView?
+    private let feedback = UISelectionFeedbackGenerator()
+
+    @objc private func scrub(_ pan: UIPanGestureRecognizer) {
+        guard let stack = capsuleStack, let plate = stack.superview, plate === pan.view else { return }
+        let point = pan.location(in: stack)
+        if pan.state == .began {
+            let v = pan.velocity(in: stack)
+            guard abs(v.x) > abs(v.y), !lens.isHidden else { return }
+            stopSamplingLens()
+            lens.layer.removeAllAnimations()
+            feedback.prepare()
+        } else if previewSlot == nil { return }
+        guard let slot = stack.arrangedSubviews.min(by: {
+            abs($0.frame.midX - point.x) < abs($1.frame.midX - point.x)
+        }) else { return }
+        guard pan.state == .began || pan.state == .changed else {
+            let button = slot.subviews.first as? UIButton
+            previewSlot = nil
+            if pan.state == .ended, stack.bounds.insetBy(dx: -12, dy: -12).contains(point) {
+                button?.sendActions(for: .touchUpInside)
+            }
+            paintCapsuleCells()
+            positionLens(animated: true)
+            return
+        }
+        if previewSlot !== slot {
+            if previewSlot != nil { feedback.selectionChanged() }
+            previewSlot = slot
+            paintCapsuleCells()
+        }
+        var frame = slot.frame
+        if !UIAccessibility.isReduceMotionEnabled {
+            frame.origin.x = max(0, min(stack.bounds.width - frame.width, point.x - frame.width / 2))
+            frame = frame.insetBy(dx: -1, dy: -1)
+        }
+        lens.frame = stack.convert(frame, to: plate)
+        sampleLens()
+    }
+
+    private func positionLens(animated: Bool) {
+        guard previewSlot == nil else { return }
+        guard capsule, let stack = capsuleStack, let plate = stack.superview else { return }
+        plate.layoutIfNeeded()
+        guard let slot = stack.arrangedSubviews.first(where: {
+            ($0.subviews.first as? CapsuleTabButton)?.isSelected == true
+        }) else {
+            stopSamplingLens()
+            if !lens.isHidden {
+                lens.isHidden = true
+                NotificationCenter.default.post(name: GpuHostChrome.barChanged, object: self)
+            }
+            return
+        }
+        let target = stack.convert(slot.frame, to: plate)
+        guard target.width > 0 else { return }
+        let slide = animated && !lens.isHidden && !lens.bounds.isEmpty && !UIAccessibility.isReduceMotionEnabled
+        guard lens.isHidden || lens.frame != target else { return }
+        lens.isHidden = false
+        let shown = lens.layer.presentation()?.frame ?? lens.frame
+        let speed = self.slide?.speed(at: slideTime()) ?? 0
+        stopSamplingLens()
+        guard slide else {
+            lens.layer.removeAllAnimations()
+            lens.frame = target
+            NotificationCenter.default.post(name: GpuHostChrome.barChanged, object: self)
+            return
+        }
+        if chrome != nil {
+            let link = CADisplayLink(target: self, selector: #selector(sampleLens))
+            lensLink = link
+            link.add(to: .main, forMode: .common)
+        }
+        let activeLink = lensLink
+        let across = target.midX - shown.midX
+        let next = TabPillSlide(from: shown, to: target, velocity: abs(across) < 1 ? 0 : speed / across)
+        self.slide = next
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        CATransaction.setCompletionBlock { [weak self] in
+            guard let self, let activeLink, self.lensLink === activeLink else { return }
+            self.stopSamplingLens()
+            self.sampleLens()
+        }
+        lens.frame = target
+        for (key, spring) in zip([Self.slideKey, "slide.size"], next.animations()) {
+            lens.layer.add(spring, forKey: key)
+        }
+        CATransaction.commit()
+    }
+
+    /// The selected ink and weight go to the slot a scrub previews, else to the selected one.
+    private func paintCapsuleCells() {
+        guard capsule, let config = tabBarConfig, let stack = capsuleStack else { return }
+        let ink = itemInk(config: config)
+        for slot in stack.arrangedSubviews {
+            guard let button = slot.subviews.first as? CapsuleTabButton else { continue }
+            let lit = previewSlot.map { $0 === slot } ?? button.isSelected
+            let color = lit ? ink.selected : ink.normal
+            button.caption?.textColor = color
+            button.caption?.font = itemFont(selected: lit, labelOnly: button.iconBox?.isHidden != false)
+            button.glyph?.tintColor = color
+        }
+    }
+
+    private func updateCapsuleSelection(_ config: TabBar) -> Bool {
+        guard capsule, let stack = capsuleStack else { return false }
+        let buttons = stack.arrangedSubviews.compactMap { $0.subviews.first as? CapsuleTabButton }
+        guard buttons.count == stack.arrangedSubviews.count else { return false }
+        let direct = buttons.contains { !$0.overflow && $0.tag == selectedIndex }
+        let items = config.getItems(appId: appId)
+        let selected = direct ? nil : items.first(where: { $0.cachedIndex == selectedIndex })
+        for button in buttons {
+            button.isSelected = button.overflow ? (morePresented || selected != nil) : (!morePresented && button.tag == selectedIndex)
+            if button.overflow {
+                button.accessibilityValue = tabOverflowValue(
+                    appId: appId, items: items, from: buttons.count - 1, selected: selectedIndex)
+            }
+        }
+        paintCapsuleCells()
+        positionLens(animated: true)
+        return true
+    }
+
+    private func setupCapsuleLayout(items: [TabBarItem], config: TabBar, containerView: UIView) {
+        let layout = capsuleLayout(itemCount: items.count, config: config)
+        let slots = layout.fold >= 0 ? layout.fold + 1 : items.count
+        let width = CGFloat(slots) * layout.cell + 2 * TabBarMetrics.capsulePadding
+        let height = sideBySide ? TabBarMetrics.topBarHeight : TabBarMetrics.capsuleHeight
+        let plate = UIView()
+        plate.translatesAutoresizingMaskIntoConstraints = false
+        plate.layer.cornerRadius = height / 2
+        var contact: UIView?
+        if glassInk == nil {
+            // Over a WebView page no material sits under the capsule: a solid plate with an edge.
+            let dark = WebViewManager.resolvedDarkAppearance(appId: appId)
+            let surface = WebViewManager.declaredRoleColor(appId: appId, role: "surface", dark: dark)
+                ?? .systemBackground
+            plate.backgroundColor = surface
+            plate.layer.borderWidth = 0.5
+            plate.layer.borderColor = (WebViewManager.declaredRoleColor(appId: appId, role: "line", dark: dark)
+                ?? .separator).cgColor
+            Self.applyPlateShadow(ambient: plate, contact: &contact, surface: surface, in: containerView)
+        } else if awaitingFrame, let chrome {
+            plate.backgroundColor = chrome.bar.withAlphaComponent(1)
+        }
+        containerView.addSubview(plate)
+        capsuleView = plate
+
+        let stackView = UIStackView()
+        stackView.axis = .horizontal
+        stackView.distribution = .fillEqually
+        stackView.alignment = .fill
+        stackView.tag = LxAppTabBarOverflowChrome.stripStackTag
+        stackView.translatesAutoresizingMaskIntoConstraints = false
+        lens.isUserInteractionEnabled = false
+        lens.backgroundColor = itemInk(config: config).pill
+        lens.layer.borderWidth = 1 / UIScreen.main.scale
+        lens.layer.borderColor = UIColor.white.withAlphaComponent(0.18).cgColor
+        plate.addSubview(lens)
+        previewSlot = nil
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(scrub(_:)))
+        pan.maximumNumberOfTouches = 1
+        plate.addGestureRecognizer(pan)
+        capsuleStack = stackView
+        plate.addSubview(stackView)
+        let stripCount = layout.fold >= 0 ? layout.fold : items.count
+        for index in 0..<stripCount {
+            stackView.addArrangedSubview(createUIKitTabItem(item: items[index], index: index, config: config))
+        }
+        if layout.fold >= 0 {
+            stackView.addArrangedSubview(createUIKitMoreItem(items: items, config: config, overflowStart: layout.fold))
+        }
+        let padding = TabBarMetrics.capsulePadding
+        NSLayoutConstraint.activate([
+            plate.centerXAnchor.constraint(equalTo: containerView.centerXAnchor),
+            plate.topAnchor.constraint(equalTo: containerView.topAnchor),
+            plate.widthAnchor.constraint(equalToConstant: width),
+            plate.heightAnchor.constraint(equalToConstant: height),
+            stackView.topAnchor.constraint(equalTo: plate.topAnchor, constant: padding),
+            stackView.bottomAnchor.constraint(equalTo: plate.bottomAnchor, constant: -padding),
+            stackView.leadingAnchor.constraint(equalTo: plate.leadingAnchor, constant: padding),
+            stackView.trailingAnchor.constraint(equalTo: plate.trailingAnchor, constant: -padding)
+        ])
+        if let contact {
+            NSLayoutConstraint.activate([
+                contact.topAnchor.constraint(equalTo: plate.topAnchor),
+                contact.bottomAnchor.constraint(equalTo: plate.bottomAnchor),
+                contact.leadingAnchor.constraint(equalTo: plate.leadingAnchor),
+                contact.trailingAnchor.constraint(equalTo: plate.trailingAnchor)
+            ])
+        }
+    }
+
+    /// A solid plate's two shadows: an ambient one (y 4, blur 16, 10%) on `ambient`, a contact
+    /// one (y 1, blur 2, 6%) on a twin added under it.
+    static func applyPlateShadow(ambient: UIView, contact: inout UIView?, surface: UIColor, in parent: UIView) {
+        ambient.layer.shadowColor = UIColor.black.cgColor
+        ambient.layer.shadowOpacity = 0.10
+        ambient.layer.shadowRadius = 8
+        ambient.layer.shadowOffset = CGSize(width: 0, height: 4)
+        let twin = UIView()
+        twin.translatesAutoresizingMaskIntoConstraints = false
+        twin.isUserInteractionEnabled = false
+        twin.backgroundColor = surface
+        twin.layer.cornerRadius = ambient.layer.cornerRadius
+        twin.layer.shadowColor = UIColor.black.cgColor
+        twin.layer.shadowOpacity = 0.06
+        twin.layer.shadowRadius = 1
+        twin.layer.shadowOffset = CGSize(width: 0, height: 1)
+        parent.addSubview(twin)
+        contact = twin
+    }
+
     private func setupHorizontalLayout(items: [TabBarItem], config: TabBar, containerView: UIView) {
         let stackView = UIStackView()
         stackView.axis = .horizontal
@@ -902,156 +1528,227 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
     }
 
     private func createUIKitTabItem(item: TabBarItem, index: Int, config: TabBar) -> UIView {
+        let button: UIButton = capsule ? CapsuleTabButton(frame: .zero) : UIButton(type: .custom)
+        button.tag = item.cachedIndex
+        button.addTarget(self, action: #selector(uikitTabButtonTapped(_:)), for: .touchUpInside)
+        let isSelected = !morePresented && item.cachedIndex == selectedIndex
+        // VoiceOver and automation read the selected tab from the control's own state.
+        button.isSelected = isSelected
+        button.accessibilityLabel = item.spokenName
+        button.accessibilityValue = tabItemBadge(appId: appId, position: index)
+
+        let path = item.icon_path.toString()
+        var iconView: UIImageView?
+        var iconContainer: UIView?
+        if !path.isEmpty {
+            let icon = createUIKitIcon(item: item, index: index, isSelected: isSelected)
+            iconContainer = icon.container
+            iconView = icon.image
+        }
+        let fallBack = layoutItem(
+            in: button,
+            iconContainer: iconContainer,
+            text: item.text.toString(),
+            monogram: tabItemMonogram(item),
+            selected: isSelected,
+            config: config
+        )
+        (button as? CapsuleTabButton)?.glyph = iconView
+        if let iconView {
+            applyUIKitTabIcon(
+                to: iconView,
+                path: path,
+                tint: itemColor(selected: isSelected, config: config),
+                appId: appId,
+                onFailure: fallBack
+            )
+        }
+        return wrapItem(button, config: config)
+    }
+
+    /// Lays out an icon over a label in `button`, behind them the selection pill (or the
+    /// standard bar's indicator under the icon). Returns what turns the item label-only.
+    @discardableResult
+    private func layoutItem(
+        in button: UIButton,
+        iconContainer: UIView?,
+        text: String,
+        monogram: String,
+        selected: Bool,
+        config: TabBar
+    ) -> () -> Void {
+        button.translatesAutoresizingMaskIntoConstraints = false
+        button.backgroundColor = .clear
+        button.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        button.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let rail = config.position == 1 || config.position == 2
+        let ink = itemInk(config: config)
+
+        let stackView = UIStackView()
+        stackView.axis = sideBySide ? .horizontal : .vertical
+        stackView.alignment = .center
+        stackView.spacing = sideBySide ? TabBarMetrics.topBarIconLabelSpacing
+            : capsule ? TabBarMetrics.capsuleIconLabelSpacing : TabBarMetrics.uikitIconLabelSpacing
+        stackView.translatesAutoresizingMaskIntoConstraints = false
+        stackView.isUserInteractionEnabled = false
+        if let iconContainer { stackView.addArrangedSubview(iconContainer) }
+
+        let label = UILabel()
+        if let cell = button as? CapsuleTabButton {
+            cell.caption = label
+            cell.iconBox = iconContainer
+            cell.showsLargeContentViewer = true
+            cell.largeContentTitle = button.accessibilityLabel
+            cell.addInteraction(UILargeContentViewerInteraction())
+        }
+        label.text = text.isEmpty ? monogram : text
+        label.font = itemFont(selected: selected, labelOnly: iconContainer == nil)
+        label.textColor = selected ? ink.selected : ink.normal
+        label.textAlignment = .center
+        label.lineBreakMode = .byTruncatingTail
+        label.numberOfLines = 1
+        label.isHidden = text.isEmpty && iconContainer != nil
+        stackView.addArrangedSubview(label)
+        button.addSubview(stackView)
+        label.widthAnchor.constraint(lessThanOrEqualTo: button.widthAnchor, constant: -8).isActive = true
+
+        // A pill sits behind the whole item; the standard indicator only behind its icon.
+        var indicator: UIView?
+        if selected && !capsule {
+            if let pillColor = ink.pill {
+                let pill = TabItemPill()
+                pill.backgroundColor = pillColor
+                pill.isUserInteractionEnabled = false
+                pill.translatesAutoresizingMaskIntoConstraints = false
+                button.insertSubview(pill, at: 0)
+                let inset: CGFloat = capsule ? 0 : 4
+                NSLayoutConstraint.activate([
+                    pill.topAnchor.constraint(equalTo: button.topAnchor, constant: inset),
+                    pill.bottomAnchor.constraint(equalTo: button.bottomAnchor, constant: -inset),
+                    pill.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: inset),
+                    pill.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -inset)
+                ])
+            } else if let iconContainer {
+                let disc = UIView()
+                disc.backgroundColor = ink.selected.withAlphaComponent(TabBarMetrics.activeIndicatorOpacity)
+                disc.layer.cornerRadius = TabBarMetrics.uikitIconSlot / 2
+                // Decoration only: inside the button it would take the tap on the icon.
+                disc.isUserInteractionEnabled = false
+                disc.translatesAutoresizingMaskIntoConstraints = false
+                button.insertSubview(disc, at: 0)
+                NSLayoutConstraint.activate([
+                    disc.centerXAnchor.constraint(equalTo: iconContainer.centerXAnchor),
+                    disc.centerYAnchor.constraint(equalTo: iconContainer.centerYAnchor),
+                    disc.widthAnchor.constraint(equalToConstant: TabBarMetrics.uikitIconSlot),
+                    disc.heightAnchor.constraint(equalToConstant: TabBarMetrics.uikitIconSlot)
+                ])
+                indicator = disc
+            }
+        }
+
+        // A strip pins its items under its top edge; a capsule, a rail and a label alone centre them.
+        let centred = stackView.centerYAnchor.constraint(equalTo: button.centerYAnchor)
+        let pinned = stackView.topAnchor.constraint(
+            equalTo: button.topAnchor, constant: TabBarMetrics.uikitStripItemTopInset)
+        let centre = capsule || rail || iconContainer == nil
+        let side: CGFloat = sideBySide ? 10 : 2
+        NSLayoutConstraint.activate([
+            centre ? centred : pinned,
+            stackView.centerXAnchor.constraint(equalTo: button.centerXAnchor),
+            stackView.leadingAnchor.constraint(greaterThanOrEqualTo: button.leadingAnchor, constant: side),
+            stackView.trailingAnchor.constraint(lessThanOrEqualTo: button.trailingAnchor, constant: -side)
+        ])
+        if rail {
+            button.widthAnchor.constraint(equalToConstant: 60).isActive = true
+            button.heightAnchor.constraint(equalToConstant: 60).isActive = true
+        }
+
+        return { [weak self, weak iconContainer, weak label, weak indicator, weak button] in
+            guard let self, let label else { return }
+            iconContainer?.isHidden = true
+            label.isHidden = false
+            label.text = text.isEmpty ? monogram : text
+            label.font = self.itemFont(selected: button?.isSelected ?? selected, labelOnly: true)
+            pinned.isActive = false
+            centred.isActive = true
+            // Without its icon a selected standard item marks the whole cell instead.
+            if let indicator, let button {
+                indicator.removeFromSuperview()
+                let pill = TabItemPill()
+                pill.backgroundColor = ink.selected.withAlphaComponent(TabBarMetrics.activeIndicatorOpacity)
+                pill.isUserInteractionEnabled = false
+                pill.translatesAutoresizingMaskIntoConstraints = false
+                button.insertSubview(pill, at: 0)
+                NSLayoutConstraint.activate([
+                    pill.topAnchor.constraint(equalTo: button.topAnchor, constant: 4),
+                    pill.bottomAnchor.constraint(equalTo: button.bottomAnchor, constant: -4),
+                    pill.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: 4),
+                    pill.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -4)
+                ])
+            }
+        }
+    }
+
+    private func wrapItem(_ button: UIButton, config: TabBar) -> UIView {
         let containerView = UIView()
         containerView.translatesAutoresizingMaskIntoConstraints = false
         containerView.setContentHuggingPriority(.defaultLow, for: .horizontal)
-
-        let button = UIButton(type: .custom)
-        button.translatesAutoresizingMaskIntoConstraints = false
-        button.backgroundColor = .clear
-        button.tag = item.cachedIndex
-        button.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        button.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-
-        let stackView = UIStackView()
-        stackView.axis = .vertical
-        stackView.alignment = .center
-        stackView.spacing = TabBarMetrics.uikitIconLabelSpacing
-        stackView.translatesAutoresizingMaskIntoConstraints = false
-        stackView.isUserInteractionEnabled = false
-
-        let isSelected = !morePresented && item.cachedIndex == selectedIndex
-        let isVerticalRail = config.position == 1 || config.position == 2
-        // VoiceOver and automation read the selected tab from the control's own state.
-        button.isSelected = isSelected
-        button.accessibilityLabel = item.text.toString()
-
-        if !item.icon_path.toString().isEmpty {
-            let iconView = createUIKitIcon(item: item, index: index, isSelected: isSelected)
-            stackView.addArrangedSubview(iconView)
-        }
-
-        if !item.text.toString().isEmpty {
-            let textLabel = UILabel()
-            textLabel.text = item.text.toString()
-            textLabel.font = UIFont.systemFont(ofSize: 10, weight: .medium)
-            // Use config colors instead of system colors for better visibility
-            textLabel.textColor = isSelected ?
-                PlatformColor(argb: config.selected_color) :
-                PlatformColor(argb: config.color)
-            textLabel.textAlignment = .center
-            textLabel.translatesAutoresizingMaskIntoConstraints = false
-            stackView.addArrangedSubview(textLabel)
-            textLabel.widthAnchor.constraint(equalTo: stackView.widthAnchor).isActive = true
-        }
-
-        button.addSubview(stackView)
         containerView.addSubview(button)
-        button.addTarget(self, action: #selector(uikitTabButtonTapped(_:)), for: .touchUpInside)
-
-        if isSelected, !item.icon_path.toString().isEmpty,
-           let iconContainer = stackView.arrangedSubviews.first {
-            let indicator = UIView()
-            indicator.backgroundColor = PlatformColor(argb: config.selected_color)
-                .withAlphaComponent(TabBarMetrics.activeIndicatorOpacity)
-            indicator.layer.cornerRadius = TabBarMetrics.uikitIconSlot / 2
-            // Decoration only: inside the button it would take the tap on the icon.
-            indicator.isUserInteractionEnabled = false
-            indicator.translatesAutoresizingMaskIntoConstraints = false
-            button.insertSubview(indicator, at: 0)
-            NSLayoutConstraint.activate([
-                indicator.centerXAnchor.constraint(equalTo: iconContainer.centerXAnchor),
-                indicator.centerYAnchor.constraint(equalTo: iconContainer.centerYAnchor),
-                indicator.widthAnchor.constraint(equalToConstant: TabBarMetrics.uikitIconSlot),
-                indicator.heightAnchor.constraint(equalToConstant: TabBarMetrics.uikitIconSlot)
-            ])
-        }
-
         NSLayoutConstraint.activate([
-            stackView.centerXAnchor.constraint(equalTo: button.centerXAnchor),
-            isVerticalRail
-                ? stackView.centerYAnchor.constraint(equalTo: button.centerYAnchor)
-                : stackView.topAnchor.constraint(
-                    equalTo: button.topAnchor, constant: TabBarMetrics.uikitStripItemTopInset),
-            stackView.leadingAnchor.constraint(greaterThanOrEqualTo: button.leadingAnchor, constant: 2),
-            stackView.trailingAnchor.constraint(lessThanOrEqualTo: button.trailingAnchor, constant: -2),
-
             button.topAnchor.constraint(equalTo: containerView.topAnchor),
             button.leadingAnchor.constraint(equalTo: containerView.leadingAnchor),
             button.trailingAnchor.constraint(equalTo: containerView.trailingAnchor),
             button.bottomAnchor.constraint(equalTo: containerView.bottomAnchor)
         ])
-        // A horizontal slot gets its width from the equal-width strip, not
-        // from the icon/button dimensions used by the vertical rail.
-        if isVerticalRail {
-            button.widthAnchor.constraint(equalToConstant: 60).isActive = true
-            button.heightAnchor.constraint(equalToConstant: 60).isActive = true
-        }
-
         return containerView
     }
 
-    private func createUIKitIcon(item: TabBarItem, index: Int, isSelected: Bool) -> UIView {
-        // Create container view for icon + badge/red dot
+    private func createUIKitIcon(item: TabBarItem, index: Int, isSelected: Bool) -> (container: UIView, image: UIImageView) {
         let iconContainer = UIView()
         iconContainer.translatesAutoresizingMaskIntoConstraints = false
 
         let iconView = UIImageView()
-        iconView.contentMode = .scaleAspectFit
         iconView.translatesAutoresizingMaskIntoConstraints = false
-
-        let iconPath = item.icon_path.toString()
-        let iconColor = isSelected
-            ? PlatformColor(argb: tabBarConfig?.selected_color ?? 0)
-            : PlatformColor(argb: tabBarConfig?.color ?? 0)
-        let template = TabBarHelper.isTemplateIcon(iconPath)
+        let template = TabBarHelper.isTemplateIcon(item.icon_path.toString())
         iconView.contentMode = template ? .scaleAspectFit : .scaleAspectFill
         iconView.clipsToBounds = !template
         iconView.layer.cornerRadius = template ? 0 : 6
-        applyUIKitTabIcon(to: iconView, path: iconPath, tint: iconColor)
-
         iconContainer.addSubview(iconView)
+        addMarkers(to: iconContainer, index: index)
 
-        // Get badge and red dot data from Rust
-        if let rustItem = getTabBarItem(appId, Int32(index)) {
-            let badgeText = rustItem.badge.toString()
-            let hasRedDot = rustItem.has_red_dot
-
-            // Add badge if present
-            if !badgeText.isEmpty {
-                let badgeView = createBadgeView(text: badgeText)
-                iconContainer.addSubview(badgeView)
-
-                NSLayoutConstraint.activate([
-                    badgeView.topAnchor.constraint(equalTo: iconContainer.topAnchor, constant: -6),
-                    badgeView.trailingAnchor.constraint(equalTo: iconContainer.trailingAnchor, constant: 4)
-                ])
-            }
-            // Add red dot if no badge and red dot is enabled
-            else if hasRedDot {
-                let redDotView = createRedDotView()
-                iconContainer.addSubview(redDotView)
-
-                NSLayoutConstraint.activate([
-                    redDotView.topAnchor.constraint(equalTo: iconContainer.topAnchor, constant: -4),
-                    redDotView.trailingAnchor.constraint(equalTo: iconContainer.trailingAnchor, constant: 4),
-                    redDotView.widthAnchor.constraint(equalToConstant: 8),
-                    redDotView.heightAnchor.constraint(equalToConstant: 8)
-                ])
-            }
-        }
-
+        let slot = capsule ? TabBarMetrics.capsuleIconSize : TabBarMetrics.uikitIconSlot
         NSLayoutConstraint.activate([
-            iconContainer.widthAnchor.constraint(equalToConstant: TabBarMetrics.uikitIconSlot),
-            iconContainer.heightAnchor.constraint(equalToConstant: TabBarMetrics.uikitIconSlot),
-
+            iconContainer.widthAnchor.constraint(equalToConstant: slot),
+            iconContainer.heightAnchor.constraint(equalToConstant: slot),
             iconView.centerXAnchor.constraint(equalTo: iconContainer.centerXAnchor),
             iconView.centerYAnchor.constraint(equalTo: iconContainer.centerYAnchor),
             iconView.widthAnchor.constraint(equalToConstant: 24),
             iconView.heightAnchor.constraint(equalToConstant: 24)
         ])
+        return (iconContainer, iconView)
+    }
 
-        return iconContainer
+    /// The item's badge, or its red dot when it has no badge.
+    private func addMarkers(to iconContainer: UIView, index: Int) {
+        guard let rustItem = getTabBarItem(appId, Int32(index)) else { return }
+        let badgeText = rustItem.badge.toString()
+        if !badgeText.isEmpty {
+            let badgeView = createBadgeView(text: badgeText)
+            iconContainer.addSubview(badgeView)
+            NSLayoutConstraint.activate([
+                badgeView.topAnchor.constraint(equalTo: iconContainer.topAnchor, constant: -6),
+                badgeView.trailingAnchor.constraint(equalTo: iconContainer.trailingAnchor, constant: 4)
+            ])
+        } else if rustItem.has_red_dot {
+            let redDotView = createRedDotView()
+            iconContainer.addSubview(redDotView)
+            NSLayoutConstraint.activate([
+                redDotView.topAnchor.constraint(equalTo: iconContainer.topAnchor, constant: -4),
+                redDotView.trailingAnchor.constraint(equalTo: iconContainer.trailingAnchor, constant: 4),
+                redDotView.widthAnchor.constraint(equalToConstant: 8),
+                redDotView.heightAnchor.constraint(equalToConstant: 8)
+            ])
+        }
     }
 
     @objc private func uikitTabButtonTapped(_ sender: UIButton) {
@@ -1060,7 +1757,8 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
 
     /// First folded item index, or -1 when every item has its own slot.
     private func overflowStart(itemCount: Int, config: TabBar) -> Int {
-        let start = Int(config.overflow_start_index)
+        let start = Self.usesCapsule(config) ? capsuleLayout(itemCount: itemCount, config: config).fold
+            : Int(config.overflow_start_index)
         return (start >= 0 && start < itemCount) ? start : -1
     }
 
@@ -1070,39 +1768,26 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
         config: TabBar,
         overflowStart: Int
     ) -> UIView {
-        let containerView = UIView()
-        containerView.translatesAutoresizingMaskIntoConstraints = false
-        containerView.setContentHuggingPriority(.defaultLow, for: .horizontal)
-
-        let button = UIButton(type: .custom)
-        button.translatesAutoresizingMaskIntoConstraints = false
-        button.backgroundColor = .clear
-        button.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        button.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let button: UIButton = capsule ? CapsuleTabButton(frame: .zero) : UIButton(type: .custom)
         button.addTarget(self, action: #selector(moreButtonTapped), for: .touchUpInside)
-
         let isSelected = morePresented || items[overflowStart...].contains {
             $0.cachedIndex == selectedIndex
         }
-        let tint = isSelected
-            ? PlatformColor(argb: config.selected_color)
-            : PlatformColor(argb: config.color)
-
-        let stackView = UIStackView()
-        stackView.axis = .vertical
-        stackView.alignment = .center
-        stackView.spacing = TabBarMetrics.uikitIconLabelSpacing
-        stackView.translatesAutoresizingMaskIntoConstraints = false
-        stackView.isUserInteractionEnabled = false
+        button.accessibilityLabel = tabBarMoreLabel()
+        button.isSelected = isSelected
+        button.accessibilityValue = tabOverflowValue(
+            appId: appId, items: items, from: overflowStart, selected: selectedIndex)
+        (button as? CapsuleTabButton)?.overflow = true
+        moreButton = button
 
         let iconContainer = UIView()
         iconContainer.translatesAutoresizingMaskIntoConstraints = false
         let iconView = UIImageView(image: UIImage(systemName: "ellipsis"))
         iconView.contentMode = .scaleAspectFit
-        iconView.tintColor = tint
+        (button as? CapsuleTabButton)?.glyph = iconView
+        iconView.tintColor = itemColor(selected: isSelected, config: config)
         iconView.translatesAutoresizingMaskIntoConstraints = false
         iconContainer.addSubview(iconView)
-        stackView.addArrangedSubview(iconContainer)
 
         // Folded badges still have to surface, so "more" aggregates them to a dot.
         if overflowHasNotification(from: overflowStart, config: config) {
@@ -1115,56 +1800,24 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
                 dot.heightAnchor.constraint(equalToConstant: 8)
             ])
         }
-
-        let textLabel = UILabel()
-        textLabel.text = tabBarMoreLabel()
-        textLabel.font = UIFont.systemFont(ofSize: 10, weight: .medium)
-        textLabel.textColor = tint
-        textLabel.textAlignment = .center
-        textLabel.translatesAutoresizingMaskIntoConstraints = false
-        stackView.addArrangedSubview(textLabel)
-
-        button.addSubview(stackView)
-        containerView.addSubview(button)
-
-        if isSelected {
-            let indicator = UIView()
-            indicator.backgroundColor = PlatformColor(argb: config.selected_color)
-                .withAlphaComponent(TabBarMetrics.activeIndicatorOpacity)
-            indicator.layer.cornerRadius = TabBarMetrics.uikitIconSlot / 2
-            // Decoration only: inside the button it would take the tap on the icon.
-            indicator.isUserInteractionEnabled = false
-            indicator.translatesAutoresizingMaskIntoConstraints = false
-            button.insertSubview(indicator, at: 0)
-            NSLayoutConstraint.activate([
-                indicator.centerXAnchor.constraint(equalTo: iconContainer.centerXAnchor),
-                indicator.centerYAnchor.constraint(equalTo: iconContainer.centerYAnchor),
-                indicator.widthAnchor.constraint(equalToConstant: TabBarMetrics.uikitIconSlot),
-                indicator.heightAnchor.constraint(equalToConstant: TabBarMetrics.uikitIconSlot)
-            ])
-        }
-
+        let slot = capsule ? TabBarMetrics.capsuleIconSize : TabBarMetrics.uikitIconSlot
         NSLayoutConstraint.activate([
-            stackView.centerXAnchor.constraint(equalTo: button.centerXAnchor),
-            stackView.topAnchor.constraint(
-                equalTo: button.topAnchor, constant: TabBarMetrics.uikitStripItemTopInset),
-            stackView.leadingAnchor.constraint(greaterThanOrEqualTo: button.leadingAnchor, constant: 2),
-            stackView.trailingAnchor.constraint(lessThanOrEqualTo: button.trailingAnchor, constant: -2),
-
-            iconContainer.widthAnchor.constraint(equalToConstant: TabBarMetrics.uikitIconSlot),
-            iconContainer.heightAnchor.constraint(equalToConstant: TabBarMetrics.uikitIconSlot),
+            iconContainer.widthAnchor.constraint(equalToConstant: slot),
+            iconContainer.heightAnchor.constraint(equalToConstant: slot),
             iconView.centerXAnchor.constraint(equalTo: iconContainer.centerXAnchor),
             iconView.centerYAnchor.constraint(equalTo: iconContainer.centerYAnchor),
             iconView.widthAnchor.constraint(equalToConstant: 24),
-            iconView.heightAnchor.constraint(equalToConstant: 24),
-
-            button.topAnchor.constraint(equalTo: containerView.topAnchor),
-            button.leadingAnchor.constraint(equalTo: containerView.leadingAnchor),
-            button.trailingAnchor.constraint(equalTo: containerView.trailingAnchor),
-            button.bottomAnchor.constraint(equalTo: containerView.bottomAnchor)
+            iconView.heightAnchor.constraint(equalToConstant: 24)
         ])
-
-        return containerView
+        layoutItem(
+            in: button,
+            iconContainer: iconContainer,
+            text: tabBarMoreLabel(),
+            monogram: "",
+            selected: isSelected,
+            config: config
+        )
+        return wrapItem(button, config: config)
     }
 
     private func overflowHasNotification(from start: Int, config: TabBar) -> Bool {
@@ -1181,7 +1834,7 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
         // A leftover card that is no longer in the tree must not count as
         // open: dismissing it is a no-op and the button looks dead.
         if morePresented, overflowPanel?.superview != nil {
-            dismissOverflowPanel()
+            overflowPanel?.closeFromAnchor()
             return
         }
         presentOverflowPanel()
@@ -1232,6 +1885,7 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
             config: config,
             selectedIndex: selectedIndex,
             appId: appId,
+            popover: capsulePopover(config: config),
             onPick: { [weak self] index in
                 self?.setSelectedIndex(index, notifyListener: true)
             },
@@ -1239,7 +1893,7 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
                 guard let self else { return }
                 self.morePresented = false
                 self.overflowPanel = nil
-                if let config = self.tabBarConfig {
+                if let config = self.tabBarConfig, !self.updateCapsuleSelection(config) {
                     self.setupUIKitLayout(items: config.getItems(appId: self.appId), config: config)
                 }
             }
@@ -1249,10 +1903,27 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
         host.isUserInteractionEnabled = true
         host.superview?.bringSubviewToFront(host)
         host.bringSubviewToFront(panel)
-        setupUIKitLayout(items: items, config: config)
+        if !updateCapsuleSelection(config) { setupUIKitLayout(items: items, config: config) }
     }
 
-    private func dismissOverflowPanel() {
+    /// The capsule's "more" popover takes the bar's ink on the bar's solid plate.
+    private func capsulePopover(config: TabBar) -> LxAppTabBarOverflowPanel.Popover? {
+        guard capsule, let capsuleView else { return nil }
+        let ink = itemInk(config: config)
+        let dark = WebViewManager.resolvedDarkAppearance(appId: appId)
+        let text = glassInk ?? WebViewManager.declaredRoleColor(appId: appId, role: "text", dark: dark) ?? .label
+        return LxAppTabBarOverflowPanel.Popover(
+            capsule: capsuleView,
+            anchor: moreButton,
+            normal: ink.normal,
+            selected: ink.selected,
+            pill: ink.pill ?? text.withAlphaComponent(0x1F / 255),
+            surface: WebViewManager.declaredRoleColor(appId: appId, role: "surface", dark: dark) ?? .systemBackground,
+            hairline: text.withAlphaComponent(0x14 / 255)
+        )
+    }
+
+    func dismissOverflowPanel() {
         morePresented = false
         let panel = overflowPanel
         overflowPanel = nil

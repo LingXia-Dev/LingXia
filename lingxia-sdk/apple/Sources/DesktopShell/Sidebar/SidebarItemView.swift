@@ -28,7 +28,15 @@ class SidebarItemView: NSView {
 
     private var trackingArea: NSTrackingArea?
     private(set) var isHovered = false
-    var isSelected = false { didSet { updateAppearance() } }
+    var isSelected = false {
+        didSet {
+            guard oldValue != isSelected else { return }
+            setAccessibilityValue(NSNumber(value: isSelected))
+            setAccessibilitySelected(isSelected)
+            updateAppearance(animated: true)
+            if window != nil { NSAccessibility.post(element: self, notification: .valueChanged) }
+        }
+    }
     /// Whether this item currently shows a badge or red dot — feeds the
     /// group header's collapsed aggregate.
     private(set) var hasNotification = false
@@ -36,9 +44,6 @@ class SidebarItemView: NSView {
     /// reserving title space on rows without a badge.
     private var badgeCollapsed: NSLayoutConstraint?
     private var badgeTextPins: [NSLayoutConstraint] = []
-    /// Accent bar at the row's leading edge while selected (Windows-style),
-    /// in the host theme's accent.
-    private let accentBar = NSView()
     /// The item's single icon; selection is styled, not swapped, exactly like
     /// the mobile tabbar.
     private var iconPath = ""
@@ -65,6 +70,11 @@ class SidebarItemView: NSView {
         self.tabIndex = itemIndex
         super.init(frame: .zero)
         setupViews()
+        focusRingType = .exterior
+        setAccessibilityElement(true)
+        setAccessibilityRole(.radioButton)
+        setAccessibilityValue(NSNumber(value: false))
+        ([titleLabel, badgeLabel, iconView] as [NSView]).forEach { $0.setAccessibilityElement(false) }
     }
 
     required init?(coder: NSCoder) {
@@ -81,21 +91,6 @@ class SidebarItemView: NSView {
         selectionBackground.wantsLayer = true
         selectionBackground.layer?.cornerRadius = 7
         addSubview(selectionBackground)
-        accentBar.translatesAutoresizingMaskIntoConstraints = false
-        accentBar.wantsLayer = true
-        accentBar.layer?.cornerRadius = 1.5
-        accentBar.isHidden = true
-        addSubview(accentBar)
-        NSLayoutConstraint.activate([
-            // Same axis as the group's attribution line (groupInset + 12,
-            // and this row is inset by groupInset already): the bar is the
-            // line's thickened, colored segment at the selected row.
-            accentBar.centerXAnchor.constraint(equalTo: leadingAnchor, constant: 12.5),
-            accentBar.centerYAnchor.constraint(equalTo: centerYAnchor),
-            accentBar.widthAnchor.constraint(equalToConstant: 3),
-            accentBar.heightAnchor.constraint(equalToConstant: 18),
-        ])
-
         // Icon
         iconView.translatesAutoresizingMaskIntoConstraints = false
         iconView.imageScaling = .scaleProportionallyDown
@@ -196,6 +191,11 @@ class SidebarItemView: NSView {
     func configure(item: TabBarItem) {
         tabIndex = item.cachedIndex
         titleLabel.stringValue = item.cachedText
+        hasNotification = false
+        badgeLabel.isHidden = true
+        badgeBackground.isHidden = true
+        redDotView.isHidden = true
+        setBadgeVisible(false)
 
         iconPath = item.cachedIconPath
         loadIcon(path: iconPath)
@@ -222,6 +222,8 @@ class SidebarItemView: NSView {
                 redDotView.isHidden = true
             }
         }
+        let title = item.cachedText.isEmpty ? item.cachedPagePath : item.cachedText
+        setAccessibilityLabel(badgeLabel.isHidden ? title : "\(title), \(badgeLabel.stringValue)")
     }
 
     private func loadIcon(path: String) {
@@ -267,28 +269,57 @@ class SidebarItemView: NSView {
         iconView.image = image
         iconView.layer?.cornerRadius = isTemplate ? 0 : Layout.iconSize * TabBarHelper.appTileCornerRatio
         iconView.layer?.masksToBounds = !isTemplate
-        iconView.contentTintColor = isTemplate ? LxAppHostTheme.mutedForeground : nil
+        updateAppearance()
     }
 
-    private func updateAppearance() {
-        let accent = LxAppHostTheme.accent
-        accentBar.isHidden = !isSelected
-        accentBar.layer?.backgroundColor = themeCGColor(accent)
-        if isSelected {
-            selectionBackground.layer?.backgroundColor = themeCGColor(LxAppHostTheme.step(.selected, on: ground))
-            titleLabel.font = NSFont.systemFont(ofSize: 15, weight: .medium)
-            titleLabel.textColor = LxAppHostTheme.foreground
-            iconView.contentTintColor = iconIsTemplate ? accent : nil
-        } else if isHovered {
-            titleLabel.font = NSFont.systemFont(ofSize: 15, weight: .regular)
-            selectionBackground.layer?.backgroundColor = themeCGColor(LxAppHostTheme.step(.hovered, on: ground))
-            titleLabel.textColor = LxAppHostTheme.foreground
-            iconView.contentTintColor = iconIsTemplate ? LxAppHostTheme.mutedForeground : nil
+    private func updateAppearance(animated: Bool = false) {
+        let fill = isSelected ? LxAppHostTheme.step(.selected, on: ground) :
+            (isHovered ? LxAppHostTheme.step(.hovered, on: ground) : NSColor.clear)
+        if animated, window != nil, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+           let layer = selectionBackground.layer {
+            let fade = CABasicAnimation(keyPath: "backgroundColor")
+            fade.fromValue = layer.presentation()?.backgroundColor ?? layer.backgroundColor
+            fade.toValue = themeCGColor(fill)
+            fade.duration = 0.14
+            layer.add(fade, forKey: "selection")
         } else {
-            titleLabel.font = NSFont.systemFont(ofSize: 15, weight: .regular)
-            selectionBackground.layer?.backgroundColor = NSColor.clear.cgColor
-            titleLabel.textColor = LxAppHostTheme.foreground
-            iconView.contentTintColor = iconIsTemplate ? LxAppHostTheme.mutedForeground : nil
+            selectionBackground.layer?.removeAnimation(forKey: "selection")
+        }
+        selectionBackground.layer?.backgroundColor = themeCGColor(fill)
+        titleLabel.font = NSFont.systemFont(ofSize: 15, weight: isSelected ? .semibold : .regular)
+        titleLabel.textColor = LxAppHostTheme.foreground
+        iconView.contentTintColor = iconIsTemplate ? (isSelected ? LxAppHostTheme.accent : LxAppHostTheme.mutedForeground) : nil
+    }
+
+    override var acceptsFirstResponder: Bool { true }
+    override var focusRingMaskBounds: NSRect { selectionBackground.frame }
+    override func drawFocusRingMask() {
+        NSBezierPath(roundedRect: focusRingMaskBounds, xRadius: 7, yRadius: 7).fill()
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        guard let onClick, !isHiddenOrHasHiddenAncestor else { return false }
+        onClick(tabIndex)
+        return true
+    }
+
+    override func keyDown(with event: NSEvent) {
+        guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty else {
+            super.keyDown(with: event)
+            return
+        }
+        switch event.keyCode {
+        case 36, 49, 76:
+            if !event.isARepeat { _ = accessibilityPerformPress() }
+        case 125, 126:
+            let rows = superview?.subviews.compactMap { $0 as? SidebarItemView }.filter { !$0.isHidden } ?? []
+            guard let i = rows.firstIndex(where: { $0 === self }) else { return }
+            let next = i + (event.keyCode == 125 ? 1 : -1)
+            if rows.indices.contains(next) {
+                window?.makeFirstResponder(rows[next])
+                rows[next].scrollToVisible(rows[next].bounds)
+            }
+        default: super.keyDown(with: event)
         }
     }
 

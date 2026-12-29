@@ -321,6 +321,11 @@ struct macOSNavigationBarView: View {
                     .font(LxAppTheme.Typography.navigationTitle)
                     .foregroundColor(textColor)
                     .lineLimit(1)
+                    #if os(iOS)
+                    // The bar's height is fixed; past the cap a long press shows the title large.
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                    .accessibilityShowsLargeContentViewer()
+                    #endif
             }
         }
     }
