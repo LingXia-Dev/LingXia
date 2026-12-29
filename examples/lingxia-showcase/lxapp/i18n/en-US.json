@@ -5015,6 +5015,10 @@
     "defaultMessage": "Home",
     "description": "Tab bar label."
   },
+  "tab.liquidGlass": {
+    "defaultMessage": "Glass",
+    "description": "Tab bar label of the Liquid Glass page."
+  },
   "tab.perfLab": {
     "defaultMessage": "Perf",
     "description": "Tab bar label."
@@ -6126,5 +6130,85 @@
   "file.unknownType": {
     "defaultMessage": "Unknown",
     "description": "The picked file's type could not be told."
+  },
+  "lab.demo.appearance.liquidGlass.title": {
+    "defaultMessage": "Liquid Glass",
+    "description": "Liquid Glass demo title in View Lab Appearance group"
+  },
+  "lab.demo.appearance.liquidGlass.try": {
+    "defaultMessage": "Press the card: the glass lights up there. Tap Join: the two buttons join and part.",
+    "description": "Liquid Glass demo instruction in View Lab Appearance group"
+  },
+  "glass.lead": {
+    "defaultMessage": "Glass is for controls that float over content",
+    "description": "Lead line of the Liquid Glass page."
+  },
+  "glass.light": {
+    "defaultMessage": "Light",
+    "description": "Button that switches the page to the light appearance."
+  },
+  "glass.dark": {
+    "defaultMessage": "Dark",
+    "description": "Button that switches the page to the dark appearance."
+  },
+  "glass.regular.name": {
+    "defaultMessage": "Regular",
+    "description": "Name of regular glass, on a glass button."
+  },
+  "glass.regular.about": {
+    "defaultMessage": "For toolbars, menus and floating controls. Solid text and icons read on it.",
+    "description": "What regular glass is for."
+  },
+  "glass.clear.name": {
+    "defaultMessage": "Clear",
+    "description": "Name of clear glass, on a glass button."
+  },
+  "glass.clear.about": {
+    "defaultMessage": "For controls over photos and video. It barely tints, so use bold labels.",
+    "description": "What clear glass is for."
+  },
+  "glass.prominent.name": {
+    "defaultMessage": "Prominent",
+    "description": "Name of prominent glass, on a glass button."
+  },
+  "glass.prominent.about": {
+    "defaultMessage": "For the one primary action, filled with the accent.",
+    "description": "What prominent glass is for."
+  },
+  "glass.play": {
+    "defaultMessage": "Play",
+    "description": "Dock button that starts playback."
+  },
+  "glass.pause": {
+    "defaultMessage": "Pause",
+    "description": "Dock button that pauses playback."
+  },
+  "glass.library": {
+    "defaultMessage": "Library {count}",
+    "description": "Dock button with the number of saved items; pressing it empties the library."
+  },
+  "glass.add": {
+    "defaultMessage": "Add to library",
+    "description": "Accessible name of the + dock button."
+  },
+  "glass.gap": {
+    "defaultMessage": "Gap between the controls",
+    "description": "Name of the slider that sets the gap in the dock."
+  },
+  "glass.joins": {
+    "defaultMessage": "Controls closer than 12px join. The gap is {gap}px.",
+    "description": "Explains the dock above the gap slider."
+  },
+  "lab.glass.press": {
+    "defaultMessage": "Press anywhere: the glass lights up there",
+    "description": "On the glass card of the Liquid Glass lab demo."
+  },
+  "lab.glass.join": {
+    "defaultMessage": "Join",
+    "description": "Button that joins two glass buttons."
+  },
+  "lab.glass.part": {
+    "defaultMessage": "Part",
+    "description": "Button that parts two joined glass buttons."
   }
 }

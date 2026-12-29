@@ -14,6 +14,7 @@ export function render({ data, actions }: View) {
   const send = useAction(actions.greet);
   const setAppearance = useAction(actions.setAppearance);
   const setLanguage = useAction(actions.setDisplayLanguage);
+  const openLiquidGlass = useAction(actions.openLiquidGlass);
   const photo = useLocal(false);
   const trimmed = name.value.trim();
   const greet = () => {
@@ -59,6 +60,7 @@ export function render({ data, actions }: View) {
               disabled={!trimmed || send.pending}
               onClick={greet}
             />
+            <Button variant="secondary" size="md" data-testid="home-liquid-glass" label="Liquid Glass" onClick={() => openLiquidGlass.run()} />
             {Boolean(greeting) && <Banner tone={send.error ? 'danger' : 'success'} data-testid="home-greeting" title={greeting} />}
             <view className="gap-1.5 pt-2">
               <view className="flex-row justify-between">

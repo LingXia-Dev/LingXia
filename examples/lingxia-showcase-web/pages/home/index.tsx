@@ -40,7 +40,11 @@ const GROUPS: { title: string; demos: Demo[] }[] = [
 export default function HomePage() {
   const { actions } = useView<typeof page>();
   return (
-    <div className="min-h-screen bg-canvas" data-testid="home-page">
+    <div
+      className="min-h-screen bg-canvas"
+      style={{ paddingBottom: 'var(--lx-page-chrome-bottom-inset)' }}
+      data-testid="home-page"
+    >
       <div className="px-4 py-5 pb-12 space-y-5">
         <div>
           <div className="text-xl font-semibold text-text">LingXia Showcase (WebView)</div>

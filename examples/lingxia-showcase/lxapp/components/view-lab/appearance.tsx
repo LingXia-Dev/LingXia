@@ -1,5 +1,5 @@
 // Appearance & environment demos of the View catalogue: each is the body of one demo.
-import { useEnv, useLocal } from '@lingxia/view';
+import { t, useEnv, useLocal } from '@lingxia/view';
 import { Button } from '@liulidesign/core/Button';
 import { Readout, useSay } from './demo';
 import { labels, readouts } from './text';
@@ -83,7 +83,100 @@ export function InsetsDemo() {
 }
 
 /** The Appearance & environment group: every demo the text table names, drawn by its body. */
+
+export function LiquidGlassDemo() {
+  const variant = useLocal<'regular' | 'clear' | 'prominent'>('regular');
+  const merged = useLocal(false);
+  const glassClass = variant.value === 'clear'
+    ? 'glass-clear'
+    : variant.value === 'prominent'
+      ? 'glass-prominent'
+      : 'glass-regular';
+  const cardInk = variant.value === 'prominent' ? 'text-on-accent' : variant.value === 'clear' ? 'text-on-media' : 'text-text';
+  return (
+    <view className="gap-3">
+      <view
+        data-testid="lab-liquid-glass-stage"
+        className="relative overflow-hidden rounded-2xl p-5 gap-5 bg-[#0f172a]"
+        style={{ minHeight: 240 }}
+      >
+        <view className="absolute inset-0 bg-linear-to-br from-[#1e3a8a] via-[#0ea5e9] to-[#f43f5e]" />
+        <view className="absolute rounded-full bg-linear-to-tr from-[#fb923c] to-[#fde047]" style={{ left: -10, top: -20, width: 170, height: 170 }} />
+        <view className="absolute rounded-full bg-linear-to-bl from-[#ec4899] to-[#8b5cf6]" style={{ right: -20, top: 10, width: 190, height: 190 }} />
+        <view className="absolute rounded-full bg-linear-to-tr from-[#14b8a6] to-[#38bdf8]" style={{ left: 120, bottom: -40, width: 210, height: 210 }} />
+        {/* Clear glass over something bright takes a dim layer under it */}
+        {variant.value === 'clear' && <view aria-hidden className="absolute inset-0 bg-media/50" />}
+
+        {/* One glass card: it lights where it is pressed */}
+        <view
+          data-testid="lab-liquid-glass-card"
+          className={`${glassClass} rounded-2xl p-4 gap-1 transition-transform duration-200 ease-spring-bouncy hover:scale-[1.015]`}
+        >
+          <text translate="no" className={`text-sm font-semibold ${cardInk}`}>
+            {variant.value === 'regular' ? 'glass-regular' : variant.value === 'clear' ? 'glass-clear' : 'glass-prominent'}
+          </text>
+          <text className={`text-xs ${variant.value === 'clear' ? 'font-bold' : 'font-medium'} ${cardInk}`}>{t('lab.glass.press')}</text>
+        </view>
+
+        {/* Two buttons that join when one moves near the other */}
+        <view className="items-center gap-2">
+          <view
+            data-testid="lab-liquid-glass-group"
+            className="flex-row items-center justify-center"
+            style={{ gap: 14, glassMerge: 14 }}
+          >
+            <button
+              data-testid="lab-liquid-glass-deploy"
+              onClick={() => merged.set(!merged.value)}
+              className={`${glassClass} items-center justify-center rounded-full px-6 transition-transform duration-300 ease-spring-bouncy hover:scale-[1.04] active:scale-[0.95]`}
+              style={{ height: 48 }}
+            >
+              <text className={`text-sm font-semibold ${cardInk}`}>{merged.value ? t('lab.glass.part') : t('lab.glass.join')}</text>
+            </button>
+            <button
+              data-testid="lab-liquid-glass-droplet"
+              aria-label={merged.value ? t('lab.glass.part') : t('lab.glass.join')}
+              onClick={() => merged.set(!merged.value)}
+              className={`${glassClass} items-center justify-center rounded-full transition-transform duration-300 ease-spring-bouncy hover:scale-[1.06] active:scale-[0.94]`}
+              style={{
+                width: 48,
+                height: 48,
+                translate: merged.value ? [-16, 0] : [0, 0],
+              }}
+            >
+              <text translate="no" className={`text-sm font-semibold ${cardInk}`}>
+                {merged.value ? '✓' : '→'}
+              </text>
+            </button>
+          </view>
+        </view>
+      </view>
+
+      <view className="flex-row flex-wrap gap-2">
+        {(['regular', 'clear', 'prominent'] as const).map(v => (
+          <Button
+            key={v}
+            size="sm"
+            variant={variant.value === v ? 'primary' : 'secondary'}
+            data-testid={`lab-liquid-glass-mode-${v}`}
+            label={v}
+            onClick={() => variant.set(v)}
+          />
+        ))}
+        <Button
+          size="sm"
+          variant={merged.value ? 'primary' : 'secondary'}
+          data-testid="lab-liquid-glass-fuse"
+          label={merged.value ? t('lab.glass.part') : t('lab.glass.join')}
+          onClick={() => merged.set(!merged.value)}
+        />
+      </view>
+    </view>
+  );
+}
+
 export const appearanceDemos = {
+  liquidGlass: LiquidGlassDemo,
   theme: ThemeDemo,
   direction: DirectionDemo,
   state: StateDemo,

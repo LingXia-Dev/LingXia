@@ -13,7 +13,10 @@ type PerfLab = typeof perfLab;
 
 test.configure({ start: { page: 'perf-lab' }, timeout: 90_000 });
 
+// Glass held solid: a scene's numbers measure its own workload, the same on a
+// device with glass and one without (dev builds only; the pin lifts with the spec).
 async function scene(t: Fixture, name: string, count: number) {
+  await t.app.view.environment({ glass: 'solid' });
   await t.app.view.testId(`perf-tab-${name}`).click();
   await t.app.view.testId(`perf-count-${count}`).click();
   await expect(t.app.view.testId('perf-lab')).toHaveAttribute('data-count', String(count));
