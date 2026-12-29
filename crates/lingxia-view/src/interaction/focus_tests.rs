@@ -1,7 +1,7 @@
 //! Keyboard focus: dialogs trap it and give it back; pointers never move it.
 use super::policy_tests::node;
 use crate::interaction::frame::PresentedFrame;
-use crate::interaction::view::{Effect, Key, ViewInteraction};
+use crate::interaction::view::{Effect, Key, Pointer, PointerPhase, ViewInteraction};
 use crate::scene::node::{InputSnapshot, NodeSnapshot};
 use crate::session::lifecycle::{CommitTicket, PageTicket};
 use std::sync::Arc;
@@ -226,6 +226,88 @@ fn edited_input() -> InputSnapshot {
         ime: Default::default(),
         raise_keyboard: false,
         show_picker: false,
+    }
+}
+
+fn field(identity: &str, top: f32) -> NodeSnapshot {
+    let mut field = node(identity, "input", [0.0, top, 100.0, 40.0]);
+    field.input = Some(InputSnapshot {
+        value: "one two".into(),
+        ..edited_input()
+    });
+    field
+}
+
+fn finger(phase: PointerPhase) -> Pointer {
+    Pointer {
+        phase,
+        x: 16.0,
+        y: 20.0,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn an_editor_press_follows_the_field_across_a_redraw() {
+    use crate::interaction::view::{Dispatch, EditorTouch, PointerPhase::*};
+    let page = PageTicket::new(1);
+    for (touch, read_only) in [
+        (EditorTouch::Word, false),
+        (EditorTouch::Word, true),
+        (EditorTouch::Hold, false),
+        (EditorTouch::Tap, false),
+    ] {
+        let mut interaction = ViewInteraction::default();
+        let mut field = field("/field", 0.0);
+        field.input.as_mut().unwrap().attributes.read_only = read_only;
+        if touch == EditorTouch::Hold {
+            field.input.as_mut().unwrap().edit_token = None;
+        }
+        present(&mut interaction, vec![field.clone()], 1);
+        interaction.pointer(finger(Down), page);
+        if touch == EditorTouch::Hold {
+            interaction.long_press();
+        }
+        let effects = present(&mut interaction, vec![button("/other", 80.0), field], 2);
+        assert!(!effects.contains(&Effect::CancelLongPress));
+        if touch == EditorTouch::Word {
+            assert!(interaction.long_press().contains(&Effect::Dispatch));
+        }
+        interaction.pointer(finger(Up), page);
+        assert_eq!(
+            interaction.take_dispatch(),
+            [Dispatch::Editor {
+                node: 1,
+                commit: CommitTicket::new(2),
+                point: Some([16.0, 20.0]),
+                word: touch == EditorTouch::Word,
+                touch: Some(touch),
+                keyboard: false,
+            }]
+        );
+    }
+}
+
+#[test]
+fn a_long_press_misses_an_editor_that_moved_or_was_replaced_or_disabled() {
+    use crate::interaction::view::PointerPhase::*;
+    let page = PageTicket::new(1);
+    let mut disabled = field("/field", 0.0);
+    disabled.input.as_mut().unwrap().enabled = false;
+    for next in [
+        vec![field("/field", 80.0)],
+        vec![field("/other", 0.0)],
+        vec![disabled],
+        vec![field("/field", 0.0), button("/cover", 0.0)],
+        vec![],
+    ] {
+        let mut interaction = ViewInteraction::default();
+        present(&mut interaction, vec![field("/field", 0.0)], 1);
+        interaction.pointer(finger(Down), page);
+        present(&mut interaction, next, 2);
+        assert!(interaction.long_press().is_empty());
+        interaction.pointer(finger(Up), page);
+        assert!(interaction.take_dispatch().is_empty());
     }
 }
 
@@ -594,7 +676,6 @@ fn a_list_box_stops_at_its_ends_and_a_tree_walks_levels() {
 }
 
 fn tap(interaction: &mut ViewInteraction, y: f32) {
-    use crate::interaction::view::{Pointer, PointerPhase};
     let at = |phase| Pointer {
         phase,
         x: 10.0,
@@ -687,7 +768,6 @@ fn a_control_that_hears_focus_events_is_tracked_like_a_styled_one_but_rings_on_t
 
 #[test]
 fn a_dragged_slider_stays_pressed_until_release() {
-    use crate::interaction::view::{Pointer, PointerPhase};
     let mut volume = super::policy_tests::slider_node();
     volume.pressed_style = true;
     let mut interaction = ViewInteraction::default();

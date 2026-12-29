@@ -793,6 +793,16 @@ impl ViewInteraction {
                     .as_ref()
                     .and_then(|frame| self.gesture.pressed.and_then(|index| frame.node(index)))
                     .and_then(|node| {
+                        if frame::editable(node) && !node.identity.is_empty() {
+                            let point = self.gesture.down.map(|coord| coord / next.scale);
+                            return next.press_hit(point, self.touch_target).filter(|&index| {
+                                let editor = &next.nodes[index];
+                                editor.identity == node.identity
+                                    && frame::editable(editor)
+                                    && !editor.disabled
+                                    && !editor.aria_disabled
+                            });
+                        }
                         next.rebind(node)
                             .or_else(|| next.press_target(node))
                             // A slider still under its drag stays pressed as its value changes.
@@ -861,7 +871,10 @@ impl ViewInteraction {
                 .update(next.nodes.iter().map(|node| node.identity.as_ref()));
             if let Some(rebound) = rebound {
                 self.gesture.pressed = Some(rebound);
-                effects.push(press(&next, rebound));
+                let node = &next.nodes[rebound];
+                if !frame::editable(node) || node.pressed_style {
+                    effects.push(press(&next, rebound));
+                }
             }
             if let Some(id) = self.accessibility_focus {
                 let gone = self
