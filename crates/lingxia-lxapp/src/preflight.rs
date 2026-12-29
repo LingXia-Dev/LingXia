@@ -14,6 +14,19 @@ pub fn register_view_reader(reader: Reader) {
     let _ = READER.set(reader);
 }
 
+pub(crate) fn capability_key() -> String {
+    format!(
+        "{}:{}:{}:{}:{}:{}:{:?}",
+        crate::SDK_RUNTIME_VERSION,
+        lingxia_host_config::product_version().unwrap_or_default(),
+        crate::js_appservice_supported(),
+        cfg!(feature = "webview"),
+        READER.get().is_some(),
+        crate::lxapp::host_class::host_class().as_str(),
+        crate::host::linked_versions()
+    )
+}
+
 fn check(
     reader: Option<Reader>,
     renderer: PageRenderer,

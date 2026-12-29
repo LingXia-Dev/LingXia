@@ -201,18 +201,13 @@ pub(crate) async fn prepare(
     runtime: &Platform,
     appid: &str,
     channel: Channel,
-    archive_path: &Path,
+    bytes: &[u8],
     config: &LxAppConfig,
-) -> Result<Option<Prepared>, Error> {
-    if channel != Channel::Release || config.plugins.is_empty() {
-        return Ok(None);
+) -> Result<Prepared, Error> {
+    if channel != Channel::Release {
+        return Err(Error::invalid_data("release plugin lock on a draft"));
     }
-    let bytes = match archive::read_entry_from_tar_zst(archive_path, PLUGIN_LOCK_FILE) {
-        Ok(bytes) => bytes,
-        Err(e) if e.code() == lingxia_error::code::NOT_FOUND => return Ok(None),
-        Err(e) => return Err(e),
-    };
-    let pins = parse(&bytes, config)?;
+    let pins = parse(bytes, config)?;
     let floor = app_floor(config)?;
     let key = lxapp_fingermark(appid, channel);
     let installed = metadata::get(appid, channel)?.and_then(|r| r.snapshot);
@@ -240,7 +235,7 @@ pub(crate) async fn prepare(
         download_plugin_to(&archive.path, &id, &pkg).await?;
         prepared.extract(runtime, &key, &id, &pin, floor, &archive.path)?;
     }
-    Ok(Some(prepared))
+    Ok(prepared)
 }
 
 pub(crate) fn open(

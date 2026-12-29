@@ -22,6 +22,7 @@ mod macros;
 
 mod device;
 mod extension;
+pub(crate) use extension::linked_versions;
 mod lxapp_state;
 pub(crate) use lxapp_state::LxAppStates;
 #[cfg(feature = "testing")]

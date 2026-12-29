@@ -387,6 +387,9 @@ impl UpdateManager {
                 )
                 .with_appid(lxappid);
             }
+            if let Some(staged) = &staged {
+                let _ = metadata::downloaded_remove_if_current(staged);
+            }
             return Err(e);
         }
 
@@ -446,7 +449,9 @@ impl UpdateManager {
             .join(dir_name);
 
         let cleanup_protection = crate::cache::protect_from_cleanup([destination.clone()]);
-        archive::extract_tar_zst(archive_path, &destination)?;
+        archive::extract_tar_zst(archive_path, &destination).inspect_err(|_| {
+            let _ = fs::remove_dir_all(&destination);
+        })?;
         // Refresh the root timestamp so the grace period covers the short gap
         // between extraction returning and the caller committing metadata.
         crate::cache::touch_modified_time(&destination);
@@ -648,6 +653,55 @@ impl UpdateManager {
         Ok(())
     }
 
+    // Keep one replaceable refusal per app/channel. This is a cache, never
+    // an installation high-water mark or a substitute for activation checks.
+    fn rejection(
+        &self,
+        appid: &str,
+        channel: Channel,
+        version: &str,
+        digest: &str,
+    ) -> (PathBuf, String) {
+        let path = self
+            .platform
+            .app_cache_dir()
+            .join(LINGXIA_DIR)
+            .join("refusals")
+            .join(Self::hash_url(&lxapp_fingermark(appid, channel)));
+        let key = format!(
+            "{appid}:{channel}:{version}:{}:{}",
+            digest.trim().to_ascii_lowercase(),
+            crate::preflight::capability_key()
+        );
+        (path, key)
+    }
+
+    async fn preflight_download(
+        &self,
+        appid: &str,
+        channel: Channel,
+        version: &str,
+        archive: &Path,
+    ) -> Result<(LxAppConfig, Option<Vec<u8>>), lingxia_error::Error> {
+        let platform = self.platform.clone();
+        let (appid, version, archive) = (appid.to_owned(), version.to_owned(), archive.to_owned());
+        tokio::task::spawn_blocking(move || {
+            let (dir, _guard) =
+                Self::install_archive_to_dir(&platform, &appid, channel, &version, &archive)?;
+            let result = Self::validate_downloaded_lxapp_manifest(&appid, &version, &dir).and_then(
+                |config| {
+                    let lock = dir.join(lingxia_update::PLUGIN_LOCK_FILE);
+                    let bytes = lock.try_exists()?.then(|| fs::read(lock)).transpose()?;
+                    Ok((config, bytes))
+                },
+            );
+            let _ = fs::remove_dir_all(dir);
+            result
+        })
+        .await
+        .map_err(|e| lingxia_error::Error::internal(e.to_string()))?
+    }
+
     pub async fn download_archive_with_checksum(
         &self,
         lxappid: &str,
@@ -657,6 +711,19 @@ impl UpdateManager {
         version: &str,
     ) -> Result<PathBuf, lingxia_error::Error> {
         lxapp_runtime::refuse_registered_owner(lxappid)?;
+        let (refusal, key) = self.rejection(lxappid, release_type, version, checksum_sha256);
+        if let Ok(saved) = fs::read_to_string(&refusal) {
+            if saved == format!("package:{key}") {
+                return Err(crate::error::app_incompatible(
+                    "package previously rejected by this runtime",
+                ));
+            }
+            if saved == format!("host:{key}") {
+                return Err(crate::error::requires_runtime_upgrade(
+                    "package requires a different host",
+                ));
+            }
+        }
         let identity = format!(
             "{}:{}:{}",
             lxapp_fingermark(lxappid, release_type),
@@ -688,32 +755,32 @@ impl UpdateManager {
         // Before committing this lxapp update as ready, ensure any plugins declared by the
         // new lxapp manifest whose version ranges are not satisfied by installed/pending plugins
         // are downloaded and staged too (lxplugin.md §一).
-        let stage_plugins = async {
-            let manifest_bytes = archive::read_entry_from_tar_zst(&dest, "lxapp.json")?;
-            let manifest_val: serde_json::Value =
-                serde_json::from_slice(&manifest_bytes).map_err(|e| {
-                    lingxia_error::Error::invalid_arg(format!(
-                        "downloaded {} lxapp.json: {}",
-                        lxappid, e
-                    ))
+        let stage_plugins: Result<_, lingxia_error::Error> = async {
+            let (config, lock) = self
+                .preflight_download(lxappid, release_type, version, &dest)
+                .await
+                .inspect_err(|e| {
+                    let kind = if crate::error::is_app_incompatible(e) {
+                        "package"
+                    } else if crate::error::is_requires_runtime_upgrade(e) {
+                        "host"
+                    } else {
+                        return;
+                    };
+                    if let Some(parent) = refusal.parent() {
+                        let _ = fs::create_dir_all(parent);
+                        let _ = fs::write(&refusal, format!("{kind}:{key}"));
+                    }
                 })?;
-            let config = Self::read_package_manifest(manifest_val, lxappid, version)?;
-            if config.appId != lxappid || config.version != version {
-                return Err(lingxia_error::Error::invalid_data(
-                    "downloaded application identity mismatch",
-                ));
-            }
-            config.ensure_runtime_satisfies(lxappid, crate::SDK_RUNTIME_VERSION)?;
-            config.ensure_extensions_linked(lxappid)?;
-            if let Some(snapshot) = crate::plugin::snapshot::prepare(
-                &self.platform,
-                lxappid,
-                release_type,
-                &dest,
-                &config,
-            )
-            .await?
-            {
+            if let Some(bytes) = lock {
+                let snapshot = crate::plugin::snapshot::prepare(
+                    &self.platform,
+                    lxappid,
+                    release_type,
+                    &bytes,
+                    &config,
+                )
+                .await?;
                 return Ok(Some(snapshot));
             }
             crate::plugin::ensure_plugins_staged_for_lxapp_update(
@@ -817,6 +884,63 @@ impl UpdateManager {
 #[cfg(test)]
 mod tests {
     use super::{UpdateManager, filename_from_url_or_hash};
+
+    #[tokio::test]
+    async fn incompatible_download_is_never_ready_and_is_not_fetched_twice() {
+        use std::io::{Read, Write};
+        let root = tempfile::tempdir().unwrap();
+        crate::lxapp::metadata::init_for_tests();
+        let runtime = std::sync::Arc::new(
+            lingxia_platform::Platform::new(
+                root.path().join("data").display().to_string(),
+                root.path().join("cache").display().to_string(),
+                "en-US".to_string(),
+            )
+            .unwrap(),
+        );
+        let appid = format!("preflight-{}", uuid::Uuid::new_v4());
+        let manifest = serde_json::json!({"appId":appid,"version":"1.0.0","logic":false,
+            "pages":[{"name":"home","path":"pages/home/index"}],"nativeExtensions":{"missing.ext":"1.0"}}).to_string();
+        let mut tar = tar::Builder::new(zstd::stream::write::Encoder::new(Vec::new(), 0).unwrap());
+        let mut header = tar::Header::new_gnu();
+        header.set_mode(0o644);
+        header.set_size(manifest.len() as u64);
+        header.set_cksum();
+        tar.append_data(&mut header, "lxapp.json", manifest.as_bytes())
+            .unwrap();
+        let bytes = tar.into_inner().unwrap().finish().unwrap();
+        let digest = lingxia_update::archive_sha256_hex(&bytes);
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/update.lxapp", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            let (mut conn, _) = listener.accept().unwrap();
+            let mut request = [0; 4096];
+            assert!(conn.read(&mut request).unwrap() > 0);
+            write!(
+                conn,
+                "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: {}\r\n\r\n",
+                bytes.len()
+            )
+            .unwrap();
+            conn.write_all(&bytes).unwrap();
+        });
+        let channel = super::Channel::Release;
+        for _ in 0..2 {
+            let manager = UpdateManager::for_platform(runtime.clone());
+            let error = manager
+                .download_archive_with_checksum(&appid, channel, &url, &digest, "1.0.0")
+                .await
+                .unwrap_err();
+            assert!(crate::error::is_requires_runtime_upgrade(&error), "{error}");
+            assert!(
+                manager
+                    .has_downloaded_update(&appid, channel)
+                    .unwrap()
+                    .is_none()
+            );
+        }
+        server.join().unwrap();
+    }
 
     #[test]
     fn archive_names_differ_for_same_named_packages_from_different_urls() {
