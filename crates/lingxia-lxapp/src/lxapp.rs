@@ -2775,13 +2775,7 @@ impl LxApp {
     /// is returning to.
     pub(crate) fn schedule_page_reset(&self, page: &PageInstance) {
         if self.note_popped_gpu_page(page, Instant::now()) {
-            let appid = self.appid.clone();
-            std::mem::drop(crate::executor::spawn(async move {
-                time::sleep(Self::POPPED_GPU_PAGE_GRACE).await;
-                if let Some(app) = crate::lxapp::try_get(&appid) {
-                    app.dispose_popped_gpu_pages(Instant::now());
-                }
-            }));
+            self.watch_popped_gpu_pages();
         }
         let instance_id = page.instance_id_string();
         self.cancel_page_reset(&instance_id);
@@ -2840,6 +2834,16 @@ impl LxApp {
     /// A GPU page off the stack keeps a full-screen surface set; past this its re-entry is built
     /// cold instead.
     const POPPED_GPU_PAGE_GRACE: Duration = Duration::from_secs(3);
+
+    fn watch_popped_gpu_pages(&self) {
+        let appid = self.appid.clone();
+        std::mem::drop(crate::executor::spawn(async move {
+            time::sleep(Self::POPPED_GPU_PAGE_GRACE).await;
+            if let Some(app) = crate::lxapp::try_get(&appid) {
+                app.dispose_popped_gpu_pages(Instant::now());
+            }
+        }));
+    }
 
     /// Starts the grace for a GPU page that left the stack; false for pages that stay warm
     /// (WebView pages, path-pinned tab pages and services).
@@ -5030,24 +5034,35 @@ impl LxApp {
         state.pages_by_id.lock().ok()?.get(&id).cloned()
     }
 
-    /// The most recently active off-stack instance on the route — the warm
-    /// re-entry candidate. Instances currently on the stack are excluded.
-    pub(crate) fn most_recent_off_stack_page(&self, path: &str) -> Option<PageInstance> {
-        let state = self.state.lock().ok()?;
-        let stack_ids: std::collections::HashSet<String> =
-            state.page_stack.lock().ok()?.iter().cloned().collect();
-        state
-            .pages_by_id
-            .lock()
-            .ok()?
-            .values()
-            .filter(|page| {
-                !page.is_isolated()
-                    && page.path() == path
-                    && !stack_ids.contains(&page.instance_id_string())
-            })
-            .max_by_key(|page| page.get_last_active_time())
-            .cloned()
+    /// The most recently active off-stack instance on the route, for an entry to land on.
+    /// Its grace starts over: the entry reaches the stack only once Logic has rebuilt the page,
+    /// and one that never does still gives the page up.
+    pub(crate) fn adopt_off_stack_page(&self, path: &str) -> Option<PageInstance> {
+        let (page, in_grace) = {
+            let state = self.state.lock().ok()?;
+            let stack_ids: std::collections::HashSet<String> =
+                state.page_stack.lock().ok()?.iter().cloned().collect();
+            let page = state
+                .pages_by_id
+                .lock()
+                .ok()?
+                .values()
+                .filter(|page| {
+                    !page.is_isolated()
+                        && page.path() == path
+                        && !stack_ids.contains(&page.instance_id_string())
+                })
+                .max_by_key(|page| page.get_last_active_time())
+                .cloned()?;
+            let mut popped = state.popped_gpu_pages.lock().ok()?;
+            let left = popped.get_mut(&page.instance_id_string());
+            let in_grace = left.map(|left| *left = Instant::now()).is_some();
+            (page, in_grace)
+        };
+        if in_grace {
+            self.watch_popped_gpu_pages();
+        }
+        Some(page)
     }
 
     /// Pin a page instance as the path's singleton (tab pages, headless
@@ -9354,6 +9369,23 @@ mod manifest_reload_tests {
         app.dispose_popped_gpu_pages(again + GRACE / 2);
         assert!(live(&app, &detail));
         app.dispose_popped_gpu_pages(again + GRACE);
+        assert!(!live(&app, &detail));
+    }
+
+    #[test]
+    fn an_entry_that_lands_on_a_popped_gpu_page_starts_its_grace_over() {
+        let (_temp, app, detail) = popped_fixture("gpu");
+        let entered = Instant::now();
+        assert!(app.note_popped_gpu_page(&detail, entered - GRACE));
+        let landed = app.create_page_for_entry("pages/detail/index.js");
+        assert_eq!(landed.instance_id_string(), detail.instance_id_string());
+
+        // Logic is still rebuilding the page, so it is not on the stack yet.
+        app.dispose_popped_gpu_pages(entered + GRACE / 2);
+        assert!(live(&app, &detail), "disposed under the entry");
+
+        // The entry never came: the page is given up after all.
+        app.dispose_popped_gpu_pages(Instant::now() + GRACE);
         assert!(!live(&app, &detail));
     }
 
