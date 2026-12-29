@@ -2095,9 +2095,9 @@ dependencies = [
 
 [[package]]
 name = "rong_jsvm"
-version = "0.9.0"
+version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5a2ea72e28ce5ec0c34f57b421f2d6d9ec0468ef64f5e1ef61a74dcaf7e1c1cd"
+checksum = "fc05b8f6c526c0f66eee204b1dd91fea6c1ddb2f82e45b64222f1593ad03ca60"
 dependencies = [
  "rong_core",
  "rong_intl",
