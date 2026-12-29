@@ -182,6 +182,15 @@ test('a step under a minute adds a seconds column and commits HH:MM:SS', () => {
   assert.equal(JSON.parse(takePickerResults())[0].value, '07:08:09');
 });
 
+test('the picker lets its glass through the focused row, and its actions keep the full ink', () => {
+  const env = { pointer: 'fine' };
+  const look = (request, id) => { reset(); open(request); return render(() => h('view', {}), env).find(n => n.testId === id); };
+  const select = { kind: 'select', options: [{ value: 'a', label: 'Apple' }], selected: 0, label: 'Fruit' };
+  assert.equal(look(select, 'lx-picker-option-0').props.background, 'text/8');
+  const date = { kind: 'date', value: '2026-10-29' };
+  assert.equal(look(date, 'lx-picker-clear').props.color, 'text');
+});
+
 test('a select picker lists options, skips disabled ones and types ahead', () => {
   reset();
   const options = [{ value: 'a', label: 'Apple' }, { value: 'b', label: 'Banana', enabled: false }, { value: 'c', label: 'Cherry' }, { value: 'd', label: 'Date' }];
@@ -255,6 +264,19 @@ test('on touch every picker sheet opens with Cancel, a title and Done on top', (
     dispatch(toolbar.children[2].props.onClick);
     assert.equal(hasPicker(), false, `${request.kind}: Done commits`);
   }
+});
+
+test('a touch picker floats clear of the edges and clears the home indicator once', () => {
+  const env = { pointer: 'coarse', language: 'en', viewport: { width: 390, height: 844 },
+    insets: { top: 47, right: 0, bottom: 34, left: 0 }, safeArea: { top: 47, right: 0, bottom: 34, left: 0 } };
+  reset();
+  open({ kind: 'select', options: [{ value: 'a', label: 'A' }], selected: 0 });
+  const { props: glass } = render(() => h('view', {}), env).find(n => n.testId === 'lx-picker');
+  assert.equal(glass.glass, 'regular');
+  assert.equal(glass.width, 390 - 16);
+  // The layer keeps 34 clear: 8 from the screen's edge is 26 back into that.
+  assert.equal(glass.marginBottom, 8 - 34);
+  assert.equal(glass.paddingBottom, 12 + 26);
 });
 
 test('on touch an empty date field opens with nothing chosen; today is a ring, and Done waits for a tap', () => {

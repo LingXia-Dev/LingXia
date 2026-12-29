@@ -53,3 +53,49 @@ test('useId stays stable and distinct past the id cache, across renders that evi
   assert.equal(new Set(first).size, 4 * rows, 'all distinct');
   assert.deepEqual(texts(prepare(page, createView({}, {}), every)), first);
 });
+
+test('glassId connects replacement geometry independently of element ids', () => {
+  const control = expanded => () => h('page', {}, expanded
+    ? h('view', { id: 'panel', glassId: 'player', style: { glass: 'prominent' } })
+    : h('button', { id: 'play', glassId: 'player', onClick() {} }, 'Play'));
+  const play = rendered(control(false)).children[0];
+  const panel = rendered(control(true)).children[0];
+  assert.deepEqual([play.props.elementId, panel.props.elementId], ['play', 'panel']);
+  assert.equal(play.props.glassId, 'player');
+  assert.equal(panel.props.glassId, 'player');
+  assert.equal(panel.props.glass, 'prominent');
+  assert.equal(panel.props.onClick, undefined);
+});
+
+test('glassId catches invalid link names at the element boundary', () => {
+  for (const glassId of ['', 'bad name', 'x'.repeat(257), 5]) {
+    assert.throws(() => describe(() => h('page', {}, h('view', { glassId })), {}), /VIEW_ID: glassId/);
+  }
+});
+
+test('glassTint accepts a theme color on its own or alongside a glassId', () => {
+  const panel = rendered(() => h('page', {}, h('view', { style: { glassTint: 'accent' } }),
+    h('button', { glassId: 'player', style: { glassTint: '#ff000080' } }, 'Play')));
+  assert.deepEqual(panel.children.map(node => node.props.glassTint), ['accent', '#ff000080']);
+});
+
+test('glassId is held to the bytes the host counts, and glassMerge has a range', () => {
+  const draw = node => () => describe(() => h('page', {}, node()), {});
+  assert.doesNotThrow(draw(() => h('view', { glassId: '甲'.repeat(85), style: { glass: 'regular' } })));
+  assert.throws(draw(() => h('view', { glassId: '甲'.repeat(86), style: { glass: 'regular' } })), /glassId is 1\.\.256 UTF-8 bytes/);
+  assert.doesNotThrow(draw(() => h('view', { style: { glass: 'none', backgroundColor: 'transparent', glassMerge: 32 } })));
+  assert.throws(draw(() => h('view', { style: { glassMerge: 40 } })), /glassMerge takes a number from 0 to 32; got 40/);
+});
+
+test('an element that paints over the glass it would join leaves its children apart, and says so once', () => {
+  const said = [];
+  globalThis.__lingxiaWarn = message => said.push(message);
+  try {
+    const box = style => rendered(() => h('page', {}, h('view', { style: { glassMerge: 4, ...style } }))).children[0].props;
+    assert.equal(box({}).glassMerge, 4);
+    assert.deepEqual(said, []);
+    assert.equal(box({ backgroundColor: 'surface' }).glassMerge, undefined);
+    assert.match(said.join(), /a background would cover it.*stay apart/);
+    assert.equal(box({ glass: 'regular' }).glassMerge, undefined);
+  } finally { delete globalThis.__lingxiaWarn; }
+});

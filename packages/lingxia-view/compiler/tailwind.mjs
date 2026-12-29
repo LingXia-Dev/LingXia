@@ -208,6 +208,35 @@ export const viewExtensions = `@custom-variant exit (&:where(.lx-exit));
   --lx-transition-size: 1;
   transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
   transition-duration: var(--tw-duration, var(--default-transition-duration));
+}
+@utility glass-none {
+  --lx-glass: none;
+}
+@utility glass-regular {
+  --lx-glass: regular;
+}
+@utility glass-clear {
+  --lx-glass: clear;
+}
+@utility glass-prominent {
+  --lx-glass: prominent;
+}
+@utility glass-tint-* {
+  --lx-glass-tint: --value(--color-*, [color]);
+  --lx-glass-tint: --alpha(--value(--color-*, [color]) / calc(--modifier(integer) * 1%));
+}
+@utility scroll-edge-none {
+  --lx-scroll-edge: none;
+}
+@utility scroll-edge-auto {
+  --lx-scroll-edge: auto;
+}
+@utility glass-merge {
+  --lx-glass-merge: calc(var(--spacing) * 3);
+}
+@utility glass-merge-* {
+  --lx-glass-merge: --spacing(--value(number));
+  --lx-glass-merge: --value([length]);
 }`;
 /** The `@theme` for an app's own colors: `bg-trend-up` lowers to `app.trend-up`. */
 export const appColorTheme = names => names.length ? `@theme inline {\n${names.map(name => `  --color-${name}: role(app.${name});`).join('\n')}\n}` : '';
@@ -874,6 +903,19 @@ function declarations(nodes, vars, root) {
     // Border styles follow --tw-border-style, which only `border-solid|dashed|dotted` set.
     if (prop === '--tw-border-style') { style.borderStyle = longhand('border-style', variables(node.value, local).trim()); continue; }
     if (prop === '--lx-touch-target') { style.touchTarget = variables(node.value, local).trim(); continue; }
+    if (prop === '--lx-glass') { style.glass = variables(node.value, local).trim(); continue; }
+    if (prop === '--lx-glass-tint') {
+      style.glassTint = color(variables(node.value, local).replace(/calc\((\d+) \* 1%\)/, '$1%').trim());
+      continue;
+    }
+    if (prop === '--lx-scroll-edge') { style.scrollEdgeEffect = variables(node.value, local).trim(); continue; }
+    if (prop === '--lx-glass-merge') {
+      const text = variables(node.value, local).trim(), distance = number(text, true);
+      if (distance < 0 || distance > 32) unsupported(`a merge distance of ${distance}px: it is 32px at most, glass-merge-8`);
+      stepping = true;
+      try { style.glassMerge = number(text, true); } finally { stepping = false; }
+      continue;
+    }
     if (prop === '--lx-text-scale-max') {
       const value = Number(variables(node.value, local).trim());
       if (!Number.isFinite(value) || value < 1 || value > 10) unsupported(`text-scale-max (${node.value})`);
@@ -1073,14 +1115,15 @@ const lineKeys = new Set(['backgroundColor', 'height', ...radii]);
 const partKeys = {
   // A switch track also takes a width; a slider refuses one where the element is known.
   track: new Set([...lineKeys, 'width']), range: lineKeys, secondary: lineKeys,
-  thumb: new Set(['backgroundColor', 'width', 'height', ...radii, 'borderWidth', 'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth', 'borderColor']),
+  thumb: new Set(['backgroundColor', 'width', 'height', ...radii, 'borderWidth', 'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth', 'borderColor', 'glass']),
 };
 // A part takes the few properties its native drawing has; the thumb also takes shadows, rings and scale.
 function partProblem(part, result) {
   if (result.motion) unsupported(`${part}: eases its own state changes over 150 ms; drop transition-*, duration-* and ease-*`);
   const extra = Object.keys(result).filter(key => key !== 'style' && !(part === 'thumb' && (key === 'shadow' || key === 'transform')));
   const stray = Object.keys(result.style).filter(key => !partKeys[part].has(key));
-  if (extra.length || stray.length) unsupported(`${part}: takes ${part === 'thumb' ? 'bg-*, size-*/w-*/h-*, rounded-*, border-*, shadow-*, ring-* and scale-*' : part === 'track' ? 'bg-*, h-*, rounded-* and, on a switch, w-*' : 'bg-*, h-* and rounded-*'}, not ${[...stray, ...extra].join(', ')}`);
+  if (part === 'thumb' && !['none', 'clear', undefined].includes(result.style.glass)) unsupported('thumb: takes glass-clear or glass-none, a lens while it is held');
+  if (extra.length || stray.length) unsupported(`${part}: takes ${part === 'thumb' ? 'bg-*, size-*/w-*/h-*, rounded-*, border-*, shadow-*, ring-*, scale-* and glass-clear' : part === 'track' ? 'bg-*, h-*, rounded-* and, on a switch, w-*' : 'bg-*, h-* and rounded-*'}, not ${[...stray, ...extra].join(', ')}`);
 }
 
 // Utilities that lower to nothing drawn are refused, never compiled to a no-op.

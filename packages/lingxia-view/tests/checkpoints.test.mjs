@@ -126,8 +126,10 @@ test('chunked pages require their chunk, and every file declares the checkpoints
     scripts.require(`lx:view/${chunkId}/en-US`);
     const describe = () => context.__lingxiaDescribe(context.__lingxiaRender, { data: {}, env: { language: 'en-US' } });
     assert.ok(describe().includes('Hello'));
-    // The page and its chunk share the one flag: once set, guest code stops at its next checkpoint.
+    // The page and its chunk share the one flag. It is read once per 1000 checkpoints, more than one
+    // render of a page this small may pass, so render until the countdown must have run out.
     abort[0] = 1;
+    assert.throws(() => { for (let i = 0; i <= 1000; i++) describe(); }, error => error === abort);
     assert.throws(describe, error => error === abort);
   } finally {
     await rm(root, { recursive: true, force: true });
