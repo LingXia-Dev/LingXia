@@ -64,13 +64,12 @@ when changing CLI output. A patch must preserve its line's View contract.
 When retiring a line, raise the relevant floor in the release PR and document
 which packages need rebuilding. Keep both floors at or below the new SDK line.
 
-Before preparing a new release line, register its first View `ABI/hash`
-under `major.minor` in
-[`view-lines.json`](../../tools/lingxia-cli/src/commands/publish/view-lines.json).
-Fetch release tags and run `node scripts/release/verify-view-contract.mjs X.Y.Z`.
-The oldest entry starts the supported View lines. Keep each line's original
-contract and [reader](view-authoring.md#module-compatibility) until explicitly
-retiring it. Never change a published entry to match a newer compiler.
+The CLI embeds its own View contract at build time. When moving to a new
+line, record the previous line’s first published `ABI/hash` in the
+[`view-lines.json` history](../../tools/lingxia-cli/src/commands/publish/view-lines.json)
+if it remains supported. Keep its [reader](view-authoring.md#module-compatibility).
+Move `oldest` only when retiring a line. Fetch release tags and run
+`node scripts/release/verify-view-contract.mjs X.Y.Z` before release.
 
 A change to CLI-generated output that a host line inside the window cannot read
 must either emit the old form for that `minRuntime` or raise the CLI's

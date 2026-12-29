@@ -46,6 +46,7 @@ mod theme;
 mod toolchain;
 mod update;
 mod versions;
+mod view_wire;
 mod wallet;
 
 fn main() {

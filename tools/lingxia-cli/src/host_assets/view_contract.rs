@@ -131,27 +131,12 @@ fn source_contract(crate_root: &Path) -> Result<ViewWire> {
     let path = crate_root.join("src/protocol/generated.rs");
     let text =
         std::fs::read_to_string(&path).with_context(|| format!("read {}", path.display()))?;
-    let constant = |name: &str| {
-        text.lines()
-            .find_map(|line| line.trim().strip_prefix(&format!("pub const {name}: ")))
-            .and_then(|rest| {
-                rest.split_once('=').map(|(_, value)| {
-                    value
-                        .trim()
-                        .trim_end_matches(';')
-                        .trim()
-                        .trim_matches('"')
-                        .to_string()
-                })
-            })
-    };
-    match (
-        constant("VIEW_ABI").and_then(|abi| abi.parse().ok()),
-        constant("VIEW_CONTRACT"),
-    ) {
-        (Some(view_abi), Some(contract)) => Ok(ViewWire { view_abi, contract }),
-        _ => bail!("{} names no VIEW_ABI and VIEW_CONTRACT", path.display()),
-    }
+    let (view_abi, contract) = crate::view_wire::parse(&text)
+        .with_context(|| format!("{} names no VIEW_ABI and VIEW_CONTRACT", path.display()))?;
+    Ok(ViewWire {
+        view_abi,
+        contract: contract.to_owned(),
+    })
 }
 
 #[cfg(test)]

@@ -17,11 +17,11 @@ function repository(t) {
   const source = join(root, "crates/lingxia-view/src/protocol/generated.rs");
   mkdirSync(dirname(source), { recursive: true });
   const table = join(root, "tools/lingxia-cli/src/commands/publish/view-lines.json");
-  mkdirSync(dirname(table), {recursive:true});
-  const targets = { "0.41": "7/aaaa", "0.42": "7/bbbb", "1.0": "7/bbbb" };
-  writeFileSync(table, JSON.stringify(targets));
+  mkdirSync(dirname(table), { recursive: true });
+  const targets = (history) => writeFileSync(table, JSON.stringify({ oldest: "0.41", history }));
+  targets({});
   return {
-    targets(values) { writeFileSync(table, JSON.stringify(values)); },
+    targets,
     contract(hash, abi = 7) {
       writeFileSync(source, `pub const VIEW_ABI: u32 = ${abi};\npub const VIEW_CONTRACT: &str = "${hash}";\n`);
     },
@@ -54,11 +54,14 @@ test("a patch whose View contract is not its line's is stopped, and told the ver
   assert.equal(changed.ok, false);
   assert.match(changed.text, /7\/aaaa in lingxia-crates-v0\.41\.0, 7\/bbbb here/);
   assert.match(changed.text, /Release it as 0\.42\.0/);
+  repo.targets({ "0.41": "7/aaaa" });
   assert.equal(repo.verify("0.42.0").ok, false);
   assert.equal(repo.verify("1.0.0").ok, false);
   repo.reader("7/bbbb 7/aaaa");
   assert.ok(repo.verify("0.42.0").ok);
   repo.release("lingxia-view-v0.42.0");
+  assert.equal(repo.verify("1.0.0").ok, false, "a released line needs a historical entry");
+  repo.targets({ "0.41": "7/aaaa", "0.42": "7/bbbb" });
   assert.ok(repo.verify("1.0.0").ok);
   assert.equal(repo.verify("0.41.1").ok, false, "old hosts cannot read new modules");
   repo.contract("cccc");
@@ -101,10 +104,10 @@ test("retired lines need no reader, supported lines require the original contrac
   repo.contract("aaaa");
   assert.ok(repo.verify("0.41.0").ok);
   repo.release("lingxia-sdk-v0.41.1");
-  repo.targets({ "0.41": "7/aaaa", "0.42": "7/aaaa" });
+  repo.targets({ "0.41": "7/aaaa" });
   assert.equal(repo.verify("0.42.0").ok, false);
   repo.release("lingxia-sdk-v0.41.0");
   assert.ok(repo.verify("0.42.0").ok);
-  repo.targets({ "0.41": "7/wrong", "0.42": "7/aaaa" });
+  repo.targets({ "0.41": "7/wrong" });
   assert.equal(repo.verify("0.42.0").ok, false);
 });

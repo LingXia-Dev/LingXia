@@ -442,19 +442,28 @@ fn resolve_publish_target(
     Ok((meta, package))
 }
 
-// A newer host reading old modules does not make old hosts read newly
-// emitted fields. Use the oldest SDK on the declared release line.
 fn check_release_wire(dir: &Path, manifest: &serde_json::Value, floor: &str) -> Result<()> {
+    use lingxia_control_protocol::dev_session::compat;
     if manifest["renderer"] != "gpu" {
         return Ok(());
     }
-    let version = lingxia_update::Version::parse(floor)?;
-    let lines: std::collections::BTreeMap<String, String> =
-        serde_json::from_str(include_str!("publish/view-lines.json"))?;
-    let line = format!("{}.{}", version.major, version.minor);
-    let expected = lines
-        .get(&line)
-        .with_context(|| format!("no published View contract for Runtime {line}"))?;
+    let target = compat::patch_line(floor).context("invalid minRuntime")?;
+    let cli = compat::line(env!("LINGXIA_RUST_CRATE_VERSION")).context("invalid CLI version")?;
+    // The current line follows the SDK in this checkout. Earlier hosts only
+    // understand the contract shipped in their first release.
+    let registry;
+    let expected = match target.cmp(&cli) {
+        std::cmp::Ordering::Equal => env!("LINGXIA_VIEW_WIRE"),
+        std::cmp::Ordering::Less => {
+            registry =
+                serde_json::from_str::<serde_json::Value>(include_str!("publish/view-lines.json"))?;
+            let line = format!("{}.{}", target.0, target.1);
+            registry["history"][&line]
+                .as_str()
+                .with_context(|| format!("no published View contract for Runtime {line}"))?
+        }
+        std::cmp::Ordering::Greater => bail!("minRuntime {floor} requires a newer CLI"),
+    };
     let mut modules = Vec::new();
     for page in manifest["pages"].as_array().into_iter().flatten() {
         modules.push(
@@ -475,7 +484,7 @@ fn check_release_wire(dir: &Path, manifest: &serde_json::Value, floor: &str) -> 
         let contract = header["contract"]
             .as_str()
             .context("missing View contract")?;
-        if &format!("{abi}/{contract}") != expected {
+        if format!("{abi}/{contract}") != expected {
             bail!(
                 "{path}: minRuntime {floor} requires View {expected}. Use the published @lingxia/view for that line or target a newer SDK with its matching CLI"
             );
@@ -1264,30 +1273,29 @@ mod tests {
     fn published_pages_and_catalogues_must_match_the_declared_host() {
         let dir = TempDir::new().unwrap();
         let manifest = serde_json::json!({"renderer":"gpu","pages":[{"path":"page.js"}]});
+        let floor = crate::versions::min_runtime_floor();
+        let (abi, hash) = crate::view_wire::parse(include_str!(
+            "../../../../crates/lingxia-view/src/protocol/generated.rs"
+        ))
+        .unwrap();
         let header = |hash: &str| {
             format!(
                 "{}{}\n",
                 crate::lxapp::VIEW_MODULE_HEADER,
-                serde_json::json!({"viewAbi":8,"contract":hash})
+                serde_json::json!({"viewAbi":abi,"contract":hash})
             )
         };
         let check = |floor| super::check_release_wire(dir.path(), &manifest, floor);
         let page = dir.path().join("page.js");
         let catalogue = dir.path().join("_view/i18n/en.js");
         std::fs::create_dir_all(catalogue.parent().unwrap()).unwrap();
-        let published = header("20fb4440776960c7");
+        let published = header(hash);
         std::fs::write(&page, &published).unwrap();
         std::fs::write(&catalogue, &published).unwrap();
-        check("0.41.9").unwrap();
-        assert!(
-            check("0.40.0")
-                .unwrap_err()
-                .to_string()
-                .contains("no published View contract")
-        );
+        check(&floor).unwrap();
         for path in [&page, &catalogue] {
             std::fs::write(path, header("unknown")).unwrap();
-            let error = check("0.41.9").unwrap_err().to_string();
+            let error = check(&floor).unwrap_err().to_string();
             assert!(
                 error.contains(path.file_name().unwrap().to_str().unwrap()),
                 "{error}"

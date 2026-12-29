@@ -54,18 +54,19 @@ if (first) {
 // The build window may move independently of this execution baseline.
 const readerFile = "crates/lingxia-view/src/engine/readers.txt";
 const readers = new Set(existsSync(readerFile) ? readFileSync(readerFile, "utf8").split(/\r?\n/) : []);
-const targets = JSON.parse(readFileSync("tools/lingxia-cli/src/commands/publish/view-lines.json", "utf8"));
+const { oldest, history: targets } = JSON.parse(readFileSync("tools/lingxia-cli/src/commands/publish/view-lines.json", "utf8"));
 const targetLine = major + "." + minor;
-const supported = Object.keys(targets).map(line => line.split(".").map(Number));
+if (!/^\d+\.\d+$/.test(oldest)) stop("Missing oldest supported View line");
+const [minMajor, minMinor] = oldest.split(".").map(Number);
 const lines = new Map();
 for (const release of releases) {
   const [, ma, mi, pa] = release;
-  if (!supported.some(([m, n]) => +ma > m || (+ma === m && +mi >= n))) continue;
+  if (+ma < minMajor || (+ma === minMajor && +mi < minMinor)) continue;
   if (+ma > +major || (+ma === +major && +mi >= +minor)) continue;
   const line = ma + "." + mi;
   if (!lines.has(line) || +pa < +lines.get(line)[3]) lines.set(line, release);
 }
-for (const line of Object.keys(targets)) {
+for (const line of new Set([oldest, ...Object.keys(targets)])) {
   const [ma, mi] = line.split(".").map(Number);
   if (ma > +major || (ma === +major && mi >= +minor)) continue;
   if (lines.get(line)?.[3] !== "0") stop(`Missing first release of ${line}, fetch them (git fetch --tags)`);
@@ -79,10 +80,8 @@ for (const [line, [tag]] of lines) {
 }
 if (first && first[3] !== "0") stop(`Missing first release of ${targetLine}, fetch them (git fetch --tags)`);
 if (!first) {
-  if (targets[targetLine] !== here) stop(`Register ${targetLine} as ${here} in publish/view-lines.json before release`);
   console.log(`${version} is the first release of ${major}.${minor}: its View contract is the line's`);
   process.exit(0);
 }
 
-if (targets[targetLine] !== here) stop(`CLI target ${targetLine} must match ${here}`);
 console.log(`${version} keeps the View contract of ${first[0]}: ${here}`);
