@@ -109,6 +109,9 @@ mod overflow_center_tests;
 #[path = "tests/replaced_stretch.rs"]
 mod replaced_stretch_tests;
 #[cfg(test)]
+#[path = "tests/squeezed_padding.rs"]
+mod squeezed_padding_tests;
+#[cfg(test)]
 #[path = "tests/text_scale.rs"]
 mod text_scale_layout_tests;
 
@@ -563,6 +566,8 @@ impl Renderer {
                 style,
                 |_, _| 0.0,
                 |known, available| {
+                    // A percentage of a box smaller than its own padding arrives below zero.
+                    let known = known.map(|side| side.map(|side| side.max(0.0)));
                     if let Some(picture) = index.and_then(|i| pictures[i]) {
                         return replaced(picture, known, style, parent_size);
                     }
