@@ -121,6 +121,11 @@ export function themeFileSchema(contract, pack, host) {
   };
   const words = 'accent|surface|line|text|danger|success|warning|info|chart|hue|shell|media';
   const properties = sorted({
+    glass: {
+      enum: ['auto', 'solid'],
+      description: '`solid` draws glass as a plain fill on every device; `auto` leaves it to the device, and undoes a `solid` this theme extends. How glass looks is not a theme\'s to say.' + (host ? ' On a desktop, `solid` also makes the sidebar plain `shell`.' : ''),
+      errorMessage: '"auto" or "solid".',
+    },
     accent: {
       description: 'The color of buttons, links and what is selected; charts, tags and soft grounds are computed from it. One color is enough: it is made lighter or darker only where it would not read. A look you name is used exactly as you wrote it.',
       anyOf: [color(ONE), looks('color', made('light'), made('dark'), ONE)],

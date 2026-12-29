@@ -3,7 +3,7 @@
 //! writes, darker or lighter than the page.
 
 use crate::derive::at_contrast;
-use crate::{Oklch, ROLE_COUNT, Rgba, Role, ThemeLooks, boosted, contrast};
+use crate::{Oklch, ROLE_COUNT, Rgba, Role, ThemeLooks, boosted, contrast, over};
 
 /// The fills of a row on a ground and the dividers between them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,6 +26,28 @@ const LIFTED: f64 = 1.12;
 const LINE: f64 = 1.25;
 /// From this contrast on, page and shell part by themselves; a line there is a third color.
 const PARTED: f64 = 1.2;
+
+/// The least of its own colour a ground keeps over a system material, so a brand's shell stays
+/// that colour and does not jump when the window turns inactive and flat.
+pub const LEAST_SHARE: f64 = 0.6;
+/// What the contrasts over a material keep in hand: the system blends in the display's own colour
+/// space, which on a measured monitor cost them a tenth.
+const DISPLAY_MARGIN: f64 = 1.15;
+
+/// How much of `ground` lies over a system material, from [`LEAST_SHARE`] to 1: as little as keeps
+/// `text` at 4.5:1 and `muted` at 3:1, with a margin for the display, where the material looks like
+/// `beneath`, its worst case.
+/// `lingxia theme check` proves them on the opaque ground only.
+pub fn share_over(ground: Rgba, text: Rgba, muted: Rgba, beneath: Rgba) -> f64 {
+    let Rgba([r, g, b, _]) = ground;
+    ((LEAST_SHARE * 255.0).ceil() as u8..255)
+        .find(|&alpha| {
+            let seen = over(Rgba([r, g, b, alpha]), beneath);
+            contrast(text, seen) >= 4.5 * DISPLAY_MARGIN
+                && contrast(muted, seen) >= 3.0 * DISPLAY_MARGIN
+        })
+        .map_or(1.0, |alpha| f64::from(alpha) / 255.0)
+}
 
 fn toned(ground: Rgba, step: f64) -> Rgba {
     let tone = ground.oklch();
@@ -98,5 +120,47 @@ impl ThemeLooks {
         let color = |role| self.role(role, dark, high_contrast);
         let parted = contrast(color(Role::Shell), color(Role::Canvas)) >= PARTED;
         (high_contrast || !parted).then(|| color(Role::Line))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn color(text: &str) -> Rgba {
+        Rgba::parse(text).unwrap()
+    }
+
+    #[test]
+    fn a_ground_over_a_material_keeps_its_text_readable() {
+        let black = color("#000000");
+        let white = color("#ffffff");
+        // Ground, text, muted text and the material at its worst.
+        for (ground, text, muted, beneath) in [
+            ("#e9ebf5", "#172033", "#596579", black),
+            ("#090c13", "#e6e9f0", "#9aa3b5", white),
+            ("#a9c4ec", "#14213a", "#33415c", black),
+        ] {
+            let (ground, text, muted) = (color(ground), color(text), color(muted));
+            let share = share_over(ground, text, muted, beneath);
+            assert!((LEAST_SHARE..1.0).contains(&share), "{share}");
+            let Rgba([r, g, b, _]) = ground;
+            let seen = over(Rgba([r, g, b, (share * 255.0).round() as u8]), beneath);
+            assert!(contrast(text, seen) >= 4.5 * 1.1, "{}", seen.hex());
+            assert!(contrast(muted, seen) >= 3.0 * 1.1, "{}", seen.hex());
+        }
+    }
+
+    #[test]
+    fn a_ground_over_a_material_like_itself_keeps_the_least_share() {
+        let shell = color("#e9ebf5");
+        let share = share_over(shell, color("#172033"), color("#596579"), shell);
+        assert_eq!(share, LEAST_SHARE);
+    }
+
+    #[test]
+    fn a_ground_its_text_does_not_read_on_stays_opaque() {
+        let grey = color("#808080");
+        assert_eq!(share_over(grey, grey, grey, color("#000000")), 1.0);
     }
 }

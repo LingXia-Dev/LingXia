@@ -85,6 +85,7 @@ pub struct Theme {
     pub text: Vec<(&'static str, TextSize)>,
     /// Each file's, the first written over by the next.
     pub radius: Vec<Radius>,
+    pub glass: Option<lingxia_theme::GlassMode>,
     pub spacing: Option<f32>,
     pub duration: [Option<u32>; 3],
     pub ease: [Option<String>; 3],
@@ -92,12 +93,13 @@ pub struct Theme {
     pub broken: BTreeSet<String>,
 }
 
-pub const KEYS: [&str; 9] = [
+pub const KEYS: [&str; 10] = [
     "accent",
     "colors",
     "font",
     "text-size",
     "radius",
+    "glass",
     "spacing",
     "duration",
     "ease",
@@ -615,6 +617,17 @@ impl Reader<'_> {
                 "font" => self.font(node),
                 "text-size" => self.text_size(node),
                 "radius" => self.radius(node),
+                "glass" => {
+                    use lingxia_theme::GlassMode;
+                    self.theme.glass = match &node.value {
+                        Json::Text(mode) if mode == "auto" => Some(GlassMode::Auto),
+                        Json::Text(mode) if mode == "solid" => Some(GlassMode::Solid),
+                        _ => {
+                            self.fault(node.line, r#"glass is "auto" or "solid""#);
+                            None
+                        }
+                    };
+                }
                 "spacing" => {
                     let number = self.number(node, "spacing", "a number of pixels", 4.0, 64.0);
                     if number == Some(0.0) {
@@ -1321,6 +1334,7 @@ impl Theme {
             *slot = ease.or(slot.take());
         }
         self.radius.extend(top.radius);
+        self.glass = top.glass.or(self.glass);
         self.spacing = top.spacing.or(self.spacing);
         self.broken.extend(top.broken);
     }

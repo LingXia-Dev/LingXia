@@ -319,13 +319,14 @@ fn an_lxapp_writes_over_the_brand_it_starts_from_color_by_color() {
 #[test]
 fn what_is_equal_to_the_default_still_writes_over_the_brand() {
     let (_dir, theme) = brand_and_app(
-        r#"{ "spacing": 5, "font": { "sans": "Brand Sans" }, "duration": { "fast": 90 } }"#,
-        r#"{ "extends": "../shared/brand.json", "spacing": 4, "font": { "sans": "system" } }"#,
+        r#"{ "glass": "solid", "spacing": 5, "font": { "sans": "Brand Sans" }, "duration": { "fast": 90 } }"#,
+        r#"{ "extends": "../shared/brand.json", "glass": "auto", "spacing": 4, "font": { "sans": "system" } }"#,
     );
     let pack = load_lxapp(Some(&theme)).unwrap();
     assert_eq!(pack.space.unit, 4.0);
     assert_eq!(pack.typography.family.sans, "system");
     assert_eq!(pack.motion.fast, 90);
+    assert_eq!(pack.glass, Some(lingxia_theme::GlassMode::Auto));
 }
 
 #[test]
@@ -947,7 +948,11 @@ fn every_theme_of_the_repository_passes() {
 fn every_example_of_the_documents_passes() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut seen = 0;
-    for doc in ["docs/view/guide/theme.md", "docs/skill/lxapp/gpu/theme.md"] {
+    for doc in [
+        "docs/view/guide/theme.md",
+        "docs/view/guide/styling.md",
+        "docs/skill/lxapp/gpu/theme.md",
+    ] {
         let text = fs::read_to_string(root.join(doc))
             .unwrap()
             .replace("\r\n", "\n");
@@ -977,7 +982,7 @@ fn every_example_of_the_documents_passes() {
             seen += 1;
         }
     }
-    assert!(seen >= 12, "{seen} examples");
+    assert!(seen >= 13, "{seen} examples");
 }
 
 #[test]

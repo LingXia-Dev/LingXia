@@ -196,6 +196,7 @@ alone. A font is the family of an `@font-face` in `theme/index.css`, or `"system
 | `spacing` | `p-1`, `gap-1`, `h-1` … | 4 |
 | `duration` | `duration-fast`, `-base`, `-slow` | 150, 200, 300 ms |
 | `ease` | `ease-standard`, `-enter`, `-exit` | |
+| `glass` | `glass-*`, and what is glass without asking | `"auto"`: the device decides; `"solid"` draws plain fills |
 
 ## One theme for several lxapps
 
@@ -219,7 +220,8 @@ too; an lxapp ignores it there.
 
 An app that carries lxapps has a theme too, in `themes/` beside `lingxia.yaml`. Every lxapp without a `theme.json` of
 its own takes it. It is the same file with one color more, `shell`: what the app draws around its pages, such as the
-window and the sidebar.
+window and the sidebar. On a desktop the system's material shows faintly through the sidebar; `"glass": "solid"` here
+makes it plain `shell`.
 
 ```json
 {

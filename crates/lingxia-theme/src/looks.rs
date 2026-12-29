@@ -44,6 +44,11 @@ impl ThemeLooks {
         })
     }
 
+    /// Whether the pack turns glass off.
+    pub fn glass_solid(&self) -> bool {
+        self.pack.glass == Some(crate::GlassMode::Solid)
+    }
+
     /// The pack they were resolved from, complete.
     pub fn pack(&self) -> &Pack {
         &self.pack
