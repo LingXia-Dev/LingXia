@@ -21,12 +21,16 @@
   const closed = new Promise((resolve) => { settle = resolve; });
 
   const deliver = (value) => {
-    for (const listener of [...listeners.values()]) listener(value);
+    for (const listener of [...listeners.values()]) {
+      // `reported` has told the app; a report that itself fails must not end the channel.
+      try { listener(value); } catch { console.error('a native channel listener failed, and could not be reported'); }
+    }
   };
   const dropListeners = () => { for (const off of [...offs]) off(); };
   const receive = (value) => {
     if (held === null) deliver(value);
-    else if (held.length < heldLimit) held.push(value);
+    // Those on their way when a listener came are its own: the limit is for nobody listening.
+    else if (draining || held.length < heldLimit) held.push(value);
     else if (!warned) {
       warned = true;
       console.warn(`a native channel holds ${heldLimit} messages nobody has subscribed to; dropping newer ones`);
@@ -35,11 +39,14 @@
   // One at a time, so a message arriving meanwhile queues behind. With nobody left to receive
   // them, the rest wait for the next listener.
   const drain = () => {
-    draining = false;
     while (held !== null && held.length > 0) {
-      if (listeners.size === 0) return;
+      if (listeners.size === 0) {
+        draining = false;
+        return;
+      }
       deliver(held.shift());
     }
+    draining = false;
     held = null;
     if (ended) dropListeners();
   };
@@ -50,9 +57,22 @@
     settle(Object.freeze(failure == null ? {} : { error: lxError(failure) }));
   };
 
+  /** Ends it from this side. The route is told first: what cannot be sent leaves the channel open. */
+  const end = (wire) => {
+    doClose(wire === undefined ? undefined : JSON.stringify(wire));
+    finish(wire);
+  };
+
   (async () => {
     while (!ended) {
-      const item = await pullNext();
+      let item;
+      try {
+        item = await pullNext();
+      } catch (error) {
+        // Nothing more can be read: both sides hear of it.
+        if (!ended) end({ code: 'E_INTERNAL', message: `the channel could not be read: ${error?.message ?? 'unknown'}` });
+        return;
+      }
       if (ended) break;
       if (item.kind === 'data') receive(item.value);
       else finish(item.error);
@@ -88,8 +108,8 @@
       return off;
     },
     close(error) {
-      held = null;
       if (ended) {
+        held = null;
         dropListeners();
         return;
       }
@@ -97,8 +117,9 @@
         code: String(error.code ?? 'E_INTERNAL'), message: String(error.message ?? ''),
         reason: error.reason, data: error.data,
       };
-      finish(wire);
-      doClose(wire === undefined ? undefined : JSON.stringify(wire));
+      end(wire);
+      held = null;
+      dropListeners();
     },
   });
 })

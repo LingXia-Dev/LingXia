@@ -339,31 +339,46 @@ async fn open_channel(
             )
         })?;
     let payload = js_value_to_json(&ctx, input.0)?;
-    let id = format!("logic-ch-{}", uuid::Uuid::new_v4());
-    let (channel_ctx, inbound_tx, outbound_rx) =
-        ChannelContext::<host::JsonValue, host::JsonValue>::for_logic(id.clone());
     // No service: this context is past its shutdown, and nothing would close the channel.
     let open = ctx
         .get_service::<OpenChannels>()
         .ok_or_else(|| js_error(lingxia_error::Error::aborted("Logic ended")))?;
-    open.0.borrow_mut().insert(id.clone(), inbound_tx.clone());
+    let id = format!("logic-ch-{}", uuid::Uuid::new_v4());
+    let (channel_ctx, inbound_tx, outbound_rx) =
+        ChannelContext::<host::JsonValue, host::JsonValue>::for_logic(id.clone());
+    // First what can fail: a route that started has a caller who can close it.
+    let channel = channel_object(&ctx, &route, id.clone(), inbound_tx.clone(), outbound_rx)?;
+
+    open.0.borrow_mut().insert(id, inbound_tx.clone());
     if invocation.page_id().is_some() {
         // A `page.native` channel closes when its page is removed.
         let (page_cancel, page_guard) = host::track_page_call(&invocation);
-        let close_on_unload = inbound_tx.clone();
         host::__native::spawn(async move {
             let _guard = page_guard;
-            if page_cancel.await.is_ok() {
-                close_on_unload.send_close(Some(lingxia_error::Error::aborted("page unloaded")));
+            tokio::select! {
+                removed = page_cancel => if removed.is_ok() {
+                    inbound_tx.send_close(Some(lingxia_error::Error::aborted("page unloaded")));
+                },
+                _ = inbound_tx.route_ended() => {}
             }
         });
     }
     handler.on_open(invocation, channel_ctx, payload);
+    Ok(channel)
+}
 
+/// The `NativeChannel` for Logic, over the caller's ends of the channel `id`.
+fn channel_object(
+    ctx: &JSContext,
+    route: &str,
+    id: String,
+    inbound_tx: LogicChannelInbound,
+    outbound_rx: mpsc::UnboundedReceiver<host::LogicChannelOutbound>,
+) -> JSResult<JSObject> {
     let outbound_rx = Arc::new(tokio::sync::Mutex::new(outbound_rx));
     let send_tx = inbound_tx.clone();
     let send_fn = JSFunc::new(
-        &ctx,
+        ctx,
         move |ctx: JSContext, payload: JSValue| -> JSResult<()> {
             let json = js_value_to_json(&ctx, Some(payload))?.unwrap_or_else(|| "null".to_string());
             send_tx.send_data(json);
@@ -374,7 +389,7 @@ async fn open_channel(
     let close_tx = inbound_tx;
     let close_id = id.clone();
     let close_fn = JSFunc::new(
-        &ctx,
+        ctx,
         move |ctx: JSContext, error: Optional<String>| -> JSResult<()> {
             let error = error
                 .0
@@ -388,7 +403,7 @@ async fn open_channel(
     )?;
 
     let pull_rx = Arc::clone(&outbound_rx);
-    let pull_fn = JSFunc::new(&ctx, move |ctx: JSContext| {
+    let pull_fn = JSFunc::new(ctx, move |ctx: JSContext| {
         let rx_arc = Arc::clone(&pull_rx);
         let id = id.clone();
         async move {
@@ -421,13 +436,12 @@ async fn open_channel(
 
     // A listener that throws or rejects reaches `App.onError`.
     let api = format!("native.{route}.onData");
-    let reported_fn = JSFunc::new(&ctx, move |ctx: JSContext, listener: JSFunc| {
+    let reported_fn = JSFunc::new(ctx, move |ctx: JSContext, listener: JSFunc| {
         crate::callback::reported(&ctx, &api, listener)
     })?;
 
     let helper: JSFunc = ctx.eval(Source::from_bytes(CHANNEL_WRAPPER_JS))?;
-    let ch: JSObject = helper.call(None, (send_fn, close_fn, pull_fn, reported_fn, HELD_LIMIT))?;
-    Ok(ch)
+    helper.call(None, (send_fn, close_fn, pull_fn, reported_fn, HELD_LIMIT))
 }
 
 const CHANNEL_WRAPPER_JS: &str = include_str!("native_channel.js");

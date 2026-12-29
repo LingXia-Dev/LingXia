@@ -1802,20 +1802,31 @@ pub enum LogicChannelOutbound {
     },
 }
 
-/// Inbound channel sender held by Logic runtime native channel dispatch.
+/// Inbound channel sender held by Logic runtime native channel dispatch. Its clones share one
+/// close: the caller, a removed page and an ending Logic may all send it, and the first counts.
 #[doc(hidden)]
 #[derive(Clone)]
 pub struct LogicChannelInbound {
     tx: mpsc::UnboundedSender<RawChannelInbound>,
+    closed: Arc<AtomicBool>,
 }
 
 impl LogicChannelInbound {
     pub fn send_data(&self, json: String) {
-        let _ = self.tx.send(RawChannelInbound::Data(json));
+        if !self.closed.load(Ordering::Acquire) {
+            let _ = self.tx.send(RawChannelInbound::Data(json));
+        }
     }
 
     pub fn send_close(&self, error: Option<lingxia_error::Error>) {
-        let _ = self.tx.send(RawChannelInbound::Close { error });
+        if !self.closed.swap(true, Ordering::AcqRel) {
+            let _ = self.tx.send(RawChannelInbound::Close { error });
+        }
+    }
+
+    /// Resolves once the route has let go of the channel.
+    pub async fn route_ended(&self) {
+        self.tx.closed().await;
     }
 }
 
@@ -1868,7 +1879,11 @@ impl<TIn, TOut> ChannelContext<TIn, TOut> {
             close_on_drop: true,
             _marker: PhantomData,
         };
-        (ctx, LogicChannelInbound { tx: inbound_tx }, logic_out_rx)
+        let inbound = LogicChannelInbound {
+            tx: inbound_tx,
+            closed: Arc::new(AtomicBool::new(false)),
+        };
+        (ctx, inbound, logic_out_rx)
     }
 
     #[doc(hidden)]
