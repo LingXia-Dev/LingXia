@@ -97,6 +97,29 @@ impl Default for Pointer {
 }
 
 impl ViewInteraction {
+    pub(super) fn select_editor(
+        &mut self,
+        frame: &PresentedFrame,
+        node: &NodeSnapshot,
+        to: [f32; 2],
+        fresh: bool,
+    ) {
+        let Some(input) = node.input.as_ref() else {
+            return;
+        };
+        if self.gesture.touching {
+            self.gesture.editor_drag = Some((to, input.scroll_offset));
+        }
+        let extend = self.gesture.pointer.1.shift && input.edit_token.is_some();
+        self.dispatches.push(Dispatch::SelectEditor {
+            commit: frame.commit,
+            identity: node.identity.to_string(),
+            from: (fresh && !extend)
+                .then(|| self.logical(self.gesture.down[0], self.gesture.down[1])),
+            to,
+        });
+    }
+
     /// The gesture machine on the first pointer; a gesture it does not consume returns no
     /// effects and `false`.
     pub(super) fn pointer_event(
@@ -212,7 +235,16 @@ impl ViewInteraction {
                     }) {
                         effects.push(press(&frame, index));
                     }
-                    if frame.node(index).is_some_and(|node| {
+                    if event.kind == PointerKind::Mouse
+                        && let Some(node) = frame.node(index)
+                        && !node.aria_disabled
+                        && node
+                            .input
+                            .as_ref()
+                            .is_some_and(|input| input.enabled && input.ime.picker.is_none())
+                    {
+                        self.gesture.selectable = Some(index);
+                    } else if frame.node(index).is_some_and(|node| {
                         frame::editable(node) || (node.repeat && node.on_click.is_some())
                     }) {
                         effects.push(Effect::ArmLongPress);
@@ -296,6 +328,22 @@ impl ViewInteraction {
                     self.gesture.moved = true;
                 }
                 // A mouse drag that starts in selectable text selects it rather than scrolling.
+                if self.gesture.moved
+                    && !self.gesture.dragging
+                    && event.kind == PointerKind::Mouse
+                    && let Some(node) = self.gesture.selectable.and_then(|i| frame.node(i))
+                    && frame::editable(node)
+                    && !node.aria_disabled
+                {
+                    let fresh = !self.gesture.selecting;
+                    if fresh {
+                        self.gesture.selecting = true;
+                        effects.extend(self.cancel_press());
+                    }
+                    self.select_editor(&frame, node, point, fresh);
+                    effects.push(Effect::Dispatch);
+                    return (true, effects);
+                }
                 if self.fine_pointer
                     && self.gesture.moved
                     && !self.gesture.dragging
@@ -510,7 +558,14 @@ impl ViewInteraction {
                     effects.push(Effect::Claim { exclusive: false });
                     return (true, effects);
                 }
-                if self.gesture.dragging {
+                if let Some((last, _)) = self.gesture.editor_drag.take() {
+                    if last != point
+                        && let Some(node) = self.gesture.selectable.and_then(|i| frame.node(i))
+                    {
+                        self.select_editor(&frame, node, point, false);
+                        effects.push(Effect::Dispatch);
+                    }
+                } else if self.gesture.dragging {
                     let axis = self.gesture.axis.unwrap_or(ScrollAxis::Vertical);
                     let speed = -match axis {
                         ScrollAxis::Horizontal => event.velocity[0],
@@ -549,7 +604,18 @@ impl ViewInteraction {
                     } else {
                         EditorTouch::Tap
                     };
-                    let activated = self.activate(index, Some(point), false, click);
+                    let activated = if self.gesture.selectable == Some(index)
+                        && self.gesture.pointer.1.shift
+                        && frame.nodes[index]
+                            .input
+                            .as_ref()
+                            .is_some_and(|i| i.edit_token.is_some())
+                    {
+                        self.select_editor(&frame, &frame.nodes[index], point, false);
+                        vec![Effect::Dispatch]
+                    } else {
+                        self.activate(index, Some(point), self.gesture.double, click)
+                    };
                     self.touched(touch, event.kind);
                     // A switch a finger flips ticks as the platform's own does; a key, a reader or
                     // a mouse flips it silently.
@@ -578,6 +644,12 @@ impl ViewInteraction {
                     effects.push(Effect::Clicked);
                 }
                 self.gesture.dragging = false;
+                if self.gesture.double
+                    && !self.gesture.moved
+                    && !target.is_some_and(|i| frame::editable(&frame.nodes[i]))
+                {
+                    effects.extend(self.select_word_at(event.x, event.y));
+                }
                 effects.push(Effect::Claim { exclusive: false });
             }
             PointerPhase::Cancel => {

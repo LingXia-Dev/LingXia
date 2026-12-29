@@ -86,6 +86,80 @@ impl ViewSession {
             .and_then(|hits| hits.drag_hit(identity, point, edge)))
     }
 
+    pub(super) fn select_editor(
+        &mut self,
+        commit: lifecycle::CommitTicket,
+        identity: &str,
+        from: Option<[f32; 2]>,
+        to: [f32; 2],
+    ) -> Result<bool, String> {
+        use crate::text::input::Edit;
+        self.check_input_active()?;
+        let Some(hits) = self
+            .input_hits
+            .as_ref()
+            .filter(|_| self.presented_layout_commit(commit))
+        else {
+            return Ok(false);
+        };
+        let Some((node, shaped)) = hits.shaped(identity) else {
+            return Ok(false);
+        };
+        let Some(input) = node.input.as_ref() else {
+            return Ok(false);
+        };
+        // Several moves can precede one frame. Its offsets still apply while the text matches.
+        if node.aria_disabled
+            || input.ime.picker.is_some()
+            || !self.inputs.drawn_as(identity, &input.value, &shaped.shown)
+        {
+            return Ok(false);
+        }
+        let [x, y, ..] = node.bounds;
+        let [w, h] = shaped.content_size;
+        let bounds = crate::scene::node::intersect(
+            node.visible_bounds,
+            [x + shaped.padding[0], y + shaped.padding[1], w, h],
+        );
+        if bounds[2] <= 0.0 || bounds[3] <= 0.0 {
+            return Ok(false);
+        }
+        let edge = [0, 1].map(|axis| {
+            if to[axis] < bounds[axis] {
+                -1
+            } else if to[axis] >= bounds[axis] + bounds[axis + 2] {
+                1
+            } else {
+                0
+            }
+        });
+        let Some([_, focus]) =
+            hits.drag_hit(identity, crate::interaction::view::inside(bounds, to), edge)
+        else {
+            return Ok(false);
+        };
+        let (token, anchor) = if let Some(from) = from {
+            let Some([anchor, _]) = hits.hit(identity, from, false) else {
+                return Ok(false);
+            };
+            let Some(focused) = self.focus_input(commit, identity)? else {
+                return Ok(false);
+            };
+            (focused.token, anchor)
+        } else {
+            let Some((_, token, _)) = self.inputs.connection().filter(|(id, ..)| *id == identity)
+            else {
+                return Ok(false);
+            };
+            (token, self.inputs.reply(identity, false).state.selection[0])
+        };
+        self.typing = Default::default();
+        let edits = [Edit::FinishComposition, Edit::Selection { anchor, focus }];
+        let start = usize::from(!self.inputs.composing(identity));
+        self.edit_input(token, identity, &edits[start..], false)?;
+        Ok(true)
+    }
+
     /// Ignore input from frames superseded while the event was queued.
     pub fn focus_input(
         &mut self,

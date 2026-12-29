@@ -12,7 +12,7 @@ use lingxia_view::session::host::{
 };
 use lingxia_view::text::caret::{Act, CaretKey, Motion, Toward, Unit, motions};
 use serde_json::{Value, json};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 type Host = ViewHost<WindowsAdapter>;
 
@@ -230,7 +230,7 @@ pub(crate) struct Ime {
 struct State {
     mirror: Option<Mirror>,
     /// A focus request is on its way to the core; edits wait for it.
-    focusing: Option<String>,
+    focusing: Option<Arc<str>>,
     /// The edit token this side last blurred: frames drawn before the core saw the blur
     /// still show that editor focused, and must not connect it again.
     blurred: Option<u64>,
@@ -468,6 +468,7 @@ pub(crate) fn reconcile(adapter: &WindowsAdapter, frame: &FrameSnapshot) {
             (node.identity.to_string(), token, state)
         })
     });
+    let composing = ime.mirror(|m| m.composition.is_some()) == Some(true);
     let current = ime
         .state()
         .mirror
@@ -496,51 +497,87 @@ pub(crate) fn reconcile(adapter: &WindowsAdapter, frame: &FrameSnapshot) {
         }
         (None, None) => {}
     }
+    if composing && ime.mirror(|m| m.composition.is_none()) == Some(true) {
+        end_preedit(adapter);
+    }
 }
 
 type AfterFocus = Box<dyn FnOnce(&mut Mirror) -> Vec<Value> + Send>;
+
+fn focus_request(identity: &str, generation: u64, hit: Option<([f32; 2], bool)>) -> Value {
+    match hit {
+        Some((point, word)) => json!({
+            "op": "hitTest", "identity": identity, "generation": generation, "point": point, "word": word
+        }),
+        None => json!({"op": "focus", "identity": identity, "generation": generation}),
+    }
+}
+
+fn select_hit(reply: &Value) -> Option<AfterFocus> {
+    let [anchor, focus] = serde_json::from_value::<[u32; 2]>(reply["selection"].clone()).ok()?;
+    Some(Box::new(move |m| m.select(anchor, focus)))
+}
 
 /// Ask the core to focus editor `identity` of frame `generation`, then run `then` on the mirror.
 pub(crate) fn focus(
     adapter: &WindowsAdapter,
     identity: &str,
     generation: u64,
+    hit: Option<([f32; 2], bool)>,
     then: Option<AfterFocus>,
 ) {
     let Some((host, weak)) = host_of(adapter) else {
         return;
     };
+    let request = focus_request(identity, generation, hit);
+    let identity = Arc::<str>::from(identity);
     {
         let mut state = adapter.ime.state();
-        state.focusing = Some(identity.to_owned());
+        state.focusing = Some(identity.clone());
         state.blurred = None;
     }
-    let request = json!({"op": "focus", "identity": identity, "generation": generation});
-    let identity = identity.to_owned();
     let dispatcher = adapter.dispatcher;
     host.input(request.to_string(), move |reply| {
         dispatcher.post(Box::new(move || {
             let Some(host) = weak.upgrade() else { return };
-            host.adapter().ime.state().focusing = None;
-            resume(host.adapter());
+            let adapter = host.adapter();
+            // A second press can supersede the first even in the same field.
+            if !adapter
+                .ime
+                .state()
+                .focusing
+                .as_ref()
+                .is_some_and(|current| Arc::ptr_eq(current, &identity))
+            {
+                return;
+            }
             let reply: Value = reply
                 .and_then(|r| serde_json::from_str(&r).ok())
                 .unwrap_or_default();
-            let (Some(token), Some(state)) = (reply["token"].as_u64(), reply.get("state")) else {
-                return;
-            };
-            let mut mirror = Mirror::new(&identity, token, state);
-            if let Some(frame) = host.snapshot() {
-                mirror.configure(&frame);
-            }
-            connect(&host, mirror);
-            if let Some(then) = then
-                && let Some(edits) = host.adapter().ime.mirror(then)
-                && !edits.is_empty()
+            if hit.is_some()
+                && let Some(select) = select_hit(&reply)
             {
-                send(&host, edits);
+                return focus(adapter, &identity, generation, None, Some(select));
             }
-            host.redraw();
+            if let (Some(token), Some(state)) = (reply["token"].as_u64(), reply.get("state")) {
+                let mut mirror = Mirror::new(&identity, token, state);
+                if let Some(frame) = host.snapshot() {
+                    mirror.configure(&frame);
+                }
+                let edits = then.map(|then| then(&mut mirror)).unwrap_or_default();
+                if mirror.composition.is_none()
+                    && adapter.ime.mirror(|m| m.composition.is_some()) == Some(true)
+                {
+                    end_preedit(adapter);
+                }
+                connect(&host, mirror);
+                if !edits.is_empty() {
+                    send(&host, edits);
+                }
+                host.redraw();
+            }
+            adapter.ime.state().focusing = None;
+            resume(adapter);
         }));
     });
 }
@@ -619,6 +656,7 @@ pub(crate) fn edit_text(
         adapter,
         &target.identity,
         frame.generation.get(),
+        None,
         Some(Box::new(move |m: &mut Mirror| match &text {
             Some(text) => m.replace_all(text),
             None => {
@@ -638,6 +676,9 @@ pub(crate) fn edit_text(
 /// An activation ends text input: blur the editor in the core, so a frame drawn before it saw
 /// the blur does not connect it again.
 pub(crate) fn disconnect(adapter: &WindowsAdapter) {
+    if adapter.ime.state().focusing.take().is_some() {
+        resume(adapter);
+    }
     let Some((host, _)) = host_of(adapter) else {
         return;
     };
@@ -936,14 +977,42 @@ fn sync_os(host: &Host) {
     }));
 }
 
+fn end_preedit(adapter: &WindowsAdapter) {
+    let Some(weak) = adapter.host.get().cloned() else {
+        return;
+    };
+    adapter.dispatcher.post(Box::new(move || {
+        let Some(host) = weak.upgrade() else { return };
+        let hwnd = host
+            .adapter()
+            .hwnd
+            .load(std::sync::atomic::Ordering::Acquire);
+        if hwnd != 0 {
+            os::end_preedit(hwnd);
+        }
+    }));
+}
+
 mod os {
     use windows::Win32::Foundation::{HWND, POINT, RECT};
     use windows::Win32::UI::Input::Ime::HIMC;
     use windows::Win32::UI::Input::Ime::{
-        CANDIDATEFORM, CFS_EXCLUDE, CFS_POINT, COMPOSITIONFORM, IACE_DEFAULT,
-        ImmAssociateContextEx, ImmGetContext, ImmReleaseContext, ImmSetCandidateWindow,
-        ImmSetCompositionWindow,
+        CANDIDATEFORM, CFS_EXCLUDE, CFS_POINT, COMPOSITIONFORM, CPS_CANCEL, IACE_DEFAULT,
+        ImmAssociateContextEx, ImmGetContext, ImmNotifyIME, ImmReleaseContext,
+        ImmSetCandidateWindow, ImmSetCompositionWindow, NI_COMPOSITIONSTR,
     };
+
+    pub(super) fn end_preedit(hwnd: isize) {
+        let hwnd = HWND(hwnd as *mut _);
+        // SAFETY: the page thread owns this context. The editor already kept the word.
+        unsafe {
+            let context = ImmGetContext(hwnd);
+            if !context.is_invalid() {
+                let _ = ImmNotifyIME(context, NI_COMPOSITIONSTR, CPS_CANCEL, 0);
+                let _ = ImmReleaseContext(hwnd, context);
+            }
+        }
+    }
 
     pub(super) fn bind(hwnd: isize, enabled: bool, caret: Option<([f32; 4], f32)>) {
         let hwnd = HWND(hwnd as *mut _);
@@ -1095,6 +1164,57 @@ mod tests {
             ..ctrl
         };
         assert_eq!(pressed(0x5A, shifted), Pressed::Menu(MenuAction::Redo));
+    }
+
+    #[test]
+    fn a_pointer_focus_tests_the_logical_point_and_a_keyboard_focus_does_not() {
+        let hit = super::focus_request("field", 7, Some(([4.5, 9.0], true)));
+        assert_eq!(
+            hit,
+            json!({"op":"hitTest", "identity":"field", "generation":7, "point":[4.5,9.0], "word":true})
+        );
+        assert_eq!(
+            super::focus_request("field", 7, None),
+            json!({"op":"focus", "identity":"field", "generation":7})
+        );
+        assert!(super::select_hit(&json!(null)).is_none());
+        assert!(super::select_hit(&json!({"selection":[1]})).is_none());
+    }
+
+    #[test]
+    fn a_hit_keeps_the_composed_word_before_selecting() {
+        let mut m = mirror("one ", 4);
+        m.compose("two");
+        let select = super::select_hit(&json!({"selection":[0,3]})).unwrap();
+        assert_eq!(
+            select(&mut m),
+            [
+                json!({"op":"finishComposition"}),
+                json!({"op":"selection","anchor":0,"focus":3}),
+            ]
+        );
+        assert!(m.cancel_composition().is_none());
+        m.insert("first");
+        assert_eq!(m.caret().text, "first two");
+    }
+
+    #[test]
+    fn typing_behind_a_hit_uses_the_new_utf16_caret_in_order() {
+        let ime = super::Ime::default();
+        ime.state().mirror = Some(mirror("😀Z", 3));
+        ime.state().focusing = Some("field".into());
+        for unit in "ab".encode_utf16() {
+            ime.hold_text(Typed::Char { unit, lparam: 0 });
+        }
+        assert!(ime.next().is_none());
+        let select = super::select_hit(&json!({"selection":[2,2]})).unwrap();
+        ime.mirror(select).unwrap();
+        ime.state().focusing = None;
+        while let Some(Typed::Char { unit, .. }) = ime.next() {
+            ime.mirror(|m| m.insert(&String::from_utf16(&[unit]).unwrap()))
+                .unwrap();
+        }
+        assert_eq!(ime.mirror(|m| m.caret().text).unwrap(), "😀abZ");
     }
 
     #[test]

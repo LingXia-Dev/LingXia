@@ -212,7 +212,7 @@ fn a_page_accepts_characters_once_its_editor_starts_connecting() {
         code.0 & DLGC_WANTCHARS as isize != 0
     };
     assert!(!wants_chars());
-    crate::ime::focus(page.host().adapter(), "field", 1, None);
+    crate::ime::focus(page.host().adapter(), "field", 1, None, None);
     assert!(wants_chars());
     drop(page);
     let _ = unsafe { DestroyWindow(parent) };

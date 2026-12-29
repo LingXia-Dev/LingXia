@@ -268,3 +268,163 @@ fn a_menu_whose_focus_was_refused_does_not_show_when_the_editor_gets_it_later() 
     bench.focus("line");
     assert_eq!(bench.offered(), None);
 }
+
+fn desktop(field: &str) -> Bench {
+    let bench = Bench::with(
+        "test-editor-pointer",
+        &format!("function render(){{return {field}}}"),
+    );
+    let mut env = fake_environment();
+    env.value.pointer = crate::protocol::env::Pointer::Fine;
+    *bench.host.adapter().environment.lock().unwrap() = Some(env);
+    bench.host.environment_changed();
+    bench.settle();
+    bench.host.adapter().main().holds.clear();
+    bench
+}
+
+fn mouse_at(phase: PointerPhase, x: f32, y: f32) -> Pointer {
+    Pointer {
+        phase,
+        kind: crate::interaction::view::PointerKind::Mouse,
+        x: x * 2.0,
+        y: y * 2.0,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn editor_clicks_test_the_release_once_in_logical_coordinates() {
+    use crate::interaction::view::PointerKind;
+    let bench = desktop(
+        "h('input',{'data-testid':'line',value:'hello world',style:{height:40,padding:4,fontSize:14}})",
+    );
+    let host = &bench.host;
+    for (kind, double) in [
+        (PointerKind::Mouse, false),
+        (PointerKind::Mouse, true),
+        (PointerKind::Touch, false),
+        (PointerKind::Pen, false),
+    ] {
+        bench.press(PointerPhase::Down, "line", 5.0, kind);
+        if double {
+            host.select_word_at(bench.at("line", 5.0));
+        }
+        assert!(host.adapter().main().editors.is_empty());
+        bench.press(PointerPhase::Up, "line", 5.0, kind);
+        let editors = std::mem::take(&mut host.adapter().main().editors);
+        let [
+            Dispatch::Editor {
+                node,
+                commit,
+                point: Some(point),
+                word,
+                ..
+            },
+        ] = editors.as_slice()
+        else {
+            panic!("{editors:?}");
+        };
+        assert_eq!(*point, [5.0, 20.0]);
+        let identity = host.snapshot().unwrap().frame.nodes[*node]
+            .identity
+            .to_string();
+        let hit = bench.ask(serde_json::json!({
+            "op": "hitTest", "identity": identity, "generation": commit, "point": point, "word": word
+        }));
+        assert_eq!(
+            hit["selection"],
+            serde_json::json!([0, if double { 5 } else { 0 }])
+        );
+        assert!(bench.offered().is_none());
+        if kind == PointerKind::Mouse && !double {
+            bench.focus("line");
+        }
+    }
+}
+
+#[test]
+fn a_drag_keeps_its_press_across_lines_and_shift_keeps_the_backwards_anchor() {
+    use PointerPhase::*;
+    let bench = desktop(
+        "h('textarea',{readOnly:true,value:'abc\\ndef',style:{height:80,padding:4,fontSize:14}})",
+    );
+    let host = &bench.host;
+    let selection = || {
+        bench.settle();
+        let frame = host.snapshot().unwrap();
+        let input = frame.frame.nodes[0].input.as_ref().unwrap();
+        assert!(input.edit_token.is_some());
+        input.edit.as_ref().unwrap().selection
+    };
+    host.pointer(mouse_at(Down, 90.0, 45.0));
+    host.pointer(mouse_at(Move, 90.0, 10.0));
+    assert_eq!(selection(), [7, 3]);
+    host.pointer(mouse_at(Move, 15.0, 10.0));
+    host.pointer(mouse_at(Up, 2.0, 10.0));
+    assert_eq!(selection(), [7, 0]);
+    for phase in [Down, Up] {
+        let mut event = mouse_at(phase, 90.0, 10.0);
+        event.modifiers.shift = true;
+        host.pointer(event);
+    }
+    assert_eq!(selection(), [7, 3]);
+    let log = host.adapter().main();
+    assert!(log.editors.is_empty());
+    assert_eq!(log.holds.first().unwrap().0, Hold::Begin);
+    assert_eq!(log.holds.last().unwrap().0, Hold::End);
+}
+
+#[test]
+fn a_mouse_held_outside_an_editor_scrolls_the_selection_to_the_end() {
+    use PointerPhase::*;
+    let bench =
+        desktop("h('input',{value:'W'.repeat(40),style:{height:40,padding:4,fontSize:18}})");
+    let host = &bench.host;
+    host.pointer(mouse_at(Down, 2.0, 20.0));
+    host.pointer(mouse_at(Move, 130.0, 20.0));
+    bench.settle();
+    host.pointer(mouse_at(Up, 130.0, 20.0));
+    bench.settle();
+    let frame = host.snapshot().unwrap();
+    let input = frame.frame.nodes[0].input.as_ref().unwrap();
+    assert!(input.scroll_offset[0] > 0.0);
+    assert_eq!(input.edit.as_ref().unwrap().selection, [0, 40]);
+}
+
+#[test]
+fn a_disabled_field_and_a_touch_pan_over_an_editor_do_not_select() {
+    use PointerPhase::*;
+    let bench = desktop(
+        "h('scroll',{style:{height:120}},h('input',{disabled:true,value:'abc',style:{height:40}}),h('textarea',{value:'abcdef',style:{height:80}}),h('view',{style:{height:300,flexShrink:0}}))",
+    );
+    let host = &bench.host;
+    for phase in [Down, Up] {
+        host.pointer(mouse_at(phase, 10.0, 20.0));
+    }
+    for (phase, y) in [(Down, 100.0), (Move, 60.0), (Up, 60.0)] {
+        host.pointer(Pointer {
+            kind: crate::interaction::view::PointerKind::Touch,
+            ..mouse_at(phase, 10.0, y)
+        });
+    }
+    bench.settle();
+    assert!(host.adapter().main().editors.is_empty());
+    let frame = host.snapshot().unwrap();
+    assert!(
+        frame
+            .frame
+            .nodes
+            .iter()
+            .filter_map(|n| n.scroll.as_ref())
+            .any(|s| s.offset > 0.0)
+    );
+    assert!(
+        frame
+            .frame
+            .nodes
+            .iter()
+            .filter_map(|n| n.input.as_ref())
+            .all(|i| i.edit_token.is_none())
+    );
+}
