@@ -535,8 +535,13 @@ impl ViewInteraction {
         let mut effects = Vec::new();
         // A focus the page moved out, as the box closed or since, is not taken back.
         let lost = |this: &Self, layer: &str| {
-            this.keyboard_origin().is_none_or(|index| {
-                let focus = &frame.nodes[index].identity;
+            // A field a press or the page focused is edited without the keyboard's focus.
+            let focus = this
+                .keyboard_origin()
+                .map(|index| &frame.nodes[index])
+                .or_else(|| focused_editor(&frame));
+            focus.is_none_or(|focus| {
+                let focus = &focus.identity;
                 focus.starts_with(layer) && focus.as_bytes().get(layer.len()) == Some(&b'/')
             })
         };
