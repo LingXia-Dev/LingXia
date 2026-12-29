@@ -1409,6 +1409,9 @@ export struct LxAppContainer {
       spinnerColor: resolveRefreshIndicatorColor(this.appId, this.appearanceDark)
     })
       .offset({ y: this.getCurrentNavTop() })
+      // A GPU page reaches under the navbar, so moved down it still covers this strip.
+      .zIndex(1)
+      .hitTestBehavior(HitTestMode.None)
       // At rest the shifted header sits behind the navbar, which may be translucent.
       .visibility(this.pullOffsetVp > 0 || this.isRefreshing ? Visibility.Visible : Visibility.Hidden)
   }
