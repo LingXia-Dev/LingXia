@@ -5,8 +5,8 @@ on:
     branches: [main]
     # The site is built and deployed on its own; it links to no workspace code.
     paths-ignore: ['website/**']
-  # A push to a pull request runs the Linux checks (scripts/ci/ci-tier.sh); the merge queue runs
-  # the whole set. No `paths-ignore`: a required check that never reports blocks the merge.
+  # Pull requests use Linux and our Mac. The merge queue runs the full set.
+  # No `paths-ignore`: a required check that never reports blocks the merge.
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, labeled]
@@ -73,6 +73,7 @@ jobs:
       sdk_android: ${{ steps.compute.outputs.sdk_android }}
       harmony: ${{ steps.compute.outputs.harmony }}
       on_macos: ${{ steps.compute.outputs.on_macos }}
+      pr_mac: ${{ steps.compute.outputs.pr_mac }}
       npm: ${{ steps.compute.outputs.npm }}
       automation_windows: ${{ steps.compute.outputs.automation_windows }}
       automation_macos: ${{ steps.compute.outputs.automation_macos }}
@@ -380,16 +381,17 @@ jobs:
           # On a release/* PR, every gating + advisory job runs regardless of
           # which paths actually changed.
           rel="$IS_RELEASE"
-          # A change to CI itself starts no build on a push to a pull request: its own checks run
-          # there, everything else on main or with the `full-ci` label.
-          tier=$(bash scripts/ci/ci-tier.sh)
-          if [[ "$tier" == "full=false" ]]; then
+          # Ordinary pull requests ignore CI's full-build fan-out.
+          rust=$(any "$CORE" "$CLI" "$WEB_RT")
+          npm=$(any "$NPM" "$TYPEGEN_SRC")
+          tier=$(RUST="$rust" NPM="$npm" bash scripts/ci/ci-tier.sh)
+          if [[ "$tier" == full=false* ]]; then
             CI_F=false
             AUTOMATION_CI=false
           fi
           # Anything that touches the rust build, the CLI, the embedded web
           # runtime, or CI config rebuilds everything downstream.
-          rust=$(any "$rel" "$CI_F" "$CORE" "$CLI" "$WEB_RT")
+          rust=$(any "$rel" "$CI_F" "$rust")
           control_security=$(any "$rel" "$CI_F" "$CONTROL_SECURITY")
           # Common base for the example apps (runtime + lxapp frontend + shared
           # example config + localized strings).
@@ -415,7 +417,7 @@ jobs:
           # NPM packages: any packages/* change, a release PR, or a
           # crates/lingxia-logic change (it is the generation source for
           # @lingxia/logic, so Rust-only PRs must still run the drift gate).
-          npm=$(any "$rel" "$CI_F" "$NPM" "$TYPEGEN_SRC")
+          npm=$(any "$rel" "$CI_F" "$npm")
           i18n="$I18N"
           # `lingxia new` output: the CLI and its templates, and the packages a scaffold installs.
           templates=$(any "$rel" "$IS_MAIN_PUSH" "$CI_F" "$CLI" "$NPM" "$TYPEGEN_SRC")
@@ -500,7 +502,7 @@ jobs:
           if [[ "$rust" == "true" ]]; then
             rust_test=$(any "$rel" "$IS_MAIN_PUSH")
           fi
-          if [[ "$tier" == "full=false" ]]; then
+          if [[ "$tier" == full=false* ]]; then
             ios=false
             macos=false
             android=false
@@ -614,12 +616,13 @@ jobs:
             target/debug/lxdev
             target/debug/.lingxia-cli-fingerprint
 
-  # Which of this run's jobs our own Mac takes (README, "Our own Mac"); the list of what it may take is
-  # in scripts/ci/mac-runner/rules.sh. None while it is not up, and none for a fork. Only the step is
-  # conditional: a skipped job would skip everything after it.
+  # Format may be skipped on a pull request without Rust sources.
   mac:
     needs: [changes, fmt, workflow-lint]
-    if: ${{ needs.changes.outputs.full == 'true' && (needs.changes.outputs.on_macos == 'true' || needs.changes.outputs.harmony == 'true') }}
+    if: >-
+      !failure() && !cancelled() &&
+      (needs.changes.outputs.pr_mac != '' ||
+       (needs.changes.outputs.full == 'true' && (needs.changes.outputs.on_macos == 'true' || needs.changes.outputs.harmony == 'true')))
     name: Our Mac or GitHub's
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -628,12 +631,13 @@ jobs:
       # What our Mac has to do.
       actions: read
     outputs:
-      jobs: ${{ steps.plan.outputs.jobs }}
-      # "Re-run failed jobs" repeats neither this choice nor the watch: such an attempt runs on
-      # GitHub's machines. "Re-run all jobs" chooses anew.
+      jobs: ${{ steps.plan.outcome == 'success' && steps.plan.outputs.jobs || '' }}
+      # Only a new plan has a watch. Failed-job retries skip local-only jobs.
       attempt: ${{ github.run_attempt }}
     steps:
-      - uses: actions/checkout@v5
+      - id: checkout
+        uses: actions/checkout@v5
+        continue-on-error: ${{ needs.changes.outputs.full != 'true' }}
         with:
           # The merge commit and what it is compared with.
           fetch-depth: 2
@@ -642,14 +646,15 @@ jobs:
         continue-on-error: true
         run: bash scripts/ci/mac-runner/new-packages.sh >> "$GITHUB_OUTPUT"
       - id: plan
-        if: ${{ needs.changes.outputs.dependencies != 'true' || steps.packages.outputs.new == 'false' }}
+        if: ${{ steps.checkout.outcome == 'success' && (needs.changes.outputs.dependencies != 'true' || steps.packages.outputs.new == 'false') }}
         continue-on-error: true
         # Less than the job's: a slow GitHub must cost our Mac, not every macOS job.
         timeout-minutes: 3
         env:
           MAC_RUNNER: ${{ vars.MAC_RUNNER }}
           GH_TOKEN: ${{ github.token }}
-          # The jobs this run has, each by its own condition.
+          PR_MAC: ${{ needs.changes.outputs.pr_mac }}
+          # In a full run every matching job is eligible.
           JOBS: >-
             build-cli-macos
             ${{ needs.changes.outputs.rust == 'true' && 'rust-clippy view-unit-tests' || '' }}
@@ -661,11 +666,19 @@ jobs:
         run: |
           # shellcheck disable=SC2086
           bash scripts/ci/mac-runner/plan.sh $JOBS >> "$GITHUB_OUTPUT"
+      - if: ${{ !cancelled() && needs.changes.outputs.pr_mac != '' && steps.plan.outcome != 'success' }}
+        env:
+          JOBS: ${{ needs.changes.outputs.pr_mac }}
+          WHY: ${{ steps.checkout.outcome == 'success' && steps.plan.outcome == 'skipped' && 'new or unchecked packages' || 'planning failed' }}
+        run: echo "Our Mac skips $JOBS ($WHY)." >> "$GITHUB_STEP_SUMMARY"
 
   build-cli-macos:
     # Few macOS machines, each job takes one: none starts before the quick checks are green.
-    needs: [changes, fmt, workflow-lint, mac]
-    if: ${{ needs.changes.outputs.on_macos == 'true' || contains(needs.mac.outputs.jobs, ' harmony-har ') }}
+    needs: [changes, mac]
+    if: >-
+      !failure() && !cancelled() && needs.mac.result == 'success' &&
+      ((needs.changes.outputs.full == 'true' && (needs.changes.outputs.on_macos == 'true' || contains(needs.mac.outputs.jobs, ' harmony-har '))) ||
+       (needs.changes.outputs.full == 'false' && needs.mac.outputs.attempt == github.run_attempt && contains(needs.mac.outputs.jobs, ' build-cli-macos ')))
     name: Build CLI (macos)
     runs-on: ${{ needs.mac.outputs.attempt == github.run_attempt && contains(needs.mac.outputs.jobs, ' build-cli-macos ') && 'lingxia-mac' || 'macos-latest' }}
     # Our Mac may wait ten minutes for a build there.
@@ -1196,9 +1209,12 @@ jobs:
   # Workspace-wide lint lives on macOS: runtime crates have no plain-linux-gnu
   # host backend. Android / Windows backends are covered by the *-target jobs.
   rust-clippy:
-    # After the CLI: everything on macOS waits for that, and nothing for this.
+    # Clippy can run alone when the CLI and its consumers do not fit.
     needs: [changes, mac, build-cli-macos]
-    if: ${{ needs.changes.outputs.full == 'true' && needs.changes.outputs.rust == 'true' }}
+    if: >-
+      !failure() && !cancelled() && needs.mac.result == 'success' &&
+      ((needs.changes.outputs.full == 'true' && needs.changes.outputs.rust == 'true' && needs.build-cli-macos.result == 'success') ||
+       (needs.mac.outputs.attempt == github.run_attempt && contains(needs.mac.outputs.jobs, ' rust-clippy ')))
     name: Clippy
     runs-on: ${{ needs.mac.outputs.attempt == github.run_attempt && contains(needs.mac.outputs.jobs, ' rust-clippy ') && 'lingxia-mac' || 'macos-latest' }}
     timeout-minutes: 40
@@ -1245,7 +1261,10 @@ jobs:
   # and clippy stays a fast pure-lint gate.
   view-unit-tests:
     needs: [changes, mac, build-cli-macos]
-    if: ${{ needs.changes.outputs.full == 'true' && needs.changes.outputs.rust == 'true' }}
+    if: >-
+      !failure() && !cancelled() && needs.build-cli-macos.result == 'success' &&
+      ((needs.changes.outputs.full == 'true' && needs.changes.outputs.rust == 'true') ||
+       (needs.mac.outputs.attempt == github.run_attempt && contains(needs.mac.outputs.jobs, ' view-unit-tests ')))
     name: View unit tests
     runs-on: ${{ needs.mac.outputs.attempt == github.run_attempt && contains(needs.mac.outputs.jobs, ' view-unit-tests ') && 'lingxia-mac' || 'macos-latest' }}
     timeout-minutes: 40
@@ -1384,7 +1403,10 @@ jobs:
   macos:
     needs: [changes, mac, build-cli-macos]
     name: example-macos
-    if: ${{ needs.changes.outputs.macos == 'true' }}
+    if: >-
+      !failure() && !cancelled() && needs.build-cli-macos.result == 'success' &&
+      ((needs.changes.outputs.full == 'true' && needs.changes.outputs.macos == 'true') ||
+       (needs.mac.outputs.attempt == github.run_attempt && contains(needs.mac.outputs.jobs, ' macos ')))
     runs-on: ${{ needs.mac.outputs.attempt == github.run_attempt && contains(needs.mac.outputs.jobs, ' macos ') && 'lingxia-mac' || 'macos-latest' }}
     timeout-minutes: 60
     steps:
@@ -1817,7 +1839,10 @@ jobs:
   ios:
     needs: [changes, mac, build-cli-macos]
     name: example-ios
-    if: ${{ !failure() && !cancelled() && needs.build-cli-macos.result == 'success' && needs.changes.outputs.ios == 'true' }}
+    if: >-
+      !failure() && !cancelled() && needs.build-cli-macos.result == 'success' &&
+      ((needs.changes.outputs.full == 'true' && needs.changes.outputs.ios == 'true') ||
+       (needs.mac.outputs.attempt == github.run_attempt && contains(needs.mac.outputs.jobs, ' ios ')))
     runs-on: ${{ needs.mac.outputs.attempt == github.run_attempt && contains(needs.mac.outputs.jobs, ' ios ') && 'lingxia-mac' || 'macos-latest' }}
     timeout-minutes: 75
     steps:
@@ -2021,7 +2046,10 @@ jobs:
 
   sdk-apple:
     needs: [changes, mac, build-cli-macos]
-    if: ${{ !failure() && !cancelled() && needs.build-cli-macos.result == 'success' && needs.changes.outputs.sdk_apple == 'true' }}
+    if: >-
+      !failure() && !cancelled() && needs.build-cli-macos.result == 'success' &&
+      ((needs.changes.outputs.full == 'true' && needs.changes.outputs.sdk_apple == 'true') ||
+       (needs.mac.outputs.attempt == github.run_attempt && contains(needs.mac.outputs.jobs, ' sdk-apple ')))
     name: Apple SDK Source Package
     # Its tests open windows: see macos-screen.
     runs-on: ${{ needs.mac.outputs.attempt == github.run_attempt && contains(needs.mac.outputs.jobs, ' sdk-apple ') && 'lingxia-mac' || 'macos-latest' }}
@@ -2441,7 +2469,10 @@ jobs:
   # both appearances, and fails on a page that does not render or a VIEW_* error. Cost budgets are checked locally; timings are printed for information.
   view-corpus:
     needs: [changes, mac, build-cli-macos]
-    if: ${{ needs.changes.outputs.full == 'true' && (needs.changes.outputs.rust == 'true' || needs.changes.outputs.npm == 'true') }}
+    if: >-
+      !failure() && !cancelled() && needs.build-cli-macos.result == 'success' &&
+      ((needs.changes.outputs.full == 'true' && (needs.changes.outputs.rust == 'true' || needs.changes.outputs.npm == 'true')) ||
+       (needs.mac.outputs.attempt == github.run_attempt && contains(needs.mac.outputs.jobs, ' view-corpus ')))
     name: View corpus
     runs-on: ${{ needs.mac.outputs.attempt == github.run_attempt && contains(needs.mac.outputs.jobs, ' view-corpus ') && 'lingxia-mac' || 'macos-latest' }}
     timeout-minutes: 30
@@ -2493,7 +2524,7 @@ jobs:
           exit "$red"
 
       - name: Upload the corpus report
-        if: always()
+        if: ${{ !cancelled() || needs.changes.outputs.full == 'true' }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: view-corpus-report
@@ -2643,20 +2674,30 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
         run: |
+          skipped=$(jq -r --arg attempt "$GITHUB_RUN_ATTEMPT" '
+            select(.changes.outputs.full == "false" and .mac.outputs.attempt != $attempt)
+            | . as $run | [(.mac.outputs.jobs // "" | split(" ")[]) | select($run[.].result == "skipped")] | join(" ")' <<<"$NEEDS")
+          [[ -z $skipped ]] || echo "Our Mac skips $skipped (retry without a new plan)." >> "$GITHUB_STEP_SUMMARY"
           bad=$(jq -r 'to_entries[] | select(.value.result | IN("success", "skipped") | not) | "❌ \(.key): \(.value.result)"' <<<"$NEEDS")
           [[ -z $bad ]] || { echo "$bad"; exit 1; }
-      # "Re-run failed jobs" skips it, also after it failed. That it never got our Mac is no failure.
+      # A failed-job retry skips local-only jobs. Keep failures from jobs that actually started.
       - name: No HarmonyOS package that failed or lost its Mac
-        if: ${{ contains(needs.mac.outputs.jobs, ' harmony-har ') && needs.harmony-har.result == 'skipped' }}
+        if: >-
+          (contains(needs.mac.outputs.jobs, ' harmony-har ') && needs.harmony-har.result == 'skipped') ||
+          (needs.changes.outputs.full == 'false' && needs.mac.outputs.jobs != '' && needs.mac.outputs.attempt != github.run_attempt)
         env:
+          FULL: ${{ needs.changes.outputs.full }}
           GH_TOKEN: ${{ github.token }}
           PLANNED: ${{ needs.mac.outputs.attempt }}
         shell: bash
         run: |
           for ((attempt = PLANNED; attempt < GITHUB_RUN_ATTEMPT; attempt++)); do
             bad=$(curl -sSf --retry 3 -H "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$attempt/jobs?per_page=100" |
-              jq -r '.jobs[] | select(.name == "Harmony SDK HAR" and (.runner_name // "") != "" and .conclusion != "success") | .conclusion') || { echo "❌ GitHub does not say how Harmony SDK HAR ended"; exit 1; }
-            [[ -z $bad ]] || { echo "❌ Harmony SDK HAR: $bad in attempt $attempt. \"Re-run all jobs\" builds it again"; exit 1; }
+              jq -r --arg full "$FULL" '.jobs[]
+                | select(if $full == "true" then .name == "Harmony SDK HAR" else any(.labels[]?; . == "lingxia-mac") end)
+                | select((.runner_name // "") != "" and .conclusion != "success")
+                | "\(.name) (\(.conclusion))"') || { echo "❌ Cannot check earlier Mac jobs"; exit 1; }
+            [[ -z $bad ]] || { echo "❌ $bad in attempt $attempt. \"Re-run all jobs\" builds it again"; exit 1; }
           done
       - name: Check gating jobs
         run: |
@@ -2673,7 +2714,7 @@ jobs:
             exit 1
           fi
           if [[ "${{ needs.changes.outputs.full }}" != "true" ]]; then
-            echo "✅ Linux checks passed; macOS, Windows and the phone builds run in the merge queue, or now with the \`full-ci\` label" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "✅ Pull request checks passed. The merge queue and the full-ci label run the full set." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           echo "✅ Gating CI checks passed (skipped jobs are OK)"

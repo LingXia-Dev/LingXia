@@ -71,7 +71,7 @@ plans() { # JOBS ENV...
   local want=$1 got
   shift
   # shellcheck disable=SC2086
-  got=$(env "${trusted[@]}" "$@" bash "$scripts/plan.sh" $asked 2>"$work/said") || fail "plan.sh failed for $*"
+  got=$(env "${trusted[@]}" GITHUB_STEP_SUMMARY="$work/plan-summary" "$@" bash "$scripts/plan.sh" $asked 2>"$work/said") || fail "plan.sh failed for $*"
   [[ $got == "jobs=${want:+ $want }" ]] || fail "wanted '$want', got '$got' for $* $asked: $(cat "$work/said")"
 }
 runs 1 2
@@ -127,6 +127,33 @@ drop "$work/jobs-2" && plans ''
 echo '<html>' >"$work/jobs-2" && plans ''
 echo '<html>' >"$work/runs" && plans ''
 drop "$work/runs" && plans ''
+
+# Ordinary pull requests have no other Mac. The summary lists only the omitted jobs.
+rust='build-cli-macos view-unit-tests rust-clippy view-corpus'
+pr_plan() { # TAKEN OMITTED REASON ENV...
+  : >"$work/plan-summary"
+  plans "$1" PR_MAC="$rust" "${@:4}"
+  if [[ -z $2 ]]; then
+    [[ ! -s $work/plan-summary ]] || fail "nothing is missing: $(cat "$work/plan-summary")"
+  else
+    [[ $(cat "$work/plan-summary") == "Our Mac skips $2 ("*"$3"*")." ]] || fail "wrong summary: $(cat "$work/plan-summary")"
+  fi
+}
+pr_plan '' "$rust" 'does not say' # no queue information
+runs 1 2
+jobs 2
+pr_plan "$rust" '' ''
+pr_plan '' "$rust" 'off' MAC_RUNNER=
+pull '{"full_name":"stranger/r"}' User && pr_plan '' "$rust" 'fork'
+pull "$ours" Bot && pr_plan '' "$rust" 'bot'
+pull "$ours" User && pr_plan '' "$rust" 'bot' GITHUB_ACTOR='dependabot[bot]'
+jobs 2 "$full" queued ubuntu-latest
+pr_plan 'build-cli-macos view-unit-tests rust-clippy' view-corpus queue
+jobs 2 "Our Mac: ${all% view-corpus harmony-har} " queued ubuntu-latest # 54 minutes
+pr_plan rust-clippy 'build-cli-macos view-unit-tests view-corpus' queue
+plans '' PR_MAC='build-cli-macos view-corpus'
+jobs 2 "Our Mac: $all " queued ubuntu-latest
+pr_plan '' "$rust" queue
 
 cp "$scripts/rules.sh" "$scripts/job-started.sh" "$work/etc"
 echo REPOSITORY=o/r >"$work/etc/settings"
@@ -278,6 +305,10 @@ uses = lambda do |steps|
     uses.(YAML.load_file("#{root}/#{action}/action.yml")['runs']['steps'])
   end
 end
+plan = jobs['mac']['steps'].find { |step| step['id'] == 'plan' }
+bad << 'ordinary pull requests use the full job list' unless plan['env']['PR_MAC'] == '${{ needs.changes.outputs.pr_mac }}'
+bad << 'a skipped Format skips the plan' unless jobs['mac']['if'].include?("!failure() && !cancelled()") &&
+  jobs['mac']['if'].include?("needs.changes.outputs.pr_mac != ''")
 known.each do |job, name|
   bad << "#{job} is called #{jobs[job]['name']}, not #{name}" unless jobs[job]['name'] == name
   bad << "#{job} goes elsewhere than the plan says" unless jobs[job]['runs-on'] ==
@@ -285,9 +316,15 @@ known.each do |job, name|
     # GitHub's have no HarmonyOS tools: skipped where it is not planned.
     (job == 'harmony-har' && jobs[job]['runs-on'] == label && jobs[job]['if'] ==
       "${{ needs.mac.outputs.attempt == github.run_attempt && contains(needs.mac.outputs.jobs, ' harmony-har ') }}")
+  if job != 'harmony-har'
+    condition = jobs[job]['if']
+    bad << "#{job} can ask for a hosted Mac on a pull request or retry" unless
+      condition.start_with?('!failure() && !cancelled() && ') && condition.include?("((needs.changes.outputs.full == 'true' && ") &&
+      condition.end_with?("needs.mac.outputs.attempt == github.run_attempt && contains(needs.mac.outputs.jobs, ' #{job} ')))")
+  end
   bad << "#{job} does not know the plan" unless needs.(job).include?('mac')
   bad << "#{job} can take our Mac before the CLI" unless job == 'build-cli-macos' || needs.(job).include?('build-cli-macos')
-  bad << "#{job} is never planned" unless jobs['mac']['steps'].last['env']['JOBS'] =~ /(?<![\w-])#{job}(?![\w-])/
+  bad << "#{job} is never planned" unless plan['env']['JOBS'] =~ /(?<![\w-])#{job}(?![\w-])/
   bad << "#{job} is given a secret" if jobs[job].to_s =~ /secrets\b/
   loose = uses.(jobs[job]['steps']).reject { |action| action =~ /@\h{40}\z/ }
   bad << "#{job} runs movable actions: #{loose.uniq}" unless loose.empty?
@@ -301,14 +338,15 @@ known.each do |job, name|
 end
 mac = jobs['mac']
 %w[fmt workflow-lint].each { |quick| bad << "the plan does not wait for #{quick}" unless needs.('mac').include?(quick) }
-bad << 'new package versions run on our Mac first' unless mac['steps'].last['if'] ==
-  "${{ needs.changes.outputs.dependencies != 'true' || steps.packages.outputs.new == 'false' }}"
+bad << 'new package versions run on our Mac first' unless plan['if'] ==
+  "${{ steps.checkout.outcome == 'success' && (needs.changes.outputs.dependencies != 'true' || steps.packages.outputs.new == 'false') }}"
 bad << 'the plan cannot see the base' unless mac['steps'][0].dig('with', 'fetch-depth').to_i == 2
-bad << 'the plan does not know whether our Mac is up' unless mac['steps'].last['env']['MAC_RUNNER'] == '${{ vars.MAC_RUNNER }}'
-bad << 'the plan does not say for which attempt it is' unless mac['outputs'] == { 'jobs' => '${{ steps.plan.outputs.jobs }}', 'attempt' => '${{ github.run_attempt }}' }
+bad << 'the plan does not know whether our Mac is up' unless plan['env']['MAC_RUNNER'] == '${{ vars.MAC_RUNNER }}'
+bad << 'a failed plan assigns jobs' unless mac['outputs']['jobs'] == "${{ steps.plan.outcome == 'success' && steps.plan.outputs.jobs || '' }}"
+bad << 'the plan does not say for which attempt it is' unless mac['outputs']['attempt'] == '${{ github.run_attempt }}'
 gated = needs.('ci-success')
 bad << "CI Success does not wait for #{(['mac', 'macos-screen'] + known.keys) - gated}" unless ((['mac', 'macos-screen'] + known.keys) - gated).empty?
-bad << 'a slow GitHub skips every macOS job' unless mac['steps'].last['timeout-minutes'].to_i.between?(1, mac['timeout-minutes'] - 1)
+bad << 'a slow GitHub skips every macOS job' unless plan['timeout-minutes'].to_i.between?(1, mac['timeout-minutes'] - 1)
 watch = jobs['mac-watch']
 bad << 'the watch counts before the plan' unless needs.('mac-watch') == ['mac']
 bad << 'the watch is skipped with a job before it' unless watch['if'] ==
@@ -368,13 +406,27 @@ step() { # WORKFLOW JOB NAME: the step's script
   ruby -ryaml -e 'puts YAML.load_file(ARGV[0])["jobs"][ARGV[1]]["steps"].find { |step| step["name"] == ARGV[2] }["run"]' \
     "$scripts/../../../.github/workflows/$1" "$2" "$3"
 }
+gate=$(step ci.yml ci-success 'Every gating job succeeded or was not needed')
+for result in success skipped failure cancelled; do
+  got=no
+  GITHUB_RUN_ATTEMPT=1 NEEDS="{\"rust-clippy\":{\"result\":\"$result\"}}" bash -e -c "$gate" >/dev/null && got=yes
+  case $result in
+    success | skipped) [[ $got == yes ]] || fail "CI Success rejects Clippy: $result" ;;
+    *) [[ $got == no ]] || fail "CI Success accepts Clippy: $result" ;;
+  esac
+done
+NEEDS='{"changes":{"result":"success","outputs":{"full":"false"}},
+  "mac":{"result":"success","outputs":{"attempt":"1","jobs":" build-cli-macos view-unit-tests rust-clippy "}},
+  "build-cli-macos":{"result":"success"},"view-unit-tests":{"result":"skipped"},"rust-clippy":{"result":"skipped"}}' \
+  GITHUB_STEP_SUMMARY="$work/retry-summary" GITHUB_RUN_ATTEMPT=2 bash -e -c "$gate"
+grep -q 'skips view-unit-tests rust-clippy (retry' "$work/retry-summary" || fail "missing retry summary"
 har=$(step ci.yml ci-success 'No HarmonyOS package that failed or lost its Mac')
 accepts() { # yes|no WHAT ATTEMPT RUNNER CONCLUSION, the HAR of attempt 1
   local got=no
   if [[ $4 == silent ]]; then rm -f "${work:?}/attempt-1"; else
     echo "{\"jobs\":[{\"name\":\"Harmony SDK HAR\",\"runner_name\":\"$4\",\"conclusion\":\"$5\"}]}" >"$work/attempt-1"
   fi
-  env GITHUB_API_URL=https://x GITHUB_REPOSITORY=o/r GITHUB_RUN_ID=1 GITHUB_RUN_ATTEMPT="$3" PLANNED=1 GH_TOKEN=t \
+  env FULL=true GITHUB_API_URL=https://x GITHUB_REPOSITORY=o/r GITHUB_RUN_ID=1 GITHUB_RUN_ATTEMPT="$3" PLANNED=1 GH_TOKEN=t \
     bash -eo pipefail -c "$har" >/dev/null 2>&1 && got=yes
   [[ $got == "$1" ]] || fail "CI Success accepts the HAR: $got for $2"
 }
@@ -383,6 +435,17 @@ accepts no "one that failed" 2 mac failure
 accepts no "one that lost our Mac" 3 mac failure
 accepts no "one that ran out of time" 2 mac cancelled
 accepts no "a silent GitHub" 2 silent ''
+# A retry after the watch cancels a queued job keeps a real failure red.
+for case in ':cancelled:yes' ':skipped:yes' mac:success:yes mac:failure:no; do
+  IFS=: read -r runner result want <<<"$case"
+  jq -n --arg runner "$runner" --arg result "$result" '{jobs: [
+    {name:"Clippy", labels:["lingxia-mac"], runner_name:$runner, conclusion:$result},
+    {name:"Check", labels:["ubuntu-latest"], runner_name:"linux", conclusion:"cancelled"}]}' >"$work/attempt-1"
+  got=no
+  env FULL=false GITHUB_API_URL=https://x GITHUB_REPOSITORY=o/r GITHUB_RUN_ID=1 GITHUB_RUN_ATTEMPT=2 PLANNED=1 GH_TOKEN=t \
+    bash -eo pipefail -c "$har" >/dev/null 2>&1 && got=yes
+  [[ $got == "$want" ]] || fail "CI Success accepts earlier Clippy: $got for $case"
+done
 publish=$(step sdk-release.yml publish 'Verify selected SDK builds succeeded')
 for case in success::yes skipped::yes cancelled:true:yes abandoned:true:yes failure::no failure:true:no cancelled::no; do
   IFS=: read -r result gone wanted <<<"$case"
