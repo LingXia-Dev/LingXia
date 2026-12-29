@@ -503,6 +503,41 @@ fn a_pending_update_needing_an_extension_this_host_lacks_keeps_the_previous_inst
 }
 
 #[test]
+fn a_host_upgrade_replaces_a_retired_home_even_if_its_version_is_higher() {
+    let f = Fixture::new();
+    let path = f.install_version(f.channel, "2.0.0");
+    let installed = || runtime_bootstrap::installed_home_version(&f.appid, f.channel).unwrap();
+    assert_eq!(installed().unwrap().to_string(), "2.0.0");
+    let file = path.join("lxapp.json");
+    let mut app: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    app["minRuntime"] = "0.30.1".into();
+    fs::write(&file, app.to_string()).unwrap();
+    assert!(installed().is_none());
+    let runtime = f.manager.platform.clone();
+    let install = || UpdateManager::install_from_assets(runtime.clone(), &f.appid, "1.0.0");
+    assert!(install().is_err());
+    assert_eq!(
+        metadata::get(&f.appid, f.channel)
+            .unwrap()
+            .unwrap()
+            .install_path,
+        path.display().to_string()
+    );
+    app["version"] = "1.0.0".into();
+    app["minRuntime"] = crate::SDK_RUNTIME_VERSION.into();
+    runtime.put_asset(
+        format!("{}/lxapp.json", f.appid),
+        app.to_string().into_bytes(),
+    );
+    runtime.put_asset(
+        format!("{}/pages/home/index.js", f.appid),
+        b"export {}".to_vec(),
+    );
+    install().unwrap();
+    assert_eq!(installed().unwrap().to_string(), "1.0.0");
+}
+
+#[test]
 fn a_host_upgrade_supersedes_the_previous_pending_home() {
     let _host = crate::headless_views();
     let f = Fixture::new();
