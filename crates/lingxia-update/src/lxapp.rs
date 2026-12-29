@@ -203,6 +203,11 @@ pub async fn ensure_first_install<H: LxAppUpdateHost>(host: &H) -> Result<(), Up
         return Ok(());
     }
 
+    // A background check holds the request lock through network I/O.
+    // Only a missing install needs to join that queue and recheck after waiting.
+    if host.is_installed().await? {
+        return Ok(());
+    }
     let _request = request_lock(host).lock_owned().await;
     if host.is_installed().await? {
         return Ok(());
@@ -255,6 +260,12 @@ pub async fn ensure_target_version_ready<H: LxAppUpdateHost>(
         ))
     })?;
 
+    if host.channel() == Channel::Release
+        && host.is_installed().await?
+        && host.installed_version().await?.as_deref() == Some(target_version)
+    {
+        return Ok(());
+    }
     let _request = request_lock(host).lock_owned().await;
     let is_installed = host.is_installed().await?;
     let current_version = if is_installed {

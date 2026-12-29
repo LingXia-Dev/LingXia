@@ -148,9 +148,15 @@ async fn exact_draft_version_skips_installed_or_pending_checksum() {
 }
 
 #[tokio::test]
-async fn exact_release_keeps_version_only_shortcut() {
+async fn exact_and_normal_installed_opens_do_not_wait_for_background_downloads() {
     let host = TestHost::new(Channel::Release);
-    ensure_target_version_ready(&host, "1.0.0").await.unwrap();
+    let _background = request_lock(&host).lock_owned().await;
+    tokio::time::timeout(std::time::Duration::from_secs(1), async {
+        ensure_first_install(&host).await.unwrap();
+        ensure_target_version_ready(&host, "1.0.0").await.unwrap();
+    })
+    .await
+    .expect("an installed release must open while a download owns the lock");
     assert_eq!(host.exact_checks.load(Ordering::SeqCst), 0);
     assert_eq!(host.downloads.load(Ordering::SeqCst), 0);
 }
