@@ -25,6 +25,7 @@ should rarely require users to update the host app.
 5. **Activate a coherent set.** A published lxapp and its pinned plugins move
    together. A running session keeps its code. Recovery must work without
    executing the failing app and must preserve user data and host authority.
+   A transient failure must never permanently disqualify a working release.
 6. **Prove support before promising it.** Gate new builds and historical
    execution separately. Verify signatures, extensions, permissions and
    platform capabilities on each supported combination. A version match

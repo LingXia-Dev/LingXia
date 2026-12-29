@@ -44,6 +44,9 @@ range travels as `targetVersion=^M.m.p` (URL-encoded). Filter by channel,
 the package and service runtime floors (major.minor), and the requested
 range before choosing the numerically highest three-part version.
 An exact target stays literal so a host can diagnose an incompatible pin.
+Navigation checks the loaded session version and opens that same session.
+A different live version requires closing and retrying. An unrelated
+pending update stays staged during an exact open.
 Deploy support for the optional parameter before enabling clients that
 send it. Hosts still verify the returned identity, signature, range and
 archive requirements.
@@ -61,6 +64,10 @@ dependency. The bundled floor still applies to matching copies.
   `lxplugin-lock.json`, keyed by plugin ID, with the requested range, version,
   channel and SHA-256. Source declarations and draft builds keep ranges.
   Older clients see the pins and cannot enforce the additional digest.
+  Publication checks the plugin archive identity, digest, floor and, on
+  prod, signature. Check API compatibility against the latest release
+  visible at the plugin floor and against the global head when advancing
+  it. Reject ambiguous release history and non-200 responses.
 - Verify each exact plugin response and archive, check its manifest against
   the host and app floor, and extract into private directories. Keep them
   protected through staging. Activation consumes the matching pending record
@@ -75,17 +82,23 @@ dependency. The bundled floor still applies to matching copies.
 - Release OTA installs occupy a separate trial key. Reads prefer the trial.
   Both slots and pending plugin directories survive orphan cleanup. Only a
   matching installation path can confirm the trial at page `OnReady`.
-  If setup fails or a trial directory disappears before execution, select
+  Retry transient setup errors on the same trial. For a package format
+  refusal or a missing trial directory before execution, select
   the previous primary for normal validation on the next open.
   Quarantine a failed first install when no primary exists. In either case
   block the failed release until a higher version arrives. Once execution
   may have begun, recovery requires a forward fix.
   Silence, process exit and timeout alone cannot justify rollback.
 - An OTA-managed app whose setup fails can stage a newer signed candidate
-  using the host platform and update provider without a live app. Normal open
+  using the host platform and update provider without a live app. Compare
+  against the actual install, even after a bundled home install fails. Normal open
   rechecks the package. Recovery grants no additional session authority.
   A host downgrade still requires separate validation of storage compatibility,
   trust policy and plugin availability on the old SDK.
+
+- Check engines, View modules and extensions before announcing a download
+  as ready. Cache one deterministic refusal per app and channel, scoped
+  to the service, release digest and host capabilities. Recheck on activation.
 
 ## Package download
 
