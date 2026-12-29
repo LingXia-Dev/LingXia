@@ -14,7 +14,8 @@ publish = false
 testing = ["lingxia/testing"]
 
 [dependencies]
-lingxia = { workspace = true, features = ["standard"] }
+# `webview`: the lxapp its tests install has a WebView page.
+lingxia = { workspace = true, features = ["standard", "webview"] }
 # `lingxia::host!` installs the services its features turn on; here none.
 lingxia-control-runtime = { workspace = true }
 # Renamed on purpose: the generated install chain names the dependency by its key.
