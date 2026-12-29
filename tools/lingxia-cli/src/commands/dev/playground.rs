@@ -439,7 +439,7 @@ mod tests {
         write(
             root,
             "lxplugin.json",
-            r#"{ "lxPluginId": "com.example.pay", "version": "1.2.0", "languages": ["en-US", "zh-CN"] }"#,
+            r#"{ "lxPluginId": "com.example.pay", "version": "1.2.0", "entry": "confirm", "languages": ["en-US", "zh-CN"] }"#,
         );
         write(
             root,

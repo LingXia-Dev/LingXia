@@ -68,6 +68,7 @@ function entryName(manifest, pages, manifestName) {
   const tab = (manifest.tabBar?.items ?? []).find(item => !item.showOn)?.page;
   if (named(tab)) return tab;
   if (named('home')) return 'home';
-  if (pages.length === 1 || manifestName !== 'lxapp.json') return undefined;
-  throw Error(`${manifestName}: name the first page with "entry" (or give it a tabBar, or a page named home)`);
+  if (pages.length <= 1) return undefined;
+  const or = manifestName === 'lxapp.json' ? 'or give it a tabBar, or a page named home' : 'or name a page home';
+  throw Error(`${manifestName}: name the first page with "entry" (${or})`);
 }
