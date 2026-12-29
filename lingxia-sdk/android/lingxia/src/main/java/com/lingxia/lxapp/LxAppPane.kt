@@ -398,11 +398,14 @@ internal class LxAppPane(
                 var bottom = 0
                 var tabBarShape: FloatArray? = null
                 // A GPU page spans the screen: the navigation bar over its top is chrome too.
+                val y = laidOutTop(page)
                 val navigation = navigationBar
                 if (page.getGlobalVisibleRect(pageBounds) && navigation != null && navigation.isShown &&
-                    navigation.getGlobalVisibleRect(barBounds) && barBounds.intersect(pageBounds) &&
-                    barBounds.top <= pageBounds.top) {
-                    top = barBounds.bottom - pageBounds.top
+                    navigation.getGlobalVisibleRect(barBounds) &&
+                    barBounds.left < pageBounds.right && pageBounds.left < barBounds.right) {
+                    laidOutBox(navigation)?.let {
+                        if (it.top <= y) top = (it.bottom - y).coerceAtLeast(0)
+                    }
                 }
                 val bar = tabBar
                 // The page's own tab bar, not the one on screen: that can still be the outgoing
@@ -413,7 +416,6 @@ internal class LxAppPane(
                     val at = IntArray(2).also { page.getLocationInWindow(it) }
                     val root = IntArray(2).also { root.getLocationInWindow(it) }
                     val x = at[0] - root[0]
-                    val y = at[1] - root[1]
                     val overlap = KeptPageGeometry.overlap(
                         KeptPageGeometry.Box(x, y, x + page.width, y + page.height), box,
                         KeptPageGeometry.Chrome(navigationBar = false, tabBar = true, fullscreen = false, gpu = true),
@@ -473,6 +475,17 @@ internal class LxAppPane(
         bar.materialShape()?.let { shape ->
             floatArrayOf(box.left - x + shape[0], box.top - y + shape[1], shape[2], shape[3], shape[4])
         }
+
+    /** Where [view] is laid out in root: a pull moves the page, not what lies over it at rest. */
+    private fun laidOutTop(view: View): Int {
+        var top = 0
+        var at: View? = view
+        while (at != null && at !== root) {
+            top += at.top
+            at = at.parent as? View
+        }
+        return top
+    }
 
     /** The bar's laid-out frame in root coordinates: it keeps its place while hidden. */
     internal fun laidOutBox(bar: View): KeptPageGeometry.Box? {
@@ -1125,6 +1138,10 @@ internal class LxAppPane(
                 activity,
                 webViewContainer,
                 topInset = ::pullToRefreshTopInset,
+                barBottom = {
+                    if (currentWebView is GpuPage && navigationBar?.visibility == View.VISIBLE)
+                        currentBars().navigationBar else 0
+                },
                 spinnerColor = ::resolveRefreshSpinnerColor,
             ) { handlePullToRefresh() }
         }

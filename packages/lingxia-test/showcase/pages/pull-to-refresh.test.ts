@@ -125,6 +125,8 @@ test("a pull follows the finger, refreshes once past the threshold, and leaves t
   await view.testId('pull-refresh-page').waitFor({ timeout: 30_000 });
   await expectPageIntact(view, 'before the pull');
   const before = await refreshState(app);
+  const title = view.testId('pull-refresh-title');
+  const atRest = (await title.boundingBox())!.y;
 
   await t.step('the indicator follows the finger and arms past the threshold', async () => {
     const start = await at(view, 0.5, 0.18);
@@ -133,6 +135,8 @@ test("a pull follows the finger, refreshes once past the threshold, and leaves t
     for (const dy of [40, 80, 120, 160]) {
       await finger.moveTo([start[0], start[1] + dy], { durationMs: 80 });
       offsets.push((await view.refreshIndicator()).offset);
+      // The page moves as a whole: its own layout keeps the room under the navigation bar.
+      expect((await title.boundingBox())!.y).toBe(atRest);
     }
     await t.attach('offsets.json', JSON.stringify(offsets));
     expect(offsets.every((offset, i) => i === 0 || offset > offsets[i - 1]!)).toBe(true);
@@ -148,6 +152,7 @@ test("a pull follows the finger, refreshes once past the threshold, and leaves t
   await t.step('the page stays whole while the refresh holds it open', async () => {
     await t.attach('refreshing.png', await view.screenshot());
     await expectPageIntact(view, 'while refreshing');
+    expect((await title.boundingBox())!.y).toBe(atRest);
     await view.testId('pull-refresh-stop').scrollIntoView();
     await expect(view.testId('pull-refresh-stop')).toBeInViewport();
   });
