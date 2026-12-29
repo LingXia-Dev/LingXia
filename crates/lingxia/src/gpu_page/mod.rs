@@ -502,6 +502,25 @@ impl GpuPageViewFactory for Binding {
     }
 }
 
+#[cfg(any(
+    target_os = "android",
+    target_os = "ios",
+    target_os = "macos",
+    target_env = "ohos",
+    windows
+))]
+pub(crate) fn register_view_reader() {
+    #[cfg(target_os = "android")]
+    use lingxia_view_android::lingxia_view;
+    #[cfg(any(target_os = "ios", target_os = "macos"))]
+    use lingxia_view_apple::lingxia_view;
+    #[cfg(target_env = "ohos")]
+    use lingxia_view_harmony::lingxia_view;
+    #[cfg(windows)]
+    use lingxia_view_windows::lingxia_view;
+    lxapp::__private::register_view_reader(lingxia_view::engine::module_contract);
+}
+
 /// Registers the lxapp's chunk reader for `key` so QuickJS resolves `lx:view/*` from dist, and
 /// the package root its pages `fetch` against.
 fn install_app_package(key: &str, reader: GpuChunkReader, base: String) {

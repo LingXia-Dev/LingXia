@@ -26,6 +26,8 @@ fn main() {
 
 #[path = "src/embedded_js_digest.rs"]
 mod embedded_js_digest;
+#[path = "src/view_wire.rs"]
+mod view_wire;
 
 fn run() -> Result<(), String> {
     let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").map_err(|e| e.to_string())?);
@@ -42,6 +44,15 @@ fn run() -> Result<(), String> {
     emit_rerun_markers(&manifest_dir, repo_root, &webview_dir)?;
     emit_component_version_env(&component_versions);
     emit_build_metadata_env(repo_root);
+
+    let protocol = repo_root.join("crates/lingxia-view/src/protocol/generated.rs");
+    println!("cargo:rerun-if-changed={}", protocol.display());
+    let source =
+        fs::read_to_string(&protocol).map_err(|e| format!("{}: {e}", protocol.display()))?;
+    let (abi, hash) = view_wire::parse(&source)
+        .ok_or_else(|| format!("missing View contract in {}", protocol.display()))?;
+    println!("cargo:rustc-env=LINGXIA_VIEW_WIRE={abi}/{hash}");
+
     let js_digest = embedded_js_digest::digest(&repo_root.join("packages"))
         .map_err(|e| format!("failed to digest the embedded page JS: {e}"))?;
     println!("cargo:rustc-env=LINGXIA_EMBEDDED_JS_DIGEST={js_digest}");

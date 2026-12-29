@@ -36,6 +36,7 @@ impl Packages {
         )
         .unwrap();
         let manifest = json!({
+            "minRuntime": env!("CARGO_PKG_VERSION"),
             "appId": appid,
             "version": "1.0.0",
             "logic": logic,

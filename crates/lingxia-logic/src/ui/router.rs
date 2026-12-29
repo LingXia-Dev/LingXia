@@ -209,7 +209,7 @@ fn nav_target(value: &JSValue) -> Result<NavTarget, lingxia_error::Error> {
             page: input.page.map(|page| non_empty("page", page)).transpose()?,
             query: input.params,
             channel: input.channel,
-            target_version: input.version,
+            target_version: input.version.map(|v| non_empty("version", v)).transpose()?,
             sheet: None,
         }));
     }

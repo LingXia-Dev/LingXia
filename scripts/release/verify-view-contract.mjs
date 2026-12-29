@@ -4,7 +4,7 @@
 // patch of its line: a patch that changed the contract would close every page across the two.
 
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 const SOURCE = "crates/lingxia-view/src/protocol/generated.rs";
 
@@ -40,17 +40,48 @@ const [first] = releases
 if (!first && patch !== "0") {
   stop(`${version} is a patch, and no release tag of ${major}.${minor} is here to hold it to; fetch them (git fetch --tags)`);
 }
+const here = contract(readFileSync(SOURCE, "utf8"), "this checkout");
+if (first) {
+  const released = contract(git("show", `${first[0]}:${SOURCE}`), first[0]);
+  if (released !== here) {
+    stop(
+      `${version} changes the View contract of ${major}.${minor}: ${released} in ${first[0]}, ${here} here.\n` +
+        `A host of one opens no GPU page built with the other. Release it as ${major}.${Number(minor) + 1}.0 with a compatible reader, or take the change of contracts/view/ out.`,
+    );
+  }
+}
+// Every supported release must retain its reader, including on major bumps.
+// The build window may move independently of this execution baseline.
+const readerFile = "crates/lingxia-view/src/engine/readers.txt";
+const readers = new Set(existsSync(readerFile) ? readFileSync(readerFile, "utf8").split(/\r?\n/) : []);
+const { oldest, history: targets } = JSON.parse(readFileSync("tools/lingxia-cli/src/commands/publish/view-lines.json", "utf8"));
+const targetLine = major + "." + minor;
+if (!/^\d+\.\d+$/.test(oldest)) stop("Missing oldest supported View line");
+const [minMajor, minMinor] = oldest.split(".").map(Number);
+const lines = new Map();
+for (const release of releases) {
+  const [, ma, mi, pa] = release;
+  if (+ma < minMajor || (+ma === minMajor && +mi < minMinor)) continue;
+  if (+ma > +major || (+ma === +major && +mi >= +minor)) continue;
+  const line = ma + "." + mi;
+  if (!lines.has(line) || +pa < +lines.get(line)[3]) lines.set(line, release);
+}
+for (const line of new Set([oldest, ...Object.keys(targets)])) {
+  const [ma, mi] = line.split(".").map(Number);
+  if (ma > +major || (ma === +major && mi >= +minor)) continue;
+  if (lines.get(line)?.[3] !== "0") stop(`Missing first release of ${line}, fetch them (git fetch --tags)`);
+}
+for (const [line, [tag]] of lines) {
+  const prior = contract(git("show", `${tag}:${SOURCE}`), tag);
+  if (targets[line] !== prior) stop(`CLI target ${line} must match ${tag} (${prior})`);
+  if (prior !== here && !readers.has(`${here} ${prior}`)) {
+    stop(`${version} drops the View reader for ${tag} (${prior}). Provide an adapter and render its published runtime in CI.`);
+  }
+}
+if (first && first[3] !== "0") stop(`Missing first release of ${targetLine}, fetch them (git fetch --tags)`);
 if (!first) {
   console.log(`${version} is the first release of ${major}.${minor}: its View contract is the line's`);
   process.exit(0);
 }
 
-const released = contract(git("show", `${first[0]}:${SOURCE}`), first[0]);
-const here = contract(readFileSync(SOURCE, "utf8"), "this checkout");
-if (released !== here) {
-  stop(
-    `${version} changes the View contract of ${major}.${minor}: ${released} in ${first[0]}, ${here} here.\n` +
-      `A host of one opens no GPU page built with the other. Release it as ${major}.${Number(minor) + 1}.0, or take the change of contracts/view/ out.`,
-  );
-}
 console.log(`${version} keeps the View contract of ${first[0]}: ${here}`);

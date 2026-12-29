@@ -5,6 +5,8 @@
 //! Internal runtime page/resource paths use the reserved prefix:
 //! `lxplugin/<lxPluginId>/<path>` and `lx://lxplugin/<lxPluginId>/<path>`.
 
+pub(crate) mod snapshot;
+
 use crate::archive;
 use crate::cache::{CleanupProtection, protect_from_cleanup, touch_modified_time};
 use crate::lxapp::config::{
@@ -77,9 +79,11 @@ impl LxPluginManifest {
         let json: Value = serde_json::from_str(&raw).map_err(|e| {
             lingxia_error::Error::invalid_data(format!("{}: {}", manifest_path.display(), e))
         })?;
-        Self::from_value(json).map_err(|e| {
-            lingxia_error::Error::invalid_data(format!("{}: {}", manifest_path.display(), e))
-        })
+        let manifest = Self::from_value(json).map_err(|e| {
+            crate::error::app_incompatible(format!("{}: {}", manifest_path.display(), e))
+        })?;
+        manifest.ensure_runtime_satisfies(crate::SDK_RUNTIME_VERSION)?;
+        Ok(manifest)
     }
 
     fn validate(&mut self) -> Result<(), String> {
@@ -168,9 +172,11 @@ impl LxPluginManifest {
         &self,
         runtime_version: &str,
     ) -> Result<(), lingxia_error::Error> {
-        let Some(required) = self.minRuntime.as_deref() else {
-            return Ok(());
-        };
+        let required = lingxia_update::ensure_package_line_readable(
+            self.minRuntime.as_deref(),
+            &self.lx_plugin_id,
+            &self.version,
+        )?;
         lingxia_update::ensure_runtime_satisfies(
             required,
             runtime_version,
@@ -522,7 +528,13 @@ pub(crate) async fn check_plugin_update(
     })
 }
 
-fn archive_dest_path(downloads_dir: &Path, plugin_id: &str, url: &str, version: &str) -> PathBuf {
+fn archive_dest_path(
+    downloads_dir: &Path,
+    plugin_id: &str,
+    url: &str,
+    version: &str,
+    digest: &str,
+) -> PathBuf {
     use std::collections::hash_map::DefaultHasher;
     use std::hash::{Hash, Hasher};
     let mut hasher = DefaultHasher::new();
@@ -530,6 +542,7 @@ fn archive_dest_path(downloads_dir: &Path, plugin_id: &str, url: &str, version: 
     plugin_id.hash(&mut hasher);
     url.hash(&mut hasher);
     version.hash(&mut hasher);
+    digest.hash(&mut hasher);
     downloads_dir.join(format!(
         "lxplugin_{:016x}_{}.tar.zst",
         hasher.finish(),
@@ -545,7 +558,13 @@ async fn download_plugin_archive(
 ) -> Result<PathBuf, lingxia_error::Error> {
     let downloads_dir = plugin_downloads_dir(runtime);
     fs::create_dir_all(&downloads_dir)?;
-    let archive_path = archive_dest_path(&downloads_dir, plugin_id, &pkg.url, &pkg.version);
+    let archive_path = archive_dest_path(
+        &downloads_dir,
+        plugin_id,
+        &pkg.url,
+        &pkg.version,
+        &pkg.checksum_sha256,
+    );
     let _protection =
         protect_from_cleanup([archive_path.clone(), archive_path.with_extension("part")]);
     if archive_path.exists() && archive::verify_sha256(&archive_path, &pkg.checksum_sha256).is_ok()
@@ -555,13 +574,23 @@ async fn download_plugin_archive(
     if archive_path.exists() {
         let _ = fs::remove_file(&archive_path);
     }
+    download_plugin_to(&archive_path, plugin_id, pkg).await?;
+    touch_modified_time(&archive_path);
+    Ok(archive_path)
+}
+
+async fn download_plugin_to(
+    archive_path: &Path,
+    plugin_id: &str,
+    pkg: &UpdatePackageInfo,
+) -> Result<(), lingxia_error::Error> {
     // Boxed: the transfer's state is large, and an lxapp's own install holds a plugin's in turn.
     // A debug build overflowed a 2 MB thread.
     Box::pin(lingxia_transfer::scope_host_network_owner(
         "update",
         lingxia_service::package_download::download_package(
             &pkg.url,
-            &archive_path,
+            archive_path,
             &pkg.checksum_sha256,
             None,
         ),
@@ -580,8 +609,7 @@ async fn download_plugin_archive(
         }
         e => could_not_download(plugin_id, &e),
     })?;
-    touch_modified_time(&archive_path);
-    Ok(archive_path)
+    Ok(())
 }
 
 /// Atomically unpack `archive_path` into `.staging-*`, validate `lxplugin.json` against
@@ -709,7 +737,12 @@ fn validate_staged_plugin(
             manifest.version, req, plugin_id
         )));
     }
-    manifest.ensure_runtime_satisfies(crate::SDK_RUNTIME_VERSION)?;
+    crate::preflight::directory(
+        staging_dir,
+        manifest.renderer,
+        &manifest.pages,
+        manifest.logic_entry().is_some(),
+    )?;
     Ok(manifest)
 }
 
@@ -820,30 +853,39 @@ fn load_valid_installed_plugin(
     plugin_id: &str,
     req: &PluginVersionReq,
 ) -> Option<(PathBuf, LxPluginManifest)> {
+    checked_installed_plugin(record, plugin_id, req).ok()
+}
+
+fn checked_installed_plugin(
+    record: &InstalledPluginRecord,
+    plugin_id: &str,
+    req: &PluginVersionReq,
+) -> Result<(PathBuf, LxPluginManifest), lingxia_error::Error> {
     let dir = PathBuf::from(record.install_path.trim());
+    let invalid =
+        || lingxia_error::Error::invalid_data(format!("invalid installed plugin {plugin_id}"));
     if dir.as_os_str().is_empty() || !dir.is_dir() {
-        return None;
+        return Err(invalid());
     }
     let rec_ver = Version {
         major: record.version.major,
         minor: record.version.minor,
         patch: record.version.patch,
     };
-    if !req.matches(&rec_ver) {
-        return None;
+    let manifest = LxPluginManifest::from_dir(&dir)?;
+    if manifest.lx_plugin_id != plugin_id
+        || !req.matches(&rec_ver)
+        || Version::parse(&manifest.version).ok() != Some(rec_ver)
+    {
+        return Err(invalid());
     }
-    let manifest = LxPluginManifest::from_dir(&dir).ok()?;
-    if manifest.lx_plugin_id != plugin_id {
-        return None;
-    }
-    let manifest_ver = Version::parse(&manifest.version).ok()?;
-    if manifest_ver != rec_ver || !req.matches(&manifest_ver) {
-        return None;
-    }
-    manifest
-        .ensure_runtime_satisfies(crate::SDK_RUNTIME_VERSION)
-        .ok()?;
-    Some((dir, manifest))
+    crate::preflight::directory(
+        &dir,
+        manifest.renderer,
+        &manifest.pages,
+        manifest.logic_entry().is_some(),
+    )?;
+    Ok((dir, manifest))
 }
 
 /// Promote any pending plugin updates on session start, prune undeclared plugins from metadata,
@@ -880,6 +922,7 @@ pub(crate) fn apply_pending_and_lock_plugins(
         return Ok(locked);
     };
 
+    let original = records.clone();
     let mut mutated = false;
     let mut old_dirs_to_remove: Vec<PathBuf> = Vec::new();
     let mut archives_to_remove: Vec<PathBuf> = Vec::new();
@@ -909,12 +952,32 @@ pub(crate) fn apply_pending_and_lock_plugins(
         }
         let state = records.entry(plugin_id.clone()).or_default();
 
-        // Apply pending archive if it satisfies the declared version requirement.
+        // A new declaration can supersede an install outside its range.
+        let installed = state
+            .installed
+            .as_ref()
+            .and_then(|installed| load_valid_installed_plugin(installed, plugin_id, req))
+            .filter(|(_, manifest)| !manifest_older_than_bundled(manifest, bundled.as_ref()));
+
         if let Some(pending) = state.pending.take() {
             mutated = true;
             let archive_path = PathBuf::from(&pending.zip_path);
             let pending_ver_str = pending.version_string();
-            let can_try = archive_path.is_file()
+            let supersedes_install = installed.is_none()
+                || state.installed.as_ref().is_none_or(|current| {
+                    pending.version.should_replace(
+                        pending.channel,
+                        pending.checksum_sha256.as_deref(),
+                        &current.version,
+                        current.checksum_sha256.as_deref(),
+                    )
+                });
+            let can_try = supersedes_install
+                && archive_path.is_file()
+                && pending
+                    .checksum_sha256
+                    .as_deref()
+                    .is_none_or(|sha| archive::verify_sha256(&archive_path, sha).is_ok())
                 && Version::parse(&pending_ver_str)
                     .is_ok_and(|v| req.matches(&v) && !older_than_bundled(&v, bundled.as_ref()));
             if can_try {
@@ -959,11 +1022,6 @@ pub(crate) fn apply_pending_and_lock_plugins(
         if locked.contains_key(plugin_id) {
             continue;
         }
-        let installed = state
-            .installed
-            .as_ref()
-            .and_then(|installed| load_valid_installed_plugin(installed, plugin_id, req))
-            .filter(|(_, manifest)| !manifest_older_than_bundled(manifest, bundled.as_ref()));
         if let Some((dir, manifest)) = installed {
             locked.insert(
                 plugin_id.clone(),
@@ -997,7 +1055,18 @@ pub(crate) fn apply_pending_and_lock_plugins(
     }
 
     if mutated {
-        let _ = metadata::plugins_put(fingermark, &records);
+        let committed = metadata::change_plugins(fingermark, |current| {
+            if current != &original {
+                return false;
+            }
+            *current = records;
+            true
+        })?;
+        if !committed {
+            // A download advanced the slot during extraction. The live locks
+            // protect these directories and the next open sees the newer slot.
+            return Ok(locked);
+        }
     }
     for old_dir in old_dirs_to_remove {
         if old_dir.exists() && !crate::cache::is_protected_from_cleanup(&old_dir) {
@@ -1271,6 +1340,14 @@ pub(crate) async fn check_and_stage_declared_plugin_updates(
     if !lxapp.is_ota_managed() || !crate::provider::has_update_provider() {
         return None;
     }
+    // Release pins advance only with their owning app.
+    if lxapp
+        .lxapp_dir
+        .join(lingxia_update::PLUGIN_LOCK_FILE)
+        .is_file()
+    {
+        return None;
+    }
     let declared = lxapp.config().plugins.clone();
     if declared.is_empty() {
         return None;
@@ -1365,6 +1442,9 @@ async fn stage_plugin_candidate(
     req: &PluginVersionReq,
     require_match: bool,
 ) -> Result<Option<String>, lingxia_error::Error> {
+    let _request = lingxia_update::package_update_lock(download_key(fingermark, plugin_id))
+        .lock_owned()
+        .await;
     let Some((pkg, resolved_channel)) =
         check_plugin_update(host_appid, plugin_id, req, host_channel).await?
     else {
@@ -1409,10 +1489,11 @@ async fn stage_plugin_candidate(
         }
     }
 
-    // Already staged with the same version + checksum?
     if let Some(pending) = &state.pending
         && Path::new(&pending.zip_path).is_file()
-        && pkg.matches_installed(
+        && Version::parse(&pending.version_string()).is_ok_and(|v| req.matches(&v))
+        && !pkg.should_replace(
+            resolved_channel,
             Some(&pending.version_string()),
             pending.checksum_sha256.as_deref(),
         )
@@ -1425,16 +1506,16 @@ async fn stage_plugin_candidate(
     let manifest_bytes = archive::read_entry_from_tar_zst(&archive_path, "lxplugin.json")?;
     let manifest_val: Value = serde_json::from_slice(&manifest_bytes).map_err(|e| {
         let _ = fs::remove_file(&archive_path);
-        lingxia_error::Error::invalid_data(format!("{plugin_id} lxplugin.json: {e}"))
+        crate::error::app_incompatible(format!("{plugin_id} lxplugin.json: {e}"))
     })?;
     let manifest = LxPluginManifest::from_value(manifest_val).map_err(|e| {
         let _ = fs::remove_file(&archive_path);
-        lingxia_error::Error::invalid_data(format!("{plugin_id} lxplugin.json: {e}"))
+        crate::error::app_incompatible(format!("{plugin_id} lxplugin.json: {e}"))
     })?;
-    if manifest.lx_plugin_id != plugin_id {
+    if manifest.lx_plugin_id != plugin_id || manifest.version != pkg.version {
         let _ = fs::remove_file(&archive_path);
         return Err(lingxia_error::Error::invalid_arg(format!(
-            "staged plugin {} lxplugin.json has mismatched lxPluginId '{}'",
+            "staged plugin {} lxplugin.json has mismatched version or lxPluginId '{}'",
             plugin_id, manifest.lx_plugin_id
         )));
     }
@@ -1500,13 +1581,17 @@ mod tests {
         let headless = LxPluginManifest::from_value(serde_json::json!({
             "lxPluginId": "com.example.crypto",
             "version": "1.2.0",
-            "minRuntime": "0.17.0",
+            "minRuntime": crate::SDK_RUNTIME_VERSION,
             "pages": []
         }))
         .unwrap();
         assert_eq!(headless.lx_plugin_id, "com.example.crypto");
         assert!(headless.pages.is_empty());
-        assert!(headless.ensure_runtime_satisfies("0.30.0").is_ok());
+        assert!(
+            headless
+                .ensure_runtime_satisfies(crate::SDK_RUNTIME_VERSION)
+                .is_ok()
+        );
         assert!(crate::error::is_requires_runtime_upgrade(
             &headless.ensure_runtime_satisfies("0.16.0").unwrap_err()
         ));
@@ -1545,7 +1630,7 @@ mod tests {
         let bad_id = make_archive(
             "bad-id",
             serde_json::json!({
-                "lxPluginId": "com.example.other",
+                "lxPluginId": "com.example.other", "minRuntime": crate::SDK_RUNTIME_VERSION,
                 "version": "1.2.0",
                 "pages": []
             }),
@@ -1570,7 +1655,7 @@ mod tests {
         let good = make_archive(
             "good",
             serde_json::json!({
-                "lxPluginId": "com.example.pay",
+                "lxPluginId": "com.example.pay", "minRuntime": crate::SDK_RUNTIME_VERSION,
                 "version": "1.2.0",
                 "pages": []
             }),
@@ -1619,7 +1704,7 @@ mod bundled_tests {
 
     fn manifest(version: &str) -> Vec<u8> {
         serde_json::to_vec(&serde_json::json!({
-            "lxPluginId": ID,
+            "lxPluginId": ID, "minRuntime": crate::SDK_RUNTIME_VERSION,
             "version": version,
             "pages": []
         }))
@@ -1752,6 +1837,35 @@ mod bundled_tests {
     }
 
     #[test]
+    fn a_pending_plugin_cannot_replace_a_newer_matching_install() {
+        metadata::init_for_tests();
+        let root = tempfile::tempdir().unwrap();
+        let runtime = runtime(root.path());
+        for pending in ["1.9.0", "1.10.0"] {
+            let key = fingermark();
+            let current = install(root.path(), &key, "1.10.0");
+            let archive = stage(root.path(), &key, pending);
+            assert_eq!(lock(&runtime, &key, "^1.0.0").unwrap().dir, current);
+            assert!(!archive.exists());
+            assert!(
+                metadata::plugin_state_get(&key, ID)
+                    .unwrap()
+                    .unwrap()
+                    .pending
+                    .is_none()
+            );
+        }
+
+        let key = fingermark();
+        install(root.path(), &key, "2.0.0");
+        stage(root.path(), &key, "1.9.0");
+        assert_eq!(
+            lock(&runtime, &key, "1.9.0").unwrap().manifest.version,
+            "1.9.0"
+        );
+    }
+
+    #[test]
     fn a_pending_update_older_than_the_bundled_copy_is_dropped() {
         metadata::init_for_tests();
         let root = tempfile::tempdir().unwrap();
@@ -1807,7 +1921,7 @@ mod bundled_tests {
         runtime.put_asset(
             format!("lxplugin/{ID}/lxplugin.json"),
             serde_json::to_vec(&serde_json::json!({
-                "lxPluginId": "com.example.other",
+                "lxPluginId": "com.example.other", "minRuntime": crate::SDK_RUNTIME_VERSION,
                 "version": "1.2.0",
                 "pages": []
             }))

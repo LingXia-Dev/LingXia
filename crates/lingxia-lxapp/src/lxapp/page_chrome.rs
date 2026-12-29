@@ -758,6 +758,7 @@ mod tests {
             root.join("lxapp.json"),
             serde_json::json!({
                 "appId": appid,
+                "minRuntime": crate::SDK_RUNTIME_VERSION,
                 "version": "1.0.0",
                 "logic": false,
                 "pages": [
@@ -1025,6 +1026,7 @@ mod tests {
             plugin_dir.join("lxplugin.json"),
             serde_json::json!({
                 "lxPluginId": plugin_id,
+                "minRuntime": crate::SDK_RUNTIME_VERSION,
                 "version": "1.0.0",
                 "logic": false,
                 "pages": [{"name": "entry", "path": "pages/entry"}]
@@ -1052,6 +1054,7 @@ mod tests {
             root.path().join("lxapp.json"),
             serde_json::json!({
                 "appId": appid,
+                "minRuntime": crate::SDK_RUNTIME_VERSION,
                 "version": "1.0.0",
                 "logic": false,
                 "pages": [{"name": "home", "path": "pages/home"}],

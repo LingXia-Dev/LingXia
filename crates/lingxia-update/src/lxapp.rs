@@ -2,8 +2,6 @@ use crate::{
     BoxFuture, Channel, LxAppUpdateQuery, RuntimeCompatibilityError, UpdatePackageInfo,
     UpdateTarget, Version,
 };
-use std::collections::HashSet;
-use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 use tokio::time::timeout;
 
@@ -69,31 +67,8 @@ pub fn lxapp_update_scope_key(target_appid: &str, release_type: Channel) -> Stri
     .scope_key()
 }
 
-struct ActiveLxAppUpdateCheck {
-    scope: String,
-}
-
-impl Drop for ActiveLxAppUpdateCheck {
-    fn drop(&mut self) {
-        if let Ok(mut active) = active_lxapp_update_checks().lock() {
-            active.remove(&self.scope);
-        }
-    }
-}
-
-fn active_lxapp_update_checks() -> &'static Mutex<HashSet<String>> {
-    static ACTIVE_CHECKS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
-    ACTIVE_CHECKS.get_or_init(|| Mutex::new(HashSet::new()))
-}
-
-fn try_begin_lxapp_update_check(scope: String) -> Option<ActiveLxAppUpdateCheck> {
-    let mut active = active_lxapp_update_checks()
-        .lock()
-        .unwrap_or_else(|err| err.into_inner());
-    if !active.insert(scope.clone()) {
-        return None;
-    }
-    Some(ActiveLxAppUpdateCheck { scope })
+fn request_lock<H: LxAppUpdateHost>(host: &H) -> std::sync::Arc<tokio::sync::Mutex<()>> {
+    crate::package_update_lock(lxapp_update_scope_key(host.target_appid(), host.channel()))
 }
 
 async fn with_foreground_update_timeout<T, F>(future: F, context: &str) -> Result<T, UpdateError>
@@ -128,20 +103,18 @@ fn ensure_runtime_version_compatible<H: LxAppUpdateHost>(
     host: &H,
     pkg: &UpdatePackageInfo,
 ) -> Result<(), UpdateError> {
+    Version::parse(&pkg.version)
+        .map_err(|_| UpdateError::invalid_parameter("invalid lxapp update version"))?;
+    // The service may raise the advertised floor. Only the authenticated
+    // archive can identify its own format and readable package line.
     pkg.ensure_runtime_compatible(host.runtime_version(), host.target_appid())
-        .map_err(runtime_compatibility_to_update_error)?;
-    crate::ensure_package_line_readable(
-        pkg.min_runtime_trimmed(),
-        host.target_appid(),
-        &pkg.version,
-    )
+        .map_err(runtime_compatibility_to_update_error)
 }
 
 pub fn spawn_background_update_check<H: LxAppUpdateHost>(host: H, current_version: Option<String>) {
     let runner = host.clone();
     host.spawn_detached(Box::pin(async move {
-        let scope = lxapp_update_scope_key(runner.target_appid(), runner.channel());
-        let Some(_active_check) = try_begin_lxapp_update_check(scope) else {
+        let Ok(_active_check) = request_lock(&runner).try_lock_owned() else {
             return;
         };
 
@@ -230,6 +203,12 @@ pub async fn ensure_first_install<H: LxAppUpdateHost>(host: &H) -> Result<(), Up
         return Ok(());
     }
 
+    // A background check holds the request lock through network I/O.
+    // Only a missing install needs to join that queue and recheck after waiting.
+    if host.is_installed().await? {
+        return Ok(());
+    }
+    let _request = request_lock(host).lock_owned().await;
     if host.is_installed().await? {
         return Ok(());
     }
@@ -281,6 +260,13 @@ pub async fn ensure_target_version_ready<H: LxAppUpdateHost>(
         ))
     })?;
 
+    if host.channel() == Channel::Release
+        && host.is_installed().await?
+        && host.installed_version().await?.as_deref() == Some(target_version)
+    {
+        return Ok(());
+    }
+    let _request = request_lock(host).lock_owned().await;
     let is_installed = host.is_installed().await?;
     let current_version = if is_installed {
         host.installed_version().await?
@@ -319,6 +305,11 @@ pub async fn ensure_target_version_ready<H: LxAppUpdateHost>(
         ))
     })?;
 
+    if pkg.version != target_version {
+        return Err(UpdateError::invalid_parameter(
+            "update does not match targetVersion",
+        ));
+    }
     ensure_runtime_version_compatible(host, &pkg)?;
 
     // Reaching here at the installed version means a same-version republish

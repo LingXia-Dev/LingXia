@@ -17,9 +17,10 @@ impl ViewSession {
     /// module keeps running as it was and the error is returned.
     pub fn swap_module(&mut self, source: &str) -> Result<Swapped, String> {
         let manifest = crate::engine::compatibility::validate(source)?;
-        let hot = self
-            .modules
-            .shares_runtime(manifest.chunk_build_id.as_deref())
+        let hot = self.modules.contract == manifest.contract
+            && self
+                .modules
+                .shares_runtime(manifest.chunk_build_id.as_deref())
             && self.execute(|| {
                 self.context
                     .eval::<bool>(Source::from_bytes(

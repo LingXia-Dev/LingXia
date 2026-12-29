@@ -3,7 +3,8 @@
 > **Audience**: contributors changing host env, package-id suffixing, or
 > publish. App authors start at
 > [`docs/skill/app/project.md#environment`](../skill/app/project.md#environment).
-> Update signing and `minRuntime` live in [update-pipeline.md](update-pipeline.md).
+> See [Runtime compatibility](runtime-compatibility.md) for version rules and
+> [the update pipeline](update-pipeline.md) for signing.
 
 Two independent axes decide which server a host talks to and which lxapp
 packages it runs:

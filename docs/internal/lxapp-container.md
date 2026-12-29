@@ -43,7 +43,7 @@ flowchart LR
   `$schema`, `entry` and `framework` and leaves them out of the built manifest.
 - Network and privilege permissions live in the registry record, not the manifest.
 - `renderer` (`webview` or `gpu`) is manifest-wide and written by the build.
-- `minRuntime` is checked against the host runtime (failing with runtime-upgrade-required).
+- Apply [Runtime compatibility](runtime-compatibility.md) before executing any package, including an installed or bundled one.
 - Page paths and logic entry paths must be relative with normal segments only, no backslashes, and
   no `WebTag` child markers (`~child~`); plugin names and versions must be single safe path
   components.
@@ -54,13 +54,15 @@ flowchart LR
 
 - **Private bootstrap edge**: runtime bootstrap is exported only through a private internal link
   boundary so downstream extensions cannot call bootstrap directly or mint host authority tokens.
-- **Home app refresh order**: dev-path sources serve directly; otherwise a dev session, changed
-  dev bundled-asset digest, or newer bundled version triggers reinstall before any pending
-  downloaded update is applied. The bundle is copied and validated beside the install and
-  renamed into place: a killed install leaves the previous one or none, never a partial copy
-  whose `lxapp.json` reads as current.
+- **Home app refresh order.** Serve dev paths directly. Otherwise check the installed
+  Home's Runtime target before comparing versions. A retired target yields to the
+  bundled Home even at an equal or lower app version. Stage and validate the bundle
+  before replacing the install, then recheck pending updates. A dev session or changed
+  dev bundle also forces a refresh. Preserve [trial recovery](update-pipeline.md#release-activation-and-recovery)
+  when execution may have begun.
 - **Bundled plugins**: a `type: lxplugin` bundle ships at `lxplugin/<lxPluginId>/` in host
-  assets. When a session locks plugins, a bundled copy satisfying the declared range replaces any
+  assets. [Pinned releases](update-pipeline.md#release-activation-and-recovery) use their own verified set.
+  For unpinned sessions, a bundled copy satisfying the declared range replaces any
   installed or pending version older than it (copied to disk, recorded as release); newer versions
   still apply only at the next session start. Update staging skips server versions older than it.
 - **Typed launch parameters**: string params stay as plain query pairs; non-string JSON values pack

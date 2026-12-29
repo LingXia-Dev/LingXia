@@ -23,6 +23,8 @@ pub struct LxAppStartupOptions {
     /// The lxapp a sheet opens above, fixed when the open was asked for: the
     /// open runs later, and by then another lxapp may be in front.
     pub(crate) opener: Option<std::sync::Weak<LxApp>>,
+    /// Keep the session whose manifest supplied the resolved route.
+    pub(crate) selected: Option<std::sync::Weak<LxApp>>,
     /// The lxapp whose Logic asked for this open; a user open never ends it for a worker.
     pub(crate) caller: Option<std::sync::Weak<LxApp>>,
 }
@@ -144,6 +146,13 @@ pub fn append_page_query(path: String, query: &Value) -> Result<String, String> 
 }
 
 impl LxAppStartupOptions {
+    #[doc(hidden)]
+    pub fn for_session(mut self, app: &std::sync::Arc<LxApp>) -> Self {
+        self.release_type = app.release_type();
+        self.selected = Some(std::sync::Arc::downgrade(app));
+        self
+    }
+
     /// Creates a new `LxAppStartupOptions` from a path that may contain a query string.
     pub fn new(path_with_query: &str) -> Self {
         let (path, query_str) = if let Some(idx) = path_with_query.find('?') {

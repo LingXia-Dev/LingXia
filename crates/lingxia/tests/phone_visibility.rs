@@ -46,6 +46,7 @@ async fn every_lxapp_on_the_screen_leaves_and_returns_with_it() {
             __registerPage("pages/home/index", { data: {} });"#;
         std::fs::write(dir.join("logic.js"), logic).unwrap();
         let manifest = json!({
+            "minRuntime": env!("CARGO_PKG_VERSION"),
             "appId": appid, "version": "1.0.0", "logic": true,
             "pages": [{ "name": "home", "path": PAGE }],
         });

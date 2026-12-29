@@ -31,6 +31,15 @@ pub fn register_linked_extensions(table: &'static [(&'static str, &'static str)]
         .extend(table.iter().copied());
 }
 
+pub(crate) fn linked_versions() -> Vec<(&'static str, &'static str)> {
+    let mut versions: Vec<_> = linked()
+        .iter()
+        .flat_map(|table| table.iter().map(|(&id, &v)| (id, v)))
+        .collect();
+    versions.sort_unstable();
+    versions
+}
+
 /// The version of extension `id` this host links, if it links it.
 pub fn linked_extension_version(id: &str) -> Option<&'static str> {
     linked().as_ref()?.get(id).copied()

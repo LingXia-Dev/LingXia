@@ -1,20 +1,12 @@
-# Release versioning & npm tiers
+# Release versioning
+
+For our compatibility goals, SDK support boundaries and version comparison
+rules, start with [Runtime compatibility](runtime-compatibility.md).
+This document covers what ships together and how to publish it.
 
 The Rust workspace version is the base-library version shared by the native
 runtime, SDKs, and embedded JS runtime assets. The CLI has an explicit package
 version so it can ship hotfixes against an unchanged base.
-
-Invariants:
-
-- Compatibility is decided by major.minor only; a patch never gates anything.
-- So a patch keeps its line's View contract. A host opens a GPU page only when the page's
-  View ABI and contract hash equal its own, and no install or update compares them first: those
-  look at `minRuntime`. `scripts/release/verify-view-contract.mjs` stops a patch whose contract
-  differs from its line's first release, before the version PR and again before the tags.
-- Everything except the CLI and Runner moves together at the workspace
-  version; the CLI may run ahead on patches within the base line.
-- A host never runs a package built for a newer line than its own, and the CLI
-  never builds for a line it cannot target.
 
 ## Components
 
@@ -23,14 +15,15 @@ Invariants:
 | Rust crates and `lxdev` | crates.io / GitHub Release | workspace version |
 | SDK (Apple/Android/Harmony) | GitHub Release | workspace version |
 | CLI and Runner | GitHub Release | CLI package version |
-| npm packages | npm registry | two compatibility tiers below |
+| npm packages | npm registry | see npm compatibility below |
 
 ## npm compatibility
 
-### Tier 1 — base runtime
+### LingXia packages
 
-`@lingxia/webview` (which carries the bridge) and `@lingxia/logic` release at the
-workspace version with the Rust crates and SDKs.
+The workspace versions `@lingxia/view`, `@lingxia/webview`, `@lingxia/logic`
+and `@lingxia/test` together. Projects resolve packages on their target
+major.minor line. Patches may differ.
 
 - The CLI embeds the bridge runtime built from `@lingxia/webview`. Its build rejects
   a package version that differs from `package.metadata.lingxia.bridge-version`.
@@ -42,24 +35,18 @@ workspace version with the Rust crates and SDKs.
 - Bridge and native `lingxia-lxapp` must share the [wire contract](bridge-protocol.md)
   (`v: 2`); both release with the base runtime.
 
-### Tier 2 — framework libraries
-
-The libraries an lxapp builds with: `@lingxia/webview` (bundled into pages),
-`@lingxia/logic` (what Logic imports) and `@lingxia/test` (lxapp tests). Their
-major.minor must match the base runtime; patches may differ.
-
 Published internal `@lingxia/*` dependencies use `~M.m.P`, floored at the
 published patch. Scaffolds use `~M.m.0`, allowing packages ahead of or behind
 the base patch to resolve on the same minor line. The release scripts
 version all npm packages together; there is no `npm:<package>` component.
 
-Liuli (`@liulidesign/core`, `charts`, `jinshu`) is not in that set: it releases
-on its own line through its own workflow and peers `@lingxia/*` on one minor line
-(`>=0.40.0 <0.41.0`), the View contract's, so each LingXia minor needs a Liuli
-release that moves that peer range. The CLI scaffolds the Liuli line it was built
-with; an installed Liuli whose peer range excludes the installed `@lingxia/view`
-is an error in `check`, `build`, `dev` and `doctor --project`, unless either is a
-linked checkout. The `minRuntime` rule below covers `@lingxia/*` only.
+### Liuli
+
+Liuli (`@liulidesign/core`, `charts`, `jinshu`) releases independently.
+Its peer range must admit the project's View version. A new SDK line needs
+a corresponding Liuli release when the current range excludes it. The CLI
+checks published peers during project validation. Linked checkouts bypass
+that check.
 
 Liuli is released by hand, and no workspace release waits for it. The release PR of a new
 minor also moves Liuli's version and peer ranges: `version.sh` leaves them, the CLI bakes in
@@ -72,20 +59,17 @@ no version for.
 
 ## `minRuntime` is a build target
 
-`minRuntime` gates on major.minor everywhere; patches never gate. The host
-refuses a package whose line is above its own (`hostUpgradeRequired`), and a
-downloaded or bundled one below `lingxia_update::OLDEST_READABLE_PACKAGE_LINE`
-(`appIncompatible`), before reading its fields: the runtime keeps no shims for
-older packages, so a change that stops reading an older line's output raises
-that floor. A manifest the runtime refuses is `appIncompatible` too, also at open; an
-installed package is not refused for its line alone, so its update can replace it. The CLI builds only for lines in
-`[build-target floor, CLI line]` and refuses others with the CLI to use instead.
-`lingxia dev` and `lingxia build` use that window for a standalone lxapp and for
-a host project: SDK pins must agree and sit in the window, each embedded lxapp's
-`minRuntime` must not exceed the host, and `@lingxia/*` packages sit on the
-lxapp's `minRuntime` line — neither older nor newer, since a newer package may
-call APIs that line's host lacks. A newer CLI compiles an older project inside
-the window without an environment variable.
+Use the [build and launch rules](runtime-compatibility.md#build-and-launch-decisions)
+when changing CLI output. A patch must preserve its line's View contract.
+When retiring a line, raise the relevant floor in the release PR and document
+which packages need rebuilding. Keep both floors at or below the new SDK line.
+
+The CLI embeds its own View contract at build time. When moving to a new
+line, record the previous line’s first published `ABI/hash` in the
+[`view-lines.json` history](../../tools/lingxia-cli/src/commands/publish/view-lines.json)
+if it remains supported. Keep its [reader](view-authoring.md#module-compatibility).
+Move `oldest` only when retiring a line. Fetch release tags and run
+`node scripts/release/verify-view-contract.mjs X.Y.Z` before release.
 
 A change to CLI-generated output that a host line inside the window cannot read
 must either emit the old form for that `minRuntime` or raise the CLI's

@@ -33,7 +33,7 @@ fn emit_update_failed_event(
 
 #[derive(Clone)]
 struct BoundLxAppUpdateHost {
-    context_lxapp: Arc<lxapp_runtime::LxApp>,
+    platform: Arc<Platform>,
     target_appid: String,
     release_type: Channel,
     current_version_hint: Option<String>,
@@ -43,13 +43,13 @@ struct BoundLxAppUpdateHost {
 
 impl BoundLxAppUpdateHost {
     fn new(
-        context_lxapp: Arc<lxapp_runtime::LxApp>,
+        platform: Arc<Platform>,
         target_appid: String,
         release_type: Channel,
         current_version_hint: Option<String>,
     ) -> Self {
         Self {
-            context_lxapp,
+            platform,
             target_appid,
             release_type,
             current_version_hint,
@@ -58,7 +58,7 @@ impl BoundLxAppUpdateHost {
     }
 
     fn manager(&self) -> UpdateManager {
-        UpdateManager::new(self.context_lxapp.clone())
+        UpdateManager::for_platform(self.platform.clone())
     }
 }
 
@@ -196,7 +196,10 @@ impl LxAppUpdateHost for BoundLxAppUpdateHost {
     fn is_bundled_available(&self) -> bool {
         // Host assets belong to release; an explicit draft must come from its feed.
         self.release_type == Channel::Release
-            && bundled_lxapp_available(&self.context_lxapp, &self.target_appid)
+            && self
+                .platform
+                .read_asset(&format!("{}/lxapp.json", self.target_appid))
+                .is_ok()
     }
 
     fn register_builtin_bundle(&self) -> Result<(), UpdateError> {
@@ -214,6 +217,17 @@ impl LxAppUpdateHost for BoundLxAppUpdateHost {
 }
 
 impl UpdateManager {
+    /// Stage a replacement via the ordinary signed update path even when setup
+    /// failed before a session could be registered. Activation waits for open.
+    pub(crate) fn repair_on_next_open(platform: Arc<Platform>, appid: &str, channel: Channel) {
+        if !lxapp_runtime::is_ota_managed_appid(appid) || !crate::provider::has_update_provider() {
+            return;
+        }
+        let host = BoundLxAppUpdateHost::new(platform, appid.to_owned(), channel, None);
+        // A failed bundled install is never the baseline for OTA repair.
+        lingxia_update::spawn_lxapp_background_update_check(host, None);
+    }
+
     pub(super) fn spawn_background_update_check_internal(
         context_lxapp: Arc<lxapp_runtime::LxApp>,
         target_appid: String,
@@ -238,7 +252,7 @@ impl UpdateManager {
         }));
         lingxia_update::spawn_lxapp_background_update_check(
             BoundLxAppUpdateHost::new(
-                context_lxapp,
+                context_lxapp.platform.clone(),
                 target_appid,
                 release_type,
                 current_version.clone(),
@@ -275,7 +289,7 @@ impl UpdateManager {
         let Some(package) = package else {
             return Ok(None);
         };
-        lingxia_update::verify_checked_update(
+        let verified = lingxia_update::verify_checked_update(
             package,
             &lingxia_update::UpdateVerifyTarget {
                 kind: "lxapp".into(),
@@ -286,8 +300,14 @@ impl UpdateManager {
             },
             &keys,
         )
-        .map(Some)
-        .map_err(|e| lingxia_error::Error::invalid_arg(e.to_string()))
+        .map_err(|e| lingxia_error::Error::invalid_arg(e.to_string()))?;
+        if release_type == Channel::Release
+            && metadata::update_baseline(lxappid, release_type)?
+                .is_some_and(|r| r.refuses_release(&verified.version, &verified.checksum_sha256))
+        {
+            return Ok(None);
+        }
+        Ok(Some(verified))
     }
 
     async fn check_latest_update(
@@ -391,21 +411,48 @@ impl UpdateManager {
         lxappid: &str,
         release_type: Channel,
     ) -> Result<(), lingxia_error::Error> {
+        Self::apply_selected_update(runtime, lxappid, release_type, None)
+    }
+
+    pub(crate) fn apply_selected_update(
+        runtime: Arc<Platform>,
+        lxappid: &str,
+        release_type: Channel,
+        target: Option<&str>,
+    ) -> Result<(), lingxia_error::Error> {
         lxapp_runtime::refuse_registered_owner(lxappid)?;
         let downloaded = match metadata::downloaded_get(lxappid, release_type)? {
+            Some(rec) if target.is_some_and(|v| v != rec.version.to_version_string()) => {
+                return Err(lingxia_error::Error::invalid_state(
+                    "target update superseded",
+                ));
+            }
             Some(rec) => rec,
             None => return Ok(()),
         };
 
         let archive_path = PathBuf::from(&downloaded.zip_path);
+        let _archive_guard = crate::cache::protect_from_cleanup([archive_path.clone()]);
         if !archive_path.exists() {
-            metadata::downloaded_remove(lxappid, release_type)?;
+            metadata::downloaded_remove_if_current(&downloaded)?;
             return Ok(());
         }
 
-        let previous_path =
-            metadata::get(lxappid, release_type)?.map(|rec| PathBuf::from(rec.install_path));
+        // A host upgrade may have installed a newer bundled home since staging.
+        let installed = metadata::update_baseline(lxappid, release_type)?;
+        if let Some(current) = &installed
+            && !current.accepts(&downloaded.version, downloaded.checksum_sha256.as_deref())
+        {
+            return metadata::downloaded_remove_if_current(&downloaded);
+        }
+        let previous_path = installed.map(|rec| PathBuf::from(rec.install_path));
 
+        if let Some(sha) = &downloaded.checksum_sha256
+            && let Err(err) = archive::verify_sha256(&archive_path, sha)
+        {
+            metadata::downloaded_remove_if_current(&downloaded)?;
+            return Err(err);
+        }
         let version = downloaded.version.to_version_string();
         let (install_path, _cleanup_protection) = match Self::install_archive_to_dir(
             &runtime,
@@ -419,12 +466,16 @@ impl UpdateManager {
                 // A corrupt or unreadable download must not stick: the next
                 // open should fetch a fresh archive instead of failing on
                 // the same bytes forever.
-                let _ = metadata::downloaded_remove(lxappid, release_type);
+                let _ = metadata::downloaded_remove_if_current(&downloaded);
                 return Err(error);
             }
         };
 
-        if let Err(e) = Self::validate_downloaded_lxapp_manifest(lxappid, &version, &install_path) {
+        if let Err(e) = Self::validate_downloaded_lxapp_manifest(lxappid, &version, &install_path)
+            .and_then(|config| {
+                crate::plugin::snapshot::open(&install_path, &config, downloaded.snapshot.as_ref())
+            })
+        {
             if let Err(cleanup_err) = fs::remove_dir_all(&install_path) {
                 crate::error!(
                     "Failed to rollback invalid downloaded update at {}: {}",
@@ -433,7 +484,7 @@ impl UpdateManager {
                 )
                 .with_appid(lxappid);
             }
-            let _ = metadata::downloaded_remove(lxappid, release_type);
+            let _ = metadata::downloaded_remove_if_current(&downloaded);
             return Err(e);
         }
 
@@ -447,6 +498,8 @@ impl UpdateManager {
             &version,
             &install_path,
             checksum.as_deref(),
+            Some(&downloaded),
+            None,
         ) {
             if let Err(cleanup_err) = fs::remove_dir_all(&install_path) {
                 crate::error!(
@@ -459,14 +512,14 @@ impl UpdateManager {
             return Err(e);
         }
 
-        if let Some(prev) = previous_path
+        if release_type == Channel::Draft
+            && let Some(prev) = previous_path
             && prev.exists()
             && prev != install_path
         {
             let _ = fs::remove_dir_all(&prev);
         }
 
-        let _ = metadata::downloaded_remove(lxappid, release_type);
         if release_type == Channel::Release {
             lxapp_runtime::forget_builtin_bundle_source(lxappid);
         }
@@ -497,7 +550,7 @@ pub async fn ensure_first_install(
                 .await;
     }
     let host = BoundLxAppUpdateHost::new(
-        current_lxapp.clone(),
+        current_lxapp.platform.clone(),
         target_appid.to_string(),
         release_type,
         None,
@@ -509,11 +562,6 @@ pub async fn ensure_first_install(
                 .into_inner()
                 .unwrap_or_else(|| error.into())
         })
-}
-
-fn bundled_lxapp_available(current_lxapp: &Arc<lxapp_runtime::LxApp>, target_appid: &str) -> bool {
-    let manifest = format!("{target_appid}/lxapp.json");
-    current_lxapp.platform.read_asset(&manifest).is_ok()
 }
 
 /// Ensure a specific target version package is prepared before opening.
@@ -531,9 +579,14 @@ pub async fn ensure_target_version_ready(
     target_version: &str,
 ) -> Result<(), lingxia_error::Error> {
     lxapp_runtime::refuse_registered_owner(target_appid)?;
+    if let Some(app) = lxapp_runtime::try_get(target_appid)
+        && app.status() != lxapp_runtime::LxAppSessionStatus::Closed
+    {
+        app.require_version(release_type, target_version)?;
+    }
     lingxia_update::ensure_lxapp_target_version_ready(
         &BoundLxAppUpdateHost::new(
-            current_lxapp.clone(),
+            current_lxapp.platform.clone(),
             target_appid.to_string(),
             release_type,
             None,

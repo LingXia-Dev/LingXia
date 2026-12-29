@@ -42,7 +42,7 @@ pub struct ViewApp {
     worker_key: Option<String>,
     chunks: Option<crate::engine::chunks::ChunkLoader>,
     /// The chunk build the pages opened so far share, and the chunks every one of them ran.
-    warm: Option<(Option<String>, Vec<String>)>,
+    warm: Option<(String, Option<String>, Vec<String>)>,
 }
 
 impl ViewApp {
@@ -101,14 +101,16 @@ impl ViewApp {
             console,
             self.chunk_loader(),
         )?;
-        let build = crate::engine::compatibility::validate(source)?.chunk_build_id;
+        let manifest = crate::engine::compatibility::validate(source)?;
+        let build = manifest.chunk_build_id;
+        let contract = manifest.contract;
         let ran = session.chunks_run();
         self.warm = Some(match self.warm.take() {
-            Some((shared, mut chunks)) if shared == build => {
+            Some((reader, shared, mut chunks)) if shared == build && reader == contract => {
                 chunks.retain(|chunk| ran.contains(chunk));
-                (shared, chunks)
+                (reader, shared, chunks)
             }
-            _ => (build, ran),
+            _ => (contract, build, ran),
         });
         session.set_package_base(self.worker_key.as_deref().and_then(app_package_base))?;
         #[cfg(feature = "audio")]
@@ -133,7 +135,10 @@ impl ViewApp {
         if self.spare.is_some() {
             return;
         }
-        let Some((build, chunks)) = self.warm.clone().filter(|(_, chunks)| !chunks.is_empty())
+        let Some((contract, build, chunks)) = self
+            .warm
+            .clone()
+            .filter(|(_, _, chunks)| !chunks.is_empty())
         else {
             return;
         };
@@ -143,6 +148,7 @@ impl ViewApp {
             self.chunk_loader(),
             build,
             &chunks,
+            &contract,
         ) {
             Ok(spare) => self.spare = Some(spare),
             Err(error) => {

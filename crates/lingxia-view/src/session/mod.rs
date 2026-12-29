@@ -563,17 +563,20 @@ impl ViewSession {
         let catalogue_chunk = manifest.catalogue_chunk;
         let catalogue_source = manifest.catalogue_source;
         let catalogue_languages = manifest.catalogue_languages;
-        let prepared =
-            match spare.filter(|spare| spare.fits(source, manifest.chunk_build_id.as_deref())) {
-                Some(spare) => spare,
-                None => spare::Prepared::new(
-                    &runtime,
-                    &budget,
-                    chunks.clone(),
-                    manifest.chunk_build_id,
-                    &[],
-                )?,
-            };
+        let prepared = match spare.filter(|spare| {
+            spare.modules.contract == manifest.contract
+                && spare.fits(source, manifest.chunk_build_id.as_deref())
+        }) {
+            Some(spare) => spare,
+            None => spare::Prepared::new(
+                &runtime,
+                &budget,
+                chunks.clone(),
+                manifest.chunk_build_id,
+                &[],
+                &manifest.contract,
+            )?,
+        };
         prepared.console.replace(console.clone());
         let spare::Prepared {
             context,

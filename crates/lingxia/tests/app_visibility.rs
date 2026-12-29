@@ -43,6 +43,7 @@ fn package(root: &std::path::Path, appid: &str) -> std::path::PathBuf {
         });"#;
     std::fs::write(dir.join("logic.js"), logic).unwrap();
     let mut manifest = json!({
+        "minRuntime": env!("CARGO_PKG_VERSION"),
         "appId": appid,
         "version": "1.0.0",
         "logic": true,

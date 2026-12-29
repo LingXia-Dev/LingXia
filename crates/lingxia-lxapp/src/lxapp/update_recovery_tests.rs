@@ -36,13 +36,17 @@ impl Fixture {
     }
 
     fn install_channel(&self, channel: Channel) -> PathBuf {
+        self.install_version(channel, "1.0.0")
+    }
+
+    fn install_version(&self, channel: Channel, version: &str) -> PathBuf {
         let path = self.root.path().join(format!("installed-{channel}"));
         fs::create_dir_all(&path).unwrap();
         fs::write(
             path.join("lxapp.json"),
             serde_json::json!({
-                "appId": self.appid,
-                "version": "1.0.0",
+                "minRuntime":crate::SDK_RUNTIME_VERSION, "appId": self.appid,
+                "version": version,
                 "logic": false,
                 "pages": [{"name": "home", "path": "pages/home/index"}]
             })
@@ -52,7 +56,7 @@ impl Fixture {
         metadata::upsert(&metadata::LxAppRecord::new(
             &self.appid,
             channel,
-            lingxia_update::SemanticVersion::from_version(&Version::parse("1.0.0").unwrap()),
+            lingxia_update::SemanticVersion::from_version(&Version::parse(version).unwrap()),
             lxapp_fingermark(&self.appid, channel),
             path.display().to_string(),
             0,
@@ -86,6 +90,95 @@ impl Fixture {
         );
         assert!(!self.root.path().join("update.lxapp").exists());
     }
+}
+
+#[test]
+fn exact_open_preserves_other_pending_and_refuses_a_different_live_version() {
+    let _host = crate::headless_views();
+    let mut f = Fixture::new();
+    f.channel = Channel::Release;
+    f.install_previous();
+    f.stage_update(Some(serde_json::json!({
+        "minRuntime":crate::SDK_RUNTIME_VERSION, "appId":f.appid, "version":"1.1.0","logic":false,
+        "pages":[{"name":"home","path":"pages/home/index"}]
+    })));
+    let open = |target| {
+        f.manager
+            .ensure_version(f.appid.clone(), f.channel, Some(target))
+    };
+    let app = open("1.0.0").unwrap();
+    assert_eq!(app.config().version, "1.0.0");
+    app.set_status(LxAppSessionStatus::Opened);
+    let selected = LxAppStartupOptions::new("").for_session(&app);
+    assert!(Arc::ptr_eq(
+        &app,
+        &f.manager.for_open(&f.appid, &selected).unwrap()
+    ));
+    assert!(open("1.1.0").is_err());
+    assert!(!app.session.is_retired());
+    assert!(
+        metadata::downloaded_get(&f.appid, f.channel)
+            .unwrap()
+            .is_some()
+    );
+    f.manager.retire_lxapp(&f.appid).unwrap();
+    assert_eq!(open("1.1.0").unwrap().config().version, "1.1.0");
+    assert!(f.manager.for_open(&f.appid, &selected).is_err());
+}
+
+#[test]
+fn missing_trial_can_reinstall_the_same_archive_after_file_loss() {
+    let mut f = Fixture::new();
+    f.channel = Channel::Release;
+    f.stage_update(Some(serde_json::json!({
+        "minRuntime":crate::SDK_RUNTIME_VERSION, "appId":f.appid, "version":"1.1.0","logic":false,
+        "pages":[{"name":"home","path":"pages/home/index"}]
+    })));
+    let archive = f.root.path().join("update.lxapp");
+    let bytes = fs::read(&archive).unwrap();
+    let manager = UpdateManager::for_platform(f.manager.platform.clone());
+    let install = || manager.apply_update_archive(&f.appid, f.channel, "1.1.0", &archive);
+    install().unwrap();
+    let record = metadata::get(&f.appid, f.channel).unwrap().unwrap();
+    fs::remove_dir_all(record.install_path).unwrap();
+    assert!(!manager.is_installed(&f.appid, f.channel).unwrap());
+    fs::write(&archive, bytes).unwrap();
+    install().unwrap();
+    assert!(manager.is_installed(&f.appid, f.channel).unwrap());
+    assert!(install().is_err());
+}
+
+#[test]
+fn trial_retries_after_user_directory_io_recovers() {
+    let _host = crate::headless_views();
+    let f = Fixture::new();
+    let channel = Channel::Release;
+    f.install_channel(channel);
+    let mut record = metadata::get(&f.appid, channel).unwrap().unwrap();
+    metadata::remove_all(&f.appid).unwrap();
+    record.checksum_sha256 = Some("a".repeat(64));
+    metadata::upsert(&record).unwrap();
+    let blocker = f
+        .manager
+        .platform
+        .app_data_dir()
+        .join(LINGXIA_DIR)
+        .join(USER_DATA_DIR);
+    fs::create_dir_all(blocker.parent().unwrap()).unwrap();
+    fs::write(&blocker, b"blocked").unwrap();
+    let open = || f.manager.ensure_lxapp(f.appid.clone(), channel);
+    assert!(open().is_err());
+    fs::remove_file(blocker).unwrap();
+    let app = open().unwrap();
+    let needs_repair = || {
+        metadata::get(&f.appid, channel)
+            .unwrap()
+            .unwrap()
+            .needs_forward_repair()
+    };
+    assert!(needs_repair());
+    metadata::mark_ready(&app).unwrap();
+    assert!(!needs_repair());
 }
 
 #[test]
@@ -216,7 +309,7 @@ fn explicit_channel_switch_applies_the_pending_target_package() {
     release.set_status(LxAppSessionStatus::Opened);
     f.channel = Channel::Draft;
     f.stage_update(Some(serde_json::json!({
-        "appId": f.appid, "version": "1.1.0", "logic": false,
+        "minRuntime":crate::SDK_RUNTIME_VERSION, "appId": f.appid, "version": "1.1.0", "logic": false,
         "pages": [{"name": "home", "path": "pages/home/index"}]
     })));
     let draft = f
@@ -315,7 +408,7 @@ async fn failed_pending_update_recreates_previous_install_after_teardown() {
             old.set_status(LxAppSessionStatus::Opened);
             f.stage_update(invalid_manifest.then(|| {
                 serde_json::json!({
-                    "appId": "another.app",
+                    "minRuntime":crate::SDK_RUNTIME_VERSION, "appId": "another.app",
                     "version": "1.1.0"
                 })
             }));
@@ -380,7 +473,7 @@ fn a_pending_update_needing_an_extension_this_host_lacks_keeps_the_previous_inst
     crate::host::register_linked_extensions(LINKED);
     let staged = |f: &Fixture, line: &str| {
         f.stage_update(Some(serde_json::json!({
-            "appId": f.appid, "version": "1.1.0", "logic": false,
+            "minRuntime":crate::SDK_RUNTIME_VERSION, "appId": f.appid, "version": "1.1.0", "logic": false,
             "pages": [{"name": "home", "path": "pages/home/index"}],
             "nativeExtensions": { "com.test.recovery-scanner": line },
         })));
@@ -407,4 +500,85 @@ fn a_pending_update_needing_an_extension_this_host_lacks_keeps_the_previous_inst
         .unwrap();
     assert_eq!(app.current_version(), "1.1.0");
     accepted.manager.retire_lxapp(&accepted.appid).unwrap();
+}
+
+#[test]
+fn a_host_upgrade_replaces_a_retired_home_even_if_its_version_is_higher() {
+    let f = Fixture::new();
+    let path = f.install_version(f.channel, "2.0.0");
+    let installed = || runtime_bootstrap::installed_home_version(&f.appid, f.channel).unwrap();
+    assert_eq!(installed().unwrap().to_string(), "2.0.0");
+    let file = path.join("lxapp.json");
+    let mut app: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    app["minRuntime"] = "0.30.1".into();
+    fs::write(&file, app.to_string()).unwrap();
+    assert!(installed().is_none());
+    let runtime = f.manager.platform.clone();
+    let install = || UpdateManager::install_from_assets(runtime.clone(), &f.appid, "1.0.0");
+    assert!(install().is_err());
+    assert_eq!(
+        metadata::get(&f.appid, f.channel)
+            .unwrap()
+            .unwrap()
+            .install_path,
+        path.display().to_string()
+    );
+    app["version"] = "1.0.0".into();
+    app["minRuntime"] = crate::SDK_RUNTIME_VERSION.into();
+    runtime.put_asset(
+        format!("{}/lxapp.json", f.appid),
+        app.to_string().into_bytes(),
+    );
+    runtime.put_asset(
+        format!("{}/pages/home/index.js", f.appid),
+        b"export {}".to_vec(),
+    );
+    install().unwrap();
+    assert_eq!(installed().unwrap().to_string(), "1.0.0");
+}
+
+#[test]
+fn a_host_upgrade_supersedes_the_previous_pending_home() {
+    let _host = crate::headless_views();
+    let f = Fixture::new();
+    f.stage_update(Some(serde_json::json!({
+        "minRuntime":crate::SDK_RUNTIME_VERSION, "appId": f.appid, "version": "1.1.0", "logic": false,
+        "pages": [{"name": "home", "path": "pages/home/index"}]
+    })));
+    let installed = f.install_version(f.channel, "2.0.0");
+    for _ in 0..2 {
+        let app = f.manager.ensure_lxapp(f.appid.clone(), f.channel).unwrap();
+        assert_eq!(app.lxapp_dir, installed);
+        assert_eq!(app.current_version(), "2.0.0");
+        f.assert_download_discarded();
+        f.manager.retire_lxapp(&f.appid).unwrap();
+    }
+}
+
+#[test]
+fn cleaning_a_stale_download_preserves_its_replacement() {
+    let f = Fixture::new();
+    f.stage_update(None);
+    let old = metadata::downloaded_get(&f.appid, f.channel)
+        .unwrap()
+        .unwrap();
+    let path = f.root.path().join("update.lxapp");
+    metadata::downloaded_upsert(&f.appid, f.channel, "2.1.0", &path, None).unwrap();
+    let stale = metadata::LxAppRecord::new(
+        &f.appid,
+        f.channel,
+        old.version.clone(),
+        lxapp_fingermark(&f.appid, f.channel),
+        "stale".into(),
+        0,
+    );
+    assert!(metadata::activate(&stale, &old).is_err());
+    assert!(metadata::get(&f.appid, f.channel).unwrap().is_none());
+    metadata::downloaded_remove_if_current(&old).unwrap();
+    let new = metadata::downloaded_get(&f.appid, f.channel)
+        .unwrap()
+        .unwrap();
+    assert_eq!(new.version.to_version_string(), "2.1.0");
+    assert!(path.exists());
+    metadata::downloaded_remove_if_current(&new).unwrap();
 }

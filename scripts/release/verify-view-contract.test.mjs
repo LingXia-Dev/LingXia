@@ -16,9 +16,19 @@ function repository(t) {
   git("init", "-q");
   const source = join(root, "crates/lingxia-view/src/protocol/generated.rs");
   mkdirSync(dirname(source), { recursive: true });
+  const table = join(root, "tools/lingxia-cli/src/commands/publish/view-lines.json");
+  mkdirSync(dirname(table), { recursive: true });
+  const targets = (history) => writeFileSync(table, JSON.stringify({ oldest: "0.41", history }));
+  targets({});
   return {
+    targets,
     contract(hash, abi = 7) {
       writeFileSync(source, `pub const VIEW_ABI: u32 = ${abi};\npub const VIEW_CONTRACT: &str = "${hash}";\n`);
+    },
+    reader(pair) {
+      const dir = join(root, "crates/lingxia-view/src/engine");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "readers.txt"), pair + "\n");
     },
     release(...tags) {
       git("add", "-A");
@@ -35,6 +45,7 @@ function repository(t) {
 test("a patch whose View contract is not its line's is stopped, and told the version it needs", (t) => {
   const repo = repository(t);
   repo.contract("aaaa");
+  repo.release("lingxia-view-v0.40.0");
   repo.release("lingxia-crates-v0.41.0", "lingxia-cli-v0.41.0");
   assert.ok(repo.verify("0.41.1").ok);
 
@@ -43,13 +54,24 @@ test("a patch whose View contract is not its line's is stopped, and told the ver
   assert.equal(changed.ok, false);
   assert.match(changed.text, /7\/aaaa in lingxia-crates-v0\.41\.0, 7\/bbbb here/);
   assert.match(changed.text, /Release it as 0\.42\.0/);
-  assert.ok(repo.verify("0.42.0").ok, "a new minor may change it");
+  repo.targets({ "0.41": "7/aaaa" });
+  assert.equal(repo.verify("0.42.0").ok, false);
+  assert.equal(repo.verify("1.0.0").ok, false);
+  repo.reader("7/bbbb 7/aaaa");
+  assert.ok(repo.verify("0.42.0").ok);
+  repo.release("lingxia-view-v0.42.0");
+  assert.equal(repo.verify("1.0.0").ok, false, "a released line needs a historical entry");
+  repo.targets({ "0.41": "7/aaaa", "0.42": "7/bbbb" });
+  assert.ok(repo.verify("1.0.0").ok);
+  assert.equal(repo.verify("0.41.1").ok, false, "old hosts cannot read new modules");
+  repo.contract("cccc");
+  assert.equal(repo.verify("1.0.0").ok, false, "each decoder needs its own evidence");
 });
 
 test("a line is held to its first release, not to its latest", (t) => {
   const repo = repository(t);
   repo.contract("aaaa");
-  repo.release("lingxia-view-v0.41.0");
+  repo.release("lingxia-view-v0.40.0", "lingxia-view-v0.41.0");
   repo.contract("bbbb");
   repo.release("lingxia-view-v0.41.2", "lingxia-view-v0.41.10");
   assert.equal(repo.verify("0.41.11").ok, false);
@@ -73,4 +95,19 @@ test("a checkout without the release tags is no proof", (t) => {
   assert.equal(line.ok, false);
   assert.match(line.text, /no release tag of 0\.41 is here .*fetch them/);
   assert.ok(repo.verify("0.41.0").ok, "a new line has none yet");
+});
+
+test("retired lines need no reader, supported lines require the original contract", (t) => {
+  const repo = repository(t);
+  repo.contract("old");
+  repo.release("lingxia-sdk-v0.40.0");
+  repo.contract("aaaa");
+  assert.ok(repo.verify("0.41.0").ok);
+  repo.release("lingxia-sdk-v0.41.1");
+  repo.targets({ "0.41": "7/aaaa" });
+  assert.equal(repo.verify("0.42.0").ok, false);
+  repo.release("lingxia-sdk-v0.41.0");
+  assert.ok(repo.verify("0.42.0").ok);
+  repo.targets({ "0.41": "7/wrong" });
+  assert.equal(repo.verify("0.42.0").ok, false);
 });

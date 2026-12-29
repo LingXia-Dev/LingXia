@@ -52,6 +52,7 @@ async fn home() -> tokio::sync::MutexGuard<'static, Arc<lingxia::LxApp>> {
         });
         let root = sources();
         let manifest = json!({
+            "minRuntime": env!("CARGO_PKG_VERSION"),
             "appId": HOME, "version": "1.0.0", "logic": true, "renderer": "gpu",
             "pages": [{ "name": "home", "path": "pages/home/index.js" }],
             "plugins": {

@@ -84,6 +84,9 @@ fn should_navigate_to_app(
     }
 
     if lxapp.appid == options.appid {
+        if let Some(version) = options.target_version.as_deref() {
+            lxapp.require_version(lxapp.release_type(), version)?;
+        }
         return Ok(false);
     }
 
@@ -131,13 +134,16 @@ async fn do_navigate_to_app(
 
     let target_app = await_or_cancel(
         cancel,
-        crate::ensure_lxapp_ready(&target_appid, release_type),
+        crate::lxapp::ensure_version_ready(&target_appid, release_type, target_version),
     )
     .await?;
     let (startup_options, _) = build_startup_options(&target_app, &options)?;
-    let release_type = startup_options.release_type;
+    let release_type = target_app.release_type();
 
-    lxapp.navigate_to(target_appid.clone(), startup_options)?;
+    lxapp.navigate_to(
+        target_appid.clone(),
+        startup_options.for_session(&target_app),
+    )?;
 
     crate::schedule_lxapp_update_check(&target_appid, release_type);
     Ok(())

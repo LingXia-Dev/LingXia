@@ -59,6 +59,7 @@ async fn home_is_released_before_the_update_provider_answers() {
         .unwrap();
     let package = tempfile::tempdir().unwrap();
     let manifest = json!({
+        "minRuntime": env!("CARGO_PKG_VERSION"),
         "appId": home, "version": "1.0.0", "logic": false,
         "pages": [{ "name": "home", "path": "pages/home/index" }]
     });

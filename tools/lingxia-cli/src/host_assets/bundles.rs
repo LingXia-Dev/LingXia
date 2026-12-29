@@ -391,7 +391,7 @@ fn prepare_plugin_bundle(
             source.bundle_dir.display()
         ));
     }
-    let version = read_lxplugin_version(&manifest, plugin_id, &config_key)?;
+    let version = read_lxplugin_version(&manifest, plugin_id, &config_key, true)?;
     let asset_name = plugin_asset_name(plugin_id);
     let (output_dir, into_session) = plugin_output_dir(
         &source.bundle_dir,
@@ -425,13 +425,18 @@ fn prepare_plugin_bundle(
             prepared.dist_dir.display()
         ));
     }
-    read_lxplugin_version(&built, plugin_id, &config_key)?;
+    read_lxplugin_version(&built, plugin_id, &config_key, false)?;
     Ok(prepared)
 }
 
 /// The `version` of an `lxplugin.json` whose `lxPluginId` is `plugin_id`. A `minRuntime` must lie
 /// in the host lines this CLI builds, as for a bundled lxapp.
-fn read_lxplugin_version(path: &Path, plugin_id: &str, config_key: &str) -> Result<String> {
+fn read_lxplugin_version(
+    path: &Path,
+    plugin_id: &str,
+    config_key: &str,
+    source: bool,
+) -> Result<String> {
     let value: serde_json::Value = serde_json::from_str(&fs::read_to_string(path)?)
         .with_context(|| format!("{} is not valid JSON", path.display()))?;
     let declared = value
@@ -456,10 +461,13 @@ fn read_lxplugin_version(path: &Path, plugin_id: &str, config_key: &str) -> Resu
             path.display()
         )
     })?;
-    if let Some(min_runtime) = crate::versions::lxplugin_min_runtime(&value)? {
-        crate::versions::ensure_build_target(&min_runtime)
-            .with_context(|| format!("{config_key}: {}", path.display()))?;
+    if source {
+        crate::versions::plugin_build_target(&value).map(|_| ())
+    } else {
+        crate::versions::packaged_plugin_target(&value)
+            .and_then(|min| crate::versions::ensure_build_target(&min))
     }
+    .with_context(|| format!("{config_key}: {}", path.display()))?;
     Ok(version.to_string())
 }
 
@@ -839,6 +847,99 @@ fn cli_build_identity() -> String {
     format!("{version}+{stamp}")
 }
 
+/// Preserve the exact signed bytes. Repacking a built plugin changes its digest.
+/// Keep the overlay alive until every platform has synced the common bundles.
+pub(super) fn stage_locked_plugins(
+    root: &Path,
+    bundles: &mut Vec<PreparedResourceBundle>,
+) -> Result<Option<tempfile::TempDir>> {
+    let mut overlay = None;
+    for index in 0..bundles.len() {
+        let app = &bundles[index];
+        let lock = app.dist_dir.join(lingxia_update::PLUGIN_LOCK_FILE);
+        if app.asset_name.starts_with("lxplugin/") || !lock.try_exists()? {
+            continue;
+        }
+        let manifest: serde_json::Value =
+            serde_json::from_slice(&fs::read(app.dist_dir.join("lxapp.json"))?)?;
+        let floor = crate::versions::lxapp_min_runtime(&manifest)?;
+        let pins: BTreeMap<String, serde_json::Value> = serde_json::from_slice(&fs::read(&lock)?)?;
+        if pins.is_empty() {
+            return Err(anyhow!("empty plugin lock {}", lock.display()));
+        }
+        let declarations = manifest["plugins"]
+            .as_object()
+            .context("lock without plugin declarations")?;
+        for decl in declarations.values() {
+            let id = decl["lxPluginId"].as_str().context("missing lxPluginId")?;
+            if !pins
+                .get(id)
+                .is_some_and(|pin| pin["version"] == decl["version"])
+            {
+                return Err(anyhow!("missing or stale plugin lock for {id}"));
+            }
+        }
+        for (id, pin) in pins {
+            let version = pin["version"].as_str().context("missing locked version")?;
+            crate::versions::check_package_version(version)?;
+            let digest = pin["sha256"]
+                .as_str()
+                .context("missing locked sha256")?
+                .to_ascii_lowercase();
+            if id.is_empty()
+                || id.contains(['/', '\\', ':'])
+                || matches!(id.as_str(), "." | "..")
+                || !declarations.values().any(|d| d["lxPluginId"] == id)
+                || pin["channel"] != "release"
+                || digest.len() != 64
+                || !digest.bytes().all(|b| b.is_ascii_hexdigit())
+                || !lingxia_update::PluginVersionReq::parse(
+                    pin["requested"]
+                        .as_str()
+                        .context("missing plugin requirement")?,
+                )?
+                .matches(&lingxia_update::Version::parse(version)?)
+            {
+                return Err(anyhow!("invalid plugin lock for {id}"));
+            }
+            let name = plugin_asset_name(&id);
+            let filename = format!("{digest}.lxplugin");
+            let source = root.join(&name).join(&filename);
+            let bytes = fs::read(&source).with_context(|| {
+                format!("bundle the original plugin archive at {}", source.display())
+            })?;
+            lingxia_update::verify_archive_bytes(&bytes, &digest)?;
+            crate::commands::publish::verify_plugin_archive(&bytes, &id, version, &floor)?;
+            if overlay.is_none() {
+                overlay = Some(tempfile::tempdir()?);
+            }
+            let dir = overlay.as_ref().unwrap().path().join(&name);
+            let existing = bundles.iter().position(|b| b.asset_name == name);
+            if !dir.exists() {
+                if let Some(i) = existing {
+                    copy_dir_recursive(&bundles[i].dist_dir, &dir)?;
+                } else {
+                    fs::create_dir_all(&dir)?;
+                }
+            }
+            fs::write(dir.join(filename), bytes)?;
+            let hash = hash_tree(&dir, &[])?;
+            if let Some(i) = existing {
+                bundles[i].dist_dir = dir;
+                bundles[i].dist_hash = hash;
+            } else {
+                bundles.push(PreparedResourceBundle {
+                    dist_dir: dir,
+                    asset_name: name,
+                    dist_hash: hash,
+                    version: version.into(),
+                });
+            }
+        }
+    }
+    Ok(overlay)
+}
+
 pub(super) fn bundle_hashes(bundles: &[PreparedResourceBundle]) -> BTreeMap<String, String> {
     bundles
         .iter()
@@ -928,6 +1029,55 @@ fn is_apple_junk_entry(name: &std::ffi::OsStr) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn locked_plugins_ship_original_bytes_or_fail_before_sync() {
+        use super::*;
+        use serde_json::json;
+        let tmp = tempfile::tempdir().unwrap();
+        let floor = crate::versions::min_runtime_floor();
+        let app = tmp.path().join("shop");
+        fs::create_dir_all(&app).unwrap();
+        fs::write(
+            app.join("lxapp.json"),
+            json!({"minRuntime":floor,"plugins":{"p":{"lxPluginId":"pay","version":"1.0.0"}}})
+                .to_string(),
+        )
+        .unwrap();
+        let mut bundles = vec![PreparedResourceBundle {
+            dist_dir: app.clone(),
+            asset_name: "shop".into(),
+            dist_hash: String::new(),
+            version: "1.0.0".into(),
+        }];
+        let mut tar = tar::Builder::new(zstd::stream::write::Encoder::new(Vec::new(), 0).unwrap());
+        let manifest = json!({"lxPluginId":"pay","version":"1.0.0","minRuntime":floor}).to_string();
+        let mut header = tar::Header::new_gnu();
+        header.set_size(manifest.len() as u64);
+        header.set_mode(0o644);
+        header.set_cksum();
+        tar.append_data(&mut header, "lxplugin.json", manifest.as_bytes())
+            .unwrap();
+        let bytes = tar.into_inner().unwrap().finish().unwrap();
+        let sha = lingxia_update::archive_sha256_hex(&bytes);
+        fs::write(app.join(lingxia_update::PLUGIN_LOCK_FILE),json!({"pay":{"requested":"^1.0.0","version":"1.0.0","channel":"release","sha256":sha}}).to_string()).unwrap();
+        let path = tmp.path().join(format!("lxplugin/pay/{sha}.lxplugin"));
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, b"wrong").unwrap();
+        assert!(stage_locked_plugins(tmp.path(), &mut bundles).is_err());
+        fs::write(&path, &bytes).unwrap();
+        let _overlay = stage_locked_plugins(tmp.path(), &mut bundles).unwrap();
+        let dest = tmp.path().join("assets");
+        sync_resource_bundles(&dest, &bundles, None).unwrap();
+        assert_eq!(
+            fs::read(dest.join(format!("lxplugin/pay/{sha}.lxplugin"))).unwrap(),
+            bytes
+        );
+        assert!(
+            crate::commands::publish::verify_plugin_archive(&bytes, "other", "1.0.0", &floor)
+                .is_err()
+        );
+    }
+
     #[test]
     fn the_home_main_must_name_a_page_in_the_built_bundle() {
         use crate::platform::detector::PlatformType;
@@ -1801,11 +1951,25 @@ mod tests {
         let manifest = temp.path().join("lxplugin.json");
         let read = |json: &str| {
             fs::write(&manifest, json).unwrap();
-            read_lxplugin_version(&manifest, "com.example.account", "resources.bundles[x]")
+            read_lxplugin_version(
+                &manifest,
+                "com.example.account",
+                "resources.bundles[x]",
+                true,
+            )
         };
         assert_eq!(
             read(r#"{"lxPluginId":"com.example.account","version":"1.2.0"}"#).unwrap(),
             "1.2.0"
+        );
+        assert!(
+            read_lxplugin_version(
+                &manifest,
+                "com.example.account",
+                "resources.bundles[x]",
+                false
+            )
+            .is_err()
         );
         let floor = crate::versions::min_runtime_floor();
         let at_floor = format!(

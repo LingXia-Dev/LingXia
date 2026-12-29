@@ -1,3 +1,5 @@
+mod plugins;
+
 use anyhow::{Context, Result, bail};
 use colored::Colorize;
 use std::env;
@@ -62,7 +64,13 @@ pub fn execute(opts: PublishOptions) -> Result<()> {
     let lingxia_server = lingxia_server.trim_end_matches('/').to_string();
     let token = resolve_token(meta.env, &lingxia_server, opts.token)?;
     if meta.target == "lxplugin" {
-        verify_plugin_semver_compat(&cwd, &lingxia_server, &meta, package_path)?;
+        verify_plugin_semver_compat(
+            &cwd,
+            &lingxia_server,
+            &meta,
+            package_path,
+            opts.update_signing_key.as_deref(),
+        )?;
     }
     let file_name = package_path
         .file_name()
@@ -422,17 +430,145 @@ fn resolve_publish_target(
         bail!("--dry-run takes a host package: lingxia publish <PACKAGE|DIR> --dry-run");
     }
     let mut meta = resolve_meta(cwd, opts.env.as_deref(), opts.channel.as_deref())?;
-    let package = package_current_project(cwd, opts.progress.clone())?;
+    let server = resolve_lingxia_server(meta.env, opts.lingxia_server.clone())?;
+    let package = package_current_project(
+        cwd,
+        opts.progress.clone(),
+        &meta,
+        &server,
+        opts.update_signing_key.as_deref(),
+    )?;
     apply_packaged_manifest(&mut meta, &package.path)?;
     Ok((meta, package))
 }
 
-fn package_current_project(cwd: &Path, progress: Option<String>) -> Result<ResolvedPackage> {
+fn check_release_wire(dir: &Path, manifest: &serde_json::Value, floor: &str) -> Result<()> {
+    use lingxia_control_protocol::dev_session::compat;
+    if manifest["renderer"] != "gpu" {
+        return Ok(());
+    }
+    let target = compat::patch_line(floor).context("invalid minRuntime")?;
+    let cli = compat::line(env!("LINGXIA_RUST_CRATE_VERSION")).context("invalid CLI version")?;
+    // The current line follows the SDK in this checkout. Earlier hosts only
+    // understand the contract shipped in their first release.
+    let registry;
+    let expected = match target.cmp(&cli) {
+        std::cmp::Ordering::Equal => env!("LINGXIA_VIEW_WIRE"),
+        std::cmp::Ordering::Less => {
+            registry =
+                serde_json::from_str::<serde_json::Value>(include_str!("publish/view-lines.json"))?;
+            let line = format!("{}.{}", target.0, target.1);
+            registry["history"][&line]
+                .as_str()
+                .with_context(|| format!("no published View contract for Runtime {line}"))?
+        }
+        std::cmp::Ordering::Greater => bail!("minRuntime {floor} requires a newer CLI"),
+    };
+    let mut modules = Vec::new();
+    for page in manifest["pages"].as_array().into_iter().flatten() {
+        modules.push(
+            page["path"]
+                .as_str()
+                .context("missing built GPU page path")?
+                .to_owned(),
+        );
+    }
+    let chunks = dir.join("_view");
+    if chunks.try_exists()? {
+        collect_view_chunks(dir, &chunks, &mut modules, 0)?;
+    }
+    for path in &modules {
+        let header = crate::commands::dev::lxapp_manifest::module_header(&dir.join(path))
+            .with_context(|| format!("{path}: missing View module header"))?;
+        let abi = header["viewAbi"].as_u64().context("missing View ABI")?;
+        let contract = header["contract"]
+            .as_str()
+            .context("missing View contract")?;
+        if format!("{abi}/{contract}") != expected {
+            bail!(
+                "{path}: minRuntime {floor} requires View {expected}. Use the published @lingxia/view for that line or target a newer SDK with its matching CLI"
+            );
+        }
+    }
+    Ok(())
+}
+
+fn collect_view_chunks(
+    root: &Path,
+    dir: &Path,
+    modules: &mut Vec<String>,
+    depth: usize,
+) -> Result<()> {
+    if depth > 1 || dir.is_symlink() {
+        bail!("invalid View chunk directory {}", dir.display())
+    }
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        if entry.file_type()?.is_dir() {
+            collect_view_chunks(root, &path, modules, depth + 1)?;
+        } else if path.extension().is_some_and(|ext| ext == "js") {
+            if !entry.file_type()?.is_file() {
+                bail!("invalid View chunk {}", path.display())
+            }
+            modules.push(
+                path.strip_prefix(root)?
+                    .to_str()
+                    .context("invalid View chunk path")?
+                    .to_owned(),
+            );
+        }
+    }
+    Ok(())
+}
+
+fn package_current_project(
+    cwd: &Path,
+    progress: Option<String>,
+    meta: &PackageMeta,
+    server: &str,
+    signing_key: Option<&str>,
+) -> Result<ResolvedPackage> {
     // A release build; env and channel are the package's, not the build's.
-    lxapp::build_in_dir(
-        cwd,
-        lxapp::BuildOptions::cli(true, false, progress.as_deref())?,
-    )?;
+    let options = lxapp::BuildOptions::cli(true, false, progress.as_deref())?;
+    lxapp::build_for_publish(cwd, options, |dir| {
+        let mut manifest = read_project_manifest(dir, &format!("{}.json", meta.target))?;
+        check_release_wire(dir, &manifest, &meta.min_runtime)?;
+        if meta.target == "lxapp" && meta.channel.as_deref() == Some("release") {
+            let locks = plugins::lock(&mut manifest, |id, req, floor| {
+                let Some(pkg) = plugins::query(
+                    server,
+                    id,
+                    "release",
+                    req,
+                    req.starts_with('^').then_some(floor),
+                )?
+                else {
+                    return Ok(None);
+                };
+                let bytes = plugins::download(server, id, "release", &pkg, meta.env, signing_key)?;
+                verify_plugin_archive(
+                    &bytes,
+                    id,
+                    non_empty_str(&pkg["version"], "plugin version")?.as_str(),
+                    floor,
+                )?;
+                Ok(Some(pkg))
+            })?;
+            let path = dir.join(lingxia_update::PLUGIN_LOCK_FILE);
+            if path.exists() {
+                bail!("{} is reserved for the release plugin lock", path.display());
+            }
+            if locks.as_object().is_some_and(|o| !o.is_empty()) {
+                fs::write(path, serde_json::to_vec(&locks)?)?;
+                fs::write(
+                    dir.join("lxapp.json"),
+                    serde_json::to_vec_pretty(&manifest)?,
+                )?;
+            }
+        }
+        Ok(())
+    })?;
     Ok(ResolvedPackage {
         path: lxapp::package_in_dir(cwd)?,
         platform: None,
@@ -749,6 +885,7 @@ fn read_project_manifest(cwd: &Path, name: &str) -> Result<serde_json::Value> {
 fn parse_lxapp_manifest(val: &serde_json::Value) -> Result<(String, String, String)> {
     let id = non_empty_str(&val["appId"], "appId in lxapp.json")?;
     let version = non_empty_str(&val["version"], "version in lxapp.json")?;
+    crate::versions::check_package_version(&version)?;
     let min_runtime = crate::versions::lxapp_min_runtime(val)?;
     Ok((id, version, min_runtime))
 }
@@ -756,7 +893,8 @@ fn parse_lxapp_manifest(val: &serde_json::Value) -> Result<(String, String, Stri
 fn parse_lxplugin_manifest(val: &serde_json::Value) -> Result<(String, String, String)> {
     let id = non_empty_str(&val["lxPluginId"], "lxPluginId in lxplugin.json")?;
     let version = non_empty_str(&val["version"], "version in lxplugin.json")?;
-    let min_runtime = crate::versions::lxplugin_min_runtime(val)?.unwrap_or_default();
+    crate::versions::check_package_version(&version)?;
+    let min_runtime = crate::versions::plugin_build_target(val)?;
     Ok((id, version, min_runtime))
 }
 
@@ -766,7 +904,11 @@ fn parse_lxplugin_manifest(val: &serde_json::Value) -> Result<(String, String, S
 fn apply_packaged_manifest(meta: &mut PackageMeta, package: &Path) -> Result<()> {
     let (id, version, min_runtime) = match meta.target.as_str() {
         "lxapp" => parse_lxapp_manifest(&read_archive_manifest(package, "lxapp.json")?)?,
-        "lxplugin" => parse_lxplugin_manifest(&read_archive_manifest(package, "lxplugin.json")?)?,
+        "lxplugin" => {
+            let manifest = read_archive_manifest(package, "lxplugin.json")?;
+            crate::versions::packaged_plugin_target(&manifest)?;
+            parse_lxplugin_manifest(&manifest)?
+        }
         _ => return Ok(()),
     };
     if (&id, &version, &min_runtime) != (&meta.target_id, &meta.version, &meta.min_runtime) {
@@ -796,99 +938,64 @@ fn verify_plugin_semver_compat(
     server: &str,
     meta: &PackageMeta,
     package_path: &Path,
+    signing_key: Option<&str>,
 ) -> Result<()> {
     let ver = lingxia_update::Version::parse(&meta.version)
         .map_err(|e| anyhow::anyhow!("Invalid plugin version '{}': {e}", meta.version))?;
     let channel = meta.channel.as_deref().unwrap_or("release");
-    let query_url = format!(
-        "{}/api/v2/lxapp/{}/update?channel={}&version={}",
-        server.trim_end_matches('/'),
-        urlencoding::encode(meta.target_id.trim()),
-        urlencoding::encode(channel),
-        urlencoding::encode(&format!("^{}.0.0", ver.major)),
-    );
-    let agent = http_client::create_agent(30);
-    let Ok(mut resp) = agent.get(&query_url).call() else {
-        return Ok(());
-    };
-    if resp.status().as_u16() != 200 {
+    if ver.major == 0 && ver.minor == 0 {
+        // ^0.0.p admits exactly p, so no earlier release is comparable.
         return Ok(());
     }
-    let Ok(body) = resp.body_mut().read_to_string() else {
-        return Ok(());
-    };
-    let Ok(json) = serde_json::from_str::<serde_json::Value>(&body) else {
-        return Ok(());
-    };
-    if json.get("hasUpdate").and_then(serde_json::Value::as_bool) != Some(true) {
-        return Ok(());
-    }
-    let Some(pkg) = json.get("package") else {
-        return Ok(());
-    };
-    let Some(prev_version_str) = pkg.get("version").and_then(serde_json::Value::as_str) else {
-        return Ok(());
-    };
-    let Ok(prev_ver) = lingxia_update::Version::parse(prev_version_str) else {
-        return Ok(());
-    };
-    if prev_ver.major != ver.major {
-        return Ok(());
-    }
-    let Some(download_url) = pkg.get("downloadUrl").and_then(serde_json::Value::as_str) else {
-        return Ok(());
-    };
-    let resolved_download_url = if download_url.starts_with('/') {
-        format!("{}{download_url}", server.trim_end_matches('/'))
+    let base = if ver.major == 0 {
+        format!("^0.{}.0", ver.minor)
     } else {
-        download_url.to_string()
+        format!("^{}.0.0", ver.major)
     };
-    let Ok(mut pkg_resp) = agent.get(&resolved_download_url).call() else {
-        return Ok(());
-    };
-    if pkg_resp.status().as_u16() != 200 {
-        return Ok(());
-    }
-    let mut prev_bytes = Vec::new();
-    if pkg_resp
-        .body_mut()
-        .as_reader()
-        .read_to_end(&mut prev_bytes)
-        .is_err()
-    {
-        return Ok(());
-    }
-    let temp = tempfile::tempdir()?;
-    let prev_dir = temp.path().join("prev");
-    let next_dir = temp.path().join("next");
-    if extract_archive_dts_bytes(&prev_bytes, &prev_dir).is_err()
-        || !prev_dir.join("api.d.ts").is_file()
-    {
-        return Ok(());
-    }
-    let next_bytes = fs::read(package_path)?;
-    extract_archive_dts_bytes(&next_bytes, &next_dir)?;
-    if !next_dir.join("api.d.ts").is_file() {
-        bail!(
-            "Breaking plugin API change vs v{prev_version_str}: previous release exported api.d.ts, \
+    let predecessors = plugins::predecessors(channel, &base, &ver, &meta.min_runtime, |runtime| {
+        plugins::query(server, &meta.target_id, channel, &base, runtime)
+    })?;
+    for pkg in predecessors {
+        let prev_version_str = pkg["version"].as_str().context("missing plugin version")?;
+        let prev_bytes = plugins::download(
+            server,
+            &meta.target_id,
+            channel,
+            &pkg,
+            meta.env,
+            signing_key,
+        )?;
+        check_plugin_identity(&prev_bytes, &meta.target_id, prev_version_str)?;
+        let temp = tempfile::tempdir()?;
+        let prev_dir = temp.path().join("prev");
+        let next_dir = temp.path().join("next");
+        extract_archive_dts_bytes(&prev_bytes, &prev_dir)?;
+        if !prev_dir.join("api.d.ts").is_file() {
+            continue;
+        }
+        let next_bytes = fs::read(package_path)?;
+        extract_archive_dts_bytes(&next_bytes, &next_dir)?;
+        if !next_dir.join("api.d.ts").is_file() {
+            bail!(
+                "Breaking plugin API change vs v{prev_version_str}: previous release exported api.d.ts, \
              but v{} has none. Bump major version to {}.0.0.",
-            meta.version,
-            ver.major + 1
-        );
-    }
-    let problems = lxapp::check_plugin_api_compat(
-        cwd,
-        &prev_dir.join("api.d.ts"),
-        &next_dir.join("api.d.ts"),
-    )?;
-    if !problems.is_empty() {
-        bail!(
-            "Breaking plugin API change detected against published {} v{prev_version_str} (same major line ^{}.0.0):\n  {}\nBump version in lxplugin.json to {}.0.0 before publishing.",
-            meta.target_id,
-            ver.major,
-            problems.join("\n  "),
-            ver.major + 1
-        );
+                meta.version,
+                ver.major + 1
+            );
+        }
+        let problems = lxapp::check_plugin_api_compat(
+            cwd,
+            &prev_dir.join("api.d.ts"),
+            &next_dir.join("api.d.ts"),
+        )?;
+        if !problems.is_empty() {
+            bail!(
+                "Breaking plugin API change detected against published {} v{prev_version_str} (compatible line {base}):\n  {}\nBump version in lxplugin.json to {}.0.0 before publishing.",
+                meta.target_id,
+                problems.join("\n  "),
+                ver.major + 1
+            );
+        }
     }
     Ok(())
 }
@@ -918,9 +1025,34 @@ fn extract_archive_dts_bytes(archive_bytes: &[u8], out_dir: &Path) -> Result<()>
     Ok(())
 }
 
+pub(crate) fn verify_plugin_archive(
+    bytes: &[u8],
+    id: &str,
+    version: &str,
+    floor: &str,
+) -> Result<()> {
+    let manifest = check_plugin_identity(bytes, id, version)?;
+    let min = crate::versions::packaged_plugin_target(&manifest)?;
+    lingxia_update::ensure_package_line_readable(Some(&min), id, version)?;
+    lingxia_update::ensure_runtime_satisfies(&min, floor, id, version)?;
+    Ok(())
+}
+
+fn check_plugin_identity(bytes: &[u8], id: &str, version: &str) -> Result<serde_json::Value> {
+    let manifest = archive_manifest(bytes, Path::new(id), "lxplugin.json")?;
+    if manifest["lxPluginId"] != id || manifest["version"] != version {
+        bail!("expected plugin {id}@{version}");
+    }
+    Ok(manifest)
+}
+
 fn read_archive_manifest(package: &Path, name: &str) -> Result<serde_json::Value> {
     let file = fs::File::open(package)
         .with_context(|| format!("Failed to open package {}", package.display()))?;
+    archive_manifest(file, package, name)
+}
+
+fn archive_manifest(file: impl Read, package: &Path, name: &str) -> Result<serde_json::Value> {
     let decoder = zstd::stream::read::Decoder::new(file)
         .with_context(|| format!("Failed to read package {}", package.display()))?;
     let mut archive = tar::Archive::new(decoder);
@@ -1136,6 +1268,41 @@ mod tests {
     use zip::write::SimpleFileOptions;
 
     use super::{clean_arg, mask_token, validate_publish_server};
+
+    #[test]
+    fn published_pages_and_catalogues_must_match_the_declared_host() {
+        let dir = TempDir::new().unwrap();
+        let manifest = serde_json::json!({"renderer":"gpu","pages":[{"path":"page.js"}]});
+        let floor = crate::versions::min_runtime_floor();
+        let (abi, hash) = crate::view_wire::parse(include_str!(
+            "../../../../crates/lingxia-view/src/protocol/generated.rs"
+        ))
+        .unwrap();
+        let header = |hash: &str| {
+            format!(
+                "{}{}\n",
+                crate::lxapp::VIEW_MODULE_HEADER,
+                serde_json::json!({"viewAbi":abi,"contract":hash})
+            )
+        };
+        let check = |floor| super::check_release_wire(dir.path(), &manifest, floor);
+        let page = dir.path().join("page.js");
+        let catalogue = dir.path().join("_view/i18n/en.js");
+        std::fs::create_dir_all(catalogue.parent().unwrap()).unwrap();
+        let published = header(hash);
+        std::fs::write(&page, &published).unwrap();
+        std::fs::write(&catalogue, &published).unwrap();
+        check(&floor).unwrap();
+        for path in [&page, &catalogue] {
+            std::fs::write(path, header("unknown")).unwrap();
+            let error = check(&floor).unwrap_err().to_string();
+            assert!(
+                error.contains(path.file_name().unwrap().to_str().unwrap()),
+                "{error}"
+            );
+            std::fs::write(path, &published).unwrap();
+        }
+    }
 
     #[test]
     fn validate_publish_server_requires_http_scheme() {

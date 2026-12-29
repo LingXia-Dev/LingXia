@@ -148,9 +148,15 @@ async fn exact_draft_version_skips_installed_or_pending_checksum() {
 }
 
 #[tokio::test]
-async fn exact_release_keeps_version_only_shortcut() {
+async fn exact_and_normal_installed_opens_do_not_wait_for_background_downloads() {
     let host = TestHost::new(Channel::Release);
-    ensure_target_version_ready(&host, "1.0.0").await.unwrap();
+    let _background = request_lock(&host).lock_owned().await;
+    tokio::time::timeout(std::time::Duration::from_secs(1), async {
+        ensure_first_install(&host).await.unwrap();
+        ensure_target_version_ready(&host, "1.0.0").await.unwrap();
+    })
+    .await
+    .expect("an installed release must open while a download owns the lock");
     assert_eq!(host.exact_checks.load(Ordering::SeqCst), 0);
     assert_eq!(host.downloads.load(Ordering::SeqCst), 0);
 }
@@ -189,4 +195,29 @@ async fn an_app_the_provider_does_not_publish_is_only_not_found() {
     let error: lingxia_error::Error = ensure_first_install(&host).await.unwrap_err().into();
     assert_eq!(error.code(), lingxia_error::code::NOT_FOUND);
     assert_eq!(error.reason(), None);
+}
+
+#[test]
+fn response_floor_does_not_identify_the_package_format() {
+    let mut host = TestHost::new(Channel::Release);
+    for (floor, allowed) in [
+        ("0.1.0", true),
+        ("1.0.9", true),
+        ("1.1.0", false),
+        ("bad", false),
+    ] {
+        host.package.min_runtime = Some(floor.into());
+        assert_eq!(
+            ensure_runtime_version_compatible(&host, &host.package).is_ok(),
+            allowed,
+            "{floor}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn exact_query_cannot_stage_another_version() {
+    let host = TestHost::new(Channel::Release);
+    assert!(ensure_target_version_ready(&host, "1.1.0").await.is_err());
+    assert_eq!(host.downloads.load(Ordering::SeqCst), 0);
 }

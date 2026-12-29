@@ -60,6 +60,7 @@ pub(crate) fn harden(context: &JSContext) -> Result<(), String> {
 
 /// A context's module host: the first chunk failure, reported in place of what script made of it.
 pub(crate) struct Modules {
+    pub(crate) contract: String,
     failure: Rc<RefCell<Option<String>>>,
     /// The chunks `require` has run, in order: what a spare context for this app runs ahead.
     loaded: Rc<RefCell<Vec<String>>>,
@@ -77,7 +78,9 @@ impl Modules {
         abort: JSValue,
         chunks: Option<super::chunks::ChunkLoader>,
         expected_dev_build_id: Option<String>,
+        contract: &str,
     ) -> Result<Self, String> {
+        let chunk_contract = contract.to_owned();
         let failure = Rc::new(RefCell::new(None::<String>));
         let recorded = failure.clone();
         let loaded = Rc::new(RefCell::new(Vec::new()));
@@ -94,7 +97,8 @@ impl Modules {
                             chunks.as_ref(),
                             expected_dev_build_id.as_deref(),
                         )?;
-                        let value = function(&ctx, &specifier, &source).map(|(value, _)| value)?;
+                        let value = function(&ctx, &specifier, &source, &chunk_contract)
+                            .map(|(value, _)| value)?;
                         ran.borrow_mut().push(specifier);
                         Ok(value)
                     },
@@ -116,6 +120,7 @@ impl Modules {
             .call(None, (load, abort))
             .map_err(|e| super::js_error(context, e))?;
         Ok(Self {
+            contract: contract.to_owned(),
             failure,
             loaded,
             run,
@@ -148,7 +153,7 @@ impl Modules {
         source: &str,
     ) -> Result<super::bytecode::Key, String> {
         self.failure.borrow_mut().take();
-        let (page, key) = function(context, "page.js", source)?;
+        let (page, key) = function(context, "page.js", source, &self.contract)?;
         self.run
             .call::<_, ()>(None, (page,))
             .map_err(|e| self.error(super::js_error(context, e)))?;
@@ -185,8 +190,13 @@ fn function(
     context: &JSContext,
     name: &str,
     source: &str,
+    contract: &str,
 ) -> Result<(JSValue, super::bytecode::Key), String> {
-    super::compatibility::validate(source)?;
+    if super::compatibility::validate(source)?.contract != contract {
+        return Err(format!(
+            "VIEW_COMPAT: {name} and its page use different View contracts"
+        ));
+    }
     let (value, key) = <super::Active as super::Engine>::evaluate_script(context, name, source)?;
     if !value.is_function() {
         return Err(format!(

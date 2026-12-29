@@ -36,10 +36,25 @@ fn parse_manifest(source: &str) -> Result<Manifest, String> {
     serde_json::from_str(header).map_err(|error| format!("VIEW_COMPAT: invalid manifest: {error}"))
 }
 
-/// The module's manifest, once it was built for exactly this host's View contract.
+// Only explicit decoder and wire pairs extend the native contract.
+fn reader_abi(contract: &str) -> Option<u32> {
+    if contract == CONTRACT {
+        return Some(ABI);
+    }
+    let host = format!("{ABI}/{CONTRACT}");
+    include_str!("readers.txt").lines().find_map(|line| {
+        let (decoder, wire) = line.split_once(' ')?;
+        let (abi, hash) = wire.split_once('/')?;
+        if decoder != host || hash != contract {
+            return None;
+        }
+        abi.parse().ok()
+    })
+}
+
 pub(crate) fn validate(source: &str) -> Result<Manifest, String> {
     let manifest = parse_manifest(source)?;
-    if manifest.view_abi != ABI || manifest.contract != CONTRACT {
+    if reader_abi(&manifest.contract) != Some(manifest.view_abi) {
         return Err(format!(
             "VIEW_COMPAT: this View bundle needs View contract {}/{}, but the native host has {ABI}/{CONTRACT}; build the lxapp and the app with the same LingXia version",
             manifest.view_abi, manifest.contract
@@ -77,9 +92,15 @@ fn ua_platform(platform: &'static str) -> &'static str {
     }
 }
 
+#[cfg(test)]
 pub(crate) fn install(context: &super::JSContext) -> Result<(), String> {
+    install_reader(context, CONTRACT)
+}
+
+pub(crate) fn install_reader(context: &super::JSContext, contract: &str) -> Result<(), String> {
+    let abi = reader_abi(contract).ok_or("VIEW_COMPAT: unsupported reader")?;
     let host = serde_json::json!({
-        "viewAbi": ABI, "contract": CONTRACT, "version": env!("CARGO_PKG_VERSION"),
+        "viewAbi": abi, "contract": contract, "version": env!("CARGO_PKG_VERSION"),
         "platform": PLATFORM, "uaPlatform": ua_platform(PLATFORM),
     });
     context
@@ -106,14 +127,13 @@ mod tests {
     }
 
     #[test]
-    fn only_a_module_of_this_exact_contract_loads_and_it_is_checked_before_any_code_runs() {
+    fn unknown_contracts_are_rejected_before_any_code_runs() {
         let source = |manifest: serde_json::Value| {
             format!("{PREFIX}{manifest}\nthrow new Error('must not execute');")
         };
         let manifest = || crate::session::tests::manifest();
         assert!(validate(&source(manifest())).is_ok());
         let mut refused = Vec::new();
-        // Equality both ways: a host of the previous ABI refuses this one's bundles, as this host refuses its.
         for abi in [ABI - 1, ABI + 1] {
             let mut other = manifest();
             other["viewAbi"] = abi.into();

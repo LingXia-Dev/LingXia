@@ -77,6 +77,7 @@ thread_local! {
     /// Whether [`headless_views`] holds this thread's GPU views, which fail at once without a factory.
     pub(crate) static GPU_VIEWS_HELD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
+mod preflight;
 #[cfg(all(feature = "test-utils", feature = "js-appservice"))]
 pub mod test_context;
 mod update;
@@ -156,9 +157,9 @@ pub use lxapp::{
     display_language_state_update, display_right_to_left, dispose_page_instance,
     dispose_page_instance_by_id, drain_lxapps, end_display_language_test_run, ensure_builtin_lxapp,
     ensure_control_lxapp, ensure_control_surface_lxapp, ensure_host_surface_owner, ensure_lxapp,
-    ensure_lxapp_ready, ensure_ordinary_app_target, find_page_by_instance_id, find_page_by_webtag,
-    get_current_lxapp, get_platform, host_appearance_dark, host_appearance_state,
-    host_appearance_update, host_class, init, initialize_display_language,
+    ensure_lxapp_ready, ensure_ordinary_app_target, ensure_version_ready, find_page_by_instance_id,
+    find_page_by_webtag, get_current_lxapp, get_platform, host_appearance_dark,
+    host_appearance_state, host_appearance_update, host_class, init, initialize_display_language,
     initialize_host_appearance, install_display_language_session_override, installed_lxapp_path,
     is_declared_icon_reference, is_dev_bundle_appid, is_dev_session, is_host_bundled_lxapp,
     is_public_network_address, is_pull_down_refresh_enabled, keep_responsive_for_development,
@@ -264,6 +265,7 @@ pub fn js_lxapp_supported() -> bool {
 
 #[doc(hidden)]
 pub mod __private {
+    pub use crate::preflight::register_view_reader;
     pub use lingxia_log::{LogBuilder, LogLevel, LogTag};
 
     tokio::task_local! {

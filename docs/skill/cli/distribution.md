@@ -16,7 +16,16 @@ Uploads a package to the LingXia server (OS stores are `lingxia store`).
 
 - `lingxia publish` in an lxapp or lxplugin project builds it, then uploads the
   id, version, and `minRuntime` of the built package's `lxapp.json` or
-  `lxplugin.json`.
+  `lxplugin.json`. Both archives require `minRuntime`. If plugin source omits
+  it, the CLI writes its base Runtime line at patch zero.
+- Publishing an lxapp to release resolves plugin ranges against the app's
+  `minRuntime` and pins versions and digests in the archive. Publish the
+  plugins first. Draft keeps the declared ranges.
+- Give a plugin fix a higher version than the latest release for its target
+  Runtime. The CLI must be able to verify the previous release on that line.
+- For prod plugin dependencies signed with a different key, set
+  `LINGXIA_PLUGIN_PUBLIC_KEYS` to one or two comma-separated trusted public
+  keys. Otherwise the CLI verifies with the publishing key's public half.
 - `lingxia publish <PACKAGE|DIR>` uploads a host package `lingxia package`
   wrote (Android APK, macOS or Windows update zip), from any directory; a
   `dist/<platform>` directory resolves to its manifest's update payload.

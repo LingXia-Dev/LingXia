@@ -8,15 +8,17 @@ cross-component rules those implementations must preserve.
 
 Invariants:
 
-- Versions only move forward. The client decides; the server only reports its
-  latest package.
+- Versions only move forward. The provider may select the highest compatible
+  candidate. The client decides whether to install it and repeats the comparison
+  against the current install when promoting a staged lxapp or plugin.
 - The host build decides whether signatures are required; nothing a request
   carries can waive verification.
 - Install metadata is committed last, so a failed update always leaves the
   previous install usable.
 - An lxapp update applies only when no live instance of it exists.
-- A plugin never runs a version older than the host's bundled copy; see
-  [lxapp-container.md](lxapp-container.md).
+- A matching bundled copy sets a floor for unpinned plugins. Release
+  snapshots require the exact published version and digest. See
+  [Runtime compatibility](runtime-compatibility.md).
 - A handoff to the OS (installer started, store opened) is not a successful
   install; only the next cold start confirms one.
 
@@ -34,6 +36,69 @@ without disk, network or UI), `lingxia-service` (host update coordination),
 
 Both pipelines share signature verification. Host build environment and lxapp
 channel are independent; see [env-version.md](env-version.md).
+
+## Lxapp and plugin selection
+
+Cloud v2 latest and range queries follow the
+[Runtime selection rules](runtime-compatibility.md#serving-two-host-generations).
+Encode plugin caret ranges in `targetVersion`. Deploy server support before
+enabling these clients. Recheck identity, signature, range and package
+requirements on the host.
+
+An installed app opens without waiting for a background download. A missing
+install joins the update queue and rechecks local state before fetching.
+
+An exact request must open that version. If another version is live, keep
+it running and ask the caller to close it and retry. Leave unrelated
+pending updates staged.
+
+A bundled home upgrade can overtake a download between cold starts.
+Discard the stale pending record only if it still identifies that download.
+A plugin's valid installed copy also sets a floor while it satisfies the
+current declaration. A new declaration outside that range can switch the
+dependency. The bundled floor still applies to matching copies.
+
+## Release activation and recovery
+
+- **Publish.** Resolve plugins against the app target. Verify each archive's
+  identity, digest, Runtime requirements and production signature. Write
+  exact versions to the built manifest and record each plugin ID, requested
+  range, version, channel and SHA-256 in `lxplugin-lock.json`. Source and
+  draft declarations keep their ranges.
+- **Check plugin API changes.** Compare against the latest release available
+  at the plugin target and against the global head when advancing it.
+  Reject ambiguous history and non-200 responses.
+- **Activate.** Verify each pinned archive against the lock, host and app
+  target. Protect staged directories until one redb transaction consumes
+  the matching pending record and commits the app and plugins together.
+  Unlocked packages resolve plugins per session.
+- Offline archive installs and built-in assets with a release lock require a
+  verified snapshot for the same app or the original compressed plugin at
+  `lxplugin/<id>/<lowercase-sha256>.lxplugin` in host assets. An unpacked
+  directory cannot establish the archive digest. Check every pin before
+  selecting the new app. On failure remove only directories created by that
+  attempt. A reused directory still belongs to the previous installation.
+- Release OTA installs occupy a separate trial key. Reads prefer the trial.
+  Both slots and pending plugin directories survive orphan cleanup. Only a
+  matching installation path can confirm the trial at page `OnReady`.
+  Retry transient setup errors on the same trial.
+- If trial files disappear before execution, use the previous install if
+  available. Allow a fresh download of the same release only with its
+  original digest. After execution may have begun, allow identical repair
+  or a newer release and never fall back to older code.
+- A confirmed format refusal before execution restores the previous install
+  or quarantines a failed first install. Require a higher version to replace
+  that release. Silence, process exit and timeout alone cannot justify rollback.
+- An OTA-managed app whose setup fails can stage a newer signed candidate
+  using the host platform and update provider without a live app. Compare
+  against the actual install, even after a bundled home install fails. Normal open
+  rechecks the package. Recovery grants no additional session authority.
+  A host downgrade still requires separate validation of storage compatibility,
+  trust policy and plugin availability on the old SDK.
+
+- Check engines, View modules and extensions before announcing a download
+  as ready. Cache one deterministic refusal per app and channel, scoped
+  to the service, release digest and host capabilities. Recheck on activation.
 
 ## Package download
 
@@ -72,9 +137,8 @@ keep their short deadlines.
   `channel: ""`.
 - Providers must preserve the exact signed bytes. Request-controlled fields
   must not select the signature verification scheme.
-- After unpacking an lxapp, validate its own `lxapp.json`: expected app id,
-  version, and compatible runtime. Response `minRuntime` permits early refusal
-  but cannot replace this check.
+- After unpacking an app or plugin, verify its ID, version and
+  [Runtime target](runtime-compatibility.md#build-and-launch-decisions).
 - **Commit install metadata last.** On unpack or validation failure, discard
   the failed candidate and its download record, retain the previous install,
   and allow the next open to fetch fresh bytes. Delete the previous install

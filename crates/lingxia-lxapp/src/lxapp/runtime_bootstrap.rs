@@ -122,18 +122,24 @@ fn content_hash(mut files: Vec<(String, Vec<u8>)>) -> String {
         .collect()
 }
 
-fn installed_home_version(
+pub(super) fn installed_home_version(
     appid: &str,
     release_type: Channel,
 ) -> Result<Option<Version>, lingxia_error::Error> {
-    let Some(record) = metadata::get(appid, release_type)? else {
+    let Some(record) = metadata::recover_missing_trial(appid, release_type)? else {
         return Ok(None);
     };
 
+    if record.needs_forward_repair() {
+        return Ok(Some(Version {
+            major: record.version.major,
+            minor: record.version.minor,
+            patch: record.version.patch,
+        }));
+    }
     let install_path = Path::new(&record.install_path);
     let manifest_path = install_path.join("lxapp.json");
     if record.install_path.trim().is_empty() || !install_path.is_dir() || !manifest_path.is_file() {
-        let _ = metadata::remove(appid, release_type);
         return Ok(None);
     }
 
@@ -144,13 +150,22 @@ fn installed_home_version(
     let config = LxAppConfig::from_value(manifest_json).map_err(|e| {
         lingxia_error::Error::invalid_data(format!("{}: {}", manifest_path.display(), e))
     })?;
+    // A retired Home cannot outrank the compatible copy shipped by the host.
+    // Keep its record until the bundled replacement passes staging and commits.
+    if let Err(error) = lingxia_update::ensure_package_line_readable(
+        config.minRuntime.as_deref(),
+        appid,
+        &config.version,
+    ) {
+        warn!("Reinstalling bundled home: {}", error).with_appid(appid.to_string());
+        return Ok(None);
+    }
     if config.get_initial_route().trim().is_empty() {
         warn!(
             "Installed home lxapp manifest has no pages: {}; reinstalling bundled home app",
             manifest_path.display()
         )
         .with_appid(appid.to_string());
-        let _ = metadata::remove(appid, release_type);
         return Ok(None);
     }
 
@@ -409,12 +424,21 @@ fn init_with_native_authority(
             home_app_version,
         ) {
             error!("Failed to install home LxApp: {}", e);
-            return Err(e);
-        }
-        if let Some(hash) = &dev_bundle {
+            crate::update::UpdateManager::repair_on_next_open(
+                runtime_arc.clone(),
+                &home_app_id,
+                home_channel,
+            );
+            if metadata::get(&home_app_id, home_channel)?.is_none()
+                && metadata::downloaded_get(&home_app_id, home_channel)?.is_none()
+            {
+                return Err(e);
+            }
+        } else if let Some(hash) = &dev_bundle {
             let _ = fs::write(&marker, hash);
         }
-    } else {
+    }
+    if !home_is_dev_sourced && !dev_session_active {
         let has_pending_home_update = metadata::downloaded_get(&home_app_id, home_channel)
             .map(|record| record.is_some())
             .unwrap_or(false);

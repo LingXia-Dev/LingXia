@@ -75,10 +75,9 @@ pub(super) fn write_root_manifest(project: &Project) -> Result<()> {
             {
                 manifest.insert("renderer".to_string(), Value::String("gpu".to_string()));
             }
-            if let Some(min_runtime) = crate::versions::lxplugin_min_runtime(&value)? {
-                crate::versions::ensure_build_target(&min_runtime)?;
-                reject_npm_ahead_of_min_runtime(&project.root, &min_runtime)?;
-            }
+            let min_runtime = crate::versions::plugin_build_target(&value)?;
+            reject_npm_ahead_of_min_runtime(&project.root, &min_runtime)?;
+            value["minRuntime"] = Value::String(min_runtime);
 
             fs::write(
                 project.output_dir.join("lxplugin.json"),

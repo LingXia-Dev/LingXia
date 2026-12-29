@@ -94,6 +94,9 @@ fn should_navigate_to_app(
     }
 
     if lxapp.appid == options.appid {
+        if let Some(version) = options.target_version.as_deref() {
+            lxapp.require_version(lxapp.release_type(), version)?;
+        }
         return Ok(false);
     }
 
@@ -148,14 +151,14 @@ pub(crate) async fn prepare_app_open(
         })?;
         lxapp::ensure_control_surface_lxapp(authority, &target_appid, release_type)
     } else {
-        lxapp::ensure_lxapp_ready(&target_appid, release_type).await
+        lxapp::ensure_version_ready(&target_appid, release_type, target_version).await
     }
     .map_err(js_error)?;
     let (startup_options, _) = build_startup_options(&target_app, options).map_err(js_error)?;
     // Options default to the release channel. The instance above may already
     // be a draft dev bundle; opening with the default asks for a channel switch.
     let release_type = target_app.release_type();
-    let startup_options = startup_options.set_release_type(release_type);
+    let startup_options = startup_options.for_session(&target_app);
 
     Ok((startup_options, release_type))
 }

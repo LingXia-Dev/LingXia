@@ -1709,6 +1709,10 @@ async fn open_app_spec(
             ));
         }
         if same_channel {
+            if let Some(version) = target.target_version.as_deref() {
+                app.require_version(requested_channel, version)
+                    .map_err(lxapp_open_error)?;
+            }
             // Resolved before the move, so a bad page leaves the app where it was.
             let reopen = reused_app_reopen(&app, &target)?;
             if plan.migrates {

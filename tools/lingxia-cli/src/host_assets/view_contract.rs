@@ -60,7 +60,7 @@ pub(super) fn ensure_host_renders(
         );
     }
     for (app_id, need) in &needs {
-        if let Some((host, source)) = hosts.iter().find(|(host, _)| !host.renders(need)) {
+        if let Some((host, source)) = hosts.iter().find(|(host, root)| !renders(host, root, need)) {
             bail!(
                 "{app_id}: this View bundle needs View contract {need}, but the native host has {host} (lingxia-view at {}); {FIX}",
                 source.display()
@@ -68,6 +68,12 @@ pub(super) fn ensure_host_renders(
         }
     }
     Ok(())
+}
+
+fn renders(host: &ViewWire, root: &Path, need: &ViewWire) -> bool {
+    host.renders(need)
+        || std::fs::read_to_string(root.join("src/engine/readers.txt"))
+            .is_ok_and(|pairs| pairs.lines().any(|pair| pair == format!("{host} {need}")))
 }
 
 fn app_id(dist: &Path) -> String {
@@ -125,27 +131,12 @@ fn source_contract(crate_root: &Path) -> Result<ViewWire> {
     let path = crate_root.join("src/protocol/generated.rs");
     let text =
         std::fs::read_to_string(&path).with_context(|| format!("read {}", path.display()))?;
-    let constant = |name: &str| {
-        text.lines()
-            .find_map(|line| line.trim().strip_prefix(&format!("pub const {name}: ")))
-            .and_then(|rest| {
-                rest.split_once('=').map(|(_, value)| {
-                    value
-                        .trim()
-                        .trim_end_matches(';')
-                        .trim()
-                        .trim_matches('"')
-                        .to_string()
-                })
-            })
-    };
-    match (
-        constant("VIEW_ABI").and_then(|abi| abi.parse().ok()),
-        constant("VIEW_CONTRACT"),
-    ) {
-        (Some(view_abi), Some(contract)) => Ok(ViewWire { view_abi, contract }),
-        _ => bail!("{} names no VIEW_ABI and VIEW_CONTRACT", path.display()),
-    }
+    let (view_abi, contract) = crate::view_wire::parse(&text)
+        .with_context(|| format!("{} names no VIEW_ABI and VIEW_CONTRACT", path.display()))?;
+    Ok(ViewWire {
+        view_abi,
+        contract: contract.to_owned(),
+    })
 }
 
 #[cfg(test)]
@@ -194,6 +185,22 @@ mod tests {
         )
         .unwrap();
         dir
+    }
+
+    #[test]
+    fn a_cross_abi_reader_only_admits_the_exact_published_pair() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("src/engine");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("readers.txt"), "8/abcd 7/aaaa\n").unwrap();
+        let wire = |view_abi, hash: &str| super::ViewWire {
+            view_abi,
+            contract: hash.into(),
+        };
+        let host = wire(8, "abcd");
+        assert!(super::renders(&host, root.path(), &wire(7, "aaaa")));
+        assert!(!super::renders(&host, root.path(), &wire(8, "aaaa")));
+        assert!(!super::renders(&host, root.path(), &wire(7, "abcd")));
     }
 
     #[test]

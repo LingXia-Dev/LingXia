@@ -14,12 +14,23 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 pub fn run(options: BuildOptions, cwd: &Path) -> Result<()> {
-    run_with_options(options, cwd, false, None)
+    run_with_options(options, cwd, false, None, |_| Ok(()))
 }
 
 /// A dev session's build; `output` replaces the project's `dist` when given.
 pub fn run_for_dev(options: BuildOptions, cwd: &Path, output: Option<&Path>) -> Result<()> {
-    run_with_options(options, cwd, true, output)
+    run_with_options(options, cwd, true, output, |_| Ok(()))
+}
+
+pub(crate) fn build_for_publish(
+    cwd: &Path,
+    options: BuildOptions,
+    prepare: impl FnOnce(&Path) -> Result<()>,
+) -> Result<()> {
+    run_with_options(options, cwd, false, None, |project| {
+        prepare(&project.output_dir)?;
+        super::hardening::write_integrity_manifest(project)
+    })
 }
 
 fn run_with_options(
@@ -27,6 +38,7 @@ fn run_with_options(
     cwd: &Path,
     dev_session: bool,
     output: Option<&Path>,
+    finish: impl FnOnce(&Project) -> Result<()>,
 ) -> Result<()> {
     let _preparation = crate::build_prepare::Scope::enter();
     let _ts_session = super::ts_worker::keep_alive();
@@ -99,7 +111,8 @@ fn run_with_options(
             output_dir: staging.to_path_buf(),
             ..project.clone()
         };
-        build_output(&staged, &options, &reporter)
+        build_output(&staged, &options, &reporter)?;
+        finish(&staged)
     })?;
 
     if options.package {

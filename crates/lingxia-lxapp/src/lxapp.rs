@@ -106,6 +106,7 @@ pub(crate) mod registry;
 mod restart_tests;
 mod runtime_bootstrap;
 mod runtime_ops;
+pub use runtime_ops::ensure_version_ready;
 pub(crate) mod runtime_registry;
 #[cfg(feature = "webview")]
 mod scheme;
@@ -788,12 +789,45 @@ impl LxApps {
         appid: String,
         release_type: Channel,
     ) -> Result<Arc<LxApp>, lingxia_error::Error> {
+        self.ensure_version(appid, release_type, None)
+    }
+
+    fn for_open(
+        &self,
+        appid: &str,
+        options: &LxAppStartupOptions,
+    ) -> Result<Arc<LxApp>, lingxia_error::Error> {
+        let Some(expected) = &options.selected else {
+            return self.ensure_lxapp(appid.to_owned(), options.release_type);
+        };
+        refuse_registered_owner(appid)?;
+        self.lxapps
+            .get(appid)
+            .filter(|entry| {
+                std::ptr::eq(Arc::as_ptr(entry.value()), expected.as_ptr())
+                    && !entry.session.is_retired()
+                    && entry.release_type() == options.release_type
+            })
+            .map(|entry| entry.value().clone())
+            .ok_or_else(|| lingxia_error::Error::invalid_state("selected session was replaced"))
+    }
+
+    fn ensure_version(
+        &self,
+        appid: String,
+        release_type: Channel,
+        target: Option<&str>,
+    ) -> Result<Arc<LxApp>, lingxia_error::Error> {
         refuse_registered_owner(&appid)?;
         let _admission = self.admission.enter(&appid)?;
         let transition_appid = appid.clone();
         self.with_session_transition(&transition_appid, move || {
             let session_class = self.session_class_for(&appid);
-            self.ensure_lxapp_with_session_class(appid, release_type, session_class)
+            let app = self.open_version(appid, release_type, session_class, target)?;
+            if let Some(target) = target {
+                app.require_version(release_type, target)?;
+            }
+            Ok(app)
         })
     }
 
@@ -1027,6 +1061,16 @@ impl LxApps {
         release_type: Channel,
         session_class: AppSessionClass,
     ) -> Result<Arc<LxApp>, lingxia_error::Error> {
+        self.open_version(appid, release_type, session_class, None)
+    }
+
+    fn open_version(
+        &self,
+        appid: String,
+        release_type: Channel,
+        session_class: AppSessionClass,
+        target: Option<&str>,
+    ) -> Result<Arc<LxApp>, lingxia_error::Error> {
         refuse_registered_owner(&appid)?;
         prepare_dev_bundle_source(&appid);
         let release_type = resolve_open_channel(&appid, Some(release_type));
@@ -1074,9 +1118,8 @@ impl LxApps {
         }
 
         let fingermark = lxapp_fingermark(&appid, release_type);
-        let has_pending_lxapp_update = metadata::downloaded_get(&appid, release_type)
-            .map(|opt| opt.is_some())
-            .unwrap_or(false);
+        let has_pending_lxapp_update = metadata::downloaded_get(&appid, release_type)?
+            .is_some_and(|r| target.is_none_or(|v| r.version.to_version_string() == v));
         let has_pending_plugin_update =
             metadata::has_pending_plugin_updates(&fingermark).unwrap_or(false);
         let has_pending_update = has_pending_lxapp_update || has_pending_plugin_update;
@@ -1093,10 +1136,11 @@ impl LxApps {
             }
             self.destroy_lxapp(&appid);
             if has_pending_lxapp_update
-                && let Err(e) = UpdateManager::apply_downloaded_update(
+                && let Err(e) = UpdateManager::apply_selected_update(
                     self.platform.clone(),
                     &appid,
                     release_type,
+                    target,
                 )
             {
                 error!(
@@ -1104,6 +1148,9 @@ impl LxApps {
                     e
                 )
                 .with_appid(appid.clone());
+                if target.is_some() {
+                    return Err(e);
+                }
                 // A first install has nothing to fall back to: its apply error, such as a
                 // refusal, is the answer rather than a missing bundle.
                 if metadata::get(&appid, release_type).ok().flatten().is_none()
@@ -1816,6 +1863,7 @@ pub struct LxApp {
     pub(crate) windowless_start: AtomicU64,
     /// A delayed destroy came due while a lease held the session; the last lease re-arms it.
     pub(crate) destroy_deferred: AtomicBool,
+    pub(crate) install_confirmed: AtomicBool,
     /// Whether `App.onLaunch` of the current Logic context has settled
     /// (returned, resolved or rejected). Reset whenever onLaunch is due again.
     pub(crate) launch_settled: tokio::sync::watch::Sender<bool>,
@@ -3199,6 +3247,7 @@ impl LxApp {
             held_by_start_page: AtomicBool::new(false),
             windowless_start: AtomicU64::new(0),
             destroy_deferred: AtomicBool::new(false),
+            install_confirmed: AtomicBool::new(false),
             launch_settled: tokio::sync::watch::channel(false).0,
             relaunch_epoch: AtomicU64::new(0),
             launch_gate: Default::default(),
@@ -3243,7 +3292,14 @@ impl LxApp {
             release_type,
             AppSessionClass::StandardApp,
         );
-        app.setup().inspect_err(|e| {
+        app.setup_for_execution().inspect_err(|e| {
+            if app.is_ota_managed() {
+                UpdateManager::repair_on_next_open(
+                    app.platform.clone(),
+                    &app.appid,
+                    app.release_type,
+                );
+            }
             error!("Setup failed: {}", e).with_appid(&app.appid);
         })?;
         Ok(app)
@@ -3267,7 +3323,14 @@ impl LxApp {
         // Mark as home lxapp
         app.is_home_lxapp = true;
 
-        app.setup().inspect_err(|e| {
+        app.setup_for_execution().inspect_err(|e| {
+            if app.is_ota_managed() {
+                UpdateManager::repair_on_next_open(
+                    app.platform.clone(),
+                    &app.appid,
+                    app.release_type,
+                );
+            }
             error!("Setup failed for home app: {}", e).with_appid(&app.appid);
         })?;
         app.state.lock().unwrap().startup_options.path = app.config().get_initial_route();
@@ -3386,6 +3449,14 @@ impl LxApp {
                     .filter(|path| !path.is_empty())
                 {
                     self.lxapp_dir = PathBuf::from(install_path);
+                    if meta
+                        .as_ref()
+                        .is_some_and(metadata::LxAppRecord::quarantined)
+                    {
+                        return Err(crate::error::app_incompatible(
+                            "failed release requires a newer repair package",
+                        ));
+                    }
                 }
             }
             LxAppBundleSource::DevPath { root } => {
@@ -3556,9 +3627,6 @@ impl LxApp {
         let config = LxAppConfig::from_value(app_json)
             .map_err(|e| crate::error::app_incompatible(format!("lxapp.json: {}", e)))?;
 
-        // An absent `appId` is not a claim to be another app, and failing
-        // the load would leave an installed package with no way back: the
-        // instance never comes up, so the update that replaces it never runs.
         if !config.appId.is_empty() && config.appId != self.appid {
             return Err(lingxia_error::Error::invalid_data(format!(
                 "lxapp.json appId '{}' does not match the host-selected application '{}'",
@@ -3566,15 +3634,23 @@ impl LxApp {
             )));
         }
 
-        // Install refuses a downloaded package below its floor, so reaching
-        // here means a bundled or already-committed one: refusing the load
-        // would leave no instance to run the update that replaces it.
-        if let Err(error) = config.ensure_runtime_satisfies(&self.appid, crate::SDK_RUNTIME_VERSION)
-        {
-            error!("Loading despite runtime floor: {}", error).with_appid(self.appid.clone());
-        }
-        if let Err(error) = config.ensure_extensions_linked(&self.appid) {
-            error!("Loading despite native extensions: {}", error).with_appid(self.appid.clone());
+        config.ensure_runtime_satisfies(&self.appid, crate::SDK_RUNTIME_VERSION)?;
+        config.ensure_extensions_linked(&self.appid)?;
+        if matches!(self.bundle_source, LxAppBundleSource::Installed) {
+            crate::preflight::directory(
+                &bundle_dir,
+                config.renderer,
+                &config.pages,
+                config.logic_entry().is_some(),
+            )?;
+        } else if matches!(self.bundle_source, LxAppBundleSource::BuiltinAssets) {
+            crate::preflight::assets(
+                &self.platform,
+                &self.appid,
+                config.renderer,
+                &config.pages,
+                config.logic_entry().is_some(),
+            )?;
         }
 
         let mut tabbar = config
@@ -3646,6 +3722,20 @@ impl LxApp {
     }
 
     /// Initialize paths and load configuration
+    fn setup_for_execution(&mut self) -> Result<(), lingxia_error::Error> {
+        if let Err(error) = self.setup() {
+            // Only a package-format refusal is attributable to the release.
+            // Storage, dependency and host capability errors can clear on retry.
+            if crate::error::is_app_incompatible(&error)
+                && let Err(recovery) = metadata::before_execution(self, false)
+            {
+                warn!("Failed to record setup failure: {}", recovery).with_appid(&self.appid);
+            }
+            return Err(error);
+        }
+        metadata::before_execution(self, true)
+    }
+
     fn setup(&mut self) -> Result<(), lingxia_error::Error> {
         self.initialize_paths()?;
         if matches!(self.bundle_source, LxAppBundleSource::Synthetic) {
@@ -3661,23 +3751,38 @@ impl LxApp {
                 plugin_page::resolve_owner(self);
             }
             let declared_plugins = self.config().plugins.clone();
-            match crate::plugin::apply_pending_and_lock_plugins(
-                &self.platform,
-                &self.appid,
-                &self.fingermark,
-                &declared_plugins,
-            ) {
-                Ok(locked) => {
-                    *self
-                        .locked_plugins
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner()) = locked;
-                }
-                Err(err) => {
-                    warn!("Failed to initialize locked plugins during setup: {}", err)
-                        .with_appid(self.appid.clone());
-                }
-            }
+            let snapshot = if matches!(self.bundle_source, LxAppBundleSource::Installed) {
+                let record = metadata::get(&self.appid, self.release_type)?;
+                crate::plugin::snapshot::open(
+                    &self.lxapp_dir,
+                    &self.config(),
+                    record.as_ref().and_then(|r| r.snapshot.as_ref()),
+                )?
+            } else if matches!(self.bundle_source, LxAppBundleSource::BuiltinAssets)
+                && !declared_plugins.is_empty()
+            {
+                crate::plugin::snapshot::open_assets(
+                    &self.platform,
+                    &self.appid,
+                    self.release_type,
+                    &self.config(),
+                )?
+            } else {
+                None
+            };
+            let locked = match snapshot {
+                Some(locked) => locked,
+                None => crate::plugin::apply_pending_and_lock_plugins(
+                    &self.platform,
+                    &self.appid,
+                    &self.fingermark,
+                    &declared_plugins,
+                )?,
+            };
+            *self
+                .locked_plugins
+                .lock()
+                .unwrap_or_else(|e| e.into_inner()) = locked;
             self.host_permissions = permissions::HostPermissions::start(
                 &self.appid,
                 self.release_type.into(),
@@ -6100,6 +6205,20 @@ impl LxApp {
             .filter(|panel_id| !panel_id.is_empty())
     }
 
+    #[doc(hidden)]
+    pub fn require_version(
+        &self,
+        channel: Channel,
+        version: &str,
+    ) -> Result<(), lingxia_error::Error> {
+        if self.release_type() != channel || self.config().version != version.trim() {
+            return Err(lingxia_error::Error::invalid_state(format!(
+                "requested {channel}@{version} is not active; close the current session and retry"
+            )));
+        }
+        Ok(())
+    }
+
     /// Navigates to another LxApp (forward navigation).
     ///
     /// If the provided path is empty, it will navigate to the target app's initial route.
@@ -6137,7 +6256,7 @@ impl LxApp {
                 options.opener = self.self_weak.get().cloned();
             }
             options.caller = self.self_weak.get().cloned();
-            let app = manager.ensure_lxapp(appid.clone(), options.release_type)?;
+            let app = manager.for_open(&appid, &options)?;
             if options.open_mode == lingxia_platform::traits::app_runtime::LxAppOpenMode::Sheet
                 && app.platform.reports_sheet_presented()
             {
@@ -7385,6 +7504,7 @@ mod delayed_destroy_tests {
             bundle.path().join("lxapp.json"),
             serde_json::json!({
                 "appId": appid,
+                "minRuntime": crate::SDK_RUNTIME_VERSION,
                 "version": "1.0.0",
                 "logic": false,
                 "pages": [{"name": "home", "path": "pages/home/index"}]
@@ -7638,7 +7758,10 @@ mod manifest_reload_tests {
     use crate::page::PageInstance;
 
     fn write_manifest(root: &std::path::Path, appid: &str, body: &str) {
-        std::fs::write(root.join("lxapp.json"), body.replace("APPID", appid)).unwrap();
+        let mut manifest: serde_json::Value =
+            serde_json::from_str(&body.replace("APPID", appid)).unwrap();
+        manifest["minRuntime"] = crate::SDK_RUNTIME_VERSION.into();
+        std::fs::write(root.join("lxapp.json"), manifest.to_string()).unwrap();
     }
 
     fn test_runtime() -> Arc<Platform> {
@@ -8131,12 +8254,14 @@ mod manifest_reload_tests {
         );
         std::fs::write(
             plugin_root.join("lxplugin.json"),
-            r#"{
+            serde_json::json!({
+              "minRuntime": crate::SDK_RUNTIME_VERSION,
               "lxPluginId": "com.example.account",
               "version": "1.0.0",
               "renderer": "gpu",
               "pages": [{"name": "signin", "path": "pages/signin/index"}]
-            }"#,
+            })
+            .to_string(),
         )
         .unwrap();
         crate::plugin::register_dev_plugin_source(&appid, "com.example.account", plugin_root);
@@ -9671,7 +9796,8 @@ mod manifest_reload_tests {
         );
         std::fs::write(
             plugin_root.join("lxplugin.json"),
-            r#"{
+            serde_json::json!({
+              "minRuntime": crate::SDK_RUNTIME_VERSION,
               "lxPluginId": "com.example.pay",
               "version": "1.2.0",
               "maxTextScale": 1.4,
@@ -9679,7 +9805,8 @@ mod manifest_reload_tests {
                 {"name": "checkout", "path": "pages/checkout/index"},
                 {"name": "confirm", "path": "pages/confirm/index"}
               ]
-            }"#,
+            })
+            .to_string(),
         )
         .unwrap();
         crate::plugin::register_dev_plugin_source(&appid, "com.example.pay", plugin_root.clone());
@@ -9835,14 +9962,16 @@ mod manifest_reload_tests {
         );
         std::fs::write(
             plugin_root.join("lxplugin.json"),
-            r#"{
+            serde_json::json!({
+              "minRuntime": crate::SDK_RUNTIME_VERSION,
               "lxPluginId": "com.example.account",
               "version": "1.0.0",
               "pages": [
                 {"name": "signin", "path": "pages/signin/index"},
                 {"name": "manage", "path": "pages/manage/index"}
               ]
-            }"#,
+            })
+            .to_string(),
         )
         .unwrap();
         crate::plugin::register_dev_plugin_source(&appid, "com.example.account", plugin_root);

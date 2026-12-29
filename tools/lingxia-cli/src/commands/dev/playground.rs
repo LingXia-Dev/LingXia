@@ -132,8 +132,7 @@ fn read(plugin_root: &Path) -> Result<Playground> {
     };
     let id = text("lxPluginId")?;
     let version = text("version")?;
-    let min_runtime = crate::versions::lxplugin_min_runtime(&manifest)?
-        .unwrap_or_else(crate::versions::min_runtime_floor);
+    let min_runtime = crate::versions::plugin_build_target(&manifest)?;
     let languages = crate::lxapp::declared_languages(plugin_root);
     let pages = plugin_pages(plugin_root)?;
     let exports = crate::lxapp::plugin_exports(plugin_root)?;

@@ -94,6 +94,13 @@ impl Version {
             return Err(VersionError::InvalidFormat);
         }
 
+        if parts.iter().any(|part| {
+            part.is_empty()
+                || !part.bytes().all(|b| b.is_ascii_digit())
+                || (part.len() > 1 && part.starts_with('0'))
+        }) {
+            return Err(VersionError::InvalidComponent);
+        }
         let major = parts[0]
             .parse()
             .map_err(|_| VersionError::InvalidComponent)?;
@@ -155,6 +162,9 @@ pub enum VersionError {
     )]
     InvalidPluginRequirement,
 }
+
+/// Release archive sidecar keyed by plugin id. Old runtimes read the exact manifest pins.
+pub const PLUGIN_LOCK_FILE: &str = "lxplugin-lock.json";
 
 /// A plugin version requirement declared in `lxapp.json`: either an exact
 /// `major.minor.patch` lock or a caret range `^major.minor.patch`.
@@ -230,7 +240,7 @@ impl fmt::Display for PluginVersionReq {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 pub struct SemanticVersion {
     pub major: u32,
     pub minor: u32,
@@ -243,6 +253,23 @@ impl SemanticVersion {
             major: version.major,
             minor: version.minor,
             patch: version.patch,
+        }
+    }
+
+    /// Recheck a staged package against the install present at activation.
+    pub fn should_replace(
+        &self,
+        channel: Channel,
+        checksum: Option<&str>,
+        installed: &Self,
+        installed_checksum: Option<&str>,
+    ) -> bool {
+        match self.cmp(installed) {
+            Ordering::Greater => true,
+            Ordering::Less => false,
+            Ordering::Equal => {
+                channel == Channel::Draft && checksum_differs(checksum, installed_checksum)
+            }
         }
     }
 
@@ -359,34 +386,21 @@ impl UpdatePackageInfo {
         installed_version: Option<&str>,
         installed_checksum: Option<&str>,
     ) -> bool {
-        self.replaces(
-            channel == Channel::Draft,
-            installed_version,
-            installed_checksum,
-        )
-    }
-
-    fn replaces(
-        &self,
-        republish: bool,
-        installed_version: Option<&str>,
-        installed_checksum: Option<&str>,
-    ) -> bool {
+        let Ok(candidate) = Version::parse(&self.version) else {
+            return false;
+        };
         let Some(installed) = installed_version else {
             return true;
-        };
-        // An unreadable server version cannot be shown to be newer.
-        let Ok(candidate) = Version::parse(self.version.trim()) else {
-            return false;
         };
         let Ok(installed) = Version::parse(installed.trim()) else {
             return true;
         };
-        match candidate.cmp(&installed) {
-            Ordering::Greater => true,
-            Ordering::Less => false,
-            Ordering::Equal => republish && self.checksum_differs(installed_checksum),
-        }
+        SemanticVersion::from_version(&candidate).should_replace(
+            channel,
+            Some(&self.checksum_sha256),
+            &SemanticVersion::from_version(&installed),
+            installed_checksum,
+        )
     }
 
     /// Whether the install is already exactly this package: same version and,
@@ -397,17 +411,7 @@ impl UpdatePackageInfo {
         installed_checksum: Option<&str>,
     ) -> bool {
         installed_version.map(str::trim) == Some(self.version.trim())
-            && !self.checksum_differs(installed_checksum)
-    }
-
-    /// A missing local checksum counts as different; a missing server one never does.
-    fn checksum_differs(&self, installed_checksum: Option<&str>) -> bool {
-        let Some(server) = normalize_checksum(&self.checksum_sha256) else {
-            return false;
-        };
-        installed_checksum
-            .and_then(normalize_checksum)
-            .is_none_or(|local| !local.eq_ignore_ascii_case(server))
+            && !checksum_differs(Some(&self.checksum_sha256), installed_checksum)
     }
 
     pub fn min_runtime_trimmed(&self) -> Option<&str> {
@@ -464,23 +468,19 @@ pub fn ensure_runtime_satisfies(
     Ok(())
 }
 
-/// Oldest major.minor line whose lxapp packages this runtime still reads. Raise it in the change
-/// that stops reading what that line's CLI emits: the runtime keeps no shims for older packages.
+/// Oldest app and plugin target this SDK can read. Independent of the CLI build floor.
 pub const OLDEST_READABLE_PACKAGE_LINE: (u32, u32) = (0, 40);
 
-/// Refuses an lxapp package whose `minRuntime` is below [`OLDEST_READABLE_PACKAGE_LINE`], before
-/// its manifest is read field by field. One that names no valid `minRuntime` is left to that.
-pub fn ensure_package_line_readable(
-    min_runtime: Option<&str>,
+/// Validate the floor written into an app or plugin archive. Server hints are optional.
+pub fn ensure_package_line_readable<'a>(
+    min_runtime: Option<&'a str>,
     target_name: &str,
     version: &str,
-) -> Result<(), UpdateError> {
-    let Some(required) = min_runtime
-        .map(str::trim)
-        .and_then(|value| Version::parse(value).ok())
-    else {
-        return Ok(());
-    };
+) -> Result<&'a str, UpdateError> {
+    let raw = min_runtime.unwrap_or_default().trim();
+    let required = Version::parse(raw).map_err(|_| UpdateError::incompatible(format!(
+        "{target_name}@{version} needs a valid minRuntime (major.minor.patch) and must be republished"
+    )))?;
     let (major, minor) = OLDEST_READABLE_PACKAGE_LINE;
     if (required.major, required.minor) < (major, minor) {
         return Err(UpdateError::incompatible(format!(
@@ -488,7 +488,18 @@ pub fn ensure_package_line_readable(
             required.major, required.minor
         )));
     }
-    Ok(())
+    Ok(raw)
+}
+
+// A missing local checksum counts as different. A missing candidate checksum never does.
+fn checksum_differs(candidate: Option<&str>, installed: Option<&str>) -> bool {
+    candidate
+        .and_then(normalize_checksum)
+        .is_some_and(|candidate| {
+            installed
+                .and_then(normalize_checksum)
+                .is_none_or(|local| !local.eq_ignore_ascii_case(candidate))
+        })
 }
 
 fn normalize_checksum(value: &str) -> Option<&str> {
@@ -527,6 +538,26 @@ pub trait UpdateProvider: Send + Sync + 'static {
         &'a self,
         target: UpdateTarget,
     ) -> BoxFuture<'a, Result<Option<UpdatePackageInfo>, ProviderError>>;
+}
+
+// Keep the request and stage in order, including republished drafts with
+// identical versions. Unrelated targets can still download concurrently.
+#[doc(hidden)]
+pub fn package_update_lock(scope: String) -> std::sync::Arc<tokio::sync::Mutex<()>> {
+    use std::{
+        collections::HashMap,
+        sync::{Arc, LazyLock, Mutex, Weak},
+    };
+    type Locks = HashMap<String, Weak<tokio::sync::Mutex<()>>>;
+    static REQUESTS: LazyLock<Mutex<Locks>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+    let mut locks = REQUESTS.lock().unwrap_or_else(|e| e.into_inner());
+    locks.retain(|_, lock| lock.strong_count() > 0);
+    if let Some(lock) = locks.get(&scope).and_then(Weak::upgrade) {
+        return lock;
+    }
+    let lock = Arc::new(tokio::sync::Mutex::new(()));
+    locks.insert(scope, Arc::downgrade(&lock));
+    lock
 }
 
 #[cfg(test)]
@@ -580,36 +611,40 @@ mod tests {
         assert!(Version::parse("1.2.3").is_ok());
         assert!(Version::parse("1").is_err());
         assert!(Version::parse("1.2").is_err());
+        for bad in ["01.2.3", "1.+2.3", "1.2.4294967296", "1.2.3-rc.1"] {
+            assert!(Version::parse(bad).is_err());
+            assert!(!package(bad, "a").should_replace(Channel::Release, None, None));
+        }
         assert!(Version::parse("1.2.3.4").is_err());
     }
 
     #[test]
     fn only_a_newer_version_installs_without_republish() {
         let pkg = package("1.0.0", "aaa");
-        assert!(pkg.replaces(false, None, None));
-        assert!(pkg.replaces(false, Some("0.9.0"), Some("aaa")));
-        assert!(!pkg.replaces(false, Some("1.0.0"), Some("bbb")));
-        assert!(!pkg.replaces(false, Some("1.0.1"), Some("aaa")));
+        assert!(pkg.should_replace(Channel::Release, None, None));
+        assert!(pkg.should_replace(Channel::Release, Some("0.9.0"), Some("aaa")));
+        assert!(!pkg.should_replace(Channel::Release, Some("1.0.0"), Some("bbb")));
+        assert!(!pkg.should_replace(Channel::Release, Some("1.0.1"), Some("aaa")));
         // Numeric, not lexical: 1.10.0 is newer than 1.9.0.
-        assert!(package("1.10.0", "aaa").replaces(false, Some("1.9.0"), None));
+        assert!(package("1.10.0", "aaa").should_replace(Channel::Release, Some("1.9.0"), None));
     }
 
     #[test]
     fn republish_installs_the_same_version_only_when_its_checksum_differs() {
         let pkg = package("1.0.0", "bbb");
-        assert!(pkg.replaces(true, Some("0.9.0"), Some("bbb")));
-        assert!(pkg.replaces(true, Some("1.0.0"), Some("aaa")));
-        assert!(!pkg.replaces(true, Some("1.0.0"), Some("BBB")));
-        assert!(pkg.replaces(true, Some("1.0.0"), None));
-        assert!(!package("1.0.0", "").replaces(true, Some("1.0.0"), None));
+        assert!(pkg.should_replace(Channel::Draft, Some("0.9.0"), Some("bbb")));
+        assert!(pkg.should_replace(Channel::Draft, Some("1.0.0"), Some("aaa")));
+        assert!(!pkg.should_replace(Channel::Draft, Some("1.0.0"), Some("BBB")));
+        assert!(pkg.should_replace(Channel::Draft, Some("1.0.0"), None));
+        assert!(!package("1.0.0", "").should_replace(Channel::Draft, Some("1.0.0"), None));
     }
 
     #[test]
     fn an_older_version_never_installs() {
         let pkg = package("1.0.0", "bbb");
-        for republish in [false, true] {
-            assert!(!pkg.replaces(republish, Some("1.1.0"), Some("aaa")));
-            assert!(!pkg.replaces(republish, Some("1.1.0"), None));
+        for channel in [Channel::Release, Channel::Draft] {
+            assert!(!pkg.should_replace(channel, Some("1.1.0"), Some("aaa")));
+            assert!(!pkg.should_replace(channel, Some("1.1.0"), None));
         }
     }
 
@@ -633,9 +668,9 @@ mod tests {
 
     #[test]
     fn unreadable_versions_never_downgrade() {
-        for republish in [false, true] {
-            assert!(!package("latest", "bbb").replaces(republish, Some("1.0.0"), Some("aaa")));
-            assert!(package("1.0.0", "bbb").replaces(republish, Some("bundled"), Some("aaa")));
+        for channel in [Channel::Release, Channel::Draft] {
+            assert!(!package("latest", "bbb").should_replace(channel, Some("1.0.0"), Some("aaa")));
+            assert!(package("1.0.0", "bbb").should_replace(channel, Some("bundled"), Some("aaa")));
         }
     }
 
@@ -668,6 +703,10 @@ mod tests {
         assert!(zero_minor.matches(&Version::parse("0.2.5").unwrap()));
         assert!(!zero_minor.matches(&Version::parse("0.3.0").unwrap()));
 
+        let patch = PluginVersionReq::parse("^0.0.7").unwrap();
+        assert!(patch.matches(&Version::parse("0.0.7").unwrap()));
+        assert!(!patch.matches(&Version::parse("0.0.8").unwrap()));
+
         for rejected in [
             "",
             "~1.2.0",
@@ -698,6 +737,11 @@ mod tests {
         let error: lingxia_error::Error = error.into();
         assert_eq!(error.reason(), Some(super::APP_INCOMPATIBLE_REASON));
         assert!(super::ensure_package_line_readable(Some(&current), "muke", "2.0.0").is_ok());
-        assert!(super::ensure_package_line_readable(None, "muke", "2.0.0").is_ok());
+        for floor in [None, Some(""), Some("0.40"), Some("invalid")] {
+            assert!(matches!(
+                super::ensure_package_line_readable(floor, "muke", "2.0.0"),
+                Err(super::UpdateError::Incompatible(_))
+            ));
+        }
     }
 }

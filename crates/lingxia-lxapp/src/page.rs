@@ -1952,6 +1952,9 @@ impl PageInstance {
             .iter()
             .any(|(event, _)| *event == PageLifecycleEvent::OnReady)
         {
+            if let Err(error) = crate::lxapp::metadata::mark_ready(&lxapp) {
+                crate::warn!("Failed to confirm app launch: {}", error).with_appid(appid.clone());
+            }
             notify_home_first_ready_once(self);
         }
 

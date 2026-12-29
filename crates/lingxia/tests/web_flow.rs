@@ -51,6 +51,7 @@ fn store() -> &'static lingxia::testing::TestStore {
                 .map(|path| json!({ "name": path.split('/').nth(1), "path": path }))
                 .collect();
             let manifest = json!({
+                "minRuntime": env!("CARGO_PKG_VERSION"),
                 "appId": appid,
                 "version": "1.0.0",
                 "logic": true,
