@@ -61,7 +61,10 @@ no version for.
 
 Use the [build and launch rules](runtime-compatibility.md#build-and-launch-decisions)
 when changing CLI output. A patch must preserve its line's View contract.
-For a new line, verify the [published readers](runtime-compatibility.md#evidence-and-limits)
+When retiring a line, raise the relevant floor in the release PR and document
+which packages need rebuilding. Keep both floors at or below the new SDK line.
+
+For a new line, check the [published readers](view-authoring.md#module-compatibility)
 before preparing the version PR and before tagging. Register its first
 `ABI/hash` under `major.minor` in
 [`view-lines.json`](../../tools/lingxia-cli/src/commands/publish/view-lines.json).

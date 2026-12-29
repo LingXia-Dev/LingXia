@@ -39,17 +39,15 @@ channel are independent; see [env-version.md](env-version.md).
 
 ## Lxapp and plugin selection
 
-Cloud v2 latest queries carry the host SDK as `runtimeVersion`. A plugin
-range travels as `targetVersion=^M.m.p` (URL-encoded). Filter by channel,
-the package and service runtime floors (major.minor), and the requested
-range before choosing the numerically highest three-part version.
-An exact target stays literal so a host can diagnose an incompatible pin.
-Navigation checks the loaded session version and opens that same session.
-A different live version requires closing and retrying. An unrelated
-pending update stays staged during an exact open.
-Deploy support for the optional parameter before enabling clients that
-send it. Hosts still verify the returned identity, signature, range and
-archive requirements.
+Cloud v2 latest and range queries follow the
+[Runtime selection rules](runtime-compatibility.md#serving-two-host-generations).
+Encode plugin caret ranges in `targetVersion`. Deploy server support before
+enabling these clients. Recheck identity, signature, range and package
+requirements on the host.
+
+An exact request must open that version. If another version is live, keep
+it running and ask the caller to close it and retry. Leave unrelated
+pending updates staged.
 
 A bundled home upgrade can overtake a download between cold starts.
 Discard the stale pending record only if it still identifies that download.
@@ -59,20 +57,18 @@ dependency. The bundled floor still applies to matching copies.
 
 ## Release activation and recovery
 
-- Release publication resolves each declared plugin against the app target.
-  The built manifest carries exact versions. The archive also contains
-  `lxplugin-lock.json`, keyed by plugin ID, with the requested range, version,
-  channel and SHA-256. Source declarations and draft builds keep ranges.
-  Older clients see the pins and cannot enforce the additional digest.
-  Publication checks the plugin archive identity, digest, floor and, on
-  prod, signature. Check API compatibility against the latest release
-  visible at the plugin floor and against the global head when advancing
-  it. Reject ambiguous release history and non-200 responses.
-- Verify each exact plugin response and archive, check its manifest against
-  the host and app floor, and extract into private directories. Keep them
-  protected through staging. Activation consumes the matching pending record
-  and writes the whole application and plugin set in one redb transaction.
-  Packages without a lock resolve plugins per session.
+- **Publish.** Resolve plugins against the app target. Verify each archive's
+  identity, digest, Runtime requirements and production signature. Write
+  exact versions to the built manifest and record each plugin ID, requested
+  range, version, channel and SHA-256 in `lxplugin-lock.json`. Source and
+  draft declarations keep their ranges.
+- **Check plugin API changes.** Compare against the latest release available
+  at the plugin target and against the global head when advancing it.
+  Reject ambiguous history and non-200 responses.
+- **Activate.** Verify each pinned archive against the lock, host and app
+  target. Protect staged directories until one redb transaction consumes
+  the matching pending record and commits the app and plugins together.
+  Unlocked packages resolve plugins per session.
 - Offline archive installs and built-in assets with a release lock require a
   verified snapshot for the same app or the original compressed plugin at
   `lxplugin/<id>/<lowercase-sha256>.lxplugin` in host assets. An unpacked
@@ -137,9 +133,8 @@ keep their short deadlines.
   `channel: ""`.
 - Providers must preserve the exact signed bytes. Request-controlled fields
   must not select the signature verification scheme.
-- After unpacking an lxapp, validate its own `lxapp.json`: expected app id,
-  version, and compatible runtime. Response `minRuntime` permits early refusal
-  but cannot replace this check.
+- After unpacking an app or plugin, verify its ID, version and
+  [Runtime target](runtime-compatibility.md#build-and-launch-decisions).
 - **Commit install metadata last.** On unpack or validation failure, discard
   the failed candidate and its download record, retain the previous install,
   and allow the next open to fetch fresh bytes. Delete the previous install
