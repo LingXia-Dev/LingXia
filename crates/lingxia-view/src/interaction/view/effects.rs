@@ -150,6 +150,13 @@ pub enum Dispatch {
         /// a multiline one's caret at the end, as a browser does on Tab.
         keyboard: bool,
     },
+    /// Mouse selection starts at the press, or keeps the current anchor.
+    SelectEditor {
+        commit: CommitTicket,
+        identity: String,
+        from: Option<[f32; 2]>,
+        to: [f32; 2],
+    },
     Click {
         commit: CommitTicket,
         handle: u64,

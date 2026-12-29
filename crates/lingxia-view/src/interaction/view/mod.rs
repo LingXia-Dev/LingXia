@@ -88,9 +88,12 @@ struct Gesture {
     long_pressed: bool,
     /// Held past the long press on an editor without the focus, which the release gives it.
     held_editor: bool,
+    double: bool,
+    /// The pointer stays put while the editor scrolls under it.
+    editor_drag: Option<([f32; 2], [f32; 2])>,
     /// The innermost `onContextMenu` element under a finger: a long press asks for its menu.
     context: Option<usize>,
-    /// A selectable static text under the press, for long-press selection.
+    /// Selectable text under the press, including an editor under a mouse.
     selectable: Option<usize>,
     /// A text or view `interestFor` under a finger: a long press shows its hint.
     hint: Option<usize>,
@@ -528,12 +531,17 @@ impl ViewInteraction {
         self.scroll.set_obscured(bars, system);
     }
 
-    /// A double click at a device-pixel point: select the word of selectable text there.
+    /// A native double click, reported before the mouse release.
     pub fn select_word_at(&mut self, x: f32, y: f32) -> Vec<Effect> {
         let Some(frame) = self.frame.clone().filter(|_| !self.inert) else {
             return Vec::new();
         };
         let point = self.logical(x, y);
+        // The release must send just one hit test, with the system's click count.
+        if self.gesture.touching && self.gesture.pointer.0 == PointerKind::Mouse {
+            self.gesture.double = true;
+            return Vec::new();
+        }
         let Some(index) = frame.selectable_hit(point) else {
             return Vec::new();
         };
@@ -1030,6 +1038,16 @@ impl ViewInteraction {
                 }
             }
         }
+        if self.gesture.touching
+            && let Some((point, offset)) = self.gesture.editor_drag
+            && let Some(node) = self.gesture.selectable.and_then(|i| next.node(i))
+            && node
+                .input
+                .as_ref()
+                .is_some_and(|input| input.edit_token.is_some() && input.scroll_offset != offset)
+        {
+            self.select_editor(&next, node, point, false);
+        }
         self.frame = Some(next);
         #[cfg(feature = "dev")]
         if new_commit {
@@ -1252,7 +1270,7 @@ impl ViewInteraction {
 }
 
 /// `point` moved the least to lie inside `[x, y, w, h]`, half a point in from its edges.
-fn inside([x, y, w, h]: [f32; 4], [px, py]: [f32; 2]) -> [f32; 2] {
+pub(crate) fn inside([x, y, w, h]: [f32; 4], [px, py]: [f32; 2]) -> [f32; 2] {
     let clamp = |value: f32, start: f32, size: f32| {
         let inset = (size / 2.0).min(0.5);
         value.clamp(start + inset, start + size - inset)

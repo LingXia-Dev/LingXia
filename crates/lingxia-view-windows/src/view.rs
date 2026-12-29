@@ -655,11 +655,11 @@ fn handle(
                 )
             };
             if pressed {
-                pointer(page, PointerPhase::Up, lparam);
                 if double {
                     let (x, y) = at(page, lparam);
                     host.select_word_at([x, y]);
                 }
+                pointer(page, PointerPhase::Up, lparam);
             }
             if !synthetic {
                 // SAFETY: releases this thread's capture; WM_CAPTURECHANGED sees `pressed` false.

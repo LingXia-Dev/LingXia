@@ -815,11 +815,11 @@ final class GpuPageView: NSView {
     }
     override func mouseDragged(with event: NSEvent) { send(1, event) }
     override func mouseUp(with event: NSEvent) {
-        send(2, event)
         if event.clickCount == 2 {
             let (x, y) = pixels(event)
             gpuPageSelectWordAt(token, x, y)
         }
+        send(2, event)
     }
 
     override func rightMouseDown(with event: NSEvent) {

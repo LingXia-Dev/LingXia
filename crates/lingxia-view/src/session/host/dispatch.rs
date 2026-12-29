@@ -358,13 +358,24 @@ impl<A: PlatformAdapter> Inner<A> {
                         }
                         self.adapter.focus(&dispatch, snapshot);
                         let held = touch == Some(EditorTouch::Hold);
-                        if (word || held)
+                        if (word && touch.is_some() || held)
                             && let Some(editor) = editor
                         {
                             self.request_editor_menu(editor.identity.to_string(), held);
                         }
                     }
                 }
+                Dispatch::SelectEditor {
+                    commit,
+                    identity,
+                    from,
+                    to,
+                } => self.activate_key(
+                    page,
+                    false,
+                    Box::new(move |session| session.select_editor(commit, &identity, from, to)),
+                    |_| {},
+                ),
                 Dispatch::Click {
                     commit,
                     handle,

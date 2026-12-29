@@ -587,11 +587,24 @@ impl InputMethod for WindowsAdapter {
         crate::ime::reconcile(self, frame);
     }
     fn focus(&self, editor: &Dispatch, frame: &FrameSnapshot) {
-        let Dispatch::Editor { node, commit, .. } = editor else {
+        let Dispatch::Editor {
+            node,
+            commit,
+            point,
+            word,
+            ..
+        } = editor
+        else {
             return;
         };
         if let Some(node) = frame.frame.nodes.get(*node) {
-            crate::ime::focus(self, &node.identity, commit.get(), None);
+            crate::ime::focus(
+                self,
+                &node.identity,
+                commit.get(),
+                point.map(|p| (p, *word)),
+                None,
+            );
         }
     }
     fn activation(&self) {
