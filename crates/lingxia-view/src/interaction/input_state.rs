@@ -903,6 +903,35 @@ impl Inputs {
         Some(spec)
     }
 
+    pub(crate) fn keeps_focus(&self, records: &[Record], id: &str) -> bool {
+        let mut kept = false;
+        for record in records {
+            if !matches!(record.tag, tag::INPUT | tag::TEXTAREA)
+                || record.number(field::ENABLED) == Some(0.0)
+            {
+                continue;
+            }
+            if record.identity == id {
+                kept = true;
+            } else if let Some(request) = record.number(field::FOCUS_REQUEST)
+                && request as u64
+                    > self
+                        .entries
+                        .get(&*record.identity)
+                        .map_or(0, |entry| entry.focus_request)
+            {
+                return false;
+            }
+        }
+        kept
+    }
+
+    pub(crate) fn connection(&self) -> Option<(&str, u64, bool)> {
+        let id = self.focused()?;
+        let entry = self.entries.get(id)?;
+        (!entry.rules.picker()).then_some((id, self.token, entry.secure))
+    }
+
     pub fn valid(&self, id: &str, token: u64) -> bool {
         token != 0 && token == self.token && self.focused.as_deref() == Some(id)
     }

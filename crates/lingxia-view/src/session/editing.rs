@@ -1,5 +1,11 @@
 use super::*;
 
+pub(super) enum EditSource {
+    Typing,
+    Direct,
+    KeyHeard,
+}
+
 /// What a paste carries; the page hears each flavour unless the editor or a plain paste refuses it.
 pub(crate) struct Paste {
     pub text: String,
@@ -401,7 +407,7 @@ impl ViewSession {
         edits: &[crate::text::input::Edit],
         submit: bool,
     ) -> Result<Option<crate::InputReply>, String> {
-        self.edits(token, identity, edits, submit, true)
+        self.edits(token, identity, edits, submit, EditSource::Direct)
     }
 
     /// The edits of a key its `keys` already heard.
@@ -411,17 +417,16 @@ impl ViewSession {
         identity: &str,
         edits: &[crate::text::input::Edit],
     ) -> Result<Option<crate::InputReply>, String> {
-        self.edits(token, identity, edits, false, false)
+        self.edits(token, identity, edits, false, EditSource::KeyHeard)
     }
 
-    /// `hears`: the page's `keys` hear a key among them first.
-    fn edits(
+    pub(super) fn edits(
         &mut self,
         token: u64,
         identity: &str,
         edits: &[crate::text::input::Edit],
         submit: bool,
-        hears: bool,
+        source: EditSource,
     ) -> Result<Option<crate::InputReply>, String> {
         use crate::text::input::Edit;
         self.check_input_active()?;
@@ -443,7 +448,8 @@ impl ViewSession {
         // A keyboard may end its composition with the key; a key the page hears finds none.
         let key = edits.split_last().and_then(|(last, before)| {
             let ends = |edit| matches!(edit, &Edit::FinishComposition);
-            last.key().filter(|_| hears && before.iter().all(ends))
+            last.key()
+                .filter(|_| !matches!(source, EditSource::KeyHeard) && before.iter().all(ends))
         });
         // A read-only editor keeps its text: the caret and the selection still move.
         if self.read_only(identity) {
@@ -490,6 +496,9 @@ impl ViewSession {
                 }
                 if !self.input_heard(&mut inputs, identity, handle, &text)? {
                     return Err("VIEW_INPUT: unavailable input callback".into());
+                }
+                if matches!(source, EditSource::Typing) && self.has_local_updates() {
+                    self.typing.pending = Some(token);
                 }
                 rebuild = true;
             }
@@ -601,7 +610,7 @@ impl ViewSession {
     }
 
     /// The edit a caret key makes in editor `identity` as `inputs` hold it.
-    fn caret_edit(
+    pub(super) fn caret_edit(
         &mut self,
         inputs: &crate::interaction::input_state::Inputs,
         identity: &str,

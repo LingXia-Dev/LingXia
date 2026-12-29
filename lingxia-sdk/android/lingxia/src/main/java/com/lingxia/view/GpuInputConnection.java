@@ -192,15 +192,16 @@ final class GpuInputConnection extends BaseInputConnection {
     }
     private boolean replace(CharSequence value, int cursor, boolean composing, boolean key) {
         if (closed || value == null) return false;
-        String insert = value.toString();
-        if (!validText(insert)) return false;
+        String typed = value.toString();
+        if (!validText(typed)) return false;
         int start = composeStart >= 0 && !key ? composeStart : Math.min(anchor, focus);
         int end = composeEnd >= 0 && !key ? composeEnd : Math.max(anchor, focus);
-        insert = fit(insert, start, end);
+        // The receiving editor can have a different limit from this mirror.
+        String insert = fit(typed, start, end);
         String next = text.substring(0,start) + insert + text.substring(end);
         long position = cursor > 0 ? (long)start + insert.length() + cursor - 1 : (long)start + cursor;
         int selection = (int)Math.max(0, Math.min(next.length(), position));
-        JSONObject replacement=GpuFrame.InputEdit.replace(insert,cursor,composing);
+        JSONObject replacement=GpuFrame.InputEdit.replace(typed,cursor,composing);
         JSONObject[] edits=key && composeStart >= 0 ? new JSONObject[]{GpuFrame.InputEdit.finishComposition(),replacement} : new JSONObject[]{replacement};
         if (!validText(next) || !boundary(next, selection) || !reserve(edits)) return false;
         text = next; anchor = focus = selection;

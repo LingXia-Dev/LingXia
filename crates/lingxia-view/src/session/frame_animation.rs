@@ -12,10 +12,8 @@ use std::{
 
 pub(super) enum FrameAnimations<'a> {
     Disabled,
-    /// A frame that only proves the View renders: nobody presents it, so animations are
-    /// decoded, not sampled.
-    #[cfg(feature = "hot-swap")]
-    Trial,
+    /// Nobody presents this layout. A focus check ends before layout if the editor stays.
+    Trial(Option<&'a str>),
     Explicit(&'a Prepared),
     Collected {
         inventory: Inventory,
@@ -34,8 +32,7 @@ impl FrameAnimations<'_> {
     pub(super) fn validate(&self, records: &[crate::protocol::Record]) -> Result<(), String> {
         match self {
             Self::Disabled => validate_record_animations(records, None),
-            #[cfg(feature = "hot-swap")]
-            Self::Trial => records
+            Self::Trial(_) => records
                 .iter()
                 .filter_map(|record| record.get(field::ANIMATION))
                 .try_for_each(|source| crate::animation::decode_definition(source).map(|_| ())),
@@ -55,8 +52,7 @@ impl FrameAnimations<'_> {
     ) -> Result<(Cow<'d, DisplayList>, bool), String> {
         match self {
             Self::Disabled => Ok((base.at_rest(offsets)?, false)),
-            #[cfg(feature = "hot-swap")]
-            Self::Trial => Ok((base.at_rest(offsets)?, false)),
+            Self::Trial(_) => Ok((base.at_rest(offsets)?, false)),
             Self::Explicit(frame) => compose(base, offsets, frame, &BTreeMap::new())
                 .map(|display| (display, !frame.visuals().is_empty())),
             Self::Collected {

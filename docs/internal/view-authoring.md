@@ -241,6 +241,13 @@ own (`host`) and carries a range over to the same characters. Any other wrong of
 is logged and its request dropped, as is a text too long for the editor. A platform
 sends its delete keys as a count beside the caret, never as offsets.
 
+When an insertion's `onChange` moves focus, typing already sent to the previous
+connection follows the new caret and reaches the new editor's `onChange`, even if the
+first editor stays mounted. Composition arrives as plain text and Backspace can
+remove only what followed the focus. A tap, Tab, a named edit or a move from a
+secure field to a plain one never transfers typing. A letter that overtakes the frame
+renders the page once to learn where the focus went, for at most a quarter of the time.
+
 Caret keys are one table in the core (`text/caret.rs`), read on the layout the
 editor is drawn with; an adapter only names its keys (`move`: unit, direction,
 move/extend/delete) and never works out a word or a line itself. Only the core

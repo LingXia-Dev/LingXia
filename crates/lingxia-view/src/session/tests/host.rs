@@ -7879,6 +7879,8 @@ mod editor_commands;
 mod editor_copy;
 #[path = "editor_edges.rs"]
 mod editor_edges;
+#[path = "editor_handoff.rs"]
+mod editor_handoff;
 #[path = "editor_hold.rs"]
 mod editor_hold;
 #[path = "editor_keys.rs"]

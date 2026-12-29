@@ -183,6 +183,15 @@ pub(crate) fn parses(request: &str) -> bool {
 impl ViewSession {
     /// Returns JSON null for an expired connection or stale focus request.
     pub fn input_request(&mut self, request: &str) -> Result<String, String> {
+        self.platform_request(request, self.seen_commit.get(), false)
+    }
+
+    pub(super) fn platform_request(
+        &mut self,
+        request: &str,
+        reconciled: u64,
+        named: bool,
+    ) -> Result<String, String> {
         let size = request.len();
         let request: Request =
             serde_json::from_str(request).map_err(|_| "VIEW_INPUT: invalid host request")?;
@@ -201,6 +210,9 @@ impl ViewSession {
                 | Request::Paste { .. }
         ) {
             self.input_serial += 1;
+            if !matches!(request, Request::Edit { .. }) {
+                self.typing = Default::default();
+            }
         }
         let reply = match request {
             Request::DragHitTest {
@@ -247,7 +259,7 @@ impl ViewSession {
                     return Err("VIEW_INPUT: too many edits".into());
                 }
                 let edits: Vec<_> = edits.into_iter().map(Edit::from).collect();
-                self.edit_input(token, &identity, &edits, submit)?
+                self.platform_edits(token, &identity, &edits, submit, reconciled, named)?
             }
             Request::Fill { fields } => {
                 let fields = fields

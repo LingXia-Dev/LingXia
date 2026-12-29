@@ -515,6 +515,8 @@ struct Main<F> {
     told_changes: u64,
     /// The newest input request serial the platform has a reply for.
     replied_input: u64,
+    /// A request already sent when the platform changed editors still names the old one.
+    reconciled: u64,
     /// Bumped per queued input: a frame started before the latest one misses it.
     input_seq: u64,
     /// A frame prepared ahead that finished before the frame under it presented.
@@ -893,6 +895,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     text_changes: 0,
                     told_changes: 0,
                     replied_input: 0,
+                    reconciled: 0,
                     input_seq: 0,
                     next_prepared: None,
                     last_vsync: None,
@@ -2960,6 +2963,7 @@ impl<A: PlatformAdapter> Inner<A> {
             main.styled_hover = None;
             main.styled_focus = (None, false);
             main.replied_input = 0;
+            main.reconciled = 0;
             (main.text_changes, main.told_changes) = (0, 0);
             main.interest.reset();
             main.autoclose.reset();
@@ -3254,7 +3258,10 @@ impl<A: PlatformAdapter> Inner<A> {
         let page = self.lifecycle.page();
         self.work(
             Guard::Page(page),
-            |_, session| Ok(session.clear_text_selection()),
+            |_, session| {
+                session.typing = Default::default();
+                Ok(session.clear_text_selection())
+            },
             move |inner, result| {
                 if !matches!(result, Some(Ok(true))) || !inner.lifecycle.is_current_page(page) {
                     return;
