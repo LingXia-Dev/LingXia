@@ -21,6 +21,8 @@ struct Surface {
     /// The host keeps a hidden overlay; `shown` records each hide (false) and show (true).
     keeps: bool,
     shown: Mutex<Vec<bool>>,
+    /// Each page the layer was told it covers.
+    beneath: Mutex<Vec<Option<i64>>>,
     /// The page has not presented a frame yet; `frame` says so until this clears.
     holds_frames: Mutex<bool>,
     /// The state the last frame shows, once frames are held; before, the last one written.
@@ -72,6 +74,9 @@ impl OverlaySurface for Handle {
     }
     fn set_input(&self, input: OverlayInput) {
         self.0.inputs.lock().unwrap().push(input);
+    }
+    fn set_beneath(&self, page: Option<i64>) {
+        self.0.beneath.lock().unwrap().push(page);
     }
     fn set_focus(&self, focused: bool) {
         self.0.focus.lock().unwrap().push(focused);
@@ -225,13 +230,17 @@ impl Fixture {
     }
 }
 
-/// app.a seeds a green accent; app.b writes its accent roles; others bundle no theme.
+/// app.a seeds a green accent; app.b writes its accent roles; app.solid turns glass off; others
+/// bundle no theme.
 fn themes(appid: &str) -> Option<String> {
     match appid {
         "app.a" => Some(r##"{"name":"a","version":1,"accent":{"seed":"#0f9d58","derive":true}}"##.into()),
         "app.b" => Some(
             r##"{"name":"b","version":1,"appearance":{"light":{"accent":"#7a2bd9","canvas":"#000000"},"dark":{"accent":"#b48cff"}}}"##
                 .into(),
+        ),
+        "app.solid" => Some(
+            r##"{"name":"solid","version":1,"glass":"solid"}"##.into(),
         ),
         _ => None,
     }
@@ -385,6 +394,17 @@ fn the_layer_takes_the_products_contrast_when_it_opens_and_when_it_changes() {
     assert_eq!(contrast(&surface), 1);
     f.feedback.contrast_changed();
     assert_eq!(contrast(&surface), 2, "an open layer takes the change");
+}
+
+#[test]
+fn an_lxapp_that_turned_glass_off_gets_no_glass_sheet() {
+    let f = Fixture::new();
+    f.feedback.toast("app.solid", toast("Saved", None)).unwrap();
+    f.feedback.toast("app.a", toast("Saved", None)).unwrap();
+    let pushed = themes_pushed(&f.surface(0));
+    let mode = |push: &Value| push["pack"]["glass"].clone();
+    assert_eq!(mode(&pushed[0]), "solid");
+    assert_eq!(mode(&pushed[1]), Value::Null);
 }
 
 #[test]
@@ -547,6 +567,17 @@ fn an_action_sheet_answers_the_item_chosen_or_cancelled() {
         .dialog("app.a", "en-US", sheet(&["Copy"]))
         .unwrap();
     assert_eq!(f.data(0)["dialog"]["label"], "Actions");
+    let covers = f.overlays.opened.lock().unwrap()[0]
+        .1
+        .beneath
+        .lock()
+        .unwrap()
+        .clone();
+    assert_eq!(
+        covers.last(),
+        Some(&None),
+        "no GPU page: its glass is solid"
+    );
     f.answer(0, 1, json!(1));
     f.answer(0, 2, json!("cancel"));
     f.answer(0, 3, json!(5));
