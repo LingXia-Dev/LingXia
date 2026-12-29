@@ -31,6 +31,34 @@
     "pages": []
   },
   {
+    "case": "a single plugin page needs no entry",
+    "manifestName": "lxplugin.json",
+    "files": ["pages/only/index.tsx"],
+    "manifest": {},
+    "pages": [["only", "pages/only/index"]]
+  },
+  {
+    "case": "a plugin with several pages needs an entry",
+    "manifestName": "lxplugin.json",
+    "files": ["pages/start/index.tsx", "pages/account/edit/index.tsx"],
+    "manifest": {},
+    "error": "lxplugin.json: name the first page with \"entry\" (or name a page home)"
+  },
+  {
+    "case": "a plugin's page named home comes first",
+    "manifestName": "lxplugin.json",
+    "files": ["pages/about/index.tsx", "pages/home/index.tsx"],
+    "manifest": {},
+    "pages": [["home", "pages/home/index"], ["about", "pages/about/index"]]
+  },
+  {
+    "case": "the named plugin entry comes first",
+    "manifestName": "lxplugin.json",
+    "files": ["pages/home/index.tsx", "pages/start/index.tsx"],
+    "manifest": { "entry": "start" },
+    "pages": [["start", "pages/start/index"], ["home", "pages/home/index"]]
+  },
+  {
     "case": "several pages and nothing naming the first",
     "files": ["pages/a/index.tsx", "pages/b/index.tsx"],
     "manifest": {},

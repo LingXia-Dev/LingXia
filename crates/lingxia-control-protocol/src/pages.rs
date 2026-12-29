@@ -113,11 +113,16 @@ fn entry_name<'a>(
     if named("home") {
         return Ok(Some("home"));
     }
-    if pages.len() == 1 || manifest_name != "lxapp.json" {
+    if pages.len() <= 1 {
         return Ok(None);
     }
+    let or = if manifest_name == "lxapp.json" {
+        "or give it a tabBar, or a page named home"
+    } else {
+        "or name a page home"
+    };
     Err(format!(
-        "{manifest_name}: name the first page with \"entry\" (or give it a tabBar, or a page named home)"
+        "{manifest_name}: name the first page with \"entry\" ({or})"
     ))
 }
 
