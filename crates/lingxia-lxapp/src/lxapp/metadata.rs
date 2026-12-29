@@ -964,6 +964,7 @@ pub(crate) fn has_pending_plugin_updates(fingermark: &str) -> Result<bool, lingx
 pub(crate) fn plugins_remove_all_for_fingermark(
     fingermark: &str,
 ) -> Result<(), lingxia_error::Error> {
+    change_plugins(&format!("{fingermark}::builtin"), BTreeMap::clear)?;
     let records = change_plugins(fingermark, std::mem::take)?;
     for state in records.values() {
         if let Some(pending) = &state.pending {

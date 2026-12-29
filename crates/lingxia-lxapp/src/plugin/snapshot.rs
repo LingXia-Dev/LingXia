@@ -170,11 +170,17 @@ pub(crate) fn offline(
     let floor = app_floor(config)?;
     let key = lxapp_fingermark(appid, channel);
     let installed = metadata::get(appid, channel)?.and_then(|r| r.snapshot);
+    let cached: Snapshot = metadata::plugins_get(&format!("{key}::builtin"))?
+        .into_iter()
+        .filter_map(|(id, state)| state.installed.map(|record| (id, record)))
+        .collect();
     let mut prepared = Prepared::default();
     for (id, pin) in pins {
         let req = PluginVersionReq::parse(&pin.version)
             .map_err(|e| Error::invalid_data(e.to_string()))?;
-        if prepared.reuse(installed.as_ref(), &id, &pin, &req, floor) {
+        if prepared.reuse(installed.as_ref(), &id, &pin, &req, floor)
+            || prepared.reuse(Some(&cached), &id, &pin, &req, floor)
+        {
             continue;
         }
         let asset = format!("lxplugin/{id}/{}.lxplugin", pin.sha256.to_ascii_lowercase());
@@ -268,6 +274,13 @@ pub(crate) fn open_assets(
         entry.reader.read_to_end(&mut bytes)?;
         let prepared = offline(runtime, appid, channel, &bytes, config)?;
         let locked = open_bytes(&bytes, config, Some(&prepared.records))?;
+        let key = format!("{}::builtin", lxapp_fingermark(appid, channel));
+        metadata::change_plugins(&key, |records| {
+            records.clear();
+            for (id, record) in &prepared.records {
+                records.entry(id.clone()).or_default().installed = Some(record.clone());
+            }
+        })?;
         prepared.commit();
         return Ok(locked);
     }
@@ -360,6 +373,11 @@ mod tests {
                 .unwrap()
                 .is_some()
         );
+        let cached = prepare().unwrap();
+        assert!(cached.created.is_empty());
+        drop(cached);
+        metadata::plugins_remove_all_for_fingermark(&lxapp_fingermark(&appid, Channel::Release))
+            .unwrap();
         let pending = prepare().unwrap();
         let dir = PathBuf::from(&pending.records["pay"].install_path);
         assert!(dir.is_dir());
