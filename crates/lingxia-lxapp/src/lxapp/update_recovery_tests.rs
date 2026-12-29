@@ -109,6 +109,11 @@ fn exact_open_preserves_other_pending_and_refuses_a_different_live_version() {
     let app = open("1.0.0").unwrap();
     assert_eq!(app.config().version, "1.0.0");
     app.set_status(LxAppSessionStatus::Opened);
+    let selected = LxAppStartupOptions::new("").for_session(&app);
+    assert!(Arc::ptr_eq(
+        &app,
+        &f.manager.for_open(&f.appid, &selected).unwrap()
+    ));
     assert!(open("1.1.0").is_err());
     assert!(!app.session.is_retired());
     assert!(
@@ -118,6 +123,7 @@ fn exact_open_preserves_other_pending_and_refuses_a_different_live_version() {
     );
     f.manager.retire_lxapp(&f.appid).unwrap();
     assert_eq!(open("1.1.0").unwrap().config().version, "1.1.0");
+    assert!(f.manager.for_open(&f.appid, &selected).is_err());
 }
 
 #[test]

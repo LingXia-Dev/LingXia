@@ -584,6 +584,11 @@ pub async fn ensure_target_version_ready(
     target_version: &str,
 ) -> Result<(), lingxia_error::Error> {
     lxapp_runtime::refuse_registered_owner(target_appid)?;
+    if let Some(app) = lxapp_runtime::try_get(target_appid)
+        && app.status() != lxapp_runtime::LxAppSessionStatus::Closed
+    {
+        app.require_version(release_type, target_version)?;
+    }
     lingxia_update::ensure_lxapp_target_version_ready(
         &BoundLxAppUpdateHost::new(
             current_lxapp.platform.clone(),

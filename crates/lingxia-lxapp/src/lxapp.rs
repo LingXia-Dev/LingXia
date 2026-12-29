@@ -106,7 +106,7 @@ pub(crate) mod registry;
 mod restart_tests;
 mod runtime_bootstrap;
 mod runtime_ops;
-pub(crate) use runtime_ops::ensure_version_ready;
+pub use runtime_ops::ensure_version_ready;
 pub(crate) mod runtime_registry;
 #[cfg(feature = "webview")]
 mod scheme;
@@ -792,6 +792,26 @@ impl LxApps {
         self.ensure_version(appid, release_type, None)
     }
 
+    fn for_open(
+        &self,
+        appid: &str,
+        options: &LxAppStartupOptions,
+    ) -> Result<Arc<LxApp>, lingxia_error::Error> {
+        let Some(expected) = &options.selected else {
+            return self.ensure_lxapp(appid.to_owned(), options.release_type);
+        };
+        refuse_registered_owner(appid)?;
+        self.lxapps
+            .get(appid)
+            .filter(|entry| {
+                std::ptr::eq(Arc::as_ptr(entry.value()), expected.as_ptr())
+                    && !entry.session.is_retired()
+                    && entry.release_type() == options.release_type
+            })
+            .map(|entry| entry.value().clone())
+            .ok_or_else(|| lingxia_error::Error::invalid_state("selected session was replaced"))
+    }
+
     fn ensure_version(
         &self,
         appid: String,
@@ -804,12 +824,8 @@ impl LxApps {
         self.with_session_transition(&transition_appid, move || {
             let session_class = self.session_class_for(&appid);
             let app = self.open_version(appid, release_type, session_class, target)?;
-            if let Some(target) = target
-                && (app.release_type() != release_type || app.config().version != target)
-            {
-                return Err(lingxia_error::Error::invalid_state(format!(
-                    "requested {release_type}@{target} is not active; close the current session and retry"
-                )));
+            if let Some(target) = target {
+                app.require_version(release_type, target)?;
             }
             Ok(app)
         })
@@ -6174,6 +6190,20 @@ impl LxApp {
             .filter(|panel_id| !panel_id.is_empty())
     }
 
+    #[doc(hidden)]
+    pub fn require_version(
+        &self,
+        channel: Channel,
+        version: &str,
+    ) -> Result<(), lingxia_error::Error> {
+        if self.release_type() != channel || self.config().version != version.trim() {
+            return Err(lingxia_error::Error::invalid_state(format!(
+                "requested {channel}@{version} is not active; close the current session and retry"
+            )));
+        }
+        Ok(())
+    }
+
     /// Navigates to another LxApp (forward navigation).
     ///
     /// If the provided path is empty, it will navigate to the target app's initial route.
@@ -6191,15 +6221,6 @@ impl LxApp {
         &self,
         appid: String,
         options: LxAppStartupOptions,
-    ) -> Result<(), lingxia_error::Error> {
-        self.navigate_to_selected(appid, options, None)
-    }
-
-    pub(crate) fn navigate_to_selected(
-        &self,
-        appid: String,
-        options: LxAppStartupOptions,
-        selected: Option<&Arc<LxApp>>,
     ) -> Result<(), lingxia_error::Error> {
         refuse_registered_owner(&appid)?;
         if let Some(manager) = get_lxapps_manager() {
@@ -6220,23 +6241,7 @@ impl LxApp {
                 options.opener = self.self_weak.get().cloned();
             }
             options.caller = self.self_weak.get().cloned();
-            // Keep the session whose manifest supplied the startup route. A
-            // second ordinary open could consume a different pending release.
-            let app = match selected {
-                Some(expected) => manager
-                    .lxapps
-                    .get(&appid)
-                    .filter(|entry| {
-                        Arc::ptr_eq(entry.value(), expected)
-                            && !expected.session.is_retired()
-                            && expected.release_type() == options.release_type
-                    })
-                    .map(|entry| entry.value().clone())
-                    .ok_or_else(|| {
-                        lingxia_error::Error::invalid_state("selected session was replaced")
-                    })?,
-                None => manager.ensure_lxapp(appid.clone(), options.release_type)?,
-            };
+            let app = manager.for_open(&appid, &options)?;
             if options.open_mode == lingxia_platform::traits::app_runtime::LxAppOpenMode::Sheet
                 && app.platform.reports_sheet_presented()
             {

@@ -335,7 +335,19 @@ async fn a_page_opens_an_lxapp_but_none_that_only_the_host_opens() {
         assert!(refusal.message().contains("reserved"), "{appid}: {refusal}");
     }
     asks(CHAT).await.unwrap();
-    app(CHAT);
+    let live = app(CHAT);
+    let conflict = page
+        .call::<()>(
+            "navigator.navigateToApp",
+            json!({"appId":CHAT,"targetVersion":"1.1.0"}),
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        conflict.message().contains("close the current session"),
+        "{conflict}"
+    );
+    assert!(Arc::ptr_eq(&live, &app(CHAT)));
     ends(CHAT).await;
 }
 
