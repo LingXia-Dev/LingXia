@@ -193,6 +193,21 @@ When the page ends, or that Logic does, the closed owner refuses again. The exce
 to the whole session and changes neither its class nor its grants. A restart into an update stays
 refused. A plugin page that an lxapp opened never counts.
 
+## Language preference in plugin Logic
+
+The three `lx.control.preferences.language` calls accept a native plugin scope in
+addition to their lxapp audience. Logic authorization checks the sealed `LxPluginScope`
+against the calling session and looks up that plugin id in the session's native opens
+and flows on every call. A plugin never takes its owner's class. The owner and its
+other plugins gain no access. The plugin's `lx` shadows the owner's `control` with a
+language-only one, `undefined` while native code has no page of the plugin. That shapes the API and is no boundary: owner and plugin share one
+JS realm.
+
+The opening and its flow share one lifetime, from the owner being ready (or launched for
+the page) through `setup` until failure, cancellation or page departure. Only `plugin_page::open`
+starts it. A watch unsubscribes at the end and checks the same lifetime on delivery
+so queued events and later opens cannot revive it. `lx.app.language` stays read-only.
+
 ## Ingress lock discipline
 
 This is the least obvious invariant here and the easiest to break.

@@ -66,6 +66,12 @@ impl LxPluginScope {
         &self.plugin_id
     }
 
+    /// Closes when this native open fails or its page ends.
+    #[cfg(feature = "js-appservice")]
+    pub fn native_page_lifetime(&self) -> Option<tokio::sync::watch::Receiver<()>> {
+        self.lxapp.native_plugin_page_lifetime(&self.plugin_id)
+    }
+
     pub fn user_data_dir(&self) -> std::path::PathBuf {
         self.lxapp.plugin_user_data_dir(&self.plugin_id)
     }

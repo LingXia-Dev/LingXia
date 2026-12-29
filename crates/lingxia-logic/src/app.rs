@@ -11,7 +11,7 @@ mod autostart;
 mod banner;
 mod cache;
 mod contrast;
-mod display_language;
+pub(crate) mod display_language;
 mod notification;
 pub(crate) use notification::{notification_permission, request_notification_permission};
 mod screenshot;
@@ -280,8 +280,7 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
 ///
 /// `lx.app.language` and `lx.app.appearance` belong here: rendering in the
 /// product's language and scheme is what every context does, control surfaces
-/// included. `lx.control.preferences` authorizes on each call, so only the
-/// Control app and control surfaces get past it.
+/// included.
 pub(crate) fn init_base(ctx: &JSContext) -> JSResult<()> {
     register_app_property(ctx)?;
     register_app_base_api(ctx)?;
@@ -289,7 +288,7 @@ pub(crate) fn init_base(ctx: &JSContext) -> JSResult<()> {
     display_language::init_app(ctx, &lxapp_namespace)?;
     appearance::init_app(ctx, &lxapp_namespace)?;
     let preferences = crate::namespace::preferences(ctx)?;
-    display_language::init_host(ctx, &preferences)?;
+    display_language::init_preferences(ctx, &preferences, None)?;
     contrast::init_host(ctx, &preferences)?;
     appearance::init_host(ctx, &preferences)
 }

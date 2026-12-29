@@ -1879,9 +1879,10 @@ pub struct LxApp {
     pub(crate) native_plugin_flows:
         Mutex<std::collections::HashMap<String, plugin_page::NativePluginFlow>>,
 
-    /// Opens of such a page for which this home, not open itself, launches.
+    /// Native opens before a flow exists, keyed by plugin id.
     #[cfg(feature = "js-appservice")]
-    pub(crate) native_plugin_opens: std::sync::atomic::AtomicUsize,
+    pub(crate) native_plugin_opens:
+        Mutex<std::collections::HashMap<String, tokio::sync::watch::Sender<()>>>,
 
     /// Last reported `lx.nav.current` per plugin id.
     pub(crate) plugin_nav_currents:

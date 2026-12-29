@@ -43,6 +43,16 @@ export async function augmented(): Promise<void> {
   const pluginToken: Promise<string> = scoped.acme.token();
   // @ts-expect-error a plugin's `lx` has no `nav`, only the plugin-scoped one
   scoped.nav.reset;
+  // @ts-expect-error only a page that native code opened has it
+  scoped.control.preferences;
+  if (!scoped.control) return;
+  const { language } = scoped.control.preferences;
+  await language.set(language.get());
+  language.watch(() => {})();
+  // @ts-expect-error a plugin only gets the language preference
+  scoped.control.preferences.appearance;
+  // @ts-expect-error no other control members
+  scoped.control.exit;
 
   // LxStorageSchema
   await lx.storage.set('lastTab', 'orders');

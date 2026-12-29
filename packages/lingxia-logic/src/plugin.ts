@@ -173,6 +173,11 @@ export type PluginLx = Omit<
   Lx,
   'nav' | 'app' | 'host' | 'control'
 > & {
+  /** `undefined`, except from `setup` on in a page of this plugin that native code opened. */
+  readonly control?: {
+    /** The saved language preference for the whole product. */
+    readonly preferences: Pick<Lx['control']['preferences'], 'language'>;
+  };
   /** Plugin page flow control (`open` and `close`). */
   readonly plugin: PluginFlowApi;
   /** Plugin-scoped page stack navigation. */

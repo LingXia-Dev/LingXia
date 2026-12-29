@@ -117,9 +117,22 @@ impl LxLogicExtension for LxLogicRuntime {
             plugin_lx.set("network", plugin_network)?;
         }
 
-        // Shadow the product's and the Control app's namespaces on `plugin_lx` so
-        // prototype lookup onto `hostLx` does not expose them.
-        for hidden in ["host", "control", "automation"] {
+        let control = rong::JSObject::new(ctx);
+        let preferences = rong::JSObject::new(ctx);
+        app::display_language::init_preferences(ctx, &preferences, Some(scope))?;
+        control.set("preferences", preferences)?;
+        let page = scope.clone();
+        let live = rong::JSFunc::new(ctx, move || page.native_page_lifetime().is_some())?;
+        // A JS closure holds `control`, where the collector sees it.
+        let define: rong::JSFunc = ctx.eval(rong::Source::from_bytes(
+            r#"((lx, control, live) => { Object.defineProperty(lx, "control", {
+                get: () => live() ? control : undefined, enumerable: true, configurable: true,
+            }); })"#,
+        ))?;
+        define.call::<_, ()>(None, (plugin_lx.clone(), control, live))?;
+        // Shadow the product's other namespaces on `plugin_lx` so prototype lookup onto `hostLx`
+        // does not expose them.
+        for hidden in ["host", "automation"] {
             plugin_lx.set(hidden, rong::JSValue::undefined(ctx))?;
         }
         Ok(())

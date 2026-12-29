@@ -8,12 +8,11 @@ payload, or app id can claim one.
 
 | Class | Which session | How it is designated |
 |---|---|---|
-| **Control app** | The product's own lxapp (at most one); it opens at launch when the main surface is an lxapp, and it alone may call `lx.control`. | `app.controlAppId` in `lingxia.yaml`. |
+| **Control app** | The product's own lxapp (at most one); it opens at launch when the main surface is an lxapp. | `app.controlAppId` in `lingxia.yaml`. |
 | **Control surface** | A Settings screen the host bundles (Terminal Settings). | Opened by the Control app; must be host-bundled. |
 | **Standard app** | Guests, downloaded lxapps, anything the user opens. | Default. |
 
-The classes are disjoint: a control surface reaches none of the Control app's
-calls, and vice versa. The Control app opened as a guest elsewhere is a Standard
+Each class has its own calls. Some calls admit more than one class. The Control app opened as a guest elsewhere is a Standard
 app, with the same id and code.
 
 Network and privilege grants (`downloads`, `automation`, `host`) are
@@ -31,14 +30,17 @@ for every lxapp and refuses a guest at the call.
 
 ## Control-app-only calls
 
-Everything under `lx.control`: exit, activate, screenshot, update, autostart,
+The Control app alone can use `lx.control` for exit, activate, screenshot, update, autostart,
 cache, badge, tray, appDisplay, sidebarActions, `terminal.open`, and
 `workspace` (open another lxapp or a declared surface into main or an aside, find,
 list, collapse, restore, move). `lx.control.update` is the product's update; your
 bundle's is `lx.app.update.pending`.
 
-`lx.control.preferences` (language, appearance, contrast) also admits control
-surfaces. `lingxia api <member>` shows who may call it (`Callers`).
+## Shared preferences
+
+The Control app and control surfaces can use `lx.control.preferences` (language,
+appearance, contrast). A [plugin](../lxapp/plugins.md#writing-one) page that native code opened
+has the language. `lingxia api <member>` lists the callers.
 
 The service env is a native route, not `lx`: `native.serviceEnv.get()` and
 `native.serviceEnv.set({ env })` from `@lingxia/native`, for the Control app and

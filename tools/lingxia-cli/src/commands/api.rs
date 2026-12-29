@@ -30,7 +30,7 @@ struct Member {
     #[serde(default)]
     examples: Vec<String>,
     source: Option<String>,
-    /// Who may call it: `any`, `controlApp` or `controlAppOrSurface`.
+    /// Caller set from the Logic catalogue.
     #[serde(default)]
     audience: Option<String>,
 }
@@ -1563,6 +1563,9 @@ fn render_member(catalogue: &Catalogue, member: &Member) -> String {
     }
     match member.audience.as_deref() {
         Some("controlApp") => lines.push("Callers     the Control app only".to_string()),
+        Some("controlAppOrSurfaceOrNativePluginPage") => lines.push(
+            "Callers     the Control app, control surfaces and a plugin page that native code opened".to_string(),
+        ),
         Some("controlAppOrSurface") => {
             lines.push("Callers     the Control app and control surfaces".to_string())
         }
@@ -2266,6 +2269,18 @@ mod tests {
         assert!(!text.contains("no platform notes"), "{text}");
         let lines = text.lines().count();
         assert!((10..=60).contains(&lines), "{lines} lines:\n{text}");
+    }
+
+    #[test]
+    fn only_the_language_preference_lists_native_plugin_pages() {
+        for method in ["get", "set", "watch"] {
+            let text = found(&format!("lx.control.preferences.language.{method}"));
+            assert!(
+                text.contains("Callers     the Control app, control surfaces and a plugin page"),
+                "{text}"
+            );
+        }
+        assert!(!found("lx.control.preferences.appearance.set").contains("plugin"));
     }
 
     #[test]

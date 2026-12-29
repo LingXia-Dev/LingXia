@@ -15,7 +15,7 @@ use lingxia_platform::traits::ui::WindowChrome;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
-use tokio::sync::oneshot;
+use tokio::sync::{oneshot, watch};
 
 #[cfg(feature = "dev")]
 pub(super) struct Owner {
@@ -286,6 +286,7 @@ impl From<PluginFlowResult> for PluginPageResult {
 }
 
 pub(crate) struct NativePluginFlow {
+    lifetime: watch::Sender<()>,
     pub flow_id: u64,
     pub surface_id: Option<String>,
     pub page_instance_id: Option<String>,
@@ -302,26 +303,78 @@ struct FlowHold {
     _logic: Option<LogicLease>,
 }
 
-/// The owner's Logic, launched for a page while the owner is not open.
-struct UnopenedOwner {
-    logic: LogicLease,
-    launching: NativeOpen,
+/// The same lifetime covers the owner's launch, installation and the mounted page.
+struct NativeOpen {
+    app: Arc<LxApp>,
+    pending: Option<String>,
+    logic: Option<LogicLease>,
 }
 
-/// Keeps the owner serving from before `onLaunch` until the flow takes over.
-struct NativeOpen(Arc<LxApp>);
-
 impl NativeOpen {
-    fn begin(owner: Arc<LxApp>) -> Self {
-        owner.native_plugin_opens.fetch_add(1, Ordering::SeqCst);
-        Self(owner)
+    fn begin(app: Arc<LxApp>, plugin_id: &str) -> Result<Self, lingxia_error::Error> {
+        let plugin_id = plugin_id.trim().to_string();
+        let mut opens = app
+            .native_plugin_opens
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if opens.contains_key(&plugin_id) || app.native_plugin_flow(&plugin_id).is_some() {
+            return Err(already_open(&plugin_id));
+        }
+        opens.insert(plugin_id.clone(), watch::Sender::new(()));
+        drop(opens);
+        Ok(Self {
+            app,
+            pending: Some(plugin_id),
+            logic: None,
+        })
+    }
+
+    fn start_flow(mut self, cover: bool) -> (u64, oneshot::Receiver<PluginFlowResult>) {
+        // Hold the opens lock through the handoff so a call sees one continuous lifetime.
+        let mut opens = self
+            .app
+            .native_plugin_opens
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let plugin_id = self.pending.take().unwrap();
+        let lifetime = opens.remove(&plugin_id).unwrap();
+        let flow_id = NEXT_PLUGIN_FLOW_ID.fetch_add(1, Ordering::Relaxed);
+        let (tx, rx) = oneshot::channel();
+        self.app
+            .native_plugin_flows
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(
+                plugin_id,
+                NativePluginFlow {
+                    lifetime,
+                    flow_id,
+                    surface_id: None,
+                    page_instance_id: None,
+                    cover,
+                    settle_tx: Some(tx),
+                },
+            );
+        (flow_id, rx)
     }
 }
 
 impl Drop for NativeOpen {
     fn drop(&mut self) {
-        self.0.native_plugin_opens.fetch_sub(1, Ordering::SeqCst);
+        if let Some(id) = &self.pending {
+            self.app
+                .native_plugin_opens
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(id);
+        }
     }
+}
+
+fn already_open(plugin_id: &str) -> lingxia_error::Error {
+    lingxia_error::Error::invalid_state(format!(
+        "a native page of plugin '{plugin_id}' is already open or opening"
+    ))
 }
 
 impl Drop for FlowHold {
@@ -374,7 +427,8 @@ impl PluginPage {
 }
 
 /// Opens a page of a plugin the home lxapp declares, over whatever is in front, and answers once
-/// the page is there. One page per plugin at a time.
+/// the page is there. One page per plugin at a time. Until the page ends, the plugin may change the
+/// product's language.
 ///
 /// It waits for what it needs, so it may be called during launch: 15 s for the first lxapp on screen,
 /// and for the plugin's download when the device does not have it yet. Where a link or a notification
@@ -400,9 +454,11 @@ pub async fn open(
     placement: PluginPagePlacement,
 ) -> Result<PluginPage, lingxia_error::Error> {
     let opening = (placement == PluginPagePlacement::Cover).then(crate::page::OpeningCover::begin);
-    let (app, unopened) = owner_for_page(&request.plugin_id).await?;
-    let page = app
-        .open_native_plugin_page(request, placement, unopened)
+    let owner = owner_for_page(&request.plugin_id).await?;
+    let page = owner
+        .app
+        .clone()
+        .open_native_plugin_page(request, placement, owner)
         .await?;
     if let Some(opening) = opening {
         opening.opened();
@@ -461,9 +517,7 @@ pub fn front() -> Option<(Arc<LxApp>, String)> {
 }
 
 /// An early open can precede the first load of the home manifest.
-async fn owner_for_page(
-    plugin_id: &str,
-) -> Result<(Arc<LxApp>, Option<UnopenedOwner>), lingxia_error::Error> {
+async fn owner_for_page(plugin_id: &str) -> Result<NativeOpen, lingxia_error::Error> {
     let deadline = Instant::now() + OWNER_READY_TIMEOUT;
     loop {
         let owner_id = owner_app_id(plugin_id)
@@ -476,7 +530,7 @@ async fn owner_for_page(
             && app.is_opened()
             && app.get_page_stack_size() > 0
         {
-            return Ok((app.clone(), None));
+            return NativeOpen::begin(app.clone(), plugin_id);
         }
         let closed = owner.is_none_or(|app| app.status() == LxAppSessionStatus::Closed);
         if closed
@@ -491,9 +545,13 @@ async fn owner_for_page(
                 continue;
             }
             let left = deadline.saturating_duration_since(Instant::now());
-            return match tokio::time::timeout(left, manager.launch_owner_unopened(&owner_id)).await
+            return match tokio::time::timeout(
+                left,
+                manager.launch_owner_unopened(&owner_id, plugin_id),
+            )
+            .await
             {
-                Ok(launched) => launched.map(|(app, unopened)| (app, Some(unopened))),
+                Ok(launched) => launched,
                 Err(_) => Err(late("did not finish `onLaunch`")),
             };
         }
@@ -518,16 +576,17 @@ impl LxApps {
     async fn launch_owner_unopened(
         &self,
         owner_id: &str,
-    ) -> Result<(Arc<LxApp>, UnopenedOwner), lingxia_error::Error> {
-        let launching = if super::is_registered_owner(owner_id) {
+        plugin_id: &str,
+    ) -> Result<NativeOpen, lingxia_error::Error> {
+        let mut launching = if super::is_registered_owner(owner_id) {
             // Claim an idle worker under the same transition lock as preemption.
-            self.with_builtin_lxapp(owner_id, NativeOpen::begin)?
+            self.with_builtin_lxapp(owner_id, |app| NativeOpen::begin(app, plugin_id))??
         } else {
             let home = self
                 .ensure_lxapp_for_native_control(owner_id.to_string(), crate::default_channel())?;
-            NativeOpen::begin(home)
+            NativeOpen::begin(home, plugin_id)?
         };
-        let app = launching.0.clone();
+        let app = launching.app.clone();
         app.make_room_for_logic(None);
         let logic = self.with_session_transition(owner_id, || {
             app.start_logic_without_page()?;
@@ -540,7 +599,8 @@ impl LxApps {
             self.clear_failed_owner_launch(&app).await;
             return Err(owner_logic_ended());
         }
-        Ok((app, UnopenedOwner { logic, launching }))
+        launching.logic = Some(logic);
+        Ok(launching)
     }
 
     /// Frees the worker a Logic that failed to start left behind, so that the next open starts it
@@ -574,7 +634,7 @@ impl LxApp {
         self: Arc<Self>,
         request: PluginPageRequest,
         placement: PluginPagePlacement,
-        unopened: Option<UnopenedOwner>,
+        mut opening: NativeOpen,
     ) -> Result<PluginPage, lingxia_error::Error> {
         let plugin_id = request.plugin_id.trim().to_string();
         let plugins = self.config().plugins.clone();
@@ -601,11 +661,8 @@ impl LxApp {
         self.ensure_page_exists(&target_url)?;
 
         let cover = placement == PluginPagePlacement::Cover;
-        let (flow_id, settled) = self.begin_native_plugin_flow(&plugin_id, cover)?;
-        let logic = unopened.map(|owner| {
-            drop(owner.launching);
-            owner.logic
-        });
+        let logic = opening.logic.take();
+        let (flow_id, settled) = opening.start_flow(cover);
         let flow = FlowHold {
             app: self.clone(),
             plugin_id: plugin_id.clone(),
@@ -805,33 +862,13 @@ impl LxApp {
         Ok(page_instance_id)
     }
 
+    #[cfg(test)]
     pub(crate) fn begin_native_plugin_flow(
-        &self,
+        self: &Arc<Self>,
         plugin_id: &str,
         cover: bool,
     ) -> Result<(u64, oneshot::Receiver<PluginFlowResult>), lingxia_error::Error> {
-        let mut flows = self
-            .native_plugin_flows
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        if flows.contains_key(plugin_id) {
-            return Err(lingxia_error::Error::invalid_state(format!(
-                "a native page of plugin '{plugin_id}' is already open"
-            )));
-        }
-        let flow_id = NEXT_PLUGIN_FLOW_ID.fetch_add(1, Ordering::Relaxed);
-        let (tx, rx) = oneshot::channel();
-        flows.insert(
-            plugin_id.to_string(),
-            NativePluginFlow {
-                flow_id,
-                surface_id: None,
-                page_instance_id: None,
-                cover,
-                settle_tx: Some(tx),
-            },
-        );
-        Ok((flow_id, rx))
+        Ok(NativeOpen::begin(self.clone(), plugin_id)?.start_flow(cover))
     }
 
     /// Records the presented surface and answers whether the flow is a cover; `None` when it
@@ -859,9 +896,32 @@ impl LxApp {
         })
     }
 
-    /// An open lets go of its count only after its flow began.
+    pub(crate) fn native_plugin_page_lifetime(
+        &self,
+        plugin_id: &str,
+    ) -> Option<watch::Receiver<()>> {
+        if let Some(open) = self
+            .native_plugin_opens
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(plugin_id)
+        {
+            return Some(open.subscribe());
+        }
+        self.native_plugin_flows
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(plugin_id)
+            .map(|flow| flow.lifetime.subscribe())
+    }
+
     pub(super) fn has_native_plugin_page(&self) -> bool {
-        self.native_plugin_opens.load(Ordering::SeqCst) > 0 || self.has_native_plugin_flow()
+        !self
+            .native_plugin_opens
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_empty()
+            || self.has_native_plugin_flow()
     }
 
     /// A closed owner serves calls only for a native open or a live native page.
@@ -979,6 +1039,7 @@ impl LxApp {
         result: PluginFlowResult,
         close_surface: bool,
     ) {
+        drop(flow.lifetime);
         if let Some(tx) = flow.settle_tx.take() {
             let _ = tx.send(result);
         }
