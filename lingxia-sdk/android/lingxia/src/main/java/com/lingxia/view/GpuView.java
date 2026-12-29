@@ -737,6 +737,8 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     public void pause() {
         nativeGpuActive(false);
         surface.cancelRefreshGesture();
+        // No further frame of this page would take it away.
+        textMenu.close();
         active = false; frozen = false; staged = false; factsStale(); updateSurfaceVisibility(); ime.clear(true);
         cancel();
         // An inactive page presents nothing on screen; release anyone waiting on its next frame or cover.
