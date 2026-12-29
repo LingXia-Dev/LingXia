@@ -1,5 +1,6 @@
 //! A native extension: a route crate with `[package.metadata.lingxia.extension]` and `links`.
 
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 lingxia::routes!();
@@ -8,6 +9,7 @@ lingxia::routes!();
 pub struct Echo {
     said: AtomicU32,
     chats: AtomicU32,
+    last_end: Mutex<Option<String>>,
     platform: lingxia::PlatformChannel,
 }
 
@@ -16,6 +18,7 @@ impl lingxia::Extension for Echo {
         Ok(Echo {
             said: AtomicU32::new(0),
             chats: AtomicU32::new(0),
+            last_end: Mutex::new(None),
             platform: ctx.platform(),
         })
     }
@@ -30,6 +33,11 @@ impl Echo {
     /// How many `echo.chat` channels are open.
     pub fn chats(&self) -> u32 {
         self.chats.load(Ordering::Relaxed)
+    }
+
+    /// The code the last ended `echo.chat` was closed with; `None` for a clean close.
+    pub fn last_end(&self) -> Option<String> {
+        self.last_end.lock().unwrap().clone()
     }
 }
 
@@ -57,18 +65,27 @@ async fn chat(
 ) -> lingxia::Result<()> {
     echo.chats.fetch_add(1, Ordering::Relaxed);
     let ended = say_back(&mut channel).await;
+    if let Ok(code) = &ended {
+        *echo.last_end.lock().unwrap() = code.clone();
+    }
     echo.chats.fetch_sub(1, Ordering::Relaxed);
-    ended
+    ended.map(drop)
 }
 
+/// The code the caller closed the channel with, if it closed in failure.
 async fn say_back(
     channel: &mut lingxia::host::ChannelContext<EchoMessage, EchoMessage>,
-) -> lingxia::Result<()> {
+) -> lingxia::Result<Option<String>> {
     use lingxia::host::ChannelMessage;
-    while let Some(ChannelMessage::Data(message)) = channel.recv().await? {
-        channel.send(message)?;
+    while let Some(message) = channel.recv().await? {
+        match message {
+            ChannelMessage::Data(message) => channel.send(message)?,
+            ChannelMessage::Close { error } => {
+                return Ok(error.map(|error| error.code().to_string()));
+            }
+        }
     }
-    Ok(())
+    Ok(None)
 }
 
 /// How many messages every lxapp said since the extension last activated.
