@@ -91,6 +91,9 @@ final class GpuTextMenu {
         return -1;
     }
 
+    /** Close it and tell the core. */
+    void close() { if (mode != null) mode.finish(); }
+
     /** Close it without reporting a user dismissal. */
     void dismiss() {
         ActionMode open = mode; mode = null; menu = null;
