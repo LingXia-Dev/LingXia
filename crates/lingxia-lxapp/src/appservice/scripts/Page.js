@@ -947,11 +947,12 @@
     pageInstanceId,
     gpu,
     identityJson,
+    logicFailure,
   ) {
     const resolvedDefinitionPath = definitionPath || pagePath;
     const definition = pageDefinitions.get(resolvedDefinitionPath);
     if (!definition) {
-      throw new Error(`PageInstance not found: ${resolvedDefinitionPath}`);
+      throw new Error(logicFailure || `PageInstance not found: ${resolvedDefinitionPath}`);
     }
     // The route is the configured page path, not the renderer's file.
     if (definition.config[PAGE_BRAND] === true) {

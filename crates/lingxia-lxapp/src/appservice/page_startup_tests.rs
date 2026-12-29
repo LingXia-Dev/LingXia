@@ -57,6 +57,10 @@ impl Fixture {
     }
 
     fn with_script(script: String) -> Self {
+        Self::start(script, false)
+    }
+
+    fn start(script: String, throws: bool) -> Self {
         let root = tempfile::tempdir().unwrap();
         let platform = Arc::new(
             lingxia_platform::Platform::new(
@@ -103,7 +107,8 @@ impl Fixture {
                 app::init(&ctx).unwrap();
                 page::init(&ctx).unwrap();
                 rong_modules::init(&ctx, RONG_MODULES).unwrap();
-                ctx.eval::<()>(Source::from_bytes(script)).unwrap();
+                let result = eval_logic(&ctx, Source::from_bytes(script).with_name("logic.js"));
+                assert_eq!(result.is_err(), throws, "{result:?}");
                 let mut current = Some(ctx.clone());
                 ready_tx.send(()).unwrap();
                 while !worker_stop.load(Ordering::SeqCst) {
@@ -344,11 +349,33 @@ fn page_startup_navigation_entry_registers_before_worker_runs() {
 }
 
 #[test]
+fn a_missing_definition_reports_the_throw_that_stopped_registration() {
+    let f = Fixture::start(
+        format!("__registerPage({PATH:?}, {{ data: {{}} }});\nthrow new Error('bad pattern');"),
+        true,
+    );
+    f.app.get_or_create_page(PATH);
+    f.app.get_or_create_page(OTHER);
+    let outcomes = f.host.outcomes.lock().unwrap();
+    assert_eq!(outcomes[0], Ok(()));
+    let error = outcomes[1].as_ref().unwrap_err();
+    assert!(
+        error.contains("bad pattern") && error.contains("logic.js:2"),
+        "{error}"
+    );
+    assert!(!error.contains("PageInstance not found"), "{error}");
+}
+
+#[test]
 fn page_startup_failed_logic_cannot_reload_html_without_a_service() {
     let f = Fixture::new();
     // Real JS registration failure, not a synthesized setup error.
     let page = f.app.get_or_create_page("pages/missing.html");
-    assert!(f.host.outcomes.lock().unwrap()[0].is_err());
+    let error = f.host.outcomes.lock().unwrap()[0].clone().unwrap_err();
+    assert!(
+        error.contains("PageInstance not found: pages/missing.html"),
+        "{error}"
+    );
     assert!(f.app.get_page_by_instance_id(&page.instance_id()).is_none());
     assert!(
         !page.is_discarded(),

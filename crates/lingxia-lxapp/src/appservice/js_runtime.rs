@@ -1051,6 +1051,33 @@ impl Drop for StartingContext {
     }
 }
 
+struct LogicFailure(String);
+
+fn eval_logic(ctx: &JSContext, source: Source) -> Result<(), String> {
+    let name = source.name().unwrap_or("logic.js").to_owned();
+    ctx.eval::<()>(source).map_err(|error| {
+        let thrown = error
+            .thrown_value(ctx)
+            .and_then(|value| value.into_object());
+        let stack = thrown
+            .as_ref()
+            .and_then(|object| object.get::<_, String>("stack").ok());
+        let message = thrown
+            .and_then(|object| object.get::<_, String>("message").ok())
+            .unwrap_or_else(|| error.to_string());
+        let mut failure = match stack.filter(|stack| !stack.is_empty()) {
+            Some(stack) if stack.contains(&message) => stack,
+            Some(stack) => format!("{message}\n{stack}"),
+            None => message,
+        };
+        if !failure.contains(&name) {
+            failure = format!("{name}: {failure}");
+        }
+        ctx.set_state(LogicFailure(failure.clone()));
+        failure
+    })
+}
+
 async fn handle_service_message(
     worker_id: usize,
     runtime: JSRuntime,
@@ -1229,14 +1256,12 @@ async fn handle_service_message(
                     }
                     // A throwing module breaks only what it registers; the
                     // context stays usable for the rest.
-                    match ctx.eval::<()>(js) {
+                    match eval_logic(&ctx, js) {
                         Ok(_) => {
                             info!("[Worker {}] Successfully loaded logic JS", worker_id)
                                 .with_appid(lxapp.appid.clone());
                         }
                         Err(e) => {
-                            // Resolve a thrown value so the log names it.
-                            let e = e.into_host_in(&ctx);
                             error!("[Worker {}] eval logic JS failed: {}", worker_id, e)
                                 .with_appid(lxapp.appid.clone());
                         }

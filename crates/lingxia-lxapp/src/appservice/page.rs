@@ -2138,9 +2138,14 @@ impl PageSvc {
         );
         // What `setup` reads before onLoad (`page.name`, `page.params`, `page.visible`), whether
         // the host is a dev build, and the View config's `pullToRefresh` its hooks must match.
+        let plugin_id = crate::plugin::parse_plugin_page_path(path).map(|(id, _)| id);
+        let logic_failure = ctx
+            .get_state::<super::LogicFailure>()
+            .filter(|_| plugin_id.is_none())
+            .map(|failure| failure.0.clone());
         let identity = serde_json::json!({
             "name": lxapp.page_or_plugin_name_by_path(path),
-            "pluginId": crate::plugin::parse_plugin_page_path(path).map(|(id, _)| id),
+            "pluginId": plugin_id,
             "params": instance.as_ref().map(|page| page.automation_state().query),
             "visible": instance.as_ref().is_none_or(|page| page.opens_visible()),
             "dev": cfg!(feature = "dev"),
@@ -2164,6 +2169,7 @@ impl PageSvc {
                     page_instance_id.unwrap_or_default().to_string(),
                     gpu,
                     identity,
+                    logic_failure,
                 ),
             )
             .map_err(|e: RongJSError| e.into_host_in(ctx))
