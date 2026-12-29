@@ -235,6 +235,7 @@ pub(crate) fn prepare_configured_host_assets_with_pairing(
         .map(|bundle| bundle.dist_dir.as_path())
         .collect();
     ensure_host_renders(project_root, config, &dists, HostCrates::Resolve)?;
+    let _archives = bundles::stage_locked_plugins(project_root, &mut common_bundles)?;
     let prepared_app_ui_icons = prepare_app_ui_icons(project_root, config)?;
 
     let prepared_runtime = prepare_runtime_asset();

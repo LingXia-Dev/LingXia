@@ -251,6 +251,9 @@ terminal:
 - `{ type: lxplugin, lxPluginId, path | package }` ships a plugin: it installs
   offline, and an installed or downloaded version older than it never runs.
   Newer versions still arrive through updates.
+- When embedding an lxapp with `lxplugin-lock.json`, put each original archive
+  at `lxplugin/<id>/<lowercase-sha256>.lxplugin` under the host project root.
+  The CLI checks and embeds those exact bytes.
 
 ## `splash`
 
