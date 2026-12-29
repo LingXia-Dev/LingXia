@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# plan.sh JOB... prints `jobs= JOB JOB ... `, those of the run's jobs that our Mac takes, with a space
-# around each; `jobs=` when it takes none. Never fails: whatever goes wrong here means GitHub's
-# machines.
+# plan.sh JOB... prints the jobs our Mac takes, with a space around each.
+# PR_MAC lists the candidates on an ordinary pull request, where there is no hosted fallback.
 # MAC_RUNNER: the repository variable that `mac-runner.sh up` sets and `down` deletes.
 # GH_TOKEN: the run's own token with `actions: read`.
 set -uo pipefail
@@ -12,31 +11,49 @@ source "$here/rules.sh"
 # shellcheck source=github.sh
 source "$here/github.sh"
 
-github() {
-  echo "GitHub's Macs: $1" >&2
+skip() {
+  echo "Our Mac skips $1 ($2)." | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}" >&2
+}
+
+none() {
+  if [[ -n ${PR_MAC:-} ]]; then skip "$PR_MAC" "$1"; else echo "GitHub's Macs: $1" >&2; fi
   echo "jobs="
   exit 0
 }
 
-[[ -n ${MAC_RUNNER:-} ]] || github "ours is off"
-why=$(trusted_run) || github "$why"
-queue=$(mac_backlog) || github "GitHub does not say what ours has to do"
+[[ -n ${MAC_RUNNER:-} ]] || none "ours is off"
+why=$(trusted_run) || none "$why"
+queue=$(mac_backlog) || none "GitHub does not say what ours has to do"
 echo "Our Mac has $queue minutes of work from other runs." >&2
 
-ours=''
+ours='' left='' cli=0
 while read -r job minutes name; do
-  [[ " $* " == *" $job "* ]] || continue
+  [[ " ${PR_MAC:-$*} " == *" $job "* ]] || continue
   if [[ $job == "$MAC_HARMONY_JOB" ]] && ! has_harmony_tools; then
     echo "left out, our Mac has no HarmonyOS tools: $name" >&2
     continue
   fi
-  if ((queue + minutes <= MAC_QUEUE_MINUTES)); then
-    queue=$((queue + minutes))
+  # Charge the CLI to its first consumer. Clippy needs no artifact.
+  if [[ -n ${PR_MAC:-} && $job == build-cli-macos ]]; then
+    cli=$minutes
+    continue
+  fi
+  cost=$minutes
+  [[ $job == rust-clippy ]] || cost=$((cost + cli))
+  if ((queue + cost <= MAC_QUEUE_MINUTES)); then
+    if ((cost > minutes)); then
+      ours=" build-cli-macos$ours"
+      cli=0
+    fi
+    queue=$((queue + cost))
     ours+=" $job"
     echo "ours, done in about $queue minutes: $name" >&2
   else
-    [[ $job == "$MAC_HARMONY_JOB" ]] && where="left out" || where="GitHub's"
-    echo "$where, ours would need $((queue + minutes)) minutes: $name" >&2
+    if [[ -n ${PR_MAC:-} || $job == "$MAC_HARMONY_JOB" ]]; then where="left out"; else where="GitHub's"; fi
+    left+=" $job"
+    echo "$where, ours would need $((queue + cost)) minutes: $name" >&2
   fi
 done <<<"$MAC_JOBS"
+((cli == 0)) || left=" build-cli-macos$left"
+if [[ -n ${PR_MAC:-} && -n $left ]]; then skip "${left# }" "queue exceeds $MAC_QUEUE_MINUTES minutes"; fi
 echo "jobs=${ours:+$ours }"

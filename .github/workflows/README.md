@@ -95,29 +95,45 @@ HarmonyOS there; both without `~`, for which your shell would put this machine's
 
 ### What it does
 
-In a full run of a pull request (`full-ci`) or a dispatch on a branch it takes the macOS jobs that need no
-window, no port and no secret, one at a time. `mac-runner/rules.sh` has the list, with the minutes each
-needs: `Build CLI (macos)` first, for which the others wait, then `View unit tests`, `Clippy`,
-`example-macos`, `Apple SDK Source Package`, `example-ios`, `View corpus`, `Harmony SDK HAR`. On GitHub's
-Macs stay `automation-macos-showcase`, `runner-macos-arm64` and `macOS windows and pictures`. All of
-`main`, releases, forks, bots and pull requests with new packages stay there too. Of what is released,
-only the HarmonyOS SDK is built on our Mac (see below).
+Ordinary pull requests run the Linux checks and use only our own Mac for the checks below.
+`ci-tier.sh` selects them by path. The estimates include one shared 11-minute CLI build.
 
-- **Who chooses.** `Our Mac or GitHub's` plans the whole run once, after Format and Workflow lint. A job
-  goes to our Mac if that would be done with it within 65 minutes, the work other runs have planned
-  for it included; else to GitHub. The plan is the name of the job `Our Mac: …`, where other runs read it.
+| Change | Checks on our Mac | Minutes |
+| --- | --- | ---: |
+| Rust, CLI or embedded web runtime | View unit tests, Clippy, View corpus | 31 |
+| Apple SDK | example-macos, Apple SDK Source Package, example-ios | 39 |
+| macOS or iOS showcase example | Matching example and View corpus | 26 or 27 |
+| SDK tooling | Apple SDK Source Package | 18 |
+| npm only | View corpus | 16 |
+| Docs or CI scripts only | None | 0 |
+
+Overlapping changes share checks. Clippy can run alone in seven minutes. The CLI only builds
+when a consumer fits. Windows, Harmony SDK HAR and checks that need GitHub's Macs wait for full CI.
+A new push cancels the previous run. A failed check blocks the merge. A skipped one passes.
+
+With `full-ci` or a dispatch on a trusted branch, our Mac can take all eight jobs in
+`mac-runner/rules.sh`. GitHub's Macs take the rest, including `automation-macos-showcase`,
+`runner-macos-arm64` and `macOS windows and pictures`. CI on `main`, merge groups and release
+branches always uses GitHub's machines. The HarmonyOS SDK release has its own rule below.
+
+- **Who chooses.** `Our Mac or GitHub's` plans once after Workflow lint and any Format check.
+  It assigns jobs in priority order up to 65 minutes including work other runs have planned.
+  Other runs read the plan in the job name `Our Mac: …`. A fork, bot, new package, offline Mac
+  or failed plan gets no local jobs. Ordinary pull requests list omissions in the summary.
+  Full runs send overflow and unassigned jobs to GitHub where possible.
 - **`Harmony SDK HAR`** has no other machine: where the plan does not give it to our Mac, it is skipped
   and `CI Success` accepts that. One that failed or lost the Mac stays red after "Re-run failed jobs"
   too; "Re-run all jobs" builds it again.
 - **When the Mac goes away.** `Our Mac: …` watches until each planned job has started. If the Mac does
-  nothing for four minutes while a job waits, it cancels the run, and `CI goes on` repeats on GitHub's
-  machines what was not green. CI knows the Mac by the repository variable `MAC_RUNNER`, which `up` sets
+  nothing for four minutes while a job waits, it cancels the run. `CI goes on` retries unfinished
+  checks on the newest run. An ordinary pull request drops the waiting Mac jobs on that retry.
+  CI knows the Mac by the repository variable `MAC_RUNNER`, which `up` sets
   and `down` deletes; it cannot see whether the Mac is awake.
 - **Your own builds** and CI take turns by the lock, but between two jobs CI keeps it for a minute. A
   build that gets it while a run still has jobs waiting costs that run the Mac. For a day of builds: `down`.
-- **Second attempts.** "Re-run failed jobs" repeats neither the plan nor the watch, and a job for a Mac
-  that is gone would wait 24 hours, so it always uses GitHub's machines, and a HarmonyOS job is
-  left out. "Re-run all jobs" plans anew.
+- **Second attempts.** "Re-run failed jobs" reuses the plan without a watch. Only full runs
+  can retry Mac jobs on GitHub. A local-only job that started and failed stays red.
+  "Re-run all jobs" plans anew.
 - **`main` never.** Every job of its runs can write the caches the signed Runner is built with.
 - `runner-macos-arm64` builds without the cloud provider in a run our Mac has a part in: what it made may
   have been changed by code of another pull request.
@@ -142,9 +158,9 @@ release goes on without the HarmonyOS SDK and says so in a warning.
 
 ### Another job
 
-To give it another job: a line in `rules.sh`, the job's `needs`, `runs-on` and first steps as the others
-have them, its name in `JOBS` of `Our Mac or GitHub's`; `test-mac-runner.sh` says what is missing. Then
-`down` and `up`, which install the new rules.
+Add the job to `rules.sh` and `JOBS` in `Our Mac or GitHub's`. Follow the other jobs for `needs`,
+`if`, `runs-on` and the first steps. Include it in `ci-tier.sh` if ordinary pull requests need it.
+Run `test-mac-runner.sh`, then `down` and `up` to install the new rules.
 
 ### What protects the Mac
 

@@ -1,11 +1,19 @@
 #!/usr/bin/env bash
-# Prints `full=true|false`: whether this run needs the macOS and Windows machines and the
-# phone SDK builds. A pull request gets the Linux checks on each push and the whole set once,
-# in the merge queue; the `full-ci` label or a release branch asks for it earlier.
+# Full runs can use hosted Macs, Windows and the phone SDK builds.
+# pr_mac lists the checks an ordinary pull request can run on our own Mac.
 set -euo pipefail
 
-full=true
-if [[ "${EVENT_NAME:?}" == "pull_request" && "${IS_RELEASE:-false}" != "true" && "${FULL_LABEL:-false}" != "true" ]]; then
-  full=false
+if [[ ${EVENT_NAME:?} != pull_request || ${IS_RELEASE:-false} == true || ${FULL_LABEL:-false} == true ]]; then
+  echo full=true
+  exit 0
 fi
-echo "full=$full"
+
+# Only direct Apple changes need the example and SDK builds on each push.
+jobs=''
+[[ ${RUST:-} == true ]] && jobs+=' view-unit-tests rust-clippy'
+[[ ${APPLE:-} == true || ${EX_MACOS:-} == true ]] && jobs+=' macos'
+[[ ${APPLE:-} == true || ${SDK_RELEASE:-} == true ]] && jobs+=' sdk-apple'
+[[ ${APPLE:-} == true || ${EX_IOS:-} == true ]] && jobs+=' ios'
+[[ ${RUST:-} == true || ${NPM:-} == true ]] && jobs+=' view-corpus'
+echo full=false
+echo "pr_mac=${jobs:+build-cli-macos$jobs}"
