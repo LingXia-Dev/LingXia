@@ -85,6 +85,7 @@ const CONTENTS_INPUT: &[usize] = &[
     field::ON_LAYOUT,
     field::ANCHOR_NAME,
     field::INTEREST_FOR,
+    field::GLASS_ID,
 ];
 const WIRE_REUSE: i64 = -2;
 /// A node patched against its record in the previous buffer: `[WIRE_PATCH, parent, serial,
@@ -745,6 +746,21 @@ fn placed(error: String, record: &Record) -> String {
 /// Element ids are one page-wide namespace, list rows included.
 fn element_ids(records: &[Record]) -> Result<(), String> {
     let mut seen = HashSet::new();
+    let mut glass = HashMap::new();
+    for record in records {
+        if let Some(id) = record.string(field::GLASS_ID)
+            && let Some(first) = glass.insert(id, record)
+        {
+            let conflict = placed(
+                format!("VIEW_ID: glassId {:?} is already in use", shortened(id)),
+                first,
+            );
+            let duplicate = placed("Duplicate".into(), record);
+            return Err(format!(
+                "{conflict}. {duplicate}. Render one owner at a time or use a unique glassId per item."
+            ));
+        }
+    }
     for id in records.iter().filter_map(|r| r.string(field::ELEMENT_ID)) {
         if !seen.insert(id) {
             return Err(format!("VIEW_ID: two elements have the id \"{id}\""));

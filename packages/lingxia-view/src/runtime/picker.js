@@ -258,7 +258,7 @@ function dateBody(words, env, titled) {
     return h('button', { key: id, 'data-testid': `lx-picker-day-${id}`, role: 'gridcell', 'aria-label': name, 'aria-selected': Boolean(selected),
       disabled: !enabled, onClick: () => { if (!enabled) return; if (titled) settle(id); else picker.pick = picker.focus = date; },
       style: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center',
-        backgroundColor: selected ? 'accent-solid' : focused ? 'surface-sunken' : 'transparent',
+        backgroundColor: selected ? 'accent-solid' : focused ? band : 'transparent',
         borderWidth: isToday && !selected ? 1 : 0, borderColor: 'accent',
         color: selected ? 'on-accent-solid' : !inMonth || !enabled ? 'text-faint' : 'text', fontSize: type.base, fontWeight: selected || isToday ? 600 : 400 } },
       String(date.day));
@@ -333,6 +333,9 @@ function timeBody(words, env) {
   return h('view', { style: { flexDirection: 'row', gap: 8, justifyContent: 'center' } }, ...columns);
 }
 
+// The panel is glass, where a solid band is heavy and muted ink too faint for an action.
+const band = 'text/8', actionInk = 'text';
+
 function selectBody(touch, words) {
   const { options, focus } = picker;
   // On touch a tap picks and Done commits; with a mouse a click chooses at once. The check marks the
@@ -343,7 +346,7 @@ function selectBody(touch, words) {
   const row = (option, index) => h('button', { key: `o${index}`, 'data-testid': `lx-picker-option-${index}`, role: 'option',
       'aria-selected': index === selected, disabled: !option.enabled, onClick: () => { if (touch) picker.pick = picker.focus = index; else settleSelect(index); },
       style: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 36, paddingLeft: 12, paddingRight: 10, borderRadius: 8,
-        backgroundColor: index === focus ? 'surface-sunken' : 'transparent', color: option.enabled ? 'text' : 'text-faint', fontSize: type.base } },
+        backgroundColor: index === focus ? band : 'transparent', color: option.enabled ? 'text' : 'text-faint', fontSize: type.base } },
       h('text', { style: { flexGrow: 1, textAlign: 'start' } }, option.label),
       index === selected
         ? h('vector', { 'aria-hidden': true, paths: [{ d: check, fill: 'none', stroke: 'currentColor', strokeWidth: 2,
@@ -370,6 +373,17 @@ function selectBody(touch, words) {
 export const pickerAnchor = env => picker && (env?.pointer ?? 'coarse') !== 'coarse' ? picker.identity : null;
 
 const sheetStyle = ({ borderRadius, ...rest }) => rest;
+
+// The touch sheet floats clear of the screen's edges, as every glass sheet does. The gap is from the
+// edge itself, so what the layer keeps for the home indicator moves inside.
+const edgeGap = 8, sheetRadius = [scales.findIndex(scale => scale.name === 'radius.3xl'), 1.4, 0];
+function touchSheet(env) {
+  const { left = 0, right = 0, bottom = 0 } = env?.safeArea ?? {};
+  const clear = Math.max(0, bottom - (env?.keyboard?.height ?? 0));
+  return { marginTop: 'auto', marginBottom: edgeGap - clear, borderRadius: sheetRadius, maxWidth: 640,
+    width: env?.viewport ? env.viewport.width - left - right - 2 * edgeGap : '100%',
+    paddingLeft: 20, paddingRight: 20, paddingBottom: 12 + Math.max(0, clear - edgeGap) };
+}
 const clock = (time, words, env) => clockText(time, words, env?.hourCycle);
 
 /** The open picker above the page, or null. */
@@ -389,7 +403,7 @@ export function pickerNode(env) {
   // Touch: a toolbar on top, as iOS's and WeChat's picker sheets have, clear of the home indicator.
   const text = { paddingTop: 8, paddingBottom: 8, paddingLeft: 4, paddingRight: 4, fontSize: type.lg, backgroundColor: 'transparent' };
   const toolbar = touch && h('view', { style: { flexDirection: 'row', alignItems: 'center', gap: 8 } },
-    cancel({ ...text, color: 'text-muted' }),
+    cancel({ ...text, color: actionInk }),
     h('text', { 'data-testid': 'lx-picker-title', 'aria-live': 'polite',
       style: { flexGrow: 1, flexBasis: 0, minWidth: 0, textAlign: 'center', fontSize: type.lg, fontWeight: 600, color: 'text', lineClamp: 1 } },
       monthTitle || (picker.kind === 'time' ? clock(picker.value, words, env) : picker.label || '')),
@@ -408,27 +422,23 @@ export function pickerNode(env) {
     onClick: () => { if (!nowAllowed) return; picker.value = currentTime; picker.typed = ''; },
     style: nowAllowed ? style : { ...style, color: 'text-faint' } }, words.now);
   const touchFooter = touch && picker.kind !== 'select' && h('view', { style: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 } },
-    clearButton({ ...text, color: 'text-muted' }),
+    clearButton({ ...text, color: actionInk }),
     picker.kind === 'date' ? todayButton({ ...text, color: 'accent', fontWeight: 600 }) : nowButton({ ...text, color: 'accent', fontWeight: 600 }));
   const footer = !touch && (picker.kind === 'time'
     ? h('view', { style: { flexDirection: 'row', alignItems: 'center', gap: 8 } },
-      clearButton({ ...button, paddingLeft: 8, paddingRight: 8, color: 'text-muted' }),
+      clearButton({ ...button, paddingLeft: 8, paddingRight: 8, color: actionInk }),
       nowButton({ ...button, paddingLeft: 8, paddingRight: 8, color: 'accent', fontWeight: 600, marginRight: 'auto' }),
       cancel({ ...button, color: 'text' }), done({ ...button, backgroundColor: 'accent-solid', color: 'on-accent-solid', fontWeight: 600 }))
     : picker.kind === 'date' && h('view', { style: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 } },
-      clearButton({ ...button, paddingLeft: 8, paddingRight: 8, color: 'text-muted' }),
+      clearButton({ ...button, paddingLeft: 8, paddingRight: 8, color: actionInk }),
       todayButton({ ...button, paddingLeft: 8, paddingRight: 8, color: 'accent', fontWeight: 600 })));
   const name = picker.kind === 'date' ? monthTitle : picker.kind === 'time' ? words.hour : picker.label || words.options;
   const panel = { 'data-testid': 'lx-picker', key: `picker-${picker.key}`, 'aria-label': name,
-    style: { padding: 12, gap: 12, borderRadius: 14, backgroundColor: 'surface-overlay', borderWidth: touch ? 0 : 1, borderColor: 'line',
-      boxShadow: [{ offsetX: 0, offsetY: 8, blur: 24, spread: 0, color: 'shadow/20' }] } };
+    style: { padding: 12, gap: 12, borderRadius: 14, glass: 'regular', backgroundColor: '#00000000', borderWidth: 0 } };
   // Touch: a bottom sheet. A mouse: a popover that native moves against its editor.
   return touch
     ? h('dialog', { ...panel, open: true, closedBy: 'any', onOpenChange: () => settle(null),
-      // Edge to edge and flush with the bottom; the content clears the home indicator.
-      style: { ...sheetStyle(panel.style), marginTop: 'auto', marginBottom: 0, marginLeft: 0, marginRight: 0, width: '100%',
-        borderTopLeftRadius: 14, borderTopRightRadius: 14, paddingBottom: 12 + (env?.safeArea?.bottom ?? 0),
-        paddingLeft: 12 + (env?.safeArea?.left ?? 0), paddingRight: 12 + (env?.safeArea?.right ?? 0) } }, toolbar, body, touchFooter)
+      style: { ...sheetStyle(panel.style), ...touchSheet(env) } }, toolbar, body, touchFooter)
     : h('popover', { ...panel, id: 'lx-picker', mode: 'auto', open: true, onOpenChange: open => { if (!open) settle(null); },
       style: { ...panel.style, position: 'absolute', top: 0, left: 0 } }, body, footer);
 }

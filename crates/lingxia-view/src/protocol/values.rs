@@ -671,6 +671,7 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
         | field::BACKGROUND
         | field::BORDER_COLOR
         | field::PLACEHOLDER_COLOR
+        | field::GLASS_TINT
         | field::TEXT_DECORATION_COLOR => {
             let value = value.as_str().ok_or("VIEW_STYLE: expected color")?;
             if value != "currentColor" {

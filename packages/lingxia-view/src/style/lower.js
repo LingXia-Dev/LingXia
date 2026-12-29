@@ -3,7 +3,7 @@ import { kindOf, style as table } from '../generated/contract.js';
 import { fieldOptions, field } from '../generated/wire.js';
 import { limits, options, scales, scaledFields, scaleDefaults } from '../generated/contract.js';
 import { normalizeRing, normalizeShadows } from './shadow.js';
-import { appliesTo, lineHeightProblem } from './hints.js';
+import { appliesTo, glassPresence, glassPresenceProblem, lineHeightProblem } from './hints.js';
 import { normalizeGradient } from './gradient.js';
 import { lowerColor } from './color.js';
 import { genericWire, parseFont, parseFontLonghand, resolveWeight } from './font.js';
@@ -561,4 +561,5 @@ export function paintOnly(state, tag, style) {
   admitStyle(tag, style);
   for (const name of Object.keys(style))
     if (!table[name].paint) throw Error(`VIEW_STYLE: ${state}: supports paint properties only, not ${name}`);
+  if (/(?:starting|exit)$/.test(state) && glassPresence(Object.keys(style))) throw Error(`VIEW_STYLE: ${state}: ${glassPresenceProblem}`);
 }

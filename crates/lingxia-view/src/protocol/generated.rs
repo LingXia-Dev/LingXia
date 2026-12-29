@@ -7,7 +7,7 @@ pub const VIEW_ABI: u32 = 8;
 pub const MAX_FRAME_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
 
 /// The exact View contract: a bundle loads only on a host built from the same schema.
-pub const VIEW_CONTRACT: &str = "2c0f802a1113f838";
+pub const VIEW_CONTRACT: &str = "e456634b2464edb6";
 
 /// `haptics(kind)`'s kinds, from Logic's `HapticKind`.
 pub const HAPTIC_KINDS: &[&str] = &["selection", "short", "long"];
@@ -339,6 +339,11 @@ pub mod field {
     pub const ON_CUT: usize = 299;
     pub const CAN_COPY: usize = 300;
     pub const ON_SELECT_ALL: usize = 301;
+    pub const GLASS: usize = 302;
+    pub const GLASS_MERGE: usize = 303;
+    pub const SCROLL_EDGE_EFFECT: usize = 304;
+    pub const GLASS_ID: usize = 305;
+    pub const GLASS_TINT: usize = 306;
 }
 
 /// Wire state-style ids (carried inside `field::STATE_STYLES`).
@@ -686,12 +691,19 @@ pub const FIELDS: &[(&str, &str)] = &[
     ("onCut", "handle"),
     ("canCopy", "flag"),
     ("onSelectAll", "handle"),
+    ("glass", "glass"),
+    ("glassMerge", "number"),
+    ("scrollEdgeEffect", "scroll-edge-effect"),
+    ("glassId", "element-id"),
+    ("glassTint", "string"),
 ];
 
 /// Enumerated values accepted for an option-valued field kind.
 pub fn options(kind: &str) -> Option<&'static [&'static str]> {
     match kind {
         "snap-stop" => Some(&["normal", "always"]),
+        "scroll-edge-effect" => Some(&["none", "auto"]),
+        "glass" => Some(&["none", "regular", "clear", "prominent"]),
         "aria-current" => Some(&["page", "step", "location", "date", "true"]),
         "aria-sort" => Some(&["ascending", "descending"]),
         "font-family" => Some(&["sans", "serif", "mono", "ui-sans", "ui-serif", "ui-mono", "ui-rounded"]),
@@ -1275,12 +1287,12 @@ pub const SCALES: &[(&str, &str, &str)] = &[
 ];
 
 /// What a slider part record may carry: the wire fields of the `part` style group.
-pub const PART_FIELDS: &[usize] = &[field::WIDTH, field::HEIGHT, field::BACKGROUND, field::RADIUS, field::BORDER_COLOR, field::BORDER_TOP_WIDTH, field::BORDER_RIGHT_WIDTH, field::BORDER_BOTTOM_WIDTH, field::BORDER_LEFT_WIDTH, field::BOX_SHADOW, field::RADIUS_TOP_LEFT, field::RADIUS_TOP_RIGHT, field::RADIUS_BOTTOM_RIGHT, field::RADIUS_BOTTOM_LEFT, field::TRANSFORM, field::RING];
+pub const PART_FIELDS: &[usize] = &[field::WIDTH, field::HEIGHT, field::BACKGROUND, field::RADIUS, field::BORDER_COLOR, field::BORDER_TOP_WIDTH, field::BORDER_RIGHT_WIDTH, field::BORDER_BOTTOM_WIDTH, field::BORDER_LEFT_WIDTH, field::BOX_SHADOW, field::RADIUS_TOP_LEFT, field::RADIUS_TOP_RIGHT, field::RADIUS_BOTTOM_RIGHT, field::RADIUS_BOTTOM_LEFT, field::TRANSFORM, field::RING, field::GLASS];
 /// What a `display: contents` view refuses: every style's wire fields but its inherited text and
 /// `display`, and the box fields lowering derives from them.
-pub const CONTENTS_REFUSED: &[usize] = &[field::WIDTH, field::HEIGHT, field::GAP, field::PADDING, field::BACKGROUND, field::GROW, field::RADIUS, field::IMAGE_FIT, field::MIN_WIDTH, field::MIN_HEIGHT, field::MAX_WIDTH, field::MAX_HEIGHT, field::SHRINK, field::ALIGN, field::JUSTIFY, field::ALIGN_SELF, field::TEXT_LINES, field::OPACITY, field::PADDING_TOP, field::PADDING_RIGHT, field::PADDING_BOTTOM, field::PADDING_LEFT, field::BORDER_WIDTH, field::BORDER_COLOR, field::BORDER_TOP_WIDTH, field::BORDER_RIGHT_WIDTH, field::BORDER_BOTTOM_WIDTH, field::BORDER_LEFT_WIDTH, field::BACKGROUND_GRADIENT, field::BOX_SHADOW, field::WIDTH_PERCENT, field::HEIGHT_PERCENT, field::MIN_WIDTH_PERCENT, field::MIN_HEIGHT_PERCENT, field::MAX_WIDTH_PERCENT, field::MAX_HEIGHT_PERCENT, field::HEIGHT_AUTO, field::POINTER_EVENTS, field::FLEX_WRAP, field::RADIUS_TOP_LEFT, field::RADIUS_TOP_RIGHT, field::RADIUS_BOTTOM_RIGHT, field::RADIUS_BOTTOM_LEFT, field::BACKDROP_BLUR, field::BACKDROP_SATURATION, field::PLACEHOLDER_COLOR, field::FLEX_BASIS, field::SCROLL_AXIS, field::ANIMATION, field::FLEX_DIRECTION, field::MARGIN_TOP, field::MARGIN_RIGHT, field::MARGIN_BOTTOM, field::MARGIN_LEFT, field::POSITION, field::INSET_TOP, field::INSET_RIGHT, field::INSET_BOTTOM, field::INSET_LEFT, field::Z_INDEX, field::OVERFLOW, field::ROW_GAP, field::COLUMN_GAP, field::TEXT_OVERFLOW, field::WIDTH_KEYWORD, field::HEIGHT_KEYWORD, field::BORDER_STYLE, field::TRANSFORM, field::OVERSCROLL, field::ASPECT_RATIO, field::MAX_WIDTH_CH, field::GRID_TEMPLATE_COLUMNS, field::GRID_TEMPLATE_ROWS, field::GRID_AUTO_COLUMNS, field::GRID_AUTO_ROWS, field::GRID_AUTO_FLOW, field::GRID_COLUMN, field::GRID_ROW, field::JUSTIFY_ITEMS, field::JUSTIFY_SELF, field::ALIGN_CONTENT, field::ORDER, field::MARGIN_INLINE_START, field::MARGIN_INLINE_END, field::PADDING_INLINE_START, field::PADDING_INLINE_END, field::INSET_INLINE_START, field::INSET_INLINE_END, field::BORDER_INLINE_START_WIDTH, field::BORDER_INLINE_END_WIDTH, field::RADIUS_START_START, field::RADIUS_START_END, field::RADIUS_END_START, field::RADIUS_END_END, field::TRANSITION, field::IMAGE_POSITION, field::BACKGROUND_CLIP, field::MASK_IMAGE, field::FILTER_BLUR, field::SCROLL_SNAP, field::SNAP_ALIGN, field::ANCHOR_AREA, field::SNAP_STOP, field::TRACK_STYLE, field::RANGE_STYLE, field::SECONDARY_STYLE, field::THUMB_STYLE, field::RING, field::TOUCH_TARGET, field::MIN_WIDTH_CH, field::WIDTH_CH, field::MIN_WIDTH_KEYWORD, field::MIN_HEIGHT_KEYWORD, field::MAX_WIDTH_KEYWORD, field::MAX_HEIGHT_KEYWORD, field::BLEED, field::CURSOR];
+pub const CONTENTS_REFUSED: &[usize] = &[field::WIDTH, field::HEIGHT, field::GAP, field::PADDING, field::BACKGROUND, field::GROW, field::RADIUS, field::IMAGE_FIT, field::MIN_WIDTH, field::MIN_HEIGHT, field::MAX_WIDTH, field::MAX_HEIGHT, field::SHRINK, field::ALIGN, field::JUSTIFY, field::ALIGN_SELF, field::TEXT_LINES, field::OPACITY, field::PADDING_TOP, field::PADDING_RIGHT, field::PADDING_BOTTOM, field::PADDING_LEFT, field::BORDER_WIDTH, field::BORDER_COLOR, field::BORDER_TOP_WIDTH, field::BORDER_RIGHT_WIDTH, field::BORDER_BOTTOM_WIDTH, field::BORDER_LEFT_WIDTH, field::BACKGROUND_GRADIENT, field::BOX_SHADOW, field::WIDTH_PERCENT, field::HEIGHT_PERCENT, field::MIN_WIDTH_PERCENT, field::MIN_HEIGHT_PERCENT, field::MAX_WIDTH_PERCENT, field::MAX_HEIGHT_PERCENT, field::HEIGHT_AUTO, field::POINTER_EVENTS, field::FLEX_WRAP, field::RADIUS_TOP_LEFT, field::RADIUS_TOP_RIGHT, field::RADIUS_BOTTOM_RIGHT, field::RADIUS_BOTTOM_LEFT, field::BACKDROP_BLUR, field::BACKDROP_SATURATION, field::PLACEHOLDER_COLOR, field::FLEX_BASIS, field::SCROLL_AXIS, field::ANIMATION, field::FLEX_DIRECTION, field::MARGIN_TOP, field::MARGIN_RIGHT, field::MARGIN_BOTTOM, field::MARGIN_LEFT, field::POSITION, field::INSET_TOP, field::INSET_RIGHT, field::INSET_BOTTOM, field::INSET_LEFT, field::Z_INDEX, field::OVERFLOW, field::ROW_GAP, field::COLUMN_GAP, field::TEXT_OVERFLOW, field::WIDTH_KEYWORD, field::HEIGHT_KEYWORD, field::BORDER_STYLE, field::TRANSFORM, field::OVERSCROLL, field::ASPECT_RATIO, field::MAX_WIDTH_CH, field::GRID_TEMPLATE_COLUMNS, field::GRID_TEMPLATE_ROWS, field::GRID_AUTO_COLUMNS, field::GRID_AUTO_ROWS, field::GRID_AUTO_FLOW, field::GRID_COLUMN, field::GRID_ROW, field::JUSTIFY_ITEMS, field::JUSTIFY_SELF, field::ALIGN_CONTENT, field::ORDER, field::MARGIN_INLINE_START, field::MARGIN_INLINE_END, field::PADDING_INLINE_START, field::PADDING_INLINE_END, field::INSET_INLINE_START, field::INSET_INLINE_END, field::BORDER_INLINE_START_WIDTH, field::BORDER_INLINE_END_WIDTH, field::RADIUS_START_START, field::RADIUS_START_END, field::RADIUS_END_START, field::RADIUS_END_END, field::TRANSITION, field::IMAGE_POSITION, field::BACKGROUND_CLIP, field::MASK_IMAGE, field::FILTER_BLUR, field::SCROLL_SNAP, field::SNAP_ALIGN, field::ANCHOR_AREA, field::SNAP_STOP, field::TRACK_STYLE, field::RANGE_STYLE, field::SECONDARY_STYLE, field::THUMB_STYLE, field::RING, field::TOUCH_TARGET, field::MIN_WIDTH_CH, field::WIDTH_CH, field::MIN_WIDTH_KEYWORD, field::MIN_HEIGHT_KEYWORD, field::MAX_WIDTH_KEYWORD, field::MAX_HEIGHT_KEYWORD, field::BLEED, field::CURSOR, field::GLASS, field::GLASS_MERGE, field::SCROLL_EDGE_EFFECT, field::GLASS_TINT];
 /// Paint-only fields a state delta may carry: the wire fields of every `paint` style.
-pub const FOCUS_PAINT_FIELDS: &[usize] = &[field::COLOR, field::BACKGROUND, field::OPACITY, field::BORDER_COLOR, field::BACKGROUND_GRADIENT, field::BOX_SHADOW, field::PLACEHOLDER_COLOR, field::TRANSFORM, field::TRACK_STYLE, field::RANGE_STYLE, field::SECONDARY_STYLE, field::THUMB_STYLE, field::RING];
+pub const FOCUS_PAINT_FIELDS: &[usize] = &[field::COLOR, field::BACKGROUND, field::OPACITY, field::BORDER_COLOR, field::BACKGROUND_GRADIENT, field::BOX_SHADOW, field::PLACEHOLDER_COLOR, field::TRANSFORM, field::TRACK_STYLE, field::RANGE_STYLE, field::SECONDARY_STYLE, field::THUMB_STYLE, field::RING, field::GLASS, field::GLASS_TINT];
 /// Absolute dimension fields paired with their percentage forms.
 pub const DIMENSIONS: [(usize, usize); 6] = [
     (field::WIDTH, field::WIDTH_PERCENT),
@@ -1304,13 +1316,13 @@ pub const SCALED_FIELDS: &[(&str, &[usize])] = &[
     ("type", &[field::FONT_SIZE, field::LINE_HEIGHT, field::LETTER_SPACING]),
     ("leading", &[field::LINE_HEIGHT]),
     ("radius", &[field::RADIUS, field::RADIUS_TOP_LEFT, field::RADIUS_TOP_RIGHT, field::RADIUS_BOTTOM_RIGHT, field::RADIUS_BOTTOM_LEFT, field::RADIUS_START_START, field::RADIUS_START_END, field::RADIUS_END_START, field::RADIUS_END_END]),
-    ("space", &[field::LINE_HEIGHT, field::PADDING_TOP, field::PADDING_RIGHT, field::PADDING_BOTTOM, field::PADDING_LEFT, field::PADDING_INLINE_START, field::PADDING_INLINE_END, field::GAP, field::ROW_GAP, field::COLUMN_GAP, field::MARGIN_TOP, field::MARGIN_RIGHT, field::MARGIN_BOTTOM, field::MARGIN_LEFT, field::MARGIN_INLINE_START, field::MARGIN_INLINE_END, field::INSET_TOP, field::INSET_RIGHT, field::INSET_BOTTOM, field::INSET_LEFT, field::INSET_INLINE_START, field::INSET_INLINE_END, field::FLEX_BASIS, field::WIDTH, field::HEIGHT, field::MIN_WIDTH, field::MIN_HEIGHT, field::MAX_WIDTH, field::MAX_HEIGHT]),
+    ("space", &[field::LINE_HEIGHT, field::PADDING_TOP, field::PADDING_RIGHT, field::PADDING_BOTTOM, field::PADDING_LEFT, field::PADDING_INLINE_START, field::PADDING_INLINE_END, field::GAP, field::ROW_GAP, field::COLUMN_GAP, field::MARGIN_TOP, field::MARGIN_RIGHT, field::MARGIN_BOTTOM, field::MARGIN_LEFT, field::MARGIN_INLINE_START, field::MARGIN_INLINE_END, field::INSET_TOP, field::INSET_RIGHT, field::INSET_BOTTOM, field::INSET_LEFT, field::INSET_INLINE_START, field::INSET_INLINE_END, field::FLEX_BASIS, field::WIDTH, field::HEIGHT, field::MIN_WIDTH, field::MIN_HEIGHT, field::MAX_WIDTH, field::MAX_HEIGHT, field::GLASS_MERGE]),
     ("em", &[field::WIDTH, field::HEIGHT, field::MIN_WIDTH, field::MIN_HEIGHT, field::MAX_WIDTH, field::MAX_HEIGHT, field::PADDING_TOP, field::PADDING_RIGHT, field::PADDING_BOTTOM, field::PADDING_LEFT, field::PADDING_INLINE_START, field::PADDING_INLINE_END, field::GAP, field::ROW_GAP, field::COLUMN_GAP, field::MARGIN_TOP, field::MARGIN_RIGHT, field::MARGIN_BOTTOM, field::MARGIN_LEFT, field::MARGIN_INLINE_START, field::MARGIN_INLINE_END, field::INSET_TOP, field::INSET_RIGHT, field::INSET_BOTTOM, field::INSET_LEFT, field::INSET_INLINE_START, field::INSET_INLINE_END]),
     ("duration", &[field::TRANSITION]),
     ("ease", &[field::TRANSITION]),
 ];
 /// Every field a scaled family lists; decode resolves array values of these only.
-pub const SCALE_STEP_FIELDS: &[usize] = &[field::WIDTH, field::HEIGHT, field::GAP, field::FONT_SIZE, field::RADIUS, field::MIN_WIDTH, field::MIN_HEIGHT, field::MAX_WIDTH, field::MAX_HEIGHT, field::LINE_HEIGHT, field::PADDING_TOP, field::PADDING_RIGHT, field::PADDING_BOTTOM, field::PADDING_LEFT, field::LETTER_SPACING, field::RADIUS_TOP_LEFT, field::RADIUS_TOP_RIGHT, field::RADIUS_BOTTOM_RIGHT, field::RADIUS_BOTTOM_LEFT, field::FLEX_BASIS, field::MARGIN_TOP, field::MARGIN_RIGHT, field::MARGIN_BOTTOM, field::MARGIN_LEFT, field::INSET_TOP, field::INSET_RIGHT, field::INSET_BOTTOM, field::INSET_LEFT, field::ROW_GAP, field::COLUMN_GAP, field::MARGIN_INLINE_START, field::MARGIN_INLINE_END, field::PADDING_INLINE_START, field::PADDING_INLINE_END, field::INSET_INLINE_START, field::INSET_INLINE_END, field::RADIUS_START_START, field::RADIUS_START_END, field::RADIUS_END_START, field::RADIUS_END_END, field::TRANSITION];
+pub const SCALE_STEP_FIELDS: &[usize] = &[field::WIDTH, field::HEIGHT, field::GAP, field::FONT_SIZE, field::RADIUS, field::MIN_WIDTH, field::MIN_HEIGHT, field::MAX_WIDTH, field::MAX_HEIGHT, field::LINE_HEIGHT, field::PADDING_TOP, field::PADDING_RIGHT, field::PADDING_BOTTOM, field::PADDING_LEFT, field::LETTER_SPACING, field::RADIUS_TOP_LEFT, field::RADIUS_TOP_RIGHT, field::RADIUS_BOTTOM_RIGHT, field::RADIUS_BOTTOM_LEFT, field::FLEX_BASIS, field::MARGIN_TOP, field::MARGIN_RIGHT, field::MARGIN_BOTTOM, field::MARGIN_LEFT, field::INSET_TOP, field::INSET_RIGHT, field::INSET_BOTTOM, field::INSET_LEFT, field::ROW_GAP, field::COLUMN_GAP, field::MARGIN_INLINE_START, field::MARGIN_INLINE_END, field::PADDING_INLINE_START, field::PADDING_INLINE_END, field::INSET_INLINE_START, field::INSET_INLINE_END, field::RADIUS_START_START, field::RADIUS_START_END, field::RADIUS_END_START, field::RADIUS_END_END, field::TRANSITION, field::GLASS_MERGE];
 
 pub const FIELD_ADMISSION: &[FieldAdmission] = &[
     FieldAdmission { tags: None, parents: &[] },
@@ -1615,4 +1627,9 @@ pub const FIELD_ADMISSION: &[FieldAdmission] = &[
     FieldAdmission { tags: Some(&[tag::INPUT, tag::TEXTAREA]), parents: &[] },
     FieldAdmission { tags: Some(&[tag::INPUT, tag::TEXTAREA]), parents: &[] },
     FieldAdmission { tags: Some(&[tag::INPUT, tag::TEXTAREA]), parents: &[] },
+    FieldAdmission { tags: Some(&[tag::VIEW, tag::BUTTON]), parents: &[] },
+    FieldAdmission { tags: Some(&[tag::VIEW]), parents: &[] },
+    FieldAdmission { tags: Some(&[tag::VIEW]), parents: &[] },
+    FieldAdmission { tags: Some(&[tag::VIEW, tag::BUTTON]), parents: &[] },
+    FieldAdmission { tags: Some(&[tag::VIEW, tag::BUTTON]), parents: &[] },
 ];

@@ -209,7 +209,7 @@ export function viewCatalogue(schema, generated, families) {
   const utilities = [];
   for (const [name, family] of [...families].sort(([a], [b]) => a.localeCompare(b))) {
     if (family.supported.length) {
-      utilities.push({ name, kind: 'utility', section: family.section, classes: family.supported.slice(0, 6), count: family.supported.length, keys: [...family.keys], ...(family.rejected.size ? { refused: refusals(family.rejected) } : {}) });
+      utilities.push({ name, kind: 'utility', section: family.section, classes: family.supported.slice(0, family.supported.length > 12 ? 6 : 12), count: family.supported.length, keys: [...family.keys], ...(family.rejected.size ? { refused: refusals(family.rejected) } : {}) });
       for (const key of family.keys) keyFamilies.set(key, [...(keyFamilies.get(key) ?? []), name]);
     } else if (family.rejected.size) utilities.push({ name, kind: 'utility', classes: [], count: 0, keys: [], refused: refusals(family.rejected) });
   }

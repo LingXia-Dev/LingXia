@@ -1231,6 +1231,7 @@ export type ClassValue = string | number | false | null | undefined | readonly C
 /** Joins class text, as `clsx`. The build checks every class it can see in the arguments. */
 export declare function cx(...values: ClassValue[]): string;
 
+
 /** A long list that builds only the rows on screen: `items`, `getKey` and `renderItem`. */
 export declare function List<T>(props: ListProps<T>): JSX.Element;
 /** One shadow of `boxShadow`, as CSS `box-shadow` takes it. */
@@ -2150,8 +2151,14 @@ export interface Style {
   boxShadow?: ReadonlyArray<BoxShadow> | "none";
   /** A focus-style outline: an outer ring with an optional gap, and an inner ring. */
   ring?: Ring | "none";
-  /** Filter applied to what is behind it, such as `blur(12px)` for frosted glass. */
+  /** Filter applied to what is behind it, such as `blur(12px)` for a blurred panel. */
   backdropFilter?: string;
+  /** Glass behind this element's content: `regular` for floating controls, `clear` over media, `prominent` for the primary action. Devices that cannot afford it draw a solid fill its text reads on, so `clear` under white labels is dark there. It takes the place of a `backdropFilter`. */
+  glass?: "none" | "regular" | "clear" | "prominent";
+  /** On a floating glass bar, a sibling painted after the scroll: fades what scrolls under it at the nearest edge. Defaults to none. */
+  scrollEdgeEffect?: "none" | "auto";
+  /** Joins direct glass children closer than this into one surface, from 0, where only those that touch join, to 32; a larger number is refused. The element holds only what joins: it takes no glass, background or backdrop filter of its own. */
+  glassMerge?: number;
   /** Moves it without changing layout, in px or percents of its own size. */
   translate?: number | `${number}%` | readonly [number | `${number}%`, number | `${number}%`];
   /** Rotation in degrees around `transformOrigin`, without changing layout. */
@@ -2278,6 +2285,8 @@ export interface Style {
   objectFit?: "cover" | "contain" | "fill";
   /** Where the picture sits in its box when it does not fill it, such as `top` or `25% 75%`. */
   objectPosition?: string;
+  /** Tints this element's glass with a theme or CSS color; without `glass` it does nothing. */
+  glassTint?: Color;
 }
 
 /** Style keys by group; each element's `*Style` joins the groups it accepts. */
@@ -2416,7 +2425,7 @@ export namespace StyleGroup {
     boxShadow?: ReadonlyArray<BoxShadow> | "none";
     /** A focus-style outline: an outer ring with an optional gap, and an inner ring. */
     ring?: Ring | "none";
-    /** Filter applied to what is behind it, such as `blur(12px)` for frosted glass. */
+    /** Filter applied to what is behind it, such as `blur(12px)` for a blurred panel. */
     backdropFilter?: string;
     /** Moves it without changing layout, in px or percents of its own size. */
     translate?: number | `${number}%` | readonly [number | `${number}%`, number | `${number}%`];
@@ -2434,6 +2443,18 @@ export namespace StyleGroup {
     touchTarget?: "auto" | "none";
     /** Edge of this child a snapping scroll rests on. */
     scrollSnapAlign?: "none" | "start" | "center" | "end";
+  }
+  /** Glass behind a container or a button, and its tint. */
+  export interface Glass {
+    /** Glass behind this element's content: `regular` for floating controls, `clear` over media, `prominent` for the primary action. Devices that cannot afford it draw a solid fill its text reads on, so `clear` under white labels is dark there. It takes the place of a `backdropFilter`. */
+    glass?: "none" | "regular" | "clear" | "prominent";
+    /** Tints this element's glass with a theme or CSS color; without `glass` it does nothing. */
+    glassTint?: Color;
+  }
+  /** What a floating bar does to the scroll under it. */
+  export interface ScrollEdge {
+    /** On a floating glass bar, a sibling painted after the scroll: fades what scrolls under it at the nearest edge. Defaults to none. */
+    scrollEdgeEffect?: "none" | "auto";
   }
   /** Padding, physical and flow-relative. */
   export interface Padding {
@@ -2483,6 +2504,11 @@ export namespace StyleGroup {
     rowGap?: number;
     /** Space between columns. */
     columnGap?: number;
+  }
+  /** How close glass children join. */
+  export interface GlassMerge {
+    /** Joins direct glass children closer than this into one surface, from 0, where only those that touch join, to 32; a larger number is refused. The element holds only what joins: it takes no glass, background or backdrop filter of its own. */
+    glassMerge?: number;
   }
   /** Text color, font, line height, spacing, alignment, decoration, wrapping and selection; inherited. */
   export interface Text {
@@ -2629,7 +2655,7 @@ export namespace StyleGroup {
   }
 }
 
-export type ViewStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Direction & StyleGroup.Gap & StyleGroup.Text & StyleGroup.Grid;
+export type ViewStyle = StyleGroup.Box & StyleGroup.Glass & StyleGroup.ScrollEdge & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Direction & StyleGroup.Gap & StyleGroup.GlassMerge & StyleGroup.Text & StyleGroup.Grid;
 /** The roles a `<view>` takes; `lingxia api role` says where the others go. */
 export type ViewRole = "heading" | "list" | "listitem" | "alert" | "status" | "grid" | "gridcell" | "columnheader" | "rowheader" | "listbox" | "option" | "menu" | "progressbar" | "group" | "tooltip" | "tablist" | "tabpanel" | "radiogroup" | "toolbar" | "tree" | "row" | "img";
 export type ViewProps = Omit<Props, "style" | "children" | "role"> & { role?: ViewRole; style?: ViewStyle; children?: Child;
@@ -2661,6 +2687,7 @@ export type ViewProps = Omit<Props, "style" | "children" | "role"> & { role?: Vi
   /** On a child of an `onReorder` element: it never lifts, and no child is dropped across it. `fromIndex` and `toIndex` still count it. */ reorderFixed?: boolean;
   /** Makes it a drop target for files dragged in from the desktop: `files` are copies in the lxapp's temp storage (`lx://temp/…`, read them with `lx.fs` or upload them by path; copy one into userdata to keep it), at most 64 a drop; `omitted` names `files` when some could not be copied. The innermost target under the pointer takes the drop. */ onDrop?: (event: DropEvent) => void;
   /** With `onDrop`: called with `over: true` when a file drag enters it and `over: false` when it leaves or drops, so the page can style the target. A drop target nested in another takes the drag from it. */ onDropOver?: (event: DropOverEvent) => void;
+  /** Ties this glass to the glass that replaces it under the same direct parent: give both the same glassId, render one at a time, and one moves into the other. Unique in the page, as `useId()` is. It adds no glass. */ glassId?: string;
 } & ({
   /** Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. */ drag: "x" | "y";
   /** Up to 8 offsets, in px or percents of its size, a drag comes to rest at. */ dragSnapPoints?: readonly (number | `${number}%`)[];
@@ -2685,7 +2712,7 @@ export type ViewProps = Omit<Props, "style" | "children" | "role"> & { role?: Vi
   /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never;
   /** The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex?: never;
   /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange?: never; });
-export type PopoverStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Direction & StyleGroup.Gap & StyleGroup.Text & StyleGroup.Grid;
+export type PopoverStyle = StyleGroup.Box & StyleGroup.Glass & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Direction & StyleGroup.Gap & StyleGroup.Text & StyleGroup.Grid;
 /** The roles a `<popover>` takes; `lingxia api role` says where the others go. */
 export type PopoverRole = "dialog" | "alert" | "status" | "grid" | "listbox" | "menu" | "group" | "tooltip";
 export type PopoverProps = Omit<Props, "style" | "children" | "role"> & { role?: PopoverRole; style?: PopoverStyle; children?: Child;
@@ -2754,7 +2781,7 @@ export type TextProps = Omit<Props, "style" | "children" | "role"> & { role?: Te
   /** The current item of a set: `"page"` in navigation, `"step"` in a progress of steps, `"location"` where you are in a path (a breadcrumb's last level), `"date"` today in a calendar, `true` otherwise; `false` or absent for the rest. */ "aria-current"?: "page" | "step" | "location" | "date" | boolean;
   /** The id of a `<popover mode="hint">` shown while the pointer rests on it, or on a long press unless it is selectable text, has `onContextMenu` or sits inside a pressable control, where a held finger is the control's. A longer form of what is already shown; a keyboard cannot reach it, so anything a person needs goes on a `<button>`. */ interestFor?: string;
 };
-export type ButtonStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Direction & StyleGroup.Gap & StyleGroup.Text & StyleGroup.Grid;
+export type ButtonStyle = StyleGroup.Box & StyleGroup.Glass & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Direction & StyleGroup.Gap & StyleGroup.Text & StyleGroup.Grid;
 /** The roles a `<button>` takes; `lingxia api role` says where the others go. */
 export type ButtonRole = "gridcell" | "columnheader" | "rowheader" | "option" | "menuitem" | "tab" | "radio" | "treeitem" | "menuitemcheckbox" | "menuitemradio" | "combobox";
 export type ButtonProps = Omit<Props, "style" | "children" | "role"> & { role?: ButtonRole; style?: ButtonStyle; children?: Child;
@@ -2787,6 +2814,7 @@ export type ButtonProps = Omit<Props, "style" | "children" | "role"> & { role?: 
   /** Takes one step, up or down, from an arrow key on the element's axis or a screen reader's adjust; with `aria-valuenow`, the element is a keyboard stop. */ onAdjust?: (event: AdjustEvent) => void;
   /** A press leaves the focused editor editing: its caret, selection and keyboard stay, as a format bar above the keyboard needs. */ keepFocus?: boolean;
   /** Held, it presses again and again, as a held key repeats: once the press is held for the system's long-press time, then every 100 ms until it lifts or slides off, and that release presses nothing more. A held Enter or Space repeats at the keyboard's own rate. For a stepper's minus and plus. */ repeat?: boolean;
+  /** Ties this glass to the glass that replaces it under the same direct parent: give both the same glassId, render one at a time, and one moves into the other. Unique in the page, as `useId()` is. It adds no glass. */ glassId?: string;
 } & ({
   /** Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. */ drag: "x" | "y";
   /** Up to 8 offsets, in px or percents of its size, a drag comes to rest at. */ dragSnapPoints?: readonly (number | `${number}%`)[];
@@ -3001,7 +3029,7 @@ export type SliderProps = Omit<Props, "style" | "children" | "role"> & { role?: 
   /** Called with `true` when a finger or pointer takes the thumb and `false` when it lets go. */ onPressChange?: (event: PressChangeEvent) => void;
   /** `vertical`: the track runs up the box, `min` at the bottom, and a vertical drag moves the thumb while a sideways one scrolls the page. Its parts are drawn as the horizontal slider turned a quarter: a line part's height is its thickness, and the thumb's width and x-scale run along the track. Unsized, it is 48 wide and at least 120 tall. With `values`, the lower (bottom) thumb comes first in focus and reading order. */ orientation?: "horizontal" | "vertical";
 } & ((BindingProps<number> & { values?: never; thumbLabels?: never; onChangeEnd?: (value: number) => void }) | RangeBindingProps);
-export type DialogStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Direction & StyleGroup.Gap & StyleGroup.Text & StyleGroup.Grid;
+export type DialogStyle = StyleGroup.Box & StyleGroup.Glass & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Direction & StyleGroup.Gap & StyleGroup.Text & StyleGroup.Grid;
 /** The roles a `<dialog>` takes; `lingxia api role` says where the others go. */
 export type DialogRole = "alertdialog";
 export type DialogProps = Omit<Props, "style" | "children" | "role"> & { role?: DialogRole; style?: DialogStyle; children?: Child;
