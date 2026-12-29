@@ -54,10 +54,10 @@ required=(bash scripts/ci/cargo-test-required.sh)
   a_host_loads_an_older a_line_outside_the_window an_older_lxapp_inside_the_window \
   min_runtime_must_be_exact packages_must_match_min_runtime
 "${required[@]}" -p lingxia-lxapp --lib -- \
-  failed_first_install pending_update a_host_upgrade_supersedes cleaning_a_stale_download plugin::snapshot:: \
+  incompatible_download trial_retries exact_open_preserves failed_first_install pending_update a_host_upgrade_supersedes cleaning_a_stale_download plugin::snapshot:: \
   plugin::bundled_tests:: preflight::tests:: restaging_retires missing_trial only_unstarted_trials
 "${required[@]}" -p lingxia-cli --bin lingxia -- compat::tests:: host_assets::view_contract:: \
-  commands::publish::plugins:: published_pages_and_catalogues lxapp_publish_ \
+  commands::publish::plugins:: locked_plugins_ship published_pages_and_catalogues lxapp_publish_ \
   published_versions_have_one_spelling build_target_window min_runtime
 "${required[@]}" -p lingxia-view --lib --features hot-swap,gpu -- \
   unknown_contracts_are_rejected published_page_cannot_import
