@@ -60,30 +60,36 @@ pub struct TestHost {
     addons: Vec<Arc<dyn Any + Send + Sync>>,
     class: AppSessionClass,
     permissions: Option<LxAppPermissions>,
+    named: Vec<String>,
 }
 
 impl TestHost {
     #[doc(hidden)]
     pub fn __new(install_routes: fn()) -> Self {
         install_routes();
-        Self::session(AppSessionClass::StandardApp, Vec::new(), None)
+        Self::session(AppSessionClass::StandardApp, Vec::new(), None, Vec::new())
     }
 
     fn session(
         class: AppSessionClass,
         addons: Vec<Arc<dyn Any + Send + Sync>>,
         permissions: Option<LxAppPermissions>,
+        named: Vec<String>,
     ) -> Self {
         let session =
             TestSession::new(class, permissions.clone()).expect("create the test lxapp session");
         for addon in &addons {
             session.provide(Arc::clone(addon));
         }
+        for id in &named {
+            host::name_extension_apps(id, &[&session.lxapp().appid]);
+        }
         Self {
             session,
             addons,
             class,
             permissions,
+            named,
         }
     }
 
@@ -99,13 +105,21 @@ impl TestHost {
     /// Calls routes as this session class, so audiences apply as they do for a real lxapp.
     /// A new session: earlier `LxAppState<T>` values are gone.
     pub fn as_class(self, class: AppSessionClass) -> Self {
-        Self::session(class, self.addons, self.permissions)
+        Self::session(class, self.addons, self.permissions, self.named)
     }
 
     /// Calls routes as an lxapp the app registry grants `permissions`, so a native extension's
     /// routes need its id among the privileges. A new session, as with [`Self::as_class`].
     pub fn with_permissions(self, permissions: LxAppPermissions) -> Self {
-        Self::session(self.class, self.addons, Some(permissions))
+        Self::session(self.class, self.addons, Some(permissions), self.named)
+    }
+
+    /// Names this session's lxapp for extension `id`, as a host does in its `Cargo.toml` for one
+    /// whose `access` is `"host"`; its routes refuse every other session.
+    pub fn named_for(mut self, id: &str) -> Self {
+        host::name_extension_apps(id, &[&self.session.lxapp().appid]);
+        self.named.push(id.to_owned());
+        self
     }
 
     /// The test lxapp, for a route that takes `Arc<LxApp>` directly.

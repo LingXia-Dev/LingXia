@@ -33,8 +33,8 @@ pub use crate::appservice::{LogicCallError, LogicFunction};
 #[cfg(feature = "js-appservice")]
 pub use crate::lxapp::LogicLease;
 pub use extension::{
-    Ext, Extension, ExtensionContext, PlatformChannel, linked_extension_version,
-    register_linked_extensions,
+    Ext, Extension, ExtensionContext, PlatformChannel, host_names_app, linked_extension_version,
+    name_extension_apps, register_linked_extensions,
 };
 pub(crate) use extension::{release_extension_states, set_host_data_dir};
 pub use lxapp_state::{FromLxApp, LxAppState};
@@ -681,6 +681,9 @@ impl AuthenticatedCaller {
         crate::LxAppSecurityPrivilege::new(id).is_ok_and(|privilege| match access {
             ExtensionAccess::Default => app.has_security_privilege(&privilege),
             ExtensionAccess::Granted => app.is_granted_security_privilege(&privilege),
+            ExtensionAccess::Host => {
+                app.permissions_ready() && extension::host_names_app(id, &app.appid)
+            }
         })
     }
 
@@ -932,6 +935,12 @@ fn authorize_call(name: &str, caller: &AuthenticatedCaller, policy: EffectiveRou
                 ExtensionRefusal::Unprivileged(ExtensionAccess::Granted) => {
                     format!("which is granted only: its registry grant must name \"{id}\"")
                 }
+                ExtensionRefusal::Unprivileged(ExtensionAccess::Host) => {
+                    format!(
+                        "which only the lxapps this host names may call; name it under \"{id}\" in \
+                         [package.metadata.lingxia.extension-apps] of the host's Cargo.toml"
+                    )
+                }
             };
             crate::warn!("{app_id} called {name} of native extension {id} {why}");
         }
@@ -1014,6 +1023,9 @@ pub enum ExtensionAccess {
     /// Only home, and an app whose registry grant's allowlist names the id (or `*`); no
     /// registry, no record and an unconstrained grant are all refused.
     Granted,
+    /// Only the lxapps the host's `Cargo.toml` names for the extension: neither being home nor
+    /// a registry grant is enough.
+    Host,
 }
 
 /// Read-only metadata for one production route.
@@ -3260,6 +3272,39 @@ mod tests {
         assert!(reaches(LxAppPermissions::privileges(["com.test.pay"])));
         assert!(reaches(LxAppPermissions::privileges(["*"])));
         assert!(!reaches(LxAppPermissions::privileges(["downloads"])));
+    }
+
+    #[test]
+    fn a_host_named_extension_route_admits_only_the_apps_the_host_names() {
+        use crate::provider::LxAppPermissions;
+        const ID: &str = "com.test.run";
+        let policy = EffectiveRoutePolicy::new(RouteAudience::AppSessionOnly)
+            .in_extension(ID, ExtensionAccess::Host);
+        let reaches = |app: &Arc<LxApp>| authorize(&AuthenticatedCaller::for_lxapp(app), policy);
+
+        let (_root, home) =
+            session_with(true, |app| app.approve_unrestricted_permissions_for_test());
+        assert!(!reaches(&home), "not even home");
+        let (_root, granted) = standard_session(Some(LxAppPermissions::privileges([ID, "*"])));
+        assert!(!reaches(&granted), "a registry grant does not name it");
+        assert_eq!(
+            extension_refusal(&AuthenticatedCaller::for_lxapp(&granted), policy),
+            Some((ID, ExtensionRefusal::Unprivileged(ExtensionAccess::Host)))
+        );
+
+        extension::name_extension_apps("com.test.other", &[&granted.appid]);
+        assert!(!reaches(&granted), "named for another extension");
+        extension::name_extension_apps(ID, &[&granted.appid]);
+        assert!(reaches(&granted));
+        assert!(!reaches(&home), "naming one app names no other");
+
+        granted.set_status(LxAppSessionStatus::Closed);
+        assert!(!reaches(&granted), "a closed session holds nothing");
+
+        // Being named does not declare it.
+        let (_root, undeclared) = session_declaring(None, false);
+        extension::name_extension_apps(ID, &[&undeclared.appid]);
+        assert!(!reaches(&undeclared));
     }
 
     #[test]

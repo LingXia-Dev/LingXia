@@ -12,6 +12,7 @@ links = "com.foo.scanner"            # must equal the id
 [package.metadata.lingxia.extension]
 id = "com.foo.scanner"               # reverse-DNS: two or more [a-z][a-z0-9-]* labels
 # access = "granted"                 # only home and apps whose registry grant names the id
+# access = "host"                    # only the apps each host names; see "Who may call it"
 
 [dependencies]
 lingxia = { version = "…", default-features = false }
@@ -95,8 +96,19 @@ included; declaring is not a grant. The registry then decides by privilege class
 when the registry grants the app privileges. `access = "granted"` (payments, identity)
 refuses every app but home until the registry's grant for it names the id (or `*`): no
 registry, no record and an unconstrained grant are all refused. Use `default` until the
-registry serves privilege grants. A denied route is absent: `E_NOT_FOUND`; the host log says whether the declaration or
-the registry grant is missing.
+registry serves privilege grants.
+
+`access = "host"` is for an extension no lxapp should reach by default, such as one that runs
+programs. Only the appIds the host crate's `Cargo.toml` names may call it, home included, and
+the build fails until it names them (`[]` for nobody):
+
+```toml
+[package.metadata.lingxia.extension-apps]
+"com.foo.runner" = ["com.example.agent"]
+```
+
+A denied route is absent: `E_NOT_FOUND`; the host log says whether the declaration or
+the grant is missing.
 
 ## Requiring it from an lxapp
 
@@ -124,7 +136,8 @@ elsewhere the lxapp installs and the extension's calls fail `E_NOT_FOUND`, so ch
 ## Testing
 
 `lingxia::test_host!(foo_scanner)` calls the routes; `.with_permissions(..)` applies a
-registry grant. Tests run on a fake platform: `lingxia::extension_platform::handle` stands in
+registry grant and `.named_for(id)` names the test app for an `access = "host"` extension.
+Tests run on a fake platform: `lingxia::extension_platform::handle` stands in
 for the platform module, and without it a platform call fails `E_NOT_SUPPORTED`.
 `Ext::acquire` works in the same test once a `test_host!` or `test_store!` exists. A
 `test_host!` session declares every extension; a `test_store!` package declares what its
