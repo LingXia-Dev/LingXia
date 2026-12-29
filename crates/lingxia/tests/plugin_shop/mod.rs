@@ -185,6 +185,7 @@ pub fn open_project(register: impl FnOnce()) -> Project {
     lxapp::register_gpu_page_view_factory(Arc::new(crate::plugin_views::Views)).unwrap();
     let files = tempfile::tempdir().unwrap();
     let manifest = json!({
+        "minRuntime": env!("CARGO_PKG_VERSION"),
         "appId": HOME, "version": "1.0.0", "logic": true, "renderer": "gpu",
         "pages": [{ "name": "home", "path": "pages/home/index.js" }],
         "plugins": { "pay": { "lxPluginId": OTHER, "version": "^1.0.0" } },

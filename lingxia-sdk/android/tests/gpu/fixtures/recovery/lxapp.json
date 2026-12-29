@@ -1,4 +1,5 @@
 {
+  "minRuntime": "0.40.0",
   "appId": "gpu-recovery-fixture",
   "appName": "GPU Recovery Fixture",
   "version": "1.0.0",

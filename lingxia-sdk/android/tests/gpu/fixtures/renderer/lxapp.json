@@ -1,4 +1,5 @@
 {
+  "minRuntime": "0.40.0",
   "appId": "gpu-renderer-fixture",
   "appName": "GPU Renderer Fixtures",
   "version": "1.0.0",

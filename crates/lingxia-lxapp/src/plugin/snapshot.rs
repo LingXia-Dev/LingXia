@@ -295,7 +295,7 @@ pub(crate) fn open_bytes(
     for (id, pin) in pins {
         let req = PluginVersionReq::parse(&pin.version)
             .map_err(|e| Error::invalid_data(e.to_string()))?;
-        let (dir, manifest) = snapshot
+        let record = snapshot
             .get(&id)
             .filter(|r| {
                 r.channel == pin.channel
@@ -303,10 +303,10 @@ pub(crate) fn open_bytes(
                         .as_deref()
                         .is_some_and(|d| d.eq_ignore_ascii_case(&pin.sha256))
             })
-            .and_then(|record| load_valid_installed_plugin(record, &id, &req))
             .ok_or_else(|| {
                 Error::invalid_data(format!("missing locked plugin {id}@{}", pin.version))
             })?;
+        let (dir, manifest) = checked_installed_plugin(record, &id, &req)?;
         manifest.ensure_runtime_satisfies(app_floor(config)?)?;
         locked.insert(id.clone(), LockedPlugin::new(id, dir, manifest));
     }
@@ -330,14 +330,14 @@ mod tests {
         .unwrap();
         let appid = format!("offline-{}", uuid::Uuid::new_v4().simple());
         let config = LxAppConfig::from_value(
-            json!({"appId":appid,"version":"1.0.0","minRuntime":"0.40.0",
+            json!({"appId":appid,"version":"1.0.0","minRuntime":crate::SDK_RUNTIME_VERSION,
             "pages":[{"name":"home","path":"pages/home/index"}],
             "plugins":{"pay":{"lxPluginId":"pay","version":"1.2.1"}}}),
         )
         .unwrap();
         let path = tmp.path().join("pay.lxplugin");
         let manifest =
-            json!({"lxPluginId":"pay","version":"1.2.1","logic":false,"pages":[]}).to_string();
+            json!({"lxPluginId":"pay","version":"1.2.1","minRuntime":crate::SDK_RUNTIME_VERSION,"logic":false,"pages":[]}).to_string();
         let encoder =
             zstd::stream::write::Encoder::new(fs::File::create(&path).unwrap(), 0).unwrap();
         let mut builder = tar::Builder::new(encoder);
@@ -385,6 +385,20 @@ mod tests {
                 .unwrap()
                 .is_some()
         );
+        let file = dir.join("lxplugin.json");
+        for floor in [None, Some("0.39.9"), Some("bad")] {
+            let mut invalid: serde_json::Value = serde_json::from_str(&manifest).unwrap();
+            invalid.as_object_mut().unwrap().remove("minRuntime");
+            if let Some(value) = floor {
+                invalid["minRuntime"] = value.into();
+            }
+            fs::write(&file, invalid.to_string()).unwrap();
+            let error = open_bytes(&lock, &config, Some(&complete.records))
+                .err()
+                .unwrap();
+            assert!(crate::error::is_app_incompatible(&error), "{error}");
+        }
+        fs::write(file, manifest).unwrap();
         let mut record = metadata::LxAppRecord::new(
             &appid,
             Channel::Release,

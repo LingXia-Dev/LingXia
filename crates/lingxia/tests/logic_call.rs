@@ -124,6 +124,7 @@ impl Packages {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("logic.js"), LOGIC.replace("__APPID__", appid)).unwrap();
         let manifest = json!({
+            "minRuntime": env!("CARGO_PKG_VERSION"),
             "appId": appid,
             "version": "1.0.0",
             "logic": true,

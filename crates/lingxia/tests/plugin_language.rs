@@ -79,6 +79,7 @@ async fn language_follows_the_native_page_across_both_owner_classes() {
     let platform = store.platform();
     for id in [FIRST, SECOND, REGISTERED] {
         let manifest = json!({
+            "minRuntime": env!("CARGO_PKG_VERSION"),
             "lxPluginId": id, "version": "1.0.0", "logic": true, "renderer": "gpu",
             "pages": [{ "name": "choose", "path": "pages/choose/index.js" }],
         });
@@ -94,6 +95,7 @@ async fn language_follows_the_native_page_across_both_owner_classes() {
     let root = tempfile::tempdir().unwrap();
     for id in [HOME, GUEST] {
         let mut manifest = json!({
+            "minRuntime": env!("CARGO_PKG_VERSION"),
             "appId": id, "version": "1.0.0", "logic": true, "renderer": "gpu",
             "pages": [{ "name": "home", "path": "pages/home/index.js" }],
         });

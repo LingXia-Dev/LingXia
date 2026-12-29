@@ -45,7 +45,7 @@ impl Fixture {
         fs::write(
             path.join("lxapp.json"),
             serde_json::json!({
-                "appId": self.appid,
+                "minRuntime":crate::SDK_RUNTIME_VERSION, "appId": self.appid,
                 "version": version,
                 "logic": false,
                 "pages": [{"name": "home", "path": "pages/home/index"}]
@@ -99,7 +99,7 @@ fn exact_open_preserves_other_pending_and_refuses_a_different_live_version() {
     f.channel = Channel::Release;
     f.install_previous();
     f.stage_update(Some(serde_json::json!({
-        "appId":f.appid, "version":"1.1.0","logic":false,
+        "minRuntime":crate::SDK_RUNTIME_VERSION, "appId":f.appid, "version":"1.1.0","logic":false,
         "pages":[{"name":"home","path":"pages/home/index"}]
     })));
     let open = |target| {
@@ -281,7 +281,7 @@ fn explicit_channel_switch_applies_the_pending_target_package() {
     release.set_status(LxAppSessionStatus::Opened);
     f.channel = Channel::Draft;
     f.stage_update(Some(serde_json::json!({
-        "appId": f.appid, "version": "1.1.0", "logic": false,
+        "minRuntime":crate::SDK_RUNTIME_VERSION, "appId": f.appid, "version": "1.1.0", "logic": false,
         "pages": [{"name": "home", "path": "pages/home/index"}]
     })));
     let draft = f
@@ -380,7 +380,7 @@ async fn failed_pending_update_recreates_previous_install_after_teardown() {
             old.set_status(LxAppSessionStatus::Opened);
             f.stage_update(invalid_manifest.then(|| {
                 serde_json::json!({
-                    "appId": "another.app",
+                    "minRuntime":crate::SDK_RUNTIME_VERSION, "appId": "another.app",
                     "version": "1.1.0"
                 })
             }));
@@ -445,7 +445,7 @@ fn a_pending_update_needing_an_extension_this_host_lacks_keeps_the_previous_inst
     crate::host::register_linked_extensions(LINKED);
     let staged = |f: &Fixture, line: &str| {
         f.stage_update(Some(serde_json::json!({
-            "appId": f.appid, "version": "1.1.0", "logic": false,
+            "minRuntime":crate::SDK_RUNTIME_VERSION, "appId": f.appid, "version": "1.1.0", "logic": false,
             "pages": [{"name": "home", "path": "pages/home/index"}],
             "nativeExtensions": { "com.test.recovery-scanner": line },
         })));
@@ -479,7 +479,7 @@ fn a_host_upgrade_supersedes_the_previous_pending_home() {
     let _host = crate::headless_views();
     let f = Fixture::new();
     f.stage_update(Some(serde_json::json!({
-        "appId": f.appid, "version": "1.1.0", "logic": false,
+        "minRuntime":crate::SDK_RUNTIME_VERSION, "appId": f.appid, "version": "1.1.0", "logic": false,
         "pages": [{"name": "home", "path": "pages/home/index"}]
     })));
     let installed = f.install_version(f.channel, "2.0.0");

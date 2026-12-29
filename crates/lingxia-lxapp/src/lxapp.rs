@@ -3607,12 +3607,6 @@ impl LxApp {
         let config = LxAppConfig::from_value(app_json)
             .map_err(|e| crate::error::app_incompatible(format!("lxapp.json: {}", e)))?;
 
-        lingxia_update::ensure_package_line_readable(
-            config.minRuntime.as_deref(),
-            &self.appid,
-            &config.version,
-        )
-        .map_err(lingxia_error::Error::from)?;
         if !config.appId.is_empty() && config.appId != self.appid {
             return Err(lingxia_error::Error::invalid_data(format!(
                 "lxapp.json appId '{}' does not match the host-selected application '{}'",
@@ -7490,6 +7484,7 @@ mod delayed_destroy_tests {
             bundle.path().join("lxapp.json"),
             serde_json::json!({
                 "appId": appid,
+                "minRuntime": crate::SDK_RUNTIME_VERSION,
                 "version": "1.0.0",
                 "logic": false,
                 "pages": [{"name": "home", "path": "pages/home/index"}]
@@ -7743,7 +7738,10 @@ mod manifest_reload_tests {
     use crate::page::PageInstance;
 
     fn write_manifest(root: &std::path::Path, appid: &str, body: &str) {
-        std::fs::write(root.join("lxapp.json"), body.replace("APPID", appid)).unwrap();
+        let mut manifest: serde_json::Value =
+            serde_json::from_str(&body.replace("APPID", appid)).unwrap();
+        manifest["minRuntime"] = crate::SDK_RUNTIME_VERSION.into();
+        std::fs::write(root.join("lxapp.json"), manifest.to_string()).unwrap();
     }
 
     fn test_runtime() -> Arc<Platform> {
@@ -8237,6 +8235,7 @@ mod manifest_reload_tests {
         std::fs::write(
             plugin_root.join("lxplugin.json"),
             r#"{
+              "minRuntime": "0.40.0",
               "lxPluginId": "com.example.account",
               "version": "1.0.0",
               "renderer": "gpu",
@@ -9760,6 +9759,7 @@ mod manifest_reload_tests {
         std::fs::write(
             plugin_root.join("lxplugin.json"),
             r#"{
+              "minRuntime": "0.40.0",
               "lxPluginId": "com.example.pay",
               "version": "1.2.0",
               "maxTextScale": 1.4,
@@ -9924,6 +9924,7 @@ mod manifest_reload_tests {
         std::fs::write(
             plugin_root.join("lxplugin.json"),
             r#"{
+              "minRuntime": "0.40.0",
               "lxPluginId": "com.example.account",
               "version": "1.0.0",
               "pages": [

@@ -79,9 +79,11 @@ impl LxPluginManifest {
         let json: Value = serde_json::from_str(&raw).map_err(|e| {
             lingxia_error::Error::invalid_data(format!("{}: {}", manifest_path.display(), e))
         })?;
-        Self::from_value(json).map_err(|e| {
-            lingxia_error::Error::invalid_data(format!("{}: {}", manifest_path.display(), e))
-        })
+        let manifest = Self::from_value(json).map_err(|e| {
+            crate::error::app_incompatible(format!("{}: {}", manifest_path.display(), e))
+        })?;
+        manifest.ensure_runtime_satisfies(crate::SDK_RUNTIME_VERSION)?;
+        Ok(manifest)
     }
 
     fn validate(&mut self) -> Result<(), String> {
@@ -170,9 +172,11 @@ impl LxPluginManifest {
         &self,
         runtime_version: &str,
     ) -> Result<(), lingxia_error::Error> {
-        let Some(required) = self.minRuntime.as_deref() else {
-            return Ok(());
-        };
+        let required = lingxia_update::ensure_package_line_readable(
+            self.minRuntime.as_deref(),
+            &self.lx_plugin_id,
+            &self.version,
+        )?;
         lingxia_update::ensure_runtime_satisfies(
             required,
             runtime_version,
@@ -733,7 +737,6 @@ fn validate_staged_plugin(
             manifest.version, req, plugin_id
         )));
     }
-    manifest.ensure_runtime_satisfies(crate::SDK_RUNTIME_VERSION)?;
     crate::preflight::directory(
         staging_dir,
         manifest.renderer,
@@ -850,37 +853,39 @@ fn load_valid_installed_plugin(
     plugin_id: &str,
     req: &PluginVersionReq,
 ) -> Option<(PathBuf, LxPluginManifest)> {
+    checked_installed_plugin(record, plugin_id, req).ok()
+}
+
+fn checked_installed_plugin(
+    record: &InstalledPluginRecord,
+    plugin_id: &str,
+    req: &PluginVersionReq,
+) -> Result<(PathBuf, LxPluginManifest), lingxia_error::Error> {
     let dir = PathBuf::from(record.install_path.trim());
+    let invalid =
+        || lingxia_error::Error::invalid_data(format!("invalid installed plugin {plugin_id}"));
     if dir.as_os_str().is_empty() || !dir.is_dir() {
-        return None;
+        return Err(invalid());
     }
     let rec_ver = Version {
         major: record.version.major,
         minor: record.version.minor,
         patch: record.version.patch,
     };
-    if !req.matches(&rec_ver) {
-        return None;
+    let manifest = LxPluginManifest::from_dir(&dir)?;
+    if manifest.lx_plugin_id != plugin_id
+        || !req.matches(&rec_ver)
+        || Version::parse(&manifest.version).ok() != Some(rec_ver)
+    {
+        return Err(invalid());
     }
-    let manifest = LxPluginManifest::from_dir(&dir).ok()?;
-    if manifest.lx_plugin_id != plugin_id {
-        return None;
-    }
-    let manifest_ver = Version::parse(&manifest.version).ok()?;
-    if manifest_ver != rec_ver || !req.matches(&manifest_ver) {
-        return None;
-    }
-    manifest
-        .ensure_runtime_satisfies(crate::SDK_RUNTIME_VERSION)
-        .ok()?;
     crate::preflight::directory(
         &dir,
         manifest.renderer,
         &manifest.pages,
         manifest.logic_entry().is_some(),
-    )
-    .ok()?;
-    Some((dir, manifest))
+    )?;
+    Ok((dir, manifest))
 }
 
 /// Promote any pending plugin updates on session start, prune undeclared plugins from metadata,
@@ -1501,11 +1506,11 @@ async fn stage_plugin_candidate(
     let manifest_bytes = archive::read_entry_from_tar_zst(&archive_path, "lxplugin.json")?;
     let manifest_val: Value = serde_json::from_slice(&manifest_bytes).map_err(|e| {
         let _ = fs::remove_file(&archive_path);
-        lingxia_error::Error::invalid_data(format!("{plugin_id} lxplugin.json: {e}"))
+        crate::error::app_incompatible(format!("{plugin_id} lxplugin.json: {e}"))
     })?;
     let manifest = LxPluginManifest::from_value(manifest_val).map_err(|e| {
         let _ = fs::remove_file(&archive_path);
-        lingxia_error::Error::invalid_data(format!("{plugin_id} lxplugin.json: {e}"))
+        crate::error::app_incompatible(format!("{plugin_id} lxplugin.json: {e}"))
     })?;
     if manifest.lx_plugin_id != plugin_id || manifest.version != pkg.version {
         let _ = fs::remove_file(&archive_path);
@@ -1576,13 +1581,17 @@ mod tests {
         let headless = LxPluginManifest::from_value(serde_json::json!({
             "lxPluginId": "com.example.crypto",
             "version": "1.2.0",
-            "minRuntime": "0.17.0",
+            "minRuntime": crate::SDK_RUNTIME_VERSION,
             "pages": []
         }))
         .unwrap();
         assert_eq!(headless.lx_plugin_id, "com.example.crypto");
         assert!(headless.pages.is_empty());
-        assert!(headless.ensure_runtime_satisfies("0.30.0").is_ok());
+        assert!(
+            headless
+                .ensure_runtime_satisfies(crate::SDK_RUNTIME_VERSION)
+                .is_ok()
+        );
         assert!(crate::error::is_requires_runtime_upgrade(
             &headless.ensure_runtime_satisfies("0.16.0").unwrap_err()
         ));
@@ -1621,7 +1630,7 @@ mod tests {
         let bad_id = make_archive(
             "bad-id",
             serde_json::json!({
-                "lxPluginId": "com.example.other",
+                "lxPluginId": "com.example.other", "minRuntime": crate::SDK_RUNTIME_VERSION,
                 "version": "1.2.0",
                 "pages": []
             }),
@@ -1646,7 +1655,7 @@ mod tests {
         let good = make_archive(
             "good",
             serde_json::json!({
-                "lxPluginId": "com.example.pay",
+                "lxPluginId": "com.example.pay", "minRuntime": crate::SDK_RUNTIME_VERSION,
                 "version": "1.2.0",
                 "pages": []
             }),
@@ -1695,7 +1704,7 @@ mod bundled_tests {
 
     fn manifest(version: &str) -> Vec<u8> {
         serde_json::to_vec(&serde_json::json!({
-            "lxPluginId": ID,
+            "lxPluginId": ID, "minRuntime": crate::SDK_RUNTIME_VERSION,
             "version": version,
             "pages": []
         }))
@@ -1912,7 +1921,7 @@ mod bundled_tests {
         runtime.put_asset(
             format!("lxplugin/{ID}/lxplugin.json"),
             serde_json::to_vec(&serde_json::json!({
-                "lxPluginId": "com.example.other",
+                "lxPluginId": "com.example.other", "minRuntime": crate::SDK_RUNTIME_VERSION,
                 "version": "1.2.0",
                 "pages": []
             }))

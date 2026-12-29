@@ -142,6 +142,7 @@ fn store() -> &'static lingxia::testing::TestStore {
             }
             std::fs::write(dir.join("logic.js"), logic).unwrap();
             let mut manifest = json!({
+                "minRuntime": env!("CARGO_PKG_VERSION"),
                 "appId": appid, "version": "1.0.0", "logic": true, "pages": pages,
             });
             if [TABS, GATE_TABS, PARAMS].contains(&appid) {

@@ -14,7 +14,7 @@ pub fn bind_test_lxapp(ctx: &JSContext, appid: &str) -> Arc<LxApp> {
     std::fs::write(
         root.join("lxapp.json"),
         format!(
-            r#"{{"appId":"{appid}","version":"1.0.0","logic":true,"renderer":"gpu","pages":[{{"name":"home","path":"pages/home/index.js"}}]}}"#
+            r#"{{"appId":"{appid}","minRuntime":"0.40.0","version":"1.0.0","logic":true,"renderer":"gpu","pages":[{{"name":"home","path":"pages/home/index.js"}}]}}"#
         ),
     )
     .unwrap();

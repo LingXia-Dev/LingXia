@@ -160,6 +160,7 @@ pub fn write(dir: &std::path::Path, files: &[(&str, &str)]) {
 
 pub fn plugin(id: &str) -> String {
     json!({
+        "minRuntime": env!("CARGO_PKG_VERSION"),
         "lxPluginId": id, "version": "1.0.0", "logic": true, "renderer": "gpu",
         "pages": [{ "name": "signin", "path": "pages/signin/index.js" }],
     })

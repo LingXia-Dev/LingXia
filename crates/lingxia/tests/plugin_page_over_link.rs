@@ -58,6 +58,7 @@ fn app(appid: &str) -> Arc<lingxia::LxApp> {
 
 fn package(dir: &Path, appid: &str, on_launch: &str) {
     let mut manifest = json!({
+        "minRuntime": env!("CARGO_PKG_VERSION"),
         "appId": appid, "version": "1.0.0", "logic": true, "renderer": "gpu",
         "pages": [
             { "name": "home", "path": "pages/home/index.js" },

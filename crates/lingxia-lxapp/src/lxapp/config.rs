@@ -201,9 +201,11 @@ impl LxAppConfig {
         appid: &str,
         runtime_version: &str,
     ) -> Result<(), lingxia_error::Error> {
-        let Some(required) = self.minRuntime.as_deref() else {
-            return Ok(());
-        };
+        let required = lingxia_update::ensure_package_line_readable(
+            self.minRuntime.as_deref(),
+            appid,
+            &self.version,
+        )?;
         lingxia_update::ensure_runtime_satisfies(required, runtime_version, appid, &self.version)
             .map_err(|error| crate::error::requires_runtime_upgrade(error.to_string()))
     }
@@ -754,7 +756,7 @@ mod tests {
     }
 
     #[test]
-    fn min_runtime_is_optional_and_must_be_semver_when_set() {
+    fn config_parser_validates_min_runtime_syntax_before_package_checks() {
         LxAppConfig::from_value(serde_json::json!({
             "appId": "demo",
             "appName": "Demo",
@@ -785,7 +787,7 @@ mod tests {
     }
 
     #[test]
-    fn runtime_floor_refuses_only_an_older_host() {
+    fn runtime_floor_distinguishes_obsolete_packages_from_older_hosts() {
         let config = |min_runtime: Option<&str>| {
             let mut value = serde_json::json!({
                 "appId": "demo",
@@ -798,18 +800,19 @@ mod tests {
             }
             LxAppConfig::from_value(value).unwrap()
         };
+        for min in [None, Some("0.39.9")] {
+            let error = config(min)
+                .ensure_runtime_satisfies("demo", "0.41.0")
+                .unwrap_err();
+            assert!(crate::error::is_app_incompatible(&error));
+        }
         assert!(
-            config(None)
-                .ensure_runtime_satisfies("demo", "0.1.0")
+            config(Some("0.40.9"))
+                .ensure_runtime_satisfies("demo", "0.40.0")
                 .is_ok()
         );
-        assert!(
-            config(Some("0.17.0"))
-                .ensure_runtime_satisfies("demo", "0.17.2")
-                .is_ok()
-        );
-        let error = config(Some("0.18.0"))
-            .ensure_runtime_satisfies("demo", "0.17.2")
+        let error = config(Some("0.41.0"))
+            .ensure_runtime_satisfies("demo", "0.40.0")
             .unwrap_err();
         assert!(crate::error::is_requires_runtime_upgrade(&error), "{error}");
     }

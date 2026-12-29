@@ -468,23 +468,19 @@ pub fn ensure_runtime_satisfies(
     Ok(())
 }
 
-/// Oldest major.minor line whose lxapp packages this runtime still reads. Raise it in the change
-/// that stops reading what that line's CLI emits: the runtime keeps no shims for older packages.
+/// Oldest app and plugin target this SDK can read. Independent of the CLI build floor.
 pub const OLDEST_READABLE_PACKAGE_LINE: (u32, u32) = (0, 40);
 
-/// Refuses an lxapp package whose `minRuntime` is below [`OLDEST_READABLE_PACKAGE_LINE`], before
-/// its manifest is read field by field. One that names no valid `minRuntime` is left to that.
-pub fn ensure_package_line_readable(
-    min_runtime: Option<&str>,
+/// Validate the floor written into an app or plugin archive. Server hints are optional.
+pub fn ensure_package_line_readable<'a>(
+    min_runtime: Option<&'a str>,
     target_name: &str,
     version: &str,
-) -> Result<(), UpdateError> {
-    let Some(required) = min_runtime
-        .map(str::trim)
-        .and_then(|value| Version::parse(value).ok())
-    else {
-        return Ok(());
-    };
+) -> Result<&'a str, UpdateError> {
+    let raw = min_runtime.unwrap_or_default().trim();
+    let required = Version::parse(raw).map_err(|_| UpdateError::incompatible(format!(
+        "{target_name}@{version} needs a valid minRuntime (major.minor.patch) and must be republished"
+    )))?;
     let (major, minor) = OLDEST_READABLE_PACKAGE_LINE;
     if (required.major, required.minor) < (major, minor) {
         return Err(UpdateError::incompatible(format!(
@@ -492,7 +488,7 @@ pub fn ensure_package_line_readable(
             required.major, required.minor
         )));
     }
-    Ok(())
+    Ok(raw)
 }
 
 // A missing local checksum counts as different. A missing candidate checksum never does.
@@ -741,6 +737,11 @@ mod tests {
         let error: lingxia_error::Error = error.into();
         assert_eq!(error.reason(), Some(super::APP_INCOMPATIBLE_REASON));
         assert!(super::ensure_package_line_readable(Some(&current), "muke", "2.0.0").is_ok());
-        assert!(super::ensure_package_line_readable(None, "muke", "2.0.0").is_ok());
+        for floor in [None, Some(""), Some("0.40"), Some("invalid")] {
+            assert!(matches!(
+                super::ensure_package_line_readable(floor, "muke", "2.0.0"),
+                Err(super::UpdateError::Incompatible(_))
+            ));
+        }
     }
 }

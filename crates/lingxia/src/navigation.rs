@@ -311,6 +311,7 @@ mod tests {
             let dir = tempfile::tempdir().unwrap();
             for appid in RESERVED.into_iter().chain([HOME, CHAT]) {
                 let manifest = json!({
+                    "minRuntime": env!("CARGO_PKG_VERSION"),
                     "appId": appid, "version": "1.0.0", "logic": false,
                     "pages": [{ "name": "chat", "path": "pages/chat/index" }],
                 });

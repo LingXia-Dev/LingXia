@@ -523,33 +523,8 @@ impl UpdateManager {
         let manifest_json: serde_json::Value = serde_json::from_str(&manifest).map_err(|e| {
             lingxia_error::Error::invalid_data(format!("{}: {}", manifest_path.display(), e))
         })?;
-        let version = manifest_json
-            .get("version")
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or_default()
-            .to_string();
-        let appid = manifest_json
-            .get("appId")
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or_default()
-            .to_string();
-        Self::read_package_manifest(manifest_json, &appid, &version)
-    }
-
-    /// A package's manifest, refused as `appIncompatible` when it is built for a line this runtime
-    /// no longer reads or has a field it refuses: either way only republishing fixes it.
-    fn read_package_manifest(
-        manifest: serde_json::Value,
-        lxappid: &str,
-        version: &str,
-    ) -> Result<LxAppConfig, lingxia_error::Error> {
-        let min_runtime = manifest
-            .get("minRuntime")
-            .and_then(serde_json::Value::as_str);
-        lingxia_update::ensure_package_line_readable(min_runtime, lxappid, version)
-            .map_err(lingxia_error::Error::from)?;
-        LxAppConfig::from_value(manifest).map_err(|e| {
-            crate::error::app_incompatible(format!("{lxappid}@{version} lxapp.json: {e}"))
+        LxAppConfig::from_value(manifest_json).map_err(|e| {
+            crate::error::app_incompatible(format!("{}: {e}", manifest_path.display()))
         })
     }
 
@@ -899,7 +874,7 @@ mod tests {
             .unwrap(),
         );
         let appid = format!("preflight-{}", uuid::Uuid::new_v4());
-        let manifest = serde_json::json!({"appId":appid,"version":"1.0.0","logic":false,
+        let manifest = serde_json::json!({"minRuntime":crate::SDK_RUNTIME_VERSION,"appId":appid,"version":"1.0.0","logic":false,
             "pages":[{"name":"home","path":"pages/home/index"}],"nativeExtensions":{"missing.ext":"1.0"}}).to_string();
         let mut tar = tar::Builder::new(zstd::stream::write::Encoder::new(Vec::new(), 0).unwrap());
         let mut header = tar::Header::new_gnu();
@@ -973,17 +948,27 @@ mod tests {
             .unwrap(),
         );
         let appid = format!("home-{}", uuid::Uuid::new_v4().simple());
-        let manifest = |version: &str| {
+        let manifest = |version: &str, target: &str| {
             format!(
-                r#"{{"appId":"{appid}","version":"{version}","pages":[{{"name":"home","path":"pages/home/index"}}]}}"#
+                r#"{{"minRuntime":"{target}","appId":"{appid}","version":"{version}","pages":[{{"name":"home","path":"pages/home/index"}}]}}"#
             )
         };
-        bundle(&runtime, &appid, &manifest("1.0.0"), "v1");
+        bundle(
+            &runtime,
+            &appid,
+            &manifest("1.0.0", crate::SDK_RUNTIME_VERSION),
+            "v1",
+        );
         let installed =
             UpdateManager::install_from_assets(runtime.clone(), &appid, "1.0.0").unwrap();
         std::fs::write(installed.join("stray.js"), "left by 1.0.0").unwrap();
 
-        bundle(&runtime, &appid, &manifest("1.1.0"), "v2");
+        bundle(
+            &runtime,
+            &appid,
+            &manifest("1.1.0", crate::SDK_RUNTIME_VERSION),
+            "v2",
+        );
         let again = UpdateManager::install_from_assets(runtime.clone(), &appid, "1.1.0").unwrap();
         assert_eq!(again, installed);
         let page = installed.join("pages/home/index.js");
@@ -1003,7 +988,7 @@ mod tests {
             "nothing stranded beside it: {siblings:?}"
         );
 
-        let future = manifest("1.2.0").replacen('{', r#"{"minRuntime":"9999.0.0","#, 1);
+        let future = manifest("1.2.0", "9999.0.0");
         bundle(&runtime, &appid, &future, "future");
         assert!(UpdateManager::install_from_assets(runtime.clone(), &appid, "1.2.0").is_err());
         assert_eq!(std::fs::read_to_string(&page).unwrap(), "v2");
@@ -1025,7 +1010,7 @@ mod tests {
     #[test]
     fn downloaded_manifest_must_name_the_expected_app_and_version() {
         let dir = install_dir(
-            r#"{"appId":"shop","version":"1.2.0","pages":[{"name":"home","path":"pages/home/index"}]}"#,
+            r#"{"minRuntime":"0.40.0","appId":"shop","version":"1.2.0","pages":[{"name":"home","path":"pages/home/index"}]}"#,
         );
         UpdateManager::validate_downloaded_lxapp_manifest("shop", "1.2.0", dir.path()).unwrap();
         assert!(
@@ -1043,9 +1028,10 @@ mod tests {
         let (major, minor) = lingxia_update::OLDEST_READABLE_PACKAGE_LINE;
         let older = format!("{major}.{}.0", minor - 1);
         for manifest in [
+            format!(r#"{{"appId":"shop","version":"1.2.0",{pages}}}"#),
             format!(r#"{{"appId":"shop","version":"1.2.0","minRuntime":"{older}",{pages}}}"#),
             format!(
-                r#"{{"appId":"shop","version":"1.2.0",{pages},"tabBar":{{"style":{{}},"list":[]}}}}"#
+                r#"{{"minRuntime":"0.40.0","appId":"shop","version":"1.2.0",{pages},"tabBar":{{"style":{{}},"list":[]}}}}"#
             ),
         ] {
             let dir = install_dir(&manifest);
@@ -1064,7 +1050,7 @@ mod tests {
 
     #[test]
     fn a_package_needing_an_extension_this_host_lacks_asks_for_a_host_update() {
-        let manifest = r#"{"appId":"shop","version":"1.2.0","pages":[{"name":"home","path":"pages/home/index"}],"nativeExtensions":{"com.test.absent":"1.0"}}"#;
+        let manifest = r#"{"minRuntime":"0.40.0","appId":"shop","version":"1.2.0","pages":[{"name":"home","path":"pages/home/index"}],"nativeExtensions":{"com.test.absent":"1.0"}}"#;
         let dir = install_dir(manifest);
         let error = UpdateManager::validate_downloaded_lxapp_manifest("shop", "1.2.0", dir.path())
             .unwrap_err();
