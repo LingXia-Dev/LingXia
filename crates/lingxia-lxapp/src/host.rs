@@ -3194,6 +3194,38 @@ mod tests {
         assert!(!granted(), "only home");
     }
 
+    /// The caller, a removed page and an ending Logic may each close a Logic channel.
+    #[tokio::test]
+    async fn a_logic_channel_closes_once_and_takes_nothing_after() {
+        let (mut route, caller, _outbound) =
+            ChannelContext::<JsonValue, JsonValue>::for_logic("once".into());
+        let page = caller.clone();
+        caller.send_data("1".into());
+        caller.send_close(Some(lingxia_error::Error::aborted("mine")));
+        page.send_close(Some(lingxia_error::Error::internal("too late")));
+        page.send_data("2".into());
+
+        assert!(matches!(
+            route.recv_raw().await,
+            Some(RawChannelInbound::Data(json)) if json == "1"
+        ));
+        match route.recv_raw().await {
+            Some(RawChannelInbound::Close { error }) => {
+                assert_eq!(error.unwrap().code(), "E_ABORT");
+            }
+            _ => panic!("the first close did not arrive"),
+        }
+        assert!(route.inbound_rx.try_recv().is_err(), "nothing follows it");
+
+        let mut ended = std::pin::pin!(page.route_ended());
+        assert!(
+            futures::poll!(ended.as_mut()).is_pending(),
+            "the route still holds the channel"
+        );
+        drop(route);
+        ended.await;
+    }
+
     #[test]
     fn a_granted_extension_route_needs_a_grant_naming_it() {
         use crate::provider::LxAppPermissions;

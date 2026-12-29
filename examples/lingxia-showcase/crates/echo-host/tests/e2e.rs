@@ -139,4 +139,9 @@ async fn an_lxapp_installs_against_the_linked_extension_and_calls_it_from_logic(
         );
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     }
+    assert_eq!(
+        held.last_end().as_deref(),
+        Some("E_ABORT"),
+        "told, not dropped"
+    );
 }

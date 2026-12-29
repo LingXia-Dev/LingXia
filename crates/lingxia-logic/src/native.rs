@@ -591,26 +591,26 @@ mod tests {
     /// The route hears of the end even while something still holds the channel's sender.
     #[tokio::test(flavor = "current_thread")]
     async fn open_channels_close_with_their_context() {
-        let (mut open, mut done, _senders) = {
-            let runtime = RongJS::runtime();
-            let ctx = runtime.context();
-            init(&ctx).unwrap();
-            let channel = |id: &str| {
-                let (route, sender, _outbound) =
-                    ChannelContext::<host::JsonValue, host::JsonValue>::for_logic(id.to_string());
-                let service = ctx.get_service::<OpenChannels>().unwrap();
-                service
-                    .0
-                    .borrow_mut()
-                    .insert(id.to_string(), sender.clone());
-                (route, sender)
-            };
-            let (open, open_sender) = channel("open");
-            let (done, done_sender) = channel("done");
-            OpenChannels::forget(&ctx, "done");
-            (open, done, [open_sender, done_sender])
+        let runtime = RongJS::runtime();
+        let ctx = runtime.context();
+        init(&ctx).unwrap();
+        let channel = |id: &str| {
+            let (route, sender, _outbound) =
+                ChannelContext::<host::JsonValue, host::JsonValue>::for_logic(id.to_string());
+            let service = ctx.get_service::<OpenChannels>().unwrap();
+            service
+                .0
+                .borrow_mut()
+                .insert(id.to_string(), sender.clone());
+            (route, sender)
         };
-        match open.recv().await.unwrap() {
+        let (mut open, _open_sender) = channel("open");
+        let (mut done, _done_sender) = channel("done");
+        OpenChannels::forget(&ctx, "done");
+        // What the worker runs when an lxapp's Logic ends, its context still alive.
+        ctx.shutdown_services();
+        let told = tokio::time::timeout(std::time::Duration::from_secs(5), open.recv()).await;
+        match told.expect("the route was not told in time").unwrap() {
             Some(ChannelMessage::Close { error }) => {
                 assert_eq!(error.unwrap().code(), "E_ABORT");
             }
