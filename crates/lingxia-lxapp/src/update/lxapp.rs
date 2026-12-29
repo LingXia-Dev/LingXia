@@ -43,13 +43,13 @@ struct BoundLxAppUpdateHost {
 
 impl BoundLxAppUpdateHost {
     fn new(
-        context_lxapp: Arc<lxapp_runtime::LxApp>,
+        platform: Arc<Platform>,
         target_appid: String,
         release_type: Channel,
         current_version_hint: Option<String>,
     ) -> Self {
         Self {
-            platform: context_lxapp.platform.clone(),
+            platform,
             target_appid,
             release_type,
             current_version_hint,
@@ -228,12 +228,7 @@ impl UpdateManager {
         if !lxapp_runtime::is_ota_managed_appid(appid) || !crate::provider::has_update_provider() {
             return;
         }
-        let host = BoundLxAppUpdateHost {
-            platform,
-            target_appid: appid.to_owned(),
-            release_type: channel,
-            current_version_hint: version.clone(),
-        };
+        let host = BoundLxAppUpdateHost::new(platform, appid.to_owned(), channel, version.clone());
         lingxia_update::spawn_lxapp_background_update_check(host, version);
     }
 
@@ -261,7 +256,7 @@ impl UpdateManager {
         }));
         lingxia_update::spawn_lxapp_background_update_check(
             BoundLxAppUpdateHost::new(
-                context_lxapp,
+                context_lxapp.platform.clone(),
                 target_appid,
                 release_type,
                 current_version.clone(),
@@ -550,7 +545,7 @@ pub async fn ensure_first_install(
                 .await;
     }
     let host = BoundLxAppUpdateHost::new(
-        current_lxapp.clone(),
+        current_lxapp.platform.clone(),
         target_appid.to_string(),
         release_type,
         None,
@@ -581,7 +576,7 @@ pub async fn ensure_target_version_ready(
     lxapp_runtime::refuse_registered_owner(target_appid)?;
     lingxia_update::ensure_lxapp_target_version_ready(
         &BoundLxAppUpdateHost::new(
-            current_lxapp.clone(),
+            current_lxapp.platform.clone(),
             target_appid.to_string(),
             release_type,
             None,
