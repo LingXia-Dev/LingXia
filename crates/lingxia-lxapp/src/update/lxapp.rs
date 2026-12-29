@@ -219,17 +219,13 @@ impl LxAppUpdateHost for BoundLxAppUpdateHost {
 impl UpdateManager {
     /// Stage a replacement via the ordinary signed update path even when setup
     /// failed before a session could be registered. Activation waits for open.
-    pub(crate) fn repair_on_next_open(
-        platform: Arc<Platform>,
-        appid: &str,
-        channel: Channel,
-        version: Option<String>,
-    ) {
+    pub(crate) fn repair_on_next_open(platform: Arc<Platform>, appid: &str, channel: Channel) {
         if !lxapp_runtime::is_ota_managed_appid(appid) || !crate::provider::has_update_provider() {
             return;
         }
-        let host = BoundLxAppUpdateHost::new(platform, appid.to_owned(), channel, version.clone());
-        lingxia_update::spawn_lxapp_background_update_check(host, version);
+        let host = BoundLxAppUpdateHost::new(platform, appid.to_owned(), channel, None);
+        // A failed bundled install is never the baseline for OTA repair.
+        lingxia_update::spawn_lxapp_background_update_check(host, None);
     }
 
     pub(super) fn spawn_background_update_check_internal(

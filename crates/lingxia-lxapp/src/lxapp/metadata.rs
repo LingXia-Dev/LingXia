@@ -235,6 +235,12 @@ fn change(appid: &str, channel: Channel, change: Change<'_>) -> Result<(), lingx
                     ));
                 }
                 let mut next = new.clone();
+                if !pending && channel == Channel::Release {
+                    next.failed = current
+                        .as_ref()
+                        .and_then(|r| r.failed.clone())
+                        .filter(|failed| failed > &new.version);
+                }
                 // A prior trial may already have written user data.
                 next.started = pending && current.is_some_and(|old| old.started);
                 next

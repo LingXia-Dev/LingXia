@@ -121,6 +121,39 @@ fn exact_open_preserves_other_pending_and_refuses_a_different_live_version() {
 }
 
 #[test]
+fn trial_retries_after_user_directory_io_recovers() {
+    let _host = crate::headless_views();
+    let f = Fixture::new();
+    let channel = Channel::Release;
+    f.install_channel(channel);
+    let mut record = metadata::get(&f.appid, channel).unwrap().unwrap();
+    metadata::remove(&f.appid, channel).unwrap();
+    record.checksum_sha256 = Some("a".repeat(64));
+    metadata::upsert(&record).unwrap();
+    let blocker = f
+        .manager
+        .platform
+        .app_data_dir()
+        .join(LINGXIA_DIR)
+        .join(USER_DATA_DIR);
+    fs::create_dir_all(blocker.parent().unwrap()).unwrap();
+    fs::write(&blocker, b"blocked").unwrap();
+    let open = || f.manager.ensure_lxapp(f.appid.clone(), channel);
+    assert!(open().is_err());
+    fs::remove_file(blocker).unwrap();
+    let app = open().unwrap();
+    let needs_repair = || {
+        metadata::get(&f.appid, channel)
+            .unwrap()
+            .unwrap()
+            .needs_forward_repair()
+    };
+    assert!(needs_repair());
+    metadata::mark_ready(&app).unwrap();
+    assert!(!needs_repair());
+}
+
+#[test]
 fn explicit_channel_switch_replaces_live_and_closed_sessions() {
     let _host = crate::headless_views();
     for home in [false, true] {

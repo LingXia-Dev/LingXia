@@ -420,7 +420,6 @@ fn init_with_native_authority(
                 runtime_arc.clone(),
                 &home_app_id,
                 home_channel,
-                Some(home_app_version.to_owned()),
             );
             if metadata::get(&home_app_id, home_channel)?.is_none()
                 && metadata::downloaded_get(&home_app_id, home_channel)?.is_none()

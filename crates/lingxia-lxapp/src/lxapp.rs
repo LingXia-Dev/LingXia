@@ -3278,7 +3278,6 @@ impl LxApp {
                     app.platform.clone(),
                     &app.appid,
                     app.release_type,
-                    None,
                 );
             }
             error!("Setup failed: {}", e).with_appid(&app.appid);
@@ -3310,7 +3309,6 @@ impl LxApp {
                     app.platform.clone(),
                     &app.appid,
                     app.release_type,
-                    None,
                 );
             }
             error!("Setup failed for home app: {}", e).with_appid(&app.appid);
@@ -3712,7 +3710,11 @@ impl LxApp {
     /// Initialize paths and load configuration
     fn setup_for_execution(&mut self) -> Result<(), lingxia_error::Error> {
         if let Err(error) = self.setup() {
-            if let Err(recovery) = metadata::before_execution(self, false) {
+            // Only a package-format refusal is attributable to the release.
+            // Storage, dependency and host capability errors can clear on retry.
+            if crate::error::is_app_incompatible(&error)
+                && let Err(recovery) = metadata::before_execution(self, false)
+            {
                 warn!("Failed to record setup failure: {}", recovery).with_appid(&self.appid);
             }
             return Err(error);
