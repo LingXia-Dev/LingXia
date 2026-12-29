@@ -2,7 +2,7 @@
 use super::policy_tests::node;
 use crate::interaction::frame::PresentedFrame;
 use crate::interaction::view::{Effect, Key, ViewInteraction};
-use crate::scene::node::NodeSnapshot;
+use crate::scene::node::{InputSnapshot, NodeSnapshot};
 use crate::session::lifecycle::{CommitTicket, PageTicket};
 use std::sync::Arc;
 
@@ -163,6 +163,70 @@ fn a_closed_popover_returns_focus_to_its_invoker_only_when_focus_was_inside_it()
     assert_eq!(tab(&mut outside), Some(0));
     present(&mut outside, with_popover(), 2);
     assert_eq!(ring(&present(&mut outside, page(), 3)), Some(0));
+}
+
+#[test]
+fn a_popover_that_closes_beside_an_edited_field_leaves_the_field_its_focus() {
+    let edited = |identity: &str| {
+        let mut field = node(identity, "textarea", [0.0, 50.0, 100.0, 40.0]);
+        field.input = Some(edited_input());
+        field
+    };
+    let popover = |inside: NodeSnapshot| {
+        let mut panel = node("/layer/panel", "view", [0.0, 100.0, 200.0, 80.0]);
+        panel.panel = true;
+        [panel, inside]
+    };
+    // The page moves the focus from the pressed button to a field; the popover takes none.
+    let page = || vec![button("/a", 0.0), edited("/field")];
+    let mut interaction = ViewInteraction::default();
+    present(&mut interaction, vec![button("/a", 0.0)], 1);
+    tap(&mut interaction, 10.0);
+    present(&mut interaction, page(), 2);
+    let mut open = page();
+    open.extend(popover(button("/layer/panel/bold", 110.0)));
+    present(&mut interaction, open, 3);
+    let closed = present(&mut interaction, page(), 4);
+    assert_eq!(focused(&closed), None, "the field is still edited");
+    // A field edited inside the popover goes with it: the button that opened it is focused.
+    let page = || vec![button("/a", 0.0)];
+    let mut interaction = ViewInteraction::default();
+    present(&mut interaction, page(), 1);
+    tap(&mut interaction, 10.0);
+    let mut open = page();
+    open.extend(popover(edited("/layer/panel/field")));
+    present(&mut interaction, open, 2);
+    let closed = present(&mut interaction, page(), 3);
+    assert_eq!(focused(&closed), Some((0, false)));
+}
+
+fn edited_input() -> InputSnapshot {
+    InputSnapshot {
+        display: None,
+        attributes: Default::default(),
+        value: String::new(),
+        placeholder: String::new(),
+        secure: false,
+        keyboard: "text".into(),
+        input_filter: None,
+        auto_focus: false,
+        submit_on_enter: false,
+        enabled: true,
+        on_input: None,
+        on_submit: None,
+        on_paste: None,
+        hears_history: false,
+        hears_copy: [false; 2],
+        hears_select_all: false,
+        edit: None,
+        edit_token: Some(1),
+        geometry: None,
+        scroll_offset: [0.0; 2],
+        scrolled: false,
+        ime: Default::default(),
+        raise_keyboard: false,
+        show_picker: false,
+    }
 }
 
 #[test]
