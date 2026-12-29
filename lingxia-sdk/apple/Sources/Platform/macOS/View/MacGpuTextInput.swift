@@ -52,8 +52,8 @@ extension GpuPageView: GpuImeHost, @preconcurrency NSTextInputClient {
     // MARK: Keys while an editor has focus
 
     /// Key codes an editor's `keys` map may list, as the core numbers them: arrows up and
-    /// down, Home, End, Return and keypad Enter, Escape, Page Up and Page Down, Backspace.
-    private static let pageKeys: [UInt16: Int64] = [126: 1, 125: 2, 115: 5, 119: 6, 36: 7, 76: 7, 53: 8, 116: 9, 121: 10, 51: 12]
+    /// down, Home, End, Escape, Page Up and Page Down, Backspace.
+    private static let pageKeys: [UInt16: Int64] = [126: 1, 125: 2, 115: 5, 119: 6, 53: 8, 116: 9, 121: 10, 51: 12]
 
     /// ⌘ or ⇧⌘ with a printable ASCII key, as the core numbers chords: 0x20_0000 (0x40_0000 with
     /// Shift) plus the key's unshifted character, so ⇧⌘/ is `Mod+Shift+/`, not `?`. Arrows and
@@ -219,24 +219,29 @@ extension GpuPageView: GpuImeHost, @preconcurrency NSTextInputClient {
     }
 
     func insertText(_ string: Any, replacementRange: NSRange) {
+        let text = Self.string(string)
+        if text == "\n", replacementRange.location == NSNotFound {
+            ime.returnKey()
+            return
+        }
         if ime.waits, ime.hold(text: { [weak self] in
             self?.insertText(string, replacementRange: replacementRange)
         }, elsewhere: { [weak self] in
-            self?.insertText(string, replacementRange: NSRange(location: NSNotFound, length: 0))
+            self?.ime.editor?.replace(text, composing: false)
         }) { return }
         guard let editor = ime.editor, editor.beginBatch() else { return }
         defer { editor.endBatch() }
         if replacementRange.location != NSNotFound, editor.marked == nil {
             editor.setSelection(replacementRange.location, replacementRange.location + replacementRange.length)
         }
-        editor.replace(Self.string(string), composing: false)
+        editor.replace(text, composing: false)
     }
 
     func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
         if ime.waits, ime.hold(text: { [weak self] in
             self?.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
         }, composing: true, elsewhere: { [weak self] in
-            self?.insertText(string, replacementRange: NSRange(location: NSNotFound, length: 0))
+            self?.ime.editor?.replace(Self.string(string), composing: false)
         }) { return }
         guard let editor = ime.editor, editor.beginBatch() else { return }
         defer { editor.endBatch() }
@@ -350,20 +355,14 @@ extension GpuPageView: GpuImeHost, @preconcurrency NSTextInputClient {
             editor.move(moves)
             return
         }
-        let shift = (pressing ?? NSApp.currentEvent)?.modifierFlags.contains(.shift) == true
         switch selector {
         case #selector(deleteBackward(_:)), #selector(deleteBackwardByDecomposingPreviousCharacter(_:)):
             editor.deleteKey(forward: false)
         case #selector(deleteForward(_:)):
             editor.deleteKey(forward: true)
         case #selector(insertNewline(_:)), #selector(insertLineBreak(_:)):
-            if editor.returnInsertsNewline || (editor.multiline && shift) {
-                editor.replace("\n", composing: false, key: true)
-            } else if editor.multiline, editor.marked != nil {
-                editor.finishComposition()
-            } else {
-                editor.submit()
-            }
+            // An input method that used Return to end its word does not ask for a newline.
+            ime.returnKey(shift: (pressing ?? NSApp.currentEvent)?.modifierFlags.contains(.shift) == true)
         case #selector(cancelOperation(_:)):
             let composing = editor.marked != nil
             ime.clear(blur: true)

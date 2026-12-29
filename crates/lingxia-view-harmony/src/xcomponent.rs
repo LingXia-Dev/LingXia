@@ -533,6 +533,7 @@ fn key(host: &pages::Host, page: i64, input: *mut sys::ArkUI_UIInputEvent) {
         Key::Tab if ctrl || alt => None,
         Key::Tab if shift => Some(Key::ShiftTab),
         Key::Activate if shift && !ctrl && !alt => Some(Key::ShiftEnter),
+        Key::Activate => None,
         Key::Confirm => Some(Key::Activate),
         Key::Mod(_)
         | Key::ModShift(_)

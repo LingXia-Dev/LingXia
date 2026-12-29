@@ -74,6 +74,10 @@ pub struct ImeConfig {
     pub max_length: Option<u32>,
 }
 
+pub(super) fn secure(masked: bool, auto_complete: Option<&str>) -> bool {
+    masked || matches!(auto_complete, Some("current-password" | "new-password"))
+}
+
 impl ImeConfig {
     /// Configurations compare equal exactly when the platform need not restart input.
     pub fn new(input: &InputSnapshot, multiline: bool) -> Self {
@@ -87,11 +91,7 @@ impl ImeConfig {
             _ => Keyboard::Text,
         };
         let auto_complete = attributes.auto_complete.clone();
-        let secure = input.secure
-            || matches!(
-                auto_complete.as_deref(),
-                Some("current-password" | "new-password")
-            );
+        let secure = secure(input.secure, auto_complete.as_deref());
         let capitalize = match attributes.auto_capitalize.as_deref() {
             _ if matches!(
                 keyboard,
@@ -146,7 +146,7 @@ impl ImeConfig {
 /// The credential an `autoComplete` token names. System password managers fill and save only
 /// the platform's own text inputs, so each platform lays one over every such field: the
 /// focused field's native input takes the keyboard, the core keeps the text. A platform syncs
-/// what the native input holds back as a whole-value edit and sends its return key as a submit.
+/// what the native input holds back as a whole-value edit and forwards Return to the core.
 /// A submit saves nothing: the page may refuse it. See [`autofillable`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]

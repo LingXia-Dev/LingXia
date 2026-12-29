@@ -80,6 +80,29 @@ final class GpuHeldInputTests: XCTestCase {
         XCTAssertEqual(host.invalidated, 1, "what was typed stands")
     }
 
+    func testReturnKeepsTheWaitingCompositionAndTheReplyCanTakeBackTheBreak() throws {
+        let host = Host()
+        let ime = GpuIme(host: host)
+        ime.presented(try node("a", token: 1), ticket: ime.capture())
+        ime.hold(0)
+        compose("ni", ime)
+        ime.returnKey()
+        ime.hold(1)
+        XCTAssertEqual(host.edits, ["a: ni", "a: returnKey"])
+        XCTAssertEqual(ime.editor?.text, "ni\n")
+        XCTAssertNil(ime.editor?.marked)
+        host.replies[1](try reply(1, "ni", 2))
+        XCTAssertEqual(ime.editor?.text, "ni")
+        XCTAssertEqual(ime.editor?.focus, 2)
+        XCTAssertEqual(host.invalidated, 1)
+        ime.editor?.returnInsertsNewline = false
+        ime.returnKey(shift: true)
+        ime.editor?.paste("\n")
+        XCTAssertEqual(host.edits.suffix(2), ["a: \n", "a: \n"])
+        ime.returnKey()
+        XCTAssertEqual(host.edits.last, "a: returnKey")
+    }
+
     func testUndoAsksTheCoreWhateverStepsAreKnownHere() throws {
         let host = Host()
         let ime = GpuIme(host: host)

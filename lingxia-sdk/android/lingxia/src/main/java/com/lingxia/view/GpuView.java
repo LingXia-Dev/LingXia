@@ -1640,7 +1640,6 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
             case KeyEvent.KEYCODE_DPAD_DOWN: return 2;
             case KeyEvent.KEYCODE_MOVE_HOME: return 5;
             case KeyEvent.KEYCODE_MOVE_END: return 6;
-            case KeyEvent.KEYCODE_ENTER: case KeyEvent.KEYCODE_NUMPAD_ENTER: return 7;
             case KeyEvent.KEYCODE_ESCAPE: return 8;
             case KeyEvent.KEYCODE_PAGE_UP: return 9;
             case KeyEvent.KEYCODE_PAGE_DOWN: return 10;

@@ -6089,6 +6089,7 @@ fn every_message_adapters_receive_matches_the_frame_schema() {
             {"op": "undo"},
             {"op": "redo"},
         ]}),
+        serde_json::json!({"op":"edit","identity":identity,"token":token,"submit":false,"edits":[{"op":"returnKey"}]}),
     ];
     for request in &requests {
         assert_eq!(

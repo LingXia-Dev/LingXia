@@ -241,12 +241,14 @@ own (`host`) and carries a range over to the same characters. Any other wrong of
 is logged and its request dropped, as is a text too long for the editor. A platform
 sends its delete keys as a count beside the caret, never as offsets.
 
-When an insertion's `onChange` moves focus, typing already sent to the previous
-connection follows the new caret and reaches the new editor's `onChange`, even if the
-first editor stays mounted. Composition arrives as plain text and Backspace can
-remove only what followed the focus. A tap, Tab, a named edit or a move from a
-secure field to a plain one never transfers typing. A letter that overtakes the frame
-renders the page once to learn where the focus went, for at most a quarter of the time.
+When an insertion's `onChange` moves focus, typing in flight follows each move until
+the platform connects the new editor. A candidate arrives as plain text. Keep the
+prefix already heard before the move and replace only the carried suffix. Drop a
+candidate with a different prefix. Backspace can remove only carried text. A tap,
+Tab or named edit ends the transfer. Once any editor in the chain is secure
+(masked, `current-password` or `new-password`), typing can reach only secure editors.
+Ordinary typing never waits for a frame. Extra renders to check focus use at most
+a quarter of the time.
 
 Caret keys are one table in the core (`text/caret.rs`), read on the layout the
 editor is drawn with; an adapter only names its keys (`move`: unit, direction,
@@ -258,8 +260,20 @@ may give another editor the focus. From then until the frame with the handler's
 result is shown and its editor reconciled, the platform keeps typed input as it
 came (`InputMethod::hold_input`): while the handler runs and its frame is built,
 at most two seconds for a frame that never comes, one waiting repeat per held key,
-gone with the page or when it leaves the screen. Typing and keys nobody
-takes never enter it. A platform sends Backspace, Delete, Left, Right and Shift with Up
+gone with the page or when it leaves the screen. Return also holds input where a
+submit can move focus or earlier typing may have changed editors.
+
+A Return reaches an adapter only after the input method let it pass: one that
+committed a word is never sent on. Every keyboard ends a Return batch with `returnKey`. The worker finishes the word,
+resolves any focus move from `onChange` and offers a listed `Enter` once to the
+receiving editor. Automation follows the same path. `preventDefault()` stops the
+default. A textarea breaks the line unless `enterKeyHint` is `send`, `go`, `done`
+or `search`. Other fields submit. A request with `submit: true` also offers
+`Enter` before submitting. On submit, `next` and `previous` move focus if possible,
+otherwise `onSubmit` runs. Shift+Return has its own key and breaks a textarea line.
+Pasted newlines stay replacements.
+
+A platform sends Backspace, Delete, Left, Right and Shift with Up
 or Down as their edits even where they change nothing, and the worker, which alone knows
 the text and its lines by then, gives a listed one to `keys` with its `edge`. A listed key let pass is finished in three places in this order: the
 editor (session), the View (command, overlay, scroll, focus), the platform

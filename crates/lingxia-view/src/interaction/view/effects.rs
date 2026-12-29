@@ -318,10 +318,12 @@ pub enum Dispatch {
         commit: CommitTicket,
         identity: String,
     },
-    /// Enter on an editor: the session submits it as the input method's action would.
+    /// An unfocused automation target has no connection yet.
     SubmitEditor {
         commit: CommitTicket,
         identity: String,
+        token: Option<u64>,
+        key: Key,
     },
     /// Automation's undo, redo, copy or cut in a text editor.
     EditorCommand {

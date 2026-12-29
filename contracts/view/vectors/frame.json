@@ -17,6 +17,7 @@
         "busy": null,
         "checked": null,
         "count": 1,
+        "description": null,
         "editable": true,
         "enabled": true,
         "exists": true,
@@ -119,6 +120,7 @@
             "busy": null,
             "checked": null,
             "count": 5,
+            "description": null,
             "editable": true,
             "enabled": true,
             "exists": true,
@@ -192,6 +194,7 @@
             "busy": null,
             "checked": null,
             "count": 5,
+            "description": null,
             "editable": true,
             "enabled": true,
             "exists": true,
@@ -265,6 +268,7 @@
             "busy": null,
             "checked": null,
             "count": 5,
+            "description": null,
             "editable": false,
             "enabled": true,
             "exists": true,
@@ -329,6 +333,7 @@
             "busy": null,
             "checked": true,
             "count": 5,
+            "description": null,
             "editable": false,
             "enabled": true,
             "exists": true,
@@ -394,6 +399,7 @@
             "busy": null,
             "checked": true,
             "count": 5,
+            "description": null,
             "editable": false,
             "enabled": true,
             "exists": true,
@@ -556,7 +562,7 @@
       },
       "value": {
         "animationFrames": 0,
-        "frameCallbacks": 0,
+        "audio": null,
         "backdropCache": null,
         "budget": {
           "overruns": 0
@@ -580,12 +586,13 @@
         "failure": null,
         "firstPresentAt": 0,
         "firstPresentEpochMs": 0,
+        "frameCallbacks": 0,
         "frames": 1,
         "held": 0,
         "hud": false,
+        "imageBitmapBytes": 0,
         "imageCacheBytes": 0,
         "imageCacheEntries": 0,
-        "imageBitmapBytes": 0,
         "lastPresentAt": 0,
         "lastPresentEpochMs": 0,
         "nodes": 19,
@@ -671,6 +678,12 @@
         "stalled": false,
         "transition": null,
         "video": {
+          "gpuUs": {
+            "avg": null,
+            "max": 0,
+            "rejected": 0,
+            "samples": 0
+          },
           "opens": {
             "backedOff": 0,
             "folded": 0,
@@ -678,9 +691,28 @@
             "started": 0
           },
           "players": [],
-          "qualitySwitches": []
+          "quadPlanUs": {
+            "avg": null,
+            "max": 0
+          },
+          "quadPlans": 0,
+          "quadRedraws": 0,
+          "qualitySwitches": [],
+          "rebindUs": {
+            "encodeAvg": null,
+            "imagesAvg": null,
+            "presentAvg": null,
+            "presentMax": 0,
+            "renderAvg": null,
+            "renderMax": 0,
+            "sceneAvg": null,
+            "submitAvg": null
+          },
+          "rebinds": 0,
+          "rebindsSkipped": 0
         },
         "wakeups": 0,
+        "webgpu": null,
         "workerQueueUs": {
           "last": 0,
           "max": 0,
@@ -696,7 +728,7 @@
       },
       "value": {
         "animationFrames": 0,
-        "frameCallbacks": 0,
+        "audio": null,
         "backdropCache": null,
         "budget": {
           "overruns": 0
@@ -720,12 +752,13 @@
         "failure": null,
         "firstPresentAt": 0,
         "firstPresentEpochMs": 0,
+        "frameCallbacks": 0,
         "frames": 1,
         "held": 0,
         "hud": false,
+        "imageBitmapBytes": 0,
         "imageCacheBytes": 0,
         "imageCacheEntries": 0,
-        "imageBitmapBytes": 0,
         "lastPresentAt": 0,
         "lastPresentEpochMs": 0,
         "nodes": 19,
@@ -811,6 +844,12 @@
         "stalled": false,
         "transition": null,
         "video": {
+          "gpuUs": {
+            "avg": null,
+            "max": 0,
+            "rejected": 0,
+            "samples": 0
+          },
           "opens": {
             "backedOff": 0,
             "folded": 0,
@@ -818,9 +857,28 @@
             "started": 0
           },
           "players": [],
-          "qualitySwitches": []
+          "quadPlanUs": {
+            "avg": null,
+            "max": 0
+          },
+          "quadPlans": 0,
+          "quadRedraws": 0,
+          "qualitySwitches": [],
+          "rebindUs": {
+            "encodeAvg": null,
+            "imagesAvg": null,
+            "presentAvg": null,
+            "presentMax": 0,
+            "renderAvg": null,
+            "renderMax": 0,
+            "sceneAvg": null,
+            "submitAvg": null
+          },
+          "rebinds": 0,
+          "rebindsSkipped": 0
         },
         "wakeups": 0,
+        "webgpu": null,
         "workerQueueUs": {
           "last": 0,
           "max": 0,
@@ -923,7 +981,7 @@
   ],
   "inputRequests": [
     {
-      "generation": 2,
+      "generation": 4,
       "identity": "/i:0:5/i:1:8",
       "op": "focus"
     },
@@ -933,7 +991,7 @@
       "token": 1
     },
     {
-      "generation": 2,
+      "generation": 4,
       "identity": "/i:0:5/i:3:9",
       "op": "hitTest",
       "point": [
@@ -947,7 +1005,7 @@
         -1,
         1
       ],
-      "generation": 2,
+      "generation": 4,
       "identity": "/i:0:5/i:1:8",
       "op": "dragHitTest",
       "point": [
@@ -1004,6 +1062,17 @@
       "identity": "/i:0:5/i:1:8",
       "op": "edit",
       "submit": true,
+      "token": 1
+    },
+    {
+      "edits": [
+        {
+          "op": "returnKey"
+        }
+      ],
+      "identity": "/i:0:5/i:1:8",
+      "op": "edit",
+      "submit": false,
       "token": 1
     }
   ],
@@ -1684,7 +1753,7 @@
       "focusRingWidth": 2.0,
       "noticeBackground": 4294967295,
       "noticeText": 4279705651,
-      "pressOverlay": 571940915,
+      "pressOverlay": 337059891,
       "selectionHandle": 4281752797
     },
     "generation": 1,
@@ -1692,7 +1761,6 @@
     "metrics": {
       "activations": 0,
       "animationFrames": 0,
-      "frameCallbacks": 0,
       "buildUs": 0,
       "composeUs": 0,
       "cost": {
@@ -1708,7 +1776,9 @@
         "vectorElements": 0
       },
       "droppedActivations": 0,
+      "frameCallbacks": 0,
       "generation": 1,
+      "imageBitmapBytes": 0,
       "imageCacheBytes": 0,
       "layoutPasses": 1,
       "layoutUs": 0,
@@ -2237,7 +2307,7 @@
           100.0,
           48.0
         ],
-        "buttonContent": "989b0d0a567c6411",
+        "buttonContent": "6b9499905da435d0",
         "identity": "/i:0:5/i:10:3",
         "onClick": 6,
         "order": 13,

@@ -89,6 +89,28 @@ fn input_behind_a_key_goes_on_once_the_editor_its_handler_made_is_connected() {
 }
 
 #[test]
+fn typing_behind_the_keyboard_s_return_resumes_in_the_new_block() {
+    use serde_json::json;
+    let bench = open("test-hold-return-key", BLOCKS);
+    let (identity, token) = bench.focus("b0");
+    bench.ask(json!({"op":"edit","identity":identity,"token":token,"submit":true,"edits":[]}));
+    bench.settle();
+    let next = node(&bench, "b1");
+    assert_eq!(
+        focused_at(&bench),
+        [
+            (Hold::Begin, identity.as_str().map(str::to_owned)),
+            (Hold::End, next["identity"].as_str().map(str::to_owned)),
+        ]
+    );
+    let reply = bench.ask(
+        json!({"op":"edit","identity":next["identity"],"token":next["input"]["editToken"],
+        "submit":false,"edits":[super::editor_refusal::typed("x")]}),
+    );
+    assert_eq!(reply["state"]["text"], "x");
+}
+
+#[test]
 fn input_behind_a_key_waits_for_an_editor_that_was_there_all_along() {
     let page = "function render(){const next=useEditor();return h('page',{},h('textarea',{'data-testid':'a',value:'',autoFocus:true,'aria-label':'A',keys:{Enter(e){e.preventDefault();next.focus()}}}),h('textarea',{'data-testid':'b',value:'',ref:next,'aria-label':'B'}))}";
     let bench = open("test-hold-focus", page);
@@ -131,6 +153,33 @@ fn input_behind_return_waits_where_submitting_may_move_the_focus() {
     let (identity, token) = bench.focus("b");
     submit(&identity, &token);
     assert_eq!(holds(&bench).len(), 2, "nobody hears this one's Return");
+}
+
+#[test]
+fn an_action_waits_for_enter_even_without_a_submit_handler() {
+    let page = r#"function render(){
+        const log=useLocal('');
+        return h('page',{},
+            h('input',{'data-testid':'a','aria-label':'A',enterKeyHint:'next',keys:{Enter(){log.set('next')}}}),
+            h('input',{'data-testid':'b','aria-label':'B',enterKeyHint:'previous',keys:{Enter(e){log.set('stay');e.preventDefault()}}}),
+            h('text',{'data-testid':'log'},log.value||'-'))
+    }"#;
+    let bench = open("test-action-direction", page);
+    let (identity, token) = bench.focus("a");
+    let reply = bench.ask(
+        serde_json::json!({"op":"edit","identity":identity,"token":token,"submit":true,"edits":[]}),
+    );
+    bench.settle();
+    assert_eq!(bench.text("log"), "next");
+    assert_eq!(reply["movedTo"], node(&bench, "b")["identity"]);
+    bench.ask(serde_json::json!({"op":"edit","identity":reply["movedTo"],"token":reply["token"],"submit":false,"edits":[{"op":"returnKey"}]}));
+    bench.settle();
+    assert_eq!(bench.text("log"), "stay");
+    assert!(focused(&bench, "b"));
+    assert_eq!(
+        holds(&bench),
+        [Hold::Begin, Hold::End, Hold::Begin, Hold::End]
+    );
 }
 
 #[test]

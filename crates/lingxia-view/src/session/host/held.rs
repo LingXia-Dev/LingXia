@@ -1,6 +1,6 @@
 //! Input typed behind a key the page took. The key's handler may move the focus, so what follows
 //! waits with the platform until the frame with the handler's result is shown and its editor is
-//! connected. A key nobody took, and typing, never come here.
+//! connected.
 use super::Inner;
 use super::dispatch::{Activation, Shows};
 use crate::interaction::view::Key;
@@ -68,23 +68,22 @@ impl<A: PlatformAdapter> Inner<A> {
         self.settle_input();
     }
 
-    /// A key of an on-screen keyboard whose handler may take the focus holds what follows too:
-    /// Return in an editor with `onSubmit` or a next field, a deletion or caret move in one that
-    /// lists its key, a cut, another command in one that hears it. Whether it does;
-    /// [`Self::handler_ran`] then ends it.
+    /// Hold input behind an edit that may run a handler or move focus. [`Self::handler_ran`] ends the wait.
     pub(super) fn hold_request(self: &Arc<Self>, request: &str) -> bool {
         // Most requests are a letter: read here only what may be one of these.
         let may = [
             "\"move\"",
+            "\"returnKey\"",
             "\"deleteSurrounding\"",
             "\"undo\"",
             "\"redo\"",
             "\"copy\"",
             "\"cut\"",
             "\"selectAll\"",
-            "\"submit\":true",
         ];
-        if !may.iter().any(|part| request.contains(part)) {
+        if !may.iter().any(|part| request.contains(part))
+            && (!request.contains("\"submit\"") || request.contains("\"submit\":false"))
+        {
             return false;
         }
         let request: serde_json::Value = serde_json::from_str(request).unwrap_or_default();
@@ -93,8 +92,24 @@ impl<A: PlatformAdapter> Inner<A> {
         };
         let holds = {
             let main = self.main();
-            (request["submit"] == true && main.interaction.submits(identity))
+            // Typing ahead of Return may have built a different editor with its own keys.
+            let submit = request["submit"] == true;
+            let return_edits = if submit { 0 } else { 1 };
+            let holds_return = || {
+                main.interaction.hears_key(identity, Key::Activate)
+                    || main.interaction.holds_return(identity, submit)
+                    || main.inputs_in_flight > 0
+                    || request["edits"]
+                        .as_array()
+                        .is_some_and(|edits| edits.len() > return_edits)
+                    || main
+                        .snapshot
+                        .as_ref()
+                        .is_some_and(|frame| frame.input_serial < main.replied_input)
+            };
+            (submit && holds_return())
                 || last_of(&request["edits"]).is_some_and(|edit| match edit.key() {
+                    Some(Key::Activate) => holds_return(),
                     Some(key) => main.interaction.hears_key(identity, key),
                     // What is typed behind a cut comes after the text it removes.
                     None => {

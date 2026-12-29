@@ -50,12 +50,12 @@ fn mirror_of<T>(page: i64, work: impl FnOnce(&mut Mirror) -> T) -> Option<T> {
 }
 
 /// Main thread: sends one `edit` batch for the editor of `page` and reports the caret.
-fn send(page: i64, edits: Vec<Value>, submit: bool) {
+fn send(page: i64, edits: Vec<Value>) {
     let Some((editor, request, caret)) = mirror_of(page, |m| {
         m.in_flight += 1;
         let request = json!({
             "op": "edit", "identity": m.identity, "token": m.token,
-            "edits": edits, "submit": submit,
+            "edits": edits, "submit": false,
         });
         (m.token, request, m.caret())
     }) else {
@@ -273,7 +273,7 @@ fn act_key(page: i64, press: Press, ours: bool) -> bool {
             && !composing
         {
             if let Some(edits) = mirror_of(page, |m| go(m, key, press.shift, press.ctrl)) {
-                send(page, edits, false);
+                send(page, edits);
             }
             return true;
         }
@@ -332,8 +332,7 @@ fn act(page: i64, input: Typed) {
         return;
     }
     match mirror_of(page, |m| take(m, input)) {
-        Some(Asks::Edits(edits)) => send(page, edits, false),
-        Some(Asks::Submit) => send(page, Vec::new(), true),
+        Some(Asks::Edits(edits)) => send(page, edits),
         Some(Asks::Paste) => ask_clipboard(page),
         Some(Asks::Nothing) | None => {}
     }
@@ -494,7 +493,7 @@ pub(crate) fn proxy_text(page: i64, identity: &str, text: &str) {
         })
         .flatten();
         if let Some(edits) = edits {
-            send(page, edits, false);
+            send(page, edits);
         }
         return;
     }
@@ -528,7 +527,7 @@ pub(crate) fn proxy_text(page: i64, identity: &str, text: &str) {
 /// The return key in editor `identity`'s autofill proxy.
 pub(crate) fn proxy_submit(page: i64, identity: &str) {
     if mirror_of(page, |m| m.identity == identity).unwrap_or(false) {
-        send(page, Vec::new(), true);
+        typed(page, |_| Typed::Enter);
     }
 }
 
@@ -619,7 +618,7 @@ fn focus(page: i64, identity: &str, generation: u64, then: Option<AfterFocus>) {
                     && let Some(edits) = mirror_of(page, then)
                     && !edits.is_empty()
                 {
-                    send(page, edits, false);
+                    send(page, edits);
                 }
                 resume(page);
                 pages::with(page, |host| host.redraw());
@@ -680,7 +679,7 @@ pub(crate) fn edit_text(
         .flatten();
         return match edits {
             Some(edits) => {
-                send(page, edits, false);
+                send(page, edits);
                 os::update();
                 EditOutcome::Applied
             }

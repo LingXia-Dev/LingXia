@@ -330,6 +330,126 @@ fn preedit(text: &str) -> Value {
     json!({"op":"replace","text":text,"cursor":1,"composing":true})
 }
 
+fn return_key() -> Value {
+    json!([{"op":"returnKey"}])
+}
+
+#[test]
+fn return_finishes_the_word_before_the_page_prevents_the_break() {
+    let field = Field::open(
+        "test-return-preedit",
+        "",
+        "bind:v,onChange(t,e){say(t+'/'+e.composing)},keys:{Enter(e){say(e.key+':'+v.value+'@'+e.selection.start);e.preventDefault()}}",
+    );
+    field.edit(json!([preedit("ni")]));
+    let state = field.edit(return_key());
+    assert_eq!(state["text"], "ni");
+    assert_eq!(state["selection"], json!([2, 2]));
+    assert!(state["composition"].is_null());
+    field.bench.settle();
+    assert_eq!(field.log(), "ni/true ni/false Enter:ni@2 ");
+    assert_eq!(field.edit(json!([{"op":"undo"}]))["text"], "");
+}
+
+#[test]
+fn an_action_offers_enter_after_the_word_and_submits_only_when_let_pass() {
+    for tag in ["input", "textarea"] {
+        for (prevent, action) in [(true, true), (false, true), (true, false), (false, false)] {
+            let props = format!(
+                "bind:v,enterKeyHint:'send',onChange(t,e){{say(t+'/'+e.composing)}},keys:{{Enter(e){{say(e.key+':'+v.value);if({prevent})e.preventDefault()}}}},onSubmit(e){{say('submit:'+e.value)}}"
+            );
+            let field = Field::open_as(tag, "test-return-action", "", &props);
+            let edits = if action {
+                json!([preedit("hi")])
+            } else {
+                json!([preedit("hi"), {"op":"returnKey"}])
+            };
+            let reply = field.ask(json!({"op":"edit","submit":action,"edits":edits}));
+            field.bench.settle();
+            assert_eq!(reply["state"]["text"], "hi");
+            assert!(reply["state"]["composition"].is_null());
+            assert_eq!(reply["hideOnSubmit"] == true, !prevent && tag == "input");
+            assert_eq!(
+                field.log(),
+                if prevent {
+                    "hi/true hi/false Enter:hi "
+                } else {
+                    "hi/true hi/false Enter:hi submit:hi "
+                }
+            );
+            assert_eq!(field.holds(), [Hold::Begin, Hold::End]);
+        }
+    }
+}
+
+#[test]
+fn hardware_return_let_pass_submits_once() {
+    let field = Field::open_as(
+        "input",
+        "test-return-once",
+        "hi",
+        "bind:v,keys:{Enter(e){say(e.key)}},onSubmit(e){say('submit:'+e.value)}",
+    );
+    assert!(field.bench.key(Key::Activate));
+    assert_eq!(field.log(), "Enter submit:hi ");
+}
+
+#[test]
+fn a_return_let_pass_is_one_break_and_one_step() {
+    let field = Field::open(
+        "test-return-pass",
+        "",
+        "bind:v,maxLength:3,keys:{Enter(e){say(e.key+e.selection.start)}}",
+    );
+    let state = field.edit(json!([typed("ab"), {"op":"returnKey"}]));
+    assert_eq!(state["text"], "ab\n");
+    assert_eq!(field.edit(return_key())["text"], "ab\n");
+    field.bench.settle();
+    assert_eq!(field.log(), "Enter2 Enter3 ");
+    assert_eq!(field.edit(json!([{"op":"undo"}]))["text"], "ab");
+}
+
+#[test]
+fn an_unlisted_return_breaks_the_line_without_holding_input() {
+    let field = Field::open("test-return-unlisted", "", "bind:v");
+    assert_eq!(field.edit(return_key())["text"], "\n");
+    assert!(field.holds().is_empty());
+}
+
+#[test]
+fn shift_return_and_pasted_lines_do_not_offer_enter() {
+    let field = Field::open(
+        "test-return-shift",
+        "",
+        "bind:v,enterKeyHint:'send',keys:{Enter(e){say(e.key)}},onSubmit(){say('submit')}",
+    );
+    assert!(!field.bench.key(Key::ShiftEnter));
+    field
+        .bench
+        .host
+        .automation_request(
+            &json!({"op":"act","css":"","action":{"kind":"press","key":"Shift+Enter"}}),
+        )
+        .unwrap();
+    field.bench.settle();
+    field.edit(json!([typed("a\nb")]));
+    field.bench.settle();
+    assert_eq!(field.log(), "-");
+    assert_eq!(field.state()["text"], "\na\nb");
+}
+
+#[test]
+fn a_read_only_editor_hears_return_but_keeps_its_text() {
+    let field = Field::open(
+        "test-return-read-only",
+        "ab",
+        "bind:v,readOnly:true,keys:{Enter(e){say(e.key)}}",
+    );
+    assert_eq!(field.edit(return_key())["text"], "ab");
+    field.bench.settle();
+    assert_eq!(field.log(), "Enter ");
+}
+
 const CHANGES: &str = "bind:v,onChange(t,e){say(t+'='+v.value+'/'+e.composing)}";
 
 #[test]

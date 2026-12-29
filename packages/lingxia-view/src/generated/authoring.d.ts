@@ -867,12 +867,13 @@ export interface PointerLeaveEvent extends TimeStamped {}
  * it is not listed: the caret moves, Tab moves on, Escape closes the topmost overlay, a chord goes on to
  * `useKeyCommand`. Read cells in the handler, not values from the render: several keys can arrive before one
  * render. What is typed behind a listed key waits for the frame its handler makes and goes to the field that has
- * focus then, one the handler just built included. A held key repeats; an input method that is composing keeps
- * every key. `Backspace`, `Delete`, `ArrowLeft` and `ArrowRight` are heard only at the edge of the text (`EdgeKeyName`),
+ * focus then, one the handler just built included. A held key repeats. An input method that
+ * composes has its keys first, Return among them. `Backspace`, `Delete`, `ArrowLeft` and `ArrowRight` are heard only at the edge of the text (`EdgeKeyName`),
  * deletes by word or line as `Backspace` and `Delete`; elsewhere the field acts by itself. `Mod` is Cmd on Apple
  * and Ctrl elsewhere, `Alt` is Option on Apple. Undo and redo are no keys: `onUndo` and `onRedo` hear them from
- * everywhere. A listed `Enter` hears a hardware Return before `onSubmit`; the on-screen keyboard's action key
- * still calls `onSubmit`.
+ * everywhere. A listed `Enter` hears Return from every keyboard, whatever its label, before the field breaks
+ * the line or calls `onSubmit`. One an input method uses to end a word is not heard; one it
+ * lets pass is heard once the word is in the text.
  */
 export type EditorKeyName = EditingKeyName | KeyChordName;
 /**
@@ -2916,10 +2917,10 @@ export type InputProps = Omit<Props, "style" | "children" | "role" | "ref"> & { 
   /** The on-screen keyboard to show, without changing what is accepted. */ inputMode?: "text" | "numeric" | "decimal" | "tel" | "email";
   /** Focus the editor when it first appears. */ autoFocus?: boolean;
   /** Refuses input, shows the disabled style and leaves the Tab order; it stays in accessibility, marked unavailable. A control that must stay reachable to explain itself takes `aria-disabled` instead. */ disabled?: boolean;
-  /** Called with the text for the keyboard's action key, or Enter on a single-line editor. */ onSubmit?: (event: SubmitEvent) => void;
+  /** Called with the text when Return submits the field. */ onSubmit?: (event: SubmitEvent) => void;
   /** The most characters it holds; typing stops there. */ maxLength?: number;
   /** What the value is, so the system can offer saved or received values, such as a one-time code. */ autoComplete?: AutoComplete;
-  /** The label of the keyboard's action key. */ enterKeyHint?: "enter" | "done" | "go" | "next" | "previous" | "search" | "send";
+  /** The label of the keyboard's action key. In a `<textarea>`, `send`, `go`, `done` and `search` make Return call `onSubmit`. Shift+Return breaks the line. */ enterKeyHint?: "enter" | "done" | "go" | "next" | "previous" | "search" | "send";
   /** Which letters the keyboard capitalizes on its own. */ autoCapitalize?: "none" | "sentences" | "words" | "characters" | "off" | "on";
   /** Whether misspellings are marked and corrected. */ spellCheck?: boolean;
   /** The lowest value: a number for `type="number"`, a date or time string for a picker. */ min?: number | string;
@@ -2958,10 +2959,10 @@ export type TextareaProps = Omit<Props, "style" | "children" | "role" | "ref"> &
   /** The on-screen keyboard to show, without changing what is accepted. */ inputMode?: "text" | "numeric" | "decimal" | "tel" | "email";
   /** Focus the editor when it first appears. */ autoFocus?: boolean;
   /** Refuses input, shows the disabled style and leaves the Tab order; it stays in accessibility, marked unavailable. A control that must stay reachable to explain itself takes `aria-disabled` instead. */ disabled?: boolean;
-  /** Called with the text for the keyboard's action key, or Enter on a single-line editor. */ onSubmit?: (event: SubmitEvent) => void;
+  /** Called with the text when Return submits the field. */ onSubmit?: (event: SubmitEvent) => void;
   /** The most characters it holds; typing stops there. */ maxLength?: number;
   /** What the value is, so the system can offer saved or received values, such as a one-time code. */ autoComplete?: AutoComplete;
-  /** The label of the keyboard's action key. */ enterKeyHint?: "enter" | "done" | "go" | "next" | "previous" | "search" | "send";
+  /** The label of the keyboard's action key. In a `<textarea>`, `send`, `go`, `done` and `search` make Return call `onSubmit`. Shift+Return breaks the line. */ enterKeyHint?: "enter" | "done" | "go" | "next" | "previous" | "search" | "send";
   /** Which letters the keyboard capitalizes on its own. */ autoCapitalize?: "none" | "sentences" | "words" | "characters" | "off" | "on";
   /** Whether misspellings are marked and corrected. */ spellCheck?: boolean;
 } & TextBindingProps;

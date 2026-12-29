@@ -171,7 +171,6 @@ export function CommandPalette({
           // Closed from outside, the query went with the closed site, unheard: focus on the next opening says so.
           onFocus={() => report(query.value)}
           keys={keys}
-          onSubmit={() => choose(flat[at])}
           data-testid={testId && `${testId}-search`}
           className={r.input.base}
         />

@@ -218,26 +218,23 @@ public class GpuInputConnectionTest {
     private static JSONObject state(String text,int anchor,int focus) throws Exception {
         return GpuFixtures.edit(text,anchor,focus);
     }
-    @Test public void submitOnEnterPreservesShiftNewlineAndPreeditConfirmation() throws Exception {
+    @Test public void shiftBreaksTheLineAndReturnEndsPreeditInOneRequest() throws Exception {
         Client c=new Client("hello",5,5); c.connection.multiline=true;
         android.view.KeyEvent enter=new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN,android.view.KeyEvent.KEYCODE_ENTER);
         assertTrue(c.connection.sendKeyEvent(new android.view.KeyEvent(0,0,0,android.view.KeyEvent.KEYCODE_ENTER,0,android.view.KeyEvent.META_SHIFT_ON)));
-        assertEquals("hello\n",c.text()); assertFalse(c.submit);
+        assertEquals("hello\n",c.text()); assertEquals("replace",c.batches.get(0).getJSONObject(0).getString("op"));
         c.connection.setComposingRegion(0,5);
-        assertTrue(c.connection.sendKeyEvent(enter)); assertFalse(c.submit);
+        assertTrue(c.connection.sendKeyEvent(enter)); assertEquals("returnKey",c.batches.get(2).getJSONObject(0).getString("op"));
         assertEquals("hello\n",c.text()); assertEquals(-1,c.connection.composeStart());
-        assertTrue(c.connection.sendKeyEvent(enter)); assertTrue(c.submit);
-        assertEquals("hello\n",c.text());
         c.connection.closeConnection(); assertFalse(c.connection.sendKeyEvent(enter));
     }
     private static class Client implements GpuInputConnection.Sink {
         final ArrayList<JSONArray> batches=new ArrayList<>();
-        boolean submit;
         GpuInputConnection connection;
         Client(String text,int anchor,int focus) throws Exception {
             connection=new GpuInputConnection(new View(RuntimeEnvironment.getApplication()),"input",7,state(text,anchor,focus),this);
         }
-        public void send(long revision,JSONArray edits,boolean submit) { batches.add(edits); this.submit=submit; }
+        public void send(long revision,JSONArray edits) { batches.add(edits); }
         final ArrayList<android.net.Uri[]> pastedFiles=new ArrayList<>();
         public void paste(String text,String html,boolean plain,android.net.Uri[] files) { pastedFiles.add(files); }
         public void changed() { }
@@ -247,6 +244,39 @@ public class GpuInputConnectionTest {
         }
         String text() { return connection.getExtractedText(null,0).text.toString(); }
     }
+    @Test public void aWordCommittedWithItsReturnIsTheWordAndTheKey() throws Exception {
+        Client c=new Client("",0,0);
+        c.connection.multiline=c.connection.returnInsertsNewline=true;
+        c.connection.setComposingText("hello",1);
+        assertTrue(c.connection.commitText("hello\n",1));
+        assertEquals("hello\n",c.text());
+        assertEquals("hello",c.batches.get(1).getJSONObject(0).getString("text"));
+        assertEquals("returnKey",c.batches.get(2).getJSONObject(0).getString("op"));
+        // With no word composed it is text, as from the keyboard's clipboard.
+        assertTrue(c.connection.commitText("line\n",1));
+        assertEquals("line\n",c.batches.get(3).getJSONObject(0).getString("text"));
+    }
+    @Test public void aCommittedReturnEndsTheBatchAndTheReplyCanTakeItBack() throws Exception {
+        Client c=new Client("",0,0);
+        c.connection.multiline=c.connection.returnInsertsNewline=true;
+        assertTrue(c.connection.beginBatchEdit());
+        assertTrue(c.connection.setComposingText("ni",1));
+        assertTrue(c.connection.commitText("\n",1));
+        assertEquals("ni\n",c.text());
+        assertEquals(-1,c.connection.composeStart());
+        JSONArray batch=c.batches.get(0);
+        assertEquals(2,batch.length());
+        assertEquals("returnKey",batch.getJSONObject(1).getString("op"));
+        c.connection.endBatchEdit();
+        c.connection.acknowledge(1,state("ni",2,2));
+        assertEquals("ni",c.text());
+        assertEquals(2,c.connection.focus());
+        assertTrue(c.connection.commitText("a\nb",1));
+        assertEquals("replace",c.batches.get(1).getJSONObject(0).getString("op"));
+        clip("\n");
+        assertTrue(c.connection.performContextMenuAction(android.R.id.paste));
+        assertEquals("replace",c.batches.get(2).getJSONObject(0).getString("op"));
+    }
     @Test public void physicalTextAndMultilineEnterFinishCompositionBeforeInsertion() throws Exception {
         Client c=new Client("line",4,4);
         c.connection.setComposingRegion(0,4);
@@ -255,8 +285,10 @@ public class GpuInputConnectionTest {
         JSONArray batch=c.batches.get(c.batches.size()-1);
         assertEquals(2,batch.length()); assertEquals("finishComposition",batch.getJSONObject(0).getString("op"));
         c.connection.setComposingRegion(0,5); c.connection.multiline=true; c.connection.returnInsertsNewline=true;
-        assertTrue(c.connection.sendKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN,android.view.KeyEvent.KEYCODE_ENTER)));
-        assertEquals("linea\n",c.text()); assertFalse(c.submit);
+        android.view.KeyEvent enter=new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN,android.view.KeyEvent.KEYCODE_ENTER);
+        assertTrue(c.connection.sendKeyEvent(enter));
+        assertEquals("linea\n",c.text());
+        assertEquals("returnKey",c.batches.get(c.batches.size()-1).getJSONObject(0).getString("op"));
         c.connection.closeConnection();
     }
     @Test public void physicalInsertionReservesBothEditsBeforeChangingComposition() throws Exception {
@@ -279,7 +311,7 @@ public class GpuInputConnectionTest {
         assertTrue(c.connection.endBatchEdit()); assertEquals(0,c.batches.size());
         assertFalse(c.connection.endBatchEdit()); assertEquals(1,c.batches.size());
         assertEquals(2,c.batches.get(0).length());
-        assertTrue(c.connection.performEditorAction(0)); assertTrue(c.submit);
+        assertTrue(c.connection.performEditorAction(0)); assertEquals("returnKey",c.batches.get(1).getJSONObject(0).getString("op"));
         assertEquals(-1,c.connection.composeStart());
     }
     @Test public void oldAcknowledgementsAndFramesCannotOverwriteNewerTyping() throws Exception {

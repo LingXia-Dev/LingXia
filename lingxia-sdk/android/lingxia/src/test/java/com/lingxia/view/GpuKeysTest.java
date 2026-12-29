@@ -50,7 +50,7 @@ public class GpuKeysTest {
 
     @Test public void enterChordsReachAnEditorAndThePage() {
         int ctrl = KeyEvent.META_CTRL_ON, shift = KeyEvent.META_SHIFT_ON;
-        assertEquals(7, GpuView.editorKey(KeyEvent.KEYCODE_ENTER, 0, '\n'));
+        assertEquals(-1, GpuView.editorKey(KeyEvent.KEYCODE_ENTER, 0, '\n'));
         assertEquals(21, GpuView.editorKey(KeyEvent.KEYCODE_ENTER, shift, '\n'));
         assertEquals(22, GpuView.editorKey(KeyEvent.KEYCODE_ENTER, ctrl, '\n'));
         assertEquals(23, GpuView.editorKey(KeyEvent.KEYCODE_NUMPAD_ENTER, ctrl | shift, '\n'));

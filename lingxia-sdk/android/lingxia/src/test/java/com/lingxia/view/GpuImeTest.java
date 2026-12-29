@@ -57,7 +57,7 @@ public class GpuImeTest {
         assertEquals(EditorInfo.IME_ACTION_SEND,info.imeOptions & EditorInfo.IME_MASK_ACTION);
         assertNotEquals(0,info.inputType & android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         assertTrue(connection.performEditorAction(EditorInfo.IME_ACTION_SEND));
-        assertTrue(host.requests.get(0).getBoolean("submit"));
+        assertEquals(list("editor: returnKey"),edits(host));
         host.replies.get(0).accept(new JSONObject().put("token",7).put("state",state("hello")));
         assertTrue(ime.hasFocus());
     }
@@ -106,7 +106,7 @@ public class GpuImeTest {
         assertEquals(EditorInfo.IME_ACTION_SEARCH,info.imeOptions & EditorInfo.IME_MASK_ACTION);
         assertEquals(0,info.inputType & android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         assertTrue(connection.performEditorAction(EditorInfo.IME_ACTION_SEARCH));
-        assertTrue(host.requests.get(0).getBoolean("submit"));
+        assertEquals(list("editor: returnKey"),edits(host));
         host.replies.get(0).accept(new JSONObject().put("token",7).put("state",state("coffee")));
         assertTrue(ime.hasFocus());assertTrue(connection.commitText(" shop",1));
         assertEquals("coffee shop",ime.menuText());
@@ -175,6 +175,23 @@ public class GpuImeTest {
         assertTrue(keyboard.setComposingText("hao",1)); assertTrue(keyboard.commitText("\u597d",1));
         ime.presented(frame("c",3,""),ime.capture());
         ime.hold(1); assertEquals("c: \u597d",edits(host).get(2)); assertEquals(3,edits(host).size());
+    }
+    @Test public void returnKeepsTheWordWaitingAheadOfIt() throws Exception {
+        for (int route=0; route<4; route++) {
+            Host host=new Host(); GpuIme ime=ime(host);
+            ime.presented(frame("a",1,""),ime.capture());
+            InputConnection keyboard=ime.create(new EditorInfo());
+            ime.hold(0);
+            assertTrue(keyboard.setComposingText("ni",1));
+            ime.presented(frame("b",2,""),ime.capture());
+            if (route == 0) assertTrue(keyboard.commitText("\n",1));
+            else if (route == 3) assertTrue(keyboard.commitText("ni\n",1));
+            else if (route == 1) assertTrue(keyboard.performEditorAction(EditorInfo.IME_ACTION_SEND));
+            else assertTrue(keyboard.sendKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN,android.view.KeyEvent.KEYCODE_ENTER)));
+            assertTrue(edits(host).isEmpty());
+            ime.hold(1);
+            assertEquals(list("b: ni","b: returnKey"),edits(host));
+        }
     }
     @Test public void whatWaitsIsDroppedWithoutAnEditorAndWithThePage() throws Exception {
         Host host=new Host(); GpuIme ime=ime(host); ArrayList<String> pressed=new ArrayList<>();
@@ -590,7 +607,7 @@ public class GpuImeTest {
         ime.presented(new JSONObject().put("nodes",new JSONArray().put(first).put(second)),ime.capture());
         InputConnection input=ime.create(new EditorInfo());
         assertTrue(input.performEditorAction(EditorInfo.IME_ACTION_NEXT));
-        assertTrue(host.requests.get(0).getBoolean("submit"));
+        assertEquals(list("editor: returnKey"),edits(host));
         host.replies.get(0).accept(new JSONObject().put("movedTo","second").put("token",9).put("state",state("")));
         assertTrue(ime.hasFocus());
         InputConnection moved=ime.create(new EditorInfo());

@@ -482,22 +482,37 @@ function screen(host, view, resolved) {
       ? json(node, 'onError', imageReasons[code] ? { code, reason: imageReasons[code], message: `${code} in a test` } : { code, message: `${code} in a test` })
       : fire(node, 'onLoad'),
     snap: (node, index) => fire(node, 'onSnapChange', String(index)),
-    /** A key the editor's `keys` lists, told its edge from the text alone: read from left to right, with a line for each line break. Unless its handler prevents it, Enter submits or breaks the line and Shift+Enter breaks it, as the host does; away from its edge, Backspace or Delete deletes and Left or Right moves the caret, unheard. */
+    /** Return or a listed key, told its edge from the text alone: read from left to right, with a line for each line break. Unless its handler prevents it, Enter submits or breaks the line and Shift+Enter breaks it, as the host does; away from its edge, Backspace or Delete deletes and Left or Right moves the caret, unheard. */
     key(node, key, { selection } = {}) {
+      const returning = key === 'Enter' || key === 'Shift+Enter';
+      if (returning && composition?.at === identity(node)) {
+        const word = composition.value;
+        composition = null;
+        if (word === node.props[wired(node, 'value')]) {
+          const before = new Map(nodes.filter(n => editorTags.has(n.tag)).map(n => [identity(n), n.props.focusRequest]));
+          fire(node, 'onInput', word, { composing: false });
+          const focused = nodes.find(n => editorTags.has(n.tag) && n.props.focusRequest > (before.get(identity(n)) ?? 0));
+          if (focused && identity(focused) !== identity(node)) selection = undefined;
+          node = focused ?? again(node);
+          if (!node) return { prevented: false };
+        }
+      }
       const value = node.props[wired(node, 'value')] ?? '';
       const [start, end] = selected(node, value, selection);
       const handle = node.props[wired(node, 'onKeyDown')];
-      if (handle === undefined || handle === 0) throw Error(`${label(node)} has no keys`);
+      if (!handle && !returning) throw Error(`${label(node)} has no keys`);
       const edge = keyEdge(key, value, start, end);
       const unheard = edgeKeys.has(key) && !edge;
-      const outcome = unheard || dispatch(host, handle, JSON.stringify({ key, selection: [start, end], ...(edge ? { edge } : {}) }), clock);
+      const outcome = unheard || !handle || dispatch(host, handle, JSON.stringify({ key, selection: [start, end], ...(edge ? { edge } : {}) }), clock);
       if (!outcome) throw Error(`${label(node)} refused key ${JSON.stringify(key)}`);
-      handlerFailed();
-      refresh();
+      if (handle && !unheard) {
+        handlerFailed();
+        refresh();
+      }
       const prevented = outcome === 'prevented';
       if (prevented) return { prevented };
       const target = again(node) ?? node;
-      const edit = text => { if (target.props[wired(target, 'onInput')]) fire(target, 'onInput', text); };
+      const edit = text => { if (!target.props.readOnly && target.props[wired(target, 'onInput')]) fire(target, 'onInput', text); };
       const multiline = target.tag === 'textarea';
       if (unheard) {
         // The whole character beside the caret, or what is selected.
@@ -509,7 +524,7 @@ function screen(host, view, resolved) {
         if (deletes) edit(left);
         place(target, left, deletes || back ? from : to);
       } else if ((key === 'Enter' && multiline && target.props.submitOnEnter !== 1) || (key === 'Shift+Enter' && multiline)) edit(`${value.slice(0, start)}\n${value.slice(end)}`);
-      else if ((key === 'Enter' || key === 'Shift+Enter') && target.props[wired(target, 'onSubmit')]) fire(target, 'onSubmit', value);
+      else if (key === 'Enter' && target.props[wired(target, 'onSubmit')]) fire(target, 'onSubmit', value);
       return { prevented };
     },
     selectText(node, start, end = start, lines) {

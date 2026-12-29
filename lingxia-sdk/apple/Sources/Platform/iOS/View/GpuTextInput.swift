@@ -327,20 +327,12 @@ final class GpuTextInputView: UIView, UITextInput {
     var hasText: Bool { page?.ime.editor != nil }
 
     func insertText(_ text: String) {
-        if let ime = page?.ime, ime.waits, ime.hold(text: { [weak self] in self?.insertText(text) }) { return }
-        guard let editor = page?.ime.editor else { return }
-        // UIKit sends Return as a newline.
         if text == "\n" {
-            if editor.returnInsertsNewline {
-                editor.replace("\n", composing: false, key: true)
-            } else if editor.multiline, editor.marked != nil {
-                editor.finishComposition()
-            } else {
-                editor.submit()
-            }
+            page?.ime.returnKey()
             return
         }
-        editor.replace(text, composing: false)
+        if let ime = page?.ime, ime.waits, ime.hold(text: { [weak self] in self?.insertText(text) }) { return }
+        page?.ime.editor?.replace(text, composing: false)
     }
 
     func deleteBackward() {
@@ -391,7 +383,7 @@ final class GpuTextInputView: UIView, UITextInput {
         if let ime = page?.ime, ime.waits, ime.hold(text: { [weak self] in
             self?.setMarkedText(markedText, selectedRange: selectedRange)
         }, composing: true, elsewhere: { [weak self] in
-            self?.insertText(markedText ?? "")
+            self?.page?.ime.editor?.replace(markedText ?? "", composing: false)
         }) { return }
         guard let editor = page?.ime.editor, editor.beginBatch() else { return }
         defer { editor.endBatch() }

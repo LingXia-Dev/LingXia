@@ -74,7 +74,6 @@ pub(crate) fn editor_code(vk: u16, held: Held, layout: Option<char>) -> Option<i
         VK_DOWN => Some(2),
         VK_HOME => Some(5),
         VK_END => Some(6),
-        VK_RETURN => Some(7),
         VK_ESCAPE => Some(8),
         VK_PRIOR => Some(9),
         VK_NEXT => Some(10),
@@ -271,7 +270,7 @@ mod tests {
         assert_eq!(editor_code(VK_RETURN, SHIFT, None), Some(21));
         // Outside an editor Shift+Enter is Enter, with Shift.
         assert_eq!(page_code(VK_RETURN, SHIFT, None), Some(7));
-        assert_eq!(editor_code(VK_RETURN, NONE, None), Some(7));
+        assert_eq!(editor_code(VK_RETURN, NONE, None), None);
     }
 
     #[test]

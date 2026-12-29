@@ -99,6 +99,7 @@ enum HostEdit {
         composing: bool,
     },
     FinishComposition,
+    ReturnKey,
     Undo,
     Redo,
     Copy,
@@ -128,6 +129,7 @@ impl From<HostEdit> for Edit {
                 composing,
             },
             HostEdit::FinishComposition => Self::FinishComposition,
+            HostEdit::ReturnKey => Self::ReturnKey,
             HostEdit::Undo => Self::Undo,
             HostEdit::Redo => Self::Redo,
             HostEdit::Copy => Self::Copy,
@@ -259,7 +261,7 @@ impl ViewSession {
                     return Err("VIEW_INPUT: too many edits".into());
                 }
                 let edits: Vec<_> = edits.into_iter().map(Edit::from).collect();
-                self.platform_edits(token, &identity, &edits, submit, reconciled, named)?
+                self.request_edits(token, &identity, &edits, submit, reconciled, named)?
             }
             Request::Fill { fields } => {
                 let fields = fields

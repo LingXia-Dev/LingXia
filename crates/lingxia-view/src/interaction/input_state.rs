@@ -19,6 +19,8 @@ pub struct InputReply {
     /// `enterKeyHint` next/previous moved focus: token and state belong to this editor.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub moved_to: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) hide_on_submit: bool,
 }
 
 #[derive(Clone)]
@@ -60,6 +62,7 @@ struct Entry {
     /// A `<textarea>`: a paste keeps its line breaks.
     multiline: bool,
     secure: bool,
+    secure_connection: bool,
     scroll_offset: [f32; 2],
     /// A scroll key moved the text: the caret may be out of view until it or the text changes.
     scrolled: bool,
@@ -387,6 +390,7 @@ impl Inputs {
                         on_select_all: None,
                         multiline: false,
                         secure: false,
+                        secure_connection: false,
                         scroll_offset: [0.0; 2],
                         scrolled: false,
                         rules: Default::default(),
@@ -440,6 +444,8 @@ impl Inputs {
                 [field::CAN_UNDO, field::CAN_REDO].map(|can| record.number(can) != Some(0.0));
             entry.multiline = record.tag == tag::TEXTAREA;
             entry.secure = record.number(field::SECURE) == Some(1.0);
+            entry.secure_connection =
+                super::ime::secure(entry.secure, record.string(field::AUTO_COMPLETE));
             if entry.editor.uncontrolled() != controlled.is_none() {
                 std::sync::Arc::make_mut(&mut entry.editor).set_uncontrolled(controlled.is_none());
             }
@@ -929,7 +935,7 @@ impl Inputs {
     pub(crate) fn connection(&self) -> Option<(&str, u64, bool)> {
         let id = self.focused()?;
         let entry = self.entries.get(id)?;
-        (!entry.rules.picker()).then_some((id, self.token, entry.secure))
+        (!entry.rules.picker()).then_some((id, self.token, entry.secure_connection))
     }
 
     pub fn valid(&self, id: &str, token: u64) -> bool {
@@ -941,6 +947,7 @@ impl Inputs {
             state: self.entries[id].state(),
             needs_view_render,
             moved_to: None,
+            hide_on_submit: false,
         }
     }
     /// Editor `id`'s selection as UTF-16 offsets, start first.
@@ -962,9 +969,12 @@ impl Inputs {
             .is_some_and(|entry| entry.reports_composition() && entry.editor.preedit_changed())
     }
 
+    pub(crate) fn composition(&self, id: &str) -> Option<&str> {
+        self.entries.get(id)?.editor.composition()
+    }
+
     pub(crate) fn composing(&self, id: &str) -> bool {
-        let entry = self.entries.get(id);
-        entry.is_some_and(|entry| entry.editor.snapshot().composition.is_some())
+        self.composition(id).is_some()
     }
 
     /// What a paste into editor `id` needs: its `onPaste` handle, whether it keeps line

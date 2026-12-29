@@ -765,11 +765,7 @@ impl ViewInteraction {
                         "E_NOT_SUPPORTED: {name} in an editor; use type or fill"
                     ));
                 }
-                // Enter in an editor is its input method action: submit, or move on for next/previous.
-                self.dispatches.push(super::Dispatch::SubmitEditor {
-                    commit: frame.commit,
-                    identity: target.identity.to_string(),
-                });
+                self.press_return(&frame, target, editor_key.unwrap_or(key));
                 return Ok(vec![Effect::Dispatch]);
             }
             self.keyboard_focus = Some(node);
@@ -803,10 +799,7 @@ impl ViewInteraction {
                 return Ok(effects);
             }
             if key == super::Key::Activate {
-                self.dispatches.push(super::Dispatch::SubmitEditor {
-                    commit: frame.commit,
-                    identity: editor.identity.to_string(),
-                });
+                self.press_return(&frame, editor, editor_key.unwrap_or(key));
                 return Ok(vec![Effect::Dispatch]);
             }
         }

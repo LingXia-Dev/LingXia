@@ -1373,8 +1373,8 @@ impl ViewSession {
         })
     }
 
-    /// A second request beat the render. Only a change of editor needs layout and new callbacks.
-    pub(super) fn resolve_typing_focus(&mut self, id: &str) -> Result<(), String> {
+    /// Ordinary typing needs new callbacks only if the editor changed.
+    pub(super) fn resolve_typing_focus(&mut self, id: Option<&str>) -> Result<(), String> {
         let Some((width, height, scale)) = self.viewport else {
             return Ok(());
         };
@@ -1384,7 +1384,7 @@ impl ViewSession {
             scale,
             true,
             None,
-            &mut FrameAnimations::Trial(Some(id)),
+            &mut FrameAnimations::Trial(id),
             |_| Ok(()),
             &mut Default::default(),
         );

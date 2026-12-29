@@ -57,7 +57,9 @@ struct Handoff {
     run: std::ops::Range<u32>,
     preedit: Option<u32>,
     selected: bool,
-    composing: bool,
+    // Only the suffix of a candidate can still change in this editor.
+    prefix: String,
+    foreign_range: bool,
 }
 
 impl Typing {
@@ -71,104 +73,165 @@ impl Typing {
             && handoff.destination == destination
             && (!handoff.secure || secure)
         {
+            handoff.secure |= secure;
             if before.text_changes != after.text_changes {
                 handoff.forget_run();
             }
             return;
         }
-        self.handoff = None;
+        let previous = self.handoff.take();
         if let Some((id, token, password)) = before.connection()
             && pending == Some(token)
             && id != target
             && token != destination
             && (!password || secure)
         {
+            if let Some(mut handoff) = previous.filter(|h| h.destination == token) {
+                if handoff.secure && !secure {
+                    return;
+                }
+                // Keep the original connection and its first reconciliation deadline.
+                if let Some(start) = handoff.preedit
+                    && let Some(suffix) = before.text_between(id, [start, handoff.run.end])
+                {
+                    handoff.prefix.push_str(&suffix);
+                }
+                handoff.forget_run();
+                handoff.destination = destination;
+                handoff.secure |= secure;
+                self.handoff = Some(handoff);
+                return;
+            }
             self.handoff = Some(Handoff {
                 source: id.to_owned(),
                 token,
                 destination,
                 generation,
-                secure: password,
+                secure,
                 run: 0..0,
                 preedit: None,
                 selected: false,
-                composing: before.composing(id),
+                prefix: before.composition(id).unwrap_or_default().to_owned(),
+                foreign_range: false,
             });
         }
     }
 }
 
+fn typing_source(edits: &[Edit]) -> EditSource {
+    if edits.iter().any(|edit| match edit {
+        Edit::Replace { text, .. } => !text.is_empty(),
+        Edit::FinishComposition => true,
+        _ => false,
+    }) {
+        EditSource::Typing
+    } else {
+        EditSource::Direct
+    }
+}
+
 impl ViewSession {
+    pub(super) fn typing_target(
+        &self,
+        id: &str,
+        token: u64,
+        reconciled: u64,
+    ) -> Option<(&str, u64)> {
+        let (target, current, secure) = self.inputs.connection()?;
+        if self.inputs.valid(id, token)
+            || self.typing.handoff.as_ref().is_some_and(|h| {
+                h.accepts(id, token, reconciled)
+                    && current == h.destination
+                    && (!h.secure || secure)
+            })
+        {
+            Some((target, current))
+        } else {
+            None
+        }
+    }
+
+    pub(super) fn check_typing_focus(
+        &mut self,
+        id: &str,
+        token: u64,
+        reconciled: u64,
+        returning: bool,
+    ) -> Result<(), String> {
+        if let Some(pending) = self.typing.pending
+            && let Some((target, current)) = self.typing_target(id, token, reconciled)
+            && pending == current
+        {
+            let target = target.to_owned();
+            if returning {
+                // The final word can change which keys the editor lists.
+                self.resolve_typing_focus(None)?;
+                // The trial consumed the change before the host could drain it.
+                self.input_rebuild = true;
+            } else if self.typing_checks.allowed(Instant::now()) {
+                self.resolve_typing_focus(Some(&target))?;
+                self.typing_checks.took(Instant::now());
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn platform_edits(
         &mut self,
         token: u64,
         id: &str,
         edits: &[Edit],
-        submit: bool,
         reconciled: u64,
         named: bool,
     ) -> Result<Option<crate::InputReply>, String> {
-        if self.typing.pending == Some(token)
-            && self.inputs.valid(id, token)
-            && self.typing_checks.allowed(Instant::now())
-        {
-            self.resolve_typing_focus(id)?;
-            self.typing_checks.took(Instant::now());
-        }
+        self.check_typing_focus(id, token, reconciled, false)?;
         // All adapters replace the entire named field for automation, including when it is empty.
         let named = named
             || (edits.iter().any(|e| matches!(e, Edit::SelectAll))
                 && edits.iter().any(|e| matches!(e, Edit::Replace { .. })));
         if self.inputs.valid(id, token) {
             self.typing = Typing::default();
-            let source = if !submit
-                && !named
-                && edits
-                    .iter()
-                    .any(|e| matches!(e, Edit::Replace { text, .. } if !text.is_empty()))
-            {
-                EditSource::Typing
-            } else {
+            let source = if named {
                 EditSource::Direct
+            } else {
+                typing_source(edits)
             };
-            return self.edits(token, id, edits, submit, source);
+            return self.edits(token, id, edits, false, source);
         }
 
-        let Some(handoff) = &self.typing.handoff else {
-            return Ok(None);
-        };
-        if named
-            || submit
-            || token != handoff.token
-            || id != handoff.source
-            || reconciled >= handoff.generation
-        {
+        if named {
             return Ok(None);
         }
-        let Some((target, current, secure)) = self.inputs.connection() else {
-            return Ok(None);
-        };
-        if current != handoff.destination || handoff.secure && !secure {
-            return Ok(None);
-        }
-        let target = target.to_owned();
-        let mut handoff = self.typing.handoff.take().unwrap();
-        self.set_host_behind(false);
         let mut reply = None;
         let mut correction = false;
-        for edit in edits {
+        for (index, edit) in edits.iter().enumerate() {
+            if index > 0 {
+                self.check_typing_focus(id, token, reconciled, false)?;
+            }
             if correction && matches!(edit, Edit::Replace { .. }) {
                 correction = false;
                 continue;
             }
+            let Some((target, current)) = self.typing_target(id, token, reconciled) else {
+                return Ok(None);
+            };
+            let target = target.to_owned();
             let state = self.inputs.reply(&target, false).state;
-            let Some(next) = handoff.translate(self, &target, &state, edit)? else {
+            let Some(mut handoff) = self.typing.handoff.take() else {
+                return Ok(None);
+            };
+            let next = handoff.translate(self, &target, &state, edit)?;
+            let Some(next) = next else {
+                self.typing.handoff = Some(handoff);
                 // A keyboard can correct a word with a delete and replacement in one batch.
                 correction |= matches!(edit, Edit::DeleteSurrounding { .. });
                 continue;
             };
             let changes = self.text_changes();
-            let Some(answer) = self.edit_input(current, &target, &next, false)? else {
+            self.set_host_behind(false);
+            self.typing.pending = None;
+            let source = typing_source(&next);
+            let Some(answer) = self.edits(current, &target, &next, false, source)? else {
                 return Ok(None);
             };
             if changes == self.text_changes() {
@@ -176,14 +239,18 @@ impl ViewSession {
             } else {
                 handoff.forget_run();
             }
+            self.typing.handoff = Some(handoff);
             reply = Some(answer);
         }
-        self.typing.handoff = Some(handoff);
         Ok(reply)
     }
 }
 
 impl Handoff {
+    fn accepts(&self, id: &str, token: u64, reconciled: u64) -> bool {
+        token == self.token && id == self.source && reconciled < self.generation
+    }
+
     fn forget_run(&mut self) {
         self.run = 0..0;
         self.preedit = None;
@@ -204,19 +271,34 @@ impl Handoff {
         match edit {
             Edit::FinishComposition => {
                 self.preedit = None;
-                self.composing = false;
+                self.prefix.clear();
+                self.foreign_range = false;
             }
             Edit::SelectAll => self.selected = true,
             Edit::Selection { anchor, focus } => self.selected = anchor != focus,
-            Edit::Composition { start, end } => self.composing = start != end,
+            Edit::Composition { start, end } => {
+                self.foreign_range = start != end;
+                self.prefix.clear();
+                self.preedit = None;
+            }
             Edit::Replace {
                 text, composing, ..
             } => {
-                if self.selected || self.composing {
+                let candidate = text.strip_prefix(&self.prefix).map(str::to_owned);
+                if !composing {
+                    self.prefix.clear();
+                }
+                if self.selected || self.foreign_range {
                     self.selected = false;
-                    self.composing = *composing;
+                    self.foreign_range = *composing;
                     return Ok(None);
                 }
+                let Some(text) = candidate else {
+                    if !composing {
+                        self.preedit = None;
+                    }
+                    return Ok(None);
+                };
                 // A later candidate replaces only the plain letters of the previous one.
                 let start = self.preedit.take().unwrap_or(a.min(b));
                 if start < a && a == b {
@@ -231,7 +313,7 @@ impl Handoff {
                     self.preedit = Some(start);
                 }
                 next.push(Edit::Replace {
-                    text: text.clone(),
+                    text,
                     cursor: 1,
                     composing: false,
                 });
@@ -263,7 +345,12 @@ impl Handoff {
         else {
             return false;
         };
-        if self.selected || self.composing || before == 0 || self.run.is_empty() {
+        if self.selected
+            || self.foreign_range
+            || !self.prefix.is_empty()
+            || before == 0
+            || self.run.is_empty()
+        {
             return false;
         }
         let (Ok(start), Ok(end)) = (

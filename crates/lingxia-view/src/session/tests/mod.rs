@@ -995,7 +995,8 @@ fn composing_uses_native_layout_and_commits_back_to_local_state() {
             .unwrap();
         assert!(reply.needs_view_render);
         let committed = page.prepare_native(300, 300, 1.0, false, None, Ok).unwrap();
-        assert_eq!(committed.nodes[2].text, "你|你|3");
+        // The word is in the page before `onSubmit` runs: one render for each.
+        assert_eq!(committed.nodes[2].text, "你|你|4");
         assert_eq!(
             committed.nodes[1].input.as_ref().unwrap().edit_token,
             Some(token)

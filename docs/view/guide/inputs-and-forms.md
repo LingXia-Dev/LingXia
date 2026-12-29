@@ -121,20 +121,26 @@ change, since a value from Logic may still be on its way. To refuse typing, use 
 | `inputMode` | `input`, `textarea` | keyboard only: `text`, `numeric` (digits), `decimal` (digits and the locale's separator), `tel`, `email`; with `type="number"` only `numeric`/`decimal`, not with `search`/`date`/`time` |
 | `maxLength` | all | 1–65536 UTF-16 units; insertions are cut, existing text is kept |
 | `autoComplete` | all | HTML autocomplete token for the system autofill and password manager (`username`, `current-password`, `new-password`, `email`, `one-time-code`, …); saved passwords need `webCredentials.hosts` in `lingxia.yaml`. The system may offer to save once the last field with a token other than `on`/`off` leaves the page, or the page closes, not on submit: while submitting, disable the fields rather than take them away, and give each step of a multi-step form its own `key` |
-| `enterKeyHint` | all | the label of the keyboard's action key |
+| `enterKeyHint` | all | labels the action key and chooses whether Return submits a `<textarea>` |
 | `autoCapitalize` | all | `none`, `sentences`, `words`, `characters` (`off`/`on` are `none`/`sentences`) |
 | `spellCheck` | all | spelling suggestions on or off |
 | `autoFocus` | all | focus when it first appears |
-| `onSubmit({ value })` | all | the keyboard's action key, or Enter on a single-line editor |
+| `onSubmit({ value })` | all | the text when Return submits the field |
 | `readOnly` | all | takes focus and a selection, so its text can be copied; takes no edits and raises no keyboard, and a date or time field opens no picker |
-| `keys={{ ArrowUp, ArrowDown, ArrowLeft, ArrowRight, 'Shift+ArrowUp', 'Shift+ArrowDown', Enter, 'Shift+Enter', Escape, Home, End, PageUp, PageDown, Backspace, Delete, Tab, 'Shift+Tab', 'Mod+Enter', … }}` | all | the listed keys, and any `useKeyCommand` chord, call the page first while the caret stays in the text. Unless the handler calls `event.preventDefault()`, a listed key does exactly what it does when it is not listed: the caret moves, Tab moves on, Escape closes the topmost overlay, a chord goes on to `useKeyCommand`. A chat input's Enter that sends must call it, or it also breaks the line. `event.selection` is where the key arrived, and `event.edge` says that the field has nothing left for it (below). Read cells in the handler, not values from the render: several keys can arrive before one render. An input method that is composing keeps every key; `Shift+Enter`, `Mod+Enter` and the arrow keys arrive from hardware keyboards and automation |
+| `keys={{ ArrowUp, ArrowDown, ArrowLeft, ArrowRight, 'Shift+ArrowUp', 'Shift+ArrowDown', Enter, 'Shift+Enter', Escape, Home, End, PageUp, PageDown, Backspace, Delete, Tab, 'Shift+Tab', 'Mod+Enter', … }}` | all | listed keys reach the page first. Call `event.preventDefault()` to stop the usual action. `event.selection` says where the key arrived and `event.edge` says the field has nothing left for it (below). Read cells in the handler because several keys can arrive before one render. An input method that composes has its keys first: a Return it uses to end a word is not heard, one it lets pass is heard once the word is in the text. |
 | `onFocus(e)`, `onBlur(e)` | all | the caret enters or leaves the editor (`e.focusVisible` is always true); pressing a button does not blur it, moving to another editor blurs it first; `e.relatedId` is the `id` of the element focus went to or came from, when it moved straight between two |
 
-Every action key calls `onSubmit`: `enterKeyHint` chooses its label, and focus does not move to the
-next field on its own. On a `<textarea>`, `enterKeyHint` `send`, `go`, `done` or `search` makes Return
-submit (Shift+Return inserts a newline); otherwise Return inserts a newline. `autoFocus` places focus on mount while no other
-editor has it; call the `focus()` of `useEditor()` to take it from one. A `keys` or `onSubmit` handler
-that moves the focus does it before its first `await`: what is typed behind the key waits only until there.
+For chat, use `<textarea enterKeyHint="send" onSubmit={send}>`. In a `<textarea>`, `send`, `go`,
+`done` and `search` make Return submit. Shift+Return breaks the line. With other hints or no
+hint, Return also breaks the line. In an `<input>`, `next` and `previous` move to an available
+field in that direction and submit if there is none.
+
+List `Enter` to give Return another meaning, such as taking a suggestion. Every keyboard offers
+it first, whatever the label. Call `event.preventDefault()` to stop the line break, focus move or submit.
+
+`autoFocus` places focus on mount while no other editor has it. To move focus in a `keys` or
+`onSubmit` handler, call `focus()` on a `useEditor()` handle before the first `await`. Typing
+behind the key goes to the editor focused by that render.
 
 A text of several fields, such as blocks or cells, leaves one for the next at its edge:
 
