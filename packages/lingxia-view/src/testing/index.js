@@ -287,9 +287,8 @@ export async function render(page, view, options) {
     press(element, key, at) {
       const node = usable(element, 'press');
       if (editors.has(node.tag)) {
-        if (node.props.onKeyDown) return wire.key(node, key, at);
-        if (key === 'Enter' && node.tag === 'input' && node.props.onSubmit) { wire.submit(node); return { prevented: false }; }
-        throw Error(`press: ${describe(node)} lists no keys; Enter submits an input with onSubmit, type() enters text`);
+        if (node.props.onKeyDown || key === 'Enter' || key === 'Shift+Enter') return wire.key(node, key, at);
+        throw Error(`press: ${describe(node)} lists no keys; type() enters text`);
       }
       const space = key === ' ' || key === 'Space';
       if ((node.tag === 'checkbox' || node.tag === 'switch') && space) { toggle(element, undefined, 'press'); return { prevented: false }; }

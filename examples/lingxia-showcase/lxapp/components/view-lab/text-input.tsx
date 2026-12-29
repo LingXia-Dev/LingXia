@@ -125,7 +125,7 @@ export function TypeaheadDemo() {
           keys={{
             ArrowDown: event => { event.preventDefault(); active.set(Math.min(matches.length - 1, active.value + 1)); },
             ArrowUp: event => { event.preventDefault(); active.set(Math.max(0, active.value - 1)); },
-            Enter: event => { if (!matches[active.value]) return; event.preventDefault(); take(matches[active.value]); },
+            Enter: event => { if (!open.value || !matches[active.value]) return; event.preventDefault(); take(matches[active.value]); },
             Escape: event => { event.preventDefault(); open.set(false); last.set('escape'); },
           }} />
       </view>

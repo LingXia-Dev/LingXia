@@ -6,7 +6,6 @@ use crate::WindowsAdapter;
 use crate::keys::Held;
 use crate::view::Typed;
 use lingxia_view::interaction::held_input::HeldInput;
-use lingxia_view::interaction::ime::ReturnKey;
 use lingxia_view::platform::{EditOutcome, Hold};
 use lingxia_view::session::host::{
     CaretState, FrameSnapshot, MenuAction, ViewHost, WeakViewHost, paste_request,
@@ -76,7 +75,7 @@ impl Mirror {
             return;
         };
         self.multiline = input.ime.multiline;
-        self.newline = input.ime.multiline && input.ime.return_key == ReturnKey::Newline;
+        self.newline = input.ime.return_inserts_newline;
         self.secure = input.ime.secure;
         self.on_paste = input.on_paste.is_some();
     }
@@ -143,8 +142,31 @@ impl Mirror {
         edits
     }
 
+    fn return_key(&mut self, shift: bool) -> Vec<Value> {
+        let composed = self.composition.take().is_some();
+        if shift {
+            let mut edits = Vec::new();
+            if composed {
+                edits.push(json!({"op":"finishComposition"}));
+            }
+            if self.multiline {
+                edits.extend(self.insert("\n"));
+            }
+            return edits;
+        }
+        if self.newline {
+            self.replace("\n");
+        }
+        vec![json!({"op":"returnKey"})]
+    }
+
     /// Committed text replaces the composition, else the selection.
     fn insert(&mut self, text: &str) -> Vec<Value> {
+        self.replace(text);
+        vec![json!({"op": "replace", "text": text, "cursor": 1, "composing": false})]
+    }
+
+    fn replace(&mut self, text: &str) {
         let units: Vec<u16> = text.encode_utf16().collect();
         let (start, end) = self
             .composition
@@ -153,7 +175,6 @@ impl Mirror {
             .unwrap_or_else(|| self.selection());
         self.text.splice(start..end, units.iter().copied());
         self.collapse(start + units.len());
-        vec![json!({"op": "replace", "text": text, "cursor": 1, "composing": false})]
     }
 
     /// The input method's in-progress text replaces the composition, else the selection.
@@ -353,13 +374,13 @@ fn resume(adapter: &WindowsAdapter) {
 }
 
 /// Send one `edit` batch for the connected editor and show its caret.
-fn send(host: &Host, edits: Vec<Value>, submit: bool) {
+fn send(host: &Host, edits: Vec<Value>) {
     let adapter = host.adapter();
     let Some((request, caret)) = adapter.ime.mirror(|m| {
         m.in_flight += 1;
         let request = json!({
             "op": "edit", "identity": m.identity, "token": m.token,
-            "edits": edits, "submit": submit,
+            "edits": edits, "submit": false,
         });
         (request, m.caret())
     }) else {
@@ -517,7 +538,7 @@ pub(crate) fn focus(
                 && let Some(edits) = host.adapter().ime.mirror(then)
                 && !edits.is_empty()
             {
-                send(&host, edits, false);
+                send(&host, edits);
             }
             host.redraw();
         }));
@@ -584,7 +605,7 @@ pub(crate) fn edit_text(
         };
         adapter.dispatcher.post(Box::new(move || {
             if let Some(host) = weak.upgrade() {
-                send(&host, edits, false);
+                send(&host, edits);
             }
         }));
         return EditOutcome::Applied;
@@ -664,7 +685,7 @@ pub(crate) fn reset(adapter: &WindowsAdapter) {
 fn edit(host: &Host, work: impl FnOnce(&mut Mirror) -> Option<Vec<Value>>) -> bool {
     match host.adapter().ime.mirror(work) {
         Some(Some(edits)) => {
-            send(host, edits, false);
+            send(host, edits);
             true
         }
         Some(None) => true,
@@ -682,15 +703,7 @@ pub(crate) fn character(host: &Host, unit: u16) -> bool {
         // Tab and Escape stay the page's: focus moves, overlays close.
         0x09 | 0x1B => false,
         0x08 => edit(host, |m| Some(m.delete_back())),
-        0x0D => {
-            let newline = ime.mirror(|m| m.newline).unwrap_or(false);
-            if newline {
-                edit(host, |m| Some(m.insert("\n")))
-            } else {
-                send(host, Vec::new(), true);
-                true
-            }
-        }
+        0x0D => edit(host, |m| Some(m.return_key(false))),
         // Control characters of Ctrl chords: the key handler already ran them.
         unit if unit < 0x20 || unit == 0x7F => true,
         0xD800..=0xDBFF => {
@@ -716,6 +729,7 @@ pub(crate) fn character(host: &Host, unit: u16) -> bool {
 enum Pressed {
     Caret(Vec<Motion>),
     Menu(MenuAction),
+    ShiftEnter,
     /// Leave it to `WM_CHAR`.
     Character,
     Page,
@@ -754,6 +768,7 @@ fn pressed(vk: u16, held: Held) -> Pressed {
         });
     }
     match VIRTUAL_KEY(vk) {
+        VK_RETURN if held.shift => Pressed::ShiftEnter,
         VK_BACK | VK_RETURN | VK_SPACE => Pressed::Character,
         _ => Pressed::Page,
     }
@@ -767,6 +782,7 @@ pub(crate) fn key(host: &Host, vk: u16, held: Held) -> KeyUse {
     let done = match pressed(vk, held) {
         Pressed::Caret(motions) => edit(host, |m| Some(m.go(&motions))),
         Pressed::Menu(action) => menu_action(host, action),
+        Pressed::ShiftEnter => edit(host, |m| m.multiline.then(|| m.return_key(true))),
         Pressed::Character => return KeyUse::Character,
         Pressed::Page => false,
     };
@@ -1112,6 +1128,28 @@ mod tests {
         assert_eq!(String::from_utf16_lossy(&m.text), "ab你好");
         assert_eq!(m.composition, None);
         assert_eq!((m.anchor, m.focus), (4, 4));
+    }
+
+    #[test]
+    fn return_keeps_the_word_and_only_shift_sends_a_line_break() {
+        let mut m = mirror("", 0);
+        m.multiline = true;
+        m.compose("hi");
+        assert_eq!(m.return_key(false), [json!({"op":"returnKey"})]);
+        assert!(m.cancel_composition().is_none());
+        assert_eq!(String::from_utf16_lossy(&m.text), "hi");
+        assert!(matches!(
+            pressed(
+                0x0D,
+                Held {
+                    shift: true,
+                    ..Held::default()
+                }
+            ),
+            Pressed::ShiftEnter
+        ));
+        assert_eq!(m.return_key(true)[0]["op"], "replace");
+        assert_eq!(String::from_utf16_lossy(&m.text), "hi\n");
     }
 
     #[test]

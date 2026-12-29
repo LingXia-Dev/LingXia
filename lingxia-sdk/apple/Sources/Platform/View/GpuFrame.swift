@@ -1470,6 +1470,7 @@ public struct GpuFrameInputReply: Decodable, Sendable {
     public let state: GpuFrameEditorState?
     public let needsViewRender: Bool?
     public let movedTo: String?
+    public let hideOnSubmit: Bool?
     public let selection: [UInt32]?
 
     enum CodingKeys: String, CodingKey {
@@ -1477,6 +1478,7 @@ public struct GpuFrameInputReply: Decodable, Sendable {
         case state = "state"
         case needsViewRender = "needsViewRender"
         case movedTo = "movedTo"
+        case hideOnSubmit = "hideOnSubmit"
         case selection = "selection"
     }
 }
@@ -1646,6 +1648,7 @@ public enum GpuFrameInputEditMessage: Encodable, Sendable {
     case move(unit: String, toward: String, act: String)
     case selectAll
     case finishComposition
+    case returnKey
     case undo
     case redo
     case copy
@@ -1678,6 +1681,8 @@ public enum GpuFrameInputEditMessage: Encodable, Sendable {
             try container.encode("selectAll", forKey: GpuFrameKey("op"))
         case .finishComposition:
             try container.encode("finishComposition", forKey: GpuFrameKey("op"))
+        case .returnKey:
+            try container.encode("returnKey", forKey: GpuFrameKey("op"))
         case .undo:
             try container.encode("undo", forKey: GpuFrameKey("op"))
         case .redo:

@@ -878,12 +878,13 @@ export interface PointerLeaveEvent extends TimeStamped {}
  * it is not listed: the caret moves, Tab moves on, Escape closes the topmost overlay, a chord goes on to
  * `useKeyCommand`. Read cells in the handler, not values from the render: several keys can arrive before one
  * render. What is typed behind a listed key waits for the frame its handler makes and goes to the field that has
- * focus then, one the handler just built included. A held key repeats; an input method that is composing keeps
- * every key. `Backspace`, `Delete`, `ArrowLeft` and `ArrowRight` are heard only at the edge of the text (`EdgeKeyName`),
+ * focus then, one the handler just built included. A held key repeats. An input method that
+ * composes has its keys first, Return among them. `Backspace`, `Delete`, `ArrowLeft` and `ArrowRight` are heard only at the edge of the text (`EdgeKeyName`),
  * deletes by word or line as `Backspace` and `Delete`; elsewhere the field acts by itself. `Mod` is Cmd on Apple
  * and Ctrl elsewhere, `Alt` is Option on Apple. Undo and redo are no keys: `onUndo` and `onRedo` hear them from
- * everywhere. A listed `Enter` hears a hardware Return before `onSubmit`; the on-screen keyboard's action key
- * still calls `onSubmit`.
+ * everywhere. A listed `Enter` hears Return from every keyboard, whatever its label, before the field breaks
+ * the line or calls `onSubmit`. One an input method uses to end a word is not heard; one it
+ * lets pass is heard once the word is in the text.
  */
 export type EditorKeyName = EditingKeyName | KeyChordName;
 /**

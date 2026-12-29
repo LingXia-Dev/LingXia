@@ -73,6 +73,7 @@ final class GpuFrameVectorsTests: XCTestCase {
         case "selection": return .selection(anchor: e.anchor!, focus: e.focus!)
         case "composition": return .composition(start: e.start!, end: e.end!)
         case "replace": return .replace(text: e.text!, cursor: e.cursor!, composing: e.composing!)
+        case "returnKey": return .returnKey
         case "finishComposition": return .finishComposition
         case "undo": return .undo
         case "redo": return .redo

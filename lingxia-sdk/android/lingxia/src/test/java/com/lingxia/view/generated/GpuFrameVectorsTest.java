@@ -154,6 +154,7 @@ public class GpuFrameVectorsTest {
             case GpuFrame.INPUT_EDIT_MOVE: return GpuFrame.InputEdit.move(e.unit(), e.toward(), e.act());
             case GpuFrame.INPUT_EDIT_COMPOSITION: return GpuFrame.InputEdit.composition(e.start(), e.end());
             case GpuFrame.INPUT_EDIT_REPLACE: return GpuFrame.InputEdit.replace(e.text(), e.cursor(), e.composing());
+            case GpuFrame.INPUT_EDIT_RETURN_KEY: return GpuFrame.InputEdit.returnKey();
             case GpuFrame.INPUT_EDIT_FINISH_COMPOSITION: return GpuFrame.InputEdit.finishComposition();
             case GpuFrame.INPUT_EDIT_UNDO: return GpuFrame.InputEdit.undo();
             case GpuFrame.INPUT_EDIT_REDO: return GpuFrame.InputEdit.redo();

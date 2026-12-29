@@ -108,7 +108,6 @@ extension GpuPageView {
         case .keyboardDownArrow: return 2
         case .keyboardHome: return 5
         case .keyboardEnd: return 6
-        case .keyboardReturnOrEnter, .keypadEnter: return 7
         case .keyboardEscape: return 8
         case .keyboardPageUp: return 9
         case .keyboardPageDown: return 10
@@ -225,6 +224,17 @@ extension GpuPageView {
                 editor.move(moves)
                 return true
             }
+            if pressed.keyCode == .keyboardReturnOrEnter || pressed.keyCode == .keypadEnter {
+                // Return may only end the word that is composed: the input method decides.
+                if editor.marked != nil {
+                    if ours { editor.finishComposition() }
+                    return ours
+                }
+                let shift = pressed.modifierFlags.contains(.shift)
+                if !ours, !shift, credentials.focused != nil { return false }
+                ime.returnKey(shift: shift)
+                return true
+            }
             guard pressed.keyCode == .keyboardTab else { return ours && type(pressed) }
             ime.clear(blur: true)
         } else if let chord = Self.chordCode(pressed) ?? Self.arrowChordCode(pressed) ?? Self.returnChordCode(pressed, editing: false) {
@@ -243,7 +253,6 @@ extension GpuPageView {
     /// What UIKit would have typed.
     private func type(_ pressed: UIKey) -> Bool {
         switch pressed.keyCode {
-        case .keyboardReturnOrEnter, .keypadEnter: textInput.insertText("\n")
         case .keyboardDeleteOrBackspace: textInput.deleteBackward()
         default:
             guard Self.types(pressed) else { return false }

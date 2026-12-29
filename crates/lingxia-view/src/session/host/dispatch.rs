@@ -517,10 +517,16 @@ impl<A: PlatformAdapter> Inner<A> {
                         },
                     );
                 }
-                Dispatch::SubmitEditor { commit, identity } => self.activate(
+                Dispatch::SubmitEditor {
+                    commit,
+                    identity,
+                    token,
+                    key,
+                } => self.activate_key(
                     page,
-                    true,
-                    Box::new(move |session| session.submit_editor(commit, &identity)),
+                    false,
+                    Box::new(move |session| session.press_return(commit, &identity, token, key)),
+                    |_| {},
                 ),
                 Dispatch::EditorCommand {
                     commit,
@@ -1368,7 +1374,6 @@ impl<A: PlatformAdapter> Inner<A> {
                 result,
                 retired,
                 changes: edit || parsed["op"] == "fill",
-                submits: parsed["submit"] == true,
                 // The other replies say nothing of the text.
                 tells: matches!(
                     parsed["op"].as_str(),
@@ -1408,7 +1413,6 @@ impl<A: PlatformAdapter> Inner<A> {
                 .and_then(|reply| serde_json::to_string(&reply).map_err(|e| e.to_string())),
             changes: true,
             retired: false,
-            submits: false,
             tells: true,
             put: None,
         });
@@ -1452,11 +1456,10 @@ impl<A: PlatformAdapter> Inner<A> {
                     result,
                     changes,
                     retired,
-                    submits,
                     tells,
                     put,
                 } = job(session);
-                let shows = if session.take_key_heard() || submits {
+                let shows = if session.take_key_heard() {
                     Shows::Next
                 } else {
                     Shows::Nowhere
@@ -1606,7 +1609,6 @@ struct Answer {
     /// It edits, so what a handler changed goes on to Logic.
     changes: bool,
     retired: bool,
-    submits: bool,
     /// The answer says what the text is.
     tells: bool,
     /// The editor and the text an edit put there.

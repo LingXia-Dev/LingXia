@@ -247,7 +247,7 @@ final class GpuCredentialFields: NSObject, UITextFieldDelegate {
               editor.identity == field.identity else { return false }
         // The page may refuse what was entered: the fields stay until it takes its own away, and
         // `ended` is what offers to save.
-        _ = editor.submit()
+        page.ime.returnKey()
         return false
     }
 

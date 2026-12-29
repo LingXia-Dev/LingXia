@@ -68,6 +68,8 @@ pub enum Edit {
         composing: bool,
     },
     FinishComposition,
+    /// The session offers Return before choosing its default action.
+    ReturnKey,
     Undo,
     Redo,
     /// The text stays until the clipboard has it, so the session does both.
@@ -81,6 +83,14 @@ pub enum Edit {
 }
 
 impl Edit {
+    pub(crate) fn line_break() -> Self {
+        Self::Replace {
+            text: "\n".into(),
+            cursor: 1,
+            composing: false,
+        }
+    }
+
     /// `Some(redo)` for an undo or a redo.
     pub(crate) fn history(&self) -> Option<bool> {
         match self {
@@ -114,6 +124,7 @@ impl Edit {
     pub(crate) fn key(&self) -> Option<Key> {
         use super::caret::{Act, Toward, Unit};
         match self {
+            Self::ReturnKey => Some(Key::Activate),
             Self::Move(motion) => match (motion.act, motion.toward, motion.unit) {
                 (Act::Delete, Toward::Back, _) => Some(Key::Backspace),
                 (Act::Delete, Toward::Forward, _) => Some(Key::Delete),
@@ -307,6 +318,10 @@ impl Editor {
     /// The x that line moves in a row share.
     pub(crate) fn column(&self) -> Option<f32> {
         self.placed().column
+    }
+
+    pub(crate) fn composition(&self) -> Option<&str> {
+        Some(&self.text()[self.composition.clone()?])
     }
 
     pub fn snapshot(&self) -> Snapshot {
@@ -762,7 +777,7 @@ impl Editor {
                 };
                 Ok(false)
             }
-            Edit::Move(_) | Edit::Copy | Edit::Cut => Ok(false),
+            Edit::Move(_) | Edit::ReturnKey | Edit::Copy | Edit::Cut => Ok(false),
             Edit::SelectAll => {
                 self.selection = [0, self.visual.raw_text().len()];
                 Ok(false)

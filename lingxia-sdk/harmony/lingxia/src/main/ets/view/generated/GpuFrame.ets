@@ -115,6 +115,7 @@ export class GpuFrameInputEditKinds {
   static readonly MOVE: string = "move";
   static readonly SELECT_ALL: string = "selectAll";
   static readonly FINISH_COMPOSITION: string = "finishComposition";
+  static readonly RETURN_KEY: string = "returnKey";
   static readonly UNDO: string = "undo";
   static readonly REDO: string = "redo";
   static readonly COPY: string = "copy";
@@ -860,6 +861,7 @@ export interface GpuFrameInputReply {
   state?: GpuFrameEditorState | null;
   needsViewRender?: boolean | null;
   movedTo?: string | null;
+  hideOnSubmit?: boolean | null;
   selection?: number[] | null;
 }
 

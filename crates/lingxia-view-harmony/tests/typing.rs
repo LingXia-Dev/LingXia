@@ -24,7 +24,6 @@ fn mirror(token: u64, text: &str) -> Mirror {
 fn ops(asks: Asks) -> Vec<Value> {
     match asks {
         Asks::Edits(edits) => edits,
-        Asks::Submit => vec![json!("submit")],
         Asks::Paste => vec![json!("paste")],
         Asks::Nothing => Vec::new(),
     }
@@ -96,6 +95,26 @@ fn a_composition_the_new_editor_never_saw_goes_on_as_plain_letters() {
 }
 
 #[test]
+fn return_waits_behind_the_last_candidate_even_in_another_editor() {
+    for input in [Typed::Enter, Typed::Insert("\n".into())] {
+        let mut queue = vec![preview("n"), preview("ni"), input].into_iter();
+        let mut field = mirror(2, "x");
+        let mut sent = Vec::new();
+        replay(
+            || Some((queue.next()?, Some(2))),
+            |input| sent.extend(ops(take(&mut field, input))),
+        );
+        assert_eq!(
+            sent,
+            [
+                json!({"op":"replace","text":"ni","cursor":1,"composing":false}),
+                json!({"op":"returnKey"})
+            ]
+        );
+    }
+}
+
+#[test]
 fn a_selection_that_waited_is_dropped_in_another_editor() {
     let select = || Typed::Select {
         editor: 1,
@@ -142,14 +161,17 @@ fn a_key_the_page_let_pass_does_what_the_system_does_with_it() {
         typed(press(Key::Mod('A')), true),
         [json!({"op": "selectAll"})]
     );
-    assert_eq!(typed(press(Key::Activate), true), [json!("submit")]);
+    assert_eq!(
+        typed(press(Key::Activate), true),
+        [json!({"op":"returnKey"})]
+    );
     let shifted = Press {
         shift: true,
         ..press(Key::Activate)
     };
     let line = json!({"op": "replace", "text": "\n", "cursor": 1, "composing": false});
     assert_eq!(typed(shifted, true), [line]);
-    assert_eq!(typed(shifted, false), [json!("submit")]);
+    assert!(typed(shifted, false).is_empty());
     assert!(typed(press(Key::Escape), true).is_empty());
 }
 
@@ -216,11 +238,42 @@ fn a_key_typed_into_a_composition_goes_behind_it() {
         String::from_utf16(&field.text).unwrap()
     };
     assert_eq!(typed(press(Key::Char('!')).typed(true).unwrap()), "xni!");
-    assert_eq!(typed(press(Key::Activate).typed(true).unwrap()), "xni\n");
+    assert_eq!(typed(Typed::Character('\n')), "xni\n");
     let mut field = mirror(1, "x");
     ops(take(&mut field, preview("ni")));
     ops(take(&mut field, Typed::Insert("\u{4f60}".into())));
     assert_eq!(String::from_utf16(&field.text).unwrap(), "x\u{4f60}");
+}
+
+#[test]
+fn return_ends_composition_and_the_reply_can_take_back_the_break() {
+    let mut field = mirror(1, "x");
+    ops(take(&mut field, preview("n")));
+    assert_eq!(
+        ops(take(&mut field, Typed::Enter)),
+        [json!({"op":"returnKey"})]
+    );
+    assert_eq!(field.composition, None);
+    assert_eq!(field.caret().text, "xn");
+    let mut field = mirror(1, "x");
+    field.multiline = true;
+    field.return_key = ReturnKey::Newline;
+    ops(take(&mut field, preview("ni")));
+    for input in [
+        press(Key::Activate).typed(true).unwrap(),
+        Typed::Insert("\n".into()),
+    ] {
+        assert_eq!(ops(take(&mut field, input)), [json!({"op":"returnKey"})]);
+        assert_eq!(field.composition, None);
+        assert_eq!(field.caret().text, "xni\n");
+        field.in_flight += 1;
+        assert!(field.answered(&json!({"token":1,"state":{"text":"xni","selection":[3,3]}})));
+        assert_eq!(field.caret().text, "xni");
+    }
+    assert_eq!(
+        ops(take(&mut field, Typed::Insert("a\nb".into())))[0]["text"],
+        "a\nb"
+    );
 }
 
 #[test]

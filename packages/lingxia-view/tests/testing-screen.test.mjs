@@ -333,7 +333,7 @@ export function render() {
   const text = useLocal(''), log = useLocal('');
   const record = (value, event) => log.set(log.value + value + '/' + event.composing + ' ');
   return <page>
-    <input aria-label="Note" bind={text} onChange={record} />
+    <textarea aria-label="Note" bind={text} enterKeyHint="send" onChange={record} onSubmit={e => log.set(log.value + e.value + '/sent ')} />
     <input aria-label="Count" type="number" data-testid="count" onChange={record} />
     <text data-testid="log">{log.value}</text>
   </page>;
@@ -341,7 +341,7 @@ export function render() {
   const note = screen.getByRole('textbox', { name: 'Note' });
   screen.type(note, 'a');
   screen.fill(note, 'ani', { composing: true });
-  screen.fill(note, 'ani');
+  screen.press(note, 'Enter');
   screen.fill(screen.getByTestId('count'), '1', { composing: true });
-  assert.equal(screen.getByTestId('log').text, 'a/false ani/true ani/false 1/false');
+  assert.equal(screen.getByTestId('log').text, 'a/false ani/true ani/false ani/sent 1/false');
 }));

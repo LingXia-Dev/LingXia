@@ -105,7 +105,7 @@ fn a_focused_editor_gives_the_page_the_keys_its_map_lists_and_keeps_the_rest() {
 }
 
 #[test]
-fn a_composing_input_method_keeps_every_key_and_an_editor_without_a_map_keeps_them_all() {
+fn a_composing_input_method_keeps_arrows_until_return_commits_the_word() {
     let bench = Bench::new("test-editor-keys-ime");
     let (identity, token) = bench.focus("q");
     bench.ask(
@@ -117,17 +117,12 @@ fn a_composing_input_method_keeps_every_key_and_an_editor_without_a_map_keeps_th
         !bench.key(Key::Down),
         "the candidate window owns the arrows"
     );
-    assert!(!bench.key(Key::Activate));
-    bench.ask(
-        serde_json::json!({"op":"edit","identity":identity,"token":token,"submit":false,
-        "edits":[{"op":"finishComposition"}]}),
-    );
-    bench.settle();
+    assert!(bench.key(Key::Activate));
     assert!(
         bench.key(Key::Down),
         "composition over: the page takes it again"
     );
-    assert_eq!(bench.text("log"), "down ");
+    assert_eq!(bench.text("log"), "enter down ");
     bench.focus("plain");
     assert!(!bench.key(Key::Down));
     assert!(!bench.key(Key::Activate));
@@ -395,7 +390,7 @@ fn enter_chords_and_any_command_chord_reach_an_editors_keys_then_the_page() {
     );
     let bench = Bench::with("test-editor-keys-enter-chords", COMPOSER);
     bench.focus("q");
-    // As adapters send them: Shift+Enter 21, Mod+Enter 22, Mod+Shift+Enter 23, Mod+S.
+    // Shift+Enter, Enter, Mod+S, Mod+Enter and Mod+Shift+Enter.
     for code in [
         21,
         7,

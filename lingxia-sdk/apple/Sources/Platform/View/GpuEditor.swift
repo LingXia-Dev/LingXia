@@ -33,7 +33,7 @@ final class GpuEditorMirror {
 
     let identity: String
     let token: UInt64
-    private let send: (UInt64, [Edit], Bool) -> Void
+    private let send: (UInt64, [Edit]) -> Void
     private let notify: () -> Void
     private(set) var text = ""
     private(set) var anchor = 0
@@ -44,7 +44,6 @@ final class GpuEditorMirror {
     private var queuedBytes = 0
     private var pendingBytes = 0
     private(set) var closed = false
-    private var submitting = false
     /// A caret key, undo, redo, cut, select all or heard paste is out: only the core knows what it leaves. Input
     /// waits for the answer in `GpuIme`.
     private(set) var awaitingCore = false
@@ -64,7 +63,7 @@ final class GpuEditorMirror {
     var maxLength = -1
 
     init?(identity: String, token: UInt64, state: GpuFrameEditorState,
-          send: @escaping (UInt64, [Edit], Bool) -> Void, changed: @escaping () -> Void) {
+          send: @escaping (UInt64, [Edit]) -> Void, changed: @escaping () -> Void) {
         self.identity = identity
         self.token = token
         self.send = send
@@ -107,7 +106,7 @@ final class GpuEditorMirror {
         return true
     }
 
-    var settled: Bool { !closed && depth == 0 && queued.isEmpty && pending.isEmpty && !submitting }
+    var settled: Bool { !closed && depth == 0 && queued.isEmpty && pending.isEmpty }
     var canUndo: Bool { settled && undoable }
     var canRedo: Bool { settled && redoable }
     /// Whether the menus offer Copy, and Cut where the text can change.
@@ -158,7 +157,7 @@ final class GpuEditorMirror {
     }
 
     private func reserve(_ edits: [Edit], unseen: Bool = false) -> Bool {
-        if closed || (awaitingCore && !unseen) || submitting || queued.count + edits.count > Self.maxEdits
+        if closed || (awaitingCore && !unseen) || queued.count + edits.count > Self.maxEdits
             || pending.count >= Self.maxEdits { return false }
         let encoder = JSONEncoder()
         var bytes = 0
@@ -177,17 +176,15 @@ final class GpuEditorMirror {
     }
 
     private func flush() {
-        if queued.isEmpty && !submitting { return }
+        if queued.isEmpty { return }
         let edits = queued
-        let submit = submitting
         let bytes = queuedBytes
         queued = []
         queuedBytes = 0
-        submitting = false
         revision += 1
         pending.append((revision, bytes))
         pendingBytes += bytes
-        send(revision, edits, submit)
+        send(revision, edits)
         notify()
     }
 
@@ -204,17 +201,36 @@ final class GpuEditorMirror {
     /// lands as Android's `commitText` cursor says: past the text for 1.
     @discardableResult
     func replace(_ value: String, cursor: Int = 1, composing: Bool, key: Bool = false) -> Bool {
+        let replacement = Edit.replace(text: value, cursor: Int64(cursor), composing: composing)
+        let edits = key && composeStart >= 0 ? [Edit.finishComposition, replacement] : [replacement]
+        return insert(value, cursor: cursor, composing: composing, key: key, edits: edits)
+    }
+
+    func returnKey(shift: Bool = false) {
+        if shift {
+            if multiline { replace("\n", composing: false, key: true) }
+            return
+        }
+        if returnInsertsNewline {
+            _ = insert("\n", cursor: 1, composing: false, key: true, edits: [.returnKey])
+        } else {
+            guard reserve([.returnKey]) else { return }
+            composeStart = -1
+            composeEnd = -1
+        }
+        flush()
+    }
+
+    private func insert(_ value: String, cursor: Int, composing: Bool, key: Bool, edits: [Edit]) -> Bool {
         guard !closed, Self.valid(value) else { return false }
         let start = composeStart >= 0 && !key ? composeStart : min(anchor, focus)
         let end = composeEnd >= 0 && !key ? composeEnd : max(anchor, focus)
+        // Only the mirror trims here. The receiving editor can have a different limit.
         let insert = fit(value, start, end)
         let inserted = (insert as NSString).length
         let next = utf16.replacingCharacters(in: NSRange(location: start, length: end - start), with: insert)
         let position = cursor > 0 ? start + inserted + cursor - 1 : start + cursor
         let caret = max(0, min((next as NSString).length, position))
-        // The receiving editor can have a different limit from this mirror.
-        let replacement = Edit.replace(text: value, cursor: Int64(cursor), composing: composing)
-        let edits = key && composeStart >= 0 ? [Edit.finishComposition, replacement] : [replacement]
         guard Self.valid(next), Self.boundary(next as NSString, caret), reserve(edits) else { return false }
         text = next
         anchor = caret
@@ -319,17 +335,6 @@ final class GpuEditorMirror {
         return utf16.rangeOfComposedCharacterSequence(at: forward ? focus : focus - 1)
     }
 
-    @discardableResult
-    func submit() -> Bool {
-        if closed || awaitingCore || submitting || queued.count >= Self.maxEdits
-            || pending.count >= Self.maxEdits { return false }
-        submitting = true
-        composeStart = -1
-        composeEnd = -1
-        changed()
-        return true
-    }
-
     /// The mirror keeps no history: undo and redo wait for the core's state. The page may have steps
     /// this side does not know of, so the core is always asked.
     @discardableResult
@@ -364,7 +369,7 @@ final class GpuEditorMirror {
 
     /// A revision for a paste the page hears first; the text changes here once the core answers.
     func reservePaste() -> UInt64? {
-        guard !closed, !awaitingCore, !submitting, depth == 0, queued.isEmpty,
+        guard !closed, !awaitingCore, depth == 0, queued.isEmpty,
               pending.count < Self.maxEdits else { return nil }
         awaitingCore = true
         revision += 1
@@ -464,6 +469,12 @@ final class GpuIme {
     }
 
     func keyUp(_ code: Int?) { held.keyUp(code) }
+
+    /// Unlike a candidate, Return keeps the composition ahead of it in the queue.
+    func returnKey(shift: Bool = false) {
+        if waits, hold({ [weak self] in self?.returnKey(shift: shift) }) { return }
+        editor?.returnKey(shift: shift)
+    }
 
     /// The core's `Hold`: 0 begins, 1 ends and 2 drops what waits.
     func hold(_ state: UInt8) {
@@ -653,9 +664,9 @@ final class GpuIme {
         drop(hide: false)
         let created = epoch
         var made: GpuEditorMirror?
-        made = GpuEditorMirror(identity: node.identity, token: token, state: state, send: { [weak self] revision, edits, submit in
+        made = GpuEditorMirror(identity: node.identity, token: token, state: state, send: { [weak self] revision, edits in
             guard let self, let current = made else { return }
-            self.host?.imeRequest(.edit(identity: current.identity, token: current.token, edits: edits, submit: submit)) { [weak self] reply in
+            self.host?.imeRequest(.edit(identity: current.identity, token: current.token, edits: edits, submit: false)) { [weak self] reply in
                 guard let self, created == self.epoch, current === self.editor else { return }
                 if let moved = reply?.movedTo {
                     // NEXT/PREVIOUS: the reply's token and state belong to the editor focus moved to.
@@ -676,7 +687,7 @@ final class GpuIme {
                 }
                 if current.acknowledge(revision, state: reply.state) { self.invalidate() }
                 self.resume()
-                if submit, self.input?.ime.hideOnSubmit == true { self.host?.imeHideKeyboard() }
+                if reply.hideOnSubmit == true { self.host?.imeHideKeyboard() }
                 self.host?.imeRender(rebuild: reply.needsViewRender == true)
             }
         }, changed: { [weak self] in self?.updateCaret() })

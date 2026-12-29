@@ -1,4 +1,5 @@
 use super::*;
+use crate::interaction::view::Key;
 
 pub(super) enum EditSource {
     Typing,
@@ -346,18 +347,91 @@ impl ViewSession {
         Ok(filled)
     }
 
-    /// Submit an editor as its input method action would, focusing it first.
+    /// Press Return on an editor, focusing it first.
     pub fn submit_editor(
         &mut self,
         generation: lifecycle::CommitTicket,
         identity: &str,
     ) -> Result<bool, String> {
-        let Some(focused) = self.focus_input(generation, identity)? else {
-            return Ok(false);
+        self.press_return(generation, identity, None, Key::Activate)
+    }
+
+    pub(super) fn press_return(
+        &mut self,
+        generation: lifecycle::CommitTicket,
+        identity: &str,
+        token: Option<u64>,
+        key: Key,
+    ) -> Result<bool, String> {
+        let token = match token {
+            Some(token) => token,
+            None => {
+                let Some(focused) = self.focus_input(generation, identity)? else {
+                    return Ok(false);
+                };
+                focused.token
+            }
         };
         Ok(self
-            .edit_input(focused.token, identity, &[], true)?
+            .return_key(identity, token, generation.get(), key, false)?
             .is_some())
+    }
+
+    fn return_key(
+        &mut self,
+        id: &str,
+        token: u64,
+        reconciled: u64,
+        key: Key,
+        action: bool,
+    ) -> Result<Option<crate::InputReply>, String> {
+        use crate::text::input::Edit;
+        self.check_input_active()?;
+        self.check_typing_focus(id, token, reconciled, true)?;
+        let Some((target, current)) = self.typing_target(id, token, reconciled) else {
+            return Ok(None);
+        };
+        if self.inputs.composing(target) {
+            let target = target.to_owned();
+            self.edits(
+                current,
+                &target,
+                &[Edit::FinishComposition],
+                false,
+                EditSource::Typing,
+            )?;
+            // The final onChange can move focus even when the preedit kept it.
+            self.check_typing_focus(id, token, reconciled, true)?;
+        }
+        let Some((target, current)) = self.typing_target(id, token, reconciled) else {
+            return Ok(None);
+        };
+        let target = target.to_owned();
+        if current != token {
+            self.set_host_behind(false);
+        }
+        self.typing = Default::default();
+        let heard = self.hear_edit(&target, key)?;
+        let Some(input) = self.editor_snapshot(&target) else {
+            return Ok(None);
+        };
+        let shift = key == Key::ShiftEnter;
+        let submit = heard != 2 && !shift && (action || !input.ime.return_inserts_newline);
+        let line = heard != 2 && !submit && input.ime.multiline;
+        let hide = submit && input.ime.hide_on_submit;
+        self.input_rebuild |= heard != 0;
+        let edits = line.then(Edit::line_break);
+        let source = if line {
+            EditSource::Typing
+        } else {
+            EditSource::KeyHeard
+        };
+        let mut reply = self.edits(current, &target, edits.as_slice(), submit, source)?;
+        self.key_heard = heard != 0 || submit || current != token;
+        if let Some(reply) = &mut reply {
+            reply.hide_on_submit = hide && reply.moved_to.is_none();
+        }
+        Ok(reply)
     }
 
     /// A command in an editor as its platform's key or menu would ask for it, focusing it first.
@@ -407,7 +481,44 @@ impl ViewSession {
         edits: &[crate::text::input::Edit],
         submit: bool,
     ) -> Result<Option<crate::InputReply>, String> {
+        if (submit || matches!(edits.last(), Some(crate::text::input::Edit::ReturnKey)))
+            && self.inputs.valid(identity, token)
+            && self.inputs.connection().is_some()
+        {
+            return self.request_edits(
+                token,
+                identity,
+                edits,
+                submit,
+                self.seen_commit.get(),
+                false,
+            );
+        }
         self.edits(token, identity, edits, submit, EditSource::Direct)
+    }
+
+    pub(super) fn request_edits(
+        &mut self,
+        token: u64,
+        id: &str,
+        edits: &[crate::text::input::Edit],
+        submit: bool,
+        reconciled: u64,
+        named: bool,
+    ) -> Result<Option<crate::InputReply>, String> {
+        use crate::text::input::Edit;
+        let at = edits.iter().position(|e| matches!(e, Edit::ReturnKey));
+        if at.is_some_and(|at| submit || at + 1 != edits.len()) {
+            return Err("VIEW_INPUT: returnKey must end the request".into());
+        }
+        if !submit && at.is_none() {
+            return self.platform_edits(token, id, edits, reconciled, named);
+        }
+        let word = &edits[..at.unwrap_or(edits.len())];
+        if !word.is_empty() {
+            self.platform_edits(token, id, word, reconciled, named)?;
+        }
+        self.return_key(id, token, reconciled, Key::Activate, submit)
     }
 
     /// The edits of a key its `keys` already heard.
@@ -464,7 +575,7 @@ impl ViewSession {
                 _ => false,
             });
         }
-        if submit {
+        if submit && !matches!(source, EditSource::KeyHeard) {
             edits.push(Edit::FinishComposition);
         }
         let heard = key.map_or(Ok(0), |key| self.hear_edit(identity, key))?;
@@ -581,7 +692,7 @@ impl ViewSession {
         self.inputs.text_changes
     }
 
-    /// Whether an editor's `keys` heard the last input request as a key.
+    /// Whether held input needs the frame that follows this request.
     pub(crate) fn take_key_heard(&mut self) -> bool {
         std::mem::take(&mut self.key_heard)
     }
@@ -810,11 +921,18 @@ impl ViewSession {
         Ok(true)
     }
 
-    fn read_only(&self, identity: &str) -> bool {
+    pub(super) fn editor_snapshot(
+        &self,
+        identity: &str,
+    ) -> Option<&crate::scene::node::InputSnapshot> {
         self.retained
             .as_ref()
             .and_then(|retained| retained.nodes.iter().find(|node| node.identity == identity))
             .and_then(|node| node.input.as_ref())
+    }
+
+    fn read_only(&self, identity: &str) -> bool {
+        self.editor_snapshot(identity)
             .is_some_and(|input| input.attributes.read_only)
     }
 

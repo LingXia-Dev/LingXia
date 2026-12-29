@@ -269,7 +269,9 @@ impl Press {
     /// What the key does in an editor: a Ctrl key's command, or what it types.
     pub(crate) fn typed(&self, multiline: bool) -> Option<Typed> {
         Some(match self.key? {
-            Key::Activate | Key::Confirm if self.shift && multiline => Typed::Character('\n'),
+            Key::Activate | Key::Confirm if self.shift => {
+                return multiline.then_some(Typed::Character('\n'));
+            }
             Key::Activate | Key::Confirm => Typed::Enter,
             Key::Char(_) | Key::Space if self.ctrl || self.alt => return None,
             Key::Char(typed) => Typed::Character(typed),
@@ -355,7 +357,6 @@ pub(crate) fn extended(action: i32) -> Option<MenuAction> {
 /// What typed input asks of the core, and of the clipboard.
 pub(crate) enum Asks {
     Edits(Vec<Value>),
-    Submit,
     /// The clipboard answers later: [`Mirror::pasted`].
     Paste,
     Nothing,
@@ -480,8 +481,8 @@ pub(crate) fn take(m: &mut Mirror, input: Typed) -> Asks {
     Asks::Edits(match input {
         Typed::Key(_) => return Asks::Nothing,
         Typed::Caret(key) => go(m, key, false, false),
-        Typed::Enter if m.multiline && m.return_key == ReturnKey::Newline => insert_key(m, '\n'),
-        Typed::Enter => return Asks::Submit,
+        Typed::Enter => return_pressed(m),
+        Typed::Insert(text) if text == "\n" => return_pressed(m),
         Typed::Insert(text) => insert(m, &text),
         Typed::Character(typed) => insert_key(m, typed),
         Typed::Delete { .. } if m.anchor != m.focus => remove_selected(m),
@@ -577,7 +578,7 @@ pub(crate) fn replay(
                 current != Some(editor)
             }
             // It replaces what was composed.
-            Typed::Insert(_) => {
+            Typed::Insert(ref text) if text != "\n" => {
                 letters = None;
                 false
             }
@@ -596,6 +597,19 @@ pub(crate) fn replay(
 }
 
 pub(crate) fn insert(m: &mut Mirror, text: &str) -> Vec<Value> {
+    replace(m, text);
+    vec![json!({"op": "replace", "text": text, "cursor": 1, "composing": false})]
+}
+
+fn return_pressed(m: &mut Mirror) -> Vec<Value> {
+    m.composition = None;
+    if m.multiline && m.return_key == ReturnKey::Newline {
+        replace(m, "\n");
+    }
+    vec![json!({"op": "returnKey"})]
+}
+
+fn replace(m: &mut Mirror, text: &str) {
     let (start, end) = m
         .composition
         .take()
@@ -605,7 +619,6 @@ pub(crate) fn insert(m: &mut Mirror, text: &str) -> Vec<Value> {
     m.text.splice(start..end, text.encode_utf16());
     m.anchor = (start + text.encode_utf16().count()) as u32;
     m.focus = m.anchor;
-    vec![json!({"op": "replace", "text": text, "cursor": 1, "composing": false})]
 }
 
 /// A key's own character goes behind what the input method composes, which stays.

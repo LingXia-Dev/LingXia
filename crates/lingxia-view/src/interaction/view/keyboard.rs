@@ -710,7 +710,7 @@ impl ViewInteraction {
     }
 
     /// A hardware key while an editor owns focus, offered before the editor and its input method
-    /// see it. Taken when the editor's `keys` lists it and nothing is being composed; an
+    /// see it. A composing editor keeps its keys until Return ends the word. An
     /// Escape the page did not list closes the topmost overlay. Otherwise the editor keeps it.
     /// `repeat` is the platform's auto-repeat flag, when it gives one.
     pub fn editor_key(&mut self, key: Key, repeat: Option<bool>) -> (bool, Vec<Effect>) {
@@ -753,7 +753,7 @@ impl ViewInteraction {
             .is_some_and(|input| !input.attributes.read_only);
         // Undo is the field's, by whatever way it is asked for: the platform sends it as an edit.
         let own = key.at_edge_only() && !(key == Key::Backspace && at_start);
-        if composing || own || (key.history() && edits) {
+        if (composing && key != Key::Activate) || own || (key.history() && edits) {
             return (false, Vec::new());
         }
         if self.editor_key_dispatch(&frame, editor, key, repeat) {
@@ -813,17 +813,22 @@ impl ViewInteraction {
             .is_some_and(|frame| focused_editor(frame).is_some())
     }
 
-    /// Whether Return's action in editor `identity` is the page's, or moves to the next field.
-    pub(crate) fn submits(&self, identity: &str) -> bool {
+    /// The final change of a composed word can move focus too.
+    pub(crate) fn holds_return(&self, identity: &str, action: bool) -> bool {
         self.frame
             .as_ref()
             .and_then(|frame| frame.nodes[frame.index_of(identity)?].input.as_ref())
             .is_some_and(|input| {
-                input.on_submit.is_some()
-                    || matches!(
-                        input.attributes.enter_key_hint.as_deref(),
-                        Some("next" | "previous")
-                    )
+                input
+                    .edit
+                    .as_ref()
+                    .is_some_and(|edit| edit.composition.is_some())
+                    || (action || !input.ime.return_inserts_newline)
+                        && (input.on_submit.is_some()
+                            || matches!(
+                                input.attributes.enter_key_hint.as_deref(),
+                                Some("next" | "previous")
+                            ))
             })
     }
 
@@ -893,6 +898,20 @@ impl ViewInteraction {
         }
     }
 
+    pub(super) fn press_return(
+        &mut self,
+        frame: &PresentedFrame,
+        editor: &crate::scene::node::NodeSnapshot,
+        key: Key,
+    ) {
+        self.dispatches.push(super::Dispatch::SubmitEditor {
+            commit: frame.commit,
+            identity: editor.identity.to_string(),
+            token: editor.input.as_ref().and_then(|input| input.edit_token),
+            key,
+        });
+    }
+
     /// Queues `key` for `editor`'s `keys` when its map lists it.
     pub(super) fn editor_key_dispatch(
         &mut self,
@@ -906,6 +925,10 @@ impl ViewInteraction {
         };
         if key.editor_name().is_none() || !keys.contains(&key) {
             return false;
+        }
+        if matches!(key, Key::Activate | Key::ShiftEnter) {
+            self.press_return(frame, editor, key);
+            return true;
         }
         let commanded = !key.bare() && self.binds_key(key);
         self.dispatches.push(super::Dispatch::EditorKey {

@@ -132,6 +132,71 @@ fn a_burst_before_render_is_heard_even_when_the_old_draft_would_draw_it() {
 }
 
 #[test]
+fn a_return_on_its_way_to_the_old_editor_is_heard_by_the_new_one() {
+    let page = PAGE
+        .replace("bind:first", "bind:first,keys:{Enter(){say('wrong')}}")
+        .replace(
+            "ref:editor",
+            "ref:editor,keys:{Enter(e){e.preventDefault();say(e.key+':'+next.value)}}",
+        );
+    for hardware in [false, true] {
+        let k = Keyboard::open("test-typing-return", &page);
+        k.type_text("- seed");
+        if hardware {
+            assert!(
+                k.bench
+                    .host
+                    .editor_key(crate::interaction::view::Key::Activate)
+            );
+        } else {
+            k.send(json!([{"op":"returnKey"}]));
+        }
+        k.check("seed", "old:- seed|Enter:seed|");
+        let log = k.bench.host.adapter().log.lock().unwrap();
+        assert!(matches!(
+            log.holds.as_slice(),
+            [(Hold::Begin, _), (Hold::End, _)]
+        ));
+    }
+}
+
+#[test]
+fn a_return_batched_with_the_swap_takes_the_new_editors_action() {
+    let page = PAGE.replace(
+        "ref:editor",
+        "ref:editor,enterKeyHint:'send',onSubmit(e){say('submit:'+e.value)},keys:{Enter(){say('key')}}",
+    );
+    let k = Keyboard::open("test-typing-return-submit", &page);
+    k.send(json!([typed("- seed"), {"op":"returnKey"}]));
+    k.check("seed", "old:- seed|key|submit:seed|");
+}
+
+#[test]
+fn the_final_change_gives_return_to_the_editor_it_focuses() {
+    let page = PAGE
+        .replace(
+            "onChange(t){say('old:'+t);if(",
+            "onChange(t,e){say('old:'+e.composing);if(!e.composing && ",
+        )
+        .replace(
+            "ref:editor",
+            "ref:editor,keys:{Enter(e){say('key:'+next.value);e.preventDefault()}}",
+        );
+    for end in [json!([]), json!([{"op":"finishComposition"}])] {
+        let k = Keyboard::open("test-typing-final-change", &page);
+        k.send(json!([{"op":"replace","text":"- seed","cursor":1,"composing":true}]));
+        k.bench.settle();
+        let mut edits = end;
+        edits
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"op":"returnKey"}));
+        k.send(edits);
+        k.check("seed", "old:true|old:false|key:seed|");
+    }
+}
+
+#[test]
 fn one_replacement_already_delivered_the_whole_text() {
     let k = Keyboard::open("test-typing-one", PAGE);
     k.type_text("- abc");
@@ -147,6 +212,58 @@ fn a_page_can_move_focus_without_removing_the_old_editor() {
     k.type_text("- ");
     k.type_text("x");
     k.check("x", "old:- |new:x|");
+}
+
+#[test]
+fn typing_follows_each_focus_move_but_never_leaves_a_secure_chain() {
+    for rendered in [false, true] {
+        for (middle, last, reaches_last) in [
+            ("", "", true),
+            ("type:'password',", "", false),
+            ("autoComplete:'current-password',", "", false),
+            ("autoComplete:'new-password',", "type:'password',", true),
+        ] {
+            let page = r#"function render(){
+                const b=useEditor(),c=useEditor(),log=useLocal('');
+                const say=s=>log.set(log.value+s+'|');
+                return h('page',{},
+                    h('input',{'data-testid':'old','aria-label':'A',maxLength:1,onChange(t){say('a'+t);b.focus()}}),
+                    h('input',{MIDDLE ref:b,'aria-label':'B',maxLength:1,onChange(t){say('b'+t);c.focus()}}),
+                    h('input',{LAST ref:c,'aria-label':'C',onChange(t){say('c'+t)}}),
+                    h('text',{'data-testid':'log'},log.value||'_'))
+            }"#.replace("MIDDLE",middle).replace("LAST",last);
+            let k = Keyboard::open("test-typing-chain", &page);
+            for digit in ["1", "2", "3"] {
+                k.type_text(digit);
+                if rendered {
+                    k.bench.host.request_frame();
+                    k.bench.platform.settle(&[]);
+                }
+            }
+            k.bench.settle();
+            assert_eq!(
+                k.bench.text("log"),
+                if reaches_last { "a1|b2|c3|" } else { "a1|b2|" }
+            );
+        }
+    }
+}
+
+#[test]
+fn a_word_started_before_the_move_can_only_replace_its_suffix() {
+    let page = PAGE
+        .replace("t.startsWith('- ')", "t==='h'")
+        .replace("t.slice(2)", "'!'");
+    let k = Keyboard::open("test-typing-prefix", &page);
+    for t in ["h", "he", "hel", "other", "hay", "ha", "h", "hi"] {
+        k.send(json!([{"op":"replace","text":t,"cursor":1,"composing":true}]));
+    }
+    k.type_text("hit");
+    k.type_text("x");
+    k.check(
+        "!itx",
+        "old:h|new:!e|new:!el|new:!ay|new:!a|new:!|new:!i|new:!it|new:!itx|",
+    );
 }
 
 fn back(before: u32) -> Value {

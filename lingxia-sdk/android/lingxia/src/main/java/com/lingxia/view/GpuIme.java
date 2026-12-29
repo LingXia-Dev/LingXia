@@ -104,11 +104,17 @@ final class GpuIme {
     private boolean holdText(CharSequence text,int cursor,boolean composing) {
         if (!waits()) return false;
         Object session=wrapper; String typed=text == null ? "" : text.toString();
+        // A Return keeps the word that is waiting to be composed.
+        if (!composing && typed.equals("\n")) return hold(false,editor -> editor.commitText(typed,cursor));
+        if (!composing && GpuInputConnection.endsWithReturn(typed)) {
+            return holdText(typed.substring(0,typed.length()-1),1,false) && holdText("\n",1,false);
+        }
         held.text(place(),composing,() -> {
             if (connection == null) return;
             // The keyboard lost its composition with the editor it was in: the letters stay, as plain text.
             if (composing && session != null && session == wrapper) connection.setComposingText(typed,cursor);
-            else connection.commitText(typed,composing ? 1 : cursor);
+            else if (composing) connection.replace(typed,1,false);
+            else connection.commitText(typed,cursor);
         });
         return true;
     }
@@ -344,11 +350,11 @@ final class GpuIme {
         config=input == null ? null : input.json;
         final long created=epoch;
         connection=new GpuInputConnection(view,identity(node),token,state,new GpuInputConnection.Sink() {
-            @Override public void send(long revision,JSONArray edits,boolean submit) {
+            @Override public void send(long revision,JSONArray edits) {
                 final GpuInputConnection current=connection;
                 JSONObject[] batch=new JSONObject[edits.length()];
                 for (int i=0; i<batch.length; i++) batch[i]=edits.optJSONObject(i);
-                JSONObject message=GpuFrame.InputRequest.edit(current.identity,current.token,batch,submit);
+                JSONObject message=GpuFrame.InputRequest.edit(current.identity,current.token,batch,false);
                 host.request(message,reply -> {
                     if (created != epoch || current != connection) return;
                     String moved=reply == null ? null : new GpuFrame.InputReply(reply).movedTo();
@@ -368,7 +374,7 @@ final class GpuIme {
                         invalidateWrapper(); manager.restartInput(view);
                     }
                     resume();
-                    if (submit && ime().hideOnSubmit()) manager.hideSoftInputFromWindow(view.getWindowToken(),0);
+                    if (Boolean.TRUE.equals(new GpuFrame.InputReply(reply).hideOnSubmit())) manager.hideSoftInputFromWindow(view.getWindowToken(),0);
                     host.render(needsViewRender(reply));
                 });
             }
@@ -479,7 +485,12 @@ final class GpuIme {
             // The keyboard types on until it meets the next editor: that gets what waits.
             @Override public boolean commitText(CharSequence text,int cursor) { return holdText(text,cursor,false); }
             @Override public boolean setComposingText(CharSequence text,int cursor) { return holdText(text,cursor,true); }
-            @Override public boolean sendKeyEvent(android.view.KeyEvent event) { return false; }
+            @Override public boolean performEditorAction(int action) {
+                return hold(false,editor -> editor.performEditorAction(action));
+            }
+            @Override public boolean sendKeyEvent(android.view.KeyEvent event) {
+                return GpuInputConnection.isReturn(event) && hold(false,editor -> editor.sendKeyEvent(event));
+            }
         };
     }
     private void invalidateWrapper() {

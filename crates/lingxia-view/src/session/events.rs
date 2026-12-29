@@ -641,42 +641,13 @@ impl ViewSession {
                 left: false,
             });
         }
-        let token = self.inputs.reply(identity, false).token;
-        let (multiline, submit_on_enter) = self
-            .retained
-            .as_ref()
-            .and_then(|r| r.nodes.iter().find(|n| n.identity == identity))
-            .map_or((false, false), |n| {
-                (
-                    n.tag == "textarea",
-                    n.input.as_ref().is_some_and(|input| input.submit_on_enter),
-                )
-            });
-        use crate::text::input::Edit;
-        let mut left = false;
-        match key {
-            _ if commanded => left = true,
-            Key::Activate | Key::ShiftEnter
-                if multiline && (key == Key::ShiftEnter || !submit_on_enter) =>
-            {
-                let line_break = Edit::Replace {
-                    text: "\n".into(),
-                    cursor: 1,
-                    composing: false,
-                };
-                self.edit_input(token, identity, &[line_break], false)?;
-            }
-            Key::Activate | Key::ShiftEnter => {
-                self.edit_input(token, identity, &[], true)?;
-            }
-            key => {
-                let motions = key.motions(Key::APPLE);
-                left = motions.is_empty();
-                if !left {
-                    let edits: Vec<_> = motions.into_iter().map(Edit::Move).collect();
-                    self.edit_heard(token, identity, &edits)?;
-                }
-            }
+        let motions = key.motions(Key::APPLE);
+        let left = commanded || motions.is_empty();
+        if !left {
+            use crate::text::input::Edit;
+            let token = self.inputs.reply(identity, false).token;
+            let edits: Vec<_> = motions.into_iter().map(Edit::Move).collect();
+            self.edit_heard(token, identity, &edits)?;
         }
         Ok(KeyRun { ran: true, left })
     }

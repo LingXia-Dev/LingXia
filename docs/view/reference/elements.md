@@ -268,10 +268,10 @@ Binding: `bind={local}` with a `useLocal<string>` cell, `value` plus `onChange(v
 | `inputMode` | `"text" \| "numeric" \| "decimal" \| "tel" \| "email"` |  | The on-screen keyboard to show, without changing what is accepted. |
 | `autoFocus` | `boolean` |  | Focus the editor when it first appears. |
 | `disabled` | `boolean` |  | Refuses input, shows the disabled style and leaves the Tab order; it stays in accessibility, marked unavailable. A control that must stay reachable to explain itself takes `aria-disabled` instead. |
-| `onSubmit` | `(event: SubmitEvent) => void` |  | Called with the text for the keyboard's action key, or Enter on a single-line editor. |
+| `onSubmit` | `(event: SubmitEvent) => void` |  | Called with the text when Return submits the field. |
 | `maxLength` | `number` |  | The most characters it holds; typing stops there. |
 | `autoComplete` | `AutoComplete` |  | What the value is, so the system can offer saved or received values, such as a one-time code. |
-| `enterKeyHint` | `"enter" \| "done" \| "go" \| "next" \| "previous" \| "search" \| "send"` |  | The label of the keyboard's action key. |
+| `enterKeyHint` | `"enter" \| "done" \| "go" \| "next" \| "previous" \| "search" \| "send"` |  | The label of the keyboard's action key. In a `<textarea>`, `send`, `go`, `done` and `search` make Return call `onSubmit`. Shift+Return breaks the line. |
 | `autoCapitalize` | `"none" \| "sentences" \| "words" \| "characters" \| "off" \| "on"` |  | Which letters the keyboard capitalizes on its own. |
 | `spellCheck` | `boolean` |  | Whether misspellings are marked and corrected. |
 | `min` | `number \| string` |  | The lowest value: a number for `type="number"`, a date or time string for a picker. |
@@ -314,10 +314,10 @@ Binding: `bind={local}` with a `useLocal<string>` cell, `value` plus `onChange(v
 | `inputMode` | `"text" \| "numeric" \| "decimal" \| "tel" \| "email"` |  | The on-screen keyboard to show, without changing what is accepted. |
 | `autoFocus` | `boolean` |  | Focus the editor when it first appears. |
 | `disabled` | `boolean` |  | Refuses input, shows the disabled style and leaves the Tab order; it stays in accessibility, marked unavailable. A control that must stay reachable to explain itself takes `aria-disabled` instead. |
-| `onSubmit` | `(event: SubmitEvent) => void` |  | Called with the text for the keyboard's action key, or Enter on a single-line editor. |
+| `onSubmit` | `(event: SubmitEvent) => void` |  | Called with the text when Return submits the field. |
 | `maxLength` | `number` |  | The most characters it holds; typing stops there. |
 | `autoComplete` | `AutoComplete` |  | What the value is, so the system can offer saved or received values, such as a one-time code. |
-| `enterKeyHint` | `"enter" \| "done" \| "go" \| "next" \| "previous" \| "search" \| "send"` |  | The label of the keyboard's action key. |
+| `enterKeyHint` | `"enter" \| "done" \| "go" \| "next" \| "previous" \| "search" \| "send"` |  | The label of the keyboard's action key. In a `<textarea>`, `send`, `go`, `done` and `search` make Return call `onSubmit`. Shift+Return breaks the line. |
 | `autoCapitalize` | `"none" \| "sentences" \| "words" \| "characters" \| "off" \| "on"` |  | Which letters the keyboard capitalizes on its own. |
 | `spellCheck` | `boolean` |  | Whether misspellings are marked and corrected. |
 

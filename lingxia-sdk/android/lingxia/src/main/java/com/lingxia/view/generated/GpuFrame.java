@@ -74,6 +74,7 @@ public final class GpuFrame {
     public static final String INPUT_EDIT_MOVE = "move";
     public static final String INPUT_EDIT_SELECT_ALL = "selectAll";
     public static final String INPUT_EDIT_FINISH_COMPOSITION = "finishComposition";
+    public static final String INPUT_EDIT_RETURN_KEY = "returnKey";
     public static final String INPUT_EDIT_UNDO = "undo";
     public static final String INPUT_EDIT_REDO = "redo";
     public static final String INPUT_EDIT_COPY = "copy";
@@ -802,6 +803,8 @@ public final class GpuFrame {
         public static JSONObject selectAll() { return GpuFrame.message("op", "selectAll"); }
         /** A `finishComposition` InputEdit. */
         public static JSONObject finishComposition() { return GpuFrame.message("op", "finishComposition"); }
+        /** A `returnKey` InputEdit. */
+        public static JSONObject returnKey() { return GpuFrame.message("op", "returnKey"); }
         /** A `undo` InputEdit. */
         public static JSONObject undo() { return GpuFrame.message("op", "undo"); }
         /** A `redo` InputEdit. */
@@ -1409,6 +1412,8 @@ public final class GpuFrame {
         public Boolean needsViewRender() { return GpuFrame.readBoolean(json, "needsViewRender", false); }
         /** `movedTo`: string? */
         public String movedTo() { return GpuFrame.readString(json, "movedTo", false); }
+        /** `hideOnSubmit`: bool? */
+        public Boolean hideOnSubmit() { return GpuFrame.readBoolean(json, "hideOnSubmit", false); }
         /** `selection`: u32[2]? */
         public long[] selection() { return (long[]) GpuFrame.array(GpuFrame.readArray(json, "selection", false), 1, "long", true); }
     }

@@ -18,7 +18,7 @@ import java.util.TreeMap;
 /** UI-thread IME mirror. The native editor remains authoritative after worker acknowledgement. */
 final class GpuInputConnection extends BaseInputConnection {
     interface Sink {
-        void send(long revision, JSONArray edits, boolean submit);
+        void send(long revision, JSONArray edits);
         /** {@code files}: the clipboard's content URIs, for the host to copy, or null. */
         void paste(String text, String html, boolean plain, android.net.Uri[] files);
         void changed();
@@ -52,7 +52,7 @@ final class GpuInputConnection extends BaseInputConnection {
     /** Batches the keyboard opened while its edits waited. */
     private int waitingBatches;
     private int depth, queuedBytes, pendingBytes;
-    private boolean closed, submitting, submitPending, historyPending, movePending, canUndo, canRedo;
+    private boolean closed, submitPending, historyPending, movePending, canUndo, canRedo;
     private JSONArray queued = new JSONArray();
     private final TreeMap<Long, Integer> pending = new TreeMap<>();
     private long revision;
@@ -86,7 +86,7 @@ final class GpuInputConnection extends BaseInputConnection {
     }
     long revision() { return revision; }
     String text() { return text; }
-    boolean settled() { return !closed && depth == 0 && queued.length() == 0 && pending.isEmpty() && !submitting; }
+    boolean settled() { return !closed && depth == 0 && queued.length() == 0 && pending.isEmpty(); }
     /** An undo, redo, cut, select all or caret key is out: only the core knows what it leaves. */
     boolean awaitsCore() { return historyPending || movePending; }
     boolean isClosed() { return closed; }
@@ -152,7 +152,7 @@ final class GpuInputConnection extends BaseInputConnection {
         if (depth > 0) { depth=0; flush(); }
     }
     private boolean reserve(JSONObject... edits) {
-        if (closed || awaitsCore() || submitting || queued.length() + edits.length > MAX_EDITS || pending.size() >= MAX_EDITS) return false;
+        if (closed || awaitsCore() || queued.length() + edits.length > MAX_EDITS || pending.size() >= MAX_EDITS) return false;
         int bytes = 0;
         for (JSONObject edit : edits) bytes += edit.toString().getBytes(StandardCharsets.UTF_8).length + EDIT_OVERHEAD;
         if (pendingBytes + queuedBytes + bytes > MAX_PENDING_BYTES) return false;
@@ -163,11 +163,11 @@ final class GpuInputConnection extends BaseInputConnection {
         if (depth == 0) flush();
     }
     private void flush() {
-        if (queued.length() == 0 && !submitting) return;
-        JSONArray edits = queued; boolean submit = submitting; int bytes = queuedBytes;
-        queued = new JSONArray(); queuedBytes = 0; submitting = false; submitPending|=submit;
+        if (queued.length() == 0) return;
+        JSONArray edits = queued; int bytes = queuedBytes;
+        queued = new JSONArray(); queuedBytes = 0;
         pending.put(++revision, bytes); pendingBytes += bytes;
-        sink.send(revision, edits, submit);
+        sink.send(revision, edits);
         sink.changed();
     }
     static boolean boundary(String value, int offset) {
@@ -187,10 +187,12 @@ final class GpuInputConnection extends BaseInputConnection {
         }
         return true;
     }
-    private boolean replace(CharSequence value, int cursor, boolean composing) {
-        return replace(value,cursor,composing,false);
+    private enum Insertion { TEXT, KEY, RETURN }
+    boolean replace(CharSequence value, int cursor, boolean composing) {
+        return replace(value,cursor,composing,Insertion.TEXT);
     }
-    private boolean replace(CharSequence value, int cursor, boolean composing, boolean key) {
+    private boolean replace(CharSequence value, int cursor, boolean composing, Insertion source) {
+        boolean key = source != Insertion.TEXT;
         if (closed || value == null) return false;
         String typed = value.toString();
         if (!validText(typed)) return false;
@@ -201,13 +203,17 @@ final class GpuInputConnection extends BaseInputConnection {
         String next = text.substring(0,start) + insert + text.substring(end);
         long position = cursor > 0 ? (long)start + insert.length() + cursor - 1 : (long)start + cursor;
         int selection = (int)Math.max(0, Math.min(next.length(), position));
-        JSONObject replacement=GpuFrame.InputEdit.replace(typed,cursor,composing);
-        JSONObject[] edits=key && composeStart >= 0 ? new JSONObject[]{GpuFrame.InputEdit.finishComposition(),replacement} : new JSONObject[]{replacement};
+        JSONObject replacement=source == Insertion.RETURN ? GpuFrame.InputEdit.returnKey()
+            : GpuFrame.InputEdit.replace(typed,cursor,composing);
+        JSONObject[] edits=source == Insertion.KEY && composeStart >= 0
+            ? new JSONObject[]{GpuFrame.InputEdit.finishComposition(),replacement} : new JSONObject[]{replacement};
         if (!validText(next) || !boundary(next, selection) || !reserve(edits)) return false;
         text = next; anchor = focus = selection;
         composeStart = composing && !insert.isEmpty() ? start : -1;
         composeEnd = composeStart >= 0 ? start + insert.length() : -1;
-        changed(); return true;
+        // Return ends the request even inside a batch so the page can hold what follows.
+        if (source == Insertion.RETURN) flush(); else changed();
+        return true;
     }
     private String fit(String insert, int start, int end) {
         if (maxLength < 0) return insert;
@@ -218,7 +224,16 @@ final class GpuInputConnection extends BaseInputConnection {
         if (Character.isHighSurrogate(insert.charAt(room - 1))) room--;
         return insert.substring(0, room);
     }
-    @Override public boolean commitText(CharSequence text, int cursor) { return sink.holdText(text,cursor,false) || replace(text,cursor,false); }
+    /** Some keyboards commit the word they compose and its Return as one text. */
+    static boolean endsWithReturn(CharSequence text) {
+        return text != null && text.length() > 1 && TextUtils.indexOf(text,'\n') == text.length()-1;
+    }
+    @Override public boolean commitText(CharSequence text, int cursor) {
+        if (sink.holdText(text,cursor,false)) return true;
+        if (TextUtils.equals(text,"\n")) return returnKey();
+        if (composeStart >= 0 && endsWithReturn(text)) return replace(text.subSequence(0,text.length()-1),1,false) && returnKey();
+        return replace(text,cursor,false);
+    }
     boolean replaceAll(String value) {
         value = fit(value, 0, text.length());
         if (!validText(value) || !reserve(GpuFrame.InputEdit.finishComposition(),
@@ -276,7 +291,7 @@ final class GpuInputConnection extends BaseInputConnection {
     @Override public boolean deleteSurroundingTextInCodePoints(int before,int after) { return delete(before,after,true); }
     /** What is selected goes, or what is beside the caret, counted from there: the core may have changed the text since. */
     private boolean deleteKey(KeyEvent event) {
-        if (anchor != focus) return replace("",1,false,true);
+        if (anchor != focus) return replace("",1,false,Insertion.KEY);
         // Use the device's TextView deletion rules, without giving it the authoritative buffer.
         android.text.SpannableStringBuilder candidate=new android.text.SpannableStringBuilder(text);
         android.text.Selection.setSelection(candidate,anchor,focus);
@@ -301,8 +316,15 @@ final class GpuInputConnection extends BaseInputConnection {
     }
     @Override public boolean performEditorAction(int action) {
         if (sink.waits() && sink.hold(false,editor -> editor.performEditorAction(action))) return true;
-        if (closed || awaitsCore() || submitting || queued.length() >= MAX_EDITS || pending.size() >= MAX_EDITS) return false;
-        submitting=true; composeStart=composeEnd=-1; changed(); return true;
+        return returnKey();
+    }
+    private boolean returnKey() {
+        if (returnInsertsNewline) return replace("\n",1,false,Insertion.RETURN);
+        if (!reserve(GpuFrame.InputEdit.returnKey())) return false;
+        submitPending=true;
+        composeStart=composeEnd=-1;
+        flush();
+        return true;
     }
     private String pasteText() { return clipboardText(clipboard); }
     /** Plain clipboard text of any length, or null. */
@@ -392,7 +414,7 @@ final class GpuInputConnection extends BaseInputConnection {
             }
             String value=pasteText();
             // Without text it leaves what is selected.
-            return value != null && !value.isEmpty() && replace(value,1,false,true);
+            return value != null && !value.isEmpty() && replace(value,1,false,Insertion.KEY);
         }
         return false;
     }
@@ -443,6 +465,9 @@ final class GpuInputConnection extends BaseInputConnection {
         composeStart=composeEnd=-1; movePending=true;
         changed(); return true;
     }
+    static boolean isReturn(KeyEvent event) {
+        return event.getKeyCode() == KeyEvent.KEYCODE_ENTER || event.getKeyCode() == KeyEvent.KEYCODE_NUMPAD_ENTER;
+    }
     @Override public boolean sendKeyEvent(KeyEvent event) {
         if (event.getAction() == KeyEvent.ACTION_DOWN
             && sink.waits() && sink.hold(event.getKeyCode(),event.getRepeatCount() > 0,editor -> editor.sendKeyEvent(event))) return true;
@@ -463,13 +488,11 @@ final class GpuInputConnection extends BaseInputConnection {
             }
         }
         if (event.getKeyCode() == KeyEvent.KEYCODE_DEL || event.getKeyCode() == KeyEvent.KEYCODE_FORWARD_DEL) return deleteKey(event);
-        if (event.getKeyCode() == KeyEvent.KEYCODE_ENTER) {
-            if (returnInsertsNewline || (multiline && event.isShiftPressed())) return replace("\n",1,false,true);
-            // A hardware Enter confirming preedit must not also send the message.
-            if (multiline && composeStart >= 0) return finishComposingText();
-            return performEditorAction(0);
+        if (isReturn(event)) {
+            if (event.isShiftPressed()) return !multiline || replace("\n",1,false,Insertion.KEY);
+            return returnKey();
         }
         int code=event.getUnicodeChar();
-        return code != 0 && (code & android.view.KeyCharacterMap.COMBINING_ACCENT) == 0 && replace(new String(Character.toChars(code)),1,false,true);
+        return code != 0 && (code & android.view.KeyCharacterMap.COMBINING_ACCENT) == 0 && replace(new String(Character.toChars(code)),1,false,Insertion.KEY);
     }
 }
