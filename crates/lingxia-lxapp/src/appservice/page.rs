@@ -1098,26 +1098,28 @@ impl PageSvc {
     /// teardown owns protocol close frames; this must never consult or post to
     /// a successor document.
     pub(crate) async fn close_channels(&self, error: RpcError) {
-        let channels = {
-            let mut state = self.state.lock().await;
-            std::mem::take(&mut state.channels)
-        };
-        let mut callbacks = Vec::new();
+        let channels = std::mem::take(&mut self.state.lock().await.channels);
+        self.settle_removed_channels(channels, error);
+    }
+
+    /// Ends channels no longer in `state.channels`; nothing else can reach their close listener.
+    fn settle_removed_channels(
+        &self,
+        channels: impl IntoIterator<Item = (ChannelKey, ChannelState)>,
+        error: RpcError,
+    ) {
+        let ctx = self.get_ctx();
         for (key, channel) in channels {
             let _ = channel.cancel_tx.send(true);
-            if let Some(callback) = channel.listeners.borrow_mut().on_close.take() {
-                callbacks.push((key.work_id, channel.outbound, callback));
-            }
-        }
-        let Some(ctx) = self.get_ctx() else {
-            return;
-        };
-        for (work_id, outbound, callback) in callbacks {
+            let on_close = channel.listeners.borrow_mut().on_close.take();
+            let (Some(ctx), Some(on_close)) = (&ctx, on_close) else {
+                continue;
+            };
             let error = error.clone();
-            super::context_lifecycle::spawn(&ctx, move |ctx| {
-                with_document_callback_work(Some(work_id), outbound, async move {
+            super::context_lifecycle::spawn(ctx, move |ctx| {
+                with_document_callback_work(Some(key.work_id), channel.outbound, async move {
                     let info = close_info(&ctx, Some(&error));
-                    let _ = callback.call_async::<_, ()>(None, (info,)).await;
+                    let _ = on_close.call_async::<_, ()>(None, (info,)).await;
                 })
             });
         }
@@ -1143,15 +1145,10 @@ impl PageSvc {
             state.active_session_work = cancel_active_work(state.active_session_work, work_id);
             let work_cancel = state.work_cancellations.remove(&work_id);
 
-            let mut channels = Vec::new();
-            state.channels.retain(|key, channel| {
-                if key.work_id == work_id {
-                    channels.push(channel.cancel_tx.clone());
-                    false
-                } else {
-                    true
-                }
-            });
+            let channels: Vec<_> = state
+                .channels
+                .extract_if(|key, _| key.work_id == work_id)
+                .collect();
             let mut callbacks = Vec::new();
             state.state_callback.retain(|_, callback| {
                 if callback.work_id == Some(work_id) {
@@ -1171,9 +1168,10 @@ impl PageSvc {
         if let Some(work_cancel) = work_cancel {
             let _ = work_cancel.send(true);
         }
-        for channel in channels {
-            let _ = channel.send(true);
-        }
+        self.settle_removed_channels(
+            channels,
+            RpcError::new(code::ABORT, Some("Page closed".to_string())),
+        );
         let Some(ctx) = self.get_ctx() else {
             return;
         };

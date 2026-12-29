@@ -112,12 +112,7 @@ pub async fn calls(id: &str, action: &str) -> Result<Value, String> {
 }
 
 pub async fn calls_with(id: &str, action: &str, params: Option<Value>) -> Result<Value, String> {
-    let (view, generation) = until("the page connects", async || {
-        let view = view(id)?;
-        let generation = (*view.connection.lock().unwrap())?;
-        Some((view, generation))
-    })
-    .await;
+    let (view, generation) = connected(id).await;
     static CALLS: AtomicU64 = AtomicU64::new(0);
     let call = format!("{action}-{}", CALLS.fetch_add(1, Ordering::Relaxed));
     let event = GpuViewEvent::Call {
@@ -134,6 +129,29 @@ pub async fn calls_with(id: &str, action: &str, params: Option<Value>) -> Result
         view.replies.lock().unwrap().remove(&call)
     })
     .await
+}
+
+async fn connected(id: &str) -> (Arc<View>, GpuViewGeneration) {
+    until("the page connects", async || {
+        let view = view(id)?;
+        let generation = (*view.connection.lock().unwrap())?;
+        Some((view, generation))
+    })
+    .await
+}
+
+/// The View opens a channel to `topic` of page `id`.
+pub async fn opens_channel(id: &str, topic: &str) {
+    let (view, generation) = connected(id).await;
+    let event = GpuViewEvent::ChannelOpen {
+        id: "channel".into(),
+        topic: topic.into(),
+        params: None,
+    };
+    let endpoint = view.clone() as Arc<dyn GpuPageView>;
+    view.page
+        .gpu_view_event(&endpoint, generation, event)
+        .unwrap();
 }
 
 #[track_caller]
