@@ -95,13 +95,13 @@ HarmonyOS there; both without `~`, for which your shell would put this machine's
 
 ### What it does
 
-In a full run of a pull request (`full-ci`) or a dispatch on a branch it takes the macOS jobs that need no
-window, no port and no secret, one at a time. `mac-runner/rules.sh` has the list, with the minutes each
-needs: `Build CLI (macos)` first, for which the others wait, then `View unit tests`, `Clippy`,
+On a push to `main`, a full pull request run (`full-ci`) or a dispatch on a topic branch, our Mac
+takes one job at a time. Each needs no window, port or secret. `mac-runner/rules.sh` lists the jobs
+and their minutes. `Build CLI (macos)` goes first, followed by `View unit tests`, `Clippy`,
 `example-macos`, `Apple SDK Source Package`, `example-ios`, `View corpus`, `Harmony SDK HAR`. On GitHub's
-Macs stay `automation-macos-showcase`, `runner-macos-arm64` and `macOS windows and pictures`. All of
-`main`, releases, forks, bots and pull requests with new packages stay there too. Of what is released,
-only the HarmonyOS SDK is built on our Mac (see below).
+Macs stay `automation-macos-showcase`, `runner-macos-arm64` and `macOS windows and pictures`.
+Dispatches of `main`, release branches, merge queues, forks, bots and runs with new packages stay
+there too. Only the HarmonyOS SDK uses our Mac in a release (see below).
 
 - **Who chooses.** `Our Mac or GitHub's` plans the whole run once, after Format and Workflow lint. A job
   goes to our Mac if that would be done with it within 65 minutes, the work other runs have planned
@@ -118,11 +118,11 @@ only the HarmonyOS SDK is built on our Mac (see below).
 - **Second attempts.** "Re-run failed jobs" repeats neither the plan nor the watch, and a job for a Mac
   that is gone would wait 24 hours, so it always uses GitHub's machines, and a HarmonyOS job is
   left out. "Re-run all jobs" plans anew.
-- **`main` never.** Every job of its runs can write the caches the signed Runner is built with.
+- Only GitHub's machines save caches. When our Mac builds the CLI on `main`, GitHub's Macs
+  resolve it independently before signing the Runner or saving caches.
 - `runner-macos-arm64` builds without the cloud provider in a run our Mac has a part in: what it made may
   have been changed by code of another pull request.
-- It builds with its own Xcode, GitHub with the pinned 26.0. What passes here and fails there shows
-  on the push to `main`, before any release.
+- Our Mac uses its own Xcode. Dispatch CI on `main` to check with GitHub's pinned Xcode.
 - It takes no job under 12 GB free (`--floor`), and keeps up to 20 GB of build output (`--limit`) beside
   about 6 GB of toolchain and downloads. With 40 GB to share, a job then has at least 8 GB to grow.
 - `machine.sh` pins the runner's version. GitHub refuses it 63 days after a newer one.
@@ -149,14 +149,13 @@ have them, its name in `JOBS` of `Our Mac or GitHub's`; `test-mac-runner.sh` say
 ### What protects the Mac
 
 - Whoever has write access to the repository can run code on it.
-- The hook on the Mac refuses forks, bots, `main`, other workflows and other jobs, but for the
+- The hook on the Mac refuses forks, bots, dispatches of `main`, other workflows and other jobs, but for the
   release job above, and ends the runner's worker, because GitHub's runner goes on with some steps
   after a hook that fails.
 - Jobs run as `ci`, a user for them alone, in a sandbox (`sandbox.sb`): no other home, no keychain,
   no window, outward only port 443, and nothing served. A firewall rule keeps `ci` from the Mac's own
   services and the home network; without it no job is taken. The processes a job leaves are ended.
-- Kept build output and the home of `ci` are shared by all pull requests. That is why no job there
-  is given a secret.
+- CI jobs share build output and the home of `ci`. None gets a secret.
 - A job can read the runner's own key. With it somebody can pose as our runner from elsewhere,
   without the hook, and take its jobs until `down`; those jobs carry no secret.
 

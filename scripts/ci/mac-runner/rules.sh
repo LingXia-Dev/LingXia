@@ -50,15 +50,18 @@ mac_takes() {
 }
 
 # Whether the run described by GITHUB_* may use our Mac. Prints why not.
-# `main` stays on GitHub's: any job of its runs can write the caches that the signed Runner is built
-# with, and it proves the pinned Xcode. So does a release branch. A merge queue's payload does not say
-# whether its change came from a fork.
+# Only GitHub's machines save caches. A dispatch of main tests the pinned Xcode.
+# A merge queue's payload does not say whether its change came from a fork.
 trusted_run() {
   case ${GITHUB_ACTOR:-} in
     '') echo "no actor"; return 1 ;;
     *'[bot]') echo "started by a bot, ${GITHUB_ACTOR}"; return 1 ;;
   esac
   case ${GITHUB_EVENT_NAME:-} in
+    push)
+      [[ ${GITHUB_REPOSITORY:-} == LingXia-Dev/LingXia && ${GITHUB_REF:-} == refs/heads/main ]] ||
+        { echo "not a push to our main"; return 1; }
+      ;;
     workflow_dispatch)
       case ${GITHUB_REF:-} in
         '' | refs/heads/main | refs/heads/release/* | refs/tags/*) echo "a run of ${GITHUB_REF:-nothing}"; return 1 ;;

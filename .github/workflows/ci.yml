@@ -34,8 +34,7 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.focus || 'auto' }}
-  # Superseded PR pushes are cancelled; main runs always finish so their
-  # rust-cache gets saved (PRs restore it) — a cancelled main run saves none.
+  # Let main finish so GitHub's machines save the caches pull requests restore.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
@@ -582,9 +581,8 @@ jobs:
         if: ${{ (inputs.focus || 'auto') == 'auto' }}
         run: cargo fmt --all -- --check
 
-  # Resolve/build the release lingxia + lxdev binaries ONCE per OS and share them
-  # via short-lived workflow artifacts so downstream jobs download in ~3s instead
-  # of compiling lingxia-cli in parallel across 15+ jobs.
+  # Share lingxia and lxdev by workflow artifact within each OS. On main, a CLI
+  # from our Mac stays with its jobs (see share_cli).
   build-cli-linux:
     needs: changes
     if: ${{ needs.changes.outputs.rust == 'true' || needs.changes.outputs.i18n == 'true' || needs.changes.outputs.automation_types == 'true' || needs.changes.outputs.templates == 'true' || needs.changes.outputs.android == 'true' || needs.changes.outputs.sdk_android == 'true' || needs.changes.outputs.harmony == 'true' || needs.changes.outputs.npm == 'true' || needs.changes.outputs.harmony_sdk == 'true' }}
@@ -629,6 +627,8 @@ jobs:
       actions: read
     outputs:
       jobs: ${{ steps.plan.outputs.jobs }}
+      # GitHub's Macs sign the Runner and save main's caches. Keep our Mac's CLI out of both.
+      share_cli: ${{ github.ref != 'refs/heads/main' || !contains(steps.plan.outputs.jobs, ' build-cli-macos ') }}
       # "Re-run failed jobs" repeats neither this choice nor the watch: such an attempt runs on
       # GitHub's machines. "Re-run all jobs" chooses anew.
       attempt: ${{ github.run_attempt }}
@@ -1271,7 +1271,7 @@ jobs:
       - uses: ./.github/actions/resolve-cli
         with:
           fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
-          use-artifact: 'true'
+          use-artifact: ${{ runner.environment == 'self-hosted' || needs.mac.outputs.share_cli == 'true' }}
 
       - name: Install the showcase
         working-directory: examples/lingxia-showcase/lxapp
@@ -1320,7 +1320,7 @@ jobs:
       - uses: ./.github/actions/resolve-cli
         with:
           fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
-          use-artifact: 'true'
+          use-artifact: ${{ needs.mac.outputs.share_cli == 'true' }}
       - uses: ./.github/actions/bootstrap-apple-sdk
         with:
           cli: ./target/debug/lingxia
@@ -1407,7 +1407,7 @@ jobs:
       - uses: ./.github/actions/resolve-cli
         with:
           fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
-          use-artifact: 'true'
+          use-artifact: ${{ runner.environment == 'self-hosted' || needs.mac.outputs.share_cli == 'true' }}
       - uses: ./.github/actions/bootstrap-apple-sdk
         with:
           cli: ./target/debug/lingxia
@@ -1690,7 +1690,7 @@ jobs:
 
   showcase-automation:
     # The longest job of the run: it waits for nothing but the CLI.
-    needs: [changes, fmt, workflow-lint, build-cli-macos]
+    needs: [changes, fmt, workflow-lint, mac, build-cli-macos]
     name: automation-macos-showcase
     if: ${{ !failure() && !cancelled() && needs.build-cli-macos.result == 'success' && needs.changes.outputs.automation_macos == 'true' }}
     runs-on: macos-latest
@@ -1715,7 +1715,7 @@ jobs:
       - uses: ./.github/actions/resolve-cli
         with:
           fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
-          use-artifact: 'true'
+          use-artifact: ${{ needs.mac.outputs.share_cli == 'true' }}
       - uses: ./.github/actions/bootstrap-apple-sdk
         with:
           cli: ./target/debug/lingxia
@@ -1845,7 +1845,7 @@ jobs:
       - uses: ./.github/actions/resolve-cli
         with:
           fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
-          use-artifact: 'true'
+          use-artifact: ${{ runner.environment == 'self-hosted' || needs.mac.outputs.share_cli == 'true' }}
       - uses: ./.github/actions/bootstrap-apple-sdk
         with:
           cli: ./target/debug/lingxia
@@ -1908,7 +1908,7 @@ jobs:
   # tests (lingxia-transfer wall-clock ordering, live-shell terminal sessions).
   # PR gates skip it so it cannot occupy a macOS slot behind Clippy / examples.
   rust-test:
-    needs: [changes, build-cli-macos]
+    needs: [changes, mac, build-cli-macos]
     if: ${{ needs.changes.outputs.rust_test == 'true' }}
     name: Test
     runs-on: macos-latest
@@ -1931,9 +1931,12 @@ jobs:
       - uses: ./.github/actions/build-web-runtime
 
       - uses: ./.github/actions/resolve-cli
+        # A release build on a miss stays out of the shared macOS debug cache.
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/cli
         with:
           fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
-          use-artifact: 'true'
+          use-artifact: ${{ needs.mac.outputs.share_cli == 'true' }}
 
       - name: Install the showcase
         working-directory: examples/lingxia-showcase/lxapp
@@ -2049,7 +2052,7 @@ jobs:
       - uses: ./.github/actions/resolve-cli
         with:
           fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
-          use-artifact: 'true'
+          use-artifact: ${{ runner.environment == 'self-hosted' || needs.mac.outputs.share_cli == 'true' }}
 
       - name: Build Apple SDK release artifact
         env:
@@ -2059,7 +2062,7 @@ jobs:
   # What needs a screen, a port on localhost or the fonts of GitHub's macOS, and so never runs on our
   # own Mac. In one job: GitHub has few Macs, and each request for one may find none.
   macos-screen:
-    needs: [changes, build-cli-macos]
+    needs: [changes, mac, build-cli-macos]
     name: macOS windows and pictures
     if: ${{ !failure() && !cancelled() && needs.build-cli-macos.result == 'success' && needs.changes.outputs.full == 'true' && (needs.changes.outputs.rust == 'true' || needs.changes.outputs.npm == 'true' || needs.changes.outputs.macos == 'true' || needs.changes.outputs.sdk_apple == 'true') }}
     runs-on: macos-latest
@@ -2085,7 +2088,7 @@ jobs:
       - uses: ./.github/actions/resolve-cli
         with:
           fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
-          use-artifact: 'true'
+          use-artifact: ${{ needs.mac.outputs.share_cli == 'true' }}
 
       # Each part says for itself whether it failed: a red one hides nothing of the next.
       - name: Test macOS activity viewer against WindowServer
@@ -2473,7 +2476,7 @@ jobs:
       - uses: ./.github/actions/resolve-cli
         with:
           fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
-          use-artifact: 'true'
+          use-artifact: ${{ runner.environment == 'self-hosted' || needs.mac.outputs.share_cli == 'true' }}
 
       # The corpus builds pages with each lxapp's compiled catalogues, which a check writes.
       - name: Compile the lxapps' catalogues

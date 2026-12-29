@@ -84,7 +84,9 @@ plans "${all% harmony-har}" MAC_RUNNER=mac # it has no HarmonyOS tools
 grep -q 'left out, our Mac has no HarmonyOS tools: Harmony SDK HAR' "$work/said" || fail "nobody is told that the tools are missing"
 plans "$all" GITHUB_EVENT_NAME=workflow_dispatch GITHUB_REF=refs/heads/topic
 plans "$all" GITHUB_RUN_ATTEMPT=2 # it is asked only when every job runs again
-plans '' GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/main
+push=(GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/main GITHUB_HEAD_REF= GITHUB_REPOSITORY=LingXia-Dev/LingXia
+  GITHUB_WORKFLOW_REF=LingXia-Dev/LingXia/.github/workflows/ci.yml@refs/heads/main)
+plans '' "${push[@]}" MAC_RUNNER=
 plans '' GITHUB_EVENT_NAME=workflow_dispatch GITHUB_REF=refs/heads/main
 plans '' GITHUB_EVENT_NAME=workflow_dispatch GITHUB_REF=refs/heads/release/v1.0.0
 plans '' GITHUB_HEAD_REF=release/v1.0.0
@@ -100,7 +102,14 @@ asked='ios runner build-cli-macos showcase-automation' && plans 'build-cli-macos
 asked=$all
 # Another run: its plan is the name of its watch, and a job of it that waits for another is not listed.
 full='Our Mac: build-cli-macos view-unit-tests rust-clippy macos '
+jobs 2 "Our Mac: $all " queued ubuntu-latest
+echo '{"workflow_runs":[{"id":2,"event":"push","head_branch":"main"}]}' >"$work/runs-queued"
+runs 1
+plans '' # a pull request goes to GitHub behind 63 minutes of main
+drop "$work/runs-queued"
+runs 1 2
 jobs 2 "$full" queued ubuntu-latest
+plans 'build-cli-macos view-unit-tests rust-clippy' "${push[@]}"
 plans 'build-cli-macos view-unit-tests rust-clippy' # 36 minutes before it
 grep -q 'left out, ours would need 66 minutes: Harmony SDK HAR' "$work/said" || fail "a HAR without a machine is not named"
 jobs 2 "$full" in_progress ubuntu-latest 'Build CLI (macos)' completed lingxia-mac 'View unit tests' in_progress lingxia-mac Clippy queued lingxia-mac
@@ -146,7 +155,17 @@ for job in $all; do hook GITHUB_JOB="$job" || fail "the hook refuses $job"; done
 for job in runner showcase-automation macos-screen rust-test cli 'macos 10' build-cli '' ' '; do
   hook GITHUB_JOB="$job" && fail "a job not in the rules is taken: '$job'"
 done
-hook GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/main && fail "a job of main is taken"
+echo REPOSITORY=LingXia-Dev/LingXia >"$work/etc/settings"
+hook "${push[@]}" || fail "the hook refuses a push to main"
+runs 1
+plans "$all" "${push[@]}"
+for other in GITHUB_REPOSITORY=stranger/LingXia GITHUB_ACTOR='github-actions[bot]' GITHUB_ACTOR= \
+  GITHUB_REF=refs/heads/topic GITHUB_REF=refs/heads/release/v1 GITHUB_REF=refs/tags/main \
+  GITHUB_EVENT_NAME=merge_group GITHUB_EVENT_NAME=workflow_dispatch; do
+  plans '' "${push[@]}" "$other"
+  hook "${push[@]}" "$other" && fail "the hook accepts $other"
+done
+echo REPOSITORY=o/r >"$work/etc/settings"
 hook GITHUB_REPOSITORY=o/other && fail "another repository is served"
 hook GITHUB_WORKFLOW_REF=o/r/.github/workflows/new.yml@refs/heads/main && fail "another workflow is taken"
 pull '{"full_name":"stranger/r"}' User
@@ -264,20 +283,25 @@ source "$scripts/rules.sh"
 [[ $(awk '{ sum += $2 } END { print sum }' <<<"$MAC_JOBS") -le $MAC_QUEUE_MINUTES ]] || fail "one run alone is too much for our Mac"
 ruby -ryaml - "$scripts/../../.." "$MAC_RUNNER_LABEL" "$MAC_JOBS" "$MAC_RELEASE_JOB" "$MAC_RELEASE_NAME" <<'RUBY' || fail "ci.yml and the rules disagree"
 root, label, table, mine, mine_name = ARGV
-jobs = YAML.load_file("#{root}/.github/workflows/ci.yml")['jobs']
+ci = YAML.load_file("#{root}/.github/workflows/ci.yml")
+jobs = ci['jobs']
 bad = []
+bad << 'a newer push cancels main' unless ci.dig('concurrency', 'cancel-in-progress') == "${{ github.ref != 'refs/heads/main' }}"
 needs = ->(job) { [jobs[job]['needs']].flatten.compact }
 known = table.lines.map { |line| line.chomp.split(' ', 3) }.map { |job, _, name| [job, name] }.to_h
 ours = jobs.select { |_, job| job['runs-on'].to_s =~ /#{label}|self-hosted/ }.keys
 bad << "our Mac is asked for by #{ours}" unless ours.sort == known.keys.sort
-# Every action a job names, those of our own composite actions included.
-uses = lambda do |steps|
+# Check the steps inside local actions too. New actions need a cache review.
+expand = lambda do |steps|
   steps.flat_map do |step|
-    action = step['uses'] or next []
-    next [action] unless action.start_with?('./')
-    uses.(YAML.load_file("#{root}/#{action}/action.yml")['runs']['steps'])
+    action = step['uses'].to_s
+    next [step] unless action.start_with?('./')
+    expand.(YAML.load_file("#{root}/#{action}/action.yml")['runs']['steps'])
   end
 end
+hosted = "runner.environment == 'github-hosted'"
+safe = %w[actions/checkout actions/upload-artifact actions/download-artifact actions/cache/restore
+          dtolnay/rust-toolchain maxim-lobanov/setup-xcode]
 known.each do |job, name|
   bad << "#{job} is called #{jobs[job]['name']}, not #{name}" unless jobs[job]['name'] == name
   bad << "#{job} goes elsewhere than the plan says" unless jobs[job]['runs-on'] ==
@@ -289,12 +313,28 @@ known.each do |job, name|
   bad << "#{job} can take our Mac before the CLI" unless job == 'build-cli-macos' || needs.(job).include?('build-cli-macos')
   bad << "#{job} is never planned" unless jobs['mac']['steps'].last['env']['JOBS'] =~ /(?<![\w-])#{job}(?![\w-])/
   bad << "#{job} is given a secret" if jobs[job].to_s =~ /secrets\b/
-  loose = uses.(jobs[job]['steps']).reject { |action| action =~ /@\h{40}\z/ }
+  expanded = expand.(jobs[job]['steps'])
+  loose = expanded.map { |s| s['uses'] }.compact.reject { |action| action =~ /@\h{40}\z/ }
   bad << "#{job} runs movable actions: #{loose.uniq}" unless loose.empty?
   steps = jobs[job]['steps']
   bad << "#{job} does not prepare our Mac" unless steps[0]['uses'].start_with?('actions/checkout@') && steps[1]['uses'] == './.github/actions/mac-machine'
-  steps.select { |step| step['uses'].to_s.include?('rust-cache') }.each do |step|
-    bad << "#{job} hands our Mac's cache to GitHub" unless step['if'] == "${{ runner.environment == 'github-hosted' }}"
+  remote_cache = /sccache|ACTIONS_(CACHE|RESULTS)_URL|gh cache|@actions\/cache/i
+  bad << "#{job} enables a remote cache" if [ci['env'], jobs[job]['env']].to_s =~ remote_cache
+  expanded.each do |step|
+    next if step['if'] == "${{ #{hosted} }}"
+    bad << "#{job} may upload a cache" if step.to_s =~ remote_cache
+    next unless step['uses']
+    action = step['uses'].split('@').first
+    next if safe.include?(action)
+    if action == 'actions/setup-node'
+      next if step.dig('with', 'cache') == "${{ #{hosted} && 'npm' || '' }}" &&
+              step.dig('with', 'package-manager-cache') == "${{ #{hosted} }}"
+    elsif action == 'actions/cache/save'
+      next if step['if'] == "#{hosted} && inputs.use-artifact != 'true' && " \
+        "(github.ref == 'refs/heads/main' || (runner.os == 'Windows' && github.event.inputs.focus == 'automation-windows')) && " \
+        "steps.restore.outputs.cache-hit != 'true'"
+    end
+    bad << "#{job} may save a cache from our Mac in #{action}"
   end
   # A window or a port does not work there.
   bad << "#{job} opens a window or a port" if steps.to_s =~ /pip_viewer|cancelled_navigation|control-security-gates\.sh apple|run-macos-showcase|--visual/
@@ -305,7 +345,17 @@ bad << 'new package versions run on our Mac first' unless mac['steps'].last['if'
   "${{ needs.changes.outputs.dependencies != 'true' || steps.packages.outputs.new == 'false' }}"
 bad << 'the plan cannot see the base' unless mac['steps'][0].dig('with', 'fetch-depth').to_i == 2
 bad << 'the plan does not know whether our Mac is up' unless mac['steps'].last['env']['MAC_RUNNER'] == '${{ vars.MAC_RUNNER }}'
-bad << 'the plan does not say for which attempt it is' unless mac['outputs'] == { 'jobs' => '${{ steps.plan.outputs.jobs }}', 'attempt' => '${{ github.run_attempt }}' }
+bad << 'the plan does not say for which attempt it is' unless mac['outputs']['attempt'] == '${{ github.run_attempt }}'
+bad << 'the plan shares our CLI on main' unless mac['outputs']['jobs'] == '${{ steps.plan.outputs.jobs }}' &&
+  mac['outputs']['share_cli'] == "${{ github.ref != 'refs/heads/main' || !contains(steps.plan.outputs.jobs, ' build-cli-macos ') }}"
+jobs.each do |name, job|
+  next unless needs.(name).include?('build-cli-macos') && name != 'harmony-har'
+  job['steps'].select { |step| step['uses'] == './.github/actions/resolve-cli' }.each do |step|
+    local = known.key?(name) ? "runner.environment == 'self-hosted' || " : ''
+    bad << "#{name} runs our CLI on GitHub's Mac on main" unless needs.(name).include?('mac') &&
+      step.dig('with', 'use-artifact') == "${{ #{local}needs.mac.outputs.share_cli == 'true' }}"
+  end
+end
 gated = needs.('ci-success')
 bad << "CI Success does not wait for #{(['mac', 'macos-screen'] + known.keys) - gated}" unless ((['mac', 'macos-screen'] + known.keys) - gated).empty?
 bad << 'a slow GitHub skips every macOS job' unless mac['steps'].last['timeout-minutes'].to_i.between?(1, mac['timeout-minutes'] - 1)
@@ -344,7 +394,7 @@ Dir["#{root}/.github/workflows/*.yml"].each do |file|
   bad << "#{here}: its token can write" unless job['permissions'] == { 'contents' => 'read' }
   bad << "#{here}: it is given a secret" if job.to_s =~ /secrets\b|github\.token/
   bad << "#{here}: it uses a cache" if job.to_s =~ /cache/
-  loose = uses.(job['steps']).reject { |action| action =~ /@\h{40}\z/ }
+  loose = expand.(job['steps']).map { |s| s['uses'] }.compact.reject { |action| action =~ /@\h{40}\z/ }
   bad << "#{here}: movable actions #{loose.uniq}" unless loose.empty?
   own = job['steps'][0]['run'].to_s
   bad << "#{here}: no home and target of its own first" unless own.include?('HOME=$TMPDIR/release/home') && own.include?('LINGXIA_CI_TARGET=$TMPDIR/release/target')
@@ -396,13 +446,13 @@ done
 watches() {
   drop "$work/cancelled"
   env GITHUB_REPOSITORY=o/r GITHUB_RUN_ID=1 JOBS=' build-cli-macos ios ' GH_TOKEN=t WATCH_EVERY=1 WATCH_OTHERS_SECONDS=1 \
-    WATCH_GONE_SECONDS=3 WATCH_WAIT_SECONDS=6 bash "$scripts/watch.sh" >"$work/log"
+    WATCH_GONE_SECONDS=3 WATCH_WAIT_SECONDS=6 "$@" bash "$scripts/watch.sh" >"$work/log"
 }
 cli='Build CLI (macos)'
 runs 1 2
 jobs 2
 jobs 1 "$cli" completed lingxia-mac example-ios in_progress lingxia-mac 'View corpus' queued lingxia-mac
-watches || fail "jobs our Mac has taken are not left alone"
+watches "${push[@]}" || fail "jobs our Mac has taken on main are not left alone"
 [[ ! -e $work/cancelled ]] || fail "a running job is cancelled"
 jobs 1 "$cli" completed macos-latest example-ios completed lingxia-mac
 watches || fail "a job that is skipped or done is waited for"
