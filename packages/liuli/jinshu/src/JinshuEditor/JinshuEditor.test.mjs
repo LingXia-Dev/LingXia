@@ -3688,7 +3688,7 @@ for (const [what, { open, button, steps = [], field, words = 'Kept words' }] of 
 test('every field a person types in tells the editor of each letter, but for those that hold no words of the document, and takes a paste with no text', () => {
   // The find bar looks for words; the selection of blocks has a hidden field for its keys.
   const others = ['internal/FindBar.tsx changeQuery', 'JinshuEditor/JinshuEditor.tsx bind:replaceQuery', 'JinshuEditor/BlockKeys.tsx bind:empty'];
-  const ways = /^(?:\(text, event\) => typed\(\w+, text, event\)|text => typed\(.*\)|field\.onChange|typeTitle|\(text, event\) => \{ if \(isAt\([^)]*\)\) onFieldInput\(text, event\); \}|input)$/;
+  const ways = /^(?:\(text, event\) => typed\(\w+, text, event\)|text => typed\(.*\)|field\.onChange|typeTitle|\(text, event\) => \{ if \(isAt\([^)]*\)\) onFieldInput\(text, event(?:, shown)?\); \}|input)$/;
   const src = new URL('../', import.meta.url);
   const [silent, seen, native] = [[], [], []];
   for (const path of readdirSync(src, { recursive: true }).filter(name => name.endsWith('.tsx') && !name.includes('.examples.'))) {
@@ -3933,7 +3933,7 @@ for (const [reason, title, detail] of [
   ['not-found', 'File not found', 'It was moved or deleted.'],
   ['access-revoked', "Can't access this file", 'The app no longer has access to it.'],
 ]) {
-  test(`file ${reason}: one notice with the app's actions; nothing to retry, nothing unsaved after a save`, async () => {
+  test(`file ${reason}: one notice with the app's actions; nothing to retry, and what is shown is unsaved only where it is the last copy`, async () => {
     const { source, lose } = fileSource(reason);
     const { screen, settle } = await mountLive(source, desk, FILE_ACTIONS);
     lose();
@@ -3942,9 +3942,8 @@ for (const [reason, title, detail] of [
     assert.ok(hasText(screen, title));
     assert.ok(hasText(screen, detail));
     assert.ok(screen.getByTestId('app-reopen'), "the app's action sits in the notice");
-    assert.ok(!hasText(screen, 'Save as…'), 'everything was saved');
     assert.ok(!hasText(screen, 'Retry save'));
-    assert.ok(!hasText(screen, 'Unsaved'));
+    for (const text of ['Save as…', 'Unsaved']) assert.equal(hasText(screen, text), reason === 'not-found', text);
   });
 
   test(`file ${reason} with unsaved changes: Save as joins the app's actions in the notice`, async () => {
@@ -4393,7 +4392,7 @@ test('typed text whose place someone changed: in a notice while the page is open
   cut();
   await flush();
 
-  assert.equal(asideOf(source)?.kind, 'displaced-words');
+  assert.equal(asideOf(source)?.kind, 'displaced-edit');
   const next = await mountLive(source);
   assert.ok(hasText(next.screen, "Something you added isn't in the document"));
   assert.ok(hasText(next.screen, 'Mine, still typed.'));
@@ -5481,6 +5480,24 @@ test('slash: each block goes in empty with the caret inside it, ready for the wo
     screen.key(only(screen), 'Escape');
     await settle();
     assert.ok(JSON.stringify(source.getState().doc.blocks[0]).includes('Mine'), `${query}: the words went inside`);
+  }
+});
+
+test('Escape right after a quote or list was started from its mark: one with words is selected, an empty one goes', async () => {
+  const picks = screen => screen.queryAll(n => /^\d+ \w+ selected$/.test(String(labelOf(n) ?? ''))).length > 0;
+  for (const [mark, type] of [['> ', 'quote'], ['- ', 'list']]) for (const words of ['Mine', '']) {
+    const page = await liveDoc([paragraph('Before.', { id: 'a' }), paragraph('', { id: 'p' }), paragraph('After.', { id: 'z' })]);
+    const { source, screen, settle } = page;
+    screen.press(openerOf(screen, 'p'));
+    await settle();
+    await keyIn(page, mark);
+    assert.equal(kinds(source)[1], type);
+    if (words) await keyIn(page, words);
+    screen.key(only(screen), 'Escape');
+    await settle();
+    assert.equal(picks(screen), words !== '', `${type} with "${words}"`);
+    assert.equal(JSON.stringify(source.getState().doc.blocks).includes('Mine'), words !== '');
+    assert.equal(kinds(source)[1], words ? type : 'paragraph');
   }
 });
 
@@ -7761,8 +7778,8 @@ test('phone: what a tap selects whole is named by its kind and its own words', a
     columns([[table([`${'long '.repeat(20)}name`], [['1']], { id: 't3' })], [paragraph('b')]]),
     { id: 'x', type: 'x-acme-poll', attributes: { poll: 1 } },
   ], handset);
-  const names = screen.queryAll(n => n.tag === 'button').map(labelOf).filter(name => /^(Table|Divider|App block|Select)/.test(name ?? ''));
-  assert.deepEqual(names, ['Table: City, Rent', 'Table', 'Divider', `Table: ${'long '.repeat(11)}long…`, 'App block']);
+  const names = screen.queryAll(n => n.tag === 'button').map(labelOf).filter(name => /^(Table|Divider|Custom block|Select)/.test(name ?? ''));
+  assert.deepEqual(names, ['Table: City, Rent', 'Table', 'Divider', `Table: ${'long '.repeat(11)}long…`, 'Custom block']);
 });
 
 test('a new empty document opens with the caret in it at a desk, and on touch waits for a tap; one with words waits everywhere', async () => {
@@ -8008,7 +8025,7 @@ test('field copies restore the original runs after the clipboard rewrites HTML',
   screen.copy(only(screen));
   const { text, html } = screen.clipboard.at(-1);
   assert.match(html, /\$x\+2\$/);
-  assert.match(html, /<mark>Color<\/mark>/);
+  assert.match(html, /<mark data-tone="warning">Color<\/mark>/);
   assert.match(html, /<a href="https:\/\/example.org">Web<\/a>/);
   assert.doesNotMatch(html, /#h|private/);
   const rewritten = html.replace(/data-jinshu-copy="([^"]+)"/, 'DATA-JINSHU-COPY = $1');
@@ -8037,7 +8054,7 @@ test('only an exact text-only return or an isolated reference restores a field c
   assert.equal(clip.text, 'same');
   screen.press(openerOf(screen, 'b'));
   await settle();
-  for (const copy of [{ text: 'same' }, { ...clip, plain: true }, { text: '', html: clip.html.replace(/data-jinshu-copy="[^"]+"/, '') }, clip]) {
+  for (const copy of [{ text: 'same' }, { ...clip, plain: true }, { text: '', html: clip.html.replace(/ data-(?:jinshu-copy|tone)="[^"]+"/g, '') }, clip]) {
     const end = only(screen).props.inputValue.length;
     screen.paste(only(screen), { ...copy, selection: { start: end, end } });
     await settle();

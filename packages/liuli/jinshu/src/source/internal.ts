@@ -1,4 +1,5 @@
 import type { FilePolicy, JinshuRegistry, OpBatch, Origin } from '../schema/types.ts';
+import type { Reading } from './reading.ts';
 import type { PageChannel } from '@lingxia/logic';
 import type { AgentEditResult, JinshuAgent, JinshuDraftStorage, JinshuSource } from './types.ts';
 
@@ -32,7 +33,7 @@ export interface SourceInternals {
   /** Applies a batch as whoever its `origin` names. */
   apply(batch: OpBatch): AgentEditResult;
   /** An agent known by more than its name: the host's conversation, and the app it came through. */
-  agentAs(origin: Origin): JinshuAgent;
+  agentAs(origin: Origin, reading?: Reading, view?: Reading): JinshuAgent;
   /** The person left the document: the text open editors hold joins the draft, and an auto-saving one saves now. */
   saveOnLeave(): void;
   /** Blocks the app marks as the person's focus, beside those open editors report. */

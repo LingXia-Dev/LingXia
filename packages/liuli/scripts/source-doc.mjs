@@ -73,7 +73,16 @@ function membersOf(node) {
   if (!ts.isInterfaceDeclaration(node)) return null;
   return checker.getPropertiesOfType(checker.getTypeAtLocation(node.name)).flatMap(({ declarations = [] }) => declarations);
 }
-const unionOf = node => (ts.isTypeAliasDeclaration(node) && ts.isUnionTypeNode(node.type) ? node.type.types : null);
+const unionOf = node => {
+  if (!ts.isTypeAliasDeclaration(node)) return null;
+  const type = node.type;
+  if (ts.isUnionTypeNode(type)) return type.types;
+  if (ts.isIntersectionTypeNode(type)) {
+    const joined = type.types.find(part => ts.isParenthesizedTypeNode(part) && ts.isUnionTypeNode(part.type));
+    if (joined) return joined.type.types;
+  }
+  return null;
+};
 const literalOf = node => (ts.isLiteralTypeNode(node) && ts.isStringLiteral(node.literal) ? node.literal.text : null);
 /** What a comment's list says of each `value`. */
 const listed = doc => new Map([...doc.matchAll(/^- `([\w-]+)`: (.+)$/gm)].map(([, value, text]) => [value, text]));
@@ -115,7 +124,14 @@ function cases(node, owner) {
   const doc = docOf(checker.getSymbolAtLocation(node.name));
   const said = listed(doc);
   const intro = doc.replace(/^- .+$/gm, '').trim();
-  const members = unionOf(node);
+  const common = ts.isIntersectionTypeNode(node.type) ? node.type.types.filter(ts.isTypeLiteralNode).flatMap(part => [...part.members]) : [];
+  const members = unionOf(node).flatMap(member => {
+    if (!common.length || !ts.isTypeReferenceNode(member)) return [member];
+    const base = exported.get(written(member));
+    if (!base) return [member];
+    for (const [key, text] of listed(docOf(base))) if (!said.has(key)) said.set(key, text);
+    return unionOf(declarationOf(base)) ?? [member];
+  });
   /** Told by the type's own words where they name it. */
   const isTold = value => intro.includes(`\`${value}\``);
   const rows = [];
@@ -134,7 +150,7 @@ function cases(node, owner) {
     if (!own) { others.push(member); continue; }
     key ??= own.name.text;
     const values = valuesOf(own);
-    const parts = partsOf(shape, own);
+    const parts = partsOf({ ...shape, members: [...common, ...shape.members] }, own);
     const name = values.join(' or ');
     const text = values.map(value => said.get(value)).filter(Boolean).join(' ') || commentOf(member);
     rows.push([name, { text, parts }]);

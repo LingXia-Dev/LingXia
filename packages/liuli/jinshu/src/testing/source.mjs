@@ -22,9 +22,9 @@ export const agentAs = (source, origin) => internals(source).agentAs(origin);
 const waitingOf = kind => source => source.getState().waiting.filter(item => item.kind === kind);
 export const suggestionsOf = source => waitingOf('suggestion')(source).map(({ suggestion }) => suggestion);
 export const conflictOf = source => waitingOf('conflict')(source)[0];
-export const asideOf = source => source.getState().waiting.find(({ kind }) => kind === 'displaced-words' || kind === 'aside-draft');
+export const asideOf = source => source.getState().waiting.find(({ kind }) => kind === 'displaced-edit' || kind === 'aside-draft');
 /** Answers the first thing kept aside, or the one with `id`. */
-export const answerAside = (source, answer, id = asideOf(source).id) => (asideOf(source)?.kind === 'displaced-words' ? source.answerDisplacedWords(id, answer) : source.answerAsideDraft(id, answer));
+export const answerAside = (source, answer, id = asideOf(source).id) => (asideOf(source)?.kind === 'displaced-edit' ? source.answerDisplacedEdit(id, answer) : source.answerAsideDraft(id, answer));
 export const restoredOf = source => waitingOf('restored-draft')(source)[0];
 export const saveRequestOf = source => waitingOf('save-request')(source)[0];
 export const wouldDropOf = source => waitingOf('would-drop')(source)[0]?.lines;

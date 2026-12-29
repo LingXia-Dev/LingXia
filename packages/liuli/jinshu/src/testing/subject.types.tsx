@@ -6,10 +6,19 @@ import { JinshuDiff } from '../JinshuDiff/JinshuDiff';
 import { JinshuEditor, type CustomBlockInsert, type JinshuEditorProps } from '../JinshuEditor/JinshuEditor';
 import { JinshuProvider, JinshuView } from '../JinshuView/JinshuView';
 import type { DocumentDiff } from '../schema/diff';
-import { createRegistry } from '../schema/index';
-import type { BlockSpec, JinshuDocument } from '../schema/types';
+import { attributesOf, createRegistry } from '../schema/index';
+import type { BlockSpec, Inline, InlineSpec, JinshuDocument } from '../schema/types';
 
 declare const doc: JinshuDocument;
+declare const atom: Inline;
+declare const poll: BlockSpec<{ answers: number[] }>;
+declare const tag: InlineSpec<{ label: string }>;
+const answers: number[] | undefined = attributesOf(poll, doc.blocks[0])?.answers;
+const label: string | undefined = attributesOf(tag, atom)?.label;
+// @ts-expect-error a block spec cannot read an inline
+attributesOf(poll, atom);
+// @ts-expect-error an inline spec cannot read a block
+attributesOf(tag, doc.blocks[0]);
 declare const diff: DocumentDiff;
 declare const syncDoc: JinshuChannelAction;
 declare const load: Parameters<typeof useRead<[], JinshuDocument>>[0];
@@ -40,7 +49,7 @@ export const allowed = [
 ];
 
 export const refused = [
-  // @ts-expect-error a reader with its own blocks needs their definitions
+  // @ts-expect-error a reader with custom blocks needs their definitions
   <JinshuView doc={doc} customBlocks={{}} />,
   // @ts-expect-error the same for inline atoms
   <JinshuView doc={doc} customInlines={{}} />,

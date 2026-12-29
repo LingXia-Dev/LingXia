@@ -1,5 +1,7 @@
-import { BLOCK_FIELDS, EXT_TYPE_RE, LIST_ITEM_FIELDS, attributeFields, updatableFields, type FieldSpec } from './fields.ts';
+import { BLOCK_FIELDS, EXT_TYPE_RE, INLINE_FIELDS, LIST_ITEM_FIELDS, TABLE_CELL_FIELDS, TABLE_ROW_FIELDS, attributeFields, updatableFields, type FieldSpec } from './fields.ts';
+import { formatAllows, MARKDOWN_MARKS, MARKDOWN_ITEM_FIELDS, MARKDOWN_ROW_FIELDS, MARKDOWN_CELL_FIELDS } from './profile.ts';
 import type {
+  JinshuFormat,
   BuiltinBlockType,
   BlockSpec,
   FilePolicy,
@@ -24,19 +26,19 @@ function checkSpec(spec: BlockSpec<any> | InlineSpec<any>, key: 'type' | 'inline
   if (typeof fallbackText !== 'function') throw wrongSpec(`"${name}"`, 'needs a `fallbackText`, a function from its attributes to the text that stands for it elsewhere.');
 }
 
-/** A block type of the app's own, checked at once: a slip in `spec` throws here. Its attributes are typed from here on, in `BlockProps<typeof …>`. */
+/** A custom block type, checked at once: a slip in `spec` throws here. Its attributes are typed from here on, in `BlockProps<typeof …>`. */
 export function defineBlock<TAttrs extends Record<string, unknown>>(spec: BlockSpec<TAttrs>): BlockSpec<TAttrs> {
   checkSpec(spec, 'type');
   return Object.freeze({ ...spec });
 }
 
-/** An inline of the app's own, checked at once: a slip in `spec` throws here. */
+/** A custom inline, checked at once: a slip in `spec` throws here. */
 export function defineInline<TAttrs extends Record<string, unknown>>(spec: InlineSpec<TAttrs>): InlineSpec<TAttrs> {
   checkSpec(spec, 'inline');
   return Object.freeze({ ...spec });
 }
 
-/** The app's own blocks and inlines, for the source and for every function here that takes `registry`. Throws when two share a name. */
+/** Custom blocks and inlines, for the source and for every function here that takes `registry`. Throws when two share a name. */
 export function createRegistry(specs?: {
   readonly blocks?: readonly BlockSpec<any>[];
   readonly inlines?: readonly InlineSpec<any>[];
@@ -168,10 +170,13 @@ export interface ExportedAiSchema {
   readonly operationsSchema: Readonly<Record<string, unknown>>;
 }
 
-/** What a model needs to write edits: a guide to Jinshu Markup, the app's own blocks and inlines, and the JSON Schema of the ops. `createJinshuTools` tells it all this already. */
+/** A guide to Jinshu Markup for the document's `format` (JSON by default), the available custom types and the JSON Schema for edits. */
 export function exportAiSchema(
-  { registry = emptyRegistry, filePolicy }: { readonly registry?: JinshuRegistry; readonly filePolicy?: FilePolicy } = {},
+  options: { readonly registry?: JinshuRegistry; readonly filePolicy?: FilePolicy; readonly format?: JinshuFormat } = {},
 ): ExportedAiSchema {
+  const { format = 'json', filePolicy } = options;
+  const markdown = format === 'markdown';
+  const registry = markdown ? emptyRegistry : options.registry ?? emptyRegistry;
   const allowInlineFile = filePolicy?.inline !== 'never';
   const customBlocks = Array.from(registry.blocks.values()).map(spec => ({
     type: spec.type,
@@ -189,7 +194,16 @@ export function exportAiSchema(
     ...(spec.aiExample ? { example: spec.aiExample } : {}),
   }));
 
-  const markupLines = [
+  const markupLines = markdown ? [
+    'Write Jinshu Markup for a Markdown document. Use only the tags and attributes below. One unsupported feature can cause the entire edit to fail.',
+    'Use lowercase tags, double quotes around values and explicit closing tags. Write &lt; &gt; &amp; for < > & in text.',
+    'Keep existing ids when rewriting blocks. Leave ids out of new blocks, items and rows.',
+    'Use a leading <h1> for the document name. Brackets indicate optional attributes. Separate table alignments with commas, as in align="start,end".',
+    ...BLOCK_MARKUP_ORDER.filter(block => formatAllows(format, { block })).map(type => `  ${blockMarkupLine(type, allowInlineFile, format)}`),
+    'Start each table with a header row of <th> cells. Use <td> for the remaining rows. Keep each cell on one line.',
+    'Nest inline tags in this order, outermost first. Use <a href="...">, <b>, <i>, <s> and <code>. Use <br/> outside headings and tables. Keep <math>...</math> on one line without $ or spaces at either end.',
+    'For edit, match find against plain text and write replace as inline markup.',
+  ] : [
     'Jinshu Markup (strict XML subset, lowercase tags, double-quoted attribute values, explicit closing tags; a bare flag such as defaultOpen means true).',
     'An attribute has the same name and unit as the JSON field (durationMs="125400", width="480"); a list has commas, and for a table or columns one entry per column (align="start,end", widths="2,1").',
     'There are no other tags than these: a list is <list>, not <ul> or <ol>; a picture <image>, a quotation <quote>, a highlight <mark>.',
@@ -198,14 +212,14 @@ export function exportAiSchema(
     ...BLOCK_MARKUP_ORDER.map(type => `  ${blockMarkupLine(type, allowInlineFile)}`),
     '  <x-scope-name [id] [version] [fallback]><attributes>{JSON}</attributes>inline or block content</x-scope-name> for custom blocks.',
     'Inline: <b>, <i>, <u>, <s>, <code>, <mark [tone="warning|success|danger"]>, <sub>, <sup>, <a href="...">, <br/>, <math>...</math>,',
-    '  <x-scope-name [id] [fallback]><attributes>{JSON}</attributes></x-scope-name> for an inline atom; to keep one the document has, write its tag and id alone.',
+    '  <x-scope-name [id] [version] [fallback]><attributes>{JSON}</attributes></x-scope-name> for an inline atom; to keep one the document has, write its tag and id alone.',
     'Canonical nesting order: a > mark > b > i > u > s > sub/sup > code. In text write &lt; &gt; &amp; for < > &.',
     'edit matches `find` against the plain text of the field; `replace` is inline markup (plain text keeps the marks at the match).',
-    'update sets non-structural fields only; change runs/items/blocks/rows/columns with replace.',
+    'Use replace to change runs, items, blocks, rows or columns. On a custom block, update sets keys of attributes directly. `fallback` is written for you.',
     ...ownMarkup(customBlocks, customInlines),
   ];
 
-  const operationsSchema = buildOperationsSchema();
+  const operationsSchema = buildOperationsSchema(format);
 
   return {
     markupGuide: markupLines.join('\n'),
@@ -215,14 +229,14 @@ export function exportAiSchema(
   };
 }
 
-/** What a model reads of the app's own blocks and inlines. */
+/** What a model reads of custom blocks and inlines. */
 function ownMarkup(blocks: ExportedAiSchema['customBlocks'], inlines: ExportedAiSchema['customInlines']): string[] {
   const line = (tag: string, about: string, schema: JsonSchema<unknown>, example: Readonly<Record<string, unknown>> | undefined) =>
     `  <${tag}>: ${about} attributes: ${JSON.stringify(schema)}${example ? `; such as <${tag}><attributes>${JSON.stringify(example).replace(/&/g, '&amp;').replace(/</g, '&lt;')}</attributes></${tag}>` : ''}`;
   const holds = (content: BlockSpec['content']) => (content === 'none' ? '' : content === 'inline' ? ' It holds inline text.' : ` It holds blocks: ${content.blocks}.`);
   return [
-    ...(blocks.length > 0 ? ["This app's own blocks:", ...blocks.map(own => line(own.type, `${own.description}${holds(own.content)}`, own.attributesSchema, own.example))] : []),
-    ...(inlines.length > 0 ? ["This app's own inlines:", ...inlines.map(own => line(own.inline, own.description, own.attributesSchema, own.example))] : []),
+    ...(blocks.length > 0 ? ["Custom blocks:", ...blocks.map(own => line(own.type, `${own.description}${holds(own.content)}`, own.attributesSchema, own.example))] : []),
+    ...(inlines.length > 0 ? ["Custom inlines:", ...inlines.map(own => line(own.inline, own.description, own.attributesSchema, own.example))] : []),
   ];
 }
 
@@ -260,11 +274,13 @@ function attributeText(f: FieldSpec): string {
 }
 
 /** One markup quick-reference line per block type, generated from the field table. */
-function blockMarkupLine(type: BuiltinBlockType, allowInlineFile: boolean): string {
-  const fields = attributeFields(BLOCK_FIELDS[type]).filter(f => !(type === 'file' && f.name === 'display' && !allowInlineFile));
+function blockMarkupLine(type: BuiltinBlockType, allowInlineFile: boolean, format: JinshuFormat = 'json'): string {
+  const fields = attributeFields(BLOCK_FIELDS[type]).filter(f => formatAllows(format, { block: type, field: f.name }) && !(type === 'file' && f.name === 'display' && !allowInlineFile));
   const attributes = fields.map(attributeText).join(' ');
   const tag = BLOCK_TAG[type];
-  const body = BLOCK_BODY[type];
+  const body = format === 'markdown' && type === 'callout' ? 'blocks'
+    : format === 'markdown' && type === 'image' ? undefined
+    : BLOCK_BODY[type];
   const note = type === 'file' && !allowInlineFile ? ' (inline display disabled by host policy)' : '';
   return body ? `<${tag} ${attributes}>${body}</${tag}>${note}` : `<${tag} ${attributes}/>${note}`;
 }
@@ -290,17 +306,40 @@ function fieldJsonSchema(f: FieldSpec): Record<string, unknown> {
   return base;
 }
 
-const position = {
+const positionFor = (markdown: boolean) => ({
   type: 'object',
-  description: 'Exactly one of { before: id } | { after: id } | { start: containerId | "doc" } | { end: containerId | "doc" }. A container is a quote, callout, details, list, list item or column.',
+  description: 'Exactly one of { before: id } | { after: id } | { start: containerId | "doc" } | { end: containerId | "doc" }. ' + (markdown ? 'A container is a quote, callout, list or list item.' : 'A container is a quote, callout, details, list, list item or column.'),
   minProperties: 1,
   maxProperties: 1,
   properties: { before: { type: 'string' }, after: { type: 'string' }, start: { type: 'string' }, end: { type: 'string' } },
-};
-const blockInputs = { type: 'array', minItems: 1, description: 'The same as JSON blocks, for a program; a model writes markup.' };
+});
+
+/** JSON alternatives to markup use the same fields, also inside lists, quotes and tables. */
+function markdownShapes(blocks: readonly [string, readonly FieldSpec[]][]) {
+  const record = (fields: readonly FieldSpec[], type?: string) => ({
+    type: 'object', additionalProperties: false,
+    required: fields.filter(f => f.name !== 'id' && (f.required || f.name === 'headerRow')).map(f => f.name),
+    properties: Object.fromEntries(fields.map(f => [f.name, f.name === 'type' ? { const: type }
+      : ['blocks', 'items', 'inlines', 'rows', 'cells'].includes(f.type) ? { type: 'array', items: { $ref: '#/$defs/' + f.type } }
+      : fieldJsonSchema(f)])),
+  });
+  return {
+    blocks: { oneOf: blocks.map(([name, fields]) => record(fields, name)) },
+    items: record(LIST_ITEM_FIELDS.filter(f => MARKDOWN_ITEM_FIELDS.includes(f.name))),
+    rows: record(TABLE_ROW_FIELDS.filter(f => MARKDOWN_ROW_FIELDS.includes(f.name))),
+    cells: record(TABLE_CELL_FIELDS.filter(f => MARKDOWN_CELL_FIELDS.includes(f.name))),
+    inlines: { oneOf: [record(INLINE_FIELDS.text.filter(f => f.name === 'text' || f.name in MARKDOWN_MARKS)), record(INLINE_FIELDS.break), record(INLINE_FIELDS.math)] },
+  };
+}
 
 /** Per-op JSON Schema (`oneOf`), with `update` attributes described from the field table. */
-function buildOperationsSchema(): Record<string, unknown> {
+function buildOperationsSchema(format: JinshuFormat): Record<string, unknown> {
+  const markdown = format === 'markdown';
+  const position = positionFor(markdown);
+  const blocks = BLOCK_MARKUP_ORDER.filter(block => formatAllows(format, { block })).map(block =>
+    [block, BLOCK_FIELDS[block].filter(f => formatAllows(format, { block, field: f.name }))] as [string, FieldSpec[]]);
+  const arrayOf = (name: string) => ({ type: 'array', ...(markdown ? { items: { $ref: '#/$defs/' + name } } : {}) });
+  const blockInputs = { ...arrayOf('blocks'), minItems: 1, description: 'The same as JSON blocks, for a program; a model writes markup.' };
   const opSchema = (op: string, required: readonly string[], properties: Record<string, unknown>, description: string) => ({
     type: 'object',
     description,
@@ -315,20 +354,20 @@ function buildOperationsSchema(): Record<string, unknown> {
     ],
   });
   const updatable: Record<string, unknown> = {};
-  for (const [type, fields] of Object.entries(BLOCK_FIELDS)) {
+  const targets = [...blocks, ['list item', LIST_ITEM_FIELDS] as const];
+  for (const [type, fields] of targets) {
     const names = updatableFields(fields).map(f => f.name);
     if (names.length > 0) updatable[type] = names.join(', ');
   }
-  updatable['list item'] = updatableFields(LIST_ITEM_FIELDS).map(f => f.name).join(', ');
   // One name may mean different types on different blocks (callout title is inlines, audio title a
   // string): each name takes every type it has, and null where it is optional anywhere.
   const variants = new Map<string, { schemas: Map<string, Record<string, unknown>>; nullable: boolean }>();
-  for (const fields of [...Object.values(BLOCK_FIELDS), LIST_ITEM_FIELDS]) {
+  for (const [, fields] of targets) {
     for (const f of updatableFields(fields)) {
       const entry = variants.get(f.name) ?? { schemas: new Map(), nullable: false };
       const schema = fieldJsonSchema(f);
       entry.schemas.set(JSON.stringify(schema), schema);
-      if (!f.required) entry.nullable = true;
+      if (!f.required && !(markdown && f.name === 'headerRow')) entry.nullable = true;
       variants.set(f.name, entry);
     }
   }
@@ -339,6 +378,7 @@ function buildOperationsSchema(): Record<string, unknown> {
   }
   return {
     type: 'array',
+    ...(markdown ? { $defs: markdownShapes(blocks) } : {}),
     description: 'Atomic list of JinshuOp operations applied in order; any failure leaves the document unchanged.',
     items: {
       oneOf: [
@@ -346,10 +386,10 @@ function buildOperationsSchema(): Record<string, unknown> {
         content(['id'], { id: { type: 'string' } }, 'replace', 'Replace a block; the first new block keeps its id.'),
         opSchema('edit', ['id', 'find', 'replace'], {
           id: { type: 'string', description: 'Block or list-item id.' },
-          field: { description: 'title | summary | caption | { cell: [rowId, col] }; left out, the text or code of the block.' },
-          lineRange: { type: 'array', items: { type: 'integer' }, minItems: 2, maxItems: 2, description: '1-based inclusive [start, end] lines (code only).' },
+          field: markdown ? { oneOf: [{ enum: ['runs', 'code'] }, { type: 'object', required: ['cell'], properties: { cell: { type: 'array', minItems: 2, maxItems: 2 } }, additionalProperties: false }] } : { description: 'runs | code | title | summary | caption | { cell: [rowId, col] }. Defaults to the text or code of the block.' },
+          lineRange: { type: 'array', items: { type: 'integer' }, minItems: 2, maxItems: 2, description: '1-based inclusive [start, end] lines (code only), as the operations before it leave the code.' },
           find: { type: 'string', minLength: 1, description: 'Exact plain text to find in the field (not markup).' },
-          replace: { anyOf: [{ type: 'string' }, { type: 'array' }], description: 'Inline markup, where < and & are written &lt; and &amp;; plain text keeps the marks at the match. Or runs, such as [{ "text": "a < b" }], in which nothing is escaped.' },
+          replace: { anyOf: [{ type: 'string' }, arrayOf('inlines')], description: 'Inline markup, where < and & are written &lt; and &amp;; plain text keeps the marks at the match. Or runs, such as [{ "text": "a < b" }], in which nothing is escaped.' },
           all: { type: 'boolean', description: 'Replace every occurrence instead of requiring one.' },
         }, 'Find-and-replace inside one field of one block.'),
         opSchema('update', ['id', 'attributes'], {
@@ -358,29 +398,31 @@ function buildOperationsSchema(): Record<string, unknown> {
             type: 'object',
             minProperties: 1,
             properties: attributeProps,
-            description: `Fields to set (null removes an optional one). Updatable per type: ${Object.entries(updatable).map(([t, n]) => `${t}: ${n}`).join('; ')}. Custom blocks: their attributes.`,
+            ...(markdown ? { additionalProperties: false } : {}),
+            description: `Fields to set (null removes an optional one). Updatable per type: ${Object.entries(updatable).map(([t, n]) => `${t}: ${n}`).join('; ')}.` + (markdown ? '' : ' On custom blocks, set keys of attributes directly. `fallback` is written for you.'),
           },
-        }, 'Set non-structural fields of a block, list item, or custom block attributes.'),
+        }, 'Set non-structural fields of a block or list item.'),
         opSchema('table-row', ['id', 'action'], {
           id: { type: 'string', description: 'Table block id.' },
           action: { enum: ['insert', 'delete', 'move'] },
-          rowId: { type: 'string', description: 'Row to delete or move; leave it out for insert.' },
+          rowId: { type: 'string', description: 'Row to delete or move. For insert, optionally give the new row an id.' },
           before: { type: 'string', description: 'Row it goes before; insert and move only, and not with `after`.' },
           after: { type: 'string', description: 'Row it goes after.' },
-          cells: { type: 'array', items: { type: 'object', properties: { runs: { type: 'array' } }, required: ['runs'] }, description: 'One { runs: Inline[] } per cell for insert.' },
+          cells: { type: 'array', items: { type: 'object', properties: { runs: arrayOf('inlines') }, ...(markdown ? { additionalProperties: false } : {}), required: ['runs'] }, description: 'One { runs: Inline[] } per cell for insert.' },
         }, 'Insert, delete or move a table row by row id.'),
         opSchema('table-column', ['id', 'action', 'index'], {
           id: { type: 'string' },
           action: { enum: ['insert', 'delete', 'move'] },
-          index: { type: 'integer', minimum: 0 },
+          index: { type: 'integer', minimum: 0, description: 'From 0, as the operations before it in this call leave the table.' },
           toIndex: { type: 'integer', minimum: 0, description: 'For move: where it goes, counted without it.' },
-          header: { type: 'array', description: 'Header cell Inline[] for insert.' },
+          header: { ...arrayOf('inlines'), description: 'Header cell Inline[] for insert.' },
           align: { enum: ['start', 'center', 'end'] },
-          width: { type: 'number', exclusiveMinimum: 0 },
+          ...(markdown ? {} : { width: { type: 'number', exclusiveMinimum: 0 } }),
         }, 'Insert, delete or move a table column by index.'),
         opSchema('delete', ['id'], { id: { type: 'string' } }, 'Delete a block or list item.'),
         opSchema('move', ['id', 'to'], { id: { type: 'string' }, to: position }, 'Move a block.'),
-        opSchema('set-meta', [], { title: { type: ['string', 'null'] }, lang: { type: ['string', 'null'] }, meta: { type: 'object' } }, 'Set the title, the language or keys of the metadata; null clears one.'),
+        markdown ? opSchema('set-meta', ['meta'], { meta: { type: 'object', properties: { frontMatter: { type: ['string', 'null'] } }, additionalProperties: false } }, 'Set or clear the front matter.')
+          : opSchema('set-meta', [], { title: { type: ['string', 'null'] }, lang: { type: ['string', 'null'] }, meta: { type: 'object' } }, 'Set the title, the language or keys of the metadata; null clears one.'),
         content([], {}, 'rewrite', 'Replace the whole document; write the ids of the blocks that stay.'),
       ],
     },

@@ -17,7 +17,7 @@ How a source loads, saves and guards a document.
 
 | Option | Type | What it is |
 | --- | --- | --- |
-| `load` | [`() => Promise<LoadAnswer>`](#loadanswer) | Reads the stored document. An empty `text` is a new one, null (or an error with the code `E_NOT_FOUND`) says there is none, which with a `template` starts a new one too, `{ missing: 'access-revoked' }` that this person may not read it, and any other error is a look that failed. Without `load` each run starts from an empty document. |
+| `load` | [`() => Promise<LoadAnswer>`](#loadanswer) | Reads the stored document. An empty `text` is a new one, null (or an error with the code `E_NOT_FOUND`) says there is none, which with a `template` starts a new one too, `{ missing: 'access-revoked' }` that this person may not read it, and any other error is a look that failed. Without `load` a new document starts from the template, or is empty. |
 | `save` | [`(request: JinshuSaveRequest) => Promise<SaveAnswer>`](#jinshusaverequest) | Without it the document cannot be saved and its state stays `dirty`. |
 | `saveAs` | [`(request: JinshuSaveAsRequest) => Promise<SaveAsAnswer>`](#jinshusaveasrequest) | Asks where to and writes a copy there: for a conflict, for a document whose stored file is gone, and for `source.saveAs()`. Without it no copy is offered, and a conflict can be settled as `mine` or `theirs` alone. |
 | `remove` | `() => Promise<void>` | Deletes the stored document, for `documents.remove`; one that throws leaves the document as it was, open. Without it nothing here can be deleted. |
@@ -26,7 +26,7 @@ How a source loads, saves and guards a document.
 | `label` | `string` | What the document is called where the editor asks about it: `state.label`. For a file, its name. Without it the question about a conflict names no document. |
 | `getVersion` | [`() => Promise<VersionResult>`](#versionresult) | The stored version without the content, so that `refresh()` loads only what changed. Default: `refresh()` compares what `load` gives. |
 | `media` | [`JinshuMediaAdapter`](#jinshumediaadapter) | How pictures and other files are chosen and uploaded. Without it the editor offers none. |
-| `registry` | `JinshuRegistry` | The app's own blocks and inlines. Without it a block of a type Jinshu does not know stays in the document, and shows its fallback text. |
+| `registry` | `JinshuRegistry` | Custom blocks and inlines. Without it a block of a type Jinshu does not know stays in the document, and shows its fallback text. |
 | `filePolicy` | `FilePolicy` | Which files may be shown in the page, and how. Without it a file is a card, unless its block says that it is shown in the page. |
 | `template` | `JinshuTemplate` | What a new document starts as: where `load` answers null or an empty `text`, or there is no `load`. In a document made from it, which records its `id`, an agent fills its slots and changes nothing else; a person may change all of it. For `json` only, as Markdown keeps no ids. Without it a new document is empty. |
 | `progress` | [`JinshuProgressStore`](#jinshuprogressstore) | Keeps how far a reader is: a `JinshuView` on the channel then goes on where the person left off. Without it each reading starts at the top. |
@@ -147,7 +147,7 @@ Calls `listener` after every change of the state, until what it returns is calle
 source.apply(ops: readonly AnyJinshuOp[], options?: EditOptions): EditResult
 ```
 
-Applies ops as one step, all of them or none.
+Applies the [edits](format.md#edits) as one step, all of them or none.
 
 Gives [`EditResult`](#editresult).
 
@@ -215,9 +215,9 @@ Gives [`RefreshResult`](#refreshresult).
 source.answerSuggestion(id: string, answer: SuggestionAnswer, options?: { only: readonly string[]; }): EditResult
 ```
 
-Accepts or rejects an agent's suggestion, as a step of the person's that `undo` takes back: then it waits again.
+Accepts or rejects a [suggestion](#suggestion). Undo brings it back for review.
 
-- `only`: Answers only these of the suggestion's `ops`, by index; the rest of the suggestion waits on.
+- `only`: Use the `id` of each entry in `suggestion.changes` you want to answer. The other changes stay pending.
 
 Gives [`EditResult`](#editresult).
 
@@ -261,10 +261,10 @@ Goes on with the unsaved changes of an earlier run, or back to the stored docume
 
 Gives [`AnswerResult`](#answerresult).
 
-#### answerDisplacedWords
+#### answerDisplacedEdit
 
 ```ts
-source.answerDisplacedWords(id: string, answer: DisplacedWordsAnswer): Promise<AnswerResult>
+source.answerDisplacedEdit(id: string, answer: DisplacedEditAnswer): Promise<AnswerResult>
 ```
 
 Puts it in below its place, or at the end where that is gone; writes it to a file through the app's `saveAs`; or deletes it for good. A copy that cannot say all of it is refused with `would-drop`, and not written.
@@ -325,7 +325,7 @@ Gives [`JinshuAgent`](#as-an-agent).
 source.stopAgent(agentId: string): void
 ```
 
-Stops the agent with that `id`, for the person: its stream ends, with what it wrote kept as a suggestion, and its edits are refused until it reads again.
+Stops the agent with that `id`, for the person: its stream ends, with what it wrote kept as a suggestion, and its edits, undos and requests to save are refused until it reads again.
 
 ### What waits
 
@@ -335,12 +335,12 @@ One thing the person has to answer, with what its answer needs. The answer's met
 | --- | --- | --- | --- | --- |
 | `conflict` | Someone saved another version. `remoteDoc` is absent when it cannot be read. | `remoteVersion: string`<br>`remoteDoc?: JinshuDocument` | `answerConflict(id, …)` | `mine`: the draft, saved over the stored version. `theirs`: the stored version; `undo()` brings the draft back. `copy`: the stored version, once the draft is written elsewhere through the app's `saveAs`. |
 | `would-drop` | Nothing was written, as these lines of the Markdown file would be lost, or read otherwise, though no edit touched them. | `by: WouldDropBy`<br>`lines: readonly string[]` | `answerWouldDrop(id, …)` | `drop`: goes on with what was stopped, without the lines listed. `keep`: leaves things as they are: nothing is written, and `saveMode: 'auto'` does not ask about the same lines again. |
-| `displaced-words` | Words a person typed, or a file they chose, that did not go in: their place was changed meanwhile, or the document refused them. `blockId` is the block they were for. | `blockId?: string`<br>[`KeptAside`](#keptaside) | `answerDisplacedWords(id, …)` | `insert`: it goes in below its place, or at the end where that is gone. `save-as`: it is written to a file of its own, through the app's `saveAs`. `discard`: it is deleted for good. |
+| `displaced-edit` | Words a person typed, or a file they chose, that did not go in: their place was changed meanwhile, or the document refused them. `blockId` is the block they were for. | `blockId?: string`<br>[`KeptAside`](#keptaside) | `answerDisplacedEdit(id, …)` | `insert`: it goes in below its place, or at the end where that is gone. `save-as`: it is written to a file of its own, through the app's `saveAs`. `discard`: it is deleted for good. |
 | `aside-draft` | An unsaved draft that could not be opened here, for `reason`; `problems` say what is wrong with an `invalid` one. | `reason: AsideReason`<br>`problems: readonly Problem[]`<br>[`KeptAside`](#keptaside) | `answerAsideDraft(id, …)` | `save-as`: it is written to a file of its own, through the app's `saveAs`. `discard`: it is deleted for good. |
-| `restored-draft` | Unsaved changes of an earlier run were opened in place of the stored document, and `auto` saves them only once the person says so or edits on. | `updatedAt: number`: When it was last written, in milliseconds since 1970. | `answerRestoredDraft(id, …)` | `keep`: the person goes on with them, and `auto` saves them. `discard`: the stored document is shown, or a new one from the `template` where there is none; `undo()` brings them back. |
+| `restored-draft` | Unsaved changes of an earlier run were opened in place of the stored document, and `auto` saves them only once the person says so or edits on. | `updatedAt: number`: When it was last written, in milliseconds since 1970. | `answerRestoredDraft(id, …)` | `keep`: the person goes on with them, and `auto` saves them. `discard`: the stored document is shown, or a new one from the `template` where there is none; `undo()` brings them back. With `missing: 'not-found'` and no `template`, the words stay on the page until it closes; nothing keeps them, and there is nothing to undo. |
 | `failed-upload` | The file of block `id` was not uploaded, or nothing was heard of its upload for some seconds: a save writes a path that is good on this device and in this session only. |  | `answerFailedUpload(id, …)` | `retry`: it is uploaded again; when the app closed since, the person chooses it again. `leave-out`: its block is taken out, which undo brings back; where it was to replace another file, that one stays. |
 | `save-request` | An agent asks to save. | `origin: Origin`<br>`summary?: string` | `answerSaveRequest(id, …)` | `save`: the draft is saved. `decline`: nothing is saved, and the agent hears so. |
-| `suggestion` | An agent's change. One that is `outdated` can only be rejected. | `suggestion: Suggestion` | `answerSuggestion(id, …)` | `accept`: it goes into the draft. `reject`: it goes away, and the draft stays as it is. |
+| `suggestion` | An agent's [suggestion](#suggestion). One that is `outdated` can only be rejected. | `suggestion: Suggestion` | `answerSuggestion(id, …)` | `accept`: it goes into the draft. `reject`: it goes away, and the draft stays as it is. |
 
 ### As an agent
 
@@ -384,7 +384,7 @@ Gives [`ReviewDecision`](#reviewdecision).
 agent.apply(ops: readonly AnyJinshuOp[], options?: AgentApplyOptions): AgentEditResult
 ```
 
-Hands in ops as one change, all of them or none. An insert at the start or the end of the document needs no reading before.
+Submits the [edits](format.md#edits) as one change, all of them or none. An insert at the start or the end of the document needs no reading before.
 
 Gives [`AgentEditResult`](#agenteditresult).
 
@@ -447,16 +447,16 @@ How a document stands.
 | `baseVersion` | `string` | The stored version the draft is based on; empty when nothing is stored. |
 | `unsaved` | [`JinshuUnsaved`](#jinshuunsaved) | May the app close now? |
 | `waiting` | [`readonly WaitingItem[]`](#what-waits) | What the person has to answer, the most urgent first, in the order the editor asks it. |
-| `saveStatus` | [`JinshuSaveStatus`](#jinshusavestatus) | Whether the draft is stored. |
+| `saveStatus` | [`JinshuSaveStatus`](#jinshusavestatus) | How saving stands. |
 | `saveError?` | `string` | Why the last save failed, for logs. |
 | `saveNotice?` | `string` | The same for the person: the `notice` that `save` answered. |
 | `savePlanned` | `boolean` | `saveMode: 'auto'` saves soon, or tries the failed save again. False while a change waits for the person. |
 | `checkError?` | `string` | Why the last look at the stored document failed, for logs; nothing is lost by it. |
 | `draftError?` | `{ doing: DraftFailure; error: string }` | `storage` cannot be read or written; it is tried again until it can. While it cannot be read an earlier draft may be there: it is neither deleted nor written over. |
-| `missing?` | [`JinshuMissingReason`](#jinshumissingreason) | The stored document cannot be reached, and nothing saves by itself until it can, also after a copy was saved elsewhere. What is shown stays. |
+| `missing?` | [`JinshuMissingReason`](#jinshumissingreason) | The stored document cannot be reached, and nothing saves by itself until it can. With `not-found` the draft is the only copy: `saveStatus` is `dirty` and `unsaved` is not `none` until `saveAs()` wrote a copy, `remove(key)` deleted it, or the person answered `discard` to the `restored-draft` of the next run. `refresh({ discardEdits: true })` does not give it up. |
 | `readOnly` | `boolean` | The stored document cannot be saved over, so nothing can be edited. |
-| `hasSave` | `boolean` | Whether the source has a `save` and a `saveAs`, also while the document can only be read. |
-| `hasSaveAs` | `boolean` | See `hasSave`. |
+| `hasSave` | `boolean` | Whether the source has a `save` function, even while the document is read-only. |
+| `hasSaveAs` | `boolean` | Whether the source has a `saveAs` function for writing a copy. |
 | `label?` | `string` | What the options call the document. |
 | `problems` | `readonly Problem[]` | What the document or its file has that is not right, warnings included: found on load, or by the last edit or save. |
 | `history` | `readonly HistoryEntry[]` | What was done, the oldest first; a step that is undone now says so. |
@@ -475,10 +475,10 @@ A document as a page's chrome shows it, kept current by `documents.bind`.
 | `key` | `string` | The key the page asked for; empty before it has. |
 | `status` | `'loading' \| 'ready' \| 'missing' \| 'failed'` | `loading`: it is being read, or the page has named none yet. `ready`: it is open, and stays so when the stored document goes, as the draft is still here. `missing`: there is no document to show, for the reason in `missing`, until it is opened again. `failed`: reading it threw (`error` says why), and it is tried again once the device is online. |
 | `missing?` | [`JinshuMissingReason`](#jinshumissingreason) | The stored document is gone or not allowed, whether that was found on opening it or later. |
-| `title` | `string` | The document's own title, else the heading it begins with; empty without one. |
+| `title` | `string` | The document title, or its leading level-one heading. Empty without either. |
 | `revision` | `number` | The one of `state.revision`: another number means that something changed. |
 | `format` | `JinshuFormat` | The format of the stored text. |
-| `saveStatus` | [`JinshuSaveStatus`](#jinshusavestatus) | Whether the draft is stored. |
+| `saveStatus` | [`JinshuSaveStatus`](#jinshusavestatus) | How saving stands. |
 | `unsaved` | [`JinshuUnsaved`](#jinshuunsaved) | May the app close now? |
 | `error?` | `string` | Why loading or the last save failed, for logs. |
 | `saveNotice?` | `string` | What the app's `save` said to the person about that, when it did. |
@@ -615,7 +615,7 @@ Why a draft is kept aside.
 | --- | --- |
 | `invalid` | It breaks the document's rules. |
 | `late` | It could be read only after this document was edited. |
-| `elsewhere` | Another source wrote it to the same `storage` and key, such as a second window of the app. |
+| `elsewhere` | Another source wrote it to the same `storage` and key, as when the app is running twice. |
 | `other-document` | Nothing of this document is in it. Another one keeps its draft in the same `storage` by the same key, or all of this one was replaced elsewhere. |
 
 ### BeforeApplyResult
@@ -634,7 +634,7 @@ Which version stays in a conflict.
 | `theirs` | The stored version; `undo()` brings the draft back. |
 | `copy` | The stored version, once the draft is written elsewhere through the app's `saveAs`. |
 
-### DisplacedWordsAnswer
+### DisplacedEditAnswer
 
 What becomes of what could not be put in its place.
 
@@ -662,7 +662,7 @@ Why an edit was refused.
 | `changed-since` | An edit is about something that was changed after `base`, or that the agent never read: read it, then edit. An undo or redo is under later edits: `includeLaterEdits` does it all the same where `changedBy` is given; without that its place is gone. |
 | `not-found` | The block, batch, suggestion or document is not there, or not any more. |
 | `read-only` | The stored file cannot be written, or is of a newer version than this app reads. |
-| `stopped` | The person stopped this agent; it reads again before it edits. |
+| `stopped` | The person stopped this agent; it reads again before it does anything else. |
 | `not-allowed` | The app's rules, the template or another edit under way do not let it. |
 | `invalid` | The ops cannot be read, or the document would break its rules or its format. |
 
@@ -715,7 +715,7 @@ Where saving stands. May the app close? Read `unsaved`.
 
 | Value | What it says |
 | --- | --- |
-| `saved` | The store has all that is in the draft. |
+| `saved` | The store has all that is in the draft; with `missing`, a copy was saved or the person gave the draft up. |
 | `dirty` | There are changes to save. |
 | `saving` | A save is under way. |
 | `conflict` | The person has to settle a newer stored version; nothing saves meanwhile. |
@@ -733,7 +733,7 @@ What a call gives the model.
 
 ### JinshuUnsaved
 
-What closing the app now would do to work that is in no store: edits, what is being typed as far as pages have told it, suggestions, words kept aside and files not uploaded. A save stores the draft alone, so after one the rest still counts.
+What closing the app now would do to work that is in no store: edits, what is being typed as far as pages have told it, suggestions, work kept aside and files not uploaded. A save stores the draft alone, so after one the rest still counts.
 
 | Value | What it says |
 | --- | --- |
@@ -763,6 +763,12 @@ What came of `moveDraft`.
 | `unchanged` |  | `fromKey` has no unsaved draft, or both keys are the same. |
 | `refused` | `reason: 'has-draft' \| 'no-storage'`: `has-draft`: `toKey` has unsaved work of its own. `no-storage`: one of the two keys is unknown, or its options have no `storage`. | Nothing moved, for `reason`; the draft is still at `fromKey`. |
 | `failed` | `error: string`: For logs. | The storage could not be read or written. The draft is at `fromKey`, at `toKey` or at both: call it again. |
+
+### OutdatedReason
+
+`newer-words`: it would take away words written since it was made; `changed`: what it works on reads otherwise or is gone.
+
+One of: `changed`, `newer-words`.
 
 ### PickResult
 
@@ -799,7 +805,7 @@ What becomes of the changes of an earlier run.
 | Value | What it says |
 | --- | --- |
 | `keep` | The person goes on with them, and `auto` saves them. |
-| `discard` | The stored document is shown, or a new one from the `template` where there is none; `undo()` brings them back. |
+| `discard` | The stored document is shown, or a new one from the `template` where there is none; `undo()` brings them back. With `missing: 'not-found'` and no `template`, the words stay on the page until it closes; nothing keeps them, and there is nothing to undo. |
 
 ### ReviewDecision
 
@@ -820,7 +826,7 @@ What the person decided about an agent's work, recorded at the revision it was d
 | `conflict` | `revision: number`<br>`answer: ConflictAnswer` | They settled a save conflict: with `theirs` and `copy` the stored version took the place of the draft, unsaved agent changes included. |
 | `undone` or `redone` | `revision: number`<br>`origin: Origin`<br>`batchId: string`<br>`blockIds: readonly string[]` | They took back, or brought back, what an agent changed at once; `origin` is that agent. |
 | `save-request` | `revision: number`<br>`origin: Origin`<br>`outcome: SaveRequestOutcome` | What came of `origin`'s request to save, once that is known; any save that stores the draft answers it. |
-| `stop` | `revision: number`<br>`origin: Origin` | They stopped `origin`: its edits are refused until it reads again. |
+| `stop` | `revision: number`<br>`origin: Origin` | They stopped `origin`: its edits, undos and requests to save are refused until it reads again. |
 
 ### SaveAllResult
 
@@ -894,6 +900,7 @@ Why an agent's request was refused, beside the reasons a save has.
 | `would-drop` | Lines of the Markdown file would be lost; the person is asked about them. |
 | `denied` | The app denies such requests. |
 | `busy` | Something has to be done first, such as a suggestion, a conflict, an upload or another agent's request. |
+| `stopped` | The person stopped the agent and it has not read again. |
 
 Also: [`SaveRefusal`](#saverefusal).
 
@@ -914,7 +921,7 @@ What came of a save.
 
 | `status` | With | What it says |
 | --- | --- | --- |
-| `saved` | `version: string` | The store has all that was in the draft, and in open fields, when it was asked, but for what `skipUnfinishedText` left out. Suggestions and words kept aside are not in it: see `state.unsaved`. |
+| `saved` | `version: string` | The store has all that was in the draft, and in open fields, when it was asked, but for what `skipUnfinishedText` left out. Suggestions and work kept aside are not in it: see `state.unsaved`. |
 | `conflict` | `id: string` | Someone saved another version; nothing was written, and it waits in `state.waiting` as `id`. |
 | `missing` | `reason: JinshuMissingReason` | The stored document is gone or cannot be reached; the draft is as it was. |
 | `failed` | `error: string`: For logs.<br>`notice?: string`: For the person, when the app gave one. | The store did not take it; the draft is as it was, and `saveMode: 'auto'` tries again. |
@@ -924,13 +931,14 @@ Also: [`WouldDropResult`](#woulddropresult).
 
 ### StreamResult
 
-What came of a stream: as `EditResult`, or:
+What came of a stream: as `EditResult`, or `suggested`. `text` is all that was pushed. `problems` name what was left out, as errors also when the rest is `suggested`. Blank input is `unchanged`.
 
 | `status` | With | What it says |
 | --- | --- | --- |
-| `suggested` | `suggestionId: string`<br>`reason?: StreamCutoff`<br>`downgraded?: SuggestionDowngrade`: Why, though it was meant to land at once.<br>`revision: number`<br>`problems: readonly Problem[]` | It waits for the person as `suggestionId`; with a `reason`, only the part that could be read. |
-
-Also: [`EditResult`](#editresult).
+| `applied` | `text: string`<br>`batchId: string`<br>`revision: number`<br>`problems: readonly Problem[]` | It is in the draft; `batchId` is the step, which `undo` takes back. |
+| `unchanged` | `text: string`<br>`revision: number`<br>`problems: readonly Problem[]` | There was nothing to do, as the document is like that already or no step is left. |
+| `refused` | `text: string`<br>`reason: EditRefusal`<br>`batchId?: string`<br>`changedBy?: readonly Origin[]`<br>`revision: number`<br>`problems: readonly Problem[]` | Nothing changed, for `reason`. For an undo or redo, `batchId` is the step it was about, and `changedBy` everyone whose work `includeLaterEdits` would give up. |
+| `suggested` | `text: string`<br>`suggestionId: string`<br>`reason?: StreamCutoff`<br>`downgraded?: SuggestionDowngrade`: Why, though it was meant to land at once.<br>`revision: number`<br>`problems: readonly Problem[]` | It waits for the person as `suggestionId`; with a `reason`, only the part that could be read. |
 
 ### SuggestionAnswer
 
@@ -940,6 +948,12 @@ The person's answer to a suggestion.
 | --- | --- |
 | `accept` | It goes into the draft. |
 | `reject` | It goes away, and the draft stays as it is. |
+
+### SuggestionDowngrade
+
+A direct edit waits for review when the person is writing there or in a heading above it (`focus`) or when it changes too much of the document (`large`).
+
+One of: `focus`, `large`.
 
 ### VersionResult
 
@@ -1191,7 +1205,7 @@ How the editor gets media. The app owns the choice: a project's asset library, t
 | Field | Type | What it is |
 | --- | --- | --- |
 | `pick` | `(request: { kind: JinshuMediaKind; replacing?: JinshuBlock; }) => Promise<PickResult \| null>` | Runs when the author asks to insert or replace media; `null` means they canceled. |
-| `upload?` | `( file: PickedFile, onProgress: (ratio: number) => void, ) => Promise<{ src: string; poster?: string; durationMs?: number; width?: number; height?: number; mimeType?: string; sizeBytes?: number; }>` | Uploads a picked local file; a new block shows the local file meanwhile, a replaced one its old file until this lands. A save waits for it, but not once `onProgress` was silent for 10 s. Without it, the local path is kept. What the block is given meanwhile stands: a new name or poster stays, and where a replaced file has another address by then, or its block went with a version from elsewhere, the uploaded one waits as `displaced-words`. |
+| `upload?` | `( file: PickedFile, onProgress: (ratio: number) => void, ) => Promise<{ src: string; poster?: string; durationMs?: number; width?: number; height?: number; mimeType?: string; sizeBytes?: number; }>` | Saves a local file and returns its permanent address. Without `upload`, the document stores the path for this session and the picture is gone after a restart. Dropped and pasted files require `upload` too. A new block shows the local file during upload. A replacement shows the old file until the new one arrives. A save waits until the upload finishes or `onProgress` has been silent for 10 seconds. Edits to the name or poster stay. If the address changes or another version replaces the block, the uploaded file waits as `displaced-edit`. |
 
 ### JinshuProgressStore
 
@@ -1229,7 +1243,7 @@ An agent's writing, block by block as it arrives.
 | --- | --- | --- |
 | `streamId` | `string` | Names it in `state.activities`. |
 | `push` | `(chunk: string) => { blocks: readonly JinshuBlock[]; problems: readonly Problem[] }` | Takes the next piece of markup; `blocks` is what can be read so far. |
-| `finish` | [`() => StreamResult`](#streamresult) | Hands in what was written, as `apply` does. |
+| `finish` | [`() => StreamResult`](#streamresult) | Hands in what was written. Every result includes all the text sent to `push`. |
 | `abort` | [`() => StreamResult`](#streamresult) | Ends it early: what can be read of it waits for the person. |
 
 ### JinshuTool
@@ -1296,7 +1310,7 @@ What `createJinshuTools` works with.
 | `documents`, required | [`JinshuSources`](#all-of-them) | The app's shared sources, the ones its pages show. |
 | `list`, required | [`(query: string) => readonly JinshuDocumentEntry[] \| Promise<readonly JinshuDocumentEntry[]>`](#jinshudocumententry) | Documents matching `query`; for an empty one, the app's choice of recent ones. |
 | `pageOf` | `(key: string, at?: string) => string \| undefined` | Where a person opens the document; results carry it for the agent to offer. `at` is the top-level block that the change is about: give it to `openAt` there. Without it results carry no page. |
-| `registry` | `JinshuRegistry` | The app's own blocks, which the tools then explain to the model: the sources' `registry`. Without it an agent is told of none. |
+| `registry` | `JinshuRegistry` | Use the sources' `registry` to describe custom blocks and inlines to the model. Without it the guide lists only built-in types. |
 | `filePolicy` | `FilePolicy` | The sources' `filePolicy`, which the tools then explain too. Without it they say that a file may be shown in the page. |
 
 ### KeptAside
@@ -1361,6 +1375,24 @@ Why only a part was written.
 | `stopped` | The person stopped the agent. |
 | `aborted` | `abort()` ended it. |
 
+### SuggestedChange
+
+One change groups [edits](format.md#edits) that must be accepted or rejected together.
+
+| Field | Type | What it is |
+| --- | --- | --- |
+| `id` | `string` | Stays the same while the others are answered. |
+| `ops` | `readonly AnyJinshuOp[]` | Rewording is a `text` op, whose places follow other edits. |
+
+### Suggestion
+
+An agent's proposed [edits](format.md#edits). Each entry in `changes` is a [SuggestedChange](#suggestedchange). An `outdated` suggestion can only be rejected until its original content returns. Its offsets refer to `madeFor`.
+
+| `status` | With | What it says |
+| --- | --- | --- |
+| `pending` | `id: string`: The id to give when answering the suggestion.<br>`origin: Origin`: Who proposed the edits.<br>`base: number`: The revision it was made from.<br>`changes: readonly SuggestedChange[]`: Each can be answered by itself, in any order.<br>`note?: string`: The author's description of the proposed change.<br>`downgraded?: SuggestionDowngrade`: Why a direct agent edit became this suggestion: the person was writing there or in a heading above it, or it was too large.<br>`partOf?: string`: Set once the person answered some of its changes on their own: the suggestion, by id, this is what is left or a part of. | The person can accept or reject it. |
+| `outdated` | `id: string`: The id to give when answering the suggestion.<br>`origin: Origin`: Who proposed the edits.<br>`base: number`: The revision it was made from.<br>`changes: readonly SuggestedChange[]`: Each can be answered by itself, in any order.<br>`note?: string`: The author's description of the proposed change.<br>`downgraded?: SuggestionDowngrade`: Why a direct agent edit became this suggestion: the person was writing there or in a heading above it, or it was too large.<br>`partOf?: string`: Set once the person answered some of its changes on their own: the suggestion, by id, this is what is left or a part of.<br>`reason: OutdatedReason`: Why the edits no longer fit.<br>`madeFor: JinshuDocument`: The original content. The offsets in the proposed edits refer to this version. | The person can still reject it or restore the original content. |
+
 ### SuggestionOutcome
 
 What became of a suggestion, or of a part of it.
@@ -1407,5 +1439,5 @@ What was stopped.
 | `save` | A save. |
 | `save-as` | `saveAs`. |
 | `copy` | `answerConflict` with `'copy'`. |
-| `displaced-words` | `answerDisplacedWords` with `'save-as'`. |
+| `displaced-edit` | `answerDisplacedEdit` with `'save-as'`. |
 | `aside-draft` | `answerAsideDraft` with `'save-as'`. |

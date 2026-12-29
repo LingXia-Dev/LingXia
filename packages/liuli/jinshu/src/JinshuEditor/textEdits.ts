@@ -1,5 +1,5 @@
 /** Where an open field's text was edited: equal words cannot be told apart by comparing it with what the field held. */
-import { changedSpan, type HeldMarks, type HeldRun } from './inlineMarkdown';
+import type { changedSpan, HeldMarks, HeldRun } from './inlineMarkdown';
 import type { InlineAtom } from '../schema/types';
 
 /** `text` written over `from`–`to` of the text as it was. */
@@ -33,16 +33,20 @@ export function editAt(before: string, after: string, held: { readonly start: nu
     if (start < 0 || end > before.length || start > end || end + grew < start) return null;
     if (after.slice(0, start) !== before.slice(0, start) || after.slice(end + grew) !== before.slice(end)) return null;
     let [from, to] = [start, end];
-    if (isToEnd) while (from < end && from < end + grew && before[from] === after[from]) from += 1;
-    else while (to > start && to + grew > start && before[to - 1] === after[to + grew - 1]) to -= 1;
+    const trimStart = () => { while (from < to && from < to + grew && before[from] === after[from]) from += 1; };
+    const trimEnd = () => { while (to > from && to + grew > from && before[to - 1] === after[to + grew - 1]) to -= 1; };
+    if (isToEnd) { trimStart(); trimEnd(); } else { trimEnd(); trimStart(); }
     while (isLow(before, from) || isLow(after, from)) from -= 1;
     while (isLow(before, to) || isLow(after, to + grew)) to += 1;
     return { start: from, end: to, text: after.slice(from, to + grew) };
   };
-  if (!held) return changedSpan(before, after);
+  const first = () => within(0, before.length, false)!;
+  if (!held) return first();
   const { start, end } = held;
-  const span = start < end ? within(start, end) : (within(0, start) ?? within(start, before.length, false));
-  return span ?? (start === end ? within(0, start - grew) : null) ?? changedSpan(before, after);
+  if (start < end) return within(start, end) ?? first();
+  const atEnd = (at: number) => { const s = within(0, at); return s && s.end === at ? s : null; };
+  const atStart = (at: number) => { const s = within(at, before.length, false); return s && s.start === at ? s : null; };
+  return atEnd(start) ?? atStart(start) ?? atEnd(start - grew) ?? first();
 }
 
 /** `edits` with one more, made in the text as they left it. */

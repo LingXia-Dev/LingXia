@@ -169,8 +169,7 @@ starts the history again, and a batch based before it is stale.
 
 What the app's functions answer is checked where it comes in. A `load` that answers anything else than a
 document with its version rejects, and so does a stored text that is no document: opened as an empty one,
-the next save would write over real work. What a loaded document cannot keep, such as a line break in a heading, is a warning in `problems`. A page asking for one is told `E_INVALID_DATA`. Markdown nested deeper than
-100 quotes and lists is read, the rest as text. A `save` that answers anything else has failed. A conflict that
+the next save would write over real work. What a loaded document cannot keep, such as a line break in a heading, is a warning in `problems`. A page asking for one is told `E_INVALID_DATA`. Markdown keeps up to ten levels of quotes and six levels of lists. Deeper content is read as text. A `save` that answers anything else has failed. A conflict that
 names no stored document is read with `load`. Without a `save` nothing is ever saved: `saveStatus` stays `dirty`, the
 editor shows "Unsaved" with no Save button, and leaving asks. An option the source does not have is refused by name.
 
@@ -194,7 +193,7 @@ Nothing deletes or writes over a draft but its own words being saved, or the per
 - An undo while a save is under way keeps the draft until the store holds the undone state too.
 - A draft that cannot be read (`draftError`, `reading`) is left alone and read again until it can be; edits meanwhile are kept in memory, and the page says so.
 - Text still in a field is kept with that place as it was when typing began. If someone changed the place before the text
-  joined the document, it is not put over their words: once its page is gone it is kept aside (`displaced-words` in `state.waiting`), and goes in below when the person says so.
+  joined the document, it is not put over their words: once its page is gone it is kept aside (`displaced-edit` in `state.waiting`), and goes in below when the person says so.
 - Unfinished Markdown waits for the next editor, also without a `storage`, and also when only the document's format has no place for some of it.
 - Texts typed in two windows in one place are both kept, one of them aside.
 - Another source on the same `storage` and key, as in a second process, is noticed before each write: its draft is kept aside (`aside-draft`, `elsewhere`), its
@@ -210,7 +209,7 @@ moves its draft there before the new key opens; it never replaces a draft the ne
 the old draft goes only once the new key holds the latest. When the storage fails, the draft is at one of the keys or at both, and the move can be asked for again.
 
 With `saveMode: 'auto'`, the source saves 1.5 s after the last change of the draft, whoever made it; `agentSave` is about an agent asking for a save. It
-never saves while a conflict is open, and no other save does but the answer `mine`: each looks at what forbids it, such as a conflict, a missing or a read-only file, at the moment it writes. `savePlanned` says that a save is due, and only then, or during a save, does the editor show "Saving…". A copy does not bring a missing file back: `missing` stays, while the editor says no more of it until the file is looked for again, at the latest with the next save, which writes only once the file is there. A failed save shows as failed, keeps the draft dirty, and
+never saves while a conflict is open, and no other save does but the answer `mine`: each looks at what forbids it, such as a conflict, a missing or a read-only file, at the moment it writes. `savePlanned` says that a save is due, and only then, or during a save, does the editor show "Saving…". Once a stored file disappears, its draft is the only copy until the person saves a copy or discards it. A later edit needs a draft again. A returning file is compared with the draft even if its version is unchanged. A copy does not bring a missing file back: `missing` stays, while the editor says no more of it until the file is looked for again, at the latest with the next save, which writes only once the file is there. A failed save shows as failed, keeps the draft dirty, and
 is tried again after 5 s, then less often, up to every 2 minutes, or on the next edit. A page says with the first letter, also the first after they were sent, that a field, a dialog or an open formula or link panel holds words of its own, and `unsaved` and `saveStatus` follow at once. A save is called saved only when it wrote all that was in the draft and in open fields when it was asked; what `auto` saves without that has the words of a field as the source last heard them, if they go in, and stays unsaved. One save runs at a time: an edit during a save saves again after it. Every save waits for the uploads
 of files the document shows; the latest file chosen for a place wins, whichever ends first. The
 person leaving saves at once: an editor's channel closing, or, through `documents.bind`, the page
@@ -233,7 +232,7 @@ batch:
 1. Ops on the blocks a person is editing (`focusIds`, the union over open editors; an editor's focus
    goes when its channel closes), or that go by words still on their way from a page, such as a heading being
    renamed, are turned into suggestions when they come from an agent.
-2. With a template, only its slots may change.
+2. With a template, an agent may change only its slots.
 3. `beforeApply`, once per op; it may accept, reject with a reason, or rewrite the op.
 4. `checkDocument` on the result, including `allowedSrcSchemes`.
 5. `validateBatch`, for the app's own rules over the whole result.
@@ -285,7 +284,7 @@ and link targets untouched); the app sends them as one batch, or none when the l
 - **Streaming.** `agent.stream()` parses markup block by block as it arrives; a block is final at its
   closing tag, and `finish()` hands all of it in for review, or into the draft with `mode: 'direct'`; there it waits for review when the headings over its place are others by then, or say something else than when it began. One stream per document at a time. `abort()` keeps what can be read as a suggestion, and so
   does `finish()` when the writing broke off inside a tag; the page then says that the agent stopped. That suggestion goes through `beforeApply` as any other. After the person's Stop `push` and `finish` answer `STOPPED`, as any edit does until the agent reads again.
-  An answer without any markup is an error that names `markdownToBlocks`; words around the markup are left out with a warning.
+  Every stream result returns the original answer in `text` and reports any omitted blocks in `problems`. Blank input changes nothing. Other text without markup is an error. Words around markup are omitted with a warning.
   Pages hear only of the blocks that changed, at most every 80 ms.
 - **Ids of new blocks.** An id that is taken or malformed becomes another one, with a warning, and the links of the batch to it follow. This also
   meets a block that was deleted and is put back in a later batch: it gets a new id, and older links to it stay broken.
@@ -295,21 +294,25 @@ and link targets untouched); the app sends them as one batch, or none when the l
 
 ### Suggestions
 
-A suggestion is either whole-block ops (`kind: 'block'`) or a text range with its replacement
-(`kind: 'range'`). An agent's batch is a suggestion unless its `mode` is `direct`. Agents never write offsets: a suggested `edit` is run on a copy and the smallest
-changed range becomes the range suggestion; edits of words among several changes are held as `text` ops. An agent's new suggestion replaces its own pending one on the
-same words; an overlapping one from another origin is refused. Two that only touch are two. A suggestion holds on to
-its places in the text: it goes with its words into a line split off or a column that moved, and never to equal words
-beside them. When those words become different it is `stale` and can only be rejected;
-`madeFor` keeps what they were, which its card shows. A move, a new row or column, or a setting does not
-touch the words in its block, so typing there leaves it as it was; one that puts something at a place is stale while that is under other headings. A delete or a replacement does, and so does a newer title or setting for one that writes the same: words written since
-are none the agent saw, and `reason: 'newer-words'` says so. Undo that brings things back makes it fresh again. Accepting creates a batch of the person's with `acceptedFrom`, which still shows who proposed
-it. Accepting or rejecting, one or all, is one step: undo brings the suggestions back to decide again.
-A person may take or turn down some changes of a block suggestion; the others wait on under its id. A
-change that needs one turned down no longer applies, so it becomes `stale`. The page says how many
-changes it showed, so an answer to an earlier state of the suggestion is refused, not given to another
-change. The agent reads each answer under the id it was given, with the blocks it is about.
-Each accept or reject is recorded with a revision, and `jinshu_read({ since })` returns the ones after it.
+A [suggestion](source.md#suggestion) groups [edits](format.md#edits) into `changes`. Each has an `id` and the `ops` that go together.
+An agent's batch waits for review unless its `mode` is `direct`. A proposed `edit` runs on a copy so the source
+can track the changed range as a `text` op. A new proposal for the same words replaces that agent's pending one.
+Overlapping proposals from different authors are refused. Adjacent proposals can coexist.
+
+A suggestion follows its words through a split or a moved column. It never jumps to matching words elsewhere.
+If its words change, the suggestion becomes `outdated`. The person can still reject it, and its card shows the
+original passage from `madeFor`. Moving a block, adding a row or changing a setting can still work after
+someone edits the text. An insertion depends on the headings above it. A deletion or replacement that would
+remove new words has `reason: 'newer-words'`. Undo can restore the original passage and make the suggestion
+pending again.
+
+To answer part of a suggestion, pass ids from `suggestion.changes` in `only`. The remaining changes stay pending
+under the same suggestion id. A change that depends on a rejected one becomes `outdated`. An answer that names
+a missing change is refused. Accepting or rejecting one or more changes creates one undo step. Undo brings them
+back for review. When the accepted changes have one author, `acceptedFrom` identifies that author in the history.
+
+Each answer has a revision. The agent sees it in `jinshu_read({ since })` under the original suggestion id,
+with the affected block ids for a partial answer.
 
 ### Templates
 
@@ -393,7 +396,7 @@ becomes a block pointing at the local file while `media.upload` runs, with progr
 uploaded `src` then replaces it without entering the undo history, and replaces the local file wherever
 history recorded it, so undo, redo and replay never bring back a dead local path. A block no longer
 showing the local file, such as a replacement undone during the upload, is left as it is. Where the place was given
-another address meanwhile, that one stays, and the uploaded file waits as `displaced-words`.
+another address meanwhile, that one stays, and the uploaded file waits as `displaced-edit`.
 
 ## Pages
 

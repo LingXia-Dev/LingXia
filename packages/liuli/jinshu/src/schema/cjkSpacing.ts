@@ -1,7 +1,8 @@
 /** Spacing between CJK and Latin text: typesetting an app may apply to a document, as ops. */
 import { isInlineRun } from './helpers.ts';
-import { textFields } from './textFields.ts';
-import type { AnyJinshuOp, Inline, InlineMarks, JinshuDocument } from './types.ts';
+import { isShown, textFields } from './textFields.ts';
+import { unreadableIn } from './upgrade.ts';
+import type { AnyJinshuOp, Inline, InlineMarks, JinshuDocument, JinshuRegistry } from './types.ts';
 
 type Kind = 'cjk' | 'latin' | 'other';
 interface Token {
@@ -70,14 +71,16 @@ function cjkSpaceInserts(runs: readonly Inline[]): SpaceInsert[] {
  * The ops that put a space between CJK and Latin text touching it in `doc`, or in the blocks
  * `blockIds` names (top-level ids); one op per place, so the length is how many. Inline code,
  * math, atoms and link targets are left alone; a document that needs none gives `[]`.
+ * Custom blocks are left alone too unless `registry` can read them.
  */
-export function spaceCjkOps(doc: JinshuDocument, options: { readonly blockIds?: readonly string[] } = {}): AnyJinshuOp[] {
+export function spaceCjkOps(doc: JinshuDocument, options: { readonly blockIds?: readonly string[]; readonly registry?: JinshuRegistry } = {}): AnyJinshuOp[] {
   const only = options.blockIds && new Set(options.blockIds);
+  const unreadable = options.registry && unreadableIn(doc, options.registry);
   const ops: AnyJinshuOp[] = [];
   for (const top of doc.blocks) {
     if (only && !only.has(top.id)) continue;
     for (const field of textFields(top)) {
-      if (!field.runs) continue;
+      if (!field.runs || !isShown(field, unreadable)) continue;
       // Last first, so each offset still points where it was found.
       for (const { at, marks } of cjkSpaceInserts(field.runs).reverse()) ops.push({ op: 'text', target: field.target, from: at, to: at, insert: [{ ...marks, text: ' ' }] });
     }

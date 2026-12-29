@@ -2850,6 +2850,12 @@ function unitFrom({ ids, text }: BlockBytes, base: number, refs: ReadonlyMap<str
   return { first: base, last: base + endlessLines(text).length - 1, node: nodes[0], blocks: blocks.map((block, i) => ({ ...block, id: ids[i] })), isUnnamed: true };
 }
 
+// Copied bytes are candidates only. The writer checks them against the new blocks and the receiving file's definitions.
+export function withCopied(source: KnownSource, pieces: readonly [string, string][]): MarkdownOriginal {
+  const news = pieces.map(([id, text]) => ({ ids: [id], text, refs: '', key: null, hand: source.hands?.[id] }));
+  return { ...source, memory: withBlocks(source.memory ?? NO_MEMORY, news) } as KnownSource;
+}
+
 /** What bytes of before say with the definitions they were last read with; long ones are read each time. */
 const readAgain = new WeakMap<object, { readonly refs: string; readonly key: string | null; readonly said?: string | null }>();
 const MOST_SAID = 10_000;

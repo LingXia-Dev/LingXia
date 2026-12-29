@@ -1,8 +1,8 @@
-/** The app's own blocks and inlines of an older `version`, as today's code reads them. */
+/** Custom blocks and inlines of an older `version`, as today's code reads them. */
 import { isRecord } from './fields.ts';
 import { emptyRegistry, validateJsonSchema } from './registry.ts';
 import { inlineKind } from './helpers.ts';
-import type { BlockSpec, CustomBlock, InlineAtom, InlineSpec, JinshuBlock, JinshuDocument, JinshuRegistry } from './types.ts';
+import type { BlockSpec, CustomBlock, Inline, InlineAtom, InlineSpec, JinshuBlock, JinshuDocument, JinshuRegistry } from './types.ts';
 
 type Own = CustomBlock | InlineAtom;
 type Spec = BlockSpec<any> | InlineSpec<any>;
@@ -22,7 +22,10 @@ const specOf = (own: Own, registry: JinshuRegistry): Spec | undefined => ('inlin
 
 /** `own` with the attributes and the version of today; `why` where its `upgrade` could not make them. One of an unknown type or a newer version is given back as it is. */
 export function upgraded<T extends Own>(own: T, registry: JinshuRegistry): { readonly own: T; readonly why?: string } {
-  const spec = specOf(own, registry);
+  return upgradeWith(own, specOf(own, registry));
+}
+
+function upgradeWith<T extends Own>(own: T, spec: Spec | undefined): { readonly own: T; readonly why?: string } {
   const version = typeof own.version === 'number' ? own.version : 1;
   if (!spec?.upgrade || version >= spec.version) return { own };
   let known = made.get(own);
@@ -37,6 +40,21 @@ export function upgraded<T extends Own>(own: T, registry: JinshuRegistry): { rea
     made.set(own, known);
   }
   return known.own ? { own: known.own as T } : { own, why: known.why };
+}
+
+/** Reads a custom block or inline with the current spec. Returns null for a different type, a newer version or unreadable attributes. */
+export function attributesOf<T>(spec: BlockSpec<T>, block: JinshuBlock): T | null;
+export function attributesOf<T>(spec: InlineSpec<T>, inline: Inline): T | null;
+export function attributesOf(spec: Spec, value: JinshuBlock | Inline): unknown {
+  if (!('attributes' in value)) return null;
+  if ('type' in spec) {
+    if (!('type' in value) || value.type !== spec.type) return null;
+  } else if (!('inline' in value) || value.inline !== spec.inline) return null;
+  const { own, why } = upgradeWith(value, spec);
+  if (why !== undefined || (own.version ?? 1) !== spec.version || !isRecord(own.attributes)) return null;
+  // upgradeWith has already checked the attributes it produced.
+  if (own === value && validateJsonSchema(own.attributes, spec.attributesSchema).length > 0) return null;
+  return own.attributes;
 }
 
 /** The fields a writer saw, also when history holds the rest of the block separately. */
@@ -55,7 +73,7 @@ const isReadable = (own: Own, registry: JinshuRegistry): boolean => {
 interface Read {
   readonly registry: JinshuRegistry;
   readonly block: JinshuBlock;
-  /** The app's own blocks and inlines in it that today's code cannot read. */
+  /** Custom blocks and inlines in it that today's code cannot read. */
   readonly unreadable: readonly string[];
 }
 const tops = new WeakMap<JinshuBlock, Read>();

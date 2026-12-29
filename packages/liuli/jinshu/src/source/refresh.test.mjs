@@ -89,11 +89,11 @@ describe('JinshuSource refresh, getVersion and saveAs', () => {
     probe = async () => ({ missing: 'not-found' });
     assert.equal((await source.refresh()).status, 'missing');
     assert.equal(told.missing, 'not-found');
-    assert.equal(source.getState().saveStatus, 'saved', 'nothing was unsaved when the file went');
+    assert.equal(source.getState().saveStatus, 'dirty', 'the page now holds the only copy');
 
     probe = async () => { throw new Error('offline iCloud'); };
     assert.deepEqual(await source.refresh(), { status: 'failed', error: 'offline iCloud' });
-    assert.deepEqual([told.checkError, told.saveStatus], ['offline iCloud', 'saved']);
+    assert.deepEqual([told.checkError, told.saveStatus], ['offline iCloud', 'dirty']);
   });
 
   it('answerConflict(copy) refuses without saveAs, keeps conflict on cancel, settles on save', async () => {
@@ -312,7 +312,7 @@ describe('refresh around saving', () => {
     assert.deepEqual(await Promise.all([source.save(), source.save()]), Array(2).fill({ status: 'missing', reason: 'not-found' }));
     assert.equal(writes, 1);
     gone = false;
-    assert.equal((await source.save()).status, 'saved');
+    assert.equal((await source.save()).status, 'saved', 'the file is as it was: nothing to ask');
     assert.equal(writes, 2);
     assert.deepEqual([source.getState().saveStatus, source.getState().missing], ['saved', undefined]);
   });

@@ -14,13 +14,13 @@ export interface JinshuPageState {
   readonly status: 'loading' | 'ready' | 'missing' | 'failed';
   /** The stored document is gone or not allowed, whether that was found on opening it or later. */
   readonly missing?: JinshuMissingReason;
-  /** The document's own title, else the heading it begins with; empty without one. */
+  /** The document title, or its leading level-one heading. Empty without either. */
   readonly title: string;
   /** The one of `state.revision`: another number means that something changed. */
   readonly revision: number;
   /** The format of the stored text. */
   readonly format: JinshuFormat;
-  /** Whether the draft is stored. */
+  /** How saving stands. */
   readonly saveStatus: JinshuSaveStatus;
   /** May the app close now? */
   readonly unsaved: JinshuUnsaved;

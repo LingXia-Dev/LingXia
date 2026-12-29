@@ -87,12 +87,22 @@ export function cellNow(op: OffsetOp | Extract<AnyJinshuOp, { op: 'edit' }>, bef
 }
 
 interface Placed {
+  readonly target: TextTarget;
   readonly from: number;
   readonly to: number;
   /** The earlier ops whose text lies before this one. */
   readonly after: readonly number[];
   /** The earlier op it writes inside the text of, and goes along with. */
   readonly within?: number;
+}
+
+/** The column before this step of a proposal, or none for one it adds. */
+function columnBefore(op: Extract<AnyJinshuOp, { op: 'table-column' }>, index: number): number | undefined {
+  if (op.action === 'move' && index === op.toIndex) return op.index;
+  if (op.action === 'insert' && index === op.index) return undefined;
+  if (op.action !== 'delete' && index > (op.action === 'move' ? op.toIndex : op.index)) index--;
+  if (op.action !== 'insert' && index >= op.index) index++;
+  return index;
 }
 
 /**
@@ -102,23 +112,29 @@ interface Placed {
 function placesOf(ops: readonly AnyJinshuOp[]): readonly (Placed | undefined)[] {
   return ops.map((op, index) => {
     if (!isOffsetOp(op)) return undefined;
-    let { from, to } = op;
+    let { from, to, target } = op;
     const after: number[] = [];
     for (let i = index - 1; i >= 0; i--) {
       const prior = ops[i];
-      if (!isOffsetOp(prior) || fieldNameOf(prior.target) !== fieldNameOf(op.target)) continue;
+      if (prior.op === 'table-column' && prior.id === target.blockId && typeof target.field === 'object') {
+        const [row, col] = target.field.cell;
+        const original = columnBefore(prior, col);
+        if (original === undefined) return undefined;
+        target = { ...target, field: { cell: [row, original] } };
+      }
+      if (!isOffsetOp(prior) || fieldNameOf(prior.target) !== fieldNameOf(target)) continue;
       const growth = growthOf(prior);
       if (to <= prior.from) continue;
       if (from < prior.to + growth) {
         // Marks over marked text change no offsets, so neither depends on the other.
         if (prior.op === 'mark') continue;
-        return { from, to, after, within: i };
+        return { target, from, to, after, within: i };
       }
       from -= growth;
       to -= growth;
       after.push(i);
     }
-    return { from, to, after };
+    return { target, from, to, after };
   });
 }
 
@@ -131,6 +147,7 @@ function partOf(doc: JinshuDocument, ids: readonly string[]): JinshuDocument {
 
 /** The ids an op goes beside, or into. */
 export const besideIds = (op: AnyJinshuOp): string[] => {
+  if (op.op === 'merge' && op.into) return [op.into];
   const place = op.op === 'insert' ? op.at : op.op === 'move' ? op.to : undefined;
   return place && typeof place === 'object' ? Object.values(place).filter((id): id is string => typeof id === 'string' && id !== 'doc') : [];
 };
@@ -215,7 +232,7 @@ export function holdsOf(world: World, ops: readonly AnyJinshuOp[], doc: JinshuDo
     if (isTableOp(op)) return { columns: columnsIn(world, id) };
     const at = op.op === 'split' && !ops.slice(0, i).some(prior => isOffsetOp(prior) && prior.target.blockId === id) ? { from: op.at, to: op.at } : places[i];
     if (!at) return {};
-    const target = isOffsetOp(op) ? op.target : { blockId: id };
+    const target = places[i]?.target ?? { blockId: id };
     const place = placeOf(world, target, at.from, at.to);
     const columns = isRecord(target.field) ? { columns: columnsIn(world, id) } : {};
     return place ? { place, runs: readPlace(world, place, target)?.runs, ...columns } : columns;
@@ -251,6 +268,12 @@ function onColumns(op: Extract<AnyJinshuOp, { readonly op: 'table-row' | 'table-
   return { ...op, index: has.indexOf(own), ...(op.action === 'move' ? { toIndex: placeIn(others(has), others(had).slice(0, op.toIndex)) } : {}) };
 }
 
+/** Follow a row or column by its key, with the same checks as a waiting suggestion. */
+export function tableNow(op: Extract<AnyJinshuOp, { op: 'table-row' | 'table-column' }>, before: JinshuDocument, after: JinshuDocument, had: readonly string[], has: readonly string[]) {
+  const moved = onColumns(op, had, has);
+  return moved && !clashOf(op, moved, before, after) ? moved : null;
+}
+
 /** What a document has besides its title and blocks, by name. */
 export const settingsOfDoc = ({ lang, meta }: { readonly lang?: string | null; readonly meta?: object }): Raw => ({ ...(meta as Raw | undefined), ...(lang === undefined ? {} : { lang }) });
 
@@ -267,6 +290,10 @@ function clashOf(op: AnyJinshuOp, moved: AnyJinshuOp, base: JinshuDocument, afte
   // In a block another of its ops makes.
   if (!was) return now ? 'changed' : null;
   if (!now) return 'changed';
+  if (op.op === 'merge' && op.into) {
+    const loss = lossOf(nodeAt(base, op.into), nodeAt(after, op.into));
+    if (loss) return loss;
+  }
   if (isSame(was, now)) return null;
   switch (op.op) {
     case 'move':
@@ -282,6 +309,7 @@ function clashOf(op: AnyJinshuOp, moved: AnyJinshuOp, base: JinshuDocument, afte
     case 'table-row':
     case 'table-column': {
       const [old, next] = [was, now] as TableBlock[];
+      if (old.type !== 'table' || next.type !== 'table') return 'changed';
       if (op.op === 'table-column') {
         const column = (table: TableBlock, at: number) => table.rows.map(row => row.cells[at]);
         return op.action === 'delete' ? lossOf(column(old, op.index), column(next, (moved as typeof op).index)) : null;
@@ -322,6 +350,18 @@ function placedOn(made: readonly AnyJinshuOp[], holds: Holds, base: JinshuDocume
         const moved = columns ? onColumns(op, columns, columnsIn(world, id)) : op;
         if (!moved) return 'changed';
         next = moved;
+        if (op.op === 'table-column' && op.action === 'delete' && index && moved === op) {
+          let at = op.index;
+          for (let i = index - 1; i >= 0; i--) {
+            const prior = made[i];
+            if (prior.op !== 'table-column' || prior.id !== id) continue;
+            const original = columnBefore(prior, at);
+            if (original === undefined) return null;
+            at = original;
+          }
+          const deletion = { ...op, index: at };
+          return clashOf(deletion, deletion, base, after);
+        }
         return clashOf(op, moved, base, after);
       }
       const placed = places[index];
@@ -333,12 +373,13 @@ function placedOn(made: readonly AnyJinshuOp[], holds: Holds, base: JinshuDocume
         return reasons[within];
       }
       if (!place) {
+        if (isOffsetOp(op) && !placed) return null;
         if (isOffsetOp(op)) return inlinesAt(base, op.target.blockId, op.target.field) || inlinesAt(after, op.target.blockId, op.target.field) ? 'changed' : null;
         return clashOf(op, op, base, after, world.registry);
       }
       const now = readPlace(world, place, isOffsetOp(op) ? op.target : { blockId: id });
       if (!now || !isSame(now.runs, runs)) return 'changed';
-      if (columns && isOffsetOp(op) && op.from === 0 && op.to === inlineLength(inlinesAt(base, id, op.target.field) ?? [])) {
+      if (columns && isOffsetOp(op) && placed!.from === 0 && placed!.to === inlineLength(inlinesAt(base, id, placed!.target.field) ?? [])) {
         if (!isSame(runs, inlinesAt(after, id, now.target.field))) return 'changed';
       }
       if (op.op === 'split') {
@@ -346,7 +387,8 @@ function placedOn(made: readonly AnyJinshuOp[], holds: Holds, base: JinshuDocume
         next = now.from === op.at ? op : { ...op, at: now.from };
       } else if (isOffsetOp(op)) {
         const shift = (shifts[index] = now.from - placed!.from);
-        if (shift !== 0 || !isSame(now.target, op.target)) next = { ...op, target: now.target, from: op.from + shift, to: op.to + shift };
+        const target = columns && isReshaped(id) ? op.target : now.target;
+        if (shift !== 0 || !isSame(target, op.target)) next = { ...op, target, from: op.from + shift, to: op.to + shift };
       }
       return null;
     })();

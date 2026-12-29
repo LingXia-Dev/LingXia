@@ -15,8 +15,7 @@ Rules that hold for every field below:
   (problem `VERSION`), and so is a custom block or inline atom newer than its registered spec.
 - A minor version may add block types, inlines, fields and problem codes: give a `switch` over them a default.
 - `template` is the `id` of the template the document was made from. Its slots bind agents in the documents that name it.
-- `update` sets only the fields marked in the `update` column; content changes go through
-  `replace` or the text operations.
+- The `update` column shows which fields you can set. For content changes, see [Edits](#edits).
 
 ## Document
 
@@ -169,15 +168,17 @@ Chapters are stored in time order, no two at the same `atMs`.
 
 ### Custom blocks (`x-<scope>-<name>`)
 
-Registered with `defineBlock`; `attributes` is checked against the block's own schema. A stored block needs its `fallback`:
-for a registered type normalizing fills it in from the spec, and a missing `version` with `1`. One of an earlier `version` is
-stored as it is until somebody edits it.
+Register a [custom block](blocks.md) with `defineBlock`. Its schema checks `attributes`.
+A missing `version` defaults to `1`. Older blocks keep their stored version until their attributes change.
+
+On a custom block, `update` sets keys of `attributes` directly. For example, use `attributes: { closed: true }`.
+The definition's `fallbackText` writes `fallback`.
 
 | Field | Type | Required | Default | Allowed | `update` |
 | --- | --- | --- | --- | --- | --- |
 | `version` | integer | yes |  | ≥ 1 |  |
-| `attributes` | object | yes |  |  | yes |
-| `fallback` | string |  |  |  | yes |
+| `attributes` | object | yes |  |  | Set individual keys |
+| `fallback` | string |  |  |  | Written by `fallbackText` |
 | `runs` | Inline[] |  |  |  |  |
 | `blocks` | Block[] |  |  |  |  |
 
@@ -185,12 +186,12 @@ stored as it is until somebody edits it.
 
 ### ListItem
 
-| Field | Type | Required | Default | Allowed |
-| --- | --- | --- | --- | --- |
-| `id` | id | yes |  |  |
-| `checked` | boolean |  | `false` |  |
-| `runs` | Inline[] | yes |  |  |
-| `blocks` | Block[] |  |  |  |
+| Field | Type | Required | Default | Allowed | `update` |
+| --- | --- | --- | --- | --- | --- |
+| `id` | id | yes |  |  |  |
+| `checked` | boolean |  | `false` |  | yes |
+| `runs` | Inline[] | yes |  |  |  |
+| `blocks` | Block[] |  |  |  |  |
 
 ### TableRow
 
@@ -278,6 +279,34 @@ Registered with `defineInline`.
 | `attributes` | object | yes |  |  |
 | `fallback` | string | yes |  |  |
 
+## Edits
+
+Pass an array of operations to [apply](source.md#apply) or `applyOps`. They run in order and succeed or fail together.
+Each example below starts from the [sample document](#example). For `insert`, `replace` and `rewrite`, you can supply
+a JSON array in `blocks` in place of `markup`.
+
+Ranges include `from` and exclude `to`. Count from zero in UTF-16 code units, with one unit per line break, inline atom or formula.
+Offsets, column indexes and `lineRange` count in the revision you read, after the operations before them in the same array. The `jinshu_edit` tool accepts the operations from `insert` through `rewrite`.
+A model can use `edit` to match words without counting offsets.
+
+| Operation | What it does | Example |
+| --- | --- | --- |
+| `insert` | Add blocks at a position. | `{"op":"insert","at":{"after":"p-def"},"markup":"<p>Try it.</p>"}` |
+| `replace` | Replace a block. The first replacement keeps its id. | `{"op":"replace","id":"c-note","markup":"<p>Check the graph.</p>"}` |
+| `edit` | Replace an exact match in a field. Refused when it matches more than once without `all: true`. | `{"op":"edit","id":"p-def","find":"describes","replace":"shows"}` |
+| `update` | Set fields or clear an optional one with `null`. On a custom block, set keys of `attributes` directly. `fallbackText` writes `fallback`. | `{"op":"update","id":"i-try","attributes":{"checked":true}}` |
+| `table-row` | Insert, delete or move a row by id. | `{"op":"table-row","id":"t-values","action":"insert","after":"r-1","cells":[{"runs":[{"text":"1"}]},{"runs":[{"text":"2"}]}]}` |
+| `table-column` | Insert, delete or move a column by index, starting at zero. | `{"op":"table-column","id":"t-values","action":"move","index":1,"toIndex":0}` |
+| `delete` | Remove a block or list item. | `{"op":"delete","id":"i-read"}` |
+| `move` | Move a block to a new position. | `{"op":"move","id":"img-graph","to":{"before":"t-values"}}` |
+| `set-meta` | Set the title, language or individual metadata keys. Use `null` to clear one. | `{"op":"set-meta","title":"Limits","lang":"en"}` |
+| `rewrite` | Replace all blocks. Include the ids of blocks you keep. | `{"op":"rewrite","markup":"<h2 id=\"h-intro\">Limits</h2><p>Start here.</p>"}` |
+| `text` | Replace a range with inlines. | `{"op":"text","target":{"blockId":"p-def"},"from":0,"to":1,"insert":[{"text":"The"}]}` |
+| `mark` | Add or remove marks over a range. | `{"op":"mark","target":{"blockId":"p-def"},"from":2,"to":7,"add":{"bold":true}}` |
+| `split` | Split a text block and give the second part a new id. | `{"op":"split","id":"p-def","at":7,"newId":"p-rest"}` |
+| `merge` | Join a paragraph or heading to the preceding paragraph or heading. | `{"op":"merge","id":"p-def","into":"h-intro"}` |
+| `set-type` | Change the block type while keeping its text and id. | `{"op":"set-type","id":"p-def","type":"quote"}` |
+
 ## Markdown
 
 A document can be stored as a Markdown file instead of JSON. The model stays the same; the file holds
@@ -325,7 +354,7 @@ Not in Markdown: `id`, `title`, `lang`, `template`.
 
 ## Markup
 
-This is the guide the agent tools carry:
+The [agent tools](agents.md#tools-for-a-model) return this guide for a JSON document without custom types.
 
 ```text
 Jinshu Markup (strict XML subset, lowercase tags, double-quoted attribute values, explicit closing tags; a bare flag such as defaultOpen means true).
@@ -350,10 +379,10 @@ Blocks (attributes in brackets are optional):
   <file [id] [display="attachment|inline"] src name [mimeType] [sizeBytes] [pageCount] [description]/>
   <x-scope-name [id] [version] [fallback]><attributes>{JSON}</attributes>inline or block content</x-scope-name> for custom blocks.
 Inline: <b>, <i>, <u>, <s>, <code>, <mark [tone="warning|success|danger"]>, <sub>, <sup>, <a href="...">, <br/>, <math>...</math>,
-  <x-scope-name [id] [fallback]><attributes>{JSON}</attributes></x-scope-name> for an inline atom; to keep one the document has, write its tag and id alone.
+  <x-scope-name [id] [version] [fallback]><attributes>{JSON}</attributes></x-scope-name> for an inline atom; to keep one the document has, write its tag and id alone.
 Canonical nesting order: a > mark > b > i > u > s > sub/sup > code. In text write &lt; &gt; &amp; for < > &.
 edit matches `find` against the plain text of the field; `replace` is inline markup (plain text keeps the marks at the match).
-update sets non-structural fields only; change runs/items/blocks/rows/columns with replace.
+Use replace to change runs, items, blocks, rows or columns. On a custom block, update sets keys of attributes directly. `fallback` is written for you.
 ```
 
 ## Example

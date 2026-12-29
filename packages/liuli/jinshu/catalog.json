@@ -341,7 +341,7 @@
         },
         {
           "name": "appAsks",
-          "type": "readonly (\"conflict\" | \"would-drop\" | \"displaced-words\" | \"aside-draft\" | \"restored-draft\" | \"failed-upload\" | \"save-request\" | \"suggestion\")[]",
+          "type": "readonly (\"conflict\" | \"would-drop\" | \"displaced-edit\" | \"aside-draft\" | \"restored-draft\" | \"failed-upload\" | \"save-request\" | \"suggestion\")[]",
           "required": false,
           "description": "What waits for the person that the page asks itself, from the source's `state.waiting`: the editor then does not. The save mark still says that something waits. None by default."
         },
@@ -355,7 +355,7 @@
           "name": "onChange",
           "type": "((doc: JinshuDocument) => void)",
           "required": false,
-          "description": "The document after each edit, for the page to pass back as `doc`."
+          "description": "The document after each edit, and half a second after typing pauses; pass it back as `doc`."
         },
         {
           "name": "onOps",
@@ -482,13 +482,13 @@
           "name": "customBlocks",
           "type": "Readonly<Record<string, CustomBlockRenderer | CustomBlockView<BlockSpec<Record<string, unknown>>>>>",
           "required": false,
-          "description": "The app's own block types, keyed by `x-scope-name`: each its renderer, or `{ renderBlock, insert, maxNodes }`, where `insert` offers it in the insert menus. They edit through their attributes."
+          "description": "Custom block types, keyed by `x-scope-name`: each its renderer, or `{ renderBlock, insert, maxNodes }`, where `insert` offers it in the insert menus. They edit through their attributes."
         },
         {
           "name": "customInlines",
           "type": "Readonly<Record<string, InlineAtomRenderer>>",
           "required": false,
-          "description": "Renderers for the app's own inline atoms, keyed by `x-scope-name`."
+          "description": "Renderers for custom inlines, keyed by `x-scope-name`."
         },
         {
           "name": "onLinkClick",
@@ -883,8 +883,8 @@
       "category": "documents",
       "status": "preview",
       "since": "2026-11-24",
-      "summary": "A Jinshu document, read: text, media, tables and the app's own blocks, with resume and reading observations",
-      "description": "JinshuView draws a Jinshu document for reading: headings, paragraphs, lists, callouts, folds, code, formulas, tables, images, video, audio, files and the app's own `x-` blocks. It shows a document the page holds (`doc`), or follows one of the app's sources (`docKey`), so an edit made elsewhere, by a person or an agent, appears as it lands, with a bar naming an agent's change and a mark where one is writing. It can offer to continue where the reader stopped, open at one block, hold media to a policy, and report what was read and played through `onObserve`.",
+      "summary": "A Jinshu document, read: text, media, tables and custom blocks, with resume and reading observations",
+      "description": "JinshuView draws a Jinshu document for reading: headings, paragraphs, lists, callouts, folds, code, formulas, tables, images, video, audio, files and custom blocks. It shows a document the page holds (`doc`), or follows one of the app's sources (`docKey`), so an edit made elsewhere, by a person or an agent, appears as it lands, with a bar naming an agent's change and a mark where one is writing. It can offer to continue where the reader stopped, open at one block, hold media to a policy, and report what was read and played through `onObserve`.",
       "keywords": [
         "document",
         "reader",
@@ -994,13 +994,13 @@
           "name": "customBlocks",
           "type": "Readonly<Record<string, CustomBlockRenderer | CustomBlockView<BlockSpec<Record<string, unknown>>>>>",
           "required": false,
-          "description": "The app's own block types, keyed by `x-scope-name`: each its renderer, or `{ renderBlock, insert, maxNodes }`."
+          "description": "Custom block types, keyed by `x-scope-name`: each its renderer, or `{ renderBlock, insert, maxNodes }`."
         },
         {
           "name": "customInlines",
           "type": "Readonly<Record<string, InlineAtomRenderer>>",
           "required": false,
-          "description": "Renderers for the app's own inline atoms, keyed by `x-scope-name`."
+          "description": "Renderers for custom inlines, keyed by `x-scope-name`."
         },
         {
           "name": "onLinkClick",

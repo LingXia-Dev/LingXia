@@ -60,9 +60,13 @@ export interface JinshuMediaAdapter {
     readonly replacing?: JinshuBlock;
   }) => Promise<PickResult | null>;
   /**
-   * Uploads a picked local file; a new block shows the local file meanwhile, a replaced one its old file until this lands. A save waits for it, but not once `onProgress` was silent for 10 s. Without it, the local path is kept.
-   * What the block is given meanwhile stands: a new name or poster stays, and where a replaced file has another address by then, or its
-   * block went with a version from elsewhere, the uploaded one waits as `displaced-words`. */
+   * Saves a local file and returns its permanent address. Without `upload`, the document stores the path for this session
+   * and the picture is gone after a restart. Dropped and pasted files require `upload` too.
+   * A new block shows the local file during upload. A replacement shows the old file until the new one arrives.
+   * A save waits until the upload finishes or `onProgress` has been silent for 10 seconds.
+   * Edits to the name or poster stay. If the address changes or another version replaces the block,
+   * the uploaded file waits as `displaced-edit`.
+   */
   readonly upload?: (
     file: PickedFile,
     onProgress: (ratio: number) => void,
@@ -226,7 +230,7 @@ export interface JinshuSourceOptions extends CheckOptions {
   /**
    * Reads the stored document. An empty `text` is a new one, null (or an error with the code `E_NOT_FOUND`) says there is
    * none, which with a `template` starts a new one too, `{ missing: 'access-revoked' }` that this person may not read it, and any other error is a look that failed.
-   * Without `load` each run starts from an empty document.
+   * Without `load` a new document starts from the template, or is empty.
    */
   readonly load?: () => Promise<LoadAnswer>;
   /** Without it the document cannot be saved and its state stays `dirty`. */
@@ -245,7 +249,7 @@ export interface JinshuSourceOptions extends CheckOptions {
   readonly getVersion?: () => Promise<VersionResult>;
   /** How pictures and other files are chosen and uploaded. Without it the editor offers none. */
   readonly media?: JinshuMediaAdapter;
-  /** The app's own blocks and inlines. Without it a block of a type Jinshu does not know stays in the document, and shows its fallback text. */
+  /** Custom blocks and inlines. Without it a block of a type Jinshu does not know stays in the document, and shows its fallback text. */
   readonly registry?: JinshuRegistry;
   /** Which files may be shown in the page, and how. Without it a file is a card, unless its block says that it is shown in the page. */
   readonly filePolicy?: FilePolicy;
@@ -292,7 +296,7 @@ export type AgentEditMode = 'suggest' | 'direct';
 
 /**
  * Where saving stands. May the app close? Read `unsaved`.
- * - `saved`: the store has all that is in the draft.
+ * - `saved`: the store has all that is in the draft; with `missing`, a copy was saved or the person gave the draft up.
  * - `dirty`: there are changes to save.
  * - `saving`: a save is under way.
  * - `conflict`: the person has to settle a newer stored version; nothing saves meanwhile.
@@ -302,7 +306,7 @@ export type JinshuSaveStatus = 'saved' | 'dirty' | 'saving' | 'conflict' | 'fail
 
 /**
  * What closing the app now would do to work that is in no store: edits, what is being typed as far as pages have told it,
- * suggestions, words kept aside and files not uploaded. A save stores the draft alone, so after one the rest still counts.
+ * suggestions, work kept aside and files not uploaded. A save stores the draft alone, so after one the rest still counts.
  * - `none`: there is none.
  * - `on-device`: `storage` has answered that it holds all of it, and the next run opens it.
  * - `in-memory`: some of it would be gone.
@@ -313,7 +317,7 @@ export type JinshuUnsaved = 'none' | 'on-device' | 'in-memory';
  * Why a draft is kept aside.
  * - `invalid`: it breaks the document's rules.
  * - `late`: it could be read only after this document was edited.
- * - `elsewhere`: another source wrote it to the same `storage` and key, such as a second window of the app.
+ * - `elsewhere`: another source wrote it to the same `storage` and key, as when the app is running twice.
  * - `other-document`: nothing of this document is in it. Another one keeps its draft in the same `storage` by the same key, or all of this one was replaced elsewhere.
  */
 export type AsideReason = 'invalid' | 'late' | 'elsewhere' | 'other-document';
@@ -323,10 +327,10 @@ export type AsideReason = 'invalid' | 'late' | 'elsewhere' | 'other-document';
  * - `save`: a save.
  * - `save-as`: `saveAs`.
  * - `copy`: `answerConflict` with `'copy'`.
- * - `displaced-words`: `answerDisplacedWords` with `'save-as'`.
+ * - `displaced-edit`: `answerDisplacedEdit` with `'save-as'`.
  * - `aside-draft`: `answerAsideDraft` with `'save-as'`.
  */
-export type WouldDropBy = 'save' | 'save-as' | 'copy' | 'displaced-words' | 'aside-draft';
+export type WouldDropBy = 'save' | 'save-as' | 'copy' | 'displaced-edit' | 'aside-draft';
 
 /** Work that is in no document. It stays on the device until it is answered. */
 export interface KeptAside {
@@ -346,8 +350,8 @@ export type WaitingItem =
   | { readonly kind: 'conflict'; readonly id: string; readonly remoteVersion: string; readonly remoteDoc?: JinshuDocument }
   /** Nothing was written, as these lines of the Markdown file would be lost, or read otherwise, though no edit touched them. `answerWouldDrop(id, …)`. */
   | { readonly kind: 'would-drop'; readonly id: string; readonly by: WouldDropBy; readonly lines: readonly string[] }
-  /** Words a person typed, or a file they chose, that did not go in: their place was changed meanwhile, or the document refused them. `blockId` is the block they were for. `answerDisplacedWords(id, …)`. */
-  | ({ readonly kind: 'displaced-words'; readonly blockId?: string } & KeptAside)
+  /** Words a person typed, or a file they chose, that did not go in: their place was changed meanwhile, or the document refused them. `blockId` is the block they were for. `answerDisplacedEdit(id, …)`. */
+  | ({ readonly kind: 'displaced-edit'; readonly blockId?: string } & KeptAside)
   /** An unsaved draft that could not be opened here, for `reason`; `problems` say what is wrong with an `invalid` one. `answerAsideDraft(id, …)`. */
   | ({ readonly kind: 'aside-draft'; readonly reason: AsideReason; readonly problems: readonly Problem[] } & KeptAside)
   /** Unsaved changes of an earlier run were opened in place of the stored document, and `auto` saves them only once the person says so or edits on. `answerRestoredDraft(id, …)`. */
@@ -356,7 +360,7 @@ export type WaitingItem =
   | { readonly kind: 'failed-upload'; readonly id: string }
   /** An agent asks to save. `answerSaveRequest(id, …)`. */
   | { readonly kind: 'save-request'; readonly id: string; readonly origin: Origin; readonly summary?: string }
-  /** An agent's change. `answerSuggestion(id, …)`; one that is `outdated` can only be rejected. */
+  /** An agent's [suggestion](#suggestion). `answerSuggestion(id, …)`; one that is `outdated` can only be rejected. */
   | { readonly kind: 'suggestion'; readonly id: string; readonly suggestion: Suggestion };
 
 /** What kind of answer something in `state.waiting` needs. Each has the method of its name: `answerRestoredDraft(id, answer)` for `restored-draft`. */
@@ -385,7 +389,7 @@ export interface JinshuSourceState {
   readonly unsaved: JinshuUnsaved;
   /** What the person has to answer, the most urgent first, in the order the editor asks it. */
   readonly waiting: readonly WaitingItem[];
-  /** Whether the draft is stored. */
+  /** How saving stands. */
   readonly saveStatus: JinshuSaveStatus;
   /** Why the last save failed, for logs. */
   readonly saveError?: string;
@@ -397,13 +401,13 @@ export interface JinshuSourceState {
   readonly checkError?: string;
   /** `storage` cannot be read or written; it is tried again until it can. While it cannot be read an earlier draft may be there: it is neither deleted nor written over. */
   readonly draftError?: { readonly doing: DraftFailure; readonly error: string };
-  /** The stored document cannot be reached, and nothing saves by itself until it can, also after a copy was saved elsewhere. What is shown stays. */
+  /** The stored document cannot be reached, and nothing saves by itself until it can. With `not-found` the draft is the only copy: `saveStatus` is `dirty` and `unsaved` is not `none` until `saveAs()` wrote a copy, `remove(key)` deleted it, or the person answered `discard` to the `restored-draft` of the next run. `refresh({ discardEdits: true })` does not give it up. */
   readonly missing?: JinshuMissingReason;
   /** The stored document cannot be saved over, so nothing can be edited. */
   readonly readOnly: boolean;
-  /** Whether the source has a `save` and a `saveAs`, also while the document can only be read. */
+  /** Whether the source has a `save` function, even while the document is read-only. */
   readonly hasSave: boolean;
-  /** See `hasSave`. */
+  /** Whether the source has a `saveAs` function for writing a copy. */
   readonly hasSaveAs: boolean;
   /** What the options call the document. */
   readonly label?: string;
@@ -433,7 +437,7 @@ export type ReviewRecord =
   | { readonly revision: number; readonly kind: 'undone' | 'redone'; readonly origin: Origin; readonly batchId: string; readonly blockIds: readonly string[] }
   /** What came of `origin`'s request to save, once that is known; any save that stores the draft answers it. */
   | { readonly revision: number; readonly kind: 'save-request'; readonly origin: Origin; readonly outcome: SaveRequestOutcome }
-  /** They stopped `origin`: its edits are refused until it reads again. */
+  /** They stopped `origin`: its edits, undos and requests to save are refused until it reads again. */
   | { readonly revision: number; readonly kind: 'stop'; readonly origin: Origin };
 
 /**
@@ -566,7 +570,7 @@ export interface JinshuStream {
   readonly streamId: string;
   /** Takes the next piece of markup; `blocks` is what can be read so far. */
   push(chunk: string): { readonly blocks: readonly JinshuBlock[]; readonly problems: readonly Problem[] };
-  /** Hands in what was written, as `apply` does. */
+  /** Hands in what was written. Every result includes all the text sent to `push`. */
   finish(): StreamResult;
   /** Ends it early: what can be read of it waits for the person. */
   abort(): StreamResult;
@@ -584,7 +588,7 @@ export type EditActor = 'app' | 'person';
  * - `changed-since`: an edit is about something that was changed after `base`, or that the agent never read: read it, then edit. An undo or redo is under later edits: `includeLaterEdits` does it all the same where `changedBy` is given; without that its place is gone.
  * - `not-found`: the block, batch, suggestion or document is not there, or not any more.
  * - `read-only`: the stored file cannot be written, or is of a newer version than this app reads.
- * - `stopped`: the person stopped this agent; it reads again before it edits.
+ * - `stopped`: the person stopped this agent; it reads again before it does anything else.
  * - `not-allowed`: the app's rules, the template or another edit under way do not let it.
  * - `invalid`: the ops cannot be read, or the document would break its rules or its format.
  */
@@ -619,12 +623,13 @@ export type AgentEditResult =
 export type StreamCutoff = 'broken-off' | 'stopped' | 'aborted';
 
 /**
- * What came of a stream: as `EditResult`, or:
+ * What came of a stream: as `EditResult`, or `suggested`. `text` is all that was pushed. `problems` name what was left out, as errors also when the rest is `suggested`. Blank input is `unchanged`.
  * - `suggested`: it waits for the person as `suggestionId`; with a `reason`, only the part that could be read.
  */
-export type StreamResult =
+export type StreamResult = { readonly text: string } & (
   | EditResult
-  | { readonly status: 'suggested'; readonly suggestionId: string; readonly reason?: StreamCutoff; /** Why, though it was meant to land at once. */ readonly downgraded?: SuggestionDowngrade; readonly revision: number; readonly problems: readonly Problem[] };
+  | { readonly status: 'suggested'; readonly suggestionId: string; readonly reason?: StreamCutoff; /** Why, though it was meant to land at once. */ readonly downgraded?: SuggestionDowngrade; readonly revision: number; readonly problems: readonly Problem[] }
+);
 
 /**
  * What came of an agent's undo: as `EditResult`, or:
@@ -654,7 +659,7 @@ export type SaveRefusal = 'unfinished-text' | 'read-only' | 'not-supported';
 
 /**
  * What came of a save.
- * - `saved`: the store has all that was in the draft, and in open fields, when it was asked, but for what `skipUnfinishedText` left out. Suggestions and words kept aside are not in it: see `state.unsaved`.
+ * - `saved`: the store has all that was in the draft, and in open fields, when it was asked, but for what `skipUnfinishedText` left out. Suggestions and work kept aside are not in it: see `state.unsaved`.
  * - `conflict`: someone saved another version; nothing was written, and it waits in `state.waiting` as `id`.
  * - `missing`: the stored document is gone or cannot be reached; the draft is as it was.
  * - `failed`: the store did not take it; the draft is as it was, and `saveMode: 'auto'` tries again.
@@ -743,7 +748,7 @@ export type WouldDropAnswer = 'drop' | 'keep';
 /**
  * What becomes of the changes of an earlier run.
  * - `keep`: the person goes on with them, and `auto` saves them.
- * - `discard`: the stored document is shown, or a new one from the `template` where there is none; `undo()` brings them back.
+ * - `discard`: the stored document is shown, or a new one from the `template` where there is none; `undo()` brings them back. With `missing: 'not-found'` and no `template`, the words stay on the page until it closes; nothing keeps them, and there is nothing to undo.
  */
 export type RestoredDraftAnswer = 'keep' | 'discard';
 /**
@@ -752,7 +757,7 @@ export type RestoredDraftAnswer = 'keep' | 'discard';
  * - `save-as`: it is written to a file of its own, through the app's `saveAs`.
  * - `discard`: it is deleted for good.
  */
-export type DisplacedWordsAnswer = 'insert' | 'save-as' | 'discard';
+export type DisplacedEditAnswer = 'insert' | 'save-as' | 'discard';
 /**
  * What becomes of a draft that could not be opened here.
  * - `save-as`: it is written to a file of its own, through the app's `saveAs`.
@@ -775,10 +780,11 @@ export type SaveRequestAnswer = 'save' | 'decline';
 /**
  * Why an agent's request was refused, beside the reasons a save has.
  * - `denied`: the app denies such requests.
+ * - `stopped`: the person stopped the agent and it has not read again.
  * - `would-drop`: lines of the Markdown file would be lost; the person is asked about them.
  * - `busy`: something has to be done first, such as a suggestion, a conflict, an upload or another agent's request.
  */
-export type SaveRequestRefusal = SaveRefusal | 'would-drop' | 'denied' | 'busy';
+export type SaveRequestRefusal = SaveRefusal | 'would-drop' | 'denied' | 'busy' | 'stopped';
 
 /**
  * What came of an agent's `requestSave`. `message` says it for the agent.
@@ -836,7 +842,7 @@ export interface JinshuSource {
   getState(): JinshuSourceState;
   /** Calls `listener` after every change of the state, until what it returns is called. */
   subscribe(listener: (state: JinshuSourceState) => void): () => void;
-  /** Applies ops as one step, all of them or none. */
+  /** Applies the [edits](format.md#edits) as one step, all of them or none. */
   apply(ops: readonly AnyJinshuOp[], options?: EditOptions): EditResult;
   /** Undoes the person's last step, their answer to a suggestion included, which then waits again. What others did since stays; where they changed the same words, it is refused with `changedBy` and the `batchId`. */
   undo(): EditResult;
@@ -853,9 +859,9 @@ export interface JinshuSource {
     /** Gives up what is unsaved and shows the stored version; undo brings it back. Suggestions and what is kept aside still wait, and what is typed while it loads stays, as a conflict. @default false */
     readonly discardEdits?: boolean;
   }): Promise<RefreshResult>;
-  /** Accepts or rejects an agent's suggestion, as a step of the person's that `undo` takes back: then it waits again. */
+  /** Accepts or rejects a [suggestion](#suggestion). Undo brings it back for review. */
   answerSuggestion(id: string, answer: SuggestionAnswer, options?: {
-    /** Answers only these of the suggestion's `ops`, by index; the rest of the suggestion waits on. */
+    /** Use the `id` of each entry in `suggestion.changes` you want to answer. The other changes stay pending. */
     readonly only: readonly string[];
   }): EditResult;
   /** Answers every suggestion that waits, as one step. `applied` when any was answered; `problems` says why others were not, such as those that are `outdated`. */
@@ -867,7 +873,7 @@ export interface JinshuSource {
   /** Goes on with the unsaved changes of an earlier run, or back to the stored document, which undo takes back. */
   answerRestoredDraft(id: string, answer: RestoredDraftAnswer): Promise<AnswerResult>;
   /** Puts it in below its place, or at the end where that is gone; writes it to a file through the app's `saveAs`; or deletes it for good. A copy that cannot say all of it is refused with `would-drop`, and not written. */
-  answerDisplacedWords(id: string, answer: DisplacedWordsAnswer): Promise<AnswerResult>;
+  answerDisplacedEdit(id: string, answer: DisplacedEditAnswer): Promise<AnswerResult>;
   /** Writes a draft kept aside to a file through the app's `saveAs`, or deletes it for good. A copy that cannot say all of it is refused with `would-drop`, and not written. */
   answerAsideDraft(id: string, answer: AsideDraftAnswer): Promise<AnswerResult>;
   /** Answers a file that was not uploaded, by its block. `settled` for `retry` means it is on its way; if it fails again it waits again. */
@@ -878,7 +884,7 @@ export interface JinshuSource {
   file(): string;
   /** The document as an agent has it: what it changes waits for the person unless it says `direct`. Keep it for the conversation: what was read is known to this handle only. */
   agent(agent: AgentIdentity): JinshuAgent;
-  /** Stops the agent with that `id`, for the person: its stream ends, with what it wrote kept as a suggestion, and its edits are refused until it reads again. */
+  /** Stops the agent with that `id`, for the person: its stream ends, with what it wrote kept as a suggestion, and its edits, undos and requests to save are refused until it reads again. */
   stopAgent(agentId: string): void;
 }
 
@@ -891,7 +897,7 @@ export interface JinshuAgent {
   waitForChange(since: number, signal?: AbortSignalLike): Promise<void>;
   /** Resolves once nothing of this agent's suggestion waits any more; at once when it was answered already. One that waits since an earlier run is waited for likewise. Rejects for an id that nobody here knows. */
   waitForReview(suggestionId: string, signal?: AbortSignalLike): Promise<ReviewDecision>;
-  /** Hands in ops as one change, all of them or none. An insert at the start or the end of the document needs no reading before. */
+  /** Submits the [edits](format.md#edits) as one change, all of them or none. An insert at the start or the end of the document needs no reading before. */
   apply(ops: readonly AnyJinshuOp[], options?: AgentApplyOptions): AgentEditResult;
   /** Writes blocks as markup arrives, shown on the page meanwhile; one stream per document at a time. */
   stream(options: AgentStreamOptions): JinshuStream;

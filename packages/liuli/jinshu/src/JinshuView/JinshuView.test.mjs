@@ -773,3 +773,17 @@ export function render() { return <page><JinshuView doc={doc} /></page>; }
   const boxes = screen.queryAll(n => n.tag === 'checkbox');
   assert.deepEqual(boxes.map(n => [labelOf(n), Boolean(n.props.checked ?? n.props.value)]), [['Done one', true], ['Open one', false]]);
 });
+
+test('returning from Find announces a Markdown document by its leading heading', async () => {
+  const { renderPage } = await import('../testing/harness.mjs');
+  const screen = await renderPage(linked => `import { JinshuView, useJinshuNav } from ${JSON.stringify(`${linked}/src/JinshuView/JinshuView`)};
+import { markdownToDocument } from ${JSON.stringify(`${linked}/src/schema/index`)};
+const { doc } = markdownToDocument('# Week **three**');
+export function render() {
+  const nav = useJinshuNav();
+  return <page><JinshuView doc={doc} nav={nav} /></page>;
+}`, { env: { pointer: 'fine', sizeClass: 'regular' } });
+  screen.command('Mod+F');
+  screen.key(screen.queryAll(n => n.tag === 'input')[0], 'Escape');
+  assert.equal(labelOf(screen.queryAll(n => n.props.role === 'group')[0]), 'Week three');
+});

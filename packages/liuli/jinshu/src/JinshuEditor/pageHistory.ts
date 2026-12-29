@@ -49,11 +49,17 @@ export function stepOps(cur: JinshuDocument, from: JinshuDocument, to: JinshuDoc
     if (op.op === 'insert' && op.blocks?.some(block => block.id && now.has(block.id))) return null;
     if (op.op === 'set-meta' && op.meta && !isSame(cur.meta, from.meta)) return null;
     if (op.op === 'set-meta' && 'title' in op && op.title !== undefined && (cur.title ?? '') !== (from.title ?? '')) return null;
-    if ('id' in op && typeof op.id === 'string' && !isSame(now.get(op.id), then.get(op.id))) return null;
+    if ('id' in op && typeof op.id === 'string' && (op.op === 'move' ? !now.has(op.id) : !isSame(now.get(op.id), then.get(op.id)))) return null;
   }
   // Place each run between its surviving neighbors. Keep later ops anchored to the run itself.
   const fixed = cur.blocks.filter(b => !moved.has(b.id));
   const positions = new Map(fixed.map((b, i) => [b.id, i]));
+  for (const op of ops) {
+    if (op.op !== 'move') continue;
+    const inFrom = from.blocks.filter(b => b.id === op.id || positions.has(b.id)).map(b => b.id);
+    const inCur = cur.blocks.filter(b => b.id === op.id || (then.has(b.id) && positions.has(b.id))).map(b => b.id);
+    if (!isSame(inFrom, inCur)) return null;
+  }
   const target = new Map(to.blocks.map((b, i) => [b.id, i]));
   for (const [i, op] of ops.entries()) {
     if (op.op !== 'insert' && op.op !== 'move') continue;

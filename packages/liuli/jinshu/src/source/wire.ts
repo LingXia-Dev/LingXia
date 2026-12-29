@@ -4,7 +4,7 @@ import type { PageChannel } from '@lingxia/logic';
 import type { DocumentDiff } from '../schema/diff.ts';
 import type { AnyJinshuOp, FilePolicy, HistoryEntry, JinshuBlock, JinshuDocument, JinshuFormat, JinshuProgress, Observation, OpBatch, Origin, Position, Problem, Suggestion } from '../schema/types.ts';
 import type { DocDelta, ListDelta } from './delta.ts';
-import type { AgentActivity, AsideDraftAnswer, AsideReason, ConflictAnswer, DisplacedWordsAnswer, DraftFailure, FailedUploadAnswer, JinshuMediaKind, JinshuMissingReason, JinshuSaveStatus, JinshuUnsaved, PickedFile, RestoredDraftAnswer, SaveRequestAnswer, SuggestionAnswer, WaitingItem, WouldDropAnswer } from './types.ts';
+import type { AgentActivity, AsideDraftAnswer, AsideReason, ConflictAnswer, DisplacedEditAnswer, DraftFailure, FailedUploadAnswer, JinshuMediaKind, JinshuMissingReason, JinshuSaveStatus, JinshuUnsaved, PickedFile, RestoredDraftAnswer, SaveRequestAnswer, SuggestionAnswer, WaitingItem, WouldDropAnswer } from './types.ts';
 
 /** What a page's channel serves: both show agent changes as they land; an editor takes the ones made while no editor was open, with undo, and a reader the ones made while no page was open. */
 export type ChannelRole = 'editor' | 'reader';
@@ -30,7 +30,7 @@ export interface SnapshotPolicy {
   readonly filePolicy?: FilePolicy;
   /** @default false */
   readonly hasMedia?: boolean;
-  /** Pasted and dropped files become blocks: the source uploads them, so a document never keeps a session-only path. @default false */
+  /** The source has an `upload` handler for pasted and dropped files. @default false */
   readonly takesFiles?: boolean;
   readonly format?: JinshuFormat;
   /** The source saves on its own (`saveMode: 'auto'`), so the editor shows where saving stands, not a Save button. @default false */
@@ -91,31 +91,32 @@ export type ChannelRefusedAction = ChannelHistoryAction | 'accept' | 'pick' | 'c
 export type ChannelSaveAction = 'save' | 'save-as';
 /** What a page shows of `state.waiting`: suggestions come by themselves, and the rest without the documents. `text` says what is kept aside as Markdown, for the person to copy. */
 export type WireWaiting =
-  | Exclude<WaitingItem, { readonly kind: 'conflict' | 'displaced-words' | 'aside-draft' | 'suggestion' }>
+  | Exclude<WaitingItem, { readonly kind: 'conflict' | 'displaced-edit' | 'aside-draft' | 'suggestion' }>
   | { readonly kind: 'conflict'; readonly id: string; readonly remoteVersion: string }
-  | { readonly kind: 'displaced-words'; readonly id: string; readonly updatedAt: number; readonly text: string }
+  | { readonly kind: 'displaced-edit'; readonly id: string; readonly updatedAt: number; readonly text: string }
   | { readonly kind: 'aside-draft'; readonly id: string; readonly reason: AsideReason; readonly updatedAt: number; readonly text: string };
 /** The answer to one of them. */
 export type WireAnswer =
   /** `skipUnfinishedText` goes on without text that is in no document yet. */
   | { readonly kind: 'conflict'; readonly answer: ConflictAnswer; readonly skipUnfinishedText?: true }
   | { readonly kind: 'would-drop'; readonly answer: WouldDropAnswer }
-  | { readonly kind: 'displaced-words'; readonly answer: DisplacedWordsAnswer }
+  | { readonly kind: 'displaced-edit'; readonly answer: DisplacedEditAnswer }
   | { readonly kind: 'aside-draft'; readonly answer: AsideDraftAnswer }
   | { readonly kind: 'restored-draft'; readonly answer: RestoredDraftAnswer }
   | { readonly kind: 'save-request'; readonly answer: SaveRequestAnswer }
   /** `id` is the block's. */
   | { readonly kind: 'failed-upload'; readonly answer: FailedUploadAnswer }
-  /** `only` are the changes of the suggestion it answers; the others wait on. */
+  /** `only` lists ids from `suggestion.changes`. The other changes stay pending. */
   | { readonly kind: 'suggestion'; readonly answer: SuggestionAnswer; readonly only?: readonly string[] };
 export type ChannelMediaAction = 'pick' | 'upload' | 'files';
 
 export type ChannelClientMessage =
+  | { readonly t: 'copy'; readonly id: string; readonly ids: readonly string[] }
   /** What a reader read, played and where it stopped; kept through the source's `progress` store. */
   | { readonly t: 'observe'; readonly events: readonly Observation[] }
   | { readonly t: 'open'; readonly doc: string; readonly role?: ChannelRole; readonly revision?: number }
   /** `over` is the revision the ops were written over, where that is newer than the batch's `base`. `goesOn` names the step whose typing they go on with: while it is the last, they are one undo step. */
-  | { readonly t: 'ops'; readonly batch: OpBatch; readonly over?: number; readonly goesOn?: string; readonly files?: readonly PickedFile[] }
+  | { readonly t: 'ops'; readonly batch: OpBatch; readonly pasted?: readonly [string, string][]; readonly over?: number; readonly goesOn?: string; readonly files?: readonly PickedFile[] }
   | { readonly t: 'focus'; readonly blockIds: readonly string[] }
   | {
       readonly t: 'history';
@@ -149,7 +150,7 @@ export type ChannelClientMessage =
    * else, or the person let them go. A refused batch of ops counts as such, under its `batchId`, until the page says so.
    * The source keeps them aside when the page closes.
    */
-  | { readonly t: 'lost'; readonly id: string; readonly text?: { readonly blocks: readonly JinshuBlock[]; readonly after?: string } }
+  | { readonly t: 'lost'; readonly id: string; readonly text?: { readonly typed?: string; readonly blocks: readonly JinshuBlock[]; readonly after?: string } }
   /** Replaces every match in the draft as one step of the person's; answered by `replaced`, after the change itself. */
   | {
       readonly t: 'replace';
@@ -192,6 +193,7 @@ export type ChannelClientMessage =
   | { readonly t: 'compare' }
   | {
       readonly t: 'media';
+      readonly goesOn?: string;
       /** `files`: pasted or dropped files, already copies in the app's temp storage, go in as media blocks. */
       readonly action: ChannelMediaAction;
       readonly kind?: JinshuMediaKind;
@@ -215,17 +217,21 @@ export type SourceStop = TypedStop;
 
 export type ColumnMoves = readonly (readonly [string, readonly number[]])[] | null;
 
+export type TextOp = Extract<AnyJinshuOp, { op: 'text' }>;
+
 export type ChannelServerMessage =
+  | { readonly t: 'copied'; readonly id: string; readonly pieces: readonly (string | null)[] }
   /** A reader's progress as kept, sent to readers only when the source has a `progress` store. */
   | { readonly t: 'progress'; readonly progress?: JinshuProgress }
   | {
       readonly t: 'snapshot';
+      readonly textOps?: readonly TextOp[];
       readonly since?: number;
       readonly columns?: ColumnMoves;
       readonly revision: number;
       readonly doc: JinshuDocument;
       readonly policy?: SnapshotPolicy;
-      /** The app's own blocks and inlines whose attributes its code cannot read: they show their fallback. */
+      /** Custom blocks and inlines whose attributes its code cannot read: they show their fallback. */
       readonly unreadable?: readonly string[];
       /** The first on this channel: what was sent on an earlier one gets no answer any more. Any other snapshot answers nothing by itself. */
       readonly opens?: true;
@@ -233,7 +239,7 @@ export type ChannelServerMessage =
   /** The document could not be loaded, as the device is offline; it comes on this channel once it is back. */
   | { readonly t: 'offline' }
   /** After the first snapshot: what changed since the copy sent at `base`, patched by block id. */
-  | ({ readonly t: 'delta'; readonly columns?: ColumnMoves; readonly revision: number; readonly base: number; readonly unreadable?: readonly string[] } & DocDelta)
+  | ({ readonly t: 'delta'; readonly columns?: ColumnMoves; readonly textOps?: readonly TextOp[]; readonly revision: number; readonly base: number; readonly unreadable?: readonly string[] } & DocDelta)
   | ({ readonly t: 'suggestions' } & ListDelta<Suggestion>)
   /** What an agent is writing: `blocks` take the place of those the page has from `from` on. */
   | { readonly t: 'stream'; readonly status: 'streaming'; readonly streamId: string; readonly origin: Origin; readonly at: Position; readonly from: number; readonly blocks: readonly JinshuBlock[] }

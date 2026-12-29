@@ -1752,7 +1752,7 @@ export const entries: GalleryEntry[] = [
     "name": "JinshuView",
     "page": "jinshu-view",
     "category": "documents",
-    "summary": "A Jinshu document, read: text, media, tables and the app's own blocks, with resume and reading observations",
+    "summary": "A Jinshu document, read: text, media, tables and custom blocks, with resume and reading observations",
     "keywords": [
       "document",
       "reader",

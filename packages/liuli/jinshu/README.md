@@ -10,7 +10,7 @@ One person and their agents write on one draft. When another device saves the sa
 version stays; two people do not write at once. Status: preview.
 
 - [Install](#install) · [A first page](#a-first-page) · [A saved document](#a-saved-document) · [A title bar](#a-title-bar) · [An agent](#an-agent)
-- By task: [stores and files](docs/stores.md) · [pictures and other files](docs/pictures.md) · [reading](docs/reading.md) · [agents](docs/agents.md) · [your own blocks](docs/blocks.md) · [text formats and the command line](docs/text.md) · [tests](docs/tests.md)
+- By task: [stores and files](docs/stores.md) · [pictures and other files](docs/pictures.md) · [reading](docs/reading.md) · [agents](docs/agents.md) · [custom blocks](docs/blocks.md) · [text formats and the command line](docs/text.md) · [tests](docs/tests.md)
 - To look up: [the source](docs/source.md) · [the format](docs/format.md) · [JinshuEditor](docs/JinshuEditor.md) · [JinshuView](docs/JinshuView.md) · [JinshuDiff](docs/JinshuDiff.md)
 
 ## Install
@@ -26,7 +26,7 @@ It needs a GPU View lxapp with `@lingxia/view` and `@lingxia/logic`.
 
 | Import | Exports | What it is |
 | --- | --- | --- |
-| `@liulidesign/jinshu/JinshuView` | JinshuProvider, useJinshuNav, JinshuView | A Jinshu document, read: text, media, tables and the app's own blocks, with resume and reading observations |
+| `@liulidesign/jinshu/JinshuView` | JinshuProvider, useJinshuNav, JinshuView | A Jinshu document, read: text, media, tables and custom blocks, with resume and reading observations |
 | `@liulidesign/jinshu/JinshuEditor` | useJinshuNav, JinshuProvider, JinshuEditor | A Jinshu document, edited block by block, with history, saving, and a review of what an agent changed or asks |
 | `@liulidesign/jinshu/JinshuDiff` | JinshuDiff | What changed between two versions of a Jinshu document, block by block, with words struck and inserted |
 <!-- components:end -->
@@ -57,7 +57,10 @@ export function render() {
 }
 ```
 
-`onChange` tells the document after each edit, and the page gives it back. Pass `scrollable`, with a height to fill,
+`onChange` gives the page the updated document after each edit, and half a second after typing pauses.
+Use a source with `storage` for drafts that must survive a restart.
+
+Pass `scrollable`, with a height to fill,
 where the document is what the page is for; leave it out for one that scrolls with other content. `<JinshuView doc={…} />` shows one to read.
 
 ## A saved document
@@ -189,11 +192,14 @@ const words = { saved: 'Saved', dirty: 'Not saved yet', saving: 'Saving', confli
 export function render() {
   const { data: { doc }, actions } = useView<typeof page>();
   const nav = useJinshuNav();
+  const status = doc.missing === 'not-found' ? 'File missing'
+    : doc.missing === 'access-revoked' ? 'File access lost'
+    : doc.saveNotice ?? (doc.status === 'ready' ? words[doc.saveStatus] : doc.status);
   return (
     <page>
       <view className="flex-row items-center gap-2 p-3">
         <text className="text-body">{doc.title || 'Plan'}</text>
-        <text className="text-footnote text-muted">{doc.saveNotice ?? (doc.status === 'ready' ? words[doc.saveStatus] : doc.status)}</text>
+        <text className="text-footnote text-muted">{status}</text>
         {doc.waitingCount > 0 && <text className="text-footnote">{`${doc.waitingCount} to answer`}</text>}
         <Button label="Undo" variant="ghost" disabled={!nav.state.canUndo} onClick={() => nav.undo()} />
         <Button label="Redo" variant="ghost" disabled={!nav.state.canRedo} onClick={() => nav.redo()} />

@@ -70,7 +70,7 @@ const KINDS = {
     asks: 'Keep lines, cancel save',
     answer: source => source.answerWouldDrop(itemOf(source, 'would-drop').id, 'drop'),
   },
-  'displaced-words': {
+  'displaced-edit': {
     async make() {
       const source = createJinshuSource({ key: 'w3', defaultDoc: doc(), save: saves });
       const page = fakeChannel();

@@ -68,8 +68,8 @@ function nestInto(item: ListItem, items: readonly ListItem[], style: ListStyle):
   const own = item.blocks ?? [];
   const last = own[own.length - 1];
   const added = listOf(items, style);
-  if (last?.type !== 'list') return withChildren(item, [...own, added]);
-  return withChildren(item, [...own.slice(0, -1), ...listsWithItems(last, [...last.items, ...added.items], [added], () => false)]);
+  if (last?.type !== 'list' || last.style !== style) return withChildren(item, [...own, added]);
+  return withChildren(item, [...own.slice(0, -1), { ...last, items: [...last.items, ...added.items] }]);
 }
 
 /** Items `index` to `to` of a (sub)list moved under the item above them. */

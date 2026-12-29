@@ -14,7 +14,7 @@ export interface BlockPlace {
   readonly top: JinshuBlock;
 }
 
-/** The rows of blocks a block holds, in reading order; a table, media or app block holds none to edit. */
+/** The rows of blocks a block holds, in reading order; a table, media or custom block holds none to edit. */
 export function childRows(block: JinshuBlock): { readonly holder: string; readonly blocks: readonly JinshuBlock[] }[] {
   switch (block.type) {
     case 'quote':
@@ -189,7 +189,7 @@ export function isBlank(block: JinshuBlock): boolean {
     case 'details':
       return !block.summary.length && block.blocks.length <= 1 && noText(block.blocks);
     case 'code':
-      return block.code === '' && !block.filename && !block.highlightLines?.length && block.language === 'text';
+      return block.code === '' && !block.filename && !block.highlightLines?.length;
     default:
       return false;
   }

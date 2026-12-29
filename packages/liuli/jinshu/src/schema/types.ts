@@ -57,7 +57,7 @@ export interface HardBreak {
   readonly break: true;
 }
 
-/** A piece of a line of the app's own type, registered with `defineInline`. */
+/** A custom inline, registered with `defineInline`. */
 export interface InlineAtom {
   /** Unique across the document (blocks, items, rows and atoms share one id space). */
   readonly id: string;
@@ -288,7 +288,7 @@ export interface FileBlock extends BlockBase {
   readonly description?: string;
 }
 
-/** A block of the app's own type, registered with `defineBlock`. */
+/** A custom block, registered with `defineBlock`. */
 export interface CustomBlock<TAttrs = Readonly<Record<string, unknown>>> extends BlockBase {
   /** `x-<scope>-<name>`. */
   readonly type: `x-${string}-${string}`;
@@ -322,7 +322,7 @@ export type JinshuBlock =
 
 export type BuiltinBlockType = Exclude<JinshuBlock['type'], `x-${string}-${string}`>;
 
-/** What a value of an app block's attribute may be; `integer` takes no fraction. */
+/** What a value of a custom block's attribute may be; `integer` takes no fraction. */
 export type JsonSchemaType = 'object' | 'string' | 'number' | 'integer' | 'boolean' | 'array' | 'null';
 
 /** Minimal JSON Schema subset used by `defineBlock` / `defineInline` for validation and AI tool export. */
@@ -344,7 +344,7 @@ export interface JsonSchema<T = unknown> {
 /** Whether a custom block holds a line of text or blocks besides its attributes; `blocks` tells a model which, and is not checked. */
 export type BlockSpecContent = 'none' | 'inline' | { readonly blocks: string };
 
-/** What `defineBlock` takes: a block type of the app's own. */
+/** What `defineBlock` takes: a custom block type. */
 export interface BlockSpec<TAttrs = Record<string, unknown>> {
   /** `x-<app>-<name>`, in lowercase. It is in every stored document, so it does not change. */
   readonly type: `x-${string}-${string}`;
@@ -363,7 +363,7 @@ export interface BlockSpec<TAttrs = Record<string, unknown>> {
   readonly fallbackText: (attributes: TAttrs) => string;
 }
 
-/** What `defineInline` takes: an inline of the app's own, such as a person, a date or a reference. */
+/** What `defineInline` takes: a custom inline, such as a person, a date or a reference. */
 export interface InlineSpec<TAttrs = Record<string, unknown>> {
   /** `x-<app>-<name>`, in lowercase. It is in every stored document, so it does not change. */
   readonly inline: `x-${string}-${string}`;
@@ -377,7 +377,7 @@ export interface InlineSpec<TAttrs = Record<string, unknown>> {
   readonly fallbackText: (attributes: TAttrs) => string;
 }
 
-/** The app's own blocks and inlines, from `createRegistry`. */
+/** Custom blocks and inlines, from `createRegistry`. */
 export interface JinshuRegistry {
   readonly blocks: ReadonlyMap<string, BlockSpec<any>>;
   readonly inlines: ReadonlyMap<string, InlineSpec<any>>;
@@ -486,7 +486,7 @@ export type JinshuOp =
       /** @default false */
       readonly all?: boolean;
     }
-  /** Sets these fields and keeps the others; `null` clears one. */
+  /** Sets the given fields. `null` clears an optional field. On a custom block, set keys of `attributes` directly. `fallbackText` writes `fallback`. */
   | { readonly op: 'update'; readonly id: string; readonly attributes: Readonly<Record<string, unknown>> }
   | TableRowOp
   | TableColumnOp
@@ -628,7 +628,7 @@ export interface Problem {
 
 /** What a document may hold. */
 export interface CheckOptions {
-  /** The app's own blocks and inlines, to check their attributes. Without it, those of an unknown type pass as they are. */
+  /** Custom blocks and inlines, to check their attributes. Without it, those of an unknown type pass as they are. */
   readonly registry?: JinshuRegistry;
   /** The schemes an image, a video, an audio or a file may be loaded from, such as `['https', 'app']`; a relative `src` always may. @default any but `javascript:`, `data:`, `file:` and `vbscript:` */
   readonly allowedSrcSchemes?: readonly string[];
@@ -678,10 +678,10 @@ export interface OpBatch {
 
 /** `newer-words`: it would take away words written since it was made; `changed`: what it works on reads otherwise or is gone. */
 export type OutdatedReason = 'changed' | 'newer-words';
-/** Why an edit waits though it asked to be `direct`: the person is writing there or in a heading over it, or it changes too much of the document. */
+/** A direct edit waits for review when the person is writing there or in a heading above it (`focus`) or when it changes too much of the document (`large`). */
 export type SuggestionDowngrade = 'focus' | 'large';
 
-/** One change of a suggestion: the ops that only make sense together, such as all that work on one block. */
+/** One change groups [edits](format.md#edits) that must be accepted or rejected together. */
 export interface SuggestedChange {
   /** Stays the same while the others are answered. */
   readonly id: string;
@@ -689,23 +689,38 @@ export interface SuggestedChange {
   readonly ops: readonly AnyJinshuOp[];
 }
 
-/** What an agent wants to change, until the person accepts or rejects it; the document does not have it yet. */
+/** An agent's proposed [edits](format.md#edits). Each entry in `changes` is a [SuggestedChange](#suggestedchange). An `outdated` suggestion can only be rejected until its original content returns. Its offsets refer to `madeFor`.
+ * - `pending`: the person can accept or reject it.
+ * - `outdated`: the person can still reject it or restore the original content.
+ */
 export type Suggestion = {
+  /** The id to give when answering the suggestion. */
   readonly id: string;
+  /** Who proposed the edits. */
   readonly origin: Origin;
   /** The revision it was made from. */
   readonly base: number;
   /** Each can be answered by itself, in any order. */
   readonly changes: readonly SuggestedChange[];
+  /** The author's description of the proposed change. */
   readonly note?: string;
-  /** Why a direct agent edit became this suggestion: it touched the block being edited, or it was too large. */
+  /** Why a direct agent edit became this suggestion: the person was writing there or in a heading above it, or it was too large. */
   readonly downgraded?: SuggestionDowngrade;
   /** Set once the person answered some of its changes on their own: the suggestion, by id, this is what is left or a part of. */
   readonly partOf?: string;
 } & (
-  | { readonly status: 'pending' }
-  /** What it changes was changed or is gone, so it can only be rejected, or accepted once that is back. `madeFor` is the part of the document it was made for, as it read then: its places count in this, not in the draft. */
-  | { readonly status: 'outdated'; readonly reason: OutdatedReason; readonly madeFor: JinshuDocument }
+  {
+      /** The person can accept or reject it. */
+      readonly status: 'pending';
+    }
+  | {
+      /** The person can still reject it or restore the original content. */
+      readonly status: 'outdated';
+      /** Why the edits no longer fit. */
+      readonly reason: OutdatedReason;
+      /** The original content. The offsets in the proposed edits refer to this version. */
+      readonly madeFor: JinshuDocument;
+    }
 );
 
 /** What a step did with the words it is shown by; `about`: they are only where it worked. */

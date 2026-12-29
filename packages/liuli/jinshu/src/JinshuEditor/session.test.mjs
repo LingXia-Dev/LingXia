@@ -307,7 +307,9 @@ async function session(format, seed, length) {
       const left = to ? spaced : spaced.trimStart();
       const v = to === valueOf().length ? left.trimEnd() : left;
       const html = !/code$/.test(placesOf(source.getState().doc)[index].kind) && draw(2) === 0 ? `<b>${word}</b>` : undefined;
-      screen.paste(field(), { text: v, ...(html ? { html } : {}), selection: { start: to, end: to } });
+      const edge = placesOf(source.getState().doc)[index].kind === 'paragraph' && (seed + to) % 2 === 0;
+      const text = edge ? (v.startsWith(' ') ? '\n' : '') + word + (v.endsWith(' ') ? '\r\n' : '') : v;
+      screen.paste(field(), { text, ...(html ? { html } : {}), selection: { start: to, end: to } });
       step(changed(index, isPlain ? now[index].slice(0, to) + v + now[index].slice(to) : now[index] + v));
     },
     async bold(index) {
@@ -349,9 +351,10 @@ async function session(format, seed, length) {
       const text = token();
       const to = now[index].length;
       const picture = !now.includes('[]') && draw(2) === 0;
+      const separate = picture && seed % 2 === 0;
       const name = text + '.png';
       screen.paste(field(), {
-        text, html: '<p>' + text + '</p>' + (picture ? '<img src="file:///' + name + '">' : ''),
+        text, html: separate ? undefined : '<p>' + text + '</p>' + (picture ? '<img src="file:///' + name + '">' : ''),
         files: [{ path: 'lx://temp/' + name, type: 'image/png', name, size: 5 }], selection: { start: to, end: to },
       });
       const next = changed(index, now[index] + text);
@@ -432,6 +435,9 @@ async function session(format, seed, length) {
       screen.type(field(), underline ? '++' + word + '++' : word);
       wrote(open, changed(index, word));
       await screen.settle();
+      const isHeld = /"(caption|underline)":/.test(JSON.stringify(source.getState().doc));
+      assert.equal(!byLabel('Edit as Markdown')?.props.onClick, isHeld, at('whether Markdown is offered'));
+      if (isHeld) return;
       screen.press(byLabel('Edit as Markdown'));
       await screen.settle();
       if (underline) {
@@ -616,7 +622,7 @@ async function session(format, seed, length) {
           last = -1;
           log.push('  Undo in the text');
         } else {
-          const words = [...new Set(texts.at(-1).slice(1).flatMap(text => text.match(/[A-Za-z0-9]+/g) ?? []))].filter(word => said.at(-1).split(word).length === 2);
+          const words = [...new Set(texts.at(-1).slice(1).flatMap(text => text.match(/[A-Za-z0-9]+/g) ?? []))].filter(word => said.at(-1).split(word).length === 2 && texts.at(-1).filter(text => text.includes(word)).length === 1);
           if (words.length === 0) break;
           const [word, v] = [pick(words), token()];
           // One paste, or one letter: apart from what was typed before by its place or a pause.
@@ -981,7 +987,7 @@ export function render() {
 }
 
 for (const format of ['json', 'markdown']) test(format + ' page edits, boxes, indentation and history by chance', async () => {
-  for (const seed of (process.env.SEEDS ?? '1,2,3,4,103').split(',')) await pageSession(format, Number(seed), Number(process.env.STEPS ?? 30));
+  for (const seed of (process.env.SEEDS ?? '1,2,3,4,49,57,103').split(',')) await pageSession(format, Number(seed), Number(process.env.STEPS ?? 30));
 });
 
 const card = defineBlock({
@@ -1134,7 +1140,7 @@ for (const format of ['json', 'markdown']) {
 
   test(format + ' by chance two windows edit the same line, leave media open and paste at the end', async () => {
     const url = 'https://example.org/';
-    for (const seed of (process.env.SEEDS ?? '1,2,3,4').split(',').map(Number)) {
+    for (const seed of (process.env.SEEDS ?? '1,2,3,4,14,20,21').split(',').map(Number)) {
       let state = seed;
       const pick = a => a[((state = (Math.imul(state, 1664525) + 1013904223) >>> 0) >>> 8) % a.length];
       const words = ['one', 'two', 'three'];
@@ -1191,6 +1197,39 @@ for (const format of ['json', 'markdown']) {
         assert.deepEqual(doc.blocks.slice(0, 3).map(b => plainText(b.runs)), words, 'seed ' + seed);
         if (description) assert.equal(doc.blocks[3].alt || doc.blocks[3].description, description, 'seed ' + seed);
       }
+      const [a, b] = pick([windows, [...windows].reverse()]);
+      const i = pick([0, 1, 2]);
+      const action = pick(['panel', 'bold', 'paste']);
+      const suffix = ' jam';
+      const selection = { start: words[i].length + 1, end: words[i].length + suffix.length };
+      for (const s of windows) await press(s, openerOf(s, 'p' + i));
+      b.selectText(area(b), 0, 0);
+      await type(a, area(a), words[i] + suffix);
+      a.selectText(area(a), selection.start, selection.end);
+      if (action === 'panel') {
+        a.key(area(a), 'Mod+K', { selection });
+        await a.settle();
+        await type(a, by(a, 'Link address'), url);
+      }
+      // The line's first word again could stand in two places while the other's words are not there yet: that is handed back.
+      if (action === 'panel') await b.settle();
+      const prefix = pick(['fresh', action === 'panel' ? words[i].split(' ')[0] : 'fresh']) + ' ';
+      await type(b, area(b), prefix + area(b).props.inputValue);
+      b.key(area(b), 'Escape');
+      for (const s of [b, a]) await s.settle();
+      if (action === 'panel') a.key(by(a, 'Link address'), 'Enter');
+      else {
+        const end = area(a).props.inputValue.length;
+        if (action === 'bold') a.key(area(a), 'Mod+B', { selection: { start: end - 3, end } });
+        else a.paste(area(a), { text: '!', selection: { start: end, end } });
+      }
+      for (const s of windows) await s.settle();
+      const runs = source.getState().doc.blocks[i].runs;
+      assert.equal(plainText(runs), prefix + words[i] + suffix + (action === 'paste' ? '!' : ''), action + seed);
+      if (action !== 'paste') {
+        assert.equal(runs.at(-1).text, 'jam', action + seed);
+        assert.equal(action === 'panel' ? runs.at(-1).link : runs.at(-1).bold, action === 'panel' ? url : true);
+      }
       const saving = source.save();
       for (const s of windows) await s.settle();
       assert.equal((await saving).status, 'saved');
@@ -1232,6 +1271,6 @@ export function render() {
     const said = { paragraph: plainText(doc.blocks[0].runs), title: doc.title, code: doc.blocks[1].code }[place];
     const isApart = other === 'fresh Meet';
     assert.equal(said, isApart ? 'fresh Meet Ann' : other, what);
-    assert.deepEqual(waiting.map(({ kind, text }) => [kind, text.includes('Meet Ann')]), isApart ? [] : [['displaced-words', true]], what);
+    assert.deepEqual(waiting.map(({ kind, text }) => [kind, text.includes('Meet Ann')]), isApart ? [] : [['displaced-edit', true]], what);
   }
 });

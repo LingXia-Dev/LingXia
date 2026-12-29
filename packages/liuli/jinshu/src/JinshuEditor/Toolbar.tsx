@@ -42,11 +42,12 @@ export interface ToolbarContext {
   readonly format: JinshuFormat;
   readonly hasMedia: boolean;
   readonly isCoarse: boolean;
-  /** The app's own blocks it offers. */
+  /** Custom blocks available. */
   readonly customKinds: readonly SlashChoice[];
   /** `1|** *`: whether words are selected in the open field, then the marks on them. */
   readonly marks: Local<string>;
   readonly link: Local<LinkAt | null>;
+  readonly math: Local<boolean>;
   readonly linkAddress: ElementHandle;
 
   readonly undo: () => void;
@@ -55,6 +56,7 @@ export interface ToolbarContext {
   readonly indent: (step: 1 | -1) => void;
   readonly formatText: (mark: ShorthandMark) => void;
   readonly openLink: (place: LinkAt['place']) => void;
+  readonly openMath: () => boolean;
   readonly applyLink: LinkPanelProps['onApply'];
   readonly removeLink: () => void;
   /** What a link can go to. During render only. */
@@ -64,7 +66,7 @@ export interface ToolbarContext {
   /** As a block of its own, under `id`. */
   readonly insertMath: (latex: string, id: string) => void;
   /** Every letter typed in a panel passes here: what its button would put in, or null as it closes. */
-  readonly typeForm: (form: TypedForm | null) => void;
+  readonly typeForm: (form: TypedForm | null, abandoned?: boolean) => void;
   /** Inserts a block of a menu kind; `after` names the block it goes below, else it goes where the caret is. */
   readonly insertKind: (kind: string, after?: string | null, size?: TableSize) => void;
   /** What the block worked in can become. During render only. */
@@ -318,11 +320,9 @@ function LinkButton({ tools, place, disabled }: { readonly tools: ToolbarContext
           {...tools.linkPlaces()}
           onTyped={tools.typeForm}
           onApply={(href, label) => {
-            tools.link.set(null);
             tools.applyLink(href, label);
           }}
           onRemove={() => {
-            tools.link.set(null);
             tools.removeLink();
           }}
         />
@@ -337,7 +337,7 @@ function LinkButton({ tools, place, disabled }: { readonly tools: ToolbarContext
 
 /** An equation written in a panel, for the line the caret is in or as a block of its own. */
 function MathButton({ tools, canInline, disabled }: { readonly tools: ToolbarContext; readonly canInline: boolean; readonly disabled: boolean }) {
-  const isOpen = useLocal(false);
+  const isOpen = tools.math;
   const draft = useLocal('');
   const formula = useElement();
   const id = useRef<string | null>(null);
@@ -354,7 +354,7 @@ function MathButton({ tools, canInline, disabled }: { readonly tools: ToolbarCon
   const gone = useAbortSignal();
   if (id.current === null) {
     id.current = newBlockId('m');
-    gone.addEventListener('abort', () => { if (isOpen.value) tools.typeForm(null); }, { once: true });
+    gone.addEventListener('abort', () => { if (isOpen.value) tools.typeForm(null, true); }, { once: true });
   }
   const title = blockTypeLabel('math');
   return (
@@ -363,8 +363,11 @@ function MathButton({ tools, canInline, disabled }: { readonly tools: ToolbarCon
       open={isOpen.value}
       initialFocus={formula}
       onOpenChange={open => {
-        isOpen.set(open);
-        if (!open) return tools.typeForm(null);
+        if (!open) {
+          isOpen.set(false);
+          return tools.typeForm(null);
+        }
+        if (!tools.openMath()) return;
         id.current = newBlockId('m');
         // What was typed and never put in is there again.
         draft.set(tools.selectedText().trim() || draft.value);

@@ -1,3 +1,4 @@
+import { movedRange } from './inlineMarkdown';
 import type { PasteEvent } from '@lingxia/view';
 import { pasteWords } from '../internal/textTools';
 import type { Inline, JinshuBlock } from '../schema/types';
@@ -9,6 +10,8 @@ import { visitBlocks } from '../schema/visit';
 import { utf8Bytes } from '../internal/wholeText';
 
 interface Kept {
+  readonly id: string;
+  pieces?: readonly (string | null)[];
   readonly blocks: readonly JinshuBlock[];
   readonly text: string;
   isCut: boolean;
@@ -16,6 +19,11 @@ interface Kept {
 
 // Only a reference travels with the HTML. Private attributes stay on this page.
 const kept = new Map<string, Kept>();
+export function keepPieces(id: string, pieces: readonly (string | null)[]): void {
+  const entry = kept.get(id);
+  if (entry) entry.pieces = pieces;
+}
+
 /** A tab at an end is a sheet's empty cell. */
 const keyOf = (text: string) => text.replace(/\r\n?/g, '\n').replace(/^[^\S\t]+|[^\S\t]+$/g, '');
 
@@ -29,8 +37,8 @@ export function keptBlocks(text: string, html?: string): Kept | undefined {
 
 // An HTML-only return through a plain field still keeps indentation and trailing spaces.
 export function pasteFieldWords(
-  event: PasteEvent, value: string, put: (value: string) => void, isOneLine: boolean,
-  start: (() => void) | undefined, overflow: 'split' | (() => void),
+  event: PasteEvent, value: string | (() => string), put: (value: string) => void, isOneLine: boolean,
+  start: (() => unknown) | undefined, overflow: 'split' | (() => void),
 ) {
   let original = !event.text && !event.plain ? keptBlocks('', event.html)?.text : undefined;
   // Browsers can put only the labels in the text part of a copy.
@@ -40,7 +48,11 @@ export function pasteFieldWords(
       if (block.type === 'list' && block.style === 'task') original ??= linesOf(blocks).map(line => plainText(line)).join('\n');
     } });
   }
-  pasteWords(event, value, put, isOneLine, { start, overflow, original });
+  const before = typeof value === 'string' ? value : value();
+  const cancel = start?.();
+  if (cancel === false || cancel === null) return event.preventDefault();
+  const now = typeof value === 'string' ? value : value();
+  pasteWords(event, now, put, isOneLine, { overflow, original, selection: movedRange(before, now, event.selection), changed: before !== now });
 }
 
 /** View takes up to 2 MiB each for text and HTML. A device may refuse less. */
@@ -52,7 +64,7 @@ const escaped = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt
 function inlineHtml(runs: readonly Inline[]): string {
   return runs.map(run => {
     if ('break' in run) return '<br>';
-    if ('math' in run) return '$' + escaped(run.math) + '$';
+    if ('math' in run) return '<span class="math-inline" data-latex="' + escaped(run.math) + '">$' + escaped(run.math) + '$</span>';
     if ('inline' in run) return escaped(run.fallback);
     let body = escaped(run.text).replace(/\n/g, '<br>');
     if (run.code) body = '<code>' + body + '</code>';
@@ -62,27 +74,42 @@ function inlineHtml(runs: readonly Inline[]): string {
     if (run.underline) body = '<u>' + body + '</u>';
     if (run.italic) body = '<em>' + body + '</em>';
     if (run.bold) body = '<strong>' + body + '</strong>';
-    if (run.highlight) body = '<mark>' + body + '</mark>';
+    if (run.highlight) body = '<mark data-tone="' + escaped(run.highlight) + '">' + body + '</mark>';
     if (run.link && /^(?:https?:\/\/|mailto:|tel:)/i.test(run.link)) body = '<a href="' + escaped(run.link) + '">' + body + '</a>';
     return body;
   }).join('');
 }
 
+const linesHtml = (block: JinshuBlock): string => linesOf([block]).map(line => '<p>' + inlineHtml(line) + '</p>').join('');
+
+/** Only what is on screen goes out: a `data-jinshu-block` names the kind, for a paste on another page. */
 const blocksHtml = (blocks: readonly JinshuBlock[]): string => blocks.map(block => {
   switch (block.type) {
     case 'paragraph': return '<p>' + inlineHtml(block.runs) + '</p>';
     case 'heading': return '<h' + block.level + '>' + inlineHtml(block.runs) + '</h' + block.level + '>';
     case 'quote': return '<blockquote>' + blocksHtml(block.blocks) + '</blockquote>';
-    case 'code': return '<pre><code>' + escaped(block.code) + '</code></pre>';
-    case 'math': return '<p>$$' + escaped(block.latex) + '$$</p>';
+    case 'code': {
+      const language = block.language ? ' class="language-' + escaped(block.language) + '"' : '';
+      return '<pre><code' + language + '>' + escaped(block.code) + '</code></pre>';
+    }
+    case 'math': return '<p class="math-block" data-latex="' + escaped(block.latex) + '">$$' + escaped(block.latex) + '$$</p>';
     case 'divider': return '<hr>';
-    case 'columns': return block.columns.map(column => blocksHtml(column.blocks)).join('');
+    case 'columns': return '<div data-jinshu-block="columns">' + block.columns.map(column => '<div>' + blocksHtml(column.blocks) + '</div>').join('') + '</div>';
     case 'details':
-    case 'callout': return '<p><strong>' + inlineHtml(block.type === 'details' ? block.summary : block.title ?? []) + '</strong></p>' + blocksHtml(block.blocks);
+    case 'callout': {
+      const title = block.type === 'details' ? block.summary : block.title ?? [];
+      const tone = block.type === 'callout' ? ' data-tone="' + escaped(block.tone) + '"' : '';
+      return '<div data-jinshu-block="' + block.type + '"' + tone + '>' + (title.length ? '<p data-jinshu-title><strong>' + inlineHtml(title) + '</strong></p>' : '') + blocksHtml(block.blocks) + '</div>';
+    }
+    case 'image': {
+      if (!/^https?:\/\//i.test(block.src)) return linesHtml(block);
+      const caption = block.caption?.length ? '<figcaption>' + inlineHtml(block.caption) + '</figcaption>' : '';
+      return '<figure><img src="' + escaped(block.src) + '" alt="' + escaped(block.alt ?? '') + '">' + caption + '</figure>';
+    }
     case 'list': {
       const tag = block.style === 'ordered' ? 'ol' : 'ul';
       const items = block.items.map(item => {
-        const box = block.style === 'task' ? (item.checked ? '☑ ' : '☐ ') : '';
+        const box = block.style === 'task' ? '<input type="checkbox" disabled' + (item.checked ? ' checked' : '') + '> ' : '';
         return '<li>' + box + inlineHtml(item.runs) + blocksHtml(item.blocks ?? []) + '</li>';
       });
       const start = block.start === undefined ? '' : ' start="' + block.start + '"';
@@ -92,7 +119,7 @@ const blocksHtml = (blocks: readonly JinshuBlock[]): string => blocks.map(block 
       const tag = !index && block.headerRow ? 'th' : 'td';
       return '<tr>' + row.cells.map(cell => '<' + tag + '>' + inlineHtml(cell.runs) + '</' + tag + '>').join('') + '</tr>';
     }).join('') + '</table>';
-    default: return linesOf([block]).map(line => '<p>' + inlineHtml(line) + '</p>').join('');
+    default: return linesHtml(block);
   }
 }).join('');
 
@@ -106,7 +133,7 @@ export function prepareCopy(blocks: readonly JinshuBlock[], selection?: string) 
   const body = inline && blocks[0].type === 'paragraph' ? inlineHtml(blocks[0].runs) : blocksHtml(blocks);
   const html = '<' + tag + ' data-jinshu-copy="' + id + '">' + body + '</' + tag + '>';
   if (!fitsCopy(html)) return null;
-  const entry = { blocks, text, isCut: false };
+  const entry = { id, blocks, text, isCut: false };
   kept.set(id, entry);
   if (kept.size > 64) kept.delete(kept.keys().next().value!);
   return { content: { text, html }, entry, discard: () => kept.delete(id) };

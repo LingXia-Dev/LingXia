@@ -4,7 +4,7 @@ import { splitInlinesAt } from '../schema/ops.ts';
 import { utf8Bytes } from './wholeText.ts';
 import { visibleText } from '../schema/pastedWords.ts';
 import { isInlineRun } from '../schema/helpers.ts';
-import { textFields, type TextField } from '../schema/textFields.ts';
+import { isShown, textFields, type TextField } from '../schema/textFields.ts';
 import type { Inline, JinshuDocument, JinshuFormat, TextTarget } from '../schema/types.ts';
 
 export interface FindOptions {
@@ -69,10 +69,11 @@ export interface FindHit {
 }
 
 /** Matches of `pattern` in reading order, at most `limit`. */
-export function findHits(doc: JinshuDocument, pattern: FindPattern, limit = Infinity): FindHit[] {
+export function findHits(doc: JinshuDocument, pattern: FindPattern, limit = Infinity, unreadable?: readonly string[]): FindHit[] {
   const out: FindHit[] = [];
   for (const blk of doc.blocks) {
     for (const field of textFields(blk)) {
+      if (!isShown(field, unreadable)) continue;
       for (const match of findMatches(field.text, pattern, limit - out.length)) out.push({ blockId: blk.id, field, match, from: match.index!, to: match.index! + match[0].length });
       if (out.length >= limit) return out;
     }
@@ -125,21 +126,20 @@ export const overFieldLimit = (text: string): boolean => text.length * 3 > 65536
 /** A file notice can move the field before native insertion. Only Markdown can spread a paste over several fields. */
 export function pasteWords(
   event: PasteEvent, value: string, put: (value: string) => void, isOneLine = true,
-  { start, overflow, original }: { start?: () => void; overflow?: 'split' | (() => void); original?: string } = {},
+  { selection = event.selection, changed, overflow, original }: { selection?: PasteEvent['selection']; changed?: boolean; overflow?: 'split' | (() => void); original?: string } = {},
 ): void {
   const words = original || event.text || (event.html && !event.plain ? visibleText(event.html) : '');
   if (!words) return event.preventDefault();
   const lines = words.replace(/\r\n?/g, '\n');
   const insert = isOneLine ? lines.replace(event.text || original ? /\n/g : /\s*\n\s*/g, ' ') : lines;
-  const next = value.slice(0, event.selection.start) + insert + value.slice(event.selection.end);
+  const next = value.slice(0, selection.start) + insert + value.slice(selection.end);
   const over = overFieldLimit(next);
   if (over && overflow !== 'split') {
     event.preventDefault();
     overflow?.();
     return;
   }
-  start?.();
-  if (words === event.text && !event.files.length && !over) return;
+  if (!changed && words === event.text && !event.files.length && !over) return;
   event.preventDefault();
   put(next);
 }

@@ -33,9 +33,25 @@ export const albums = createJinshuSources(key => ({
 }));
 ```
 
-The person picks from the menu of the editor, or drops and pastes files. The block shows the local file at once, with how far its upload
-is, and then the uploaded one. Without `upload` the local path is what is stored: enough for
-a document that never leaves the device.
+The editor shows the picked file and its progress until `upload` returns a permanent address.
+**Without `upload`, the document stores the path for this session. The picture is gone after a restart.**
+The editor also needs `upload` to accept dropped or pasted files.
+
+An app without a server can use `upload: keepFile` in place of `upload: send` to copy each file into its own folder.
+
+```ts
+// logic/keepFile.ts
+import { lx } from '@lingxia/logic';
+import type { PickedFile } from '@liulidesign/jinshu/source';
+
+export async function keepFile(file: PickedFile): Promise<{ src: string }> {
+  const folder = 'lx://userdata/pictures';
+  await lx.fs.mkdir(folder, { recursive: true });
+  const to = `${folder}/${Date.now()}-${encodeURIComponent(file.name)}`;
+  await lx.fs.copy(file.path, { to });
+  return { src: to };
+}
+```
 
 ## While a file is on its way
 
@@ -44,7 +60,7 @@ a document that never leaves the device.
   file again, or takes the block out. Until then what is saved has a path that is good on this device and in this session only, so look for
   `failed-upload` in `waiting` before you share or print a document.
 - **Something else was done with the block meanwhile.** What the person did stands. A name, a description or a poster they gave stays. Where they gave the
-  picture another address, or took another version of the document without it, the uploaded file does not take its place: it waits as `displaced-words`, to be put in
+  picture another address, or took another version of the document without it, the uploaded file does not take its place: it waits as `displaced-edit`, to be put in
   below, saved elsewhere or discarded. Where they deleted the block, the file is asked about only if they bring the block back.
 
 ## Files that are shown

@@ -49,7 +49,7 @@ export interface SlashChoice {
   readonly label: string;
 }
 
-/** The app's own blocks it offers to insert; `was` where nothing about them changed. */
+/** Custom blocks available to insert; `was` where nothing about them changed. */
 export function customChoices(blocks: CustomBlocks | undefined, was: readonly SlashChoice[]): readonly SlashChoice[] {
   const choices = Object.keys(blocks ?? {}).flatMap((type): SlashChoice[] => {
     const insert = customInsertOf(blocks, type);
@@ -61,13 +61,13 @@ export function customChoices(blocks: CustomBlocks | undefined, was: readonly Sl
   return isKept ? was : choices;
 }
 
-/** A new block of the app's own. The source gives it the version and fallback its `defineBlock` says. */
+/** A new custom block. The source gives it the version and fallback its `defineBlock` says. */
 export function customBlockMade(blocks: CustomBlocks | undefined, type: string): JinshuBlock | null {
   const insert = customInsertOf(blocks, type);
   return insert ? ({ id: newBlockId(), type, attributes: insert.attributes ?? {} } as unknown as JinshuBlock) : null;
 }
 
-/** `sent`, the ops `given` came to, with what this page cannot know of the app's own new blocks left for the source. */
+/** `sent`, the ops `given` came to, with what this page cannot know of new custom blocks left for the source. */
 export function withoutGuesses<T>(given: unknown, sent: T): T {
   if (given === sent || typeof given !== 'object' || given === null || typeof sent !== 'object' || sent === null) return sent;
   if (Array.isArray(sent)) return (Array.isArray(given) && given.length === sent.length ? sent.map((value, i) => withoutGuesses(given[i], value)) : sent) as T;

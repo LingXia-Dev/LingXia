@@ -5,10 +5,10 @@ import type { BlockAttributesOf, BlockProps, BlockSpec, InlineAtom } from './sch
 /** What a person did with a file. */
 export type JinshuFileAction = 'open' | 'download';
 
-/** Draws an own block using the attributes in its definition. */
+/** Draws a custom block using the attributes in its definition. */
 export type CustomBlockRenderer = (props: BlockProps<BlockSpec<any>>) => Child;
 
-/** How the insert menus offer an own block. */
+/** How the insert menus offer a custom block. */
 export interface CustomBlockInsert<TSpec extends BlockSpec<any> = BlockSpec> {
   /** Its name in the menus, in the person's language. A search finds it by this and by `keywords`. */
   readonly label: string;
@@ -19,7 +19,7 @@ export interface CustomBlockInsert<TSpec extends BlockSpec<any> = BlockSpec> {
   readonly attributes?: Readonly<BlockAttributesOf<TSpec>>;
 }
 
-/** The renderer and optional menu and layout settings for an own block. */
+/** The renderer and optional menu and layout settings for a custom block. */
 export interface CustomBlockView<TSpec extends BlockSpec<any> = BlockSpec> {
   readonly renderBlock: CustomBlockRenderer;
   /** Offers the block in the `/` menu and under `+`. Without it only the app and agents insert it. */
@@ -28,7 +28,7 @@ export interface CustomBlockView<TSpec extends BlockSpec<any> = BlockSpec> {
   readonly maxNodes?: number;
 }
 
-/** Renderers for own blocks by type (`x-scope-name`). The registry holds their definitions. */
+/** Renderers for custom blocks by type (`x-scope-name`). The registry holds their definitions. */
 export type CustomBlocks = Readonly<Record<string, CustomBlockRenderer | CustomBlockView>>;
 
 /** Draws an inline atom in a run of text. */

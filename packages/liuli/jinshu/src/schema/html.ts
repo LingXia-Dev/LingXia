@@ -9,8 +9,8 @@ import { Copy, newUnsaid, partsIn, Said, saidBy, type Unsaid } from './pastedCop
 import { looksLikeMarkdown, pastedTextToBlocks, plainBlocks } from './pastedText.ts';
 import { TYPED_RE, visibleText } from './pastedWords.ts';
 import { cellsFromTabs } from '../internal/textTools.ts';
-import { validateLink, validateSrc } from './validate.ts';
-import type { CheckOptions, Inline, JinshuBlock, JinshuFormat, TableBlock } from './types.ts';
+import { checkDocument, validateLink, validateSrc } from './validate.ts';
+import type { CheckOptions, HighlightTone, Inline, JinshuBlock, JinshuFormat, TableBlock } from './types.ts';
 
 interface HtmlNode {
   readonly tag: string;
@@ -210,13 +210,14 @@ interface Marks {
   readonly strike?: boolean;
   readonly script?: 'sub' | 'super';
   readonly code?: boolean;
-  readonly highlight?: boolean;
+  readonly highlight?: HighlightTone;
   readonly link?: string;
 }
 
 type Run = { readonly text: string; readonly marks: Marks } | { readonly math: string } | { readonly br: true };
 
 interface Context {
+  readonly isCopy?: boolean;
   readonly pictures?: ReadonlyMap<HtmlNode['attributes'], string>;
   readonly check?: CheckOptions;
   /** Whether the document holds a picture's caption. */
@@ -261,6 +262,7 @@ function isDropped(node: HtmlNode): boolean {
   return /ignore/.test(style['mso-list'] ?? '') || style.display === 'none';
 }
 
+const HIGHLIGHTS: readonly HighlightTone[] = ['accent', 'warning', 'success', 'danger'];
 function marksOf(node: HtmlNode, marks: Marks, check: CheckOptions | undefined): Marks {
   let next: { -readonly [K in keyof Marks]: Marks[K] } = { ...marks };
   switch (node.tag) {
@@ -297,7 +299,7 @@ function marksOf(node: HtmlNode, marks: Marks, check: CheckOptions | undefined):
       next.code = true;
       break;
     case 'mark':
-      next.highlight = true;
+      next.highlight = HIGHLIGHTS.find(tone => tone === node.attributes['data-tone']) ?? 'accent';
       break;
     case 'a': {
       const href = (node.attributes.href ?? '').trim();
@@ -374,7 +376,7 @@ function runsMarkup(runs: readonly Run[], inHeading = false): string {
       if (m.underline) s = `<u>${s}</u>`;
       if (m.italic) s = `<i>${s}</i>`;
       if (m.bold) s = `<b>${s}</b>`;
-      if (m.highlight) s = `<mark>${s}</mark>`;
+      if (m.highlight) s = `<mark${m.highlight === 'accent' ? '' : ` tone="${m.highlight}"`}>${s}</mark>`;
       if (m.link) s = `<a href="${escapeXml(m.link)}">${s}</a>`;
       return s;
     })
@@ -505,7 +507,11 @@ const COLORS_ONLY = new Set(['color', 'background-color', 'font-style', 'font-we
 // Clipboard hosts may wrap the fragment and rewrite attribute names, quoting and spacing.
 export function copyReference(html: string): string | undefined {
   if (!/data-jinshu-copy/i.test(html)) return;
-  let reference: string | undefined;
+  return copyIn(parseHtml(html))?.attributes['data-jinshu-copy'];
+}
+
+function copyIn(root: HtmlNode): HtmlNode | undefined {
+  let reference: HtmlNode | undefined;
   // A wrapper can carry metadata, but any other content belongs to the paste too.
   const alone = (node: HtmlNode | string): boolean => {
     if (typeof node === 'string') return node.trim() === '';
@@ -513,12 +519,12 @@ export function copyReference(html: string): string | undefined {
     const id = node.attributes['data-jinshu-copy'];
     if (id) {
       if (reference) return false;
-      reference = id;
+      reference = node;
       return true;
     }
     return !VOID.has(node.tag) && node.children.every(alone);
   };
-  return alone(parseHtml(html)) ? reference : undefined;
+  return alone(root) ? reference : undefined;
 }
 
 /**
@@ -980,6 +986,29 @@ class BlockWriter {
     this.blocks.push(`<image${Object.entries(picture).map(([key, value]) => ` ${key}="${escapeXml(String(value))}"`).join('')}></image>`);
   }
 
+  /** A block HTML has no tag for, named by Jinshu's own copy. */
+  private copied(node: HtmlNode, marks: Marks): boolean {
+    const type = node.attributes['data-jinshu-block'];
+    if (!type || this.ctx.inItem || this.ctx.inQuote) return false;
+    const inside = (nodes: HtmlNode['children']) => {
+      const inner = new BlockWriter(this.ctx);
+      inner.walk(nodes, marks);
+      inner.flush();
+      return inner.blocks.join('');
+    };
+    if (type === 'columns') {
+      const columns = node.children.filter((c): c is HtmlNode => typeof c !== 'string');
+      this.blocks.push(`<columns>${columns.map(c => `<col>${inside(c.children)}</col>`).join('')}</columns>`);
+    } else if (type === 'callout' || type === 'details') {
+      const title = node.children.find((c): c is HtmlNode => typeof c !== 'string' && 'data-jinshu-title' in c.attributes);
+      // The bold of the title is for other apps.
+      const words = title ? runsMarkup(trimRuns(inlineRuns(title.children.flatMap(c => (typeof c === 'string' ? [c] : c.children)), marks, this.ctx))) : '';
+      const [name, tone] = type === 'details' ? ['summary', ''] : ['title', ` tone="${escapeXml(node.attributes['data-tone'] ?? 'info')}"`];
+      this.blocks.push(`<${type}${tone}>${words || type === 'details' ? `<${name}>${words}</${name}>` : ''}${inside(node.children.filter(c => c !== title))}</${type}>`);
+    } else return false;
+    return true;
+  }
+
   private block(node: HtmlNode, marks: Marks): void {
     const { ctx } = this;
     const heading = /^h([1-6])$/.exec(node.tag);
@@ -994,6 +1023,7 @@ class BlockWriter {
       }
       return;
     }
+    if (ctx.isCopy && this.copied(node, marks)) return;
     if (isCodeLines(node)) return this.code(codeIn(node));
     switch (node.tag) {
       case 'ul':
@@ -1101,7 +1131,7 @@ class BlockWriter {
     this.blocks.push(`<list style="${style}"${startAttribute}>${written.join('')}</list>`);
   }
 
-  /** An `<li>` of `children`, with `after` (nested lists) following its own blocks; undefined when empty. */
+  /** An `<li>` of `children`, with `after` (nested lists) following the item's blocks; undefined when empty. */
   private item(children: readonly (HtmlNode | string)[], marks: Marks, listDepth: number, after: readonly string[], tick?: boolean): string | undefined {
     const inner = new BlockWriter({ ...this.ctx, inItem: true, inQuote: false, listDepth });
     inner.walk(children, marks);
@@ -1171,7 +1201,7 @@ class BlockWriter {
     this.walk(loose, marks);
     this.flush();
     // A layout table, or one where tables cannot go, reads as its content.
-    if (width <= 1 || ctx.inItem) {
+    if (!width || (width === 1 && !ctx.isCopy) || ctx.inItem) {
       for (const cell of rows.flatMap(row => row.cells)) {
         this.walk(cell?.children ?? [], marks);
         this.flush();
@@ -1245,7 +1275,25 @@ function pictureFiles(root: HtmlNode, files: readonly PictureFile[]) {
 export function pastedHtml(html: string, options?: HtmlReadOptions, files: readonly PictureFile[] = []): JinshuBlock[] {
   const root = parseHtml(cleanLines(html));
   const pictures = pictureFiles(root, files);
-  const whole = readWhole(root, String(html ?? ''), options, (page, left) => blocksOf(markupOf(page, { ...contextOf(options, left), pictures }), options));
+  const copy = copyIn(root);
+  const whole = readWhole(root, String(html ?? ''), options, (page, left) => blocksOf(markupOf(page, { ...contextOf(options, left), pictures, isCopy: !!copy }), options));
+  if (copy && options?.text) {
+    // Some apps take names and tables out of the HTML; the text still has them.
+    const blocks = pastedTextToBlocks(options.text, { markdown: true, format: options.format });
+    const written = (made: readonly JinshuBlock[]) => documentToMarkdown(createDocument({ blocks: made })).text;
+    // Written as Markdown it is the text of the copy: the HTML has all of it, and marks Markdown has no form for.
+    if (whole && blocks.length && written(whole) === written(blocks)) return whole;
+    const richer = blocks.some((block, i) => {
+      const shown = whole?.[i];
+      return block.type !== 'paragraph' && copy.tag !== 'span' && (block.type !== shown?.type ||
+        (block.type === 'code' && shown.type === 'code' && block.language && block.language !== shown.language) ||
+        (block.type === 'list' && shown.type === 'list' && block.style !== shown.style));
+    });
+    if ((!whole || richer) && blocks.length) {
+      if (!checkDocument(createDocument({ blocks }), options).some(p => p.severity === 'error')) return blocks;
+      if (!whole) return plainBlocks(options.text);
+    }
+  }
   const grid = whole?.length === 1 && whole[0].type === 'table' ? whole[0] : null;
   // A cell that nobody saw would push the others out of their columns.
   if (whole && !grid) return whole;

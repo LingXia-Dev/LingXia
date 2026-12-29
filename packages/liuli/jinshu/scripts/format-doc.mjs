@@ -18,7 +18,8 @@ import {
   RUN_MARK_FIELDS,
 } from '../src/schema/fields.ts';
 import { MARKDOWN_BLOCKS, MARKDOWN_DOC_FIELDS, MARKDOWN_MARKS } from '../src/schema/profile.ts';
-import { exportAiSchema, documentToMarkup, checkDocument } from '../src/schema/index.ts';
+import { OP_FIELDS } from '../src/schema/ops.ts';
+import { applyOps, exportAiSchema, documentToMarkup, checkDocument } from '../src/schema/index.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'docs', 'format.md');
@@ -58,11 +59,11 @@ function rule(f) {
   return parts.join('; ');
 }
 
-function table(fields, { updatable = true } = {}) {
+function table(fields, { updatable = true, updateNotes } = {}) {
   const head = updatable ? '| Field | Type | Required | Default | Allowed | `update` |\n| --- | --- | --- | --- | --- | --- |' : '| Field | Type | Required | Default | Allowed |\n| --- | --- | --- | --- | --- |';
   const rows = fields.map(f => {
     const cells = [`\`${f.name}\``, typeNames[f.type], f.required ? 'yes' : '', f.default === undefined || f.required ? '' : `\`${JSON.stringify(f.default)}\``, rule(f)];
-    if (updatable) cells.push(f.structural ? '' : 'yes');
+    if (updatable) cells.push(updateNotes ? updateNotes[f.name] ?? '' : f.structural ? '' : 'yes');
     return `| ${cells.join(' | ')} |`;
   });
   return [head, ...rows].join('\n');
@@ -113,6 +114,33 @@ if (problems.length) {
   process.exit(1);
 }
 
+// Run each example independently on the document below. The validator determines which rows are required.
+const edits = {
+  insert: ['Add blocks at a position.', { at: { after: 'p-def' }, markup: '<p>Try it.</p>' }],
+  replace: ['Replace a block. The first replacement keeps its id.', { id: 'c-note', markup: '<p>Check the graph.</p>' }],
+  edit: ['Replace an exact match in a field. Refused when it matches more than once without `all: true`.', { id: 'p-def', find: 'describes', replace: 'shows' }],
+  update: ['Set fields or clear an optional one with `null`. On a custom block, set keys of `attributes` directly. `fallbackText` writes `fallback`.', { id: 'i-try', attributes: { checked: true } }],
+  'table-row': ['Insert, delete or move a row by id.', { id: 't-values', action: 'insert', after: 'r-1', cells: [{ runs: [{ text: '1' }] }, { runs: [{ text: '2' }] }] }],
+  'table-column': ['Insert, delete or move a column by index, starting at zero.', { id: 't-values', action: 'move', index: 1, toIndex: 0 }],
+  delete: ['Remove a block or list item.', { id: 'i-read' }],
+  move: ['Move a block to a new position.', { id: 'img-graph', to: { before: 't-values' } }],
+  'set-meta': ['Set the title, language or individual metadata keys. Use `null` to clear one.', { title: 'Limits', lang: 'en' }],
+  rewrite: ['Replace all blocks. Include the ids of blocks you keep.', { markup: '<h2 id="h-intro">Limits</h2><p>Start here.</p>' }],
+  text: ['Replace a range with inlines.', { target: { blockId: 'p-def' }, from: 0, to: 1, insert: [{ text: 'The' }] }],
+  mark: ['Add or remove marks over a range.', { target: { blockId: 'p-def' }, from: 2, to: 7, add: { bold: true } }],
+  split: ['Split a text block and give the second part a new id.', { id: 'p-def', at: 7, newId: 'p-rest' }],
+  merge: ['Join a paragraph or heading to the preceding paragraph or heading.', { id: 'p-def', into: 'h-intro' }],
+  'set-type': ['Change the block type while keeping its text and id.', { id: 'p-def', type: 'quote' }],
+};
+const editRows = Object.keys(OP_FIELDS).map(op => {
+  if (!edits[op]) throw new Error(`Add an example for "${op}" to format-doc.mjs.`);
+  const [description, fields] = edits[op];
+  const example = { op, ...fields };
+  const result = applyOps(sample, [example]);
+  if (result.status === 'refused') throw new Error(`${op}: ${JSON.stringify(result.problems)}`);
+  return `| \`${op}\` | ${description} | \`${JSON.stringify(example)}\` |`;
+});
+
 // `id` and `type` are on every block; the intro says so once.
 const own = fields => fields.filter(f => f.name !== 'id' && f.name !== 'type');
 const blockNotes = {
@@ -153,8 +181,7 @@ Rules that hold for every field below:
   (problem \`VERSION\`), and so is a custom block or inline atom newer than its registered spec.
 - A minor version may add block types, inlines, fields and problem codes: give a \`switch\` over them a default.
 - \`template\` is the \`id\` of the template the document was made from. Its slots bind agents in the documents that name it.
-- \`update\` sets only the fields marked in the \`update\` column; content changes go through
-  \`replace\` or the text operations.
+- The \`update\` column shows which fields you can set. For content changes, see [Edits](#edits).
 
 ## Document
 
@@ -166,17 +193,19 @@ ${blockSections.join('\n\n')}
 
 ### Custom blocks (\`x-<scope>-<name>\`)
 
-Registered with \`defineBlock\`; \`attributes\` is checked against the block's own schema. A stored block needs its \`fallback\`:
-for a registered type normalizing fills it in from the spec, and a missing \`version\` with \`1\`. One of an earlier \`version\` is
-stored as it is until somebody edits it.
+Register a [custom block](blocks.md) with \`defineBlock\`. Its schema checks \`attributes\`.
+A missing \`version\` defaults to \`1\`. Older blocks keep their stored version until their attributes change.
 
-${table(own(CUSTOM_BLOCK_FIELDS))}
+On a custom block, \`update\` sets keys of \`attributes\` directly. For example, use \`attributes: { closed: true }\`.
+The definition's \`fallbackText\` writes \`fallback\`.
+
+${table(own(CUSTOM_BLOCK_FIELDS), { updateNotes: { attributes: 'Set individual keys', fallback: 'Written by `fallbackText`' } })}
 
 ## Nested records
 
 ### ListItem
 
-${table(LIST_ITEM_FIELDS, { updatable: false })}
+${table(LIST_ITEM_FIELDS)}
 
 ### TableRow
 
@@ -228,6 +257,20 @@ Registered with \`defineInline\`.
 
 ${table(INLINE_FIELDS.atom, { updatable: false })}
 
+## Edits
+
+Pass an array of operations to [apply](source.md#apply) or \`applyOps\`. They run in order and succeed or fail together.
+Each example below starts from the [sample document](#example). For \`insert\`, \`replace\` and \`rewrite\`, you can supply
+a JSON array in \`blocks\` in place of \`markup\`.
+
+Ranges include \`from\` and exclude \`to\`. Count from zero in UTF-16 code units, with one unit per line break, inline atom or formula.
+Offsets, column indexes and \`lineRange\` count in the revision you read, after the operations before them in the same array. The \`jinshu_edit\` tool accepts the operations from \`insert\` through \`rewrite\`.
+A model can use \`edit\` to match words without counting offsets.
+
+| Operation | What it does | Example |
+| --- | --- | --- |
+${editRows.join('\n')}
+
 ## Markdown
 
 A document can be stored as a Markdown file instead of JSON. The model stays the same; the file holds
@@ -261,7 +304,7 @@ Not in Markdown: ${notDoc.join(', ')}.
 
 ## Markup
 
-This is the guide the agent tools carry:
+The [agent tools](agents.md#tools-for-a-model) return this guide for a JSON document without custom types.
 
 \`\`\`text
 ${exportAiSchema().markupGuide}

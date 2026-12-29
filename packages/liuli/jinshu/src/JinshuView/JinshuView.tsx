@@ -24,7 +24,7 @@ import { Tooltip } from '@liulidesign/core/Tooltip';
 import type { AgentActivity } from '../source/types';
 import type { AgentBatch } from '../source/wire';
 import { applyDocDelta, patchList } from '../source/delta';
-import { blockContentHash, findBlockById, listBlocks, plainText, walkBlocks } from '../schema/helpers';
+import { blockContentHash, documentTitle, findBlockById, listBlocks, plainText, walkBlocks } from '../schema/helpers';
 import type {
   JinshuBlock,
   FilePolicy,
@@ -66,6 +66,8 @@ import { checkSourceBlocks, customNodesOf, pageRegistry, type PageBlocks } from 
 export { useJinshuNav, type JinshuNavHandle, type JinshuNavState, type JinshuOutline } from '../nav';
 // What an `Outline` beside the reader lists, taken out of a document here or in Logic.
 export type { OutlineItem } from '../schema/types';
+
+const NO_IDS: readonly string[] = [];
 
 /** Whether the text can be selected. */
 export type JinshuViewUserSelect = 'text' | 'none';
@@ -119,9 +121,9 @@ export type JinshuViewProps = JinshuViewSubject & {
   readonly mediaPolicy?: MediaPolicy;
   /** Turns a block's `src` into what the page loads: a signed URL, a custom scheme. */
   readonly resolveSrc?: (src: string) => string;
-  /** The app's own block types, keyed by `x-scope-name`: each its renderer, or `{ renderBlock, insert, maxNodes }`. */
+  /** Custom block types, keyed by `x-scope-name`: each its renderer, or `{ renderBlock, insert, maxNodes }`. */
   readonly customBlocks?: CustomBlocks;
-  /** Renderers for the app's own inline atoms, keyed by `x-scope-name`. */
+  /** Renderers for custom inlines, keyed by `x-scope-name`. */
   readonly customInlines?: Readonly<Record<string, InlineAtomRenderer>>;
   /** Runs with a pressed link's address and, in `details`, its block's id; the app opens it (`lx.openExternal`). Without it only links within the document go anywhere. */
   readonly onLinkClick?: (href: string, details: { readonly blockId: string }) => void;
@@ -301,7 +303,7 @@ function LiveJinshuView(props: Extract<JinshuViewProps, { readonly docKey: strin
           : undefined
       }
       filePolicy={props.filePolicy ?? snapshot.value.filePolicy}
-      unreadable={received.current?.unreadable}
+      unreadable={received.current?.unreadable ?? NO_IDS}
       highlightedIds={snapshot.value.highlightedIds}
       agent={agent}
       progress={props.progress ?? snapshot.value.progress?.kept}
@@ -507,7 +509,7 @@ function ControlledJinshuView({
     const key = JSON.stringify([search.query, search.matchCase, search.regex]);
     if (foundMemo.current?.doc === doc && foundMemo.current.key === key) return foundMemo.current;
     const pattern = findPattern(search.query, search);
-    const hits = pattern?.ok ? findHits(doc, pattern, FIND_CAP + 1) : [];
+    const hits = pattern?.ok ? findHits(doc, pattern, FIND_CAP + 1, unreadable) : [];
     const byBlock = new Map<string, FindHit[]>();
     for (const hit of hits.slice(0, FIND_CAP)) {
       const held = byBlock.get(hit.blockId);
@@ -799,7 +801,7 @@ function ControlledJinshuView({
   );
 
   // Where the keyboard is once Find closes; a document not searched is no group of its own.
-  const region = canFind && finding.value.wasOpen ? { ref: reading, tabIndex: -1 as const, role: 'group' as const, 'aria-label': nameOf(doc.title ?? '') || jinshuText('@jinshu.editor.title.untitled') } : undefined;
+  const region = canFind && finding.value.wasOpen ? { ref: reading, tabIndex: -1 as const, role: 'group' as const, 'aria-label': nameOf(documentTitle(doc)) || jinshuText('@jinshu.editor.title.untitled') } : undefined;
 
   if (scrollable) {
     // `openAt` opens the list at the row holding its block; a jump (nav, link, resume, View) moves it from its

@@ -41,9 +41,10 @@ export async function runTool(name: string, args: Record<string, unknown>, call:
 }
 ```
 
-`call` has the `caller`, the `agent`'s name, the `conversation`, the `language` of the words for the person, and the `signal` of their Stop. What was
-read counts for one conversation. Give the tools the `registry` and the `filePolicy` of the sources as well, where they have them: without the registry
-the model is told of none of the app's own blocks.
+`call` has the `caller`, the `agent`'s name, the `conversation`, the `language` of the words for the person, and the `signal` that ends the call, such as Stop in the chat. What was
+read counts for one conversation. Give the tools the sources' `registry` and `filePolicy` so the model knows which custom blocks,
+custom inlines and file displays it can use. Reading a Markdown document also tells the model
+what such a file can hold.
 
 ## What an agent has read
 
@@ -52,6 +53,7 @@ as reading for its headings alone, and blocks after `next` count once they are r
 
 An edit of a block that was not read, or that somebody changed since, is `refused` as `changed-since`; nothing of its batch goes in. Read it again and hand in the edit
 anew. With a `base`, everything changed after that revision counts as changed, by this agent's own edits too.
+Column indexes, `lineRange` and text offsets that this agent's own earlier edit moved are refused the same way until it reads the block again.
 
 ```ts
 // logic/fix.ts
@@ -88,18 +90,24 @@ export async function fixed(agent: JinshuAgent, think: (markup: string) => Promi
 
 ## Suggest or change
 
-An edit waits as a suggestion unless its `mode` is `'direct'`. The person takes it or leaves it, whole or change by change: `accepted-in-part`
-names the changes that were not taken. It moves along with other edits; once the words it was made for are changed or gone its status is
-`outdated` and it can only be cleared away, which the agent hears as the outcome `outdated`. A direct edit is in the draft at once, and the page says whose it is, with an undo.
+An agent submits a batch of [edits](format.md#edits) as a [suggestion](source.md#suggestion) unless it sets `mode: 'direct'`.
+To accept one change, use `source.answerSuggestion(suggestion.id, 'accept', { only: [change.id] })`,
+where `change` is an entry in `suggestion.changes`. With the outcome `accepted-in-part`, `unacceptedIds` lists
+the **block ids** affected by changes that did not go in. A suggestion follows its words as they move.
+If they change, its status becomes `outdated` and the person can only reject it until the words return.
+A direct edit appears in the draft with the agent's name and an undo button.
 
 A direct edit becomes a suggestion by itself where the person is writing, and where it rewrites the document or takes away more than 30% of it.
 `downgraded` in the result says which. `largeAgentEdits: 'direct'` lets the large ones in.
 
-When the person presses Stop, or the app calls `source.stopAgent(id)`, the agent's edits are refused as `stopped` until it reads again.
+When the person presses Stop, or the app calls `source.stopAgent(id)`, the agent's edits, `undo` and `requestSave` are refused as `stopped` until it reads again.
 
 ## A long answer, as it is written
 
-A model that writes a section can write into the document as it goes. It writes Jinshu Markup, so give it `exportAiSchema().markupGuide`:
+A streaming model writes Jinshu Markup even for a Markdown file. Give it `exportAiSchema({ format: source.format }).markupGuide`.
+For a Markdown file the guide has only what fits in one. One unsupported mark can cause `finish()` to refuse the whole answer. Every result includes the original answer in `text`. Show it as plain text when anything was left out so the person can copy it.
+A `FORMAT` problem identifies what the file cannot hold. Use `formatProblemWords(result.problems, 'en')` from
+`@liulidesign/jinshu/source` to get familiar names such as “Underline”. Give it the reader's language.
 
 ```ts
 // logic/write.ts
@@ -110,21 +118,25 @@ import { documents } from './documents';
 export type Write = (request: { system: string; prompt: string }) => AsyncIterable<string>;
 
 export async function writeSection(key: string, prompt: string, write: Write): Promise<string> {
-  const agent = (await documents.open(key))?.agent({ id: 'writer', label: 'Writer' });
-  if (!agent) return 'There is no such document.';
+  const source = await documents.open(key);
+  if (!source) return 'There is no such document.';
+  const agent = source.agent({ id: 'writer', label: 'Writer' });
+  const { markupGuide } = exportAiSchema({ format: source.format });
   const stream = agent.stream({ at: { end: 'doc' } });
+  let result;
   try {
-    for await (const piece of write({ system: exportAiSchema().markupGuide, prompt })) {
+    for await (const piece of write({ system: markupGuide, prompt })) {
       // After the person's Stop the model need not go on.
       if (stream.push(piece).problems.some(({ code }) => code === 'STOPPED')) break;
     }
-  } catch (error) {
-    stream.abort(); // what was written waits as a suggestion
-    throw error;
+    result = stream.finish();
+  } catch {
+    result = stream.abort();
   }
-  const result = stream.finish();
-  if (result.status === 'refused') return `Not done: ${result.problems.map(({ message }) => message).join(' ')}`;
-  return result.status === 'suggested' ? `It waits for the person${result.reason ? `, as far as it got (${result.reason})` : ''}.` : 'It is in the document.';
+  const message = result.status === 'suggested' ? 'It waits for the person.'
+    : result.status === 'applied' ? 'The answer is in the document.' : 'Nothing was added.';
+  const partial = result.status === 'suggested' && result.reason;
+  return partial || result.problems.length || result.status === 'refused' ? `${message}\n\n${result.text}` : message;
 }
 ```
 

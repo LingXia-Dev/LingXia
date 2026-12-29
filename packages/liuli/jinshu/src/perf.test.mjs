@@ -942,7 +942,10 @@ test('typing and Enter beside a pending rewrite, a long history and a conflict c
     const markup = source.getState().doc.blocks.map(b => toBlockMarkup(b)).join('\n').replaceAll('and more', 'and much more');
     apply({ batchId: 'w', mode: 'suggest', ops: [{ op: 'rewrite', markup }] });
     apply({ batchId: 'e', mode: 'suggest', ops: [{ op: 'edit', id: 'p3', find: 'and more', replace: 'and less' }] });
-    await source.save();
+    // The page hands in what it holds before the save goes on.
+    const saving = source.save();
+    await screen.settle();
+    await saving;
     await screen.settle();
     assert.equal(suggestionsOf(source).length, 2);
     screen.press(openerOf(screen, 'p1'));

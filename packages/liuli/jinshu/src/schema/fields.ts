@@ -281,10 +281,10 @@ export function updatableFields(fields: readonly FieldSpec[]): FieldSpec[] {
   return fields.filter(f => !f.structural);
 }
 
-/** How deep blocks that hold blocks nest, lists included: past 18, no host draws the editor. */
 /** The name of a custom block or inline. */
 export const EXT_TYPE_RE = /^x-[a-z0-9]+-[a-z0-9-]+$/;
 
+/** Maximum nesting depth of containers, including lists. */
 export const MAX_NESTING = 16;
 export const MAX_LIST_DEPTH = 6;
 /** How deep a reader of Markdown or HTML nests quotes, which leaves room for lists in the innermost; the text of a deeper one goes on in that. */

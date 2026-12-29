@@ -1,4 +1,4 @@
-/** Renderers and menu options for the app's own blocks. */
+/** Renderers and menu options for custom blocks. */
 import { walkBlocks } from '../schema/helpers';
 import { indexOf } from '../schema/holdings';
 import type { JinshuDocument, JinshuRegistry } from '../schema/types';
@@ -60,7 +60,7 @@ const FILLED: Readonly<Record<FilledIconName, true>> = {
 };
 const known = new Set<unknown>([...iconNames, ...Object.keys(FILLED)]);
 
-/** The menu icon for an own block. Missing or unknown icons use `template`. */
+/** The menu icon for a custom block. Missing or unknown icons use `template`. */
 export function customIcon(type: string, icon: unknown): IconRef {
   if (icon === undefined) return 'template';
   if (known.has(icon) || (isPlain(icon) && Array.isArray((icon as { paths?: unknown }).paths))) return icon as IconRef;
@@ -83,7 +83,7 @@ function checkEntry(type: string, entry: unknown): void {
   }
 }
 
-/** Menu options for an own block, if present and valid. */
+/** Menu options for a custom block, if present and valid. */
 export function customInsertOf(blocks: CustomBlocks | undefined, type: string): CustomBlockInsert | undefined {
   const insert: unknown = customBlockOf(blocks, type)?.insert;
   if (!isPlain(insert)) return undefined;
@@ -91,7 +91,7 @@ export function customInsertOf(blocks: CustomBlocks | undefined, type: string): 
   return attributes === undefined || isPlain(attributes) ? (insert as CustomBlockInsert) : undefined;
 }
 
-/** Node limits for own blocks, capped at the page budget. */
+/** Node limits for custom blocks, capped at the page budget. */
 export function customNodesOf(blocks: CustomBlocks | undefined): ReadonlyMap<string, number> | undefined {
   const nodes = new Map<string, number>();
   for (const [type, entry] of Object.entries(blocks ?? {})) {

@@ -80,9 +80,9 @@ export function AskAgent() {
 | `docKey` | `string` |  | Which document of the app's sources to edit. |
 | `channel` | `JinshuChannelAction` |  | The page's `syncDoc` action, which Logic answers with `documents.serve`: edits, history, saving, the review queue and agent changes all go through the source. Defaults to the one of a `JinshuProvider` around it. |
 | `recoveryActions` | `Child` |  | The app's own buttons beside why the document cannot be shown, or that its stored file is gone: Open again. |
-| `appAsks` | `readonly ("conflict" \| "would-drop" \| "displaced-words" \| "aside-draft" \| "restored-draft" \| "failed-upload" \| "save-request" \| "suggestion")[]` |  | What waits for the person that the page asks itself, from the source's `state.waiting`: the editor then does not. The save mark still says that something waits. None by default. |
+| `appAsks` | `readonly ("conflict" \| "would-drop" \| "displaced-edit" \| "aside-draft" \| "restored-draft" \| "failed-upload" \| "save-request" \| "suggestion")[]` |  | What waits for the person that the page asks itself, from the source's `state.waiting`: the editor then does not. The save mark still says that something waits. None by default. |
 | `registry` | `JinshuRegistry` |  | The registry of block and inline definitions returned by `createRegistry`. With `docKey`, pass it to the source. |
-| `onChange` | `((doc: JinshuDocument) => void)` |  | The document after each edit, for the page to pass back as `doc`. |
+| `onChange` | `((doc: JinshuDocument) => void)` |  | The document after each edit, and half a second after typing pauses; pass it back as `doc`. |
 | `onOps` | `((ops: readonly AnyJinshuOp[]) => void)` |  | The same edit as ops, for a page that sends on only what changed. Told right before `onChange`. |
 | `saveAction` | `(() => void \| Promise<unknown>)` |  | Saves the document: the toolbar's Save, Mod+S and the leave dialog's Save and leave call it. Return a promise to leave only once it resolves; a rejection stays. Without it the page saves on its own. |
 | `saveStatus` | `JinshuSaveStatus` |  | Where saving stands: anything but `saved` is an unsaved change, which leaving asks about and, with `saveAction`, the toolbar shows with Save or Retry. Without it leaving asks only about what is still in a field. |
@@ -100,8 +100,8 @@ export function AskAgent() {
 | `openAt` | `string` |  | A top-level block to open at, once: where an agent's change landed (a tool result's `page`). |
 | `mediaPolicy` | `MediaPolicy` |  | How media may be scrubbed (`any`, `played-only`, `none`) and the fastest rate offered. |
 | `resolveSrc` | `((src: string) => string)` |  | Turns a block's `src` into what the page loads: a signed URL, a custom scheme. |
-| `customBlocks` | `Readonly<Record<string, CustomBlockRenderer \| CustomBlockView<BlockSpec<Record<string, unknown>>>>>` |  | The app's own block types, keyed by `x-scope-name`: each its renderer, or `{ renderBlock, insert, maxNodes }`, where `insert` offers it in the insert menus. They edit through their attributes. |
-| `customInlines` | `Readonly<Record<string, InlineAtomRenderer>>` |  | Renderers for the app's own inline atoms, keyed by `x-scope-name`. |
+| `customBlocks` | `Readonly<Record<string, CustomBlockRenderer \| CustomBlockView<BlockSpec<Record<string, unknown>>>>>` |  | Custom block types, keyed by `x-scope-name`: each its renderer, or `{ renderBlock, insert, maxNodes }`, where `insert` offers it in the insert menus. They edit through their attributes. |
+| `customInlines` | `Readonly<Record<string, InlineAtomRenderer>>` |  | Renderers for custom inlines, keyed by `x-scope-name`. |
 | `onLinkClick` | `((href: string, details: { readonly blockId: string; }) => void)` |  | Runs with a pressed link's address and, in `details`, its block's id; the app opens it (`lx.openExternal`). Without it only links within the document go anywhere. |
 | `onFileClick` | `((src: string, details: { readonly blockId: string; readonly action: JinshuFileAction; }) => void)` |  | Runs with a file's address when its Open or Download is pressed, and in `details` its block's id and which; the app opens it (`lx.openFile`) or saves it. Without it a file has no such buttons. |
 | `className` | `string` |  |  |
@@ -133,12 +133,12 @@ export function AskAgent() {
 | grip | `<view>` | no | A block's drag handle, in the gutter on a desktop; on a phone a held block lifts instead. Focused, arrows move the block. |
 | moved | `<text>` | no | Read, never drawn: the place a moved block landed at, or that a replaced file landed. |
 | textEditor | `<view>` | no | The field a text block becomes while edited, in the block's own type. |
-| objectBlock | `<view>` | no | A table, media, divider, columns or `x-` block, nested ones too. A first press selects it, outlined in accent, and only then reach its controls; with a mouse a play control plays on that press. Selected media shows its caption, or in Markdown its alt text, to edit in place, and a replacement's progress over the old file. |
+| objectBlock | `<view>` | no | A table, media, divider, columns or custom block, nested ones too. A first press selects it, outlined in accent, and only then reach its controls; with a mouse a play control plays on that press. Selected media shows its caption, or in Markdown its alt text, to edit in place, and a replacement's progress over the old file. |
 | bubbleBar | `<view>` | no | With a mouse or trackpad, beside the selected words in a text block: the same marks as the bottom toolbar, above the words or below where there is no room. |
 | selectionBar | `<view>` | no | The selected block's labeled actions: replace, an image's width, a file's display, a columns block's count and layout, delete, and more, on one line: a choice too long to sit inline is a menu button showing the current one. A nested block's bar shows its path on a line of its own above them, the block around it then the block itself: tapping the level not selected switches to it, and a columns block stepped up to from a child keeps the way back down. In the dock on a phone; over the block with a mouse, held to the top while it scrolls. |
 | pickBar | `<view>` | no | With blocks selected together: how many, and move, duplicate, copy, cut, ask the agent, delete and clear the selection. At the bottom of the scroll. |
 | suggestions | `<view>` | no | An agent's suggestions for a block, each with its note, what every change would read as, and Accept and Reject; one of several changes also takes each on its own. |
-| slashMenu | `<view>` | no | The `/` menu of block types, the app's own with an `insert` among them, filtered as the person types. |
+| slashMenu | `<view>` | no | The `/` menu of block types, including custom blocks with `insert`, filtered as the person types. |
 | trailing | `<button>` | no | The empty line after the last block; pressing it starts a new paragraph. |
 
 ## What an app may override

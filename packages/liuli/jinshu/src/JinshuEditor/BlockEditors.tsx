@@ -181,6 +181,7 @@ export interface EditorContext {
   readonly beforeTyping: (field: string, composing?: boolean) => void;
   readonly noteTyping: () => void;
   /** What is typed next in it is a step of its own. */
+  readonly beginStep: () => boolean;
   readonly endStep: () => void;
   /** Writes what is typed in such a field; false when it was refused. */
   readonly writeTyped: (field: string, ops: readonly AnyJinshuOp[], base: number | undefined, draft: DraftText) => boolean;
@@ -204,7 +205,7 @@ export interface EditorContext {
   readonly deleteSelected: (id: string) => void;
   readonly selectionSpace: (block: JinshuBlock) => void;
   readonly pasteTooLong: () => void;
-  readonly pasteInText: (event: PasteEvent, id: string) => boolean;
+  readonly pasteInText: (event: PasteEvent, id: string, put: () => void) => boolean;
   readonly pasteOnSelection: (block: JinshuBlock, event: PasteEvent) => void;
   /** The buttons of an upload that failed; without them the page asks. */
   readonly asksUploads: boolean;
@@ -805,7 +806,7 @@ function OpenCode({ block, ed }: { readonly block: CodeBlock; readonly ed: Edito
   };
   const put = (edit: CodeEdit | null, isTyped = false) => {
     if (!edit) return;
-    if (!isTyped) alone();
+    if (!isTyped && !alone()) return;
     ed.codeEditor.replaceRange(edit.start, edit.end, edit.text);
     ed.codeEditor.setSelection(edit.from, edit.to);
     ed.codeCaret.current = { ...ed.codeCaret.current, start: edit.from, end: edit.to };
@@ -823,7 +824,7 @@ function OpenCode({ block, ed }: { readonly block: CodeBlock; readonly ed: Edito
                 {...ed.fieldCommands(() => fileDraft.value, alone)}
                 placeholder={jinshuText('@jinshu.editor.block.codeFilenamePlaceholder')}
                 onChange={(text, event) => typed(fileDraft, text, event)}
-                onPaste={event => { if (ed.pasteInText(event, block.id)) pasteFieldWords(event, fileDraft.value, text => typed(fileDraft, text), true, alone, ed.pasteTooLong); }}
+                onPaste={event => { ed.pasteInText(event, block.id, () => pasteFieldWords(event, () => fileDraft.value, text => typed(fileDraft, text), true, alone, ed.pasteTooLong)); }}
                 onBlur={() => void save()}
                 keys={{ Escape: close, Enter: event => { event.preventDefault(); ed.codeEditor.focus(); } }}
                 className={b.code.filename}
@@ -831,13 +832,16 @@ function OpenCode({ block, ed }: { readonly block: CodeBlock; readonly ed: Edito
               <text aria-hidden className={r.code.lang}>·</text>
             </>
           )}
+          {ed.format === 'markdown' && /\s/.test(langDraft.value.trim()) && (
+            <text role="alert">{jinshuText('@jinshu.format.rule', { rule: 'codeLanguage' })}</text>
+          )}
           <input
             aria-label={jinshuText('@jinshu.editor.block.codeLanguage')}
             value={langDraft.value}
             {...ed.fieldCommands(() => langDraft.value, alone)}
             placeholder={jinshuText('@jinshu.editor.block.codeLanguagePlaceholder')}
             onChange={(text, event) => typed(langDraft, text, event)}
-            onPaste={event => { if (ed.pasteInText(event, block.id)) pasteFieldWords(event, langDraft.value, text => typed(langDraft, text), true, alone, ed.pasteTooLong); }}
+            onPaste={event => { ed.pasteInText(event, block.id, () => pasteFieldWords(event, () => langDraft.value, text => typed(langDraft, text), true, alone, ed.pasteTooLong)); }}
             onBlur={() => void save()}
             keys={{ Escape: close, Enter: event => { event.preventDefault(); ed.codeEditor.focus(); } }}
             className={b.code.language}
@@ -856,7 +860,7 @@ function OpenCode({ block, ed }: { readonly block: CodeBlock; readonly ed: Edito
             autoFocus
             rows={1}
             onChange={(text, event) => typed(codeDraft, text, event)}
-            onPaste={event => { if (ed.pasteInText(event, block.id)) pasteFieldWords(event, codeDraft.value, text => typed(codeDraft, text), false, alone, ed.pasteTooLong); }}
+            onPaste={event => { ed.pasteInText(event, block.id, () => pasteFieldWords(event, () => codeDraft.value, text => typed(codeDraft, text), false, alone, ed.pasteTooLong)); }}
             onSelectionChange={({ start, end }) => {
               ed.codeCaret.current = { ...ed.codeCaret.current, start, end };
             }}
@@ -1421,7 +1425,7 @@ function AltField({ block, prompt, ed }: { readonly block: ImageBlock; readonly 
       placeholder={prompt}
       autoFocus
       onChange={(text, event) => typed(alt, text, event)}
-      onPaste={event => { if (ed.pasteInText(event, block.id)) pasteFieldWords(event, alt.value, text => typed(alt, text), true, alone, ed.pasteTooLong); }}
+      onPaste={event => { ed.pasteInText(event, block.id, () => pasteFieldWords(event, () => alt.value, text => typed(alt, text), true, alone, ed.pasteTooLong)); }}
       onBlur={finish}
       keys={{ Enter: keys, Escape: keys }}
       className={b.caption.field}
@@ -1500,7 +1504,8 @@ function useHeldField(ed: EditorContext, id: string, fields: readonly FieldDraft
       isAlone.current = false;
     },
     alone: () => {
-      if (save() !== 'refused') ed.endStep();
+      if (!ed.beginStep()) return false;
+      ed.endStep();
       isAlone.current = true;
       return () => { isAlone.current = false; };
     },
@@ -1620,7 +1625,7 @@ export function MediaTextDialog({ block, ed, onClose }: { readonly block: ImageB
                 autoFocus={field === first}
                 placeholder={field === description ? jinshuText('@jinshu.editor.block.fileDescriptionPlaceholder') : undefined}
                 onChange={(text, event) => typed(field, text, event)}
-                onPaste={event => { if (ed.pasteInText(event, block.id)) pasteFieldWords(event, field.value, text => typed(field, text), true, alone, ed.pasteTooLong); }}
+                onPaste={event => { ed.pasteInText(event, block.id, () => pasteFieldWords(event, () => field.value, text => typed(field, text), true, alone, ed.pasteTooLong)); }}
                 className={e.link.text}
               />
             )}

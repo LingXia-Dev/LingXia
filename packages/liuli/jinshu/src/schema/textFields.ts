@@ -12,6 +12,8 @@ export interface TextField {
   readonly mathId?: string;
   readonly singleLine?: boolean;
   readonly tableCell?: boolean;
+  /** The custom blocks it stands in: where one of them cannot be read, its fallback is shown instead. */
+  readonly within?: readonly string[];
 }
 const textFieldCache = new WeakMap<JinshuBlock, readonly TextField[]>();
 
@@ -20,8 +22,10 @@ export function textFields(block: JinshuBlock): readonly TextField[] {
   const hit = textFieldCache.get(block);
   if (hit) return hit;
   const out: TextField[] = [];
+  let within: readonly string[] | undefined;
+  const add = (field: TextField) => out.push(within ? { ...field, within } : field);
   const runs = (target: TextTarget, inlines: readonly Inline[] | undefined, extra?: { readonly singleLine?: boolean; readonly tableCell?: boolean }) => {
-    if (inlines && inlines.length > 0) out.push({ target, text: inlinePlainProjection(inlines), runs: inlines, ...extra });
+    if (inlines && inlines.length > 0) add({ target, text: inlinePlainProjection(inlines), runs: inlines, ...extra });
   };
   const visit = (blk: JinshuBlock) => {
     if (blk.type === 'paragraph' || blk.type === 'heading') runs({ blockId: blk.id }, blk.runs, blk.type === 'heading' ? { singleLine: true } : undefined);
@@ -47,16 +51,23 @@ export function textFields(block: JinshuBlock): readonly TextField[] {
     } else if (blk.type === 'audio') {
       for (const child of blk.transcript ?? []) visit(child);
     } else if (blk.type === 'code') {
-      out.push({ target: { blockId: blk.id, field: 'code' }, text: blk.code });
+      add({ target: { blockId: blk.id, field: 'code' }, text: blk.code });
     } else if (blk.type === 'math') {
-      if (blk.latex) out.push({ target: { blockId: blk.id }, text: blk.latex, mathId: blk.id });
+      if (blk.latex) add({ target: { blockId: blk.id }, text: blk.latex, mathId: blk.id });
     } else if (blk.type.startsWith('x-')) {
       const ext = blk as { id: string; runs?: readonly Inline[]; blocks?: readonly JinshuBlock[] };
+      const outer = within;
+      within = [...(outer ?? []), ext.id];
       if (ext.runs) runs({ blockId: ext.id }, ext.runs);
       for (const child of ext.blocks ?? []) visit(child);
+      within = outer;
     }
   };
   visit(block);
   textFieldCache.set(block, out);
   return out;
 }
+
+/** Whether its words are on the page. Without `unreadable` nothing is known to be readable. */
+export const isShown = (field: TextField, unreadable: readonly string[] | undefined): boolean =>
+  !field.within || (unreadable !== undefined && !field.within.some(id => unreadable.includes(id)));

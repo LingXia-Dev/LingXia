@@ -74,7 +74,7 @@ export interface BlockRenderContext {
   readonly mediaPolicy?: MediaPolicy;
   readonly customBlocks?: CustomBlocks;
   readonly customInlines?: Readonly<Record<string, InlineAtomRenderer>>;
-  /** The app's own blocks and inlines whose attributes its code cannot read: they show their fallback. */
+  /** Custom blocks and inlines whose attributes its code cannot read: they show their fallback. */
   readonly unreadable?: readonly string[];
   /** The reader's text can be selected: its root says so, and a formula, drawn from many pieces, adds its LaTeX. */
   readonly isSelectable?: boolean;
@@ -901,7 +901,7 @@ function renderBlocks(blocks: readonly JinshuBlock[], ctx: BlockRenderContext): 
   return drawRows({ aim: ctx.aim, isLong: true, items: blocks, sizes: sizesOf(blocks, ctx.screen, shapeOf, ctx.small), load: ctx.load, keyOf: block => block.id, renderRow: (block, index) => <view key={block.id}>{draw(block, index)}</view> });
 }
 
-/** A block of the app's own. Its renderer runs in a component of its own, so that it can hold state. */
+/** A custom block. Its renderer runs in a component of its own, so that it can hold state. */
 function JinshuAppBlock({ block, ctx, render }: { readonly block: CustomBlock; readonly ctx: BlockRenderContext; readonly render: CustomBlockRenderer }) {
   try {
     return (

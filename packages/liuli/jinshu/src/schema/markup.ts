@@ -313,7 +313,7 @@ export interface ExistingAtoms {
 
 /** What of a document `documentToMarkup` writes. */
 export interface MarkupWriteOptions {
-  /** The app's own blocks and inlines, to read what they hold. */
+  /** Custom blocks and inlines, to read what they hold. */
   readonly registry?: JinshuRegistry;
   /** The headings, or without any each block with its first words. @default false */
   readonly outline?: boolean;

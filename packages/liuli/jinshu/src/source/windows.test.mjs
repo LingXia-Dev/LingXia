@@ -118,7 +118,7 @@ for (const format of ['json', 'markdown']) {
       source.apply([{ op: 'delete', id: 'line' }], person);
       choice.resolve(local ? { file: { path: 'lx://temp/mine', type: 'image/png', name: 'mine', size: 1 } } : { src: url('mine') });
       await wait(10);
-      assert.equal(asideOf(source)?.kind, 'displaced-words');
+      assert.equal(asideOf(source)?.kind, 'displaced-edit');
       assert.match(JSON.stringify(asideOf(source)), /cdn.example\/mine/);
       assert.equal((await save()).blocks.length, 1);
     }

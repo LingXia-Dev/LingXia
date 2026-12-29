@@ -9,7 +9,6 @@ import {
   emptyRegistry,
   JINSHU_DOC_VERSION,
   findBlockById,
-  inlineLength,
   formatAllows,
   listBlocks,
   walkBlocks,
@@ -23,11 +22,11 @@ import {
   toBlockMarkup,
 } from '../schema/internal.ts';
 import { MarkupReader, agentView } from '../schema/markup.ts';
-import { renamedProblem, withOwnIds } from '../schema/newIds.ts';
+import { withOwnIds } from '../schema/newIds.ts';
 import { holdingsOf, indexOf, unshared } from '../schema/holdings.ts';
 import { checkAfter } from '../schema/validate.ts';
 import { applyWritten, checkReplayed, replayOps, unknownField } from '../schema/ops.ts';
-import { followSource, isAmbiguous, mayHaveAlike, moveSource, namedFor, writeMarkdown, type MarkdownOriginal, type SinceFile } from '../schema/markdown.ts';
+import { withCopied, followSource, isAmbiguous, mayHaveAlike, moveSource, namedFor, writeMarkdown, type MarkdownOriginal, type SinceFile } from '../schema/markdown.ts';
 import type {
   AnyJinshuOp,
   FormatRule,
@@ -55,7 +54,7 @@ import type {
   AnswerRefusal,
   AnswerResult,
   ConflictAnswer,
-  DisplacedWordsAnswer,
+  DisplacedEditAnswer,
   EditActor,
   EditRefusal,
   EditResult,
@@ -95,7 +94,7 @@ import type {
   WouldDropAnswer,
   WouldDropBy,
 } from './types.ts';
-import type { AgentBatch, ChannelClientMessage, ChannelHistoryAction, ChannelParams, ChannelServerMessage, SnapshotPolicy, WireAnswer, WireChannel, WireWaiting } from './wire.ts';
+import type { AgentBatch, ChannelClientMessage, ChannelHistoryAction, ChannelParams, ChannelServerMessage, SnapshotPolicy, TextOp, WireAnswer, WireChannel, WireWaiting } from './wire.ts';
 import { blockFields } from '../schema/fields.ts';
 import { findHits, findPattern } from '../internal/textTools.ts';
 import { readTyped, type ReadMarkdown } from '../internal/typedMarkdown.ts';
@@ -109,7 +108,7 @@ import { bareContent, type Content } from './content.ts';
 import type { UnfinishedUpload } from './uploads.ts';
 import { adriftOf, changesOf, columnsIn, columnSince, copyWorld, docOf, dropGone, followPlace, joinChanges, lettersSince, mapWorld, middleOf, movedBy, play, putBy, worldOf, type Change, type Place, type Step, type World } from './history.ts';
 import { headingsOver, isAuthorOf, isUnderSame, lossesOf, reversed, shareGone, strayedOf, turnOf, type Turn } from './losses.ts';
-import { holdsBeside, holdsOf, carried, isBack, isBare, besideIds, cellNow, leansOn, mergedText, pending, rebased, settingsOfDoc, withPlaces, type Holds } from './rebase.ts';
+import { holdsBeside, holdsOf, carried, isBack, isBare, besideIds, cellNow, tableNow, leansOn, mergedText, pending, rebased, settingsOfDoc, withPlaces, type Holds } from './rebase.ts';
 import { isSame, sameContent } from '../schema/same.ts';
 import { noteWordOf, type NoteWord, type Worded, type WordedOp } from '../schema/noteWords.ts';
 import { changesIn } from './together.ts';
@@ -123,7 +122,7 @@ import { draftChanges, isSameDraft, storedDraft, wholeDraft, writtenWhole, type 
 import { missingReasonOf } from './file.ts';
 import { attachInternals, draftChangesKeyOf, draftStorageKeyOf, draftWriterKeyOf } from './internal.ts';
 import { timeoutSignal, type AbortSignalLike } from './signal.ts';
-import { createReading, type Reading } from './reading.ts';
+import { createReading, movedNumber, type Reading } from './reading.ts';
 import { openTemplate, templateProblems } from './template.ts';
 import { wholeAt } from '../internal/wholeText.ts';
 
@@ -483,15 +482,17 @@ const SAVE_REFUSED: Readonly<Record<SaveRequestRefusal, string>> = {
   'not-supported': 'This document cannot be saved here: its source has no `save`.',
   denied: 'The app denies saves an agent asks for.',
   busy: 'Something has to be done first.',
+  stopped: 'The person stopped you in this document. Read it again and ask them before you go on.',
 };
 
 type Refused = Extract<EditResult, { status: 'refused' }>;
 /** An agent's handle; `isLoose` when its edit names no revision. */
 interface Writer {
   readonly reading: Reading;
+  readonly view?: Reading;
   readonly isLoose: boolean;
 }
-type ShownAside = Extract<WaitingItem, { kind: 'displaced-words' | 'aside-draft' }>;
+type ShownAside = Extract<WaitingItem, { kind: 'displaced-edit' | 'aside-draft' }>;
 
 /** What a save may go on without. */
 type Agreed = { /** Text that is in no document yet. */ readonly words?: boolean; /** Those lines of the file, which the person was shown. */ readonly lines?: readonly string[] } | undefined;
@@ -693,6 +694,8 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
   let missing: JinshuMissingReason | undefined;
   /** The draft of the missing file went elsewhere: pages stop saying so until the file is looked for again. */
   let isCopied = false;
+  /** Up to which revision the words of a gone file were saved in a copy or discarded. */
+  let settledAt: number | undefined;
   let lastSavedText = start.text;
   const savedText = () => lastSavedText ?? (start.doc && options.storage ? (lastSavedText = textOf(saved)) : undefined);
   let saveNotice: string | undefined;
@@ -796,10 +799,11 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
 
   /** `ops` with their title written into what others made of it since `base`; null where they changed the same words. */
   function withTitleNow(ops: readonly AnyJinshuOp[], base: number, from: object | undefined): readonly AnyJinshuOp[] | null {
-    const isTitled = (op: AnyJinshuOp) => op.op === 'set-meta' && typeof op.title === 'string';
+    const isTitled = (op: AnyJinshuOp) => op.op === 'set-meta' && op.title !== undefined;
     if (!ops.some(isTitled) || unseenChange(TITLE, base, from) === 0) return ops;
     const was = placeAt(base, ops)?.title;
-    const now = was === undefined ? [null] : ops.map(op => (op.op === 'set-meta' && typeof op.title === 'string' ? mergedText(was, doc.title ?? '', op.title) : null));
+    if (was === undefined) return null;
+    const now = ops.map(op => op.op === 'set-meta' && op.title ? mergedText(was, doc.title ?? '', op.title) : null);
     if (ops.some((op, i) => isTitled(op) && now[i] === null)) return null;
     return ops.map((op, i) => (op.op === 'set-meta' && isTitled(op) ? { ...op, title: now[i]! } : op));
   }
@@ -878,7 +882,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
     const {
       content: their, typed = [], sources = [], suggestions: suggested = [], asides: theirAsides, uploads, unread = [], writer = 'unknown', edits, openedOf: openedFrom,
       // About its own file and its own writing: nothing a person made.
-      baseVersion: _base, savedText: _saved, sent: _sent, stamp: _stamp, updatedAt: writtenAt,
+      baseVersion: _base, savedText: _saved, compareContent: _compare, isOnlyCopy: _only, sent: _sent, stamp: _stamp, updatedAt: writtenAt,
       ...undecided
     } = theirs;
     // Whatever else a draft comes to hold: it has to be decided on here, or this does not compile.
@@ -945,9 +949,11 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
 
   /** Whether anything here is in no store: edits, suggestions, and text still in a field or in the Markdown source. */
   const hasUnsaved = () => hasUnsavedWords() || suggestions.length > 0;
-  const hasUnsavedWords = () => revision !== savedRevision || typingOn.size > 0 || refusedOn.size > 0 || markdownMode.typed().length > 0;
+  const needsDraft = () => settledAt === undefined ? conflict !== undefined || revision !== savedRevision : revision > settledAt;
+  const onlyCopy = () => settledAt !== undefined && needsDraft();
+  const hasUnsavedWords = () => needsDraft() || typingOn.size > 0 || refusedOn.size > 0 || markdownMode.typed().length > 0;
   /** The part of it a draft can hold; refused words are kept beside it. */
-  const hasDraft = () => revision !== savedRevision || suggestions.length > 0 || typedBy.size > 0 || markdownMode.typed().length > 0;
+  const hasDraft = () => needsDraft() || suggestions.length > 0 || typedBy.size > 0 || markdownMode.typed().length > 0;
 
   /** The content with a file that a run which knows nothing of these edits writes over as this one would. */
   function keptContent(): Content {
@@ -1001,7 +1007,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
     const besides = { baseVersion, asides: apart, uploads, ...(isAsOpened ? { openedOf: openedOf!.writer } : {}) };
     const held: Draft | null = !hasDraft()
       ? (apart.length > 0 || uploads.length > 0 ? { ...NO_DRAFT, ...besides } : null)
-      : { ...besides, edits: `${revision}.${typedTimes}`, content: bareContent(keptContent()), suggestions, typed, sources: sources.map(asLanded), sent: sent.map(({ patch }) => patch), ...(savedText() !== undefined ? { savedText: lastSavedText } : {}) };
+      : { ...besides, edits: `${revision}.${typedTimes}`, content: bareContent(keptContent()), suggestions, typed, sources: sources.map(asLanded), sent: sent.map(({ patch }) => patch), ...(onlyCopy() || conflict !== undefined ? { compareContent: true as const } : {}), ...(onlyCopy() ? { isOnlyCopy: true as const } : {}), ...(savedText() !== undefined ? { savedText: lastSavedText } : {}) };
     if (draftHeld !== undefined && isSameDraft(held, draftHeld)) return;
     draftHeld = held;
     draftDue = true;
@@ -1226,9 +1232,11 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
     return orders;
   }
 
-  function noteColumns(orders: TableOrders, world: World, at: number) {
+  function noteColumns(orders: TableOrders, world: World, at: number, reading?: Reading) {
     for (const [id, was] of orders) {
-      if (isSame(was, columnsIn(world, id))) continue;
+      const now = columnsIn(world, id);
+      if (isSame(was, now)) continue;
+      reading?.movedColumns(id, was, now);
       if (columnTurns[columnTurns.length - 1]?.revision !== at) columnTurns.push({ revision: at, before: new Map() });
       const { before } = columnTurns[columnTurns.length - 1]!;
       if (!before.has(id)) before.set(id, was);
@@ -1416,10 +1424,10 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
     const items = waitingItems().flatMap((item): WireWaiting[] => {
       if (item.kind === 'suggestion') return [];
       if (item.kind === 'conflict') return [{ kind: 'conflict', id: item.id, remoteVersion: item.remoteVersion }];
-      if (item.kind !== 'displaced-words' && item.kind !== 'aside-draft') return [item];
+      if (item.kind !== 'displaced-edit' && item.kind !== 'aside-draft') return [item];
       const { id, updatedAt } = item;
       if (id !== asides[0].id) return [];
-      const text = (format === 'markdown' ? item.text : readableText(item.doc)).trimEnd();
+      const text = asides[0].typed ?? (format === 'markdown' ? item.text : readableText(item.doc)).trimEnd();
       return [item.kind === 'aside-draft' ? { kind: item.kind, id, reason: item.reason, updatedAt, text } : { kind: item.kind, id, updatedAt, text }];
     });
     return { t: 'waiting', items };
@@ -1437,8 +1445,10 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
   /** A new revision for a decision that changes no content, so `since` reads see it; leaves `dirty` as it was. */
   function bumpForReview(): number {
     const clean = revision === savedRevision;
+    const wasSettled = revision === settledAt;
     revision++;
     if (clean) savedRevision = revision;
+    if (wasSettled) settledAt = revision;
     return revision;
   }
 
@@ -1558,7 +1568,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
   function shownAside(aside: Aside): ShownAside {
     const { id, reason, updatedAt, problems: wrong, blockId, content: { doc: own } } = aside;
     const kept = () => ({ id, updatedAt, doc: own, text: textOf(aside.content) });
-    const shown = asidesShown.get(aside) ?? (reason === 'displaced' ? { kind: 'displaced-words', ...kept(), ...(blockId === undefined ? {} : { blockId }) } : { kind: 'aside-draft', ...kept(), reason, problems: wrong });
+    const shown = asidesShown.get(aside) ?? (reason === 'displaced' ? { kind: 'displaced-edit', ...kept(), ...(blockId === undefined ? {} : { blockId }) } : { kind: 'aside-draft', ...kept(), reason, problems: wrong });
     asidesShown.set(aside, shown);
     return shown;
   }
@@ -1658,7 +1668,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
 
   /** A restored draft that turns out to be what is stored is no question, unless unfinished Markdown of that run is still to be decided on. */
   function settleRestored(): void {
-    if (revision === savedRevision && markdownMode.typed().length === 0) setRestored(undefined);
+    if (!needsDraft() && markdownMode.typed().length === 0) setRestored(undefined);
   }
 
   let sentSaveState = '';
@@ -1747,13 +1757,27 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
     return ids.length > 0 ? { unreadable: ids } : {};
   };
 
-  function sendSnapshot(channel: WireChannel, opens = false, since?: number): void {
-    channel.send({ t: 'snapshot', revision, doc: upgradeDocument(doc, registry), ...(since === undefined ? {} : { since }), ...pageColumns(channel, since), ...notRead(), policy: policy(), ...(opens ? { opens: true as const } : {}) });
+  /** Only send positions that start at the page's copy. A typing step can span several revisions. */
+  function pageText(at?: number, current?: Step, before = at === undefined ? undefined : docAt(at)) {
+    if (!before || at === undefined || before === doc) return {};
+    const steps = current?.beforeDoc === before ? [current] : log.filter(step => step.revision > at);
+    const textOps: TextOp[] = [];
+    for (const step of steps) {
+      if (step.beforeDoc !== before) return {};
+      for (const op of step.ops) if (op.op === 'text') textOps.push(op);
+      before = step.afterDoc;
+    }
+    if (before !== doc) return {};
+    return textOps.length ? { textOps } : {};
+  }
+
+  function sendSnapshot(channel: WireChannel, opens = false, since?: number, current?: Step): void {
+    channel.send({ t: 'snapshot', revision, doc: upgradeDocument(doc, registry), ...pageText(since ?? sentDocs.get(channel)?.revision, current, current && sentDocs.get(channel)?.doc), ...(since === undefined ? {} : { since }), ...pageColumns(channel, since), ...notRead(), policy: policy(), ...(opens ? { opens: true as const } : {}) });
     sentDocs.set(channel, { doc, revision });
   }
 
   /** The draft to every page: the blocks that changed since its copy, or the whole document when that is smaller. */
-  function pushDoc(): void {
+  function pushDoc(current?: Step): void {
     // A delta carries no policy.
     if (toldReadOnly !== isReadOnly()) return pushPolicy();
     const deltas = new Map<JinshuDocument, ReturnType<typeof documentDelta>>();
@@ -1767,10 +1791,10 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
         if (!deltas.has(sent.doc)) deltas.set(sent.doc, documentDelta(upgradeDocument(sent.doc, registry), upgradeDocument(doc, registry)));
         const delta = deltas.get(sent.doc);
         if (!delta) {
-          sendSnapshot(ch);
+          sendSnapshot(ch, false, sent.revision, current);
           continue;
         }
-        ch.send({ t: 'delta', revision, base: sent.revision, ...pageColumns(ch), ...notRead(sent.doc, delta.blocks), ...delta });
+        ch.send({ t: 'delta', revision, base: sent.revision, ...pageText(sent.revision, current, sent.doc), ...pageColumns(ch), ...notRead(sent.doc, delta.blocks), ...delta });
         sentDocs.set(ch, { doc, revision });
       } catch {
         // Channel may have closed; cleanup will remove it.
@@ -1778,8 +1802,8 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
     }
   }
 
-  function pushDocAndMeta(): void {
-    pushDoc();
+  function pushDocAndMeta(current?: Step): void {
+    pushDoc(current);
     pushHistory();
   }
 
@@ -1844,7 +1868,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
   }
 
   /** What a step did, read as it is made. What suggestions hold on to moves with it. */
-  function readStep(step: Step): readonly Change[] {
+  function readStep(step: Step, reading?: Reading): readonly Change[] {
     const world = liveWorld(step.beforeDoc);
     for (const s of suggestions) holdOn(s, step.beforeDoc);
     const waiting = new Set(suggestions.filter(s => s.status !== 'outdated').map(s => s.id));
@@ -1852,7 +1876,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
     const orders = step.ops.length === 0 || step.ops.some(op => op.op === 'table-column' || op.op === 'replace' || op.op === 'rewrite')
       ? tableOrders(step.beforeDoc, step.afterDoc, world) : undefined;
     const changes = changesOf(world, step, options);
-    if (orders) noteColumns(orders, world, revision);
+    if (orders) noteColumns(orders, world, revision, reading);
     if (changes.some(change => change.do === 'text' && change.add.length > 0)) moveHolds((place, hold) => followPlace(place, changes, bare.has(hold)));
     return changes;
   }
@@ -1910,7 +1934,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
     if (changed) pushSuggestions();
   }
 
-  const stoppedProblem = (): Problem => ({ code: 'STOPPED', severity: 'error', message: 'The person stopped your edits to this document. Read it again and ask them before editing.' });
+  const stoppedProblem = (): Problem => ({ code: 'STOPPED', severity: 'error', message: SAVE_REFUSED.stopped });
 
   let waitingIds: { readonly of: readonly Suggestion[]; readonly ids: ReadonlySet<string> } | undefined;
   /** Whether a new block cannot have this id, although the document has none with it: it waits in a suggestion or a stream, or an undo may bring it back. */
@@ -1985,13 +2009,17 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
   function unreadHeading(op: AnyJinshuOp, then: JinshuDocument, origin: Origin, base: number, read?: Reading, from?: object): Problem | undefined {
     if (read && read.titleAt === undefined) return undefined;
     const over = headingsOver(doc, op);
-    for (const id of then === doc ? over : new Set([...over, ...headingsOver(then, op)])) {
+    const seen = read?.titleAt === undefined ? then : docAt(read.outlineAt ?? read.titleAt);
+    if (!seen) return { code: 'CHANGED_SINCE', severity: 'error', message: 'This reading is too old. Read the headings again and retry.' };
+    const was = seen === doc ? over : headingsOver(seen, op);
+    for (const id of over) {
       const at = read ? read.at(id) : base;
-      if (at !== undefined && (!unseenChange(id, at, read ?? from) || (origin.kind === 'agent' && isLastBy(origin, id, at)))) continue;
+      if (at !== undefined && (!unseenChange(id, at, read ?? from) || (!read?.isSnapshot && origin.kind === 'agent' && isLastBy(origin, id, at)))) continue;
       const heading = findBlockById(doc, id);
       return { code: 'CHANGED_SINCE', severity: 'error', id, message: `Heading "${id}" over this place ${at === undefined ? 'was not read yet. Read it before you change it.' : 'was changed since you read it. Read it again and retry.'}`,
         ...(heading ? { current: toBlockMarkup(heading, registry) } : {}) };
     }
+    if (!isSame(was, over)) return { code: 'CHANGED_SINCE', severity: 'error', message: 'The headings over this place changed. Read them again and retry.' };
   }
 
   /** A document nobody wrote in yet: there is nothing to write over. */
@@ -2024,7 +2052,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
     }
     // 1. Block-level rebasing check
     /** Of an agent that named no revision: each thing counts from when it last read that. */
-    const read = writer?.isLoose ? writer.reading : undefined;
+    const read = writer?.isLoose ? writer.view ?? writer.reading : undefined;
     // Every reading includes the title. Even a named revision can come from a partial reading.
     const headingRead = read ?? (writer?.reading.titleAt === batch.base && writer.reading.wholeAt !== batch.base ? writer.reading : undefined);
     const by = read ?? from;
@@ -2039,13 +2067,22 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
       for (const id of extractOpTargetIds(batch.ops[i])) {
         // Of a block this batch makes itself, or one that never was, applying it tells.
         if (read && read.at(id) === undefined && !indexOf(doc).blockOf(id)) continue;
+        const message = read && movedNumber(read, id, batch.ops, i);
+        if (message) return refused([{ code: 'CHANGED_SINCE', severity: 'error', opIndex: i, id, message }]);
         const at = read ? (read.at(id) ?? -1) : batch.base;
         const modRev = unseenChange(id, at, by);
         if (modRev > 0) {
           if (!indexOf(doc).blockOf(id)) {
+            if (read?.isSnapshot && isKnown(at)) return stale(`Block "${id}"`, false, { opIndex: i, id });
             return refused([{ code: 'NOT_FOUND', severity: 'error', opIndex: i, id, message: isKnown(at) ? `"${id}" is no longer in the document: it was removed at revision ${modRev}.` : `There is no "${id}" in the document. ${read ? 'Read it again.' : unknownBase}` }]);
           }
-          const moved = movedCell(batch.ops[i], at, id, batch.origin.kind === 'person');
+          const op = batch.ops[i];
+          const then = at >= columnsFrom && batch.origin.kind === 'agent' && docAt(at);
+          const had = then ? columnTurns.find(turn => turn.revision > at && turn.before.has(id))?.before.get(id) : undefined;
+          const reshaped = then && batch.ops.slice(0, i).some(prior => prior.op === 'table-column' && prior.id === id);
+          const moved = reshaped ? null : then && (op.op === 'table-column' || op.op === 'table-row')
+            ? tableNow(op, then, doc, had ?? [], had ? columnsIn(liveWorld(), id) : [])
+            : movedCell(op, at, id, batch.origin.kind === 'person');
           if (moved) {
             if (moved !== batch.ops[i]) {
               const ops = [...batch.ops];
@@ -2075,13 +2112,13 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
     for (const [opIndex, op] of batch.ops.entries()) {
       if (op.op !== 'merge' && op.op !== 'move' && op.op !== 'insert') continue;
       const beside = leansOn(op);
-      const base = read && beside.length ? Math.min(revision, ...beside.flatMap(id => read.at(id) ?? [])) : read?.wholeAt ?? batch.base;
+      const base = read && beside.length ? Math.min(revision, ...beside.flatMap(id => read.at(id) ?? [])) : read?.titleAt ?? batch.base;
       if ((!headingRead && base === revision) || (op.op === 'insert' && batch.origin.kind === 'person')) continue;
       const then = docAt(base);
       const isChanged = (id: string | undefined) => id !== undefined && unseenChange(id, read?.at(id) ?? base, by) > 0;
       if (op.op !== 'merge') {
         // It goes under these headings: whoever puts it there has read them, or written them, and what it goes beside.
-        const isWritten = (id: string) => op.op === 'insert' && log.some(rec => rec.revision > base && isSameOrigin(rec.origin, batch.origin) && rec.touchedIds.includes(id));
+        const isWritten = (id: string) => !read?.isSnapshot && op.op === 'insert' && log.some(rec => rec.revision > base && isSameOrigin(rec.origin, batch.origin) && rec.touchedIds.includes(id));
         const heading = then && unreadHeading(op, then, batch.origin, base, headingRead, from);
         if (heading) return refused([{ ...heading, opIndex }]);
         if (then && besideIds(op).every(id => !isChanged(id) || isWritten(id))) continue;
@@ -2170,8 +2207,12 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
       return { status: 'suggested', revision, suggestionId: sugId, ...(downgraded ? { downgraded } : {}), problems: result.problems };
     }
 
+    const step = { ops: resolvedOps, beforeDoc: doc, afterDoc: result.doc };
     // What changes nothing is no step: nothing to undo, and what was undone can still come back.
-    if (sameContent(doc, result.doc) && !resolvedOps.some(op => op.op === 'table-column' && (op.action !== 'move' || op.index !== op.toIndex))) return unchanged(result.problems);
+    if (sameContent(doc, result.doc) && !resolvedOps.some(op => op.op === 'table-column' && (op.action !== 'move' || op.index !== op.toIndex))) {
+      if (resolvedOps.some(op => op.op === 'replace' || op.op === 'rewrite')) writer?.reading.wrote(step, revision, contentRev);
+      return unchanged(result.problems);
+    }
 
     // 7. Commit direct mutation to draft
     if (batch.origin.kind === 'person') isTakenUp = true;
@@ -2184,8 +2225,8 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
     const touchedIds = touchedBy(prevDoc, doc, resolvedOps);
     const contentBefore = contentRev;
     recordTouch(touchedIds, revision, from ?? writer?.reading, [prevDoc, doc]);
-    writer?.reading.wrote(prevDoc, doc, revision, contentBefore);
-    const changes = readStep({ ops: resolvedOps, beforeDoc: prevDoc, afterDoc: doc });
+    const changes = readStep(step, writer?.reading);
+    writer?.reading.wrote(step, revision, contentBefore);
 
     const now = Date.now();
     const lastLog = log[log.length - 1];
@@ -2202,6 +2243,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
         revision,
         at: now,
         ops: [...lastLog.ops, ...resolvedOps],
+        touchedIds: [...new Set([...lastLog.touchedIds, ...touchedIds])],
         afterDoc: doc,
         changes: joinChanges(lastLog.changes, changes),
       };
@@ -2236,7 +2278,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
     }
 
     followSuggestions(prevDoc);
-    pushDocAndMeta();
+    pushDocAndMeta({ beforeDoc: prevDoc, afterDoc: doc, ops: resolvedOps });
     notify();
 
     return { status: 'applied', revision, batchId: log[log.length - 1].batchId, problems };
@@ -2245,7 +2287,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
   /** Replaces every match as one batch of the person's; a place that cannot take the text stays as it was. */
   function replaceAll(msg: Extract<ChannelClientMessage, { t: 'replace' }>, from: object): { readonly count: number; readonly skipped?: number } {
     const pattern = findPattern(msg.query, msg);
-    const hits = pattern?.ok ? findHits(doc, pattern) : [];
+    const hits = pattern?.ok ? findHits(doc, pattern, Infinity, unreadableIn(doc, registry)) : [];
     if (!pattern || hits.length === 0) return { count: 0 };
     const noteWord: NoteWord = { key: '@jinshu.note.replace', args: { text: msg.query } };
     const write = (some: typeof hits) => replaceOps(some, msg.replacement, pattern, format).map(op => ({ ...op, noteWord }));
@@ -2274,7 +2316,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
   function undo(
     batchId?: string,
     origin?: Origin,
-    opts?: TakeBackOptions & { readonly by?: object },
+    opts?: TakeBackOptions & { readonly by?: object; readonly reading?: Reading },
   ): EditResult {
     const actor = origin ?? PERSON;
     const all = batchId
@@ -2295,10 +2337,10 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
     const lost: Redo['lost'] = new Map(log.map(rec => [rec, rec.lost]));
     const adrift = new Set(adriftOf(liveWorld(), target.changes).keys());
     const strayed = strayedBy(target, replay.world, replay.doc);
-    const res = take(target, replay, opts?.includeLaterEdits === true);
+    const res = take(target, replay, opts?.includeLaterEdits === true, undefined, opts?.reading);
     if ('stoppedBy' in res) return refusedStep('undo', target, res.stoppedBy, origin?.kind === 'agent');
     redoStack.push({ rec: target, by: actor, revision: revision + 1, lost, adrift, strayed, turn: reversed(res.turn) });
-    afterTakeBack(res.gone, res.back, origin, prevDoc, opts?.by);
+    afterTakeBack(res.gone, res.back, origin, prevDoc, opts?.reading ?? opts?.by);
     return { status: 'applied', revision, batchId: target.batchId, problems: [] };
   }
 
@@ -2364,7 +2406,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
    * Takes the draft of `replay`, with `target` taken back, or on again with `redo`. A step that would lose its work stops
    * this, with nothing changed; with `isForced` it loses it, until `target` is as it was.
    */
-  function take(target: LogRecord, replay: Replay, isForced: boolean, redo?: Redo): { readonly stoppedBy: readonly Origin[] } | { readonly turn: Turn; readonly gone: readonly LogRecord[]; readonly back: readonly LogRecord[] } {
+  function take(target: LogRecord, replay: Replay, isForced: boolean, redo?: Redo, reading?: Reading): { readonly stoppedBy: readonly Origin[] } | { readonly turn: Turn; readonly gone: readonly LogRecord[]; readonly back: readonly LogRecord[] } {
     const { world, doc: next, outcomes } = replay;
     const turn = turnOf(doc, next, registry);
     // What the document cannot hold no force brings, so it is not offered.
@@ -2374,7 +2416,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
     const [gone, back] = [true, false].map(isGone => outcomes.filter(({ rec, undone }) => undone !== rec.undone && undone === isGone).map(({ rec }) => rec));
     for (const { rec, lost, undone } of outcomes) Object.assign(rec, { lost: lost.size > 0 ? lost : undefined, undone });
     target.takenBackAt = redo ? undefined : revision + 1;
-    noteColumns(tableOrders(doc, next, liveWorld()), world, revision + 1);
+    noteColumns(tableOrders(doc, next, liveWorld()), world, revision + 1, reading);
     doc = next;
     live = world;
     return { turn, gone, back };
@@ -2882,7 +2924,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
 
   /** What the app's `load` answered; null where nothing is stored and the template says what to start as: nothing yet, or no more for one who `startsOver`. */
   async function loadStored(startsOver = false): Promise<LoadResult | null> {
-    const isNew = () => template !== undefined && (revision === openedAt || isUnstored());
+    const isNew = isUnstored;
     try {
       const answer = await options.load!();
       return isNew() && isObject(answer) && (answer as { readonly text?: unknown }).text === '' ? null : checkLoaded(answer);
@@ -2896,8 +2938,14 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
   async function load(): Promise<void> {
     if (!options.load) return;
     const was = allWritten();
-    const stored = await loadStored();
-    if (isEnded) return;
+    const stored = await loadStored().catch((err: unknown) => {
+      if (baseVersion && missingReasonOf(err) === 'not-found' && !isEnded) {
+        checkFailedWith(err);
+        return undefined;
+      }
+      throw err;
+    });
+    if (isEnded || stored === undefined) return;
     if (!stored) {
       baseVersion = '';
       return;
@@ -2915,7 +2963,9 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
     const isEdited = revision !== savedRevision || suggestions.length > 0 || (isForced && isChanged);
     const storedText = 'text' in stored ? stored.text : serialize(read.content).text;
     checkError = undefined;
+    if (onlyCopy()) return compareReturning(stored, storedText, () => read.content);
     if ((isEdited || hasUnsavedWords()) && !(isForced && !isChanged)) {
+      clearMissing();
       setReadOnly(Boolean(stored.readOnly));
       if (isOwn(storedText, stored.version, () => read.content)) {
         notify();
@@ -2929,12 +2979,27 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
     return settleAsStored(stored, read);
   }
 
+  /** After a deletion the same version may name a different file: only its text says whether it is the one that was there. */
+  function compareReturning(stored: LoadResult, text: string, read: () => Content | undefined): RefreshResult {
+    clearMissing();
+    setReadOnly(Boolean(stored.readOnly));
+    needsComparison = false;
+    const matches = matchesFile(text, read);
+    if (!isOwn(text, stored.version, read, matches, !matches(savedText()))) {
+      const other = read();
+      if (other && isUnchecked() && isAnothers(other, stored.version, matches)) return openInstead(stored, { content: other, problems: [] });
+      return openConflict(other, stored.version, text);
+    }
+    notify();
+    return { status: 'unchanged' };
+  }
+
   /** The draft is what was read of the store now. */
   function settleAsStored(stored: LoadResult, read: ReadContent & { readonly content: Content }): RefreshResult {
     const storedText = 'text' in stored ? stored.text : serialize(read.content).text;
     baseVersion = stored.version;
     readOnly = Boolean(stored.readOnly);
-    missing = undefined;
+    missing = settledAt = undefined;
     lastSavedText = storedText;
     markSaved(revision);
     setRestored(undefined);
@@ -3013,6 +3078,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
 
   function markMissing(reason: JinshuMissingReason): Extract<RefreshResult, { status: 'missing' }> {
     missing = reason;
+    if (reason === 'not-found' && !isEnded && !isUnstored()) settledAt ??= NOT_SAVED;
     isCopied = false;
     // `missing` says why saving stopped; `saveStatus` keeps saying whether anything is unsaved.
     checkError = saveError = saveNotice = undefined;
@@ -3024,6 +3090,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
   function clearMissing(): void {
     if (!missing) return;
     missing = undefined;
+    settledAt = undefined;
     planSave();
   }
 
@@ -3068,10 +3135,10 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
         return res;
       }
       checkError = undefined;
-      clearMissing();
       probedReadOnly = probe.readOnly;
       setReadOnly(Boolean(probe.readOnly));
-      if (!isForced && probe.version === baseVersion && !(needsComparison && options.load)) {
+      if (!isForced && settledAt === undefined && probe.version === baseVersion && !(needsComparison && options.load)) {
+        clearMissing();
         // A restored draft that says what is stored is nothing to ask about.
         const text = restoredDraft && !conflict ? lastSavedText : undefined;
         if (text !== undefined) {
@@ -3084,6 +3151,8 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
       }
     }
     if (!options.load) {
+      if (onlyCopy()) return gone;
+      clearMissing();
       notify();
       return { status: 'unchanged' };
     }
@@ -3097,14 +3166,22 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
     if (isEnded) return gone;
     if (!loaded) return { status: 'unchanged' };
     checkError = undefined;
-    clearMissing();
     setReadOnly(Boolean(probedReadOnly ?? loaded.readOnly));
-    const isAllHere = getState().saveStatus === 'saved' && suggestions.length === 0;
     let had: ReadContent | undefined;
     const stored = loaded;
     const reading = () => (had ??= readStored(stored, doc));
     const storedText = 'text' in stored ? stored.text : textOf(reading().content ?? { doc: stored.doc, file: null });
     const matches = matchesFile(storedText, () => reading().content);
+    if (onlyCopy()) return compareReturning(stored, storedText, () => reading().content);
+    const isAllHere = getState().saveStatus === 'saved' && suggestions.length === 0;
+    const wasGone = settledAt !== undefined;
+    clearMissing();
+    if (wasGone && isAllHere) {
+      const read = reading();
+      if (!read.content) return checkFailedWith(new Error(unreadable(read)));
+      openStored(read.content);
+      return settleAsStored(stored, { ...read, content: read.content });
+    }
     const sameBase = stored.version === baseVersion && (savedText() === undefined || matches(lastSavedText));
     if (needsComparison || (restoredDraft && !isTakenUp && stored.version === baseVersion && !sameBase)) {
       const read = reading();
@@ -3135,9 +3212,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
       return { status: 'failed', error: checkError };
     }
     if (isForced) return takeStored(stored, read as ReadContent & { readonly content: Content }, !isUntouched(was), true);
-    if (!isAllHere) {
-      return openConflict(read.content, stored.version, storedText);
-    }
+    if (!isAllHere) return openConflict(read.content, stored.version, storedText);
     const res = takeStored(stored, read as ReadContent & { readonly content: Content }, false, false);
     broadcast({ t: 'reloaded' });
     return res;
@@ -3255,7 +3330,14 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
     const was = allWritten();
     const result = await askCopy({ doc: out.content.doc, text: out.text });
     if (result.status === 'saved' && out.notes.length > 0) problems = [...problems, ...out.notes];
-    return { ...result, ...(isUntouched(was) ? {} : { isBehind: true }) };
+    const isBehind = !isUntouched(was);
+    if (result.status === 'saved' && missing && !copy.draft && !isBehind) {
+      plannedFor = revision;
+      if (settledAt !== undefined) settledAt = revision;
+      isCopied = true;
+      settleRestored();
+    }
+    return { ...result, isBehind };
   }
 
   /** What the app's `saveAs` answered. */
@@ -3275,9 +3357,6 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
   async function saveAs(agreed?: Agreed, copy: Copying = {}): Promise<SaveAsResult> {
     const { isBehind, ...result } = await copyOut(agreed, 'save-as', async (more, same) => answerFrom(await saveAs(more, same)), copy);
     if (result.status === 'saved') {
-      // The next edit tries the file again; what the copy has need not.
-      if (missing && !isBehind) plannedFor = revision;
-      isCopied = missing !== undefined;
       clearFailures();
       settleDrops('save-as');
       notify();
@@ -3371,7 +3450,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
 
   async function saveNow(agreed: Agreed, isAsked: boolean, over: typeof conflict, goOn: (agreed: Agreed) => Promise<AnswerResult>, before: { readonly landings: number; readonly refusals: number; readonly isMissing: boolean }): Promise<SaveResult | undefined> {
     // Asked for while the file is known to be missing, it looks for it first; without a way to look, the store says. So it does for a draft that was never held against what is stored.
-    const isBlind = before.isMissing && !options.getVersion && !options.load;
+    const isBlind = !onlyCopy() && before.isMissing && !options.getVersion && !options.load;
     if (!isEnded && ((missing && before.isMissing && !isBlind) || (needsComparison && options.load && !over))) {
       const found = await refreshNow(false, allWritten());
       if (found.status === 'failed') return { status: 'failed', error: found.error };
@@ -3466,10 +3545,12 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
       const res = await written;
       if (isEnded) return gone;
       saving = false;
+      if (res.status !== 'saved') {
+        sent = lastSavedText === sentOver ? sentBefore : sentBefore.map(({ text }) => ({ text, patch: patchOf(lastSavedText ?? '', text) }));
+      }
       if (res.status === 'failed') return done(saveFailed(res.error, res.notice));
       if (res.status === 'missing') return done(markMissing(res.reason ?? 'not-found'));
       if (res.status === 'conflict') {
-        sent = lastSavedText === sentOver ? sentBefore : sentBefore.map(({ text }) => ({ text, patch: patchOf(lastSavedText ?? '', text) }));
         const found = openConflict(readStored('remoteDoc' in res ? { doc: res.remoteDoc, version: res.remoteVersion } : { text: res.remoteText, version: res.remoteVersion }, doc).content, res.remoteVersion, 'remoteText' in res ? res.remoteText : undefined);
         return done(found);
       }
@@ -3485,7 +3566,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
       baseVersion = res.version;
       lastSavedText = text;
       if (out.notes.length > 0) problems = [...problems, ...out.notes];
-      missing = checkError = undefined;
+      missing = settledAt = checkError = undefined;
       settleConflict();
       saveFailures = 0;
       setRestored(undefined);
@@ -3517,6 +3598,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
   async function requestSave(origin: Origin, summary?: string): Promise<SaveRequestResult> {
     const refuse = (reason: SaveRequestRefusal, message = SAVE_REFUSED[reason]): SaveRequestResult => ({ status: 'refused', reason, message });
     const failed = (error: string, message = 'The document was not saved, and the draft is as it was.'): SaveRequestResult => ({ status: 'failed', error, message });
+    if (stopped.has(origin.id)) return refuse('stopped');
     if (isEnded) return failed(FORGOTTEN, FORGOTTEN);
     if (isNewer()) return refuse('read-only', newerProblem().message);
     if (!options.save) return refuse('not-supported');
@@ -3601,15 +3683,15 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
     const goOn = (more: Agreed) => answerConflict(own.id, answer, more);
 
     if (answer === 'copy') {
-      const copyOn = async (more: Agreed, copy: Copying): Promise<AnswerResult> => (copy.draft ? answerFrom(await copyOut(more, { conflict: own.id }, copyOn, copy)) : goOn(more));
+      const copyOn = async (more: Agreed, same: Copying): Promise<AnswerResult> => (same.draft ? answerFrom(await copyOut(more, { conflict: own.id }, copyOn, same)) : goOn(more));
       const { isBehind, ...copied } = await copyOut(agreed, { conflict: own.id }, copyOn, {});
       if (copied.status !== 'saved') return answerFrom(copied);
       settleDrops('copy');
       if (conflict !== own) return conflict ? { status: 'failed', error: NEWER_STORED } : settled;
       // The copy lacks what was typed while it was made, so the draft stays.
-      if (isBehind && remote) return refusedAnswer('edited-meanwhile');
+      if (isBehind && (remote || settledAt !== undefined)) return refusedAnswer('edited-meanwhile');
       clearFailures();
-      if (!remote) {
+      if (!remote || settledAt !== undefined) {
         reviewLog.push({ review: { revision: bumpForReview(), kind: 'conflict', answer } });
         settleConflict();
         notify();
@@ -3677,7 +3759,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
     }
     const updatedAt = typeof kept.updatedAt === 'number' ? kept.updatedAt : Date.now();
     // Written while its page was silent, or as the run ended: the file has all of it, unless one sent since may have reached it.
-    if (options.load && opened && opened.doc.version <= JINSHU_DOC_VERSION && typeof kept.savedText === 'string' && !kept.sent?.length && !kept.suggestions?.length && !kept.sources?.length) {
+    if (!kept.compareContent && options.load && opened && opened.doc.version <= JINSHU_DOC_VERSION && typeof kept.savedText === 'string' && !kept.sent?.length && !kept.suggestions?.length && !kept.sources?.length) {
       let all: JinshuDocument | undefined = opened.doc;
       for (const { ops } of typed) {
         const written: ReturnType<typeof applyOps> | undefined = all && applyOps(all, ops, { ...options, format, registry });
@@ -3714,6 +3796,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
     restoredAt = named && { doc, file: named };
     if (typeof kept.baseVersion === 'string') baseVersion = kept.baseVersion;
     if (typeof kept.savedText === 'string') lastSavedText = kept.savedText;
+    if (kept.isOnlyCopy) markMissing('not-found');
     if (Array.isArray(kept.sent)) sent = kept.sent.map(patch => ({ patch, text: patched(lastSavedText ?? '', patch) }));
     if (Array.isArray(kept.suggestions)) suggestions = [...kept.suggestions];
     revision++;
@@ -3768,7 +3851,22 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
       } catch (err) {
         if (isEnded) return noneWaiting;
         const res = checkFailedWith(err);
-        return { status: 'failed', error: res.status === 'failed' ? res.error : FILE_GONE };
+        if (res.status !== 'missing' || res.reason !== 'not-found') return { status: 'failed', error: res.status === 'failed' ? res.error : FILE_GONE };
+        if (restoredDraft?.id !== id) return noneWaiting;
+        if (!isUntouched(was)) return refusedAnswer('edited-meanwhile');
+        markdownMode.discard();
+        if (suggestions.length > 0) {
+          suggestions = [];
+          pushSuggestions();
+        }
+        settleDrops('save', 'save-as', 'copy');
+        if (saveRequest && !saveRequest.isAnswered) endSaveRequest('declined', saveRequest);
+        settledAt = revision;
+        settleConflict();
+        clearFailures();
+        setRestored(undefined);
+        notify();
+        return settled;
       }
       if (restoredDraft?.id !== id) return noneWaiting;
       // Typed meanwhile, on the draft that was to go: the question stays.
@@ -3783,7 +3881,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
       }
       if (options.load) {
         baseVersion = loaded?.version ?? '';
-        missing = undefined;
+        missing = settledAt = undefined;
       }
       replaceDraft(read.content);
       log[log.length - 1].sources = markdownMode.discard();
@@ -3798,7 +3896,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
     return settled;
   }
 
-  async function answerAside(kind: ShownAside['kind'], id: string, answer: DisplacedWordsAnswer, from?: WireChannel, agreed?: readonly string[]): Promise<AnswerResult> {
+  async function answerAside(kind: ShownAside['kind'], id: string, answer: DisplacedEditAnswer, from?: WireChannel, agreed?: readonly string[]): Promise<AnswerResult> {
     const aside = asides.find(each => each.id === id);
     if (!aside || shownAside(aside).kind !== kind) return noneWaiting;
     if (answer === 'insert') {
@@ -3840,13 +3938,19 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
       : activeStream !== null
         ? { code: 'REJECTED', severity: 'error', message: `Another stream (${activeStream.streamId}) is already active on document "${options.key}".` }
         : unreadHeading({ op: 'insert', at: opts.at, blocks: [] }, doc, opts.origin, revision, writer.reading);
+    // Keep the exact input, including text the markup reader cannot represent.
+    let text = '';
+    const withText = (result: AgentEditResult): StreamResult => ({ ...result, text });
     if (refusal) {
       // Refused, not thrown: the caller reads the problem from each call, as from any other edit.
       return {
         streamId: '',
-        push: () => ({ blocks: [], problems: [refusal] }),
-        finish: (): StreamResult => refused([refusal]),
-        abort: (): StreamResult => refused([refusal]),
+        push(chunk) {
+          text += chunk;
+          return { blocks: [], problems: [refusal] };
+        },
+        finish: () => withText(refused([refusal])),
+        abort: () => withText(refused([refusal])),
       };
     }
     const streamId = newBlockId('str');
@@ -3893,10 +3997,17 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
     };
     /** What was written before it stopped, for the person to take or leave. */
     const keep = (sofar: readonly JinshuBlock[], key: NoteWord['key']): AgentEditResult => {
-      const isWhole = (block: JinshuBlock) => checkDocument({ version: JINSHU_DOC_VERSION, blocks: [block] }, { ...options, format, registry }).every(p => p.severity !== 'error');
-      const blocks = sofar.filter(block => (block.type !== 'paragraph' || block.runs.length > 0) && isWhole(block));
-      if (blocks.length === 0) return unchanged();
-      const res = apply({ batchId: newBlockId('sb'), origin: opts.origin, base: revision, mode: 'suggest', ops: [{ op: 'insert', at: resolveAnchor(), blocks }] });
+      const dropped: Problem[] = [];
+      const blocks = sofar.filter(block => {
+        if (block.type === 'paragraph' && !block.runs.length) return false;
+        const found = checkDocument({ version: JINSHU_DOC_VERSION, blocks: [block] }, { ...options, format, registry });
+        if (!found.some(p => p.severity === 'error')) return true;
+        dropped.push(...found);
+        return false;
+      });
+      if (!blocks.length) return dropped.length ? refused(dropped) : unchanged();
+      const applied = apply({ batchId: newBlockId('sb'), origin: opts.origin, base: revision, mode: 'suggest', ops: [{ op: 'insert', at: resolveAnchor(), blocks }] });
+      const res = { ...applied, problems: [...dropped, ...applied.problems] };
       const made = res.status === 'suggested' && suggestions.find(s => s.id === res.suggestionId);
       if (!made) return res;
       const suggestion: Worded<Suggestion> = { ...made, noteWord: { key } };
@@ -3906,22 +4017,25 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
       return res;
     };
 
-    const ended = (): StreamResult => closed?.result ?? refused([closed!.problem]);
+    const ended = (): StreamResult => closed?.result ?? withText(refused([closed!.problem]));
     const breakOff = (reason: 'stopped' | 'aborted', told: readonly Problem[] = []): StreamResult => {
       const blocks = reader.blocks();
-      const renamed = renamedProblem(reader.renamed);
+      const found = text.trim() ? reader.finish() : [];
       end();
       broadcast({ t: 'stream', status: 'canceled', streamId });
+      if (!text.trim()) return withText(unchanged(told));
       const kept = keep(blocks, '@jinshu.note.streamStopped');
       noteUnusable(opts.origin, reader.renamed);
-      const problems = [...told, ...renamed, ...kept.problems];
-      return kept.status === 'suggested' ? { ...kept, reason, problems } : told.length > 0 ? refused(problems) : { ...kept, problems };
+      const problems = [...told, ...found, ...kept.problems];
+      if (kept.status === 'suggested') return { ...kept, reason, problems, text };
+      return withText(problems.some(p => p.severity === 'error') ? refused(problems) : { ...kept, problems });
     };
 
     const handle: JinshuStream = {
       streamId,
       push(chunk: string) {
         if (closed) return pushed(reader.done, reader.open, [closed.problem]);
+        text += chunk;
         const problems = reader.push(chunk).filter(p => p.severity === 'error');
         const wait = sentAt + STREAM_MS - Date.now();
         if (wait <= 0) send();
@@ -3936,6 +4050,11 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
       },
       finish() {
         if (closed) return ended();
+        if (!text.trim()) {
+          end();
+          broadcast({ t: 'stream', status: 'done', streamId });
+          return withText(unchanged());
+        }
         const sofar = reader.blocks();
         const found = [...reader.finish()];
         const errs = found.filter(p => p.severity === 'error');
@@ -3946,9 +4065,9 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
           const isKept = kept.status === 'suggested';
           noteUnusable(opts.origin, reader.renamed);
           broadcast({ t: 'stream', status: 'failed', streamId, origin: opts.origin, ...(isKept ? { suggestionId: kept.suggestionId } : {}) });
-          const problems = [...errs, ...renamedProblem(reader.renamed), ...kept.problems];
-          if (isKept) return { ...kept, reason: 'broken-off', problems };
-          return errs.length === 0 && kept.status === 'unchanged' ? unchanged(problems) : refused(problems);
+          const problems = [...found, ...kept.problems];
+          if (isKept) return { ...kept, reason: 'broken-off', problems, text };
+          return withText(errs.length === 0 && kept.status === 'unchanged' ? unchanged(problems) : refused(problems));
         }
         broadcast({ t: 'stream', status: 'done', streamId });
         const isAstray = opts.mode === 'direct' && isElsewhere();
@@ -3962,7 +4081,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
         }, undefined, undefined, writer);
         noteUnusable(opts.origin, reader.renamed);
         if (res.status === 'refused') broadcast({ t: 'stream', status: 'failed', streamId, origin: opts.origin });
-        return { ...res, problems: [...found, ...res.problems] };
+        return withText({ ...res, problems: [...found, ...res.problems] });
       },
       abort: () => (closed ? ended() : breakOff('aborted')),
     };
@@ -4207,6 +4326,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
     if (!formatAllows(format, { block: kind })) return;
     const named = msg.replacingId ? findBlockById(doc, msg.replacingId) : undefined;
     // An empty line the person asked in becomes the file; a canceled pick leaves it.
+    const base = revision;
     const isLine = named?.type === 'paragraph';
     if (msg.replacingId && !isLine && named?.type !== kind) return;
     if (named && !isLine) {
@@ -4221,7 +4341,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
       throw err;
     }
     if (!picked) return;
-    await insertMedia(kind, picked, isLine ? { after: named.id } : (msg.at ?? { end: 'doc' }), isLine ? named.id : undefined).uploaded;
+    await insertMedia(kind, picked, isLine ? { after: named.id } : (msg.at ?? { end: 'doc' }), isLine ? named.id : undefined, base).uploaded;
   }
 
   /**
@@ -4239,9 +4359,10 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
     let at: Position = msg.at ?? { end: 'doc' };
     const uploads: Promise<void>[] = [];
     const names: string[] = [];
+    const group = { step: msg.goesOn, channel };
     for (const file of msg.files) {
       const kind = kindOfFile(file.type);
-      const placed = insertMedia(kind, asPicked(file), at);
+      const placed = insertMedia(kind, asPicked(file), at, undefined, revision, group);
       if (placed.id) at = { after: placed.id };
       if (placed.nameOnly) names.push(placed.nameOnly);
       uploads.push(placed.uploaded);
@@ -4258,27 +4379,36 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
   }
 
   /** Puts `picked` in at `at`; `uploaded` settles once a local file is uploaded, or its upload failed. */
-  function insertMedia(kind: JinshuMediaKind, picked: PickResult, at: Position, lineId?: string): { id: string | null; uploaded: Promise<void>; nameOnly?: string } {
+  function insertMedia(kind: JinshuMediaKind, picked: PickResult, at: Position, lineId?: string, base = revision, group?: { step?: string; channel: WireChannel }): { id: string | null; uploaded: Promise<void>; nameOnly?: string } {
     if (!options.media || isEnded) return { id: null, uploaded: Promise.resolve() };
     picked = keptLocal(picked);
     const line = lineId === undefined ? undefined : findBlockById(doc, lineId);
-    const displaced = lineId !== undefined && !line;
+    const then = docAt(base);
+    const anchorId = at.after ?? at.before;
+    const displaced = (lineId !== undefined && !line) || (anchorId !== undefined && !indexOf(doc).blockOf(anchorId)) || !then || !!unreadHeading({ op: 'insert', at, blocks: [] }, then, PERSON, base);
     const isBare = line?.type === 'paragraph' && plainText(line.runs).trim() === '';
-    const isKept = (block: JinshuBlock) => {
-      if (displaced) {
-        keepFile(block);
-        notify();
-        return true;
+    const placeFile = (block: JinshuBlock) => {
+      if (!displaced) {
+        const origin = group?.step && log[log.length - 1]?.batchId === group.step ? log[log.length - 1]!.origin : PERSON;
+        const result = apply({ batchId: newBlockId('med'), origin, base: revision, ops: [{ op: 'insert', at, blocks: [block] }, ...(isBare ? [{ op: 'delete' as const, id: line.id }] : [])] }, group?.channel, group?.step);
+        if (result.status === 'applied') {
+          if (group) group.step = result.batchId;
+          return block.id;
+        }
+        if (!group) {
+          broadcast({ t: 'refused', action: 'pick' });
+          return null;
+        }
       }
-      const { status } = apply({ batchId: newBlockId('med'), origin: PERSON, base: revision, ops: [{ op: 'insert', at, blocks: [block] }, ...(isBare ? [{ op: 'delete' as const, id: line.id }] : [])] });
-      if (status === 'refused') broadcast({ t: 'refused', action: 'pick' });
-      return status !== 'refused';
+      keepFile(block);
+      notify();
+      return null;
     };
 
     if (!formatAllows(format, { block: kind })) {
       const nameOnly = ('file' in picked ? picked.file.name : picked.name) || 'file';
       const block = paragraph(nameOnly);
-      const id = isKept(block) && !displaced ? block.id : null;
+      const id = placeFile(block);
       return { id, uploaded: Promise.resolve(), ...(id ? { nameOnly } : {}) };
     }
     if ('src' in picked) {
@@ -4291,7 +4421,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
               ? { id: newBlockId('f'), type: 'file', src: picked.src, name: picked.name ?? 'file', mimeType: picked.mimeType, sizeBytes: picked.sizeBytes }
               : { id: newBlockId('img'), type: 'image', src: picked.src, width: picked.width, height: picked.height };
       const newBlk = fitFormat(kind, pickedBlk as unknown as Record<string, unknown>) as unknown as JinshuBlock;
-      return { id: isKept(newBlk) && !displaced ? newBlk.id : null, uploaded: Promise.resolve() };
+      return { id: placeFile(newBlk), uploaded: Promise.resolve() };
     }
 
     if (!options.media.upload) return { id: null, uploaded: Promise.resolve() };
@@ -4307,8 +4437,8 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
           : kind === 'file'
             ? { id: tempBlockId, type: 'file', src: tempSrc, name: file.name, mimeType: file.type, sizeBytes: file.size }
             : { id: tempBlockId, type: 'image', src: tempSrc };
-    if (!isKept(tempBlk)) return { id: null, uploaded: Promise.resolve() };
-    return { id: displaced ? null : tempBlockId, uploaded: uploadBlock(kind, file, tempBlk) };
+    const id = placeFile(tempBlk);
+    return { id, uploaded: id || displaced ? uploadBlock(kind, file, tempBlk) : Promise.resolve() };
   }
 
   function uploadBlock(kind: JinshuMediaKind, file: PickedFile, tempBlk: JinshuBlock): Promise<void> {
@@ -4596,7 +4726,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
 
   /** Tells the page that asked when its press changed nothing, so the page can say so. */
   function tellRefused(channel: WireChannel, action: ChannelHistoryAction | 'accept', res: { readonly status: EditResult['status']; readonly batchId?: string; readonly changedBy?: readonly Origin[] }, suggestionId?: string): void {
-    if (res.status !== 'refused' && !(res.status === 'unchanged' && action === 'undo')) return;
+    if (res.status !== 'refused' && !(res.status === 'unchanged' && (action === 'undo' || action === 'redo'))) return;
     channel.send({
       t: 'refused',
       action,
@@ -4614,7 +4744,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
 
   /** The draft at `base`; undefined where that is further back than history goes. */
   function docAt(base: number): JinshuDocument | undefined {
-    if (base === revision) return doc;
+    if (base === revision || (isKnown(base) && base >= contentRev)) return doc;
     if (!isKnown(base) || (log.length >= MAX_HISTORY && log[0].revision > base)) return undefined;
     // An undo or redo is no step of the history, yet what follows it was made on what it left.
     const [step, takeBack] = [log, takeBacks].map(list => list.find(each => each.revision > base));
@@ -4634,7 +4764,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
   /** Carries out a page's answer to what waits. */
   async function answerFor(channel: WireChannel, msg: { readonly id: string } & WireAnswer): Promise<void> {
     if (msg.kind === 'restored-draft') return void (await answerRestoredDraft(msg.id, msg.answer));
-    if (msg.kind === 'displaced-words' || msg.kind === 'aside-draft') return void (await answerAside(msg.kind, msg.id, msg.answer, channel));
+    if (msg.kind === 'displaced-edit' || msg.kind === 'aside-draft') return void (await answerAside(msg.kind, msg.id, msg.answer, channel));
     if (msg.kind === 'save-request') return void (await answerSaveRequest(msg.id, msg.answer));
     if (msg.kind === 'failed-upload') return void (await answerFailedUpload(msg.id, msg.answer, channel));
     if (msg.kind === 'suggestion') {
@@ -4712,6 +4842,13 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
             isProgressDue = true;
           }
           break;
+        case 'copy': {
+          const file = markdownSource && serialize(content()).written;
+          if (!file) break;
+          const bytes = new Map(file.segments.filter(s => s.ids.length === 1).map(s => [s.ids[0], file.text.slice(s.start, s.end)]));
+          tell(channel, { t: 'copied', id: msg.id, pieces: msg.ids.map(id => bytes.get(id) ?? null) });
+          break;
+        }
         case 'ops': {
           const over = placeAt(msg.over ?? msg.batch.base, msg.batch.ops);
           noteWritten(channel, msg.batch.ops);
@@ -4725,6 +4862,20 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
             channel.send({ t: 'reject', batchId: msg.batch.batchId, problems: res.problems, snapshot: upgradeDocument(doc, registry), revision });
             sentDocs.set(channel, { doc, revision });
           } else {
+            if (res.status === 'applied' && format === 'markdown' && msg.pasted) {
+              const pieces = msg.pasted.filter(([id]) => !indexOf(was).blockOf(id) && indexOf(doc).blockOf(id)?.id === id);
+              if (pieces.length) {
+                const before = markdownSource;
+                const file = withCopied(before ?? markdownToDocument('').original, pieces);
+                const { written, drops } = serialize({ doc, file });
+                if (written && !drops) {
+                  takeFile(written, false);
+                  noteAtFile();
+                  noteFile(before);
+                  keepDraft();
+                }
+              }
+            }
             if (res.status === 'applied' && msg.files) {
               for (const file of msg.files) {
                 const block = showing(file.path).find(block => block.type === 'image');
@@ -4795,7 +4946,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
           dropAside(id);
           const refused = refusedOn.get(channel);
           if (refused?.delete(id) && refused.size === 0) refusedOn.delete(channel);
-          noteLost(channel, id, text ? { id, updatedAt: Date.now(), reason: 'displaced', content: { doc: { version: JINSHU_DOC_VERSION, blocks: text.blocks }, file: null }, problems: [], ...(text.after !== undefined ? { blockId: text.after } : {}) } : null);
+          noteLost(channel, id, text ? { id, updatedAt: Date.now(), reason: 'displaced', typed: text.typed, content: { doc: { version: JINSHU_DOC_VERSION, blocks: text.blocks }, file: null }, problems: [], ...(text.after !== undefined ? { blockId: text.after } : {}) } : null);
           notify();
           break;
         }
@@ -4853,16 +5004,15 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
 
   /** What each agent did, the latest last: the ids of its batches and suggestions. */
   let works: readonly { readonly by: string; readonly id: string }[] = [];
-  function noteWork<T extends StreamResult>(origin: Origin, res: T): T {
+  function noteWork<T extends AgentEditResult>(origin: Origin, res: T): T {
     const id = res.status === 'suggested' ? res.suggestionId : res.status === 'applied' ? res.batchId : undefined;
     if (id !== undefined) works = [...works.slice(1 - MAX_HISTORY), { by: origin.id, id }];
     return res;
   }
 
-  function agentAs(origin: Origin): JinshuAgent {
+  function agentAs(origin: Origin, reading = createReading(), view?: Reading): JinshuAgent {
     const asked = (id: string) => suggestions.filter(s => askedId(s) === id && isSameOrigin(s.origin, origin));
     const isLeft = (id: string) => asked(id).length > 0 || log.some(rec => rec.batchId === id && !rec.undone && isSameOrigin(rec.origin, origin));
-    const reading = createReading();
     return {
       origin,
       read(opts) {
@@ -4883,7 +5033,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
         checkEdit('agent.apply', ops, opts, { mode: true, note: true, base: true });
         checkMode('agent.apply', opts.mode);
         const { base, mode = 'suggest' } = opts;
-        return noteWork(origin, apply({ batchId: newBlockId('ag'), origin, base: base ?? revision, mode, ops, ...oneLine(opts.note) }, undefined, undefined, { reading, isLoose: base === undefined }));
+        return noteWork(origin, apply({ batchId: newBlockId('ag'), origin, base: base ?? revision, mode, ops, ...oneLine(opts.note) }, undefined, undefined, { reading, view, isLoose: base === undefined }));
       },
       stream(opts) {
         checkPosition('agent.stream', (opts as unknown as { at?: unknown } | undefined)?.at);
@@ -4893,10 +5043,11 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
       },
       undo(...given: readonly string[]): AgentUndoResult {
         if (given.length > 0) checkId('undo', given[0], 'Call `undo()` for your latest work, or give the `batchId` or `suggestionId` of some.');
+        if (stopped.has(origin.id)) return refused([stoppedProblem()]);
         const [last] = suggestions.filter(s => isSameOrigin(s.origin, origin)).slice(-1);
         const latest = given[0] ?? [...works].reverse().find(work => work.by === origin.id && isLeft(work.id))?.id ?? (last && askedId(last));
         const own = latest === undefined ? [] : asked(latest);
-        return latest !== undefined && own.length > 0 ? withdraw(latest, own) : undo(latest, origin, { by: reading });
+        return latest !== undefined && own.length > 0 ? withdraw(latest, own) : undo(latest, origin, { reading });
       },
       requestSave: summary => requestSave(origin, summary),
       activity: (doing, blockIds = []) =>
@@ -4970,9 +5121,9 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
       checkAnswer('answerRestoredDraft', id, answer, ['keep', 'discard']);
       return answerRestoredDraft(id, answer);
     }),
-    answerDisplacedWords: (id, answer) => told(async () => {
-      checkAnswer('answerDisplacedWords', id, answer, ['insert', 'save-as', 'discard']);
-      return answerAside('displaced-words', id, answer);
+    answerDisplacedEdit: (id, answer) => told(async () => {
+      checkAnswer('answerDisplacedEdit', id, answer, ['insert', 'save-as', 'discard']);
+      return answerAside('displaced-edit', id, answer);
     }),
     answerAsideDraft: (id, answer) => told(async () => {
       checkAnswer('answerAsideDraft', id, answer, ['save-as', 'discard']);
@@ -5014,6 +5165,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
     isEnded = closing = readOnly = true;
     stopAutoSave();
     missing = 'not-found';
+    settledAt = undefined;
     saving = false;
     conflict = remote = restoredDraft = saveRequest = undefined;
     checkError = draftFailure = undefined;

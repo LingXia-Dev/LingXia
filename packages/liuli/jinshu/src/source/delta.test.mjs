@@ -2,7 +2,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { applyOps, createDocument, heading, paragraph, plainText } from '../schema/index.ts';
+import { applyOps, createDocument, heading, paragraph, plainText, table, tableRow } from '../schema/index.ts';
 import { applyDocDelta, listDelta, patchList, patchSuggestions, receivedDocument } from './delta.ts';
 import { topLevelBlockId } from '../internal/topOwners.ts';
 import { applyBatch, createJinshuSource, serveOn, suggestionsOf } from '../testing/source.mjs';
@@ -56,6 +56,30 @@ function page(source, role = 'editor') {
 }
 
 describe('live document: snapshot once, then deltas', () => {
+  it('a returning page can replay positions across mixed batches and a rebased edit', () => {
+    const doc = bigDoc(20);
+    const source = createJinshuSource({ key: 'd', defaultDoc: doc });
+    const view = page(source);
+    const base = view.revision;
+    const prefix = (blockId, text) => ({ op: 'text', target: { blockId }, from: 0, to: 0, insert: [{ text }] });
+    edit(source, [prefix('p1', 'Paragraph '), { op: 'insert', at: { end: 'doc' }, blocks: [paragraph('Last')] }]);
+    edit(source, [prefix('p2', 'Another ')]);
+    view.channel.emit({ t: 'open', doc: 'd', role: 'editor', revision: base });
+    const replay = view.got.findLast(m => m.t === 'snapshot').textOps;
+    const again = applyOps(doc, replay).doc;
+    assert.deepEqual(again.blocks.slice(1, 3), view.doc.blocks.slice(1, 3));
+
+    const grid = table(['Name', 'Due'], [tableRow(['A', '0'], { id: 'row' })], { id: 't' });
+    edit(source, [{ op: 'insert', at: { end: 'doc' }, blocks: [grid] }]);
+    const at = view.revision;
+    edit(source, [{ op: 'table-column', id: 't', action: 'insert', index: 0 }]);
+    const before = view.doc;
+    const op = { ...prefix('t', '1'), target: { blockId: 't', field: { cell: ['row', 1] } } };
+    assert.equal(source.apply([op], { by: 'person', base: at }).status, 'applied');
+    const message = view.got.findLast(m => m.t === 'delta' || m.t === 'snapshot');
+    assert.deepEqual(applyOps(before, message.textOps).doc, view.doc);
+  });
+
   it('an edit sends only its block, and the page keeps every other block as the same object', () => {
     const source = createJinshuSource({ key: 'd', defaultDoc: bigDoc(50) });
     const view = page(source);

@@ -88,6 +88,23 @@ for (const format of ['json', 'markdown']) for (const page of [false, true]) {
   };
   const quiet = t => assert.doesNotMatch(t.shown().join(' '), /not applied|Copy the text|Couldn't get a file/);
 
+  test(where + ' undo and redo move the paragraph with its new words', async () => {
+    const t = await show([paragraph('Lead', { id: 'lead' }), end()]);
+    await t.open('lead');
+    t.screen.command('Mod+Shift+ArrowDown');
+    await t.settle();
+    if (page) await t.press(t.screen.getByTestId('change'));
+    else {
+      t.source.apply([{ op: 'edit', id: 'lead', find: 'Lead', replace: 'Updated' }]);
+      await t.settle();
+    }
+    for (const action of ['Undo', 'Redo']) {
+      await t.press(t.by(action));
+      const blocks = page ? JSON.parse(t.screen.getByTestId('state').text) : t.source.getState().doc.blocks;
+      assert.deepEqual(blocks.map(b => plainText(b.runs)), action === 'Undo' ? ['Updated', 'End'] : ['End', 'Updated']);
+    }
+  });
+
   test(where + ' keeps spaces and task boxes when pasting into words', async () => {
     const t = await show([paragraph('23', { id: 'line' }), table(['Total'], [['cost']]), end()]);
     await t.open('line');
@@ -160,7 +177,7 @@ for (const format of ['json', 'markdown']) for (const page of [false, true]) {
     quiet(t);
   });
 
-  test(where + ' typing preserves stored heading marks and Backspace respects code information', async () => {
+  test(where + ' typing preserves stored heading marks and Backspace keeps code with a file name', async () => {
     const mark = json ? { script: 'super' } : { bold: true };
     const t = await show([heading(2, [{ text: '10' }, { text: '6', ...mark }], { id: 'h' }), codeBlock('', { language: 'js' }), end()]);
     await t.open('h');
@@ -170,11 +187,9 @@ for (const format of ['json', 'markdown']) for (const page of [false, true]) {
     if (json) t.screen.type(t.by('File name'), 'sales.js', { composing: true });
     await t.settle();
     await keyAt(t, 'Backspace', 0);
-    assert.equal(t.by('Language')?.props.inputValue, 'js');
     const [h, c] = (await t.save()).blocks;
     assert.deepEqual(h.runs[1], { text: '6', ...mark });
-    assert.equal(c.language, 'js');
-    if (json) assert.equal(c.filename, 'sales.js');
+    assert.deepEqual([c.type, c.language, c.filename], json ? ['code', 'js', 'sales.js'] : ['paragraph', undefined, undefined]);
     await t.open('h');
     await keyAt(t, 'Enter', 3);
     const [upper, lower] = (await t.save()).blocks;
@@ -250,8 +265,8 @@ for (const format of ['json', 'markdown']) for (const page of [false, true]) {
     quiet(t);
   });
 
-  if (!page) test(where + ' the last empty line takes a paste, a file and a command', async () => {
-    for (const how of ['file', 'paste', 'command']) {
+  if (!page) test(where + ' the last empty line takes a paste, a file, a command and a picked picture', async () => {
+    for (const how of ['file', 'paste', 'command', 'button']) {
       const t = await show([end(), codeBlock('run')], {
         media: { pick: async () => ({ src: url }), upload: async () => ({ src: url }) },
       });
@@ -260,7 +275,8 @@ for (const format of ['json', 'markdown']) for (const page of [false, true]) {
         t.screen.type(t.field(), '/image', { composing: true });
         await t.settle();
         await t.key('Enter');
-      } else await t.paste(how === 'file' ? { text: '', files: [imageFile] } : { text: '## North\n\nSouth' });
+      } else if (how === 'button') await t.press(t.by('Insert Image'));
+      else await t.paste(how === 'file' ? { text: '', files: [imageFile] } : { text: '## North\n\nSouth' });
       const { blocks } = await t.save();
       if (how === 'paste') assert.deepEqual(blocks.slice(-2).map(b => plainText(b.runs)), ['North', 'South']);
       else assert.equal(blocks.at(-1).src, url);
@@ -268,8 +284,8 @@ for (const format of ['json', 'markdown']) for (const page of [false, true]) {
     }
   });
 
-  if (page) test(where + ' keeps a web picture by address without an upload', async () => {
-    const t = await show([blank(), end()]);
+  test(where + ' keeps a web picture by address without an upload', async () => {
+    const t = await show([blank(), end()], { media: undefined });
     await t.open('blank');
     await t.paste({ text: '', html: '<img src="' + url + '" alt="Chart">', files: [imageFile] });
     assert.ok(t.by('Chart') || t.shown().includes('Chart'));

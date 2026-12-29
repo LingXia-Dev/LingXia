@@ -5,10 +5,10 @@ export const doc: ComponentDoc = {
   category: 'documents',
   status: 'preview',
   since: '2026-11-24',
-  summary: 'A Jinshu document, read: text, media, tables and the app\'s own blocks, with resume and reading observations',
+  summary: 'A Jinshu document, read: text, media, tables and custom blocks, with resume and reading observations',
   description:
     'JinshuView draws a Jinshu document for reading: headings, paragraphs, lists, callouts, folds, code, formulas, tables, images, ' +
-    'video, audio, files and the app\'s own `x-` blocks. It shows a document the page holds (`doc`), or follows one of the app\'s ' +
+    'video, audio, files and custom blocks. It shows a document the page holds (`doc`), or follows one of the app\'s ' +
     'sources (`docKey`), so an edit made elsewhere, by a person or an agent, appears as it lands, with a bar naming an agent\'s ' +
     'change and a mark where one is writing. It can offer to continue ' +
     'where the reader stopped, open at one block, hold media to a policy, and report what was read and played through `onObserve`.',
@@ -36,7 +36,7 @@ export const doc: ComponentDoc = {
     { part: 'audio', required: false, description: 'An audio card: play, rate, time and a scrubber, then chapters and a folded transcript.' },
     { part: 'file', required: false, description: 'A file card: type badge, name, pages, size, and Download.' },
     { part: 'columns', required: false, description: 'Blocks side by side; stacked on a phone or at a large text size.' },
-    { part: 'customBlock', required: false, description: 'An `x-` block the app gave no renderer for: its fallback text in a dashed box.' },
+    { part: 'customBlock', required: false, description: 'A custom block the app gave no renderer for: its fallback text in a dashed box.' },
   ],
   accessibility: {
     pattern: null,
@@ -82,11 +82,11 @@ export const doc: ComponentDoc = {
       'Keep what `onObserve` reports and decide completion in Logic; the reader reports facts, not grades.',
       'Pass `nav.onVisibleChange` from `useJinshuNav()` to the `<scroll>` holding the reader, with the same `nav` on the reader, for dwell, position and pausing media that scrolls away. A block\'s dwell counts while half of it, or half the screen, shows, in the page\'s shown time only.',
       'For a document of hundreds of blocks, pass `scrollable` and bound its height instead of putting it in a `<scroll>`: only the blocks near the screen are built, and `nav` jumps, `openAt`, Continue and reading reports go through its own list. Without it a very long document no longer pauses media scrolled out of sight, nor does an outline follow.',
-      'An `x-` block counts as 48 nodes of the 4,096 a page takes. Give `maxNodes` with its renderer when one draws more, such as a quiz with many answers.',
+      'A custom block counts as 48 nodes of the 4,096 a page takes. Give `maxNodes` with its renderer when one draws more, such as a quiz with many answers.',
     ],
     dont: [
       'Rebuild the document in the page to change one block; send ops through the source.',
-      'Put interactive app content in a block as text; register it as an `x-` block with `customBlocks`.',
+      'Put interactive app content in a block as text; register it as a custom block with `customBlocks`.',
     ],
   },
   examples: [

@@ -7,7 +7,9 @@
 import { addressesIn, atomsIn, heldMarks, inlinesToShorthand, openShorthand, readShorthand, shorthandToInlines, sourceMarks, sourceSegments, type HeldAddresses, type HeldMarks, type HeldRun, type ReadLetters } from '../schema/inlineMarkdown';
 import type { InlineDialect, SegmentMarks, SourceGroup, SourceMark, SourceMarks, SourcePart, SourceSegment } from '../schema/inlineMarkdown';
 import { inlinePlainProjection, splitInlinesAt } from '../schema/ops';
-import { isInlineRun } from '../schema/helpers';
+import { movedTo, withEdit, type TextEdit } from './textEdits';
+import type { TextOp } from '../source/wire';
+import { inlineLength, isInlineRun } from '../schema/helpers';
 import type { Inline, InlineAtom, InlineRun } from '../schema/types';
 import { normalizeInlines, validateLink } from '../schema/validate';
 
@@ -507,6 +509,21 @@ export function urlEndingAt(text: string, at: number): { readonly start: number;
   return { start, end: start + url.length, href: /^www\./i.test(url) ? `https://${url}` : url };
 }
 
+/** Where an inline `text` op (`from`–`to`) stands in a field's shorthand `before`, turning it into `after`. */
+function textSpanAt(before: string, after: string, from: number, to: number, options?: ShorthandOptions): { readonly start: number; readonly end: number; readonly text: string } | null {
+  const parsed = sourceMarks(before, options?.dialect, options);
+  const units = unitsOf(parsed);
+  const edges = (at: number) => (at <= 0 ? [0, ...(units[0] ? [units[0].start] : [])] : at >= units.length ? [before.length, units[units.length - 1]?.end ?? before.length] : [caretPlace(parsed, units, at), units[at - 1].end, units[at].start]);
+  for (const start of edges(from)) for (const end of edges(to)) {
+    if (start > end) continue;
+    const tail = before.length - end;
+    if (after.length >= start + tail && before.slice(0, start) === after.slice(0, start) && before.slice(end) === after.slice(after.length - tail)) {
+      return { start, end, text: after.slice(start, after.length - tail) };
+    }
+  }
+  return null;
+}
+
 /**
  * The one span that turns `before` into `after`: what their common start and end leave, never
  * splitting a surrogate pair. What a field's `replaceRange` takes, so a format is one undo step.
@@ -521,4 +538,55 @@ export function changedSpan(before: string, after: string): { readonly start: nu
   while (tail < shorter - start && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail += 1;
   while (low(before, before.length - tail) || low(after, after.length - tail)) tail -= 1;
   return { start, end: before.length - tail, text: after.slice(start, after.length - tail) };
+}
+
+type Span = ReturnType<typeof changedSpan>;
+
+/** Prefer an equally short edit before the selected words to one that cuts through them. */
+function spanAround(before: string, after: string, range: TextRange): Span {
+  const span = changedSpan(before, after);
+  if (span.start >= wordAround(before, range.end).to) return span;
+  const end = wordAround(before, range.start).from;
+  const start = end - (span.end - span.start);
+  if (start < 0 || start >= span.start || before.slice(end) !== after.slice(start + span.text.length)) return span;
+  return { start, end, text: after.slice(start, start + span.text.length) };
+}
+
+/** Replay a field's edits in shorthand, using their positions only if they explain the whole change. */
+export function textSpans(ops: readonly TextOp[], runs: readonly Inline[], before: string, ours: string, merged: string, own: readonly TextEdit[], inHeading: boolean, options: (runs: readonly Inline[]) => ShorthandOptions): Span[] | undefined {
+  if (!ops.length) return;
+  const spans: Span[] = [];
+  for (const { from, to, insert } of ops) {
+    // A replacement of the whole field says nothing about which letters stayed.
+    if (!from && to && to === inlineLength(runs) && insert.length) return;
+    const next = normalizeInlines([...splitInlinesAt(runs, from)[0], ...insert, ...splitInlinesAt(runs, to)[1]], { inHeading });
+    const text = inlinesToShorthand(next, options(next));
+    const span = textSpanAt(before, text, from, to, options(runs));
+    if (!span) return;
+    spans.push(span);
+    runs = next;
+    before = text;
+  }
+  if (!own.length) return before === merged ? spans : undefined;
+  const shifted: Span[] = [];
+  // Last first, so positions in our text stay valid.
+  for (const { from, to, text } of spans.reduce(withEdit, [] as readonly TextEdit[]).slice().reverse()) {
+    const start = movedTo(own, from);
+    if (start === undefined || (to > from && movedTo(own, to - 1) !== start + to - from - 1)) return;
+    const end = start + to - from;
+    shifted.push({ start, end, text });
+    ours = ours.slice(0, start) + text + ours.slice(end);
+  }
+  return ours === merged ? shifted : undefined;
+}
+
+/** The same selection after an edit beside it: what is put in at its edges stays outside, and after a bare caret. */
+export function movedRange(before: string, after: string, range: TextRange, edits?: readonly Span[]): TextRange {
+  if (before === after && !edits?.length) return range;
+  const spans = edits?.length ? edits : [spanAround(before, after, range)];
+  return spans.reduce<TextRange>((cur, span) => {
+    const delta = span.text.length - (span.end - span.start);
+    const move = (at: number, right: boolean) => (at < span.start || (!right && at === span.start) ? at : Math.max(span.start + span.text.length, at + delta));
+    return { start: move(cur.start, cur.start < cur.end), end: move(cur.end, false) };
+  }, range);
 }

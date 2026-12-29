@@ -1,6 +1,6 @@
-# Your own blocks
+# Custom blocks
 
-An **own block** is a block your app adds to Jinshu, such as a quiz. Its **definition** describes one type of block,
+A **custom block** is a block your app adds to Jinshu, such as a quiz. Its **definition** describes one type of block,
 including the attributes it stores and the text to show when a page cannot draw it. Use `defineBlock` to make the definition
 and `createRegistry` to collect your block and inline definitions in a **registry**.
 
@@ -8,7 +8,7 @@ Pass the registry to the source that reads and saves the document. On the page, 
 
 ```ts
 // parts/quiz.ts
-import { createRegistry, defineBlock } from '@liulidesign/jinshu/schema';
+import { createRegistry, defineBlock, defineInline } from '@liulidesign/jinshu/schema';
 
 export type Quiz = { question: string; options: string[]; answerIndex: number };
 
@@ -17,6 +17,7 @@ export const quiz = defineBlock<Quiz>({
   version: 1,
   attributesSchema: {
     type: 'object',
+    additionalProperties: false,
     required: ['question', 'options', 'answerIndex'],
     properties: { question: { type: 'string' }, options: { type: 'array', items: { type: 'string' } }, answerIndex: { type: 'integer', minimum: 0 } },
   },
@@ -25,7 +26,15 @@ export const quiz = defineBlock<Quiz>({
   fallbackText: ({ question }) => question,
 });
 
-export const registry = createRegistry({ blocks: [quiz] });
+export const due = defineInline<{ date: string }>({
+  inline: 'x-school-due',
+  version: 1,
+  attributesSchema: { type: 'object', required: ['date'], properties: { date: { type: 'string' } } },
+  aiDescription: 'The due date of an assignment, in YYYY-MM-DD form.',
+  fallbackText: ({ date }) => `Due ${date}`,
+});
+
+export const registry = createRegistry({ blocks: [quiz], inlines: [due] });
 ```
 
 ```ts
@@ -59,6 +68,7 @@ export const quiz2 = defineBlock<Quiz2>({
   },
   attributesSchema: {
     type: 'object',
+    additionalProperties: false,
     required: ['question', 'options', 'answers'],
     properties: { question: { type: 'string' }, options: { type: 'array', items: { type: 'string' } }, answers: { type: 'array', items: { type: 'integer', minimum: 0 } } },
   },
@@ -66,8 +76,27 @@ export const quiz2 = defineBlock<Quiz2>({
 });
 ```
 
-Pages and agents see upgraded attributes immediately. The stored block changes only when someone edits it.
-If the document holds a newer version or the upgrade fails, the page shows the fallback and preserves the block.
+Pages and agents see upgraded attributes immediately. In Logic, `getState().doc`, `beforeApply` and `validateBatch`
+see blocks as stored. Use `attributesOf` to read them with the current definition. It calls `upgrade` for older versions
+and returns `null` for a different type, a newer version, a failed upgrade or invalid attributes. The same call works with a custom inline
+and its `defineInline` definition.
+
+```ts
+// logic/answers.ts
+import { attributesOf } from '@liulidesign/jinshu/schema';
+import type { JinshuSource } from '@liulidesign/jinshu/source';
+import { quiz2 } from './quizzes2';
+
+export function correctAnswers(source: JinshuSource, id: string): number[] | null {
+  const block = source.getState().doc.blocks.find(block => block.id === id);
+  return block ? attributesOf(quiz2, block)?.answers ?? null : null;
+}
+```
+
+Reading leaves the stored version alone. If the page cannot read a block, it shows the fallback.
+When an [update](format.md#edits) changes a custom block's attributes, the source writes the current version
+and calls `fallbackText` to write `fallback`. Set keys directly, as in
+`{ op: 'update', id, attributes: { answers: [0, 2] } }`. With `additionalProperties: false`, the schema rejects misspelled keys.
 
 Here is the renderer for the original single-answer definition.
 

@@ -5,6 +5,7 @@ import type { FilePolicy, JinshuOp, JinshuRegistry, Origin, Problem } from '../s
 import { logicText } from '../i18n/logicText.ts';
 import type { JinshuTool, JinshuToolAssessment, JinshuToolCall, JinshuToolErrorCode, JinshuToolResult } from './agent.ts';
 import { anySignal, timeoutSignal } from './signal.ts';
+import { createReading, type Reading } from './reading.ts';
 import { internals } from './internal.ts';
 import { checkNames, isObject, kindOf, report } from './check.ts';
 import type { JinshuSources } from './sources.ts';
@@ -26,7 +27,7 @@ export interface JinshuToolsOptions {
   list(query: string): readonly JinshuDocumentEntry[] | Promise<readonly JinshuDocumentEntry[]>;
   /** Where a person opens the document; results carry it for the agent to offer. `at` is the top-level block that the change is about: give it to `openAt` there. Without it results carry no page. */
   pageOf?(key: string, at?: string): string | undefined;
-  /** The app's own blocks, which the tools then explain to the model: the sources' `registry`. Without it an agent is told of none. */
+  /** Use the sources' `registry` to describe custom blocks and inlines to the model. Without it the guide lists only built-in types. */
   readonly registry?: JinshuRegistry;
   /** The sources' `filePolicy`, which the tools then explain too. Without it they say that a file may be shown in the page. */
   readonly filePolicy?: FilePolicy;
@@ -35,7 +36,7 @@ export interface JinshuToolsOptions {
 type Args = Record<string, unknown>;
 
 const LIST_LIMIT = 20;
-const MARKDOWN_NOTE = 'This document is stored as Markdown: edits may use only what Markdown holds; anything else is refused with FORMAT.';
+const MARKDOWN_NOTE = 'This document is stored as Markdown. Its blocks are <p>, <h1> to <h4>, <quote>, <callout tone>, <list [style] [start]> with <li [checked]>, <code language>, <math>, <table headerRow> (its first row the header; optional align="start,end"), <divider/> and <image src alt/>; its inline tags <a>, <b>, <i>, <s>, <code>, <br/> and <math>. An edit with anything else is refused with FORMAT.';
 const MAX_WAIT_MS = 25_000;
 /** Conversations whose reading is remembered; one before that reads again. */
 const MOST_KNOWN = 50;
@@ -203,17 +204,19 @@ export function createJinshuTools(options: JinshuToolsOptions): JinshuTool[] {
   /** For the words on the consent card: they stand without the title too. */
   const known = (args: Args, call: JinshuToolCall) => openDoc(args, call).catch(() => null);
   /** Each conversation's agent on each document, which knows what it has read there. */
-  const agents = new Map<string, { readonly source: JinshuSource; readonly agent: JinshuAgent }>();
-  const agentOn = (source: JinshuSource, call: JinshuToolCall): JinshuAgent => {
+  const agents = new Map<string, { readonly source: JinshuSource; readonly reading: Reading }>();
+  const nameOf = (call: JinshuToolCall, key: unknown) => JSON.stringify([originOf(call).id, key]);
+  const agentOn = (source: JinshuSource, call: JinshuToolCall, start?: { source?: JinshuSource; revision?: number; view?: Reading }): JinshuAgent => {
     const origin = originOf(call);
-    const name = JSON.stringify([origin.id, source.key]);
+    const name = nameOf(call, source.key);
     const before = agents.get(name);
-    const mine = before?.source === source ? before : { source, agent: internals(source).agentAs(origin) };
+    const mine = before?.source === source ? before : { source, reading: createReading() };
     // The one used last goes last, and the first makes room.
     agents.delete(name);
     agents.set(name, mine);
     if (agents.size > MOST_KNOWN) agents.delete(agents.keys().next().value!);
-    return mine.agent;
+    const view = start && (start.source === source ? start.view : createReading());
+    return internals(source).agentAs(origin, mine.reading, view && (view !== mine.reading.snapshot() || start?.revision !== source.getState().revision) ? view : undefined);
   };
   const notFound = (args: Args) => error('NOT_FOUND', `No document "${String(args.key ?? '')}". Call jinshu_list to find one.`);
   const titleOf = (source: JinshuSource | null, language: string) =>
@@ -256,7 +259,7 @@ export function createJinshuTools(options: JinshuToolsOptions): JinshuTool[] {
   const read: JinshuTool = {
     name: 'jinshu_read',
     summary: 'Read a Jinshu document as markup with block ids.',
-    description: `Read a Jinshu document as concise Jinshu Markup with stable block IDs: whole, as an outline, a range, a search, or what changed since a revision. With \`since\` and \`waitMs\` it waits (at most 25 s) until something changes or the person reviews something, then returns at once. The result lists what the person decided after \`since\`: of a suggestion its \`outcome\` (\`accepted\`, \`rejected\`, \`reopened\` when the person took that back and it waits again, or \`outdated\` when what it changes is gone), with \`blockIds\` when it is only about the changes to those blocks; of a request to save \`saved\`, \`declined\` by the person, or \`failed\`; Stop; how a save conflict was settled, where \`theirs\` dropped the unsaved draft; and your direct changes the person undid or redid, by \`batchId\`. It has the suggestions still waiting (\`suggestionIds\`), whether a save request or a save conflict waits, the blocks under the person's caret (\`focusIds\`), the document's \`format\` (\`json\` or \`markdown\`), and in a document from a template its \`slots\`, the only places to change: \`inline\` the text of its \`block\`, \`blocks\` what that holds, at most \`maxBlocks\`, \`attributes\` its other fields. A read stops at about 32,000 characters and then has \`next\`: ask the same with \`range: { from: next }\`, or find the place with \`outline\` or \`search\`.\n\n${exported.markupGuide}`,
+    description: `Read a Jinshu document as concise Jinshu Markup with stable block IDs: whole, as an outline, a range, a search, or what changed since a revision. With \`since\` and \`waitMs\` it waits (at most 25 s) until something changes or the person reviews something, then returns at once. The result lists what the person decided after \`since\`: of a suggestion its \`outcome\` (\`accepted\`, \`rejected\`, \`reopened\` when the person took that back and it waits again, or \`outdated\` when what it changes is gone), with \`blockIds\` when it is only about the changes to those blocks; of a request to save \`saved\`, \`declined\` by the person, or \`failed\`; Stop; how a save conflict was settled, where \`theirs\` and \`copy\` put the stored version in place of the draft; and your direct changes the person undid or redid, by \`batchId\`. It has the suggestions still waiting (\`suggestionIds\`), whether a save request or a save conflict waits, the blocks under the person's caret (\`focusIds\`), the document's \`format\` (\`json\` or \`markdown\`), and in a document from a template its \`slots\`, the only places to change: \`inline\` the text of the block named by \`blockId\`, \`blocks\` what that holds, at most \`maxBlocks\`, \`attributes\` its other fields. A read stops at about 32,000 characters and then has \`next\`: ask the same with \`range: { from: next }\`, or find the place with \`outline\` or \`search\`.\n\n${exported.markupGuide}`,
     inputSchema: {
       type: 'object',
       required: ['key'],
@@ -306,7 +309,7 @@ export function createJinshuTools(options: JinshuToolsOptions): JinshuTool[] {
     name: 'jinshu_edit',
     summary: 'Edit a Jinshu document by block id, as suggestions or directly.',
     description:
-      'Apply an atomic batch of JinshuOp edits by block ID. The batch waits for the person to accept it in the document; with mode `direct` it changes the draft at once. Direct edits to the block the person is typing in, rewrites and large deletions become suggestions. A suggestion returns status pending-review with its page; review outcomes come back from jinshu_read({ since }). Read what you change first, in this conversation; a `rewrite` needs the whole document read. CHANGED_SINCE means it was not read, or changed since: read it again and retry.',
+      'Apply an atomic batch of JinshuOp edits by block ID. The batch waits for the person to accept it in the document; with mode `direct` it changes the draft at once. Direct edits to the block the person is typing in, rewrites and large deletions become suggestions. A suggestion returns status pending-review with its page; review outcomes come back from jinshu_read({ since }). Read what you change first, in this conversation; a `rewrite` needs the whole document read. Operations run in order. Count columns and code lines as you last read them, plus what earlier operations in the same call moved: to delete columns 1 and 2, delete 2, then 1. Put changes to one table in one call. CHANGED_SINCE means it was not read, or changed since: read it again and retry.',
     inputSchema: {
       type: 'object',
       required: ['key', 'ops'],
@@ -325,9 +328,12 @@ export function createJinshuTools(options: JinshuToolsOptions): JinshuTool[] {
       return { effect: 'write', summary: logicText(call.language, '@jinshu.agent.edit', { title, count }) };
     },
     async run(args, call) {
+      // Another call can finish while the document is opening.
+      const known = agents.get(nameOf(call, args.key));
+      const start = { source: known?.source, revision: known?.source.getState().revision, view: known?.reading.snapshot() };
       const source = await openDoc(args, call);
       if (!source) return notFound(args);
-      const agent = agentOn(source, call);
+      const agent = agentOn(source, call, start);
       const mode = args.mode === 'direct' ? 'direct' : 'suggest';
       const ops = args.ops as JinshuOp[];
       const res = agent.apply(ops, { mode, ...(typeof args.note === 'string' ? { note: args.note } : {}) });
@@ -354,13 +360,13 @@ export function createJinshuTools(options: JinshuToolsOptions): JinshuTool[] {
     name: 'jinshu_undo',
     summary: 'Undo your last Jinshu edit, or withdraw your suggestion.',
     description:
-      'Undo your last change, or the one `id` names. With the id of a suggestion of yours that waits, withdraws it. Refused when someone changed the same blocks later.',
+      'Take back your latest work, a direct change or a suggestion that still waits, or the one `id` names. Refused when someone changed the same blocks later.',
     inputSchema: {
       type: 'object',
       required: ['key'],
       properties: {
         key: keyArg,
-        id: { type: 'string', description: 'The batchId or suggestionId that jinshu_edit gave you; without it, your last change.' },
+        id: { type: 'string', description: 'The batchId or suggestionId that jinshu_edit gave you; without it, your latest work.' },
       },
     },
     async assess(args, call) {
@@ -373,7 +379,7 @@ export function createJinshuTools(options: JinshuToolsOptions): JinshuTool[] {
       const agent = agentOn(source, call);
       const res = typeof args.id === 'string' ? agent.undo(args.id) : agent.undo();
       if (res.status === 'unchanged') return error('NOT_FOUND', 'There is nothing of yours to undo here.');
-      return res.status === 'refused' ? problemsResult(res.problems) : { status: 'ok', data: { revision: res.revision } };
+      return res.status === 'refused' ? problemsResult(res.problems) : { status: 'ok', data: { revision: res.revision, ...(res.status === 'withdrawn' ? { withdrawn: res.suggestionId } : {}) } };
     },
   };
 
@@ -409,7 +415,7 @@ export function createJinshuTools(options: JinshuToolsOptions): JinshuTool[] {
           data: { revision: source.getState().revision },
         };
       }
-      if (res.status === 'refused') return error('REJECTED', res.message);
+      if (res.status === 'refused') return error(res.reason === 'stopped' ? 'STOPPED' : 'REJECTED', res.message);
       if (res.status === 'failed') return error('FAILED', res.message);
       return { status: 'ok', data: { saved: true, revision: source.getState().revision } };
     },

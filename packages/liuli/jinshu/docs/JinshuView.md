@@ -2,13 +2,13 @@
 
 # JinshuView
 
-A Jinshu document, read: text, media, tables and the app's own blocks, with resume and reading observations. Status: preview.
+A Jinshu document, read: text, media, tables and custom blocks, with resume and reading observations. Status: preview.
 
 ```ts
 import { JinshuProvider, useJinshuNav, JinshuView } from '@liulidesign/jinshu/JinshuView';
 ```
 
-JinshuView draws a Jinshu document for reading: headings, paragraphs, lists, callouts, folds, code, formulas, tables, images, video, audio, files and the app's own `x-` blocks. It shows a document the page holds (`doc`), or follows one of the app's sources (`docKey`), so an edit made elsewhere, by a person or an agent, appears as it lands, with a bar naming an agent's change and a mark where one is writing. It can offer to continue where the reader stopped, open at one block, hold media to a policy, and report what was read and played through `onObserve`.
+JinshuView draws a Jinshu document for reading: headings, paragraphs, lists, callouts, folds, code, formulas, tables, images, video, audio, files and custom blocks. It shows a document the page holds (`doc`), or follows one of the app's sources (`docKey`), so an edit made elsewhere, by a person or an agent, appears as it lands, with a bar naming an agent's change and a mark where one is writing. It can offer to continue where the reader stopped, open at one block, hold media to a policy, and report what was read and played through `onObserve`.
 
 ## Examples
 
@@ -235,8 +235,8 @@ export function WithOutline() {
 | `onObserve` | `((events: readonly Observation[]) => void)` |  | What was read and played, in batches: played media ranges and events from custom blocks; dwell per block (while at least half of it, or half the screen, shows and the page is shown) and the reading position once `nav` hears the scroll. Facts only; the app decides what counts as done. Without it, they go to the source's `progress` store. |
 | `mediaPolicy` | `MediaPolicy` |  | How media may be scrubbed (`any`, `played-only`, `none`) and the fastest rate offered. |
 | `resolveSrc` | `((src: string) => string)` |  | Turns a block's `src` into what the page loads: a signed URL, a custom scheme. |
-| `customBlocks` | `Readonly<Record<string, CustomBlockRenderer \| CustomBlockView<BlockSpec<Record<string, unknown>>>>>` |  | The app's own block types, keyed by `x-scope-name`: each its renderer, or `{ renderBlock, insert, maxNodes }`. |
-| `customInlines` | `Readonly<Record<string, InlineAtomRenderer>>` |  | Renderers for the app's own inline atoms, keyed by `x-scope-name`. |
+| `customBlocks` | `Readonly<Record<string, CustomBlockRenderer \| CustomBlockView<BlockSpec<Record<string, unknown>>>>>` |  | Custom block types, keyed by `x-scope-name`: each its renderer, or `{ renderBlock, insert, maxNodes }`. |
+| `customInlines` | `Readonly<Record<string, InlineAtomRenderer>>` |  | Renderers for custom inlines, keyed by `x-scope-name`. |
 | `onLinkClick` | `((href: string, details: { readonly blockId: string; }) => void)` |  | Runs with a pressed link's address and, in `details`, its block's id; the app opens it (`lx.openExternal`). Without it only links within the document go anywhere. |
 | `onFileClick` | `((src: string, details: { readonly blockId: string; readonly action: JinshuFileAction; }) => void)` |  | Runs with a file's address when its Open or Download is pressed, and in `details` its block's id and which; the app opens it (`lx.openFile`) or saves it. Without it a file has no such buttons. |
 | `hasCodeCopyButton` | `boolean` | `true` | A Copy button on each code block that puts its code on the clipboard. |
@@ -275,7 +275,7 @@ export function WithOutline() {
 | audio | `<view>` | no | An audio card: play, rate, time and a scrubber, then chapters and a folded transcript. |
 | file | `<view>` | no | A file card: type badge, name, pages, size, and Download. |
 | columns | `<view>` | no | Blocks side by side; stacked on a phone or at a large text size. |
-| customBlock | `<view>` | no | An `x-` block the app gave no renderer for: its fallback text in a dashed box. |
+| customBlock | `<view>` | no | A custom block the app gave no renderer for: its fallback text in a dashed box. |
 
 ## What an app may override
 
@@ -326,9 +326,9 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Keep what `onObserve` reports and decide completion in Logic; the reader reports facts, not grades.
 - Do: Pass `nav.onVisibleChange` from `useJinshuNav()` to the `<scroll>` holding the reader, with the same `nav` on the reader, for dwell, position and pausing media that scrolls away. A block's dwell counts while half of it, or half the screen, shows, in the page's shown time only.
 - Do: For a document of hundreds of blocks, pass `scrollable` and bound its height instead of putting it in a `<scroll>`: only the blocks near the screen are built, and `nav` jumps, `openAt`, Continue and reading reports go through its own list. Without it a very long document no longer pauses media scrolled out of sight, nor does an outline follow.
-- Do: An `x-` block counts as 48 nodes of the 4,096 a page takes. Give `maxNodes` with its renderer when one draws more, such as a quiz with many answers.
+- Do: A custom block counts as 48 nodes of the 4,096 a page takes. Give `maxNodes` with its renderer when one draws more, such as a quiz with many answers.
 - Don't: Rebuild the document in the page to change one block; send ops through the source.
-- Don't: Put interactive app content in a block as text; register it as an `x-` block with `customBlocks`.
+- Don't: Put interactive app content in a block as text; register it as a custom block with `customBlocks`.
 
 ## Limits
 

@@ -25,7 +25,8 @@ export type { HtmlReadOptions, MarkdownOriginal, MarkdownOriginalSegment, Markup
 export { diffDocuments } from './internal.ts';
 export type { AttributeChange, BlockDiffEntry, JinshuDiffMode, DocumentDiff, TextChange } from './internal.ts';
 
-// The app's own blocks, and what a model is told of the format.
+// Custom blocks, and what a model is told of the format.
+export { attributesOf } from './upgrade.ts';
 export { createRegistry, defineBlock, defineInline, exportAiSchema } from './internal.ts';
 export type { BlockAttributesOf, BlockProps, BlockSpec, BlockSpecContent, ExportedAiSchema, InlineSpec, JinshuRegistry, JsonSchema, JsonSchemaType } from './internal.ts';
 

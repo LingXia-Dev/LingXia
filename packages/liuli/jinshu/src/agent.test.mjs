@@ -1,9 +1,9 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createDocument, heading, image, paragraph, markupToBlocks, plainText, list, listItem, quote, table } from './schema/index.ts';
+import { codeBlock, createDocument, createRegistry, defineBlock, defineInline, exportAiSchema, heading, image, paragraph, markupToBlocks, plainText, list, listItem, quote, table } from './schema/index.ts';
 import { opsOf } from './schema/suggestions.ts';
-import { createJinshuSources, createJinshuTools } from './source/index.ts';
+import { createJinshuSources, createJinshuTools, formatProblemWords } from './source/index.ts';
 import { agentCall, toolsOver } from './testing/agent.mjs';
 import { agentAs, applyBatch, createJinshuSource, fakeChannel, saveRequestOf, serveOn, settleConflict, suggestionsOf } from './testing/source.mjs';
 
@@ -1029,5 +1029,356 @@ describe('An agent waits for the answer to its suggestion', () => {
     source.answerAllSuggestions('accept');
     assert.equal((await answer).outcome, 'accepted');
     await assert.rejects(source.agent({ id: 'other' }).waitForReview(suggestionId), /nobody here knows/);
+  });
+});
+
+describe('markup for the format of each document', () => {
+  const registry = createRegistry({
+    blocks: [defineBlock({ type: 'x-class-quiz', version: 1, content: 'none', attributesSchema: {}, aiDescription: 'Quiz', fallbackText: () => 'Quiz' })],
+    inlines: [defineInline({ inline: 'x-class-date', version: 1, attributesSchema: {}, aiDescription: 'Due date', fallbackText: () => 'Due' })],
+  });
+  const json = exportAiSchema({ registry }).markupGuide;
+  const markdown = exportAiSchema({ registry, format: 'markdown' }).markupGuide;
+
+  it('keeps custom types and rich formatting out of the Markdown guide', () => {
+    const { operationsSchema } = exportAiSchema({ registry });
+    assert.doesNotMatch(JSON.stringify([json, operationsSchema]), /fallbackText/);
+    assert.match(json, /<x-class-quiz>/);
+    assert.match(json, /<x-class-date>/);
+    assert.match(json, /<u>/);
+    assert.match(markdown, /Markdown/);
+    assert.match(markdown, /<b>/);
+    assert.match(markdown, /<table /);
+    assert.doesNotMatch(markdown, /<u>|<video|<mark|<title|<caption|<x-|width|defaultOpen|durationMs/);
+  });
+
+  it('tells the model the guide once, and with a Markdown document only what such a file holds', async () => {
+    const { call, tools } = toolsOver({
+      md: createJinshuSource({ key: 'md', format: 'markdown', defaultText: '# Day' }),
+      json: createJinshuSource({ key: 'json', registry, defaultDoc: lesson() }),
+    }, { registry });
+    assert.ok(tools.find(t => t.name === 'jinshu_read').description.includes(json));
+    const { formatNote } = (await call('jinshu_read', { key: 'md' })).data;
+    const header = formatNote.match(/<table[^>]*>/)[0];
+    const example = header + '<tr><th>Price</th></tr><tr><td>5</td></tr></table>';
+    const { blocks } = markupToBlocks(example);
+    assert.equal(blocks[0].headerRow, true);
+    const tagsIn = text => new Set([...text.matchAll(/<(?!x-|table-)([a-z]+[1-6]?)/g)].map(([, tag]) => tag));
+    assert.deepEqual([...tagsIn(markdown)].filter(tag => !['li', 'tr', 'th', 'td'].includes(tag) && !tagsIn(formatNote).has(tag)), []);
+    assert.deepEqual([...tagsIn(formatNote)].filter(tag => tag !== 'h4' && !tagsIn(markdown).has(tag)), []);
+    assert.equal((await call('jinshu_read', { key: 'json' })).data.formatNote, undefined);
+  });
+
+  for (const [what, chunks] of [
+    ['unsupported mark after a valid block', ['<p>One</p>\n<p><', 'u>Two &amp; three</u></p>']],
+    ['plain text', ['no ', 'tags']],
+    ['unsupported block', ['<video src="https://example.com/a.mp4"/>']],
+  ]) it(`returns the exact answer on refusal at finish for ${what}`, () => {
+    const source = createJinshuSource({ key: 'md', format: 'markdown', defaultText: '# Day' });
+    const agent = source.agent({ id: 'a', label: 'Author' });
+    agent.read();
+    const before = source.getState().doc;
+    const stream = agent.stream({ at: { end: 'doc' } });
+    for (const chunk of chunks) stream.push(chunk);
+    const result = stream.finish();
+    assert.equal(result.status, 'refused');
+    assert.equal(result.text, chunks.join(''));
+    assert.equal(source.getState().doc, before);
+    assert.deepEqual(suggestionsOf(source), []);
+  });
+});
+
+describe('what an interrupted answer leaves out', () => {
+  const send = (format, text, how) => {
+    const source = createJinshuSource({ key: 'd', format, defaultDoc: createDocument() });
+    const stream = source.agent({ id: 'a' }).stream({ at: { end: 'doc' }, mode: 'direct' });
+    for (const char of text) stream.push(char);
+    if (how === 'stop') source.stopAgent('a');
+    const result = how === 'abort' ? stream.abort() : stream.finish();
+    assert.equal(result.text, text);
+    return { ...result, kept: suggestionsOf(source).flatMap(opsOf).flatMap(op => op.blocks.map(b => plainText(b.runs))) };
+  };
+
+  for (const format of ['json', 'markdown']) {
+    it(format + ' reports each dropped block and offers the rest for review', () => {
+      const bad = format === 'markdown' ? '<p><u>No</u></p>' : '<list></list>';
+      for (const how of ['abort', 'stop', 'finish']) for (const mixed of [true, false]) {
+        const input = mixed ? '<p>One</p>' + bad + bad + '<p>Two</p>' : bad + bad;
+        const result = send(format, input + (how === 'finish' ? '<' : ''), how);
+        assert.deepEqual([result.status, result.kept], mixed ? ['suggested', ['One', 'Two']] : ['refused', []], how);
+        const errors = result.problems.filter(p => p.severity === 'error' && !['PARSE', 'STOPPED'].includes(p.code));
+        assert.equal(new Set(errors.map(p => p.id)).size, 2, JSON.stringify(result.problems));
+        if (format === 'markdown') assert.deepEqual(formatProblemWords(errors, 'en'), ['Underline']);
+      }
+    });
+
+    it(format + ' distinguishes a blank response from a complete edit', () => {
+      for (const how of ['abort', 'stop', 'finish']) for (const blank of ['', ' \n\t']) {
+        const result = send(format, blank, how);
+        assert.equal(result.status, 'unchanged');
+        assert.deepEqual(result.problems.map(p => p.code), how === 'stop' ? ['STOPPED'] : []);
+      }
+      assert.equal(send(format, '<p>Done.</p>', 'finish').status, 'applied');
+    });
+  }
+});
+
+
+describe('what each call saw', () => {
+  const column = (index, toIndex) => ({ op: 'table-column', id: 'g', index, ...(toIndex === undefined ? { action: 'delete' } : { action: 'move', toIndex }) });
+  const cell = (row, col, replace) => ({ op: 'edit', id: 'g', field: { cell: [row.id, col] }, find: '10', replace });
+  const values = grid => grid.rows.map(row => row.cells.map(c => plainText(c.runs)));
+  const insert = index => ({ op: 'table-column', id: 'g', action: 'insert', index, header: [{ text: 'New' }] });
+  const calls = async (format, blocks, first, second, order, mode = 'direct') => {
+    const source = createJinshuSource({ key: 'k', format, defaultDoc: createDocument({ blocks }), largeAgentEdits: 'direct' });
+    const { call } = toolsOver({ k: source });
+    await call('jinshu_read', { key: 'k' });
+    const edit = (op, mode) => call('jinshu_edit', { key: 'k', mode, ops: [op] });
+    const a = edit(first, 'direct');
+    if (order !== 'together') await a;
+    if (order === 'reread') await call('jinshu_read', { key: 'k', range: { from: second.id, to: second.id } });
+    const results = await Promise.all([a, edit(second, mode)]);
+    return { blocks: source.getState().doc.blocks, results: results.map(r => r.code ?? r.status), message: results[1].message };
+  };
+  const together = (format, blocks, first, second) => calls(format, blocks, first, second, 'together');
+
+  for (const format of ['json', 'markdown']) {
+    it(format + ' overlapping tools follow the original places, even among equal values', async () => {
+      const grid = table(['Name', 'Old', 'Temp', 'Final'], [['Tea', '10', '10', '10'], ['Milk', '10', '10', '10']], { id: 'g' });
+      const row = i => ({ op: 'table-row', id: 'g', rowId: grid.rows[i].id, action: 'delete' });
+      const erase = id => ({ op: 'delete', id });
+      const pair = await together(format, [grid], column(1), column(2));
+      assert.deepEqual(pair.results, ['ok', 'ok']);
+      assert.deepEqual(values(pair.blocks[0]), [['Name', 'Final'], ['Tea', '10'], ['Milk', '10']]);
+      const rows = await together(format, [grid], row(1), row(2));
+      assert.deepEqual(rows.results, ['ok', 'ok']);
+      assert.equal(rows.blocks[0].rows.length, 1);
+      for (const [block, first, second] of [
+        [grid, column(1), column(1)], [grid, column(1), cell(grid.rows[1], 1, '20')], [grid, row(1), row(1)],
+        [list('bullet', ['a', 'b'].map(id => listItem('same', { id }))), erase('a'), { op: 'insert', at: { after: 'a' }, markup: '<p>New</p>' }],
+        [paragraph('same', { id: 'a' }), erase('a'), erase('a')],
+      ]) {
+        const { results } = await together(format, [block, paragraph('Last')], first, second);
+        assert.deepEqual(results, ['ok', 'CHANGED_SINCE'], JSON.stringify(second));
+      }
+    });
+
+    it(format + ' a second call must reread a column whose number changed', async () => {
+      const grid = table(['Name', 'Old', 'Temp', 'Final'], [['Tea', '10', '10', '10']], { id: 'g' });
+      for (const [first, second, after, both] of [
+        [column(1), column(2), ['Name', 'Temp', 'Final'], ['Name', 'Final']],
+        [column(1), column(2, 0), ['Name', 'Temp', 'Final'], ['Temp', 'Name', 'Final']],
+        [column(1), column(0, 2), ['Name', 'Temp', 'Final'], ['Temp', 'Name', 'Final']],
+        [column(1), insert(2), ['Name', 'Temp', 'Final'], ['Name', 'New', 'Temp', 'Final']],
+        [insert(1), column(2), ['Name', 'New', 'Old', 'Temp', 'Final'], ['Name', 'New', 'Old', 'Final']],
+        [column(1, 3), cell(grid.rows[1], 2, '20'), ['Name', 'Temp', 'Final', 'Old']],
+      ]) {
+        const overlap = await together(format, [grid], first, second);
+        assert.deepEqual(overlap.results, ['ok', 'ok']);
+        assert.deepEqual(values(overlap.blocks[0])[0], both ?? after);
+        if (!both) assert.deepEqual(values(overlap.blocks[0])[1], ['Tea', '20', '10', '10']);
+        const suggestion = await calls(format, [grid], first, second, 'together', 'suggest');
+        assert.deepEqual(suggestion.results, ['ok', 'pending-review']);
+        assert.deepEqual(values(suggestion.blocks[0])[0], after);
+        for (const mode of ['direct', 'suggest']) {
+          const serial = await calls(format, [grid], first, second, 'in turn', mode);
+          assert.deepEqual(serial.results, ['ok', 'CHANGED_SINCE'], JSON.stringify(second));
+          assert.match(serial.message, /columns.*g.*moved.*last edit.*read.*again/i);
+          assert.deepEqual(values(serial.blocks[0]), [after, after.map(name => name === 'Name' ? 'Tea' : name === 'New' ? '' : '10')]);
+        }
+      }
+      const fresh = await calls(format, [grid], column(1), column(1), 'reread');
+      assert.deepEqual(fresh.results, ['ok', 'ok']);
+      assert.deepEqual(values(fresh.blocks[0])[0], ['Name', 'Final']);
+      for (const first of [insert(4), column(3), column(2, 3), cell(grid.rows[1], 2, '20')]) {
+        const result = await calls(format, [grid], first, column(1), 'in turn');
+        assert.deepEqual(result.results, ['ok', 'ok']);
+        assert.ok(!values(result.blocks[0])[0].includes('Old'));
+      }
+    });
+
+    it(format + ' only seeing or writing the whole table resets its numbers', () => {
+      const grid = table(['Name', 'Old', 'Temp', 'Final'], [['Tea', '10', '10', '10']], { id: 'g' });
+      const direct = { mode: 'direct' };
+      for (const op of [{ op: 'replace', id: 'g', blocks: [grid] }, { op: 'rewrite', blocks: [grid] }]) {
+        const source = createJinshuSource({ key: 'k', format, defaultDoc: createDocument({ blocks: [grid, paragraph('End', { id: 'p' })] }), largeAgentEdits: 'direct' });
+        const agent = source.agent({ id: 'a' });
+        const { revision: base } = agent.read();
+        assert.equal(agent.apply([column(1)], direct).status, 'applied');
+        agent.read({ range: { from: 'p' } });
+        agent.read({ outline: true });
+        for (const mode of ['direct', 'suggest']) {
+          const result = agent.apply([cell(grid.rows[1], 2, '20')], { mode });
+          assert.equal(result.reason, 'changed-since');
+          assert.equal(result.problems[0].id, 'g');
+        }
+        assert.deepEqual(suggestionsOf(source), []);
+        assert.equal(agent.apply([column(2)], { ...direct, base }).status, 'applied');
+        assert.deepEqual(values(source.getState().doc.blocks[0])[0], ['Name', 'Final']);
+        assert.equal(agent.apply([op], direct).status, 'applied');
+        assert.equal(agent.apply([column(1), column(1)], direct).status, 'applied');
+        assert.deepEqual(values(source.getState().doc.blocks[0])[0], ['Name', 'Final']);
+
+        const writer = source.agent({ id: 'b' });
+        assert.equal(writer.apply([op], { ...direct, base: source.getState().revision }).status, 'applied');
+        assert.equal(writer.apply([column(2)], direct).status, 'applied');
+        assert.deepEqual(values(source.getState().doc.blocks[0])[0], ['Name', 'Old', 'Final']);
+      }
+    });
+
+    it(format + ' equal columns keep their identities through a move and undo', () => {
+      const grid = table(['Name', 'Cost', 'Cost'], [['Tea', '10', '10']], { id: 'g' });
+      const source = createJinshuSource({ key: 'k', format, defaultDoc: createDocument({ blocks: [grid] }) });
+      const agent = source.agent({ id: 'a' });
+      const direct = { mode: 'direct' };
+      const target = { blockId: 'g', field: { cell: [grid.rows[1].id, 1] } };
+      const edit = { op: 'text', target, from: 0, to: 2, insert: [{ text: '20' }] };
+      agent.read();
+      assert.equal(agent.apply([column(1, 2)], direct).status, 'applied');
+      for (const op of [edit, { op: 'mark', target, from: 0, to: 2, add: { bold: true } },
+        { op: 'table-row', id: 'g', action: 'insert', cells: [{ runs: [] }, { runs: [{ text: '20' }] }] }]) {
+        assert.equal(agent.apply([op], direct).reason, 'changed-since', op.op);
+      }
+      assert.equal(agent.undo().status, 'applied');
+      assert.equal(agent.apply([edit], direct).status, 'applied');
+      assert.deepEqual(values(source.getState().doc.blocks[0])[1], ['Tea', '20', '10']);
+    });
+
+    it(format + ' a longer word can move a later text offset', () => {
+      const source = createJinshuSource({ key: 'k', format, defaultDoc: createDocument({ blocks: [paragraph('a b c', { id: 'p' })] }) });
+      const agent = source.agent({ id: 'a' });
+      const target = { blockId: 'p' };
+      agent.read();
+      assert.equal(agent.apply([{ op: 'edit', id: 'p', find: 'b', replace: 'bee' }], { mode: 'direct' }).status, 'applied');
+      for (const op of [{ op: 'text', target, from: 4, to: 5, insert: [] }, { op: 'mark', target, from: 4, to: 5, add: { bold: true } }, { op: 'split', id: 'p', at: 4, newId: 'q' }]) {
+        assert.equal(agent.apply([op], { mode: 'direct' }).reason, 'changed-since', op.op);
+      }
+      assert.equal(agent.apply([{ op: 'text', target, from: 0, to: 1, insert: [{ text: 'A' }] }], { mode: 'direct' }).status, 'applied');
+      assert.equal(plainText(source.getState().doc.blocks[0].runs), 'A bee c');
+    });
+
+    it(format + ' an inserted line cannot redirect a numbered edit to a repeated line', async () => {
+      const code = codeBlock('start\nsame\nsame', { id: 'c' });
+      const first = { op: 'edit', id: 'c', find: 'start', replace: 'start\nmore' };
+      const second = { op: 'edit', id: 'c', find: 'same', replace: 'last', lineRange: [3, 3] };
+      for (const order of ['in turn', 'together']) {
+        const result = await calls(format, [code], first, second, order);
+        assert.deepEqual(result.results, ['ok', 'CHANGED_SINCE']);
+        assert.equal(result.blocks[0].code, 'start\nmore\nsame\nsame');
+      }
+      const sameLines = await calls(format, [code], { ...first, replace: 'begin' }, second, 'in turn');
+      assert.equal(sameLines.blocks[0].code, 'begin\nsame\nlast');
+      const fresh = await calls(format, [code], first, second, 'reread');
+      assert.equal(fresh.blocks[0].code, 'start\nmore\nlast\nsame');
+    });
+
+    it(format + ' edits and proposals follow a named column through random moves', async () => {
+      const { byChance } = await import('./testing/chance.mjs');
+      await byChance('columns', '1,2,3,4,5,6,7,8', async ({ pick, draw, steps }) => {
+        const names = ['Name', 'Cost', 'Qty', 'Tax'];
+        const grid = table(names, [names.map(() => '10')], { id: 'g' });
+        const row = grid.rows[1];
+        const index = draw(names.length);
+        const to = pick(names.map((_, i) => i).filter(i => i !== index));
+        const which = pick([index, to]);
+        const move = column(index, to);
+        const order = [...names];
+        order.splice(to, 0, ...order.splice(index, 1));
+        const at = order.indexOf(names[which]);
+        const changed = pick([which, (which + 1) % names.length]);
+        const timing = pick(['together', 'in turn']);
+        steps.push(JSON.stringify({ move, which, at, timing }));
+        const direct = await calls(format, [grid], move, cell(row, which, '20'), timing);
+        const refused = timing === 'in turn' && at !== which;
+        assert.deepEqual(direct.results, ['ok', refused ? 'CHANGED_SINCE' : 'ok']);
+        assert.deepEqual(values(direct.blocks[0]), [order, order.map((_, i) => !refused && i === at ? '20' : '10')]);
+        const source = createJinshuSource({ key: 'k', format, defaultDoc: createDocument({ blocks: [grid, paragraph('Spring', { id: 'p' })] }) });
+        const agent = source.agent({ id: 'a' });
+        agent.read();
+        const { suggestionId } = agent.apply([move, cell(row, at, '20'), { op: 'edit', id: 'p', find: 'Spring', replace: 'Fall' }]);
+        assert.equal(source.apply([cell(row, changed, '153')], { by: 'person' }).status, 'applied');
+        const [suggestion] = suggestionsOf(source);
+        const only = [suggestion.changes.find(c => c.ops[0].id === 'g').id];
+        assert.equal(suggestion.status === 'outdated', changed === which);
+        const result = source.answerSuggestion(suggestionId, 'accept', { only });
+        assert.equal(result.status === 'refused', changed === which);
+        const [header, amounts] = values(source.getState().doc.blocks[0]);
+        assert.equal(amounts[header.indexOf(names[changed])], '153');
+        if (changed !== which) assert.equal(amounts[at], '20');
+      });
+    });
+
+    it(format + ' a proposed deletion protects the column that moved into its place', () => {
+      for (const changed of [1, 2]) {
+        const grid = table(['Name', 'Qty', 'Cost'], [['Tea', '10', '10']], { id: 'g' });
+        const source = createJinshuSource({ key: 'k', format, defaultDoc: createDocument({ blocks: [grid] }) });
+        const agent = source.agent({ id: 'a' });
+        agent.read();
+        const { suggestionId } = agent.apply([column(2, 1), column(1)]);
+        assert.ok(suggestionId);
+        assert.equal(source.apply([cell(grid.rows[1], changed, '153')]).status, 'applied');
+        assert.equal(source.answerSuggestion(suggestionId, 'accept').status, changed === 2 ? 'refused' : 'applied');
+        assert.ok(values(source.getState().doc.blocks[0])[1].includes('153'));
+      }
+    });
+
+    it(format + ' appends and streams remember the section that disappeared', () => {
+      for (const outline of [true, false]) for (const stream of [true, false]) for (const change of [{ op: 'delete', id: 'h' }, { op: 'set-type', id: 'h', type: 'paragraph' }]) {
+        const source = createJinshuSource({ key: 'k', format, defaultDoc: createDocument({ blocks: [heading(1, 'Public'), heading(1, 'Private', { id: 'h' }), paragraph('Notes')] }) });
+        const agent = source.agent({ id: 'a' });
+        agent.read({ outline });
+        assert.equal(source.apply([change]).status, 'applied');
+        const at = { end: 'doc' };
+        const handle = stream && agent.stream({ at, mode: 'direct' });
+        if (handle) handle.push('<p>Salary</p>');
+        const result = handle ? handle.finish() : agent.apply([{ op: 'insert', at, markup: '<p>Salary</p>' }], { mode: 'direct' });
+        assert.equal(result.problems[0]?.code, 'CHANGED_SINCE', JSON.stringify({ outline, stream, change }));
+        assert.equal(plainText(source.getState().doc.blocks.at(-1).runs), 'Notes');
+      }
+    });
+  }
+
+  it('an old title, caption, attribute or cell cannot be cleared over a newer one', () => {
+    const grid = table(['Cost'], [['10']], { id: 'g' });
+    const doc = createDocument({ title: 'Draft', blocks: [image('https://example.org/a', { id: 'i', caption: 'Plan', alt: 'First' }), grid] });
+    const title = title => ({ op: 'set-meta', title });
+    const update = attributes => ({ op: 'update', id: 'i', attributes });
+    for (const [clear, change] of [
+      [title(null), title('Final')], [title(''), title('Draft 2')],
+      [update({ caption: null }), update({ caption: [{ text: 'Revised' }] })],
+      [update({ alt: '' }), update({ alt: 'Second' })],
+      [cell(grid.rows[1], 0, ''), cell(grid.rows[1], 0, '153')],
+    ]) {
+      const source = createJinshuSource({ key: 'k', defaultDoc: doc });
+      const agent = source.agent({ id: 'a' });
+      const { revision: base } = agent.read();
+      const proposal = agent.apply([clear]);
+      assert.equal(proposal.status, 'suggested', JSON.stringify(proposal));
+      assert.equal(source.apply([change]).status, 'applied');
+      const newer = source.getState().doc;
+      for (const mode of ['direct', 'suggest']) assert.equal(agent.apply([clear], { base, mode }).reason, 'changed-since', JSON.stringify(clear));
+      assert.equal(suggestionsOf(source)[0].status, 'outdated');
+      assert.equal(source.answerSuggestion(proposal.suggestionId, 'accept').status, 'refused');
+      assert.deepEqual(source.getState().doc, newer);
+    }
+  });
+
+  it('Stop blocks undo, withdrawal and saving until a new read', async () => {
+    const source = createJinshuSource({ key: 'k', defaultDoc: lesson(), save: async () => ({ status: 'saved', version: '2' }) });
+    const { call } = toolsOver({ k: source });
+    const run = (name, args) => call('jinshu_' + name, { key: 'k', ...args });
+    await run('read');
+    const insert = markup => [{ op: 'insert', at: { end: 'doc' }, markup }];
+    const written = await run('edit', { mode: 'direct', ops: insert('<p>Budget approved</p>') });
+    const asked = await run('edit', { ops: insert('<p>Next</p>') });
+    source.stopAgent('helper/conv-1');
+    const before = source.getState();
+    for (const id of [written.data.batchId, asked.data.suggestionId, undefined]) assert.equal((await run('undo', { id })).code, 'STOPPED');
+    assert.equal((await run('save')).code, 'STOPPED');
+    assert.deepEqual(source.getState().waiting, before.waiting);
+    assert.equal(source.getState().revision, before.revision);
+    assert.equal((await run('read')).data.stopped, true);
+    assert.equal((await run('undo', { id: asked.data.suggestionId })).data.withdrawn, asked.data.suggestionId);
+    assert.equal((await run('save')).status, 'pending-review');
   });
 });

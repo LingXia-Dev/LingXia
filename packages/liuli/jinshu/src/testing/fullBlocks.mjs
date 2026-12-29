@@ -38,5 +38,5 @@ function fullBlock(type, without) {
   }
   return { type, block: record((BLOCK_FIELDS[type] ?? CUSTOM_BLOCK_FIELDS).filter(({ name }) => name !== without), type), words };
 }
-/** One of every type; an app's own holds text or blocks, not both. */
+/** One of every type; a custom block holds text or blocks, not both. */
 export const fullBlocks = () => [...Object.keys(BLOCK_FIELDS).map(type => fullBlock(type)), fullBlock('x-app-card', 'blocks'), fullBlock('x-app-panel', 'runs')];

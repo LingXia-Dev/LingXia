@@ -52,7 +52,7 @@ export function blockAsText(block: JinshuBlock): readonly JinshuBlock[] {
     if (spec.name === 'latex' && mathWritable(String(value), 'markdown')) return [paragraph([{ math: String(value) }])];
     return spec.holds === 'words' ? [paragraph(plain(String(value)))] : [];
   });
-  // What an app's block falls back to is mostly what the text in it says.
+  // What a custom block falls back to is mostly what the text in it says.
   if (typeof of.fallback !== 'string' || of.fallback === '' || said.length < 2) return said.filter(hasText);
   const [fallback, ...rest] = said;
   return (wordsMissing(of.fallback, rest).length > 0 ? [fallback, ...rest] : rest).filter(hasText);

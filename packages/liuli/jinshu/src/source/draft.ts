@@ -17,6 +17,10 @@ export interface Draft {
   readonly suggestions: readonly Suggestion[];
   /** The text of the stored file it started from. */
   readonly savedText?: string;
+  /** The stored file was gone, or a conflict waited, when this draft was kept. */
+  readonly compareContent?: true;
+  /** The stored file was gone: this is all there is. */
+  readonly isOnlyCopy?: true;
   /** What was sent to the store with no answer yet, each as it differs from `savedText`: found there, it is this draft's own. */
   readonly sent: readonly TextPatch[];
   /** The text in the open fields of each page. */
@@ -85,6 +89,8 @@ const SAME: { readonly [K in keyof Required<Draft>]: (a: Draft, b: Draft) => boo
   baseVersion: (a, b) => a.baseVersion === b.baseVersion,
   suggestions: (a, b) => a.suggestions === b.suggestions,
   savedText: (a, b) => a.savedText === b.savedText,
+  compareContent: (a, b) => a.compareContent === b.compareContent,
+  isOnlyCopy: (a, b) => a.isOnlyCopy === b.isOnlyCopy,
   sent: (a, b) => isSameList(a.sent, b.sent),
   typed: (a, b) => isSameList(a.typed, b.typed),
   sources: (a, b) => isSameList(a.sources, b.sources, (x, y) => x.id === y.id && x.over === y.over && x.sections === y.sections),
@@ -130,7 +136,7 @@ export const wholeDraft = (draft: Draft, writer: string): WholeDraft => ({ ...dr
 export function draftChanges(whole: WholeDraft, draft: Draft, written: number): DraftChanges | null {
   const [over, now] = [whole.content, draft.content];
   if (!over || !now || now.doc.blocks.length < FEW || !isSameList(whole.asides, draft.asides) || !isSameList(whole.uploads, draft.uploads)) return null;
-  if (whole.baseVersion !== draft.baseVersion || over.file !== now.file || whole.savedText !== draft.savedText || whole.openedOf !== draft.openedOf) return null;
+  if (whole.baseVersion !== draft.baseVersion || whole.compareContent !== draft.compareContent || whole.isOnlyCopy !== draft.isOnlyCopy || over.file !== now.file || whole.savedText !== draft.savedText || whole.openedOf !== draft.openedOf) return null;
   const known = new Map(whole.sources.map(source => [source.id, source]));
   if (draft.sources.some(source => !known.has(source.id))) return null;
   const doc = over.doc === now.doc ? undefined : documentDelta(over.doc, now.doc);

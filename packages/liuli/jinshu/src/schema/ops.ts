@@ -957,7 +957,7 @@ function isNoteWord(value: unknown): boolean {
   return isRecord(value) && typeof value.key === 'string' && noteKeys.has(value.key) && (value.args === undefined || isRecord(value.args));
 }
 
-const OP_FIELDS: Readonly<Record<AnyJinshuOp['op'], readonly string[]>> = {
+export const OP_FIELDS: Readonly<Record<AnyJinshuOp['op'], readonly string[]>> = {
   insert: ['at', 'markup', 'blocks'],
   replace: ['id', 'markup', 'blocks'],
   edit: ['id', 'field', 'lineRange', 'find', 'replace', 'all'],
@@ -984,6 +984,14 @@ export function unknownField(op: AnyJinshuOp, opIndex: number): Problem | undefi
 }
 
 const STRUCTURAL_HINT = 'use replace (or text ops) to change content and structure';
+
+const customUpdateHint = new Map([
+  ['attributes', 'Put the keys to change directly in update.attributes, for example { op: "update", id, attributes: { closed: true } }.'],
+  ['fallback', 'Update the attributes instead. The fallback is written for you.'],
+  ['version', 'Set version and upgrade in defineBlock, then update the attributes.'],
+  ['runs', 'Use replace to change the runs of a custom block.'],
+  ['blocks', 'Use replace to change the child blocks of a custom block.'],
+]);
 
 /** Checks an `update` op's attributes against the target's field table before anything is applied. */
 function checkUpdateAttributes(
@@ -1306,11 +1314,14 @@ function applyOneInner(
         if (spec && ext.version > spec.version) return fail({ code: 'VERSION', id: op.id, message: `${ext.type} version ${ext.version} is newer than this app reads (${spec.version}): it can be moved or deleted, not changed.` });
         if (why !== undefined) return fail({ code: 'INVALID', id: op.id, message: `${ext.type} of version ${ext.version} could not be made into one of version ${spec!.version}: ${why}. Replace it to change it.` });
         const known = spec?.attributesSchema.properties;
-        if (known && spec?.attributesSchema.additionalProperties === false) {
-          for (const key of Object.keys(op.attributes)) {
-            if (!(key in known)) {
-              return fail({ code: 'UNKNOWN_FIELD', id: op.id, message: `${ext.type} has no attribute "${key}"; attributes: ${Object.keys(known).join(', ')}.` });
-            }
+        for (const key of Object.keys(op.attributes)) {
+          if (known && Object.prototype.hasOwnProperty.call(known, key)) continue;
+          const fix = customUpdateHint.get(key);
+          if (fix) return fail({ code: 'UNKNOWN_FIELD', id: op.id, message: `${ext.type} has no attribute "${key}". ${fix}` });
+          if (known && spec?.attributesSchema.additionalProperties === false) {
+            const names = Object.keys(known);
+            const hint = names.length ? `Use one of ${names.join(', ')}.` : 'Declare the key in attributesSchema.properties.';
+            return fail({ code: 'UNKNOWN_FIELD', id: op.id, message: `${ext.type} has no attribute "${key}". ${hint}` });
           }
         }
         const nextAttributes = mergeAttributes(isRecord(ext.attributes) ? ext.attributes : {}, op.attributes);
@@ -1624,9 +1635,6 @@ function applyOneInner(
       }
       if ((prev.type !== 'paragraph' && prev.type !== 'heading') || (curr.type !== 'paragraph' && curr.type !== 'heading')) {
         return fail({ code: 'INVALID', id: op.id, message: 'Only paragraph/heading blocks can be merged.' });
-      }
-      if (prev.type === 'heading' && curr.runs.some(run => 'break' in run)) {
-        return fail({ code: 'INVALID', id: op.id, message: 'A heading cannot hold line breaks.' });
       }
       if (op.into === undefined) resolve({ ...op, into: prev.id });
       // previous block keeps id; current block id disappears

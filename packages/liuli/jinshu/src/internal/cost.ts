@@ -46,7 +46,7 @@ export interface Screen {
   readonly fitting: number;
   /** What was measured, also on other screens where it comes to the same. */
   readonly shapes: WeakMap<object, Shape>;
-  /** The most nodes of the app's own blocks, by type, where it says. */
+  /** Maximum node count for each custom block type that declares one. */
   readonly customNodes?: ReadonlyMap<string, number>;
 }
 const LINE_STEP = 8;

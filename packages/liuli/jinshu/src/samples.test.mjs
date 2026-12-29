@@ -84,9 +84,10 @@ describe('README.md', () => {
     assert.match(server.get('https://api.example.com/documents/day').text, /It was late/);
   });
 
-  it('a title bar: the page has the document’s state, and the app closes unless something would be lost', async () => {
+  it('a title bar: the page has the document’s state, and the app closes unless something would be lost', async t => {
     const [{ documents }, { mayClose }, { default: plan }] = [await program('logic/documents.ts'), await program('logic/closing.ts'), await program('pages/plan/index.ts')];
-    await using page = await mount(plan, { params: { key: 'bar' }, lx });
+    const page = await mount(plan, { params: { key: 'bar' }, lx });
+    t.after(() => page[Symbol.asyncDispose]());
     await wait(1);
     await written(documents, 'bar');
     assert.deepEqual([page.data.doc.key, page.data.doc.status, page.data.doc.saveStatus], ['bar', 'ready', 'dirty']);
@@ -109,7 +110,7 @@ describe('README.md', () => {
 });
 
 describe('docs/', () => {
-  it('stores: the app’s own list, a file and its unsaved draft, and a conflict the app asks about itself', async () => {
+  it('stores: the app’s own list, a file and its unsaved draft, and a conflict the app asks about itself', async t => {
     const [{ notes, addNote, listNotes, deleteNote }, files, { documents }, { default: shared }] = [await program('logic/notes.ts'), await program('logic/files.ts'), await program('logic/documents.ts'), await program('pages/shared/index.ts')];
     const note = await addNote('Shopping');
     await (await written(notes, note.key)).save();
@@ -125,7 +126,8 @@ describe('docs/', () => {
     assert.equal(texts.get('file-1').text, '# Plan\n\nIt was late.\n');
     assert.deepEqual([await files.findDocument('file-1'), await files.findDocument('file-2')], [true, false]);
 
-    await using page = await mount(shared, { params: { key: 'both' }, lx });
+    const page = await mount(shared, { params: { key: 'both' }, lx });
+    t.after(() => page[Symbol.asyncDispose]());
     await wait(1);
     const both = await written(documents, 'both');
     await both.save();
@@ -169,6 +171,9 @@ describe('docs/', () => {
     const pieces = async function* () { yield '<p>One.</p><p>Tw'; yield 'o.</p>'; };
     assert.equal(await writeSection('plan', 'Go on', pieces), 'It waits for the person.');
 
+    const cut = async function* () { yield '<p>One.</p><p>Tw'; throw new Error('offline'); };
+    assert.ok((await writeSection('plan', 'Go on', cut)).includes('<p>One.</p><p>Tw'));
+
     const report = await reports.open('w1');
     const agent = report.agent({ id: 'ada' });
     assert.deepEqual(agent.read().slots.map(({ name }) => name), ['summary', 'risks']);
@@ -185,6 +190,9 @@ describe('docs/', () => {
 
   it('blocks: a question whose attributes are not as its schema says is not written', async () => {
     const { quizzes } = await program('logic/quizzes.ts');
+    const { due } = await program('parts/quiz.ts');
+    const { inlineAtom } = await import('./schema/index.ts');
+    assert.ok(inlineAtom(due, { date: '2026-07-04' }).fallback.includes('2026-07-04'));
     const source = await quizzes.open('week-1');
     const ask = attributes => source.apply([{ op: 'insert', at: { end: 'doc' }, blocks: [{ type: 'x-school-quiz', attributes }] }]).status;
     assert.deepEqual([ask({ question: 'Which?', options: ['A', 'B'], answerIndex: 0 }), ask({ question: 'Which?', options: 'A' })], ['applied', 'refused']);

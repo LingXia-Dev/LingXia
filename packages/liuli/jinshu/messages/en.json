@@ -36,7 +36,7 @@
     "description": "Name of a document without a title, in an agent tool summary."
   },
   "@jinshu.blockType": {
-    "defaultMessage": "{type, select, paragraph {Text} heading {Heading {level}} quote {Quote} callout {Callout} details {Toggle} list {List} bullet {Bulleted list} ordered {Numbered list} task {To-do list} code {Code block} math {Equation} table {Table} columns {Columns} divider {Divider} image {Image} video {Video} audio {Audio} file {File} custom {App block} other {{type}}}",
+    "defaultMessage": "{type, select, paragraph {Text} heading {Heading {level}} quote {Quote} callout {Callout} details {Toggle} list {List} bullet {Bulleted list} ordered {Numbered list} task {To-do list} code {Code block} math {Equation} table {Table} columns {Columns} divider {Divider} image {Image} video {Video} audio {Audio} file {File} custom {Custom block} other {{type}}}",
     "description": "A block's kind, as the editor's menus and a diff badge name it; `bullet`, `ordered` and `task` are list styles."
   },
   "@jinshu.calloutTone": {
@@ -849,7 +849,7 @@
   },
   "@jinshu.editor.insert.refused": {
     "defaultMessage": "“{name}” could not be added: the app gives it content that does not fit.",
-    "description": "Under “Your last change could not be applied.”: the app's own block starts with something its rules refuse."
+    "description": "Under “Your last change could not be applied.”: a custom block starts with something its rules refuse."
   },
   "@jinshu.editor.insert.tableCancel": {
     "defaultMessage": "Cancel",
@@ -977,7 +977,7 @@
   },
   "@jinshu.editor.math.block": {
     "defaultMessage": "As a block",
-    "description": "Inserts the equation as its own block."
+    "description": "Inserts the equation as a separate block."
   },
   "@jinshu.editor.math.editPlaceholder": {
     "defaultMessage": "Type a LaTeX equation, such as {example}",

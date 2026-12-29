@@ -142,7 +142,7 @@ export function inlineMath(latex: string): InlineMath {
   return { math: latex };
 }
 
-/** An inline of the app's own, as `spec` from `defineInline` has it. */
+/** A custom inline, as `spec` from `defineInline` has it. */
 export function inlineAtom<TAttrs extends Readonly<Record<string, unknown>>>(spec: InlineSpec<TAttrs>, attributes: TAttrs, options?: { id?: string }): InlineAtom {
   return { id: options?.id ?? newBlockId('at'), inline: spec.inline, version: spec.version, attributes, fallback: spec.fallbackText(attributes) };
 }
@@ -410,7 +410,7 @@ export function fileBlock(
   };
 }
 
-/** A block of the app's own, as `spec` from `defineBlock` has it. */
+/** A custom block, as `spec` from `defineBlock` has it. */
 export function customBlock<TAttrs extends Readonly<Record<string, unknown>>>(
   spec: BlockSpec<TAttrs>,
   attributes: TAttrs,

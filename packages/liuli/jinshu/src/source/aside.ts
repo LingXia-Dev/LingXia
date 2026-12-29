@@ -14,6 +14,7 @@ export interface Aside {
   readonly content: Content;
   readonly problems: readonly Problem[];
   readonly blockId?: string;
+  readonly typed?: string;
   /** How far the source that wrote it was with its edits. */
   readonly edits?: string | undefined;
 }
@@ -53,7 +54,7 @@ export function sortTyped(typed: readonly TypedText[], doc: JinshuDocument): { r
   return { fits, apart };
 }
 
-const NAMES = new Set(['op', 'id', 'blockId', 'newId', 'rowId', 'into', 'at', 'type', 'field', 'find', 'to', 'target', 'before', 'after', 'note', 'noteWord', 'action', 'language', 'style', 'tone', 'align']);
+const NAMES = new Set(['op', 'id', 'blockId', 'newId', 'rowId', 'into', 'at', 'type', 'field', 'find', 'to', 'target', 'before', 'after', 'note', 'noteWord', 'action', 'style', 'tone', 'align']);
 
 /** The words and files the ops bring. */
 function wordsOf(value: unknown): string[] {

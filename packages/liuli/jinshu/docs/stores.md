@@ -41,9 +41,8 @@ and the answer is `refused` as `not-supported`.
 ## A file
 
 `fileSourceOptions` gives all options for a Markdown file from `lx.pick` or `lx.fs`. It saves by itself too. With
-`saveMode: 'manual'` beside them only the Save button does, and `saveAll()` as the app closes: ask before that where the person is to say
-when their file is written. A source is asked for by key, so the app remembers which file a key
-stands for.
+`saveMode: 'manual'`, the Save button, `source.save()` and `saveAll()` still write the file.
+If the person decides when the file is written, ask before you call `saveAll()`. The app remembers which file each key names.
 
 ```ts
 // logic/files.ts
@@ -73,7 +72,7 @@ export async function pickDocument(): Promise<string | null> {
   return picked.file.id;
 }
 
-/** After a restart: finds the file again by its key. False when it is gone. */
+/** Restores access to the handle after a restart. A true result does not guarantee the file still exists. */
 export async function findDocument(key: string): Promise<boolean> {
   try {
     files.set(key, await lx.fs.handle(key));
@@ -127,11 +126,13 @@ export function render() {
 ```
 
 The draft of a file is found by its key. Keep the key in the app's list of recent files, and `await findDocument(key)` before the
-document is shown: under another key, what was unsaved would stay on the device unseen. Where the same file has got another key,
-`fileDocuments.moveDraft(oldKey, newKey)` takes the draft along; call it before the new key is opened.
+document is shown. If it returns `false`, the app could not recover the handle. Let the person pick the file again.
+If its key changes, call `await fileDocuments.moveDraft(oldKey, newKey)` before opening the new key.
 
 A file changed by another program is noticed when the window has the focus again, where a page is [bound](../README.md#a-title-bar)
 to it, and at the latest by the next save.
+
+When the file is deleted, the draft is the only copy. It stays on the device, and the next run asks about it. Offer `saveAs`.
 
 ## Markdown or JSON
 
@@ -156,9 +157,10 @@ starts a new document from it, so say of a key you do not know that there is non
 `{ missing: 'access-revoked' }` says that the document is there, but not for this person any more. When `load` throws anything else, `open`
 rejects, while `show` of a bound page gives null and its state is `failed`. A file that cannot be read is an error too, never an empty document.
 
-`version` is any string that changes with the file, never an empty one: an ETag, a revision, a hash. It comes back to `save` as `baseVersion`, and the store
-answers `{ status: 'conflict' }` when it holds another one by then. What the source itself sent is no conflict: where only an
-answer got lost, it goes on from there. `getVersion` answers the version alone, so that looking for a newer one costs little.
+Use a nonempty `version` that changes with the file, such as an ETag, revision or hash. For a new document that
+has never been stored, return `{ text: '', version: '' }`. The source sends this version back to `save` as
+`baseVersion`. If the version in the store has changed, return `{ status: 'conflict' }`. The source recognizes its
+own writes even if a reply was lost. Use `getVersion` to check for changes without reading the whole document.
 
 A save that failed is tried again by itself with `saveMode: 'auto'`. `error` in an answer is for logs, and `notice` is what the
 person reads.
@@ -167,6 +169,10 @@ person reads.
 cannot be saved over. Without it, a conflict offers to give the person's version up instead.
 
 ## Drafts
+
+Pages and windows of the app that show the same key share one draft. A question appears in each editor and needs
+one answer. If the app runs twice, the two instances can write separate drafts to the same storage key.
+The source keeps the other draft aside with `reason: 'elsewhere'`.
 
 With `storage`, what is not saved is kept on the device within a second, words still being typed included, and so are suggestions that
 nobody has answered. The draft is found by the key, and all sources with the same `storage` share its keys. So a key names one

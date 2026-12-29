@@ -170,6 +170,9 @@ async function live(seed) {
   /** By block, the address its picture had when last looked at: a file that came for it takes its place. */
   const addresses = new Map();
   const settleAddresses = () => {
+    // A block that is brought back shows what it did then.
+    const here = new Set(pictures().map(({ id }) => id));
+    for (const id of chosen.keys()) if (!here.has(id)) chosen.delete(id);
     for (const { id, src } of pictures()) {
       if (fileIn(src) && !fileIn(addresses.get(id))) letGo(addresses.get(id), 'a file chosen after it');
       addresses.set(id, src);
@@ -518,7 +521,7 @@ async function live(seed) {
         if (msg.t === 'snapshot' || msg.t === 'delta' || msg.t === 'ack') page.revision = Math.max(page.revision, msg.revision);
         if (msg.t === 'ack' || msg.t === 'reject') page.cleared.delete(msg.batchId);
         if (msg.t === 'ack') page.sent.delete(msg.batchId);
-        else if (msg.t === 'waiting') page.aside = msg.items.find(({ kind }) => kind === 'displaced-words' || kind === 'aside-draft');
+        else if (msg.t === 'waiting') page.aside = msg.items.find(({ kind }) => kind === 'displaced-edit' || kind === 'aside-draft');
         else if (msg.t === 'reject') {
           lose(msg.batchId);
           page.sent.delete(msg.batchId);
@@ -792,6 +795,23 @@ async function live(seed) {
       void source.save({ skipUnfinishedText: true });
     }],
     'saves a copy': [1, () => void writes('copy', () => source.saveAs(), isSaved)],
+    'a file disappears and returns': [2, async () => {
+      const state = source.getState();
+      if (state.saveStatus !== 'saved' || state.unsaved !== 'none' || state.missing || weather.isSlow || weather.isGone) return;
+      weather.isGone = true;
+      await source.refresh();
+      weather.isGone = false;
+      const other = chance(0.5);
+      const marker = 'Replacement ' + made++;
+      if (other) {
+        if (format === 'json') stored.doc = { ...stored.doc, blocks: [...stored.doc.blocks, paragraph(marker)] };
+        else stored.text += '\n\n' + marker + '\n';
+      }
+      if (chance(0.5)) stored.version++;
+      const result = await source.refresh({ discardEdits: chance(0.5) });
+      if (other && result.status !== 'conflict') fault('replaced the only copy', marker);
+      if (!other && result.status === 'conflict' && state.doc === source.getState().doc && textOf(state.doc) === textOf(stored.doc)) fault('asked about identical words');
+    }],
     refresh: [2, async () => {
       const mine = run;
       const typed = [...words].filter(word => told.has(word) && onPages().includes(word) && !filed().includes(word));
@@ -878,8 +898,9 @@ async function live(seed) {
       const page = there(p => p.aside);
       if (!page) return;
       const { aside } = page;
-      const answer = pick(['insert', 'save-as', 'discard']);
-      if (answer === 'discard') letGo(aside, 'discarded');
+      const answer = pick([...(aside.kind === 'displaced-edit' ? ['insert'] : []), 'save-as', 'discard']);
+      // With what its card has no words for, such as the size of a badge.
+      if (answer === 'discard') letGo(source.getState().waiting.find(({ id }) => id === aside.id), 'discarded');
       if (answer === 'insert') isApproved = true;
       page.post({ t: 'answer', kind: aside.kind, id: aside.id, answer }, go => {
         go();
@@ -888,7 +909,7 @@ async function live(seed) {
     }],
     'loads again': [1, () => {
       const force = chance(0.3);
-      if (force) (given.clear(), replace(), letGo(current(), 'loaded again'), (isApproved = true));
+      if (force) (given.clear(), chosen.clear(), replace(), letGo(current(), 'loaded again'), (isApproved = true));
       void source.refresh({ discardEdits: force }).then(() => (force && replace(), asShown()), () => {});
     }],
     'an agent reads some of it': [2, () => {
@@ -939,9 +960,12 @@ async function live(seed) {
       isApproved = true;
       void writes('saved', () => source.answerSaveRequest(asked.id, 'save'), isSettled);
     }],
-    'stops an agent': [1, () => {
+    'stops an agent': [1, async () => {
       asker().activity('reading');
       source.stopAgent('asker');
+      const was = source.getState().revision;
+      const results = [asker().undo(), await asker().requestSave()];
+      if (results.some(r => r.reason !== 'stopped') || source.getState().revision !== was) fault('an agent continued after Stop');
     }],
     'an agent moves tasks': [2, () => {
       const { doc, revision } = source.getState();
@@ -1197,7 +1221,8 @@ async function live(seed) {
     if (restoredOf(source)) asShown();
     for (const { id, src } of pictures()) {
       const name = chosen.get(id);
-      if (!name || Number(fileIn(src)?.slice(1, -1)) >= Number(name.slice(1, -1)) || uploads.get(name) === 'under way' || isAsked(id)) continue;
+      // An address given since is the later choice, as a later file is.
+      if (!name || Number(/[FW](\d+)X/.exec(src)?.[1]) >= Number(name.slice(1, -1)) || uploads.get(name) === 'under way' || isAsked(id) || files.some(({ as, text }) => as === 'copy' && text.includes(`/${name}.`))) continue;
       fault(`the picture ${name} chosen for ${id} is not there, and nobody is told`);
     }
     for (const [id, { word, before }] of given) {
@@ -1252,7 +1277,7 @@ async function live(seed) {
   await wait(300_000);
   check();
   const { saveStatus, unsaved, waiting, missing } = source.getState();
-  if (seed % 3 === 0 && !source.getState().readOnly && saveStatus !== 'saved' && unsaved !== 'none' && !missing && waiting.length === 0 && adrift.length === 0 && pages.every(page => !page.field && !page.source && page.sent.size === 0)) fault('never saved by itself:', saveStatus);
+  if (seed % 3 === 0 && !source.getState().readOnly && saveStatus !== 'saved' && unsaved !== 'none' && !missing && waiting.length === 0 && adrift.length === 0 && pages.every(page => !page.field && !page.source && page.sent.size === 0) && ![...device.values()].some(({ sources }) => sources?.length > 0)) fault('never saved by itself:', saveStatus);
   if (faults.length === 0 && hasStorage) {
     await start();
     for (let left = 20; asideOf(source) && left > 0; left--) {
@@ -1528,4 +1553,43 @@ describe('saving', () => {
     }
     assert.ok(kept > RUNS * 3, `only ${kept} words were followed to the end`);
   });
+});
+
+it('a later equal save belongs to the other device unless a reply was lost', async () => {
+  for (let seed = FROM; seed < FROM + RUNS; seed++) {
+    const random = randomOf(seed);
+    const format = seed % 2 ? 'json' : 'markdown';
+    const auto = seed % 4 < 2;
+    const replies = Array.from({ length: 1 + Math.floor(random() * 3) }, () => random() < 0.25 ? 'lost' : 'failed');
+    const attempts = [];
+    const stored = { version: '1', text: format === 'json' ? JSON.stringify(createDocument({ blocks: [paragraph('Draft')] })) : 'Draft\n' };
+    const source = await createJinshuSources(() => ({
+      format, saveMode: auto ? 'auto' : 'manual', load: async () => ({ ...stored }),
+      save: async ({ text, baseVersion }) => {
+        if (stored.version === '1') {
+          attempts.push(text);
+          if (replies[attempts.length - 1] === 'lost') throw new Error('no reply');
+          return { status: 'failed', error: 'offline' };
+        }
+        if (stored.version !== baseVersion) return { status: 'conflict', remoteVersion: stored.version, remoteText: stored.text };
+        stored.text = text;
+        return { status: 'saved', version: '3' };
+      },
+    })).open('d');
+    const change = async (find, replace) => {
+      const { id } = source.getState().doc.blocks[0];
+      assert.equal(source.apply([{ op: 'edit', id, find, replace }]).status, 'applied');
+      if (auto) await wait(1800);
+      else await source.save();
+    };
+    for (const [i] of replies.entries()) await change(i ? 'Approved ' + i : 'Draft', 'Approved ' + (i + 1));
+    const equal = Math.floor(random() * replies.length);
+    stored.version = '2';
+    stored.text = attempts[equal];
+    if (random() < 0.5 && equal < replies.length - 1) await source.refresh();
+    await change('Approved ' + replies.length, 'Declined');
+    const ours = replies[equal] === 'lost';
+    assert.equal(source.getState().saveStatus, ours ? 'saved' : 'conflict', JSON.stringify({ seed, replies, equal }));
+    assert.ok(ours ? stored.text.includes('Declined') : stored.text === attempts[equal]);
+  }
 });

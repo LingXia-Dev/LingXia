@@ -28,7 +28,7 @@ export interface SuggestionCardProps {
   readonly doc: JinshuDocument | null;
   readonly format: JinshuFormat;
   readonly page: ChangePage;
-  /** `only` are the changes it is about, all of them when left out. */
+  /** `only` lists ids from `suggestion.changes`. Omit it to answer all changes. */
   readonly onAccept: (id: string, only?: readonly string[]) => void;
   readonly onReject: (id: string, only?: readonly string[]) => void;
 }
