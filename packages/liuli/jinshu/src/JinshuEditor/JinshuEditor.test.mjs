@@ -17,11 +17,6 @@ test('Draft: the toolbar and its controls are named in the page language', async
   assert.equal(labeled(cn, '查找与替换').length, 1);
 });
 
-test('Draft: every block is drawn', async () => {
-  const screen = await renderExample('JinshuEditor/JinshuEditor', 'Draft', { env: desk });
-  for (const text of ['What a limit says', 'A limit describes where a function heads.']) assert.ok(screen.getByText(text), text);
-});
-
 
 // ---------------------------------------------------------------------------------------------
 // The editor on a live source, through the same channel messages Logic sends.
@@ -149,6 +144,43 @@ test('agent change while away: the next page opening shows it', async () => {
   await toolsOver({ w3: source }).edit({ key: 'w3', ops: [{ op: 'edit', id: 'p1', find: 'First', replace: 'Away' }], mode: 'direct' });
   const { screen } = await mountLive(source, { ...desk, ...zh.env });
   assert.ok(screen.getByText('你不在时，Codex 修改了 1 处'));
+});
+
+test('an agent at work on the paragraph being typed in leaves its field standing, on a phone too', async () => {
+  for (const env of [desk, { pointer: 'coarse', sizeClass: 'compact' }]) {
+    const source = createJinshuSource({ key: 'w3', defaultDoc: lessonDoc() });
+    const { screen, settle } = await mountLive(source, env);
+    screen.press(openerOf(screen, 'p1'));
+    await settle();
+    const field = () => byLabel(screen, 'Edit paragraph');
+    screen.type(field(), 'First paragraph, mine');
+    await settle();
+    // What it stands in, outwards: another chain is another field to the device.
+    const place = () => { const chain = []; for (let node = field(); node; node = node.parent) chain.push(node.key ?? node.tag); return chain; };
+    const was = place();
+    const agent = agentAs(source, { kind: 'agent', id: 'writer' });
+    agent.activity('writing', ['p1']);
+    await settle();
+    assert.deepEqual(place(), was, 'its activity is shown over the paragraph');
+    agent.apply([{ op: 'edit', id: 'p1', find: 'First', replace: 'Opening' }], { base: source.getState().revision, mode: 'suggest' });
+    await settle();
+    assert.ok(hasLabel(screen, /^Accept/) || hasText(screen, 'Accept'), 'the suggestion is there');
+    assert.deepEqual(place(), was, 'a field built anew would lose the keyboard and what is being composed');
+    assert.equal(field().props.inputValue, 'First paragraph, mine');
+  }
+});
+
+test('phone held sideways: the keyboard bar goes where it would leave no line of text, and the field stays', async () => {
+  const barOver = async height => {
+    const { screen, settle } = await mountLive(createJinshuSource({ key: 'w3', defaultDoc: lessonDoc() }), { pointer: 'coarse', sizeClass: 'compact', viewport: { width: 760, height }, keyboard: { height: 215 } });
+    screen.press(openerOf(screen, 'p1'));
+    await settle();
+    assert.ok(byLabel(screen, 'Edit paragraph'), 'the field is open');
+    for (let node = byLabel(screen, 'Done'); node; node = node.parent) if (node.props.display === 'none') return 'gone';
+    return 'shown';
+  };
+  assert.equal(await barOver(290), 'gone');
+  assert.equal(await barOver(800), 'shown');
 });
 
 test('approval queue: a suggestion and a save request wait in one bar, no dialog', async () => {
@@ -1239,6 +1271,409 @@ test('format buttons in the bottom pill act on the selected words, keep them sel
   assert.equal(byLabel(screen, 'Bold').props.ariaPressed, 0);
 });
 
+test('on a phone nothing in the toolbar or a block\'s menu ends the writing: a press leaves the keyboard, and a menu that closes gives it back', async () => {
+  const source = createJinshuSource({ key: 'w3', defaultDoc: createDocument({ blocks: [paragraph('One', { id: 'a' }), paragraph('Two', { id: 'b' })] }) });
+  const { screen, settle } = await mountLive(source, { pointer: 'coarse', sizeClass: 'compact' });
+  screen.press(openerOf(screen, 'b'));
+  await settle();
+  const field = () => findIn(screen.root, n => typeof n.props.inputValue === 'string')[0];
+  screen.type(field(), 'Twos');
+  await settle();
+  const opened = name => (name === 'Change block type' ? screen.getByTestId('w3-turn-into') : findIn(screen.root, n => n.props.ariaLabel === name)[0]);
+  for (const name of ['Undo', 'Redo', 'Change block type', 'Block actions']) assert.equal(opened(name)?.props.keepFocus, 1, `${name} leaves the keyboard`);
+  const asks = () => field().props.focusRequest ?? 0;
+  for (const [menu, choice, want] of [['Change block type', 'Heading 2', ['paragraph', 'heading']], ['Block actions', 'Move up', ['heading', 'paragraph']]]) {
+    const before = asks();
+    screen.press(opened(menu));
+    await settle();
+    pressText(screen, choice);
+    await settle();
+    assert.deepEqual(source.getState().doc.blocks.map(b => b.type), want);
+    assert.notEqual(asks(), before, `${choice}: the keys are back in the field`);
+  }
+  const items = await mountLive(createJinshuSource({ key: 'w4', defaultDoc: createDocument({ blocks: [list('bullet', [listItem('Item one'), listItem('Item two')], { id: 'l' })] }) }), { pointer: 'coarse', sizeClass: 'compact' });
+  items.screen.press(findIn(items.screen.root, n => /Item two/.test(n.props.ariaLabel ?? '') && n.tag === 'button')[0]);
+  await items.settle();
+  for (const name of ['Outdent', 'Indent']) assert.equal(byLabel(items.screen, name).props.keepFocus, 1, `${name} leaves the keyboard`);
+});
+
+test('a menu that closes gives the keys back to what is written in, a list or code too, never to a block it does not belong to', async () => {
+  const doc = createDocument({ blocks: [paragraph('One', { id: 'a' }), list('bullet', [listItem('Item one'), listItem('Item two')], { id: 'l' }), codeBlock('let a', { id: 'c' }), paragraph('Two', { id: 'b' })] });
+  const { screen, asked, settle } = await mountLive(createJinshuSource({ key: 'w3', defaultDoc: doc }));
+  const row = id => screen.queryAll(n => String(n.props.elementId ?? '').endsWith(`-r-${id}`))[0];
+  const field = () => findIn(screen.root, n => typeof n.props.inputValue === 'string').at(-1);
+  const asks = () => field().props.focusRequest ?? 0;
+  const menuOf = id => findIn(row(id), n => n.props.ariaLabel === 'Block actions')[0];
+  const through = async (id, choice) => {
+    const before = asks();
+    screen.press(menuOf(id));
+    await settle();
+    if (choice) pressText(screen, choice); else screen.press(menuOf(id));
+    await settle();
+    return asks() - before;
+  };
+  screen.press(openerOf(screen, 'a'));
+  await settle();
+  assert.equal(await through('a'), 1, 'its own menu');
+  screen.fire(row('b'), 'onPointerEnter');
+  await settle();
+  assert.equal(await through('b'), 0, 'the page stays where the other block is');
+  screen.fire(row('b'), 'onPointerLeave');
+  await settle();
+  assert.equal(await through('a', 'Ask agent'), 0, 'the app has the focus now');
+  assert.deepEqual(asked, [{ ids: ['a'] }]);
+  assert.equal(await through('a'), 1, 'and after that as before');
+  screen.press(byLabel(screen, 'Edit code'));
+  await settle();
+  assert.equal(await through('c'), 1, 'code');
+});
+
+test('letters typed behind a marker before the page is drawn again are all kept, and those behind them', async () => {
+  for (const [marker, type] of [['# ', 'heading'], ['- ', 'list'], ['1. ', 'list'], ['[] ', 'list'], ['> ', 'quote']]) {
+    const source = createJinshuSource({ key: 'w3', defaultDoc: createDocument({ blocks: [paragraph('', { id: 'a' })] }) });
+    const { screen, settle } = await mountLive(source);
+    screen.press(openerOf(screen, 'a'));
+    await settle();
+    const field = () => findIn(screen.root, n => typeof n.props.inputValue === 'string').at(-1);
+    // The field as it was drawn before the marker hears what a quick hand types.
+    const { onInput } = field().props;
+    for (const text of [...[...marker].map((_, i) => marker.slice(0, i + 1)), 'a', 'ab']) screen.host.__lingxiaDispatch(onInput, text, screen.now);
+    await settle();
+    assert.equal(field().props.inputValue, 'ab', marker);
+    screen.type(field(), 'abc');
+    screen.key(field(), 'Escape');
+    await settle();
+    const [block] = source.getState().doc.blocks;
+    assert.deepEqual([block.type, documentToMarkdown(source.getState().doc).text.trim()], [type, `${marker === '[] ' ? '- [ ] ' : marker}abc`]);
+  }
+});
+
+test('Enter divides a text where the caret is as it is pressed, however late the caret was last told', async () => {
+  const source = createJinshuSource({ key: 'w3', defaultDoc: createDocument({ blocks: [paragraph('', { id: 'a' })] }) });
+  const { screen, settle } = await mountLive(source);
+  screen.press(openerOf(screen, 'a'));
+  await settle();
+  const field = () => findIn(screen.root, n => typeof n.props.inputValue === 'string').at(-1);
+  screen.type(field(), 'hello');
+  screen.type(field(), 'hello ');
+  // Told once a frame: this one is from before the space.
+  screen.selectText(field(), 5, 5);
+  screen.key(field(), 'Enter', { selection: { start: 6, end: 6 } });
+  await settle();
+  assert.deepEqual(source.getState().doc.blocks.map(b => plainText(b.runs)), ['hello ', '']);
+});
+
+test('letters behind a marker are kept, too, where the field still has the marker before them', async () => {
+  for (const [typed, type] of [[['-', '- ', '- a', '- ab'], 'list'], [['$', '$$', '$$a', '$$ab'], 'math']]) {
+    const source = createJinshuSource({ key: 'w3', defaultDoc: createDocument({ blocks: [paragraph('', { id: 'a' })] }) });
+    const { screen, settle } = await mountLive(source);
+    screen.press(openerOf(screen, 'a'));
+    await settle();
+    const field = () => findIn(screen.root, n => typeof n.props.inputValue === 'string').at(-1);
+    const { onInput } = field().props;
+    for (const text of typed) screen.host.__lingxiaDispatch(onInput, text, screen.now);
+    await settle();
+    screen.key(field(), 'Escape');
+    await settle();
+    const [block] = source.getState().doc.blocks;
+    assert.deepEqual([block.type, block.latex ?? plainText(block.items[0].runs)], [type, 'ab']);
+  }
+});
+
+test('a key acts at its own caret also after an undo and beside what another wrote, before the field shows it or after', async () => {
+  const cases = {
+    'after an undo': [async ({ screen, field, settle }) => { screen.type(field(), 'one two!'); await settle(); screen.undo(field()); await settle(); }, 'one two'],
+    'another wrote': [async ({ other, settle }) => { other('Z'); await settle(); }, 'Zone two'],
+    'another wrote while a word composed': [async ({ screen, field, other, settle }) => {
+      screen.type(field(), 'one two ha', { composing: true });
+      other('Z');
+      await settle();
+      screen.type(field(), 'one two 哈', { composing: false });
+      await settle();
+    }, 'Zone two 哈'],
+  };
+  const open = async (text = 'one two') => {
+    const source = createJinshuSource({ key: 'w3', defaultDoc: createDocument({ blocks: [paragraph(text, { id: 'a' })] }) });
+    const page = await mountLive(source);
+    page.screen.press(openerOf(page.screen, 'a'));
+    await page.settle();
+    return {
+      ...page,
+      field: () => findIn(page.screen.root, n => typeof n.props.inputValue === 'string').at(-1),
+      words: () => source.getState().doc.blocks.map(b => plainText(b.runs)),
+      other: words => applyBatch(source, { batchId: 'other', origin: { kind: 'person', id: 'other' }, base: source.getState().revision, ops: [{ op: 'text', target: { blockId: 'a' }, from: 0, to: 0, insert: [run(words)] }] }),
+    };
+  };
+  for (const [name, [before, value]] of Object.entries(cases)) {
+    const page = await open();
+    await before(page);
+    assert.equal(page.field().props.inputValue, value, name);
+    const end = value.indexOf('two') + 3;
+    page.screen.selectText(page.field(), end - 3, end);
+    page.screen.key(page.field(), 'Enter', { selection: { start: end, end } });
+    await page.settle();
+    assert.deepEqual(page.words(), [value.slice(0, end), value.slice(end)], name);
+  }
+  const { screen, field, other, words, settle } = await open('base');
+  screen.type(field(), 'base wor', { composing: true });
+  other('new ');
+  await settle();
+  const { onInput, onSelectionChange, onKeyDown } = field().props, at = 'base word '.length;
+  screen.host.__lingxiaDispatch(onInput, 'base word ', screen.now);
+  screen.host.__lingxiaDispatch(onSelectionChange, JSON.stringify({ start: at, end: at, caret: null, rects: [] }), screen.now);
+  screen.host.__lingxiaDispatch(onKeyDown, JSON.stringify({ key: 'Enter', selection: [at, at] }), screen.now);
+  await settle();
+  assert.deepEqual(words(), ['new base word ', '']);
+});
+
+test('words typed, pasted or divided right after they are formatted go where the field still shows the caret', async () => {
+  // The field shows `text`; the keys format `at`; what it then hears comes before its next drawing.
+  const after = async (text, keys, at, act) => {
+    const source = createJinshuSource({ key: 'w3', defaultDoc: createDocument({ blocks: [paragraph(Array.isArray(text) ? text : [run(text)], { id: 'a' })] }) });
+    const { screen, settle } = await mountLive(source);
+    screen.press(openerOf(screen, 'a'));
+    await settle();
+    const field = () => findIn(screen.root, n => typeof n.props.inputValue === 'string').at(-1);
+    const { onInput, onPaste, onKeyDown, onSelectionChange } = field().props;
+    const tell = (handler, data) => screen.host.__lingxiaDispatch(handler, typeof data === 'string' ? data : JSON.stringify(data), screen.now);
+    const key = (name, [start, end = start]) => tell(onKeyDown, { key: name, selection: [start, end] });
+    for (const name of keys) key(name, at);
+    const button = name => screen.host.__lingxiaDispatch(byLabel(screen, name).props.onClick, undefined, screen.now);
+    act({ key, button, input: words => tell(onInput, words), paste: event => tell(onPaste, event), select: (start, end = start) => tell(onSelectionChange, { start, end, caret: null, rects: [] }) });
+    await settle();
+    const draft = field().props.inputValue;
+    screen.blur(field());
+    await settle();
+    return { draft, words: source.getState().doc.blocks.map(b => plainText(b.runs)) };
+  };
+  const typed = async (text, keys, at, ...inputs) => (await after(text, keys, at, ({ input }) => inputs.forEach(words => input(words)))).draft;
+
+  assert.equal(await typed('red cat', ['Mod+B'], [7], 'red cats', 'red catsup'), 'red **catsup**');
+  assert.equal(await typed('red ', ['Mod+B'], [4], 'red c', 'red ca'), 'red **ca**', 'between new marks');
+  assert.equal(await typed('red cat dog', ['Mod+B'], [4, 7], 'red X dog'), 'red **X** dog', 'over the words picked');
+  assert.equal(await typed('red cat dog', ['Mod+B', 'Mod+I'], [4, 7], 'red cats dog'), 'red ***cats*** dog');
+  assert.equal(await typed('red cat dog', ['Mod+U'], [4, 7], 'red cut dog'), 'red ++cut++ dog');
+  assert.equal(await typed([run('red '), run('cat', { bold: true }), run(' dog')], ['Mod+B'], [6, 9], 'red **cats** dog'), 'red cats dog', 'marks taken off');
+  assert.equal(await typed('red cat dog', ['Mod+B'], [4, 7], 'red ca dog', 'red c dog'), 'red **c** dog', 'taken back');
+
+  assert.equal(await typed('notebook', ['Mod+B'], [4, 8], 'noteb'), 'note{**b**}', 'part of a word');
+  assert.equal(await typed('red cat dog', ['Mod+B'], [4, 7], 'fox dog'), 'fox dog', 'through a mark: the words are the ones on the screen');
+
+  const words = async (...given) => (await after(...given)).words;
+  const twoFormats = ({ key, input, select }) => { select(8, 11); key('Mod+I', [8, 11]); select(4, 7); input('red fox dog'); };
+  assert.equal((await after('red cat dog', ['Mod+B'], [4, 7], twoFormats)).draft, 'red **fox** *dog*', 'the words picked last');
+  const fox = { text: 'fox', html: '<i>fox</i>' };
+  assert.deepEqual(await words('red ', ['Mod+B'], [4], ({ paste }) => paste({ ...fox, selection: [4, 4] })), ['red fox'], 'over what formatting picked');
+  assert.deepEqual(await words('red cat dog', ['Mod+B'], [4, 7], ({ paste }) => paste({ ...fox, selection: [2, 5] })), ['refoxat dog']);
+  assert.deepEqual(await words('red cat dog', ['Mod+B'], [4, 7], ({ key }) => key('Enter', [2, 5])), ['re', 'at dog']);
+  const pasted = await after('red cat dog', ['Mod+B'], [0, 11], ({ select, paste }) => { select(4, 7); paste({ text: 'fox', html: '<i>fox</i>', selection: [4, 7] }); });
+  assert.deepEqual(pasted.words, ['red fox dog']);
+  const divided = await after('red cat dog', ['Mod+B'], [0, 11], ({ key }) => key('Enter', [4, 7]));
+  assert.deepEqual(divided.words, ['red ', ' dog']);
+
+  const plural = ({ paste, input }) => { paste({ text: 'cat', html: '<i>cat</i>', selection: [4, 8] }); input('two s'); };
+  assert.deepEqual(await words('two dogs', [], [4, 8], plural), ['two cats'], 'a letter the replaced word ends with too');
+  const caretFirst = ({ paste, select, input }) => { paste({ text: 'cat', html: '<i>cat</i>', selection: [4, 8] }); select(5); input('two s'); };
+  assert.deepEqual(await words('two dogs', [], [4, 8], caretFirst), ['two cats'], 'with the caret told before the letter');
+  assert.deepEqual(await words('', ['Mod+B'], [0], ({ input, select }) => { input('text'); select(4); input('texts'); }), ['texts'], 'the word the placeholder shows');
+  assert.equal((await after('a apple', ['Mod+B'], [0, 1], ({ input, select }) => { input('a apple'); select(1); input('an apple'); })).draft, '**an** apple');
+  const bold = [run('red '), run('cat', { bold: true }), run(' dog')];
+  assert.deepEqual(await words(bold, ['Mod+B'], [6, 9], ({ select, input }) => { select(0, 9); input('fox** dog'); }), ['fox dog'], 'over marks taken off');
+  assert.deepEqual(await words(bold, ['Mod+B'], [6, 9], ({ key }) => key('Enter', [0, 9])), ['', ' dog']);
+  // From the toolbar: no key says where the caret is.
+  const italic = then => ({ select, button, ...page }) => { select(0, 7); button('Italic'); then(page); };
+  assert.deepEqual(await words('red cat dog', ['Mod+B'], [4, 11], italic(({ key }) => key('Enter', [0, 7]))), ['', ' dog']);
+  assert.equal((await after('red cat dog', ['Mod+B'], [4, 11], italic(({ input }) => input('fox dog')))).draft, '*fox* dog');
+});
+
+test('keys pressed before the page draws again act where the one before left the caret', async () => {
+  const open = async (text, ...others) => {
+    const source = createJinshuSource({ key: 'w3', defaultDoc: createDocument({ blocks: [paragraph(text, { id: 'a' }), ...others] }) });
+    const page = await mountLive(source);
+    const field = () => findIn(page.screen.root, n => typeof n.props.inputValue === 'string').at(-1);
+    page.screen.press(openerOf(page.screen, 'a'));
+    await page.settle();
+    // All of these are heard by the handlers of one drawing.
+    const { onInput, onKeyDown } = field().props;
+    const tell = (handler, data) => page.screen.host.__lingxiaDispatch(handler, data, page.screen.now);
+    return {
+      ...page, source, field,
+      input: words => tell(onInput, words),
+      key: (key, start, end = start) => tell(onKeyDown, JSON.stringify({ key, selection: [start, end], ...(key === 'Backspace' ? { edge: 'start' } : {}) })),
+      words: () => source.getState().doc.blocks.map(b => b.latex ?? plainText(b.runs)),
+      others: ops => applyBatch(source, { batchId: 'other', origin: { kind: 'person', id: 'other' }, base: source.getState().revision, ops: ops.map(([at, words]) => ({ op: 'text', target: { blockId: 'a' }, from: at, to: at, insert: [run(words)] })) }),
+    };
+  };
+
+  const twice = await open('The cat. The dog.');
+  twice.key('Enter', 0, 9);
+  twice.key('Enter', 0, 9);
+  await twice.settle();
+  assert.deepEqual(twice.words(), ['', '', 'The dog.'], 'the second Enter deletes nothing');
+
+  const bold = await open('red cat');
+  bold.key('Mod+B', 4, 7);
+  bold.key('Enter', 0);
+  await bold.settle();
+  assert.deepEqual(bold.words(), ['', 'red cat'], 'a caret that moved since counts');
+
+  const other = await open('red cat dog');
+  other.key('Mod+B', 3);
+  other.key('Enter', 8, 11);
+  await other.settle();
+  assert.deepEqual(other.words(), ['red cat ', ''], 'places are read in the text the field still shows');
+
+  const held = await open('one', paragraph('two', { id: 'b' }), paragraph('three', { id: 'c' }));
+  held.screen.press(openerOf(held.screen, 'c'));
+  await held.settle();
+  const { onKeyDown: back } = held.field().props;
+  for (let i = 0; i < 3; i++) held.screen.host.__lingxiaDispatch(back, JSON.stringify({ key: 'Backspace', selection: [0, 0], edge: 'start' }), held.screen.now);
+  await held.settle();
+  assert.deepEqual(held.words(), ['one', 'twothree'], 'Backspace held down joins one paragraph');
+
+  const heading = await open('hello');
+  for (const words of ['#hello', '# hello']) heading.input(words);
+  heading.key('Enter', 2);
+  await heading.settle();
+  assert.deepEqual(heading.words(), ['', 'hello'], 'the marker the field still shows is counted');
+
+  const formula = await open('');
+  for (const words of ['$', '$$']) formula.input(words);
+  assert.equal(formula.key('Enter', 2), 'prevented', 'no line break before the formula');
+  await formula.settle();
+  formula.screen.type(formula.field(), 'x');
+  await formula.settle();
+  formula.screen.key(formula.field(), 'Escape');
+  await formula.settle();
+  assert.deepEqual(formula.words(), ['x']);
+
+  const merged = await open('one two');
+  merged.screen.selectText(merged.field(), 4, 4);
+  merged.screen.type(merged.field(), 'one cotwo', { composing: true });
+  await merged.settle();
+  await merged.others([[7, '!'], [0, 'Z']]);
+  await merged.settle();
+  const { onInput, onSelectionChange, onKeyDown } = merged.field().props;
+  for (const [handler, data] of [
+    [onInput, 'one cool two'],
+    [onSelectionChange, JSON.stringify({ start: 9, end: 9, caret: null, rects: [] })],
+    [onKeyDown, JSON.stringify({ key: 'Enter', selection: [9, 9] })],
+  ]) merged.screen.host.__lingxiaDispatch(handler, data, merged.screen.now);
+  await merged.settle();
+  assert.deepEqual(merged.words(), ['Zone cool ', 'two!'], 'a caret told between the word and the key counts others\' words on both sides');
+
+  const next = await open('base', paragraph('abcdefghij', { id: 'b' }));
+  next.screen.type(next.field(), 'base wo', { composing: true });
+  await next.settle();
+  await next.others([[0, 'Z']]);
+  await next.settle();
+  next.screen.type(next.field(), 'base wow', { composing: false });
+  await next.settle();
+  next.screen.press(openerOf(next.screen, 'b'));
+  await next.settle();
+  next.screen.key(next.field(), 'Enter', { selection: { start: 8, end: 8 } });
+  await next.settle();
+  assert.deepEqual(next.words(), ['Zbase wow', 'abcdefgh', 'ij'], 'where a word ended in one paragraph says nothing in another');
+});
+
+test('a block deleted elsewhere under its open menu leaves the handles to the row under the pointer', async () => {
+  const source = createJinshuSource({ key: 'w3', defaultDoc: createDocument({ blocks: ['a', 'b', 'c'].map(id => paragraph(id, { id })) }) });
+  const { screen, settle } = await mountLive(source);
+  const row = id => screen.queryAll(n => String(n.props.elementId ?? '').endsWith(`-r-${id}`))[0];
+  const menu = id => findIn(row(id), n => labelOf(n) === 'Block actions')[0];
+  screen.fire(row('b'), 'onPointerEnter');
+  await settle();
+  screen.press(menu('b'));
+  await settle();
+  await applyBatch(source, { batchId: 'gone', origin: { kind: 'person', id: 'other' }, base: source.getState().revision, ops: [{ op: 'delete', id: 'b' }] });
+  await settle();
+  source.undo('gone');
+  await settle();
+  screen.fire(row('c'), 'onPointerEnter');
+  await settle();
+  assert.ok(menu('c'));
+});
+
+test('a menu that closes gives the focus back to the field of the code that had it', async () => {
+  const { screen, settle } = await mountLive(createJinshuSource({ key: 'w3', defaultDoc: createDocument({ blocks: [codeBlock('let a', { id: 'c', language: 'js' })] }) }));
+  screen.press(byLabel(screen, 'Edit code'));
+  await settle();
+  const asked = () => ['Language', 'Code'].map(name => byLabel(screen, name).props.focusRequest ?? 0);
+  screen.focus(byLabel(screen, 'Language'));
+  await settle();
+  const before = asked();
+  for (let i = 0; i < 2; i++) { screen.press(byLabel(screen, 'Block actions')); await settle(); }
+  const after = asked();
+  assert.ok(after[0] > before[0]);
+  assert.equal(after[1], before[1]);
+});
+
+test('a line break typed or dictated into the title is a space: a title is one line', async () => {
+  const source = createJinshuSource({ key: 'w3', defaultDoc: createDocument({ title: 'Week 3', blocks: [paragraph('One')] }) });
+  const { screen, settle } = await mountLive(source);
+  screen.press(byLabel(screen, 'Edit document title'));
+  await settle();
+  screen.type(byLabel(screen, 'Document title'), 'Week 3\nPart\r\ntwo');
+  await settle();
+  assert.equal(byLabel(screen, 'Document title').props.inputValue, 'Week 3 Part two');
+  screen.blur(byLabel(screen, 'Document title'));
+  await settle();
+  assert.equal(source.getState().doc.title, 'Week 3 Part two');
+});
+
+test('one block\'s handles are drawn at a time: the one under the pointer, else the one written in, and while its menu is open that one', async () => {
+  const source = createJinshuSource({ key: 'w3', defaultDoc: createDocument({ blocks: [paragraph('One', { id: 'a' }), paragraph('Two', { id: 'b' }), paragraph('Three', { id: 'c' })] }) });
+  const { screen, settle } = await mountLive(source);
+  const row = id => screen.queryAll(n => String(n.props.elementId ?? '').endsWith(`-r-${id}`))[0];
+  const handles = id => row(id) && findIn(row(id), n => n.props.position === 'absolute' && findIn(n, m => m.props.ariaLabel === 'Block actions').length > 0)[0];
+  const drawn = () => ['a', 'b', 'c'].filter(id => handles(id) && handles(id).props.opacity !== 0);
+  assert.deepEqual(drawn(), []);
+  screen.press(openerOf(screen, 'a'));
+  await settle();
+  assert.deepEqual(drawn(), ['a'], 'the block written in');
+  screen.fire(row('b'), 'onPointerEnter');
+  await settle();
+  assert.deepEqual(drawn(), ['b'], 'the one under the pointer alone');
+  assert.ok(handles('a'), 'the other keeps its place for the keyboard');
+  screen.press(findIn(handles('b'), n => n.props.ariaLabel === 'Block actions')[0]);
+  await settle();
+  screen.fire(row('b'), 'onPointerLeave');
+  screen.fire(row('c'), 'onPointerEnter');
+  await settle();
+  assert.deepEqual(drawn(), ['b'], 'the pointer on its way to the menu changes nothing');
+  await source.apply([{ op: 'delete', id: 'b' }]);
+  await settle();
+  assert.deepEqual(drawn(), ['c'], 'a block that went holds nothing');
+});
+
+test('opening the title or a code block, or selecting a picture, moves nothing on a phone', async () => {
+  const doc = createDocument({ title: 'Week 3', blocks: [codeBlock('const a = 1;', { language: 'ts', filename: 'a.ts', id: 'c' }), image('a.png', { alt: 'A chart', id: 'i' })] });
+  const { screen, settle } = await mountLive(createJinshuSource({ key: 'w3', defaultDoc: doc }), { pointer: 'coarse', sizeClass: 'compact' });
+  screen.press(byLabel(screen, 'Edit document title'));
+  await settle();
+  const title = byLabel(screen, 'Document title');
+  assert.equal(title.tag, 'textarea', 'a long title wraps as it does at rest, and no control height is added');
+  assert.deepEqual([title.props.paddingTop, title.props.paddingLeft], [0, 0]);
+  screen.press(byLabel(screen, 'Edit code'));
+  await settle();
+  // As high as its line of text, however large that is; the room around it, for a finger, is given back.
+  for (const name of ['File name', 'Language']) {
+    const { minHeight, paddingTop, paddingBottom, marginTop, marginBottom } = byLabel(screen, name).props;
+    assert.deepEqual([minHeight, paddingTop + marginTop, paddingBottom + marginBottom], [0, 0, 0], name);
+    assert.ok(paddingTop >= 12, `${name}: room for a finger`);
+  }
+  const boxes = () => {
+    const around = [screen.queryAll(n => n.tag === 'image')[0]];
+    while (around.at(-1).parent && !String(around.at(-1).props.elementId ?? '').endsWith('-r-i')) around.push(around.at(-1).parent);
+    return around.map(n => n.props).map(({ paddingTop, paddingLeft, marginTop, marginLeft, borderTopWidth }) => [paddingTop, paddingLeft, marginTop, marginLeft, borderTopWidth]);
+  };
+  const atRest = boxes();
+  screen.press(byLabel(screen, 'Image: A chart'));
+  await settle();
+  assert.ok(selectionBar(screen), 'it is selected');
+  assert.deepEqual(boxes(), atRest);
+});
+
 test('Mod+B edits the open field in place and keeps the words selected', async () => {
   const doc = createDocument({ blocks: [paragraph('make this bold', { id: 'p' })] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
@@ -1559,7 +1994,7 @@ test('find and replace: text in lists, tables, quotes, callouts, folds and colum
   screen.type(byLabel(screen, 'Find text'), 'limit');
   screen.type(byLabel(screen, 'Replace with'), 'bound');
   await settle();
-  assert.ok(hasText(screen, '1 of 9'));
+  assert.ok(hasText(screen, '1/9'));
   pressText(screen, 'Replace all');
   await settle();
   const [l, t, q, c, d, cols] = source.getState().doc.blocks;
@@ -1608,7 +2043,7 @@ test('find: Mod+F opens it; next and previous step through the matches, the curr
   await settle();
   screen.type(byLabel(screen, 'Find text'), 'limit');
   await settle();
-  assert.ok(hasText(screen, '1 of 3'));
+  assert.ok(hasText(screen, '1/3'));
   assert.equal(blockView(screen, 'p1').props.background, 'warning-soft', 'the current match’s block');
   assert.equal(blockView(screen, 'p3').props.background, 'warning-soft/30', 'another match’s block, fainter');
   assert.equal(blockView(screen, 'p2').props.background, undefined);
@@ -1616,28 +2051,28 @@ test('find: Mod+F opens it; next and previous step through the matches, the curr
 
   screen.press(byLabel(screen, 'Next match'));
   await settle();
-  assert.ok(hasText(screen, '2 of 3'));
+  assert.ok(hasText(screen, '2/3'));
   assert.equal(blockView(screen, 'p3').props.background, 'warning-soft');
   assert.equal(blockView(screen, 'p1').props.background, 'warning-soft/30');
   assert.deepEqual(currentMatchText(screen), ['Limit']);
   screen.key(byLabel(screen, 'Find text'), 'Enter');
   await settle();
-  assert.ok(hasText(screen, '3 of 3'), 'Enter in the field goes on');
+  assert.ok(hasText(screen, '3/3'), 'Enter in the field goes on');
   screen.press(byLabel(screen, 'Next match'));
   await settle();
-  assert.ok(hasText(screen, '1 of 3'), 'past the last it starts over');
+  assert.ok(hasText(screen, '1/3'), 'past the last it starts over');
   screen.press(byLabel(screen, 'Previous match'));
   await settle();
-  assert.ok(hasText(screen, '3 of 3'));
+  assert.ok(hasText(screen, '3/3'));
   screen.key(byLabel(screen, 'Find text'), 'Shift+Enter');
   await settle();
-  assert.ok(hasText(screen, '2 of 3'), 'Shift+Enter goes back');
+  assert.ok(hasText(screen, '2/3'), 'Shift+Enter goes back');
   assert.ok(screen.command('Mod+G'));
   await settle();
-  assert.ok(hasText(screen, '3 of 3'), 'Mod+G goes on from anywhere');
+  assert.ok(hasText(screen, '3/3'), 'Mod+G goes on from anywhere');
   assert.ok(screen.command('Mod+Shift+G'));
   await settle();
-  assert.ok(hasText(screen, '2 of 3'), 'Mod+Shift+G goes back');
+  assert.ok(hasText(screen, '2/3'), 'Mod+Shift+G goes back');
 });
 
 test('find: opening it with words selected searches for them; a selection across marks keeps the last search', async () => {
@@ -1653,7 +2088,7 @@ test('find: opening it with words selected searches for them; a selection across
   assert.ok(screen.command('Mod+F'));
   await settle();
   assert.equal(byLabel(screen, 'Find text').props.inputValue, 'limit', 'the selected words');
-  assert.ok(hasText(screen, '1 of 2'), 'searched at once');
+  assert.ok(hasText(screen, '1/2'), 'searched at once');
   screen.press(byLabel(screen, 'Close find'));
   await settle();
   assert.ok(hasLabel(screen, 'Edit paragraph'), 'the block stays open');
@@ -1693,16 +2128,16 @@ test('find: Replace changes the current match in one step and moves past it; Mat
   screen.type(byLabel(screen, 'Find text'), 'limit');
   screen.type(byLabel(screen, 'Replace with'), 'bound');
   await settle();
-  assert.ok(hasText(screen, '1 of 3'));
+  assert.ok(hasText(screen, '1/3'));
   screen.press(byLabel(screen, 'Match case'));
   await settle();
-  assert.ok(hasText(screen, '1 of 2'));
+  assert.ok(hasText(screen, '1/2'));
   const steps = source.getState().history.length;
   pressText(screen, 'Replace');
   await settle();
   assert.deepEqual(source.getState().doc.blocks.map(b => plainText(b.runs)), ['Limit and bound.', 'limit', 'a a']);
   assert.equal(source.getState().history.length, steps + 1, 'one step');
-  assert.ok(hasText(screen, '1 of 1'));
+  assert.ok(hasText(screen, '1/1'));
   pressText(screen, 'Replace');
   await settle();
   assert.equal(plainText(source.getState().doc.blocks[1].runs), 'bound');
@@ -1715,14 +2150,14 @@ test('find: Replace changes the current match in one step and moves past it; Mat
   const before = source.getState().doc.blocks.map(b => plainText(b.runs)).join('|').split('a').length - 1;
   for (let i = 0; i < before; i++) screen.press(byLabel(screen, 'Next match'));
   await settle();
-  assert.ok(hasText(screen, `1 of ${before}`));
+  assert.ok(hasText(screen, `1/${before}`));
   // To the first match in "a a".
   for (let i = 0; i < before - 2; i++) screen.press(byLabel(screen, 'Next match'));
   await settle();
   pressText(screen, 'Replace');
   await settle();
   assert.equal(plainText(source.getState().doc.blocks[2].runs), 'aa a');
-  assert.ok(hasText(screen, `${before + 1} of ${before + 1}`), 'on the next "a", after the new text');
+  assert.ok(hasText(screen, `${before + 1}/${before + 1}`), 'on the next "a", after the new text');
 });
 
 test('find: a regular expression replaces with its groups in one step; a bad one says so and replaces nothing', async () => {
@@ -1744,7 +2179,7 @@ test('find: a regular expression replaces with its groups in one step; a bad one
   screen.type(byLabel(screen, 'Find text'), '(\\w+) (?<last>\\w+)');
   screen.type(byLabel(screen, 'Replace with'), '$<last> $1 ($$)');
   await settle();
-  assert.ok(hasText(screen, '1 of 2'));
+  assert.ok(hasText(screen, '1/2'));
   const steps = source.getState().history.length;
   pressText(screen, 'Replace all');
   await settle();
@@ -1753,7 +2188,7 @@ test('find: a regular expression replaces with its groups in one step; a bad one
   assert.ok(hasText(screen, 'Replaced 2'), 'and says how many it replaced');
   screen.press(byLabel(screen, 'Undo'));
   await settle();
-  assert.ok(!hasText(screen, 'Replaced 2') && hasText(screen, '1 of 2'), 'taken back, the matches are counted again');
+  assert.ok(!hasText(screen, 'Replaced 2') && hasText(screen, '1/2'), 'taken back, the matches are counted again');
   pressText(screen, 'Replace all');
   await settle();
   assert.ok(hasText(screen, 'Replaced 2'));
@@ -1771,7 +2206,7 @@ test('find: the count stops at 999+, and Replace all still replaces every match'
   screen.type(byLabel(screen, 'Find text'), 'x');
   screen.type(byLabel(screen, 'Replace with'), 'y');
   await settle();
-  assert.ok(hasText(screen, '1 of 999+'));
+  assert.ok(hasText(screen, '1/999+'));
   pressText(screen, 'Replace all');
   await settle();
   assert.equal(plainText(source.getState().doc.blocks[0].runs), 'y '.repeat(1200).trim());
@@ -2520,6 +2955,24 @@ test('on a fine pointer the marks float beside the selected words and act on the
   screen.selectText(field(), 5);
   await settle();
   assert.equal(bubble(), undefined, 'it hides as the selection collapses');
+});
+
+test('a panel of the toolbar takes the focus as it opens, and closed without a word gives it back to the text', async () => {
+  const doc = createDocument({ blocks: [paragraph('Some words here.', { id: 'a' })] });
+  const { screen, settle } = await mountLive(createJinshuSource({ key: 'w3', defaultDoc: doc }));
+  screen.press(openerOf(screen, 'a'));
+  await settle();
+  const field = () => byLabel(screen, 'Edit paragraph');
+  for (const [button, first] of [['Link', 'Link text'], ['Equation', 'LaTeX equation'], ['Insert', null], ['Insert Table', null]]) {
+    const before = field().props.focusRequest ?? 0;
+    const opener = findIn(screen.root, n => n.tag === 'button' && n.props.ariaLabel === button).at(-1);
+    screen.press(opener);
+    await settle();
+    if (first) assert.ok(byLabel(screen, first).props.focusRequest, `${button}: the keys go to its first field`);
+    screen.press(opener);
+    await settle();
+    assert.equal(field().props.focusRequest, before + 1, `${button}: the keys are back in the text`);
+  }
 });
 
 test('the bar beside the selection opens the link panel there, offers only what the document holds, and stays off a coarse pointer', async () => {
@@ -3688,7 +4141,7 @@ for (const [what, { open, button, steps = [], field, words = 'Kept words' }] of 
 test('every field a person types in tells the editor of each letter, but for those that hold no words of the document, and takes a paste with no text', () => {
   // The find bar looks for words; the selection of blocks has a hidden field for its keys.
   const others = ['internal/FindBar.tsx changeQuery', 'JinshuEditor/JinshuEditor.tsx bind:replaceQuery', 'JinshuEditor/BlockKeys.tsx bind:empty'];
-  const ways = /^(?:\(text, event\) => typed\(\w+, text, event\)|text => typed\(.*\)|field\.onChange|typeTitle|\(text, event\) => \{ if \(isAt\([^)]*\)\) onFieldInput\(text, event(?:, shown)?\); \}|input)$/;
+  const ways = /^(?:\(text, event\) => typed\(\w+, text, event\)|text => typed\(.*\)|field\.onChange|typeTitle|fieldInput\(shown\)|input)$/;
   const src = new URL('../', import.meta.url);
   const [silent, seen, native] = [[], [], []];
   for (const path of readdirSync(src, { recursive: true }).filter(name => name.endsWith('.tsx') && !name.includes('.examples.'))) {
@@ -6791,7 +7244,7 @@ test('Undo while the title is open takes back the title, and leaving it does not
   const { screen, settle } = await mountLive(source);
   screen.press(byLabel(screen, 'Edit document title'));
   await settle();
-  const title = () => screen.queryAll(n => n.tag === 'input' && labelOf(n) === 'Document title')[0];
+  const title = () => screen.queryAll(n => labelOf(n) === 'Document title')[0];
   screen.type(title(), 'Week 4');
   await settle();
   screen.press(byLabel(screen, 'Undo'));

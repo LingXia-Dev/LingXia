@@ -76,6 +76,8 @@ export default definePage({
         mode = query.mode === 'edit' || query.mode === 'changes' ? query.mode : 'read';
         const notes = takeImportNotes(key);
         thisPage.update(d => {
+          // Before the document is read, so the page does not show another mode first.
+          d.mode = mode;
           d.openAt = query.at ?? '';
           d.importNotes = notes;
           // A page reused for another document never keeps the last one's file.
@@ -127,8 +129,9 @@ export default definePage({
         openPage({ page }: { page: string }) {
           return openAgentPage(page);
         },
+        /** To the library, also where a link opened this document first and nothing is behind it. */
         async back() {
-          await lx.nav.back();
+          await lx.nav.go({ page: 'home' }, { reuse: true, replace: true });
         },
       },
     };

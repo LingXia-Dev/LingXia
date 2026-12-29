@@ -2522,7 +2522,14 @@ function partOver(unit: Unit, other: Unit | undefined, lines: readonly string[],
   const [text, own] = [plainText(next.runs), plainText(was.runs)];
   if (!hasContent(text)) return null;
   if (other ? added?.type !== 'paragraph' || other.node?.type !== 'paragraph' || !text.endsWith(plainText(added.runs)) || own.endsWith(plainText(added.runs)) : !own.includes(text)) return null;
-  const its = [unit, ...(other ? [other] : [])].flatMap(({ first, last }) => lines.slice(first, last + 1));
+  const its = lines.slice(unit.first, unit.last + 1);
+  if (other && added?.type === 'paragraph') {
+    const second = lines.slice(other.first, other.last + 1);
+    const at = text.length - plainText(added.runs).length;
+    // The join has no space, and a line break would add one for many readers.
+    if (!/\s/.test(text.slice(at - 1, at + 1))) second[0] = its.pop()!.trimEnd() + second[0].trimStart();
+    its.push(...second);
+  }
   const whole: Unit = { first: 0, last: its.length - 1, node: unit.node, blocks: [was] };
   return wordsOver(whole, its, [next], where, rewrite)?.map(line => (typeof line === 'number' ? its[line] : line)) ?? null;
 }

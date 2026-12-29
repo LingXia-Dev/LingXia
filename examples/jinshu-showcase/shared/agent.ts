@@ -32,7 +32,7 @@ export const SCENARIOS: readonly Scenario[] = [
   { id: 'read', via: 'tools', title: '读文档', watch: '读到的是带块 id 的精简标记，不是 JSON。' },
   { id: 'suggest', via: 'tools', title: '提建议', watch: '建议留在原处，等你接受或拒绝。' },
   { id: 'direct', via: 'tools', title: '直接写入', watch: '写入处有标记；整批可撤销，撤销会告诉 Agent。' },
-  { id: 'focus', via: 'tools', title: '改你正在写的段落', watch: '先进入编辑并点进一段：直接修改自动变成建议，不打断输入。' },
+  { id: 'focus', via: 'tools', title: '改你正在写的段落', watch: '同意后点进一段写字：对它的直接修改自动变成建议，不打断输入。' },
   { id: 'save', via: 'tools', title: '请求保存', watch: 'Agent 不能自己保存，要你确认。' },
   { id: 'elsewhere', via: 'tools', title: '改一篇没打开的文档', watch: '改动进入那篇的草稿；文档库标出「助手改过」。' },
   { id: 'outcomes', via: 'tools', title: '等你的决定', watch: 'Agent 挂起等待；你一审阅或撤销，结果立刻返回。' },

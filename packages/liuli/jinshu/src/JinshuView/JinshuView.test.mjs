@@ -705,11 +705,11 @@ test('Find: Mod+F or the app\'s button opens it; every match is tinted, Enter st
   const screen = await renderPage(findPage, { env: { pointer: 'fine', sizeClass: 'regular' } });
   const field = () => screen.queryAll(n => n.tag === 'input')[0];
   const told = () => textOf(screen.queryAll(n => n.props.role === 'status')[0]);
-  const count = () => screen.queryAll(n => n.tag === 'text' && textOf(n).endsWith(' of 5'))[0].text;
+  const count = () => screen.queryAll(n => n.tag === 'text' && textOf(n).endsWith('/5'))[0].text;
   assert.equal(field(), undefined);
   assert.equal(screen.command('Mod+F'), true);
   for (const typed of ['li', 'lim', 'limit']) screen.type(field(), typed);
-  assert.equal(count(), '1 of 5');
+  assert.equal(count(), '1/5');
   assert.equal(told(), '', 'read aloud once the typing rests, not with every letter');
   await screen.advance(500);
   assert.equal(told(), '1 of 5');

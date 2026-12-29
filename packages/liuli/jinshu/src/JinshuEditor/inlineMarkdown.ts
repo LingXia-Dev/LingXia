@@ -580,6 +580,33 @@ export function textSpans(ops: readonly TextOp[], runs: readonly Inline[], befor
   return ours === merged ? shifted : undefined;
 }
 
+// A link's address is one piece: what formatting puts around words.
+const PIECES = /\]\([^)\s]*\)|[^]/g;
+const isMark = (piece: string | undefined) => piece !== undefined && (piece.length > 1 || '*+~`=^${}[]\\'.includes(piece));
+
+/** What formatting put in and took out, each place in the text as the ones before left it; undefined when words changed too. */
+export function markSpans(before: string, after: string): readonly Span[] | undefined {
+  const whole = changedSpan(before, after);
+  const [from, to] = [before.slice(whole.start, whole.end).match(PIECES) ?? [], whole.text.match(PIECES) ?? []];
+  const spans: Span[] = [];
+  let at = whole.start;
+  for (let i = 0, j = 0; i < from.length || j < to.length;) {
+    if (from[i] === to[j]) {
+      at += from[i].length;
+      i += 1;
+      j += 1;
+    } else if (isMark(to[j])) {
+      spans.push({ start: at, end: at, text: to[j] });
+      at += to[j].length;
+      j += 1;
+    } else if (isMark(from[i])) {
+      spans.push({ start: at, end: at + from[i].length, text: '' });
+      i += 1;
+    } else return undefined;
+  }
+  return spans;
+}
+
 /** The same selection after an edit beside it: what is put in at its edges stays outside, and after a bare caret. */
 export function movedRange(before: string, after: string, range: TextRange, edits?: readonly Span[]): TextRange {
   if (before === after && !edits?.length) return range;

@@ -87,7 +87,8 @@ export function FindBar({ field, query, matchCase, regex, isInvalid, count, at, 
           <text id={errorId} className={r.findBar.error}>{result}</text>
         ) : (
           query.value !== '' && (
-            <text aria-hidden className={r.findBar.count}>{result}</text>
+            // Short, so that a phone keeps the whole bar on one line; the status says it in full.
+            <text aria-hidden className={r.findBar.count}>{replaced !== null || count === 0 ? result : `${at + 1}/${count}${isCapped ? '+' : ''}`}</text>
           )
         )}
         <text role="status" className={r.findBar.spoken}>{typing.running && !replaced ? '' : result}</text>

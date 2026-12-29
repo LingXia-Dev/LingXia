@@ -180,7 +180,8 @@ for (const format of ['json', 'markdown']) {
     await openAt(a, 0); a.screen.selectText(a.field(), 5, 5); await a.settle();
     await openAt(b, 0); await b.type(' pie'); await b.key('Escape'); await settle(a, b);
     assert.equal(a.value(), 'apple pie');
-    await a.key('Enter');
+    const { start, end } = a.field().props.selection;
+    await a.key('Enter', [start, end]);
     assert.deepEqual(words(a.doc()), ['apple', ' pie']);
     a.close(); b.close();
   });

@@ -15,8 +15,8 @@ export const blockEditorsRecipe = {
   /** A block inside a quote, callout, toggle, column or list item. */
   container: {
     child: 'relative',
-    /** Its actions, over its end edge, so showing them moves nothing. */
-    menu: 'absolute top-0 end-0 z-10 rounded-control bg-surface-raised',
+    /** Its actions, past its end edge: they cover none of its words, and showing them moves nothing. */
+    menu: 'absolute top-0 start-full z-10 rounded-control bg-surface-raised',
     /** An empty paragraph, which would otherwise draw nothing to press. */
     placeholder: 'text-muted',
   },
@@ -45,8 +45,9 @@ export const blockEditorsRecipe = {
     hit: 'absolute inset-0 rounded-container',
     editing: 'ring-1 ring-accent',
     fields: 'grow min-w-0 flex-row items-center gap-1.5',
-    filename: 'grow min-w-0 bg-canvas/0 p-0 text-caption font-mono font-medium text-text placeholder:text-muted',
-    language: 'w-20 bg-canvas/0 p-0 text-caption font-mono font-medium text-muted placeholder:text-muted',
+    // As easy to hit as a control, taking only the text's room here: opening the code moves nothing.
+    filename: 'grow min-w-0 min-h-0 -my-4 bg-canvas/0 px-0 py-4 text-caption font-mono font-medium text-text placeholder:text-muted',
+    language: 'w-20 min-h-0 -my-4 bg-canvas/0 px-0 py-4 text-caption font-mono font-medium text-muted placeholder:text-muted',
     // The reader's body padding; the field wraps nothing, so each number stays on its line.
     body: 'self-stretch py-3',
     lines: 'self-stretch flex-row items-start',

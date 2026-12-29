@@ -1,5 +1,5 @@
 /** Where an open field's text was edited: equal words cannot be told apart by comparing it with what the field held. */
-import type { changedSpan, HeldMarks, HeldRun } from './inlineMarkdown';
+import type { changedSpan, HeldMarks, HeldRun, TextRange } from './inlineMarkdown';
 import type { InlineAtom } from '../schema/types';
 
 /** `text` written over `from`–`to` of the text as it was. */
@@ -127,4 +127,17 @@ export function heldIn({ edits, held }: TypedOver, now: string): HeldMarks | und
     typed: [...typed.map(({ start, end }) => ({ from: start, end })), ...held.typed.map(({ from, end }) => ({ from: nearest(from, 1), end: nearest(end - 1, -1) + 1 }))].filter(({ from, end }) => from < end),
     addresses: held.addresses.map(({ from, end, isLink }) => ({ from: nearest(from - 1, -1) + 1, end: nearest(end, 1), isLink })),
   };
+}
+
+/** As `editAt`, with all of a replaced selection in the edit: also the letters its replacement has in common with it. `picked` is one from before `held`, which can already be the caret behind the replacement. */
+export function replacedAt(before: string, after: string, held: TextRange | null, picked: TextRange | null): Span {
+  const grew = after.length - before.length;
+  const over = (range: TextRange | null): Span | null => {
+    if (!range || range.start === range.end || range.end + grew < range.start) return null;
+    const { start, end } = range;
+    if (after.slice(0, start) !== before.slice(0, start) || after.slice(end + grew) !== before.slice(end)) return null;
+    return { start, end, text: after.slice(start, end + grew) };
+  };
+  const isBehind = picked && held && held.start === held.end && held.end === picked.end + grew;
+  return (isBehind && over(picked)) || over(held) || editAt(before, after, held);
 }

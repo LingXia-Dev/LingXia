@@ -3,7 +3,7 @@ import { IconButton } from '@liulidesign/core/IconButton';
 import type { IconRef } from '@liulidesign/core/Icon';
 import { Menu, type MenuEntry } from '@liulidesign/core/Menu';
 import { Tooltip } from '@liulidesign/core/Tooltip';
-import { useLocal } from '@lingxia/view';
+import { useLocal, useRef } from '@lingxia/view';
 import { jinshuText } from '../i18n/text';
 import { jinshuEditorRecipe as e } from './JinshuEditor.recipe';
 
@@ -31,15 +31,20 @@ export interface PickBarProps {
   readonly onAskAgent: () => void;
   readonly onDelete: () => void;
   readonly onDone: () => void;
+  /** The keys go back to the blocks when More closes. */
+  readonly onMenuClose: () => void;
   readonly 'data-testid'?: string;
 }
 
-export function PickBar({ count, isNarrow, itemMenu, canMoveUp, canMoveDown, canAskAgent, copyFailed, onAll, onMove, onDuplicate, onCut, onCopy, onAskAgent, onDelete, onDone, 'data-testid': testId }: PickBarProps) {
+export function PickBar({ count, isNarrow, itemMenu, canMoveUp, canMoveDown, canAskAgent, copyFailed, onAll, onMove, onDuplicate, onCut, onCopy, onAskAgent, onDelete, onDone, onMenuClose, 'data-testid': testId }: PickBarProps) {
   const isMore = useLocal(false);
+  const isAsked = useRef(false);
   const more = jinshuText('@jinshu.editor.pick.more');
   const selected = jinshuText('@jinshu.editor.pick.count', { count, of: itemMenu ? 'items' : 'blocks' });
+  // On a phone the items' bar has no room for it beside More, and Delete would be out of sight.
+  const ask = { id: 'ask', label: jinshuText('@jinshu.editor.blockMenu.askAgent'), icon: 'message' as const, onClick: () => { isAsked.current = isMore.value; onAskAgent(); } };
   const action = (label: string, icon: IconRef, onClick: () => void, disabled = false) => (
-    <Tooltip content={label} placement="top"><IconButton label={label} icon={icon} size="sm" disabled={disabled} onClick={onClick} /></Tooltip>
+    <Tooltip content={label} placement="top"><IconButton label={label} icon={icon} size="sm" keepFocus disabled={disabled} onClick={onClick} /></Tooltip>
   );
   return (
     <view className={e.pickBar.stack}>
@@ -52,14 +57,14 @@ export function PickBar({ count, isNarrow, itemMenu, canMoveUp, canMoveDown, can
             {action(jinshuText('@jinshu.editor.blockMenu.moveUp'), 'arrow-up', () => onMove(-1), !canMoveUp)}
             {action(jinshuText('@jinshu.editor.blockMenu.moveDown'), 'arrow-down', () => onMove(1), !canMoveDown)}
             {itemMenu && (
-              <Menu label={more} size="sm" placement="top" open={isMore.value} onOpenChange={open => isMore.set(open)} items={isMore.value ? itemMenu() : []}>
-                <Tooltip content={more} placement="top"><IconButton label={more} icon="more-vertical" size="sm" /></Tooltip>
+              <Menu label={more} size="sm" placement="top" open={isMore.value} onOpenChange={open => { isMore.set(open); if (!open && !isAsked.current) onMenuClose(); isAsked.current = false; }} items={isMore.value ? [...itemMenu(), ...(isNarrow && canAskAgent ? [ask] : [])] : []}>
+                <Tooltip content={more} placement="top"><IconButton label={more} icon="more-vertical" size="sm" keepFocus /></Tooltip>
               </Menu>
             )}
             {action(jinshuText('@jinshu.editor.pick.duplicate'), 'layers', onDuplicate)}
             {action(jinshuText('@jinshu.editor.pick.cut'), CUT_ICON, onCut)}
             {action(jinshuText('@jinshu.editor.pick.copy'), 'copy', onCopy)}
-            {canAskAgent && action(jinshuText('@jinshu.editor.blockMenu.askAgent'), 'message', onAskAgent)}
+            {canAskAgent && !(isNarrow && itemMenu) && action(ask.label, ask.icon, ask.onClick)}
             {action(jinshuText('@jinshu.editor.pick.delete'), 'delete', onDelete)}
           </view>
         </scroll>

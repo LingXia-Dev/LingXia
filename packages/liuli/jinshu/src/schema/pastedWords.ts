@@ -31,19 +31,22 @@ const decoded = (text: string) =>
 
 /** Characters that show nothing where they stand: soft hyphens, joiners, the kind of an emoji. */
 const UNDRAWN_RE = /[\u00ad\u200b-\u200d\u2060\ufe0e\ufe0f\ufeff]/g;
-const WORD = '[\\p{L}\\p{N}\\ue000]+';
-/** What changes the number it stands at, what stands between two numbers, and the pictures people tick and warn with. */
-const SIGN = [
-  '(?<![\\p{L}\\p{N}\\-+)\\]])[-+±](?=\\p{Sc}? ?[.,]?\\d)',
-  '(?<=\\d ?)[-+±:/×÷=](?= ?[-+]?\\p{Sc}?\\d)',
-  '(?<=\\d)[.,](?=\\d)',
-  '(?<=\\d ?)(?:[‰°]|%(?![\\da-f]{2}))',
-  '\\p{Sc}(?= ?[-+]?[.,]?\\d)|(?<=\\d ?)\\p{Sc}',
-  '(?:[<≤≥≈≠]|(?<!~)~|(?<=[^\\s>] ?)>)(?= ?[-+]?\\p{Sc}?\\d)',
-  '[\\u2600-\\u27bf\\u{1f000}-\\u{1faff}]',
-].join('|');
-const WORDS_RE = new RegExp(`${WORD}|${SIGN}`, 'gu');
-const WORD_RE = new RegExp(WORD, 'u');
+const WORD_RE = /[\p{L}\p{N}\ue000]/u;
+/**
+ * A word, what changes the number it stands at, what stands between two numbers, and the pictures people tick and warn with.
+ * In one piece: the build spells out \p{…} for HarmonyOS only where it stands in the pattern itself.
+ */
+const WORDS_RE = new RegExp(
+  '[\\p{L}\\p{N}\\ue000]+' +
+    '|(?<![\\p{L}\\p{N}\\-+)\\]])[-+±](?=\\p{Sc}? ?[.,]?\\d)' +
+    '|(?<=\\d ?)[-+±:/×÷=](?= ?[-+]?\\p{Sc}?\\d)' +
+    '|(?<=\\d)[.,](?=\\d)' +
+    '|(?<=\\d ?)(?:[‰°]|%(?![\\da-f]{2}))' +
+    '|\\p{Sc}(?= ?[-+]?[.,]?\\d)|(?<=\\d ?)\\p{Sc}' +
+    '|(?:[<≤≥≈≠]|(?<!~)~|(?<=[^\\s>] ?)>)(?= ?[-+]?\\p{Sc}?\\d)' +
+    '|[\\u2600-\\u27bf\\u{1f000}-\\u{1faff}]',
+  'gu',
+);
 
 /** As they sound: a page can show them in capitals its HTML does not have. Every dash is the same one. */
 export const plainly = (text: string) => text.normalize('NFKC').toLowerCase().replace(UNDRAWN_RE, '').replace(/[\u2010-\u2015\u2212]/g, '-');

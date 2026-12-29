@@ -69,7 +69,7 @@ test('a field scrolled far away comes back with its text and its caret', async (
     await rest();
     assert.equal(field(page).props.inputValue, '**Written** here.');
     assert.deepEqual(caretOf(page), [9, 9]);
-    page.key(field(page), 'Mod+B');
+    page.key(field(page), 'Mod+B', { selection: { start: 9, end: 9 } });
     await rest();
     assert.deepEqual(caretOf(page), [7, 7]);
     await rest(lists.scrollTo(401));

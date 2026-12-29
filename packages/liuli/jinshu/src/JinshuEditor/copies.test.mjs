@@ -93,7 +93,7 @@ for (const format of ['json', 'markdown']) {
         const field = isPicked ? heldIn('to') : areas('to').at(-1);
         assert.ok(field, `${said}: a field`);
         // A line of its own takes a paste as letters, without the breaks.
-        if (field.tag === 'input') screen.paste(field, { text: ' ' + clip.text.replace(/\s*\n\s*/g, ' ') });
+        if (field.tag === 'input' || field.props.ariaLabel === 'Document title') screen.paste(field, { text: ' ' + clip.text.replace(/\s*\n\s*/g, ' ') });
         else {
           if (!isPicked) screen.selectText(field, field.props.inputValue.length, field.props.inputValue.length);
           screen.paste(field, clip);

@@ -48,6 +48,7 @@ export interface ToolbarContext {
   readonly marks: Local<string>;
   readonly link: Local<LinkAt | null>;
   readonly math: Local<boolean>;
+  readonly linkText: ElementHandle;
   readonly linkAddress: ElementHandle;
 
   readonly undo: () => void;
@@ -71,6 +72,8 @@ export interface ToolbarContext {
   readonly insertKind: (kind: string, after?: string | null, size?: TableSize) => void;
   /** What the block worked in can become. During render only. */
   readonly turnIntoItems: () => MenuEntry[];
+  /** Back to the field being edited, once a menu closes. */
+  readonly focusField: (menuOf?: string) => void;
 }
 
 /** What is typed in the panel of a formula, or of a link: `href` with the words it shows, or only words while the address is none. */
@@ -232,7 +235,7 @@ export function InsertButton({ tools, after, disabled, onOpenChange }: {
       label={label}
       placement={after === undefined ? 'top' : 'bottom'}
       open={isOpen.value}
-      onOpenChange={setOpen}
+      onOpenChange={open => { setOpen(open); if (!open) tools.focusField(after); }}
       panelClassName={e.insertPanel.panel}
       content={isOpen.value && (
         <InsertPanel
@@ -266,7 +269,7 @@ function QuickInsert({ tools, id, icon, disabled }: { readonly tools: ToolbarCon
       label={label}
       placement="top"
       open={isOpen.value}
-      onOpenChange={open => isOpen.set(open)}
+      onOpenChange={open => { isOpen.set(open); if (!open) tools.focusField(); }}
       content={isOpen.value && (
         <DesktopTablePicker
           onInsert={size => {
@@ -306,16 +309,18 @@ function LinkButton({ tools, place, disabled }: { readonly tools: ToolbarContext
     <Popover
       placement="top"
       open={at !== null}
-      initialFocus={at?.target.label ? tools.linkAddress : undefined}
+      initialFocus={at?.target.label ? tools.linkAddress : tools.linkText}
       onOpenChange={open => {
         if (open) return tools.openLink(place);
         tools.link.set(null);
         tools.typeForm(null);
+        tools.focusField();
       }}
       title={title}
       content={at && (
         <LinkPanel
           target={at.target}
+          textField={tools.linkText}
           addressField={tools.linkAddress}
           {...tools.linkPlaces()}
           onTyped={tools.typeForm}
@@ -365,7 +370,8 @@ function MathButton({ tools, canInline, disabled }: { readonly tools: ToolbarCon
       onOpenChange={open => {
         if (!open) {
           isOpen.set(false);
-          return tools.typeForm(null);
+          tools.typeForm(null);
+          return tools.focusField();
         }
         if (!tools.openMath()) return;
         id.current = newBlockId('m');
@@ -435,8 +441,8 @@ export function FormatBubble({ tools, taken }: { readonly tools: ToolbarContext;
 function TurnInto({ tools, kind, disabled }: { readonly tools: ToolbarContext; readonly kind: string; readonly disabled: boolean }) {
   const isOpen = useLocal(false);
   return (
-    <Menu label={jinshuText('@jinshu.editor.format.turnInto')} placement="top" size="sm" open={isOpen.value} onOpenChange={open => isOpen.set(open)} items={isOpen.value ? tools.turnIntoItems() : []}>
-      <Button label={blockTypeLabel(kind)} endIcon="chevron-down" size="sm" variant="ghost" disabled={disabled} data-testid={testIdOf(tools, 'turn-into')} />
+    <Menu label={jinshuText('@jinshu.editor.format.turnInto')} placement="top" size="sm" open={isOpen.value} onOpenChange={open => { isOpen.set(open); if (!open) tools.focusField(); }} items={isOpen.value ? tools.turnIntoItems() : []}>
+      <Button label={blockTypeLabel(kind)} endIcon="chevron-down" size="sm" variant="ghost" keepFocus disabled={disabled} data-testid={testIdOf(tools, 'turn-into')} />
     </Menu>
   );
 }
@@ -453,6 +459,8 @@ export interface ToolbarPillProps {
   readonly ed: EditorContext;
   /** On top of the keyboard, sharing its row with Done. */
   readonly isKeyboardBar: boolean;
+  /** Something beside it needs the room more. */
+  readonly givesWay: boolean;
   /** Whether there is room for the formats, or text being edited that wants them. */
   readonly showFormats: boolean;
   /** Off while the document is edited as source. */
@@ -471,7 +479,7 @@ export interface ToolbarPillProps {
 }
 
 /** The floating pill: undo, inserts, the block's kind, marks and `+`; short of room it scrolls, with a way to each end. */
-export function ToolbarPill({ tools, ed, isKeyboardBar, showFormats, isBlocks, taken, turnIntoKind, canTurnInto, hasUndo, canUndo, canRedo, indents, block }: ToolbarPillProps) {
+export function ToolbarPill({ tools, ed, isKeyboardBar, givesWay, showFormats, isBlocks, taken, turnIntoKind, canTurnInto, hasUndo, canUndo, canRedo, indents, block }: ToolbarPillProps) {
   // Which scroll edges the row rests at: a chevron stands at the one tools hide under.
   const edges = useLocal<{ start: boolean; end: boolean }>({ start: true, end: true });
   // The edges are told only as they change, so whether the row fits is read from its laid-out width.
@@ -483,13 +491,13 @@ export function ToolbarPill({ tools, ed, isKeyboardBar, showFormats, isBlocks, t
     const label = jinshuText(edge === 'start' ? '@jinshu.editor.toolbarStart' : '@jinshu.editor.toolbarEnd');
     return (
       <Tooltip content={label} placement="top">
-        <IconButton label={label} icon={edge === 'start' ? 'chevron-start' : 'chevron-end'} size="sm" onClick={() => reveal(`${tools.fieldId}-tools-${edge}`)} />
+        <IconButton label={label} icon={edge === 'start' ? 'chevron-start' : 'chevron-end'} size="sm" keepFocus onClick={() => reveal(`${tools.fieldId}-tools-${edge}`)} />
       </Tooltip>
     );
   };
   const quick = showFormats ? QUICK_INSERTS.filter(item => (item.id !== 'image' || tools.hasMedia) && allows(tools, { block: item.id })) : [];
   return (
-    <view role="toolbar" aria-label={jinshuText('@jinshu.editor.toolbar')} className={isKeyboardBar ? e.toolbar.keyboard : e.toolbar.base}>
+    <view role="toolbar" aria-label={jinshuText('@jinshu.editor.toolbar')} className={isKeyboardBar ? e.toolbar.keyboard : cx(e.toolbar.base, givesWay && e.toolbar.givesWay)}>
       {jump('start')}
       <scroll
         className={e.toolbarScroll.base}
@@ -499,14 +507,14 @@ export function ToolbarPill({ tools, ed, isKeyboardBar, showFormats, isBlocks, t
         <view className={e.toolbarRow.base} onLayout={({ width }) => { if (width !== widths.value.row) widths.set({ ...widths.value, row: width }); }}>
           <view id={`${tools.fieldId}-tools-start`} aria-hidden className={e.toolbarRow.marker} />
           {hasUndo && <>
-          <Tooltip content={withKeys(jinshuText('@jinshu.editor.undo'), 'Mod+Z')} placement="top"><IconButton label={jinshuText('@jinshu.editor.undo')} icon="undo" size="sm" disabled={!canUndo} onClick={() => tools.undo()} /></Tooltip>
-          <Tooltip content={withKeys(jinshuText('@jinshu.editor.redo'), 'Mod+Shift+Z')} placement="top"><IconButton label={jinshuText('@jinshu.editor.redo')} icon="redo" size="sm" disabled={!canRedo} onClick={() => tools.redo()} /></Tooltip>
+          <Tooltip content={withKeys(jinshuText('@jinshu.editor.undo'), 'Mod+Z')} placement="top"><IconButton label={jinshuText('@jinshu.editor.undo')} icon="undo" size="sm" keepFocus disabled={!canUndo} onClick={() => tools.undo()} /></Tooltip>
+          <Tooltip content={withKeys(jinshuText('@jinshu.editor.redo'), 'Mod+Shift+Z')} placement="top"><IconButton label={jinshuText('@jinshu.editor.redo')} icon="redo" size="sm" keepFocus disabled={!canRedo} onClick={() => tools.redo()} /></Tooltip>
           <ToolbarSep />
           </>}
           {indents && (
             <>
-              <Tooltip content={jinshuText('@jinshu.editor.blockMenu.outdent')} placement="top"><IconButton label={jinshuText('@jinshu.editor.blockMenu.outdent')} icon={OUTDENT_ICON} size="sm" disabled={indents === 'in' || indents === 'neither'} onClick={() => tools.indent(-1)} /></Tooltip>
-              <Tooltip content={jinshuText('@jinshu.editor.blockMenu.indent')} placement="top"><IconButton label={jinshuText('@jinshu.editor.blockMenu.indent')} icon={INDENT_ICON} size="sm" disabled={indents === 'out' || indents === 'neither'} onClick={() => tools.indent(1)} /></Tooltip>
+              <Tooltip content={jinshuText('@jinshu.editor.blockMenu.outdent')} placement="top"><IconButton label={jinshuText('@jinshu.editor.blockMenu.outdent')} icon={OUTDENT_ICON} size="sm" keepFocus disabled={indents === 'in' || indents === 'neither'} onClick={() => tools.indent(-1)} /></Tooltip>
+              <Tooltip content={jinshuText('@jinshu.editor.blockMenu.indent')} placement="top"><IconButton label={jinshuText('@jinshu.editor.blockMenu.indent')} icon={INDENT_ICON} size="sm" keepFocus disabled={indents === 'out' || indents === 'neither'} onClick={() => tools.indent(1)} /></Tooltip>
               <ToolbarSep />
             </>
           )}

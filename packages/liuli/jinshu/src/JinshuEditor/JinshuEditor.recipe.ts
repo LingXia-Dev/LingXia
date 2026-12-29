@@ -56,7 +56,8 @@ export const jinshuEditorRecipe = {
   /** `scrollable`: the editor's own scroll; the app bounds it. */
   scroll: {
     base: 'w-full min-h-0 break-words',
-    list: 'w-full grow basis-0 min-h-0',
+    /** Never without a line's height: rows out of sight are taken down, the one being typed in too. */
+    list: 'w-full grow basis-0 min-h-12',
   },
   /** As the reader's: a word of the document longer than its line is cut. */
   root: {
@@ -81,18 +82,22 @@ export const jinshuEditorRecipe = {
     // On a compact phone screen, the active editor's dock pins to the bottom of the page instead of floating mid-scroll above later sections.
     mobileDock: 'fixed start-0 end-0 bottom-0 z-10 pt-2 pb-2',
     keyboard: 'fixed start-0 end-0 z-20 flex-row items-center gap-1.5 border-t border-line bg-surface-raised ps-1.5 pe-2 py-1',
+    squeezed: 'hidden',
     /** With a nested block's bar: it takes a full line of its own above the formatting. */
     keyboardStacked: 'flex-wrap',
   },
   /** One row, centered under the document: the pill, then the status; short of room the pill narrows and scrolls. */
   footerInner: {
-    base: 'w-full flex-row items-center justify-center gap-2 px-2',
+    base: 'w-full flex-row items-center justify-center gap-2',
+    wide: 'px-2',
     keyboard: 'grow min-w-0 flex-row items-center gap-1.5',
   },
   /** Floating formatting & insert capsule ahead of the status; flat inside the phone keyboard bar. */
   toolbar: {
     base: 'relative max-w-full min-w-0 flex-row items-center rounded-container border border-line bg-surface-raised px-1.5 py-1 shadow-raised',
     keyboard: 'relative grow min-w-0 flex-row items-center',
+    // Beside what is offered for several blocks: it scrolls and says so, so it narrows first.
+    givesWay: 'shrink-[9999]',
   },
   toolbarScroll: {
     base: 'max-w-full min-w-0 overflow-x-auto',
@@ -219,7 +224,7 @@ export const jinshuEditorRecipe = {
     body: 'grow min-w-0',
   },
   title: {
-    input: 'w-full bg-canvas/0 placeholder:text-muted',
+    input: 'w-full p-0 bg-canvas/0 placeholder:text-muted',
     button: 'w-full text-start rounded-checkbox hover:bg-text/5',
     empty: 'text-muted',
   },
@@ -253,15 +258,17 @@ export const jinshuEditorRecipe = {
     // Takes no height: the handles float beside the first line, so showing them moves nothing.
     base: 'relative w-22 shrink-0 self-stretch',
     handles: 'absolute end-0 -top-1 flex-row items-center gap-0.5',
+    // The caret's block while the pointer is on another one: for the keyboard and a screen reader still there.
+    quiet: 'opacity-0 focus-within:opacity-100',
     spacer: 'w-22 shrink-0',
-    // Lines suggestions and the slash menu up with the blocks past the gutter.
-    indent: 'ps-22',
+    // Lines suggestions and the slash menu up with the blocks past the gutter and the row's gap.
+    indent: 'ps-23.5',
   },
   /** The blocks, reorderable by dragging; nothing else sits among them. */
   blocks: {
     base: 'w-full',
-    // A list clips what stands out of it: room for the change bar.
-    rows: '-mx-3 px-3',
+    // A list clips what stands out of it: room for the change bar, and for the actions of a block in another.
+    rows: '-ms-3 ps-3 -me-8 pe-8',
   },
   /** A block's drag handle: in the gutter on desktop, at the start of a selected block's bar on touch. */
   grip: {
@@ -294,7 +301,8 @@ export const jinshuEditorRecipe = {
   },
   objectBlock: {
     base: 'relative gap-2 rounded-container',
-    selected: 'ring-2 ring-accent p-1',
+    // Over the block and inside its edges: selecting moves nothing, and a narrow page cuts nothing off.
+    selected: 'absolute inset-0 z-10 rounded-container inset-ring-2 inset-ring-accent pointer-events-none',
     // Coarse pointer: an unselected media or table block is one target that selects it.
     hit: 'absolute inset-0 rounded-container',
     /** A replacement on its way: the new file over the old one, with how far its upload got. */

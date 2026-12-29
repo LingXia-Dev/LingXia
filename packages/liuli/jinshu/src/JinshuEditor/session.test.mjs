@@ -258,7 +258,7 @@ async function session(format, seed, length) {
       for (const letter of draw(3) === 0 ? ` ${token()}`.slice(0, 1 + draw(3)) : token()) {
         if (letter === ' ' && (!isPlain || to === 0 || to === valueOf().length)) continue;
         const was = valueOf();
-        if (field().tag !== 'input') screen.selectText(field(), to, to);
+        if (field().props.onSelectionChange) screen.selectText(field(), to, to);
         const composing = keyboard && letter !== ' ';
         screen.type(field(), was.slice(0, to) + letter + was.slice(to), { composing });
         const text = now[index].slice(0, inWords) + letter + now[index].slice(inWords);
@@ -284,7 +284,7 @@ async function session(format, seed, length) {
     async 'type and take back'(index) {
       const { key } = placesOf(source.getState().doc)[index];
       const [was, text] = [valueOf(), now[index]];
-      if (field().tag !== 'input') screen.selectText(field(), was.length, was.length);
+      if (field().props.onSelectionChange) screen.selectText(field(), was.length, was.length);
       screen.type(field(), `${was}Z`);
       wrote(key, changed(index, `${text}Z`));
       await check('one letter');
@@ -739,7 +739,7 @@ test('every command writes what was typed as a step of its own first, wherever i
   const files = [
     // What sends ops, and what commits the block's field: with all others, as it is left, or for what was done in it.
     [/\bsendOps\(|t: 'ops'/, { 'JinshuEditor.tsx': ['sendOps', 'writeTyped', 'writeStep', 'splitTyped'], 'BlockEditors.tsx': [] }],
-    [/(?<!onBlur.*)\bcommitField\(/, { 'JinshuEditor.tsx': ['commitField', 'flushDraft', 'leaveField', 'placeDraft', 'onFieldInput'], 'BlockEditors.tsx': [] }],
+    [/(?<!onBlur.*)\bcommitField\(/, { 'JinshuEditor.tsx': ['commitField', 'flushDraft', 'leaveField', 'writeFormat', 'onFieldInput'], 'BlockEditors.tsx': [] }],
   ];
   for (const [what, allowed] of files) for (const [file, names] of Object.entries(allowed)) {
     const lines = readFileSync(new URL(file, import.meta.url), 'utf8').split('\n');

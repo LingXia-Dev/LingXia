@@ -9,7 +9,8 @@ import { jinshuEditorRecipe as e } from './JinshuEditor.recipe';
 export interface LinkPanelProps {
   /** What the panel opened on; its label and address fill the fields. */
   readonly target: LinkTarget;
-  /** Focuses the address field. */
+  /** The two fields, for the focus: the words, and the address. */
+  readonly textField: ElementHandle;
   readonly addressField: ElementHandle;
   /** The headings a link can point to. */
   readonly sections: readonly { readonly id: string; readonly label: string }[];
@@ -22,7 +23,7 @@ export interface LinkPanelProps {
   readonly onRemove: () => void;
 }
 
-export function LinkPanel({ target, addressField, sections, allowedLxApps, hasTarget, onApply, onTyped, onRemove }: LinkPanelProps) {
+export function LinkPanel({ target, textField, addressField, sections, allowedLxApps, hasTarget, onApply, onTyped, onRemove }: LinkPanelProps) {
   const errorId = useId();
   const label = useLocal(target.label);
   const address = useLocal(target.href ?? '');
@@ -55,6 +56,7 @@ export function LinkPanel({ target, addressField, sections, allowedLxApps, hasTa
   return (
     <view className={e.link.base}>
       <input
+        ref={textField}
         aria-label={jinshuText('@jinshu.editor.link.text')}
         bind={label}
         placeholder={jinshuText('@jinshu.editor.link.textPlaceholder')}

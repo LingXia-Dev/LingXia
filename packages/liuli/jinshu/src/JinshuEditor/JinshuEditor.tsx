@@ -163,7 +163,7 @@ import { shapeOfCard } from './suggestionChanges';
 import { changePage } from '../JinshuDiff/DiffEntry';
 import { jinshuEditorRecipe as e } from './JinshuEditor.recipe';
 import { allFields, captionField, cellPart, dialectOf, fieldAtRow, fieldIn, fieldOf, bareLatex, fieldOps, fieldRuns, fieldTarget, fieldText, isOneLine, keptLetters, rowOf, runsOps, shorthandOptions, takesMarks, untyped, type Field, type FieldKind, type FieldPart } from './fields';
-import { editAt, heldIn, withEdit, type TypedOver } from './textEdits';
+import { editAt, replacedAt, heldIn, withEdit, type TypedOver } from './textEdits';
 import { editList, holdsItem, indentRow, listOf, listRows, outdentRow, placeItems, placeInList, placeOutOfList, shiftRow, splitItem, type ListRow } from './listTree';
 import { isListKind, itemsAs } from './itemTurn';
 import { isOverText, lineOf, runPieces, textPieces } from '../internal/longText';
@@ -202,6 +202,7 @@ import {
   marksAt,
   offsetPast,
   pasteLinkAt,
+  markSpans,
   movedRange,
   textSpans,
   respelled,
@@ -533,6 +534,8 @@ const SAVED_PATH = [
 const TYPING_TOLD_MS = 500;
 /** A pause in typing this long ends its undo step. */
 const TYPING_PAUSE_MS = 500;
+/** The least height above a phone's keyboard for its bar, in pt: the page's own top bar, a line of text and the bar. */
+const BAR_ROOM = 176;
 /** Moves remembered; an undo further back selects nothing. */
 const MOST_MOVES = 200;
 /** The nodes taken from the page for what is drawn beside it: suggestions for blocks that are gone, a text being written. */
@@ -645,6 +648,24 @@ interface OpenedField {
   readonly base: number;
 }
 const NO_FIELD: OpenedField = { id: null, part: null, kind: null, row: -1, text: '', runs: [], sent: null, base: 0 };
+
+/** What a field on the device holds, as the handlers of one drawing hear it. */
+interface ShownText {
+  id: string;
+  part: FieldPart;
+  /** Its words, without the marker that made the block. */
+  text: string;
+  /** The marker its field still has before the words. */
+  lead: string;
+  /** A marker just taken out of the text; the next input says whether the field still has it. */
+  marker: string;
+  /** The caret as the last key that changed the text was pressed: a key that says it again was pressed before that showed. */
+  past: TextRange | null;
+  /** The caret the device said last, in `text`. */
+  at: TextRange | null;
+  /** The draft as formatting left it since: the last put a caret at `from` in `text` to `to` in the draft. */
+  formatted: { readonly text: string; readonly from: TextRange | null; readonly to: TextRange } | null;
+}
 
 /** Typed text the document did not take; `stale` when someone changed the block meanwhile. */
 interface LostText extends DraftText {
@@ -943,6 +964,8 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
     showDoc(doc, { ...patch, revision: got.revision });
     followField(step?.isHere ? step.from : null, columnMoves.current.splice(0), before);
     followHeld();
+    // Its menu went with the block and says no more that it closed.
+    if (openGutterId.value !== null && !placeNow(openGutterId.value)) openGutterId.set(null);
     settleRefused();
   };
   /** The document an undo or redo makes may be in what arrives from here on. */
@@ -1183,6 +1206,12 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
   const stepping = useRef<{ readonly from: JinshuDocument; readonly behind: number; readonly isHere: boolean } | null>(null);
   // The field's text as its last input left it: a bound field holds the new text by the time its input arrives.
   const typedText = useRef('');
+  /** What the field of the last drawing holds on the device. */
+  const shownText = useRef<ShownText | null>(null);
+  /** Where the caret stood as a word ended in the field `shown`, and where others' words put in at that moment moved it. */
+  const wordEnd = useRef<{ readonly shown: ShownText | null; readonly from: TextRange; readonly to: TextRange } | null>(null);
+  /** An input made another block of the open one. */
+  const isReopened = useRef(false);
   // What the field and the document last agreed on, and where it was edited since.
   const typedOver = useRef<TypedOver>({ text: '', edits: [] });
   // Where the caret or selection is in the open field; read when a format applies, so moving it renders nothing.
@@ -1193,6 +1222,8 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
   // The open field's editor: the caret and page edits go through it.
   const draftEditor = useEditor();
   const codeEditor = useEditor();
+  /** The field of the open code that had the focus last: its words, its language or its file name. */
+  const codeFocus = useRef<Editor | null>(null);
   // Where a table goes while its size is asked for, on touch.
   const tableOpen = useLocal<{ readonly after?: string | null } | null>(null);
   // Whether text is selected, and the marks around the caret: written only when they change.
@@ -1210,6 +1241,7 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
   // The open link panel: what it opened on, and which button it opens from, the bottom bar's or the one beside the selection.
   const linkPanel = useLocal<LinkAt | null>(null);
   const mathOpen = useLocal(false);
+  const linkText = useElement();
   const linkAddress = useElement();
   const hoveredId = useLocal<string | null>(null);
   const openedAt = useLocal('');
@@ -1362,8 +1394,8 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
   const reloaded = useLocal(false);
   const reloadedFor = useTimer();
 
-  // Link & Equation popover state (triggers own open/close via native popoverTarget; incrementing epoch closes after insert)
-  const gutterAddId = useLocal<string | null>(null);
+  // The block whose handles have a menu or the insert panel open.
+  const openGutterId = useLocal<string | null>(null);
   // The last drag-reorder's place, said by a status line: the engine moves the block but says nothing.
   const movedTo = useLocal({ place: 0, count: 0 });
 
@@ -1728,6 +1760,19 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
     else if (selectedBlock && !isCoarse) refocusSelection();
     else root.focus();
   };
+  const focusTaken = useRef(false);
+  /**
+   * A menu that closes, chosen from or not, leaves the caret where it was, with the keyboard a phone put away for it.
+   * The menu of a block the caret is not in leaves it alone: the page would jump back to the caret.
+   */
+  const focusField = (menuOf?: string) => {
+    const isTaken = focusTaken.current;
+    focusTaken.current = false;
+    const block = menuOf === undefined ? undefined : placeNow(menuOf)?.block;
+    if (isTaken || (menuOf !== undefined && !(block && holdsBlock(block, activeId.value)))) return;
+    if (openField()) draftEditor.focus();
+    else if (activeBlock?.type === 'code') (codeFocus.current ?? codeEditor).focus();
+  };
   const settle = (answer: () => unknown) => () => {
     answer();
     focusDocument();
@@ -2070,7 +2115,8 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
     isTitlePaste.current = true;
     return () => { isTitlePaste.current = false; };
   };
-  const typeTitle = (text: string, event?: { readonly composing: boolean }) => {
+  const typeTitle = (typed: string, event?: { readonly composing: boolean }) => {
+    const text = typed.replace(/\r\n|[\r\n\u2028\u2029]/g, ' ');
     beforeTyping('title', event?.composing);
     composing.set(!!event?.composing);
     showTitle(text);
@@ -2471,6 +2517,7 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
     activeId.set(id);
     activePart.set(part);
     takeText(field);
+    isReopened.current = true;
     const length = draftText.value.length;
     setCaret(caret === 'start' ? { start: 0, end: 0 } : caret === 'end' ? { start: length, end: length } : caret);
     sendMsg({ t: 'focus', blockIds: id === tailLine.value ? [] : [field.kind === 'item' ? field.row.item.id : id] });
@@ -3656,6 +3703,14 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
 
   /** Saves a formatting command as one step and keeps its selection. */
   const placeDraft = (next: FormattedText): void => {
+    const shown = shownText.current;
+    const [held, caret] = [draftText.value, caretRange()];
+    writeFormat(next);
+    if (!shown || !isAt(shown.id, shown.part)) return;
+    const from = shown.at ?? (held === shown.text ? caret : null);
+    shown.formatted = held === shown.text || held === shown.formatted?.text ? { text: draftText.value, from, to: caretRange() } : null;
+  };
+  const writeFormat = (next: FormattedText): void => {
     if (composing.value) composing.set(false);
     const span = changedSpan(draftText.value, next.text);
     if (span.start < span.end || span.text) draftEditor.replaceRange(span.start, span.end, span.text);
@@ -3744,10 +3799,16 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
 
   /** Starts the step of a paste, which the field may put in itself. */
   const startPaste = (event: Pick<PasteEvent, 'selection' | 'text'>) => {
+    const shown = shownText.current;
+    if (shown) {
+      shown.at = event.selection;
+      settleFormat(shown, event.selection);
+    }
     const before = draftText.value;
+    const at = placeInDraft(shown, event.selection);
     const write = startStep();
     if (!write) return null;
-    const selection = movedRange(before, draftText.value, event.selection);
+    const selection = movedRange(before, draftText.value, at);
     pendingPaste.current = { selection, text: draftText.value.slice(0, selection.start) + event.text.replace(/\r\n?/g, '\n') + draftText.value.slice(selection.end) };
     return write;
   };
@@ -4053,10 +4114,8 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
     return null;
   };
 
-  /** `shown` is what the field held before this input: several can come before the next render. */
-  const onFieldInput = (next: string, event?: { readonly composing: boolean }, shown?: { text: string }) => {
-    const from = shown?.text;
-    if (shown) shown.text = next;
+  /** `from` is what the field held before this input. */
+  const onFieldInput = (next: string, event?: { readonly composing: boolean }, from?: string) => {
     const finishing = composing.value && !event?.composing;
     afterRule.current = null;
     const typedIn = openField();
@@ -4091,7 +4150,9 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
     const caret = same ? caretRange().end : edit.start + edit.text.length;
     if (!same) selection.current = { start: caret, end: caret };
     if (finishing && !paste && fieldText(field, docFormat) !== opened.current.text) {
+      const from = caretRange();
       followField();
+      wordEnd.current = { shown: shownText.current, from, to: caretRange() };
       noteTyping();
       return;
     }
@@ -4662,8 +4723,14 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
     const range = linkPanel.value ? linkRange.current! : mathOpen.value && mathRange.current ? mathRange.current : caretRange();
     return { field, inHeading: field.kind === 'heading', text: draftText.value, range, options: typedOptions(field) };
   };
+  /** A command for the words picked works on the text its field shows. */
+  const startInline = () => {
+    const shown = shownText.current;
+    if (shown?.at && isAt(shown.id, shown.part)) settleFormat(shown, shown.at);
+    return startStep();
+  };
   const applyFormatButton = (mark: ShorthandMark) => {
-    if (!startStep()) return;
+    if (!startInline()) return;
     const at = inlineField();
     if (!at || (at.inHeading && HEADING_LESS.includes(mark))) return;
     placeDraft(toggleMarkAt(at.text, at.range, mark, markPlaceholder, at.options));
@@ -4671,7 +4738,7 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
   };
   /** Opens the link panel, on the link at the caret or the selected words; Mod+K without a `place` takes the nearest button. */
   const openLink = (place?: 'toolbar' | 'bubble') => {
-    if (!startStep()) return;
+    if (!startInline()) return;
     const at = inlineField();
     if (!at || !allows({ mark: 'link' })) return;
     linkRange.current = at.range;
@@ -4679,7 +4746,7 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
     linkPanel.set({ place: place ?? (env.pointer === 'fine' && at.range.start < at.range.end ? 'bubble' : 'toolbar'), target });
   };
   const openMath = (): boolean => {
-    if (!startStep()) return false;
+    if (!startInline()) return false;
     mathRange.current = inlineField()?.range ?? null;
     mathOpen.set(true);
     return true;
@@ -5476,6 +5543,8 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
   const isEditingText = !readOnly && activeField !== null && activeField.kind !== 'math';
   const isEditingCode = !readOnly && activeId.value !== null && activeBlock?.type === 'code' && activeBlock.id === activeId.value;
   const isKeyboardBar = !isDesktop && (isEditingText || isEditingCode);
+  // On a phone held sideways the keyboard may leave no line of text beside the bar: the text stays, the bar goes.
+  const isBarSqueezed = isKeyboardBar && env.keyboard.height > 0 && env.viewport.height - env.keyboard.height < BAR_ROOM;
   /** Which of Tab and Shift+Tab have something to do, for a keyboard that has neither. */
   const indents: IndentsOffered | null = !isKeyboardBar ? null
     : isEditingCode ? 'both'
@@ -6043,21 +6112,84 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
     event.preventDefault();
     run();
   };
-  const fieldKeys = (kind: FieldKind): EditorKeys => ({
+  /** What this drawing's field holds. Its handlers hear the device until the next drawing is there. During render only. */
+  const drawnText = (id: string, part: FieldPart): ShownText => (shownText.current = { id, part, text: draftText.value, lead: '', marker: '', past: null, at: null, formatted: null });
+  /** Where a place in the field is in the draft, which can have others' words the field does not show yet. */
+  const placeInDraft = (shown: ShownText | null, range: TextRange): TextRange => {
+    if (!shown) return range;
+    const before = (shown.marker || shown.lead).length;
+    const at = { start: Math.max(0, range.start - before), end: Math.max(0, range.end - before) };
+    const { text, formatted } = shown;
+    if (!formatted) return movedRange(text, draftText.value, at);
+    return movedRange(formatted.text, draftText.value, inFormatted(shown, at) ?? movedRange(text, formatted.text, at));
+  };
+  /** Where a place in the unformatted text is in the formatted one; undefined when it cuts through what formatting put there. */
+  const inFormatted = ({ text, formatted }: ShownText, range: TextRange): TextRange | undefined => {
+    if (!formatted) return undefined;
+    const { start, end } = range;
+    if (formatted.from?.start === start && formatted.from.end === end) return formatted.to;
+    const whole = changedSpan(text, formatted.text);
+    const grown = formatted.text.length - text.length;
+    if (end < whole.start) return range;
+    if (start > whole.end) return { start: start + grown, end: end + grown };
+    if (start <= whole.start && end >= whole.end && end - start > whole.end - whole.start) return { start, end: end + grown };
+    const spans = markSpans(text, formatted.text);
+    const at = spans && movedRange(text, formatted.text, range, spans);
+    const isWhole = at && (spans.every(span => span.text === '') || formatted.text.slice(at.start, at.end) === text.slice(start, end));
+    return isWhole ? at : undefined;
+  };
+  /** Formatting that does not show yet gives way to a key or paste that cuts through it: the words are the ones on the screen. */
+  const settleFormat = (shown: ShownText, range: TextRange) => {
+    if (!shown.formatted || shown.formatted.text !== draftText.value || inFormatted(shown, range)) return;
+    shown.formatted = null;
+    writeFormat({ text: shown.text, start: range.start, end: range.end });
+  };
+  /** As `placeInDraft`, also where the caret is said as it was before others' words went in at a word's end. */
+  const caretInDraft = (shown: ShownText, range: TextRange): TextRange => {
+    const ended = wordEnd.current;
+    if (ended?.shown && isAt(ended.shown.id, ended.shown.part) && ended.from.start === range.start && ended.from.end === range.end) return ended.to;
+    wordEnd.current = null;
+    return placeInDraft(shown, range);
+  };
+  /** A key acts where the caret is as it is pressed: what `onSelectionChange` said last can be older. */
+  const atCaret = (shown: ShownText, keys: EditorKeys): EditorKeys =>
+    Object.fromEntries((Object.entries(keys) as [string, (event: EditorKeyEvent) => void][]).map(([key, act]) => [key, (event: EditorKeyEvent) => {
+      // Behind a key that changed the text or went to another field, the caret is where that key left it.
+      const { start, end } = event.selection;
+      const isBehind = !isAt(shown.id, shown.part) || (shown.past?.start === start && shown.past.end === end);
+      shown.at = { start, end };
+      if (!isBehind) {
+        settleFormat(shown, shown.at);
+        selection.current = caretInDraft(shown, shown.at);
+      }
+      wordEnd.current = null;
+      const before = draftText.value;
+      act(event);
+      if (draftText.value !== before) shown.past = { start, end };
+    }]));
+  const fieldKeys = (kind: FieldKind, shown: ShownText): EditorKeys => atCaret(shown, {
     ArrowUp: leaveKey(-1),
     ArrowDown: leaveKey(1),
     Escape: escapeKey,
-    Backspace: event => { if (event.edge === 'start' && backspaceKey()) event.preventDefault(); },
+    Backspace: event => {
+      if (event.edge !== 'start') return;
+      // Held down, it comes again from the start of a paragraph already joined: that joins no other one.
+      if (caretRange().end > 0 || backspaceKey()) event.preventDefault();
+    },
+    Enter: event => {
+      // A formula starts on its first line, also after `$$`, which the page may not have drawn yet.
+      if (openField()?.kind === 'math') {
+        if (draftText.value.trim() === '') event.preventDefault();
+        return;
+      }
+      const choice = slash.value ? slashChoice() : undefined;
+      if (choice) pickSlash(choice.item.id);
+      else slash.set(null);
+      if (choice || enterKey()) event.preventDefault();
+    },
     ...(kind === 'math'
-      // A formula starts on its first line, also after `$$` and Enter.
-      ? { Enter: (event: EditorKeyEvent) => { if (draftText.value.trim() === '') event.preventDefault(); } }
+      ? {}
       : {
-          Enter: (event: EditorKeyEvent) => {
-            const choice = slash.value ? slashChoice() : undefined;
-            if (choice) pickSlash(choice.item.id);
-            else slash.set(null);
-            if (choice || enterKey()) event.preventDefault();
-          },
           'Mod+B': doKey(() => { if (allows({ mark: 'bold' })) applyFormatButton('**'); }),
           'Mod+I': doKey(() => { if (allows({ mark: 'italic' })) applyFormatButton('*'); }),
           'Mod+U': doKey(() => { if (allows({ mark: 'underline' })) applyFormatButton('++'); }),
@@ -6082,31 +6214,73 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
       : {}),
   });
 
+  /**
+   * What the open field hears. Several inputs can come before the next render, and an earlier one can have made
+   * another block of the text: "# " and "- " do. What is typed behind it goes there, whether the letters come from
+   * the field that still has the marker or from the new one.
+   */
+  const fieldInput = (shown: ShownText) => (text: string, event?: { readonly composing: boolean }) => {
+    if (!isAt(shown.id, shown.part)) return;
+    if (shown.marker) {
+      shown.lead = text.startsWith(shown.marker) ? shown.marker : '';
+      shown.marker = '';
+    }
+    const next = text.startsWith(shown.lead) ? text.slice(shown.lead.length) : text;
+    const { text: from, at: held, formatted } = shown;
+    const isFormatted = formatted !== null && formatted.text === typedText.current;
+    const edit = isFormatted ? replacedAt(from, next, held, formatted.from) : null;
+    const place = edit && inFormatted(shown, edit);
+    shown.text = next;
+    shown.past = null;
+    shown.at = edit && { start: edit.start + edit.text.length, end: edit.start + edit.text.length };
+    isReopened.current = false;
+    wordEnd.current = null;
+    if (edit && place) {
+      const written = formatted!.text.slice(0, place.start) + edit.text + formatted!.text.slice(place.end);
+      const caret = place.start + edit.text.length;
+      // The same words put over the ones picked leave the caret behind them too.
+      if (edit.text !== '' && written === formatted!.text) selection.current = { start: caret, end: caret };
+      else if (from !== next) selection.current = place;
+      onFieldInput(written, event);
+      shown.formatted = { text: draftText.value, from: shown.at, to: caretRange() };
+    } else {
+      // Formatting that does not show yet gives way to words typed through it.
+      onFieldInput(next, event, isFormatted ? undefined : from);
+      shown.formatted = null;
+    }
+    if (!isReopened.current || activeId.value === null) return;
+    const rest = draftText.value;
+    const marker = next.endsWith(rest) ? shown.lead + next.slice(0, next.length - rest.length) : '';
+    Object.assign(shown, { id: activeId.value, part: activePart.value, text: rest, lead: '', marker, at: null, formatted: null });
+  };
   /** The open text field as the block that holds it draws it. During render only. */
   const openText = (): OpenText | null => {
     const field = activeField;
     if (!field) return null;
-    const shown = { text: draftText.value };
     const { blockId, part } = field;
+    const shown = drawnText(blockId, part);
     const choice = slash.value ? slashChoice() : undefined;
     return {
       id: fieldId,
       text: draftText,
       editor: draftEditor,
-      keys: fieldKeys(field.kind),
+      keys: fieldKeys(field.kind, shown),
       commands: fieldCommands(() => draftText.value, startCut, true),
       optionId: choice && slashOptionId(choice.item.id),
       // Its marks drawn as the read view draws them; a mark's shorthand shows, dimmed, while the caret touches it.
       runs: renderEditorRuns(sourceMarks(draftText.value, dialectOf(docFormat), typedOptions(field)), { inHeading: field.kind === 'heading' }),
       onLayout: props.typewriterMode ? ({ height }) => void (fieldHeight.current = height) : undefined,
       caretLine: props.typewriterMode ? { id: `jinshu-${scope}-caret-line`, top: caretLineBox.value.top, height: Math.max(1, caretLineBox.value.height) } : undefined,
-      onChange: (text, event) => { if (isAt(blockId, part)) onFieldInput(text, event, shown); },
-      onPaste: event => { if (isAt(blockId, part)) pasteInField(event); },
+      onChange: fieldInput(shown),
+      onPaste: event => { if (isAt(shown.id, shown.part)) pasteInField(event); },
       onSelectionChange: sel => {
-        if (!isAt(blockId, part)) return;
-        noteSelection(draftText.value, sel);
+        if (!isAt(shown.id, shown.part)) return;
+        if (wordEnd.current?.shown !== shown) wordEnd.current = null;
+        shown.at = { start: sel.start, end: sel.end };
+        const at = caretInDraft(shown, sel);
+        noteSelection(draftText.value, { ...sel, ...at });
         const now = openField();
-        if (now && slash.value && slash.value.at !== null) followSlash(now, draftText.value, sel.end, '');
+        if (now && slash.value && slash.value.at !== null) followSlash(now, draftText.value, at.end, '');
         centerCaretLine(sel);
       },
       // The field stays the one being edited: a tap on the format bar blurs it first.
@@ -6120,7 +6294,7 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
     };
   };
   const renderMath = (block: MathBlock, isSmall: boolean): JSX.Element => {
-    const shown = { text: draftText.value };
+    const shown = drawnText(block.id, null);
     return (
     <view id={blockElementId(scope, block.id)} className={e.mathEditor.base}>
       <scroll className={e.mathEditor.scroll}>
@@ -6140,13 +6314,13 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
           maxRows={6}
           placeholder={jinshuText('@jinshu.editor.math.editPlaceholder', { example: '\\int_0^\\infty e^{-x^2}\\,dx = \\frac{\\sqrt{\\pi}}{2}' })}
           {...fieldCommands(() => draftText.value, startCut)}
-          onChange={(text, event) => { if (isAt(block.id, null)) onFieldInput(text, event, shown); }}
+          onChange={fieldInput(shown)}
           onPaste={event => {
             pasteInText(event, block.id, () => pasteFieldWords(event, () => draftText.value, onFieldInput, false, () => startPaste(event), pasteTooLong));
           }}
-          onSelectionChange={sel => { if (isAt(block.id, null)) selection.current = sel; }}
+          onSelectionChange={sel => { if (isAt(block.id, null)) selection.current = placeInDraft(shown, sel); }}
           onBlur={() => { if (isAt(block.id, null)) commitField(); }}
-          keys={fieldKeys('math')}
+          keys={fieldKeys('math', shown)}
           className={e.mathEditor.field}
         />
         <view className={e.mathEditor.footer}>
@@ -6250,7 +6424,7 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
           }]
         : []),
       ...(props.onAskAgent
-        ? [{ id: 'ask', label: jinshuText('@jinshu.editor.blockMenu.askAgent'), icon: 'message' as const, onClick: () => props.onAskAgent?.([block.id]) }]
+        ? [{ id: 'ask', label: jinshuText('@jinshu.editor.blockMenu.askAgent'), icon: 'message' as const, onClick: () => { focusTaken.current = true; props.onAskAgent?.([block.id]); } }]
         : []),
       ...(!isSelected ? [{ type: 'divider' as const }] : []),
       { id: 'del', label: jinshuText('@jinshu.editor.blockMenu.delete'), icon: 'delete', variant: 'destructive', onClick: () => deleteBlock(block.id) },
@@ -6278,8 +6452,10 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
     marks: caretMarks,
     link: linkPanel,
     math: mathOpen,
+    linkText,
     linkAddress,
     ...stableCallbacks(caretMarks, {
+      focusField,
       undo: () => stepHistory('undo'),
       redo: () => stepHistory('redo'),
       indent: (step: 1 | -1) => {
@@ -6322,6 +6498,7 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
     isCoarse,
     isDesktop,
     codeEditor,
+    codeFocus,
     codeCaret,
     renderCtx,
     coarseViewCtx,
@@ -6329,6 +6506,7 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
     asksUploads: asksHere('failed-upload'),
     ...stableCallbacks(draftText, {
       openField: pressField,
+      focusField,
       openText,
       renderMath,
       holdBlock,
@@ -6418,7 +6596,10 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
     clearHovered: (blockId: string) => {
       if (hoveredId.value === blockId) hoveredId.set(null);
     },
-    setGutterAdd: (blockId: string | null) => gutterAddId.set(blockId),
+    holdGutter: (blockId: string, isOpen: boolean) => {
+      if (isOpen) openGutterId.set(blockId);
+      else if (openGutterId.value === blockId) openGutterId.set(null);
+    },
     renderActivity: (act: AgentActivity) => renderActivity(act, false),
     renderSuggestionCard,
     renderPickCover: ed.renderPickCover,
@@ -6453,7 +6634,7 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
       role="group"
       aria-label={nameOf(doc ? documentTitle(doc) : '') || jinshuText('@jinshu.editor.title.untitled')}
       data-testid={props.scrollable && !virtualized ? undefined : props['data-testid']}
-      className={cx(virtualized ? e.scroll.base : e.root.base, e.root.focus, (!props.scrollable || virtualized) && given.className, (isKeyboardBar || isMobileDock) && e.root.keyboardPad, takesFiles && dropOver.value && e.root.dropOver)}
+      className={cx(virtualized ? e.scroll.base : e.root.base, e.root.focus, (!props.scrollable || virtualized) && given.className, ((isKeyboardBar && !isBarSqueezed) || isMobileDock) && e.root.keyboardPad, takesFiles && dropOver.value && e.root.dropOver)}
       pointerAxis="none"
       onPointer={(event: PointerInputEvent) => { if (event.phase === 'down') claimDock(dockKey); }}
       {...(takesFiles ? {
@@ -6585,11 +6766,12 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
                 {isDesktop && <view className={e.gutter.spacer} />}
                 <view className={e.row.body}>
                 {!readOnly && editingTitle.value ? (
-                  <input
+                  <textarea
                     aria-label={jinshuText('@jinshu.editor.title')}
                     bind={titleDraft}
                     {...fieldCommands(() => titleDraft.value, startTitlePaste)}
                     autoFocus
+                    rows={1}
                     placeholder={jinshuText('@jinshu.editor.title.untitled')}
                     onChange={typeTitle}
                     onPaste={event => { pasteInText(event, null, () => pasteFieldWords(event, () => titleDraft.value, typeTitle, true, startTitlePaste, pasteTooLong)); }}
@@ -6700,9 +6882,11 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
                 />
               );
             }
-            const isHovered = !readOnly && (!pickedShown || isPicked) && hoveredId.value === block.id;
-            const isGutterAdd = !readOnly && gutterAddId.value === block.id;
-            const showGutter = !readOnly && isDesktop && (isHovered || isActive || isGutterAdd);
+            // One block's handles are drawn at a time, so what `+` adds to is never in doubt.
+            const opened = openGutterId.value;
+            const pointed = opened !== null && placeNow(opened) ? opened : hoveredId.value;
+            const isPointed = pointed === block.id && (!pickedShown || isPicked);
+            const showGutter = !readOnly && isDesktop && (isPointed || isActive);
             // Only the row the state lies in hears about it, so the others keep their props.
             const state = isActive || selectedTopId === block.id || hit || hasUploads || pickedShown?.parent ? stateIn(block, blockState) : AT_REST;
             return (
@@ -6713,6 +6897,7 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
                 idx={idx}
                 prevType={prevType}
                 showGutter={showGutter}
+                quietGutter={showGutter && pointed !== null && pointed !== block.id}
                 isFindMatch={isFindMatch}
                 isPicked={isPicked}
                 isPicking={isPicking}
@@ -6825,10 +7010,10 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
       {/* One tree in both modes, so the pill's buttons (and a hint or panel anchored on one) outlive the switch. */}
       {!readOnly && !unavailable && (
         <view
-          className={isKeyboardBar ? e.footer.keyboard : isMobileDock ? e.footer.mobileDock : cx(e.footer.base, stickyToolbar && floatsDock && e.footer.sticky)}
+          className={isBarSqueezed ? e.footer.squeezed : isKeyboardBar ? e.footer.keyboard : isMobileDock ? e.footer.mobileDock : cx(e.footer.base, stickyToolbar && floatsDock && e.footer.sticky)}
           style={isKeyboardBar ? { bottom: -dockBleed, paddingBottom: dockBleed + 4 } : undefined}
         >
-          <view className={isKeyboardBar ? e.footerInner.keyboard : e.footerInner.base}>
+          <view className={isKeyboardBar ? e.footerInner.keyboard : cx(e.footerInner.base, isWide && e.footerInner.wide)}>
             {holdsKeys && (
               <view className={e.pickBar.keys}>
                 <BlockKeys
@@ -6865,6 +7050,7 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
                 onAskAgent={() => props.onAskAgent?.(pickedShown.blocks.map(block => block.id))}
                 onDelete={deletePicked}
                 onDone={dropPick}
+                onMenuClose={focusDocument}
               />
             )}
             {/* On touch the selected block's bar takes the dock, never under tall media or the keyboard; with little room, so do several blocks'. */}
@@ -6873,6 +7059,7 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
                 tools={bar}
                 ed={ed}
                 isKeyboardBar={isKeyboardBar}
+                givesWay={pickedShown !== null}
                 showFormats={!(isKeyboardBar && isEditingCode) && (isWide || isEditingText)}
                 isBlocks={inBlockMode}
                 taken={marksTaken}
@@ -6964,7 +7151,7 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
 
       {tableOpen.value !== null && !readOnly && (
         <TableSizeDialog
-          onCancel={() => tableOpen.set(null)}
+          onCancel={() => { tableOpen.set(null); focusField(); }}
           onInsert={size => {
             const after = tableOpen.value?.after;
             tableOpen.set(null);
@@ -7022,7 +7209,8 @@ interface EditorRowController {
   markOpenedAndReveal(blockId: string): void;
   setHovered(blockId: string): void;
   clearHovered(blockId: string): void;
-  setGutterAdd(blockId: string | null): void;
+  /** Keeps a block's handles drawn while what they opened is open. */
+  holdGutter(blockId: string, isOpen: boolean): void;
   renderActivity(act: AgentActivity): JSX.Element;
   renderSuggestionCard(sug: Suggestion, block: JinshuBlock | undefined, small: SmallParts | undefined): JSX.Element;
   /** Laid over a block while several are being selected on touch. */
@@ -7038,6 +7226,8 @@ interface EditorBlockRowProps extends BlockState {
   readonly idx: number;
   readonly prevType: JinshuBlock['type'] | null;
   readonly showGutter: boolean;
+  /** Not drawn: the pointer is on another block. */
+  readonly quietGutter: boolean;
   readonly isFindMatch: boolean;
   readonly isPicked: boolean;
   /** On touch, a tap selects up to here. */
@@ -7087,7 +7277,7 @@ function IdleTextRow(props: IdleTextRowProps) {
 
 function EditorBlockRow(props: EditorBlockRowProps) {
   const {
-    block, idx, prevType, showGutter, isFindMatch, isPicked, isPicking, isRevealing: _revealing, shouldOpenAt: _opens, focusMode, dimmed, isAgentChanged,
+    block, idx, prevType, showGutter, quietGutter, isFindMatch, isPicked, isPicking, isRevealing: _revealing, shouldOpenAt: _opens, focusMode, dimmed, isAgentChanged,
     activity, stream, suggestionsAbove, suggestions, readOnly, ed, tools, ctrl, ...state
   } = props;
   const { isDesktop, scope } = ed;
@@ -7129,20 +7319,7 @@ function EditorBlockRow(props: EditorBlockRowProps) {
     </>
   );
 
-  if (!isDesktop && !hasOuterExtras) {
-    return (
-      <view
-        id={`jinshu-${scope}-r-${block.id}`}
-        onLayout={onRowLayout}
-        style={dimmed ? FOCUS_DIM_STYLE : undefined}
-        className={cx(spacing, e.block.body, look, isPicked && e.block.picked)}
-      >
-        {bodyContent}
-        {cover}
-      </view>
-    );
-  }
-
+  // One shape whatever comes around the block: another one would build the field being typed in anew.
   return (
     <view
       id={`jinshu-${scope}-r-${block.id}`}
@@ -7160,13 +7337,13 @@ function EditorBlockRow(props: EditorBlockRowProps) {
         {isDesktop && (
           <view className={e.gutter.base}>
             {showGutter && (
-              <view className={e.gutter.handles}>
+              <view className={cx(e.gutter.handles, quietGutter && e.gutter.quiet)}>
                 <view reorderHandle aria-label={jinshuText('@jinshu.editor.block.move', { number: idx + 1 })} className={e.grip.gutter}>
                   <Icon name="grip" size="sm" />
                 </view>
                 {/* What is done to selected blocks is in their bar. */}
-                {!isPicked && tools && <InsertButton tools={tools} after={block.id} onOpenChange={open => ctrl.setGutterAdd(open ? block.id : null)} />}
-                {!isPicked && <BlockMenu block={block} ed={ed} />}
+                {!isPicked && tools && <InsertButton tools={tools} after={block.id} onOpenChange={open => ctrl.holdGutter(block.id, open)} />}
+                {!isPicked && <BlockMenu block={block} ed={ed} onOpenChange={open => ctrl.holdGutter(block.id, open)} />}
               </view>
             )}
           </view>

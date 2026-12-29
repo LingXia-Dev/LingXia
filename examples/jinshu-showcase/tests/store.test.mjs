@@ -51,7 +51,7 @@ setLx(
         return handle;
       },
     },
-    nav: { go: target => (went.push(target), { opened: Promise.resolve() }), back: async () => {} },
+    nav: { go: (target, options) => (went.push(options ? { ...target, options } : target), { opened: Promise.resolve() }) },
     pick: {
       file: async () => picker.file(),
       saveFile: async options => (picker.saved.push(options), picker.saveFile(options)),
@@ -140,6 +140,13 @@ test('从剪贴板导入: a new Markdown document opens in the editor, its warni
   await again.unmount();
 });
 
+test('文档库: back reaches the library, also from a document a link opened with nothing behind it', async () => {
+  const page = await mount(docPage, { params: { doc: 'photo-handbook' } });
+  await page.actions.back();
+  assert.deepEqual(went.at(-1), { page: 'home', options: { reuse: true, replace: true } });
+  await page.unmount();
+});
+
 test('最近的文件: a file kept from an earlier launch opens by its id, says when it is gone, and leaves the list', async () => {
   kept.set('h1', fileHandle('h1', 'notes.md', '# 笔记\n\n正文。\n'));
   const home = await mount(homePage);
@@ -189,7 +196,7 @@ test('a lost file keeps its unsaved draft: it restores, Save As writes it, and r
   assert.equal(asked.suggestedName, '草稿.md', "named from the draft's title");
   assert.equal(asked.startIn, undefined, 'no handle to start in');
   assert.match(asked.data, /未保存的改动/);
-  assert.deepEqual(went.slice(before), [{ page: 'doc', params: { doc: 'file:h-copy', mode: 'edit' } }]);
+  assert.deepEqual(went.slice(before), [{ page: 'doc', params: { doc: 'file:h-copy', mode: 'edit' }, options: { replace: true } }]);
 
   stored.set('jinshu:draft:file:lostB', draft);
   kept.set('h-again', fileHandle('h-again', 'notes.md', '# 笔记\n'));

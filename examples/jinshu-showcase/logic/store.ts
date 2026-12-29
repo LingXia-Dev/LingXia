@@ -492,9 +492,9 @@ class Run {
     this.set({ calls: this.log.calls.map((c, i) => (i === at ? { ...c, ...call } : c)) });
   }
   /** One tool call, exactly as a host would make it. */
-  async tool(name: string, args: Record<string, unknown>): Promise<CallResult> {
+  async tool(name: string, args: Record<string, unknown>, isAllowed?: boolean): Promise<CallResult> {
     const at = this.push({ name, args: JSON.stringify(args), status: 'running' });
-    const result = await hostCall(name, args);
+    const result = await hostCall(name, args, isAllowed);
     this.patch(at, {
       status: result.status,
       result: result.status === 'error' ? `${result.code}: ${result.message}` : result.status === 'pending-review' ? show({ summary: result.summary, ...((result.data as object) ?? {}) }) : show(result.data),
@@ -522,17 +522,16 @@ const CALL_BASE = { caller: AGENT, conversation: 'drill', agent: '模拟 Agent',
  * What a host does with an agent's call: find the tool the app registered, ask the tool what the call
  * would do, and show the person a consent card for a change before running it.
  */
-async function hostCall(name: string, args: Record<string, unknown>): Promise<CallResult> {
+async function hostCall(name: string, args: Record<string, unknown>, isAllowed = false): Promise<CallResult> {
   const tool = agentTools.find(t => t.name === name);
   if (!tool) return { status: 'error', code: 'NO_TOOL', message: `No tool "${name}".` };
   const call: JinshuToolCall = { ...CALL_BASE, signal: new AbortController().signal };
   const assessed = await tool.assess(args, call);
-  if (assessed.effect !== 'read') {
-    const yes = await lx.ui.confirm('允许模拟 Agent 修改文档？', { message: assessed.summary, confirmText: '允许', cancelText: '不允许' });
-    if (!yes) return { status: 'error', code: 'DENIED', message: 'The person declined this change.' };
-  }
+  if (assessed.effect !== 'read' && !isAllowed && !(await isAgreed(assessed.summary))) return { status: 'error', code: 'DENIED', message: 'The person declined this change.' };
   return tool.run(args, call);
 }
+
+const isAgreed = (message: string) => lx.ui.confirm('允许模拟 Agent 修改文档？', { message, confirmText: '允许', cancelText: '不允许' });
 
 const failure = (result: CallResult) =>
   result.status === 'error'
@@ -719,16 +718,27 @@ async function drill(scenario: ScenarioId, doc: string, run: Run): Promise<void>
   }
 
   if (scenario === 'focus') {
-    const focus = sources.peek(doc)?.getState().focusIds ?? [];
-    const target = focus.length > 0 ? clauseIn(doc, focus[0]) : null;
-    if (!target) return run.fail('没有正在编辑的段落：先切到「编辑」，点进一段文字，再运行。');
-    await readAll(run, doc);
-    const result = await run.tool('jinshu_edit', {
-      key: doc,
-      mode: 'direct',
-      note: '加粗要点',
-      ops: [{ op: 'edit', id: target.id, find: target.find, replace: `<b>${target.find}</b>` }],
-    });
+    const opened = sources.peek(doc)?.getState().doc;
+    // Asked before, so no card comes up over the words being typed.
+    if (!(await isAgreed('接下来你在写的那一段'))) return run.fail('你没有允许，文档没有变。');
+    const focused = () => sources.peek(doc)?.getState().focusIds[0];
+    const isTyping = () => focused() !== undefined && sources.peek(doc)?.getState().doc !== opened;
+    for (let waits = 0; waits < 80 && !isTyping(); waits++) await pause(250);
+    if (!isTyping()) return run.fail('没有等到你写字：运行后在「编辑」里点进一段文字，写几个字。');
+    let result: Awaited<ReturnType<Run['tool']>>;
+    // Words typed on after it read are refused as changed since: it reads again, as a model does.
+    for (let tries = 1; ; tries++) {
+      await readAll(run, doc);
+      const target = clauseIn(doc, focused());
+      if (!target) return run.fail('这一段还太短：写几个字再试。');
+      result = await run.tool('jinshu_edit', {
+        key: doc,
+        mode: 'direct',
+        note: '加粗要点',
+        ops: [{ op: 'edit', id: target.id, find: target.find, replace: `<b>${target.find}</b>` }],
+      }, true);
+      if (result.status !== 'error' || result.code !== 'CHANGED_SINCE' || tries === 3) break;
+    }
     if (result.status === 'error') return run.fail(failure(result));
     return run.done('Agent 要求直接修改，但这一段你正在写：锦书把它改成了建议，你的输入没有被打断。');
   }

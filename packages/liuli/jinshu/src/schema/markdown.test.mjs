@@ -809,6 +809,11 @@ describe('Markdown keeps the bytes of what did not change', () => {
       });
       assert.equal(documentToMarkdown({ ...doc, blocks }, { original }).text, want, what);
     }
+    for (const [two, one] of [['第一段**文字**\n接着\n\n第二段文字\n还有\n', '第一段**文字**\n接着第二段文字\n还有\n'], ['One\n\ntwo *b*\n', 'Onetwo *b*\n']]) {
+      const { doc, original } = read(two);
+      const runs = [...doc.blocks[0].runs, ...doc.blocks[1].runs];
+      assert.equal(documentToMarkdown({ ...doc, blocks: [{ ...doc.blocks[0], runs }] }, { original }).text, one, 'two joined with no space between, on one line');
+    }
     const html = '<div class="a">\n  &lt; **x**\n  <img src="b">\n</div>\n\nEnd\n';
     assert.equal(typeAt(html, 'x**', 'xy**').text, html.replace('x**', 'xy**'), 'raw HTML, while it is that');
     assert.equal(typeAt('See [Here] and [r].\n\n[Here]: https://e.org\n\n[r]: https://e.org/r\n', 'Here').text.split('\n')[0], 'See [Herez][Here] and [r].', 'a link found by its text keeps that as its name');

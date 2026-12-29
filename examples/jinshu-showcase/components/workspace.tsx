@@ -8,7 +8,6 @@ import { EmptyState } from '@liulidesign/core/EmptyState';
 import { IconButton } from '@liulidesign/core/IconButton';
 import { Popover } from '@liulidesign/core/Popover';
 import { SegmentedControl } from '@liulidesign/core/SegmentedControl';
-import { Split } from '@liulidesign/core/Split';
 import { TopBar } from '@liulidesign/core/TopBar';
 import type { JinshuDiffMode, JinshuDocument } from '@liulidesign/jinshu/schema';
 import type { JinshuMissingReason } from '@liulidesign/jinshu/source';
@@ -64,6 +63,8 @@ const COURSE_MEDIA = { seek: 'played-only', maxRate: 1.5 } as const;
 export function Workspace(props: WorkspaceProps) {
   const env = useEnv();
   const isWide = env.sizeClass === 'regular';
+  /** A phone held sideways: with the keyboard up, every line counts. */
+  const isLow = env.viewport.height < 480;
   const assistantOpen = useLocal(false);
   const diffMode = useLocal<JinshuDiffMode>('smart');
   const dismissed = useLocal('');
@@ -147,7 +148,7 @@ export function Workspace(props: WorkspaceProps) {
         openAt={props.openAt}
         confirmLeave
         recoveryActions={reopen}
-        className={cx('grow basis-0 min-h-0', isWide ? 'px-8 pt-6 pb-2' : 'px-4 pt-4 pb-2')}
+        className={cx('grow basis-0 min-h-0', isWide ? 'px-8' : 'px-4', isLow ? 'pt-1' : isWide ? 'pt-6 pb-2' : 'pt-4 pb-2')}
       />
     ) : props.mode === 'changes' ? (
       column(
@@ -245,18 +246,11 @@ export function Workspace(props: WorkspaceProps) {
       {notes}
       {/* Keyed by document: its tab and its file never carry over to another one. */}
       <FileDialog key={`file-${props.docKey}`} docKey={props.docKey} file={props.file?.doc === props.docKey ? props.file : null} onClose={props.onCloseFile} onCopy={props.onCopyFile} />
-      {isWide ? (
-        assistantOpen.value ? (
-          <Split asideLabel="模拟 Agent" paneWidth={340} aside={panel} data-testid="doc-split">
-            {content}
-          </Split>
-        ) : (
-          content
-        )
-      ) : (
-        <>
+      {/* One place for the document at every width: another one would close the text being written in. */}
+      <view className="grow basis-0 min-h-0 flex-row">
+        <view className="grow basis-0 min-w-0">
           {content}
-          {latest && dismissed.value !== latest.id && (
+          {!isWide && latest && dismissed.value !== latest.id && (
             <RunStrip
               run={latest}
               onDetails={() => assistantOpen.set(true)}
@@ -264,6 +258,13 @@ export function Workspace(props: WorkspaceProps) {
               onDismiss={() => dismissed.set(latest.id)}
             />
           )}
+        </view>
+        {isWide && assistantOpen.value && (
+          <view role="group" aria-label="模拟 Agent" className="shrink-0 border-s border-line" style={{ width: 340 }}>{panel}</view>
+        )}
+      </view>
+      {!isWide && (
+        <>
           <Dialog placement="bottom" open={assistantOpen.value} onOpenChange={open => assistantOpen.set(open)} label="模拟 Agent" labelHidden className="px-0 pb-2 gap-0">
             <view style={{ height: Math.round(env.viewport.height * 0.7) }}>{panel}</view>
           </Dialog>

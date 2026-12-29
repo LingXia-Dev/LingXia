@@ -138,6 +138,7 @@ export interface EditorContext {
   readonly isDesktop: boolean;
   /** The open code block's text field. */
   readonly codeEditor: Editor;
+  readonly codeFocus: { current: Editor | null };
   /** What is selected in open code, and how to indent those lines. */
   readonly codeCaret: { current: CodeCaret };
   readonly renderCtx: BlockRenderContext;
@@ -212,6 +213,8 @@ export interface EditorContext {
   readonly answerUpload: (id: string, answer: FailedUploadAnswer) => void;
   /** The actions on a block, at any depth. During render only. */
   readonly blockMenu: (block: JinshuBlock) => MenuEntry[];
+  /** Back to the field being edited, once a menu closes. */
+  readonly focusField: (menuOf?: string) => void;
   /** While selecting on touch, what takes the taps on block or item `id`. */
   readonly renderPickCover: (id: string, isPicked: boolean, of?: 'item') => JSX.Element;
 }
@@ -511,7 +514,7 @@ function ChildBlock({ block, spacing, placeholder, ed, ...state }: BlockState & 
     >
       {isLine ? drawIdleText({ block, hit: state.hit, placeholder, ed }) : <EditableBlock block={block} placeholder={placeholder} ed={ed} {...state} />}
       {showMenu && (
-        <view className={b.container.menu}>
+        <view className={cx(b.container.menu, !hovered.value && e.gutter.quiet)}>
           <BlockMenu block={block} ed={ed} alignment="end" />
         </view>
       )}
@@ -520,12 +523,12 @@ function ChildBlock({ block, spacing, placeholder, ed, ...state }: BlockState & 
 }
 
 /** The actions on a block, at any depth, in a menu that works them out only as it opens. */
-export function BlockMenu({ block, ed, placement = 'bottom', alignment }: { readonly block: JinshuBlock; readonly ed: EditorContext; readonly placement?: 'top' | 'bottom'; readonly alignment?: 'end' }) {
+export function BlockMenu({ block, ed, placement = 'bottom', alignment, onOpenChange }: { readonly block: JinshuBlock; readonly ed: EditorContext; readonly onOpenChange?: (open: boolean) => void; readonly placement?: 'top' | 'bottom'; readonly alignment?: 'end' }) {
   const isOpen = useLocal(false);
   const label = jinshuText('@jinshu.editor.blockMenu');
   return (
-    <Menu label={label} size="sm" placement={placement} alignment={alignment} open={isOpen.value} onOpenChange={open => isOpen.set(open)} items={isOpen.value ? ed.blockMenu(block) : []}>
-      <Tooltip content={label} placement={placement}><IconButton label={label} icon="more-vertical" size="sm" /></Tooltip>
+    <Menu label={label} size="sm" placement={placement} alignment={alignment} open={isOpen.value} onOpenChange={open => { isOpen.set(open); onOpenChange?.(open); if (!open) ed.focusField(block.id); }} items={isOpen.value ? ed.blockMenu(block) : []}>
+      <Tooltip content={label} placement={placement}><IconButton label={label} icon="more-vertical" size="sm" keepFocus /></Tooltip>
     </Menu>
   );
 }
@@ -797,6 +800,8 @@ function OpenCode({ block, ed }: { readonly block: CodeBlock; readonly ed: Edito
   const left = useLeft(block.id, ed);
   const langDraft = useFieldDraft(block.language, ed, block.id, left, 'language', text => text.trim() || 'text');
   const fileDraft = useFieldDraft(curFile, ed, block.id, left, 'filename', trimmed);
+  const langEditor = useEditor();
+  const fileEditor = useEditor();
   const codeDraft = useFieldDraft(block.code, ed, block.id, left, 'code');
 
   const { typed, alone, save } = useHeldField(ed, block.id, [langDraft, fileDraft, codeDraft], '@jinshu.note.editCode');
@@ -819,6 +824,8 @@ function OpenCode({ block, ed }: { readonly block: CodeBlock; readonly ed: Edito
           {holds(ed, 'code', 'filename') && (
             <>
               <input
+                ref={fileEditor}
+                onFocus={() => { ed.codeFocus.current = fileEditor; }}
                 aria-label={jinshuText('@jinshu.editor.block.codeFilename')}
                 value={fileDraft.value}
                 {...ed.fieldCommands(() => fileDraft.value, alone)}
@@ -836,6 +843,8 @@ function OpenCode({ block, ed }: { readonly block: CodeBlock; readonly ed: Edito
             <text role="alert">{jinshuText('@jinshu.format.rule', { rule: 'codeLanguage' })}</text>
           )}
           <input
+            ref={langEditor}
+            onFocus={() => { ed.codeFocus.current = langEditor; }}
             aria-label={jinshuText('@jinshu.editor.block.codeLanguage')}
             value={langDraft.value}
             {...ed.fieldCommands(() => langDraft.value, alone)}
@@ -854,6 +863,7 @@ function OpenCode({ block, ed }: { readonly block: CodeBlock; readonly ed: Edito
           <CodeLineNumbers count={codeDraft.value.split('\n').length} testId={ed.testScope && `${ed.testScope}-block-${block.id}-numbers`} />
           <textarea
             ref={ed.codeEditor}
+            onFocus={() => { ed.codeFocus.current = ed.codeEditor; }}
             aria-label={jinshuText('@jinshu.editor.block.codeBody')}
             value={codeDraft.value}
             {...ed.fieldCommands(() => codeDraft.value, alone)}
@@ -969,7 +979,7 @@ function ObjectFrame({ block, ed, ...state }: BlockState & { readonly block: Jin
   const replacing = upload !== undefined && upload.previewSrc !== undefined && !upload.failed;
   const previewSrc = replacing && ed.renderCtx.resolveSrc ? ed.renderCtx.resolveSrc(upload.previewSrc!) : upload?.previewSrc;
   return (
-    <view className={cx(e.objectBlock.base, selected && e.objectBlock.selected)}>
+    <view className={e.objectBlock.base}>
       {/* First, so Tab goes on to the bar after it, and Shift+Tab comes back. */}
       {selected && !isCoarse && !isCaptionOpen && !isWithin && (
         <ObjectKeys
@@ -985,6 +995,7 @@ function ObjectFrame({ block, ed, ...state }: BlockState & { readonly block: Jin
         </view>
       )}
       {body}
+      {selected && <view aria-hidden className={e.objectBlock.selected} />}
       {replacing && (
         <view className={e.objectBlock.pending}>
           {block.type === 'image' && previewSrc && <image src={previewSrc} alt="" className={e.objectBlock.pendingPicture} />}
