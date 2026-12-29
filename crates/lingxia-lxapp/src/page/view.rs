@@ -259,12 +259,9 @@ pub trait GpuPageView: Send + Sync {
     fn page_left(&self) -> Result<(), lingxia_error::Error> {
         Ok(())
     }
-    /// Whether a hidden page keeps its presented surface; see `surface_retention`.
+    /// Whether a hidden page keeps its surface, for its last frame; see `surface_retention`. Either
+    /// way it gives up the targets and textures a new frame draws with.
     fn retain_surface(&self, retained: bool) -> Result<(), lingxia_error::Error>;
-    /// A hidden page that keeps its surface drops the render targets a redraw rebuilds.
-    fn trim_surface(&self) -> Result<(), lingxia_error::Error> {
-        Ok(())
-    }
     /// Release the context and native surface; must be idempotent.
     fn dispose(&self);
 }

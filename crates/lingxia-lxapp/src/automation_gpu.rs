@@ -189,6 +189,33 @@ pub struct TestEnvironment {
     pub high_contrast: Option<bool>,
     /// The clock `useNow` and event `timeStamp`s read, epoch ms, standing still; `None` the wall clock.
     pub now: Option<u64>,
+    /// What the page's and its tab bar's glass is drawn as in place of the device's choice, in a
+    /// dev build. `None` the device's.
+    pub glass: Option<TestGlass>,
+}
+
+/// Overrides the device either way; accessibility settings, a solid theme and CPU drawing stay solid.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TestGlass {
+    Solid,
+    Glass,
+}
+
+impl TestGlass {
+    pub fn parse(name: &str) -> Option<TestGlass> {
+        match name {
+            "solid" => Some(TestGlass::Solid),
+            "glass" => Some(TestGlass::Glass),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            TestGlass::Solid => "solid",
+            TestGlass::Glass => "glass",
+        }
+    }
 }
 
 type Registry = Mutex<HashMap<String, Weak<dyn GpuPageAutomation>>>;

@@ -667,7 +667,8 @@ rong::js_api! {
      * download first (`lx.network.download`) and pass the returned path.
      *
      * SVG (and SF Symbols) are template-tinted with the theme's `text-muted`
-     * and `accent`. Raster files (PNG/JPEG/WebP) keep their own colour so a
+     * and `accent`, or with `text` and `accent` on an immersive bar over a
+     * GPU page. Raster files (PNG/JPEG/WebP) keep their own colour so a
      * brand mark is not flattened into a solid square.
      */
     icon?: string | null;

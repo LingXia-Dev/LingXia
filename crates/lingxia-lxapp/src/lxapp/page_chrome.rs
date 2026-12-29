@@ -557,6 +557,22 @@ impl LxApp {
         Some((resolved, revision))
     }
 
+    /// [`Self::adopt_host_appearance`] for an open: close took the scheme off
+    /// the host, so an unchanged one is handed back too, or the host's chrome
+    /// would paint in its own default while the page follows the window.
+    pub(crate) fn restore_host_appearance(&self) {
+        if self.adopt_host_appearance().is_some() {
+            return;
+        }
+        let resolved = self.appearance_state().resolved;
+        if let Err(error) = self
+            .platform
+            .apply_lxapp_appearance(&self.appid, resolved.is_dark())
+        {
+            warn!("Failed to apply appearance: {error}").with_appid(self.appid.clone());
+        }
+    }
+
     /// Re-resolve this lxapp's scheme against the product's current one and
     /// apply it. An lxapp that pinned a scheme in its manifest keeps it; the
     /// rest follow. There is no lxapp-scoped preference to write.

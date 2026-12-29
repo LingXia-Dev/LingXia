@@ -2267,7 +2267,14 @@ impl PageInstance {
         self.inner
             .loaded_tx
             .send_modify(|value| *value = value.wrapping_add(1));
+        self.owning_lxapp().tell_page_shown();
         true
+    }
+
+    /// Whether a GPU page's view has a frame on screen; a WebView page tells nothing of its own.
+    pub(crate) fn has_drawn(&self) -> bool {
+        let state = self.inner.state.lock().unwrap();
+        state.renderer != PageRenderer::Gpu || state.render_status == PageRenderStatus::Finished
     }
 
     pub(crate) fn dispatch_lifecycle_event(&self, event: PageLifecycleEvent) {
