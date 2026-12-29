@@ -51,6 +51,9 @@ function native(t) {
   return calls;
 }
 
+// By name: a canvas an earlier test left can be collected, and closed, at any moment.
+const configured = calls => calls.find(call => call.startsWith('configure ')).split(' ')[2];
+
 async function device() {
   const adapter = await done(gpu.requestAdapter());
   return done(adapter.requestDevice());
@@ -92,7 +95,7 @@ test('an offscreen context releases its ring on unconfigure and can draw again',
   config.device.queue.submit([encoder.finish()]);
   context.unconfigure();
   context.unconfigure();
-  const id = calls[0].split(' ')[2];
+  const id = configured(calls);
   assert.deepEqual(calls.slice(-3), ['submit', `present ${id} 0`, `closed ${id}`]);
   context.configure(config);
   assert.notEqual(context.getCurrentTexture(), first);
@@ -107,7 +110,7 @@ test('collected canvas frames release their ids and an abandoned context closes 
   const baseline = ids.live;
   let context = new OffscreenCanvas(4, 4).getContext('webgpu');
   context.configure({ device: d, format: 'bgra8unorm' });
-  const id = calls[0].split(' ')[2];
+  const id = configured(calls);
   const kept = context.getCurrentTexture();
   gpuTaskEnd();
   for (let i = 0; i < 2048; i++) {
