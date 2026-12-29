@@ -32,6 +32,8 @@ import kotlin.math.min
  * - This reveals the indicator strip behind it; the strip itself is
  *   transparent, so the canvas colour behind the container shows through
  * - The spinner stays centred in the revealed area
+ * - A page that reaches under the navigation bar covers the part of the strip it uncovers
+ *   there, so the strip starts at the bar's lower edge and lies over the page
  * - While refreshing the page holds part-way down, then springs back
  */
 internal class PullToRefreshHelper(
@@ -39,6 +41,8 @@ internal class PullToRefreshHelper(
     private val webViewContainer: FrameLayout,
     /** Height at the top the spinner must stay clear of: the status bar on a page without a navigation bar. */
     private val topInset: () -> Int,
+    /** The navigation bar's lower edge over a page that reaches under it, else 0. */
+    private val barBottom: () -> Int,
     private val spinnerColor: () -> Int,
     private val onRefresh: () -> Unit
 ) {
@@ -275,6 +279,7 @@ internal class PullToRefreshHelper(
                 indicator.setSpinnerColor(spinnerColor())
                 indicator.visibility = View.VISIBLE
             }
+            placeIndicator(indicator)
             val progress = min(1f, currentPullDistance / triggerDistancePx)
             indicator.alpha = if (isBusy()) 1f else min(1f, progress * 1.5f)
             indicator.setPullProgress(progress, currentPullDistance, topInset().toFloat())
@@ -284,6 +289,12 @@ internal class PullToRefreshHelper(
             indicator.setPullProgress(0f, 0f, 0f)
             wrapper?.translationY = 0f
         }
+    }
+
+    private fun placeIndicator(indicator: View) {
+        val bar = barBottom()
+        indicator.translationY = bar.toFloat()
+        indicator.translationZ = if (bar > 0) 1f else 0f
     }
 
     fun startRefreshing() {
