@@ -302,8 +302,8 @@ impl UpdateManager {
         )
         .map_err(|e| lingxia_error::Error::invalid_arg(e.to_string()))?;
         if release_type == Channel::Release
-            && metadata::get(lxappid, release_type)?
-                .is_some_and(|r| r.refuses_release(&verified.version))
+            && metadata::update_baseline(lxappid, release_type)?
+                .is_some_and(|r| r.refuses_release(&verified.version, &verified.checksum_sha256))
         {
             return Ok(None);
         }
@@ -439,14 +439,9 @@ impl UpdateManager {
         }
 
         // A host upgrade may have installed a newer bundled home since staging.
-        let installed = metadata::get(lxappid, release_type)?;
+        let installed = metadata::update_baseline(lxappid, release_type)?;
         if let Some(current) = &installed
-            && !downloaded.version.should_replace(
-                release_type,
-                downloaded.checksum_sha256.as_deref(),
-                current.high_water(),
-                current.checksum_sha256.as_deref(),
-            )
+            && !current.accepts(&downloaded.version, downloaded.checksum_sha256.as_deref())
         {
             return metadata::downloaded_remove_if_current(&downloaded);
         }

@@ -127,6 +127,28 @@ fn exact_open_preserves_other_pending_and_refuses_a_different_live_version() {
 }
 
 #[test]
+fn missing_trial_can_reinstall_the_same_archive_after_file_loss() {
+    let mut f = Fixture::new();
+    f.channel = Channel::Release;
+    f.stage_update(Some(serde_json::json!({
+        "minRuntime":crate::SDK_RUNTIME_VERSION, "appId":f.appid, "version":"1.1.0","logic":false,
+        "pages":[{"name":"home","path":"pages/home/index"}]
+    })));
+    let archive = f.root.path().join("update.lxapp");
+    let bytes = fs::read(&archive).unwrap();
+    let manager = UpdateManager::for_platform(f.manager.platform.clone());
+    let install = || manager.apply_update_archive(&f.appid, f.channel, "1.1.0", &archive);
+    install().unwrap();
+    let record = metadata::get(&f.appid, f.channel).unwrap().unwrap();
+    fs::remove_dir_all(record.install_path).unwrap();
+    assert!(!manager.is_installed(&f.appid, f.channel).unwrap());
+    fs::write(&archive, bytes).unwrap();
+    install().unwrap();
+    assert!(manager.is_installed(&f.appid, f.channel).unwrap());
+    assert!(install().is_err());
+}
+
+#[test]
 fn trial_retries_after_user_directory_io_recovers() {
     let _host = crate::headless_views();
     let f = Fixture::new();

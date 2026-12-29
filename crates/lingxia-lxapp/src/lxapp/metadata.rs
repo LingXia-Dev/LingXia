@@ -33,6 +33,9 @@ pub(crate) struct LxAppRecord {
     pub snapshot: Option<crate::plugin::snapshot::Snapshot>,
     #[serde(default)]
     started: bool,
+    /// A lost trial is still the authority for its release digest.
+    #[serde(default)]
+    pub(crate) missing: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     failed: Option<SemanticVersion>,
 }
@@ -56,6 +59,7 @@ impl LxAppRecord {
             checksum_sha256: None,
             snapshot: None,
             started: false,
+            missing: false,
             failed: None,
         }
     }
@@ -67,6 +71,22 @@ impl LxAppRecord {
             .max(&self.version)
     }
 
+    pub(crate) fn accepts(&self, version: &SemanticVersion, checksum: Option<&str>) -> bool {
+        if self.missing && version == &self.version {
+            return self
+                .checksum_sha256
+                .as_deref()
+                .zip(checksum)
+                .is_some_and(|(old, new)| !old.is_empty() && old.eq_ignore_ascii_case(new));
+        }
+        version.should_replace(
+            self.release_type,
+            checksum,
+            self.high_water(),
+            self.checksum_sha256.as_deref(),
+        )
+    }
+
     pub(crate) fn needs_forward_repair(&self) -> bool {
         self.quarantined() || self.started
     }
@@ -75,10 +95,15 @@ impl LxAppRecord {
         self.failed.as_ref() == Some(&self.version)
     }
 
-    pub(crate) fn refuses_release(&self, version: &str) -> bool {
-        self.failed.as_ref().is_some_and(|failed| {
-            Version::parse(version).is_ok_and(|v| &SemanticVersion::from_version(&v) <= failed)
-        })
+    pub(crate) fn refuses_release(&self, version: &str, checksum: &str) -> bool {
+        let Ok(version) = Version::parse(version) else {
+            return true;
+        };
+        let version = SemanticVersion::from_version(&version);
+        self.failed
+            .as_ref()
+            .is_some_and(|failed| &version <= failed)
+            || (self.missing && !self.accepts(&version, Some(checksum)))
     }
 
     pub fn version_string(&self) -> String {
@@ -133,6 +158,22 @@ pub(crate) fn get(
     lxappid: &str,
     release_type: Channel,
 ) -> Result<Option<LxAppRecord>, lingxia_error::Error> {
+    read_install(lxappid, release_type, false)
+}
+
+/// A missing trial still pins the version and digest for a repair.
+pub(crate) fn update_baseline(
+    appid: &str,
+    channel: Channel,
+) -> Result<Option<LxAppRecord>, lingxia_error::Error> {
+    read_install(appid, channel, true)
+}
+
+fn read_install(
+    lxappid: &str,
+    release_type: Channel,
+    include_missing: bool,
+) -> Result<Option<LxAppRecord>, lingxia_error::Error> {
     let key = key_for(lxappid, release_type);
     let db = database()?;
     let txn = db
@@ -146,13 +187,16 @@ pub(crate) fn get(
             .get(slot.as_str())
             .map_err(|e| metadata_error("read install", e))?
         {
-            return Ok(Some(serde_json::from_slice(value.value())?));
+            let record: LxAppRecord = serde_json::from_slice(value.value())?;
+            if include_missing || !record.missing || record.started {
+                return Ok(Some(record));
+            }
         }
     }
     Ok(None)
 }
 
-/// A missing trial must never cause both slots to be deleted.
+/// Missing bytes can be downloaded again. Only a trial that never ran can yield to the primary.
 pub(crate) fn recover_missing_trial(
     appid: &str,
     channel: Channel,
@@ -162,11 +206,11 @@ pub(crate) fn recover_missing_trial(
     };
     let dir = std::path::Path::new(&record.install_path);
     if channel == Channel::Release
-        && !record.started
+        && !record.missing
         && !record.quarantined()
         && !dir.join("lxapp.json").try_exists()?
     {
-        change(appid, channel, Change::Failed(dir))?;
+        change(appid, channel, Change::Missing(dir))?;
         return get(appid, channel);
     }
     Ok(Some(record))
@@ -180,6 +224,7 @@ enum Change<'a> {
     Started(&'a std::path::Path),
     Ready(&'a std::path::Path),
     Failed(&'a std::path::Path),
+    Missing(&'a std::path::Path),
 }
 
 fn change(appid: &str, channel: Channel, change: Change<'_>) -> Result<(), lingxia_error::Error> {
@@ -228,7 +273,7 @@ fn change(appid: &str, channel: Channel, change: Change<'_>) -> Result<(), lingx
                 pending = channel == Channel::Release && new.checksum_sha256.is_some();
                 if pending
                     && let Some(old) = &current
-                    && &new.version <= old.high_water()
+                    && !old.accepts(&new.version, new.checksum_sha256.as_deref())
                 {
                     return Err(lingxia_error::Error::invalid_data(
                         "release already activated or quarantined",
@@ -250,6 +295,12 @@ fn change(appid: &str, channel: Channel, change: Change<'_>) -> Result<(), lingx
                     return Ok(());
                 };
                 match event {
+                    Change::Missing(dir)
+                        if pending && dir == std::path::Path::new(&record.install_path) =>
+                    {
+                        record.missing = true;
+                    }
+                    _ if record.missing => return Ok(()),
                     Change::Touch(ts) => record.last_open_at = ts,
                     Change::Started(dir)
                         if pending
@@ -1124,7 +1175,7 @@ mod tests {
     }
 
     #[test]
-    fn a_missing_trial_restores_the_primary_or_quarantines_a_first_install() {
+    fn a_missing_trial_yields_to_the_primary_and_allows_only_identical_repair() {
         init_for_tests();
         for existing in [false, true] {
             let appid = uuid::Uuid::new_v4().to_string();
@@ -1135,24 +1186,30 @@ mod tests {
             trial.version.patch = 1;
             trial.checksum_sha256 = Some("a".repeat(64));
             upsert(&trial).unwrap();
-            let restored = recover_missing_trial(&appid, Channel::Release)
+            let restored = recover_missing_trial(&appid, Channel::Release).unwrap();
+            assert_eq!(
+                restored.map(|r| r.install_path),
+                existing.then(|| "primary".to_string())
+            );
+            let mut changed = trial.clone();
+            changed.checksum_sha256 = Some("b".repeat(64));
+            assert!(upsert(&changed).is_err());
+            upsert(&trial).unwrap();
+            // Once started, never run the previous code against possibly changed user data.
+            change(
+                &appid,
+                Channel::Release,
+                Change::Started(std::path::Path::new(&trial.install_path)),
+            )
+            .unwrap();
+            let missing = recover_missing_trial(&appid, Channel::Release)
                 .unwrap()
                 .unwrap();
-            assert_eq!(restored.quarantined(), !existing);
-            if existing {
-                assert_eq!(restored.install_path, "primary");
-            }
-            assert!(restored.refuses_release("1.0.1"));
-            assert!(!restored.refuses_release("1.0.2"));
-            assert!(upsert(&trial).is_err());
-            trial.version.patch = 2;
+            assert!(missing.started && missing.missing);
+            assert!(upsert(&changed).is_err());
             upsert(&trial).unwrap();
-            assert!(
-                !get(&appid, Channel::Release)
-                    .unwrap()
-                    .unwrap()
-                    .quarantined()
-            );
+            let repaired = get(&appid, Channel::Release).unwrap().unwrap();
+            assert!(repaired.started && !repaired.missing);
             remove_all(&appid).unwrap();
         }
     }

@@ -94,7 +94,7 @@ impl UpdateManager {
         Self::for_platform(lxapp.platform.clone())
     }
 
-    fn for_platform(platform: Arc<Platform>) -> Self {
+    pub(crate) fn for_platform(platform: Arc<Platform>) -> Self {
         let downloads_dir = platform
             .app_cache_dir()
             .join(LINGXIA_DIR)
@@ -129,7 +129,9 @@ impl UpdateManager {
         lxappid: &str,
         release_type: Channel,
     ) -> Result<Option<String>, lingxia_error::Error> {
-        Ok(metadata::get(lxappid, release_type)?.map(|rec| rec.version_string()))
+        Ok(metadata::get(lxappid, release_type)?
+            .filter(|r| !r.missing)
+            .map(|rec| rec.version_string()))
     }
 
     /// SHA-256 of the package that produced the current install, when known.
@@ -179,6 +181,9 @@ impl UpdateManager {
             return Ok(false);
         };
 
+        if record.missing {
+            return Ok(false);
+        }
         let install_path_str = record.install_path.trim();
         let install_path = Path::new(install_path_str);
         let config_path = install_path.join("lxapp.json");
@@ -329,18 +334,14 @@ impl UpdateManager {
     ) -> Result<(), lingxia_error::Error> {
         lxapp_runtime::refuse_registered_owner(lxappid)?;
         let checksum = archive::sha256_hex(archive_path)?;
-        let previous = metadata::get(lxappid, release_type)?;
+        metadata::recover_missing_trial(lxappid, release_type)?;
+        let previous = metadata::update_baseline(lxappid, release_type)?;
         let candidate = SemanticVersion::from_version(
             &Version::parse(version)
                 .map_err(|e| lingxia_error::Error::invalid_arg(e.to_string()))?,
         );
         if let Some(current) = &previous
-            && !candidate.should_replace(
-                release_type,
-                Some(&checksum),
-                current.high_water(),
-                current.checksum_sha256.as_deref(),
-            )
+            && !current.accepts(&candidate, Some(&checksum))
         {
             return Err(lingxia_error::Error::invalid_arg(
                 "archive does not advance the installed version",
