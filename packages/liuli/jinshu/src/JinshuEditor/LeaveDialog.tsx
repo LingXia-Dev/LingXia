@@ -31,10 +31,10 @@ export function LeaveDialog({ open, kept, hasTextOutside, saving, onStay, onSave
       actions={
         <>
           <Button label={jinshuText('@jinshu.editor.leave.stay')} variant="secondary" onClick={onStay} />
+          <Button label={jinshuText(kept ? '@jinshu.editor.leave.leave' : '@jinshu.editor.leave.discard')} variant={kept ? 'secondary' : 'destructive'} onClick={onLeave} />
           {onSave && (
             <Button label={jinshuText(saving ? '@jinshu.editor.save.saving' : '@jinshu.editor.leave.save')} variant="primary" disabled={saving} onClick={onSave} />
           )}
-          <Button label={jinshuText(kept ? '@jinshu.editor.leave.leave' : '@jinshu.editor.leave.discard')} variant={kept ? 'secondary' : 'destructive'} onClick={onLeave} />
         </>
       }
     />
