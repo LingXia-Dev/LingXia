@@ -62,6 +62,13 @@ pub(super) struct Edits {
     failed: bool,
 }
 
+impl Edits {
+    pub(super) fn named(&self) -> Option<(String, String)> {
+        let (edit, _) = self.sent.as_ref()?;
+        Some((edit.identity.clone(), edit.text.clone()?))
+    }
+}
+
 impl Edit {
     fn shown_in(&self, node: &crate::scene::node::NodeSnapshot) -> bool {
         let Some(input) = &node.input else {
@@ -170,23 +177,27 @@ impl<A: PlatformAdapter> Inner<A> {
                 None => return,
                 Some((edit, frames)) => {
                     *frames += 1;
-                    let shown = snapshot.is_some_and(|s| {
-                        match s
-                            .frame
+                    let node = snapshot.as_ref().and_then(|s| {
+                        s.frame
                             .nodes
                             .iter()
-                            .find(|node| node.identity == edit.identity)
-                        {
-                            Some(node) => edit.shown_in(node),
-                            // The page's input handler replaced or removed the editor (e.g. a
-                            // line-start rule swapping a paragraph field for a list/quote field).
-                            None => edit.text.is_some(),
-                        }
+                            .find(|node| node.identity == edit.identity && node.input.is_some())
                     });
+                    // Only a handler that heard the edit could remove its field in reply.
+                    let gone = node.is_none() && edit.answered.is_none();
+                    let shown = node.is_none_or(|node| edit.shown_in(node));
                     if shown {
                         let call = edit.call;
+                        let outcome = if gone {
+                            Err(format!(
+                                "E_EDIT_FAILED: {} left before the edit",
+                                edit.identity
+                            ))
+                        } else {
+                            Ok(serde_json::Value::Null)
+                        };
                         main.edits.sent = None;
-                        settle(&mut main, call, Ok(serde_json::Value::Null));
+                        settle(&mut main, call, outcome);
                         None
                     } else {
                         let refused = edit.answered.is_some_and(|input| built_after >= input);
@@ -411,6 +422,8 @@ impl<A: PlatformAdapter> Inner<A> {
         self.work(
             super::Guard::Page(page),
             move |inner, session| {
+                session.typing = Default::default();
+                session.input_serial += 1;
                 let changed = if picker {
                     session.close_view_picker_on(&identity)?;
                     session.choose_editor_value(&identity, text)?
@@ -422,11 +435,19 @@ impl<A: PlatformAdapter> Inner<A> {
                 } else {
                     None
                 };
-                Ok((changed, update))
+                Ok((changed, update, session.input_serial()))
             },
             move |inner, result| {
                 let failure = match result {
-                    Some(Ok((true, update))) => {
+                    Some(Ok((true, update, input))) => {
+                        {
+                            let mut main = inner.main();
+                            if main.edits.serial == serial
+                                && let Some((edit, _)) = main.edits.sent.as_mut()
+                            {
+                                edit.answered = Some(input);
+                            }
+                        }
                         if let Some((connection, update)) = update {
                             inner.publish(connection, update);
                         }
@@ -436,7 +457,7 @@ impl<A: PlatformAdapter> Inner<A> {
                         }
                         None
                     }
-                    Some(Ok((false, _))) => Some("left before the edit".to_owned()),
+                    Some(Ok((false, ..))) => Some("left before the edit".to_owned()),
                     Some(Err(error)) => Some(error),
                     None => Some("left with its page".to_owned()),
                 };

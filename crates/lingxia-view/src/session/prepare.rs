@@ -177,7 +177,7 @@ impl ViewSession {
             scale,
             true,
             None,
-            &mut FrameAnimations::Trial,
+            &mut FrameAnimations::Trial(None),
             |_| Ok(()),
         )?;
         // The next real frame starts the new module's animations afresh.
@@ -818,6 +818,12 @@ impl ViewSession {
                     metrics,
                 )?
             };
+            if let FrameAnimations::Trial(Some(id)) = animation
+                && self.inputs.keeps_focus(&records, id)
+            {
+                // Keep the handler's writes for the actual frame, without committing a new tree.
+                return Err(FRAME_DECLINED.to_owned());
+            }
             let mut orphan_closed = false;
             let mut inputs = self.inputs.clone();
             let mut uncontrolled = self.uncontrolled.clone();
@@ -1209,6 +1215,8 @@ impl ViewSession {
                     .is_some_and(|old| old.same_geometry(&input_hits));
                 self.input_hits = Some(input_hits);
                 self.paint_records = Some(render_records);
+                self.typing
+                    .committed(&self.inputs, &inputs, self.generation.get() + 1);
                 self.inputs = inputs;
                 self.uncontrolled = uncontrolled;
                 self.renderer.canvases.keep_shown(&records);
@@ -1285,6 +1293,7 @@ impl ViewSession {
                 if error == FRAME_DECLINED {
                     self.input_dirty = true;
                 } else if let Some(mut previous) = self.pending_inputs.take() {
+                    self.typing = Default::default();
                     previous.invalidate_after(&self.inputs)?;
                     self.inputs = previous;
                     self.input_dirty = true;
@@ -1356,6 +1365,27 @@ impl ViewSession {
             env_json: environment.to_string(),
             win_json,
         })
+    }
+
+    /// A second request beat the render. Only a change of editor needs layout and new callbacks.
+    pub(super) fn resolve_typing_focus(&mut self, id: &str) -> Result<(), String> {
+        let Some((width, height, scale)) = self.viewport else {
+            return Ok(());
+        };
+        let result = self.prepare_measured(
+            width,
+            height,
+            scale,
+            true,
+            None,
+            &mut FrameAnimations::Trial(Some(id)),
+            |_| Ok(()),
+            &mut Default::default(),
+        );
+        match result {
+            Err(error) if error == FRAME_DECLINED => Ok(()),
+            result => result,
+        }
     }
 
     /// Runs `invoke` and decodes its records; a full render whose anchors moved encodes once

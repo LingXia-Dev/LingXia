@@ -212,7 +212,8 @@ final class GpuEditorMirror {
         let next = utf16.replacingCharacters(in: NSRange(location: start, length: end - start), with: insert)
         let position = cursor > 0 ? start + inserted + cursor - 1 : start + cursor
         let caret = max(0, min((next as NSString).length, position))
-        let replacement = Edit.replace(text: insert, cursor: Int64(cursor), composing: composing)
+        // The receiving editor can have a different limit from this mirror.
+        let replacement = Edit.replace(text: value, cursor: Int64(cursor), composing: composing)
         let edits = key && composeStart >= 0 ? [Edit.finishComposition, replacement] : [replacement]
         guard Self.valid(next), Self.boundary(next as NSString, caret), reserve(edits) else { return false }
         text = next

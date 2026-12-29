@@ -400,6 +400,7 @@ impl<A: PlatformAdapter> Inner<A> {
                         identity.to_string(),
                         true,
                         Box::new(move |session| {
+                            session.typing = Default::default();
                             session.click_control(commit, handle, &identity, point, click)
                         }),
                         |_, _| {},
@@ -1330,10 +1331,15 @@ impl<A: PlatformAdapter> Inner<A> {
         request: String,
         reply: Box<dyn FnOnce(Option<String>) + Send>,
     ) {
-        let (number, told) = {
+        let (number, told, reconciled, named) = {
             let mut main = self.main();
             main.requests_sent += 1;
-            (main.requests_sent, main.told_changes)
+            (
+                main.requests_sent,
+                main.told_changes,
+                main.reconciled,
+                main.edits.named(),
+            )
         };
         let asked = Asked {
             number,
@@ -1345,17 +1351,22 @@ impl<A: PlatformAdapter> Inner<A> {
         self.answer(asked, move |session| {
             let parsed: serde_json::Value = serde_json::from_str(&request).unwrap_or_default();
             let edit = parsed["op"] == "edit";
-            let result = session.input_request(&request);
+            let put = edit.then(|| replaced(&parsed)).flatten();
+            let named = named.is_some() && named == put;
+            let result = session.platform_request(&request, reconciled, named);
             if result.is_err() && edit {
                 // Reject later queued edits against the failed mirror before they run.
                 let blur = serde_json::json!({"op":"blur","identity":parsed["identity"],"token":parsed["token"]});
                 let _ = session.input_request(&blur.to_string());
             }
-            let put = (edit && result.is_ok())
-                .then(|| replaced(&parsed))
-                .flatten();
+            let retired = edit && !session.inputs.valid(
+                parsed["identity"].as_str().unwrap_or_default(),
+                parsed["token"].as_u64().unwrap_or_default(),
+            );
+            let put = put.filter(|_| !retired && result.is_ok());
             Answer {
                 result,
+                retired,
                 changes: edit || parsed["op"] == "fill",
                 submits: parsed["submit"] == true,
                 // The other replies say nothing of the text.
@@ -1396,6 +1407,7 @@ impl<A: PlatformAdapter> Inner<A> {
                 .clipboard_written(write, done)
                 .and_then(|reply| serde_json::to_string(&reply).map_err(|e| e.to_string())),
             changes: true,
+            retired: false,
             submits: false,
             tells: true,
             put: None,
@@ -1438,6 +1450,7 @@ impl<A: PlatformAdapter> Inner<A> {
                 let Answer {
                     result,
                     changes,
+                    retired,
                     submits,
                     tells,
                     put,
@@ -1460,7 +1473,8 @@ impl<A: PlatformAdapter> Inner<A> {
                 } else {
                     None
                 };
-                let (reveal, serial) = (session.wants_reveal(), session.input_serial());
+                // The platform can ignore a reply to a connection it already dropped.
+                let (reveal, serial) = (retired || session.wants_reveal(), session.input_serial());
                 Ok((result, update, reveal, serial, shows, tells, cut, put))
             },
             move |inner, result| {
@@ -1574,6 +1588,7 @@ struct Answer {
     result: Result<String, String>,
     /// It edits, so what a handler changed goes on to Logic.
     changes: bool,
+    retired: bool,
     submits: bool,
     /// The answer says what the text is.
     tells: bool,

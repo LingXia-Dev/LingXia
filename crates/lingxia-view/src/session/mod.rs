@@ -45,6 +45,7 @@ mod task;
 #[cfg(test)]
 pub(crate) mod tests;
 mod timers;
+mod typing;
 mod uncontrolled;
 mod video;
 mod visibility;
@@ -204,6 +205,8 @@ pub struct ViewSession {
     key_heard: bool,
     pending_inputs: Option<crate::interaction::input_state::Inputs>,
     input_serial: u64,
+    typing: typing::Typing,
+    typing_checks: typing::Checks,
     metrics: crate::FrameMetrics,
     animations: crate::animation::Timeline,
     animation_surface: Option<lifecycle::SurfaceTicket>,
@@ -717,6 +720,8 @@ impl ViewSession {
             key_heard: false,
             pending_inputs: None,
             input_serial: 0,
+            typing: Default::default(),
+            typing_checks: typing::Checks::new(),
             metrics: Default::default(),
             animations: Default::default(),
             animation_surface: None,
@@ -814,6 +819,7 @@ impl ViewSession {
         self.image_notified.clear();
         self.lists.clear();
         self.inputs.clear();
+        self.typing = Default::default();
         self.input_records = None;
         self.paint_records = None;
         self.animation_inventory = Default::default();

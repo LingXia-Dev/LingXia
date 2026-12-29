@@ -1616,6 +1616,7 @@ impl<A: PlatformAdapter> Inner<A> {
             if filling && !fillable {
                 self.adapter.autofill_ended();
             }
+            self.main().reconciled = snapshot.generation.get();
             self.adapter.reconcile(&snapshot);
             connected = true;
         } else {

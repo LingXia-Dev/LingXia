@@ -152,6 +152,7 @@ impl ViewSession {
         if self.connected {
             self.eval("__lingxiaConfigureActions(globalThis.__lingxiaActionCatalog)")?;
         }
+        self.typing = Default::default();
         if let Some((width, height, scale)) = self.viewport {
             self.prepare_trial(width, height, scale)?;
         }

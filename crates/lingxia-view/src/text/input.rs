@@ -1036,7 +1036,7 @@ fn utf16_offset(text: &str, byte: usize) -> u32 {
     text[..byte].encode_utf16().count() as u32
 }
 
-fn byte_offset(text: &str, offset: u32) -> Result<usize, Error> {
+pub(crate) fn byte_offset(text: &str, offset: u32) -> Result<usize, Error> {
     let mut units = 0;
     for (byte, ch) in text.char_indices() {
         if units == offset {
