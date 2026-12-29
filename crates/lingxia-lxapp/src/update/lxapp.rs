@@ -415,8 +415,22 @@ impl UpdateManager {
         lxappid: &str,
         release_type: Channel,
     ) -> Result<(), lingxia_error::Error> {
+        Self::apply_selected_update(runtime, lxappid, release_type, None)
+    }
+
+    pub(crate) fn apply_selected_update(
+        runtime: Arc<Platform>,
+        lxappid: &str,
+        release_type: Channel,
+        target: Option<&str>,
+    ) -> Result<(), lingxia_error::Error> {
         lxapp_runtime::refuse_registered_owner(lxappid)?;
         let downloaded = match metadata::downloaded_get(lxappid, release_type)? {
+            Some(rec) if target.is_some_and(|v| v != rec.version.to_version_string()) => {
+                return Err(lingxia_error::Error::invalid_state(
+                    "target update superseded",
+                ));
+            }
             Some(rec) => rec,
             None => return Ok(()),
         };

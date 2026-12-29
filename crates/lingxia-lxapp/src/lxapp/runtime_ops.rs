@@ -16,10 +16,18 @@ pub async fn ensure_lxapp_ready(
     appid: &str,
     channel: Channel,
 ) -> Result<Arc<LxApp>, lingxia_error::Error> {
+    ensure_version_ready(appid, channel, None).await
+}
+
+pub(crate) async fn ensure_version_ready(
+    appid: &str,
+    channel: Channel,
+    target: Option<&str>,
+) -> Result<Arc<LxApp>, lingxia_error::Error> {
     let manager = super::runtime_registry::get_lxapps_manager()
         .ok_or_else(|| lingxia_error::Error::internal("LxApps manager not initialized"))?;
     manager.prepare_channel_switch(appid, channel).await?;
-    manager.ensure_lxapp(appid.to_string(), channel)
+    manager.ensure_version(appid.to_string(), channel, target)
 }
 
 /// Native-host bootstrap for the sealed home ControlApp. Any other app id is

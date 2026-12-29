@@ -131,13 +131,13 @@ async fn do_navigate_to_app(
 
     let target_app = await_or_cancel(
         cancel,
-        crate::ensure_lxapp_ready(&target_appid, release_type),
+        crate::lxapp::ensure_version_ready(&target_appid, release_type, target_version),
     )
     .await?;
     let (startup_options, _) = build_startup_options(&target_app, &options)?;
     let release_type = startup_options.release_type;
 
-    lxapp.navigate_to(target_appid.clone(), startup_options)?;
+    lxapp.navigate_to_selected(target_appid.clone(), startup_options, Some(&target_app))?;
 
     crate::schedule_lxapp_update_check(&target_appid, release_type);
     Ok(())

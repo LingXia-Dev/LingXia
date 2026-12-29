@@ -93,6 +93,34 @@ impl Fixture {
 }
 
 #[test]
+fn exact_open_preserves_other_pending_and_refuses_a_different_live_version() {
+    let _host = crate::headless_views();
+    let mut f = Fixture::new();
+    f.channel = Channel::Release;
+    f.install_previous();
+    f.stage_update(Some(serde_json::json!({
+        "appId":f.appid, "version":"1.1.0","logic":false,
+        "pages":[{"name":"home","path":"pages/home/index"}]
+    })));
+    let open = |target| {
+        f.manager
+            .ensure_version(f.appid.clone(), f.channel, Some(target))
+    };
+    let app = open("1.0.0").unwrap();
+    assert_eq!(app.config().version, "1.0.0");
+    app.set_status(LxAppSessionStatus::Opened);
+    assert!(open("1.1.0").is_err());
+    assert!(!app.session.is_retired());
+    assert!(
+        metadata::downloaded_get(&f.appid, f.channel)
+            .unwrap()
+            .is_some()
+    );
+    f.manager.retire_lxapp(&f.appid).unwrap();
+    assert_eq!(open("1.1.0").unwrap().config().version, "1.1.0");
+}
+
+#[test]
 fn explicit_channel_switch_replaces_live_and_closed_sessions() {
     let _host = crate::headless_views();
     for home in [false, true] {

@@ -106,6 +106,7 @@ pub(crate) mod registry;
 mod restart_tests;
 mod runtime_bootstrap;
 mod runtime_ops;
+pub(crate) use runtime_ops::ensure_version_ready;
 pub(crate) mod runtime_registry;
 #[cfg(feature = "webview")]
 mod scheme;
@@ -788,12 +789,29 @@ impl LxApps {
         appid: String,
         release_type: Channel,
     ) -> Result<Arc<LxApp>, lingxia_error::Error> {
+        self.ensure_version(appid, release_type, None)
+    }
+
+    fn ensure_version(
+        &self,
+        appid: String,
+        release_type: Channel,
+        target: Option<&str>,
+    ) -> Result<Arc<LxApp>, lingxia_error::Error> {
         refuse_registered_owner(&appid)?;
         let _admission = self.admission.enter(&appid)?;
         let transition_appid = appid.clone();
         self.with_session_transition(&transition_appid, move || {
             let session_class = self.session_class_for(&appid);
-            self.ensure_lxapp_with_session_class(appid, release_type, session_class)
+            let app = self.open_version(appid, release_type, session_class, target)?;
+            if let Some(target) = target
+                && (app.release_type() != release_type || app.config().version != target)
+            {
+                return Err(lingxia_error::Error::invalid_state(format!(
+                    "requested {release_type}@{target} is not active; close the current session and retry"
+                )));
+            }
+            Ok(app)
         })
     }
 
@@ -1027,6 +1045,16 @@ impl LxApps {
         release_type: Channel,
         session_class: AppSessionClass,
     ) -> Result<Arc<LxApp>, lingxia_error::Error> {
+        self.open_version(appid, release_type, session_class, None)
+    }
+
+    fn open_version(
+        &self,
+        appid: String,
+        release_type: Channel,
+        session_class: AppSessionClass,
+        target: Option<&str>,
+    ) -> Result<Arc<LxApp>, lingxia_error::Error> {
         refuse_registered_owner(&appid)?;
         prepare_dev_bundle_source(&appid);
         let release_type = resolve_open_channel(&appid, Some(release_type));
@@ -1074,9 +1102,8 @@ impl LxApps {
         }
 
         let fingermark = lxapp_fingermark(&appid, release_type);
-        let has_pending_lxapp_update = metadata::downloaded_get(&appid, release_type)
-            .map(|opt| opt.is_some())
-            .unwrap_or(false);
+        let has_pending_lxapp_update = metadata::downloaded_get(&appid, release_type)?
+            .is_some_and(|r| target.is_none_or(|v| r.version.to_version_string() == v));
         let has_pending_plugin_update =
             metadata::has_pending_plugin_updates(&fingermark).unwrap_or(false);
         let has_pending_update = has_pending_lxapp_update || has_pending_plugin_update;
@@ -1093,10 +1120,11 @@ impl LxApps {
             }
             self.destroy_lxapp(&appid);
             if has_pending_lxapp_update
-                && let Err(e) = UpdateManager::apply_downloaded_update(
+                && let Err(e) = UpdateManager::apply_selected_update(
                     self.platform.clone(),
                     &appid,
                     release_type,
+                    target,
                 )
             {
                 error!(
@@ -1104,6 +1132,9 @@ impl LxApps {
                     e
                 )
                 .with_appid(appid.clone());
+                if target.is_some() {
+                    return Err(e);
+                }
                 // A first install has nothing to fall back to: its apply error, such as a
                 // refusal, is the answer rather than a missing bundle.
                 if metadata::get(&appid, release_type).ok().flatten().is_none()
@@ -6165,6 +6196,15 @@ impl LxApp {
         appid: String,
         options: LxAppStartupOptions,
     ) -> Result<(), lingxia_error::Error> {
+        self.navigate_to_selected(appid, options, None)
+    }
+
+    pub(crate) fn navigate_to_selected(
+        &self,
+        appid: String,
+        options: LxAppStartupOptions,
+        selected: Option<&Arc<LxApp>>,
+    ) -> Result<(), lingxia_error::Error> {
         refuse_registered_owner(&appid)?;
         if let Some(manager) = get_lxapps_manager() {
             // Cancel any pending destroy for the target app since it is about to be opened.
@@ -6184,7 +6224,23 @@ impl LxApp {
                 options.opener = self.self_weak.get().cloned();
             }
             options.caller = self.self_weak.get().cloned();
-            let app = manager.ensure_lxapp(appid.clone(), options.release_type)?;
+            // Keep the session whose manifest supplied the startup route. A
+            // second ordinary open could consume a different pending release.
+            let app = match selected {
+                Some(expected) => manager
+                    .lxapps
+                    .get(&appid)
+                    .filter(|entry| {
+                        Arc::ptr_eq(entry.value(), expected)
+                            && !expected.session.is_retired()
+                            && expected.release_type() == options.release_type
+                    })
+                    .map(|entry| entry.value().clone())
+                    .ok_or_else(|| {
+                        lingxia_error::Error::invalid_state("selected session was replaced")
+                    })?,
+                None => manager.ensure_lxapp(appid.clone(), options.release_type)?,
+            };
             if options.open_mode == lingxia_platform::traits::app_runtime::LxAppOpenMode::Sheet
                 && app.platform.reports_sheet_presented()
             {
