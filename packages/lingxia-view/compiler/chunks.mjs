@@ -1,7 +1,7 @@
 // Shared per-lxapp View chunk and per-language catalogue emission (`lx:view/<id>`).
 import { build, createHash, existsSync, mkdir, readFile, dirname, join, relative, resolve } from './host.mjs';
 import { moduleManifest, viewScript, wrapScript, PREFIX_LINES } from './compatibility.mjs';
-import { boundedRuntime, insertCheckpoints, BOUNDED } from './checkpoints.mjs';
+import { boundedRuntime, insertCheckpoints, patternSites, BOUNDED } from './checkpoints.mjs';
 import { authored, namedSources, packageOf, sourceLabel, viewPackage } from './packages.mjs';
 import { parseSource, scriptModule, scriptLoader } from './source.mjs';
 
@@ -163,15 +163,6 @@ export async function discoverSharedPackages(root, pages, {
     .map((abs, idx) => ({ abs, idx, exports: byEntry.get(abs) }));
 }
 
-// A dev chunk carries its own source map, so a library frame in it names its package and line.
-function devChunk(root, runtimeRoot, version, chunkBuildId, specifier, body, bundled) {
-  const spliced = insertCheckpoints(body);
-  const { sources, mappings } = JSON.parse(bundled.outputFiles.find(file => file.path.endsWith('.map')).text);
-  const map = { ...namedSources(root, runtimeRoot, sources), mappings: spliced.remap(mappings, PREFIX_LINES) };
-  const text = `${spliced.code}module.exports.configureSourceMap(${JSON.stringify(map)}, ${JSON.stringify(specifier)});\n`;
-  return wrapScript(moduleManifest(version, { chunkBuildId, checkpoints: spliced.count }), text);
-}
-
 /**
  * Emits the shared View framework chunk (`_view/<id>.js`) and per-language catalogue modules
  * (`_view/<id>/<tag>.js`) when the compiled i18n module is present. `closure(abs)` lists what a
@@ -290,7 +281,16 @@ export async function buildSharedChunk(root, output, {
   const viewDir = join(output, '_view');
   await mkdir(viewDir, { recursive: true });
   const chunkOut = join(viewDir, `${chunkId}.js`);
-  const chunkContent = dev ? devChunk(root, runtimeRoot, version, chunkBuildId, specifier, rawBody, bundled) : viewScript(version, {}, rawBody);
+  const spliced = insertCheckpoints(rawBody);
+  let body = spliced.code, map;
+  if (dev) {
+    const { sources, mappings } = JSON.parse(bundled.outputFiles.find(file => file.path.endsWith('.map')).text);
+    map = { ...namedSources(root, runtimeRoot, sources), mappings };
+    const shifted = { ...map, mappings: spliced.remap(mappings, PREFIX_LINES) };
+    body += `module.exports.configureSourceMap(${JSON.stringify(shifted)}, ${JSON.stringify(specifier)});\n`;
+  }
+  const patterns = patternSites(spliced.remaining, map, [...modules.values()].map(m => m.file), specifier);
+  const chunkContent = wrapScript(moduleManifest(version, { chunkBuildId, checkpoints: spliced.count }), body);
   writtenOutputs[`_view/${chunkId}.js`] = chunkContent;
   const existingChunk = existsSync(chunkOut) ? await readFile(chunkOut, 'utf8').catch(() => null) : null;
   // A dev chunk that moved invalidates every page built against the one it replaces.
@@ -359,6 +359,7 @@ export async function buildSharedChunk(root, output, {
   const sharedByPath = new Map(sharedPackages.map(entry => [entry.abs.toLowerCase(), entry]));
 
   return {
+    patterns,
     chunkId,
     specifier,
     chunkBuildId,

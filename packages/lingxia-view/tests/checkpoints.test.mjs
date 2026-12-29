@@ -170,6 +170,37 @@ test('a pattern built from a template or a concatenation has the property escape
   }
 });
 
+test('only surviving property escapes in strings and templates warn', () => {
+  const source = String.raw`// '\\p{L}'
+const word = '[\\p{L}\\p{N}]+';
+const direct = new RegExp('\\p{L}', 'u');
+const text = ['\\p{', '\\p{}', '\\p{unknown}', '\\\\p{L}'];`
+    + '\nconst suffix = `${word}\\\\P{Script=Greek}`;'
+    + '\nconst raw = String.raw`\\p{Letter}`;'
+    + '\nnew RegExp(`${word}\\\\p{L}`, "gu");';
+  assert.deepEqual(insertCheckpoints(source).remaining.map(point => point.line), [1, 4, 5]);
+});
+
+test('a shared indirect pattern warns once at its author line', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'lx-pattern-warning-'));
+  try {
+    await writeFile(join(root, 'words.ts'), String.raw`// shared
+const word = '[\\p{L}]+';
+export const pattern = new RegExp(word, 'gu');`);
+    const pages = ['first.tsx', 'second.tsx'];
+    for (const page of pages) await writeFile(join(root, page), `import { pattern } from './words';
+export function render() { return <text>{pattern.source}</text>; }`);
+    for (const dev of [false, true]) {
+      const { warnings } = await build(root, pages, join(root, 'dist'), {}, { dev });
+      const patterns = warnings.filter(line => line.includes('HarmonyOS'));
+      assert.equal(patterns.length, 1);
+      assert.match(patterns[0], /^words\.ts:2:.*RegExp/);
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test('a built page holds no Unicode property escape, and its map still names the author column', async () => {
   const root = await mkdtemp(join(tmpdir(), 'lx-script-regex-'));
   try {

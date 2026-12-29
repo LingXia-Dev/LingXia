@@ -33,7 +33,7 @@ import {
   unwrapParens,
 } from './source.mjs';
 import { moduleManifest, wrapScript, PREFIX_LINES } from './compatibility.mjs';
-import { boundedRuntime, insertCheckpoints, reservedNames } from './checkpoints.mjs';
+import { boundedRuntime, insertCheckpoints, patternSites, reservedNames } from './checkpoints.mjs';
 import { discoverSharedPackages, buildSharedChunk, packageProxySource, viewImport, viewModule } from './chunks.mjs';
 import { compileUtilities, tailwindWarm, hydrateTailwindCache, snapshotTailwindCache, appColorTheme } from './tailwind.mjs';
 import { gradientTextProblems } from './gradient-text.mjs';
@@ -1458,6 +1458,15 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
   // A problem in a file several pages share is listed under the first of them; one that names no
   // file is its page's own.
   const told = new Set();
+  const warnPatterns = sites => {
+    for (const site of sites ?? []) {
+      const line = packageRelative(root, `${site}: HarmonyOS cannot run this pattern with \\p{…} or \\P{…}. Write the pattern directly in the RegExp call.`);
+      if (told.has(line)) continue;
+      told.add(line);
+      warnings.push(line);
+      console.warn(`warning: ${line}`);
+    }
+  };
   const fail = (page, rel, problems) => {
     const all = problems.map(line => packageRelative(root, line));
     const lines = report(all.filter(line => !told.has(line)), rel);
@@ -1580,6 +1589,7 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
   const replayCachedPage = async (page, rel, base, savedPage) => {
     const expectedRel = `${base.split('\\').join('/')}.js`;
     await ensureCachedCopy(join(cacheOutputsDir, expectedRel), join(output, `${base}.js`), savedPage.outputHash);
+    warnPatterns(savedPage.patterns);
     for (const group of savedPage.consoleWarnings ?? []) {
       warnings.push(...group.lines);
       console.warn(group.banner);
@@ -1652,6 +1662,7 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
           }
           const jsxShim = join(dirname(recordPath), dev ? '_view-jsx-dev.js' : '_view-jsx-build.js');
           await ensureOutputText(jsxShim, `export { h, Fragment, __lxFn, __lxIn, __lxOut } from ${JSON.stringify(`lx:view/${savedChunk.chunkId}`)};\n`);
+          warnPatterns(savedChunk.patterns);
           if (dev && savedChunk.chunkInputs?.length) inputs['lx:view'] = savedChunk.chunkInputs;
         }
         for (const page of pages) {
@@ -1700,6 +1711,7 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
       version, dev, appColors: appColors.names, tsconfig, runtime, publicEntry, host, jsx, runtimeRoot,
       compiledMessages, sharedPackages, analyze: analyzeFile, writeAtomic, shimDir: dirname(recordPath),
     });
+    warnPatterns(chunk.patterns);
     if (dev && chunk.chunkInputs.length) inputs['lx:view'] = chunk.chunkInputs;
     // Pages built against the chunk this one replaced would fail to load; build them too.
     if (chunk.replacedBuildId) {
@@ -1721,6 +1733,7 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
         chunkId: chunk.chunkId,
         chunkBuildId: chunk.chunkBuildId ?? null,
         chunkInputs: chunk.chunkInputs,
+        patterns: chunk.patterns,
         files: await snapshotFiles(scanFiles),
         outputHashes,
       };
@@ -1978,15 +1991,19 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
       `var __lxView = ${chunk ? `require(${JSON.stringify(chunk.specifier)})` : 'module.exports'};\n` +
       `__lxView.configureClasses(${JSON.stringify(classes)});\n` +
       (fonts.length || pageFamily ? `__lxView.configureFonts(${JSON.stringify(fonts)}${pageFamily ? `, ${JSON.stringify(pageFamily)}` : ''});\n` : '');
+    let sourceMap;
     if (map) {
       const { sources, mappings: built } = JSON.parse(map.text);
       const mappings = spliced.remap(built, PREFIX_LINES);
       // The lxapp's files and other packages' are named as in build problems; the View runtime stays anonymous.
-      module += `__lxView.configureSourceMap(${JSON.stringify({ ...namedSources(root, runtimeRoot, sources), mappings })});\n`;
+      sourceMap = { ...namedSources(root, runtimeRoot, sources), mappings: built };
+      module += `__lxView.configureSourceMap(${JSON.stringify({ ...sourceMap, mappings })});\n`;
       module += `__lxView.enableHotSwap();\n`;
     } else if (!dev) {
       module += `__lxView.configureI18n(false);\n__lxView.configureRelease();\n`;
     }
+    const patterns = patternSites(spliced.remaining, sourceMap, sourceFiles, rel);
+    warnPatterns(patterns);
     const manifest = moduleManifest(version, {
       checkpoints: spliced.count,
       ...(chunk ? {
@@ -2043,6 +2060,7 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
           outputRel,
           outputHash,
           recordedInputs: inputs[page],
+          patterns,
           consoleWarnings: pageConsoleWarnings,
           textWarnings: dev ? text : [],
           untraced: pageUntraced,

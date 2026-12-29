@@ -332,6 +332,9 @@ fn build_output(project: &Project, options: &BuildOptions, reporter: &Reporter) 
     let (logic_report, logic_duration) = logic?;
     let (view_report, view_duration) = view?;
 
+    for warning in &logic_report.warnings {
+        reporter.warn(&format!("{} {warning}", style("warning:").yellow()));
+    }
     match logic_report.status {
         LogicBuildStatus::Built { output_path } => {
             reporter.logic_built(&output_path.display().to_string(), logic_duration);
