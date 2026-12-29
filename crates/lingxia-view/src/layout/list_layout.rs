@@ -65,9 +65,19 @@ impl Request {
     /// Also build the rows `pinned`: next to the window they widen it, apart from it the spacers
     /// split around them.
     fn pinning(self, metrics: &ListMetrics, pinned: Option<&Vec<usize>>) -> Self {
-        let Some(pinned) = pinned.filter(|_| self.start < self.end) else {
+        let Some(pinned) = pinned else {
             return self;
         };
+        // A list left without height shows no row; the pinned ones stay built.
+        if self.start >= self.end {
+            let first = (pinned.iter().copied())
+                .filter(|row| *row < metrics.len())
+                .min();
+            return match first {
+                Some(row) => Self::window(row..row + 1, metrics).pinning(metrics, Some(pinned)),
+                None => self,
+            };
+        }
         let (mut start, mut end) = (self.start, self.end);
         let mut apart: Vec<usize> = pinned.clone();
         apart.retain(|row| *row < metrics.len() && !(start..end).contains(row));

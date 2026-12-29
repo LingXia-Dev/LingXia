@@ -813,3 +813,35 @@ fn a_lists_end_stops_before_a_fixed_last_row_it_had_to_build_to_see() {
     rig.deliver(dispatch);
     assert!(rig.order().ends_with(",r0,r39"), "{}", rig.order());
 }
+
+/// A keyboard can leave a list no height at all: the row being typed in stays built, else its
+/// field goes, the keyboard with it, and the height comes back.
+#[test]
+fn a_pinned_row_stays_built_in_a_list_without_height() {
+    let module = source(
+        "function render(){return h('page',{},\
+           h('view',{style:{height:100}}),\
+           h(List,{'data-testid':'list',items:Array.from({length:40},(_,i)=>'r'+i),getKey:k=>k,\
+             style:{flexGrow:1,flexBasis:0,minHeight:0},\
+             renderItem:k=>h('input',{value:k,'aria-label':k,'data-testid':k,style:{height:40}})}))}",
+    );
+    let mut session = ViewSession::new(&module).unwrap();
+    let mut rows = |pins: &[usize], height: u16| {
+        let frame = session
+            .prepare_native(100, 300, 1.0, true, None, Ok)
+            .unwrap();
+        let list = frame.nodes.iter().find(|node| node.test_id == "list");
+        let list = list.unwrap().scroll.as_ref().unwrap().id.to_string();
+        session.set_pinned_rows([(list, pins.to_vec())].into());
+        let frame = session
+            .prepare_native(100, height, 1.0, true, None, Ok)
+            .unwrap();
+        (frame.nodes.iter())
+            .filter(|node| node.input.is_some())
+            .map(|node| node.test_id.to_string())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(rows(&[3], 100), ["r3"]);
+    assert_eq!(rows(&[3, 7], 100), ["r3", "r7"]);
+    assert!(rows(&[3], 300).contains(&"r3".to_owned()));
+}
