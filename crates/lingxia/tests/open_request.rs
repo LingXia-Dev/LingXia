@@ -352,6 +352,51 @@ async fn a_page_opens_an_lxapp_but_none_that_only_the_host_opens() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn logic_exact_open_rejects_a_conflicting_live_session() {
+    let _turn = alone().await;
+    opens(CHAT, None, json!({}));
+    stands(CHAT, &["home"]).await;
+    let live = app(CHAT);
+    opens(PARAMS, None, json!({}));
+    stands(PARAMS, &["home"]).await;
+    let caller = app(PARAMS);
+    let before = store().platform().calls_to("show_lxapp").len();
+    caller
+        .eval_logic(format!(
+            r#"
+        globalThis.result = "";
+        void lx.nav.open({{app:"{CHAT}", version:"1.1.0"}}, {{placement:"sheet"}}).opened.then(
+            () => result = "opened", e => result = e.message
+        );
+    "#
+        ))
+        .await
+        .unwrap();
+    let response = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let result = caller.eval_logic("globalThis.result".into()).await.unwrap();
+            if result != json!("") {
+                break result;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert!(
+        response
+            .as_str()
+            .unwrap()
+            .contains("close the current session"),
+        "{response}"
+    );
+    assert_eq!(store().platform().calls_to("show_lxapp").len(), before);
+    assert!(Arc::ptr_eq(&live, &app(CHAT)));
+    ends(PARAMS).await;
+    ends(CHAT).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_notification_route_opens_an_lxapp_but_none_that_only_the_host_opens() {
     use lingxia::navigation::{NavigationRoutes, NavigationTarget, lxapp_page_route};
     use lingxia_service::navigation::{self, NavigationRequest};
