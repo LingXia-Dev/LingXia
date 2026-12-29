@@ -83,6 +83,8 @@ test('pulling the list refreshes it once', { start: { page: 'feed' } }, async (t
 - `appearance: 'dark'`, `textScale: 1.3` (up to the lxapp's `maxTextScale`,
   default 2), `contrast: 'high'`.
 - `now: <epoch ms>` pins `useNow` and event `timeStamp`.
+- `glass: 'solid'` or `'glass'` asks for that look over the device's choice. High contrast, reduced transparency, a
+  `solid` theme and CPU drawing stay solid. Dev builds only.
 - `still: true` stills motion and holds `useTimer`, `useEvery` and toasts;
   `t.app.view.advanceTime(ms)` moves them, and a canvas `paintFrame` steps with
   `t.app.view.advanceFrames(count, deltaMs)`. `t.app.view.settled()` waits until

@@ -327,6 +327,8 @@ struct JSEnvironmentOptions {
     #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
     now: Option<f64>,
     #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
+    glass: Option<String>,
+    #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
     clear: Option<bool>,
     read: Option<bool>,
 }
@@ -554,6 +556,7 @@ async fn set_environment(
             options.text_scale,
             options.contrast.as_deref(),
             options.now,
+            options.glass.as_deref(),
         )?)
     };
     let (instance, page) = auto::page_gpu(app, options.page.as_deref())?;
