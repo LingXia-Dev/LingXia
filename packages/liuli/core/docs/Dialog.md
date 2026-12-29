@@ -596,6 +596,7 @@ export function Required() {
 | `hasCloseButton` | `boolean` | `true, except at the bottom, where Escape, a tap outside, Back or a drag already close it` | Shows a close button in the header. |
 | `closeLabel` | `string` |  | Names the close button. Defaults to "Close" in the page's language. |
 | `closedBy` | `DialogClosedBy` | `'any'` | Which requests close it, as HTML's `closedby`: `any` adds a backdrop tap (and at the bottom a drag off screen) to `closerequest` (Escape, back); `none` leaves closing to your code, for a step that must finish. |
+| `glass` | `boolean` | `false` | Draws the floating modal or sheet panel in Liquid Glass. A `full` dialog floats over nothing and stays solid. |
 | `className` | `string` |  | Classes for the panel. |
 | `data-testid` | `string` |  |  |
 | `placement` | `"bottom" \| "center" \| "end" \| "start"` | `'center'` | Where the panel sits. `center` floats over the page, for a decision or a short task. `end` and `start` are the screen's height on a side edge, for details, filters or an app's places beside the page; on a compact window they come up from the bottom instead. `bottom` is in reach of a thumb and follows a drag between its `detents`. |
@@ -655,6 +656,7 @@ export function Required() {
 - States: modal (from open; AlertDialog is announced as an alert dialog).
 - Escape: onOpenChange(false), unless closedBy is none; an AlertDialog takes it as cancel, and ignores it while its action runs.
 - Up, Down: A bottom sheet, focused: the next detent up or down..
+- An `AlertDialog` is glass by itself, and solid where the device or a setting asks for it; `"glass": "solid"` in the theme turns it off.
 - Opened from a hardware keyboard, focus moves to the first control and returns to the opener on close; opened by touch, focus stays put.
 - Android back and the screen reader dismiss gesture are close requests, like Escape; so is a drag off screen at the bottom.
 - A side panel mirrors with the reading direction: `end` is the right edge in left-to-right text.

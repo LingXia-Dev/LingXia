@@ -18,6 +18,7 @@ import { ClearButton } from '../internal/ClearButton';
 import { glyphGrowth, useTextGrowth } from '../internal/Glyph';
 import { searchFieldRecipe as r } from './SearchField.recipe';
 import { useRepeatedText } from '../internal/editing';
+import { useInCluster } from '../internal/cluster';
 import { dataOf } from '../internal/data';
 
 // What a native search input holds at its natural width: 20 characters.
@@ -127,6 +128,8 @@ export type SearchFieldProps = SearchFieldBinding & {
   size?: FieldSize;
   /** @default false */
   disabled?: boolean;
+  /** Draws the search capsule in Liquid Glass for floating bars and overlays. @default false */
+  glass?: boolean;
   className?: string;
   /**
    * On the editor. With `filters`: the box is `<id>-box`, a filter `<id>-filter-<index>`, the menu button `<id>-add`,
@@ -141,7 +144,7 @@ export function SearchField(props: SearchFieldProps) {
   const {
     label, labelHidden = false, placeholder, description, info, clearLabel = liuliText('@liuli.clearSearch'), filters, resultsLabel, resultsLabelHidden = false, loading = false, onSubmit: ownSubmit,
     onSearch, searchDelayMs = 300,
-    autoFocus = false, size: ownSize, disabled = false, className, 'data-testid': testId,
+    autoFocus = false, size: ownSize, disabled = false, glass = false, className, 'data-testid': testId,
   } = props;
   const size = useControlSize(ownSize);
   const mark = useTextGrowth(16, glyphGrowth);
@@ -173,7 +176,7 @@ export function SearchField(props: SearchFieldProps) {
     size,
     disabled,
     'data-testid': testId, ...dataOf(props),
-    ...{ lxSearch: true, lxOnClear: onClear },
+    ...{ lxSearch: true, lxGlass: glass, lxOnClear: onClear },
   } as const;
   return (
     <view aria-busy={loading || undefined} className={cx(r.root.base, className)}>
@@ -220,8 +223,9 @@ type FilteredProps = SearchFieldProps & {
 
 /** The filter box: the filters as tokens, then the text taking the rest of the line, then the button that adds a filter. */
 function Filtered(props: FilteredProps) {
-  const { label, placeholder, description, info, clearLabel, filters: own, loading = false, onSubmit, autoFocus = false, size, spinner, disabled = false, labelHidden = false, 'data-testid': testId } = props;
+  const { label, placeholder, description, info, clearLabel, filters: own, loading = false, onSubmit, autoFocus = false, size, spinner, disabled = false, glass = false, labelHidden = false, 'data-testid': testId } = props;
   const { fields } = own;
+  const isClustered = useInCluster();
   const { language } = useEnv();
   const baseId = useId();
   const boxId = `${baseId}-box`;
@@ -314,7 +318,7 @@ function Filtered(props: FilteredProps) {
     <>
       <Field label={label} labelHidden={labelHidden} description={description} info={info} disabled={disabled} size={size}>
         {control => (
-      <view id={boxId} role="group" aria-label={control['aria-label']} aria-describedby={control['aria-describedby']} data-testid={id('box')} className={cx(r.box.base, r.box.size[size], disabled && r.box.disabled)}>
+      <view id={boxId} role="group" aria-label={control['aria-label']} aria-describedby={control['aria-describedby']} data-testid={id('box')} className={cx(r.box.base, glass && r.box.glass, isClustered && r.box.clustered, r.box.size[size], disabled && r.box.disabled)}>
         {spinner ?? <Icon name="search" size="sm" className={r.icon.base} />}
         <view className={r.entries.base}>
           {filters.map((filter, index) => (

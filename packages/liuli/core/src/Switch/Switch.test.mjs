@@ -245,3 +245,23 @@ test('WithInfo: the words and the info button sit beside the track, which keeps 
   screen.toggle(control, true);
   assert.equal(screen.getByTestId('backup').props.checked, 1);
 });
+
+test('glass: solid at rest, clear glass lens only while pressed', async () => {
+  const source = `
+    import { useLocal } from '@lingxia/view';
+    import { Switch } from '@liulidesign/core/Switch';
+    export function render() {
+      const on = useLocal(true);
+      return <page><Switch label="Spatial Audio" bind={on} data-testid="sw" /></page>;
+    }
+  `;
+  const screen = await renderPage(source);
+  const control = screen.getByTestId('sw');
+  assert.doesNotMatch(text(control.props.thumbStyle), /"clear"/);
+  assert.match(text(control.props.stateStyles?.pressed?.thumbStyle), /"clear"/);
+  for (const env of [{ reducedMotion: true }, { highContrast: true }]) {
+    const still = await renderPage(source, { env });
+    const pressed = still.getByTestId('sw').props.stateStyles?.pressed?.thumbStyle;
+    assert.doesNotMatch(text(pressed ?? {}), /"clear"/);
+  }
+});

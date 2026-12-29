@@ -22,6 +22,8 @@ export const popoverRecipe = {
   },
   panel: {
     base: 'p-4 rounded-container border border-line bg-surface-overlay shadow-raised transition duration-fast ease-standard starting:opacity-0 exit:opacity-0',
+    /** Liquid Glass floating panel. */
+    glass: 'glass-regular bg-transparent border-transparent shadow-none',
     openOn: { press: 'w-72 gap-3', interest: 'w-64 gap-2' } satisfies Record<OpenOn, string>,
     /** The gap between the trigger and the panel, on the side it opens to. */
     offset: { bottom: 'mt-1.5', top: 'mb-1.5', end: 'ms-1.5', start: 'me-1.5' } satisfies Record<PopoverPlacement, string>,

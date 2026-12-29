@@ -17,6 +17,15 @@ export const buttonGroupRecipe = {
     lanes: 'self-stretch',
     /** Overflowing into a menu: one line, whatever its length. */
     oneLine: 'flex-nowrap',
+    /** Apart, at rest too: they join only where a press swells one to within 4 px of its neighbor. */
+    glassGroup: 'glass-merge-1',
+    /** Attached: one continuous Liquid Glass capsule so joined segments share an unbroken bevel. */
+    attachedGlass: {
+      glass: 'glass-regular rounded-full',
+      'glass-prominent': 'glass-prominent rounded-full',
+    },
+    /** Stacked, its rows are wider than a capsule's ends allow. */
+    attachedGlassVertical: 'rounded-control',
   },
   divider: {
     base: 'w-px self-stretch my-1 bg-line',

@@ -1,4 +1,4 @@
-import { useLocal } from '@lingxia/view';
+import { cx, useLocal } from '@lingxia/view';
 import { Said, unused } from '../example';
 import { IconButton } from '../IconButton/IconButton';
 import { Item, ItemList } from '../Item/Item';
@@ -77,5 +77,39 @@ export function Specimen() {
     <view className="w-full overflow-hidden rounded-control border border-line bg-surface">
       <TopBar heading="Orders" endContent={<IconButton icon="add" size="sm" label="New order" disabled onClick={unused} />} />
     </view>
+  );
+}
+
+const albums = [
+  { name: 'Coast', className: 'bg-info/40' },
+  { name: 'Orchard', className: 'bg-success/40' },
+  { name: 'Harvest', className: 'bg-warning/40' },
+  { name: 'Evening', className: 'bg-accent/40' },
+];
+
+/** Placed over the scroll, whose content starts below it and passes under it. */
+export function Floating() {
+  return (
+    <Said>
+      {say => (
+        <view className="h-64 overflow-hidden rounded-container border border-line">
+          <scroll className="flex-1" data-testid="floating-scroll">
+            <view className="gap-3 px-4 pt-16 pb-4">
+              {albums.map(album => (
+                <view key={album.name} className={cx('h-24 justify-end rounded-container p-3', album.className)}>
+                  <text className="text-body font-medium text-text">{album.name}</text>
+                </view>
+              ))}
+            </view>
+          </scroll>
+          <view className="absolute inset-x-2 top-2">
+            <TopBar glass heading="Albums" data-testid="floating"
+              startContent={<IconButton icon="chevron-start" label="Back" variant="ghost" onClick={() => say('Back')} />}
+              endContent={<IconButton icon="add" label="New album" variant="ghost" onClick={() => say('New album')} />}
+            />
+          </view>
+        </view>
+      )}
+    </Said>
   );
 }

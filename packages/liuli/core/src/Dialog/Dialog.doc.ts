@@ -50,6 +50,7 @@ export const doc: ComponentDoc = {
       { what: 'description, full screen', pair: ['text-muted', 'canvas'], minimum: '4.5:1' },
     ],
     notes: [
+      'An `AlertDialog` is glass by itself, and solid where the device or a setting asks for it; `"glass": "solid"` in the theme turns it off.',
       'Opened from a hardware keyboard, focus moves to the first control and returns to the opener on close; opened by touch, focus stays put.',
       'Android back and the screen reader dismiss gesture are close requests, like Escape; so is a drag off screen at the bottom.',
       'A side panel mirrors with the reading direction: `end` is the right edge in left-to-right text.',

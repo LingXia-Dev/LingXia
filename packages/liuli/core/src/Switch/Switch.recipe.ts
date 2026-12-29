@@ -28,14 +28,19 @@ export const switchRecipe = {
   },
   control: {
     /** Read-only, the knob lies flat: the state stays at full strength, only the lift that invites a press goes. */
-    base: 'min-h-8 track:rounded-full track:bg-line-strong/45 contrast-more:track:bg-line-strong checked:track:bg-accent-solid thumb:rounded-full thumb:bg-knob thumb:border thumb:border-line thumb:shadow-contact disabled:track:bg-text/12 disabled:checked:track:bg-text/20 read-only:thumb:shadow-none',
+    base: 'min-h-8 track:rounded-full track:bg-line-strong/45 contrast-more:track:bg-line-strong checked:track:bg-accent-solid thumb:rounded-full thumb:bg-knob contrast-more:thumb:border contrast-more:thumb:border-line-strong thumb:shadow-contact disabled:track:bg-text/12 disabled:checked:track:bg-text/20 read-only:thumb:shadow-none',
     /** With the label hidden: the track alone, as wide as it is. */
     bare: 'self-start',
     /** Beside its words with an info button: the track, centered on them. */
     beside: 'shrink-0',
     size: {
-      sm: 'track:w-9 track:h-5 thumb:size-4',
-      md: 'track:w-11 track:h-6.5 thumb:size-5.5',
+      sm: 'track:w-12 track:h-5.5 thumb:w-7 thumb:h-4.5',
+      md: 'track:w-16 track:h-7 thumb:w-9.5 thumb:h-6',
+    } satisfies Record<SwitchSize, string>,
+    /** Pressed, the white pill swells into a clear lens past the track, whose edges are all it has to refract. */
+    glass: {
+      sm: 'active:thumb:scale-160 active:thumb:glass-clear active:thumb:bg-transparent active:thumb:border-transparent active:thumb:shadow-none',
+      md: 'active:thumb:scale-160 active:thumb:glass-clear active:thumb:bg-transparent active:thumb:border-transparent active:thumb:shadow-none',
     } satisfies Record<SwitchSize, string>,
     /** Alone, keyboard focus rings the thumb; as a row it rings the row inside its edges, which run to the list's. */
     variant: {

@@ -606,6 +606,7 @@ test('confirm() with an action: a failure stays to retry and nothing resolves; s
     await turn(); await turn();
     screen.rerender({});
     assert.ok(screen.getByTestId('alert-failure'), 'the failure stays in the dialog');
+    assert.equal(screen.getByTestId('alert').props.glass, 'regular');
     assert.equal(said(), '');
   } finally {
     console.error = original;
@@ -762,4 +763,31 @@ test('a non-modal sheet the page closes itself reopens at its opening detent', a
   assert.equal(sheet(screen, 'beside'), undefined);
   screen.press(screen.getByTestId('again'));
   assert.equal(drag(sheet(screen, 'beside')).index, 1);
+});
+
+test('glass panels leave the accent to their primary action', async () => {
+  const screen = await renderPage(`
+    import { Dialog } from '@liulidesign/core/Dialog';
+    import { Button } from '@liulidesign/core/Button';
+    export function render() { return <page>
+      <Dialog glass open onOpenChange={() => {}} label="Export" data-testid="panel"
+        actions={<Button variant="primary" label="Save" data-testid="save" onClick={() => {}} />} />
+    </page>; }
+  `);
+  assert.equal(screen.getByTestId('panel').props.glass, 'regular');
+  assert.equal(screen.getByTestId('save').props.background, 'accent-solid');
+});
+
+test('a glass alert is as round as a sheet, its answers capsules, and danger is in the word', async () => {
+  const screen = await renderPage(`
+    import { AlertDialog } from '@liulidesign/core/Dialog';
+    export function render() { return <page>
+      <AlertDialog destructive open onOpenChange={() => {}} label="Delete this note?" description="glass message" confirmLabel="Delete" confirmAction={() => {}} data-testid="glass" />
+    </page>; }
+  `, phone);
+  const props = id => screen.getByTestId(id).props;
+  for (const id of ['glass-cancel', 'glass-confirm']) assert.ok(props(id).radius > 100, id);
+  assert.equal(props('glass-confirm').background, props('glass-cancel').background);
+  assert.equal(props('glass-confirm').color, 'danger');
+  assert.equal(screen.getByText('glass message').props.color, 'text', 'the message keeps the full ink on glass');
 });

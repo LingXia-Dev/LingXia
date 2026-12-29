@@ -9,6 +9,7 @@ import { SpinnerMark } from '../internal/spinner';
 import { textInputRecipe as r } from './TextInput.recipe';
 import { inputGroupRecipe } from '../InputGroup/InputGroup.recipe';
 import { joinedCorners, joinedPlace, useJoined } from '../internal/joined';
+import { useInCluster } from '../internal/cluster';
 import { dataOf } from '../internal/data';
 import { editingOf } from '../internal/editing';
 
@@ -134,6 +135,8 @@ export function TextInput(props: TextInputProps) {
   const revealed = useLocal(false);
   // A SearchField's editor asks for the search keyboard and semantics.
   const isSearch = (props as { lxSearch?: boolean }).lxSearch === true;
+  const isClustered = useInCluster();
+  const isGlass = (props as { lxGlass?: boolean }).lxGlass === true;
   const onClear = (props as { lxOnClear?: () => void }).lxOnClear;
   const editorType = isPassword && revealed.value ? undefined : isSearch ? 'search' : type;
   // The icon lane and its marks grow with the text, as a Button's icon does.
@@ -167,7 +170,7 @@ export function TextInput(props: TextInputProps) {
       className={cx(joined && joinedPlace[joined], joined && joined !== 'only' && inputGroupRecipe.grows, className)}
     >
       {control => (
-        <view className={cx(r.box.base, r.box.size[size], joined && joinedCorners[joined], edgeStatus && r.box.status[edgeStatus], readOnly && r.box.readOnly, disabled && r.box.disabled, controlClassName)}>
+        <view className={cx(r.box.base, isGlass && r.box.glass, isClustered && r.box.clustered, r.box.size[size], joined && joinedCorners[joined], edgeStatus && r.box.status[edgeStatus], readOnly && r.box.readOnly, disabled && r.box.disabled, controlClassName)}>
           {leading !== undefined && <view aria-hidden style={mark} className={r.icon.base}>{leading}</view>}
           {prefix !== undefined && <text id={prefixId} className={cx(r.adornment.base, r.input.size[size])}>{prefix}</text>}
           {props.bind ? (

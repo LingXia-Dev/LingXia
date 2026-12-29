@@ -108,6 +108,8 @@ interface MenuOwnProps {
   footer?: Child;
   /** Leaves the menu open after an action row runs, for a panel of repeated actions; a row's own `keepOpen` wins. Checkable rows keep it open unless their own `keepOpen` is false, and a row that goes to a page always closes it. @default false */
   keepOpen?: boolean;
+  /** Draws the panel in glass; `false` makes it solid. Unlike other components', on when left out, unless there is a `header` or `footer`, whose own content glass may not keep readable; set it there when that content is in `text` alone. */
+  glass?: boolean;
   /** Classes for the menu panel. */
   panelClassName?: string;
   /** On the trigger (the wrapper, or a Button or Link child without a test id of its own) or the target's wrapper. The menu gets `<testid>-panel`. */
@@ -154,11 +156,16 @@ export type MenuProps = MenuOwnProps & (
  */
 export function Menu(props: MenuProps) {
   const {
-    openOn = 'press', children, items, label, onOpenChange, header, footer, keepOpen = false, panelClassName,
+    openOn = 'press', children, items, label, onOpenChange, header: ownHeader, footer: ownFooter, keepOpen = false, glass: asked, panelClassName,
     size = 'md', open, placement = 'bottom', alignment = 'start', disabled = false, className, 'data-testid': testId, ...attributes
   } = props as MenuOwnProps & { openOn?: 'press' | 'context'; children: Child; size?: ButtonSize; open?: boolean; placement?: MenuPlacement; alignment?: MenuAlignment; disabled?: boolean; className?: string };
   checkEntries('Menu', items);
-  const panel = { label, entries: items, onOpenChange, header, footer, keepOpen, panelClassName, testId, data: dataOf(attributes) };
+  // `cond && <Search />` that comes out false is no header.
+  const drawn = (part: Child) => part === null || typeof part === 'boolean' ? undefined : part;
+  const header = drawn(ownHeader), footer = drawn(ownFooter);
+  // By what the panel holds, never by a row: the ink guard keeps every row's own colors readable, but not custom content's.
+  const glass = asked ?? (header === undefined && footer === undefined);
+  const panel = { label, entries: items, onOpenChange, header, footer, keepOpen, glass, panelClassName, testId, data: dataOf(attributes) };
   return openOn === 'context'
     ? <PointMenu {...panel} target={children} disabled={disabled} className={className} />
     : <AnchoredMenu {...panel} trigger={children} size={size} open={open} placement={placement} alignment={alignment} />;

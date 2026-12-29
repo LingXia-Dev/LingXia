@@ -47,6 +47,10 @@ export const searchFieldRecipe = {
     base: 'self-stretch flex-row items-center gap-1.5 p-1 ps-2.5 rounded-control border border-line-strong bg-surface transition duration-fast ease-standard hover:border-muted focus-within:border-accent focus-within:inset-ring-1 focus-within:inset-ring-accent',
     size: { sm: 'min-h-control-sm', md: 'min-h-control-md', lg: 'min-h-control-lg' } satisfies Record<FieldSize, string>,
     disabled: 'bg-text/5 border-text/8 hover:border-text/8',
+    /** Floating Liquid Glass search capsule. */
+    glass: 'glass-regular rounded-full bg-transparent border-transparent shadow-none',
+    /** Inside a padded glass capsule: concentric with it. */
+    clustered: 'rounded-full',
   },
   icon: {
     base: 'size-4 shrink-0 text-muted',

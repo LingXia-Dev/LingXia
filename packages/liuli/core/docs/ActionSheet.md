@@ -117,13 +117,13 @@ export function Untitled() {
 | description | `<text>` | no | `description`, in footnote type under the title. |
 | body | `<scroll>` | yes | The rows' scroll, for more rows than fit; the title and Cancel stay put. |
 | actions | `<view>` | yes | The rows, in order; each a button with an optional icon. With any icon, every row keeps the icon's space, so the labels line up. |
-| cancel | `<view>` | yes | Cancel, under a hairline, apart from the actions. |
+| cancel | `<view>` | yes | Cancel, apart from the actions by space alone. |
 
 ## What an app may override
 
 - No class props: it takes its look from its props, the tokens and the roles below.
-- Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-md`, `--spacing-control-lg`, `--text-footnote`, `--text-body`, `--shadow-modal`, `--radius-control`, `--radius-dialog`.
-- Color roles it paints with, set by the theme: `danger`, `line`, `surface-overlay`, `text`, `text-muted`.
+- Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-md`, `--spacing-control-lg`, `--text-footnote`, `--text-body`, `--radius-control`, `--radius-dialog`.
+- Color roles it paints with, set by the theme: `danger`, `line-strong`, `text`, `text-muted`.
 
 ## Accessibility
 
@@ -134,6 +134,7 @@ export function Untitled() {
 - Tab, Shift+Tab: Moves between the rows and Cancel; focus stays in the sheet..
 - Enter, Space: Chooses the focused row: the sheet closes and its action runs..
 - Escape: onOpenChange(false): cancels..
+- The panel is glass by itself, and solid where the device or a setting asks for it; `"glass": "solid"` in the theme turns it off.
 - Android back, the screen reader dismiss gesture, a tap outside and, on a phone, a drag off screen all cancel, like Escape.
 - The sheet pads its bottom by the safe area, so Cancel clears the home indicator.
 

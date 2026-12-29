@@ -1,6 +1,7 @@
 import { cx, useContext, useId, useLocal, type Child, type Color, type ElementHandle, type LinkTarget, type ClickEvent, type JSX } from '@lingxia/view';
 import { ButtonGroupContext } from '../internal/buttonGroup';
 import type { Press } from '../internal/press';
+import type { GlassButtonProps } from '../internal/glassButton';
 import type { IconRef } from '../Icon/Icon';
 import { Glyph, glyphGrowth, useTextGrowth } from '../internal/Glyph';
 import { ActionEdge } from '../internal/actionEdge';
@@ -9,15 +10,17 @@ import { ActionRow } from '../internal/menu';
 import { runAction } from '../internal/action';
 import { reportFailure } from '../internal/report';
 import { registerPressable, identityOf, useTrigger } from '../internal/trigger';
+import { useInCluster, useInGlassBar } from '../internal/cluster';
+import { warnOnce } from '../internal/warn';
 import { dataOf } from '../internal/data';
 import { buttonRecipe as r } from './Button.recipe';
 import { HoverHint } from '../internal/HoverHint';
 import { SharedRowContext, useSeat } from '../internal/footer';
 
 // On a solid fill the spinner's ring is the fill's own on-color, faint.
-const spinnerRing: Partial<Record<ButtonVariant, Color>> = { primary: 'on-accent-solid/30', destructive: 'on-danger-solid/30' };
+const spinnerRing: Partial<Record<ButtonVariant, Color>> = { primary: 'on-accent-solid/30', destructive: 'on-danger-solid/30', 'glass-prominent': 'on-accent/30' };
 
-export type ButtonVariant = 'primary' | 'secondary' | 'tonal' | 'ghost' | 'link' | 'destructive';
+export type ButtonVariant = 'primary' | 'secondary' | 'tonal' | 'ghost' | 'link' | 'destructive' | 'glass' | 'glass-prominent';
 export type ButtonSize = 'sm' | 'md' | 'lg';
 export type ButtonWidth = 'content' | 'fill';
 export type ButtonEdge = 'start' | 'end';
@@ -28,6 +31,8 @@ export interface ButtonOwnProps {
   /**
    * In a ButtonGroup the group's variant, unless set here. `primary` for the one main action in view, `tonal` for a secondary action inside a card or row, filled without an edge, `destructive` for an action that loses data, `link`
    * for a quiet way out beside a form's main action ("Forgot password?").
+   * `glass` for a control floating over content, `glass-prominent` for the one primary action there.
+   * In a glass TopBar it is `ghost` unless set.
    * @default 'secondary'
    */
   variant?: ButtonVariant;
@@ -70,7 +75,7 @@ export interface ButtonActions {
   expanded?: boolean;
 }
 
-export type ButtonProps = ButtonOwnProps & Press<ButtonActions>;
+export type ButtonProps = ButtonOwnProps & GlassButtonProps & Press<ButtonActions>;
 
 /** What `buttonClasses` matches. */
 export interface ButtonClassesOptions {
@@ -100,6 +105,8 @@ export function Button({
   keepFocus,
   ref,
   variant: ownVariant,
+  glassId,
+  glassTint,
   size: ownSize,
   startIcon,
   endIcon,
@@ -132,8 +139,14 @@ export function Button({
   const row = useContext(SharedRowContext);
   const isSeated = row?.shares === true && width === undefined && !isIconOnly && group === null;
   const shares = isSeated && row?.stacked !== true;
+  const isClustered = useInCluster();
+  const inGlassBar = useInGlassBar();
   const trigger = useTrigger();
-  const variant = ownVariant ?? group?.variant ?? 'secondary';
+  const variant = ownVariant ?? group?.variant ?? (inGlassBar ? 'ghost' : 'secondary');
+  if (isClustered && variant === 'glass') warnOnce(`Button "${label}": glass on a glass bar is a plain fill; use variant="ghost"`);
+  if ((glassId !== undefined || glassTint !== undefined) && variant !== 'glass' && variant !== 'glass-prominent') {
+    throw Error(`Button "${label}": ${glassTint !== undefined ? 'glassTint' : 'glassId'} takes variant="glass" or "glass-prominent"`);
+  }
   const size = ownSize ?? group?.size ?? 'md';
   // A link has no chrome of its own, so where a part sets an edge its text lines up with the content.
   const placedEdge = useContext(ActionEdge);
@@ -147,6 +160,8 @@ export function Button({
     ...(edge && { [edge === 'start' ? 'marginInlineStart' : 'marginInlineEnd']: -((square - glyph!.width) / 2 + glyph!.width * 5 / 24) }),
   };
   const disabled = ownDisabled || group?.disabled === true;
+  // The tint is the action's color, and goes with it.
+  const style = glassTint === undefined || disabled ? squareStyle : { ...squareStyle, glassTint };
   const own = useId();
   // Inside a footer or not is fixed for a mounted Button, so the seat's hooks keep their order.
   const seat = row === null ? undefined : useSeat(row, own);
@@ -174,9 +189,13 @@ export function Button({
     }
   };
   const place = group?.orientation === 'vertical' && !isIconOnly ? 'start' : 'center';
+  const inAttachedGlass = Boolean(group?.attached && (group.variant === 'glass' || group.variant === 'glass-prominent') && (variant === 'glass' || variant === 'glass-prominent'));
+  if (inAttachedGlass && (glassId !== undefined || glassTint !== undefined)) {
+    throw Error('ButtonGroup owns the attached glass surface. Use separate buttons for individual glassTint or glassId.');
+  }
   const classes = cx(
-    r.root.base, r.root.justify[place], !edge && r.root.fit, r.root.variant[variant], r.root.disabled[variant], isIconOnly ? r.root.square[size] : r.root.size[size],
-    flush && r.root.flush[flush], group?.attached && (group.orientation === 'vertical' ? r.root.attachedVertical : r.root.attached), group?.fieldEdge && r.root.fieldEdge, width && r.root.width[width], shares && r.root.share, edge && r.root.edge[edge][isIconOnly ? 'square' : (edge === 'end' ? endIcon : startIcon) ? 'icon' : 'label'][size], className,
+    r.root.base, r.root.justify[place], !edge && r.root.fit, !inAttachedGlass && r.root.variant[variant], r.root.disabled[inAttachedGlass ? 'glass' : variant], isIconOnly ? r.root.square[size] : r.root.size[size],
+    isClustered && !group?.attached && r.root.clustered, flush && r.root.flush[flush], group?.attached && (group.orientation === 'vertical' ? r.root.attachedVertical : r.root.attached), inAttachedGlass && (group?.orientation === 'vertical' ? r.root.attachedGlassVertical : r.root.attachedGlass), inAttachedGlass && group?.variant === 'glass-prominent' && cx(r.root.attachedProminent, r.root.attachedAccentFocus), group?.fieldEdge && r.root.fieldEdge, width && r.root.width[width], shares && r.root.share, edge && r.root.edge[edge][isIconOnly ? 'square' : (edge === 'end' ? endIcon : startIcon) ? 'icon' : 'label'][size], className,
   );
   const content = (
     <>
@@ -198,8 +217,8 @@ export function Button({
     // A hint may ride on a link; opening a panel is an action of its own.
     if (onClick !== undefined || clickAction !== undefined || trigger?.popoverTarget !== undefined) throw Error(`Button "${label}": give to or an action, not both`);
     return withHint(
-      <button to={to} id={id} {...identityOf(testId, attributes, trigger)} interestFor={interestFor} aria-label={label} aria-describedby={hasReason ? reasonId : trigger?.describedBy}
-        disabled={disabled && !hasReason} aria-disabled={hasReason || undefined} onLayout={isSeated ? seat : undefined} style={squareStyle} className={classes}>
+      <button to={to} id={id} glassId={glassId} {...identityOf(testId, attributes, trigger)} interestFor={interestFor} aria-label={label} aria-describedby={hasReason ? reasonId : trigger?.describedBy}
+        disabled={disabled && !hasReason} aria-disabled={hasReason || undefined} onLayout={isSeated ? seat : undefined} style={style} className={classes}>
         {content}
       </button>,
     );
@@ -208,6 +227,7 @@ export function Button({
     <button
       {...identityOf(testId, attributes, trigger)}
       id={id ?? trigger?.id}
+      glassId={glassId}
       aria-label={label}
       aria-describedby={hasReason ? reasonId : trigger?.describedBy}
       aria-busy={busy || undefined}
@@ -220,7 +240,7 @@ export function Button({
       interestFor={interestFor}
       onClick={press}
       onLayout={isSeated ? seat : undefined}
-      style={squareStyle}
+      style={style}
       className={classes}
     >
       {content}

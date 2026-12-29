@@ -56,6 +56,8 @@ export interface ToastRegionProps {
   dismissLabel?: string;
   /** How long a toast without an action, and not busy, shows, in ms. @default 5000 */
   durationMs?: number;
+  /** Draws toast cards in Liquid Glass. @default false */
+  glass?: boolean;
   /** The page's content, one element or several, a page-bottom `<scroll>` among them; `useToast()` and `useAlertDialog()` anywhere inside it reach this region. */
   children: Child;
 }
@@ -187,7 +189,7 @@ const edges = (inset: NonNullable<ToastRegionProps['inset']>) => {
   };
 };
 
-function Shown({ entry, regionId, placement, inset, dismissLabel, durationMs, toaster, actions }: { entry: Entry; regionId: string; placement: ToastRegionPlacement; inset?: ToastRegionProps['inset']; dismissLabel?: string; durationMs: number; toaster: Toaster; actions: Map<string, () => void> }) {
+function Shown({ entry, regionId, placement, inset, dismissLabel, durationMs, glass, toaster, actions }: { entry: Entry; regionId: string; placement: ToastRegionPlacement; inset?: ToastRegionProps['inset']; dismissLabel?: string; durationMs: number; glass: boolean; toaster: Toaster; actions: Map<string, () => void> }) {
   // Rests on the middle point; a swipe to either side closes it.
   const swipe = useLocal(1);
   const close = () => toaster.dismiss(entry.id);
@@ -220,6 +222,7 @@ function Shown({ entry, regionId, placement, inset, dismissLabel, durationMs, to
           action={entry.action !== null && run ? { label: entry.action, onClick: () => { run(); close(); } } : undefined}
           onDismiss={close}
           dismissLabel={dismissLabel}
+          glass={glass}
           data-testid="toast"
         />
       </view>
@@ -232,7 +235,7 @@ function Shown({ entry, regionId, placement, inset, dismissLabel, durationMs, to
  * page and reach it with `useToast()`. Each new message is announced, politely unless its tone is
  * danger.
  */
-export function ToastRegion({ placement = 'bottom-end', inset, dismissLabel, durationMs = 5000, children }: ToastRegionProps) {
+export function ToastRegion({ placement = 'bottom-end', inset, dismissLabel, durationMs = 5000, glass = false, children }: ToastRegionProps) {
   const regionId = useId();
   const queue = useLocal<Entry[]>([]);
   const seq = useLocal(0);
@@ -274,7 +277,7 @@ export function ToastRegion({ placement = 'bottom-end', inset, dismissLabel, dur
           data-testid="alert"
         />
       )}
-      {head && <Shown key={`t${head.seq}`} entry={head} regionId={regionId} placement={placement} inset={inset} dismissLabel={dismissLabel} durationMs={durationMs} toaster={toaster} actions={actions} />}
+      {head && <Shown key={`t${head.seq}`} entry={head} regionId={regionId} placement={placement} inset={inset} dismissLabel={dismissLabel} durationMs={durationMs} glass={glass} toaster={toaster} actions={actions} />}
     </>
   );
 }

@@ -129,6 +129,23 @@ export function Overflow() {
   );
 }
 
+/** Floating Liquid Glass toolbar: glass buttons stay apart at rest and run together where a press swells one. */
+export function LiquidGlass() {
+  return (
+    <Said>
+      {say => (
+        <view className="relative overflow-hidden rounded-container bg-gradient-to-br from-accent/35 via-info/30 to-hue-6/35 p-5">
+          <ButtonGroup label="Media actions" variant="glass" data-testid="glass-group">
+            <Button label="Play" startIcon="play" onClick={() => say('Playing')} />
+            <Button label="Share" startIcon="share" onClick={() => say('Sharing')} />
+            <IconButton icon="more" label="More actions" onClick={() => say('More')} />
+          </ButtonGroup>
+        </view>
+      )}
+    </Said>
+  );
+}
+
 /** The home tile. */
 export function Specimen() {
   return (

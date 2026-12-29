@@ -48,17 +48,11 @@ test('pairs on roles the engine derives wait for the resolved palette', t => {
 /** High contrast holds text to 7:1 and a 3:1 mark to 4.5:1, as the theme boosts its own pairs. */
 const boosted = pair => (needed(pair) >= 4.5 ? 7 : 4.5);
 
-/**
- * Pairs the high-contrast looks miss by design, named so none is added. The Slider thumb's rim is
- * accent on `line`, a mid gray nothing but black reads 4.5:1 on; the thumb's own fill, white in
- * light and dark in dark, is what tells it from the track.
- */
+/** Pairs the high-contrast looks miss by design, named so none is added. */
 const highContrastGaps = new Set([
   // LogStream draws the word in `text` there (`contrast-more:`), on the warning tint.
   'LogStream: warning level (high-contrast-light)',
   'LogStream: warning level (high-contrast-dark)',
-  'Slider: thumb rim against the track (high-contrast-light)',
-  'Slider: thumb rim against the track (high-contrast-dark)',
 ]);
 
 test('the high-contrast looks reach every computable pair at the boosted minimum, except the listed gaps', () => {

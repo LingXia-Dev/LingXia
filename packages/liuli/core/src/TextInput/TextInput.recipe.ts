@@ -15,6 +15,10 @@ export const textInputRecipe = {
     disabled: 'bg-text/5 border-text/8',
     /** Read-only keeps the text at full strength on a sunken box with a quiet edge: there to read, not to fill in. */
     readOnly: 'bg-surface-sunken border-line focus-within:border-line-strong focus-within:inset-ring-0',
+    /** Internal Liquid Glass capsule look used by floating SearchField. */
+    glass: 'glass-regular rounded-full bg-transparent border-transparent shadow-none',
+    /** Inside a padded glass capsule: concentric with it. */
+    clustered: 'rounded-full',
   },
   spinner: {
     base: 'size-4 shrink-0 text-muted motion-safe:animate-spin',

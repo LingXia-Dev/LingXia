@@ -162,8 +162,8 @@ export function Empty() {
 ## What an app may override
 
 - `className`: classes merged after the component's own, so they win.
-- Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-footnote`, `--shadow-raised`, `--radius-container`.
-- Color roles it paints with, set by the theme: `accent`, `accent-soft`, `focus`, `line`, `line-strong`, `surface-overlay`, `text`, `text-muted`.
+- Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-footnote`, `--radius-container`.
+- Color roles it paints with, set by the theme: `accent`, `accent-soft`, `focus`, `line`, `line-strong`, `text`, `text-muted`.
 
 ## Accessibility
 
@@ -175,6 +175,7 @@ export function Empty() {
 - Tab: Through the month buttons and the days.
 - Escape: Closes the calendar and keeps what was chosen.
 - Press target: sm 32 px, md 40 px, lg 48 px.
+- The panel is glass by itself, and solid where the device or a setting asks for it; `"glass": "solid"` in the theme turns it off.
 - The field is a button named by `label`; the span, then the help text and status, are read as its description.
 - The calendar is Calendar: each day is named in full and the span's days report selected.
 - On touch the sheet is modal and titled by `label`; a tap outside, a drag down or Back closes it. With a mouse a click outside or Escape closes the panel.

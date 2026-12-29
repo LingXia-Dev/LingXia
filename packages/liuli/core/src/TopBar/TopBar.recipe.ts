@@ -14,11 +14,14 @@ export const topBarParts = {
 export const topBarRecipe = {
   root: {
     base: 'flex-row flex-wrap items-center gap-x-2 min-h-11 px-3 py-1 border-b border-line bg-surface shrink-0',
+    glass: 'bg-transparent border-transparent',
+    cluster: 'glass-regular flex-row items-center gap-1 rounded-full min-w-0 shrink px-1 py-1',
   },
   start: {
     base: 'grow basis-0 flex-row items-center gap-1',
   },
   heading: {
+    glass: 'px-2',
     base: 'shrink min-w-0 text-body font-semibold text-text truncate',
   },
   center: {

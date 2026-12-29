@@ -259,8 +259,8 @@ export function Shipping() {
 ## What an app may override
 
 - `className`: classes merged after the component's own, so they win.
-- Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-sm`, `--spacing-control-md`, `--spacing-control-lg`, `--text-footnote`, `--text-body`, `--text-callout`, `--text-title`, `--shadow-raised`, `--shadow-modal`, `--radius-control`, `--radius-container`, `--radius-dialog`.
-- Color roles it paints with, set by the theme: `accent`, `danger`, `focus`, `line`, `line-strong`, `surface`, `surface-overlay`, `text`, `text-faint`, `text-muted`, `warning`.
+- Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-sm`, `--spacing-control-md`, `--spacing-control-lg`, `--text-footnote`, `--text-body`, `--text-callout`, `--text-title`, `--radius-control`, `--radius-container`, `--radius-dialog`.
+- Color roles it paints with, set by the theme: `accent`, `danger`, `focus`, `line-strong`, `surface`, `text`, `text-faint`, `text-muted`, `warning`.
 
 ## Accessibility
 
@@ -275,6 +275,7 @@ export function Shipping() {
 - Escape: Closes the list and puts the chosen option's label back.
 - Tab: Leaves the field; what was typed and not chosen is dropped, and an emptied field clears the choice.
 - Press target: sm 32 px, md 40 px, lg 48 px.
+- The panel is glass by itself, and solid where the device or a setting asks for it; `"glass": "solid"` in the theme turns it off.
 - The button pattern applies on touch: the field is a button named by `label`; the chosen option, then the help text and status, are read as its description, and it reports expanded while the sheet is open.
 - With a mouse and keyboard the field is a combobox named by `label` whose value is its text. It reports expanded, and points at the active option, whose name is announced as the arrow keys move, while focus stays in the text.
 - The options are a listbox named by `label`, each an option that reports selected; `noMatchesLabel` is announced when nothing matches.

@@ -41,6 +41,7 @@ export const doc: ComponentDoc = {
       { what: 'error edge', pair: ['danger', 'surface'], minimum: '3:1' },
     ],
     notes: [
+      'The panel is glass by itself, and solid where the device or a setting asks for it; `"glass": "solid"` in the theme turns it off.',
       'The field is a button named by `label`; the span, then the help text and status, are read as its description.',
       'The calendar is Calendar: each day is named in full and the span\'s days report selected.',
       'On touch the sheet is modal and titled by `label`; a tap outside, a drag down or Back closes it. With a mouse a click outside or Escape closes the panel.',

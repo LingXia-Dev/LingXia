@@ -2,6 +2,8 @@ import { cx, useContext, type Local, type ElementHandle } from '@lingxia/view';
 import { ButtonGroupContext } from '../internal/buttonGroup';
 import { buttonRecipe as b } from '../Button/Button.recipe';
 import type { IconRef } from '../Icon/Icon';
+import { useInCluster, useInGlassBar } from '../internal/cluster';
+import { warnOnce } from '../internal/warn';
 import { useToggleFace } from '../internal/toggleFace';
 import { CheckboxRow } from '../internal/menu';
 import { registerPressable, identityOf, useTrigger } from '../internal/trigger';
@@ -39,7 +41,7 @@ export type ToggleButtonLook =
       labelHidden: true;
     };
 
-export type ToggleButtonVariant = 'secondary' | 'ghost';
+export type ToggleButtonVariant = 'secondary' | 'ghost' | 'glass';
 
 export type ToggleButtonProps = ToggleButtonBinding & ToggleButtonLook & {
   /** A `useElement()` handle on the button: to focus it from code, as a Popover's `initialFocus`. */
@@ -48,7 +50,7 @@ export type ToggleButtonProps = ToggleButtonBinding & ToggleButtonLook & {
   label: string;
   /** In a ButtonGroup the group's size, unless set here. @default 'md' */
   size?: ToggleButtonSize;
-  /** `ghost` for a toolbar beside icon buttons: no edge, the fill alone shows it on. In a ghost ButtonGroup, ghost unless set here. @default 'secondary' */
+  /** `ghost` for a toolbar beside icon buttons: no edge, the fill alone shows it on. `glass` for a control floating over content; it fills with the accent while on. In a ghost or glass ButtonGroup, that variant unless set here; in a glass TopBar, `ghost`. @default 'secondary' */
   variant?: ToggleButtonVariant;
   /** A press leaves the focused editor editing, its caret, selection and keyboard kept: for a format bar. @default false */
   keepFocus?: boolean;
@@ -68,8 +70,13 @@ export function ToggleButton({ ref, label, bind, value: own, onChange: ownChange
   if (group?.inMenu) return <CheckboxRow type="checkbox" label={label} icon={icon} value={isPressed} onChange={onPressedChange} disabled={disabled} data-testid={testId} />;
   const trigger = useTrigger();
   const size = ownSize ?? group?.size ?? 'md';
-  const variant = ownVariant ?? (group?.variant === 'ghost' ? 'ghost' : undefined);
-  const face = useToggleFace({ label, size, variant, isOn: isPressed, icon, pressedIcon, labelHidden });
+  const inGlassBar = useInGlassBar();
+  const variant = ownVariant ?? (group?.variant === 'ghost' || (inGlassBar && group?.variant === undefined) ? 'ghost' : group?.variant === 'glass' || group?.variant === 'glass-prominent' ? 'glass' : undefined);
+  const attachedGlass = group?.attached && (group.variant === 'glass' || group.variant === 'glass-prominent') && variant === 'glass' ? (group.orientation === 'vertical' ? 'vertical' : 'horizontal') : undefined;
+  const isProminent = attachedGlass !== undefined && group?.variant === 'glass-prominent';
+  const face = useToggleFace({ label, size, variant, isOn: isPressed, icon, pressedIcon, labelHidden, attachedGlass, isProminent });
+  const isClustered = useInCluster() && !group?.attached;
+  if (isClustered && variant === 'glass') warnOnce(`ToggleButton "${label}": glass on a glass bar is a plain fill; use variant="ghost"`);
   const attached = group?.attached && (group.orientation === 'vertical' ? b.root.attachedVertical : b.root.attached);
   return (
     <button
@@ -86,7 +93,7 @@ export function ToggleButton({ ref, label, bind, value: own, onChange: ownChange
       id={trigger?.id}
       onClick={() => onPressedChange(!isPressed)}
       style={face.style}
-      className={cx(face.className, attached, className)}
+      className={cx(face.className, isClustered && b.root.clustered, attached, attachedGlass !== undefined && isProminent !== isPressed && b.root.attachedAccentFocus, className)}
     >
       {face.content}
     </button>

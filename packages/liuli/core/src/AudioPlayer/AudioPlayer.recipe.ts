@@ -51,10 +51,10 @@ export const audioPlayerRecipe = {
   chapter: { base: 'truncate text-footnote text-accent' },
   // Slider's own md control, so the scrubber matches a Slider beside it.
   scrubber: {
-    base: 'self-stretch h-control-md p-0 text-accent track:h-1 track:rounded-full track:bg-line range:h-1 range:rounded-full range:bg-accent-solid secondary:h-1 secondary:rounded-full secondary:bg-line-strong/50 thumb:size-5 thumb:rounded-full thumb:bg-knob thumb:border-2 thumb:border-accent thumb:shadow-contact hover:thumb:scale-105 active:thumb:scale-110 focus-visible:thumb:ring-2 focus-visible:thumb:ring-focus focus-visible:thumb:ring-offset-2 disabled:range:bg-accent/40 disabled:thumb:bg-surface disabled:thumb:border-accent/40 disabled:thumb:shadow-none',
+    base: 'self-stretch h-control-md p-0 text-accent track:h-1.5 track:rounded-full track:bg-line range:h-1.5 range:rounded-full range:bg-accent-solid secondary:h-1.5 secondary:rounded-full secondary:bg-line-strong/50 thumb:w-8 thumb:h-5.5 thumb:rounded-full thumb:bg-knob thumb:border thumb:border-line contrast-more:thumb:border-line-strong thumb:shadow-contact hover:thumb:scale-105 active:thumb:scale-110 focus-visible:thumb:ring-2 focus-visible:thumb:ring-focus focus-visible:thumb:ring-offset-2 disabled:range:bg-accent/40 disabled:thumb:bg-surface disabled:thumb:border-line disabled:thumb:shadow-none',
   },
   // In line with the track's ends, which sit half a thumb in from the slider's.
-  times: { base: 'flex-row justify-between -mt-1 px-2.5' },
+  times: { base: 'flex-row justify-between -mt-1 px-4' },
   time: { base: 'text-caption tabular-nums text-muted' },
   transport: {
     base: 'flex-row items-center',

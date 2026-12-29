@@ -197,6 +197,50 @@ export function Floating() {
 }
 ```
 
+### Liquid Glass, floating over rich content
+
+```tsx
+import { Said } from '../example';
+import { Button } from '@liulidesign/core/Button';
+
+/** Floating Liquid Glass buttons over rich content: regular for secondary actions, prominent for the primary floating action. */
+export function LiquidGlass() {
+  return (
+    <Said>
+      {say => (
+        <view className="relative overflow-hidden rounded-container bg-gradient-to-br from-accent/35 via-info/30 to-hue-6/35 p-5">
+          <view className="flex-row flex-wrap items-center gap-3">
+            <Button label="Edit" variant="glass" startIcon="edit" onClick={() => say('Editing')} data-testid="glass" />
+            <Button label="Share" variant="glass-prominent" glassTint="info" startIcon="share" onClick={() => say('Sharing')} data-testid="glass-prominent" />
+          </view>
+        </view>
+      )}
+    </Said>
+  );
+}
+```
+
+### One glass surface across two actions
+
+```tsx
+import { useId, useLocal } from '@lingxia/view';
+import { Button } from '@liulidesign/core/Button';
+import { IconButton } from '@liulidesign/core/IconButton';
+
+/** A single floating player control, with a larger target while playing. */
+export function LinkedGlass() {
+  const player = useId();
+  const playing = useLocal(false);
+  return (
+    <view className="items-center justify-center h-24 rounded-container bg-gradient-to-r from-info/40 to-accent/30">
+      {playing.value
+        ? <Button variant="glass" glassId={player} label="Pause playback" startIcon="pause" size="lg" onClick={() => playing.set(false)} data-testid="pause" />
+        : <IconButton variant="glass" glassId={player} label="Play" icon="play" size="lg" onClick={() => playing.set(true)} data-testid="play" />}
+    </view>
+  );
+}
+```
+
 ### Going to a page
 
 ```tsx
@@ -213,7 +257,7 @@ export function ToPage() {
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `label` (required) | `string` |  | The visible text and the accessible name. Name the outcome: "Save changes", not "OK". |
-| `variant` | `ButtonVariant` | `'secondary'` | In a ButtonGroup the group's variant, unless set here. `primary` for the one main action in view, `tonal` for a secondary action inside a card or row, filled without an edge, `destructive` for an action that loses data, `link` for a quiet way out beside a form's main action ("Forgot password?"). |
+| `variant` | `ButtonVariant` | `'secondary'` | In a ButtonGroup the group's variant, unless set here. `primary` for the one main action in view, `tonal` for a secondary action inside a card or row, filled without an edge, `destructive` for an action that loses data, `link` for a quiet way out beside a form's main action ("Forgot password?"). `glass` for a control floating over content, `glass-prominent` for the one primary action there. In a glass TopBar it is `ghost` unless set. |
 | `size` | `ButtonSize` | `'md'` | In a ButtonGroup the group's size, unless set here. |
 | `startIcon` | `IconRef` |  | An icon before the label, by name or as a definition; hidden from assistive tech, since the label names the button. |
 | `endIcon` | `IconRef` |  | An icon after the label: a chevron for a button that opens something, an arrow for one that goes on. |
@@ -228,6 +272,8 @@ export function ToPage() {
 | `className` | `string` |  | Merged last, so its classes win over the Button's own. |
 | `id` | `string` |  | The element's id, for another element that names this button: `aria-actions`, `aria-controls`. |
 | `data-testid` | `string` |  |  |
+| `glassId` | `string` |  | Ties this button to the glass control that replaces it under the same direct parent, so one moves into the other: both take the same `useId()`, and one is rendered at a time. |
+| `glassTint` | `Color` |  | Tints the glass with a theme or CSS color. Not alone in saying what the button does: a solid look may drop it. |
 | `onClick` | `((event: ClickEvent) => void)` |  | Runs on press, before `clickAction`; `event.timeStamp` is when the press arrived. |
 | `clickAction` | `(() => void \| Promise<unknown>)` |  | An action, such as a Logic action. A returned promise shows the button loading until it settles; a rejection is logged with the label. |
 | `expanded` | `boolean` |  | Whether what the button shows and hides in place is open: read as expanded or collapsed, never drawn. Unset, the button is read as opening nothing. Not for the trigger of a Menu or a Popover, which reports it by itself. |
@@ -249,7 +295,7 @@ export function ToPage() {
 
 - `className`: Merged last, so its classes win over the Button's own.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-sm`, `--spacing-control-md`, `--spacing-control-lg`, `--text-footnote`, `--text-body`, `--text-callout`, `--shadow-control`, `--shadow-control-solid`, `--radius-control`.
-- Color roles it paints with, set by the theme: `accent`, `accent-solid`, `accent-solid-hover`, `accent-solid-pressed`, `danger-solid`, `danger-solid-hover`, `danger-solid-pressed`, `focus`, `line`, `line-strong`, `on-accent-solid`, `on-danger-solid`, `surface`, `text`, `text-muted`.
+- Color roles it paints with, set by the theme: `accent`, `accent-solid`, `accent-solid-hover`, `accent-solid-pressed`, `danger-solid`, `danger-solid-hover`, `danger-solid-pressed`, `focus`, `line`, `line-strong`, `on-accent`, `on-accent-solid`, `on-danger-solid`, `surface`, `text`, `text-muted`.
 
 ## Accessibility
 
@@ -266,6 +312,7 @@ export function ToPage() {
 | --- | --- | --- | --- | --- |
 | primary label | `on-accent-solid` on `accent-solid` | 4.5:1 | 5.62:1 | 4.80:1 |
 | destructive label | `on-danger-solid` on `danger-solid` | 4.5:1 | 5.21:1 | 4.82:1 |
+| prominent glass label on its solid fallback | `on-accent` on `accent` | 4.5:1 | 5.62:1 | 7.12:1 |
 | secondary label | `text` on `surface` | 4.5:1 | 16.26:1 | 13.87:1 |
 | secondary boundary | `line-strong` on `surface` | 3:1 | 3.47:1 | 3.53:1 |
 | tonal label on its 6% ink fill, on the page | `text` on `text/6` over `canvas` | 4.5:1 | 13.54:1 | 13.46:1 |

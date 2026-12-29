@@ -40,6 +40,8 @@ export const doc: ComponentDoc = {
     do: [
       'Draw either the host\'s navigation bar or a TopBar on a page, never both: set `navigationBar: "none"` in the config of a page that draws its own.',
       'Name every icon-only action with its `label`.',
+      'With `glass`, leave out the `variant` of the buttons inside: they are `ghost`, since each region is already a glass surface.',
+      'Float a `glass` bar yourself: put it after the page\'s `<scroll>` in a `<view className="absolute inset-x-2 top-2">`, and pad the scroll\'s content by the bar\'s height, as in Floating.',
     ],
     dont: [
       'Put app-close or window controls in it; those belong to the host.',
@@ -47,6 +49,7 @@ export const doc: ComponentDoc = {
     ],
   },
   examples: [
+    { name: 'Floating', title: 'Floating glass controls' },
     { name: 'Standard', title: 'A way back, the title and actions' },
     { name: 'WithSearch', title: 'A search field at the middle' },
   ],
@@ -61,6 +64,7 @@ export const doc: ComponentDoc = {
       stage: 'bare',
       hero: 'Standard',
       variants: [
+        { name: 'Floating', title: 'Floating glass controls' },
         { name: 'WithSearch', title: 'A search field at the middle' },
       ],
     },

@@ -78,7 +78,7 @@ test('UnderThePicture: the slider under the picture keeps Slider\'s md look, the
   const { videoControlsRecipe } = await import('./controls.recipe.ts');
   // Part and state classes: thumb, range, track, pressed, hovered, focused, disabled.
   const look = classes => new Set(classes.split(' ').filter(c => /^(thumb|range|track|active|hover|focus-visible|disabled):/.test(c)));
-  const slider = look(`${sliderRecipe.control.base} ${sliderRecipe.control.size.md}`);
+  const slider = look(`${sliderRecipe.control.base} ${sliderRecipe.control.motion} ${sliderRecipe.control.size.md}`);
   assert.deepEqual([...look(videoControlsRecipe.barRow.slider)].sort(), [...slider].sort());
 });
 

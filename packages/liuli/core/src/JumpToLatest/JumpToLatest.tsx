@@ -81,6 +81,8 @@ export interface JumpToLatestProps {
   count?: number;
   /** The button's name. Defaults to "Jump to the latest message" in the page's language, with the count of new ones. */
   label?: string;
+  /** Draws the floating button in Liquid Glass over scrolling messages. @default false */
+  glass?: boolean;
   className?: string;
   'data-testid'?: string;
 }
@@ -89,7 +91,7 @@ export interface JumpToLatestProps {
  * Shown while the List is away from its end: a button at the end corner over its bottom that goes
  * back to the newest message, with how many arrived meanwhile. Put it after the List in a box that holds both.
  */
-export function JumpToLatest({ scroll, count, label, className, 'data-testid': testId, ...attributes }: JumpToLatestProps) {
+export function JumpToLatest({ scroll, count, label, glass = false, className, 'data-testid': testId, ...attributes }: JumpToLatestProps) {
   if (scroll.atEnd) return null;
   const unseen = count ?? scroll.unseen;
   return (
@@ -97,7 +99,7 @@ export function JumpToLatest({ scroll, count, label, className, 'data-testid': t
       aria-label={label ?? liuliText('@liuli.conversation.latest', { count: unseen })}
       onClick={() => scroll.jumpToLatest()}
       data-testid={testId} {...dataOf(attributes)}
-      className={cx(r.root.base, className)}
+      className={cx(r.root.base, glass && r.root.glass, className)}
     >
       <Glyph name="arrow-down" className={r.icon.base} />
       {unseen > 0 && <text aria-hidden className={r.count.base}>{unseen > 99 ? '99+' : unseen}</text>}

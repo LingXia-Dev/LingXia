@@ -1,7 +1,14 @@
 import { cx, useEnv, type Child } from '@lingxia/view';
+import { ClusterContext } from '../internal/cluster';
 import { dataOf } from '../internal/data';
 import { useLargeText } from '../internal/largeText';
 import { topBarRecipe as r } from './TopBar.recipe';
+
+function occupied(content: Child): boolean {
+  return Array.isArray(content) ? content.some(occupied) : content != null && typeof content !== 'boolean' && content !== '';
+}
+
+export type TopBarScrollEdgeEffect = 'auto' | 'none';
 
 export interface TopBarProps {
   /** The page's title: a string is drawn as its heading; a node is drawn as given. It follows `startContent`. */
@@ -12,6 +19,10 @@ export interface TopBarProps {
   centerContent?: Child;
   /** At the end: the page's actions, a row of IconButtons. */
   endContent?: Child;
+  /** Draws each occupied region as its own piece of glass; a button inside that names no variant is `ghost`. The bar does not float by itself: place it over the scroll, and pad the scroll by the bar's height. @default false */
+  glass?: boolean;
+  /** Only with `glass`: fades what scrolls under it at the bar's edge, unlike a View's own, which is `none` unless asked; `none` where the page masks its own scroll. @default 'auto' */
+  scrollEdgeEffect?: TopBarScrollEdgeEffect;
   className?: string;
   'data-testid'?: string;
 }
@@ -21,19 +32,24 @@ export interface TopBarProps {
  * content clear of system bars; a host capsule floats over the bar's row, so the bar keeps its
  * content clear of it.
  */
-export function TopBar({ heading, startContent, centerContent, endContent, className, 'data-testid': testId, ...attributes }: TopBarProps) {
+export function TopBar({ heading, startContent, centerContent, endContent, glass = false, scrollEdgeEffect, className, 'data-testid': testId, ...attributes }: TopBarProps) {
   // At large text the center takes its own row under the title and the actions.
-  const isStacked = useLargeText() && centerContent !== undefined;
+  const isStacked = useLargeText() && occupied(centerContent);
   const capsuleClear = useCapsuleClearance();
-  const center = centerContent !== undefined && <view className={isStacked ? r.center.stacked : r.center.base}>{centerContent}</view>;
+  const start = typeof heading === 'string'
+    ? <text role="heading" aria-level={1} className={cx(r.heading.base, glass && r.heading.glass)}>{heading}</text>
+    : heading;
+  const surface = (content: Child) => glass
+    ? <view className={r.root.cluster} style={{ scrollEdgeEffect: scrollEdgeEffect ?? 'auto' }}><ClusterContext.Provider value="bar"><>{content}</></ClusterContext.Provider></view>
+    : content;
+  const center = occupied(centerContent) && <view className={isStacked ? r.center.stacked : r.center.base}>{surface(centerContent)}</view>;
   return (
-    <view data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, className)} style={capsuleClear}>
+    <view data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, glass && r.root.glass, className)} style={capsuleClear}>
       <view className={r.start.base}>
-        {startContent}
-        {typeof heading === 'string' ? <text role="heading" aria-level={1} className={r.heading.base}>{heading}</text> : heading}
+        {(occupied(startContent) || occupied(start)) && surface(<>{startContent}{start}</>)}
       </view>
       {!isStacked && center}
-      <view className={r.end.base}>{endContent}</view>
+      <view className={r.end.base}>{occupied(endContent) && surface(endContent)}</view>
       {isStacked && center}
     </view>
   );

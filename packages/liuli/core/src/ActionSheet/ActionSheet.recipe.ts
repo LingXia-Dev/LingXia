@@ -22,9 +22,9 @@ export const actionSheetParts = {
  */
 export const actionSheetRecipe = {
   panel: {
-    base: 'gap-2 border border-line bg-surface-overlay shadow-modal',
-    /** On the bottom edge, rounded at the top, past the safe area at the bottom. */
-    sheet: 'mt-auto mb-0 w-full max-w-160 max-h-[90vh] px-3 pt-2 pb-3 rounded-t-dialog border-b-0 transition duration-slow ease-spring motion-safe:starting:translate-y-full motion-safe:exit:translate-y-full motion-reduce:starting:opacity-0 motion-reduce:exit:opacity-0',
+    base: 'gap-2 border border-transparent bg-transparent glass-regular shadow-none',
+    /** Clear of every edge and round at every corner; it leaves past the gap under it. */
+    sheet: 'mt-auto mb-2 mx-auto max-w-160 max-h-[90vh] px-3 pt-2 pb-3 rounded-[calc(var(--radius-3xl)*1.4)] transition duration-slow ease-spring motion-safe:starting:translate-y-[115%] motion-safe:exit:translate-y-[115%] motion-reduce:starting:opacity-0 motion-reduce:exit:opacity-0',
     /** In the middle, as narrow as a menu. */
     floating: 'w-[90%] max-w-80 max-h-[85vh] p-2 rounded-dialog transition duration-base ease-standard starting:opacity-0 exit:opacity-0 motion-safe:starting:translate-y-2 motion-safe:exit:translate-y-2',
   },
@@ -81,8 +81,8 @@ export const actionSheetRecipe = {
     base: 'grow shrink min-w-0',
     type: 'text-body break-words',
   },
-  /** Cancel stands apart, under a hairline. */
+  /** Cancel stands apart, by its space alone: an opaque line glares on glass. */
   cancel: {
-    base: 'self-stretch pt-2 border-t border-line',
+    base: 'self-stretch pt-2 border-t border-transparent contrast-more:border-line-strong',
   },
 } as const;

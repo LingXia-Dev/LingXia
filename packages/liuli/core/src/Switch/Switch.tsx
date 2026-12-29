@@ -1,4 +1,4 @@
-import { cx, useContext, useId, type Local } from '@lingxia/view';
+import { cx, useContext, useEnv, useId, type Local } from '@lingxia/view';
 import { describedBy } from '../internal/describedBy';
 import { StatusRegion } from '../internal/StatusRegion';
 import { Glyph } from '../internal/Glyph';
@@ -68,6 +68,8 @@ export type SwitchProps = SwitchBinding & {
 /** A setting that takes effect at once: on or off, label at the start, track at the end. */
 export function Switch(props: SwitchProps) {
   const { label, description: own, info, labelHidden = false, disabled = false, disabledMessage, readOnly = false, changeAction, failedMessage, size: ownSize, variant = 'standalone', className, 'data-testid': testId } = props;
+  const { highContrast, reducedMotion, motionScale } = useEnv();
+  const lens = !highContrast && !reducedMotion && motionScale !== 0;
   const size = useControlSize(ownSize);
   const description = disabled && disabledMessage !== undefined ? disabledMessage : own;
   const id = useId();
@@ -90,7 +92,7 @@ export function Switch(props: SwitchProps) {
     'aria-busy': isPending || undefined,
     'data-testid': testId, ...dataOf(props),
     'data-state': value ? 'on' : 'off',
-    className: cx(r.control.base, r.control.size[size], r.control.variant[hasInfo ? 'standalone' : variant], variant === 'row' && !hasInfo && !readOnly && r.control.pressableRow, labelHidden && r.control.bare, hasInfo && r.control.beside),
+    className: cx(r.control.base, r.control.size[size], lens && !disabled && !readOnly && r.control.glass[size], r.control.variant[hasInfo ? 'standalone' : variant], variant === 'row' && !hasInfo && !readOnly && r.control.pressableRow, labelHidden && r.control.bare, hasInfo && r.control.beside),
   };
   const words = (
     <view className={cx(r.text.base, hasInfo && r.text.beside)}>

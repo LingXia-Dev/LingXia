@@ -12,6 +12,8 @@ export const jumpToLatestParts = {
 export const jumpToLatestRecipe = {
   root: {
     base: 'absolute bottom-3 end-3 size-10 items-center justify-center rounded-full border border-line bg-surface-raised text-text shadow-raised transition duration-fast ease-standard starting:opacity-0 starting:translate-y-2 motion-reduce:transition-none hover:border-line-strong hover:inset-ring-[999px] hover:inset-ring-text/4 active:inset-ring-[999px] active:inset-ring-text/8 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2',
+    /** Liquid Glass pill floating over scrolling messages. */
+    glass: 'glass-regular bg-transparent border-transparent shadow-none ease-spring-bouncy motion-safe:active:scale-[1.03]',
   },
   icon: {
     base: 'size-5',

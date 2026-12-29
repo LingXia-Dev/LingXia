@@ -135,7 +135,7 @@ export function Sizes() {
 | `ref` | `ElementHandle` |  | A `useElement()` handle on the button: to focus it from code, as a Popover's `initialFocus`. |
 | `label` (required) | `string` |  | The text and the accessible name; it stays the same on and off ("Unread", not "Show unread"/"Hide unread"). |
 | `size` | `ToggleButtonSize` | `'md'` | In a ButtonGroup the group's size, unless set here. |
-| `variant` | `ToggleButtonVariant` | `'secondary'` | `ghost` for a toolbar beside icon buttons: no edge, the fill alone shows it on. In a ghost ButtonGroup, ghost unless set here. |
+| `variant` | `ToggleButtonVariant` | `'secondary'` | `ghost` for a toolbar beside icon buttons: no edge, the fill alone shows it on. `glass` for a control floating over content; it fills with the accent while on. In a ghost or glass ButtonGroup, that variant unless set here; in a glass TopBar, `ghost`. |
 | `keepFocus` | `boolean` | `false` | A press leaves the focused editor editing, its caret, selection and keyboard kept: for a format bar. |
 | `disabled` | `boolean` | `false` |  |
 | `className` | `string` |  |  |
@@ -155,7 +155,7 @@ export function Sizes() {
 
 - `className`: classes merged after the component's own, so they win.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-sm`, `--spacing-control-md`, `--spacing-control-lg`, `--text-footnote`, `--text-body`, `--text-callout`, `--shadow-control`, `--radius-control`.
-- Color roles it paints with, set by the theme: `accent`, `accent-soft`, `focus`, `line-strong`, `surface`, `text`, `text-faint`, `text-muted`.
+- Color roles it paints with, set by the theme: `accent`, `accent-soft`, `focus`, `line`, `line-strong`, `on-accent`, `surface`, `text`, `text-faint`, `text-muted`.
 
 ## Accessibility
 

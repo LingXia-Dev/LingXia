@@ -7,9 +7,10 @@ import { Glyph, useTextGrowth } from '../internal/Glyph';
 import { liuliText } from '../i18n/text';
 import { actionSheetRecipe as r } from './ActionSheet.recipe';
 import { dataOf } from '../internal/data';
+import { useFloatingSheet } from '../internal/floatingSheet';
 
-// Where the sheet sits, then off screen.
-const sheetPoints: readonly (number | `${number}%`)[] = [0, '100%'];
+// Where the sheet sits, then off screen, past the gap it keeps under it.
+const sheetPoints: readonly (number | `${number}%`)[] = [0, '115%'];
 
 /** One action in the sheet: a Menu's action row, which always runs something and closes the sheet first. */
 export type ActionSheetItem = Pick<MenuItemData, 'id' | 'label' | 'icon' | 'variant' | 'disabled' | 'data-testid'> & Required<Pick<MenuItemData, 'onClick'>>;
@@ -93,12 +94,13 @@ export function ActionSheet({
     </>
   );
   const describedBy = description !== undefined ? descriptionId : undefined;
+  const inset = useFloatingSheet(form === 'sheet', 12);
   const className = cx(r.panel.base, r.panel[form]);
   // On a phone it follows a drag, and a drag off screen cancels it.
   return form === 'sheet'
     ? (
       <dialog open={open} onOpenChange={close} closedBy="any" aria-label={label} aria-describedby={describedBy}
-        drag="y" dragSnapPoints={sheetPoints} snapBind={detent} data-testid={testId} {...dataOf(attributes)} className={className}>
+        drag="y" dragSnapPoints={sheetPoints} snapBind={detent} style={inset} data-testid={testId} {...dataOf(attributes)} className={className}>
         {content}
       </dialog>
     )

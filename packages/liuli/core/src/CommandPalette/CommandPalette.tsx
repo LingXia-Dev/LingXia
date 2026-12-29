@@ -48,12 +48,15 @@ export type CommandPalettePresentation =
       onOpenChange: (open: boolean) => void;
       /** @default false */
       inline?: false;
+      /** Draws the panel in Liquid Glass. @default false */
+      glass?: boolean;
     }
   | {
       /** In the page instead of a dialog: a launcher or a search page. A choice runs and the palette stays. */
       inline: true;
       open?: never;
       onOpenChange?: never;
+      glass?: never;
     };
 
 export type CommandPaletteProps = CommandPalettePresentation & {
@@ -110,7 +113,7 @@ function filtered(groups: readonly CommandGroup[], typed: string): readonly Comm
 /** Type to find a command or a place, and run it from the keyboard. */
 export function CommandPalette({
   open = false, onOpenChange, inline = false, label, placeholder, groups, onSelect, onQueryChange, loading = false,
-  noMatchesLabel = liuliText('@liuli.noMatches'), promptLabel, footer, 'data-testid': testId, ...attributes
+  noMatchesLabel = liuliText('@liuli.noMatches'), promptLabel, footer, glass = false, 'data-testid': testId, ...attributes
 }: CommandPaletteProps) {
   const listId = useId();
   // Open and closed are two sites, and a skipped site drops its state: a palette closed from
@@ -236,7 +239,7 @@ export function CommandPalette({
       data-testid={testId} {...dataOf(attributes)}
       // On a wide screen it sits an eighth of the way down; on a phone it is docked to the top edge.
       style={isCompact ? undefined : { marginTop: Math.round(env.viewport.height * 0.12) }}
-      className={cx(r.panel.base, r.panel.dialog, isCompact ? r.panel.compact : r.panel.regular)}
+      className={cx(r.panel.base, r.panel.dialog, isCompact ? r.panel.compact : r.panel.regular, glass && r.panel.glass)}
     >
       {content}
     </dialog>

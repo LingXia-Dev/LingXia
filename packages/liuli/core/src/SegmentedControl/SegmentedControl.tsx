@@ -3,6 +3,7 @@ import type { IconRef } from '../Icon/Icon';
 import { Glyph } from '../internal/Glyph';
 import { segmentedControlRecipe as r } from './SegmentedControl.recipe';
 import { dataOf } from '../internal/data';
+import { useInCluster } from '../internal/cluster';
 import { useBoxes } from '../internal/boxes';
 import { warnOnce } from '../internal/warn';
 
@@ -98,14 +99,16 @@ export function SegmentedControl<V extends string = string>(props: SegmentedCont
       ? { width: extents[index], translate: [extents.slice(0, index).reduce<number>((sum, each) => sum + (each ?? 0), 0), 0] as const }
       : { width: `${share}%` as const, translate: [`${index * 100}%`, 0] as const };
   const flow = isStacked ? 'stacked' : 'row';
+  const inGlassBar = useInCluster();
+  const isClustered = inGlassBar && !isStacked;
   return (
-    <view ref={root} role="radiogroup" aria-label={label} data-testid={testId} {...dataOf(props)} className={cx(r.root.base, r.root[flow], r.root.width[width], className)}>
+    <view ref={root} role="radiogroup" aria-label={label} data-testid={testId} {...dataOf(props)} className={cx(r.root.base, inGlassBar && r.root.overGlass, isClustered && r.root.clustered, r.root[flow], r.root.width[width], className)}>
       {/* One box a segment wide, moved by its own width per segment, in a left-to-right box that
           right-to-left mirrors; stacked, one segment tall. */}
       {index >= 0 && (
         <view aria-hidden className={r.track.base}>
           <view dir="ltr" className={r.track.inner}>
-            <view className={cx(r.thumb.base, r.thumb[flow], items.some(option => option.labelHidden) && r.thumb.edged)} style={thumb} />
+            <view className={cx(r.thumb.base, inGlassBar && r.thumb.overGlass, isClustered && r.root.clustered, r.thumb[flow], items.some(option => option.labelHidden) && r.thumb.edged)} style={thumb} />
           </view>
         </view>
       )}
@@ -123,11 +126,11 @@ export function SegmentedControl<V extends string = string>(props: SegmentedCont
             onClick={() => choose(option.value)}
             // Its content box is the whole segment: the padding sits on the content inside.
             onLayout={segmentBoxes.of(at).report}
-            className={cx(r.segment.base, r.segment.size[size], r.segment[flow], !isStacked && r.segment.width[width])}
+            className={cx(r.segment.base, r.segment.size[size], isClustered && r.root.clustered, r.segment[flow], !isStacked && r.segment.width[width])}
           >
             <view onLayout={labelBoxes.of(at).report} aria-hidden className={cx(r.content.base, r.content.pad[size], r.content[flow])}>
-              {option.icon !== undefined && <Glyph name={option.icon} side={iconSide[size]} className={cx(r.icon.size[size], isChecked ? r.icon.selected : r.icon.other)} />}
-              {!option.labelHidden && <text className={cx(r.label.base, r.label[flow], r.label.size[size], isChecked ? r.label.selected : r.label.other)}>{option.label}</text>}
+              {option.icon !== undefined && <Glyph name={option.icon} side={iconSide[size]} className={cx(r.icon.size[size], isChecked || inGlassBar ? r.icon.selected : r.icon.other)} />}
+              {!option.labelHidden && <text className={cx(r.label.base, r.label[flow], r.label.size[size], isChecked || inGlassBar ? r.label.selected : r.label.other)}>{option.label}</text>}
             </view>
           </button>
         );

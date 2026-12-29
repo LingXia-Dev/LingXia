@@ -178,6 +178,7 @@ export function Team() {
 - Enter or Space on an option: Checks or unchecks it; the list stays open.
 - Escape: Closes the list.
 - Press target: sm 24 px.
+- The panel is glass by itself, and solid where the device or a setting asks for it; `"glass": "solid"` in the theme turns it off.
 - The box is a group named by the field's label and described by its help and status.
 - Each option is a menu item that reports checked; each token's remove button says what it removes.
 - The chosen values keep the options' order, so the tokens do not jump as more are added.

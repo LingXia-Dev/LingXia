@@ -123,6 +123,7 @@ export function Inline() {
 | `open` | `boolean` | `false` | Whether it is shown. A closed palette renders nothing, so it opens empty each time. |
 | `onOpenChange` | `((open: boolean) => void)` |  | Called with `false` on a close request and after a choice. |
 | `inline` | `boolean` | `false` | In the page instead of a dialog: a launcher or a search page. A choice runs and the palette stays. |
+| `glass` | `boolean` | `false` | Draws the panel in Liquid Glass. |
 | `label` (required) | `string` |  | The palette\'s accessible name, and the search line\'s: "Search commands". |
 | `placeholder` | `string` |  |  |
 | `groups` (required) | `readonly CommandGroup[]` |  | Everything that can be chosen, in groups. Liuli filters them by what is typed, unless the app does. |

@@ -207,7 +207,7 @@ function fixtureKeys(name) {
 function playgroundControl(entry, prop) {
   // What a menu offers goes with the handler of its command, and the playground has none.
   if (/^can[A-Z]/.test(prop.name)) return null;
-  if (/^(className|data-testid)$|ClassName$|^aria-/.test(prop.name)) return null;
+  if (/^(className|data-testid|glassId)$|ClassName$|^aria-/.test(prop.name)) return null;
   const base = { name: prop.name, required: prop.required };
   if (prop.type === 'boolean') return { ...base, kind: 'boolean' };
   if (prop.type === 'string') return { ...base, kind: 'text' };
