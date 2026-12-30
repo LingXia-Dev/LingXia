@@ -41,6 +41,9 @@ pub struct Record {
 #[derive(Clone, Default, PartialEq)]
 pub struct Fields {
     entries: Arc<Vec<(usize, Value)>>,
+    // Layout asks for many absent styles. A clear bit rules one out without visiting the
+    // shared entries. IDs 64 apart share a bit, so a set bit still needs the exact lookup.
+    field_mask: u64,
     steps: Option<Arc<[(usize, scales::Step)]>>,
     states: Option<Arc<[values::StateStyle]>>,
     state_mask: u32,
@@ -76,6 +79,14 @@ impl PartialEq for Decoded {
     }
 }
 
+fn field_bit(id: usize) -> u64 {
+    1 << (id & 63)
+}
+
+fn field_mask(fields: &[(usize, Value)]) -> u64 {
+    fields.iter().fold(0, |mask, (id, _)| mask | field_bit(*id))
+}
+
 impl Fields {
     pub(crate) fn with_decoded(
         mut fields: Vec<(usize, Value)>,
@@ -91,6 +102,7 @@ impl Fields {
             }
         }
         Self {
+            field_mask: field_mask(&fields),
             entries: Arc::new(fields),
             steps: (!steps.is_empty()).then(|| steps.into()),
             states: (!states.is_empty()).then(|| states.into()),
@@ -130,17 +142,20 @@ impl Fields {
         Arc::try_unwrap(self.entries).unwrap_or_else(|shared| (*shared).clone())
     }
 
+    #[inline]
     pub fn get(&self, id: usize) -> Option<&Value> {
+        if self.field_mask & field_bit(id) == 0 {
+            return None;
+        }
         self.entries
             .binary_search_by_key(&id, |(field_id, _)| *field_id)
             .ok()
             .map(|idx| &self.entries[idx].1)
     }
 
+    #[inline]
     pub fn has(&self, id: usize) -> bool {
-        self.entries
-            .binary_search_by_key(&id, |(field_id, _)| *field_id)
-            .is_ok()
+        self.get(id).is_some()
     }
 
     /// The decoded `transition` field, if any.
@@ -199,6 +214,7 @@ impl Fields {
 
     /// Insert or replace `id` while keeping `entries` sorted.
     pub fn set(&mut self, id: usize, value: Value) {
+        self.field_mask |= field_bit(id);
         let entries = self.entries_mut();
         match entries.binary_search_by_key(&id, |(field_id, _)| *field_id) {
             Ok(idx) => entries[idx].1 = value,
@@ -211,6 +227,7 @@ impl Fields {
         if delta.is_empty() {
             return;
         }
+        self.field_mask |= field_mask(delta);
         let entries = self.entries_mut();
         for (id, value) in delta {
             match entries.binary_search_by_key(id, |(field_id, _)| *field_id) {
@@ -225,14 +242,25 @@ impl Fields {
             .entries
             .binary_search_by_key(&id, |(field_id, _)| *field_id)
             .ok()?;
-        Some(self.entries_mut().remove(idx).1)
+        let removed = self.entries_mut().remove(idx);
+        self.field_mask = field_mask(&self.entries);
+        Some(removed.1)
     }
 
     pub fn retain(&mut self, mut keep: impl FnMut(usize) -> bool) {
         if self.entries.iter().all(|(id, _)| keep(*id)) {
             return;
         }
-        self.entries_mut().retain(|(id, _)| keep(*id));
+        // Vec::retain may remove entries before the predicate panics. Keep equality with a
+        // freshly built set of the remaining fields even when the caller catches that panic.
+        struct Reindex<'a>(&'a mut Fields);
+        impl Drop for Reindex<'_> {
+            fn drop(&mut self) {
+                self.0.field_mask = field_mask(&self.0.entries);
+            }
+        }
+        let guard = Reindex(self);
+        guard.0.entries_mut().retain(|(id, _)| keep(*id));
     }
 
     pub fn has_state(&self, state_id: usize) -> bool {
@@ -298,6 +326,7 @@ impl From<Vec<(usize, Value)>> for Fields {
     fn from(mut fields: Vec<(usize, Value)>) -> Self {
         fields.sort_unstable_by_key(|(id, _)| *id);
         Self {
+            field_mask: field_mask(&fields),
             entries: Arc::new(fields),
             steps: None,
             states: None,
