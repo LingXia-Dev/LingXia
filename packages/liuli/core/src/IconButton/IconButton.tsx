@@ -1,6 +1,7 @@
 import { cx, useContext, type ElementHandle } from '@lingxia/view';
 import { ButtonGroupContext } from '../internal/buttonGroup';
 import { Button, type ButtonActions, type ButtonSize, type ButtonVariant, type ButtonEdge } from '../Button/Button';
+import type { GlassButtonProps } from '../internal/glassButton';
 import type { IconRef } from '../Icon/Icon';
 import type { Press } from '../internal/press';
 import { PASSED_WIRING, registerPressable, registerTriggerWrapper, type TriggerWiring } from '../internal/trigger';
@@ -12,7 +13,7 @@ export interface IconButtonOwnProps {
   label: string;
   /** The icon, by name or as a definition. */
   icon: IconRef;
-  /** In a ButtonGroup the group's variant, unless set here. Quiet by default: an icon button is rarely the main action. @default 'ghost' */
+  /** In a ButtonGroup the group's variant, unless set here. Quiet by default: an icon button is rarely the main action. `glass` for a control floating over content, `glass-prominent` for the one primary action there. @default 'ghost' */
   variant?: ButtonVariant;
   /** 32, 40 or 48 points square. In a ButtonGroup the group's size, unless set here. @default 'md' */
   size?: ButtonSize;
@@ -34,7 +35,7 @@ export interface IconButtonOwnProps {
   'data-testid'?: string;
 }
 
-export type IconButtonProps = IconButtonOwnProps & Press<ButtonActions>;
+export type IconButtonProps = IconButtonOwnProps & GlassButtonProps & Press<ButtonActions>;
 
 /** A button that shows only an icon, with a name every assistive technology reads and a hint that shows it. */
 export function IconButton({ label, icon, variant, size, hasTooltip = true, className, ...rest }: IconButtonProps) {
@@ -42,7 +43,9 @@ export function IconButton({ label, icon, variant, size, hasTooltip = true, clas
   const { [PASSED_WIRING]: passed, ...own } = rest as typeof rest & { [PASSED_WIRING]?: TriggerWiring };
   const group = useContext(ButtonGroupContext);
   // Quiet on its own; inside a group that sets a variant, the group's.
-  const button = <Button {...own} {...{ lxIconOnly: true }} label={label} startIcon={icon} variant={variant ?? (group?.variant ? undefined : 'ghost')} size={size} className={cx(r.root.base, className)} />;
+  // `own` and `variant` were checked together, as this button's props.
+  const props = { ...own, variant: variant ?? (group?.variant ? undefined : 'ghost') } as IconButtonProps;
+  const button = <Button {...props} {...{ lxIconOnly: true }} label={label} startIcon={icon} size={size} className={cx(r.root.base, className)} />;
   // A menu row draws its label.
   if (group?.inMenu) return button;
   // A Tooltip around it shows the hint instead.

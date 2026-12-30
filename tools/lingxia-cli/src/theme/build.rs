@@ -585,6 +585,7 @@ fn scales(theme: &Theme, pack: &mut Pack) {
         }
     }
     corners.insert("DEFAULT".to_owned(), corners["md"]);
+    pack.glass = theme.glass;
     if let Some(unit) = theme.spacing {
         pack.space.unit = unit;
     }

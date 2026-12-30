@@ -127,6 +127,7 @@ impl std::fmt::Debug for VectorSlot {
 /// Where a node's transitionable paint sits in `commands`, as the scene resolved it.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct PaintStyle {
+    pub(crate) glass_edge: Option<crate::scene::chrome_material::Edge>,
     /// The solid background rect.
     pub(crate) background: Option<usize>,
     pub(crate) gradient: bool,
@@ -176,6 +177,10 @@ pub(crate) struct RetainedLayout {
     /// The surface less the bars and keyboard over it: an anchored popover stays inside.
     pub(crate) unobscured: [f32; 4],
     pub(crate) backdrops: Vec<Option<(f32, f32)>>,
+    pub(crate) glasses: Vec<Option<crate::scene::glass::ResolvedGlassMaterial>>,
+    /// Whether the page's glass is drawn as glass.
+    pub(crate) shows_glass: bool,
+    pub(crate) glass_groups: Vec<Option<f32>>,
     pub(crate) masks: Vec<Option<Arc<Vec<crate::scene::mask::MaskLayer>>>>,
     pub(crate) blurs: Vec<f32>,
     pub(crate) width: u16,
@@ -661,6 +666,12 @@ impl RetainedLayout {
         )],
     ) -> Arc<Self> {
         let mut next = (**self).clone();
+        // As they were painted: a leaving dialog stays above its scrim.
+        let mut ghosts: Vec<_> = ghosts.iter().collect();
+        ghosts.sort_by_cached_key(|(_, origin)| {
+            let crate::animation::transition::Origin(old, root) = origin;
+            old.order.iter().position(|index| index == root)
+        });
         for (identity, crate::animation::transition::Origin(old, root)) in ghosts {
             let root = *root;
             if old
@@ -777,9 +788,18 @@ impl RetainedLayout {
                 next.transforms.push(old.transforms[index]);
                 next.stickies.push(None);
                 next.grounds.push(old.grounds[index]);
-                next.anchors.push(None);
-                next.anchor_insets.push(None);
+                // A departing popover still needs its invoker for placement
+                // and the scale pivot. The invoker is looked up by stable identity.
+                next.anchors.push(old.anchors[index].clone());
+                next.anchor_insets
+                    .push(old.anchor_insets[index].and_then(|mut inset| {
+                        inset.popover = place(inset.popover)?;
+                        Some(inset)
+                    }));
                 next.backdrops.push(old.backdrops[index]);
+                next.glasses.push(old.glasses.get(index).copied().flatten());
+                next.glass_groups
+                    .push(old.glass_groups.get(index).copied().flatten());
                 next.masks.push(old.masks[index].clone());
                 next.blurs.push(old.blurs[index]);
                 Arc::make_mut(&mut next.inputs).push(None);
@@ -806,6 +826,140 @@ impl RetainedLayout {
             next.order.splice(at..at, added);
         }
         Arc::new(next)
+    }
+
+    /// Glass on `index` that lies on the glass `owner` draws; with `merged`, that one surface is
+    /// the glass of `owner`'s children.
+    fn glass_on_glass(
+        &self,
+        index: usize,
+        owner: usize,
+        merged: bool,
+    ) -> Option<crate::scene::glass::ResolvedGlassMaterial> {
+        let shape = merged && self.parents[index] == Some(owner);
+        self.glasses
+            .get(index)
+            .copied()
+            .flatten()
+            .filter(|_| index != owner && !shape)
+    }
+
+    // A filled button on a toolbar owns its own contrast.
+    fn ink_reaches(&self, index: usize, owner: usize, merged: bool) -> bool {
+        for i in std::iter::successors(Some(index), |&i| self.parents[i]) {
+            let style = &self.paint_styles[i];
+            if self
+                .glass_on_glass(i, owner, merged)
+                .is_some_and(|glass| glass.on_glass(self.shows_glass).0[3] == 255)
+                || style.gradient
+                || matches!(
+                    style.background.and_then(|slot| self.commands.get(slot)),
+                    Some(Paint::Rect {
+                        color: [_, _, _, 255],
+                        ..
+                    })
+                )
+            {
+                return false;
+            }
+            if i == owner {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// The one surface the glass children of group `group` can share, and their shapes; `None`
+    /// leaves each its own: they differ in material or ink, one is fading or turned, or they are
+    /// more than a surface holds.
+    fn shared_glass(
+        &self,
+        group: usize,
+        translation: [f32; 2],
+        visuals: &std::collections::BTreeMap<
+            crate::scene::node::Identity,
+            crate::animation::Visual,
+        >,
+        (order, z_of): (&[usize], &[usize]),
+    ) -> Option<(
+        crate::scene::glass::ResolvedGlassMaterial,
+        Vec<crate::scene::glass::GlassShape>,
+    )> {
+        let mut shapes = Vec::new();
+        let mut shared = None;
+        let mut ink = crate::scene::glass::Foreground::default();
+        for (index, node) in self.nodes.iter().enumerate() {
+            let Some(material) = self.glasses.get(index).copied().flatten() else {
+                continue;
+            };
+            if self.parents[index] != Some(group) {
+                continue;
+            }
+            // Children compose after their parent: read their own opacity.
+            let visual = visuals.get(&*node.identity);
+            let alpha = visual
+                .and_then(|v| v.opacity.or(v.transition.opacity))
+                .unwrap_or(f64::from(self.opacities[index]));
+            if alpha <= 0.0 {
+                continue;
+            }
+            if alpha < 1.0
+                || shapes.len() == crate::scene::glass::MAX_GLASS_SHAPES
+                || shared.is_some_and(|first| first != material)
+            {
+                return None;
+            }
+            shared = Some(material);
+            // One surface cannot guard white and dark labels both.
+            for &part in order[z_of[index]..]
+                .iter()
+                .take_while(|&&part| descends_from(&self.parents, part, index))
+            {
+                if self.ink_reaches(part, index, false) {
+                    ink.collect(&self.commands[self.ranges[part].clone()]);
+                }
+            }
+            if ink.mixed() {
+                return None;
+            }
+            let mut bounds = node.bounds;
+            bounds[0] -= translation[0];
+            bounds[1] -= translation[1];
+            if let Some([dw, dh]) = visual.and_then(|v| v.transition.size) {
+                bounds[2] = (bounds[2] + dw as f32).max(0.0);
+                bounds[3] = (bounds[3] + dh as f32).max(0.0);
+            }
+            let mut matrix = Affine::IDENTITY;
+            if let Some(transform) = visual.and_then(|v| v.transition.transform) {
+                let laid = self.paint_styles[index]
+                    .transform
+                    .map(|t| t.translation([bounds[2], bounds[3]]))
+                    .unwrap_or_default();
+                matrix = transform.matrix(bounds.map(f64::from), laid.map(f64::from));
+            } else if let Some(transform) = self.transforms[index] {
+                matrix = transform.matrix(bounds);
+            }
+            if let Some(Ok(keyframes)) = visual.map(|v| v.matrix_in(bounds.map(f64::from))) {
+                matrix *= keyframes;
+            }
+            let clip = ClipSnapshot {
+                bounds,
+                radius: node.radius,
+                radii: visual
+                    .and_then(|v| v.transition.glass_radii)
+                    .map(|radii| radii.map(|r| [r; 2]))
+                    .or(node.radii),
+                transform: None,
+            };
+            let placed = transformed_clip(clip, matrix).ok()?;
+            if placed.transform.is_some() {
+                return None;
+            }
+            shapes.push(crate::scene::glass::GlassShape::from_clip(placed));
+        }
+        shared
+            .filter(|_| !shapes.is_empty())
+            .map(|material| (material, shapes))
     }
 
     fn descends(&self, mut index: usize, ancestor: usize) -> bool {
@@ -835,6 +989,7 @@ impl RetainedLayout {
             _ => [0; 4],
         };
         crate::animation::transition::Resolved {
+            glass: None,
             opacity: f64::from(self.opacities[index]),
             // A live subtree carries only its translation, which composition applies.
             transform: Some(
@@ -951,6 +1106,7 @@ impl RetainedLayout {
         let mut anchor_centres: Vec<Option<[f32; 2]>> = vec![None; count];
         let mut clips = vec![[0.0f32; 4]; count];
         let mut commands = Vec::new();
+        let mut inks = HashMap::<usize, crate::scene::glass::Foreground>::new();
         let mut rounded: Vec<Vec<ClipSnapshot>> = vec![Vec::new(); count];
         let mut snapshot_clips: Vec<Vec<ClipSnapshot>> = if animated {
             vec![Vec::new(); count]
@@ -1059,6 +1215,22 @@ impl RetainedLayout {
                 subtree_end[index] = position + sizes[index];
             }
         }
+        let mut top_root_of = vec![None; self.nodes.len()];
+        for idx in 0..self.nodes.len() {
+            top_root_of[idx] = if self.top_layer[idx] {
+                Some(idx)
+            } else {
+                self.parents[idx].and_then(|p| top_root_of[p])
+            };
+        }
+        let mut z_of = vec![0usize; self.nodes.len()];
+        for (pos, &idx) in order.iter().enumerate() {
+            z_of[idx] = pos;
+        }
+        let highest_modal_top_z = (0..self.nodes.len())
+            .filter(|&idx| self.nodes[idx].drag_scrim || self.nodes[idx].modal)
+            .filter_map(|idx| top_root_of[idx].map(|r| z_of[r]))
+            .max();
         let close = |commands: &mut Vec<Paint>,
                      active_layers: &mut Vec<Paint>,
                      child_layers: &[Vec<Paint>],
@@ -1135,6 +1307,7 @@ impl RetainedLayout {
                 let [dx, dy] = sticky.shift(natural, viewports, container);
                 translation = [translation[0] - dx, translation[1] - dy];
             }
+            let mut invoker = None;
             if let Some(crate::scene::anchor::Anchoring {
                 target: anchor,
                 area,
@@ -1161,6 +1334,13 @@ impl RetainedLayout {
                         Some([at[0] + local[0], at[1] + local[1], local[2], local[3]])
                     })
                     .unwrap_or_else(|| anchor_box(&nodes, target));
+                if part.is_none() {
+                    let source = &nodes[target];
+                    invoker = Some((
+                        target_box[2].min(target_box[3]),
+                        source.radii.unwrap_or([[source.radius; 2]; 4]),
+                    ));
+                }
                 anchor_centres[index] = Some([
                     target_box[0] + target_box[2] / 2.0,
                     target_box[1] + target_box[3] / 2.0,
@@ -1244,8 +1424,21 @@ impl RetainedLayout {
                         !overlaps(shifted(laid, [0.0; 2], Some((drag.axis, *point))), page)
                     })
                     .collect();
+                let (least, greatest) = drag.range();
+                let side = |point| {
+                    let at = shifted(laid, [0.0; 2], Some((drag.axis, point)));
+                    let axis = drag.axis.index();
+                    let end = page[axis] + page[axis + 2];
+                    (at[axis] - page[axis], at[axis] + at[axis + 2] - end)
+                };
+                // Flush, or past the edge: a pull inwards would lift the element off it.
+                let flush = [
+                    side(least).1.abs() < 0.5 && side(least).0 > -0.5,
+                    side(greatest).0.abs() < 0.5 && side(greatest).1 < 0.5,
+                ];
                 if let Some(composed) = nodes[index].drag.as_mut() {
                     composed.hides = hides;
+                    composed.stops = flush;
                 }
                 translation[drag.axis.index()] -= at;
             }
@@ -1388,13 +1581,45 @@ impl RetainedLayout {
                 }
                 _ => bounds,
             };
+            let mut reveal_radii = None;
             let mut collapsed = false;
             let inherited = match (
                 overrides.and_then(|o| o.transform).filter(|_| !composed),
                 self.transforms[index],
             ) {
-                (Some(transition), _) => {
-                    let [_, _, w, h] = node.bounds;
+                (Some(mut transition), _) => {
+                    let [x, y, w, h] = node.bounds;
+                    // Resolve after placement so flipped and viewport-clamped panels
+                    // expand from the actual invoker. Respect authored off-centre pivots.
+                    if let Some([ax, ay]) = anchor_centres[index]
+                        && self.glasses.get(index).is_some_and(Option::is_some)
+                        && transition.origin == [0.5; 2]
+                        && transition.rotate == 0.0
+                        && w > 0.0
+                        && h > 0.0
+                    {
+                        transition.origin = [f64::from((ax - x) / w), f64::from((ay - y) / h)];
+                        // Interpolate in screen pixels so a round invoker stays round
+                        // until the panel grows beyond its short side.
+                        let scale = transition.scale[0] as f32;
+                        let side = w.min(h);
+                        if let Some((from, corners)) = invoker
+                            && from > 0.0
+                            && from < side
+                            && transition.scale[0] == transition.scale[1]
+                            && scale > 0.0
+                            && scale < 1.0
+                        {
+                            let t = ((side * scale - from) / (side - from)).max(0.0);
+                            let to = node.radii.unwrap_or([[node.radius; 2]; 4]);
+                            reveal_radii = Some(std::array::from_fn(|i| {
+                                std::array::from_fn(|j| {
+                                    let start = corners[i][j].min(from * 0.5);
+                                    ((start + (to[i][j] - start) * t) / scale).min(side * 0.5)
+                                })
+                            }));
+                        }
+                    }
                     let laid_out = paint_style
                         .transform
                         .map(|t| t.translation([w, h]))
@@ -1474,23 +1699,33 @@ impl RetainedLayout {
                 node.visible_bounds[2] = 0.0;
                 node.visible_bounds[3] = 0.0;
             }
+            let glass_radii = overrides
+                .and_then(|o| o.glass_radii)
+                .map(|radii| radii.map(|r| [r; 2]))
+                .or(reveal_radii)
+                .or(node.radii);
             let clips_children = node.scroll.is_some() || node.clips_children || sized.is_some();
             let content_clip = match sized {
                 Some(bounds) => Some(ClipSnapshot {
-                    radii: node.radii,
+                    radii: glass_radii,
                     bounds,
                     radius: node.radius,
                     transform: None,
                 }),
-                None => node.content_clip,
+                None => node.content_clip.map(|mut clip| {
+                    if reveal_radii.is_some() && clip.bounds == node.bounds {
+                        clip.radii = glass_radii;
+                    }
+                    clip
+                }),
             };
             if clips_children {
                 if let Some(content) = content_clip {
                     children_clips.push(transformed_clip(content, matrix)?);
-                } else if node.radius > 0.0 || node.radii.is_some() {
+                } else if node.radius > 0.0 || glass_radii.is_some() {
                     children_clips.push(transformed_clip(
                         ClipSnapshot {
-                            radii: node.radii,
+                            radii: glass_radii,
                             bounds: node.bounds,
                             radius: node.radius,
                             transform: None,
@@ -1499,8 +1734,54 @@ impl RetainedLayout {
                     )?);
                 }
             }
+            let inside_glass = desired
+                .iter()
+                .any(|p| matches!(p, Paint::Backdrop { glass: Some(_), .. }));
+            // A scroller's children move and clip apart from its own layers.
+            let batched_group = (!unseen[index] && !inside_glass && node.scroll.is_none())
+                .then(|| self.glass_groups.get(index).copied().flatten())
+                .flatten()
+                .and_then(|merge_k| {
+                    self.shared_glass(index, translation, visuals, (&order, &z_of))
+                        .map(|(material, shapes)| (material, shapes, merge_k))
+                });
             if unseen[index] {
                 // No layer for a box nothing of which draws; a backdrop behind it never blurs.
+            } else if let Some((material, shapes, merge_k)) = batched_group {
+                let bounds = crate::scene::glass::union_bounds(&shapes).unwrap_or(node.bounds);
+                desired.push(Paint::Backdrop {
+                    node: index,
+                    clip: ClipSnapshot {
+                        bounds,
+                        radius: 0.0,
+                        radii: None,
+                        transform: None,
+                    },
+                    blur: material.blur_radius,
+                    saturation: material.saturation,
+                    opacity: alpha as f32,
+                    brightness_clamp: None,
+                    glass: Some(Box::new(material)),
+                    glass_shapes: Some(Box::new((shapes, merge_k))),
+                });
+            } else if !inside_glass
+                && let Some(material) = self.glasses.get(index).copied().flatten()
+            {
+                desired.push(Paint::Backdrop {
+                    node: index,
+                    clip: ClipSnapshot {
+                        bounds: sized.unwrap_or(node.bounds),
+                        radius: node.radius,
+                        radii: glass_radii,
+                        transform: None,
+                    },
+                    blur: material.blur_radius,
+                    saturation: material.saturation,
+                    opacity: alpha as f32,
+                    brightness_clamp: None,
+                    glass: Some(Box::new(material)),
+                    glass_shapes: None,
+                });
             } else if let Some((blur, saturation)) = self.backdrops[index] {
                 desired.push(Paint::Backdrop {
                     node: index,
@@ -1514,6 +1795,8 @@ impl RetainedLayout {
                     saturation,
                     opacity: alpha as f32,
                     brightness_clamp: None,
+                    glass: None,
+                    glass_shapes: None,
                 });
             } else if alpha < 1.0 {
                 desired.push(Paint::Opacity {
@@ -2112,6 +2395,71 @@ impl RetainedLayout {
                             },
                         });
                     }
+                    Paint::Backdrop {
+                        clip: backdrop_clip,
+                        blur,
+                        saturation,
+                        opacity,
+                        brightness_clamp,
+                        glass,
+                        glass_shapes,
+                        ..
+                    } => {
+                        let mut bounds = backdrop_clip.bounds;
+                        bounds[0] -= translation[0];
+                        bounds[1] -= translation[1];
+                        let bounds = resized(bounds);
+                        let visible = intersect(bounds, clip);
+                        if visible[2] > 0.0
+                            && visible[3] > 0.0
+                            && node.clips.iter().all(|shape| shape.intersects(visible))
+                        {
+                            let nested_in_glass = desired
+                                .iter()
+                                .any(|p| matches!(p, Paint::Backdrop { glass: Some(_), .. }));
+                            if nested_in_glass {
+                                painted.push(Paint::Rect {
+                                    corners: backdrop_clip.radii,
+                                    color: glass.as_ref().map_or([255, 255, 255, 196], |m| {
+                                        m.fallback_fill.map(|v| (v * 255.0).round() as u8)
+                                    }),
+                                    bounds,
+                                    radius: backdrop_clip.radius,
+                                });
+                            } else {
+                                painted.push(Paint::Backdrop {
+                                    node: index,
+                                    clip: ClipSnapshot {
+                                        bounds,
+                                        radius: backdrop_clip.radius,
+                                        radii: backdrop_clip.radii,
+                                        transform: backdrop_clip.transform,
+                                    },
+                                    blur: *blur,
+                                    saturation: *saturation,
+                                    opacity: *opacity,
+                                    brightness_clamp: *brightness_clamp,
+                                    glass: glass.clone(),
+                                    glass_shapes: glass_shapes.clone(),
+                                });
+                                painted.push(Paint::PopBackdrop);
+                                // The solid knob covers the lens by the interpolated alpha.
+                                // Keep the source slot count fixed for borders and focus rings.
+                                if glass.is_some()
+                                    && let Some(color) = overrides
+                                        .and_then(|o| o.parts.as_ref())
+                                        .and_then(|parts| parts.thumb_cover())
+                                {
+                                    painted.push(Paint::Rect {
+                                        color,
+                                        bounds,
+                                        radius: backdrop_clip.radius,
+                                        corners: backdrop_clip.radii,
+                                    });
+                                }
+                            }
+                        }
+                    }
                     _ => unreachable!("retained paint has no clipping commands"),
                 }
             }
@@ -2165,8 +2513,50 @@ impl RetainedLayout {
                     }),
                 );
             }
-            if painted.is_empty() && self.backdrops[index].is_none() {
+            if painted.is_empty()
+                && self.backdrops[index].is_none()
+                && self.glasses.get(index).copied().flatten().is_none()
+                && self.glass_groups.get(index).copied().flatten().is_none()
+            {
                 continue;
+            }
+            if let Some((owner, merged)) = desired.iter().rev().find_map(|layer| match layer {
+                Paint::Backdrop {
+                    node,
+                    glass: Some(_),
+                    glass_shapes,
+                    ..
+                } => Some((*node, glass_shapes.is_some())),
+                _ => None,
+            }) {
+                if self.ink_reaches(index, owner, merged) {
+                    inks.entry(owner).or_default().collect(&painted);
+                }
+                if let Some(glass) = self.glass_on_glass(index, owner, merged) {
+                    let bounds = sized.unwrap_or(node.bounds);
+                    let (fill, line) = glass.on_glass(self.shows_glass);
+                    let at = painted
+                        .iter()
+                        .take_while(|p| {
+                            matches!(p, Paint::Shadow { .. } | Paint::RasterShadow { .. })
+                        })
+                        .count();
+                    let border = line.map(|color| Paint::Border {
+                        color,
+                        bounds,
+                        widths: [1.0 / self.scale; 4],
+                        radius: node.radius,
+                        corners: glass_radii,
+                        style: crate::scene::border::LineStyle::Solid,
+                    });
+                    let fill = Paint::Rect {
+                        color: fill,
+                        bounds,
+                        radius: node.radius,
+                        corners: glass_radii,
+                    };
+                    painted.splice(at..at, std::iter::once(fill).chain(border));
+                }
             }
             sync_layers(&mut commands, &mut active_layers, desired);
             let shadows = painted
@@ -2333,6 +2723,28 @@ impl RetainedLayout {
                 *rect = transformed_bounds(*rect, matrix)?;
             }
         }
+        if !inks.is_empty() || highest_modal_top_z.is_some() {
+            for command in &mut commands {
+                if let Paint::Backdrop {
+                    node,
+                    glass: Some(material),
+                    ..
+                } = command
+                {
+                    // The animated scrim supplies the dimming. Keep the resting
+                    // material visible while the modal enters and leaves.
+                    if let Some(z) = highest_modal_top_z {
+                        material.interactive &=
+                            top_root_of[*node].is_some_and(|root| z_of[root] >= z);
+                    }
+                    if material.text_range != [0.0, 1.0]
+                        && let Some(ink) = inks.get(node)
+                    {
+                        ink.apply(material);
+                    }
+                }
+            }
+        }
         Ok(DisplayList {
             animated: spans,
             images: HashMap::new(),
@@ -2348,8 +2760,12 @@ impl RetainedLayout {
             device_raster: None,
             web_pictures: false,
             see_through: false,
+            #[cfg(feature = "gpu")]
+            underlay: None,
             canvas: self.canvas,
             retained: Arc::clone(self),
+            glass_light_pos: None,
+            glass_press_glow: None,
             flipped,
             popover_caps,
             popover_short,

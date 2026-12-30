@@ -45,7 +45,7 @@ test('Stay, with a mouse: the calendar is in a panel under the field', async () 
   const screen = await renderExample('DateRangeInput/DateRangeInput', 'Stay', fine);
   screen.press(screen.getByTestId('stay'));
   const [popover] = panel(screen, 'stay');
-  assert.deepEqual([popover.props.width, popover.props.marginTop, popover.props.background], [312, 4, 'surface-overlay']);
+  assert.deepEqual([popover.props.width, popover.props.marginTop, popover.props.glass], [312, 4, 'regular']);
   assert.equal(screen.queryAll(node => node.props.role === 'heading').length, 0, 'no sheet title');
   screen.press(screen.getByTestId('stay-calendar-2026-11-19'));
   screen.press(screen.getByTestId('stay-calendar-2026-11-16'));

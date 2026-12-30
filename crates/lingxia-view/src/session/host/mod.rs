@@ -29,6 +29,7 @@ mod environment;
 mod fetch;
 mod fonts;
 mod frame_stats;
+mod glass;
 mod glide;
 mod held;
 #[cfg(feature = "hot-swap")]
@@ -129,6 +130,9 @@ pub struct FrameSnapshot {
     overrun: Option<String>,
     /// `onFrame` runs of this frame that overran their budget.
     canvas_overruns: u32,
+    adaptive_glass: bool,
+    /// The host bar's material is glass the bar's budget may lower.
+    adaptive_bar_glass: bool,
     /// The frame took a step of a still page's canvas frames.
     canvas_stepped: bool,
     /// A `toImage` waits: a frame after this delay looks again.
@@ -643,6 +647,15 @@ struct Main<F> {
     stalled_at: Option<Stall>,
     styled_press: Option<String>,
     styled_hover: Option<String>,
+    glass_lights: glass::Lights,
+    /// Where a mouse lights the glass, in logical pixels.
+    glass_pointer: Option<[f32; 2]>,
+    /// The press that lights the glass it is on.
+    glass_press: Option<glass::Press>,
+    glass_cell: glass::Cell,
+    glass_watch: glass::Watch,
+    /// Whether the last frame responds to pointer light.
+    has_liquid_glass: bool,
     /// Where the fine pointer rests (device pixels), and the commit and scroll offsets its
     /// hover was last found on: a frame that moves content under it finds the hover again.
     hover_point: Option<[f32; 2]>,
@@ -964,6 +977,12 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     stalled_at: None,
                     styled_press: None,
                     styled_hover: None,
+                    glass_lights: glass::Lights::default(),
+                    glass_pointer: None,
+                    glass_press: None,
+                    glass_cell: glass::Cell::default(),
+                    glass_watch: Default::default(),
+                    has_liquid_glass: false,
                     hover_point: None,
                     hover_frame: None,
                     cursor_point: None,
@@ -1526,6 +1545,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
                 | crate::interaction::view::PointerPhase::Move
         );
         let at = self.inner.adapter.now();
+        let mut glass_touch_repaint;
         {
             let mut main = self.inner.main();
             let main = &mut *main;
@@ -1540,19 +1560,48 @@ impl<A: PlatformAdapter> ViewHost<A> {
             if event.phase == crate::interaction::view::PointerPhase::Down && first {
                 main.autoclose.set_press(press);
             }
+            // A thumb may become glass only after this down event. Seed its
+            // first frame without waking a page that has no reactive material.
+            // Touch has no hover. Its caustic pulse supplies the rise and release.
+            glass_touch_repaint = false;
+            if event.phase == crate::interaction::view::PointerPhase::Down
+                && let Some(pt) = press
+            {
+                main.glass_press = Some(glass::Press {
+                    at: pt,
+                    started: at,
+                    released: None,
+                });
+                glass_touch_repaint = main.glass_lights.pressed(pt);
+            } else if !pressed && !main.has_liquid_glass {
+                main.glass_press = None;
+            } else if let (Some(held), Some(pt)) = (&mut main.glass_press, press) {
+                let released = if pressed {
+                    held.drag(pt, at)
+                } else {
+                    held.release(at)
+                };
+                glass_touch_repaint = released && main.glass_lights.pressed(held.at);
+            }
             if pressed {
                 main.telemetry.stats.pointer(at, [event.x, event.y]);
             }
         }
         let page = self.inner.lifecycle.page();
-        let ((handled, effects), lifted) = {
+        let (handled, effects, contact_ended, lifted) = {
             let mut main = self.inner.main();
-            let result = main.interaction.pointer(event, page);
+            let was_down = main.pointer_down;
+            let (handled, effects) = main.interaction.pointer(event, page);
             main.pointer_down = main.interaction.pointers_down();
             if !main.pointer_down {
                 main.autoclose.set_press(None);
             }
-            (result, !main.pointer_down)
+            (
+                handled,
+                effects,
+                was_down && !main.pointer_down,
+                !main.pointer_down,
+            )
         };
         self.inner.deliver(effects);
         if lifted {
@@ -1565,6 +1614,12 @@ impl<A: PlatformAdapter> ViewHost<A> {
         ) {
             let mut main = self.inner.main();
             main.release_seq = main.pointer_seq;
+        }
+        if glass_touch_repaint {
+            self.inner.schedule();
+        }
+        if contact_ended {
+            self.inner.collect_between_frames(page);
         }
         self.inner.snap_later();
         if event.kind != crate::interaction::view::PointerKind::Touch {
@@ -2359,12 +2414,26 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     );
                 }
             };
+            let glass = match &request["glass"] {
+                serde_json::Value::Null => None,
+                tier => Some(
+                    tier.as_str()
+                        .and_then(crate::scene::glass::GlassTier::parse)
+                        .ok_or("E_INVALID_ARG: environment glass is \"solid\" or \"glass\"")?,
+                ),
+            };
+            #[cfg(not(feature = "dev"))]
+            if glass.is_some() {
+                return Err("E_NOT_SUPPORTED: a glass lock needs a dev build".into());
+            }
             Some(environment::TestOverride {
                 dark,
                 still,
                 text_scale,
                 high_contrast,
                 now,
+                #[cfg(feature = "dev")]
+                glass,
             })
         };
         let (changed, restart, repin) = {
@@ -2431,6 +2500,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
                 .map(|high| if high { "high" } else { "standard" }),
             "textScale": presented.and_then(|env| env.text_scale.clone()),
             "language": presented.map(|env| env.language.clone()),
+            "glass": main.host_environment.glass_lock().map(crate::scene::glass::GlassTier::name),
         })
     }
 
@@ -2834,7 +2904,7 @@ impl<A: PlatformAdapter> Inner<A> {
         main.host_environment.complete(&mut environment);
         main.presented_environment
             .as_ref()
-            .is_some_and(|presented| main.host_environment.same(presented, &environment))
+            .is_some_and(|presented| main.host_environment.same_at_rest(presented, &environment))
     }
 
     fn current(&self, guard: Guard) -> bool {
@@ -2962,6 +3032,12 @@ impl<A: PlatformAdapter> Inner<A> {
             main.stalled_at = None;
             let page = self.lifecycle.load();
             main.telemetry.opened(opened_at);
+            main.glass_watch = Default::default();
+            main.has_liquid_glass = false;
+            main.glass_lights = glass::Lights::default();
+            main.glass_pointer = None;
+            main.glass_press = None;
+            main.glass_cell = glass::Cell::default();
             main.snapshot = None;
             // The surface still holds the previous instance's frame; it is not this page's.
             main.presented_environment = None;
@@ -3186,6 +3262,8 @@ impl<A: PlatformAdapter> Inner<A> {
             if !visible && main.visible {
                 // The page coming in builds first; this page's catch-up waits for its frame.
                 self.worker.hold();
+                main.catch_up |= main.glass_cell.is_lens();
+                main.glass_cell = glass::Cell::default();
             }
             // Its catch-up frame waits behind a hold kept for the page coming in, which is
             // now this one.

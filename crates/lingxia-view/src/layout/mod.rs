@@ -54,6 +54,8 @@ pub struct Renderer {
     pub(crate) palette: crate::theme::Palette,
     /// The page lies over others: see [`crate::theme::floor`].
     pub(crate) floats: bool,
+    /// Whether the page's glass is drawn as glass; a held thumb swells only into a lens.
+    pub(crate) shows_glass: bool,
     /// The pressed control: switches and checkboxes paint their own press state.
     pub(crate) pressed: Option<String>,
     /// The keyboard-focused control: switches and checkboxes ring their own indicator.
@@ -133,6 +135,7 @@ impl Default for Renderer {
             safe_area: Default::default(),
             rtl: false,
             dark: false,
+            shows_glass: true,
             palette: crate::theme::Palette::builtin(false),
             floats: false,
             pressed: None,

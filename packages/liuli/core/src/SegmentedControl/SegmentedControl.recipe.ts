@@ -19,6 +19,10 @@ export const segmentedControlRecipe = {
   root: {
     // Dark `surface-sunken` sits a hair under the canvas; an inset hairline draws the track's edge on any surface.
     base: 'relative p-0.5 rounded-control bg-surface-sunken inset-ring inset-ring-line',
+    /** A capsule tinting whatever is under it, as the system's does; on a plain page it still shows. */
+    overGlass: 'bg-text/8 inset-ring-0 rounded-full',
+    /** In a row inside a padded glass capsule: every corner a capsule, so each stays concentric with the one around it. */
+    clustered: 'rounded-full',
     row: 'flex-row',
     stacked: 'flex-col',
     width: { fill: '', content: 'self-start' } satisfies Record<SegmentedControlWidth, string>,
@@ -31,6 +35,8 @@ export const segmentedControlRecipe = {
   thumb: {
     /** The hairline carries the lift in dark, where the contact shadow does not show. */
     base: 'absolute start-0 rounded-segment border border-line bg-surface-raised shadow-contact transition-transform duration-base ease-spring',
+    /** A solid capsule at rest, as the system's is. */
+    overGlass: 'rounded-full border-transparent ease-spring-bouncy',
     row: 'inset-y-0',
     stacked: 'top-0 end-0',
     /** With icon-only segments the thumb is the only cue for the choice, so its edge reaches 3:1 on the track. */

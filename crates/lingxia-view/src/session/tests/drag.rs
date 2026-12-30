@@ -146,6 +146,7 @@ fn a_dragged_dialog_knows_which_points_hide_it_and_its_scrim_follows_how_much_sh
     let display = session.layout(100, 200, 1.0).unwrap();
     let panel = display.nodes.iter().find(|n| n.test_id == "sheet").unwrap();
     assert_eq!(panel.drag.as_ref().unwrap().hides, [false, false, true]);
+    assert_eq!(panel.drag.as_ref().unwrap().stops, [true, false]);
     let retained = &display.retained;
     let scrim = retained
         .nodes

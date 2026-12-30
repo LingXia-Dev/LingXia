@@ -252,6 +252,16 @@ impl AndroidAdapter {
         self.scratch.id()
     }
 
+    pub(super) fn trim_surface(&self) {
+        #[cfg(all(feature = "gpu", target_os = "android"))]
+        {
+            let surface = self.gpu.load(Ordering::Acquire);
+            lingxia_view::renderer::beneath::trim(surface, move || {
+                super::render::run(move || super::gpu_surface::trim(surface));
+            });
+        }
+    }
+
     pub(super) fn new(platform: Global<JObject<'static>>, owner: i64) -> Self {
         Self {
             platform,
@@ -291,6 +301,14 @@ impl AndroidAdapter {
     #[cfg_attr(not(all(feature = "gpu", target_os = "android")), allow(dead_code))]
     pub(super) fn set_target(&self, target: Target) {
         self.target.store(target as u8, Ordering::Release);
+    }
+
+    fn route(&self) -> Route {
+        route(
+            super::gpu_enabled(),
+            self.gpu.load(Ordering::Acquire),
+            self.target(),
+        )
     }
 
     fn target(&self) -> Target {
@@ -425,13 +443,19 @@ impl Presenter for AndroidAdapter {
         generation: CommitTicket,
     ) -> Result<Option<Frame>, String> {
         if self.see_through.load(Ordering::Relaxed) {
+            #[cfg(all(feature = "gpu", target_os = "android"))]
+            lingxia_view::renderer::beneath::see_through(
+                &mut display,
+                self.owner,
+                self.gpu.load(Ordering::Acquire),
+                |id| super::gpu_surface::presenter(id).ok().flatten(),
+            );
+            #[cfg(not(all(feature = "gpu", target_os = "android")))]
             display.set_see_through();
+        } else {
+            lingxia_view::renderer::beneath::presents(self.owner, self.gpu.load(Ordering::Acquire));
         }
-        match route(
-            super::gpu_enabled(),
-            self.gpu.load(Ordering::Acquire),
-            self.target(),
-        ) {
+        match self.route() {
             Route::Wait => return Ok(None),
             #[cfg(all(feature = "gpu", target_os = "android"))]
             Route::Gpu(surface) => {
@@ -460,6 +484,16 @@ impl Presenter for AndroidAdapter {
             Route::Cpu => {}
         }
         Ok(Some(Frame::Cpu(display, generation)))
+    }
+
+    fn on_cpu(&self) -> bool {
+        self.route() == Route::Cpu
+    }
+
+    fn overlay(&self) -> Option<i64> {
+        self.see_through
+            .load(Ordering::Relaxed)
+            .then_some(self.owner)
     }
 
     fn metrics(&self, frame: &Frame) -> Option<serde_json::Value> {
@@ -795,12 +829,16 @@ impl AndroidAdapter {
                 .and_then(DeviceFacts::weekday_from_sunday_first),
             time_zone: facts["time_zone"].as_str().map(str::to_owned),
             hinge: facts.get("hinge").filter(|h| !h.is_null()).cloned(),
-            // `[x, y, width, height, radius]` in device pixels, or absent.
+            // Bar and optional bar-local selection rect in device pixels.
             tab_bar: facts["tab_bar"].as_array().and_then(|shape| {
                 let n = |i: usize| shape.get(i)?.as_f64().map(|v| v as f32);
                 Some(lingxia_view::platform::ChromeShape {
                     rect: [n(0)?, n(1)?, n(2)?, n(3)?],
                     radius: n(4)?,
+                    lens: match (n(5), n(6), n(7), n(8)) {
+                        (Some(x), Some(y), Some(w), Some(h)) => Some([x, y, w, h]),
+                        _ => None,
+                    },
                 })
             }),
         }

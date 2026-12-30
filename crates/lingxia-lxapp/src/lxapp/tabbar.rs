@@ -89,8 +89,14 @@ pub struct TabBarItem {
 }
 
 impl TabBarItem {
-    fn initialize_runtime(&mut self, base_path: &Path) {
-        self.icon_path = Some(resolve_asset_path(base_path, self.icon_path.as_deref()));
+    fn initialize_runtime(&mut self, resolve: &dyn Fn(&str) -> String) {
+        self.icon_path = Some(
+            self.icon_path
+                .as_deref()
+                .filter(|path| !path.trim().is_empty())
+                .map(resolve)
+                .unwrap_or_default(),
+        );
         self.text_override = None;
         self.localize();
         self.manifest_icon_path = self.icon_path.clone();
@@ -219,12 +225,13 @@ impl TabBar {
         (Self::MIN_ITEMS..=Self::MAX_ITEMS).contains(&self.items.len())
     }
 
-    pub(crate) fn with_absolute_paths(&self, base_path: &Path) -> Self {
+    /// The bar with each declared icon mapped to the file a host reads it from.
+    pub(crate) fn with_icon_files(&self, resolve: &dyn Fn(&str) -> String) -> Self {
         let mut result = self.clone();
         result.visibility = TabBarVisibilityPreference::Auto;
         result.selected_index = 0;
         for item in &mut result.items {
-            item.initialize_runtime(base_path);
+            item.initialize_runtime(resolve);
         }
         result
     }
@@ -594,13 +601,6 @@ where
     }
 }
 
-fn resolve_asset_path(base_path: &Path, value: Option<&str>) -> String {
-    value
-        .filter(|path| !path.trim().is_empty())
-        .map(|path| base_path.join(path).to_string_lossy().to_string())
-        .unwrap_or_default()
-}
-
 fn validate_asset_path(value: Option<&str>, index: usize, field: &str) -> Result<(), String> {
     let Some(value) = value else {
         return Ok(());
@@ -678,7 +678,7 @@ mod patch_tests {
             ]
         }))
         .unwrap()
-        .with_absolute_paths(Path::new("/tmp/lxapp"))
+        .with_icon_files(&|path| format!("/tmp/lxapp/{path}"))
     }
 
     fn apply(tabbar: &mut TabBar, patch: &TabBarPatch) -> Result<(), String> {
@@ -910,7 +910,7 @@ mod tests {
             .bind(&languages, |tag| {
                 Some(if tag == "zh-CN" { "节点" } else { "Profiles" }.to_string())
             });
-        item.initialize_runtime(Path::new("/app"));
+        item.initialize_runtime(&|path| format!("/app/{path}"));
         item.localize_for(&["zh-Hans-CN"]);
         assert_eq!(item.text.as_deref(), Some("节点"));
         item.localize_for(&["en-GB"]);
@@ -932,7 +932,7 @@ mod tests {
             "label": "Home"
         }))
         .unwrap();
-        item.initialize_runtime(Path::new("/app"));
+        item.initialize_runtime(&|path| format!("/app/{path}"));
         item.set_text_override(Some("Inbox".into()));
         assert_eq!(item.text.as_deref(), Some("Inbox"));
         item.set_text_override(None);
@@ -1009,7 +1009,7 @@ mod tests {
             ]
         }));
         for item in &mut tabbar.items {
-            item.initialize_runtime(Path::new("/app"));
+            item.initialize_runtime(&|path| format!("/app/{path}"));
         }
         let seen = |class| {
             tabbar

@@ -36,6 +36,13 @@ export const entries: GalleryEntry[] = [
     "keywords": []
   },
   {
+    "name": "Liquid Glass",
+    "page": "liquid-glass",
+    "category": "foundations",
+    "summary": "Glass for floating controls, toolbars and menus",
+    "keywords": []
+  },
+  {
     "name": "Motion",
     "page": "motion",
     "category": "foundations",
@@ -1843,7 +1850,7 @@ export const galleryCategories: GalleryCategory[] = [
     "icon": "palette",
     "description": "Color, type, shape and motion",
     "page": "category-foundations",
-    "count": 7
+    "count": 8
   },
   {
     "id": "actions",

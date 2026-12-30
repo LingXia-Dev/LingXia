@@ -263,6 +263,14 @@
     "text": "Floating: one main action over content that scrolls",
     "source": "e55b1420"
   },
+  "Button.examples.LinkedGlass": {
+    "text": "A play icon expands into a pause button",
+    "source": "aef003bf"
+  },
+  "Button.examples.LiquidGlass": {
+    "text": "Liquid Glass, floating over rich or scrolling content",
+    "source": "f4a611be"
+  },
   "Button.examples.Sizes": {
     "text": "Small, medium and large",
     "source": "6094bcf5"
@@ -326,6 +334,10 @@
   "ButtonGroup.examples.IconsAttached": {
     "text": "Attached icon buttons",
     "source": "dc0d6663"
+  },
+  "ButtonGroup.examples.LiquidGlass": {
+    "text": "Liquid Glass: floating buttons over rich content",
+    "source": "d9087edd"
   },
   "ButtonGroup.examples.Overflow": {
     "text": "Kept to one line: what does not fit moves into a More menu",
@@ -3014,6 +3026,10 @@
   "Tooltip.tagline": {
     "text": "A hint on hover",
     "source": "2bc48ca8"
+  },
+  "TopBar.examples.Floating": {
+    "text": "Floating glass controls",
+    "source": "f71773bf"
   },
   "TopBar.examples.WithSearch": {
     "text": "A search field at the middle",

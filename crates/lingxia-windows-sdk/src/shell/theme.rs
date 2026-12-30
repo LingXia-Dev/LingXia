@@ -18,6 +18,7 @@ use windows::core::{PCWSTR, w};
 
 static INITIALIZED: AtomicBool = AtomicBool::new(false);
 static IS_DARK: AtomicBool = AtomicBool::new(false);
+static MATERIAL_ENABLED: AtomicBool = AtomicBool::new(false);
 static IS_HIGH_CONTRAST: AtomicBool = AtomicBool::new(false);
 static ACCENT_RGB: AtomicU32 = AtomicU32::new(0);
 static SYSTEM_WINDOW_RGB: AtomicU32 = AtomicU32::new(0xffffff);
@@ -42,6 +43,12 @@ pub(super) struct SystemColors {
 pub(super) fn refresh() -> bool {
     let dark = lingxia_platform::windows::windows_system_is_dark();
     let high_contrast = crate::system_appearance::high_contrast();
+    let transparency = read_dword(
+        w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"),
+        w!("EnableTransparency"),
+    );
+    let material = !high_contrast && transparency != Some(0) && !energy_saver();
+    let material_changed = MATERIAL_ENABLED.swap(material, Ordering::Relaxed) != material;
     let colors = read_system_colors();
     let accent = read_dword(w!("Software\\Microsoft\\Windows\\DWM"), w!("AccentColor"))
         .map(accent_abgr_to_rgb)
@@ -69,6 +76,7 @@ pub(super) fn refresh() -> bool {
         lingxia::terminal::refresh_appearance_for_app(lxapp::host_appearance_dark());
     }
     !was_initialized
+        || material_changed
         || prev_dark != dark
         || prev_accent != accent
         || prev_high_contrast != high_contrast
@@ -127,6 +135,18 @@ fn accent_abgr_to_rgb(value: u32) -> u32 {
     let g = (value >> 8) & 0xff;
     let b = (value >> 16) & 0xff;
     (r << 16) | (g << 8) | b
+}
+
+pub(super) fn sidebar_material_enabled() -> bool {
+    ensure_initialized();
+    MATERIAL_ENABLED.load(Ordering::Relaxed)
+}
+
+fn energy_saver() -> bool {
+    use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+    let mut status = SYSTEM_POWER_STATUS::default();
+    // SAFETY: one writable SYSTEM_POWER_STATUS for the synchronous query.
+    unsafe { GetSystemPowerStatus(&mut status) }.is_ok() && status.SystemStatusFlag != 0
 }
 
 fn read_system_colors() -> SystemColors {

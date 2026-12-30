@@ -7,6 +7,7 @@ mod derive;
 mod fit;
 mod generated;
 mod give;
+mod glass;
 mod ground;
 mod looks;
 mod lxapp;
@@ -26,7 +27,8 @@ pub use colorspace::{ColorSpace, HueMethod, mix_rgba};
 pub use fit::{fit, fit_solid, fit_status, label_on};
 pub use generated::{COMPOSITE_CONTRAST, CONTRAST, ROLE_COUNT, Role, SCALE_STEPS, Tier};
 pub use give::{Given, Why, give_way, gives_way};
-pub use ground::GroundSteps;
+pub use glass::GlassMode;
+pub use ground::{GroundSteps, LEAST_SHARE, share_over};
 pub use looks::{ThemeLooks, installed_looks, looks};
 pub use lxapp::{HostRoleUse, host_role_use, lxapp_pack, without_host_roles};
 
@@ -88,6 +90,7 @@ pub fn complete(mut pack: Pack) -> Pack {
             values.entry(key).or_insert(value);
         }
     }
+    pack.glass = pack.glass.or(base.glass);
     pack
 }
 
@@ -117,6 +120,9 @@ pub struct Pack {
     pub space: Space,
     #[serde(default)]
     pub motion: Motion,
+    /// Left out, the theme it extends decides, then the device.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub glass: Option<GlassMode>,
 }
 
 pub type Colors = BTreeMap<String, Rgba>;
@@ -374,6 +380,7 @@ pub struct ResolvedTheme {
     pub shape: Shape,
     pub space: Space,
     pub motion: Motion,
+    pub glass: Option<GlassMode>,
     pub text_scale: f32,
 }
 
@@ -523,6 +530,7 @@ fn resolve_as(pack: &Pack, prefs: &Prefs, parted: bool) -> Result<ResolvedTheme,
         shape: pack.shape.clone(),
         space: pack.space.clone(),
         motion: pack.motion.clone(),
+        glass: pack.glass,
         text_scale: prefs.text_scale,
     })
 }

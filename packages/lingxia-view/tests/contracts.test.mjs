@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { readSchema, drift, generate, contractHash } from '../../../contracts/view/generate.mjs';
 import { errors, raisedCodesInJs } from '../../../contracts/view/docs.mjs';
 
@@ -156,4 +157,9 @@ test('frame, semantics, input and preview contract metadata are validated and ha
   assert.match(outputs['lingxia-sdk/android/lingxia/src/main/java/com/lingxia/view/generated/GpuFrame.java'], /checkSafeLong/);
   assert.match(outputs['lingxia-sdk/apple/Sources/Platform/View/GpuFrame.swift'], /public static let maxSafeInteger: UInt64 = 9_007_199_254_740_991/);
   assert.match(outputs['lingxia-sdk/harmony/lingxia/src/main/ets/view/generated/GpuFrame.ets'], /static readonly MAX_SAFE_INTEGER: number = 9007199254740991;/);
+});
+
+test('a theme says of glass only whether it is drawn', async () => {
+  const schema = JSON.parse(await readFile(new URL('../../../tools/lingxia-cli/schemas/host-theme.schema.json', import.meta.url), 'utf8'));
+  assert.deepEqual(schema.properties.glass.enum, ['auto', 'solid']);
 });

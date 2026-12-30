@@ -6,6 +6,7 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
@@ -15,6 +16,7 @@ import android.graphics.Canvas
 import android.graphics.ColorFilter
 import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.util.Log
 import com.lingxia.app.LxLog
@@ -132,13 +134,51 @@ internal class TabBar(context: Context) : LinearLayout(context) {
         // icon, standing in for the selected artwork it does not have.
         private const val ACTIVE_INDICATOR_SIZE_DP = 36
         private const val ACTIVE_INDICATOR_ALPHA = 0x33
+        private const val TAG_WRAPPER = "lx_tab_wrapper"
+        private const val TAG_ICON = "lx_tab_icon"
+        private const val TAG_LABEL = "lx_tab_label"
 
-        const val FLOATING_CELL_DP = 60
-        const val FLOATING_PADDING_DP = 6
-        const val FLOATING_MARGIN_DP = 12
-        /** The strip a floating bar keeps clear: its pill and margins. */
-        const val FLOATING_STRIP_DP = FLOATING_CELL_DP + 2 * FLOATING_MARGIN_DP
+        private const val COLUMN_CELL_DP = 60
         const val FLOATING_ALPHA = 240
+        const val CAPSULE_HEIGHT_DP = 64
+        const val CAPSULE_PADDING_DP = 4
+        const val CAPSULE_SIDE_MARGIN_DP = 16
+        /** Page above a capsule that a GPU page's inset still keeps clear. */
+        const val CAPSULE_TOP_MARGIN_DP = 12
+        /** The strip a floating bar keeps clear: its capsule and margins. */
+        const val FLOATING_STRIP_DP = CAPSULE_HEIGHT_DP + 2 * CAPSULE_TOP_MARGIN_DP
+        private const val CAPSULE_LABEL_SP = 11f
+        private const val CAPSULE_LABEL_GAP_DP = 3
+        private const val LABEL_ONLY_SP = 13f
+        private const val MONOGRAM_SP = 20f
+        /** The selected cell's pill, concentric with the capsule's corners. */
+        private const val PILL_RADIUS_DP = 28f
+        private const val PILL_INSET_DP = 4
+        const val PILL_ALPHA_LIGHT = 0x1F
+        const val PILL_ALPHA_DARK = 0x3D
+        const val HAIRLINE_ALPHA = 0x14
+        const val SHADOW_ELEVATION_DP = 8f
+        /** Spot shadow tint: with the theme's spot alpha it lands near 10%. */
+        const val SHADOW_SPOT_COLOR = 0x86000000.toInt()
+
+        fun withAlpha(color: Int, alpha: Int): Int = (color and 0x00FFFFFF) or (alpha shl 24)
+
+        /** The selection pill for items inked in [ink], a shade of the glass as the system's is. */
+        fun pillColor(ink: Int): Int =
+            if (androidx.core.graphics.ColorUtils.calculateLuminance(ink or (0xFF shl 24)) > 0.5)
+                withAlpha(Color.BLACK, PILL_ALPHA_DARK) else withAlpha(ink, PILL_ALPHA_LIGHT)
+
+        fun medium(): Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+
+        fun semibold(): Typeface =
+            if (android.os.Build.VERSION.SDK_INT >= 28) Typeface.create(Typeface.DEFAULT, 600, false)
+            else Typeface.DEFAULT_BOLD
+
+        /** Elevation shadows with the bar's softer tint. */
+        fun applyChromeShadow(view: View) {
+            view.elevation = SHADOW_ELEVATION_DP * view.resources.displayMetrics.density
+            if (android.os.Build.VERSION.SDK_INT >= 28) view.outlineSpotShadowColor = SHADOW_SPOT_COLOR
+        }
         /** An immersive bar lets more of the page through, never so much that labels lose their plate. */
         const val IMMERSIVE_PLATE_ALPHA = 217
         const val COLUMN_WIDTH_DP = 80
@@ -155,6 +195,20 @@ internal class TabBar(context: Context) : LinearLayout(context) {
     internal var config = TabBarState()
     internal var shape = TabBarShape.STRIP
         private set
+    /** A phone's floating bar: centred, folding into "more", hidden under the keyboard. */
+    internal var centered = false
+        private set
+    internal var cellDp = TabBarInsets.MAX_CAPSULE_CELL_DP
+        private set
+    private var keyboardUp = false
+    /** Every floating bar, phone or large screen, is the same capsule; [centered] adds the phone's placement. */
+    private val floating get() = shape == TabBarShape.FLOATING
+    /** The solid plate and edge a centred capsule shows over a WebView page, which draws no material. */
+    internal var webPlate: Int? = null
+    internal var webEdge: Int? = null
+    /** The page theme's `text` and `accent`, which ink a capsule on that plate. */
+    internal var webInk: Int? = null
+    internal var webAccent: Int? = null
     private var items = listOf<TabBarItem>()
     private var tabViews = mutableListOf<LinearLayout>()
     /** Parallel to [tabViews]: what each rendered slot stands for. */
@@ -198,7 +252,7 @@ internal class TabBar(context: Context) : LinearLayout(context) {
         clipChildren = false
         clipToPadding = false
 
-        itemsContainer = LinearLayout(context).apply {
+        itemsContainer = TabStrip(context).apply {
             // Ensure items container also doesn't clip
             clipChildren = false
             clipToPadding = false
@@ -207,12 +261,158 @@ internal class TabBar(context: Context) : LinearLayout(context) {
         performLayoutForPosition()
     }
 
+    /** One moving plate, below the cells. The glyphs and hit targets never slide. */
+    private inner class TabStrip(context: android.content.Context) : LinearLayout(context) {
+        private var lens: Drawable? = null
+        private var offset = 0f
+        private var target = -1
+        private var slide: android.animation.ValueAnimator? = null
+
+        /** The lens where it is, or where it comes to rest when [settled]. */
+        fun selectionRect(settled: Boolean): FloatArray? = lens?.bounds?.let {
+            floatArrayOf(if (settled && target >= 0) target.toFloat() else offset, it.top.toFloat(), it.width().toFloat(), it.height().toFloat())
+        }
+
+        private val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
+        private var downX = 0f
+        private var downY = 0f
+        private var tracking = false
+        private var preview: View? = null
+        private var smooth = false
+
+        fun cancelPreview() {
+            tracking = false
+            if (preview == null) return
+            preview = null
+            inkPreview(null)
+            parent?.requestDisallowInterceptTouchEvent(false)
+            syncLens()
+        }
+
+        override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+            val action = event.actionMasked
+            if (action == MotionEvent.ACTION_DOWN) {
+                cancelPreview()
+                tracking = lens != null
+                downX = event.x
+                downY = event.y
+            }
+            if (tracking && action == MotionEvent.ACTION_MOVE && preview == null) {
+                val dx = kotlin.math.abs(event.x - downX)
+                val dy = kotlin.math.abs(event.y - downY)
+                if (dy > slop && dy >= dx) tracking = false
+                if (dx > slop && dx > dy && tabViews.isNotEmpty()) {
+                    // End the child's click before taking ownership of the stream.
+                    val cancel = MotionEvent.obtain(event)
+                    cancel.action = MotionEvent.ACTION_CANCEL
+                    super.dispatchTouchEvent(cancel)
+                    cancel.recycle()
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                    slide?.cancel()
+                    smooth = motionEnabled()
+                    preview = nearest(downX).also { inkPreview(it) }
+                }
+            }
+            if (preview == null) {
+                if (action == MotionEvent.ACTION_POINTER_DOWN) tracking = false
+                return super.dispatchTouchEvent(event)
+            }
+            if (action == MotionEvent.ACTION_MOVE) {
+                val cell = nearest(event.x)
+                if (preview !== cell) {
+                    performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                    inkPreview(cell)
+                }
+                preview = cell
+                offset = if (smooth) (event.x - cell.width / 2f)
+                    .coerceIn(0f, (width - cell.width).coerceAtLeast(0).toFloat()) else cell.left.toFloat()
+                invalidate()
+            } else {
+                val commit = action == MotionEvent.ACTION_UP && isShown &&
+                    event.x in -slop.toFloat()..(width + slop).toFloat() &&
+                    event.y in -slop.toFloat()..(height + slop).toFloat()
+                val cell = if (commit) nearest(event.x) else null
+                cancelPreview()
+                cell?.performClick()
+            }
+            return true
+        }
+
+        private fun nearest(x: Float) = tabViews.minByOrNull {
+            kotlin.math.abs(x - it.left - it.width / 2f)
+        }!!
+
+        fun syncLens() {
+            if (preview != null) return
+            val cell = tabViews.firstOrNull { it.isSelected }
+            if (!floating || !neutralSelection() || cell == null || cell.width == 0) {
+                slide?.cancel()
+                target = -1
+                lens = null
+                invalidate()
+                return
+            }
+            lens = selectionPill().also { it.setBounds(0, cell.top, cell.width, cell.bottom) }
+            val to = cell.left
+            if (target != to || (slide?.isRunning != true && offset != to.toFloat())) {
+                slide?.cancel()
+                val animate = target >= 0 && isShown && motionEnabled()
+                target = to
+                if (animate) {
+                    slide = android.animation.ValueAnimator.ofFloat(offset, to.toFloat()).apply {
+                        duration = 230
+                        interpolator = android.view.animation.DecelerateInterpolator(1.7f)
+                        addUpdateListener {
+                            offset = it.animatedValue as Float
+                            invalidate()
+                        }
+                        start()
+                    }
+                } else offset = to.toFloat()
+            }
+            invalidate()
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            super.onLayout(changed, l, t, r, b)
+            if (changed) {
+                target = -1
+                cancelPreview()
+            }
+            syncLens()
+        }
+
+        override fun dispatchDraw(canvas: Canvas) {
+            lens?.let {
+                val saved = canvas.save()
+                canvas.translate(offset, 0f)
+                it.draw(canvas)
+                canvas.restoreToCount(saved)
+            }
+            super.dispatchDraw(canvas)
+        }
+
+        override fun onDetachedFromWindow() {
+            cancelPreview()
+            slide?.cancel()
+            target = -1
+            super.onDetachedFromWindow()
+        }
+    }
+
+    private fun motionEnabled() = android.provider.Settings.Global.getFloat(
+        context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f,
+    ) > 0f
+
     private fun updateItemsContainerLayout(currentConfig: TabBarState) {
         updateItemsContainerLayoutOnly(currentConfig)
         itemsContainer?.apply {
             val isVerticalTabBar = currentConfig.position.value == TabBarState.POSITION_LEFT || currentConfig.position.value == TabBarState.POSITION_RIGHT
             when (shape) {
-                TabBarShape.FLOATING -> background = floatingPill(currentConfig)
+                TabBarShape.FLOATING -> {
+                    background = floatingPill(currentConfig)
+                    if (webCapsule(currentConfig)) applyChromeShadow(this) else elevation = 0f
+                }
                 TabBarShape.COLUMN -> setBackgroundColor(Color.TRANSPARENT)
                 TabBarShape.STRIP -> setBackgroundColor(when {
                     currentConfig.backgroundColor == Color.TRANSPARENT -> Color.TRANSPARENT
@@ -262,10 +462,10 @@ internal class TabBar(context: Context) : LinearLayout(context) {
                 TabBarShape.FLOATING -> {
                     layoutParams = LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT,
-                        (FLOATING_CELL_DP * density).toInt(),
-                    ).apply { marginStart = (FLOATING_MARGIN_DP * density).toInt() }
-                    val pad = (FLOATING_PADDING_DP * density).toInt()
-                    setPadding(pad, 0, pad, 0)
+                        (CAPSULE_HEIGHT_DP * density).toInt(),
+                    ).apply { if (!centered) marginStart = (CAPSULE_SIDE_MARGIN_DP * density).toInt() }
+                    val pad = (CAPSULE_PADDING_DP * density).toInt()
+                    setPadding(pad, pad, pad, pad)
                 }
                 // Cells sit low, where the hand holding the screen reaches them.
                 TabBarShape.COLUMN -> {
@@ -279,8 +479,11 @@ internal class TabBar(context: Context) : LinearLayout(context) {
                 TabBarShape.STRIP -> {}
             }
         }
-        gravity = if (shape == TabBarShape.FLOATING) Gravity.CENTER_VERTICAL or Gravity.START
-            else Gravity.TOP or Gravity.START
+        gravity = when {
+            shape != TabBarShape.FLOATING -> Gravity.TOP or Gravity.START
+            centered -> Gravity.CENTER
+            else -> Gravity.CENTER_VERTICAL or Gravity.START
+        }
     }
 
     /** The see-through plate behind an immersive bar's labels, in the page theme's bar colour. */
@@ -290,21 +493,26 @@ internal class TabBar(context: Context) : LinearLayout(context) {
     /**
      * Where a GPU page draws this bar's material, in the bar's own pixels, and its corner
      * radius: x, y, width, height, radius. The pill when floating, the whole strip otherwise;
-     * null for a bar with a plate of its own or one beside the page.
+     * null for a bar with a plate of its own or one beside the page. [kept] is for a page
+     * shown later, once the keyboard is gone: it takes the lens at rest, or each frame of a
+     * slide would redraw every kept page.
      */
-    internal fun materialShape(): FloatArray? {
-        if (theme == null || !config.isBackgroundTransparent() ||
+    internal fun materialShape(kept: Boolean = false): FloatArray? {
+        if (theme == null || (capsuleHidden() && !kept) || !config.isBackgroundTransparent() ||
             config.position.value != TabBarState.POSITION_BOTTOM) return null
         return when (shape) {
             TabBarShape.FLOATING -> itemsContainer?.takeIf { it.width > 0 && it.height > 0 }?.let {
-                floatArrayOf(it.left.toFloat(), it.top.toFloat(), it.width.toFloat(), it.height.toFloat(), floatingRadius())
+                val plate = floatArrayOf(it.left.toFloat(), it.top.toFloat(), it.width.toFloat(), it.height.toFloat(), floatingRadius())
+                val cell = (it as? TabStrip)?.selectionRect(settled = kept)
+                if (cell == null) plate else plate + cell
             }
             TabBarShape.STRIP -> floatArrayOf(0f, 0f, width.toFloat(), height.toFloat(), 0f)
             TabBarShape.COLUMN -> null
         }
     }
 
-    private fun floatingRadius(): Float = FLOATING_CELL_DP * resources.displayMetrics.density / 2f
+    private fun floatingRadius(): Float =
+        CAPSULE_HEIGHT_DP * resources.displayMetrics.density / 2f
 
     /** A rounded, slightly see-through plate: the page shows faintly around the tabs. */
     private fun floatingPill(state: TabBarState): Drawable = GradientDrawable().apply {
@@ -313,14 +521,22 @@ internal class TabBar(context: Context) : LinearLayout(context) {
         val immersive = state.isBackgroundTransparent()
         // Over a GPU page the page draws the pill's plate itself, blurred, in this shape.
         setColor(when {
-            immersive && theme != null -> Color.TRANSPARENT
-            immersive -> immersivePlate()
+            // Until the page's first frame draws the material, the pill stands on a solid plate.
+            immersive && theme != null -> if (awaitingFrame) theme!!.background or (0xFF shl 24) else Color.TRANSPARENT
+            immersive -> webPlate ?: (immersivePlate() or (0xFF shl 24))
             else -> (state.backgroundColor and 0x00FFFFFF) or (FLOATING_ALPHA shl 24)
         })
         if (state.borderStyle != 0) setStroke(maxOf(1, density.toInt()), state.borderStyle)
+        // A solid plate over a same-coloured card would vanish without an edge.
+        else if (webCapsule(state)) webEdge?.let { setStroke(maxOf(1, density.toInt()), it) }
     }
 
+    private fun webCapsule(state: TabBarState) = state.isBackgroundTransparent() && floating && theme == null
+
     private fun performLayoutForPosition() {
+        // A selection patch can rebuild the cells mid-slide. Detaching their strip
+        // would cancel its animator and snap both the highlight and optics.
+        if (floating && childCount == 1 && getChildAt(0) === itemsContainer) return
         removeAllViews()
 
         val isBackgroundTransparent = config.isBackgroundTransparent()
@@ -376,9 +592,24 @@ internal class TabBar(context: Context) : LinearLayout(context) {
         super.onDetachedFromWindow()
     }
 
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        // The open "more" is placed for the window as it was before the turn.
+        if (oldw > 0 && w != oldw) post { TabBarOverflowSheet.dismiss(this) }
+    }
+
     /** Colours a GPU page's theme gives the bar; layout, items and transparency stay the config's. */
-    internal data class Theme(val background: Int, val color: Int, val selected: Int, val border: Int)
+    internal data class Theme(val background: Int, val color: Int, val selected: Int, val border: Int, val content: Int)
     private var theme: Theme? = null
+    /**
+     * Items over the page's glass take the theme's text, which the glass is guarded for, and the
+     * selected one its accent.
+     */
+    private var glassInk = false
+    private var indicatorColor = config.selectedColor
+    /** The bar's colours before glass ink, for what stands on its own plate: overflow sheet, aside tongue. */
+    internal var themedConfig = config
+        private set
     private var rawConfig: TabBarState? = null
 
     fun setTheme(newTheme: Theme?) {
@@ -387,7 +618,12 @@ internal class TabBar(context: Context) : LinearLayout(context) {
         rawConfig?.let { setConfig(it.copy(selectedIndex = config.selectedIndex)) }
     }
 
-    fun setConfig(newConfig: TabBarState, newShape: TabBarShape = shape) {
+    fun setConfig(
+        newConfig: TabBarState,
+        newShape: TabBarShape = shape,
+        newCentered: Boolean = centered,
+        newCellDp: Int = cellDp,
+    ) {
         if (!isValidConfig(newConfig)) {
             Log.w(TAG, "Invalid TabBar config provided")
             return
@@ -395,14 +631,24 @@ internal class TabBar(context: Context) : LinearLayout(context) {
 
         rawConfig = newConfig
         shape = newShape
+        centered = newShape == TabBarShape.FLOATING && newCentered
+        cellDp = newCellDp
+        glassInk = theme != null && newConfig.isBackgroundTransparent() &&
+            newConfig.position.value == TabBarState.POSITION_BOTTOM && newShape != TabBarShape.COLUMN
         config = theme?.let { t ->
             newConfig.copy(
                 backgroundColor = if (newConfig.isBackgroundTransparent()) newConfig.backgroundColor else t.background,
-                color = t.color,
+                color = if (glassInk) t.content else t.color,
                 selectedColor = t.selected,
                 borderStyle = t.border,
             )
         } ?: newConfig
+        if (webCapsule(config)) config = config.copy(
+            color = webInk ?: config.color,
+            selectedColor = webAccent ?: config.selectedColor,
+        )
+        indicatorColor = theme?.selected ?: config.selectedColor
+        themedConfig = theme?.let { config.copy(color = it.color, selectedColor = it.selected) } ?: config
 
         val isBackgroundTransparent = config.isBackgroundTransparent()
 
@@ -428,7 +674,56 @@ internal class TabBar(context: Context) : LinearLayout(context) {
 
         // Set visibility based on Rust config
         visibility = if (config.visible) View.VISIBLE else View.GONE
-        TabBarOverflowSheet.refresh(this, config, overflowItemIndices())
+        applyCapsuleHidden()
+        TabBarOverflowSheet.refresh(this, themedConfig, overflowItemIndices(), popover(rootView))
+    }
+
+    private var awaitingFrame = false
+
+    /** A GPU page that has shown no frame yet draws no material under the pill. */
+    fun setAwaitingFrame(awaiting: Boolean) {
+        if (awaitingFrame == awaiting) return
+        awaitingFrame = awaiting
+        if (shape == TabBarShape.FLOATING) itemsContainer?.background = floatingPill(config)
+    }
+
+    /** The keyboard hides a phone capsule, whatever the bar's visibility asks. */
+    fun setKeyboardUp(up: Boolean) {
+        if (keyboardUp == up) return
+        keyboardUp = up
+        if (capsuleHidden()) TabBarOverflowSheet.dismiss(this)
+        applyCapsuleHidden()
+    }
+
+    internal fun capsuleHidden(): Boolean = keyboardUp && centered
+
+    /** A capsule's "more" popover: the capsule's frame in [root] and its solid plate's colours. */
+    internal fun popover(root: View): TabBarOverflowSheet.Popover? {
+        if (!floating) return null
+        val capsule = itemsContainer?.takeIf { it.width > 0 && it.height > 0 } ?: return null
+        val at = IntArray(2).also(capsule::getLocationOnScreen)
+        val origin = IntArray(2).also(root::getLocationOnScreen)
+        val left = at[0] - origin[0]
+        val top = at[1] - origin[1]
+        val more = tabViews.getOrNull(slots.indexOf(Slot.More))
+        val anchorX = if (more != null && more.width > 0) {
+            IntArray(2).also(more::getLocationOnScreen)[0] - origin[0] + more.width / 2
+        } else if (layoutDirection == View.LAYOUT_DIRECTION_RTL) left else left + capsule.width
+        return TabBarOverflowSheet.Popover(
+            anchorX = anchorX,
+            capsule = android.graphics.Rect(left, top, left + capsule.width, top + capsule.height),
+            plate = webPlate ?: theme?.background?.let { it or (0xFF shl 24) } ?: Color.WHITE,
+            ink = theme?.content ?: webInk ?: config.selectedColor,
+            selected = webAccent ?: theme?.selected ?: config.selectedColor,
+        )
+    }
+
+    /** The see-through margin above a capsule, which the page's reservation leaves out. */
+    internal fun floatingMarginPx(): Int =
+        if (floating) (CAPSULE_TOP_MARGIN_DP * resources.displayMetrics.density).toInt() else 0
+
+    private fun applyCapsuleHidden() {
+        itemsContainer?.visibility = if (capsuleHidden()) View.INVISIBLE else View.VISIBLE
     }
 
     fun setItems(newItems: List<TabBarItem>) {
@@ -439,6 +734,7 @@ internal class TabBar(context: Context) : LinearLayout(context) {
         }
 
         itemsContainer?.let { container ->
+            (container as? TabStrip)?.cancelPreview()
             container.removeAllViews()
             tabViews.clear()
 
@@ -448,6 +744,9 @@ internal class TabBar(context: Context) : LinearLayout(context) {
                     container.addView(view)
                 }
             }
+            // A turn reports the new width mid-layout, which lands here past the measuring: the
+            // layout then clears the request with the new cells still unmeasured.
+            if (isInLayout) post { container.requestLayout() }
         }
     }
 
@@ -491,6 +790,7 @@ internal class TabBar(context: Context) : LinearLayout(context) {
                 updateTabState(tabView, slot, isSlotSelected(slot))
             }
         }
+        (itemsContainer as? TabStrip)?.syncLens()
     }
 
     /** [index] is a declaration index, not a position in [items]. */
@@ -509,6 +809,8 @@ internal class TabBar(context: Context) : LinearLayout(context) {
                     updateTabState(tabView, slot, isSlotSelected(slot))
                 }
             }
+
+            (itemsContainer as? TabStrip)?.syncLens()
 
             // Notify listener
             if (notifyListener) {
@@ -535,14 +837,6 @@ internal class TabBar(context: Context) : LinearLayout(context) {
     /** Host-owned overflow label follows the product display language. */
     private fun moreLabel(): String = Lingxia.localizedString(context, R.string.lx_tabbar_more)
 
-    private fun slotIcon(slot: Slot, selected: Boolean): Drawable = when (slot) {
-        is Slot.Tab -> getIconDrawable(items[slot.itemIndex], selected)
-        Slot.More -> EllipsisDrawable(
-            if (selected) config.selectedColor else config.color,
-            resources.displayMetrics.density
-        )
-    }
-
     private fun slotBadge(slot: Slot): String? = when (slot) {
         is Slot.Tab -> items[slot.itemIndex].badge
         // A folded badge count would misread on a slot that stands for many items.
@@ -564,103 +858,104 @@ internal class TabBar(context: Context) : LinearLayout(context) {
      */
     private fun activeIndicatorDrawable(): Drawable = GradientDrawable().apply {
         shape = GradientDrawable.OVAL
-        setColor((config.selectedColor and 0x00FFFFFF) or (ACTIVE_INDICATOR_ALPHA shl 24))
+        setColor((indicatorColor and 0x00FFFFFF) or (ACTIVE_INDICATOR_ALPHA shl 24))
     }
+
+    /** Selection is a neutral pill behind the whole cell wherever the bar has no style of its own. */
+    private fun neutralSelection(): Boolean = glassInk || webCapsule(config)
+
+    private fun labelTypeface(selected: Boolean): Typeface = when {
+        neutralSelection() -> if (selected) semibold() else medium()
+        else -> Typeface.DEFAULT
+    }
+
+    private fun ink(selected: Boolean): Int = if (selected) config.selectedColor else config.color
+
+    private fun selectionPill(): Drawable {
+        val density = resources.displayMetrics.density
+        val pill = GradientDrawable().apply {
+            cornerRadius = PILL_RADIUS_DP * density
+            if (floating) setStroke(1, 0x2EFFFFFF)
+            setColor(pillColor(theme?.content?.takeIf { glassInk } ?: webInk ?: config.selectedColor))
+        }
+        // The capsule's padding already makes a cell's pill concentric with it.
+        if (floating) return pill
+        val inset = (PILL_INSET_DP * density).toInt()
+        return android.graphics.drawable.InsetDrawable(pill, inset)
+    }
+
+    /** A tab's own icon, or null when it has none or it does not load. */
+    private fun loadedIcon(slot: Slot, selected: Boolean): Drawable? = when (slot) {
+        is Slot.Tab -> {
+            val item = items[slot.itemIndex]
+            ChromeIcon.loadOrNull(context, item.iconPath, ink(selected))
+        }
+        Slot.More -> EllipsisDrawable(ink(selected), resources.displayMetrics.density)
+    }
+
+    private fun describeSlot(view: View, slot: Slot) {
+        val folded = if (slot == Slot.More) overflowItemIndices()
+            .map { items[it] }.firstOrNull { it.index == config.selectedIndex } else null
+        val name = slotText(slot)?.takeIf { it.isNotBlank() }
+            ?: if (slot is Slot.Tab) items[slot.itemIndex].pagePath else moreLabel()
+        // "More" speaks for its folded tabs: the selected one, then every badged one.
+        val badged = if (slot == Slot.More) overflowItemIndices().map { items[it] }
+            .filter { it !== folded && !it.badge.isNullOrBlank() }.map { spoken(it) } else emptyList()
+        view.contentDescription = (listOfNotNull(name, folded?.let { spoken(it) }, slotBadge(slot)?.takeIf { it.isNotBlank() }) + badged)
+            .joinToString(", ")
+    }
+
+    private fun spoken(item: TabBarItem): String =
+        listOfNotNull(item.text?.takeIf { it.isNotBlank() } ?: item.pagePath, item.badge?.takeIf { it.isNotBlank() })
+            .joinToString(", ")
 
     private fun createSlotView(slot: Slot): LinearLayout {
         val isVertical = config.position.value == TabBarState.POSITION_LEFT || config.position.value == TabBarState.POSITION_RIGHT
         val isSelected = isSlotSelected(slot)
+        val density = resources.displayMetrics.density
+        val neutral = neutralSelection()
 
-        return LinearLayout(context).apply {
+        val cell = object : LinearLayout(context) {
+            override fun setPressed(pressed: Boolean) {
+                if (isPressed == pressed) return
+                super.setPressed(pressed)
+                if (!floating) return
+                val scale = if (pressed && motionEnabled()) 1.045f else 1f
+                animate().scaleX(scale).scaleY(scale).alpha(if (pressed) 0.82f else 1f)
+                    .setDuration(if (pressed) 90L else 170L).start()
+            }
+        }
+        return cell.apply {
             orientation = VERTICAL
             gravity = Gravity.CENTER
             this.isSelected = isSelected
-            val padH = ((if (isVertical) 6 else 0) * resources.displayMetrics.density).toInt()
-            val padV = (4 * resources.displayMetrics.density).toInt()
+            describeSlot(this, slot)
+            val padH = ((if (isVertical) 6 else 0) * density).toInt()
+            val padV = if (floating) 0 else (4 * density).toInt()
 
-            val density = resources.displayMetrics.density
             layoutParams = if (shape == TabBarShape.FLOATING) {
-                LayoutParams((FLOATING_CELL_DP * density).toInt(), ViewGroup.LayoutParams.MATCH_PARENT)
+                LayoutParams((cellDp * density).toInt(), ViewGroup.LayoutParams.MATCH_PARENT)
             } else if (shape == TabBarShape.COLUMN) {
-                val margin = ((COLUMN_CELL_PITCH_DP - FLOATING_CELL_DP) / 2 * density).toInt()
-                LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (FLOATING_CELL_DP * density).toInt()).apply {
+                val margin = ((COLUMN_CELL_PITCH_DP - COLUMN_CELL_DP) / 2 * density).toInt()
+                LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (COLUMN_CELL_DP * density).toInt()).apply {
                     setMargins(margin, margin, margin, margin)
                 }
             } else if (isVertical) {
-                LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    0,
-                    1f
-                ).apply {
-                    val margin = (VERTICAL_ITEM_PADDING_HORIZONTAL_DP * resources.displayMetrics.density).toInt()
+                LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply {
+                    val margin = (VERTICAL_ITEM_PADDING_HORIZONTAL_DP * density).toInt()
                     setMargins(margin, margin, margin, margin)
                 }
             } else {
-                LayoutParams(
-                    0,
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    1f
-                ).apply {
-                    // Add padding for better spacing in horizontal layout
-                    val padding = (2 * resources.displayMetrics.density).toInt()
+                LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                    val padding = (2 * density).toInt()
                     setMargins(padding, padding, padding, padding)
                 }
             }
+            if (!floating && neutral && isSelected) background = selectionPill()
 
-            // Create a wrapper container for icon + badge
-            val iconWrapper = FrameLayout(context).apply {
-                val iconSize = if (isVertical) VERTICAL_ITEM_ICON_SIZE_DP else HORIZONTAL_ITEM_ICON_SIZE_DP
-                val iconSizePx = (iconSize * resources.displayMetrics.density).toInt()
-
-                // Minimal extension to accommodate small badge
-                val badgeSpace = (8 * resources.displayMetrics.density).toInt()
-                val wrapperWidth = iconSizePx + badgeSpace
-                val wrapperHeight = wrapperWidth
-
-                layoutParams = LayoutParams(wrapperWidth, wrapperHeight).apply {
-                    gravity = Gravity.CENTER_HORIZONTAL
-                }
-
-                // Ensure container doesn't clip children
-                clipChildren = false
-                clipToPadding = false
-                if (isSelected) {
-                    background = activeIndicatorDrawable()
-                }
-            }
-
-            // Create icon with proper centering
-            val iconSize = if (isVertical) VERTICAL_ITEM_ICON_SIZE_DP else HORIZONTAL_ITEM_ICON_SIZE_DP
-            val iconSizePx = (iconSize * resources.displayMetrics.density).toInt()
-
-            val icon = ImageView(context).apply {
-                layoutParams = FrameLayout.LayoutParams(iconSizePx, iconSizePx).apply {
-                    gravity = Gravity.CENTER
-                }
-                val iconPath = when (slot) {
-                    is Slot.Tab -> items.getOrNull(slot.itemIndex)?.iconPath.orEmpty()
-                    is Slot.More -> ""
-                }
-                ChromeIcon.applyTo(this, iconPath)
-                setImageDrawable(slotIcon(slot, isSelected))
-            }
-
-            iconWrapper.addView(icon)
-
-            val badge = slotBadge(slot)
-
-            // Add badge if present - positioned outside icon bounds
-            if (!badge.isNullOrBlank()) {
-                val badgeView = createBadgeView(badge)
-                iconWrapper.addView(badgeView)
-            }
-
-            // Add red dot if present - positioned outside icon bounds
-            if (slotHasRedDot(slot)) {
-                val redDotView = createRedDotView()
-                iconWrapper.addView(redDotView)
-            }
-
+            val label = slotText(slot)
+            val icon = loadedIcon(slot, isSelected)
+            val iconSize = ((if (isVertical) VERTICAL_ITEM_ICON_SIZE_DP else HORIZONTAL_ITEM_ICON_SIZE_DP) * density).toInt()
             val content = LinearLayout(context).apply {
                 orientation = VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
@@ -669,31 +964,90 @@ internal class TabBar(context: Context) : LinearLayout(context) {
                     if (isVertical) ViewGroup.LayoutParams.WRAP_CONTENT else ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 )
-                addView(iconWrapper)
+                clipChildren = false
+                clipToPadding = false
+            }
 
-                val label = slotText(slot)
-                if (!label.isNullOrBlank()) {
-                    addView(TextView(context).apply {
-                        text = label
-                        setTextColor(if (isSelected) config.selectedColor else config.color)
-                        setTextSize(
-                            android.util.TypedValue.COMPLEX_UNIT_SP,
-                            if (isVertical) VERTICAL_ITEM_TEXT_SIZE_SP else HORIZONTAL_ITEM_TEXT_SIZE_SP
-                        )
-                        layoutParams = LayoutParams(
-                            ViewGroup.LayoutParams.WRAP_CONTENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT
-                        ).apply {
-                            topMargin = (ITEM_TEXT_TOP_MARGIN_DP * resources.displayMetrics.density).toInt()
-                            bottomMargin = (ITEM_TEXT_BOTTOM_MARGIN_DP * resources.displayMetrics.density).toInt()
+            // Without its icon a cell never shows a placeholder: its label alone, larger, or a monogram.
+            val iconWrapper = FrameLayout(context).apply {
+                tag = TAG_WRAPPER
+                val badgeSpace = (8 * density).toInt()
+                // A capsule's badge overhangs the icon rather than padding the cell.
+                val height = if (icon == null) ViewGroup.LayoutParams.WRAP_CONTENT
+                    else if (floating) iconSize else iconSize + badgeSpace
+                layoutParams = LayoutParams(
+                    if (icon == null) ViewGroup.LayoutParams.WRAP_CONTENT else iconSize + badgeSpace,
+                    height,
+                ).apply { gravity = Gravity.CENTER_HORIZONTAL }
+                clipChildren = false
+                clipToPadding = false
+                if (isSelected && !neutral && icon != null) background = activeIndicatorDrawable()
+            }
+            if (icon != null) {
+                iconWrapper.addView(ImageView(context).apply {
+                    tag = TAG_ICON
+                    layoutParams = FrameLayout.LayoutParams(iconSize, iconSize).apply { gravity = Gravity.CENTER }
+                    if (slot is Slot.Tab) ChromeIcon.applyTo(this, items[slot.itemIndex].iconPath)
+                    setImageDrawable(icon)
+                })
+            } else {
+                val text = label?.takeIf { it.isNotBlank() }
+                iconWrapper.addView(TextView(context).apply {
+                    tag = TAG_LABEL
+                    this.text = text ?: monogram(slot)
+                    setTextColor(ink(isSelected))
+                    typeface = if (isSelected) semibold() else medium()
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, if (text == null) MONOGRAM_SP else LABEL_ONLY_SP)
+                    if (floating) setTextSize(TypedValue.COMPLEX_UNIT_PX, minOf(textSize, 22f * density))
+                    includeFontPadding = false
+                    isSingleLine = true
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    gravity = Gravity.CENTER
+                    val side = (4 * density).toInt()
+                    setPadding(side, 0, side, 0)
+                    layoutParams = FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ).apply { gravity = Gravity.CENTER }
+                })
+            }
+            val badge = slotBadge(slot)
+            if (!badge.isNullOrBlank()) iconWrapper.addView(createBadgeView(badge))
+            if (slotHasRedDot(slot)) iconWrapper.addView(createRedDotView())
+            content.addView(iconWrapper)
+
+            if (icon != null && !label.isNullOrBlank()) {
+                content.addView(TextView(context).apply {
+                    tag = TAG_LABEL
+                    text = label
+                    setTextColor(ink(isSelected))
+                    typeface = labelTypeface(isSelected)
+                    setTextSize(
+                        TypedValue.COMPLEX_UNIT_SP,
+                        when {
+                            isVertical -> VERTICAL_ITEM_TEXT_SIZE_SP
+                            floating -> CAPSULE_LABEL_SP
+                            else -> HORIZONTAL_ITEM_TEXT_SIZE_SP
                         }
-                        gravity = Gravity.CENTER
-                        includeFontPadding = false
-                        isSingleLine = true
-                        ellipsize = android.text.TextUtils.TruncateAt.END
-                        minWidth = (40 * resources.displayMetrics.density).toInt()
-                    })
-                }
+                    )
+                    layoutParams = LayoutParams(
+                        if (floating) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        topMargin = ((if (floating) CAPSULE_LABEL_GAP_DP else ITEM_TEXT_TOP_MARGIN_DP) * density).toInt()
+                        bottomMargin = if (floating) 0 else (ITEM_TEXT_BOTTOM_MARGIN_DP * density).toInt()
+                    }
+                    gravity = Gravity.CENTER
+                    includeFontPadding = false
+                    isSingleLine = true
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    if (floating) {
+                        setTextSize(TypedValue.COMPLEX_UNIT_PX, minOf(textSize, 16f * density))
+                        val side = (4 * density).toInt()
+                        setPadding(side, 0, side, 0)
+                    } else {
+                        minWidth = (40 * density).toInt()
+                    }
+                })
             }
             addView(content)
 
@@ -726,27 +1080,47 @@ internal class TabBar(context: Context) : LinearLayout(context) {
         }
     }
 
+    /** First letter of a tab with neither icon nor label: its page's name. */
+    private fun monogram(slot: Slot): String {
+        val path = (slot as? Slot.Tab)?.let { items[it.itemIndex].pagePath }.orEmpty()
+        val name = path.trimEnd('/').substringBeforeLast("/index").substringAfterLast('/')
+        return name.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString()
+            ?: ((slot as? Slot.Tab)?.itemIndex?.plus(1) ?: 0).toString()
+    }
+
     private fun updateTabState(tabView: LinearLayout, slot: Slot, selected: Boolean) {
         // Accessibility and automation read the selection off the cell.
         tabView.isSelected = selected
-        val content = tabView.getChildAt(0) as LinearLayout
-        val iconContainer = content.getChildAt(0) as FrameLayout
-        iconContainer.background = if (selected) activeIndicatorDrawable() else null
-        val icon = iconContainer.getChildAt(0) as ImageView
-        val current = icon.drawable
-        // Selection only retints: reloading re-parses and re-rasterizes every SVG glyph.
-        if (slot is Slot.Tab && current != null) {
-            if (ChromeIcon.isTemplateGlyph(items[slot.itemIndex].iconPath)) {
-                current.setTint(if (selected) config.selectedColor else config.color)
-            }
-        } else {
-            icon.setImageDrawable(slotIcon(slot, selected))
+        describeSlot(tabView, slot)
+        val neutral = neutralSelection()
+        tabView.background = if (!floating && neutral && selected) selectionPill() else null
+        val wrapper = tabView.findViewWithTag<FrameLayout>(TAG_WRAPPER)
+        val icon = tabView.findViewWithTag<ImageView>(TAG_ICON)
+        if (wrapper != null && icon != null) {
+            wrapper.background = if (selected && !neutral) activeIndicatorDrawable() else null
         }
+        inkSlot(tabView, slot, selected)
+    }
 
-        if (content.childCount > 1) {
-            (content.getChildAt(1) as? TextView)?.setTextColor(
-                if (selected) config.selectedColor else config.color
-            )
+    /** While a scrub previews [cell], it alone takes the selected ink and weight; null puts them back. */
+    private fun inkPreview(cell: View?) = tabViews.forEachIndexed { index, view ->
+        slots.getOrNull(index)?.let { inkSlot(view, it, if (cell == null) view.isSelected else view === cell) }
+    }
+
+    private fun inkSlot(tabView: LinearLayout, slot: Slot, selected: Boolean) {
+        val icon = tabView.findViewWithTag<ImageView>(TAG_ICON)
+        icon?.let {
+            val current = it.drawable
+            // Selection only retints: reloading re-parses and re-rasterizes every SVG glyph.
+            if (slot is Slot.Tab && current != null) {
+                if (ChromeIcon.isTemplateGlyph(items[slot.itemIndex].iconPath)) current.setTint(ink(selected))
+            } else {
+                loadedIcon(slot, selected)?.let(it::setImageDrawable)
+            }
+        }
+        tabView.findViewWithTag<TextView>(TAG_LABEL)?.apply {
+            setTextColor(ink(selected))
+            typeface = if (icon != null) labelTypeface(selected) else if (selected) semibold() else medium()
         }
     }
 
@@ -774,25 +1148,6 @@ internal class TabBar(context: Context) : LinearLayout(context) {
 
         @Deprecated("Drawable.getOpacity is deprecated but still abstract")
         override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
-    }
-
-    private fun getIconDrawable(item: TabBarItem, selected: Boolean): Drawable {
-        val tint = if (selected) config.selectedColor else config.color
-        return try {
-            ChromeIcon.load(item.iconPath, tint) { createDefaultIcon(selected) }
-        } catch (e: Exception) {
-            LxLog.e(TAG, "Failed to load icon: ${e.message}")
-            createDefaultIcon(selected)
-        }
-    }
-
-    private fun createDefaultIcon(selected: Boolean): android.graphics.drawable.Drawable {
-        return GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(if (selected) config.selectedColor else config.color)
-            val size = (24 * resources.displayMetrics.density).toInt()
-            setSize(size, size)
-        }
     }
 
     private fun isValidConfig(config: TabBarState): Boolean {

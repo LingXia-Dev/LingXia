@@ -11,6 +11,9 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
+const SCROLL_TO_TOP_SCRIPT: &str = "window.scrollTo({top:0,behavior:\
+    matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});";
+
 /// lxapp-scoped UI event types (page/app runtime events).
 #[derive(Debug, Clone, PartialEq)]
 pub enum LxAppUiEventType {
@@ -525,6 +528,7 @@ impl LxAppDelegate for LxApp {
         };
 
         page.dispatch_lifecycle_event(PageLifecycleEvent::OnShow);
+        self.tell_page_shown();
 
         // Mark the page as active for LRU tracking
         page.mark_active();
@@ -578,7 +582,11 @@ impl LxApp {
             if let Some(tabbar) = self.get_tabbar()
                 && tabbar.get_selected_index() == index as i32
             {
-                return true; // Already selected, do nothing
+                // The iOS convention; the other hosts leave the selected tab alone.
+                if cfg!(target_os = "ios") {
+                    self.scroll_tab_page_to_top(&tabbar, index);
+                }
+                return true;
             }
 
             // Let page.navigate own the committed selection; Windows may mirror it early
@@ -618,6 +626,18 @@ impl LxApp {
             error!("Invalid tab index format: {}", data).with_appid(self.appid.clone());
         }
         false
+    }
+
+    /// Scroll the document of the WebView tab page on screen to its top. The selection commits
+    /// before a switch presents its page, so a tap meanwhile finds another page or a hidden one
+    /// and does nothing. A GPU page has no page-level scroller to address.
+    fn scroll_tab_page_to_top(&self, tabbar: &lxapp::tabbar::TabBar, index: usize) {
+        let Ok(page) = self.current_page() else {
+            return;
+        };
+        if page.is_visible() && tabbar.find_index_by_path(&page.path()) == Some(index as i32) {
+            page.push_view_script(SCROLL_TO_TOP_SCRIPT);
+        }
     }
 
     /// Handle capsule button click

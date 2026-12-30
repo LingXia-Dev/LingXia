@@ -132,6 +132,134 @@ export function render() {
 }
 ```
 
+## Glass on floating controls
+
+Glass separates navigation and actions from the content scrolling behind them. Keep reading
+surfaces, lists, forms and ordinary cards solid.
+
+What the framework opens and fills is glass without asking, as the system's is: menus, pickers, action sheets
+and alerts, both Liuli's and `lx.ui`'s, and the panel of a `<select>` or a date or time `<input>`, whose field
+stays solid. So may be the pressed thumb of a `Switch` or `Slider` and an `immersive` tab bar over a GPU page. Everything else is solid until you ask for glass, a toast, a tooltip and a command palette included, in one of two ways.
+
+**On your own `<view>`, `<button>`, `<popover>` or `<dialog>`**, add one class and no background; an opaque `bg-*` would cover the glass, and
+the build warns where it can tell (`VIEW_GLASS`):
+
+| Class | For | Labels |
+| --- | --- | --- |
+| `glass-regular` | navigation, toolbars, floating controls | `text-text` |
+| `glass-clear` | controls over photos or video; over bright media lay a dim layer of your own under it | bold; `text-on-media` over a dim layer, else `text-text` |
+| `glass-prominent` | the one primary action, filled with the accent | `text-on-accent` |
+
+```tsx
+import { useLocal } from '@lingxia/view';
+
+export function render() {
+  const saved = useLocal(false);
+  return (
+    <view className="absolute bottom-4 self-center flex-row gap-2 rounded-full glass-regular p-2">
+      <button className="rounded-full bg-transparent px-4 py-2 text-text" onClick={() => saved.set(false)}>Cancel</button>
+      <button className="rounded-full bg-transparent px-4 py-2 text-text" onClick={() => saved.set(true)}>Save</button>
+    </view>
+  );
+}
+```
+
+A joined toolbar like this is one glass surface with transparent buttons; with Liuli's, give each `variant="ghost"`.
+
+**On a Liuli component**, use its own prop, since a component paints its own background:
+`variant="glass"` or `variant="glass-prominent"` on `Button`, `IconButton` and `ButtonGroup`;
+`variant="glass"` on `ToggleButton`, which fills with the accent while on; and the `glass` prop on `TopBar`,
+`SearchField`, `Dialog`, `Popover`, `ToastRegion`, `CommandPalette` and `JumpToLatest`. A `full` dialog and an inline `CommandPalette` stay solid. In a glass dialog the main action stays `variant="primary"`.
+
+A `Menu` with a `header` or `footer` is solid, because glass may not keep your own content readable; `glass`
+keeps it glass when that content is plain `text-text`, and `glass={false}` makes any `Menu` solid.
+
+### Turning it off
+
+`glass` in `theme.json` turns glass off for the whole lxapp, `lx.ui`'s dialogs included:
+
+```json
+{ "glass": "solid" }
+```
+
+An lxapp without a `theme.json` uses the host's theme. Adding one replaces it, so set your accent there too.
+
+### Glass or solid
+
+`glass` asks for glass; the device draws glass or a solid fill. A component's `glass={false}`, a theme's
+`"glass": "solid"`, high contrast and, where the system reports it, reduced transparency are always solid.
+A page cannot ask which it got, so check that every label, focus ring and selected state reads in both.
+In a test, `t.app.view.environment({ glass: 'solid' })` or `'glass'` asks for that look in place of the device's own
+choice. High contrast, reduced transparency, a `solid` theme and a page drawn without a GPU stay solid even then.
+
+What a variant is for is the API; how glass looks is not. Its blur, light and shadow, its answer to a press, how
+it opens, joins and nests, its solid fill, how far it guards contrast and the devices that draw it may change in
+any release. Do not compare its pixels.
+
+### Color and shape
+
+`glass-tint-info`, with any role or color, colors the glass of the element it is on:
+`className="glass-prominent glass-tint-info text-on-accent"`, or in Liuli
+`<Button variant="glass-prominent" glassTint="info" label="Share" />`. `glass-tint-info/40` lays a lighter tint.
+The solid fill keeps a prominent tint and drops one on `regular` or `clear`, so never let the tint alone carry
+meaning. Where `on-accent` would not read on the tint, it becomes black or white.
+
+Glass adapts to keep opaque text and icons on it readable, which is a help and no guarantee: give small labels
+`text-text` and medium weight or more. Check translucent ink, gradients and images yourself over bright and dark content, and give labels that need opposite
+backgrounds separate surfaces.
+
+Corners look right when they share a center: give an inner control the outer radius less the space between
+the two edges, or `rounded-full` inside a capsule.
+
+In a rotated or unevenly scaled box glass is a plain fill, and `glass` takes the place of a `backdrop-blur-*` on the
+same element.
+
+Glass over a `<webview>` shows the page behind the web view, not the web content, which the system draws.
+
+Do not put glass on other glass: it is drawn as a plain fill. In a glass `TopBar`, buttons that name no variant are
+`ghost`, and a `SegmentedControl` tints the glass by itself.
+
+### Controls that join
+
+Put `glass-merge` on the parent of separate glass controls, beside its `gap-*`. Direct children of one variant
+and tint, their labels all light or all dark, join wherever the gap between them is under three spacing steps
+(12px unless the theme says otherwise), and part again as it grows. `glass-merge-<n>` sets another distance in the same steps as `gap-<n>`, up to `glass-merge-8`;
+at `glass-merge-0` only those that touch join. The parent is a `<view>` that holds only what joins:
+it takes no glass, background or backdrop filter of its own. Other mixes stay separate,
+and so does a group of more than eight. An attached Liuli `ButtonGroup` is
+already one surface; use separate buttons when each needs its own tint.
+
+When one glass control replaces another under the same parent, give both the same `glassId`, and one moves
+into the other: position, size and corners. The new action is available immediately.
+
+```tsx
+import { useId, useLocal } from '@lingxia/view';
+
+export function render() {
+  const player = useId();
+  const playing = useLocal(false);
+  return (
+    <view className="items-center">
+      {playing.value
+        ? <button glassId={player} className="rounded-full glass-regular px-6 py-3 text-text" onClick={() => playing.set(false)}>Pause playback</button>
+        : <button glassId={player} className="rounded-full glass-regular p-3 text-text" onClick={() => playing.set(true)}>Play</button>}
+    </view>
+  );
+}
+```
+
+The same prop works on `<view>`, `<button>` and Liuli's `Button` and `IconButton`. It takes up to 256 bytes without spaces. Render only one owner per
+ID on the page; in a list, call `useId()` inside each row component. Keep linked controls in the same layer,
+and omit `exit:` on the outgoing one. Reduced motion skips the handoff.
+
+### Bars over a scroll
+
+The host tab bar, Liuli's glass `TopBar` and a horizontal glass `ButtonGroup` soften content scrolling
+behind them; `scrollEdgeEffect="none"` on the last two leaves it out if the page already masks its scroll. A `TopBar` floats only where you put it: after the
+scroll, in `<view className="absolute inset-x-2 top-2">`. For a bar of your own, add `scroll-edge-auto` to its
+`<view>`, make the bar and the scroll siblings, and paint the bar last. Pad the scroll so its first and last rows
+clear the bar.
+
 ## Scale steps
 
 These classes name a step of the theme and are resolved on the device, like color roles, so

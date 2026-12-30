@@ -201,7 +201,7 @@ export function SavedLabelHidden() {
 
 - `className`: classes merged after the component's own, so they win.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-lg`, `--text-footnote`, `--text-body`, `--shadow-contact`.
-- Color roles it paints with, set by the theme: `accent-solid`, `danger`, `focus`, `knob`, `line`, `line-strong`, `text`, `text-faint`, `text-muted`.
+- Color roles it paints with, set by the theme: `accent-solid`, `danger`, `focus`, `knob`, `line-strong`, `text`, `text-faint`, `text-muted`.
 
 ## Accessibility
 

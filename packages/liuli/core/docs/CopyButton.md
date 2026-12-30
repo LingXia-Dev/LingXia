@@ -57,7 +57,7 @@ export function Inline() {
 | `text` (required) | `string \| (() => string)` |  | What a press puts on the clipboard. A function runs at the press, for text that costs something to build. |
 | `label` | `string` |  | Words on the button: "Copy link". Without them it is an icon button named "Copy" in the page's language. |
 | `size` | `ButtonSize` | `'sm'` |  |
-| `variant` | `ButtonVariant` | `'ghost' as an icon, 'secondary' with a label` |  |
+| `variant` | `ButtonVariant` | `'ghost' as an icon, 'secondary' with a label ('ghost' in a glass TopBar)` |  |
 | `onCopy` | `((text: string) => void)` |  | Runs once the text is on the clipboard, with that text: to count copies or move on, not to copy. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the button, and on the bubble as `<testid>-status`. |

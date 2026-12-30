@@ -3761,6 +3761,9 @@
   "tab.home": {
     "defaultMessage": "首页"
   },
+  "tab.liquidGlass": {
+    "defaultMessage": "玻璃"
+  },
   "tab.perfLab": {
     "defaultMessage": "性能"
   },
@@ -4594,5 +4597,67 @@
   },
   "file.unknownType": {
     "defaultMessage": "未知"
+  },
+  "lab.demo.appearance.liquidGlass.title": {
+    "defaultMessage": "液态玻璃",
+    "description": "Liquid Glass demo title in View Lab Appearance group"
+  },
+  "lab.demo.appearance.liquidGlass.try": {
+    "defaultMessage": "按住卡片，按下的地方会亮起；点“相连”，两个按钮会连在一起再分开。",
+    "description": "Liquid Glass demo instruction in View Lab Appearance group"
+  },
+  "glass.lead": {
+    "defaultMessage": "玻璃用于悬浮在内容之上的控件"
+  },
+  "glass.light": {
+    "defaultMessage": "浅色"
+  },
+  "glass.dark": {
+    "defaultMessage": "深色"
+  },
+  "glass.regular.name": {
+    "defaultMessage": "常规"
+  },
+  "glass.regular.about": {
+    "defaultMessage": "用于工具栏、菜单和悬浮控件，实色文字和图标都能看清。"
+  },
+  "glass.clear.name": {
+    "defaultMessage": "通透"
+  },
+  "glass.clear.about": {
+    "defaultMessage": "用于照片和视频上的控件，几乎不着色，标签要用粗体。"
+  },
+  "glass.prominent.name": {
+    "defaultMessage": "强调"
+  },
+  "glass.prominent.about": {
+    "defaultMessage": "用于唯一的主要操作，以强调色填充。"
+  },
+  "glass.play": {
+    "defaultMessage": "播放"
+  },
+  "glass.pause": {
+    "defaultMessage": "暂停"
+  },
+  "glass.library": {
+    "defaultMessage": "资料库 {count}"
+  },
+  "glass.add": {
+    "defaultMessage": "添加到资料库"
+  },
+  "glass.gap": {
+    "defaultMessage": "控件间距"
+  },
+  "glass.joins": {
+    "defaultMessage": "间距小于 12px 的控件会连在一起，现在是 {gap}px。"
+  },
+  "lab.glass.press": {
+    "defaultMessage": "按任意位置，那里的玻璃会亮起"
+  },
+  "lab.glass.join": {
+    "defaultMessage": "相连"
+  },
+  "lab.glass.part": {
+    "defaultMessage": "分开"
   }
 }

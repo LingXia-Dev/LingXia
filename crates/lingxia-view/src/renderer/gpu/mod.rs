@@ -7,11 +7,14 @@ pub(crate) use device::video_device;
 mod encode;
 pub use crate::hls;
 pub(crate) mod images;
+pub(crate) mod kawase;
+pub mod liquid_glass;
 pub(crate) mod pass;
 pub(crate) mod scene;
 pub(crate) mod surface;
 pub(crate) mod text;
 pub(crate) mod timing;
+pub mod underlay;
 pub use super::video;
 pub(crate) mod video_quad;
 mod zeroed;
@@ -253,7 +256,7 @@ impl PrepareJob {
             // Only a frame drawn over its last output needs the list to diff the next against.
             let in_place = redraws_in_place(display, self.capture, true);
             self.list = in_place.then(|| Held {
-                list: Arc::new(display.clone()),
+                list: Arc::new(display.for_damage()),
                 composed: true,
             });
             let kept = match (held, recycled) {
@@ -278,6 +281,9 @@ impl PrepareJob {
             self.preparation_us = [0, 0, crate::renderer::micros(started), 0];
             self.scene_cache_hit = false;
             return Ok(());
+        }
+        if let Some(compositor) = &mut self.compositor {
+            compositor.drew_direct();
         }
 
         let target = self.target.as_ref().ok_or("VIEW_SURFACE: no target")?;
@@ -608,6 +614,8 @@ pub struct Presenter {
     retained: Option<(u64, Box<crate::DisplayList>)>,
     /// The revision last shown.
     presented: Option<u64>,
+    /// How many frames were shown, video's redraws of one revision among them.
+    frames_shown: u64,
     /// The newest revision completed while presents were held; readback prefers it over an
     /// earlier `presented` slot without triggering video rebinds.
     held_revision: Option<u64>,
@@ -924,6 +932,7 @@ impl Presenter {
             target: None,
             retained: None,
             presented: None,
+            frames_shown: 0,
             held_revision: None,
             page_drawn: None,
             video_fence: software.then(|| Arc::new(())),
@@ -967,6 +976,7 @@ impl Presenter {
             target: None,
             retained: None,
             presented: None,
+            frames_shown: 0,
             held_revision: None,
             page_drawn: None,
             video_fence: None,
@@ -1316,10 +1326,13 @@ impl Presenter {
         }
     }
 
-    /// Drop the kept bottom segment; the next animated frame renders it again.
+    /// Memory pressure: drop what the next frame can render again.
     pub fn release_transient(&mut self) {
         self.base = None;
         self.keep_base = false;
+        if let Some(compositor) = &mut self.compositor {
+            compositor.release_transient();
+        }
     }
 
     /// Bytes of composition textures (layers and backdrops), leased and idle; depth excluded.
@@ -1719,6 +1732,7 @@ impl Presenter {
         crate::renderer::sentinel::presented(&self.adapter);
         self.keep_base = true;
         self.presented = Some(revision);
+        self.frames_shown += 1;
         self.held_revision = None;
         if let Some((_, display)) = &self.retained {
             video::presented(display);
@@ -1832,6 +1846,27 @@ impl Presenter {
     /// returns it instead of an earlier presented slot. Its draw may still be queued.
     pub fn mark_held(&mut self, revision: u64) {
         self.held_revision = Some(revision);
+    }
+
+    pub(crate) fn device(&self) -> Option<wgpu::Device> {
+        let surface = self.surface.as_ref()?;
+        let context = self.context.lock().ok()?;
+        Some(context.devices[surface.dev_id].device.clone())
+    }
+
+    /// The frame on screen, for glass drawn over it on the same `device`; `id` names this
+    /// presenter.
+    pub(crate) fn underlay(&self, id: u64, device: &wgpu::Device) -> Option<underlay::Underlay> {
+        if self.device()? != *device {
+            return None;
+        }
+        let slot = shown_slot(self.prepared, self.presented)?;
+        self.prepared[slot]?;
+        let (view, lease) = match &self.composed[slot] {
+            Some(output) => (output.view().clone(), Some(output.clone())),
+            None => (self.surface.as_ref()?.target(slot)?.clone(), None),
+        };
+        Some(underlay::Underlay::new(view, lease, id, self.frames_shown))
     }
 
     /// The newest frame this presenter holds, shown or waiting to be, as straight-alpha RGBA rows.

@@ -1325,6 +1325,8 @@ export interface PageTestEnvironment {
   textScale: ReadonlyArray<readonly [number, number]> | null;
   /** The page's `env.language`. */
   language: string | null;
+  /** What glass is held to; `null`: the device's choice. */
+  glass: "solid" | "glass" | null;
 }
 
 /** Model state of the window feedback overlay (`toast`, `dialog`, `blocksInput`, `focused`). */
@@ -1521,6 +1523,8 @@ export interface PageEnvironmentPin extends PageRef {
   contrast?: "standard" | "high";
   /** Clock to show, epoch ms. */
   now?: number;
+  /** What the page's and its tab bar's glass is drawn as, whatever the device would choose; a theme's `solid` and accessibility still hold. Dev builds only. */
+  glass?: "solid" | "glass";
 }
 
 /** Options of `environment`: a pin, `{ clear: true }` to lift it, or `{ read: true }` to read it. */

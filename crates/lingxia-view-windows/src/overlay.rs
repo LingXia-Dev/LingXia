@@ -6,7 +6,7 @@ use crate::{Page, Scheme, Shell, view};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::{Rc, Weak};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard};
 use windows::Win32::Foundation::{COLORREF, HWND, POINT, RECT};
 use windows::Win32::Graphics::Dwm::{
     DWM_WINDOW_CORNER_PREFERENCE, DWMWA_EXTENDED_FRAME_BOUNDS, DWMWA_WINDOW_CORNER_PREFERENCE,
@@ -65,6 +65,14 @@ struct Owned {
     region: Region,
     closed: Rc<dyn Fn(Gone)>,
     hidden: bool,
+}
+
+/// Overlay windows, each with the window of the page its glass looks at. Those pages are on other
+/// threads than the overlays.
+static LOOKING: Mutex<Vec<(isize, isize)>> = Mutex::new(Vec::new());
+
+fn looking() -> MutexGuard<'static, Vec<(isize, isize)>> {
+    LOOKING.lock().unwrap_or_else(|p| p.into_inner())
 }
 
 thread_local! {
@@ -166,6 +174,17 @@ impl Overlay {
         }
     }
 
+    /// The overlay's glass looks at page `token`, wherever that lies on it.
+    pub fn look_at(&self, token: Option<i64>) {
+        let page = token.and_then(crate::window_of);
+        {
+            let mut looking = looking();
+            looking.retain(|(overlay, _)| *overlay != self.page.hwnd());
+            looking.extend(page.map(|page| (self.page.hwnd(), page)));
+        }
+        place(&self.page);
+    }
+
     /// Focused, the overlay takes the keyboard; unfocused, the owner gets it back.
     pub fn focus(&self, focused: bool) {
         let window = self.window();
@@ -223,6 +242,7 @@ impl Overlay {
 impl Drop for Overlay {
     fn drop(&mut self) {
         OWNED.with(|owned| owned.borrow_mut().remove(&self.page.hwnd()));
+        looking().retain(|(overlay, _)| *overlay != self.page.hwnd());
         // SAFETY: the hook this overlay set.
         let _ = unsafe { UnhookWinEvent(self.hook) };
     }
@@ -306,6 +326,56 @@ pub(crate) fn gpu_unavailable(hwnd: isize, error: &str) {
 fn fit_to(page: &Page, owner: isize, region: Region) {
     let ([left, top, width, height], radii) = cover(owner, region);
     page.set_bounds(left, top, width, height, radii);
+    place(page);
+}
+
+/// Page window `page` moved, on its thread: the overlays whose glass looks at it follow on theirs.
+pub(crate) fn page_moved(page: isize) {
+    let over: Vec<isize> = (looking().iter())
+        .filter(|(_, beneath)| *beneath == page)
+        .map(|(overlay, _)| *overlay)
+        .collect();
+    for overlay in over {
+        if let Some(dispatcher) = crate::dispatcher_of(overlay) {
+            dispatcher.post(Box::new(move || {
+                if let Some(overlay) = crate::view::page_for(overlay) {
+                    place(&overlay);
+                }
+            }));
+        }
+    }
+}
+
+/// Tells the renderer where the page beneath lies on `overlay`, which covers its toolbar too.
+fn place(overlay: &Page) {
+    let beneath = (looking().iter())
+        .find(|(own, _)| *own == overlay.hwnd())
+        .map(|(_, page)| *page);
+    let Some(beneath) = beneath else {
+        return;
+    };
+    let (mut cover, mut page) = (RECT::default(), RECT::default());
+    // SAFETY: out-parameters on the stack, for a page window that may be gone.
+    let found = unsafe {
+        GetWindowRect(HWND(overlay.hwnd() as *mut _), &mut cover).is_ok()
+            && GetWindowRect(HWND(beneath as *mut _), &mut page).is_ok()
+    };
+    if let Some(share) = found.then(|| share(cover, page)).flatten() {
+        lingxia_view::renderer::beneath::place(overlay.host().adapter().token, share);
+    }
+}
+
+/// `page` as `[x, y, width, height]` shares of `cover`.
+fn share(cover: RECT, page: RECT) -> Option<[f32; 4]> {
+    let (width, height) = (cover.right - cover.left, cover.bottom - cover.top);
+    (width > 0 && height > 0).then(|| {
+        [
+            (page.left - cover.left) as f32 / width as f32,
+            (page.top - cover.top) as f32 / height as f32,
+            (page.right - page.left) as f32 / width as f32,
+            (page.bottom - page.top) as f32 / height as f32,
+        ]
+    })
 }
 
 /// The owner moved, showed, hid or went.
@@ -370,5 +440,28 @@ unsafe extern "system" fn owner_event(
             }
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::share;
+    use windows::Win32::Foundation::RECT;
+
+    #[test]
+    fn a_page_below_a_toolbar_takes_its_share_of_the_overlay() {
+        let rect = |left, top, right, bottom| RECT {
+            left,
+            top,
+            right,
+            bottom,
+        };
+        let cover = rect(100, 50, 500, 250);
+        assert_eq!(share(cover, cover), Some([0.0, 0.0, 1.0, 1.0]));
+        assert_eq!(
+            share(cover, rect(100, 100, 500, 250)),
+            Some([0.0, 0.25, 1.0, 0.75])
+        );
+        assert_eq!(share(rect(0, 0, 0, 0), cover), None);
     }
 }

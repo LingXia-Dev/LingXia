@@ -20,6 +20,15 @@ pub enum Layer {
     Mask(std::sync::Arc<DeviceMask>),
     /// `blur-*`: the group is blurred by this standard deviation in device pixels.
     Blur(f32),
+    /// Liquid glass material layer (single shape or a `glass-merge` with `smin` union).
+    LiquidGlass {
+        shapes: Vec<crate::scene::glass::GlassShape>,
+        merge_k: f32,
+        material: crate::scene::glass::ResolvedGlassMaterial,
+        opacity: f32,
+        /// Its paint's index in the display list: every command before it lies beneath.
+        paint: usize,
+    },
 }
 
 /// A mask's fades and the box they cover, placed in device pixels.
@@ -43,8 +52,14 @@ impl DeviceMask {
 
 impl Layer {
     fn is_root(&self) -> bool {
-        matches!(self, Self::Backdrop { .. } | Self::Mask(_) | Self::Blur(_))
-            || matches!(self, Self::Opacity(alpha) if *alpha < 1.0)
+        matches!(
+            self,
+            Self::Backdrop { .. } | Self::LiquidGlass { .. } | Self::Mask(_) | Self::Blur(_)
+        ) || matches!(self, Self::Opacity(alpha) if *alpha < 1.0)
+    }
+
+    pub(crate) fn is_backdrop_like(&self) -> bool {
+        matches!(self, Self::Backdrop { .. } | Self::LiquidGlass { .. })
     }
 
     fn validate(&self) -> Result<(), String> {
@@ -68,6 +83,25 @@ impl Layer {
                     return Err("VIEW_COMPOSITE: blur outside 0..256 device pixels".into());
                 }
                 (Some(clip), *opacity)
+            }
+            Self::LiquidGlass {
+                shapes,
+                merge_k,
+                material,
+                opacity,
+                ..
+            } => {
+                if shapes.is_empty() || shapes.len() > crate::scene::glass::MAX_GLASS_SHAPES {
+                    return Err("VIEW_COMPOSITE: invalid glass shape count".into());
+                }
+                for shape in shapes {
+                    shape.validate()?;
+                }
+                if !merge_k.is_finite() || !(0.0..=64.0 * material.pixel_scale).contains(merge_k) {
+                    return Err("VIEW_COMPOSITE: glass merge_k outside 0..64 logical pixels".into());
+                }
+                material.validate()?;
+                (None, *opacity)
             }
         };
         if !alpha.is_finite() || !(0.0..=1.0).contains(&alpha) {
@@ -245,10 +279,35 @@ impl Plan {
                 Step::Push(layer) => {
                     layer.validate()?;
                     match layer {
-                        Layer::Backdrop { clip, blur, .. } => {
-                            let region = crate::scene::backdrop_region::Region::new(
-                                *clip, width, height, *blur,
-                            )?;
+                        Layer::Backdrop { .. } | Layer::LiquidGlass { .. } => {
+                            let region = match layer {
+                                Layer::Backdrop { clip, blur, .. } => {
+                                    crate::scene::backdrop_region::Region::new(
+                                        *clip, width, height, *blur,
+                                    )?
+                                }
+                                Layer::LiquidGlass {
+                                    shapes, material, ..
+                                } => match crate::scene::glass::union_bounds(shapes) {
+                                    Some(bounds) => {
+                                        let clip = ClipSnapshot {
+                                            bounds,
+                                            radius: 0.0,
+                                            radii: None,
+                                            transform: None,
+                                        };
+                                        crate::scene::backdrop_region::Region::new_with_margin(
+                                            clip,
+                                            width,
+                                            height,
+                                            material.blur_radius,
+                                            material.refraction_margin(),
+                                        )?
+                                    }
+                                    None => None,
+                                },
+                                _ => unreachable!(),
+                            };
                             let region_bytes = region.as_ref().map_or(0, |region| {
                                 u64::from(region.width) * u64::from(region.height) * 4
                             });
@@ -400,14 +459,14 @@ impl Plan {
                 Step::Push(layer) => {
                     let pushed = *extents.next().unwrap();
                     let extent = if B::BOUNDED { pushed } else { frame };
-                    let reused = if matches!(layer, Layer::Backdrop { .. }) {
+                    let reused = if layer.is_backdrop_like() {
                         backend.reuse(layer, size, extent)?
                     } else {
                         None
                     };
                     let surface = if let Some(surface) = reused {
                         surface
-                    } else if matches!(layer, Layer::Backdrop { .. }) {
+                    } else if layer.is_backdrop_like() {
                         let nearest = stack
                             .iter()
                             .rposition(|level| level.layer.as_ref().is_some_and(Layer::is_root))
@@ -497,17 +556,20 @@ impl Plan {
     fn backdrops_in_place(&self) -> Vec<bool> {
         let mut result = vec![false; self.steps.len()];
         for (index, step) in self.steps.iter().enumerate() {
-            let Step::Push(Layer::Backdrop { opacity, .. }) = step else {
-                continue;
+            let opacity = match step {
+                Step::Push(
+                    Layer::Backdrop { opacity, .. } | Layer::LiquidGlass { opacity, .. },
+                ) => *opacity,
+                _ => continue,
             };
-            if *opacity < 1.0 {
+            if opacity < 1.0 {
                 continue;
             }
             let mut depth = 0usize;
             let mut nested = false;
             for inner in &self.steps[index + 1..] {
                 match inner {
-                    Step::Push(Layer::Backdrop { .. }) => {
+                    Step::Push(layer) if layer.is_backdrop_like() => {
                         nested = true;
                         break;
                     }

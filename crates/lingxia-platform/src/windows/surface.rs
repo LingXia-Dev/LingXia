@@ -103,23 +103,26 @@ pub(super) fn show_webtag_window(
     await_page_webview(
         webtag,
         Box::new(move |outcome| {
-            if !show_request_is_current(&request_key, request_id) {
-                return;
-            }
-            // Not every webtag is a page instance the runtime can await
-            // (a panel's surface, for one), so the handler decides.
-            let Some(handler) = find_webview_handler(&tag) else {
-                log_no_webview(&tag, "window", outcome);
-                return;
-            };
-            install_close_handler(&tag, close_action_for_mode(open_mode));
-            show_webview_handler_for_mode(
-                handler,
-                &host_title,
-                &surface_title,
-                activate,
-                open_mode,
-                &panel_id,
+            present_in_turn(
+                &request_key,
+                request_id,
+                Box::new(move || {
+                    // Not every webtag is a page instance the runtime can await
+                    // (a panel's surface, for one), so the handler decides.
+                    let Some(handler) = find_webview_handler(&tag) else {
+                        log_no_webview(&tag, "window", outcome);
+                        return;
+                    };
+                    install_close_handler(&tag, close_action_for_mode(open_mode));
+                    show_webview_handler_for_mode(
+                        handler,
+                        &host_title,
+                        &surface_title,
+                        activate,
+                        open_mode,
+                        &panel_id,
+                    );
+                }),
             );
         }),
     );
@@ -143,15 +146,19 @@ pub(super) fn navigate_webtag_window(webtag: WebTag, title: String, animation: A
     await_page_webview(
         webtag,
         Box::new(move |outcome| {
-            if !show_request_is_current(&request_key, request_id) {
-                return;
-            }
-            let Some(handler) = find_webview_handler(&tag) else {
-                log_no_webview(&tag, "navigation", outcome);
-                return;
-            };
-            let wanted = || show_request_is_current(&request_key, request_id);
-            show_webview_handler_navigate(handler, &title, animation, &wanted);
+            let key = request_key.clone();
+            present_in_turn(
+                &request_key,
+                request_id,
+                Box::new(move || {
+                    let Some(handler) = find_webview_handler(&tag) else {
+                        log_no_webview(&tag, "navigation", outcome);
+                        return;
+                    };
+                    let wanted = || show_request_is_current(&key, request_id);
+                    show_webview_handler_navigate(handler, &title, animation, &wanted);
+                }),
+            );
         }),
     );
 }
@@ -217,25 +224,28 @@ fn navigate_runtime_lxapp_aside(
     await_page_webview(
         webtag,
         Box::new(move |outcome| {
-            if !show_request_is_current(&request_key, request_id) {
-                return;
-            }
-            let Some(handler) = find_webview_handler(&tag) else {
-                log_no_webview(&tag, "aside navigation", outcome);
-                return;
-            };
-            install_close_handler(&tag, close_action_for_mode(LxAppOpenMode::Panel));
-            show_webview_handler_for_mode(
-                handler,
-                &host_title,
-                &title,
-                false,
-                LxAppOpenMode::Panel,
-                &panel_id,
+            present_in_turn(
+                &request_key,
+                request_id,
+                Box::new(move || {
+                    let Some(handler) = find_webview_handler(&tag) else {
+                        log_no_webview(&tag, "aside navigation", outcome);
+                        return;
+                    };
+                    install_close_handler(&tag, close_action_for_mode(LxAppOpenMode::Panel));
+                    show_webview_handler_for_mode(
+                        handler,
+                        &host_title,
+                        &title,
+                        false,
+                        LxAppOpenMode::Panel,
+                        &panel_id,
+                    );
+                    if previous != tag {
+                        let _ = hide_webview_window(&previous);
+                    }
+                }),
             );
-            if previous != tag {
-                let _ = hide_webview_window(&previous);
-            }
         }),
     );
 }
@@ -479,6 +489,65 @@ fn show_request_is_current(key: &str, request_id: u64) -> bool {
         .ok()
         .and_then(|requests| requests.get(key).copied())
         == Some(request_id)
+}
+
+type Present = Box<dyn FnOnce() + Send>;
+
+/// Presents under one request key, one at a time. `next` is the newest that has not started.
+#[derive(Default)]
+struct PresentLane {
+    next: Option<(u64, Present)>,
+}
+
+static PRESENT_LANES: LazyLock<Mutex<HashMap<String, PresentLane>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+/// Runs `present` if its request is still current when its turn comes. Requests arrive on several
+/// threads and a present takes tens of milliseconds, so a page left at once could otherwise be
+/// presented over the one the user went back to. A present under way takes over a later one
+/// instead of being waited for: the caller may be a thread it needs.
+fn present_in_turn(key: &str, request_id: u64, present: Present) {
+    /// A present that panics must not leave the lane taken.
+    struct Turn<'a>(&'a str);
+    impl Drop for Turn<'_> {
+        fn drop(&mut self) {
+            if std::thread::panicking() {
+                present_lanes().remove(self.0);
+            }
+        }
+    }
+    {
+        let mut lanes = present_lanes();
+        let running = lanes.contains_key(key);
+        let lane = lanes.entry(key.to_string()).or_default();
+        if lane.next.as_ref().is_none_or(|(id, _)| *id < request_id) {
+            lane.next = Some((request_id, present));
+        }
+        if running {
+            return;
+        }
+    }
+    let _turn = Turn(key);
+    loop {
+        let next = {
+            let mut lanes = present_lanes();
+            let next = lanes.get_mut(key).and_then(|lane| lane.next.take());
+            if next.is_none() {
+                lanes.remove(key);
+            }
+            next
+        };
+        let Some((request_id, present)) = next else {
+            return;
+        };
+        if show_request_is_current(key, request_id) {
+            present();
+        }
+    }
+}
+
+fn present_lanes() -> std::sync::MutexGuard<'static, HashMap<String, PresentLane>> {
+    PRESENT_LANES.lock().unwrap_or_else(|p| p.into_inner())
 }
 
 fn invalidate_show_request(key: &str) {
@@ -1877,6 +1946,40 @@ mod tests {
             super::aside_tab_title("https://name@one.example:8443/page?q=1"),
             "one.example"
         );
+    }
+
+    #[test]
+    fn a_page_left_during_its_present_does_not_cover_the_one_gone_back_to() {
+        use super::{Present, present_in_turn, present_lanes, remember_show_request};
+        use std::sync::{Arc, Mutex};
+        let key = "main:present-order#1";
+        let shown = Arc::new(Mutex::new(Vec::new()));
+        let show = |name: &'static str| -> Present {
+            let shown = Arc::clone(&shown);
+            Box::new(move || shown.lock().unwrap().push(name))
+        };
+        let forward = remember_show_request(key);
+        let (during, late) = (show("back"), show("forward"));
+        present_in_turn(
+            key,
+            forward,
+            Box::new(move || {
+                let back = remember_show_request(key);
+                std::thread::spawn(move || present_in_turn(key, back, during))
+                    .join()
+                    .unwrap();
+                late();
+            }),
+        );
+        assert_eq!(*shown.lock().unwrap(), ["forward", "back"]);
+
+        // Superseded before its turn: never presented.
+        let forward = remember_show_request(key);
+        let back = remember_show_request(key);
+        present_in_turn(key, back, show("home"));
+        present_in_turn(key, forward, show("stale"));
+        assert_eq!(*shown.lock().unwrap(), ["forward", "back", "home"]);
+        assert!(!present_lanes().contains_key(key));
     }
 
     #[test]

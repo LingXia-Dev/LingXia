@@ -1,5 +1,5 @@
 // Generated from the doc file by scripts/generate.mjs; do not edit.
-import { ColorSpecimen, TypographySpecimen, ShapeAndSpacingSpecimen, ElevationSpecimen, MotionSpecimen, GesturesSpecimen, PlaygroundSpecimen } from '../components/Specimens';
+import { ColorSpecimen, TypographySpecimen, ShapeAndSpacingSpecimen, ElevationSpecimen, LiquidGlassSpecimen, MotionSpecimen, GesturesSpecimen, PlaygroundSpecimen } from '../components/Specimens';
 import { t } from '@lingxia/view';
 import { Category, Tile } from '../components/Layout';
 import { doc } from '../components/docText';
@@ -8,7 +8,7 @@ export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
   return (
     <>
       <text className="text-body text-muted">{t("category.foundations.lead")}</text>
-      <Category title={t("count.guides", { count: 7 })}>
+      <Category title={t("count.guides", { count: 8 })}>
         <Tile
           name={t("guide.color.title")}
           tagline={t("guide.color.tagline")}
@@ -46,6 +46,15 @@ export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
           <ElevationSpecimen />
         </Tile>
         <Tile
+          name={t("guide.liquidGlass.title")}
+          tagline={t("guide.liquidGlass.tagline")}
+          page={"liquid-glass"}
+          onSelect={onSelect}
+          testId={"open-liquid-glass"}
+        >
+          <LiquidGlassSpecimen />
+        </Tile>
+        <Tile
           name={t("guide.motion.title")}
           tagline={t("guide.motion.tagline")}
           page={"motion"}
@@ -66,7 +75,6 @@ export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
         <Tile
           name={t("guide.playground.title")}
           tagline={t("guide.playground.tagline")}
-          isWide
           page={"playground"}
           onSelect={onSelect}
           testId={"open-playground"}

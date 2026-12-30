@@ -418,7 +418,10 @@ impl PresentedFrame {
 
     /// The topmost scroll region that can move under a logical point.
     pub fn scroll_hit(&self, point: [f32; 2]) -> Option<String> {
+        // The scrim owns taps outside the sheet, but is not itself a scroller.
+        // Stop at the visible modal in paint order, after its own scroll children.
         self.reachable(point)
+            .take_while(|(_, node)| !node.modal || !visible(node) || contains(node, point, false))
             .find(|(_, node)| {
                 !node.pointer_events_none
                     && !node.inert

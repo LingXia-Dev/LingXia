@@ -23,6 +23,10 @@ export function styleValueProblem(name, value) {
     if (value > limits.styleNumber) return `VIEW_STYLE_VALUE: ${name} takes a number from 0 to ${limits.styleNumber}; got ${value}`;
     return undefined;
   }
+  if (name === 'glassMerge') {
+    if (value < 0 || value > 32) return `VIEW_STYLE_VALUE: glassMerge takes a number from 0 to 32; got ${value}`;
+    return undefined;
+  }
   if (unsignedStyleNumber.has(entry.lower)) {
     if (value < 0 || value > limits.styleNumber) return `VIEW_STYLE_VALUE: ${name} takes a number from 0 to ${limits.styleNumber}; got ${value}`;
     return undefined;
@@ -86,6 +90,25 @@ export const gridRefuses = props => props.find(prop => Object.hasOwn(gridOnly, p
 export function gridProblem(name, prop) {
   return `VIEW_CLASS_ELEMENT: ${name} does not apply to <view className="grid">${gridOnly[prop]}`;
 }
+
+const clear = color => color === 'transparent' || /^#(?:[0-9a-f]{3}0|[0-9a-f]{6}00)$/i.test(color);
+
+/**
+ * What keeps an element whose `style` (with `over` laid on it) has `glassMerge` from joining its children's
+ * glass, or nothing. That glass is drawn on the element itself: whatever else it paints would hide it, and
+ * would come and go as the children join and part.
+ */
+export function glassMergeProblem(style, over = style) {
+  if ((over?.glassMerge ?? style?.glassMerge) === undefined) return undefined;
+  if (over.glass !== undefined && over.glass !== 'none') return 'glass-merge joins the glass of an element\'s children, and this element is glass itself; put the glass or the glass-merge on an element of its own';
+  const paint = over.backgroundColor !== undefined && !clear(over.backgroundColor) ? 'a background' : over.backgroundImage !== undefined && over.backgroundImage !== 'none' ? 'a gradient' : over.backdropFilter !== undefined ? 'a backdrop filter' : undefined;
+  return paint && `glass-merge draws its children's glass on this element, and ${paint} would cover it; put that on an element around it`;
+}
+
+/** The glass property among `props`, which nothing fades between looks as an element enters or leaves. */
+export const glassPresence = props => props.find(prop => prop === 'glass' || prop === 'glassTint');
+export const glassBackdropProblem = 'a backdrop covers the whole page, which glass is not for; use a color or backdrop-blur-*';
+export const glassPresenceProblem = 'glass and its tint do not change as an element enters or leaves; fade the element with opacity';
 
 /** `VIEW_CLASS_ELEMENT` for class `name` setting `prop`, which `<tag>` does not render. */
 export function classElementProblem(name, prop, tag) {

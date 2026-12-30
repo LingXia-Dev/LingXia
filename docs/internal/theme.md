@@ -7,6 +7,16 @@ in the compiler, or the environment's `palette` / `scales` keys. Authoring rules
 
 ## Invariants
 
+- A theme says of glass only whether it is drawn (`"glass": "auto" | "solid"`), its own word before that of
+  the pack it extends. The optics are the renderer's (`scene/glass.rs`), so the look can change without
+  touching a theme, and a written pack leaves `glass` out unless it says one: a host that does
+  not know the key refuses the pack.
+  Dialogs drawn by the host take the lxapp's mode with its accent; the desktop sidebar takes the
+  host theme's.
+- Prominent glass is the accent with `on-accent` ink, in its solid fill too. Over a node's own
+  `glassTint` that ink becomes black or white where the role misses 4.5:1 on the tint; only the
+  literal `on-accent` role is replaced.
+
 - A page may name any CSS colour; only roles, `app.*` and `color-mix()` over them follow the theme.
   Liuli and kit stay roles-only (their own `check.mjs`). A pack colour is any fixed CSS colour,
   parsed by `parse_color`; a role or `light-dark()` in a pack is refused.

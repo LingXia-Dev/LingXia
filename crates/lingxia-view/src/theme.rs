@@ -6,11 +6,14 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
 
 /// The role slots, the app's own colours by name with `on-<name>` for each fill's label, and
-/// whether it is a dark look, which picks the side of a `light-dark(…)` colour.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// whether it is a dark look, which picks the side of a `light-dark(…)` colour, a high-contrast
+/// one, and one whose glass is solid.
+#[derive(Clone, Debug, PartialEq)]
 pub struct Palette(
     pub [[u8; 4]; ROLE_COUNT],
     Arc<BTreeMap<String, [u8; 4]>>,
+    bool,
+    bool,
     bool,
 );
 
@@ -39,6 +42,10 @@ pub(crate) struct Ink {
 }
 
 impl Ink {
+    pub(crate) fn is_on_accent(&self) -> bool {
+        self.color == "on-accent"
+    }
+
     pub(crate) fn text(color: impl Into<String>) -> Ink {
         Ink {
             color: color.into(),
@@ -67,7 +74,7 @@ impl Ink {
 impl Palette {
     /// A palette of roles alone.
     pub fn from_roles(roles: [[u8; 4]; ROLE_COUNT]) -> Palette {
-        Palette(roles, Arc::default(), false)
+        Palette(roles, Arc::default(), false, false, false)
     }
 
     /// `theme` as painted: its roles and its app colours.
@@ -81,6 +88,8 @@ impl Palette {
             theme.palette.map(|color| color.0),
             Arc::new(app),
             theme.appearance == Appearance::Dark,
+            theme.high_contrast,
+            theme.glass == Some(lingxia_theme::GlassMode::Solid),
         )
     }
 
@@ -152,6 +161,11 @@ impl Palette {
             }
         }
         palette.1 = Arc::new(app);
+        if let Some(pushed) = value.get("glass") {
+            let mode = serde_json::from_value::<lingxia_theme::GlassMode>(pushed.clone())
+                .map_err(|error| format!("VIEW_ENVIRONMENT: {error}"))?;
+            palette.4 = mode == lingxia_theme::GlassMode::Solid;
+        }
         Ok(palette)
     }
 
@@ -161,9 +175,24 @@ impl Palette {
         self
     }
 
+    /// Carries the host's high-contrast flag onto a pushed Theme Pack palette.
+    pub fn with_high_contrast(mut self, high_contrast: bool) -> Palette {
+        self.3 = high_contrast;
+        self
+    }
+
     /// The app colour `name`, if the pushed theme has it.
     pub fn app(&self, name: &str) -> Option<[u8; 4]> {
         self.1.get(name).copied()
+    }
+
+    pub fn high_contrast(&self) -> bool {
+        self.3
+    }
+
+    /// The theme draws glass as a plain fill.
+    pub fn solid_glass(&self) -> bool {
+        self.4
     }
 
     pub fn role(&self, role: Role) -> [u8; 4] {

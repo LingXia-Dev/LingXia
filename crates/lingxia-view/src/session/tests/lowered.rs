@@ -60,3 +60,21 @@ fn nothing_is_taken_before_the_first_commit() {
     session.collect_between_frames();
     assert_eq!(eval(&session, "__takes"), 0);
 }
+
+#[test]
+fn contact_defers_maintenance_without_losing_pending_work() {
+    let mut session = page();
+    session.layout(200, 100, 1.0).unwrap();
+    session
+        .uncollected
+        .set(crate::session::FRAMES_PER_COLLECTION);
+    assert!(!session.maintain_between_frames(false));
+    assert_eq!(eval(&session, "__takes"), 0);
+    assert_eq!(
+        session.uncollected.get(),
+        crate::session::FRAMES_PER_COLLECTION
+    );
+    assert!(session.maintain_between_frames(true));
+    assert_eq!(eval(&session, "__takes"), 1);
+    assert_eq!(session.uncollected.get(), 0);
+}

@@ -281,7 +281,11 @@ Unlike Tailwind, `ring-offset-<n>` leaves a transparent gap between box and ring
 | --- | --- | --- |
 | `blur` | `blur-2xl`, `blur-3xl`, `blur-lg`, `blur-md`, `blur-none`, … (8) |  |
 | `cursor` | `cursor-auto`, `cursor-col-resize`, `cursor-crosshair`, `cursor-default`, `cursor-grab`, … (9) | cursor (27) |
+| `glass` | `glass-clear`, `glass-none`, `glass-prominent`, `glass-regular` |  |
+| `glass-merge` | `glass-merge`, `glass-merge-0`, `glass-merge-0.5`, `glass-merge-1`, `glass-merge-1.5`, … (14) | a merge distance of 112px (1); a merge distance of 128px (1); a merge distance of 144px (1) |
+| `glass-tint` | `glass-tint-accent`, `glass-tint-accent-soft`, `glass-tint-accent-solid`, `glass-tint-accent-solid-hover`, `glass-tint-accent-solid-pressed`, … (359) |  |
 | `pointer` | `pointer-events-auto`, `pointer-events-none` |  |
+| `scroll` | `scroll-edge-auto`, `scroll-edge-none` | scroll-behavior (2) |
 | `snap` | `snap-align-none`, `snap-always`, `snap-center`, `snap-end`, `snap-none`, … (9) | proximity snapping (1); scroll-snap-type (1) |
 | `touch` | `touch-target-auto`, `touch-target-none` | touch-action (10) |
 
@@ -367,7 +371,6 @@ These compile but set nothing the renderer draws:
 | `saturate` | 5 | saturate-0 (1); saturate-100 (1); saturate-150 (1) |
 | `scale-z` | 22 | scale-z (22) |
 | `scheme` | 6 | color-scheme (6) |
-| `scroll` | 2 | scroll-behavior (2) |
 | `scroll-m` | 70 | scroll-margin (70) |
 | `scroll-mb` | 70 | scroll-margin-bottom (70) |
 | `scroll-mbe` | 70 | scroll-margin-block-end (70) |

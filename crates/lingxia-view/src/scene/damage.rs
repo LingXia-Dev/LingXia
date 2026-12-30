@@ -103,12 +103,16 @@ fn steps(list: &DisplayList) -> Result<(Vec<Step<'_>>, Vec<Whole>), String> {
                             transformed_clip(*c, transform)?.scaled(list.scale).extent();
                         (intersect(clip, [x, y, x + w, y + h]), false, 0.0, EMPTY)
                     }
-                    Paint::Backdrop { clip: c, .. } => {
+                    Paint::Backdrop { clip: c, glass, .. } => {
                         let [x, y, w, h] =
                             transformed_clip(*c, transform)?.scaled(list.scale).extent();
                         // The filter samples reduced pixels' centres, up to a reduction past
                         // the box.
-                        let past = super::backdrop_region::MAX_SCALE + 1.0;
+                        let past = super::backdrop_region::MAX_SCALE
+                            + 1.0
+                            + glass
+                                .as_ref()
+                                .map_or(0.0, |m| m.paint_margin(list.scale, transform));
                         (
                             clip,
                             true,
@@ -154,11 +158,12 @@ fn steps(list: &DisplayList) -> Result<(Vec<Step<'_>>, Vec<Whole>), String> {
                     ];
                 }
                 let painted = intersect(painted, clip_of(&open));
-                // A backdrop reads only under its own box; a blur reads all it spreads over.
-                let read = if is_empty(group.hold) {
+                // A backdrop reads only under its own box, past a clip that cuts it off too; a
+                // blur reads all it spreads over.
+                let read = if is_empty(group.hold) || is_empty(painted) {
                     painted
                 } else {
-                    intersect(group.hold, clip_of(&open))
+                    intersect(group.hold, frame)
                 };
                 if group.whole && !is_empty(read) {
                     let backdrop = (!is_empty(group.hold)).then_some(group.step);
@@ -228,9 +233,20 @@ impl Region {
 }
 
 impl DisplayList {
+    #[cfg(feature = "gpu")]
+    fn same_underlay(&self, previous: &DisplayList) -> bool {
+        self.underlay == previous.underlay
+    }
+
+    #[cfg(not(feature = "gpu"))]
+    fn same_underlay(&self, _: &DisplayList) -> bool {
+        true
+    }
+
     fn same_frame(&self, previous: &DisplayList) -> bool {
         (self.width, self.height, self.scale) == (previous.width, previous.height, previous.scale)
             && self.see_through == previous.see_through
+            && self.same_underlay(previous)
             && self.canvas == previous.canvas
             && self.web_pictures == previous.web_pictures
     }
@@ -256,6 +272,16 @@ impl DisplayList {
             _ => false,
         };
         match step.paint {
+            Paint::Backdrop { glass: Some(m), .. }
+                if m.mode == super::glass::GlassTier::Liquid && m.interactive =>
+            {
+                let [x, y, r, b] = step.reach;
+                let near = |p| super::glass::near([x, y, r - x, b - y], p, self.scale);
+                self.glass_light_pos.filter(|p| near(*p))
+                    == previous.glass_light_pos.filter(|p| near(*p))
+                    && self.glass_press_glow.filter(|g| near([g[0], g[1]]))
+                        == previous.glass_press_glow.filter(|g| near([g[0], g[1]]))
+            }
             Paint::Image { src: key, .. } | Paint::WebHole { picture: key, .. } => same(key),
             // A canvas resolves the images it names when it is drawn.
             Paint::Canvas { drawing, .. } => drawing.0.image_sources().iter().all(same),

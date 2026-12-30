@@ -178,7 +178,8 @@ impl DragModel {
         self.released.retain(|release| release.identity != identity);
     }
 
-    /// Move by a finger `delta`; past the ends the element follows only part of it.
+    /// Move by a finger `delta`; past the ends the element follows only part of it,
+    /// or none where it stops at the page's edge.
     pub fn drag_by(&mut self, identity: &str, delta: f32) -> bool {
         let Some(drag) = self.regions.get(identity) else {
             return false;
@@ -192,8 +193,8 @@ impl DragModel {
         let inside = offset.clamp(min, max);
         let raw = inside + (offset - inside) / ELASTIC + delta;
         let resting = raw.clamp(min, max);
-        self.offsets
-            .insert(identity.to_owned(), resting + (raw - resting) * ELASTIC);
+        let to = drag.stopped(resting + (raw - resting) * ELASTIC);
+        self.offsets.insert(identity.to_owned(), to);
         true
     }
 
@@ -328,6 +329,7 @@ impl DragModel {
     /// A release's spring places the element; `done` ends its hold on the frame's offset.
     pub fn set(&mut self, identity: &str, offset: f32, done: bool) {
         if offset.is_finite() {
+            let offset = (self.regions.get(identity)).map_or(offset, |drag| drag.stopped(offset));
             self.offsets.insert(identity.to_owned(), offset);
         }
         if done {

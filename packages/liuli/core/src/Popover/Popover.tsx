@@ -1,3 +1,4 @@
+import { ClusterContext } from '../internal/cluster';
 import { cx, useId, useRef, type Child, type Editor, type ElementHandle } from '@lingxia/view';
 import { IconButton } from '../IconButton/IconButton';
 import { liuliText } from '../i18n/text';
@@ -90,6 +91,8 @@ export type PopoverProps = (PopoverOnPress | PopoverOnInterest) & PopoverNaming 
   placement?: PopoverPlacement;
   /** Which edge of the trigger the panel lines up with: for `end` and `start`, `start` is the top of the trigger and `end` its bottom. @default 'start' */
   alignment?: PopoverAlignment;
+  /** Draws the floating panel in Liquid Glass. @default false */
+  glass?: boolean;
   /** Classes for the panel. */
   panelClassName?: string;
   /** On the trigger (the wrapper, or a Button or Link child without a test id of its own), and on the panel as `<testid>-panel`. */
@@ -116,6 +119,7 @@ export function Popover({
   placement = 'bottom',
   alignment = 'start',
   openOn = 'press',
+  glass = false,
   anchor,
   open,
   onOpenChange,
@@ -143,36 +147,38 @@ export function Popover({
     <>
       {anchor === undefined
         && wired({ wiring: onInterest ? { interestFor: id, popoverTarget: id } : { popoverTarget: id }, className: onInterest ? r.trigger.hint : undefined, 'data-testid': testId, ...dataOf(attributes), children })}
-      <popover
-        id={id}
-        mode={onInterest ? 'hint' : undefined}
-        openDelayMs={openDelayMs}
-        closeDelayMs={closeDelayMs}
-        role="dialog"
-        aria-label={label ?? title}
-        aria-modal={modal || undefined}
-        autoFocus={initialFocus !== false || modal ? undefined : false}
-        open={open}
-        onOpenChange={next => { if (next) { isPlaced.current = false; placeFocus(); } onOpenChange?.(next); }}
-        // Opened by the app, it has no handler to place the focus in before it is on the page.
-        onLayout={open && initialFocus ? placeFocus : undefined}
-        anchor={anchor}
-        data-testid={testId && `${testId}-panel`}
-        // With no trigger the panel is all there is to mark.
-        {...(anchor === undefined ? {} : dataOf(attributes))}
-        style={{ positionArea: areas[placement][alignment] }}
-        className={cx(r.panel.base, r.panel.openOn[openOn], r.panel.offset[placement], !onInterest && r.panel.motion[placement], panelClassName)}
-      >
-        {hasCloseButton ? (
-          <view className={r.header.base}>
-            {title !== undefined ? <text role="heading" aria-level={2} className={cx(r.title.base, r.title.beside)}>{title}</text> : <view className={r.title.beside} />}
-            {/* It toggles the panel as its trigger does, so it closes a panel the trigger or the app opened. */}
-            {wired({ wiring: { popoverTarget: id }, 'data-testid': testId && `${testId}-close`,
-              children: <IconButton label={liuliText('@liuli.close')} icon="close" size="sm" variant="ghost" className={r.close.base} /> })}
-          </view>
-        ) : title !== undefined && <text role="heading" aria-level={2} className={r.title.base}>{title}</text>}
-        {content}
-      </popover>
+      <ClusterContext.Provider value={null}>
+        <popover
+          id={id}
+          mode={onInterest ? 'hint' : undefined}
+          openDelayMs={openDelayMs}
+          closeDelayMs={closeDelayMs}
+          role="dialog"
+          aria-label={label ?? title}
+          aria-modal={modal || undefined}
+          autoFocus={initialFocus !== false || modal ? undefined : false}
+          open={open}
+          onOpenChange={next => { if (next) { isPlaced.current = false; placeFocus(); } onOpenChange?.(next); }}
+          // Opened by the app, it has no handler to place the focus in before it is on the page.
+          onLayout={open && initialFocus ? placeFocus : undefined}
+          anchor={anchor}
+          data-testid={testId && `${testId}-panel`}
+          // With no trigger the panel is all there is to mark.
+          {...(anchor === undefined ? {} : dataOf(attributes))}
+          style={{ positionArea: areas[placement][alignment] }}
+          className={cx(r.panel.base, glass && r.panel.glass, r.panel.openOn[openOn], r.panel.offset[placement], !onInterest && r.panel.motion[placement], panelClassName)}
+        >
+          {hasCloseButton ? (
+            <view className={r.header.base}>
+              {title !== undefined ? <text role="heading" aria-level={2} className={cx(r.title.base, r.title.beside)}>{title}</text> : <view className={r.title.beside} />}
+              {/* It toggles the panel as its trigger does, so it closes a panel the trigger or the app opened. */}
+              {wired({ wiring: { popoverTarget: id }, 'data-testid': testId && `${testId}-close`,
+                children: <IconButton label={liuliText('@liuli.close')} icon="close" size="sm" variant="ghost" className={r.close.base} /> })}
+            </view>
+          ) : title !== undefined && <text role="heading" aria-level={2} className={r.title.base}>{title}</text>}
+          {content}
+        </popover>
+      </ClusterContext.Provider>
     </>
   );
 }

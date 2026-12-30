@@ -1,7 +1,9 @@
 //! Backends that rasterize a shared scene.
 pub(crate) mod backdrop_cache;
+pub mod beneath;
 pub(crate) mod canvas_raster;
 pub mod cpu;
+pub mod glass_gate;
 #[cfg(feature = "gpu")]
 pub mod gpu;
 pub(crate) mod paint_common;
@@ -18,11 +20,18 @@ pub mod window_buffers;
 /// What drawing and presenting a deferred frame took, as the adapter that drew it measured.
 #[derive(Clone, Debug, Default)]
 pub struct DrawStats {
-    /// Scene, encode, submit and present µs.
+    /// Scene, encode, submit and present µs, the present excluding the swapchain acquire wait.
     pub gpu_us: [u64; 4],
     /// The presenter's counters for the draw: `composite`, `backdropCache`, `passes`,
     /// `videoQuads`.
     pub presenter: Option<serde_json::Value>,
+}
+
+/// A present's wall time less its swapchain acquire (`timings[0]`), which on FIFO surfaces
+/// waits for vsync: the blit encode, submit and queue present are work, the wait is not.
+#[cfg(any(feature = "gpu", test))]
+pub(crate) fn present_work_us(wall_us: u64, timings: Option<[u64; 4]>) -> u64 {
+    wall_us.saturating_sub(timings.map_or(0, |t| t[0]))
 }
 
 pub(crate) fn micros(start: std::time::Instant) -> u64 {
@@ -33,6 +42,8 @@ pub(crate) fn micros(start: std::time::Instant) -> u64 {
 pub(crate) mod backdrop_tests;
 #[cfg(test)]
 mod composite_tests;
+#[cfg(test)]
+mod liquid_glass_tests;
 
 /// Video player costs for frame metrics.
 pub fn video_stats() -> serde_json::Value {

@@ -15,6 +15,7 @@ const VIDEOS: usize = 4;
 pub(crate) struct Placement {
     index: usize,
     player: String,
+    frame_size: [u16; 2],
     /// `[x0, y0, x1, y1]` of the image after fit and position.
     content: [f32; 4],
     /// `[x0, y0, x1, y1]` and clockwise radii from the top-left, innermost last.
@@ -30,6 +31,7 @@ impl Placement {
     /// Lands where `other` does: the same player, picture, clips and transform.
     fn same_place(&self, other: &Placement) -> bool {
         self.player == other.player
+            && self.frame_size == other.frame_size
             && self.content == other.content
             && self.clips == other.clips
             && self.area == other.area
@@ -174,6 +176,7 @@ pub(crate) fn placements(display: &crate::DisplayList) -> Option<Vec<Placement>>
                 found.push(Placement {
                     index,
                     player: player.clone(),
+                    frame_size: size,
                     content,
                     clips: device_clips,
                     area,
@@ -232,13 +235,25 @@ struct Quad {
 pub(crate) struct Plan {
     revision: u64,
     slot: usize,
-    epoch: u64,
     quads: Vec<Quad>,
+    /// Every placed player and the frame size it was placed with, clipped ones included: a new
+    /// size refits a clipped player's picture, which may then show.
+    players: Vec<(String, [u16; 2])>,
 }
 
 impl Plan {
     pub(crate) fn serves(&self, revision: u64, slot: usize) -> bool {
-        self.revision == revision && self.slot == slot && self.epoch == super::video::epoch()
+        self.revision == revision
+            && self.slot == slot
+            && self.players_current(super::video::frame_size)
+    }
+
+    /// Only this plan's own players: an unrelated player's first frame or quality switch
+    /// leaves it valid.
+    fn players_current(&self, frame_size: impl Fn(&str) -> Option<[u16; 2]>) -> bool {
+        self.players
+            .iter()
+            .all(|(player, size)| frame_size(player) == Some(*size))
     }
 
     /// The plan of `from` serves `to` in `slot`, a frame that draws as `from` did but for its
@@ -464,6 +479,10 @@ pub(crate) fn plan(
     if placements.len() != placed.len() || !placements.iter().zip(placed).all(same) {
         return Ok(None);
     }
+    let players = placements
+        .iter()
+        .map(|p| (p.player.clone(), p.frame_size))
+        .collect();
     let placements: Vec<_> = placements
         .into_iter()
         .filter(|p| p.area[2] > 0 && p.area[3] > 0)
@@ -537,8 +556,8 @@ pub(crate) fn plan(
     Ok(Some(Plan {
         revision,
         slot,
-        epoch: super::video::epoch(),
         quads,
+        players,
     }))
 }
 
@@ -819,6 +838,28 @@ pub(crate) fn redraw(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_clipped_players_new_frame_size_stales_the_plan_and_others_do_not() {
+        let plan = super::Plan {
+            revision: 1,
+            slot: 0,
+            quads: Vec::new(),
+            players: vec![("clipped".into(), [640, 360])],
+        };
+        let sizes = |clipped: [u16; 2]| {
+            move |player: &str| match player {
+                "clipped" => Some(clipped),
+                _ => Some([1920, 1080]),
+            }
+        };
+        assert!(plan.players_current(sizes([640, 360])));
+        assert!(!plan.players_current(sizes([360, 640])));
+        assert!(
+            !plan.players_current(|_| None),
+            "a player that lost its frame"
+        );
+    }
+
     #[test]
     fn the_quad_pipelines_build_on_any_adapter() {
         let instance = wgpu::Instance::default();

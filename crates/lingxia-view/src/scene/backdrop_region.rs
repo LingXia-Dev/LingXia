@@ -35,14 +35,27 @@ impl Region {
         height: u16,
         blur: f32,
     ) -> Result<Option<Self>, String> {
+        Self::new_with_margin(clip, width, height, blur, 0)
+    }
+
+    /// Like [`Self::new`], expanding the capture rectangle outward by `margin` device pixels
+    /// (clamped to the frame) so edge refraction does not sample past the capture border.
+    pub fn new_with_margin(
+        clip: ClipSnapshot,
+        width: u16,
+        height: u16,
+        blur: f32,
+        margin: u16,
+    ) -> Result<Option<Self>, String> {
         let [x, y, w, h] = clip.bounds.map(f64::from);
         if w <= 0.0 || h <= 0.0 {
             return Ok(None);
         }
-        let x0 = x.clamp(0.0, f64::from(width)).floor() as u16;
-        let y0 = y.clamp(0.0, f64::from(height)).floor() as u16;
-        let x1 = (x + w).clamp(0.0, f64::from(width)).ceil() as u16;
-        let y1 = (y + h).clamp(0.0, f64::from(height)).ceil() as u16;
+        let m = f64::from(margin);
+        let x0 = (x - m).clamp(0.0, f64::from(width)).floor() as u16;
+        let y0 = (y - m).clamp(0.0, f64::from(height)).floor() as u16;
+        let x1 = (x + w + m).clamp(0.0, f64::from(width)).ceil() as u16;
+        let y1 = (y + h + m).clamp(0.0, f64::from(height)).ceil() as u16;
         if x1 <= x0 || y1 <= y0 {
             return Ok(None);
         }

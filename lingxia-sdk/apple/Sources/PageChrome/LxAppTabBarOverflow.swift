@@ -16,12 +16,39 @@ final class LxAppTabBarOverflowPanel: UIView {
         static let enterDuration: TimeInterval = 0.16
     }
 
+    /// A phone capsule's "more" opens an anchored popover instead of the panel.
+    struct Popover {
+        /// The capsule the popover hangs from.
+        weak var capsule: UIView?
+        weak var anchor: UIView?
+        let normal: UIColor
+        let selected: UIColor
+        let pill: UIColor
+        let surface: UIColor
+        let hairline: UIColor
+    }
+
+    private enum PopoverMetrics {
+        static let cornerRadius: CGFloat = 24
+        static let padding: CGFloat = 4
+        static let rowHeight: CGFloat = 48
+        static let pillInset: CGFloat = 4
+        static let gap: CGFloat = 8
+        static let maxWidth: CGFloat = 240
+    }
+
     private let panel = UIView()
     private let scrim = UIView()
     private let indices: [Int]
+    private let popover: Popover?
+    private var contactShadow: UIView?
     private let onPick: (Int) -> Void
     private let onDismiss: () -> Void
     private var didDismiss = false
+    private var closing = false
+    private var folded = CGAffineTransform.identity
+    private let scroll = UIScrollView()
+    private weak var currentRow: UIButton?
 
     /// - Parameters:
     ///   - indices: positions in `items` to offer, in declaration order.
@@ -32,10 +59,12 @@ final class LxAppTabBarOverflowPanel: UIView {
         config: TabBar,
         selectedIndex: Int,
         appId: String,
+        popover: Popover? = nil,
         onPick: @escaping (Int) -> Void,
         onDismiss: @escaping () -> Void
     ) {
         self.indices = indices
+        self.popover = popover
         self.onPick = onPick
         self.onDismiss = onDismiss
         super.init(frame: .zero)
@@ -44,7 +73,11 @@ final class LxAppTabBarOverflowPanel: UIView {
         backgroundColor = .clear
         layer.zPosition = 10_000
         buildScrim()
-        buildPanel(items: items, config: config, selectedIndex: selectedIndex, appId: appId)
+        if let popover {
+            buildPopover(items: items, selectedIndex: selectedIndex, appId: appId, style: popover)
+        } else {
+            buildPanel(items: items, config: config, selectedIndex: selectedIndex, appId: appId)
+        }
     }
 
     required init?(coder: NSCoder) {
@@ -59,7 +92,13 @@ final class LxAppTabBarOverflowPanel: UIView {
             topAnchor.constraint(equalTo: host.topAnchor),
             leadingAnchor.constraint(equalTo: host.leadingAnchor),
             trailingAnchor.constraint(equalTo: host.trailingAnchor),
-            bottomAnchor.constraint(equalTo: host.bottomAnchor),
+            bottomAnchor.constraint(equalTo: host.bottomAnchor)
+        ])
+        if let capsule = popover?.capsule {
+            presentPopover(in: host, capsule: capsule)
+            return
+        }
+        NSLayoutConstraint.activate([
             panel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Metrics.horizontalInset),
             panel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Metrics.horizontalInset),
             panel.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Metrics.bottomGap)
@@ -76,7 +115,27 @@ final class LxAppTabBarOverflowPanel: UIView {
     }
 
     @objc private func dismiss() {
-        finishDismiss()
+        guard !closing, !didDismiss else { return }
+        guard popover != nil, !UIAccessibility.isReduceMotionEnabled else {
+            finishDismiss()
+            return
+        }
+        closing = true
+        panel.isUserInteractionEnabled = false
+        UIView.animate(withDuration: 0.14, delay: 0, options: [.beginFromCurrentState, .curveEaseIn]) {
+            self.panel.transform = self.folded
+            self.contactShadow?.transform = self.folded
+            self.panel.alpha = 0
+            self.contactShadow?.alpha = 0
+            self.scrim.alpha = 0
+        } completion: { _ in self.finishDismiss() }
+    }
+
+    func closeFromAnchor() { dismiss() }
+
+    override func accessibilityPerformEscape() -> Bool {
+        dismiss()
+        return true
     }
 
     func dismissPanel() {
@@ -93,6 +152,179 @@ final class LxAppTabBarOverflowPanel: UIView {
             host?.isUserInteractionEnabled = false
         }
         onDismiss()
+    }
+
+    /// Anchor in physical coordinates, including when UIKit mirrors the stack.
+    private func presentPopover(in host: UIView, capsule: UIView) {
+        host.layoutIfNeeded()
+        layoutIfNeeded()
+        let frame = capsule.convert(capsule.bounds, to: self)
+        let anchor = popover?.anchor ?? capsule
+        let cell = anchor.convert(anchor.bounds, to: self)
+        let width = min(frame.width, PopoverMetrics.maxWidth)
+        let x = min(max(cell.midX - width / 2, frame.minX), frame.maxX - width)
+        let ideal = panel.heightAnchor.constraint(equalTo: scroll.contentLayoutGuide.heightAnchor)
+        ideal.priority = .defaultHigh
+        NSLayoutConstraint.activate([
+            panel.widthAnchor.constraint(equalToConstant: width),
+            panel.leftAnchor.constraint(equalTo: leftAnchor, constant: x),
+            frame.midY < bounds.midY
+                ? panel.topAnchor.constraint(equalTo: topAnchor, constant: frame.maxY + PopoverMetrics.gap)
+                : panel.topAnchor.constraint(greaterThanOrEqualTo: safeAreaLayoutGuide.topAnchor, constant: 8),
+            frame.midY < bounds.midY
+                ? panel.bottomAnchor.constraint(lessThanOrEqualTo: safeAreaLayoutGuide.bottomAnchor, constant: -8)
+                : panel.bottomAnchor.constraint(equalTo: topAnchor, constant: frame.minY - PopoverMetrics.gap),
+            ideal
+        ])
+        layoutIfNeeded()
+        if let currentRow {
+            scroll.scrollRectToVisible(currentRow.convert(currentRow.bounds, to: scroll), animated: false)
+        }
+        accessibilityViewIsModal = true
+        UIAccessibility.post(notification: .layoutChanged, argument: (currentRow as UIView?) ?? scroll)
+        guard !UIAccessibility.isReduceMotionEnabled else { return }
+        let grow = CGAffineTransform(translationX: (cell.midX - panel.frame.midX) * 0.1,
+                                     y: panel.bounds.height * 0.05).scaledBy(x: 0.9, y: 0.9)
+        folded = grow
+        scrim.alpha = 0
+        panel.alpha = 0
+        contactShadow?.alpha = 0
+        panel.transform = grow
+        contactShadow?.transform = grow
+        UIView.animate(withDuration: Metrics.enterDuration) {
+            self.scrim.alpha = 1
+            self.panel.alpha = 1
+            self.contactShadow?.alpha = 1
+            self.panel.transform = .identity
+            self.contactShadow?.transform = .identity
+        }
+    }
+
+    private func buildPopover(items: [TabBarItem], selectedIndex: Int, appId: String, style: Popover) {
+        panel.translatesAutoresizingMaskIntoConstraints = false
+        panel.backgroundColor = style.surface
+        panel.layer.cornerRadius = PopoverMetrics.cornerRadius
+        panel.layer.borderWidth = 1 / UIScreen.main.scale
+        panel.layer.borderColor = style.hairline.cgColor
+        panel.isUserInteractionEnabled = true
+        var contact: UIView?
+        iOSTabBarWrapper.applyPlateShadow(ambient: panel, contact: &contact, surface: style.surface, in: self)
+        contactShadow = contact
+        addSubview(panel)
+        if let contact {
+            NSLayoutConstraint.activate([
+                contact.topAnchor.constraint(equalTo: panel.topAnchor),
+                contact.bottomAnchor.constraint(equalTo: panel.bottomAnchor),
+                contact.leadingAnchor.constraint(equalTo: panel.leadingAnchor),
+                contact.trailingAnchor.constraint(equalTo: panel.trailingAnchor)
+            ])
+        }
+
+        let rows = UIStackView()
+        rows.axis = .vertical
+        rows.translatesAutoresizingMaskIntoConstraints = false
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        scroll.layer.cornerRadius = PopoverMetrics.cornerRadius
+        scroll.contentInsetAdjustmentBehavior = .never
+        panel.addSubview(scroll)
+        scroll.addSubview(rows)
+        NSLayoutConstraint.activate([
+            scroll.topAnchor.constraint(equalTo: panel.topAnchor),
+            scroll.bottomAnchor.constraint(equalTo: panel.bottomAnchor),
+            scroll.leftAnchor.constraint(equalTo: panel.leftAnchor),
+            scroll.rightAnchor.constraint(equalTo: panel.rightAnchor),
+            scroll.contentLayoutGuide.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor)
+        ])
+        for index in indices where index < items.count {
+            rows.addArrangedSubview(buildPopoverRow(
+                item: items[index],
+                index: index,
+                selected: items[index].cachedIndex == selectedIndex,
+                appId: appId,
+                style: style
+            ))
+        }
+        NSLayoutConstraint.activate([
+            rows.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: PopoverMetrics.padding),
+            rows.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor, constant: PopoverMetrics.padding),
+            rows.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor, constant: -PopoverMetrics.padding),
+            rows.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -PopoverMetrics.padding)
+        ])
+    }
+
+    private func buildPopoverRow(item: TabBarItem, index: Int, selected: Bool, appId: String, style: Popover) -> UIView {
+        let button = UIButton(type: .custom)
+        button.tag = item.cachedIndex
+        button.isSelected = selected
+        if selected { currentRow = button }
+        button.accessibilityLabel = item.spokenName
+        button.accessibilityValue = tabItemBadge(appId: appId, position: index)
+        button.addTarget(self, action: #selector(cellTapped(_:)), for: .touchUpInside)
+        button.heightAnchor.constraint(equalToConstant: PopoverMetrics.rowHeight).isActive = true
+        let ink = selected ? style.selected : style.normal
+
+        if selected {
+            let pill = TabItemPill()
+            pill.backgroundColor = style.pill
+            pill.isUserInteractionEnabled = false
+            pill.translatesAutoresizingMaskIntoConstraints = false
+            button.addSubview(pill)
+            let inset = PopoverMetrics.pillInset
+            NSLayoutConstraint.activate([
+                pill.topAnchor.constraint(equalTo: button.topAnchor, constant: inset),
+                pill.bottomAnchor.constraint(equalTo: button.bottomAnchor, constant: -inset),
+                pill.leadingAnchor.constraint(equalTo: button.leadingAnchor),
+                pill.trailingAnchor.constraint(equalTo: button.trailingAnchor)
+            ])
+        }
+
+        let stack = UIStackView()
+        stack.axis = .horizontal
+        stack.alignment = .center
+        stack.spacing = 12
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        stack.isUserInteractionEnabled = false
+        button.addSubview(stack)
+
+        let path = item.icon_path.toString()
+        let text = item.text.toString()
+        if !path.isEmpty {
+            let icon = UIImageView()
+            icon.translatesAutoresizingMaskIntoConstraints = false
+            let template = TabBarHelper.isTemplateIcon(path)
+            icon.contentMode = template ? .scaleAspectFit : .scaleAspectFill
+            icon.clipsToBounds = !template
+            icon.layer.cornerRadius = template ? 0 : 6
+            NSLayoutConstraint.activate([
+                icon.widthAnchor.constraint(equalToConstant: Metrics.iconSize),
+                icon.heightAnchor.constraint(equalToConstant: Metrics.iconSize)
+            ])
+            stack.addArrangedSubview(icon)
+            // A failed icon hides itself; the row keeps its label.
+            applyUIKitTabIcon(to: icon, path: path, tint: ink, appId: appId)
+        }
+        let label = UILabel()
+        label.text = text.isEmpty ? tabItemMonogram(item) : text
+        label.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: UIFont.systemFont(ofSize: 15, weight: selected ? .semibold : .medium), maximumPointSize: 24)
+        label.textColor = ink
+        label.lineBreakMode = .byTruncatingTail
+        stack.addArrangedSubview(label)
+
+        if let rustItem = getTabBarItem(appId, Int32(index)) {
+            let badge = rustItem.badge.toString()
+            if !badge.isEmpty {
+                stack.addArrangedSubview(badgeLabel(badge))
+            } else if rustItem.has_red_dot {
+                stack.addArrangedSubview(redDot())
+            }
+        }
+
+        NSLayoutConstraint.activate([
+            stack.centerYAnchor.constraint(equalTo: button.centerYAnchor),
+            stack.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: 16),
+            stack.trailingAnchor.constraint(lessThanOrEqualTo: button.trailingAnchor, constant: -16)
+        ])
+        return button
     }
 
     private func buildScrim() {
@@ -193,6 +425,9 @@ final class LxAppTabBarOverflowPanel: UIView {
     ) -> UIView {
         let button = UIButton(type: .custom)
         button.tag = item.cachedIndex
+        button.isSelected = selected
+        button.accessibilityLabel = item.spokenName
+        button.accessibilityValue = tabItemBadge(appId: appId, position: index)
         button.addTarget(self, action: #selector(cellTapped(_:)), for: .touchUpInside)
         button.heightAnchor.constraint(equalToConstant: Metrics.cellHeight).isActive = true
 
@@ -216,12 +451,19 @@ final class LxAppTabBarOverflowPanel: UIView {
         icon.contentMode = template ? .scaleAspectFit : .scaleAspectFill
         icon.clipsToBounds = !template
         icon.layer.cornerRadius = template ? 0 : 6
+        // Without its icon the cell shows its label alone, and no indicator stays behind.
+        let indicator = UIView()
         applyUIKitTabIcon(
             to: icon,
             path: path,
             tint: selected
                 ? PlatformColor(argb: config.selected_color)
-                : PlatformColor(argb: config.color)
+                : PlatformColor(argb: config.color),
+            appId: appId,
+            onFailure: { [weak iconContainer, weak indicator] in
+                iconContainer?.isHidden = true
+                indicator?.isHidden = true
+            }
         )
         iconContainer.addSubview(icon)
         stack.addArrangedSubview(iconContainer)
@@ -246,7 +488,6 @@ final class LxAppTabBarOverflowPanel: UIView {
         stack.addArrangedSubview(label)
 
         if selected {
-            let indicator = UIView()
             indicator.backgroundColor = PlatformColor(argb: config.selected_color)
                 .withAlphaComponent(TabBarMetrics.activeIndicatorOpacity)
             indicator.layer.cornerRadius = 16
@@ -571,6 +812,11 @@ final class LxAppTabBarOverflowPanel: NSView {
         let cell = OverflowCellView()
         cell.translatesAutoresizingMaskIntoConstraints = false
         cell.toolTip = item.text.toString()
+        cell.setAccessibilityElement(true)
+        cell.setAccessibilityRole(.button)
+        cell.setAccessibilityLabel(
+            [item.spokenName, tabItemBadge(appId: appId, position: index)].compactMap { $0 }.joined(separator: ", "))
+        cell.setAccessibilitySelected(selected)
         cell.heightAnchor.constraint(equalToConstant: scaled(Metrics.cellHeight)).isActive = true
         cell.onPick = { [weak self] in
             guard let self else { return }
@@ -771,6 +1017,11 @@ private final class OverflowCellView: OverflowHitView {
         if bounds.contains(point) {
             onPick?()
         }
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        onPick?()
+        return onPick != nil
     }
 }
 #endif

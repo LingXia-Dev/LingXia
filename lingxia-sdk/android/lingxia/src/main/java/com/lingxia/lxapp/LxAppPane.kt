@@ -135,9 +135,24 @@ internal class LxAppPane(
             // A GPU page reports its chrome before its first frame shows: until then the bars keep
             // theirs, or the tab bar loses its material shape and every kept page redraws twice.
             if (value !is GpuPage || value.chrome != null) applyGpuChrome((value as? GpuPage)?.chrome)
+            awaitFirstFrame(value as? GpuPage)
             applyGpuTopLayer((value as? GpuPage)?.hasTopLayer() == true)
             if (isMain) activity.presentVideoFullscreen((value as? GpuPage)?.hasVideoFullscreen() == true)
         }
+
+    /** A GPU page with no frame on screen yet, whose bar keeps a solid plate until one shows. */
+    private var awaitingFramePage: GpuPage? = null
+
+    private fun awaitFirstFrame(page: GpuPage?) {
+        awaitingFramePage = page
+        if (page == null) { tabBar?.setAwaitingFrame(false); return }
+        tabBar?.setAwaitingFrame(true)
+        page.whenPresented {
+            if (awaitingFramePage !== page) return@whenPresented
+            awaitingFramePage = null
+            tabBar?.setAwaitingFrame(false)
+        }
+    }
 
     internal val gpuVideoFullscreenListener = GpuPage.Listener<Boolean> { page, on ->
         if (page === currentWebView && isMain) activity.presentVideoFullscreen(on)
@@ -284,7 +299,7 @@ internal class LxAppPane(
     internal fun applyGpuChrome(chrome: com.lingxia.view.GpuView.Chrome?) {
         if (chrome === gpuChrome) return
         gpuChrome = chrome
-        tabBar?.setTheme(chrome?.let { TabBar.Theme(it.bar, it.contentMuted, it.accent, it.barLine) })
+        tabBar?.setTheme(chrome?.let { TabBar.Theme(it.bar, it.contentMuted, it.accent, it.barLine, it.content) })
         navigationBar?.setTheme(chrome?.let { NavigationBar.Theme(it.bar, it.content, it.barLine) })
         // The bars take the page's colours: the snapshots under a dialog follow.
         recaptureGpuBars()
@@ -412,7 +427,7 @@ internal class LxAppPane(
                 // page's on the incoming page's first pre-draw, and a wrong first sample
                 // rebuilds its first frame.
                 val box = bar?.let { laidOutBox(it) }
-                if (bar != null && box != null && !activity.isMediaFullscreen && tabBarOver(page)) {
+                if (bar != null && box != null && !activity.isMediaFullscreen && !bar.capsuleHidden() && tabBarOver(page)) {
                     val at = IntArray(2).also { page.getLocationInWindow(it) }
                     val root = IntArray(2).also { root.getLocationInWindow(it) }
                     val x = at[0] - root[0]
@@ -430,6 +445,7 @@ internal class LxAppPane(
                 page.setTabBarShape(tabBarShape)
             }
             reportKeptChromeInsets()
+            republishTabBarInsetIfChanged()
             true
         }
     }
@@ -459,7 +475,7 @@ internal class LxAppPane(
             )
             val navigation = if (chrome.gpu && chrome.navigationBar) currentBars().navigationBar else 0
             page.setChromeInsets(overlap.left, navigation, overlap.right, overlap.bottom)
-            page.setTabBarShape(if (overlap.bottom > 0) onPage(bar, barBox, left, top) else null)
+            page.setTabBarShape(if (overlap.bottom > 0) onPage(bar, barBox, left, top, kept = true) else null)
         }
     }
 
@@ -471,9 +487,11 @@ internal class LxAppPane(
     }
 
     /** The bar's material shape on a page whose top left is at ([x], [y]) in the root, as [box] places the bar. */
-    private fun onPage(bar: TabBar, box: KeptPageGeometry.Box, x: Int, y: Int): FloatArray? =
-        bar.materialShape()?.let { shape ->
-            floatArrayOf(box.left - x + shape[0], box.top - y + shape[1], shape[2], shape[3], shape[4])
+    private fun onPage(bar: TabBar, box: KeptPageGeometry.Box, x: Int, y: Int, kept: Boolean = false): FloatArray? =
+        bar.materialShape(kept)?.let { shape ->
+            shape[0] += (box.left - x).toFloat()
+            shape[1] += (box.top - y).toFloat()
+            shape
         }
 
     /** Where [view] is laid out in root: a pull moves the page, not what lies over it at rest. */
@@ -534,9 +552,7 @@ internal class LxAppPane(
             return
         }
         declaredTabBar = declared
-        val shape = declared?.let { touchTabBarShape(it) } ?: TabBarShape.STRIP
-        val config = declared?.let { adaptTabBar(it, shape) }
-        if (config == null) {
+        if (declared == null) {
             tabBar?.let { bar ->
                 (bar.parent as? ViewGroup)?.removeView(bar)
             }
@@ -546,6 +562,8 @@ internal class LxAppPane(
             return
         }
 
+        val shape = touchTabBarShape(declared)
+        val config = adaptTabBar(declared, shape)
         val tabBarBgColor = config.backgroundColor
         val isTabBarTransparent = tabBarBgColor == Color.TRANSPARENT ||
                                  (tabBarBgColor?.let { Color.alpha(it) < 255 } == true)
@@ -555,10 +573,14 @@ internal class LxAppPane(
         // what decides that. Colouring it now would paint a plate for a page
         // whose TabBar is about to be hidden.
 
+        val centered = shape == TabBarShape.FLOATING && phoneCapsule()
+        val cellDp = if (shape == TabBarShape.FLOATING) capsuleCells(declared).first else TabBarInsets.MAX_CAPSULE_CELL_DP
         if (tabBar == null) {
             tabBar = TabBar(activity).apply {
-                gpuChrome?.let { setTheme(TabBar.Theme(it.bar, it.contentMuted, it.accent, it.barLine)) }
-                setConfig(config, shape)
+                gpuChrome?.let { setTheme(TabBar.Theme(it.bar, it.contentMuted, it.accent, it.barLine, it.content)) }
+                applyWebInk(this)
+                setAwaitingFrame(awaitingFramePage != null)
+                setConfig(config, shape, centered, cellDp)
                 setOnTabSelectedListener { index, path ->
                     // Use new UI event API
                     dispatchTabClick(index)
@@ -569,13 +591,14 @@ internal class LxAppPane(
                         activity,
                         appId,
                         bar,
-                        bar.config,
+                        bar.themedConfig,
                         indices,
                         onPick = { index ->
                             bar.setSelectedIndex(index, notifyListener = false)
                             dispatchTabClick(index)
                         },
-                        onDismiss = { bar.setMoreOpen(false) }
+                        onDismiss = { bar.setMoreOpen(false) },
+                        popover = bar.popover(activity.window.decorView),
                     )
                 }
                 applyTabBarLayoutParams(this, config)
@@ -590,7 +613,8 @@ internal class LxAppPane(
                 root.addView(tabBar)
             }
         } else {
-            tabBar?.setConfig(config, shape)
+            tabBar?.let(::applyWebInk)
+            tabBar?.setConfig(config, shape, centered, cellDp)
             tabBar?.let { tb -> applyTabBarLayoutParams(tb, config) }
             // Config changed; re-apply for whatever is on screen right now.
             syncNavigationBarToTabBar(visible = tabBar?.visibility == View.VISIBLE)
@@ -609,19 +633,25 @@ internal class LxAppPane(
         val width = root.width
         val height = root.height
         if (!isMain || width <= 0 || height <= 0 || config.position != TabBarState.Position.BOTTOM) return TabBarShape.STRIP
-        // A phone keeps its strip even on its side: only a large screen (an open foldable, a
-        // tablet; Android's sw600dp) moves the tabs. The smallest width holds through rotation.
-        if (activity.resources.configuration.smallestScreenWidthDp < com.lingxia.view.GpuFoldAdapter.COMPACT_MAX_DP) {
-            return TabBarShape.STRIP
+        // A phone keeps its bar at the bottom even on its side: an immersive one floats as a
+        // centred capsule, a standard one stays a strip. The smallest width holds through rotation.
+        if (phoneCapsule()) {
+            return if (config.isBackgroundTransparent()) TabBarShape.FLOATING else TabBarShape.STRIP
         }
         return if (height * 5 >= width * 6 && config.list.size <= FLOATING_TAB_BAR_MAX_ITEMS)
             TabBarShape.FLOATING else TabBarShape.COLUMN
     }
 
-    /** The declared bar refitted to [shape]; every item gets a cell, so nothing folds into "more". */
+    /**
+     * The declared bar refitted to [shape]. A large screen gives every item a cell; a phone
+     * capsule keeps the runtime's fold, and folds more when its cells reach their narrowest.
+     */
     internal fun adaptTabBar(config: TabBarState, shape: TabBarShape): TabBarState = when (shape) {
         TabBarShape.STRIP -> config
-        TabBarShape.FLOATING -> config.copy(dimension = TabBar.FLOATING_STRIP_DP, overflowStartIndex = -1)
+        TabBarShape.FLOATING -> config.copy(
+            dimension = TabBar.FLOATING_STRIP_DP,
+            overflowStartIndex = capsuleCells(config).second,
+        )
         // A column takes its own width, so an immersive bar's see-through background has nothing to show.
         TabBarShape.COLUMN -> config.copy(
             position = columnPosition(),
@@ -630,6 +660,32 @@ internal class LxAppPane(
             backgroundColor = if (config.isBackgroundTransparent()) gpuChrome?.bar ?: Color.WHITE
                 else config.backgroundColor,
         )
+    }
+
+    private fun phoneCapsule(): Boolean = isMain &&
+        activity.resources.configuration.smallestScreenWidthDp < com.lingxia.view.GpuFoldAdapter.COMPACT_MAX_DP
+
+    /** Cell width and fold of a floating bar in this window; a large screen gives every item a cell. */
+    private fun capsuleCells(config: TabBarState): Pair<Int, Int> {
+        val density = activity.resources.displayMetrics.density
+        val fold = if (phoneCapsule()) config.overflowStartIndex else -1
+        return TabBarInsets.capsuleCells(
+            (root.width / density).toInt(), config.list.size, fold, root.resources.configuration.fontScale,
+        )
+    }
+
+    /** The page theme's roles a capsule shows on its solid plate over a WebView page. */
+    private fun applyWebInk(bar: TabBar) {
+        bar.webPlate = themeRole("surface")
+        bar.webEdge = themeRole("line")
+        bar.webInk = themeRole("text")
+        bar.webAccent = themeRole("accent")
+    }
+
+    private fun themeRole(role: String): Int? {
+        val dark = (activity.resources.configuration.uiMode and
+            android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        return NativeApi.themeColor(appId, role, dark)
     }
 
     private fun columnPosition() =
@@ -643,7 +699,9 @@ internal class LxAppPane(
         val declared = declaredTabBar ?: return
         val bar = tabBar ?: return
         val shape = touchTabBarShape(declared)
-        if (shape == bar.shape && (shape != TabBarShape.COLUMN || bar.config.position == columnPosition())) return
+        val capsule = shape == TabBarShape.FLOATING
+        if (shape == bar.shape && (shape != TabBarShape.COLUMN || bar.config.position == columnPosition()) &&
+            (!capsule || capsuleCells(declared) == (bar.cellDp to bar.config.overflowStartIndex))) return
         setupTabBar(declared, false)
         showTabBar(bar.visibility == View.VISIBLE)
         root.requestApplyInsets()
@@ -744,7 +802,7 @@ internal class LxAppPane(
                 gravity = Gravity.BOTTOM
                 applyHorizontalTabBarInsets(tabBar, this, tabBarSizePx, isTabBarTransparent)
             }
-            if (tabBar.shape == TabBarShape.FLOATING) applyFloatingTabBarInsets(tabBar, this, tabBarSizePx)
+            if (tabBar.shape == TabBarShape.FLOATING) applyFloatingTabBarInsets(tabBar, this)
             tabBar.layoutParams = this
         } ?: run {
             // Create new LayoutParams with correct initial dimensions
@@ -765,20 +823,26 @@ internal class LxAppPane(
                     applyHorizontalTabBarInsets(tabBar, this, tabBarSizePx, isTabBarTransparent)
                 }
             }
-            if (tabBar.shape == TabBarShape.FLOATING) applyFloatingTabBarInsets(tabBar, newLayoutParams, tabBarSizePx)
+            if (tabBar.shape == TabBarShape.FLOATING) applyFloatingTabBarInsets(tabBar, newLayoutParams)
             tabBar.layoutParams = newLayoutParams
         }
     }
 
     /**
-     * A floating bar's strip reaches the screen's bottom edge; the pill sits above the
-     * navigation bar or gesture zone. The strip itself is see-through, so the page or the
-     * canvas shows around the pill.
+     * A floating bar's strip reaches the screen's bottom edge; the capsule sits above the
+     * navigation bar or gesture zone. The strip itself is see-through, so the page shows
+     * around the capsule.
      */
-    internal fun applyFloatingTabBarInsets(tabBar: TabBar, params: FrameLayout.LayoutParams, tabBarSizePx: Int) {
-        params.height = tabBarSizePx + activity.systemBottomInset
+    internal fun applyFloatingTabBarInsets(tabBar: TabBar, params: FrameLayout.LayoutParams) {
         params.bottomMargin = 0
-        tabBar.setPadding(0, 0, 0, activity.systemBottomInset)
+        val density = activity.resources.displayMetrics.density
+        val gap = TabBarInsets.capsuleBottomGapPx(
+            activity.systemBottomInset, activity.tappableBottomInset,
+            (TabBar.CAPSULE_SIDE_MARGIN_DP * density).toInt(), density,
+        )
+        val top = tabBar.floatingMarginPx()
+        params.height = top + (TabBar.CAPSULE_HEIGHT_DP * density).toInt() + gap
+        tabBar.setPadding(0, top, 0, gap)
     }
 
     internal fun applyHorizontalTabBarInsets(
@@ -835,7 +899,7 @@ internal class LxAppPane(
         val bars = currentBars()
         val chrome = KeptPageGeometry.Chrome(
             navigationBar = navigationBar?.visibility == View.VISIBLE,
-            tabBar = tabBar?.visibility == View.VISIBLE,
+            tabBar = tabBar?.visibility == View.VISIBLE && tabBar?.capsuleHidden() != true,
             fullscreen = activity.isPageFullscreen,
             gpu = KeptPageGeometry.framedPage(currentWebView, incoming) is GpuPage,
         )
@@ -1270,7 +1334,31 @@ internal class LxAppPane(
         }
         val density = activity.resources.displayMetrics.density
         if (density <= 0f) return "null"
-        return String.format(java.util.Locale.US, "%.2f", bar.height / density.toDouble())
+        return String.format(java.util.Locale.US, "%.2f", occludedBottomPx(bar) / density.toDouble())
+    }
+
+    /**
+     * How much of a WebView page's bottom the bar covers, from the window bottom: the capsule's
+     * top edge (not the page margin above it), or the whole strip; nothing while the keyboard
+     * hides the capsule.
+     */
+    private fun occludedBottomPx(bar: TabBar): Int {
+        if (bar.capsuleHidden()) return 0
+        val rootAt = IntArray(2).also { root.getLocationInWindow(it) }
+        val barAt = IntArray(2).also { bar.getLocationInWindow(it) }
+        return (rootAt[1] + root.height - barAt[1] - bar.floatingMarginPx()).coerceAtLeast(0)
+    }
+
+    private var publishedTabBarInset = -1
+
+    /** WebView pages pad by the bar's measure: republish it when the bar's cover changes. */
+    internal fun republishTabBarInsetIfChanged() {
+        val bar = tabBar ?: return
+        if (bar.width <= 0 || !hasAppId) return
+        val inset = if (bar.visibility == View.VISIBLE) occludedBottomPx(bar) else 0
+        if (inset == publishedTabBarInset) return
+        publishedTabBarInset = inset
+        root.post { NativeApi.syncLxAppHostUI(appId) }
     }
 
     fun getCapsuleRectJSON(requestingAppId: String): String {
@@ -2131,6 +2219,8 @@ internal class LxAppPane(
 
             // Update the current WebView reference
             currentWebView = newWebView
+            // The outgoing page's frame, or the cover of it, still shows the material meanwhile.
+            if (keepSwitch || gpuTransitionCover != null) awaitFirstFrame(null)
 
         } catch (e: Exception) {
             LxLog.e(TAG, "Error in coordinated navigation: ${e.message}", e)

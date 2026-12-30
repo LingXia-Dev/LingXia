@@ -220,15 +220,24 @@ impl<A: PlatformAdapter> Inner<A> {
     /// A fine pointer at a logical point, or gone: elements it crossed hear enter or leave.
     /// `moved` is false when content moved under a still pointer: crossings, but no move event.
     pub(super) fn pointer_crossing(self: &Arc<Self>, point: Option<[f32; 2]>, moved: bool) {
-        let effects = {
+        let (effects, glass_repaint) = {
             let mut main = self.main();
             let mut effects = main.interaction.pointer_crossing(point);
+            let mut glass_repaint = false;
             if moved {
                 effects.extend(main.interaction.pointer_hover(point));
+                if main.has_liquid_glass && main.glass_pointer != point {
+                    glass_repaint = main.glass_lights.local(main.glass_pointer)
+                        != main.glass_lights.local(point);
+                    main.glass_pointer = point;
+                }
             }
-            effects
+            (effects, glass_repaint)
         };
         self.deliver(effects);
+        if glass_repaint {
+            self.schedule();
+        }
     }
 
     pub(super) fn set_hovered(self: &Arc<Self>, identity: Option<String>) {
@@ -1311,9 +1320,8 @@ impl<A: PlatformAdapter> Inner<A> {
         let identity = proposal.identity.clone();
         self.queue_input(
             page,
-            // The thumb rests where the page puts it, so even one that refuses the value draws.
             false,
-            false,
+            proposal.continuous,
             Box::new(move |session| session.number_control(commit, handle, &identity, value)),
             Box::new(move |inner, result, _| {
                 let pending = {

@@ -57,6 +57,11 @@ pub trait OverlaySurface: Send + Sync {
     fn write_state(&self, write: StateWrite);
     fn send(&self, message: ToView);
     fn set_input(&self, input: OverlayInput);
+    /// The GPU page the overlay covers, for its glass to look at; `None` for a WebView page or
+    /// nothing to cover, where glass is solid.
+    fn set_beneath(&self, page: Option<i64>) {
+        let _ = page;
+    }
     /// Focused, the overlay takes key focus and the soft keyboard goes; unfocused, focus returns
     /// to what had it.
     fn set_focus(&self, focused: bool);

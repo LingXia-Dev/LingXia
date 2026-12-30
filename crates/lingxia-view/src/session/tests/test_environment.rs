@@ -45,7 +45,7 @@ fn a_test_override_pins_the_appearance_stills_the_caret_and_clears() {
     let read = request(serde_json::json!({"read": true})).unwrap();
     assert_eq!(
         read,
-        serde_json::json!({"appearance": "dark", "still": true, "now": null, "contrast": null, "textScale": null, "language": "en"})
+        serde_json::json!({"appearance": "dark", "still": true, "now": null, "contrast": null, "textScale": null, "language": "en", "glass": null})
     );
     assert!(
         last(&host).contains(&"dark true".to_owned()),

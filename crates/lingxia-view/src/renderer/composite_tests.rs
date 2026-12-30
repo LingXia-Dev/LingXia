@@ -543,6 +543,52 @@ fn glass_page(label: &str, under: &str) -> DisplayList {
     page.layout(96, 96, 1.0).unwrap()
 }
 
+/// Glass cut off by its scroll's edge, just above a box outside that scroll.
+#[cfg(feature = "gpu")]
+fn cut_glass_page(under: &str, glass: &str) -> DisplayList {
+    let module = crate::session::tests::source(&format!(
+        "function render(){{return h('view',{{style:{{height:96,backgroundColor:'#ffffff'}}}},h('view',{{style:{{position:'absolute',left:10,top:62,width:60,height:24,backgroundColor:'{under}'}}}}),h('view',{{style:{{position:'absolute',left:0,top:0,width:96,height:60,overflow:'hidden'}}}},h('view',{{style:{{position:'absolute',left:4,top:40,width:80,height:40,{glass}}}}})))}}"
+    ));
+    let mut page = ViewSession::new(&module).unwrap();
+    page.layout(96, 96, 1.0).unwrap()
+}
+
+#[cfg(feature = "gpu")]
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn glass_cut_off_by_a_clip_follows_what_changes_past_it() {
+    use crate::renderer::gpu::composite::{Compositor, Kept};
+    let domain = crate::renderer::gpu::Context::default();
+    let mut context = domain.lock().unwrap();
+    let id = pollster::block_on(context.device(None)).expect("GPU adapter required");
+    let device = &context.devices[id].device;
+    let queue = &context.devices[id].queue;
+    for glass in ["glass:'regular'", "backdropFilter:'blur(12px)'"] {
+        let mut kept = Compositor::new(device);
+        let before = cut_glass_page("#ff0000", glass);
+        let surface = kept.render_display(&before, device, queue).unwrap();
+        let after = cut_glass_page("#0000ff", glass);
+        let Some(boxes) = after.damage_since(&before, false) else {
+            continue;
+        };
+        let over = Kept {
+            surface,
+            boxes,
+            canvas: after.canvas,
+        };
+        let actual = kept
+            .render_display_over(&after, device, queue, Some(over))
+            .unwrap();
+        let actual = crate::renderer::backdrop_tests::readback(device, queue, actual.texture());
+        let whole = Compositor::new(device)
+            .render_display(&after, device, queue)
+            .unwrap();
+        let whole = crate::renderer::backdrop_tests::readback(device, queue, whole.texture());
+        let worst = actual.iter().zip(&whole).map(|(a, b)| a.abs_diff(*b)).max();
+        assert!(worst <= Some(2), "{glass}: off by {worst:?}");
+    }
+}
+
 #[cfg(feature = "gpu")]
 #[test]
 #[ignore = "requires a GPU adapter"]

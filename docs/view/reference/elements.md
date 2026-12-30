@@ -71,6 +71,7 @@ Children: any elements and text. `dragSnapPoints`, `snapBind`, `snapIndex`, `onS
 | `reorderFixed` | `boolean` |  | On a child of an `onReorder` element: it never lifts, and no child is dropped across it. `fromIndex` and `toIndex` still count it. |
 | `onDrop` | `(event: DropEvent) => void` |  | Makes it a drop target for files dragged in from the desktop: `files` are copies in the lxapp's temp storage (`lx://temp/…`, read them with `lx.fs` or upload them by path; copy one into userdata to keep it), at most 64 a drop; `omitted` names `files` when some could not be copied. The innermost target under the pointer takes the drop. |
 | `onDropOver` | `(event: DropOverEvent) => void` |  | With `onDrop`: called with `over: true` when a file drag enters it and `over: false` when it leaves or drops, so the page can style the target. A drop target nested in another takes the drag from it. |
+| `glassId` | `string` |  | Ties this glass to the glass that replaces it under the same direct parent: give both the same glassId, render one at a time, and one moves into the other. Unique in the page, as `useId()` is. It adds no glass. |
 
 ## `<popover>`
 
@@ -175,6 +176,7 @@ Children: text, or noninteractive content elements (a composed control). `dragSn
 | `onAdjust` | `(event: AdjustEvent) => void` |  | Takes one step, up or down, from an arrow key on the element's axis or a screen reader's adjust; with `aria-valuenow`, the element is a keyboard stop. |
 | `keepFocus` | `boolean` |  | A press leaves the focused editor editing: its caret, selection and keyboard stay, as a format bar above the keyboard needs. |
 | `repeat` | `boolean` |  | Held, it presses again and again, as a held key repeats: once the press is held for the system's long-press time, then every 100 ms until it lifts or slides off, and that release presses nothing more. A held Enter or Space repeats at the keyboard's own rate. For a stepper's minus and plus. |
+| `glassId` | `string` |  | Ties this glass to the glass that replaces it under the same direct parent: give both the same glassId, render one at a time, and one moves into the other. Unique in the page, as `useId()` is. It adds no glass. |
 
 ## `<scroll>`
 

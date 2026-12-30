@@ -37,6 +37,18 @@ pub(crate) fn axis_aligned(transform: Affine) -> bool {
     sx > 0.0 && sy > 0.0 && b == 0.0 && c == 0.0
 }
 
+/// Whether a glass or blurred backdrop can be sampled under `transform`: moved, scaled evenly, or
+/// mirrored as an RTL track is.
+pub(crate) fn takes_backdrop(transform: Affine, glass: bool) -> bool {
+    let [sx, _, _, sy, _, _] = transform.as_coeffs();
+    (sx == sy && axis_aligned(transform)) || (glass && mirrors(transform))
+}
+
+pub(crate) fn mirrors(transform: Affine) -> bool {
+    let [sx, b, c, sy, _, _] = transform.as_coeffs();
+    sx == -sy && sy > 0.0 && b == 0.0 && c == 0.0
+}
+
 pub(crate) fn transformed_clip(
     mut clip: ClipSnapshot,
     transform: Affine,
@@ -191,6 +203,9 @@ pub(crate) enum Paint {
         /// Optional `[min_luma, max_luma]` clamp on the blurred backdrop so chrome materials
         /// (like the dark tab bar) hold 4.5:1 contrast with less opaque tint.
         brightness_clamp: Option<[f32; 2]>,
+        /// Boxed, as are its shapes: every command is as large as the largest.
+        glass: Option<Box<crate::scene::glass::ResolvedGlassMaterial>>,
+        glass_shapes: Option<Box<(Vec<crate::scene::glass::GlassShape>, f32)>>,
     },
     PopBackdrop,
     /// `mask-image`: the subtree draws into its own layer, faded on the way out.
@@ -264,4 +279,14 @@ pub(crate) fn clip_text_box(
         Some(ink) if ink[2] > 0.0 && ink[3] > 0.0 => ink,
         _ => glyph_reach(glyphs, size, skew),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    /// A frame clones, compares and walks its commands: what few of them carry goes in a box.
+    #[test]
+    fn a_command_stays_small() {
+        let size = size_of::<super::Paint>();
+        assert!(size <= 160, "{size} bytes");
+    }
 }

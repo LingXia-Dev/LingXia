@@ -15,6 +15,8 @@ import {
   unwrapExpression,
 } from './source.mjs';
 import { classPieces, stringLiterals } from './class-usage.mjs';
+import { glassLayerWarnings } from './glass.mjs';
+import { authored } from './packages.mjs';
 import { limits } from '../src/generated/contract.js';
 
 /** Literal rows a page may build outside `<list>` before the build suggests virtualizing. */
@@ -88,15 +90,17 @@ function component(checker, tag) {
 }
 
 /** Callbacks whose JSX is built once per row: `.map`/`Array.from` callbacks, `<List renderItem>`, `<list row>`. */
-function rowCallbacks(files) {
+function rowCallbacks(files, checker) {
   const rows = new Set();
   const add = fn => {
     fn = unwrapExpression(fn);
     if (isFunctionLike(fn)) rows.add(fn);
   };
+  // A few items written out are controls, not rows.
+  const few = call => (staticLength(checker, arrayFrom(call) ? call : call.callee.object) ?? Infinity) <= 4;
   for (const file of files) {
     const visit = node => {
-      if (node.type === 'CallExpression' && (mapper(node) || arrayFrom(node))) {
+      if (node.type === 'CallExpression' && (mapper(node) || arrayFrom(node)) && !few(node)) {
         add(node.arguments[arrayFrom(node) ? 1 : 0]);
       }
       if (node.type === 'JSXAttribute' && ['renderItem', 'row'].includes(jsxAttrName(node)) && node.value?.type === 'JSXExpressionContainer') {
@@ -220,56 +224,63 @@ const terminates = statement =>
  * Every row callback and the components it renders, each walked once per set of props its call
  * sites fix. `visitRow(node, props)` sees each node a row can build; branches decided by those
  * props and top-layer content are skipped. Calls with props nobody fixes walk everything.
+ * `visitRow` also gets the last element of the app's own files (`isOwn`) on the way to the node.
  */
-function walkRows(files, checker, visitRow) {
-  const callbacks = rowCallbacks(files);
+function walkRows(files, checker, isOwn, visitRow) {
+  const callbacks = rowCallbacks(files, checker);
   const walked = new Map(), queue = [], ids = new Map();
-  const enqueue = (fn, props) => {
+  const ownNodes = new Set(files.filter(isOwn));
+  const own = node => {
+    while (node.parent) node = node.parent;
+    return ownNodes.has(node);
+  };
+  const enqueue = (fn, props, site) => {
     const id = binding => ids.get(binding) ?? ids.set(binding, ids.size).get(binding);
     const key = [...props].map(([binding, { value }]) => `${id(binding)}=${JSON.stringify(value) ?? 'undefined'}`).join(',');
     const keys = walked.get(fn) ?? walked.set(fn, new Set()).get(fn);
     if (keys.has(key)) return;
     keys.add(key);
-    queue.push([fn, props]);
+    queue.push([fn, props, site]);
   };
-  const walk = (node, props, row) => {
+  const walk = (node, props, row, site) => {
     if (!node || topLayer(node)) return;
-    if (isFunctionLike(node)) return walk(node.body, props, callbacks.has(node));
-    if (row) visitRow(node, props);
+    if (isFunctionLike(node)) return walk(node.body, props, callbacks.has(node), site);
+    if (node.type === 'JSXElement' && own(node)) site = node;
+    if (row) visitRow(node, props, own(node) ? undefined : site);
     if (node.type === 'JSXElement' && /^[A-Z]/.test(jsxTagNameText(tagName(node)))) {
       const fn = component(checker, tagName(node));
-      if (fn?.body) enqueue(fn, callProps(checker, node, fn, props));
+      if (fn?.body) enqueue(fn, callProps(checker, node, fn, props), site);
     }
     const known = condition => evaluate(checker, condition, props);
     if (node.type === 'ConditionalExpression') {
       const test = known(node.test);
-      walk(node.test, props, row);
-      if (!test || test.value) walk(node.consequent, props, row);
-      if (!test || !test.value) walk(node.alternate, props, row);
+      walk(node.test, props, row, site);
+      if (!test || test.value) walk(node.consequent, props, row, site);
+      if (!test || !test.value) walk(node.alternate, props, row, site);
       return;
     }
     if (node.type === 'LogicalExpression' && (node.operator === '&&' || node.operator === '||')) {
       const left = known(node.left);
-      walk(node.left, props, row);
-      if (!left || Boolean(left.value) === (node.operator === '&&')) walk(node.right, props, row);
+      walk(node.left, props, row, site);
+      if (!left || Boolean(left.value) === (node.operator === '&&')) walk(node.right, props, row, site);
       return;
     }
     if (node.type === 'IfStatement') {
       const test = known(node.test);
-      walk(node.test, props, row);
-      if (!test || test.value) walk(node.consequent, props, row);
-      if (node.alternate && (!test || !test.value)) walk(node.alternate, props, row);
+      walk(node.test, props, row, site);
+      if (!test || test.value) walk(node.consequent, props, row, site);
+      if (node.alternate && (!test || !test.value)) walk(node.alternate, props, row, site);
       return;
     }
     if (node.type === 'BlockStatement' || node.type === 'Program') {
       for (const statement of node.body) {
-        walk(statement, props, row);
+        walk(statement, props, row, site);
         // `if (decided) return …`: what follows never runs.
         if (statement.type === 'IfStatement' && terminates(statement.consequent) && known(statement.test)?.value) return;
       }
       return;
     }
-    forEachChild(node, child => { walk(child, props, row); });
+    forEachChild(node, child => { walk(child, props, row, site); });
   };
   // A callback inside a component is walked with the props that component is called with; one in
   // a component no row reaches, or in no component, starts with every prop unknown.
@@ -290,8 +301,8 @@ function walkRows(files, checker, visitRow) {
   };
   const drain = () => {
     while (queue.length) {
-      const [fn, props] = queue.pop();
-      walk(fn.body, props, true);
+      const [fn, props, site] = queue.pop();
+      walk(fn.body, props, true, site);
     }
   };
   for (const callback of callbacks) if (!within(callback, components)) enqueue(callback, new Map());
@@ -303,6 +314,7 @@ function walkRows(files, checker, visitRow) {
 const composites = rule => !rule.when?.state && (
   // Fully transparent draws nothing, so only a partial opacity composites.
   ((rule.style?.opacity ?? 1) > 0 && (rule.style?.opacity ?? 1) < 1) ||
+  Boolean(rule.style?.glass && rule.style.glass !== 'none') ||
   Boolean(rule.backdrop && (rule.backdrop.blur > 0 || (rule.backdrop.saturation ?? 1) !== 1)));
 
 /** PNG and JPEG pixel size from the file header. */
@@ -355,6 +367,21 @@ function renderTimers(files) {
   return warnings;
 }
 
+const rootOf = node => {
+  while (node.parent) node = node.parent;
+  return node;
+};
+
+/** Whether an element of a package asks for glass of its own: a glass variant, a tint or an id to morph by. */
+function packagedGlass(node, checker, isOwn) {
+  const opening = node.openingElement;
+  if (!/^[A-Z]/.test(jsxTagNameText(opening.name))) return false;
+  const from = checker.resolveSymbol(opening.name)?.file;
+  return from !== undefined && !isOwn(from) && opening.attributes.some(attr => attr.type === 'JSXAttribute' && attr.value &&
+    (['glassTint', 'glassId'].includes(jsxAttrName(attr)) || (jsxAttrName(attr) === 'variant' &&
+      stringValue(attr.value.type === 'JSXExpressionContainer' ? attr.value.expression : attr.value)?.startsWith('glass'))));
+}
+
 const mib = bytes => `${(bytes / 1048576).toFixed(1)} MiB`;
 
 /**
@@ -363,8 +390,12 @@ const mib = bytes => `${(bytes / 1048576).toFixed(1)} MiB`;
  * too large to load or larger than any screen paints them.
  */
 export async function perfWarnings(root, files, checker, rulesByName, trackedFiles = null) {
-  const warnings = [], perRow = new Set();
-  walkRows(files, checker, (node, props) => {
+  const warnings = [], perRow = new Set(), glassRows = new Map();
+  const isOwn = file => authored(root, file.fileName);
+  walkRows(files, checker, isOwn, (node, props, site) => {
+    if (node.type === 'JSXElement' && !site) {
+      if (packagedGlass(node, checker, isOwn)) glassRows.set(at(node), `${at(node)}: VIEW_PERF: <${jsxTagNameText(tagName(node))}> draws glass for every row; use a solid variant in rows, or put one glass bar over the list`);
+    }
     if (node.type !== 'JSXAttribute' || !node.value) return;
     const name = jsxAttrName(node);
     const rawExpr = node.value.type === 'JSXExpressionContainer' ? node.value.expression : node.value;
@@ -373,6 +404,9 @@ export async function perfWarnings(root, files, checker, rulesByName, trackedFil
       for (const piece of classPieces(checker, rawExpr, condition => evaluate(checker, condition, props))) {
         for (const cls of piece.text.split(/\s+/).filter(Boolean)) {
           if ((rulesByName.get(cls) ?? []).some(composites)) {
+            // Inside a package the app can only change the element that chose it, and only if it did.
+            if (site && !piece.maybe) perRow.add(`${at(site)}: VIEW_PERF: <${jsxTagNameText(tagName(site))}> draws ${cls} for every row; choose a variant without it, or draw it once around the list`);
+            if (site || !isOwn(rootOf(node))) continue;
             perRow.add(`${at(piece.node)}: VIEW_PERF: ${cls} composites a layer for every row; apply it once to the container, or use a translucent color`);
           }
         }
@@ -384,9 +418,17 @@ export async function perfWarnings(root, files, checker, rulesByName, trackedFil
             isNumericLiteral(prop.value) && prop.value.value > 0 && prop.value.value < 1) {
           perRow.add(`${at(prop)}: VIEW_PERF: opacity composites a layer for every row; apply it once to the container, or use a translucent color`);
         }
+        if (prop.type === 'Property' && !prop.computed && ['glass', 'glassTint'].includes(propKeyName(prop.key))) {
+          const v = stringValue(prop.value);
+          if (v && v !== 'none') {
+            perRow.add(`${at(prop)}: VIEW_PERF: glass composites a backdrop layer for every row; apply it once to the container, or use a translucent color`);
+          }
+        }
       }
     }
   });
+  // A package that picks its class at run time says nothing above.
+  for (const [where, warning] of glassRows) if (![...perRow].some(line => line.startsWith(`${where}: `))) perRow.add(warning);
   const images = [];
   for (const file of files) {
     const visit = node => {
@@ -407,7 +449,7 @@ export async function perfWarnings(root, files, checker, rulesByName, trackedFil
     };
     visit(file);
   }
-  warnings.push(...perRow, ...renderTimers(files));
+  warnings.push(...perRow, ...renderTimers(files), ...glassLayerWarnings(files.filter(isOwn), checker, rulesByName));
   for (const literal of images) {
     const src = stringValue(literal);
     if (!src || /^[a-z][a-z0-9+.-]*:/i.test(src) || src.startsWith('/')) continue;

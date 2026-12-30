@@ -1979,12 +1979,23 @@ impl LxApp {
         Ok(true)
     }
 
+    /// The feedback layer's open dialog looks at the page on top, once that has drawn: until then
+    /// the page before it is still on screen.
+    pub(crate) fn tell_page_shown(&self) {
+        if let Some(layer) = crate::feedback::feedback_layer()
+            && self.current_page().is_ok_and(|page| page.has_drawn())
+        {
+            layer.page_shown(&self.appid);
+        }
+    }
+
     /// Report the stack top to `lx.nav.current` when it changed. Called once at the end of each
     /// navigation, so a back over several pages reports only where it lands.
     pub(crate) fn publish_current_page(&self) {
         let Ok(top) = self.current_page() else {
             return;
         };
+        self.tell_page_shown();
         let top_path = top.path();
         if let Some((plugin_id, _)) = crate::plugin::parse_plugin_page_path(&top_path) {
             let instance = top.instance_id_string();

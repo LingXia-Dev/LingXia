@@ -2,7 +2,7 @@ import { pressChange, changeEnd, pressEnd } from './press.js';
 import { elements, kindOf, admission, limits, commonProps, authoringRules, contentsStyle } from '../generated/contract.js';
 import { foldInsets, clearOfFold } from './fold.js';
 import { resolveClasses, classGeneration, classesUseSizeClass, classEnvFields, classNodeReads, usesViewportUnits, VIEWPORT_FIELDS } from '../style/classes.js';
-import { classElementProblem, gridProblem, gridRefuses, tagHint } from '../style/hints.js';
+import { classElementProblem, glassBackdropProblem, glassMergeProblem, glassPresence, gridProblem, gridRefuses, styleValueProblem, tagHint } from '../style/hints.js';
 import { lowerStyle, paintOnly, mergeStyle } from '../style/lower.js';
 import { h, readNode, isNode, isFragment, entries } from './nodes.js';
 import { render, page } from './state.js';
@@ -130,7 +130,7 @@ const RARE = 1, ARIA = 2, SEMANTIC = 4, DATA = 8;
 const rareKeys = ['title', 'bleed', 'interestFor', 'ref', 'drag', 'snapIndex', 'snapBind', ...pointerCrossing,
   'onPointer', 'onAdjust', 'pointerAxis', 'multiPointer', 'pointerHold', 'onPinch', 'onWheel', 'onPageTurn',
   'onContextMenu', 'onReorder', 'onDrop', 'onDropOver', 'reorderHandle', 'reorderFixed', 'onLayout', 'inert',
-  'aria-actions', 'aria-describedby', 'id'];
+  'aria-actions', 'aria-describedby', 'id', 'glassId'];
 const semanticKeys = ['role', 'tabIndex', 'accessibilityState', 'ariaLabel', 'ariaHidden', 'ariaLive', 'ariaValueNow',
   'ariaValueMin', 'ariaValueMax', 'ariaValueText', 'ariaLevel', 'ariaModal', 'ariaDisabled'];
 const keyBits = new Map();
@@ -456,6 +456,8 @@ function lowerNodeStyle(tag, props, data, extra, inherited, direction, structure
   const author = mergeStyle(direction, tag === 'video' ? videoBacking : undefined, extra, base, every, muted, props.style);
   const flexOnly = author?.display === 'grid' && base && gridRefuses(Object.keys(base).filter(key => !(props.style && key in props.style)));
   if (flexOnly) throw Error(gridProblem(authoredClass(props.className, flexOnly, env), flexOnly));
+  const mergeProblem = author?.glassMerge === undefined ? undefined : styleValueProblem('glassMerge', author.glassMerge);
+  if (mergeProblem) throw Error(mergeProblem);
   if (author?.display === 'contents') contentsRefusal(tag, props, author, extra, classes);
   // A box is a flex column; `flex` alone asks for a row, as `display: flex` does in CSS.
   if ((tag === 'view' || tag === 'page') && (author?.display === 'flex' || author?.display === 'inline-flex') && author.flexDirection === undefined)
@@ -470,12 +472,25 @@ function lowerNodeStyle(tag, props, data, extra, inherited, direction, structure
   } : undefined;
   const refuse = isolatesRefusals() ? refuseStyle : undefined;
   const { fields, typography } = lowerStyle(tag, author, env, inherited, warn, refuse);
+  // The build refuses this on an element of the app's own; here a class may have come through a component.
+  const joins = (style, state) => {
+    if (fields.glassMerge === undefined) return;
+    const problem = glassMergeProblem(author, style);
+    if (!problem) return;
+    delete fields.glassMerge;
+    warn?.('glassMerge', `VIEW_STYLE: ${state ? `${state}: ` : ''}${problem}. Its glass children stay apart`);
+  };
+  joins(author);
+  const paints = (name, delta) => {
+    paintOnly(name, tag, delta);
+    joins(delta, name);
+  };
   const states = {};
   const state = (name, wire, allowed, requirement) => {
     const delta = classes?.[name];
     if (!delta || !Object.keys(delta).length) return;
     if (!allowed) throw Error(`VIEW_STYLE: ${name}: requires ${requirement}, not <${tag}>`);
-    paintOnly(name, tag, delta);
+    paints(name, delta);
     states[wire] = lowerStyle(tag, delta, env, { fontSize: typography.fontSize }, undefined, refuse).fields;
   };
   const takesFocus =
@@ -513,7 +528,7 @@ function lowerNodeStyle(tag, props, data, extra, inherited, direction, structure
   for (const side of ['Top', 'Bottom', 'Start', 'End']) {
     const delta = classes?.[`side${side}`];
     if (!delta || !Object.keys(delta).length) continue;
-    paintOnly(`side-${side.toLowerCase()}`, tag, delta);
+    paints(`side-${side.toLowerCase()}`, delta);
     states[`side${side}`] = lowerStyle(tag, delta, env, { fontSize: typography.fontSize }, undefined, refuse).fields;
   }
   // The core paints `checked:` while the control reads checked, bound or not, and `has-checked:`
@@ -521,17 +536,18 @@ function lowerNodeStyle(tag, props, data, extra, inherited, direction, structure
   const checked = classes?.checked && (disabled ? classes.checked.disabled : readOnly ? classes.checked.readOnly : classes.checked.base);
   if (checked && Object.keys(checked).length) {
     if (!acceptsState('checked', tag)) throw Error(`VIEW_STYLE: checked: requires a <checkbox> or <switch>, not <${tag}>`);
-    paintOnly('checked', tag, checked);
+    paints('checked', checked);
     states.checked = lowerStyle(tag, checked, env, { fontSize: typography.fontSize }, undefined, refuse).fields;
   }
   if (classes?.hasChecked && Object.keys(classes.hasChecked).length) {
-    paintOnly('has-checked', tag, classes.hasChecked);
+    paints('has-checked', classes.hasChecked);
     states.hasChecked = lowerStyle(tag, classes.hasChecked, env, { fontSize: typography.fontSize }, undefined, refuse).fields;
   }
   if (classes?.backdrop && !props[backdropOwner]) throw Error(`VIEW_STYLE: backdrop: styles the backdrop of a <dialog>, a light-dismiss popover or a spotlight, not <${tag}>`);
+  if (classes?.backdrop?.base && glassPresence(Object.keys(classes.backdrop.base))) throw Error(`VIEW_STYLE: backdrop: ${glassBackdropProblem}`);
   // `has-disabled:` depends on descendants, known once the children resolve.
   const hasDisabled = classes?.hasDisabled && Object.keys(classes.hasDisabled).length ? classes.hasDisabled : undefined;
-  if (hasDisabled) paintOnly('has-disabled', tag, hasDisabled);
+  if (hasDisabled) paints('has-disabled', hasDisabled);
   const descendants = hasDisabled ? lowerStyle(tag, hasDisabled, env, { fontSize: typography.fontSize }, undefined, refuse).fields : undefined;
   return { fields, states, typography, author, children: classes?.children, every: classes?.every, descendants, release: classes?.release, ...(clampWarnings.length ? { clampWarnings } : {}) };
 }
@@ -999,6 +1015,10 @@ function resolveElement(tag, original, children, identity, depth, parent, locati
       const ids = typeof props['aria-describedby'] === 'string' ? props['aria-describedby'].trim().split(/\s+/) : [];
       if (!ids.length || ids.length > 8 || ids.some(id => !id || id.length > 256)) throw Error('VIEW_PROP: aria-describedby lists 1..8 element ids');
       wire('ariaDescribedBy', ids.join(' '));
+    }
+    if (props.glassId !== undefined) {
+      if (typeof props.glassId !== 'string' || !props.glassId.length || utf8Bytes(props.glassId, 256) > 256 || /\s/.test(props.glassId)) throw Error('VIEW_ID: glassId is 1..256 UTF-8 bytes without spaces');
+      wire('glassId', props.glassId);
     }
     if (props.id !== undefined) {
       if (typeof props.id !== 'string' || !props.id.length || props.id.length > 256 || /\s/.test(props.id)) throw Error('VIEW_ID: an id is 1..256 characters without spaces');

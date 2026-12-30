@@ -208,11 +208,6 @@ capsule, use the CSS variables; never hard-code platform heights:
 /* Apply this only to controls in the capsule's top band, not the whole page. */
 .page-header {
   padding-inline-end: var(--lx-page-chrome-capsule-inline-end-inset);
-}
-```
-
-```css
-.page-header {
   padding-top: calc(var(--lx-page-chrome-capsule-bottom) + 12px);
 }
 ```

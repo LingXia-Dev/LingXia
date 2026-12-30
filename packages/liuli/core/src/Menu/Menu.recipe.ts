@@ -15,7 +15,7 @@ export const menuParts = {
   itemDescription: 'text',
   itemEnd: 'view',
   itemCheck: 'vector',
-  itemDash: 'view',
+  itemDash: 'vector',
   submenuChevron: 'vector',
   back: 'button',
   radioGroup: 'view',
@@ -38,12 +38,17 @@ export const menuRecipe = {
     base: 'transition duration-fast ease-standard starting:opacity-0 exit:opacity-0',
     /** As wide as its widest item, at least 192 pt, up to 90 % of the screen; past that an item wraps and the menu grows taller. */
     panel: 'min-w-48 max-w-[90vw] p-1 gap-0.5 rounded-container border border-line bg-surface-overlay shadow-raised',
+    /** Liquid Glass floating menu surface. */
+    glass: 'glass-regular bg-transparent border-transparent shadow-none',
+    /** On a phone the glass menu is as round as a sheet; its rows stay concentric. */
+    round: 'rounded-[calc(var(--radius-3xl)*1.4)] p-2',
+    reveal: 'motion-safe:starting:scale-[0.35] motion-safe:exit:scale-[0.55] transition duration-base ease-standard',
     /** The gap between the trigger and the menu, on the side the menu opens to. */
     offset: { bottom: 'mt-1 motion-safe:starting:-translate-y-1', top: 'mb-1 motion-safe:starting:translate-y-1' } satisfies Record<MenuPlacement, string>,
     /** A submenu overlaps its parent by the parent's padding, so the two read as one piece. */
     side: '-ms-1 motion-safe:starting:-translate-x-1 rtl:motion-safe:starting:translate-x-1',
     /** Where a submenu takes the panel, the panel changes height around it. */
-    drill: 'overflow-hidden transition-[height]',
+    drill: 'overflow-hidden transition-[height,opacity,transform]',
     /** At a point: placed in its layer, never `fixed`, since a fixed box in a top layer stops at the bottom safe area. */
     point: 'absolute',
     /** It slides 4 px out from the point, downward or, in the lower part of the page, upward. */
@@ -53,6 +58,8 @@ export const menuRecipe = {
      * tap that closes it. It runs to the edge; the layer pads it by the home indicator's inset.
      */
     docked: 'mt-auto mb-0 mx-0 w-full px-2 pt-2 pb-2 gap-1 rounded-t-dialog rounded-b-none border border-b-0 border-line bg-surface-overlay shadow-modal backdrop:bg-scrim motion-safe:starting:translate-y-4 motion-safe:exit:translate-y-4',
+    /** Docked and of glass: the same sheet clear of every edge. */
+    inset: 'mt-auto mb-2 mx-auto px-2 pt-2 pb-2 gap-1 rounded-[calc(var(--radius-3xl)*1.4)] backdrop:bg-scrim motion-safe:starting:translate-y-4 motion-safe:exit:translate-y-4',
   },
   /** Docked, the menu says what it is for; at a point the thing under the pointer says it. */
   title: {
@@ -73,6 +80,8 @@ export const menuRecipe = {
     /** Concentric with the menu: its radius less the menu's padding. */
     base: 'flex-row items-center gap-3 px-3 py-2 rounded-control text-start text-text hover:bg-text/5 active:bg-text/8 focus-visible:bg-text/8 disabled:opacity-40',
     size: { sm: 'min-h-control-sm', md: 'min-h-control-md', lg: 'min-h-control-lg' } satisfies Record<ButtonSize, string>,
+    /** In a panel as round as a sheet. */
+    round: 'rounded-[calc(var(--radius-3xl)*1.1)]',
   },
   itemIcon: {
     base: 'size-4 shrink-0',
@@ -98,9 +107,9 @@ export const menuRecipe = {
   itemCheck: {
     base: 'size-4 shrink-0 text-accent',
   },
-  /** Partly on: a dash where the check goes, in the check's color and width. */
+  /** Partly on: a dash where the check goes, a glyph like it, since glass keeps ink readable but not a fill. */
   itemDash: {
-    base: 'w-2.5 h-0.5 mx-0.75 shrink-0 rounded-full bg-accent',
+    base: 'size-4 shrink-0 text-accent',
   },
   /** Spaced as the menu spaces its items. */
   radioGroup: {

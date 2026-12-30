@@ -808,7 +808,9 @@ impl NativePage for WindowsPage {
         on_page(self.token, |page| page.host().page_left());
         Ok(())
     }
+    // A hidden page's window keeps its surface either way.
     fn retain_surface(&self, _: bool) -> Result<(), lingxia_error::Error> {
+        on_page(self.token, |page| page.trim_surface());
         Ok(())
     }
     fn automation(&self, request: serde_json::Value, reply: AutomationReply) {
@@ -900,7 +902,12 @@ impl NativeFactory for Factory {
 }
 
 /// Register the GPU page factory; called once at startup.
-pub(crate) fn install() {
+pub(crate) fn install(data_dir: &std::path::Path) {
+    lingxia_view_windows::lingxia_view::renderer::glass_gate::install(Box::new(
+        lingxia_view_windows::lingxia_view::renderer::sentinel::FileStore(
+            data_dir.join("lingxia-glass"),
+        ),
+    ));
     if lxapp::register_gpu_page_view_factory(Arc::new(gpu_page::Binding(Arc::new(Factory))))
         .is_err()
     {

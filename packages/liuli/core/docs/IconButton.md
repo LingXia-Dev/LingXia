@@ -113,7 +113,7 @@ export function InRows() {
 | --- | --- | --- | --- |
 | `label` (required) | `string` |  | The accessible name: what pressing it does ("Delete note"). Not drawn, so it is never optional. |
 | `icon` (required) | `IconRef` |  | The icon, by name or as a definition. |
-| `variant` | `ButtonVariant` | `'ghost'` | In a ButtonGroup the group's variant, unless set here. Quiet by default: an icon button is rarely the main action. |
+| `variant` | `ButtonVariant` | `'ghost'` | In a ButtonGroup the group's variant, unless set here. Quiet by default: an icon button is rarely the main action. `glass` for a control floating over content, `glass-prominent` for the one primary action there. |
 | `size` | `ButtonSize` | `'md'` | 32, 40 or 48 points square. In a ButtonGroup the group's size, unless set here. |
 | `edge` | `ButtonEdge` |  | At the edge of a row: the square's inset hangs past that side, so the icon's drawing lines up with the content edge. |
 | `keepFocus` | `boolean` | `false` | A press leaves the focused editor editing, its caret, selection and keyboard kept: for a format bar. |
@@ -124,6 +124,8 @@ export function InRows() {
 | `hasTooltip` | `boolean` | `true` | Shows `label` as a hint while a pointer rests on it or keyboard focus is on it. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  |  |
+| `glassId` | `string` |  | Ties this button to the glass control that replaces it under the same direct parent, so one moves into the other: both take the same `useId()`, and one is rendered at a time. |
+| `glassTint` | `Color` |  | Tints the glass with a theme or CSS color. Not alone in saying what the button does: a solid look may drop it. |
 | `onClick` | `((event: ClickEvent) => void)` |  | Runs on press, before `clickAction`; `event.timeStamp` is when the press arrived. |
 | `clickAction` | `(() => void \| Promise<unknown>)` |  | An action, such as a Logic action. A returned promise shows the button loading until it settles; a rejection is logged with the label. |
 | `expanded` | `boolean` |  | Whether what the button shows and hides in place is open: read as expanded or collapsed, never drawn. Unset, the button is read as opening nothing. Not for the trigger of a Menu or a Popover, which reports it by itself. |

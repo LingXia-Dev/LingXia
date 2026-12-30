@@ -127,6 +127,8 @@ struct Fake {
     restart: bool,
     /// A target still attaching: frames are declined, never produced some other way.
     pending: std::sync::atomic::AtomicBool,
+    /// This page's GPU surface failed.
+    cpu: std::sync::atomic::AtomicBool,
     /// Presenting only queues the frame, as a CPU raster thread does.
     defer: std::sync::atomic::AtomicBool,
     /// The window around the page is hidden, which the host was not told.
@@ -172,6 +174,9 @@ impl Drop for Encoded {
 
 impl Presenter for Fake {
     type Frame = Encoded;
+    fn on_cpu(&self) -> bool {
+        self.cpu.load(std::sync::atomic::Ordering::Relaxed)
+    }
     fn prepare(
         &self,
         display: DisplayList,
@@ -555,6 +560,7 @@ impl Platform {
                 environment: Mutex::new(Some(fake_environment())),
                 restart: false,
                 pending: Default::default(),
+                cpu: Default::default(),
                 defer: Default::default(),
                 window_gone: Default::default(),
                 no_video: Default::default(),
@@ -5683,15 +5689,18 @@ fn costly_spinner(platform: &Platform, worker: &Arc<ViewWorker>, ahead: bool) ->
     host
 }
 
-#[test]
-fn a_drag_over_builds_too_slow_for_one_interval_keeps_display_rate() {
-    // Moves arrive every refresh; rebuilding for each would drop the frame ahead every time.
+fn slow_drag(
+    page: &str,
+    y: f32,
+    move_x: impl Fn(f32) -> f32,
+) -> (
+    Platform,
+    ViewHost<Fake>,
+    impl Fn(PointerPhase, f32) -> Pointer,
+) {
     let worker = ViewWorker::spawn("test-view").unwrap();
     let platform = Platform::new(&[&worker]);
-    let page = source(&format!(
-        "function render(){{const n=useLocal(0);return h('view',{{onPointer:e=>{{if(e.phase==='up')n.set(n.value+1)}},style:{{width:200,height:200}}}},h('text',{{}},`Lifts ${{n.value}}`),h('view',{{style:{{width:20,height:20,backgroundColor:'#ff0000',animation:{SPIN}}}}}))}}"
-    ));
-    let host = platform.host(&worker, &page, false);
+    let host = platform.host(&worker, page, false);
     host.set_visible(true);
     platform.settle(&[&host]);
     *host.adapter().costs.lock().unwrap() = Some(Costs {
@@ -5702,10 +5711,10 @@ fn a_drag_over_builds_too_slow_for_one_interval_keeps_display_rate() {
     });
     host.model_build_time(Duration::from_millis(11));
     run_timed(&platform, &host, 30);
-    let at = |phase, x: f32| Pointer {
+    let at = move |phase, x: f32| Pointer {
         phase,
         x,
-        y: 100.0,
+        y,
         slop: 8.0,
         velocity: [0.0; 2],
         min_fling: 50.0,
@@ -5718,7 +5727,7 @@ fn a_drag_over_builds_too_slow_for_one_interval_keeps_display_rate() {
     for step in 0..60 {
         // Touches come at any point of the refresh, often while a frame builds ahead.
         run_timed_then(&platform, &host, step % 5, || {
-            host.pointer(at(PointerPhase::Move, 10.0 + step as f32));
+            host.pointer(at(PointerPhase::Move, move_x(step as f32)));
         });
     }
     let rate = presents(&host) - start;
@@ -5729,10 +5738,31 @@ fn a_drag_over_builds_too_slow_for_one_interval_keeps_display_rate() {
         builds <= rate + 2,
         "dragging: {builds} built for {rate} shown"
     );
+    (platform, host, at)
+}
+
+#[test]
+fn a_drag_over_builds_too_slow_for_one_interval_keeps_display_rate() {
+    let page = source(&format!(
+        "function render(){{const n=useLocal(0);return h('view',{{onPointer:e=>{{if(e.phase==='up')n.set(n.value+1)}},style:{{width:200,height:200}}}},h('text',{{}},`Lifts ${{n.value}}`),h('view',{{style:{{width:20,height:20,backgroundColor:'#ff0000',animation:{SPIN}}}}}))}}"
+    ));
+    let (platform, host, at) = slow_drag(&page, 100.0, |step| 10.0 + step);
     // The lift is not a move: it still shows within two frames.
     host.pointer(at(PointerPhase::Up, 70.0));
     run_timed(&platform, &host, 2);
     assert_eq!(last(&host), ["Lifts 1"]);
+}
+
+#[test]
+fn slider_moves_preserve_prepared_frames_while_building_slowly() {
+    let page = source(&format!(
+        "function render(){{const n=useLocal(0);return h('view',{{}},h('slider',{{bind:n,max:200,'aria-label':'Seek',style:{{width:200,height:60}}}}),h('text',{{}},'Value '+n.value),h('view',{{style:{{width:20,height:20,backgroundColor:'#ff0000',animation:{SPIN}}}}}))}}"
+    ));
+    let (platform, host, at) = slow_drag(&page, 44.0, |step| 25.0 + 4.0 * step);
+    assert_ne!(last(&host), ["Value 0"]);
+    host.pointer(at(PointerPhase::Up, 395.0));
+    run_timed(&platform, &host, 6);
+    assert_eq!(last(&host), ["Value 200"]);
 }
 
 #[test]
@@ -8003,6 +8033,8 @@ fn a_select_sheet_is_drivable_and_a_choice_made_elsewhere_closes_it() {
         .value
         .reduced_motion = Some(true);
     host.set_visible(true);
+    // Room for the sheet's toolbar, which floats clear of the edges.
+    resize(&host, 320);
     platform.settle(&[&host]);
     let count = |css: &str| {
         host.automation_request(&serde_json::json!({"op":"query","css":css,"all":true}))
@@ -11011,5 +11043,198 @@ fn an_entry_ends_once_when_the_last_autofillable_field_leaves() {
         out.unwrap().text,
         "ada/secret",
         "both values reached the page"
+    );
+}
+
+#[cfg(feature = "dev")]
+#[test]
+fn a_dev_glass_lock_holds_the_page_and_reports_itself() {
+    let worker = ViewWorker::spawn("test-view").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = platform.host(
+        &worker,
+        &source("function render(){return h('view',{style:{width:60,height:40,glass:'regular'}})}"),
+        false,
+    );
+    // Setting the pin redraws by itself: no frame is requested here.
+    let metrics = |host: &ViewHost<Fake>| {
+        platform.settle(&[host]);
+        let json: serde_json::Value =
+            serde_json::from_str(host.snapshot().unwrap().json()).unwrap();
+        json["metrics"].clone()
+    };
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    assert!(metrics(&host)["glass"]["solidBy"].is_null());
+    let answer = host
+        .automation_request(&serde_json::json!({"op": "environment", "glass": "solid"}))
+        .unwrap();
+    assert_eq!(answer["glass"], "solid");
+    let locked = metrics(&host);
+    assert_eq!(locked["glass"]["solidBy"], "test");
+    assert_eq!(locked["glass"]["page"], "solid");
+    assert!(
+        host.automation_request(&serde_json::json!({"op": "environment", "glass": 2}))
+            .is_err(),
+        "a tier is named"
+    );
+    host.automation_request(&serde_json::json!({"op": "environment", "clear": true}))
+        .unwrap();
+    let free = metrics(&host);
+    assert!(free["glass"]["solidBy"].is_null());
+    assert_eq!(free["glass"]["page"], "glass");
+}
+
+#[test]
+fn a_page_without_a_gpu_surface_leaves_other_pages_their_glass() {
+    let worker = ViewWorker::spawn("test-view").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let glass =
+        source("function render(){return h('view',{style:{width:60,height:40,glass:'regular'}})}");
+    let [failed, other] = [(); 2].map(|()| platform.host(&worker, &glass, false));
+    let cpu = &failed.adapter().cpu;
+    cpu.store(true, std::sync::atomic::Ordering::Relaxed);
+    for (host, cap, by) in [
+        (&failed, "solid", "cpu".into()),
+        (&other, "glass", serde_json::Value::Null),
+    ] {
+        host.set_visible(true);
+        platform.settle(&[host]);
+        let frame: serde_json::Value =
+            serde_json::from_str(host.snapshot().unwrap().json()).unwrap();
+        assert_eq!(frame["metrics"]["glass"]["page"], cap);
+        assert_eq!(frame["metrics"]["glass"]["solidBy"], by);
+    }
+}
+
+/// The bar draws its selected cell only while it slides: a tab switch elsewhere leaves a kept page's
+/// picture as it is.
+#[test]
+fn a_hidden_page_draws_nothing_for_a_tab_switch_and_returns_at_once() {
+    let worker = ViewWorker::spawn("test-hidden-bar").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let page = source("function render(){return h('view',{style:{width:100,height:200}})}");
+    let host = platform.host(&worker, &page, false);
+    let bar = |top: f32, cell: Option<f32>| {
+        let shape = ChromeShape {
+            rect: [10.0, top, 80.0, 48.0],
+            radius: 24.0,
+            lens: cell.map(|x| [x, 4.0, 24.0, 40.0]),
+        };
+        let mut environment = host.adapter().environment.lock().unwrap();
+        environment.as_mut().unwrap().tab_bar = Some(shape);
+    };
+    let frames = || host.adapter().log.lock().unwrap().presented.len();
+    bar(140.0, Some(4.0));
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    host.set_visible(false);
+    platform.settle(&[&host]);
+    let drawn = frames();
+    for cell in [Some(28.0), None] {
+        bar(140.0, cell);
+        host.request_frame();
+        platform.settle(&[&host]);
+        assert_eq!(frames(), drawn, "{cell:?}");
+        assert!(host.frame_is_current(), "{cell:?}");
+    }
+    bar(120.0, None);
+    assert!(!host.frame_is_current(), "the bar itself moved");
+    host.request_frame();
+    platform.settle(&[&host]);
+    assert_eq!(frames(), drawn + 1);
+}
+
+#[test]
+fn glass_that_misses_the_refresh_keeps_its_look_for_the_run() {
+    let worker = ViewWorker::spawn("test-bar-glass").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let page = source("function render(){return h('view',{style:{width:100,height:200}})}");
+    let home = platform.host(&worker, &page, false);
+    let profile = platform.host(&worker, &page, false);
+    // Opened a minute apart: each page's adapter clock has its own origin.
+    *home.adapter().clock.lock().unwrap() = Duration::from_secs(60);
+    for host in [&home, &profile] {
+        host.adapter()
+            .environment
+            .lock()
+            .unwrap()
+            .as_mut()
+            .unwrap()
+            .tab_bar = Some(ChromeShape {
+            rect: [10.0, 140.0, 80.0, 48.0],
+            radius: 24.0,
+            lens: None,
+        });
+        host.adapter()
+            .defer
+            .store(true, std::sync::atomic::Ordering::Release);
+    }
+    // Each frame costs `work_ms` on the GPU, against the 16.7 ms refresh.
+    let draw = |host: &ViewHost<Fake>, work_ms: u64, frames: usize| {
+        for _ in 0..frames {
+            host.request_frame();
+            platform.settle(&[host]);
+            let generation = *host.adapter().log.lock().unwrap().handed.last().unwrap();
+            host.deferred_drawn(
+                generation,
+                true,
+                crate::session::host::DrawStats {
+                    gpu_us: [0, work_ms * 1000, 0, 0],
+                    presenter: None,
+                },
+            );
+            platform.settle(&[host]);
+        }
+    };
+    // The frame handed to the screen waits for its draw, one at a time, with the next prepared
+    // behind it: two cheap draws show a frame prepared now.
+    let bar_tier = |host: &ViewHost<Fake>| {
+        draw(host, 1, 2);
+        host.automation_request(&serde_json::json!({"op": "frame"}))
+            .unwrap()["glass"]["bar"]
+            .clone()
+    };
+    home.set_visible(true);
+    platform.settle(&[&home]);
+    assert_eq!(bar_tier(&home), "glass");
+    // The bar's glass is not the page's, which has none.
+    let frame = home
+        .automation_request(&serde_json::json!({"op": "frame"}))
+        .unwrap();
+    let glass = &frame["glass"];
+    assert_eq!(
+        (&glass["page"], &glass["solidBy"]),
+        (&serde_json::Value::Null, &serde_json::Value::Null)
+    );
+    // Sustained misses are for the next launch: neither this page nor the next changes.
+    draw(&home, 60, 200);
+    assert_eq!(bar_tier(&home), "glass");
+    home.set_visible(false);
+    profile.set_visible(true);
+    platform.settle(&[&home, &profile]);
+    assert_eq!(bar_tier(&profile), "glass");
+}
+
+#[cfg(not(feature = "dev"))]
+#[test]
+fn a_glass_lock_needs_a_dev_build() {
+    let worker = ViewWorker::spawn("test-view").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = platform.host(
+        &worker,
+        &source("function render(){return h('view',{style:{width:60,height:40,glass:'regular'}})}"),
+        false,
+    );
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    let refused = host
+        .automation_request(&serde_json::json!({"op": "environment", "glass": "solid"}))
+        .unwrap_err();
+    assert!(refused.starts_with("E_NOT_SUPPORTED"), "{refused}");
+    assert_eq!(
+        host.automation_request(&serde_json::json!({"op": "environment", "read": true}))
+            .unwrap()["glass"],
+        serde_json::Value::Null
     );
 }

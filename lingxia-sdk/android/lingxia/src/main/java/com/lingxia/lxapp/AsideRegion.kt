@@ -305,7 +305,7 @@ internal class AsideRegion(private val activity: LxAppActivity, private val host
                 Lingxia.localizedString(activity, R.string.lx_aside_show_content, title.orEmpty())
             }
             // The app's accent: the handle reads as the app's own control.
-            ear.color = activity.mainPane.tabBar?.config?.selectedColor ?: palette.title
+            ear.color = activity.mainPane.tabBar?.themedConfig?.selectedColor ?: palette.title
             ear.fill = palette.surface
             ear.stroke = palette.separator
             ear.pressedFill = ColorUtils.compositeColors(palette.secondaryFill, palette.surface)

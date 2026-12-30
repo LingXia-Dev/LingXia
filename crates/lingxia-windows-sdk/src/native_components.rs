@@ -572,7 +572,10 @@ fn create_container(parent: isize, component_id: &str) -> Option<HWND> {
         )
     };
     match container {
-        Ok(container) => Some(container),
+        Ok(container) => {
+            crate::opaque_child::make_opaque(container);
+            Some(container)
+        }
         Err(_) => {
             log::warn!("failed to create native-component container for {component_id}");
             None

@@ -396,6 +396,15 @@ pub fn page_left(owner: i64) {
     }
 }
 
+/// Any thread: the page `owner` names is hidden and keeps its surface; its presenter drops the
+/// targets a new frame draws with.
+pub fn trim_surface(owner: i64) {
+    let weak = ports().get(&owner).map(|(_, _, weak)| weak.clone());
+    if let Some(host) = weak.and_then(|w| w.upgrade()) {
+        host.adapter().trim_surface();
+    }
+}
+
 /// Any thread: deliver an embedded `<webview>` event or readiness flag to `owner`'s host.
 pub fn webview_event(owner: i64, web_id: String, event: lingxia_view::WebViewInbound) {
     let weak = ports().get(&owner).map(|(_, _, weak)| weak.clone());
@@ -445,6 +454,7 @@ extern "system" fn host_release<'a>(mut env: EnvUnowned<'a>, _: JClass<'a>, hand
         // SAFETY: created by `host_create` and released exactly once by Java.
         let host = unsafe { Box::from_raw(handle as *mut Host) };
         ports().remove(&host.adapter().owner);
+        lingxia_view::renderer::beneath::gone(host.adapter().owner);
         host.dispose();
         #[cfg(all(feature = "gpu", target_os = "android"))]
         {
@@ -1633,11 +1643,14 @@ extern "system" fn handle_drag<'a>(
     })
 }
 
-/// Backs the GPU crash sentinel with a file in `directory`, app-private storage that is not
-/// backed up; the first call in a process wins.
+/// Backs the GPU crash sentinel and the glass record with files in `directory`, app-private
+/// storage that is not backed up; the first call in a process wins.
 pub fn install_sentinel(directory: &std::path::Path) {
     lingxia_view::renderer::sentinel::install(Box::new(
         lingxia_view::renderer::sentinel::FileStore(directory.join("lingxia-gpu-sentinel")),
+    ));
+    lingxia_view::renderer::glass_gate::install(Box::new(
+        lingxia_view::renderer::sentinel::FileStore(directory.join("lingxia-glass")),
     ));
 }
 
@@ -1688,6 +1701,11 @@ extern "system" fn attach<'a>(
                 gpu_surface::attach(window, width, height, existing)
             }))
             .unwrap_or_else(|_| Err("VIEW_GPU_LOST: binding the surface panicked".into()));
+            if let Err(error) = &attached
+                && !error.starts_with(lingxia_view::renderer::gpu::SURFACE_REFUSED)
+            {
+                lingxia_view::renderer::glass_gate::without_gpu();
+            }
             let main = host.clone();
             lingxia_view::platform::MainThread::post(
                 host.adapter(),

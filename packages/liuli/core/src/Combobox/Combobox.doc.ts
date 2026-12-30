@@ -55,6 +55,7 @@ export const doc: ComponentDoc = {
       { what: 'error edge', pair: ['danger', 'surface'], minimum: '3:1' },
     ],
     notes: [
+      'The panel is glass by itself, and solid where the device or a setting asks for it; `"glass": "solid"` in the theme turns it off.',
       'The button pattern applies on touch: the field is a button named by `label`; the chosen option, then the help text and status, are read as its description, and it reports expanded while the sheet is open.',
       'With a mouse and keyboard the field is a combobox named by `label` whose value is its text. It reports expanded, and points at the active option, whose name is announced as the arrow keys move, while focus stays in the text.',
       'The options are a listbox named by `label`, each an option that reports selected; `noMatchesLabel` is announced when nothing matches.',

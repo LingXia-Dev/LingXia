@@ -32,6 +32,25 @@ pub fn host_page_edge(dark: bool) -> Option<Rgba> {
     Some(edge.unwrap_or(Rgba([0; 4])))
 }
 
+/// Whether product chrome draws no translucent material: the product is in high contrast, or the
+/// host's theme turns glass off.
+pub fn host_glass_solid() -> bool {
+    high_contrast() || host_looks().is_some_and(|looks| looks.glass_solid())
+}
+
+/// How much of `ground` product chrome lays over a system material that at worst looks like
+/// `beneath`; see [`lingxia_theme::share_over`]. `None` without a host theme.
+pub fn host_ground_share(ground: Role, beneath: Rgba, dark: bool) -> Option<f64> {
+    let looks = host_looks()?;
+    let role = |role| looks.role(role, dark, high_contrast());
+    Some(lingxia_theme::share_over(
+        role(ground),
+        role(Role::Text),
+        role(Role::TextMuted),
+        beneath,
+    ))
+}
+
 /// The host theme's looks, cached by the pack's text, which a dev session may replace.
 pub fn host_looks() -> Option<Arc<ThemeLooks>> {
     Some(looks(Some(&lingxia_host_config::host_theme_pack()?)))

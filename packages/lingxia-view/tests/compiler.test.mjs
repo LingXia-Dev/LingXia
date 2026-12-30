@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, readFile, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, readdir, rm, symlink } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { audioProblems, audit, buildPages, identify, literalAliasHints } from '../compiler/index.mjs';
 import { AUDIO_NODES } from '../src/runtime/audio-nodes.js';
 import { AudioContext } from '../src/runtime/audio.js';
@@ -23,7 +23,10 @@ const flags = (source, pattern) => assert.match(audit(source, 'page.tsx').join('
 async function project(files, run) {
   const root = await mkdtemp(join(tmpdir(), 'lingxia-view-compiler-'));
   try {
-    for (const [name, contents] of Object.entries(files)) await writeFile(join(root, name), contents);
+    for (const [name, contents] of Object.entries(files)) {
+      await mkdir(dirname(join(root, name)), { recursive: true });
+      await writeFile(join(root, name), contents);
+    }
     await run(root, page => build(root, [page ?? 'page.tsx'], join(root, 'dist')));
   } finally { await rm(root, { recursive: true, force: true }); }
 }
@@ -965,7 +968,7 @@ test('VIEW_PERF warnings name literal row sets, per-row layers and oversized bun
   await project({
     'page.tsx': `import { List } from '@lingxia/view';
 const tags = Array.from({ length: 60 }, (_, i) => 'tag' + i);
-const chips = ['a', 'b', 'c'];
+const chips = ['a', 'b', 'c', 'd', 'e'];
 function Row({ label }) {
   return <view className="flex-row backdrop-blur-md hover:opacity-50"><text>{label}</text></view>;
 }
@@ -973,7 +976,7 @@ export function render() {
   return <view>
     {tags.map(tag => <text key={tag}>{tag}</text>)}
     {Array.from({ length: 80 }, (_, i) => <text key={String(i)}>{i}</text>)}
-    {chips.map(chip => <text key={chip} className="opacity-50">{chip}</text>)}
+    {chips.map(chip => <text key={chip} className="opacity-50">{chip}</text>)}{['a', 'b'].map(key => <text key={key} className="opacity-50">{key}</text>)}
     <List items={tags} getKey={tag => tag} renderItem={tag => <Row label={tag} />} />
     <image src="huge.png" alt="" className="w-10 h-10" />
     <image src="small.png" alt="" className="w-10 h-10" />
@@ -1463,4 +1466,163 @@ test('an app stylesheet that sets a package alias to a literal gets a hint; a st
     'theme/index.css:2: VIEW_SCALE: --radius-control is 12px, which does not follow the theme; point it at a step, as the package does: var(--radius-lg)',
     'theme/index.css:5: VIEW_SCALE: --spacing-control-md is 44px, which does not follow the theme; point it at a step, as the package does: calc(var(--spacing) * 10)',
   ]);
+});
+
+test('VIEW_GLASS warns where the glass asked for would not show, and glass utilities replace every fixed glass style', async () => {
+  await project({
+    'node_modules/kit/package.json': '{"name":"kit","type":"module","exports":{".":"./index.tsx"},"peerDependencies":{"@lingxia/view":"*"}}',
+    'node_modules/kit/index.tsx': `import { cx } from '@lingxia/view';
+const variants = { solid: 'bg-surface', glass: 'glass-regular bg-transparent' };
+export function Pill({ variant = 'solid', className }: { variant?: 'solid' | 'glass'; className?: string }) {
+  return <view className={cx(variants[variant], className)} />;
+}`,
+    'page.tsx': `import { Pill } from 'kit';
+import { cx, useLocal } from '@lingxia/view'; export function render() { const on = useLocal(false).value;
+  return <view>
+    <view className="glass-regular bg-surface" />
+    <view className="glass-regular bg-transparent" />
+    <view className="glass-regular bg-text/5" />
+    <Pill className="glass-regular" />
+    <Pill className="glass-regular bg-transparent" />
+    <Pill variant="glass" className="glass-clear" />
+    <view className="scroll-edge-auto"><text>none</text></view>
+    <view className="scroll-edge-auto glass-regular"><text>bar</text></view>
+    <view className="glass-merge"><view><view className="glass-regular" /></view></view>
+    <view className="glass-merge"><view className="glass-regular" /><view className="glass-regular" /></view>
+    <view className="glass-tint-info/40 glass-merge-8" />
+    <view className={cx('glass-regular', on && 'bg-accent')} />
+    <view className={cx('glass-regular', on || 'bg-accent')} />
+    <Pill className="glass-tint-info" />
+    <view className="glass-regular bg-linear-to-r from-accent to-info" />
+    <view className="glass-regular bg-linear-to-r from-text/20 to-transparent" /><view className="glass-regular bg-linear-to-r from-accent via-transparent to-accent" />
+    <view className="glass-merge"><view className="p-2" /><view /></view>
+    <view className="glass-merge"><view className={on ? 'glass-regular' : ''} /></view>
+    <view glassId="a" /><view glassId="b" className="glass-regular glass-tint-info" />
+    <view className="glass-regular md:bg-surface" />
+    <view className="glass-regular bg-surface/40 md:bg-transparent" /><view className="glass-none md:glass-regular md:bg-transparent bg-surface" />
+  </view>;
+}`,
+  }, async (root, build) => {
+    const { warnings } = await build();
+    assert.deepEqual(warnings.filter(line => line.includes('VIEW_GLASS')).map(line => line.replace(/^page\.tsx:(\d+):\d+: VIEW_GLASS: (\S+).*/, '$1 $2')),
+      ['4 bg-surface', '7 glass-regular', '10 scroll-edge-auto', '12 only', '14 glass-tint-info/40', '17 glass-tint-info', '18 bg-linear-to-r', '20 glass-merge', '22 glassId', '23 surface']);
+    assert.ok(warnings.some(line => line.endsWith('glass-tint-info lies under the background Pill draws itself; pass glassTint to a Button or IconButton with a glass variant instead')));
+    await load(root);
+  });
+  await project({ 'page.tsx': `export function render() { return <view className="glass" />; }` }, async (root, build) => {
+    await assert.rejects(build(), /VIEW_CLASS_UNKNOWN: glass is not a Tailwind utility; nearest supported: glass-regular/);
+  });
+  await project({ 'page.tsx': `export function render() { return <view className="glass-regualr glass-prominant" />; }` }, async (root, build) => {
+    await assert.rejects(build(), /glass-regualr is not a Tailwind utility; nearest supported: glass-regular[\s\S]*nearest supported: glass-prominent/);
+  });
+  await project({ 'page.tsx': `export function render() { return <view className="glass-merge-40" />; }` }, async (root, build) => {
+    await assert.rejects(build(), /glass-merge-40: the native renderer does not support a merge distance of 160px: it is 32px at most, glass-merge-8/);
+  });
+  // Glass is a surface for controls: an editor's ground is solid, and a web view draws its own page.
+  for (const element of ['<webview aria-label="w" src="https://example.com" className="glass-regular" />', '<input aria-label="i" className="glass-regular" />']) {
+    await project({ 'page.tsx': `export function render() { return ${element}; }` }, async (root, build) => {
+      await assert.rejects(build(), /glass-regular does not apply to <(webview|input)>/);
+    });
+  }
+  await project({ 'page.tsx': `export function render() { return <image src="a.png" alt="" className="glass-merge" />; }` }, async (root, build) => {
+    await assert.rejects(build(), /glass-merge does not apply to <image>/);
+  });
+  for (const [element, why] of [
+    ['<view className="glass-regular glass-merge"><view className="glass-clear" /></view>', /glass-merge joins the glass of an element's children, and this element is glass itself/],
+    ['<view className="glass-merge dark:glass-regular"><view className="glass-clear" /></view>', /this element is glass itself/],
+    ['<view className="glass-merge has-checked:glass-regular"><view className="glass-clear" /></view>', /this element is glass itself/],
+    ['<view className="glass-regular md:glass-merge"><view className="glass-clear" /></view>', /this element is glass itself/],
+    ['<view className="glass-merge bg-surface"><view className="glass-clear" /></view>', /a background would cover it/],
+    ['<view className="glass-merge backdrop-blur-md"><view className="glass-clear" /></view>', /a backdrop filter would cover it/],
+    ['<page className="glass-merge"><view className="glass-clear" /></page>', /glass-merge does not apply to <page>/],
+    ['<dialog open aria-label="d" onOpenChange={() => {}} className="backdrop:glass-clear" />', /backdrop:glass-clear: a backdrop covers the whole page/],
+    ['<view className="glass-regular starting:glass-clear" />', /starting:glass-clear: glass and its tint do not change as an element enters or leaves/],
+    ['<view className="glass-regular exit:glass-tint-info" />', /exit:glass-tint-info: glass and its tint do not change/],
+    ['<scroll className="scroll-edge-auto" />', /scroll-edge-auto does not apply to <scroll>/],
+    ['<button className="scroll-edge-auto">a</button>', /scroll-edge-auto does not apply to <button>/],
+  ]) {
+    await project({ 'page.tsx': `export function render() { return ${element}; }` }, async (root, build) => {
+      await assert.rejects(build(), error => why.test(error.message) || assert.fail(`${element}: ${error.message}`));
+    });
+  }
+  for (const element of [
+    '<view className="glass-regular md:glass-none md:glass-merge"><view className="glass-clear" /></view>',
+    '<view className="glass-merge bg-transparent dark:bg-transparent"><view className="glass-clear" /></view>',
+    '<view style={{ glass: "none" }} className="glass-regular glass-merge"><view className="glass-clear" /></view>',
+  ]) await project({ 'page.tsx': `export function render() { return ${element}; }` }, async (root, build) => { await build(); });
+  await project({ 'page.tsx': `import { useLocal } from '@lingxia/view'; export function render() { const on = useLocal(false).value; return <view className={on ? 'glass-regular' : 'glass-merge'}><view className="glass-regular" /></view>; }` }, async (root, build) => { await build(); });
+  await project({ 'page.tsx': `export function render() { return <slider aria-label="s" className="thumb:glass-regular" />; }` }, async (root, build) => {
+    await assert.rejects(build(), /thumb: takes glass-clear or glass-none/);
+  });
+});
+
+test('VIEW_PERF glass: a package\'s unused variants are silent, a chosen one names the app\'s element, and branches count once', async () => {
+  const kit = {
+    'node_modules/kit/package.json': '{"name":"kit","type":"module","exports":{".":"./index.tsx"},"peerDependencies":{"@lingxia/view":"*"}}',
+    'node_modules/kit/index.tsx': `import { cx } from '@lingxia/view';
+const variants = { solid: 'bg-surface', glass: 'glass-regular' };
+export function Pill({ variant, group }: { variant?: 'solid' | 'glass'; group?: 'solid' | 'glass' }) {
+  const own = variant ?? group ?? 'solid';
+  return <view className={cx('flex-row', variants[own])} />;
+}
+const Context = { value: undefined as 'solid' | 'glass' | undefined };
+export function Late(props: { variant?: 'solid' | 'glass'; glass?: boolean }) {
+  const look = Context.value ?? props.variant ?? 'solid';
+  return <view className={cx(variants[look])} />;
+}
+export function Ambient() {
+  return <view className={variants[Context.value ?? 'solid']} />;
+}`,
+  };
+  const page = body => `import { Pill, Ambient, Late } from 'kit';
+import { List } from '@lingxia/view';
+export function render() {
+  const items = ['a', 'b'];
+  return <view>${body}</view>;
+}`;
+  const perf = async body => {
+    let found;
+    await project({ ...kit, 'page.tsx': page(body) }, async (root, build) => {
+      found = (await build()).warnings.filter(line => line.includes('VIEW_PERF')).map(line => line.replace(/^page\.tsx:\d+:\d+: VIEW_PERF: /, ''));
+    });
+    return found;
+  };
+  const list = row => `<List items={items} getKey={i => i} renderItem={i => ${row}} />`;
+  assert.deepEqual(await perf(list('<Pill />')), []);
+  assert.deepEqual(await perf(list('<Ambient />')), []);
+  assert.deepEqual(await perf(list('<Pill variant="glass" />')), ['<Pill> draws glass-regular for every row; choose a variant without it, or draw it once around the list']);
+  assert.equal((await perf(list('<view className="glass-regular" />'))).length, 1);
+  assert.deepEqual(await perf(list('<Late variant="glass" />')), ['<Late> draws glass for every row; use a solid variant in rows, or put one glass bar over the list']);
+  assert.deepEqual(await perf(list('<Late glass />')), [], 'a picker draws glass only while it is open');
+  const cards = '<view className="glass-regular" />'.repeat(3);
+  assert.deepEqual(await perf(`{items.length ? <view>${cards}</view> : <view>${cards}</view>}`), [], 'only one branch is drawn');
+  assert.match((await perf(cards + cards))[0], /6 separate glass surfaces at once/);
+  assert.deepEqual(await perf('<view className="glass-regular"><popover id="p"><view className="glass-regular" /></popover></view>'), [], 'a popover opens above the bar');
+  assert.match((await perf('<view className="glass-regular"><view className="glass-clear" /></view>'))[0], /glass inside glass is drawn as a plain fill/);
+});
+
+test('a linked package is no more the app\'s own than an installed one', async () => {
+  await project({
+    'kit/package.json': '{"name":"kit","type":"module","exports":{".":"./index.tsx"},"peerDependencies":{"@lingxia/view":"*"}}',
+    'kit/index.tsx': `import { cx } from '@lingxia/view';
+const variants = { solid: 'bg-surface', glass: 'glass-regular' };
+export function Pill({ variant = 'solid', className }: { variant?: 'solid' | 'glass'; className?: string }) { return <view className={cx(variants[variant], className)} />; }
+const Context = { value: undefined as 'solid' | 'glass' | undefined };
+export function Ambient() { return <view className={variants[Context.value ?? 'solid']} />; }`,
+    'app/page.tsx': `import { Pill, Ambient } from 'kit';
+import { List } from '@lingxia/view';
+export function render() {
+  const items = ['a', 'b'];
+  return <view><Pill className="glass-regular" /><List items={items} getKey={i => i} renderItem={i => <view><Ambient /><Pill variant="glass" /></view>} /></view>;
+}`,
+  }, async root => {
+    const app = join(root, 'app');
+    await mkdir(join(app, 'node_modules'));
+    await symlink('../../kit', join(app, 'node_modules/kit'), 'dir');
+    const { warnings } = await build(app, ['page.tsx'], join(root, 'dist'));
+    assert.deepEqual(warnings.filter(line => /VIEW_(PERF|GLASS)/.test(line)).map(line => line.replace(/^(.*?):\d+:\d+:/, '$1:')), [
+      'page.tsx: VIEW_PERF: <Pill> draws glass-regular for every row; choose a variant without it, or draw it once around the list',
+      'page.tsx: VIEW_GLASS: glass-regular lies under the background Pill draws itself; use its glass prop or glass variant if it has one, else keep it solid',
+    ]);
+  });
 });

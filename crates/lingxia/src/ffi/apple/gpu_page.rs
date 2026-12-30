@@ -16,6 +16,9 @@ mod bridge {
     }
 
     extern "Rust" {
+        #[swift_bridge(swift_name = "gpuPageSelectionLens")]
+        fn gpu_page_selection_lens(token: i64, x: f32, y: f32, width: f32, height: f32);
+
         // The view's size, scale and surroundings after layout; device pixels.
         #[swift_bridge(swift_name = "gpuPageMeasured")]
         fn gpu_page_measured(
@@ -40,6 +43,8 @@ mod bridge {
             hour_cycle: &str,
             first_weekday: u8,
             time_zone: &str,
+            // The bottom tab bar's `[x, y, width, height, radius]` as laid out; empty without one.
+            tab_bar: Vec<f32>,
         );
 
         // Pixels per point the view is shown at when it is not `scale` (a simulated device on
@@ -50,6 +55,9 @@ mod bridge {
         // Page-local simulated fold hinge JSON for Runner foldable postures; empty string clears it.
         #[swift_bridge(swift_name = "gpuPageSetSimulatedHinge")]
         fn gpu_page_set_simulated_hinge(token: i64, hinge_json: &str);
+
+        #[swift_bridge(swift_name = "gpuPageSetReduceTransparency")]
+        fn gpu_page_set_reduce_transparency(enabled: bool);
 
         #[swift_bridge(swift_name = "gpuPageSetVisible")]
         fn gpu_page_set_visible(token: i64, visible: bool);
@@ -360,6 +368,10 @@ mod bridge {
         #[swift_bridge(swift_name = "gpuOverlayWindowClosed")]
         fn gpu_overlay_window_closed(window: u64);
 
+        // The page under overlay `token` covers this box of it, each a share of its size.
+        #[swift_bridge(swift_name = "gpuOverlayPlace")]
+        fn gpu_overlay_place(token: i64, x: f32, y: f32, width: f32, height: f32);
+
         // The app went to the background or memory runs low: kept overlays close.
         #[swift_bridge(swift_name = "gpuOverlayRelease")]
         fn gpu_overlay_release();
@@ -536,6 +548,9 @@ mod bridge {
         // Take key focus, or give it back to the window below.
         #[swift_bridge(swift_name = "GpuOverlays.focus")]
         fn gpu_overlays_focus(token: i64, focused: bool);
+        // The overlay's glass looks at page `page`, 0 for none; Swift says where it lies.
+        #[swift_bridge(swift_name = "GpuOverlays.beneath")]
+        fn gpu_overlays_beneath(token: i64, page: i64);
         #[swift_bridge(swift_name = "GpuOverlays.close")]
         fn gpu_overlays_close(token: i64);
         // Hide the overlay, keeping its window and page; input and focus go back first.
@@ -599,6 +614,10 @@ fn window_top_inset_px(token: i64, scale: f32) -> f32 {
         .unwrap_or(0.0)
 }
 
+fn gpu_overlay_place(token: i64, x: f32, y: f32, width: f32, height: f32) {
+    lingxia_view_apple::lingxia_view::renderer::beneath::place(token, [x, y, width, height]);
+}
+
 fn gpu_overlay_release() {
     #[cfg(feature = "standard")]
     overlay::release();
@@ -606,7 +625,7 @@ fn gpu_overlay_release() {
 
 fn gpu_memory_pressure() {
     lxapp::release_retained_surfaces();
-    lingxia_view_apple::lingxia_view::renderer::cpu::PageScratch::release_all();
+    lingxia_view_apple::release_transient();
     lingxia_view_apple::lingxia_view::memory_pressure();
 }
 
@@ -631,6 +650,7 @@ fn gpu_page_measured(
     hour_cycle: &str,
     first_weekday: u8,
     time_zone: &str,
+    tab_bar: Vec<f32>,
 ) {
     let effective_chrome_top = chrome_top.max(window_top_inset_px(token, scale));
     let facts = lingxia_view_apple::lingxia_view::platform::DeviceFacts {
@@ -668,21 +688,32 @@ fn gpu_page_measured(
             ),
         time_zone: (!time_zone.is_empty()).then(|| time_zone.to_owned()),
         hinge: current_simulated_hinge(token),
-        tab_bar: (chrome_bottom > 0.0).then(|| {
-            lingxia_view_apple::lingxia_view::platform::ChromeShape {
-                rect: [
-                    0.0,
-                    (height as f32 - chrome_bottom).max(0.0),
-                    width as f32,
-                    chrome_bottom,
-                ],
-                radius: 0.0,
-            }
-        }),
+        tab_bar: tab_bar_shape(&tab_bar),
     };
     lxapp::set_system_high_contrast(high_contrast);
     live::record_measured_facts(token, chrome_top, facts.clone());
     with_page(token, |page| page.measured(facts));
+}
+
+// A display-link tick reuses layout facts, including the scale for this surface.
+fn gpu_page_selection_lens(token: i64, x: f32, y: f32, width: f32, height: f32) {
+    live::update_lens(token, [x, y, width, height]);
+}
+
+/// Bar and optional bar-local selection rect in device pixels.
+fn tab_bar_shape(
+    values: &[f32],
+) -> Option<lingxia_view_apple::lingxia_view::platform::ChromeShape> {
+    match *values {
+        [x, y, width, height, radius, ref tail @ ..] if tail.is_empty() || tail.len() == 4 => {
+            Some(lingxia_view_apple::lingxia_view::platform::ChromeShape {
+                rect: [x, y, width, height],
+                radius,
+                lens: tail.try_into().ok(),
+            })
+        }
+        _ => None,
+    }
 }
 
 static SIMULATED_HINGES: std::sync::Mutex<
@@ -704,6 +735,14 @@ fn clear_simulated_hinge(token: i64) {
         .as_mut()
     {
         map.remove(&token);
+    }
+}
+
+fn gpu_page_set_reduce_transparency(enabled: bool) {
+    use lingxia_view_apple::lingxia_view::scene::glass;
+    if glass::reduce_transparency() != enabled {
+        glass::set_reduce_transparency(enabled);
+        live::redraw_materials();
     }
 }
 
@@ -795,10 +834,10 @@ fn gpu_page_chrome_snapshot(
     if pixels == 0 || length as u64 != u64::from(width) * u64::from(height) * 4 {
         return 0;
     }
-    let edge = if edge == 0 {
-        ChromeEdge::Top
-    } else {
-        ChromeEdge::Bottom
+    let edge = match edge {
+        0 => ChromeEdge::Top,
+        1 => ChromeEdge::Bottom,
+        _ => ChromeEdge::Floating,
     };
     // SAFETY: Swift keeps `length` bytes at `pixels` alive for this call.
     let rgba = unsafe { std::slice::from_raw_parts(pixels as *const u8, length) }.to_vec();
@@ -1348,6 +1387,15 @@ mod live {
         > = RefCell::new(HashMap::new());
     }
 
+    // Transparency changes leave DeviceFacts equal, so measured() alone skips the redraw.
+    pub(super) fn redraw_materials() {
+        PAGES.with(|pages| {
+            for page in pages.borrow().values() {
+                page.host().redraw_behind();
+            }
+        });
+    }
+
     pub(super) fn record_measured_facts(
         token: Token,
         raw_chrome_top: f32,
@@ -1356,6 +1404,23 @@ mod live {
         MEASURED_FACTS.with(|slot| {
             slot.borrow_mut().insert(token, (raw_chrome_top, facts));
         });
+    }
+
+    pub(super) fn update_lens(token: Token, rect: [f32; 4]) {
+        let updated = MEASURED_FACTS.with(|slot| {
+            let mut map = slot.borrow_mut();
+            let (_, facts) = map.get_mut(&token)?;
+            let lens = Some(rect.map(|v| v * facts.scale));
+            let bar = facts.tab_bar.as_mut()?;
+            if bar.lens == lens || bar.radius <= 0.0 {
+                return None;
+            }
+            bar.lens = lens;
+            Some(facts.clone())
+        });
+        if let Some(facts) = updated {
+            with_page(token, |page| page.measured(facts));
+        }
     }
 
     fn refresh_window_chrome_insets(token: Token, page: &Page) {
@@ -2013,7 +2078,16 @@ mod live {
     }
 
     /// Register the GPU page factory; called once at startup.
-    pub(crate) fn install() {
+    pub(crate) fn install(data_dir: &str) {
+        // Only an Intel Mac is judged by how it scrolls, so only it keeps a record.
+        #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
+        lingxia_view_apple::lingxia_view::renderer::glass_gate::install(Box::new(
+            lingxia_view_apple::lingxia_view::renderer::sentinel::FileStore(
+                std::path::Path::new(data_dir).join("lingxia-glass"),
+            ),
+        ));
+        #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))]
+        let _ = data_dir;
         if lxapp::register_gpu_page_view_factory(Arc::new(gpu_page::Binding(Arc::new(Factory))))
             .is_err()
         {
@@ -2023,3 +2097,30 @@ mod live {
 }
 
 use live::with_page;
+
+#[cfg(test)]
+mod tests {
+    use super::tab_bar_shape;
+    use lingxia_view_apple::lingxia_view::platform::ChromeShape;
+
+    #[test]
+    fn a_tab_bar_accepts_an_optional_selection_rect() {
+        assert_eq!(
+            tab_bar_shape(&[51.0, 816.0, 312.0, 60.0, 30.0]),
+            Some(ChromeShape {
+                rect: [51.0, 816.0, 312.0, 60.0],
+                radius: 30.0,
+                lens: None
+            })
+        );
+        assert_eq!(
+            tab_bar_shape(&[51., 816., 312., 60., 30., 4., 4., 60., 52.])
+                .unwrap()
+                .lens,
+            Some([4., 4., 60., 52.])
+        );
+        assert_eq!(tab_bar_shape(&[]), None);
+        assert_eq!(tab_bar_shape(&[0.0, 0.0, 414.0, 84.0]), None);
+        assert_eq!(tab_bar_shape(&[0.0, 0.0, 414.0, 84.0, 0.0, 1.0]), None);
+    }
+}

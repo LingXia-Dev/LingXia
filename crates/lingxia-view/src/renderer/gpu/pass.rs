@@ -123,6 +123,18 @@ impl SceneRenderer {
         bindings: &vello_gpu::TextureBindings,
         target: Target<'_>,
     ) -> Result<[u64; 2], String> {
+        self.draw_after(device, queue, scene, bindings, target, &mut Vec::new())
+    }
+
+    pub(crate) fn draw_after(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        scene: &vello_gpu::Scene,
+        bindings: &vello_gpu::TextureBindings,
+        target: Target<'_>,
+        before: &mut Vec<wgpu::CommandBuffer>,
+    ) -> Result<[u64; 2], String> {
         let started = Instant::now();
         // Keep shared scratch uploads and submission atomic across page/pass users.
         let mut state = self
@@ -162,7 +174,7 @@ impl SceneRenderer {
         let started = Instant::now();
         // Vello reuses buffers uploaded via queue.write_*. A later render call
         // must not replace those uploads before this scene has been submitted.
-        queue.submit([commands]);
+        queue.submit(before.drain(..).chain([commands]));
         Ok([encode_us, crate::renderer::micros(started)])
     }
 }

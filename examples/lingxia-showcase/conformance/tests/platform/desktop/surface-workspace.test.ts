@@ -919,7 +919,7 @@ const DESKTOP_HEADER_ACTION_COUNT = 2;
 const DESKTOP_RAIL_ACTION_CELLS = Math.min(DESKTOP_HEADER_ACTION_COUNT + DESKTOP_FOOTER_ACTION_COUNT, 5);
 // The mobile-only Device item is filtered out; every other declared tab is a
 // root page row above dynamic workspaces in the expanded desktop sidebar.
-const SHOWCASE_DESKTOP_TAB_COUNT = 6;
+const SHOWCASE_DESKTOP_TAB_COUNT = 7;
 
 function railActionPoint(host: DesktopWindowInfo, index: number): [number, number] {
   const first = firstRailActionPoint(host, DESKTOP_RAIL_ACTION_CELLS);

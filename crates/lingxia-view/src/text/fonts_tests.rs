@@ -619,3 +619,54 @@ fn a_latin_symbol_between_digits_keeps_the_monospace_face_under_zh() {
         "{glyphs:?}"
     );
 }
+
+/// The text runs of a layout, each with whether its bold is synthesized.
+fn emboldened(face: Vec<u8>, text: &str, weight: f32) -> Vec<bool> {
+    let mut fonts = FontContext {
+        collection: Collection::new(CollectionOptions {
+            shared: false,
+            system_fonts: false,
+        }),
+        source_cache: Default::default(),
+    };
+    let blob = Blob::new(std::sync::Arc::new(face));
+    let (family, _) = fonts.collection.register_fonts(blob, None).remove(0);
+    fonts
+        .collection
+        .set_generic_families(GenericFamily::SansSerif, std::iter::once(family));
+    let mut layouts = LayoutContext::<()>::new();
+    let mut builder = layouts.ranged_builder(&mut fonts, text, 1.0, true);
+    builder.push_default(Generic::SansSerif);
+    builder.push_default(StyleProperty::FontWeight(parley::FontWeight::new(weight)));
+    let mut layout = builder.build(text);
+    layout.break_all_lines(None);
+    layout
+        .lines()
+        .flat_map(|line| line.runs().collect::<Vec<_>>())
+        .map(|run| crate::text::outlines::emboldens(&run))
+        .collect()
+}
+
+#[test]
+fn a_face_with_only_regular_is_emboldened_from_semibold() {
+    let star = || include_bytes!("../session/tests/star.ttf").to_vec();
+    for (weight, bold) in [(400.0, false), (500.0, false), (600.0, true), (700.0, true)] {
+        assert_eq!(emboldened(star(), "\u{2605}", weight), [bold], "{weight}");
+    }
+}
+
+/// A weight axis draws the weight itself.
+#[test]
+fn a_variable_face_is_never_emboldened() {
+    let Ok(face) = std::fs::read("/System/Library/Fonts/SFNS.ttf") else {
+        eprintln!("skipped: host fonts unavailable");
+        return;
+    };
+    for weight in [600.0, 700.0, 900.0] {
+        assert_eq!(
+            emboldened(face.clone(), "Home", weight),
+            [false],
+            "{weight}"
+        );
+    }
+}

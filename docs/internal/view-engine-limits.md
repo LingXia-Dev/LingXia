@@ -24,7 +24,7 @@ decodable and its GPU memory bounded, and page code cannot act on them.
 | `ghosts` | 64 | Removed elements still drawing their exit at once; past it further removals vanish at once. |
 | `layoutMotions` | 256 | Elements moving to a new layout position under `transition-layout` at once; past it further moves land at once. |
 
-Wire ABI: 8. Highest field id: 301.
+Wire ABI: 8. Highest field id: 306.
 
 A graphics driver that crashes while the adapters are listed is not caught: wgpu asks each driver what it
 can do then, before one is chosen and put on record.

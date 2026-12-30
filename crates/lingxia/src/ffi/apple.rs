@@ -297,6 +297,12 @@ mod bridge {
         #[swift_bridge(swift_name = "hostPageEdge")]
         fn host_page_edge(dark: bool) -> String;
 
+        #[swift_bridge(swift_name = "hostGlassSolid")]
+        fn host_glass_solid() -> bool;
+
+        #[swift_bridge(swift_name = "hostGroundShare")]
+        fn host_ground_share(ground: &str, beneath: &str, dark: bool) -> f64;
+
         #[swift_bridge(swift_name = "forwardHostLog")]
         fn forward_host_log(
             level: i32,
@@ -1204,7 +1210,7 @@ pub fn lingxia_init(data_dir: &str, cache_dir: &str, languages: &str) -> bridge:
     lingxia_view_apple::lingxia_view::renderer::sentinel::install_for_faults(std::path::Path::new(
         data_dir,
     ));
-    gpu_page::install();
+    gpu_page::install(data_dir);
     #[cfg(feature = "standard")]
     gpu_page::install_overlays();
     lxapp::add_display_language_effective_listener(Box::new(|_| {
@@ -1362,6 +1368,20 @@ pub fn host_page_edge(dark: bool) -> String {
         Some(edge) => edge.hex(),
         None => String::new(),
     }
+}
+
+/// See [`lxapp::theme::host_glass_solid`].
+pub fn host_glass_solid() -> bool {
+    lxapp::theme::host_glass_solid()
+}
+
+/// See [`lxapp::theme::host_ground_share`]; `beneath` is `#rrggbb`. The least share when there is
+/// no host theme.
+pub fn host_ground_share(ground: &str, beneath: &str, dark: bool) -> f64 {
+    lingxia_theme::Role::from_name(ground)
+        .zip(lingxia_theme::Rgba::parse(beneath))
+        .and_then(|(ground, beneath)| lxapp::theme::host_ground_share(ground, beneath, dark))
+        .unwrap_or(lingxia_theme::LEAST_SHARE)
 }
 
 pub fn forward_host_log(

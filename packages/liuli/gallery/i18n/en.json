@@ -1611,6 +1611,234 @@
     "defaultMessage": "Done today",
     "description": "Heading and spoken name of the list of uploads finished today."
   },
+  "content.liquidGlass.lead": {
+    "defaultMessage": "Liquid Glass is reserved for the floating control, navigation and overlay layer above rich or scrolling content. Content surfaces stay solid so reading stays effortless.",
+    "description": "Lead paragraph of the Liquid Glass foundation guide."
+  },
+  "content.liquidGlass.materials": {
+    "defaultMessage": "Variants",
+    "description": "Section title for the glass variants."
+  },
+  "content.liquidGlass.tierLabel": {
+    "defaultMessage": "Glass variant",
+    "description": "Accessible label for the glass variant segmented control."
+  },
+  "content.liquidGlass.clear": {
+    "defaultMessage": "Clear",
+    "description": "Clear glass variant option."
+  },
+  "content.liquidGlass.regular": {
+    "defaultMessage": "Regular",
+    "description": "Regular glass variant option."
+  },
+  "content.liquidGlass.prominent": {
+    "defaultMessage": "Prominent",
+    "description": "Prominent glass variant option."
+  },
+  "content.liquidGlass.clearTitle": {
+    "defaultMessage": "Clear glass",
+    "description": "Card heading for clear glass."
+  },
+  "content.liquidGlass.clearUse": {
+    "defaultMessage": "Barely tinted, for controls over photos and video. Lay a dim layer under it on bright media.",
+    "description": "Description of clear glass usage."
+  },
+  "content.liquidGlass.regularTitle": {
+    "defaultMessage": "Regular glass",
+    "description": "Card heading for regular glass."
+  },
+  "content.liquidGlass.regularUse": {
+    "defaultMessage": "Blurred and tinted enough to keep solid text and icons readable; give small labels medium weight or more. For toolbars, top bars, menus and floating controls.",
+    "description": "Description of regular glass usage."
+  },
+  "content.liquidGlass.prominentTitle": {
+    "defaultMessage": "Prominent glass",
+    "description": "Card heading for prominent glass."
+  },
+  "content.liquidGlass.prominentUse": {
+    "defaultMessage": "Use the theme accent to highlight one primary floating action. Set glassTint to choose a different color.",
+    "description": "Description of prominent glass usage."
+  },
+  "content.liquidGlass.barHeading": {
+    "defaultMessage": "Lake Tahoe",
+    "description": "Sample heading inside the floating glass TopBar."
+  },
+  "content.liquidGlass.edit": {
+    "defaultMessage": "Edit",
+    "description": "Edit button label in the glass TopBar."
+  },
+  "content.liquidGlass.edited": {
+    "defaultMessage": "Opened editor",
+    "description": "Status text after tapping Edit."
+  },
+  "content.liquidGlass.toolbarLabel": {
+    "defaultMessage": "Media actions",
+    "description": "Accessible label for the floating glass ButtonGroup."
+  },
+  "content.liquidGlass.play": {
+    "defaultMessage": "Play",
+    "description": "Play button label."
+  },
+  "content.liquidGlass.pause": {
+    "defaultMessage": "Pause",
+    "description": "Pause button label."
+  },
+  "content.liquidGlass.played": {
+    "defaultMessage": "Playing preview",
+    "description": "Status text after tapping Play."
+  },
+  "content.liquidGlass.paused": {
+    "defaultMessage": "Preview paused",
+    "description": "Status text after tapping Pause."
+  },
+  "content.liquidGlass.favorite": {
+    "defaultMessage": "Favorite",
+    "description": "Favorite toggle button label."
+  },
+  "content.liquidGlass.share": {
+    "defaultMessage": "Share",
+    "description": "Share action label."
+  },
+  "content.liquidGlass.shared": {
+    "defaultMessage": "Shared item",
+    "description": "Status text after tapping Share."
+  },
+  "content.liquidGlass.overlays": {
+    "defaultMessage": "Floating overlays",
+    "description": "Section title for glass Popover, Menu, Dialog and ActionSheet."
+  },
+  "content.liquidGlass.openPopover": {
+    "defaultMessage": "Popover",
+    "description": "Trigger button for glass Popover."
+  },
+  "content.liquidGlass.popoverTitle": {
+    "defaultMessage": "Solid by default",
+    "description": "Title of the glass Popover."
+  },
+  "content.liquidGlass.popoverBody": {
+    "defaultMessage": "A Popover is solid until you set its glass prop. Menus, pickers, action sheets and alerts are glass already.",
+    "description": "Body text of the glass Popover."
+  },
+  "content.liquidGlass.openMenu": {
+    "defaultMessage": "Menu",
+    "description": "Trigger button for glass Menu."
+  },
+  "content.liquidGlass.menuLabel": {
+    "defaultMessage": "Glass menu actions",
+    "description": "Accessible label for the glass Menu."
+  },
+  "content.liquidGlass.duplicate": {
+    "defaultMessage": "Duplicate",
+    "description": "Duplicate menu action."
+  },
+  "content.liquidGlass.duplicated": {
+    "defaultMessage": "Duplicated item",
+    "description": "Status text after duplicating."
+  },
+  "content.liquidGlass.openDialog": {
+    "defaultMessage": "Dialog",
+    "description": "Trigger button for glass Dialog."
+  },
+  "content.liquidGlass.dialogTitle": {
+    "defaultMessage": "Export album",
+    "description": "Title of the glass Dialog."
+  },
+  "content.liquidGlass.dialogBody": {
+    "defaultMessage": "Full-resolution photos will be exported with their color profile preserved.",
+    "description": "Body of the glass Dialog."
+  },
+  "content.liquidGlass.done": {
+    "defaultMessage": "Done",
+    "description": "Primary confirm button in the glass Dialog."
+  },
+  "content.liquidGlass.openSheet": {
+    "defaultMessage": "Action sheet",
+    "description": "Trigger button for glass ActionSheet."
+  },
+  "content.liquidGlass.sheetTitle": {
+    "defaultMessage": "Photo options",
+    "description": "Title of the glass ActionSheet."
+  },
+  "content.liquidGlass.saveCopy": {
+    "defaultMessage": "Save copy",
+    "description": "Save copy action in the glass ActionSheet."
+  },
+  "content.liquidGlass.saved": {
+    "defaultMessage": "Saved a copy",
+    "description": "Status text after saving a copy."
+  },
+  "content.liquidGlass.guidelines": {
+    "defaultMessage": "Where to use it, and where it shows",
+    "description": "Section title: where to use glass and which devices draw it."
+  },
+  "content.liquidGlass.doTitle": {
+    "defaultMessage": "Use on floating controls and chrome",
+    "description": "Do card heading."
+  },
+  "content.liquidGlass.doBody": {
+    "defaultMessage": "Use the glass variants of Button, IconButton, ToggleButton and ButtonGroup, and the glass prop of TopBar, SearchField, Popover, Tooltip, Dialog, ToastRegion, CommandPalette, JumpToLatest and a compact AudioPlayer. Menu, ActionSheet, AlertDialog and the panels that Select, MultiSelect, Combobox and the date and time inputs open are glass already.",
+    "description": "Do card description."
+  },
+  "content.liquidGlass.dontTitle": {
+    "defaultMessage": "Keep content surfaces solid",
+    "description": "Dont card heading."
+  },
+  "content.liquidGlass.dontBody": {
+    "defaultMessage": "Avoid glass on scrolling list rows, tables, plain form inputs, body text, or nested inside another glass container.",
+    "description": "Dont card description."
+  },
+  "content.liquidGlass.adaptationTitle": {
+    "defaultMessage": "Drawn where the device keeps up",
+    "description": "Adaptation card heading."
+  },
+  "content.liquidGlass.adaptationBody": {
+    "defaultMessage": "The device decides as the app starts. A device whose GPU cannot scroll glass smoothly draws a solid surface, as do high contrast and reduced transparency.",
+    "description": "Adaptation card description."
+  },
+  "content.liquidGlass.liveScroll": {
+    "defaultMessage": "Live scroll beneath floating glass",
+    "description": "Section title for the interactive scrollable media stage beneath floating glass bars."
+  },
+  "content.liquidGlass.openPalette": {
+    "defaultMessage": "Command palette",
+    "description": "Button label to open the Liquid Glass CommandPalette."
+  },
+  "content.liquidGlass.palettePlaceholder": {
+    "defaultMessage": "Search glass actions…",
+    "description": "Placeholder text inside the Liquid Glass CommandPalette."
+  },
+  "content.liquidGlass.searchLabel": {
+    "defaultMessage": "Search glass items",
+    "description": "Accessible label for the floating Liquid Glass SearchField."
+  },
+  "content.liquidGlass.tactileSection": {
+    "defaultMessage": "Thumbs that turn to glass, and glass pickers",
+    "description": "Section heading for transient active glass thumb lenses and floating glass pickers."
+  },
+  "content.liquidGlass.spatialSwitch": {
+    "defaultMessage": "Spatial Audio",
+    "description": "Switch label demonstrating transient clear Liquid Glass thumb lens while pressed."
+  },
+  "content.liquidGlass.spatialHint": {
+    "defaultMessage": "Solid at rest; hold it and the thumb becomes a clear lens.",
+    "description": "Help text explaining transient active Liquid Glass on Switch."
+  },
+  "content.liquidGlass.refractionSlider": {
+    "defaultMessage": "Depth",
+    "description": "Slider label demonstrating transient clear Liquid Glass thumb lens while dragged."
+  },
+  "content.liquidGlass.presetSelect": {
+    "defaultMessage": "Optical profile",
+    "description": "Select label whose floating picker opens in Liquid Glass."
+  },
+  "content.liquidGlass.cityCombobox": {
+    "defaultMessage": "Destination",
+    "description": "Combobox label whose floating dropdown/sheet opens in Liquid Glass."
+  },
+  "content.liquidGlass.cityPlaceholder": {
+    "defaultMessage": "Choose a stop…",
+    "description": "Placeholder for the Liquid Glass Combobox."
+  },
   "category.foundations.title": {
     "defaultMessage": "Foundations",
     "description": "A gallery category: its home row, workspace heading and page title."
@@ -1802,6 +2030,18 @@
   "guide.elevation.summary": {
     "defaultMessage": "Flat, resting, raised and modal surfaces",
     "description": "What a search result for Elevation says it holds."
+  },
+  "guide.liquidGlass.title": {
+    "defaultMessage": "Liquid Glass",
+    "description": "A guide page: its tile, workspace entry and page title."
+  },
+  "guide.liquidGlass.tagline": {
+    "defaultMessage": "Floating controls",
+    "description": "The line on the Liquid Glass tile; one line of a half-width phone tile."
+  },
+  "guide.liquidGlass.summary": {
+    "defaultMessage": "Glass for floating controls, toolbars and menus",
+    "description": "What a search result for Liquid Glass says it holds."
   },
   "guide.motion.title": {
     "defaultMessage": "Motion",

@@ -174,6 +174,7 @@ export function FiltersEmpty() {
 | `autoFocus` | `boolean` | `false` | Focus it when it first appears. |
 | `size` | `FieldSize` | `'md'` |  |
 | `disabled` | `boolean` | `false` |  |
+| `glass` | `boolean` | `false` | Draws the search capsule in Liquid Glass for floating bars and overlays. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the editor. With `filters`: the box is `<id>-box`, a filter `<id>-filter-<index>`, the menu button `<id>-add`, a field in it `<id>-field-<field>`, the editor `<id>-editor`, its Apply and Remove `<id>-apply` and `<id>-remove`, the matches `<id>-panel`, a match `<id>-match-<field>-<value>` and a field's More row `<id>-more-<field>`. |
 

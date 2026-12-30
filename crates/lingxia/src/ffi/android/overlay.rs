@@ -74,6 +74,7 @@ pub(super) fn initialize(env: &mut Env) -> Result<(), jni::errors::Error> {
                 method!("closed", "(J)V", closed),
                 method!("run", "(J)V", run),
                 method!("release", "()V", release),
+                method!("place", "(JFFFF)V", place),
             ],
         )?;
     }
@@ -209,6 +210,23 @@ impl OverlaySurface for AndroidSurface {
         );
     }
 
+    fn set_beneath(&self, page: Option<i64>) {
+        lingxia_view_android::lingxia_view::renderer::beneath::set(self.token, page);
+        let Some(class) = CLASS.get() else { return };
+        let sent = with_env(|env| {
+            env.call_static_method(
+                class,
+                jni_str!("beneath"),
+                jni_sig!("(JJ)V"),
+                &[self.token.into(), page.unwrap_or(0).into()],
+            )?;
+            Ok::<_, jni::errors::Error>(())
+        });
+        if let Err(error) = sent {
+            log::warn!("window overlay page beneath: {error}");
+        }
+    }
+
     fn set_focus(&self, focused: bool) {
         call(jni_str!("focus"), self.token, Some(focused));
     }
@@ -308,6 +326,19 @@ extern "system" fn release(_: EnvUnowned<'_>, _: JClass<'_>) {
     if let Some(feedback) = FEEDBACK.get() {
         feedback.release();
     }
+}
+
+/// Main thread: where the page beneath overlay `token` lies on it, in shares of its size.
+extern "system" fn place(
+    _: EnvUnowned<'_>,
+    _: JClass<'_>,
+    token: i64,
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+) {
+    lingxia_view_android::lingxia_view::renderer::beneath::place(token, [x, y, width, height]);
 }
 
 /// Main thread: a task `AndroidOverlays::after` boxed, run once.

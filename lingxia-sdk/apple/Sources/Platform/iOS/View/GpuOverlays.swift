@@ -56,6 +56,15 @@ public enum GpuOverlays {
         MainActor.assumeIsolated { hosts[token]?.focus(focused) }
     }
 
+    /// `page` moved or came on screen: the overlays that look at it follow.
+    @MainActor static func pageMoved(_ page: GpuPageView) {
+        hosts.values.forEach { $0.follow(page) }
+    }
+
+    static func beneath(token: Int64, page: Int64) {
+        MainActor.assumeIsolated { hosts[token]?.look(at: GpuPages.existingView(for: page)) }
+    }
+
     static func close(token: Int64) {
         MainActor.assumeIsolated { hosts.removeValue(forKey: token)?.close() }
     }
@@ -113,6 +122,11 @@ final class GpuOverlayView: UIView {
         return super.hitTest(point, with: event) ?? self
     }
 
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        host?.place()
+    }
+
     override func didMoveToWindow() {
         super.didMoveToWindow()
         // The presentation it sat on went away: it moves to the one now on top.
@@ -130,6 +144,8 @@ final class GpuOverlayHost: NSObject {
     /// The responder a dialog took focus from, given it back when the dialog goes.
     private weak var previous: UIResponder?
     private var closed = false
+    /// The page the overlay's glass looks at.
+    private weak var beneath: GpuPageView?
 
     init?(token: Int64) {
         guard GpuOverlays.presentation() != nil else { return nil }
@@ -156,6 +172,25 @@ final class GpuOverlayHost: NSObject {
         } else {
             parent.bringSubviewToFront(view)
         }
+    }
+
+    func look(at page: GpuPageView?) {
+        beneath = page
+        place()
+    }
+
+    func follow(_ page: GpuPageView) {
+        if beneath === page { place() }
+    }
+
+    /// Tells the renderer where the page lies on the overlay: it can sit in a pane.
+    func place() {
+        guard let beneath, beneath.window != nil, beneath.window === view.window,
+              view.bounds.width > 0, view.bounds.height > 0 else { return }
+        let box = beneath.convert(beneath.bounds, to: view)
+        gpuOverlayPlace(
+            token, Float(box.minX / view.bounds.width), Float(box.minY / view.bounds.height),
+            Float(box.width / view.bounds.width), Float(box.height / view.bounds.height))
     }
 
     func block(_ block: Bool) {

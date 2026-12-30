@@ -1,5 +1,5 @@
 // Generated from the doc file by scripts/generate.mjs; do not edit.
-import { Actions, Attached, IconsAttached, Vertical, Overflow, Sizes, StateDisabled, Toolbar } from '../../core/src/ButtonGroup/ButtonGroup.examples';
+import { Actions, Attached, IconsAttached, Vertical, Overflow, LiquidGlass, Sizes, StateDisabled, Toolbar } from '../../core/src/ButtonGroup/ButtonGroup.examples';
 import { t } from '@lingxia/view';
 import { Lead, PageSection, Stage, StageGrid } from '../components/Layout';
 import { doc } from '../components/docText';
@@ -22,6 +22,9 @@ export function Content() {
         </Stage>
         <Stage caption={doc("ButtonGroup.examples.Overflow", "Kept to one line: what does not fit moves into a More menu")}>
           <Overflow />
+        </Stage>
+        <Stage caption={doc("ButtonGroup.examples.LiquidGlass", "Liquid Glass: floating buttons over rich content")}>
+          <LiquidGlass />
         </Stage>
       </PageSection>
       <PageSection title={t('section.sizes')}>

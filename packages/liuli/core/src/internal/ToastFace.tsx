@@ -22,13 +22,15 @@ export type ToastFaceProps = {
   onDismiss?: () => void;
   /** The dismiss button's name, with `onDismiss`. */
   dismissLabel?: string;
+  /** Draws the toast card in Liquid Glass. @default false */
+  glass?: boolean;
   className?: string;
   /** On the toast; the action gets `<testid>-action`, the dismiss button `<testid>-dismiss`. */
   'data-testid'?: string;
 };
 
 /** The toast as drawn. Pages show toasts through `ToastRegion` and `useToast()`; this is its face. */
-export function ToastFace({ message, tone = 'neutral', action, loading = false, onDismiss, dismissLabel = liuliText('@liuli.dismiss'), className, 'data-testid': testId, ...attributes }: ToastFaceProps) {
+export function ToastFace({ message, tone = 'neutral', action, loading = false, onDismiss, dismissLabel = liuliText('@liuli.dismiss'), glass = false, className, 'data-testid': testId, ...attributes }: ToastFaceProps) {
   const glyph = toneGlyph[tone];
   // At accessibility text sizes, or with a long action label, the action goes under the message, so the message keeps the card's width.
   const { row, action: actionBox, isStacked: isUnder } = useStackedAction(action !== undefined);
@@ -39,7 +41,7 @@ export function ToastFace({ message, tone = 'neutral', action, loading = false, 
     </view>
   );
   return (
-    <view ref={action !== undefined ? row : undefined} data-testid={testId} {...dataOf(attributes)} aria-busy={loading || undefined} className={cx(r.toast.base, onDismiss === undefined && r.toast.plain, className)}>
+    <view ref={action !== undefined ? row : undefined} data-testid={testId} {...dataOf(attributes)} aria-busy={loading || undefined} className={cx(r.toast.base, glass && r.toast.glass, onDismiss === undefined && r.toast.plain, className)}>
       {(loading || glyph) && (
         // One slot for the glyph and the spinner, on the message's first line.
         <FirstLine strut={r.message.type}>

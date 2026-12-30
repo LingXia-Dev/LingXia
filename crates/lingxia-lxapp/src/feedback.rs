@@ -77,6 +77,10 @@ pub trait FeedbackLayer: Send + Sync {
     fn dismiss(&self, appid: &str);
     /// `appid` closed: its toast and dialogs go.
     fn forget(&self, appid: &str);
+    /// `appid` shows another page: a dialog open over it looks at that one.
+    fn page_shown(&self, appid: &str) {
+        let _ = appid;
+    }
     /// The product's contrast preference changed; every open layer takes it.
     fn contrast_changed(&self);
     /// Open the layer over `appid`'s window hidden, so its first item shows without the cost of

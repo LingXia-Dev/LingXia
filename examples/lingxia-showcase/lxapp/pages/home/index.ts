@@ -35,6 +35,9 @@ export default definePage({
       setDisplayLanguage(preference: string) {
         return lx.control.preferences.language.set(preference);
       },
+      openLiquidGlass() {
+        return lx.nav.go({ tab: 'liquid-glass' });
+      },
       async greet({ name }: { name: string }) {
         page.update(d => {
           d.greetName = name;

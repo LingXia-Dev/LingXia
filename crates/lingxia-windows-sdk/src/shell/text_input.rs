@@ -200,6 +200,7 @@ fn begin_inline_edit_impl(
     let Ok(edit) = edit else {
         return false;
     };
+    crate::opaque_child::make_opaque(edit);
 
     // Same font `chrome::draw_text` uses; a shared cache entry, not owned by
     // the control.
@@ -401,6 +402,7 @@ fn create_search_overlay(host: HWND, edit: HWND, rect: RECT) -> Option<HWND> {
             Some(edit.0),
         )
         .ok()
+        .inspect(|overlay| crate::opaque_child::make_opaque(*overlay))
         .inspect(|overlay| add_search_tooltips(*overlay))
     }
 }

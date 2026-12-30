@@ -474,6 +474,9 @@ pub struct DragSnapshot {
     pub bounce: f64,
     /// Per point: resting there leaves no part of the element in the viewport (set by composition).
     pub hides: Vec<bool>,
+    /// At the range's `[least, greatest]` point the element sits flush with the page's edge there, so
+    /// moving on would open a gap behind it: it stops hard (set by composition).
+    pub stops: [bool; 2],
     /// An exit ghost's copy: drawn at the element's offset, but it takes no input.
     pub ghost: bool,
 }
@@ -491,6 +494,14 @@ impl DragSnapshot {
             .copied()
             .fold(f32::NEG_INFINITY, f32::max);
         (min, max)
+    }
+
+    /// `offset`, kept from opening a gap at an edge the element stops at.
+    pub fn stopped(&self, offset: f32) -> f32 {
+        let (min, max) = self.range();
+        let [least, greatest] = self.stops;
+        let offset = if least { offset.max(min) } else { offset };
+        if greatest { offset.min(max) } else { offset }
     }
 
     /// The offset `identity`'s drag takes from a frame's offsets.

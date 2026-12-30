@@ -101,7 +101,7 @@ class LxAppCapsuleButtons {
         republishPageChrome()
     }
 
-    private static func republishPageChrome() {
+    static func republishPageChrome() {
         guard let appId = LxAppCore.currentAppId, !appId.isEmpty else { return }
         DispatchQueue.main.async {
             _ = syncLxAppHostUI(appId)
@@ -181,10 +181,17 @@ class LxAppCapsuleButtons {
     @MainActor
     static weak var activeTabBarView: LingXiaTabBar?
 
-    /// Get measured immersive bottom tab bar height (including bottom safe area) in points.
+    /// What an immersive bottom tab bar covers of the page, from the window's bottom edge, in
+    /// points: a strip's height (home-indicator inset included), or from a capsule's top.
     nonisolated public static func getImmersiveTabBarInset(appid: RustStr, callback_id: UInt64) {
         let appId = appid.toString()
         Task { @MainActor in
+            // The keyboard hides a capsule, which then covers nothing.
+            if LxAppCore.currentAppId == appId, let tabBar = activeTabBarView, tabBar.appId == appId,
+               tabBar.capsuleHidden || tabBar.atTop {
+                let _ = onCallback(callback_id, true, "0.00")
+                return
+            }
             guard LxAppCore.currentAppId == appId,
                   let tabBar = activeTabBarView,
                   tabBar.appId == appId,

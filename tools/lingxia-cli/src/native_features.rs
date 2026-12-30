@@ -383,6 +383,8 @@ mod tests {
             "lingxia-platform/dev",
             "lingxia-logic/dev",
             "lingxia-lxapp/dev",
+            // The glass tier lock benchmarks use.
+            "lingxia-view/dev",
         ];
         const PRODUCT: &[&str] = &[
             "standard",
@@ -443,6 +445,7 @@ mod tests {
                 "lingxia-control-runtime/test-runtime",
                 "lingxia-automation/system-answer",
                 "lingxia-lxapp/dev",
+                "lingxia-view/dev",
             ] {
                 assert!(
                     dev.contains(feature),

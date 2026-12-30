@@ -128,6 +128,7 @@ export const demos = {
     contained: { testId: 'lab-contained', title: 'lab.demo.scrolling.contained.title', try: 'lab.demo.scrolling.contained.try' },
   },
   appearance: {
+    liquidGlass: { testId: 'lab-liquid-glass', title: 'lab.demo.appearance.liquidGlass.title', try: 'lab.demo.appearance.liquidGlass.try' },
     theme: { testId: 'lab-appearance', title: 'lab.demo.appearance.theme.title', try: 'lab.demo.appearance.theme.try' },
     direction: { testId: 'lab-direction', title: 'lab.demo.appearance.direction.title', try: 'lab.demo.appearance.direction.try' },
     state: { testId: 'lab-variants', title: 'lab.demo.appearance.state.title', try: 'lab.demo.appearance.state.try' },

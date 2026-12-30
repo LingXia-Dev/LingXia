@@ -56,6 +56,14 @@ last committed for its identity. A difference starts an implicit instance from t
 from the in-flight sample if one runs, to the new one. Resolving natively is what lets a state
 variant or a theme change animate without the View re-running.
 
+- A page-unique `glassId` pairs successive glass controls under the same direct
+  parent. Only position, size and four corner radii carry over. Input, focus and
+  semantics follow normal node identity. Grouped surfaces sample each child before fusion. Top-layer roots and
+  outgoing nodes with explicit exits cannot supply a replacement's geometry.
+  Explicit layout or size timing wins. Otherwise geometry uses a 300 ms critically
+  damped spring, independent of press transforms. Reduced motion skips the handoff.
+- Anchored glass panels with a centred scale transition pivot around the invoker
+  after placement, including a flip. Off-centre origins keep their authored pivot.
 - A node seen for the first time enters from its `starting:` values, or appears at its value
   without them.
 - A removed node with `exit:` values leaves toward them as a ghost: only the outermost removed

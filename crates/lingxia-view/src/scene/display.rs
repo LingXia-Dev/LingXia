@@ -32,9 +32,15 @@ pub struct DisplayList {
     pub(crate) web_pictures: bool,
     /// A window overlay: no frame fill, and the surface composites with alpha.
     pub(crate) see_through: bool,
+    /// The page's frame under an overlay, for its glass alone.
+    #[cfg(feature = "gpu")]
+    pub(crate) underlay: Option<crate::renderer::gpu::underlay::Underlay>,
     /// The frame fill under the page: its palette's canvas, so nothing it leaves bare is lighter.
     pub(crate) canvas: [u8; 4],
     pub(crate) retained: Arc<RetainedLayout>,
+    /// Optional live pointer/touch specular light position in device pixels for Liquid Glass.
+    pub(crate) glass_light_pos: Option<[f32; 2]>,
+    pub(crate) glass_press_glow: Option<[f32; 4]>,
     /// Anchored popovers this composition placed on another side than authored, by identity.
     pub(crate) flipped: HashMap<String, crate::scene::anchor::LogicalSide>,
     /// Anchored popovers whose content wants more height than their side has: the height each
@@ -125,16 +131,19 @@ impl SceneKey {
 pub enum ChromeEdge {
     Top,
     Bottom,
+    /// A tab bar floating under the top bars, touching neither edge.
+    Floating,
 }
 
 impl ChromeEdge {
-    pub const ALL: [Self; 2] = [Self::Top, Self::Bottom];
+    pub const ALL: [Self; 3] = [Self::Top, Self::Bottom, Self::Floating];
 
     /// Image sources no page can name: a page's `src` may not hold NUL.
     pub(crate) fn source(self) -> &'static str {
         match self {
             Self::Top => "\0chrome:top",
             Self::Bottom => "\0chrome:bottom",
+            Self::Floating => "\0chrome:floating",
         }
     }
 
@@ -155,6 +164,28 @@ impl ChromeEdge {
 }
 
 impl DisplayList {
+    /// Whether any glass in this frame shows what lies beneath it.
+    #[cfg(feature = "gpu")]
+    pub(crate) fn has_see_through_glass(&self) -> bool {
+        self.commands.iter().any(|paint| {
+            matches!(
+                paint,
+                Paint::Backdrop { glass: Some(material), .. }
+                    if material.mode != crate::scene::glass::GlassTier::Solid
+            )
+        })
+    }
+
+    /// Where the pointer lights the glass, in device pixels.
+    pub fn set_glass_light_pos(&mut self, pos: Option<[f32; 2]>) {
+        self.glass_light_pos = pos;
+    }
+
+    /// The glow of a press on glass, `(x, y, radius, intensity)` in device pixels.
+    pub fn set_glass_press_glow(&mut self, glow: Option<[f32; 4]>) {
+        self.glass_press_glow = glow;
+    }
+
     /// Node `index`'s bounds and visible bounds where layout puts it, animations aside: what
     /// list windows and the on-screen test go by.
     pub(crate) fn at_rest(&self, index: usize) -> [[f32; 4]; 2] {
@@ -272,6 +303,40 @@ impl DisplayList {
         });
     }
 
+    /// Keep the inserted decoration in its owner's animation span.
+    pub(crate) fn insert_before_paint(&mut self, at: usize, paints: Vec<Paint>) {
+        let len = paints.len();
+        self.commands.splice(at..at, paints);
+        for span in &mut self.animated {
+            if span.commands.start > at {
+                span.commands.start += len;
+            }
+            if span.commands.end > at {
+                span.commands.end += len;
+            }
+        }
+        for (_, range) in &mut self.input_paints {
+            if let Some(range) = range {
+                if range.start >= at {
+                    range.start += len;
+                    range.end += len;
+                } else if range.end > at {
+                    range.end += len;
+                }
+            }
+        }
+        for (_, start) in &mut self.selectable_paints {
+            if *start >= at {
+                *start += len;
+            }
+        }
+        if let Some(caret) = &mut self.caret_paint
+            && *caret >= at
+        {
+            *caret += len;
+        }
+    }
+
     /// Draw `paints` like [`Self::push_overlay`], but under a modal top layer the host lifts
     /// over its bars: just before their snapshots, so the dialog and its scrim cover them too.
     pub(crate) fn push_under_top_layer(
@@ -382,8 +447,36 @@ impl DisplayList {
     }
 
     /// Draw no frame fill: what the page leaves clear shows the window beneath.
+    /// Its glass looks at `underlay`; without one it would see only the scrim, near black, so it
+    /// is solid.
     pub fn set_see_through(&mut self) {
         self.see_through = true;
+        #[cfg(feature = "gpu")]
+        let lit = self.underlay.is_some();
+        #[cfg(not(feature = "gpu"))]
+        let lit = false;
+        for paint in &mut self.commands {
+            if let Paint::Backdrop {
+                glass: Some(material),
+                ..
+            } = paint
+                && !lit
+            {
+                material.mode = crate::scene::glass::GlassTier::Solid;
+                // Unblurred, a trace of the window beneath reads as ghosted words.
+                material.fallback_fill[3] = 1.0;
+            }
+        }
+    }
+
+    /// A copy to compare the next frame with, holding no other page's texture.
+    #[cfg(feature = "gpu")]
+    pub(crate) fn for_damage(&self) -> Self {
+        let mut list = self.clone();
+        if let Some(underlay) = &mut list.underlay {
+            underlay.release();
+        }
+        list
     }
 
     /// Whether the surface must composite with alpha: a see-through page or a live web hole.
@@ -399,6 +492,30 @@ impl DisplayList {
             Paint::WebHole { key, picture, .. } => self.held_live(key, picture),
             _ => false,
         })
+    }
+
+    /// Where the frame is cut open to live web views, in device pixels.
+    #[cfg(feature = "gpu")]
+    pub(crate) fn web_holes(&self) -> Result<Vec<kurbo::Rect>, String> {
+        let (mut transform, mut holes) = (Affine::IDENTITY, Vec::new());
+        for paint in &self.commands {
+            match paint {
+                Paint::Transform(matrix) => transform = checked_paint_transform(*matrix)?,
+                Paint::WebHole {
+                    key,
+                    picture,
+                    degraded,
+                    ..
+                } if !degraded || self.held_live(key, picture) => {
+                    if let Some(Some(bounds)) = self.paint_box(paint, transform)? {
+                        let [x, y, w, h] = bounds.map(|v| f64::from(v * self.scale));
+                        holes.push(kurbo::Rect::new(x, y, x + w, y + h).inflate(1.0, 1.0));
+                    }
+                }
+                _ => {}
+            }
+        }
+        Ok(holes)
     }
 
     /// A degraded web view with no picture yet: held live and still rather than left empty.
@@ -993,28 +1110,68 @@ impl DisplayList {
                     saturation,
                     opacity,
                     brightness_clamp,
+                    glass,
+                    glass_shapes,
                     ..
                 } => {
-                    let [sx, _, _, sy, _, _] = transform.as_coeffs();
-                    if sx != sy || !axis_aligned(transform) {
+                    let sy = transform.as_coeffs()[3];
+                    let mirrored = glass.is_some() && crate::scene::paint::mirrors(transform);
+                    if !crate::scene::paint::takes_backdrop(transform, glass.is_some()) {
                         return Err(
                             "VIEW_TRANSFORM: backdrops need a uniform, unrotated transform".into(),
                         );
                     }
-                    let clip = transformed_clip(*clip, transform)?.scaled(self.scale);
+                    // RTL tracks mirror the whole subtree. Reflect the geometry before
+                    // sampling so the underlying page and the light stay in screen space.
+                    let place = |mut clip: ClipSnapshot| -> Result<ClipSnapshot, String> {
+                        let matrix = if mirrored {
+                            clip.bounds[0] = -clip.bounds[0] - clip.bounds[2];
+                            clip.radii = clip.radii.map(|[tl, tr, br, bl]| [tr, tl, bl, br]);
+                            transform * Affine::scale_non_uniform(-1.0, 1.0)
+                        } else {
+                            transform
+                        };
+                        Ok(transformed_clip(clip, matrix)?.scaled(self.scale))
+                    };
+                    let clip = place(*clip)?;
                     let [min_luma, max_luma] = brightness_clamp.unwrap_or([0.0, 1.0]);
                     groups.push(2);
-                    Some(Some(Step::Push(Layer::Backdrop {
-                        clip,
-                        blur: blur * self.scale * sx as f32,
-                        saturation: crate::scene::color_filter::Saturation::with_luma_clamp(
-                            *saturation,
-                            min_luma,
-                            max_luma,
-                        )?,
-                        opacity: *opacity,
-                        paint: index,
-                    })))
+                    if let Some(mut material) = glass.as_deref().copied() {
+                        let scale = self.scale * sy as f32;
+                        material.pixel_scale = self.scale;
+                        material.blur_radius = (material.blur_radius * scale).clamp(0.0, 256.0);
+                        material.edge_width = (material.edge_width * scale).clamp(0.0, 128.0);
+                        let (shapes, merge_k) = match glass_shapes.as_deref() {
+                            Some((group_shapes, k)) if !group_shapes.is_empty() => {
+                                let mut scaled = Vec::with_capacity(group_shapes.len());
+                                for shape in group_shapes {
+                                    let c = place(shape.to_clip())?;
+                                    scaled.push(crate::scene::glass::GlassShape::from_clip(c));
+                                }
+                                (scaled, (k * scale).clamp(0.0, 64.0 * self.scale))
+                            }
+                            _ => (vec![crate::scene::glass::GlassShape::from_clip(clip)], 0.0),
+                        };
+                        Some(Some(Step::Push(Layer::LiquidGlass {
+                            shapes,
+                            merge_k,
+                            material,
+                            opacity: *opacity,
+                            paint: index,
+                        })))
+                    } else {
+                        Some(Some(Step::Push(Layer::Backdrop {
+                            clip,
+                            blur: blur * self.scale * sy as f32,
+                            saturation: crate::scene::color_filter::Saturation::with_luma_clamp(
+                                *saturation,
+                                min_luma,
+                                max_luma,
+                            )?,
+                            opacity: *opacity,
+                            paint: index,
+                        })))
+                    }
                 }
                 Paint::Mask { mask, .. } => {
                     groups.push(3);
@@ -1107,11 +1264,14 @@ impl DisplayList {
                     Exit::Cut([x, y, x + w, y + h])
                 }
                 Paint::Opacity { .. } | Paint::Mask { .. } => Exit::Keep,
-                Paint::Backdrop { clip, .. } => {
+                Paint::Backdrop { clip, glass, .. } => {
                     let [x, y, w, h] = transformed_clip(*clip, transform)?
                         .scaled(self.scale)
                         .extent();
-                    Exit::Hold([x, y, x + w, y + h])
+                    let margin = glass
+                        .as_ref()
+                        .map_or(0.0, |m| m.paint_margin(self.scale, transform));
+                    Exit::Hold([x - margin, y - margin, x + w + margin, y + h + margin])
                 }
                 Paint::Blur { radius, .. } => {
                     let [sx, _, _, sy, _, _] = transform.as_coeffs();
@@ -1161,6 +1321,43 @@ impl DisplayList {
             extents.push([0, 0, self.width, self.height]);
         }
         Ok(extents)
+    }
+
+    /// The device box each drawn index of a plan's spans can touch, the canvas fill first; empty
+    /// for one that paints nothing itself.
+    #[cfg(feature = "gpu")]
+    pub(crate) fn reaches(&self) -> Result<Vec<[f32; 4]>, String> {
+        let whole = [0.0, 0.0, f32::from(self.width), f32::from(self.height)];
+        let mut transform = Affine::IDENTITY;
+        let mut reaches = Vec::with_capacity(self.commands.len() + 1);
+        reaches.push(whole);
+        for paint in self.commands.iter() {
+            reaches.push(match paint {
+                Paint::Transform(matrix) => {
+                    transform = checked_paint_transform(*matrix)?;
+                    EMPTY
+                }
+                Paint::Clip(_)
+                | Paint::Opacity { .. }
+                | Paint::Mask { .. }
+                | Paint::Backdrop { .. }
+                | Paint::Blur { .. }
+                | Paint::PopClip
+                | Paint::PopOpacity
+                | Paint::PopBackdrop
+                | Paint::PopMask(_)
+                | Paint::PopBlur => EMPTY,
+                _ => match self.paint_box(paint, transform)? {
+                    Some(Some(b)) => {
+                        let [x, y, w, h] = b.map(|v| v * self.scale);
+                        [x - 2.0, y - 2.0, x + w + 2.0, y + h + 2.0]
+                    }
+                    Some(None) => EMPTY,
+                    None => whole,
+                },
+            });
+        }
+        Ok(reaches)
     }
 
     /// The logical box `paint` can touch under `transform`: `Some(None)` when it paints nothing,

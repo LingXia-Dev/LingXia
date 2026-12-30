@@ -419,9 +419,10 @@ pub fn inject_wheel(
     Ok(count as u32)
 }
 
-/// Memory pressure: pages drop what their CPU frames reuse.
+/// Memory pressure: pages drop memory kept only to speed up coming frames.
 pub fn release_transient() {
     lingxia_view::renderer::cpu::PageScratch::release_all();
+    render::run(lingxia_view::renderer::surfaces::release_transient);
 }
 
 /// A key moved ArkUI focus to page `token`: keyboard focus walks into it. Main thread only.
@@ -710,7 +711,9 @@ impl Page {
         })
         .unwrap_or(0);
         if id != 0 {
-            crate::render::run(move || lingxia_view::renderer::surfaces::trim(id));
+            lingxia_view::renderer::beneath::trim(id, move || {
+                crate::render::run(move || lingxia_view::renderer::surfaces::trim(id));
+            });
         }
     }
 
@@ -733,6 +736,7 @@ impl Page {
 
 impl Drop for Page {
     fn drop(&mut self) {
+        lingxia_view::renderer::beneath::gone(self.token);
         let (host, node) = pages::remove(self.token);
         let Some(host) = host else {
             return;

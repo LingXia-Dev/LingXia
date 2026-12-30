@@ -42,6 +42,9 @@ public final class GpuPage extends FrameLayout {
                     frameReported = presented(token, content.getConnectionGeneration());
                     if (frameReported) {
                         GpuOverlays.prewarm();
+                        java.util.ArrayList<Runnable> waiters = new java.util.ArrayList<>(presentedWaiters);
+                        presentedWaiters.clear();
+                        for (Runnable waiter : waiters) waiter.run();
                     } else if (!frameWaitLogged) {
                         frameWaitLogged = true;
                         android.util.Log.d("LingXia.Nav", "first frame of " + webTag + " not its current view's; reporting the next");
@@ -128,6 +131,11 @@ public final class GpuPage extends FrameLayout {
     public void revealOnFirstFrame(Runnable then) { content.revealOnFirstFrame(then); }
     public void afterCurrentFrame(androidx.core.util.Consumer<Boolean> completed) { content.afterCurrentFrame(completed); }
     public boolean hasLiveFrame() { return content.hasLiveFrame(); }
+    private final java.util.ArrayList<Runnable> presentedWaiters = new java.util.ArrayList<>();
+    /** Run {@code then} once a frame of this page's current view is on screen; at once if one is. */
+    public void whenPresented(Runnable then) {
+        if (frameReported) then.run(); else presentedWaiters.add(then);
+    }
 
     /** {@code worker} keys the View worker; pages of one app session share it. */
     public static void create(long token, String appId, String worker, String path, String webTag, String pageInstanceId, String source, boolean logic) {
@@ -140,6 +148,11 @@ public final class GpuPage extends FrameLayout {
         });
     }
 
+    /** Main thread: page {@code token}'s drawn content, or null. */
+    static android.view.View contentOf(long token) {
+        GpuPage page = PAGES.get(token);
+        return page == null ? null : page.content;
+    }
     public static void connect(long token, long generation) {
         MAIN.post(() -> { GpuPage page = PAGES.get(token); if (page != null) { page.frameReported = false; page.frameWaitLogged = false; page.content.connect(generation); } });
     }

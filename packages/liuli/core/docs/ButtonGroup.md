@@ -185,6 +185,32 @@ export function Vertical() {
 }
 ```
 
+### Liquid Glass toolbar
+
+```tsx
+import { Said } from '../example';
+import { Button } from '@liulidesign/core/Button';
+import { IconButton } from '@liulidesign/core/IconButton';
+import { ButtonGroup } from '@liulidesign/core/ButtonGroup';
+
+/** Floating Liquid Glass toolbar: glass buttons stay apart at rest and run together where a press swells one. */
+export function LiquidGlass() {
+  return (
+    <Said>
+      {say => (
+        <view className="relative overflow-hidden rounded-container bg-gradient-to-br from-accent/35 via-info/30 to-hue-6/35 p-5">
+          <ButtonGroup label="Media actions" variant="glass" data-testid="glass-group">
+            <Button label="Play" startIcon="play" onClick={() => say('Playing')} />
+            <Button label="Share" startIcon="share" onClick={() => say('Sharing')} />
+            <IconButton icon="more" label="More actions" onClick={() => say('More')} />
+          </ButtonGroup>
+        </view>
+      )}
+    </Said>
+  );
+}
+```
+
 ## Props
 
 | Prop | Type | Default | Description |
@@ -193,7 +219,7 @@ export function Vertical() {
 | `children` (required) | `Child` |  | Button, IconButton and ToggleButton elements; in a group that is not attached, ButtonGroupDivider and ButtonGroupSpacer between them. |
 | `attached` | `boolean` | `false` | Joins the buttons edge to edge, for actions of one kind. A row too long for one line comes apart and wraps, each button whole, as apart ones do. |
 | `size` | `ButtonSize` |  | The size of every button that sets none. |
-| `variant` | `ButtonVariant` |  | The variant of every button that sets none. |
+| `variant` | `ButtonVariant` |  | The variant of every button that sets none. `glass` for controls floating over content; attached, they are one surface. |
 | `orientation` | `ButtonGroupOrientation` | `'horizontal'` | `vertical` stacks the buttons, each as wide as the widest; Up and Down move between them as Left and Right do. |
 | `overflow` | `ButtonGroupOverflow` | `'wrap'` | What a row too long for one line does. `wrap` breaks it onto more lines, each button whole; `menu` keeps one line and moves buttons, from the end, into a More menu, each a row of it. Not in a vertical group. |
 | `disabled` | `boolean` | `false` | Disables every button in the group. |
@@ -211,7 +237,7 @@ export function Vertical() {
 ## What an app may override
 
 - `className`: classes merged after the component's own, so they win.
-- It reads no Liuli scale token.
+- Scale tokens it reads, set in the app's stylesheet under `@theme`: `--radius-control`.
 - Color roles it paints with, set by the theme: `line`.
 
 ## Accessibility

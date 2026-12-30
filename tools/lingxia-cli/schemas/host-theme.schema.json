@@ -5,6 +5,15 @@
   "additionalProperties": false,
   "errorMessage": "A theme has no such key.",
   "properties": {
+    "glass": {
+      "enum": [
+        "auto",
+        "solid"
+      ],
+      "description": "`solid` draws glass as a plain fill on every device; `auto` leaves it to the device, and undoes a `solid` this theme extends. How glass looks is not a theme's to say. On a desktop, `solid` also makes the sidebar plain `shell`.",
+      "errorMessage": "\"auto\" or \"solid\".",
+      "suggestSortText": "01"
+    },
     "accent": {
       "description": "The color of buttons, links and what is selected; charts, tags and soft grounds are computed from it. One color is enough: it is made lighter or darker only where it would not read. A look you name is used exactly as you wrote it.",
       "anyOf": [
@@ -67,7 +76,7 @@
           }
         }
       ],
-      "suggestSortText": "01"
+      "suggestSortText": "02"
     },
     "colors": {
       "description": "The other colors, and colors of your own. One color is enough: LingXia makes it work in light and dark. Grounds, lines and text name their look. What you leave out is LingXia's and goes with what you write; what is computed you may still write. A look you name is used exactly; high contrast is made from both and may move it.",
@@ -1004,7 +1013,7 @@
         "doNotSuggest": true,
         "errorMessage": "Not the name of a color: lowercase words with dashes, such as brand-band."
       },
-      "suggestSortText": "02"
+      "suggestSortText": "03"
     },
     "font": {
       "description": "The faces of text. \"system\" is the platform's own.",
@@ -1039,7 +1048,7 @@
           "suggestSortText": "03"
         }
       },
-      "suggestSortText": "03"
+      "suggestSortText": "04"
     },
     "text-size": {
       "description": "The sizes of text, each with the height of its line: \"16/24\". The colors of text are in `colors`.",
@@ -1240,7 +1249,7 @@
         }
       },
       "errorMessage": "Sizes of text by step, such as { \"base\": \"16/24\" }.",
-      "suggestSortText": "04"
+      "suggestSortText": "05"
     },
     "radius": {
       "description": "How round corners are, in pixels: 0 is square, 10 the default, 24 the most. The number is the corner of buttons and fields; the others follow. Or single steps: { \"lg\": 12 }.",
@@ -1316,7 +1325,7 @@
           }
         }
       ],
-      "suggestSortText": "05"
+      "suggestSortText": "06"
     },
     "spacing": {
       "description": "One step of space, in pixels: `p-4` is four of them. Default 4.",
@@ -1330,7 +1339,7 @@
           "body": "^${1:4}"
         }
       ],
-      "suggestSortText": "06"
+      "suggestSortText": "07"
     },
     "duration": {
       "description": "How long movement takes, in milliseconds.",
@@ -1380,7 +1389,7 @@
           "suggestSortText": "03"
         }
       },
-      "suggestSortText": "07"
+      "suggestSortText": "08"
     },
     "ease": {
       "description": "How movement starts and ends, as in CSS: \"ease-out\" or \"cubic-bezier(0, 0, 0.2, 1)\".",
@@ -1409,14 +1418,14 @@
           "suggestSortText": "03"
         }
       },
-      "suggestSortText": "08"
+      "suggestSortText": "09"
     },
     "extends": {
       "description": "A theme file to start from, by its path from this one, such as \"./brand.json\". What this file writes wins.",
       "type": "string",
       "pattern": "^\\.\\.?/",
       "patternErrorMessage": "A path from this file, such as \"./brand.json\".",
-      "suggestSortText": "09"
+      "suggestSortText": "10"
     },
     "$schema": {
       "description": "Gives your editor this help.",
@@ -1426,7 +1435,7 @@
           "body": "../.lingxia/theme.schema.json"
         }
       ],
-      "suggestSortText": "10"
+      "suggestSortText": "11"
     }
   },
   "definitions": {

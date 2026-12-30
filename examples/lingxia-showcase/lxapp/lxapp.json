@@ -1,7 +1,7 @@
 {
   "appId": "lingxia-showcase",
   "appName": "LingXia Showcase",
-  "version": "1.7.25",
+  "version": "1.7.26",
   "minRuntime": "0.40.0",
   "nativeExtensions": {
     "com.example.echo": "1.3"
@@ -40,6 +40,13 @@
         },
         "page": "perf-lab",
         "icon": "public/tab-perf.svg"
+      },
+      {
+        "label": {
+          "message": "tab.liquidGlass"
+        },
+        "page": "liquid-glass",
+        "icon": "public/tab-glass.svg"
       },
       {
         "label": {

@@ -258,17 +258,33 @@ fn present_chrome(page: &mut ViewSession, at: Duration, width: u16) -> (Chrome, 
 }
 
 fn snapshot(page: &mut ViewSession, generation: u64) {
-    use crate::scene::display::ChromeEdge;
+    let edge = crate::scene::display::ChromeEdge::Top;
+    snapshot_at(page, edge, generation, [0.0, 0.0, 400.0, 40.0]);
+}
+
+fn snapshot_at(
+    page: &mut ViewSession,
+    edge: crate::scene::display::ChromeEdge,
+    generation: u64,
+    rect: [f32; 4],
+) {
     let rgba = vec![255u8; 4 * 4 * 2];
-    page.set_chrome_snapshot(
-        ChromeEdge::Top,
-        generation,
-        &rgba,
-        4,
-        2,
-        [0.0, 0.0, 400.0, 40.0],
-    )
-    .unwrap();
+    page.set_chrome_snapshot(edge, generation, &rgba, 4, 2, rect)
+        .unwrap();
+}
+
+#[test]
+fn a_tab_bar_floating_under_the_title_bar_has_a_snapshot_of_its_own() {
+    let (mut page, _) = opened("dialog");
+    snapshot(&mut page, 1);
+    let floating = crate::scene::display::ChromeEdge::Floating;
+    snapshot_at(&mut page, floating, 2, [100.0, 50.0, 200.0, 40.0]);
+    let (chrome, generation) = present_chrome(&mut page, frame_time(300), W as u16 * 2);
+    assert_eq!(generation, 2);
+    let bound: Vec<_> = (chrome.images.iter())
+        .filter_map(|(_, bounds, bound)| bound.then_some(*bounds))
+        .collect();
+    assert_eq!(bound, [[0.0, 0.0, 200.0, 20.0], [50.0, 25.0, 100.0, 20.0]]);
 }
 
 #[test]

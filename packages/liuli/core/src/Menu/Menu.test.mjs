@@ -53,8 +53,50 @@ test('an item is named by its label alone; its second line is its description', 
   assert.equal(screen.getByTestId('sort-name').props.ariaDescribedBy, undefined);
 });
 
-test('the menu panel is the raised surface with a hairline border and the raised shadow, so it separates from the page in dark themes', async () => {
-  const screen = await renderExample('Menu/Menu', 'Basic');
+test('a plain menu is regular glass whatever its rows; custom content or glass={false} makes it solid', async () => {
+  const screen = await renderPage(`
+    import { Menu } from '@liulidesign/core/Menu';
+    import { Button } from '@liulidesign/core/Button';
+    export function render() {
+      const actions = [{ label: 'Copy', 'data-testid': 'copy', onClick: () => {} }];
+      const mixed = [...actions, { label: 'Info', description: 'Size and date', onClick: () => {} }, { type: 'divider' },
+        { type: 'checkbox', label: 'All', value: false, indeterminate: true, onChange: () => {}, 'data-testid': 'all' },
+        { label: 'Delete', variant: 'destructive', onClick: () => {} }];
+      return <page>
+        <Menu label="Actions" items={actions}><Button label="Open" data-testid="auto" /></Menu>
+        <Menu label="Mixed" items={mixed}><Button label="Mixed" data-testid="mixed" /></Menu>
+        <Menu label="Noted" items={actions} footer={<text>Note</text>}><Button label="Noted" data-testid="noted" /></Menu>
+        <Menu label="More" items={actions} glass={false}><Button label="More" data-testid="solid" /></Menu>
+        <Menu label="More" items={actions} header={false}><Button label="More" data-testid="absent" /></Menu>
+      </page>;
+    }
+  `);
+  screen.press(screen.getByTestId('auto'));
+  assert.equal(menus(screen)[0].props.glass, 'regular');
+  screen.press(screen.getByTestId('copy'));
+  screen.press(screen.getByTestId('mixed'));
+  assert.equal(menus(screen)[0].props.glass, 'regular', 'one more row never changes the panel');
+  const dash = screen.getByTestId('all').children.at(-1);
+  assert.deepEqual([dash.tag, dash.props.color], ['vector', 'accent'], 'the mixed mark is ink, which glass keeps readable');
+  screen.press(screen.getByTestId('copy'));
+  screen.press(screen.getByTestId('absent'));
+  assert.equal(menus(screen)[0].props.glass, 'regular', 'a header that comes out false is none');
+  screen.press(screen.getByTestId('copy'));
+  for (const id of ['noted', 'solid']) {
+    screen.press(screen.getByTestId(id));
+    assert.equal(menus(screen)[0].props.glass, undefined, id);
+    screen.press(screen.getByTestId('copy'));
+  }
+});
+
+test('a solid menu uses the raised surface with a hairline border and the raised shadow, so it separates from the page in dark themes', async () => {
+  const screen = await renderPage(`
+    import { Menu } from '@liulidesign/core/Menu';
+    import { Button } from '@liulidesign/core/Button';
+    export function render() {
+      return <page><Menu label="Sort" glass={false} items={[{ label: 'Name', onClick: () => {} }]}><Button label="Sort" data-testid="sort" /></Menu></page>;
+    }
+  `);
   screen.press(screen.getByTestId('sort'));
   const menu = menus(screen)[0];
   assert.equal(menu.props.background, 'surface-overlay');
@@ -139,10 +181,12 @@ test('StateMixed: a set partly on reads as mixed with a dash; a press turns all 
   screen.press(screen.getByTestId('labels-menu'));
   const all = () => screen.getByTestId('labels-all');
   assert.deepEqual([all().props.ariaChecked, all().props.mixed], [0, 1]);
-  assert.ok(all().children.some(node => node.tag !== 'vector' && node.props.ariaHidden && !node.children.length), 'a hidden dash');
-  assert.ok(!all().children.some(node => node.tag === 'vector'), 'no check while mixed');
+  const mark = () => JSON.stringify(all().children.find(node => node.tag === 'vector')?.props);
+  const dash = mark();
+  assert.ok(dash, 'a dash');
   screen.press(all());
   assert.deepEqual([all().props.ariaChecked, all().props.mixed], [1, undefined]);
+  assert.notEqual(mark(), dash, 'the check takes the dash’s place');
   assert.equal(screen.getByTestId('label-Travel').props.ariaChecked, 1);
   screen.press(all());
   assert.deepEqual([all().props.ariaChecked, all().props.mixed], [0, undefined]);
@@ -523,12 +567,13 @@ const ask = async (screen, id, pointer) => {
 };
 const status = screen => screen.queryAll(node => node.props.role === 'status').map(node => node.text ?? node.children.map(child => child.text).join('')).join('');
 
-test('Context: from a finger the menu docks over a scrim, edge to edge alike; an item runs its action and closes it', async () => {
+test('Context: from a finger the menu docks over a scrim, clear of both sides alike; an item runs its action and closes it', async () => {
   const screen = await renderExample('Menu/Menu', 'Context');
   await ask(screen, 'note-coast', 'touch');
   const sheet = screen.getByTestId('note-coast-panel');
   assert.notEqual(sheet.props.position, 'fixed', 'placed in its layer: a fixed box stops at the bottom safe area');
-  assert.deepEqual([sheet.props.marginLeft ?? 0, sheet.props.marginRight ?? 0], [0, 0], 'the sheet is as far from one edge as from the other');
+  assert.deepEqual([sheet.props.marginLeft, sheet.props.marginRight], ['auto', 'auto'], 'the sheet is as far from one edge as from the other');
+  assert.equal(sheet.props.marginBottom, 8, 'glass floats clear of the bottom edge');
   assert.equal(screen.getByTestId('note-coast-panel-backdrop').props.background, 'scrim', 'the page is dimmed under it');
   const remove = screen.queryAll(node => node.tag === 'text' && node.text === 'Delete');
   assert.deepEqual(remove.map(node => node.props.color), ['danger'], 'a destructive item is named in the danger role');
@@ -650,4 +695,41 @@ test('Context: at a point the menu opens toward the inline end, mirrored in righ
   assert.equal((await at(ltr, 200)).props.insetInlineStart, 90, 'a 300 pt menu at 200 of 390 moves in to end at the page\'s edge');
   const rtl = await renderExample('Menu/Menu', 'Context', { env: { direction: 'rtl' } });
   assert.equal((await at(rtl, 300)).props.insetInlineStart, 90, 'its start edge, the right one, at the point: 390 - 300');
+});
+
+test('a glass menu on a narrow window eases its height with its reveal, so a submenu does not jump', async () => {
+  const screen = await renderPage(`
+    import { Menu } from '@liulidesign/core/Menu';
+    import { Button } from '@liulidesign/core/Button';
+    export function render() {
+      return <page><Menu label="More" items={[{ label: 'Move', items: [{ label: 'Inbox', onClick: () => {} }] }]}><Button label="More" data-testid="more" /></Menu></page>;
+    }
+  `, { viewport: { width: 390, height: 800 } });
+  screen.press(screen.getByTestId('more'));
+  const { glass, transition } = menus(screen)[0].props;
+  assert.equal(glass, 'regular');
+  assert.deepEqual(wire(transition).properties, ['size', 'opacity', 'transform']);
+});
+
+test('on a phone a glass menu is as round as a sheet and its rows follow; wide, or with a header, it is not', async () => {
+  const source = `
+    import { Menu } from '@liulidesign/core/Menu';
+    import { Button } from '@liulidesign/core/Button';
+    const items = [{ label: 'Copy', onClick: () => {}, 'data-testid': 'copy' }];
+    export function render() { return <page>
+      <Menu label="Plain" items={items}><Button label="Plain" data-testid="plain" /></Menu>
+      <Menu label="Headed" glass header={<text>Hi</text>} items={items}><Button label="Headed" data-testid="headed" /></Menu>
+    </page>; }
+  `;
+  const shape = async (env, id) => {
+    const screen = await renderPage(source, env);
+    screen.press(screen.getByTestId(id));
+    return [menus(screen)[0].props.radius, screen.getByTestId('copy').props.radius];
+  };
+  const phone = { env: { sizeClass: 'compact', viewport: { width: 390, height: 800 } } };
+  const [panel, row] = await shape(phone, 'plain');
+  assert.ok(Math.abs(panel - 8 - row) < 1, `concentric: ${panel} and ${row}`);
+  assert.ok(panel > 30);
+  assert.ok((await shape(phone, 'headed'))[0] < 20);
+  assert.ok((await shape({ env: { sizeClass: 'regular', viewport: { width: 1024, height: 768 } } }, 'plain'))[0] < 20);
 });

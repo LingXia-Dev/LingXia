@@ -30,6 +30,8 @@ export const commandPaletteRecipe = {
   panel: {
     base: 'p-0 gap-0 overflow-hidden border-line',
     dialog: 'mb-auto bg-surface-overlay shadow-modal transition duration-fast ease-standard starting:opacity-0 exit:opacity-0',
+    /** Liquid Glass floating command palette. */
+    glass: 'glass-regular bg-transparent border-transparent shadow-none',
     /** In the page: a card the size of what holds it. */
     inline: 'self-stretch rounded-container border bg-surface',
     regular: 'w-[90%] max-w-140 max-h-[70vh] rounded-dialog border',

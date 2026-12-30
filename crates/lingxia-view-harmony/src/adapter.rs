@@ -568,7 +568,14 @@ impl Presenter for HarmonyAdapter {
         generation: CommitTicket,
     ) -> Result<Option<Frame>, String> {
         if self.see_through.load(Ordering::Relaxed) {
-            display.set_see_through();
+            lingxia_view::renderer::beneath::see_through(
+                &mut display,
+                self.token,
+                self.gpu.load(Ordering::Acquire),
+                |id| surfaces::presenter(id).ok().flatten(),
+            );
+        } else {
+            lingxia_view::renderer::beneath::presents(self.token, self.gpu.load(Ordering::Acquire));
         }
         match self.route() {
             Route::Wait => Ok(None),
@@ -584,6 +591,16 @@ impl Presenter for HarmonyAdapter {
             })),
             Route::Cpu => Ok(Some(Frame::Cpu(Box::new(display), generation))),
         }
+    }
+
+    fn on_cpu(&self) -> bool {
+        self.route() == Route::Cpu
+    }
+
+    fn overlay(&self) -> Option<i64> {
+        self.see_through
+            .load(Ordering::Relaxed)
+            .then_some(self.token)
     }
 
     fn metrics(&self, frame: &Frame) -> Option<serde_json::Value> {

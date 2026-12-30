@@ -1,4 +1,5 @@
 import { childrenToArray, cx, elementKey, elementType, useContext, useLocal, type BoxSize, type Child } from '@lingxia/view';
+import { useInGlassBar } from '../internal/cluster';
 import type { ButtonSize, ButtonVariant } from '../Button/Button';
 import { ButtonGroupContext } from '../internal/buttonGroup';
 import { AnchoredMenu, DividerRow } from '../internal/menu';
@@ -19,7 +20,7 @@ export interface ButtonGroupProps {
   attached?: boolean;
   /** The size of every button that sets none. */
   size?: ButtonSize;
-  /** The variant of every button that sets none. */
+  /** The variant of every button that sets none. `glass` for controls floating over content; attached, they are one surface. */
   variant?: ButtonVariant;
   /** `vertical` stacks the buttons, each as wide as the widest; Up and Down move between them as Left and Right do. @default 'horizontal' */
   orientation?: ButtonGroupOrientation;
@@ -73,19 +74,21 @@ export function ButtonGroup({ label, children, attached = false, size, variant, 
   let cut = shown;
   while (cut > 0 && isDivider(items[cut - 1])) cut--;
   const rest = isMenu ? items.slice(cut).filter((child, index, all) => !isDivider(child) || (index > 0 && index < all.length - 1)) : [];
+  const inGlassBar = useInGlassBar();
+  const isGlass = variant === 'glass' || variant === 'glass-prominent';
   const state = { attached: isJoined, orientation, size, variant, disabled };
   // A spacer splits the group into a start and an end lane, so the group takes its row's length.
   const hasLanes = childrenToArray(children).some(child => typeof child === 'object' && child !== null && elementType(child) === ButtonGroupSpacer);
   return (
     <ButtonGroupContext.Provider value={state}>
-      <view onLayout={isMenu ? settle : attached && !isVertical ? measure : undefined} role="toolbar" aria-label={label} data-testid={testId} {...dataOf(attributes)}
-        className={cx(isVertical ? r.root.vertical : r.root.base, isJoined ? (isVertical ? r.root.attachedVertical : r.root.attached) : r.root.apart, (hasLanes || isMenu) && r.root.lanes, isMenu && r.root.oneLine, className)}>
+      <view onLayout={isMenu ? settle : attached && !isVertical ? measure : undefined} role="toolbar" style={isGlass && !isVertical ? { scrollEdgeEffect: 'auto' } : undefined} aria-label={label} data-testid={testId} {...dataOf(attributes)}
+        className={cx(isVertical ? r.root.vertical : r.root.base, isJoined ? (isVertical ? r.root.attachedVertical : r.root.attached) : r.root.apart, (hasLanes || isMenu) && r.root.lanes, isMenu && r.root.oneLine, isGlass && (isJoined ? cx(r.root.attachedGlass[variant], isVertical && r.root.attachedGlassVertical) : r.root.glassGroup), className)}>
         {isMenu ? items.slice(0, cut) : children}
         {rest.length > 0 && (
-          <AnchoredMenu label={liuliText('@liuli.buttonGroup.more', { group: label })} size={size ?? 'md'} placement="bottom" alignment="end" testId={testId && `${testId}-more`} data={{}}
+          <AnchoredMenu glass label={liuliText('@liuli.buttonGroup.more', { group: label })} size={size ?? 'md'} placement="bottom" alignment="end" testId={testId && `${testId}-more`} data={{}}
             rows={rest.flatMap((child, index) => typeof child !== 'object' ? [] : <ButtonGroupContext.Provider key={elementKey(child) ?? index} value={{ ...state, inMenu: true }}>{child}</ButtonGroupContext.Provider>)}
             // Attached, it is the row's last segment, so it takes the row's look.
-            trigger={<IconButton icon="more" variant={isJoined ? variant ?? 'secondary' : undefined} label={liuliText('@liuli.buttonGroup.more', { group: label })} />}
+            trigger={<IconButton icon="more" variant={isJoined ? variant ?? (inGlassBar ? 'ghost' : 'secondary') : undefined} label={liuliText('@liuli.buttonGroup.more', { group: label })} />}
           />
         )}
       </view>

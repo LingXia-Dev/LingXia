@@ -8,8 +8,8 @@ const MAX_EDGE: u32 = 8192;
 
 #[derive(Default)]
 pub(crate) struct ChromeSnapshots {
-    top: Option<Snapshot>,
-    bottom: Option<Snapshot>,
+    /// By [`ChromeEdge`].
+    bars: [Option<Snapshot>; ChromeEdge::ALL.len()],
     /// The latest snapshot's generation; frames that draw it report it.
     generation: u64,
     /// The surface the snapshots were drawn at; a different one drops them.
@@ -48,22 +48,19 @@ impl ChromeSnapshots {
             bitmap: Bitmap::from_pixels(pixels),
             rect,
         };
-        match edge {
-            ChromeEdge::Top => self.top = Some(snapshot),
-            ChromeEdge::Bottom => self.bottom = Some(snapshot),
-        }
+        self.bars[edge as usize] = Some(snapshot);
         self.generation = self.generation.max(generation);
         Ok(())
     }
 
-    /// The host has nothing to draw, or the surface went away: free both images.
+    /// The host has nothing to draw, or the surface went away: free the images.
     pub(crate) fn clear(&mut self) {
         *self = Self::default();
     }
 
     /// Draw the snapshots into `display`'s slots; the generation drawn, or 0.
     pub(crate) fn attach(&mut self, display: &mut DisplayList) -> u64 {
-        if self.top.is_none() && self.bottom.is_none() {
+        if self.bars.iter().all(Option::is_none) {
             return 0;
         }
         // Closed, exit included: the bars are back on top, and the images are not needed.
@@ -77,13 +74,9 @@ impl ChromeSnapshots {
             self.clear();
             return 0;
         }
-        let snapshots: Vec<_> = [
-            (ChromeEdge::Top, &self.top),
-            (ChromeEdge::Bottom, &self.bottom),
-        ]
-        .into_iter()
-        .filter_map(|(edge, snapshot)| snapshot.as_ref().map(|s| (edge, &s.bitmap, s.rect)))
-        .collect();
+        let snapshots: Vec<_> = (ChromeEdge::ALL.into_iter().zip(&self.bars))
+            .filter_map(|(edge, snapshot)| snapshot.as_ref().map(|s| (edge, &s.bitmap, s.rect)))
+            .collect();
         if display.attach_chrome(&snapshots) {
             self.generation
         } else {

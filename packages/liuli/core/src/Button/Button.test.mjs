@@ -286,3 +286,51 @@ test('expanded: a button that shows and hides something in place reads as expand
   screen.press(screen.getByTestId('filters'));
   assert.deepEqual(read(), [1, 1, undefined, undefined]);
 });
+
+test('LinkedGlass keeps one material identity across two actions', async () => {
+  const screen = await renderExample('Button/Button', 'LinkedGlass');
+  const play = screen.getByTestId('play');
+  const id = play.props.glassId;
+  assert.ok(id);
+  assert.equal(play.props.glass, 'regular');
+  screen.press(play);
+  const pause = screen.getByTestId('pause');
+  assert.equal(pause.props.glassId, id);
+  assert.equal(pause.props.glass, 'regular');
+  screen.press(pause);
+  assert.equal(screen.getByTestId('play').props.glassId, id);
+});
+
+test('glassTint colors the glass its variant asks for', async () => {
+  const screen = await renderExample('Button/Button', 'LiquidGlass');
+  const share = screen.getByTestId('glass-prominent');
+  assert.equal(share.props.glass, 'prominent');
+  assert.equal(share.props.glassTint, 'info');
+});
+
+test('prominent glass carries the accent ink, and drops the accent while disabled', async () => {
+  const screen = await renderPage(`
+    import { Button } from '@liulidesign/core/Button';
+    export function render() { return <page>
+      <Button label="Post" variant="glass-prominent" data-testid="on" />
+      <Button label="Post" variant="glass-prominent" disabled data-testid="off" />
+    </page>; }
+  `);
+  const [on, off] = ['on', 'off'].map(id => screen.getByTestId(id).props);
+  assert.deepEqual([on.glass, on.color], ['prominent', 'on-accent']);
+  assert.deepEqual([off.glass, off.color], ['regular', 'text-muted']);
+});
+
+test('a glass button is a capsule at every size', async () => {
+  const screen = await renderPage(`
+    import { Button } from '@liulidesign/core/Button';
+    export function render() { return <page>
+      {['sm', 'md', 'lg'].map(size => <Button key={size} label="Post" variant="glass" size={size} data-testid={size} />)}
+      <Button label="Post" variant="glass-prominent" data-testid="prominent" />
+      <Button label="Post" data-testid="solid" />
+    </page>; }
+  `);
+  const radius = id => screen.getByTestId(id).props.radius;
+  for (const id of ['sm', 'md', 'lg', 'prominent']) assert.ok(radius(id) > 100, id);
+  assert.ok(radius('solid') < 20, 'only glass is a capsule');
+});

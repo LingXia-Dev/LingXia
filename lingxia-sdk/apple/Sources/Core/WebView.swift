@@ -544,6 +544,11 @@ final class WebViewManager {
         NativeComponentColorStyle.parseColor(themeRole(appId ?? "", "canvas", dark).toString())
     }
 
+    /// A role of the theme the lxapp renders with; `nil` before the runtime is up.
+    static func declaredRoleColor(appId: String?, role: String, dark: Bool) -> PlatformColor? {
+        NativeComponentColorStyle.parseColor(themeRole(appId ?? "", role, dark).toString())
+    }
+
     /// The pull-to-refresh spinner: the theme's `accent`.
     static func declaredRefreshIndicatorColor(appId: String?, dark: Bool) -> PlatformColor? {
         NativeComponentColorStyle.parseColor(themeRole(appId ?? "", "accent", dark).toString())

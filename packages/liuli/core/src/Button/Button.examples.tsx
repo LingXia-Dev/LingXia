@@ -1,6 +1,7 @@
-import { useLocal, useView, type View } from '@lingxia/view';
+import { useId, useLocal, useView, type View } from '@lingxia/view';
 import { Said, unused } from '../example';
 import { Button } from './Button';
+import { IconButton } from '../IconButton/IconButton';
 import { Item } from '../Item/Item';
 import { Card } from '../Card/Card';
 
@@ -212,6 +213,35 @@ export function VariantTonal() {
         </view>
       )}
     </Said>
+  );
+}
+
+/** Floating Liquid Glass buttons over rich content: regular for secondary actions, prominent for the primary floating action. */
+export function LiquidGlass() {
+  return (
+    <Said>
+      {say => (
+        <view className="relative overflow-hidden rounded-container bg-gradient-to-br from-accent/35 via-info/30 to-hue-6/35 p-5">
+          <view className="flex-row flex-wrap items-center gap-3">
+            <Button label="Edit" variant="glass" startIcon="edit" onClick={() => say('Editing')} data-testid="glass" />
+            <Button label="Share" variant="glass-prominent" glassTint="info" startIcon="share" onClick={() => say('Sharing')} data-testid="glass-prominent" />
+          </view>
+        </view>
+      )}
+    </Said>
+  );
+}
+
+/** A single floating player control, with a larger target while playing. */
+export function LinkedGlass() {
+  const player = useId();
+  const playing = useLocal(false);
+  return (
+    <view className="items-center justify-center h-24 rounded-container bg-gradient-to-r from-info/40 to-accent/30">
+      {playing.value
+        ? <Button variant="glass" glassId={player} label="Pause playback" startIcon="pause" size="lg" onClick={() => playing.set(false)} data-testid="pause" />
+        : <IconButton variant="glass" glassId={player} label="Play" icon="play" size="lg" onClick={() => playing.set(true)} data-testid="play" />}
+    </view>
   );
 }
 

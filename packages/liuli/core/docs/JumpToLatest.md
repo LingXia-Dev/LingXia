@@ -53,6 +53,7 @@ export function Follow() {
 | `scroll` (required) | `JumpToLatestScroll` |  | The List's `useFollowLatest`. |
 | `count` | `number` |  | How many are new, on the badge and in the default label, for a count of its own, such as unread messages only. Defaults to `scroll.unseen`. |
 | `label` | `string` |  | The button's name. Defaults to "Jump to the latest message" in the page's language, with the count of new ones. |
+| `glass` | `boolean` | `false` | Draws the floating button in Liquid Glass over scrolling messages. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  |  |
 

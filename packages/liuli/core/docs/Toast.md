@@ -93,6 +93,7 @@ export function Faces() {
 | `inset` | `{ top?: number \| undefined; bottom?: number \| undefined; start?: number \| undefined; end?: number \| undefined; }` |  | Room the page keeps on an edge for a bar of its own, in pt, added to the 16 pt gap and the system bars. |
 | `dismissLabel` | `string` |  | The dismiss button's name on every toast: "Dismiss". Defaults to "Dismiss" in the page's language. |
 | `durationMs` | `number` | `5000` | How long a toast without an action, and not busy, shows, in ms. |
+| `glass` | `boolean` | `false` | Draws toast cards in Liquid Glass. |
 | `children` (required) | `Child` |  | The page's content, one element or several, a page-bottom `<scroll>` among them; `useToast()` and `useAlertDialog()` anywhere inside it reach this region. |
 
 ## ToastOptions props

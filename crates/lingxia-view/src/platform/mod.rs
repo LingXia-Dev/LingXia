@@ -43,6 +43,8 @@ pub struct FrameEnvironment {
 pub struct ChromeShape {
     pub rect: [f32; 4],
     pub radius: f32,
+    /// Selected cell [left, top, width, height] relative to the bar, in the same units.
+    pub lens: Option<[f32; 4]>,
 }
 
 /// Encodes frames on the View worker and puts them on screen on the main thread.
@@ -57,6 +59,16 @@ pub trait Presenter {
         surface: SurfaceTicket,
         generation: CommitTicket,
     ) -> Result<Option<Self::Frame>, String>;
+    /// View worker. Whether this page's frames now go to the CPU renderer: its own GPU surface
+    /// failed, whatever other pages draw on. Such a page shows its glass solid.
+    fn on_cpu(&self) -> bool {
+        cfg!(all(not(feature = "gpu"), not(test)))
+    }
+    /// View worker. This page's token while it is an overlay seen through, whose glass looks at
+    /// the page beneath ([`crate::renderer::beneath`]).
+    fn overlay(&self) -> Option<i64> {
+        None
+    }
     /// View worker. Backend metrics merged into the frame snapshot.
     fn metrics(&self, _frame: &Self::Frame) -> Option<serde_json::Value> {
         None

@@ -1,5 +1,5 @@
 // Generated from the doc file by scripts/generate.mjs; do not edit.
-import { Standard, WithSearch } from '../../core/src/TopBar/TopBar.examples';
+import { Standard, Floating, WithSearch } from '../../core/src/TopBar/TopBar.examples';
 import { t } from '@lingxia/view';
 import { Lead, PageSection, Stage } from '../components/Layout';
 import { doc } from '../components/docText';
@@ -11,6 +11,9 @@ export function Content() {
         <Standard />
       </Lead>
       <PageSection title={t('section.variants')}>
+        <Stage caption={doc("TopBar.examples.Floating", "Floating glass controls")} bare>
+          <Floating />
+        </Stage>
         <Stage caption={doc("TopBar.examples.WithSearch", "A search field at the middle")} bare>
           <WithSearch />
         </Stage>

@@ -83,6 +83,7 @@ fn definition(range: &SliderSnapshot) -> [f64; 3] {
 
 #[derive(Clone)]
 pub struct Proposal {
+    pub(crate) continuous: bool,
     pub identity: String,
     definition: [f64; 3],
     pub value: f64,
@@ -131,6 +132,11 @@ impl SliderInput {
             return false;
         }
         self.pending = Some(Proposal {
+            // Release ends the gesture before proposing its final value.
+            continuous: self.dragging()
+                && self
+                    .gesture_node()
+                    .is_some_and(|n| n.identity == node.identity),
             identity: node.identity.to_string(),
             definition: definition(range),
             value: normalize(range, value),

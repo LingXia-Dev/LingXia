@@ -16,6 +16,10 @@ export const buttonRecipe = {
       ghost: 'bg-transparent text-text border border-transparent hover:bg-text/5 active:bg-text/8',
       link: 'bg-transparent text-accent border border-transparent hover:bg-accent/6 active:bg-accent/10',
       destructive: 'bg-danger-solid text-on-danger-solid border border-transparent shadow-control-solid hover:bg-danger-solid-hover active:bg-danger-solid-pressed',
+      /** Translucent Liquid Glass for floating controls over rich or scrolling content: a capsule, which swells under a finger. */
+      glass: 'glass-regular rounded-full bg-transparent text-text border border-transparent transition-[transform,background-color] duration-fast ease-spring-bouncy hover:bg-text/5 active:bg-text/8 motion-safe:active:scale-[1.08]',
+      /** Prominent Liquid Glass for the primary floating action: the accent is the surface. Hover and press step away from its ink. */
+      'glass-prominent': 'glass-prominent rounded-full bg-transparent text-on-accent border border-transparent transition-[transform,background-color] duration-fast ease-spring-bouncy hover:bg-text/5 active:bg-text/8 motion-safe:active:scale-[1.08]',
     } satisfies Record<ButtonVariant, string>,
     /**
      * Disabled drops the variant's color for a faint ink fill and muted text, which stays above
@@ -28,6 +32,9 @@ export const buttonRecipe = {
       ghost: 'disabled:text-muted',
       link: 'disabled:text-muted',
       destructive: 'disabled:bg-text/6 disabled:text-muted disabled:border-transparent disabled:shadow-none',
+      glass: 'disabled:text-muted',
+      /** The accent goes with the action. */
+      'glass-prominent': 'disabled:glass-regular disabled:text-muted',
     } satisfies Record<ButtonVariant, string>,
     /**
      * The vertical padding is a one-line label's own gap, (min height − border − line height) / 2, so one line
@@ -76,10 +83,19 @@ export const buttonRecipe = {
      * ring is drawn inside the button, where the next button cannot cover it.
      */
     attached: 'rounded-none first:rounded-s-control last:rounded-e-control -ms-px first:ms-0 focus-visible:ring-0 focus-visible:inset-ring-2 focus-visible:inset-ring-focus',
-    /** The same, stacked: neighbors share a top and bottom edge. */
     /** Centered; in a stacked group the labels start together, so their icons line up. */
     justify: { center: 'justify-center-safe', start: 'justify-start' },
+    /** `attached`, stacked: neighbors share a top and bottom edge. */
     attachedVertical: 'rounded-none first:rounded-t-control last:rounded-b-control -mt-px first:mt-0 focus-visible:ring-0 focus-visible:inset-ring-2 focus-visible:inset-ring-focus',
+    /** Inside an attached glass ButtonGroup: the group owns the glass slab; each segment draws only ink and a hairline seam. */
+    attachedGlass: 'first:rounded-s-full last:rounded-e-full bg-transparent text-text border-0 border-s border-line first:border-s-0 ms-0 hover:bg-text/5 active:bg-text/8',
+    attachedGlassVertical: 'bg-transparent text-text border-0 border-t border-line first:border-t-0 mt-0 hover:bg-text/5 active:bg-text/8',
+    /** In an attached prominent group the slab is the accent. */
+    attachedProminent: 'text-on-accent disabled:text-on-accent disabled:opacity-60',
+    /** On an accent fill, where an accent focus ring would vanish. */
+    attachedAccentFocus: 'focus-visible:inset-ring-on-accent',
+    /** Inside a padded glass capsule: concentric with it, fill and focus ring alike. */
+    clustered: 'rounded-full',
     /** Joined to a field: its edge and no lift, so the button reads as the row's end. */
     fieldEdge: 'border-line-strong shadow-none',
   },
@@ -97,7 +113,7 @@ export const buttonRecipe = {
     /** As the button places it: a label that wraps fills the button's width, so each line is centered, or starts with its neighbors'. */
     align: { center: 'text-center', start: 'text-start' },
     /** A link reads as text in a sentence, so it keeps the regular weight. */
-    weight: { primary: 'font-medium', secondary: 'font-medium', tonal: 'font-medium', ghost: 'font-medium', link: 'font-normal', destructive: 'font-medium' } satisfies Record<ButtonVariant, string>,
+    weight: { primary: 'font-medium', secondary: 'font-medium', tonal: 'font-medium', ghost: 'font-medium', link: 'font-normal', destructive: 'font-medium', glass: 'font-medium', 'glass-prominent': 'font-semibold' } satisfies Record<ButtonVariant, string>,
     size: { sm: 'text-footnote', md: 'text-body', lg: 'text-callout' } satisfies Record<ButtonSize, string>,
   },
   /** The disabled reason: not drawn, read as the description. */

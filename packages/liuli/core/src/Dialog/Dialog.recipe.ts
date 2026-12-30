@@ -30,9 +30,13 @@ export const dialogParts = {
 export const dialogRecipe = {
   panel: {
     base: 'gap-4',
+    /** Liquid Glass floating modal or sheet surface. */
+    glass: 'glass-regular bg-transparent border-transparent shadow-none',
     center: 'p-5 transition duration-base ease-standard starting:opacity-0 exit:opacity-0',
     /** A floating panel sits on the overlay surface and rises 8 px into place; it holds a scroll, which the View never scales. */
     floating: 'w-[90%] max-h-[85vh] rounded-dialog border border-line bg-surface-overlay shadow-modal motion-safe:starting:translate-y-2 motion-safe:exit:translate-y-2',
+    /** Of glass, it is rounder: concentric with the capsules its actions become. */
+    glassFloating: 'rounded-[calc(var(--radius-3xl)*1.4)]',
     /** `full` has nothing behind it to float over: it is a page, on the page's canvas, and only fades. */
     size: { sm: 'max-w-90', md: 'max-w-120', lg: 'max-w-160', full: 'w-full h-full rounded-none bg-canvas' } satisfies Record<DialogSize, string>,
     side: 'h-full w-[88%] p-5 border-line bg-surface-overlay shadow-modal transition duration-slow ease-standard starting:opacity-0 exit:opacity-0',
@@ -42,6 +46,8 @@ export const dialogRecipe = {
     } satisfies Record<Edge, string>,
     sideSize: { sm: 'max-w-80', md: 'max-w-105', lg: 'max-w-140' } satisfies Record<Exclude<DialogSize, 'full'>, string>,
     bottom: 'mt-auto mb-0 w-full max-w-160 px-5 pt-2 pb-5 rounded-t-dialog border border-b-0 border-line bg-surface-overlay shadow-modal transition duration-slow ease-spring motion-safe:starting:translate-y-full motion-safe:exit:translate-y-full motion-reduce:starting:opacity-0 motion-reduce:exit:opacity-0',
+    /** Of glass and as tall as its content: clear of every edge, round at every corner; it leaves past the gap under it. */
+    inset: 'mt-auto mb-2 mx-auto max-w-160 px-5 pt-2 pb-5 rounded-[calc(var(--radius-3xl)*1.4)] transition duration-slow ease-spring motion-safe:starting:translate-y-[115%] motion-safe:exit:translate-y-[115%] motion-reduce:starting:opacity-0 motion-reduce:exit:opacity-0',
     detents: { fit: 'max-h-[90vh]', expandable: 'h-[90vh]' },
     /** With content that scrolls itself, a panel sized by its content stands at its tallest instead. */
     tall: { center: 'h-[85vh]', sheet: 'h-[90vh]' },
@@ -56,6 +62,7 @@ export const dialogRecipe = {
   media: {
     base: 'relative -mx-5 -mt-5 overflow-hidden',
     floating: 'rounded-t-dialog',
+    glass: 'rounded-t-[calc(var(--radius-3xl)*1.4)]',
     picture: 'self-stretch',
   },
   /** Over a picture the close button brings its own dock, so it reads on any image. */
@@ -89,9 +96,12 @@ export const dialogRecipe = {
   },
   /** The body's first lines: it scrolls with the content, so the buttons stay in reach however long it is. */
   description: {
-    base: 'text-body text-muted whitespace-pre-line break-words',
+    base: 'text-body whitespace-pre-line break-words',
     /** With the body's gap, the panel's gap. */
     above: 'mb-1',
+    /** On glass what must be read keeps the full ink. */
+    ink: { solid: 'text-muted', glass: 'text-text' },
+    sheet: '-mt-2',
   },
   body: {
     base: 'shrink min-h-0 gap-3 -mx-5 px-5',
@@ -113,6 +123,10 @@ export const dialogRecipe = {
     row: 'flex-row flex-wrap justify-end',
     /** On a phone, when a label would not fit its share of the row: one action a row, each the footer's width, the main one on top. */
     stacked: 'flex-col',
+  },
+  /** An AlertDialog's destructive action on glass: the danger is the word's, over the same soft fill as Cancel. */
+  destructive: {
+    base: 'text-danger',
   },
   /**
    * An AlertDialog's failed action, right above the buttons and never scrolled away: the words in the body

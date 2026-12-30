@@ -121,6 +121,48 @@ fn rgba_hex([r, g, b, a]: [u8; 4]) -> String {
 }
 
 impl BackgroundGradient {
+    pub(crate) fn edge_fade(
+        [r, g, b, alpha]: [u8; 4],
+        upper: bool,
+        horizontal: bool,
+        hard: bool,
+    ) -> Self {
+        Self {
+            kind: Kind::Linear,
+            direction: Some(match (horizontal, upper) {
+                (true, true) => Direction::Left,
+                (true, false) => Direction::Right,
+                (false, true) => Direction::Top,
+                (false, false) => Direction::Bottom,
+            }),
+            angle: None,
+            shape: None,
+            size: None,
+            radii: None,
+            at: None,
+            from: None,
+            color_space: Space::Srgb,
+            stops: if hard {
+                [(0.0, 0), (0.15, 0), (0.32, alpha), (1.0, alpha)]
+            } else {
+                [
+                    (0.0, 0),
+                    (0.25, alpha / 6),
+                    (0.6, alpha - alpha / 3),
+                    (1.0, alpha),
+                ]
+            }
+            .into_iter()
+            .map(|(offset, a)| Stop {
+                offset,
+                color: rgba_hex([r, g, b, a]),
+            })
+            .collect(),
+            layer_size: None,
+            layer_position: None,
+        }
+    }
+
     /// Validates the shape and each stop's colour syntax; stops stay unresolved, since an app
     /// colour is known only to the palette the page paints with ([`Self::parse_with`]).
     pub fn parse(source: &serde_json::Value) -> Result<Option<Self>, String> {
@@ -237,6 +279,42 @@ impl BackgroundGradient {
             (center.0 - dx * half, center.1 - dy * half),
             (center.0 + dx * half, center.1 + dy * half),
         ]
+    }
+
+    /// The straight-alpha colour a plain linear gradient over `bounds` paints at `point`: mixed in sRGB whatever the colour space. `None` for other kinds.
+    #[cfg(test)]
+    pub(crate) fn linear_at(&self, bounds: [f32; 4], [x, y]: [f32; 2]) -> Option<[u8; 4]> {
+        if self.kind != Kind::Linear || self.layer_size.is_some() || self.layer_position.is_some() {
+            return None;
+        }
+        let [(ax, ay), (bx, by)] = self.endpoints(bounds);
+        let (dx, dy) = (bx - ax, by - ay);
+        let t = ((f64::from(x) - ax) * dx + (f64::from(y) - ay) * dy)
+            / (dx * dx + dy * dy).max(f64::MIN_POSITIVE);
+        let after = self.stops.iter().position(|stop| stop.offset > t);
+        let (from, to) = match after {
+            Some(0) => (&self.stops[0], &self.stops[0]),
+            Some(at) => (&self.stops[at - 1], &self.stops[at]),
+            None => (self.stops.last()?, self.stops.last()?),
+        };
+        let span = to.offset - from.offset;
+        let t = if span > 0.0 {
+            (t - from.offset) / span
+        } else {
+            0.0
+        };
+        let [a, b] = [from, to].map(|stop| crate::protocol::color(&stop.color).ok());
+        let (a, b) = (a?.map(f64::from), b?.map(f64::from));
+        // Premultiplied, so a transparent stop lends no colour.
+        let alpha = a[3] + (b[3] - a[3]) * t;
+        Some(std::array::from_fn(|i| {
+            if i == 3 {
+                alpha.round() as u8
+            } else {
+                let sum = a[i] * a[3] * (1.0 - t) + b[i] * b[3] * t;
+                (sum / alpha.max(f64::MIN_POSITIVE)).round() as u8
+            }
+        }))
     }
 
     /// CSS ending-shape radii for a center inside (or outside) the box.
@@ -405,6 +483,21 @@ mod tests {
             assert!(parse(bad).is_err(), "{bad}");
         }
         assert!(BackgroundGradient::parse(&crate::test_value(r##"{"radii":[1,1],"stops":[{"offset":0,"color":"#ff0000"},{"offset":1,"color":"#0000ff"}]}"##)).is_err());
+    }
+
+    #[test]
+    fn a_linear_gradient_reads_back_its_colour_at_a_point() {
+        let scrim = BackgroundGradient::parse(&crate::test_value(
+            r##"{"direction":"bottom","stops":[{"offset":0,"color":"#00000000"},{"offset":1,"color":"#ffffff80"}]}"##,
+        ))
+        .unwrap()
+        .unwrap();
+        let at = |y| scrim.linear_at([0.0, 0.0, 10.0, 100.0], [5.0, y]).unwrap();
+        assert_eq!(at(0.0)[3], 0);
+        assert_eq!(at(50.0), [255, 255, 255, 64]);
+        assert_eq!(at(100.0), [255, 255, 255, 128]);
+        let ring = gradient(r#""kind":"radial""#);
+        assert_eq!(ring.linear_at([0.0, 0.0, 10.0, 10.0], [5.0, 5.0]), None);
     }
 
     #[test]

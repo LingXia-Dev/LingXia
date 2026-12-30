@@ -267,6 +267,14 @@ export const docWords: Readonly<Record<string, Readonly<Record<string, readonly 
       "悬浮：在滚动内容之上的唯一主操作",
       "e55b1420"
     ],
+    "Button.examples.LinkedGlass": [
+      "播放图标展开成暂停按钮",
+      "aef003bf"
+    ],
+    "Button.examples.LiquidGlass": [
+      "液态玻璃：悬浮在丰富内容或滚动内容之上",
+      "f4a611be"
+    ],
     "Button.examples.Sizes": [
       "小、中、大",
       "6094bcf5"
@@ -330,6 +338,10 @@ export const docWords: Readonly<Record<string, Readonly<Record<string, readonly 
     "ButtonGroup.examples.IconsAttached": [
       "相连的图标按钮",
       "dc0d6663"
+    ],
+    "ButtonGroup.examples.LiquidGlass": [
+      "液态玻璃：悬浮在丰富内容之上的按钮",
+      "d9087edd"
     ],
     "ButtonGroup.examples.Overflow": [
       "保持单行：放不下的移入“更多”菜单",
@@ -3018,6 +3030,10 @@ export const docWords: Readonly<Record<string, Readonly<Record<string, readonly 
     "Tooltip.tagline": [
       "悬停提示",
       "2bc48ca8"
+    ],
+    "TopBar.examples.Floating": [
+      "悬浮的玻璃控件",
+      "f71773bf"
     ],
     "TopBar.examples.WithSearch": [
       "中间放一个搜索框",

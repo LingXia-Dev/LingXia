@@ -55,7 +55,11 @@ The public tab bar layout vocabulary is `presentation`:
 - `"standard"`: the host ends the page above the tab bar, which occupies
   adjacent space;
 - `"immersive"`: the page extends beneath the tab bar and the host renders the
-  tab bar above it.
+  tab bar above it. Phones and compact iPad windows float a bottom capsule.
+  A regular iPad window at least 680 × 440 pt outside a sheet places it at the
+  top: in the navigation row when the page hides its navigation bar and the bar
+  fits beside the host's close controls, else in a row below. GPU pages receive the top overlap and exact capsule shape.
+  WebViews start below the bar and receive zero bottom reservation.
 
 Colours control appearance only and MUST NOT select the layout.
 
@@ -161,7 +165,9 @@ The layers have distinct responsibilities:
 - The manifest has no edge or size. The host owns tab bar placement and size.
 - The host grows a bottom bar by the system's bottom area below it (the iOS
   home indicator, the Android navigation bar or gesture zone, the HarmonyOS
-  gesture zone), and a page's bottom inset is the whole bar.
+  gesture zone), and a page's bottom inset is the whole bar. A phone's
+  `immersive` capsule overlaps that area instead, 8 clear of a gesture handle
+  and above navigation buttons.
 
 Project templates SHOULD use `"standard"` unless the template is explicitly an
 immersive design.
@@ -230,7 +236,9 @@ The update MUST be validated and committed atomically. One call produces at
 most one page chrome revision and one platform layout transaction.
 `visibility: "auto"` lets navigation derive effective visibility;
 `visibility: "visible"` explicitly reveals the bar on any route, and
-`visibility: "hidden"` explicitly suppresses it.
+`visibility: "hidden"` explicitly suppresses it. The soft keyboard still hides
+a bottom capsule while it is up, `visible` included, and its shape and
+reservation go in the same update.
 
 Navigation is a separate concern. `lx.nav.go({ tab })` selects and navigates
 to a tab item; `tabBar.update` does not navigate.
@@ -280,9 +288,10 @@ The insets describe only avoidance still present inside the page. If the host
 has already positioned the page below or beside a system area, that edge
 reserves nothing; the View MUST NOT receive a second reservation.
 
-The bottom inset of an `immersive` bar runs from the bar's top to the page
-viewport bottom. A gap between the bar and the viewport edge, including a
-system gesture region, is part of it.
+The bottom inset of an `immersive` bar runs from the bar's top (a capsule's
+own) to the page viewport bottom. A gap between the bar and the viewport edge,
+including a system gesture region, is part of it. A capsule the keyboard hides
+covers nothing.
 
 A capsule is a local obstruction rather than a continuous edge band. It is
 published as `capsuleRect` and `capsuleInlineEndInset` and contributes nothing
@@ -574,6 +583,12 @@ Every platform follows the same sequence:
 6. derive the insets; and
 7. publish the layout.
 
+The GPU tab bar measurement carries `[x, y, width, height, radius]` in device
+pixels. A capsule may append the selected cell's `[left, top, width, height]`
+relative to the capsule's physical top left, including during a slide. This
+geometry affects only the material. It never changes layout insets or the
+page's public environment. A missing or invalid cell leaves the plate intact.
+
 ### 9.1 Android
 
 Android MUST use the actual tab bar and capsule `View` frames after layout. It
@@ -582,13 +597,16 @@ insets, gesture navigation, and any transparent navigation-bar placement.
 
 `standard` is implemented with page container margins or constraints.
 `immersive` keeps the page container at the full content bounds and places the
-tab bar later in native z-order.
+tab bar later in native z-order. The bar hands each GPU page the capsule's
+frame and radius as the shape its material fills.
 
 ### 9.2 iOS
 
 iOS MUST maintain explicit mutable constraints for all four page edges.
 `standard` changes the bottom constraint to the tab bar edge. `immersive` pins
-the page to the host content edge and brings the tab bar above it.
+the page to the host content edge and brings the tab bar above it. The bar
+stays a full-width strip with the capsule inside it, and the capsule's frame
+and radius reach the GPU page as its material shape.
 
 Frames MUST be converted using UIKit view conversion after
 `layoutIfNeeded()`. Safe-area values already excluded by page constraints
@@ -598,7 +616,8 @@ must not be emitted again.
 
 HarmonyOS MUST make `presentation` authoritative in its ArkUI composition.
 `standard` reserves sibling space. `immersive` uses a Stack with the tab bar
-above the Web component.
+above the page; a GPU page receives the capsule's frame and radius as its
+material shape.
 
 The measured component areas, bottom navigation-indicator inset, px/vp
 conversion, and Web component origin must all be included when generating CSS
@@ -610,7 +629,8 @@ Desktop projections use the same contract even when mobile tab bar items are
 rendered as sidebar children rather than a bottom bar. Chrome outside a page
 is not an occlusion. Any Runner device frame that projects a mobile tab bar
 over the simulated page MUST publish the same geometry the real mobile host
-would expose.
+would expose; a simulated phone does not yet float an immersive bar as a
+capsule.
 
 This common contract keeps View code independent from the host projection.
 

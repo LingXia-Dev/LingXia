@@ -554,6 +554,8 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "options": [
           "destructive",
           "ghost",
+          "glass",
+          "glass-prominent",
           "link",
           "primary",
           "secondary",
@@ -962,6 +964,8 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "options": [
           "destructive",
           "ghost",
+          "glass",
+          "glass-prominent",
           "link",
           "primary",
           "secondary",
@@ -1572,6 +1576,11 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "boolean"
       },
       {
+        "name": "glass",
+        "required": false,
+        "kind": "boolean"
+      },
+      {
         "name": "label",
         "required": true,
         "kind": "text"
@@ -1693,6 +1702,8 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "options": [
           "destructive",
           "ghost",
+          "glass",
+          "glass-prominent",
           "link",
           "primary",
           "secondary",
@@ -2182,6 +2193,11 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "closerequest",
           "none"
         ]
+      },
+      {
+        "name": "glass",
+        "required": false,
+        "kind": "boolean"
       },
       {
         "name": "placement",
@@ -2813,6 +2829,8 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "options": [
           "destructive",
           "ghost",
+          "glass",
+          "glass-prominent",
           "link",
           "primary",
           "secondary",
@@ -3440,6 +3458,11 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "boolean"
       },
       {
+        "name": "glass",
+        "required": false,
+        "kind": "boolean"
+      },
+      {
         "name": "openOn",
         "required": false,
         "kind": "choice",
@@ -4058,6 +4081,11 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "end",
           "start"
         ]
+      },
+      {
+        "name": "glass",
+        "required": false,
+        "kind": "boolean"
       }
     ],
     "fixed": [
@@ -4350,6 +4378,11 @@ export const playgroundEntries: PlaygroundEntry[] = [
       },
       {
         "name": "disabled",
+        "required": false,
+        "kind": "boolean"
+      },
+      {
+        "name": "glass",
         "required": false,
         "kind": "boolean"
       }
@@ -6024,6 +6057,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "choice",
         "options": [
           "ghost",
+          "glass",
           "secondary"
         ]
       },

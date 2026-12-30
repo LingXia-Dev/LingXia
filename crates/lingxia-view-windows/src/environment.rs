@@ -155,6 +155,15 @@ pub(crate) fn high_contrast() -> bool {
 
 /// Apps follow the dark theme ("AppsUseLightTheme" is 0).
 pub(crate) fn system_dark() -> bool {
+    personalization_disabled(w!("AppsUseLightTheme"))
+}
+
+pub(crate) fn reduce_transparency() -> bool {
+    personalization_disabled(w!("EnableTransparency"))
+}
+
+// Missing preferences keep the default appearance and adaptive material.
+fn personalization_disabled(name: PCWSTR) -> bool {
     let mut value = 1u32;
     let mut size = std::mem::size_of::<u32>() as u32;
     // SAFETY: a DWORD into a sized stack value.
@@ -162,7 +171,7 @@ pub(crate) fn system_dark() -> bool {
         RegGetValueW(
             HKEY_CURRENT_USER,
             w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"),
-            w!("AppsUseLightTheme"),
+            name,
             RRF_RT_REG_DWORD,
             None,
             Some((&mut value as *mut u32).cast()),

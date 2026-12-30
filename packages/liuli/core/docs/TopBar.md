@@ -12,6 +12,49 @@ TopBar is the header row a page draws itself, for a page that shows no host navi
 
 ## Examples
 
+### Floating glass controls
+
+```tsx
+import { cx } from '@lingxia/view';
+import { Said } from '../example';
+import { IconButton } from '@liulidesign/core/IconButton';
+import { TopBar } from '@liulidesign/core/TopBar';
+
+const albums = [
+  { name: 'Coast', className: 'bg-info/40' },
+  { name: 'Orchard', className: 'bg-success/40' },
+  { name: 'Harvest', className: 'bg-warning/40' },
+  { name: 'Evening', className: 'bg-accent/40' },
+];
+
+/** Placed over the scroll, whose content starts below it and passes under it. */
+export function Floating() {
+  return (
+    <Said>
+      {say => (
+        <view className="h-64 overflow-hidden rounded-container border border-line">
+          <scroll className="flex-1" data-testid="floating-scroll">
+            <view className="gap-3 px-4 pt-16 pb-4">
+              {albums.map(album => (
+                <view key={album.name} className={cx('h-24 justify-end rounded-container p-3', album.className)}>
+                  <text className="text-body font-medium text-text">{album.name}</text>
+                </view>
+              ))}
+            </view>
+          </scroll>
+          <view className="absolute inset-x-2 top-2">
+            <TopBar glass heading="Albums" data-testid="floating"
+              startContent={<IconButton icon="chevron-start" label="Back" variant="ghost" onClick={() => say('Back')} />}
+              endContent={<IconButton icon="add" label="New album" variant="ghost" onClick={() => say('New album')} />}
+            />
+          </view>
+        </view>
+      )}
+    </Said>
+  );
+}
+```
+
 ### A way back, the title and actions
 
 ```tsx
@@ -106,6 +149,8 @@ export function WithSearch() {
 | `startContent` | `Child` |  | At the start, before the heading: a way back, a menu. |
 | `centerContent` | `Child` |  | At the bar's middle while everything fits: a SearchField, a segmented control. |
 | `endContent` | `Child` |  | At the end: the page's actions, a row of IconButtons. |
+| `glass` | `boolean` | `false` | Draws each occupied region as its own piece of glass; a button inside that names no variant is `ghost`. The bar does not float by itself: place it over the scroll, and pad the scroll by the bar's height. |
+| `scrollEdgeEffect` | `TopBarScrollEdgeEffect` | `'auto'` | Only with `glass`: fades what scrolls under it at the bar's edge, unlike a View's own, which is `none` unless asked; `none` where the page masks its own scroll. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  |  |
 
@@ -144,6 +189,8 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 - Do: Draw either the host's navigation bar or a TopBar on a page, never both: set `navigationBar: "none"` in the config of a page that draws its own.
 - Do: Name every icon-only action with its `label`.
+- Do: With `glass`, leave out the `variant` of the buttons inside: they are `ghost`, since each region is already a glass surface.
+- Do: Float a `glass` bar yourself: put it after the page's `<scroll>` in a `<view className="absolute inset-x-2 top-2">`, and pad the scroll's content by the bar's height, as in Floating.
 - Don't: Put app-close or window controls in it; those belong to the host.
 - Don't: Stack a second bar under the host's navigation bar for the page's actions; give the page a TopBar instead.
 

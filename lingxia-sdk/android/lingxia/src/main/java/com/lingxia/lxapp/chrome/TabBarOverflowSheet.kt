@@ -32,11 +32,27 @@ internal object TabBarOverflowSheet {
     private const val CELL_INDICATOR_ALPHA = 0x33
     private var activeAnchor: View? = null
     private var activeDismiss: (() -> Unit)? = null
-    private var activeRefresh: ((TabBarState, List<Int>) -> Unit)? = null
+    private var activeRefresh: ((TabBarState, List<Int>, Popover?) -> Unit)? = null
 
-    fun refresh(anchor: View, state: TabBarState, indices: List<Int>) {
+    private const val POPOVER_RADIUS_DP = 24f
+    private const val POPOVER_PADDING_DP = 4
+    private const val POPOVER_GAP_DP = 8
+    private const val POPOVER_MAX_WIDTH_DP = 232
+    private const val ROW_HEIGHT_DP = 48
+    private const val ROW_PILL_RADIUS_DP = 20f
+    private const val ROW_SIDE_PADDING_DP = 14
+    private const val ROW_ICON_GAP_DP = 12
+    private const val ROW_TEXT_SIZE_SP = 15f
+
+    /**
+     * A phone capsule's "more" opens as a popover anchored over its cell, on the capsule's
+     * solid plate: a native overlay cannot sample the page the way the bar's glass does.
+     */
+    data class Popover(val capsule: android.graphics.Rect, val anchorX: Int, val plate: Int, val ink: Int, val selected: Int)
+
+    fun refresh(anchor: View, state: TabBarState, indices: List<Int>, popover: Popover? = null) {
         if (activeAnchor === anchor) {
-            activeRefresh?.invoke(state, indices)
+            activeRefresh?.invoke(state, indices, popover)
         }
     }
 
@@ -67,7 +83,8 @@ internal object TabBarOverflowSheet {
         state: TabBarState,
         indices: List<Int>,
         onPick: (Int) -> Unit,
-        onDismiss: () -> Unit
+        onDismiss: () -> Unit,
+        popover: Popover? = null,
     ) {
         if (indices.isEmpty()) {
             onDismiss()
@@ -102,6 +119,20 @@ internal object TabBarOverflowSheet {
         activeAnchor = anchor
         activeDismiss = dismiss
 
+        var closing = false
+        fun close() {
+            if (dismissed || closing) return
+            val visible = container.getChildAt(1)
+            if (popover == null || visible == null || !visible.isLaidOut) {
+                dismiss()
+                return
+            }
+            closing = true
+            visible.animate().cancel()
+            visible.animate().alpha(0f).scaleX(0.94f).scaleY(0.94f).setDuration(140L)
+                .withEndAction { dismiss() }.start()
+        }
+
         container.addView(View(activity).apply {
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -109,14 +140,18 @@ internal object TabBarOverflowSheet {
             )
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             setBackgroundColor(Color.TRANSPARENT)
-            setOnClickListener { dismiss() }
+            setOnClickListener { close() }
         })
 
-        var panel = buildPanel(activity, appId, palette, state, indices) { index ->
-            onPick(index)
-            dismiss()
+        val pick = { index: Int ->
+            if (!closing && !dismissed) {
+                onPick(index)
+                dismiss()
+            }
         }
-        panel.layoutParams = FrameLayout.LayoutParams(
+        var panel = if (popover != null) buildPopover(activity, state, indices, popover, pick)
+            else buildPanel(activity, appId, palette, state, indices, pick)
+        panel.layoutParams = if (popover != null) popoverParams(activity, rootView, popover) else FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply {
@@ -127,17 +162,16 @@ internal object TabBarOverflowSheet {
             bottomMargin = (PANEL_BOTTOM_GAP_DP * density).toInt()
         }
         container.addView(panel)
-        activeRefresh = { nextState, nextIndices ->
-            if (!nextState.visible || nextIndices.isEmpty()) {
+        activeRefresh = { nextState, nextIndices, nextPopover ->
+            if (closing || !nextState.visible || nextIndices.isEmpty() || (popover != null) != (nextPopover != null)) {
                 dismiss()
             } else {
                 // The open panel is part of the bar: runtime style, label and
                 // badge patches must not leave it showing the previous state.
-                val replacement = buildPanel(activity, appId, OverlayPalette.of(activity), nextState, nextIndices) { index ->
-                    onPick(index)
-                    dismiss()
-                }
-                replacement.layoutParams = panel.layoutParams
+                val replacement = if (nextPopover != null) buildPopover(activity, nextState, nextIndices, nextPopover, pick)
+                    else buildPanel(activity, appId, OverlayPalette.of(activity), nextState, nextIndices, pick)
+                replacement.layoutParams = if (nextPopover != null) popoverParams(activity, rootView, nextPopover)
+                    else panel.layoutParams
                 panel.animate().cancel()
                 container.removeView(panel)
                 container.addView(replacement)
@@ -153,10 +187,18 @@ internal object TabBarOverflowSheet {
         val enteringPanel = panel
         enteringPanel.alpha = 0f
         enteringPanel.post {
-            if (!dismissed && panel === enteringPanel) {
-                enteringPanel.alpha = 1f
-                enteringPanel.translationY = enteringPanel.height.toFloat()
-                enteringPanel.animate().translationY(0f).setDuration(ENTER_DURATION_MS).start()
+            if (!dismissed && !closing && panel === enteringPanel) {
+                if (popover != null) {
+                    enteringPanel.pivotX = (popover.anchorX - enteringPanel.left).toFloat()
+                    enteringPanel.pivotY = enteringPanel.height.toFloat()
+                    enteringPanel.scaleX = 0.94f
+                    enteringPanel.scaleY = 0.94f
+                    enteringPanel.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(ENTER_DURATION_MS).start()
+                } else {
+                    enteringPanel.alpha = 1f
+                    enteringPanel.translationY = enteringPanel.height.toFloat()
+                    enteringPanel.animate().translationY(0f).setDuration(ENTER_DURATION_MS).start()
+                }
             }
         }
     }
@@ -269,6 +311,7 @@ internal object TabBarOverflowSheet {
             )
             clipChildren = false
             clipToPadding = false
+            isSelected = selected
             setOnClickListener { onClick() }
             val cellInset = (2 * density).toInt()
             setPadding(cellInset, cellInset, cellInset, cellInset)
@@ -301,12 +344,14 @@ internal object TabBarOverflowSheet {
                         }
                     }
                 }
-                iconWrapper.addView(ImageView(activity).apply {
+                val icon = loadIcon(activity, item, selected, state, density)
+                // A missing icon leaves its label alone, never a placeholder.
+                if (icon != null) iconWrapper.addView(ImageView(activity).apply {
                     layoutParams = FrameLayout.LayoutParams(iconSize, iconSize).apply {
                         gravity = Gravity.CENTER
                     }
                     ChromeIcon.applyTo(this, item.iconPath)
-                    setImageDrawable(loadIcon(item, selected, state, density))
+                    setImageDrawable(icon)
                 })
                 if (!item.badge.isNullOrBlank()) {
                     iconWrapper.addView(badgeView(activity, item.badge, density))
@@ -338,18 +383,125 @@ internal object TabBarOverflowSheet {
     }
 
     private fun loadIcon(
+        activity: Activity,
         item: TabBarItem,
         selected: Boolean,
         state: TabBarState,
         density: Float
-    ): android.graphics.drawable.Drawable {
+    ): android.graphics.drawable.Drawable? {
         val tint = if (selected) state.selectedColor else state.color
-        return ChromeIcon.load(item.iconPath, tint) {
-            GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(tint)
-                val size = (CELL_ICON_SIZE_DP * density).toInt()
-                setSize(size, size)
+        return ChromeIcon.loadOrNull(activity, item.iconPath, tint)
+    }
+
+    /** Screen coordinates already include RTL mirroring. */
+    private fun popoverParams(activity: Activity, rootView: ViewGroup, popover: Popover): FrameLayout.LayoutParams {
+        val density = activity.resources.displayMetrics.density
+        val width = minOf(popover.capsule.width(), (POPOVER_MAX_WIDTH_DP * density).toInt())
+        return FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            gravity = Gravity.BOTTOM or Gravity.LEFT
+            leftMargin = (popover.anchorX - width / 2).coerceIn(popover.capsule.left, popover.capsule.right - width)
+            val safe = android.graphics.Rect().also { rootView.getWindowVisibleDisplayFrame(it) }
+            val origin = IntArray(2).also(rootView::getLocationOnScreen)
+            topMargin = (safe.top - origin[1]).coerceAtLeast(0) + (8 * density).toInt()
+            bottomMargin = rootView.height - popover.capsule.top + (POPOVER_GAP_DP * density).toInt()
+        }
+    }
+
+    private fun buildPopover(
+        activity: Activity,
+        state: TabBarState,
+        indices: List<Int>,
+        popover: Popover,
+        onPick: (Int) -> Unit,
+    ): android.widget.ScrollView {
+        val density = activity.resources.displayMetrics.density
+        return android.widget.ScrollView(activity).apply {
+            clipToOutline = true
+            background = GradientDrawable().apply {
+                setColor(popover.plate)
+                cornerRadius = POPOVER_RADIUS_DP * density
+                setStroke(maxOf(1, density.toInt()), TabBar.withAlpha(popover.ink, TabBar.HAIRLINE_ALPHA))
+            }
+            TabBar.applyChromeShadow(this)
+            val padding = (POPOVER_PADDING_DP * density).toInt()
+            setPadding(padding, padding, padding, padding)
+            isClickable = true
+            val rows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+            addView(rows, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            indices.forEach { index ->
+                state.list.getOrNull(index)?.let { item ->
+                    rows.addView(buildPopoverRow(activity, item, item.index == state.selectedIndex, popover) {
+                        onPick(item.index)
+                    })
+                }
+            }
+            post {
+                for (i in 0 until rows.childCount) {
+                    val row = rows.getChildAt(i)
+                    if (row.isSelected) {
+                        scrollTo(0, (row.bottom + paddingBottom + paddingTop - height).coerceAtLeast(0))
+                        break
+                    }
+                }
+            }
+        }
+    }
+
+    private fun buildPopoverRow(
+        activity: Activity,
+        item: TabBarItem,
+        selected: Boolean,
+        popover: Popover,
+        onClick: () -> Unit,
+    ): LinearLayout {
+        val density = activity.resources.displayMetrics.density
+        val ink = if (selected) popover.selected else popover.ink
+        return LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, (ROW_HEIGHT_DP * density).toInt(),
+            )
+            val side = (ROW_SIDE_PADDING_DP * density).toInt()
+            setPadding(side, 0, side, 0)
+            isSelected = selected
+            if (selected) background = GradientDrawable().apply {
+                cornerRadius = ROW_PILL_RADIUS_DP * density
+                setColor(TabBar.pillColor(popover.ink))
+            }
+            setOnClickListener { onClick() }
+            val iconSize = (CELL_ICON_SIZE_DP * density).toInt()
+            ChromeIcon.loadOrNull(activity, item.iconPath, ink)?.let { icon ->
+                addView(ImageView(activity).apply {
+                    layoutParams = LinearLayout.LayoutParams(iconSize, iconSize).apply {
+                        marginEnd = (ROW_ICON_GAP_DP * density).toInt()
+                    }
+                    ChromeIcon.applyTo(this, item.iconPath)
+                    setImageDrawable(icon)
+                })
+            }
+            addView(TextView(activity).apply {
+                text = item.text?.takeIf { it.isNotBlank() } ?: item.pagePath.substringAfterLast('/')
+                setTextColor(ink)
+                typeface = if (selected) TabBar.semibold() else TabBar.medium()
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, ROW_TEXT_SIZE_SP)
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, minOf(textSize, 24f * density))
+                includeFontPadding = false
+                isSingleLine = true
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            if (!item.badge.isNullOrBlank()) {
+                addView(badgeView(activity, item.badge, density).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                    )
+                })
+            } else if (item.hasRedDot) {
+                addView(redDotView(activity, density).apply {
+                    val size = (6 * density).toInt()
+                    layoutParams = LinearLayout.LayoutParams(size, size)
+                })
             }
         }
     }

@@ -152,7 +152,7 @@ pub fn init(platform: Platform) -> crate::Result<crate::RuntimeInfo> {
     lingxia_view_windows::lingxia_view::renderer::sentinel::install_for_faults(
         &platform.app_data_dir(),
     );
-    gpu_page::install();
+    gpu_page::install(&platform.app_data_dir());
     #[cfg(feature = "standard")]
     overlay::install();
     refresh_windows_device_region();

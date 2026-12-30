@@ -24,7 +24,10 @@ private final class LxAppRootContainer: UIView {
            tabBar.alpha > 0.01,
            tabBar.frame.contains(point) {
             let local = convert(point, to: tabBar)
-            return tabBar.hitTest(local, with: event) ?? tabBar
+            if let hit = tabBar.hitTest(local, with: event) { return hit }
+            // Beside a capsule the touch is the page's under the bar.
+            if (tabBar as? LingXiaTabBar)?.isCapsule == true { return super.hitTest(point, with: event) }
+            return tabBar
         }
         return super.hitTest(point, with: event)
     }
@@ -56,9 +59,15 @@ final class LxAppViewController: UIViewController, ObservableObject {
     var globalNavigationBar: LingXiaNavigationBar?
     var currentTabBar: LingXiaTabBar? {
         didSet {
+            if currentTabBar == nil {
+                NSLayoutConstraint.deactivate(capsuleVertical)
+                capsuleVertical.removeAll()
+            }
             LxAppCapsuleButtons.activeTabBarView = currentTabBar
         }
     }
+    /// The GPU page on screen has not shown a frame yet; its tab bar keeps a solid plate.
+    private var gpuFramePending = false
     private var cancellables = Set<AnyCancellable>()
     private var backEdgePanGesture: UIScreenEdgePanGestureRecognizer?
     private var pullToRefreshHelper: PullToRefreshHelper?
@@ -170,6 +179,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
         if !isSheetHosted {
             LxAppCapsuleButtons.syncCapsuleTop()
         }
+        updateCapsulePlacement()
         reportSurfaceWidth()
         asideRegion?.layout()
     }
@@ -335,7 +345,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
     private func pinOverflowHost(to tabBar: UIView?) {
         overflowHostBottom?.isActive = false
         guard let host = overflowHostView else { return }
-        if let tabBar {
+        if let tabBar, (tabBar as? LingXiaTabBar)?.atTop != true {
             overflowHostBottom = host.bottomAnchor.constraint(equalTo: tabBar.topAnchor)
         } else {
             overflowHostBottom = host.bottomAnchor.constraint(equalTo: view.bottomAnchor)
@@ -796,6 +806,10 @@ final class LxAppViewController: UIViewController, ObservableObject {
     }
 
     private func updateTabBar(for appId: String, path: String) {
+        let oldInset = tabletWebTop
+        defer {
+            if oldInset != tabletWebTop { updateWebViewConstraints(for: appId) }
+        }
         // Tear down the existing tab bar if it belongs to a different mini app
         if let tabBar = currentTabBar, tabBar.appId != appId {
             tabBar.removeFromSuperview()
@@ -820,6 +834,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
         } else {
             currentTabBar?.refreshLayout()
         }
+        updateCapsulePlacement()
         applyBarChrome()
         updateWebViewBottomInset(for: appId)
     }
@@ -828,6 +843,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
     private func applyBarChrome() {
         let chrome = (activeGpuView as? GpuPageView)?.hostChrome
         globalNavigationBar?.chrome = chrome
+        currentTabBar?.awaitingFrame = gpuFramePending
         currentTabBar?.chrome = chrome
     }
 
@@ -847,9 +863,74 @@ final class LxAppViewController: UIViewController, ObservableObject {
         return config.dimensionPoints + bottom
     }
 
+    private var capsuleVertical: [NSLayoutConstraint] = []
+    private var tabletWebTop: CGFloat {
+        guard let bar = currentTabBar, bar.atTop, !bar.isHidden else { return 0 }
+        return tabletBarY + TabBarMetrics.topBarHeight + 8
+    }
+
+    private var tabletBarY: CGFloat {
+        max(view.safeAreaInsets.top, statusBarHeight)
+            + (sharesNavigationRow() ? 0 : NavigationBarState.DEFAULT_HEIGHT + 4)
+    }
+
+    private var sharedNavigationRow = false
+
+    /// Whether the top tab bar stands in the navigation row. A shown navigation bar keeps the row:
+    /// its title is centred where the tabs would be, and its opaque plate would cover their material.
+    private func sharesNavigationRow() -> Bool {
+        let navigation = NavigationBarStateManager.shared
+        // A sheet's lxapp publishes its own state; the main's bar stays where it is meanwhile.
+        guard let bar = currentTabBar, navigation.currentAppId == bar.appId,
+              let state = navigation.currentState else { return sharedNavigationRow }
+        // The width of the host's close controls, kept clear on both sides since the bar is centred.
+        let side = LxAppTheme.Metrics.capsuleButtonWidth + LxAppTheme.Metrics.capsuleTrailingMargin + 8
+        let width = rootContainer?.bounds.width ?? 0
+        sharedNavigationRow = !state.show_navbar && bar.topBarWidth(in: width) <= width - 2 * side
+        return sharedNavigationRow
+    }
+
+    private func updateCapsulePlacement() {
+        guard let bar = currentTabBar, bar.isCapsule, bar.superview != nil else { return }
+        let top = traitCollection.userInterfaceIdiom == .pad && traitCollection.horizontalSizeClass == .regular
+            && view.bounds.width >= 680 && view.bounds.height >= 440 && !isSheetHosted
+        let oldTop = bar.atTop
+        let y = top ? tabletBarY : -TabBarMetrics.capsuleBarHeight(safeBottom: view.safeAreaInsets.bottom)
+        let height = top ? TabBarMetrics.topBarHeight : -y
+        let sameBar = capsuleVertical.first?.firstItem === bar
+        if sameBar && oldTop == top {
+            // A hidden top bar moves when it next shows, not under the page sliding away.
+            if top && bar.isHidden { return }
+            guard capsuleVertical[0].constant != y || capsuleVertical[1].constant != height else { return }
+            capsuleVertical[0].constant = y
+            capsuleVertical[1].constant = height
+            if top {
+                // An open popover hangs from where the bar was.
+                bar.dismissOverflowPanel()
+                LxAppCapsuleButtons.republishPageChrome()
+            }
+        } else {
+            NSLayoutConstraint.deactivate(capsuleVertical)
+            capsuleVertical = [
+                bar.topAnchor.constraint(equalTo: top ? view.topAnchor : view.bottomAnchor, constant: y),
+                bar.heightAnchor.constraint(equalToConstant: height)
+            ]
+            NSLayoutConstraint.activate(capsuleVertical)
+            bar.atTop = top
+            pinOverflowHost(to: bar)
+        }
+        if top || oldTop {
+            // A GPU page reads its inset off the bar's laid-out frame.
+            view.layoutIfNeeded()
+            updateWebViewConstraints(for: bar.appId)
+        }
+        NotificationCenter.default.post(name: GpuHostChrome.barChanged, object: bar)
+    }
+
     public override func viewSafeAreaInsetsDidChange() {
         super.viewSafeAreaInsetsDidChange()
         if let appId = LxAppCore.currentAppId {
+            updateCapsulePlacement()
             updateWebViewBottomInset(for: appId)
             // The status band comes and goes as a notched phone turns; the page's top follows the bar.
             updateWebViewConstraints(for: appId)
@@ -944,15 +1025,18 @@ final class LxAppViewController: UIViewController, ObservableObject {
                 ])
             }
             activeGpuView = view
-            if outgoing.isEmpty || view.superview?.subviews.last(where: { $0 is GpuPageView }) === view {
-                view.cancelReveal()
+            let onTop = outgoing.isEmpty || view.superview?.subviews.last(where: { $0 is GpuPageView }) === view
+            // Under the outgoing page, whose frame still shows the material, it needs no plate.
+            gpuFramePending = onTop
+            if onTop {
                 for page in outgoing { page.removeFromSuperview() }
-            } else {
-                view.reveal { [weak self, weak view] in
-                    // Taken away meanwhile: the next page retires these instead.
-                    guard let self, let view, view === self.activeGpuView else { return }
-                    for page in outgoing where page !== view { page.removeFromSuperview() }
-                }
+            }
+            view.reveal { [weak self, weak view] in
+                // Taken away meanwhile: the next page retires these instead.
+                guard let self, let view, view === self.activeGpuView else { return }
+                if !onTop { for page in outgoing where page !== view { page.removeFromSuperview() } }
+                self.gpuFramePending = false
+                self.currentTabBar?.awaitingFrame = false
             }
         }
         LxAppCore.setCurrentPath(path, pageInstanceId: pageInstanceId)
@@ -980,6 +1064,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
             page.removeFromSuperview()
         }
         activeGpuView = nil
+        gpuFramePending = false
         // Check if WebView is already properly attached
         if webView.superview == rootContainer && !webView.isHidden {
             // WebView is already attached and visible, just ensure it's configured
@@ -1067,11 +1152,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
 
         let showNavbar = state?.show_navbar ?? false
 
-        if showNavbar {
-            return statusBarHeight + NavigationBarState.DEFAULT_HEIGHT
-        } else {
-            return 0
-        }
+        return max(tabletWebTop, showNavbar ? statusBarHeight + NavigationBarState.DEFAULT_HEIGHT : 0)
     }
 
     private func updateWebViewConstraints(
@@ -1100,7 +1181,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
         existingTopPins.forEach { rootContainer.removeConstraint($0) }
 
         // Use provided topOffset or calculate from current state
-        let actualTopOffset = topOffset ?? navigationAreaHeight
+        let actualTopOffset = max(tabletWebTop, topOffset ?? navigationAreaHeight)
         let newConstraint = webView.topAnchor.constraint(equalTo: rootContainer.topAnchor, constant: actualTopOffset)
         newConstraint.isActive = true
 
@@ -1149,6 +1230,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
 
         // Update WebView constraints to match NavigationBar state without animation
         UIView.performWithoutAnimation {
+            updateCapsulePlacement()
             updateWebViewConstraints(for: appId)
             view.layoutIfNeeded()
         }
@@ -1321,6 +1403,11 @@ final class LxAppViewController: UIViewController, ObservableObject {
             } else {
                 tabBar.trailingAnchor.constraint(equalTo: rootContainer.trailingAnchor).isActive = true
             }
+        } else if LingXiaTabBar.usesCapsule(config) {
+            NSLayoutConstraint.activate([
+                tabBar.leadingAnchor.constraint(equalTo: rootContainer.leadingAnchor),
+                tabBar.trailingAnchor.constraint(equalTo: rootContainer.trailingAnchor)
+            ])
         } else {
             // The band holds the items above the safe area; the background
             // runs on to the screen edge under the home indicator.

@@ -77,6 +77,16 @@ class KeptPageGeometryTest {
     }
 
     @Test
+    fun everyPageRunsUnderAnImmersiveBarAndAnOpaqueOneIsReserved() {
+        val immersive = bars(0, 230).copy(tabBarTransparent = true, systemBottom = 132)
+        val tabPage = chrome[0]
+        assertEquals(0, KeptPageGeometry.margins(tabPage, immersive).bottom)
+        assertEquals(0, KeptPageGeometry.margins(tabPage.copy(gpu = true), immersive).bottom)
+        assertEquals(800, KeptPageGeometry.margins(tabPage, immersive, ime = 800).bottom)
+        assertEquals(230, KeptPageGeometry.margins(tabPage, immersive.copy(tabBarTransparent = false)).bottom)
+    }
+
+    @Test
     fun aKeptPageReportsTheOverlapOfItsOwnTabBarAsShown() {
         // Transparent bar above a three-button navigation bar: the page runs under both.
         val page = KeptPageGeometry.Box(0, 0, 1080, 2160)

@@ -143,6 +143,7 @@ final class GpuPageView: UIView {
         center.addObserver(self, selector: #selector(resume), name: UIApplication.willEnterForegroundNotification, object: nil)
         center.addObserver(self, selector: #selector(resume), name: UIAccessibility.darkerSystemColorsStatusDidChangeNotification, object: nil)
         center.addObserver(self, selector: #selector(resume), name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil)
+        center.addObserver(self, selector: #selector(resume), name: UIAccessibility.reduceTransparencyStatusDidChangeNotification, object: nil)
         center.addObserver(self, selector: #selector(resume), name: UIContentSizeCategory.didChangeNotification, object: nil)
         center.addObserver(self, selector: #selector(keyboardChanged(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         center.addObserver(self, selector: #selector(windowFocusChanged(_:)), name: UIApplication.didBecomeActiveNotification, object: nil)
@@ -315,6 +316,7 @@ final class GpuPageView: UIView {
         metalView.frame = bounds
         cover?.frame = metalView.layer.bounds
         report()
+        GpuOverlays.pageMoved(self)
         if raised != nil, bounds.size != capturedSize { recaptureBars() }
     }
 
@@ -374,6 +376,7 @@ final class GpuPageView: UIView {
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
+        if window != nil { GpuOverlays.pageMoved(self) }
         // A page that leaves mid-gesture must not keep the back swipe switched off.
         if window == nil { claimGesture(false) }
         if window == nil {
@@ -448,10 +451,34 @@ final class GpuPageView: UIView {
         for bar in parent.subviews[(index + 1)...] where !bar.isHidden && bar.alpha > 0.01 {
             let rect = convert(bar.frame, from: parent).intersection(bounds)
             guard !rect.isNull, rect.width >= bounds.width / 2, rect.height < bounds.height / 2 else { continue }
-            if rect.minY <= bounds.minY { top = max(top, rect.maxY - bounds.minY) }
+            if rect.minY <= bounds.minY || (bar as? LingXiaTabBar)?.atTop == true {
+                top = max(top, rect.maxY - bounds.minY)
+            }
             if rect.maxY >= bounds.maxY { bottom = max(bottom, bounds.maxY - rect.minY) }
         }
         return (top, bottom)
+    }
+
+    /// The tab bar's shape over this view, `[x, y, width, height, radius]` in pixels:
+    /// a phone's capsule as laid out, else the strip the bar covers; empty without one.
+    private func tabBarShape(bottom: CGFloat, scale: CGFloat) -> RustVec<Float> {
+        let shape = RustVec<Float>()
+        for value in tabBarShapeValues(bottom: bottom, scale: scale) { shape.push(value: value) }
+        return shape
+    }
+
+    private func tabBarShapeValues(bottom: CGFloat, scale: CGFloat) -> [Float] {
+        let bar = superview?.subviews.lazy.compactMap { $0 as? LingXiaTabBar }.first { !$0.isHidden }
+        guard bottom > 0 || (bar?.atTop == true && chrome.top > 0 && !fullscreen) else { return [] }
+        if let bar, let shape = bar.capsuleShape {
+            let rect = convert(shape.frame, from: bar)
+            var values = [rect.minX, rect.minY, rect.width, rect.height, shape.radius]
+            if let cell = bar.selectionFrame {
+                values += [cell.minX, cell.minY, cell.width, cell.height]
+            }
+            return values.map { Float($0 * scale) }
+        }
+        return [0, bounds.height - bottom, bounds.width, bottom, 0].map { Float($0 * scale) }
     }
 
     /// Set while a top-layer dialog lifts this view above the bars: where it sat, and the
@@ -558,7 +585,8 @@ final class GpuPageView: UIView {
         recaptureBars()
     }
 
-    /// The generation of the bar snapshot handed to the page, by edge (0 top, 1 bottom).
+    /// The generation of the bar snapshot handed to the page, by edge: 0 top, 1 bottom, 2 a tab
+    /// bar floating under the top ones.
     private var barSnapshots: [UInt8: UInt64] = [:]
     /// Raises the page when no frame shows its bar snapshots in time.
     private var raiseFallback: DispatchWorkItem?
@@ -629,7 +657,15 @@ final class GpuPageView: UIView {
             let rect = full.intersection(bounds)
             guard !rect.isNull, rect.width >= bounds.width / 2, rect.height < bounds.height / 2 else { continue }
             let edge: UInt8
-            if rect.minY <= bounds.minY { edge = 0 } else if rect.maxY >= bounds.maxY { edge = 1 } else { continue }
+            if rect.minY <= bounds.minY {
+                edge = 0
+            } else if rect.maxY >= bounds.maxY {
+                edge = 1
+            } else if (bar as? LingXiaTabBar)?.atTop == true {
+                edge = 2
+            } else {
+                continue
+            }
             let overlayCapsule: UIView? = (edge == 0)
                 ? LxAppCapsuleButtons.capsuleButtonView.flatMap { (!$0.isHidden && $0.window != nil) ? $0 : nil }
                 : nil
@@ -689,6 +725,11 @@ final class GpuPageView: UIView {
         report()
     }
 
+    func reportLens(_ cell: CGRect) {
+        guard raised == nil, attached else { return }
+        gpuPageSelectionLens(token, Float(cell.minX), Float(cell.minY), Float(cell.width), Float(cell.height))
+    }
+
     fileprivate func report() {
         // A pull moves the page down; it keeps the measurements of where it is laid out.
         if pullToRefresh?.holdsPage == true { return }
@@ -699,6 +740,8 @@ final class GpuPageView: UIView {
         let dark = LxAppAppearanceRegistry.resolvedDark(appId: appId)
             ?? (traitCollection.userInterfaceStyle == .dark)
         let insets: UIEdgeInsets = fullscreen ? .zero : safeAreaInsets
+        let chrome = self.chrome
+        gpuPageSetReduceTransparency(UIAccessibility.isReduceTransparencyEnabled)
         gpuPageMeasured(
             token,
             UInt32((bounds.width * scale).rounded()),
@@ -718,7 +761,8 @@ final class GpuPageView: UIView {
             Self.textScale(),
             GpuPageView.hourCycle(),
             UInt8(Calendar.current.firstWeekday),
-            TimeZone.autoupdatingCurrent.identifier
+            TimeZone.autoupdatingCurrent.identifier,
+            tabBarShape(bottom: chrome.bottom, scale: scale)
         )
         metalView.layer.contentsScale = scale
         if !attached, UIApplication.shared.applicationState != .background {

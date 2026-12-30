@@ -282,14 +282,17 @@ host `surfaces`.
 - 2 to 10 `items`; each `page` is a page's directory name. The first is selected.
 - `presentation` (default `"standard"`):
   - `"standard"`: the page ends above the bar; the bar is solid. For forms and dense lists.
-  - `"immersive"`: the page runs on under the bar, which turns see-through; the framework sets how
-    much, so labels stay legible. For imagery and long feeds. A GPU `<page>` still pads its content clear of the bar (the last row stays
-    reachable); `bleed="bottom"` takes a child (a map, a cover) under it.
+  - `"immersive"` extends the page under the bar. A GPU `<page>` pads content above the glass.
+    Use `bleed="bottom"` for a map or cover. On WebView the plate is solid. Pad scrollable
+    content with `--lx-page-chrome-bottom-inset`. The keyboard hides the phone capsule.
 - Bars take the roles of the theme the page renders with (`surface`, `text-muted`, `accent`,
-  `line`; [theme](./gpu/styling-motion.md#theme)); there are no colour keys. The desktop sidebar
+  `line`; [theme](./gpu/styling-motion.md#theme)); there are no colour keys. An immersive bar
+  over a GPU page draws the selected item in `accent` on a neutral pill and the others in `text`. The desktop sidebar
   is product chrome and takes the host's theme.
-- With more than five items a phone shows the first four plus **More**; order
-  items by use. A tablet shows all; desktop lists all in the sidebar.
+- Put frequent destinations first. A phone shows up to five slots, including **More**
+  when items overflow. Narrow capsules and larger text can fold items earlier.
+- On iOS, tapping the selected tab scrolls a WebView page's document to its top; a scroller
+  inside the page does not move.
 - `"showOn": ["mobile"]` or `["desktop"]` limits an item to mobile or desktop hosts.
   Each host needs at least two items.
 - `label` is a string, or a catalogue key `{ "message": "tab.home" }` ([i18n](./i18n.md)).
@@ -297,7 +300,8 @@ host `surfaces`.
 ### Icons
 
 One icon per item. SVG is a template glyph tinted by the bar's roles; raster
-PNG/JPEG/WebP keeps its colours and is centre-cropped to a square. In
+PNG/JPEG/WebP keeps its colours and is centre-cropped to a square. An icon that
+fails to load leaves the item its label alone. In
 `lxapp.json` `icon` is project-relative (usually `public/`). At runtime it
 may also be an `lx://temp`, `lx://usercache`, or `lx://userdata` path; network
 URLs, `file:` URLs, `..`, and absolute paths are rejected. Download remote art

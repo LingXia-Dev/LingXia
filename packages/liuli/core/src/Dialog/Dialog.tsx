@@ -5,10 +5,12 @@ import { reportFailure } from '../internal/report';
 import { liuliText } from '../i18n/text';
 import { Glyph } from '../internal/Glyph';
 import { warnOnce } from '../internal/warn';
+import { ClusterContext } from '../internal/cluster';
 import { dialogRecipe as r } from './Dialog.recipe';
 import { dataOf } from '../internal/data';
 import { Footer, useBodyEdges, useOpenings } from '../internal/footer';
 import { AlertHostContext, type AlertDialogHost } from './alertHost';
+import { useFloatingSheet } from '../internal/floatingSheet';
 
 export type { AlertDialogHost, ConfirmOptions } from './alertHost';
 
@@ -53,6 +55,8 @@ interface DialogOwnProps {
   closeLabel?: string;
   /** Which requests close it, as HTML's `closedby`: `any` adds a backdrop tap (and at the bottom a drag off screen) to `closerequest` (Escape, back); `none` leaves closing to your code, for a step that must finish. @default 'any' */
   closedBy?: DialogClosedBy;
+  /** Draws the floating modal or sheet panel in Liquid Glass. A `full` dialog floats over nothing and stays solid. @default false */
+  glass?: boolean;
   /** Classes for the panel. */
   className?: string;
   'data-testid'?: string;
@@ -149,7 +153,7 @@ function panel(props: DialogProps, isAlert: boolean) {
 function Panel({ props, isAlert }: { props: DialogProps; isAlert: boolean }) {
   const {
     open, onOpenChange, label, labelHidden = false, description, children, contentScrolls = false, actions, headerEnd,
-    closeLabel = liuliText('@liuli.close'), closedBy = isAlert ? 'closerequest' : 'any', className, 'data-testid': testId,
+    closeLabel = liuliText('@liuli.close'), closedBy = isAlert ? 'closerequest' : 'any', glass = false, className, 'data-testid': testId,
     placement: asked = 'center', size, media, detents = 'fit', defaultDetent = 'half', modal = true, hasCloseButton: ownClose, ...attributes
   } = props as DialogOwnProps & { placement?: DialogPlacement; size?: DialogSize; media?: Child; detents?: DialogDetents; defaultDetent?: 'full' | 'half' | number; modal?: boolean };
   const { sizeClass } = useEnv();
@@ -173,7 +177,10 @@ function Panel({ props, isAlert }: { props: DialogProps; isAlert: boolean }) {
   const detent = useLocal(shape.open);
   const panelDetent = useLocal({ opening, index: shape.open });
   const close = () => onOpenChange(false);
-  const dragPoints = closedBy === 'none' ? shape.stay : shape.leave;
+  // Glass as tall as its content floats clear of the edges, so leaving takes it past the gap too.
+  const isInset = isSheet && !isPanel && glass && detents === 'fit' && !contentScrolls;
+  const inset = useFloatingSheet(isInset, 20);
+  const dragPoints = closedBy === 'none' ? shape.stay : isInset ? [0, '115%'] as const : shape.leave;
   const dragProps: { drag: 'y'; dragSnapPoints: readonly Offset[]; snapBind: typeof detent } | { drag?: undefined } = isSheet
     ? { drag: 'y', dragSnapPoints: dragPoints, snapBind: detent }
     : {};
@@ -183,6 +190,7 @@ function Panel({ props, isAlert }: { props: DialogProps; isAlert: boolean }) {
     onSnapIndexChange: (index: number) => (closedBy !== 'none' && index === dragPoints.length - 1 ? close() : panelDetent.set({ opening, index })),
   } as const;
   const isFull = placement === 'center' && size === 'full';
+  const isGlass = glass && !isFull;
   const hasMedia = placement === 'center' && media !== undefined;
   const hasHeader = !labelHidden || headerEnd !== undefined || (hasCloseButton && !hasMedia);
   const isDescribed = description !== undefined;
@@ -193,16 +201,19 @@ function Panel({ props, isAlert }: { props: DialogProps; isAlert: boolean }) {
       <Glyph name="close" className={r.closeIcon.base} />
     </button>
   );
-  const panelClass = placement === 'center'
-    ? cx(r.panel.base, r.panel.center, !isFull && r.panel.floating, r.panel.size[size ?? 'md'], contentScrolls && !isFull && r.panel.tall.center)
-    : placement === 'bottom'
-      ? cx(r.panel.base, r.panel.bottom, typeof detents === 'string' && r.panel.detents[detents], contentScrolls && detents === 'fit' && r.panel.tall.sheet)
-      : cx(r.panel.base, r.panel.side, r.panel.edge[placement], r.panel.sideSize[size === 'full' || size === undefined ? 'md' : size]);
+  const panelClass = cx(
+    placement === 'center'
+      ? cx(r.panel.base, r.panel.center, !isFull && r.panel.floating, r.panel.size[size ?? 'md'], contentScrolls && !isFull && r.panel.tall.center)
+      : placement === 'bottom'
+        ? cx(r.panel.base, isInset ? r.panel.inset : r.panel.bottom, typeof detents === 'string' && r.panel.detents[detents], contentScrolls && detents === 'fit' && r.panel.tall.sheet)
+        : cx(r.panel.base, r.panel.side, r.panel.edge[placement], r.panel.sideSize[size === 'full' || size === undefined ? 'md' : size]),
+    isGlass && r.panel.glass, isGlass && placement === 'center' && r.panel.glassFloating,
+  );
   const content = (
     <>
       {isSheet && <view aria-hidden className={cx(r.grabber.base, isDescribed && !hasHeader && r.grabber.described)} />}
       {hasMedia && (
-        <view className={cx(r.media.base, !isFull && r.media.floating)}>
+        <view className={cx(r.media.base, !isFull && r.media.floating, isGlass && r.media.glass)}>
           <view aria-hidden className={r.media.picture}>{media}</view>
           {hasCloseButton && closeButton(r.mediaClose.base)}
         </view>
@@ -216,18 +227,22 @@ function Panel({ props, isAlert }: { props: DialogProps; isAlert: boolean }) {
       )}
       {(isDescribed || inBody) && (
         <scroll className={cx(r.body.base, inBody && (isFull || placement !== 'center') && r.body.fill, isSheet && r.body.sheet, bodyEdges.className)} scrollEdgeAction={bodyEdges.scrollEdgeAction}>
-          {isDescribed && <text id={descriptionId} className={cx(r.description.base, inBody && r.description.above)}>{description}</text>}
-          {inBody && children}
+          {isDescribed && <text id={descriptionId} className={cx(r.description.base, r.description.ink[isGlass ? 'glass' : 'solid'], inBody && r.description.above)}>{description}</text>}
+          {inBody && <ClusterContext.Provider value={null}><>{children}</></ClusterContext.Provider>}
         </scroll>
       )}
       {contentScrolls && children !== undefined && (
-        <view className={cx(r.content.base, isDescribed && r.content.described)}>{children}</view>
+        <view className={cx(r.content.base, isDescribed && r.content.described)}><ClusterContext.Provider value={null}><>{children}</></ClusterContext.Provider></view>
       )}
       {isAlert && children}
-      {actions !== undefined && <Footer className={r.footer.base} rowClassName={r.footer.row} stackedClassName={r.footer.stacked}>{actions}</Footer>}
+      {actions !== undefined && (
+        <ClusterContext.Provider value={isGlass ? 'dialog' : null}>
+          <Footer className={r.footer.base} rowClassName={r.footer.row} stackedClassName={r.footer.stacked}>{actions}</Footer>
+        </ClusterContext.Provider>
+      )}
     </>
   );
-  const style = isSheet && shape.height !== undefined ? { height: shape.height } : undefined;
+  const style = inset ?? (isSheet && shape.height !== undefined ? { height: shape.height } : undefined);
   if (isPanel) {
     return (
       <popover
@@ -354,12 +369,13 @@ export function AlertDialog({
     description,
     closedBy: pending.value ? 'none' : 'closerequest',
     size: 'sm',
+    glass: true,
     'data-testid': testId,
     ...attributes,
     actions: (
       <>
-        {hasCancel && <Button label={cancelLabel} disabled={pending.value} onClick={() => change(false)} data-testid={testId && `${testId}-cancel`} />}
-        <Button label={confirmLabel} variant={destructive ? 'destructive' : 'primary'} loading={pending.value} onClick={confirm} data-testid={testId && `${testId}-confirm`} />
+        {hasCancel && <Button label={cancelLabel} variant="tonal" size="lg" disabled={pending.value} onClick={() => change(false)} data-testid={testId && `${testId}-cancel`} />}
+        <Button label={confirmLabel} variant={destructive ? 'tonal' : 'primary'} size="lg" className={destructive ? r.destructive.base : undefined} loading={pending.value} onClick={confirm} data-testid={testId && `${testId}-confirm`} />
       </>
     ),
     children: failed.value ? (

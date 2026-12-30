@@ -147,6 +147,7 @@
           }
         ],
         "notes": [
+          "The panel is glass by itself, and solid where the device or a setting asks for it; `\"glass\": \"solid\"` in the theme turns it off.",
           "Android back, the screen reader dismiss gesture, a tap outside and, on a phone, a drag off screen all cancel, like Escape.",
           "The sheet pads its bottom by the safe area, so Cancel clears the home indicator."
         ]
@@ -184,14 +185,12 @@
           "--spacing-control-lg",
           "--text-footnote",
           "--text-body",
-          "--shadow-modal",
           "--radius-control",
           "--radius-dialog"
         ],
         "roles": [
           "danger",
-          "line",
-          "surface-overlay",
+          "line-strong",
           "text",
           "text-muted"
         ]
@@ -2202,14 +2201,16 @@
           "name": "variant",
           "type": "ButtonVariant",
           "required": false,
-          "description": "In a ButtonGroup the group's variant, unless set here. `primary` for the one main action in view, `tonal` for a secondary action inside a card or row, filled without an edge, `destructive` for an action that loses data, `link` for a quiet way out beside a form's main action (\"Forgot password?\").",
+          "description": "In a ButtonGroup the group's variant, unless set here. `primary` for the one main action in view, `tonal` for a secondary action inside a card or row, filled without an edge, `destructive` for an action that loses data, `link` for a quiet way out beside a form's main action (\"Forgot password?\"). `glass` for a control floating over content, `glass-prominent` for the one primary action there. In a glass TopBar it is `ghost` unless set.",
           "values": [
             "link",
             "primary",
             "secondary",
             "tonal",
             "ghost",
-            "destructive"
+            "destructive",
+            "glass",
+            "glass-prominent"
           ],
           "default": "'secondary'"
         },
@@ -2315,6 +2316,18 @@
           "description": ""
         },
         {
+          "name": "glassId",
+          "type": "string",
+          "required": false,
+          "description": "Ties this button to the glass control that replaces it under the same direct parent, so one moves into the other: both take the same `useId()`, and one is rendered at a time."
+        },
+        {
+          "name": "glassTint",
+          "type": "Color",
+          "required": false,
+          "description": "Tints the glass with a theme or CSS color. Not alone in saying what the button does: a solid look may drop it."
+        },
+        {
           "name": "onClick",
           "type": "((event: ClickEvent) => void)",
           "required": false,
@@ -2400,6 +2413,14 @@
             "pair": [
               "on-danger-solid",
               "danger-solid"
+            ],
+            "minimum": "4.5:1"
+          },
+          {
+            "what": "prominent glass label on its solid fallback",
+            "pair": [
+              "on-accent",
+              "accent"
             ],
             "minimum": "4.5:1"
           },
@@ -2507,6 +2528,16 @@
           "source": "import { Said } from '../example';\nimport { Button } from '@liulidesign/core/Button';\nimport { Item } from '@liulidesign/core/Item';\n\nconst notes = [\n  ['Trip to the coast', 'Edited yesterday'],\n  ['Reading list', 'Edited on Monday'],\n  ['Ideas for the garden', 'Edited last week'],\n  ['Recipes to try', 'Edited on 2 November'],\n  ['Gift list', 'Edited on 28 October'],\n  ['Books of the year', 'Edited on 14 October'],\n] as const;\n\n/** Floating: the screen's one main action, inside the frame, over a list that scrolls under it. */\nexport function Floating() {\n  return (\n    <Said>\n      {say => (\n        <view className=\"relative h-72 overflow-hidden rounded-container border border-line bg-surface\">\n          <scroll className=\"h-full\">\n            <view className=\"divide-y divide-line\">\n              {notes.map(([label, edited]) => <Item key={label} label={label} description={edited} />)}\n            </view>\n          </scroll>\n          <view className=\"absolute bottom-4 end-4\">\n            <Button label=\"New note\" variant=\"primary\" size=\"lg\" startIcon=\"add\" className=\"shadow-raised\" onClick={() => say('Created a note')} data-testid=\"floating\" />\n          </view>\n        </view>\n      )}\n    </Said>\n  );\n}"
         },
         {
+          "name": "LiquidGlass",
+          "title": "Liquid Glass, floating over rich content",
+          "source": "import { Said } from '../example';\nimport { Button } from '@liulidesign/core/Button';\n\n/** Floating Liquid Glass buttons over rich content: regular for secondary actions, prominent for the primary floating action. */\nexport function LiquidGlass() {\n  return (\n    <Said>\n      {say => (\n        <view className=\"relative overflow-hidden rounded-container bg-gradient-to-br from-accent/35 via-info/30 to-hue-6/35 p-5\">\n          <view className=\"flex-row flex-wrap items-center gap-3\">\n            <Button label=\"Edit\" variant=\"glass\" startIcon=\"edit\" onClick={() => say('Editing')} data-testid=\"glass\" />\n            <Button label=\"Share\" variant=\"glass-prominent\" glassTint=\"info\" startIcon=\"share\" onClick={() => say('Sharing')} data-testid=\"glass-prominent\" />\n          </view>\n        </view>\n      )}\n    </Said>\n  );\n}"
+        },
+        {
+          "name": "LinkedGlass",
+          "title": "One glass surface across two actions",
+          "source": "import { useId, useLocal } from '@lingxia/view';\nimport { Button } from '@liulidesign/core/Button';\nimport { IconButton } from '@liulidesign/core/IconButton';\n\n/** A single floating player control, with a larger target while playing. */\nexport function LinkedGlass() {\n  const player = useId();\n  const playing = useLocal(false);\n  return (\n    <view className=\"items-center justify-center h-24 rounded-container bg-gradient-to-r from-info/40 to-accent/30\">\n      {playing.value\n        ? <Button variant=\"glass\" glassId={player} label=\"Pause playback\" startIcon=\"pause\" size=\"lg\" onClick={() => playing.set(false)} data-testid=\"pause\" />\n        : <IconButton variant=\"glass\" glassId={player} label=\"Play\" icon=\"play\" size=\"lg\" onClick={() => playing.set(true)} data-testid=\"play\" />}\n    </view>\n  );\n}"
+        },
+        {
           "name": "ToPage",
           "title": "Going to a page",
           "source": "import { Button } from '@liulidesign/core/Button';\n\n/** A button that goes to a page: a link drawn as a button, read as a link. */\nexport function ToPage() {\n  return <Button label=\"Open settings\" endIcon=\"chevron-end\" to={{ page: 'settings' }} data-testid=\"to-settings\" />;\n}"
@@ -2563,6 +2594,7 @@
           "focus",
           "line",
           "line-strong",
+          "on-accent",
           "on-accent-solid",
           "on-danger-solid",
           "surface",
@@ -2599,6 +2631,10 @@
             {
               "name": "VariantLink",
               "title": "Link, a quiet way out beside a form"
+            },
+            {
+              "name": "LiquidGlass",
+              "title": "Liquid Glass, floating over rich or scrolling content"
             },
             {
               "name": "ToPage",
@@ -2649,6 +2685,10 @@
             {
               "name": "Floating",
               "title": "Floating: one main action over content that scrolls"
+            },
+            {
+              "name": "LinkedGlass",
+              "title": "A play icon expands into a pause button"
             }
           ]
         }
@@ -2710,14 +2750,16 @@
           "name": "variant",
           "type": "ButtonVariant",
           "required": false,
-          "description": "The variant of every button that sets none.",
+          "description": "The variant of every button that sets none. `glass` for controls floating over content; attached, they are one surface.",
           "values": [
             "link",
             "primary",
             "secondary",
             "tonal",
             "ghost",
-            "destructive"
+            "destructive",
+            "glass",
+            "glass-prominent"
           ]
         },
         {
@@ -2835,6 +2877,11 @@
           "name": "Vertical",
           "title": "Stacked",
           "source": "import { Said } from '../example';\nimport { Button } from '@liulidesign/core/Button';\nimport { ButtonGroup } from '@liulidesign/core/ButtonGroup';\n\n/** Stacked: a column of actions, each as wide as the widest, attached as one shape. */\nexport function Vertical() {\n  return (\n    <Said>\n      {say => (\n        <ButtonGroup label=\"Arrange\" orientation=\"vertical\" attached data-testid=\"arrange\">\n          <Button label=\"Bring to front\" startIcon=\"arrow-up\" onClick={() => say('Brought to front')} data-testid=\"front\" />\n          <Button label=\"Send back\" startIcon=\"arrow-down\" onClick={() => say('Sent back')} data-testid=\"back\" />\n          <Button label=\"Group\" onClick={() => say('Grouped')} data-testid=\"group\" />\n        </ButtonGroup>\n      )}\n    </Said>\n  );\n}"
+        },
+        {
+          "name": "LiquidGlass",
+          "title": "Liquid Glass toolbar",
+          "source": "import { Said } from '../example';\nimport { Button } from '@liulidesign/core/Button';\nimport { IconButton } from '@liulidesign/core/IconButton';\nimport { ButtonGroup } from '@liulidesign/core/ButtonGroup';\n\n/** Floating Liquid Glass toolbar: glass buttons stay apart at rest and run together where a press swells one. */\nexport function LiquidGlass() {\n  return (\n    <Said>\n      {say => (\n        <view className=\"relative overflow-hidden rounded-container bg-gradient-to-br from-accent/35 via-info/30 to-hue-6/35 p-5\">\n          <ButtonGroup label=\"Media actions\" variant=\"glass\" data-testid=\"glass-group\">\n            <Button label=\"Play\" startIcon=\"play\" onClick={() => say('Playing')} />\n            <Button label=\"Share\" startIcon=\"share\" onClick={() => say('Sharing')} />\n            <IconButton icon=\"more\" label=\"More actions\" onClick={() => say('More')} />\n          </ButtonGroup>\n        </view>\n      )}\n    </Said>\n  );\n}"
         }
       ],
       "gaps": [],
@@ -2852,7 +2899,9 @@
             "description": ""
           }
         ],
-        "tokens": [],
+        "tokens": [
+          "--radius-control"
+        ],
         "roles": [
           "line"
         ]
@@ -2885,6 +2934,10 @@
             {
               "name": "Overflow",
               "title": "Kept to one line: what does not fit moves into a More menu"
+            },
+            {
+              "name": "LiquidGlass",
+              "title": "Liquid Glass: floating buttons over rich content"
             }
           ],
           "sizes": [
@@ -5124,8 +5177,8 @@
           "required": false,
           "description": "`text` lets people select and copy the code; `none` leaves it to the copy button.",
           "values": [
-            "none",
-            "text"
+            "text",
+            "none"
           ],
           "default": "'text'"
         },
@@ -5823,6 +5876,7 @@
           }
         ],
         "notes": [
+          "The panel is glass by itself, and solid where the device or a setting asks for it; `\"glass\": \"solid\"` in the theme turns it off.",
           "The button pattern applies on touch: the field is a button named by `label`; the chosen option, then the help text and status, are read as its description, and it reports expanded while the sheet is open.",
           "With a mouse and keyboard the field is a combobox named by `label` whose value is its text. It reports expanded, and points at the active option, whose name is announced as the arrow keys move, while focus stays in the text.",
           "The options are a listbox named by `label`, each an option that reports selected; `noMatchesLabel` is announced when nothing matches.",
@@ -5911,8 +5965,6 @@
           "--text-body",
           "--text-callout",
           "--text-title",
-          "--shadow-raised",
-          "--shadow-modal",
           "--radius-control",
           "--radius-container",
           "--radius-dialog"
@@ -5921,10 +5973,8 @@
           "accent",
           "danger",
           "focus",
-          "line",
           "line-strong",
           "surface",
-          "surface-overlay",
           "text",
           "text-faint",
           "text-muted",
@@ -6033,6 +6083,13 @@
           "type": "boolean",
           "required": false,
           "description": "In the page instead of a dialog: a launcher or a search page. A choice runs and the palette stays.",
+          "default": "false"
+        },
+        {
+          "name": "glass",
+          "type": "boolean",
+          "required": false,
+          "description": "Draws the panel in Liquid Glass.",
           "default": "false"
         },
         {
@@ -7111,9 +7168,11 @@
             "secondary",
             "tonal",
             "ghost",
-            "destructive"
+            "destructive",
+            "glass",
+            "glass-prominent"
           ],
-          "default": "'ghost' as an icon, 'secondary' with a label"
+          "default": "'ghost' as an icon, 'secondary' with a label ('ghost' in a glass TopBar)"
         },
         {
           "name": "onCopy",
@@ -8078,6 +8137,7 @@
           }
         ],
         "notes": [
+          "The panel is glass by itself, and solid where the device or a setting asks for it; `\"glass\": \"solid\"` in the theme turns it off.",
           "The field is a button named by `label`; the span, then the help text and status, are read as its description.",
           "The calendar is Calendar: each day is named in full and the span's days report selected.",
           "On touch the sheet is modal and titled by `label`; a tap outside, a drag down or Back closes it. With a mouse a click outside or Escape closes the panel.",
@@ -8135,7 +8195,6 @@
         ],
         "tokens": [
           "--text-footnote",
-          "--shadow-raised",
           "--radius-container"
         ],
         "roles": [
@@ -8144,7 +8203,6 @@
           "focus",
           "line",
           "line-strong",
-          "surface-overlay",
           "text",
           "text-muted"
         ]
@@ -8555,6 +8613,13 @@
           "default": "'any'"
         },
         {
+          "name": "glass",
+          "type": "boolean",
+          "required": false,
+          "description": "Draws the floating modal or sheet panel in Liquid Glass. A `full` dialog floats over nothing and stays solid.",
+          "default": "false"
+        },
+        {
           "name": "className",
           "type": "string",
           "required": false,
@@ -8788,6 +8853,7 @@
           }
         ],
         "notes": [
+          "An `AlertDialog` is glass by itself, and solid where the device or a setting asks for it; `\"glass\": \"solid\"` in the theme turns it off.",
           "Opened from a hardware keyboard, focus moves to the first control and returns to the opener on close; opened by touch, focus stays put.",
           "Android back and the screen reader dismiss gesture are close requests, like Escape; so is a drag off screen at the bottom.",
           "A side panel mirrors with the reading direction: `end` is the right edge in left-to-right text.",
@@ -10604,14 +10670,16 @@
           "name": "variant",
           "type": "ButtonVariant",
           "required": false,
-          "description": "In a ButtonGroup the group's variant, unless set here. Quiet by default: an icon button is rarely the main action.",
+          "description": "In a ButtonGroup the group's variant, unless set here. Quiet by default: an icon button is rarely the main action. `glass` for a control floating over content, `glass-prominent` for the one primary action there.",
           "values": [
             "link",
             "primary",
             "secondary",
             "tonal",
             "ghost",
-            "destructive"
+            "destructive",
+            "glass",
+            "glass-prominent"
           ],
           "default": "'ghost'"
         },
@@ -10688,6 +10756,18 @@
           "type": "string",
           "required": false,
           "description": ""
+        },
+        {
+          "name": "glassId",
+          "type": "string",
+          "required": false,
+          "description": "Ties this button to the glass control that replaces it under the same direct parent, so one moves into the other: both take the same `useId()`, and one is rendered at a time."
+        },
+        {
+          "name": "glassTint",
+          "type": "Color",
+          "required": false,
+          "description": "Tints the glass with a theme or CSS color. Not alone in saying what the button does: a solid look may drop it."
         },
         {
           "name": "onClick",
@@ -12139,6 +12219,13 @@
           "type": "string",
           "required": false,
           "description": "The button's name. Defaults to \"Jump to the latest message\" in the page's language, with the count of new ones."
+        },
+        {
+          "name": "glass",
+          "type": "boolean",
+          "required": false,
+          "description": "Draws the floating button in Liquid Glass over scrolling messages.",
+          "default": "false"
         },
         {
           "name": "className",
@@ -13761,8 +13848,8 @@
           "required": false,
           "description": "`text` lets people select and copy the text; `none` for text that is pressed, not read.",
           "values": [
-            "none",
-            "text"
+            "text",
+            "none"
           ],
           "default": "'text'"
         },
@@ -14076,6 +14163,12 @@
           "required": false,
           "description": "Leaves the menu open after an action row runs, for a panel of repeated actions; a row's own `keepOpen` wins. Checkable rows keep it open unless their own `keepOpen` is false, and a row that goes to a page always closes it.",
           "default": "false"
+        },
+        {
+          "name": "glass",
+          "type": "boolean",
+          "required": false,
+          "description": "Draws the panel in glass; `false` makes it solid. Unlike other components', on when left out, unless there is a `header` or `footer`, whose own content glass may not keep readable; set it there when that content is in `text` alone."
         },
         {
           "name": "panelClassName",
@@ -14436,7 +14529,7 @@
         "itemDescription": "text",
         "itemEnd": "view",
         "itemCheck": "vector",
-        "itemDash": "view",
+        "itemDash": "vector",
         "submenuChevron": "vector",
         "back": "button",
         "radioGroup": "view",
@@ -15937,6 +16030,7 @@
           }
         ],
         "notes": [
+          "The panel is glass by itself, and solid where the device or a setting asks for it; `\"glass\": \"solid\"` in the theme turns it off.",
           "The box is a group named by the field's label and described by its help and status.",
           "Each option is a menu item that reports checked; each token's remove button says what it removes.",
           "The chosen values keep the options' order, so the tokens do not jump as more are added."
@@ -17879,6 +17973,13 @@
           "default": "'start'"
         },
         {
+          "name": "glass",
+          "type": "boolean",
+          "required": false,
+          "description": "Draws the floating panel in Liquid Glass.",
+          "default": "false"
+        },
+        {
           "name": "panelClassName",
           "type": "string",
           "required": false,
@@ -19763,6 +19864,13 @@
           "default": "false"
         },
         {
+          "name": "glass",
+          "type": "boolean",
+          "required": false,
+          "description": "Draws the search capsule in Liquid Glass for floating bars and overlays.",
+          "default": "false"
+        },
+        {
           "name": "className",
           "type": "string",
           "required": false,
@@ -21426,14 +21534,6 @@
             "minimum": "3:1"
           },
           {
-            "what": "thumb rim against the track",
-            "pair": [
-              "accent",
-              "line"
-            ],
-            "minimum": "3:1"
-          },
-          {
             "what": "thumb against the range",
             "pair": [
               "knob",
@@ -21456,7 +21556,7 @@
           "Vertical, Up raises and Down lowers; a range's bottom thumb is its first Tab stop and is read first.",
           "The press area is the whole control, 40 px tall (32 at `sm`), whatever the thumb's drawn size.",
           "The empty track and the secondary range are decorative and have no contrast minimum: the value is carried by the range and the thumb.",
-          "The thumb is a `knob` disc, white in both appearances, with an accent rim, so it reads on the range, the track and a dark page alike; the range uses `accent-solid`.",
+          "The thumb is a `knob` capsule, white in both appearances, with a hairline that strengthens in high contrast; where the range ends says the value too. The range uses `accent-solid`.",
           "Disabled, the range keeps its accent at reduced strength, so the value still shows as the filled part; the thumb takes the surface, so it does not look pressable in dark either."
         ]
       },
@@ -22794,7 +22894,6 @@
           "danger",
           "focus",
           "knob",
-          "line",
           "line-strong",
           "text",
           "text-faint",
@@ -26215,6 +26314,13 @@
           "default": "5000"
         },
         {
+          "name": "glass",
+          "type": "boolean",
+          "required": false,
+          "description": "Draws toast cards in Liquid Glass.",
+          "default": "false"
+        },
+        {
           "name": "children",
           "type": "Child",
           "required": true,
@@ -26502,10 +26608,11 @@
           "name": "variant",
           "type": "ToggleButtonVariant",
           "required": false,
-          "description": "`ghost` for a toolbar beside icon buttons: no edge, the fill alone shows it on. In a ghost ButtonGroup, ghost unless set here.",
+          "description": "`ghost` for a toolbar beside icon buttons: no edge, the fill alone shows it on. `glass` for a control floating over content; it fills with the accent while on. In a ghost or glass ButtonGroup, that variant unless set here; in a glass TopBar, `ghost`.",
           "values": [
             "secondary",
-            "ghost"
+            "ghost",
+            "glass"
           ],
           "default": "'secondary'"
         },
@@ -26699,7 +26806,9 @@
           "accent",
           "accent-soft",
           "focus",
+          "line",
           "line-strong",
+          "on-accent",
           "surface",
           "text",
           "text-faint",
@@ -27818,6 +27927,24 @@
           "description": "At the end: the page's actions, a row of IconButtons."
         },
         {
+          "name": "glass",
+          "type": "boolean",
+          "required": false,
+          "description": "Draws each occupied region as its own piece of glass; a button inside that names no variant is `ghost`. The bar does not float by itself: place it over the scroll, and pad the scroll by the bar's height.",
+          "default": "false"
+        },
+        {
+          "name": "scrollEdgeEffect",
+          "type": "TopBarScrollEdgeEffect",
+          "required": false,
+          "description": "Only with `glass`: fades what scrolls under it at the bar's edge, unlike a View's own, which is `none` unless asked; `none` where the page masks its own scroll.",
+          "values": [
+            "none",
+            "auto"
+          ],
+          "default": "'auto'"
+        },
+        {
           "name": "className",
           "type": "string",
           "required": false,
@@ -27863,6 +27990,11 @@
       },
       "examples": [
         {
+          "name": "Floating",
+          "title": "Floating glass controls",
+          "source": "import { cx } from '@lingxia/view';\nimport { Said } from '../example';\nimport { IconButton } from '@liulidesign/core/IconButton';\nimport { TopBar } from '@liulidesign/core/TopBar';\n\nconst albums = [\n  { name: 'Coast', className: 'bg-info/40' },\n  { name: 'Orchard', className: 'bg-success/40' },\n  { name: 'Harvest', className: 'bg-warning/40' },\n  { name: 'Evening', className: 'bg-accent/40' },\n];\n\n/** Placed over the scroll, whose content starts below it and passes under it. */\nexport function Floating() {\n  return (\n    <Said>\n      {say => (\n        <view className=\"h-64 overflow-hidden rounded-container border border-line\">\n          <scroll className=\"flex-1\" data-testid=\"floating-scroll\">\n            <view className=\"gap-3 px-4 pt-16 pb-4\">\n              {albums.map(album => (\n                <view key={album.name} className={cx('h-24 justify-end rounded-container p-3', album.className)}>\n                  <text className=\"text-body font-medium text-text\">{album.name}</text>\n                </view>\n              ))}\n            </view>\n          </scroll>\n          <view className=\"absolute inset-x-2 top-2\">\n            <TopBar glass heading=\"Albums\" data-testid=\"floating\"\n              startContent={<IconButton icon=\"chevron-start\" label=\"Back\" variant=\"ghost\" onClick={() => say('Back')} />}\n              endContent={<IconButton icon=\"add\" label=\"New album\" variant=\"ghost\" onClick={() => say('New album')} />}\n            />\n          </view>\n        </view>\n      )}\n    </Said>\n  );\n}"
+        },
+        {
           "name": "Standard",
           "title": "A way back, the title and actions",
           "source": "import { Said } from '../example';\nimport { IconButton } from '@liulidesign/core/IconButton';\nimport { Item, ItemList } from '@liulidesign/core/Item';\nimport { TopBar } from '@liulidesign/core/TopBar';\n\nconst orders = [\n  { id: '104', items: '3 items · Paid', when: 'Today' },\n  { id: '103', items: '1 item · Shipped', when: 'Yesterday' },\n  { id: '102', items: '2 items · Delivered', when: 'Mon' },\n  { id: '101', items: '5 items · Delivered', when: '8 Nov' },\n];\n\n/** A page's header: a way back, its title, and its actions at the end. */\nexport function Standard() {\n  return (\n    <Said>\n      {say => (\n        <view className=\"overflow-hidden rounded-container border border-line bg-canvas\">\n          <TopBar\n            startContent={<IconButton icon=\"chevron-start\" label=\"Back\" variant=\"ghost\" onClick={() => say('Went back')} data-testid=\"orders-back\" />}\n            heading=\"Orders\"\n            endContent={[\n              <IconButton key=\"filter\" icon=\"filter\" label=\"Filter\" variant=\"ghost\" onClick={() => say('Opened Filter')} data-testid=\"orders-filter\" />,\n              <IconButton key=\"add\" icon=\"add\" label=\"New order\" variant=\"ghost\" onClick={() => say('Created a new order')} data-testid=\"orders-add\" />,\n            ]}\n            data-testid=\"orders-topbar\"\n          />\n          <ItemList label=\"Orders\" flush>\n            {orders.map(order => (\n              <Item\n                key={order.id}\n                label={`Order #${order.id}`}\n                description={order.items}\n                endContent={<text className=\"text-footnote text-muted\">{order.when}</text>}\n                hasChevron\n                onClick={() => say(`Opened order #${order.id}`)}\n              />\n            ))}\n          </ItemList>\n        </view>\n      )}\n    </Said>\n  );\n}"
@@ -27905,6 +28037,10 @@
           "stage": "bare",
           "hero": "Standard",
           "variants": [
+            {
+              "name": "Floating",
+              "title": "Floating glass controls"
+            },
             {
               "name": "WithSearch",
               "title": "A search field at the middle"

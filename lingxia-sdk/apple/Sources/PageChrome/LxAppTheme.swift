@@ -100,7 +100,12 @@ struct LxAppTheme {
     }
 
     public struct Typography {
+        #if os(iOS)
+        /// 17 pt at the default text size; the bar caps its growth.
+        public static let navigationTitle = Font.system(.headline).weight(.medium)
+        #else
         public static let navigationTitle = Font.system(size: 17, weight: .medium)
+        #endif
         public static let tabTitle = Font.system(size: 12, weight: .medium)
 
     }

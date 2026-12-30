@@ -24,7 +24,8 @@ export function stringLiterals(checker, node) {
 
 /** The class text an expression can evaluate to: `stringLiterals`, plus template pieces and the
  * arguments of `cx` from `@lingxia/view`. Each piece is `{ text, node }`. `known(node)` may name a
- * condition's or map key's value (`{ value }`) so only the branch or key it selects is followed. */
+ * condition's or map key's value (`{ value }`) so only the branch or key it selects is followed;
+ * a piece that is one of several left open has `maybe`. */
 export function classPieces(checker, node, known = () => undefined) {
   return trace(checker, node, true, known).pieces;
 }
@@ -49,6 +50,9 @@ function trace(checker, root, classes, known = NO_KNOWN, calls) {
   const pieces = [], untraced = [];
   const miss = (node, reason, built = false) => untraced.push({ node, reason, built });
   const flow = calls?.flow ?? new Flow(checker, calls);
+  let open = 0;
+  const add = (text, node) => pieces.push({ text, node, ...(open && { maybe: true }) });
+  const either = follow => { open++; try { follow(); } finally { open--; } };
   const visit = (node, seen, k) => {
     if (!node || node.type === 'JSXEmptyExpression') return;
     // A value met again on its own path adds nothing new: a component forwarding to itself.
@@ -58,7 +62,7 @@ function trace(checker, root, classes, known = NO_KNOWN, calls) {
     const elsewhere = child => visit(child, seen, NO_KNOWN);
     // `cx` and a template take numbers as class text.
     if (isStringLike(node) || isNumericLiteral(node)) {
-      pieces.push({ text: literalPieceText(node), node });
+      add(literalPieceText(node), node);
       return;
     }
     if (
@@ -76,17 +80,15 @@ function trace(checker, root, classes, known = NO_KNOWN, calls) {
     if (node.type === 'ConditionalExpression') {
       const test = k(node.test);
       if (test) return next(test.value ? node.consequent : node.alternate);
-      next(node.consequent);
-      return next(node.alternate);
+      return either(() => { next(node.consequent); next(node.alternate); });
     }
     if (node.type === 'LogicalExpression') {
       const left = k(node.left);
       const op = node.operator;
-      if (op === '&&') return left && !left.value ? undefined : next(node.right);
+      if (op === '&&') return left ? (left.value ? next(node.right) : undefined) : either(() => next(node.right));
       if (left && op === '||') return next(left.value ? node.left : node.right);
       if (op === '||' || op === '??') {
-        next(node.left);
-        return next(node.right);
+        return either(() => { next(node.left); next(node.right); });
       }
     }
     if (node.type === 'BinaryExpression') {
@@ -100,7 +102,9 @@ function trace(checker, root, classes, known = NO_KNOWN, calls) {
       if (!classes && node.type === 'CallExpression') return;
       const found = flow.values(node, k);
       if (found.why) return miss(found.at ?? node, found.why, found.built);
-      for (const value of found.values) (value.crossed ? elsewhere : next)(value.node);
+      const follow = () => { for (const value of found.values) (value.crossed ? elsewhere : next)(value.node); };
+      if (found.values.length > 1) either(follow);
+      else follow();
       return;
     }
     if (!classes) return;
@@ -147,7 +151,7 @@ function trace(checker, root, classes, known = NO_KNOWN, calls) {
         if (on && !on.value) continue;
         if (!property.computed) {
           const keyText = propKeyName(property.key, false);
-          if (keyText !== undefined) pieces.push({ text: keyText, node: property.key });
+          if (keyText !== undefined) on ? add(keyText, property.key) : either(() => add(keyText, property.key));
           else miss(property, `${quote(property)} in a cx map is ${describe(property)}, which the build does not follow`);
         } else {
           visit(property.key, seen, k);
@@ -158,13 +162,13 @@ function trace(checker, root, classes, known = NO_KNOWN, calls) {
     if (node.type === 'ConditionalExpression') {
       const test = k(node.test);
       if (test) return cx(test.value ? node.consequent : node.alternate, seen, k);
-      cx(node.consequent, seen, k);
-      return cx(node.alternate, seen, k);
+      return either(() => { cx(node.consequent, seen, k); cx(node.alternate, seen, k); });
     }
-    if (node.type === 'LogicalExpression' && node.operator === '&&') return cx(node.right, seen, k);
-    if (node.type === 'LogicalExpression' && (node.operator === '||' || node.operator === '??')) {
-      cx(node.left, seen, k);
-      return cx(node.right, seen, k);
+    if (node.type === 'LogicalExpression') {
+      const left = k(node.left);
+      if (node.operator === '&&') return left ? (left.value ? cx(node.right, seen, k) : undefined) : either(() => cx(node.right, seen, k));
+      if (left && node.operator === '||') return cx(left.value ? node.left : node.right, seen, k);
+      return either(() => { cx(node.left, seen, k); cx(node.right, seen, k); });
     }
     if (node.type === 'Identifier' || node.type === 'MemberExpression') {
       // A map or array bound elsewhere is still a cx argument; plain class text goes through `visit`.
@@ -196,7 +200,10 @@ function trace(checker, root, classes, known = NO_KNOWN, calls) {
           const suffix = partText(parts[index + 1]);
           combos = combos.flatMap(prefix => sets[index].map(text => prefix + text + suffix));
         });
-        for (const text of new Set(combos)) pieces.push({ text, node });
+        const texts = [...new Set(combos)];
+        const follow = () => { for (const text of texts) add(text, node); };
+        if (texts.length > 1) either(follow);
+        else follow();
         node.expressions.forEach((expression, index) => { if (!joins[index]) visit(expression, new Set([node]), k); });
         return;
       }
@@ -212,7 +219,7 @@ function trace(checker, root, classes, known = NO_KNOWN, calls) {
       const words = raw.split(/(\s+)/);
       if (index > 0 && !/^\s/.test(raw)) words[0] = '';
       if (index < parts.length - 1 && !/\s$/.test(raw)) words[words.length - 1] = '';
-      pieces.push({ text: words.join(''), node: part });
+      add(words.join(''), part);
     }
     node.expressions.forEach((expression, index) => { if (!joins[index]) visit(expression, new Set([node]), k); });
   };

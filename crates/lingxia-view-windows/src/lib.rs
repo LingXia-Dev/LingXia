@@ -337,7 +337,26 @@ impl ScreenPlacement {
     }
 }
 /// Every live page, for a change that reaches them all.
-static PAGES: Mutex<Vec<(isize, Dispatcher)>> = Mutex::new(Vec::new());
+static PAGES: Mutex<Vec<Live>> = Mutex::new(Vec::new());
+
+#[derive(Clone, Copy)]
+struct Live {
+    token: i64,
+    hwnd: isize,
+    dispatcher: Dispatcher,
+}
+
+/// The window of live page `token`, on whatever thread it is.
+fn window_of(token: i64) -> Option<isize> {
+    let pages = PAGES.lock().unwrap_or_else(|p| p.into_inner());
+    pages.iter().find(|p| p.token == token).map(|p| p.hwnd)
+}
+
+/// The thread of live page window `hwnd`.
+fn dispatcher_of(hwnd: isize) -> Option<Dispatcher> {
+    let pages = PAGES.lock().unwrap_or_else(|p| p.into_inner());
+    (pages.iter().find(|p| p.hwnd == hwnd)).map(|p| p.dispatcher)
+}
 
 fn simulation() -> Option<Simulation> {
     SIMULATION.lock().unwrap_or_else(|p| p.into_inner()).clone()
@@ -363,7 +382,10 @@ pub fn set_simulation(simulation: Option<Simulation>) {
         *current = simulation;
     }
     let pages = PAGES.lock().unwrap_or_else(|p| p.into_inner()).clone();
-    for (hwnd, dispatcher) in pages {
+    for Live {
+        hwnd, dispatcher, ..
+    } in pages
+    {
         dispatcher.post(Box::new(move || {
             if let Some(page) = view::page_for(hwnd)
                 && !page.ignores_simulation.get()
@@ -377,7 +399,10 @@ pub fn set_simulation(simulation: Option<Simulation>) {
 /// Tell every live GPU page to re-sample system settings (theme, locale, time zone, clock).
 pub fn broadcast_settings_changed() {
     let pages = PAGES.lock().unwrap_or_else(|p| p.into_inner()).clone();
-    for (hwnd, dispatcher) in pages {
+    for Live {
+        hwnd, dispatcher, ..
+    } in pages
+    {
         dispatcher.post(Box::new(move || {
             if let Some(page) = view::page_for(hwnd) {
                 page.settings_changed();
@@ -389,7 +414,10 @@ pub fn broadcast_settings_changed() {
 /// Tell every live Windows GPU page that the system clock or time zone changed.
 pub fn broadcast_time_changed() {
     let pages = PAGES.lock().unwrap_or_else(|p| p.into_inner()).clone();
-    for (hwnd, dispatcher) in pages {
+    for Live {
+        hwnd, dispatcher, ..
+    } in pages
+    {
         dispatcher.post(Box::new(move || {
             if let Some(page) = view::page_for(hwnd) {
                 page.time_changed();
@@ -446,7 +474,7 @@ pub fn page_shown(hwnd: isize) -> Option<bool> {
         .lock()
         .unwrap_or_else(|p| p.into_inner())
         .iter()
-        .any(|(page, _)| *page == hwnd);
+        .any(|page| page.hwnd == hwnd);
     live.then(|| shown().contains(&hwnd))
 }
 
@@ -569,6 +597,7 @@ impl Page {
         [left, top, width, height]: [i32; 4],
         create: impl FnOnce() -> Result<isize, String>,
     ) -> Result<Rc<Self>, String> {
+        lingxia_view::scene::glass::set_reduce_transparency(environment::reduce_transparency());
         lingxia_view::text::fonts::set_system_fonts(fonts::system_fonts);
         let dispatcher = Dispatcher::current()?;
         let worker = ViewWorker::shared(worker)?;
@@ -606,10 +635,11 @@ impl Page {
         });
         view::register(hwnd, &page);
         file_drop::register(hwnd);
-        PAGES
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .push((hwnd, dispatcher));
+        PAGES.lock().unwrap_or_else(|p| p.into_inner()).push(Live {
+            token,
+            hwnd,
+            dispatcher,
+        });
         page.host.set_visible(true);
         page.show_window(false);
         page.set_bounds(left, top, width, height, [0; 4]);
@@ -665,6 +695,7 @@ impl Page {
         }
         self.apply_region();
         self.report();
+        overlay::page_moved(self.hwnd);
     }
 
     /// The window's corners, or a single interior pixel while it settles: a window nothing of
@@ -1067,7 +1098,10 @@ impl Page {
 
     /// The system's appearance or settings changed.
     pub fn settings_changed(&self) {
+        lingxia_view::scene::glass::set_reduce_transparency(environment::reduce_transparency());
         self.report();
+        // The transparency switch alone does not alter the measured environment.
+        self.host.redraw_behind();
     }
 
     /// The system clock or time zone changed.
@@ -1386,6 +1420,16 @@ impl Page {
         .ok_or("VIEW_SURFACE: the render thread did not answer")?
     }
 
+    /// Hidden: the presenter drops its render targets; the surface keeps its last frame.
+    pub fn trim_surface(&self) {
+        let id = self.gpu();
+        if id != 0 {
+            lingxia_view::renderer::beneath::trim(id, move || {
+                render::run(move || lingxia_view::renderer::surfaces::trim(id));
+            });
+        }
+    }
+
     /// No attach runs against the window from now on.
     fn retire_presenter(&self) {
         self.presenter.alive.store(false, Ordering::Release);
@@ -1493,10 +1537,11 @@ fn run_pumping<T: Send + 'static>(
 
 impl Drop for Page {
     fn drop(&mut self) {
+        lingxia_view::renderer::beneath::gone(self.host.adapter().token);
         PAGES
             .lock()
             .unwrap_or_else(|p| p.into_inner())
-            .retain(|(page, _)| *page != self.hwnd);
+            .retain(|page| page.hwnd != self.hwnd);
         self.settled();
         self.mark_shown(false);
         leaving().retain(|(page, _)| *page != self.hwnd);

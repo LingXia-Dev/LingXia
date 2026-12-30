@@ -89,6 +89,9 @@ impl FeedbackLayer for Installed {
     fn forget(&self, appid: &str) {
         self.0.forget(appid)
     }
+    fn page_shown(&self, appid: &str) {
+        self.0.page_shown(appid)
+    }
     fn contrast_changed(&self) {
         self.0.contrast_changed()
     }
@@ -362,7 +365,17 @@ impl Feedback {
         self.each_window(|model| model.forget(appid));
     }
 
-    /// The window closed, and its overlay with it: everything pending settles as dismissed.
+    /// `appid` shows another page: its open dialog's glass looks at that one.
+    pub(crate) fn page_shown(&self, appid: &str) {
+        let surfaces: Vec<_> = (self.windows.lock().unwrap().values())
+            .filter(|layer| layer.model.modal() && layer.model.front_appid() == Some(appid))
+            .filter_map(|layer| layer.surface.clone())
+            .collect();
+        for surface in surfaces {
+            surface.set_beneath(crate::gpu_page::current_token(appid));
+        }
+    }
+
     /// Every open layer takes the product's new contrast.
     pub(crate) fn contrast_changed(&self) {
         let surfaces: Vec<_> = (self.windows.lock().unwrap().values())
@@ -389,6 +402,7 @@ impl Feedback {
         drop(released);
     }
 
+    /// The window closed, and its overlay with it: everything pending settles as dismissed.
     pub(crate) fn window_closed(&self, window: WindowId) {
         let layer = self.windows.lock().unwrap().remove(&window);
         if let Some(mut layer) = layer {
@@ -453,10 +467,16 @@ impl Feedback {
             }
             _ => None,
         };
+        let covered = (layer.model.modal())
+            .then(|| layer.model.front_appid().map(str::to_owned))
+            .flatten();
         let surface = layer.surface.clone();
         drop(windows);
         if let (true, Some(surface)) = (shown, &surface) {
             surface.show();
+        }
+        if let (Some(appid), Some(surface)) = (&covered, &surface) {
+            surface.set_beneath(crate::gpu_page::current_token(appid));
         }
         // The theme file is read outside the lock, and pushed before the state that shows it.
         if let (Some((appid, revision)), Some(surface)) = (accent, &surface) {
@@ -555,6 +575,9 @@ impl Feedback {
                 .is_some_and(|surface| surface.keep_hidden());
         if kept {
             layer.hidden = true;
+            if let Some(surface) = &layer.surface {
+                surface.set_beneath(None);
+            }
             return;
         }
         // The surface drops after the lock: dropping it closes the overlay.
@@ -633,14 +656,16 @@ fn run(surface: Option<Arc<dyn OverlaySurface>>, calls: Vec<Call>) {
     }
 }
 
-/// The default theme with `app`'s accent family: feedback keeps the host's surfaces and words but
-/// its buttons, focus and selection match the lxapp that asked.
+/// The default theme with `app`'s accent family and glass mode: feedback keeps the host's surfaces
+/// and words but its buttons, focus and selection match the lxapp that asked, and an lxapp that
+/// turned glass off gets none here either.
 fn accent_pack(app: Option<&str>) -> lingxia_theme::Pack {
     let mut pack = lingxia_theme::default_pack();
     let Some(app) = app.and_then(|app| serde_json::from_str::<lingxia_theme::Pack>(app).ok())
     else {
         return pack;
     };
+    pack.glass = app.glass;
     let family = |role: &str| role.contains("accent") || role == "focus" || role == "selection";
     let take = |colors: &lingxia_theme::Colors| -> lingxia_theme::Colors {
         (colors.iter())

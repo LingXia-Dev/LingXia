@@ -114,6 +114,7 @@ test('Position: while the thumb is held its value shows in a bubble over it, not
   screen.slide(screen.getByTestId('position'), 95);
   const [bubble] = bubbles();
   assert.equal(bubble.props.ariaHidden, 1);
+  assert.equal(bubble.children[1].children[0].props.glass, undefined, 'only the thumb samples the backdrop');
   assert.equal(textOf(bubble), '1:35 of 3:10');
   assert.equal(bubble.children[0].props.widthPercent, 50, 'seated at the value');
   screen.host.__lingxiaReleasePress();
@@ -198,4 +199,24 @@ test('Marks: the thumb ticks as it reaches or passes a mark, not between them', 
   assert.equal(screen.haptics(), null, 'no move');
   screen.slide(screen.getByTestId('marked'), 1);
   assert.equal(screen.haptics(), 'selection', 'past one');
+});
+
+test('glass: solid disc at rest, clear glass pill lens only while pressed', async () => {
+  const source = `
+    import { useLocal } from '@lingxia/view';
+    import { Slider } from '@liulidesign/core/Slider';
+    export function render() {
+      const v = useLocal(50);
+      return <page><Slider label="Depth" bind={v} data-testid="sl" /></page>;
+    }
+  `;
+  const screen = await renderPage(source);
+  const slider = screen.getByTestId('sl');
+  assert.doesNotMatch(text(slider.props.thumbStyle), /"clear"/);
+  assert.match(text(slider.props.stateStyles?.pressed?.thumbStyle), /"clear"/);
+  for (const env of [{ reducedMotion: true }, { highContrast: true }]) {
+    const still = await renderPage(source, { env });
+    const pressed = still.getByTestId('sl').props.stateStyles?.pressed?.thumbStyle;
+    assert.doesNotMatch(text(pressed ?? {}), /"clear"/);
+  }
 });

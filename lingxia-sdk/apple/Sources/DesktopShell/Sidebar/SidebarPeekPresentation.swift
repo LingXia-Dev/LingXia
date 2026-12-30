@@ -14,7 +14,7 @@ final class SidebarPeekPresentation {
     private weak var sidebar: SidebarView?
     private let widthConstraint: NSLayoutConstraint
     private let followsSlot: NSLayoutConstraint
-    private let backdrop = LxAppHostThemeLayerView(role: .shell)
+    private let backdrop = SidebarBackdrop(.peek)
     /// The container's stacking before the peek lifted the sidebar.
     private var savedOrder: [ObjectIdentifier: Int] = [:]
     private var monitors: [Any] = []

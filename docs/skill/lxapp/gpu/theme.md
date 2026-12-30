@@ -34,7 +34,7 @@ what to write.
   LingXia's (`accent-`, `text-`, …) or make a class Tailwind has.
 - `radius` 0–24 sets every corner, `{ "lg": 12 }` single ones. `text-size` `{ "base": "16/24" }`, `font`
   `{ "sans": "Brand Sans" }` (a declared `@font-face` or `"system"`), `spacing`, `duration` `{ "fast": 120 }` in ms,
-  `ease` `{ "enter": "ease-out" }`.
+  `ease` `{ "enter": "ease-out" }`. `"glass": "solid"` turns glass off for the whole lxapp.
 - `"extends": "../shared/brand.json"` starts from a file; what this one writes wins, and a new color takes along what is
   computed from it.
 - `shell`, the ground around pages, is for a host's theme only.

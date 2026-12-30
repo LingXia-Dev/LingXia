@@ -284,7 +284,14 @@ impl Presenter for WindowsAdapter {
             display.raster_at(scale);
         }
         if self.see_through.load(Ordering::Relaxed) {
-            display.set_see_through();
+            lingxia_view::renderer::beneath::see_through(
+                &mut display,
+                self.token,
+                self.gpu.load(Ordering::Acquire),
+                |id| surfaces::presenter(id).ok().flatten(),
+            );
+        } else {
+            lingxia_view::renderer::beneath::presents(self.token, self.gpu.load(Ordering::Acquire));
         }
         Ok(match self.route() {
             Route::Wait => None,
@@ -300,6 +307,16 @@ impl Presenter for WindowsAdapter {
             }),
             Route::Cpu => Some(Frame::Cpu(Box::new(display), generation)),
         })
+    }
+
+    fn on_cpu(&self) -> bool {
+        self.route() == Route::Cpu
+    }
+
+    fn overlay(&self) -> Option<i64> {
+        self.see_through
+            .load(Ordering::Relaxed)
+            .then_some(self.token)
     }
 
     fn metrics(&self, frame: &Frame) -> Option<serde_json::Value> {

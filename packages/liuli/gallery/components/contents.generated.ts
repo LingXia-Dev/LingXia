@@ -16,6 +16,7 @@ import { Content as Color } from '../content/color';
 import { Content as Typography } from '../content/typography';
 import { Content as ShapeAndSpacing } from '../content/shape-and-spacing';
 import { Content as Elevation } from '../content/elevation';
+import { Content as LiquidGlass } from '../content/liquid-glass';
 import { Content as Motion } from '../content/motion';
 import { Content as Gestures } from '../content/gestures';
 import { Content as Playground } from '../content/playground';
@@ -154,6 +155,7 @@ export const contents: Record<string, GalleryContent> = {
   "typography": Typography,
   "shape-and-spacing": ShapeAndSpacing,
   "elevation": Elevation,
+  "liquid-glass": LiquidGlass,
   "motion": Motion,
   "gestures": Gestures,
   "playground": Playground,

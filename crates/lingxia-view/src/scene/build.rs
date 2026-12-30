@@ -55,6 +55,62 @@ fn field_value(record: &Record, id: usize) -> Option<serde_json::Value> {
         .map(|(_, value)| value.clone())
 }
 
+/// Whether a box around `index` is glass, which nothing inside samples again.
+fn in_glass(records: &[Record], index: usize) -> bool {
+    std::iter::successors(records[index].parent, |&at| records[at].parent).any(|at| {
+        records[at]
+            .string(field::GLASS)
+            .is_some_and(|variant| variant != "none")
+    })
+}
+
+/// On prominent glass with its own `glassTint`, `on-accent` means the ink that reads on that tint.
+/// A descendant with its own fill is a surface of its own.
+fn tinted_inks(
+    records: &[Record],
+    palette: &crate::theme::Palette,
+    colors: &mut [&crate::theme::Ink],
+) {
+    if !records.iter().any(|record| record.has(field::GLASS_TINT)) {
+        return;
+    }
+    static WHITE: std::sync::LazyLock<crate::theme::Ink> =
+        std::sync::LazyLock::new(|| crate::theme::Ink::text("#ffffff"));
+    static BLACK: std::sync::LazyLock<crate::theme::Ink> =
+        std::sync::LazyLock::new(|| crate::theme::Ink::text("#000000"));
+    let mut inks: Vec<Option<&crate::theme::Ink>> = Vec::with_capacity(records.len());
+    for (index, record) in records.iter().enumerate() {
+        let glass = record.string(field::GLASS);
+        let ink = match record.string(field::GLASS_TINT) {
+            Some(tint) if glass == Some("prominent") => palette
+                .resolve(tint)
+                .ok()
+                .map(|tint| {
+                    let on_accent = palette.role(Role::OnAccent);
+                    crate::scene::glass::tint_ink(tint, on_accent)
+                })
+                .and_then(|ink| match ink {
+                    [255, 255, 255, _] => Some(&*WHITE),
+                    [0, 0, 0, _] => Some(&*BLACK),
+                    _ => None,
+                }),
+            _ if glass.is_some()
+                || record.has(field::BACKGROUND)
+                || record.has(field::BACKGROUND_GRADIENT) =>
+            {
+                None
+            }
+            _ => record.parent.and_then(|parent| inks[parent]),
+        };
+        if colors[index].is_on_accent()
+            && let Some(ink) = ink
+        {
+            colors[index] = ink;
+        }
+        inks.push(ink);
+    }
+}
+
 impl Renderer {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn build_scene(
@@ -72,8 +128,9 @@ impl Renderer {
         identities: &[crate::scene::node::Identity],
         (width, height, scale): (u16, u16, f32),
     ) -> Result<RetainedLayout, String> {
-        let inks: Vec<&crate::theme::Ink> = styles.iter().map(|style| &style.color).collect();
+        let mut inks: Vec<&crate::theme::Ink> = styles.iter().map(|style| &style.color).collect();
         let palette = self.palette.clone();
+        tinted_inks(records, &palette, &mut inks);
         let press_layer = crate::interaction::chrome::FeedbackStyle::press_layer(&palette);
         let pressed_identity = self.pressed.clone();
         let focused_identity = self.focused.clone();
@@ -490,6 +547,9 @@ impl Renderer {
             }));
             let paint_start = commands.len();
             let mut paint_style = PaintStyle {
+                glass_edge: record
+                    .string(field::SCROLL_EDGE_EFFECT)
+                    .and_then(crate::scene::chrome_material::Edge::parse),
                 foreground: palette.ink(inks[index]).unwrap_or([0, 0, 0, 255]),
                 own_color: record
                     .string(field::COLOR)
@@ -811,6 +871,7 @@ impl Renderer {
                     frame,
                     accent,
                     palette,
+                    self.shows_glass && !in_glass(records, index),
                     &mut commands,
                 )?;
                 if range.vertical {
@@ -1071,7 +1132,7 @@ impl Renderer {
                             let glyphs: Vec<Glyph> = glyphs.collect();
                             let skew =
                                 f64::from(run.synthesis().skew().unwrap_or(0.0).to_radians().tan());
-                            let embolden = run.synthesis().embolden();
+                            let embolden = crate::text::outlines::emboldens(run);
                             // Ink is kept relative to the run's origin, so a moved text reuses it.
                             let origin = [
                                 x + layout.padding.left + label_x,
@@ -1383,6 +1444,7 @@ impl Renderer {
                             on_pressed: accent_pressed,
                             off: neutral,
                             press_layer,
+                            shows_glass: self.shows_glass && !in_glass(records, index),
                         },
                         record,
                         palette,
@@ -2378,6 +2440,38 @@ impl Renderer {
                     })
                 })
                 .collect(),
+            shows_glass: self.shows_glass,
+            glasses: records
+                .iter()
+                .enumerate()
+                .map(|(index, r)| {
+                    let tint = r.string(field::GLASS_TINT);
+                    let Some(variant) = r.string(field::GLASS) else {
+                        return Ok(None);
+                    };
+                    let mut material = crate::scene::glass::resolve_from_theme(
+                        variant, self.dark, false, &palette,
+                    );
+                    if let (Some(m), Some(tint)) = (material.as_mut(), tint) {
+                        let tint = if tint == "currentColor" {
+                            palette.ink(inks[index])?
+                        } else {
+                            palette.resolve(tint)?
+                        };
+                        m.retint(tint, variant == "prominent", &palette);
+                    }
+                    Ok(material)
+                })
+                .collect::<Result<Vec<_>, String>>()?,
+            glass_groups: records
+                .iter()
+                .map(|r| {
+                    // Authored as the gap at which two shapes meet, which is half of `smin`'s radius.
+                    // Capped here, not refused: a theme's `spacing` can scale a legal step past it.
+                    r.number(field::GLASS_MERGE)
+                        .map(|gap| gap.clamp(0.0, 32.0) * 2.0)
+                })
+                .collect(),
             opacities: records
                 .iter()
                 .map(|record| record.number(field::OPACITY).unwrap_or(1.0))
@@ -2519,6 +2613,7 @@ fn drag_snapshot(
         duration,
         bounce,
         hides: Vec::new(),
+        stops: [false; 2],
         ghost: false,
         axis: if horizontal {
             crate::scene::node::ScrollAxis::Horizontal

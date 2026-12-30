@@ -3656,9 +3656,21 @@ impl LxApp {
         let mut tabbar = config
             .tabBar
             .as_ref()
-            .map(|tabbar| tabbar.with_absolute_paths(&bundle_dir));
+            // A bundled lxapp is read in place, so its icons are copied out where a host can open them.
+            .map(|tabbar| {
+                tabbar.with_icon_files(&|path| {
+                    self.resolve_accessible_path(path)
+                        .unwrap_or_else(|error| {
+                            warn!("Tab icon {path} unavailable: {error}")
+                                .with_appid(self.appid.clone());
+                            bundle_dir.join(path)
+                        })
+                        .to_string_lossy()
+                        .into_owned()
+                })
+            });
         if !first_load && let Some(tabbar) = tabbar.as_mut() {
-            // `with_absolute_paths` always starts at Home. In-place reload
+            // `with_icon_files` always starts at Home. In-place reload
             // keeps the current page, so re-select that tab (or clear if the
             // page is no longer in the bar).
             let previous = self.get_tabbar();
@@ -5737,7 +5749,7 @@ impl LxApp {
         // A reused session (close then navigateToApp before delayed destroy)
         // still carries the scheme from last show. Re-resolve Auto now so the
         // capsule and overlays paint in the product's current scheme.
-        self.adopt_host_appearance();
+        self.restore_host_appearance();
         let requested_region = LxAppOpenRegion::from(options.open_mode);
         let claimed = self.claim_open_region(requested_region)?;
         if claimed {
@@ -7340,6 +7352,44 @@ mod delayed_destroy_tests {
     }
 
     #[test]
+    fn a_reopened_lxapp_hands_its_unchanged_scheme_back_to_the_host() {
+        use lingxia_platform::fake::Call;
+        let _host = crate::headless_views();
+        let appid = format!("app.lingxia.reopen-scheme.{}", Uuid::new_v4());
+        register_synthetic_lxapp(appid.clone());
+        let runtime = class_test_runtime();
+        let manager = LxApps::new((*runtime).clone(), LxAppWorkers::init(1).unwrap(), 2);
+        let app = manager
+            .ensure_lxapp(appid.clone(), Channel::Release)
+            .unwrap();
+        app.set_status(LxAppSessionStatus::Opened);
+        crate::delegate::LxAppDelegate::on_lxapp_closed(&app, app.session_id());
+        assert_eq!(
+            app.platform.calls_to("clear_lxapp_appearance").last(),
+            Some(&Call::ClearAppearance { app: appid.clone() }),
+            "close takes the scheme off the host"
+        );
+        let applied = || app.platform.calls_to("apply_lxapp_appearance");
+        let before = applied().len();
+        // Unchanged, the scheme is not re-resolved into a new one.
+        assert!(app.adopt_host_appearance().is_none());
+        assert_eq!(applied().len(), before);
+
+        // The scheme goes back before presentation, which needs a host this test has not.
+        let _ = app.open(LxAppStartupOptions::new(""));
+        let dark = app.appearance_state().resolved.is_dark();
+        assert!(applied().len() > before);
+        assert_eq!(
+            applied().last(),
+            Some(&Call::ApplyAppearance {
+                app: appid.clone(),
+                dark
+            })
+        );
+        manager.retire_lxapp(&appid).unwrap();
+    }
+
+    #[test]
     fn capsule_closed_app_is_recallable_but_retired_app_gets_a_new_session() {
         let _host = crate::headless_views();
         let appid = format!("app.lingxia.retirement.{}", Uuid::new_v4());
@@ -8668,6 +8718,56 @@ mod manifest_reload_tests {
                 .to_string()
                 .contains("8 MiB")
         );
+    }
+
+    /// Counts, by lxapp, how often an open dialog was told of another page.
+    struct PagesShown;
+    static PAGES_SHOWN: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+    impl crate::feedback::FeedbackLayer for PagesShown {
+        fn toast(&self, _: &str, _: crate::feedback::FeedbackToast) -> Result<(), String> {
+            Err("test".into())
+        }
+        fn hide_toast(&self, _: &str) {}
+        fn dialog(
+            &self,
+            _: &str,
+            _: &str,
+            _: crate::feedback::FeedbackDialog,
+        ) -> Result<tokio::sync::oneshot::Receiver<crate::feedback::FeedbackAnswer>, String>
+        {
+            Err("test".into())
+        }
+        fn dismiss(&self, _: &str) {}
+        fn forget(&self, _: &str) {}
+        fn page_shown(&self, appid: &str) {
+            PAGES_SHOWN.lock().unwrap().push(appid.to_owned());
+        }
+        fn contrast_changed(&self) {}
+    }
+
+    #[test]
+    fn an_open_dialog_hears_of_another_page_once_it_has_drawn() {
+        crate::feedback::register_feedback_layer(Box::new(PagesShown));
+        let (_temp, app, page) = gpu_factory_fixture();
+        let told = || {
+            let shown = PAGES_SHOWN.lock().unwrap();
+            shown.iter().filter(|appid| **appid == app.appid).count()
+        };
+        {
+            let state = app.state.lock().unwrap();
+            let mut stack = state.page_stack.lock().unwrap();
+            stack.push_back(page.instance_id_string());
+        }
+        let view: Arc<dyn crate::GpuPageView> = Arc::new(FactoryEndpoint::default());
+        page.attach_gpu_view(view.clone()).unwrap();
+        app.publish_current_page();
+        assert_eq!(told(), 0, "the page before it is still on screen");
+        assert!(page.gpu_frame_presented(&view));
+        assert_eq!(told(), 1);
+        // A tab drawn earlier shows no new frame when the app comes back to it.
+        app.publish_current_page();
+        assert_eq!(told(), 2);
     }
 
     #[tokio::test]

@@ -91,6 +91,21 @@ public enum GpuFrameMenuAction: String, Sendable {
     case redo = "redo"
 }
 
+/// `GlassTier` values.
+public enum GpuFrameGlassTier: String, Sendable {
+    case solid = "solid"
+    case glass = "glass"
+}
+
+/// `GlassSolidBy` values.
+public enum GpuFrameGlassSolidBy: String, Sendable {
+    case cpu = "cpu"
+    case accessibility = "accessibility"
+    case theme = "theme"
+    case test = "test"
+    case device = "device"
+}
+
 /// `FrameSnapshot` in the frame contract.
 public struct GpuFrameFrameSnapshot: Decodable, Sendable {
     public let generation: UInt64
@@ -1008,6 +1023,7 @@ public struct GpuFrameAutomationFrame: Decodable, Sendable {
     public let audio: GpuJSON?
     public let webgpu: GpuFrameWebGpuStats?
     public let content: GpuFrameAutomationContent?
+    public let glass: GpuFrameGlassDrawn?
 
     enum CodingKeys: String, CodingKey {
         case renderer = "renderer"
@@ -1048,6 +1064,7 @@ public struct GpuFrameAutomationFrame: Decodable, Sendable {
         case audio = "audio"
         case webgpu = "webgpu"
         case content = "content"
+        case glass = "glass"
     }
 }
 
@@ -1549,6 +1566,19 @@ public struct GpuFrameTextMenuTarget: Decodable, Sendable {
     enum CodingKeys: String, CodingKey {
         case kind = "kind"
         case identity = "identity"
+    }
+}
+
+/// `GlassDrawn` in the frame contract.
+public struct GpuFrameGlassDrawn: Decodable, Sendable {
+    public let page: String?
+    public let bar: String?
+    public let solidBy: String?
+
+    enum CodingKeys: String, CodingKey {
+        case page = "page"
+        case bar = "bar"
+        case solidBy = "solidBy"
     }
 }
 

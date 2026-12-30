@@ -160,7 +160,21 @@ impl Presenter for AppleAdapter {
             display.raster_at(scale);
         }
         if self.see_through.load(Ordering::Relaxed) {
+            #[cfg(feature = "gpu")]
+            lingxia_view::renderer::beneath::see_through(
+                &mut display,
+                self.token,
+                self.gpu.load(Ordering::Acquire),
+                |id| {
+                    lingxia_view::renderer::surfaces::presenter(id)
+                        .ok()
+                        .flatten()
+                },
+            );
+            #[cfg(not(feature = "gpu"))]
             display.set_see_through();
+        } else {
+            lingxia_view::renderer::beneath::presents(self.token, self.gpu.load(Ordering::Acquire));
         }
         #[cfg(feature = "gpu")]
         {
@@ -186,6 +200,17 @@ impl Presenter for AppleAdapter {
             }
         }
         Ok(Some(Frame::Cpu(Box::new(display), generation)))
+    }
+
+    #[cfg(feature = "gpu")]
+    fn on_cpu(&self) -> bool {
+        self.route() == lingxia_view::renderer::surfaces::Route::Cpu
+    }
+
+    fn overlay(&self) -> Option<i64> {
+        self.see_through
+            .load(Ordering::Relaxed)
+            .then_some(self.token)
     }
 
     fn metrics(&self, frame: &Frame) -> Option<serde_json::Value> {

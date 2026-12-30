@@ -14,6 +14,8 @@ mod relaunch_cover;
 #[cfg(feature = "components")]
 pub(crate) use relaunch_cover::{cover_relaunch, cover_swap, swap_presented};
 #[cfg(feature = "shell-chrome")]
+mod sidebar_material;
+#[cfg(feature = "shell-chrome")]
 mod sidebar_peek;
 #[cfg(feature = "shell-chrome")]
 mod tabbar_overflow;
@@ -385,6 +387,8 @@ struct WindowResizeDrag {
 /// update region to the screen in one step so DWM never composes a
 /// mid-paint state (the direct fill-then-draw sequence read as flicker).
 struct ChromeBackBuffer {
+    #[cfg(feature = "shell-chrome")]
+    bits: usize,
     dc: isize,
     bitmap: isize,
     previous_bitmap: isize,
@@ -449,7 +453,10 @@ fn chrome_back_buffer_dc(hwnd: HWND, width: i32, height: i32) -> Option<HDC> {
             let _ = DeleteDC(dc);
             return None;
         };
-        if bitmap.is_invalid() {
+        if bitmap.is_invalid() || bits.is_null() {
+            if !bitmap.is_invalid() {
+                let _ = DeleteObject(HGDIOBJ(bitmap.0));
+            }
             let _ = DeleteDC(dc);
             return None;
         }
@@ -462,6 +469,8 @@ fn chrome_back_buffer_dc(hwnd: HWND, width: i32, height: i32) -> Option<HDC> {
         buffers.insert(
             key,
             ChromeBackBuffer {
+                #[cfg(feature = "shell-chrome")]
+                bits: bits as usize,
                 dc: dc.0 as isize,
                 bitmap: bitmap.0 as isize,
                 previous_bitmap: previous.0 as isize,
@@ -6813,6 +6822,10 @@ fn paint_window_chrome(hwnd: HWND) {
                         invalid,
                     );
                     let _ = RestoreDC(buffer, saved);
+                    #[cfg(feature = "shell-chrome")]
+                    if let Some(dock) = sidebar_material::dock(&state) {
+                        sidebar_material::prepare_dib(hwnd, buffer, invalid, dock);
+                    }
                     // No WS_CLIPCHILDREN: the blit needs the same webview
                     // exclusions as the render or it would stamp over live
                     // WebView2 children.
@@ -6835,6 +6848,8 @@ fn paint_window_chrome(hwnd: HWND) {
                     let _ = floor::paint(hdc, hwnd, &webtag_key);
                 }
                 None => {
+                    #[cfg(feature = "shell-chrome")]
+                    sidebar_material::reset_dock(hwnd);
                     paint_chrome_into(hdc, hwnd, &webtag_key, renderer.as_ref(), &state, invalid)
                 }
             }
@@ -8350,6 +8365,7 @@ fn apply_full_chrome_window_frame(hwnd: HWND) -> StdResult<()> {
 
 #[cfg(feature = "shell-chrome")]
 fn apply_native_window_dressing(hwnd: HWND) {
+    sidebar_material::reset_dock(hwnd);
     use windows::Win32::Graphics::Dwm::{
         DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute,
     };
@@ -12388,8 +12404,13 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                     return LRESULT(0);
                 }
                 #[cfg(feature = "shell-chrome")]
-                if !active {
-                    sidebar_peek::close(hwnd);
+                {
+                    if !active {
+                        sidebar_peek::close(hwnd);
+                    }
+                    if windows_chrome_renderer().is_some() && !is_native_framed_window(hwnd) {
+                        invalidate_window_chrome(hwnd);
+                    }
                 }
                 #[cfg(feature = "components")]
                 if state == WindowsAndMessaging::WA_CLICKACTIVE {
@@ -12523,6 +12544,13 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                     .is_some_and(|key| floor::paint(HDC(wparam.0 as *mut _), hwnd, &key))
                 {
                     return LRESULT(1);
+                }
+                unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
+            }
+            #[cfg(feature = "shell-chrome")]
+            WindowsAndMessaging::WM_POWERBROADCAST => {
+                if crate::shell::refresh_system_theme() {
+                    repaint_all_host_chrome();
                 }
                 unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
             }
@@ -12777,6 +12805,8 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
             }
             WindowsAndMessaging::WM_DESTROY => {
                 hand_over_primary_window_frame(hwnd);
+                #[cfg(feature = "shell-chrome")]
+                unwatch_energy_saver(hwnd);
                 unsafe {
                     let _ = windows::Win32::System::RemoteDesktop::WTSUnRegisterSessionNotification(
                         hwnd,
@@ -12830,6 +12860,8 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 tabbar_overflow::destroy_tabbar_overflow(hwnd);
                 #[cfg(feature = "shell-chrome")]
                 let _ = finish_terminal_selection_drag(hwnd, None);
+                #[cfg(feature = "shell-chrome")]
+                sidebar_material::forget(hwnd);
                 release_chrome_back_buffer(hwnd);
                 let webtag_key = window_webtag_key(hwnd);
                 if let Some(key) = webtag_key.as_deref() {
@@ -14037,6 +14069,44 @@ fn notify_webtag_visibility(webtag_key: &str, visible: bool) {
 /// The session's screen is locked, from the lock and unlock notifications.
 static SESSION_LOCKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+#[cfg(feature = "shell-chrome")]
+thread_local! {
+    static ENERGY_SAVER_WATCHES: std::cell::RefCell<
+        HashMap<isize, windows::Win32::System::Power::HPOWERNOTIFY>,
+    > = std::cell::RefCell::new(HashMap::new());
+}
+
+/// Toggling Energy Saver sends `WM_POWERBROADCAST` only to windows registered for it.
+#[cfg(feature = "shell-chrome")]
+fn watch_energy_saver(hwnd: HWND) {
+    // GUID_POWER_SAVING_STATUS
+    const POWER_SAVING_STATUS: windows::core::GUID =
+        windows::core::GUID::from_u128(0xe00958c0_c213_4ace_ac77_fecced2eeea5);
+    // SAFETY: a live window on its own thread; WM_DESTROY unregisters it.
+    let watch = unsafe {
+        windows::Win32::System::Power::RegisterPowerSettingNotification(
+            windows::Win32::Foundation::HANDLE(hwnd.0),
+            &POWER_SAVING_STATUS,
+            WindowsAndMessaging::DEVICE_NOTIFY_WINDOW_HANDLE,
+        )
+    };
+    match watch {
+        Ok(watch) => ENERGY_SAVER_WATCHES.with_borrow_mut(|watches| {
+            watches.insert(hwnd_handle(hwnd), watch);
+        }),
+        Err(error) => log::warn!("Energy Saver changes will not reach the shell: {error}"),
+    }
+}
+
+#[cfg(feature = "shell-chrome")]
+fn unwatch_energy_saver(hwnd: HWND) {
+    let watch = ENERGY_SAVER_WATCHES.with_borrow_mut(|watches| watches.remove(&hwnd_handle(hwnd)));
+    if let Some(watch) = watch {
+        // SAFETY: registered by `watch_energy_saver` and removed above, so released once.
+        let _ = unsafe { windows::Win32::System::Power::UnregisterPowerSettingNotification(watch) };
+    }
+}
+
 /// A host hides its lxapp while it is minimized, hidden, cloaked (on another
 /// virtual desktop) or behind a locked screen. Minimize and hide arrive as window
 /// messages; lock and cloak are watched here.
@@ -14047,6 +14117,8 @@ fn watch_host_lifecycle(hwnd: HWND) {
             windows::Win32::System::RemoteDesktop::NOTIFY_FOR_THIS_SESSION,
         );
     }
+    #[cfg(feature = "shell-chrome")]
+    watch_energy_saver(hwnd);
     thread_local! {
         static CLOAK_HOOK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     }
@@ -15126,6 +15198,8 @@ mod tests {
             assert!(!previous.is_invalid());
 
             let buffer = ChromeBackBuffer {
+                #[cfg(feature = "shell-chrome")]
+                bits: bits as usize,
                 dc: dc.0 as isize,
                 bitmap: bitmap.0 as isize,
                 previous_bitmap: previous.0 as isize,

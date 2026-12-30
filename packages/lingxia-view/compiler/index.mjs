@@ -6,6 +6,7 @@ import { eraseTranslate, hardcodedTextWarnings } from './text.mjs';
 import { stabilizeClosures, volatileComponent, ownDeclarations } from './stable-closures.mjs';
 import { spliceInserts, insertionMapComment } from './insertion-map.mjs';
 import { staticStyleWarnings } from './static-style.mjs';
+import { glassMergeConflicts, glassProblems } from './glass.mjs';
 import { inertControlWarnings } from './inert-controls.mjs';
 import { moduleJsxProblems } from './module-jsx.mjs';
 import { vectorPathProblems } from './vector-paths.mjs';
@@ -47,7 +48,7 @@ import { appLogic, appSettings, authored, namedSources, packageOf, sourceLabel, 
 import { colorProblem } from '../src/style/color.js';
 import { parseFont, parseFontLonghand } from '../src/style/font.js';
 import { elements, kindOf, style as styleTable, commonProps, limits, authoringRules } from '../src/generated/contract.js';
-import { classElementProblem, appliesTo, gridProblem, gridRefuses, tagHint, styleValueProblem } from '../src/style/hints.js';
+import { classElementProblem, appliesTo, glassBackdropProblem, glassPresence, glassPresenceProblem, gridProblem, gridRefuses, tagHint, styleValueProblem } from '../src/style/hints.js';
 import { AUDIO_NODES, AUDIO_MISSING_CONSTRUCTORS, AUDIO_MISSING_MEMBERS } from '../src/runtime/audio-nodes.js';
 
 const runtime = packagePath('src/internal.js');
@@ -1099,6 +1100,8 @@ function classProblems(rule, name, tag, suggestions, grid, focusable = false) {
   const problems = unsupported ? [classElementProblem(name, unsupported, tag)] : [];
   const flexOnly = grid && !Object.keys(rule.when ?? {}).length && gridRefuses(props);
   if (flexOnly) problems.push(gridProblem(name, flexOnly));
+  if (state === 'backdrop' && glassPresence(props)) problems.push(`VIEW_CLASS_ELEMENT: ${name}: ${glassBackdropProblem}`);
+  else if ((state === 'starting' || state === 'exit') && glassPresence(props)) problems.push(`VIEW_CLASS_ELEMENT: ${name}: ${glassPresenceProblem}`);
   if (state === 'focus' && !editors.has(tag) && tag !== 'select') problems.push(`VIEW_CLASS_ELEMENT: ${name} needs an editor or <select>; <${tag}> never takes focus`);
   if (state === 'focusVisible' && !focusables.has(tag) && !focusable) problems.push(`VIEW_CLASS_ELEMENT: ${name} needs an element that takes focus; <${tag}> never does`);
   // `active:cursor-*` shows while any element holds a press or drag; the cursor follows a hovering pointer already.
@@ -1929,6 +1932,7 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
     if (bundled) problems.push(...audioProblems(rel, Object.keys(bundled.metafile.inputs), sourceFiles.filter(ownFile).map(file => file.text)));
     const transformed = transformedHolderProblems(sourceFiles, checker, rulesByName, ownFile);
     problems.push(...transformed.errors);
+    problems.push(...glassMergeConflicts(sourceFiles, checker, rulesByName, file => authored(root, file.fileName)));
     problems.push(...moduleJsxProblems(sourceFiles.filter(ownFile)));
     const componentProps = componentPropProblems(sourceFiles.filter(file => authored(root, file.fileName)), checker, acceptsProp);
     problems.push(...componentProps.problems);
@@ -1962,7 +1966,7 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
       console.warn(banner);
       pageConsoleWarnings.push({ lines: split, banner });
     }
-    const statics = staticStyleWarnings(own);
+    const statics = [...staticStyleWarnings(own), ...glassProblems(sourceFiles, checker, rulesByName, file => authored(root, file.fileName))];
     if (statics.length) {
       const lines = report(statics.map(line => packageRelative(root, line)), rel);
       const split = lines.text.split('\n');

@@ -563,6 +563,7 @@ export function ContextSubmenu() {
 | `header` | `Child` |  | Above the rows and not one of them: a search field, a title. Arrow keys do not reach it. |
 | `footer` | `Child` |  | Under the rows and not one of them: a note, a button that manages the list. |
 | `keepOpen` | `boolean` | `false` | Leaves the menu open after an action row runs, for a panel of repeated actions; a row's own `keepOpen` wins. Checkable rows keep it open unless their own `keepOpen` is false, and a row that goes to a page always closes it. |
+| `glass` | `boolean` |  | Draws the panel in glass; `false` makes it solid. Unlike other components', on when left out, unless there is a `header` or `footer`, whose own content glass may not keep readable; set it there when that content is in `text` alone. |
 | `panelClassName` | `string` |  | Classes for the menu panel. |
 | `data-testid` | `string` |  | On the trigger (the wrapper, or a Button or Link child without a test id of its own) or the target's wrapper. The menu gets `<testid>-panel`. |
 | `openOn` | `"context" \| "press"` | `'press'` | What opens the menu. `press`: `children` is its trigger. `context`: `children` is what the menu is for, a row, a card or a picture, and a long press, a secondary click or the Menu key on it opens the menu there. |

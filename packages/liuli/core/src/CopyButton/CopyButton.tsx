@@ -3,6 +3,7 @@ import { Button, type ButtonSize, type ButtonVariant } from '../Button/Button';
 import { IconButton } from '../IconButton/IconButton';
 import { liuliText } from '../i18n/text';
 import { reportFailure } from '../internal/report';
+import { useInGlassBar } from '../internal/cluster';
 import { copyButtonRecipe as r } from './CopyButton.recipe';
 import { dataOf } from '../internal/data';
 
@@ -15,7 +16,7 @@ export interface CopyButtonProps {
   label?: string;
   /** @default 'sm' */
   size?: ButtonSize;
-  /** @default 'ghost' as an icon, 'secondary' with a label */
+  /** @default 'ghost' as an icon, 'secondary' with a label ('ghost' in a glass TopBar) */
   variant?: ButtonVariant;
   /** Runs once the text is on the clipboard, with that text: to count copies or move on, not to copy. */
   onCopy?: (text: string) => void;
@@ -47,6 +48,7 @@ export function CopyButton({ ref, text, label, size = 'sm', variant, onCopy, cla
     }
     shown.set(true);
   };
+  const labeled = useInGlassBar() ? 'ghost' : 'secondary';
   const isCopied = outcome.value === 'copied' && shown.value;
   const name = label ?? (isCopied ? liuliText('@liuli.copied') : liuliText('@liuli.copy'));
   const icon = isCopied ? 'check' : 'copy';
@@ -55,7 +57,7 @@ export function CopyButton({ ref, text, label, size = 'sm', variant, onCopy, cla
       <view id={`${id}-anchor`} className={cx(r.root.base, className)}>
         {label === undefined
           ? <IconButton ref={ref} label={name} icon={icon} size={size} variant={variant ?? 'ghost'} onClick={press} data-testid={testId} {...dataOf(attributes)} />
-          : <Button ref={ref} label={name} startIcon={icon} size={size} variant={variant ?? 'secondary'} width="content" onClick={press} data-testid={testId} {...dataOf(attributes)} />}
+          : <Button ref={ref} label={name} startIcon={icon} size={size} variant={variant ?? labeled} width="content" onClick={press} data-testid={testId} {...dataOf(attributes)} />}
       </view>
       <popover
         id={id} mode="manual"

@@ -1,6 +1,6 @@
 import { __unstable__loadDesignSystem } from 'tailwindcss';
 import { tailwindTheme } from './host.mjs';
-import { compileUtilities } from './tailwind.mjs';
+import { compileUtilities, viewExtensions } from './tailwind.mjs';
 import { propHint } from '../src/style/hints.js';
 
 // Restricted Damerau-Levenshtein: typos are mostly swaps, drops and stray characters.
@@ -26,6 +26,8 @@ function distance(a, b, limit) {
 /** What to write for prop `name`, which nothing in `accepted` is: its known spelling, else the closest accepted name. */
 export function wrongPropHint(name, accepted) {
   const names = [...accepted];
+  // A component that takes a glass tint draws glass by its variant.
+  if (name === 'glass' && names.includes('glassTint') && names.includes('variant')) return '; write variant="glass"';
   // What takes no test id is not helped by its spelling.
   const known = /test-?id$/i.test(name) && !names.includes('data-testid') ? '' : propHint(name, names);
   if (known) return known;
@@ -42,6 +44,12 @@ export function wrongPropHint(name, accepted) {
   return found ? `; did you mean ${found}?` : '';
 }
 
+// What a name most likely means where its spelling is far from the utility's.
+const meant = new Map([
+  ['glass', 'glass-regular'], ['liquid-glass', 'glass-regular'], ['glass-frosted', 'glass-regular'], ['glass-solid', 'glass-none'],
+  ['glass-tint', 'glass-tint-accent'], ['scroll-edge', 'scroll-edge-auto'], ['glass-group', 'glass-merge'],
+]);
+
 /**
  * For each unknown class, the closest utility the native renderer can draw,
  * keeping the variant prefix. Names with no candidate within a few edits map to undefined.
@@ -49,12 +57,16 @@ export function wrongPropHint(name, accepted) {
 export async function nearestSupported(names, theme = '') {
   if (!names.length) return new Map();
   const defaults = await tailwindTheme();
-  const system = await __unstable__loadDesignSystem(`${defaults}\n${theme}`);
+  const system = await __unstable__loadDesignSystem(`${defaults}\n${viewExtensions}\n${theme}`);
   const utilities = system.getClassList().map(([name]) => name);
   const result = new Map();
   for (const name of names) {
     const cut = name.lastIndexOf(':') + 1;
     const [prefix, base] = [name.slice(0, cut), name.slice(cut)];
+    if (meant.has(base)) {
+      result.set(name, prefix + meant.get(base));
+      continue;
+    }
     const limit = Math.max(2, Math.floor(base.length / 4));
     const ranked = utilities
       .map(candidate => [candidate, distance(base, candidate, limit)])

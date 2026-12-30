@@ -266,7 +266,8 @@ function InputBar({
   return (
     <div
       className="bg-surface border-t border-line px-3 py-3 flex items-end gap-2"
-      style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}
+      // The page's tab bar inset already covers the system area.
+      style={{ paddingBottom: 'max(12px, calc(env(safe-area-inset-bottom) - var(--lx-page-chrome-bottom-inset)))' }}
     >
       <div className="flex-1 bg-neutral-soft rounded-2xl px-3.5 py-2.5 flex items-end gap-2">
         <textarea
@@ -416,7 +417,11 @@ export default function ChatPage() {
 
 
   return (
-    <div className="flex flex-col bg-neutral-soft" style={{ height: '100vh' }} data-testid="stream-page">
+    <div
+      className="flex flex-col bg-neutral-soft"
+      style={{ height: '100vh', paddingBottom: 'var(--lx-page-chrome-bottom-inset)' }}
+      data-testid="stream-page"
+    >
       <div className="absolute top-3 right-4 z-10 flex items-center gap-2">
         <button
           onClick={() => actions.onOpenAbout()}

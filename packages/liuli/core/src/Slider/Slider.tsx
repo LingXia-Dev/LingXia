@@ -1,4 +1,4 @@
-import { cx, haptics, useContext, useId, useLocal, type ElementHandle, type Local } from '@lingxia/view';
+import { cx, haptics, useContext, useEnv, useId, useLocal, type ElementHandle, type Local } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { type FieldOwnProps } from '../Field/Field';
 import { FormFields } from '../internal/formFields';
@@ -115,6 +115,9 @@ export function Slider(props: SliderProps) {
     min = 0, max = 100, step = 1, size = 'md', variant = 'standalone', marks, disabled = false, disabledMessage, ref, className, 'data-testid': testId,
     orientation = 'horizontal',
   } = props;
+  const { highContrast, reducedMotion, motionScale } = useEnv();
+  const motion = !reducedMotion && motionScale !== 0;
+  const lens = !highContrast && motion;
   const isVertical = orientation === 'vertical';
   if (isVertical && ((marks?.length ?? 0) > 0 || props.hasValueBubble)) throw Error(`Slider "${label}": marks and the value bubble sit under and over a slider that runs across; leave them off a vertical one`);
   if (isVertical && variant === 'row') throw Error(`Slider "${label}": a list row is a horizontal slider; a vertical one is standalone`);
@@ -140,7 +143,7 @@ export function Slider(props: SliderProps) {
     onPressChange: props.hasValueBubble ? (event: { pressed: boolean }) => held.set(event.pressed) : undefined,
     'data-testid': testId, ...dataOf(props),
     orientation: isVertical ? 'vertical' as const : undefined,
-    className: cx(r.control.base, isVertical ? r.control.vertical[size] : r.control.size[size]),
+    className: cx(r.control.base, motion && !disabled && r.control.motion, isVertical ? r.control.vertical[size] : r.control.size[size], lens && !disabled && r.control.glass),
   };
   // The thumb being moved stops where it would come closer to the other than the fewest steps allowed.
   const apart = (next: SliderRange, before: SliderRange): SliderRange => {

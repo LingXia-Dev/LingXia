@@ -166,6 +166,11 @@ pub(super) fn install(env: &Env, data_dir: &str) {
             std::path::Path::new(data_dir).join("lingxia-gpu-sentinel"),
         ),
     ));
+    lingxia_view_harmony::lingxia_view::renderer::glass_gate::install(Box::new(
+        lingxia_view_harmony::lingxia_view::renderer::sentinel::FileStore(
+            std::path::Path::new(data_dir).join("lingxia-glass"),
+        ),
+    ));
     lingxia_platform::harmony::set_gesture_driver(Arc::new(Gestures));
     #[cfg(feature = "standard")]
     overlay::install();
@@ -628,10 +633,9 @@ impl NativePage for HarmonyPage {
             "retainSurface",
             if retained { "true" } else { "false" },
         );
-        Ok(())
-    }
-    fn trim_surface(&self) -> std::result::Result<(), lingxia_error::Error> {
-        on_page(self.token, |page| page.trim_surface());
+        if retained {
+            on_page(self.token, |page| page.trim_surface());
+        }
         Ok(())
     }
     fn automation(&self, request: serde_json::Value, reply: AutomationReply) {
@@ -814,18 +818,22 @@ pub fn gpu_page_measured(token: i64, facts: String, origin_x: f64, origin_y: f64
             .and_then(DeviceFacts::weekday_from_sunday_first),
         time_zone: facts["time_zone"].as_str().map(str::to_owned),
         hinge: facts.get("hinge").filter(|h| !h.is_null()).cloned(),
-        // `[x, y, width, height, radius]` in device pixels, or absent.
+        // Bar and optional bar-local selection rect in device pixels.
         tab_bar: facts["tab_bar"].as_array().and_then(|shape| {
             let n = |i: usize| shape.get(i)?.as_f64().map(|v| v as f32);
             Some(lingxia_view_harmony::lingxia_view::platform::ChromeShape {
                 rect: [n(0)?, n(1)?, n(2)?, n(3)?],
                 radius: n(4)?,
+                lens: match (n(5), n(6), n(7), n(8)) {
+                    (Some(x), Some(y), Some(w), Some(h)) => Some([x, y, w, h]),
+                    _ => None,
+                },
             })
         }),
     };
     lxapp::set_system_high_contrast(facts.high_contrast);
     with_page(token, |page| {
-        page.measured(facts, [origin_x as f32, origin_y as f32])
+        page.measured(facts, [origin_x as f32, origin_y as f32]);
     });
 }
 

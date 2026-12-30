@@ -191,6 +191,14 @@ impl OverlaySurface for AppleSurface {
         live::automate(self.token, request, reply);
     }
 
+    fn set_beneath(&self, page: Option<i64>) {
+        lingxia_view_apple::lingxia_view::renderer::beneath::set(self.token, page);
+        let token = self.token;
+        lingxia_view_apple::post_main(Box::new(move || {
+            super::bridge::gpu_overlays_beneath(token, page.unwrap_or(0))
+        }));
+    }
+
     fn set_focus(&self, focused: bool) {
         let token = self.token;
         lingxia_view_apple::post_main(Box::new(move || {

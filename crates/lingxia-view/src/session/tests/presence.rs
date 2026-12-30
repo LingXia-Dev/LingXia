@@ -152,6 +152,35 @@ fn reduced_motion_lands_enters_and_exits_at_once() {
     );
 }
 
+/// As a dialog leaves with its scrim: the later sibling is on top until both are gone.
+#[test]
+fn ghosts_leave_in_the_order_they_were_painted() {
+    let panel = |key: &str, color: &str| {
+        format!(
+            "h('view',{{key:'{key}',className:'exit:fade',style:{{position:'absolute',left:0,top:0,width:50,height:20,backgroundColor:'{color}',transition:{{properties:['opacity'],durationMs:200,delayMs:0,easing:'linear'}}}}}})"
+        )
+    };
+    let module = super::source(&format!(
+        "function render(){{const shown=useLocal(true);return h('page',{{style:{{backgroundColor:'#ffffff'}}}},h('button',{{'data-testid':'toggle',onClick(){{shown.set(!shown.value)}},style:{{position:'absolute',left:150,top:0,width:40,height:20}}}},'T'),shown.value&&{},shown.value&&{})}}",
+        panel("z-scrim", "#000000"),
+        panel("a-sheet", "#ff0000"),
+    ))
+    .replace(
+        "__lingxiaPublish(render);",
+        "configureClasses([{name:'exit:fade',when:{state:'exit'},style:{opacity:0}}]);__lingxiaPublish(render);",
+    );
+    let mut page = ViewSession::new(&module).unwrap();
+    page.set_animation_surface(Some(SURFACE), Duration::ZERO)
+        .unwrap();
+    let (shown, _) = present(&mut page, frame_time(0), true);
+    assert_eq!(ink(&shown), 255);
+    toggle(&mut page, &shown);
+    for index in 1..6 {
+        let (shot, _) = present(&mut page, frame_time(index), index == 1);
+        assert!(ink(&shot) > 150, "frame {index}: {}", ink(&shot));
+    }
+}
+
 #[test]
 fn a_ghost_scrolls_and_clips_with_its_scroller() {
     // The panel sits 20..40 inside a 30-high scroller: its lower half is clipped away.

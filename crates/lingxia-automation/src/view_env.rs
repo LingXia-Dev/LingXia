@@ -50,14 +50,23 @@ fn with_leases<T>(f: impl FnOnce(&mut Leases) -> T) -> T {
 }
 
 /// Parse `{ appearance?: 'light' | 'dark' | null, still?: boolean, textScale?: number | null,
-/// contrast?: 'standard' | 'high' | null, now?: number }`. The page checks the scale's range.
+/// contrast?: 'standard' | 'high' | null, now?: number, glass?: 'solid' | 'glass' }`.
+/// The page checks the scale's range.
 pub(crate) fn parse_pin(
     appearance: Option<&str>,
     still: Option<bool>,
     text_scale: Option<f64>,
     contrast: Option<&str>,
     now: Option<f64>,
+    glass: Option<&str>,
 ) -> Result<TestEnvironment, String> {
+    let glass = glass
+        .map(|name| {
+            crate::gpu::TestGlass::parse(name).ok_or_else(|| {
+                format!("E_INVALID_ARG: glass must be 'solid' or 'glass', not '{name}'")
+            })
+        })
+        .transpose()?;
     let now = match now {
         None => None,
         Some(ms) if ms.is_finite() && ms >= 0.0 => Some(ms as u64),
@@ -89,6 +98,7 @@ pub(crate) fn parse_pin(
         text_scale: text_scale.map(|scale| scale as f32),
         high_contrast,
         now,
+        glass,
     })
 }
 
@@ -532,6 +542,7 @@ pub(crate) mod tests {
         text_scale: None,
         high_contrast: None,
         now: None,
+        glass: None,
     };
 
     /// The run pin is app-wide, as in a host: tests that pin take turns.
@@ -576,23 +587,25 @@ pub(crate) mod tests {
     #[test]
     fn pins_parse_strictly() {
         assert_eq!(
-            parse_pin(Some("dark"), Some(true), None, None, None),
+            parse_pin(Some("dark"), Some(true), None, None, None, None),
             Ok(DARK)
         );
         assert_eq!(
-            parse_pin(None, None, Some(1.3), Some("high"), None),
+            parse_pin(None, None, Some(1.3), Some("high"), None, Some("solid")),
             Ok(TestEnvironment {
                 dark: None,
                 still: false,
                 text_scale: Some(1.3),
                 high_contrast: Some(true),
                 now: None,
+                glass: Some(crate::gpu::TestGlass::Solid),
             })
         );
         for bad in [
-            parse_pin(Some("sepia"), None, None, None, None),
-            parse_pin(None, None, None, Some("more"), None),
-            parse_pin(None, None, None, None, Some(-1.0)),
+            parse_pin(Some("sepia"), None, None, None, None, None),
+            parse_pin(None, None, None, Some("more"), None, None),
+            parse_pin(None, None, None, None, Some(-1.0), None),
+            parse_pin(None, None, None, None, None, Some("clear")),
         ] {
             assert!(bad.unwrap_err().starts_with("E_INVALID_ARG"));
         }

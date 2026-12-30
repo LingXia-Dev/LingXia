@@ -1,7 +1,7 @@
 //! The CPU renderer: draws a display list straight into premultiplied RGBA8, a row at a time,
 //! with boxes, rounded corners and shadows in closed form, and glyphs cached as masks or, for
 //! colour glyphs, as images.
-mod backend;
+pub(crate) mod backend;
 mod blur;
 mod canvas;
 mod clip;
@@ -447,7 +447,7 @@ impl DisplayList {
         let plan = self.composition_plan()?;
         let keys = match &mut backdrops {
             Some(cache) => {
-                let keys = crate::renderer::backdrop_cache::keys(&plan, self);
+                let keys = crate::renderer::backdrop_cache::keys(&plan, self, false);
                 if let Some(boxes) = boxes {
                     cache.carry(&keys, |key| spared(key, boxes));
                 }

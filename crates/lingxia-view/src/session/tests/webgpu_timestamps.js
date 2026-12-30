@@ -25,10 +25,11 @@ if (!a.features.has('timestamp-query')) {
   const target = d.createTexture({ size: [256, 256], format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT });
   const resolved = d.createBuffer({ size: 512, usage: U.QUERY_RESOLVE | U.COPY_SRC });
   const back = d.createBuffer({ size: 512, usage: U.MAP_READ | U.COPY_DST });
-  // A busy machine reads the wall clock late, so the shortest of five rounds counts.
-  const rounds = [];
-  let ordered = true;
-  for (let round = 0; round < 5; round++) {
+  let ordered = true, short = true, close = false;
+  const timestamps = [];
+  // Scale errors are 50-fold (Adreno's 52 ns ticks): the bounds only need to catch those. Other
+  // work on the GPU lengthens the wait and never shortens it, so one quiet run in ten is enough.
+  for (let run = 0; run < 10 && !close; run++) {
     const e = d.createCommandEncoder();
     const c = e.beginComputePass({ timestampWrites: { querySet: set, beginningOfPassWriteIndex: 0, endOfPassWriteIndex: 1 } });
     c.setPipeline(spin);
@@ -53,16 +54,15 @@ if (!a.features.has('timestamp-query')) {
     const stamps = new BigUint64Array(back.getMappedRange());
     const [computeStart, computeEnd, renderStart, renderEnd] = [stamps[0], stamps[1], stamps[32], stamps[33]];
     const computeNs = Number(computeEnd - computeStart);
+    back.unmap();
     // Passes without a dependency may overlap, so only each pass's own order holds.
     ordered &&= computeStart > 0n && computeStart < computeEnd && renderStart > 0n && renderStart < renderEnd;
-    rounds.push([computeNs, wallNs]);
-    back.unmap();
+    short &&= computeNs <= wallNs * 1.2;
+    close ||= computeNs * 20 >= wallNs;
+    timestamps.push({ computeNs, wallNs, renderNs: Number(renderEnd - renderStart) });
   }
   out.push(`ordered ${ordered}`);
-  // Scale errors are 50-fold (Adreno's 52 ns ticks): the bounds only need to catch those.
-  const [computeNs, wallNs] = [0, 1].map((at) => Math.min(...rounds.map((round) => round[at])));
-  const within = computeNs <= wallNs * 1.2 && computeNs * 20 >= wallNs;
-  out.push(`compute within wall ${within || `[compute, wall] ns ${JSON.stringify(rounds)}`}`);
+  out.push(`compute within wall ${short && close ? true : JSON.stringify(timestamps)}`);
   const error = await d.popErrorScope();
   out.push(error ? error.message : 'no error');
   d.destroy();

@@ -33,6 +33,7 @@ export const doc: ComponentDoc = {
     contrast: [
       { what: 'primary label', pair: ['on-accent-solid', 'accent-solid'], minimum: '4.5:1' },
       { what: 'destructive label', pair: ['on-danger-solid', 'danger-solid'], minimum: '4.5:1' },
+      { what: 'prominent glass label on its solid fallback', pair: ['on-accent', 'accent'], minimum: '4.5:1' },
       { what: 'secondary label', pair: ['text', 'surface'], minimum: '4.5:1' },
       { what: 'secondary boundary', pair: ['line-strong', 'surface'], minimum: '3:1' },
       { what: 'tonal label on its 6% ink fill, on the page', pair: ['text', 'text/6'], over: 'canvas', minimum: '4.5:1' },
@@ -74,6 +75,8 @@ export const doc: ComponentDoc = {
     { name: 'AsyncAction', title: 'Waiting on a Logic action' },
     { name: 'DisabledWithReason', title: 'Disabled, with the reason' },
     { name: 'Floating', title: 'Floating over a list' },
+    { name: 'LiquidGlass', title: 'Liquid Glass, floating over rich content' },
+    { name: 'LinkedGlass', title: 'One glass surface across two actions' },
     { name: 'ToPage', title: 'Going to a page' },
   ],
   gaps: [
@@ -102,6 +105,7 @@ export const doc: ComponentDoc = {
         { name: 'VariantTonal', title: "A quiet filled button for a card's own action" },
         { name: 'VariantDestructive', title: 'Destructive, for loss' },
         { name: 'VariantLink', title: 'Link, a quiet way out beside a form' },
+        { name: 'LiquidGlass', title: 'Liquid Glass, floating over rich or scrolling content' },
         { name: 'ToPage', title: 'Going to a page with `to`: a link drawn as a button' },
         { name: 'WithIcons', title: 'An icon before the label for the kind of action, after it for where it leads' },
       ],
@@ -119,6 +123,7 @@ export const doc: ComponentDoc = {
         { name: 'DisabledWithReason', title: 'A form footer that waits for consent' },
         { name: 'AsyncAction', title: 'Waiting on a Logic action' },
         { name: 'Floating', title: 'Floating: one main action over content that scrolls' },
+        { name: 'LinkedGlass', title: 'A play icon expands into a pause button' },
       ],
     },
   },

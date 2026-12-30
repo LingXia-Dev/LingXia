@@ -7,6 +7,7 @@ import { liuliText } from '../i18n/text';
 import { Glyph } from './Glyph';
 import { wired, carriesId } from './trigger';
 import { warnOnce } from './warn';
+import { useFloatingSheet } from './floatingSheet';
 
 // `span-inline-end` spans from the trigger's start edge toward the inline end, so the menu's start
 // edge lines up with the trigger's; logical, so it mirrors in RTL.
@@ -19,6 +20,9 @@ const areas = {
 const MenuSize = createContext<ButtonSize | null>(null);
 /** The menu stays open when a row is chosen. */
 const KeepOpen = createContext(false);
+const MenuGlass = createContext(false);
+/** The panel is as round as a sheet, and so are its rows. */
+const MenuRound = createContext(false);
 /** Closes the menu: for a checkable row that does not keep it open, which the engine leaves open. */
 const CloseMenu = createContext<() => void>(() => {});
 
@@ -95,6 +99,7 @@ interface PanelProps {
   header?: Child;
   footer?: Child;
   keepOpen?: boolean;
+  glass?: boolean;
   panelClassName?: string;
   testId?: string;
   /** The `data-*` props, for the element that carries the test id. */
@@ -120,7 +125,7 @@ function RowState({ size, drill, column, keepOpen, close, children }: { size: Bu
  * What a panel holds, built only while its menu is open: a docked title, the header, the rows and the footer,
  * inside the rows' state. A closed menu is its trigger and an empty popover.
  */
-function MenuPanel({ size, drill, seen, title, header, footer, rows, entries, keepOpen = false, close }: {
+function MenuPanel({ size, drill, seen, title, header, footer, rows, entries, keepOpen = false, glass = false, isRound, close }: {
   size: ButtonSize;
   drill: DrillState;
   seen: Local<boolean>;
@@ -130,23 +135,29 @@ function MenuPanel({ size, drill, seen, title, header, footer, rows, entries, ke
   rows?: Child;
   entries?: readonly MenuEntry[];
   keepOpen?: boolean;
+  glass?: boolean;
+  isRound: boolean;
   close: () => void;
 }) {
   const column = iconColumn(entries, seen);
   return (
-    <>
+    <MenuGlass.Provider value={glass}>
+      <MenuRound.Provider value={isRound}>
+      <>
       {title !== undefined && <text aria-hidden className={r.title.base}>{title}</text>}
       {header !== undefined && <view className={r.header.base}>{header}</view>}
       <RowState size={size} drill={drill} column={column.value} keepOpen={keepOpen} close={close}>
         <view onLayout={column.sync} className={r.items.base}>{rows ?? menuRows('Menu', entries ?? [])}</view>
       </RowState>
       {footer !== undefined && <view className={r.footer.base}>{footer}</view>}
-    </>
+      </>
+      </MenuRound.Provider>
+    </MenuGlass.Provider>
   );
 }
 
 /** A menu that opens from its trigger, under or over it. */
-export function AnchoredMenu({ trigger, size, open, placement, alignment, label, rows, entries, onOpenChange, header, footer, keepOpen, panelClassName, testId, data }: PanelProps & {
+export function AnchoredMenu({ trigger, size, open, placement, alignment, label, rows, entries, onOpenChange, header, footer, keepOpen, glass, panelClassName, testId, data }: PanelProps & {
   trigger: Child;
   size: ButtonSize;
   open?: boolean;
@@ -157,6 +168,8 @@ export function AnchoredMenu({ trigger, size, open, placement, alignment, label,
   const triggerId = `${id}-trigger`;
   const isCompact = useEnv().sizeClass === 'compact';
   const drill = useDrill(label, isCompact);
+  // A header or a footer reaches the panel's edges, which would cut into rounder corners.
+  const isRound = isCompact && glass === true && header === undefined && footer === undefined;
   const seen = useLocal(false);
   // Uncontrolled, the menu's own cell holds it open, so a row can close it.
   const own = useLocal(false);
@@ -177,9 +190,9 @@ export function AnchoredMenu({ trigger, size, open, placement, alignment, label,
         onCloseRequest={event => { if (drill.isDrilled) { event.preventDefault(); drill.back(); } }}
         data-testid={testId && `${testId}-panel`}
         style={{ positionArea: areas[placement][alignment] }}
-        className={cx(r.menu.base, r.menu.panel, r.menu.offset[placement], isCompact && r.menu.drill, panelClassName)}
+        className={cx(r.menu.base, r.menu.panel, glass && r.menu.glass, isRound && r.menu.round, r.menu.offset[placement], glass && r.menu.reveal, isCompact && r.menu.drill, panelClassName)}
       >
-        <MenuPanel size={size} drill={drill.state} seen={seen} header={header} footer={footer} rows={rows} entries={entries} keepOpen={keepOpen} close={close} />
+        <MenuPanel size={size} drill={drill.state} seen={seen} header={header} footer={footer} rows={rows} entries={entries} keepOpen={keepOpen} glass={glass} isRound={isRound} close={close} />
       </popover>
     </>
   );
@@ -188,7 +201,7 @@ export function AnchoredMenu({ trigger, size, open, placement, alignment, label,
 type Ask = { x: number; y: number; source: 'touch' | 'mouse' | 'keyboard' };
 
 /** A menu asked for on its target: at the point from a mouse or the keyboard, docked to the bottom edge from a finger. */
-export function PointMenu({ target, disabled, className, label, entries, onOpenChange, header, footer, keepOpen, panelClassName, testId, data }: Omit<PanelProps, 'rows' | 'entries'> & {
+export function PointMenu({ target, disabled, className, label, entries, onOpenChange, header, footer, keepOpen, glass, panelClassName, testId, data }: Omit<PanelProps, 'rows' | 'entries'> & {
   entries: readonly MenuEntry[];
   target: Child;
   disabled: boolean;
@@ -202,6 +215,7 @@ export function PointMenu({ target, disabled, className, label, entries, onOpenC
   const at = ask.value ?? shown.value;
   const isDocked = at?.source === 'touch';
   // From a finger the sheet has no room beside a row: a submenu takes its place.
+  const inset = useFloatingSheet(isDocked && glass === true, 8);
   const drill = useDrill(label, isDocked);
   const seen = useLocal(false);
   const close = () => { ask.set(null); drill.reset(); onOpenChange?.(false); };
@@ -232,10 +246,10 @@ export function PointMenu({ target, disabled, className, label, entries, onOpenC
         onCloseRequest={event => { if (drill.isDrilled) { event.preventDefault(); drill.back(); } }}
         data-testid={testId && `${testId}-panel`}
         ref={box}
-        style={place}
-        className={cx(r.menu.base, isDocked ? r.menu.docked : cx(r.menu.panel, r.menu.point, r.menu.from[isUpward ? 'above' : 'below']), panelClassName)}
+        style={inset ?? place}
+        className={cx(r.menu.base, isDocked ? r.menu[inset ? 'inset' : 'docked'] : cx(r.menu.panel, r.menu.point, r.menu.from[isUpward ? 'above' : 'below']), glass && r.menu.glass, panelClassName)}
       >
-        <MenuPanel size={isDocked ? 'lg' : 'md'} drill={drill.state} seen={seen} title={isDocked ? label : undefined} header={header} footer={footer} entries={entries} keepOpen={keepOpen} close={close} />
+        <MenuPanel size={isDocked ? 'lg' : 'md'} drill={drill.state} seen={seen} title={isDocked ? label : undefined} header={header} footer={footer} entries={entries} keepOpen={keepOpen} glass={glass} isRound={inset !== undefined} close={close} />
       </popover>
     </>
   );
@@ -350,6 +364,7 @@ export function ActionRow(props: {
 } & ({ to: LinkTarget; onClick?: never; keepOpen?: never } | { to?: never; onClick: (event: ClickEvent) => void; keepOpen?: boolean })) {
   const { label, description, icon, endContent, disabled = false, variant = 'default', testId, data } = props;
   const size = useContext(MenuSize);
+  const isRound = useContext(MenuRound);
   const drill = useContext(Drill);
   const menuKeepsOpen = useContext(KeepOpen);
   const descriptionId = `${useId()}-description`;
@@ -372,7 +387,7 @@ export function ActionRow(props: {
     disabled: disabled,
     'data-testid': testId,
     ...data,
-    className: cx(r.item.base, r.item.size[size]),
+    className: cx(r.item.base, r.item.size[size], isRound && r.item.round),
   } as const;
   // A link row takes no press of its own: the engine closes a menu when one of its items is chosen.
   if (props.to !== undefined) return <button {...shared} to={props.to}>{content}</button>;
@@ -415,6 +430,7 @@ function CheckableRow(props: {
   testId: string | undefined;
 }) {
   const size = useContext(MenuSize)!;
+  const isRound = useContext(MenuRound);
   const drill = useContext(Drill);
   const close = useContext(CloseMenu);
   const descriptionId = `${useId()}-description`;
@@ -428,7 +444,7 @@ function CheckableRow(props: {
       disabled={props.disabled}
       onClick={props.keepOpen ? props.onClick : () => { props.onClick(); close(); }}
       data-testid={props.testId}
-      className={cx(r.item.base, r.item.size[size])}
+      className={cx(r.item.base, r.item.size[size], isRound && r.item.round)}
     >
       <Lead icon={props.icon} className={cx(r.itemIcon.base, r.itemIcon.variant.default)} />
       <view className={r.itemText.base}>
@@ -436,7 +452,7 @@ function CheckableRow(props: {
         {props.description !== undefined && <text id={descriptionId} className={r.itemDescription.base}>{props.description}</text>}
       </view>
       {props.isChecked && <Glyph name="check" weight={2.5} className={r.itemCheck.base} />}
-      {props.isMixed && <view aria-hidden className={r.itemDash.base} />}
+      {props.isMixed && <Glyph name="remove" weight={2.5} className={r.itemDash.base} />}
     </button>
   );
 }
@@ -462,6 +478,7 @@ function SubmenuRow({ label, icon, children, entries, disabled = false, testId }
   testId?: string;
 }) {
   const size = useContext(MenuSize)!;
+  const isRound = useContext(MenuRound);
   const drill = useContext(Drill);
   const id = useId();
   const column = iconColumn(entries, useLocal(false));
@@ -484,7 +501,7 @@ function SubmenuRow({ label, icon, children, entries, disabled = false, testId }
       return (
         <>
           {isShown && (
-            <button key="back" role="menuitem" keepOpen aria-label={back} aria-expanded onClick={() => drill.set(path.slice(0, depth))} data-testid={testId && `${testId}-back`} className={cx(r.item.base, r.item.size[size], r.back.base)}>
+            <button key="back" role="menuitem" keepOpen aria-label={back} aria-expanded onClick={() => drill.set(path.slice(0, depth))} data-testid={testId && `${testId}-back`} className={cx(r.item.base, r.item.size[size], isRound && r.item.round, r.back.base)}>
               <Glyph name="chevron-start" className={r.submenuChevron.base} />
               <text className={r.back.label}>{back}</text>
             </button>
@@ -501,14 +518,14 @@ function SubmenuRow({ label, icon, children, entries, disabled = false, testId }
     if (isReplaced(drill)) return null;
     // A menu item that keeps its menu open, so the arrow keys reach it like any other row.
     return (
-      <button role="menuitem" keepOpen aria-label={label} aria-expanded={false} disabled={disabled} onClick={() => drill.set([...path.slice(0, depth), { id, label }])} data-testid={testId} className={cx(r.item.base, r.item.size[size])}>
+      <button role="menuitem" keepOpen aria-label={label} aria-expanded={false} disabled={disabled} onClick={() => drill.set([...path.slice(0, depth), { id, label }])} data-testid={testId} className={cx(r.item.base, r.item.size[size], isRound && r.item.round)}>
         {row}
       </button>
     );
   }
   return (
     <>
-      <button role="menuitem" popoverTarget={id} aria-label={label} disabled={disabled} data-testid={testId} className={cx(r.item.base, r.item.size[size])}>
+      <button role="menuitem" popoverTarget={id} aria-label={label} disabled={disabled} data-testid={testId} className={cx(r.item.base, r.item.size[size], isRound && r.item.round)}>
         {row}
       </button>
       <IconColumn.Provider value={column.value}>
@@ -520,7 +537,7 @@ function SubmenuRow({ label, icon, children, entries, disabled = false, testId }
         data-testid={testId && `${testId}-panel`}
         // Beside the item, tops lined up; it flips to the other side, or drops below, for room.
         style={{ positionArea: 'inline-end span-block-end' }}
-        className={cx(r.menu.base, r.menu.panel, r.menu.side)}
+        className={cx(r.menu.base, r.menu.panel, useContext(MenuGlass) && r.menu.glass, r.menu.side)}
       >
           {children}
         </popover>

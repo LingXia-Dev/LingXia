@@ -277,6 +277,7 @@ export function Term() {
 | `content` (required) | `Child` |  | The panel's content: a few lines, a short form, a handful of controls. |
 | `placement` | `PopoverPlacement` | `'bottom'` | Which side of the trigger the panel opens on. Beside the trigger it flips to the other side for room, and falls back to below or above. |
 | `alignment` | `PopoverAlignment` | `'start'` | Which edge of the trigger the panel lines up with: for `end` and `start`, `start` is the top of the trigger and `end` its bottom. |
+| `glass` | `boolean` | `false` | Draws the floating panel in Liquid Glass. |
 | `panelClassName` | `string` |  | Classes for the panel. |
 | `data-testid` | `string` |  | On the trigger (the wrapper, or a Button or Link child without a test id of its own), and on the panel as `<testid>-panel`. |
 
