@@ -230,9 +230,10 @@ pub(crate) struct SidebarMaterial {
     pub dark: bool,
 }
 
-/// `None` where the sidebar is solid.
+/// `None` where the sidebar is solid. It is with a host theme: the window ground beside it is, and
+/// the material's own grey would part the two by a seam.
 pub(crate) fn sidebar_material() -> Option<SidebarMaterial> {
-    if !theme::sidebar_material_enabled() || lxapp::theme::host_glass_solid() {
+    if !theme::sidebar_material_enabled() || lxapp::theme::host_looks().is_some() {
         return None;
     }
     let palette = style::shell_palette();
