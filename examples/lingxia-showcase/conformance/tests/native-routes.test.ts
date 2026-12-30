@@ -1,6 +1,6 @@
 import { expect, test } from '@lingxia/test';
 import { SHOWCASE_APP_ID } from '@lingxia/test/showcase/helpers/app.js';
-import { inLanguage } from './language';
+import { inLanguage, recordLanguageFrame } from './language';
 
 // The native page calls notes.* routes in native/src/notes.rs: a call, an app error, a stream.
 test('native routes: call, app error, and stream result', {
@@ -19,7 +19,7 @@ test('native routes: call, app error, and stream result', {
     await view.testId('native-title').fill('Buy milk');
     await view.testId('native-add').click();
     await expect(view.testId('native-status')).toContainText('Added note');
-  });
+  }).finally(() => recordLanguageFrame(t, view.testId('native-status')));
   await t.step('a missing note fails with NOT_FOUND and its id', async () => {
     await view.testId('native-missing').click();
     await expect(view.testId('native-status')).toContainText('NOT_FOUND: no note');
