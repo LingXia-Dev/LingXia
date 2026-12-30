@@ -1,6 +1,8 @@
 import { expect, test, type Fixture, type PixelRegion } from '@lingxia/test';
 import { rawAutomation } from '@lingxia/test/runner';
 import { SHOWCASE_APP_ID } from '@lingxia/test/showcase/helpers/app.js';
+import { homeAppearance } from './home-window.mjs';
+import { decodePng } from './png.js';
 
 // Every page a user can open shows content in the window, light and dark. The picture is the host
 // window's (what the window system composites), not the page's own render target: a GPU layer the
@@ -21,14 +23,16 @@ const showcasePages = await rawAutomation().lxapp(SHOWCASE_APP_ID).pages();
  * reason instead when that cannot be known.
  */
 async function pageRegion(t: Fixture, shot: Shot, name: string): Promise<{ region: PixelRegion; scale: number } | string> {
-  const reported = await t.app.chrome.viewport().catch(() => null);
+  const reported = await t.app.chrome.viewport();
   if (!reported) return 'the host does not report its window size';
   const page = await t.app.view.viewport();
   // Windows reports the window in physical pixels, the page in points: bring the window to the
   // page's points by the page's own pixels per point.
   // Only its size is read: an embedded webview still drawing does not matter.
-  const pagePixels = (await t.app.view.screenshot({ allowNotReady: true })).width / page.width;
-  const physical = Math.abs(shot.width / reported.width - 1) < 0.01 && pagePixels > 1.05;
+  const pagePixels = Math.abs(shot.width / reported.width - 1) < 0.01
+    ? (await t.app.view.screenshot({ allowNotReady: true })).width / page.width
+    : 1;
+  const physical = pagePixels > 1.05;
   const window = physical
     ? { ...reported, width: reported.width / pagePixels, height: reported.height / pagePixels }
     : reported;
@@ -78,6 +82,35 @@ async function settledShot(t: Fixture, previous?: string): Promise<Shot> {
   }
 }
 
+// This page is stable even when its wallpaper is not. Wait for the actual
+// mark and title in the requested appearance, not a changed screenshot hash.
+async function homeShot(t: Fixture, look: 'light' | 'dark'): Promise<Shot> {
+  const view = t.app.view;
+  const logo = view.testId('home-logo');
+  const title = view.testId('home-title');
+  await expect(title).toHaveText('LingXia');
+  await logo.scrollIntoView();
+  let shot: Shot | undefined;
+  try {
+    await expect.poll(async () => {
+      shot = await t.automation.lxapps.screenshot();
+      const area = await pageRegion(t, shot, 'home');
+      if (typeof area === 'string') throw new Error(area);
+      const page = await view.viewport();
+      const icon = await logo.boundingBox();
+      const text = await title.boundingBox();
+      const image = await decodePng(shot.base64, (_, height) =>
+        Math.ceil(height - (page.height - text.y - text.height - 2) * area.scale));
+      return homeAppearance(image, page, area.scale, icon, text);
+    }, { timeout: 20_000 }).toBe(look);
+  } catch (error) {
+    if (shot) await t.attach(`window-home-${look}.png`, { mimeType: 'image/png', base64: shot.base64 });
+    throw error;
+  }
+  if (!shot) throw new Error('the host did not capture home');
+  return shot;
+}
+
 for (const { name } of showcasePages) {
   const fixture = FIXTURES[name];
   test(`page ${name} shows content in the window, light and dark`, {
@@ -86,24 +119,18 @@ for (const { name } of showcasePages) {
     ...(fixture ? {} : { start: { page: name } }),
     // Six web views take long to draw on a slow Mac.
     ...(name === 'view-web' ? { timeout: 90_000 } : {}),
+    ...(name === 'home' ? { timeout: 60_000 } : {}),
   }, async (t) => {
     if (fixture) return t.skip(fixture);
-    let probe: Shot;
-    try {
-      probe = await t.automation.lxapps.screenshot();
-    } catch (error) {
-      return t.skip(`the host has no window screenshot: ${String(error)}`);
-    }
     await t.waitFor(() => t.app.metrics({ page: name }), { until: m => m.firstPresentAt !== null, timeout: 20_000 });
-    const placed = await pageRegion(t, probe, name);
-    if (typeof placed === 'string') return t.skip(placed);
 
-    const preference = await t.app.logic.eval(({ lx }) => lx.control.preferences.appearance.get() ?? null);
-    if (preference !== null) t.defer(() => t.app.logic.eval(({ lx }, look) => lx.control.preferences.appearance.set(look), preference));
+    const preference = await t.app.logic.eval(({ lx }) => lx.control.preferences.appearance.get());
+    t.defer(() => t.app.logic.eval(({ lx }, look) => lx.control.preferences.appearance.set(look), preference));
     let previous: string | undefined;
-    for (const look of preference === null ? ['as set'] : ['light', 'dark']) {
-      if (preference !== null) await t.app.logic.eval(({ lx }, look) => lx.control.preferences.appearance.set(look as 'light' | 'dark'), look);
-      const shot = await settledShot(t, previous);
+    for (const look of ['light', 'dark'] as const) {
+      await t.app.logic.eval(({ lx }, look) => lx.control.preferences.appearance.set(look), look);
+      await t.waitFor(() => t.app.logic.eval(({ lx }) => lx.app.appearance.get()), { until: actual => actual === look });
+      const shot = name === 'home' ? await homeShot(t, look) : await settledShot(t, previous);
       const area = await pageRegion(t, shot, name);
       if (typeof area === 'string') throw new Error(`${look}: the page area is unknown: ${area}`);
       previous = shot.base64;

@@ -163,11 +163,6 @@ test('a page that has not drawn shows the outgoing page or its own canvas until 
   id: 'REVEAL-HOLD-001', expectPageFailure: { page: /spec-stall/ }, holdFirstState: 'spec-stall', pageHealth: { blank: false }, timeout: 60_000,
   covers: ['view:recovery'], app: CONFORMANCE_APP_ID, start: { page: 'home' }, requires: { chrome: true },
 }, async (t) => {
-  try {
-    await t.automation.lxapps.screenshot();
-  } catch (error) {
-    return t.skip(`the host has no window screenshot: ${String(error)}`);
-  }
   const middle = () => pageArea(t);
   const preference = await control(t).logic.eval(({ lx }) => lx.control.preferences.appearance.get() ?? null);
   if (preference !== null) t.defer(() => control(t).logic.eval(({ lx }, look) => lx.control.preferences.appearance.set(look), preference));
@@ -214,11 +209,6 @@ test('going back from a page that has not drawn shows the page beneath whole', {
   id: 'REVEAL-HOLD-002', holdFirstState: 'spec-stall', pageHealth: { blank: false }, timeout: 60_000,
   covers: ['view:recovery', 'lx.nav.back'], app: CONFORMANCE_APP_ID, start: { page: 'home' }, requires: { chrome: true },
 }, async (t) => {
-  try {
-    await t.automation.lxapps.screenshot();
-  } catch (error) {
-    return t.skip(`the host has no window screenshot: ${String(error)}`);
-  }
   await t.app.view.testId('lab-recovery-stall').scrollIntoView();
   const beneath = await restingArea(t);
   await openFailing(t, 'lab-recovery-stall', 'spec-stall');

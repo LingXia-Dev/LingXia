@@ -78,3 +78,19 @@ test('a tap on a different feature cannot supply every tag in a report', t => {
   assert.match(result.stderr, /UNCOVERED view:slider/);
   assert.doesNotMatch(result.stderr, /UNCOVERED page:pullToRefresh/);
 });
+
+test('window evidence requires both appearances on every installed Showcase page', t => {
+  const light = { matcher: 'toShowContent', passed: true, message: 'home, light: page content' };
+  const dark = { ...light, message: 'home, dark: page content' };
+  const home = { id: 'PAGE-CONTENT-home', app_id: 'lingxia-showcase', status: 'passed', assertions: [light, dark] };
+  const report = (...cases) => check(t, [{ id: 'other', status: 'passed' }, ...cases], {}, true).stderr;
+  const partial = report(home);
+  assert.doesNotMatch(partial, /MISSING WINDOW CONTENT PAGE-CONTENT-home /);
+  assert.match(partial, /MISSING WINDOW CONTENT PAGE-CONTENT-api dark/);
+  assert.doesNotMatch(partial, /MISSING WINDOW CONTENT PAGE-CONTENT-nav-lab /);
+  for (const cases of [
+    [home, home], [{ ...home, status: 'skipped' }], [{ ...home, app_id: 'lingxia-conformance' }],
+    [{ ...home, assertions: [light, light] }], [{ ...home, assertions: [light, { ...dark, passed: false }] }],
+    [{ ...home, assertions: [light, { ...dark, matcher: 'toBeVisible' }] }],
+  ]) assert.match(report(...cases), /MISSING WINDOW CONTENT PAGE-CONTENT-home dark/);
+});

@@ -194,11 +194,6 @@ const expectWindowShowsPage = async (t: Fixture, where: string) => {
 // draws the new one; a page that leaves first must not leave that picture behind.
 test('the window shows the page through full screen and back, light and dark', { start: { page: 'video' }, requires: { input: ['touch'] }, timeout: 900_000 }, async (t) => {
   // Ten window-against-page reads; a slow phone's debug build takes a minute for each.
-  try {
-    await t.automation.lxapps.screenshot();
-  } catch (error) {
-    return t.skip(`the host has no window screenshot: ${String(error)}`);
-  }
   const preference = await t.app.logic.eval(({ lx }) => lx.control.preferences.appearance.get() ?? null);
   if (preference !== null) t.defer(() => t.app.logic.eval(({ lx }, look) => lx.control.preferences.appearance.set(look), preference));
   const view = t.app.view;

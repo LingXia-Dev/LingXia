@@ -99,6 +99,21 @@ function covered(report) {
       console.error(`refusing to refresh features from ${problem}`);
       process.exit(2);
     }
+    // Use the source inventory: a page dropped from the installed app would also
+    // disappear from the dynamically registered PAGE-CONTENT tests.
+    for (const { name } of lxappPages(lxapps[0])) {
+      if (name === 'nav-lab') continue; // Navigation log fixture.
+      const id = 'PAGE-CONTENT-' + name;
+      const matches = run.cases.filter(c => c.id === id);
+      const c = matches[0];
+      for (const look of ['light', 'dark']) {
+        if (matches.length === 1 && c.app_id === 'lingxia-showcase' && c.status === 'passed'
+            && c.assertions?.some(a => a.matcher === 'toShowContent' && a.passed === true
+              && a.message?.startsWith(name + ', ' + look + ':'))) continue;
+        console.error('MISSING WINDOW CONTENT ' + id + ' ' + look);
+        failed = true;
+      }
+    }
     for (const c of run.cases) {
       if (c.status !== 'passed' || !acted(c)) continue;
       const claim = sources.find(s => s.id ? s.id === c.id : s.title && s.title === c.title);
