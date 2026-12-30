@@ -638,6 +638,12 @@ fn loads() -> MutexGuard<'static, HashMap<String, Load>> {
 /// A scene asks `key` to play `source`: a new URL reopens the player, which keeps showing its
 /// last frame until the new one's first.
 pub(crate) fn configure(key: &str, source: Result<Media, VideoError>) {
+    if sources().get(key) == Some(&source) {
+        return;
+    }
+    // open_player snapshots the source and load number under this lock. Publishing
+    // the URL first lets an old job open the new URL with the old load number.
+    let mut open = players();
     let mut sources = sources();
     let previous = sources.get(key).cloned();
     if previous.as_ref() == Some(&source) {
@@ -671,7 +677,6 @@ pub(crate) fn configure(key: &str, source: Result<Media, VideoError>) {
     drop(configured);
     // Open as the scene names the source, not at its first paint a frame later.
     {
-        let mut open = players();
         if previous.is_none() || reopen {
             loads().insert(key.to_owned(), Load::new());
         }
