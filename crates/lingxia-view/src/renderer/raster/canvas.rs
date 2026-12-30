@@ -122,7 +122,7 @@ pub(crate) fn scale_each(pixels: &mut [Px], amounts: &[u8]) {
         unsafe { neon::scale_each(fours, by.as_chunks::<4>().0) };
         (rest, left)
     };
-    #[cfg(target_arch = "arm")]
+    #[cfg(any(target_arch = "arm", all(target_arch = "x86_64", not(feature = "gpu"))))]
     let (pixels, amounts) = {
         let ((steps, rest), (by, left)) = (pixels.as_chunks_mut(), amounts.as_chunks());
         wide::scale_each(steps, by);
@@ -160,7 +160,7 @@ pub(crate) fn blend_solid(dst: &mut [Px], color: Px, coverage: Option<&[u8]>) {
                 unsafe { neon::over_covered(fours, color, covered.as_chunks::<4>().0) };
                 (rest, left)
             };
-            #[cfg(target_arch = "arm")]
+            #[cfg(any(target_arch = "arm", all(target_arch = "x86_64", not(feature = "gpu"))))]
             let (dst, coverage) = {
                 let len = dst.len().min(coverage.len());
                 let (steps, rest) = dst[..len].as_chunks_mut();
@@ -190,7 +190,7 @@ fn over_uniform(dst: &mut [Px], color: Px) {
         unsafe { neon::over_uniform(eights, color) };
         rest
     };
-    #[cfg(target_arch = "arm")]
+    #[cfg(any(target_arch = "arm", all(target_arch = "x86_64", not(feature = "gpu"))))]
     let dst = {
         let (steps, rest) = dst.as_chunks_mut();
         wide::over_uniform(steps, color);
@@ -201,10 +201,15 @@ fn over_uniform(dst: &mut [Px], color: Px) {
     }
 }
 
-/// The [`neon`] loops for 32-bit ARM, whose NEON intrinsics are not stable Rust: written for
-/// LLVM to vectorize at opt-level 3, which the CLI builds this crate at for that target. Sixteen
-/// pixels a step, tested as a whole, then no branch on a pixel.
-#[cfg(any(target_arch = "arm", test))]
+/// The [`neon`] loops for 32-bit ARM, whose NEON intrinsics are not stable Rust, and for x64:
+/// written for LLVM to vectorize at opt-level 3. The CLI builds this crate so for 32-bit ARM and
+/// for any build without the GPU renderer; an x64 build with it may not be, so it keeps the plain
+/// loops. Sixteen pixels a step, tested as a whole, then no branch on a pixel.
+#[cfg(any(
+    target_arch = "arm",
+    all(target_arch = "x86_64", not(feature = "gpu")),
+    test
+))]
 mod wide {
     use super::Px;
 
@@ -460,7 +465,7 @@ pub(crate) fn blend_colors(dst: &mut [Px], src: &[Px], coverage: Option<&[u8]>) 
     match coverage {
         None => over_pixels(dst, src, 255),
         Some(coverage) => {
-            #[cfg(target_arch = "arm")]
+            #[cfg(any(target_arch = "arm", all(target_arch = "x86_64", not(feature = "gpu"))))]
             let (dst, src, coverage) = {
                 let len = dst.len().min(src.len()).min(coverage.len());
                 let (steps, dst_rest) = dst[..len].as_chunks_mut();
@@ -520,7 +525,7 @@ fn over_pixels(dst: &mut [Px], src: &[Px], alpha: u8) {
         unsafe { neon::over_pixels(quads, src_quads, alpha) };
         (dst_rest, src_rest)
     };
-    #[cfg(target_arch = "arm")]
+    #[cfg(any(target_arch = "arm", all(target_arch = "x86_64", not(feature = "gpu"))))]
     let (dst, src) = {
         let len = dst.len().min(src.len());
         let (steps, dst_rest) = dst[..len].as_chunks_mut();
@@ -682,7 +687,7 @@ mod blend_tests {
         }
     }
 
-    /// The 32-bit ARM loops, which only that target's rows go through, checked on every one.
+    /// The [`wide`] loops, which only some targets' rows go through, checked on every one.
     #[test]
     fn sixteen_pixel_steps_match_each_pixel_blended_alone() {
         let ends = |i: usize| [0, 255, (i * 97 % 256) as u8][i / 16 % 3];
