@@ -159,6 +159,8 @@ export interface CaseRecord {
   attempts?: CaseRecord[];
   flaky?: boolean;
   id: string;
+  /** App pinned for this case. A spec can override the run's subject. */
+  app_id?: string;
   title: string;
   name: string;
   full_name: string;

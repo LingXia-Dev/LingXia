@@ -275,6 +275,7 @@ test("control.app makes that lxapp the run's subject, not the one in front", asy
   const report = await run();
   assert.deepEqual(report.cases.map((c) => c.status), ["passed"]);
   assert.equal(report.meta.subject.appid, "lumen");
+  assert.equal(report.cases[0].app_id, "lumen");
   assert.equal(attached.navCalls.filter(([kind]) => kind === "reset").length, 1, "the start reached the attached lxapp");
   assert.deepEqual(front.navCalls, [], "the app in front was never driven");
 });
@@ -319,6 +320,7 @@ test("an lxapp a spec opened is closed before a spec that does not name it; one 
   const report = await run();
   assert.deepEqual(report.cases.map((c) => c.status), ["passed", "passed", "passed"]);
   assert.deepEqual(closed, ["fixtures"], "the aside was running when the run began");
+  assert.deepEqual(report.cases.map(c => c.app_id), ["fixtures", "aside", "demo-app"]);
   assert.deepEqual(fronts, ["demo-app"], "a spec without a start still gets its app in front");
   const notes = events.filter((e) => e.type === "diagnostic" && e.phase === "app").map((e) => e.message);
   assert.deepEqual(notes, ["closed fixtures, left open by a spec before", "brought demo-app forward over aside"]);

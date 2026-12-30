@@ -289,6 +289,8 @@ cleanup, captured JSON responses drain past a run-wide watermark: routed/patched
   (and JUnit run-error testcase) that never passes. `lxdev.json` presets expand before CLI parsing
   with paths anchored to the config directory, and `--last-failed` carries forward prior
   preset/profile flags.
+  In schema 1, a case's optional `app_id` is the app pinned for its fixture. A spec's
+  `app` overrides `meta.subject.appid`. Older or recovered records can lack this field.
 - **Data-level secret masking**: `--secret-arg` values (≥ 4 chars) are masked by `@lingxia/test`
   in events, cases, metadata, and attachments before rendering; credential-named `--arg` keys are
   masked in `meta.args`. `lxdev` also scrubs polled events and withholds any HTML/XML artifact that

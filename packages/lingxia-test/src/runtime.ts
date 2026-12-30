@@ -1104,8 +1104,10 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
       await host.emit({ type: "diagnostic", phase: "budget",
         message: `Run budget of ${Math.round(budget.ms / 1000)}s exhausted after ${budgetExhausted.after}/${plan.length} tests; the rest are reported as not run. Raise --timeout-secs, or split the suite with --shard.` });
     }
+    const named = item.app ?? subject?.appid;
     const record: CaseRecord = {
       id,
+      app_id: named,
       title: item.title,
       name: item.title,
       full_name: fullName(item, repeat),
@@ -1132,7 +1134,7 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
     let reopened = undefined as { appId: string; error?: string; ms: number } | undefined;
     const reopenApp = async () => {
       const started = Date.now();
-      const opened = await reopenAppUnderTest(item.app ?? subject?.appid);
+      const opened = await reopenAppUnderTest(named);
       if (!opened) return;
       reopened = { ...opened, ms: Date.now() - started };
       const previous = cases[cases.length - 1];
@@ -1144,7 +1146,7 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
     if (!budgetExhausted && !contaminated && !screenLocked && unmetBeforeStart === undefined && !notRun(item) && readScreenLock()) {
       // Its page decides, so the app has to be open first.
       if (host.runsWhileLocked) await reopenApp();
-      if (await lockStops(host, item.app ?? subject?.appid)) {
+      if (await lockStops(host, named)) {
         screenLocked = { after: executed() };
         await host.emit({ type: "diagnostic", phase: "screen_locked",
           message: `${capitalize(SCREEN_LOCKED_NOTE)}. Stopped after ${screenLocked.after}/${plan.length} tests; the rest are reported as not run.` });
@@ -1223,13 +1225,13 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
       `${encodeURIComponent(id)}${repeatEach > 1 ? `/repeat-${repeat}` : ""}/attempt-${record.attempt}`,
       // The app under test by id: "current" follows whichever app a spec
       // brought to the front.
-      pinApp(item.app ?? subject?.appid),
+      pinApp(named),
       host,
       args,
       automationRoot(),
       timeout,
       redact,
-      item.app ?? subject?.appid,
+      named,
       caseStarted,
     );
 
@@ -1319,7 +1321,6 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
         phase = "body";
       }
       // The run's subject too: a spec before may have left another lxapp in front.
-      const named = item.app ?? subject?.appid;
       const closed = await closeVisitors(visiting, named);
       if (closed.length) await fixture.diagnostic("app", `closed ${closed.join(", ")}, left open by a spec before`);
       if (named) {
@@ -1845,7 +1846,7 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
       if (stuck.spec) lastAbandoned = record.full_name;
       const inFlight = stuck.spec ? await abandonedWorkInFlight(record.full_name, fixture) : [];
       cancelled += cancelTimersOf(record.full_name);
-      const failure = await recoverAppUnderTest(item.app ?? subject?.appid);
+      const failure = await recoverAppUnderTest(named);
       cancelled += cancelTimersOf(record.full_name);
       const unfenced = stuck.spec && grant ? [...grant.unfenced] : [];
       const summary = `"${record.full_name}" left ${stuck.what} pending: ${describePending(stuck.work)}` +
