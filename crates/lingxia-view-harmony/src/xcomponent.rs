@@ -150,6 +150,15 @@ impl Node {
                     i32: sys::ARKUI_XCOMPONENT_TYPE_SURFACE,
                 };
                 (api.set_attribute)(handle, sys::NODE_XCOMPONENT_TYPE, &number(&surface));
+                // Rotation animates the node through intermediate sizes while it still
+                // shows a complete GPU frame. Keep that frame's aspect throughout.
+                let fit = sys::ArkUI_NumberValue {
+                    i32: sys::ARKUI_RENDER_FIT_RESIZE_CONTAIN,
+                };
+                let code = (api.set_attribute)(handle, sys::NODE_RENDER_FIT, &number(&fit));
+                if code != 0 {
+                    log::warn!(target: "lingxia_view", "VIEW_SURFACE: render fit refused ({code})");
+                }
             } else {
                 let transparent = sys::ArkUI_NumberValue { u32: 0x0000_0000 };
                 (api.set_attribute)(handle, sys::NODE_BACKGROUND_COLOR, &number(&transparent));

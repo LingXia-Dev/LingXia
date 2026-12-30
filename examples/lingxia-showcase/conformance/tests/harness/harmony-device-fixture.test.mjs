@@ -1,3 +1,4 @@
+import { videoFrame } from './harmony-rotation.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { bmpPixels, createHarmonyDeviceFixture, layoutNodes } from './harmony-device-fixture.mjs';
@@ -54,6 +55,7 @@ test('device input requires the capability URL and rejects shell-shaped argument
     ['pixels', { points: [[0, -1]] }],
     ['key', { key: 'Back' }],
     ['longClick', { x: 1.5, y: 2 }],
+    ['videoRotation', { x: '1; reboot', y: 2 }],
     ['heldPixels', { x: 1, y: 1, points: [] }],
   ]) assert.equal((await post(operation, body)).status, 400);
   assert.deepEqual(calls, []);
@@ -78,4 +80,55 @@ test('the layout dump is read and then removed from the device', async (t) => {
   const { nodes } = await (await fetch(`${base}/layout`)).json();
   assert.deepEqual(nodes, [{ text: '', id: '', type: '', description: '', bounds: [0, 0, 10, 10] }]);
   assert.deepEqual(calls, ['uitest', 'cat', 'rm']);
+});
+
+test('a display turn preserves the measured picture aspect, stretching the same picture does not', () => {
+  const frame = (across, down, angle) => {
+    const raw = Buffer.alloc(54 + 240 * 240 * 3);
+    raw.write('BM');
+    raw.writeUInt32LE(54, 10);
+    raw.writeInt32LE(240, 18);
+    raw.writeInt32LE(240, 22);
+    raw.writeUInt16LE(24, 28);
+    for (let y = 0; y < 240; y++) for (let x = 0; x < 240; x++) {
+      const u = (x - 120) * Math.cos(angle) + (y - 120) * Math.sin(angle);
+      const v = (y - 120) * Math.cos(angle) - (x - 120) * Math.sin(angle);
+      if ((Math.abs(u) <= across / 2 && Math.abs(v) <= down / 2) || (x < 16 && y < 16)) {
+        const offset = 54 + (240 * y + x) * 3;
+        if (u < 0) raw[offset + 2] = 255;
+        else raw[offset] = raw[offset + 1] = 255;
+      }
+    }
+    const { pictureWidth, pictureHeight } = videoFrame(raw);
+    return pictureWidth / pictureHeight;
+  };
+  for (const angle of [0, Math.PI / 6, Math.PI / 2]) {
+    assert.ok(Math.abs(frame(160, 90, angle) - 16 / 9) < 0.03);
+  }
+  assert.ok(frame(220, 25, 0) > 8);
+  assert.ok(frame(90, 160, 0) < 1);
+});
+
+test('a grey JPEG seam between yellow and blue does not split the six bars during rotation', () => {
+  const frame = (turned, across, down, gap = 1) => {
+    const raw = Buffer.alloc(54 + 240 * 240 * 3);
+    raw.write('BM');
+    raw.writeUInt32LE(54, 10);
+    raw.writeInt32LE(240, 18);
+    raw.writeInt32LE(240, 22);
+    raw.writeUInt16LE(24, 28);
+    const bars = [0xff0000, 0x00ff00, 0xffff00, 0x0000ff, 0xff00ff, 0x00ffff];
+    for (let u = 0; u < across; u++) for (let v = 0; v < down; v++) {
+      const along = (240 - across) / 2 + u;
+      const index = turned ? (239 - along) * 240 + v : (v + 20) * 240 + along;
+      const grey = u >= across / 2 && u < across / 2 + gap;
+      raw.writeUIntLE(grey ? 0x6b666a : bars[Math.floor(6 * u / across)], 54 + index * 3, 3);
+    }
+    return videoFrame(raw);
+  };
+  const cropped = frame(true, 222, 82);
+  assert.deepEqual([cropped.pictureWidth, cropped.pictureHeight, cropped.rotation, cropped.touchesEdge], [222, 82, -90, true]);
+  const stretched = frame(false, 216, 30);
+  assert.equal(stretched.pictureWidth / stretched.pictureHeight, 7.2);
+  assert.throws(() => frame(true, 222, 82, 2), /both ends/);
 });
