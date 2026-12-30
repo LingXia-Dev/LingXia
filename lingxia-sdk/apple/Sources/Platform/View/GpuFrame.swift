@@ -1114,12 +1114,37 @@ public struct GpuFrameFrameBudget: Decodable, Sendable {
     }
 }
 
+/// `RevisionCosts` in the frame contract.
+public struct GpuFrameRevisionCosts: Decodable, Sendable {
+    public let changed: GpuFrameRevisionGroup
+    public let repeated: GpuFrameRevisionGroup
+
+    enum CodingKeys: String, CodingKey {
+        case changed = "changed"
+        case repeated = "repeated"
+    }
+}
+
+/// `RevisionGroup` in the frame contract.
+public struct GpuFrameRevisionGroup: Decodable, Sendable {
+    public let frames: UInt64
+    public let workerP95: Double?
+
+    enum CodingKeys: String, CodingKey {
+        case frames = "frames"
+        case workerP95 = "workerP95"
+    }
+}
+
 /// `StageMedians` in the frame contract.
 public struct GpuFrameStageMedians: Decodable, Sendable {
     public let frames: UInt64
     public let total: Double
     public let view: Double
     public let viewEval: Double
+    public let viewTransfer: Double?
+    public let viewDecode: Double?
+    public let byRevision: GpuFrameRevisionCosts?
     public let layout: Double
     public let text: Double
     public let compose: Double
@@ -1142,6 +1167,9 @@ public struct GpuFrameStageMedians: Decodable, Sendable {
         case total = "total"
         case view = "view"
         case viewEval = "viewEval"
+        case viewTransfer = "viewTransfer"
+        case viewDecode = "viewDecode"
+        case byRevision = "byRevision"
         case layout = "layout"
         case text = "text"
         case compose = "compose"

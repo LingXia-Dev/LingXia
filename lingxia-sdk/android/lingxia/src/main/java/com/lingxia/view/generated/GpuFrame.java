@@ -1073,6 +1073,24 @@ public final class GpuFrame {
         public long overruns() { return GpuFrame.readLong(json, "overruns", true, true); }
     }
 
+    public static final class RevisionCosts {
+        public final JSONObject json;
+        public RevisionCosts(JSONObject json) { this.json = json; }
+        /** `changed`: RevisionGroup */
+        public RevisionGroup changed() { JSONObject o = GpuFrame.readObject(json, "changed", true); return o == null ? null : new RevisionGroup(o); }
+        /** `repeated`: RevisionGroup */
+        public RevisionGroup repeated() { JSONObject o = GpuFrame.readObject(json, "repeated", true); return o == null ? null : new RevisionGroup(o); }
+    }
+
+    public static final class RevisionGroup {
+        public final JSONObject json;
+        public RevisionGroup(JSONObject json) { this.json = json; }
+        /** `frames`: usize */
+        public long frames() { return GpuFrame.readLong(json, "frames", true, true); }
+        /** `workerP95`: f64? */
+        public Double workerP95() { return GpuFrame.readDouble(json, "workerP95", false); }
+    }
+
     public static final class StageMedians {
         public final JSONObject json;
         public StageMedians(JSONObject json) { this.json = json; }
@@ -1084,6 +1102,12 @@ public final class GpuFrame {
         public double view() { return GpuFrame.readDouble(json, "view", true); }
         /** `viewEval`: f64 */
         public double viewEval() { return GpuFrame.readDouble(json, "viewEval", true); }
+        /** `viewTransfer`: f64? */
+        public Double viewTransfer() { return GpuFrame.readDouble(json, "viewTransfer", false); }
+        /** `viewDecode`: f64? */
+        public Double viewDecode() { return GpuFrame.readDouble(json, "viewDecode", false); }
+        /** `byRevision`: RevisionCosts? */
+        public RevisionCosts byRevision() { JSONObject o = GpuFrame.readObject(json, "byRevision", false); return o == null ? null : new RevisionCosts(o); }
         /** `layout`: f64 */
         public double layout() { return GpuFrame.readDouble(json, "layout", true); }
         /** `text`: f64 */
@@ -1693,6 +1717,8 @@ public final class GpuFrame {
             case "WebGpuCanvasStats": return WebGpuCanvasStats.class;
             case "AutomationContent": return AutomationContent.class;
             case "FrameBudget": return FrameBudget.class;
+            case "RevisionCosts": return RevisionCosts.class;
+            case "RevisionGroup": return RevisionGroup.class;
             case "StageMedians": return StageMedians.class;
             case "PhaseMedians": return PhaseMedians.class;
             case "TransitionMetrics": return TransitionMetrics.class;
@@ -1759,6 +1785,8 @@ public final class GpuFrame {
             case "WebGpuCanvasStats": return new WebGpuCanvasStats(json);
             case "AutomationContent": return new AutomationContent(json);
             case "FrameBudget": return new FrameBudget(json);
+            case "RevisionCosts": return new RevisionCosts(json);
+            case "RevisionGroup": return new RevisionGroup(json);
             case "StageMedians": return new StageMedians(json);
             case "PhaseMedians": return new PhaseMedians(json);
             case "TransitionMetrics": return new TransitionMetrics(json);

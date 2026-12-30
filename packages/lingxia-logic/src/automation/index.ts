@@ -979,6 +979,15 @@ export interface PageStageMedians {
   view: number;
   /** Of `view`, evaluating the page's View code. */
   viewEval: number;
+  /** Transfer and decoding of View records, when the host reports them. */
+  viewTransfer?: number;
+  viewDecode?: number;
+  /** Adjacent presentations within the stage window, grouped by Logic revision.
+   * The first sample is excluded. An empty group has no worker p95. */
+  byRevision?: {
+    changed: { frames: number; workerP95: number | null };
+    repeated: { frames: number; workerP95: number | null };
+  };
   /** Layout. */
   layout: number;
   /** Text shaping. */
