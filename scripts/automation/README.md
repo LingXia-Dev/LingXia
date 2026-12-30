@@ -1,0 +1,265 @@
+# Showcase quality checks
+
+## What each layer proves
+
+| Layer | Checks | Evidence |
+| --- | --- | --- |
+| Logic | Store, draft, watcher, channel and page lifecycle. Native decoding, storage and host services have their own Rust tests. | Package tests and portable Rust gates |
+| View | Authoring and wire fixtures for every element in `contracts/view/schema.json`. Focus, layout, rendering and input have native tests. | View package and native jobs |
+| Liuli | Component state, Charts, Jinshu, Gallery types and two Gallery flows | Separate results even when jobs share installation |
+| Showcase | Mounted page state and bindings, real host Logic and GPU interactions, standalone WebView bridge and separate routed OpenAPI checks | Page tests and desktop reports |
+| Device lab | Real hardware, system input, Android receiver and renderer probes, performance | Per-attempt directory and cleanup receipt |
+| Release | Exact source commit, npm tarball consumer, native CLI startup, managed SDK host acceptance | Separate source and artifact checks |
+
+A package failure belongs to the owning package. Keep a Showcase regression when the
+fault crosses a boundary, for example a successful store write that never updates
+the page, or a popover that steals the active editor's focus. Keep the same ID
+across platforms when the required behavior is identical.
+
+## Read the member matrix
+
+The public inventory answers which specs exist. The matrix answers which
+checks ran at one revision. A dash means the inputs supplied no outcome.
+The JSON preserves the case ID, layer, status and available driver evidence.
+A named case can assert only part of an API. Keep open checks even for
+members with successful cases.
+
+| Column | What a pass establishes |
+| --- | --- |
+| `unitMock` | A named Logic package test exercised a mock or a page lifecycle contract |
+| `wire` | A View element was authored and decoded |
+| `pageMock` | A Showcase page action or state change was checked against simulated services |
+| `mountedMock` | A rendered Showcase control and page Logic were checked together with simulated services |
+| `runner` | A named Gallery control was exercised in the Runner. The machine is recorded separately |
+| `macos`, `windows` | A desktop host reported the case with its app and isolation profile |
+| `android`, `ios`, `harmony` | A mobile target reported the case. Inspect readiness and the retained lab report for hardware verification |
+
+An argument table checks call contracts, including unsupported and refused
+calls. A fixture or denial proves only that path. A member read without a
+reviewed assertion mapping is marked observed at most. Designated interactions
+require an assertion, the expected action and target, GPU renderer and zero
+dropped acts. Input may have been dispatched directly. Use the pressed and
+dispatched counters to distinguish driver paths.
+
+Run just the Node evidence and build both matrix formats from the workspace root.
+
+```sh
+out=examples/lingxia-showcase/conformance/test-results/matrix
+node scripts/automation/node-evidence.mjs "$out/node-evidence.json"
+node scripts/automation/showcase-matrix.mjs "$out/matrix" "$out/node-evidence.json"
+```
+
+Append collected host JSON, Gallery evidence, local Android summaries or
+validated device records to the last command. Use the same HEAD for every
+input. For a completed readiness directory, export a fresh device record with
+`node scripts/automation/device-evidence.mjs "$(git rev-parse HEAD)" android "$attempt" "$out/lab.json"`.
+The Android check rejects common emulator indicators. It cannot authenticate a
+device. Local runs retain the installed APK digest separately from the checkout.
+
+CI publishes `showcase-matrix-<attempt>` in Markdown and JSON. The Node
+and Gallery observations are separate artifacts. The WebView bridge and
+OpenAPI checks remain project outcomes. Package suite totals never fill
+individual cells. Add reviewed Node mappings by file and title in
+`node-evidence.mjs`. Missing, renamed, duplicate or skipped owners fail the
+planned Node check. Keep the original test in its owning package.
+
+## Add a regression
+
+1. Reproduce the bug at the lowest layer that can observe it. Check that
+   the assertion fails against the original fault. Separate fixture setup
+   from the expected failure. A rejected upload proves nothing if preparing
+   its local file already failed.
+2. For a binding, use `renderPage` in the Showcase tests. Drive the rendered
+   control, call `sync()`, then check the visible result and the arguments
+   sent to the service. Exercise cancellation or retry for stale state.
+3. Give a host spec a stable ID, app and exact behavior tags. Check a
+   second observable effect such as file bytes, a visible change or a
+   callback count. Restore state in cleanup.
+4. Add portable desktop IDs to `regressions` in `showcase-plan.mjs`,
+   register source triggers in `showcase-ci.mjs` and test their route.
+   Add mobile cases to the relevant device selection. Keep a gap for
+   untested platforms or success paths. A booked picker checks how Logic
+   handles the result. Its system UI needs a separate test.
+5. Check the focused case's own report entry. Use `requiredReads` where
+   the recorder observes an eval call. For interactive View features
+   record the expected control and driver action in `interactions`.
+   Confirm the gate fails without that evidence.
+
+## Run locally
+
+Use a clean checkout. The plan and collection commands use committed HEAD.
+Prepare the npm workspace, build its packages, install example dependencies
+and run `lingxia check` in the Showcase lxapp and conformance project.
+Use matching CLIs. From the repository root run the following commands.
+
+```sh
+quality=scripts/automation/showcase-quality.mjs
+node "$quality" plan --base origin/main > /tmp/showcase-plan.json
+node -p 'require("/tmp/showcase-plan.json").local.join("\n")'
+```
+
+The local change plan shows core groups. Use `plan --full` for full desktop
+regression plus the package, page and secondary host suites. Use `--windows 3`
+for three Windows jobs. For each shard use an independent output directory or
+machine and collect its result with `--shard 1/3`, etc., before running another.
+For an exact CI replay use the `plan` object in the CI summary artifact.
+
+Run the printed commands individually from the root on their respective hosts.
+For desktop conformance, start the Showcase dev session on that platform.
+Start `node examples/lingxia-showcase/conformance/tests/harness/http-fixture.mjs --port 0`
+and set `HTTP_BASE` to the printed URL for the duration of the run.
+Use a fresh directory per revision and attempt. Collect on each host and bring
+the JSON files together before summarizing.
+
+```sh
+node scripts/automation/node-evidence.mjs /tmp/showcase-results/node-evidence.json
+# After a planned Gallery run, copy its receipt from conformance/test-results.
+cp examples/lingxia-showcase/conformance/test-results/gallery/macos/gallery-evidence.json /tmp/showcase-results/
+node "$quality" collect --platform macos --dir /tmp/showcase-results
+node "$quality" collect --platform windows --dir /tmp/showcase-results
+node "$quality" summary --plan /tmp/showcase-plan.json --dir /tmp/showcase-results \
+  --json /tmp/showcase-summary.json --matrix /tmp/showcase-matrix
+```
+
+Add one `--suite logic=success` style flag per completed suite using the keys
+in the plan. Omitted results remain missing. Use `--gate` for a failing exit
+code on unmet requirements. Local outcomes are self-reported. CI supplies
+step outcomes and downloads previous Actions summaries for the same revision.
+
+## What CI counts
+
+Ordinary PRs select affected hosts. Todo alone selects macOS. Liuli Slider
+selects the slider checks on both desktops and Gallery on macOS. Shared Logic,
+View runtime, conformance and runner changes add native shape, decoding and
+file checks to the affected groups. Ordinary PRs use one job per selected
+desktop. Contract edits also exercise the OpenAPI host.
+An unavailable diff selects the core groups on both desktops. Main and the scheduled run include
+both desktops. Timing tests run separately in the lab.
+
+The complete plan lists required IDs independently of discovery. It includes
+every native argument table, shape probes and selected behavior cases. A skip
+or absent owner fails its requirement. Other platform-dependent skips are
+reported separately. Check the raw reports for their reasons. Each Windows
+shard owes its own IDs. Retry results cannot fill a missing first attempt.
+Prior failures, flaky cases and interrupted reports remain blocking at that
+revision. Missing earlier artifacts are diagnostic. A missing current report
+blocks the gate. Rerun all jobs together when a matrix artifact is missing.
+
+The `showcase-quality-<attempt>` artifact includes the plan, suite outcomes,
+per-target cases, reach and gaps. Keep these measurements separate.
+
+- `check-logic-api-coverage.mjs` maps APIs the demo uses to eligible owners.
+- `check-public-surface.mjs` checks the public non-namespace `lx.*` catalogue
+  for named specs with checks. Platform-specific owners count as authored.
+  Review `public-gaps.json` when changing the catalogue. Shape probes,
+  argument rows and pending stubs do not count as behavior specs.
+- `check-argument-coverage.mjs` compares callable signatures and table keys.
+  Review the diff after `--write` updates `argument-members.json`.
+- Logic reach intersects declared tags with actual member reads by the
+  case's evals. These include property reads. Page-internal calls may be
+  invisible. The test assertions establish the outcome. The full Logic gate
+  checks the owning case, app, assertions and observed `lx.*` member together.
+  Handle methods lack member traces. Inspect their outcome assertions separately.
+  On desktops only the current login-item state is written. The gate names
+  the unexercised setter. A booked picker proves handling of the returned
+  file, cancellation or refusal. It cannot verify the native chooser UI.
+- View reach uses designated successful driver actions and targets. All
+  public elements have independent wire fixtures. Layout and paint can have
+  wire coverage without a designated interaction. A filtered run only reports
+  what it saw. Complete device checks require an unfiltered report.
+
+## Device lab
+
+Use dedicated test equipment. The readiness script builds an optimized dev
+host in a clean export. Android requires a clean device without the Showcase
+dev app, a local test receiver, test photo and the renderer smoke app built
+with the renderer fixture. Use the SDK GPU probe setup. The script runs the
+share receiver before the slider probe and retains their logs.
+
+```sh
+bash scripts/automation/device-readiness.sh --platform android --device SERIAL
+node scripts/automation/device-evidence.mjs "$(git rev-parse HEAD)" android ATTEMPT_DIRECTORY
+```
+
+For iOS and HarmonyOS provide `LX_DEVICE_HTTP_BASE` and a lab-managed
+`LX_ORIENTATION_DEVICE` endpoint. It accepts POST to `/rotate` with JSON
+`{"orientation":"portrait"}`, `landscape` or `restore` and returns success
+when the device has been turned or restored. For iOS use the [XCUITest fixture](../../examples/lingxia-showcase/conformance/tests/harness/README.md#iphone-input)
+for both orientation and touch. Set `LX_IOS_DEVICE` if touch uses a separate URL.
+HarmonyOS additionally needs
+`LX_HARMONY_DEVICE`. The mobile readiness check requires both refresh-strip captures from the
+same passing GPU case. Harmony also checks the native tab states and both video rotation sequences.
+The back gesture must release the landscape lock. A separate test must turn the phone
+in both directions through the orientation fixture. Keep device control URLs private. Missing equipment or
+receipts leave a lab run unverified. The dev build does not prove production startup.
+
+## Release acceptance
+
+The source gate checks the latest completed push or scheduled CI for the
+same revision and reconstructs the desktop requirements from the candidate.
+The npm release installs the packed files in a separate consumer, imports
+Node entries or bundles browser and Liuli sources, and publishes the checked
+archives. The CLI smoke runs on matching hosts only.
+
+Before enabling SDK publishing configure the GitHub environment
+`sdk-acceptance` with required reviewers. Keep its approval pending while
+the lab downloads the SDK artifacts and tests signed reference hosts built
+from those exact files. Generate the receipt skeleton from the merged SDK
+artifact directory and tag commit.
+
+```sh
+node scripts/automation/sdk-acceptance.mjs dist/sdk-release "$(git rev-parse HEAD)" > receipt.json
+node scripts/automation/sdk-acceptance.mjs dist/sdk-release "$(git rev-parse HEAD)" receipt.json
+```
+
+Before the second command fill each target with `hostSha256`, `reportSha256`,
+`signer`, `device`, `previousVersion`, `reviewer` and an HTTPS `evidence`
+link to the retained raw report. Record `physical`, `cleanInstall`, `coldStart`,
+`view`, `logic`, `upgradeReadback` and `noDevService` as true only after
+verification. Apple requires both iOS and macOS. Set the reviewed JSON as
+the environment secret `SDK_ACCEPTANCE` before approval. Missing or outdated
+receipts block upload. The workflow recomputes the SDK digests and checks
+target membership. Reviewers verify the linked reports, host signatures
+and results. The script does not authenticate external lab claims.
+
+## Local Android regression
+
+Use an installed development host with the matching View contract.
+If you built the checkout CLI on another machine, first run
+`export LINGXIA_DIALOG_OPERATOR_SDK="$PWD/lingxia-sdk/android"` at the root of
+the matching local checkout. The dev session builds the dialog operator there.
+From
+`examples/lingxia-showcase` run
+`lingxia dev --no-build -p android --device SERIAL --name local-phone --background`.
+Then from the repository root run one or more of these selections.
+
+```sh
+bash scripts/automation/android-local.sh local-phone SERIAL smoke
+bash scripts/automation/android-local.sh local-phone SERIAL logic
+bash scripts/automation/android-local.sh local-phone SERIAL view
+bash scripts/automation/android-local.sh local-phone SERIAL arguments
+bash scripts/automation/android-local.sh local-phone SERIAL native
+bash scripts/automation/android-local.sh local-phone SERIAL compat
+bash scripts/automation/android-local.sh local-phone SERIAL perf
+```
+
+The script checks the session, checkout and USB forwarding before driving the
+phone. Keep the app foreground and the screen unlocked. The native, compat and full
+selections enable the Android UI fixture. Use `compat` on older phones for all
+non-timing cases. Layout, input, frame gaps and functional failures still block.
+Use `perf` separately to measure timing against the original budgets. For
+regression analysis compare the same device, refresh rate, build profile and
+workload with matching warm-up. Keep the raw verdicts and report the median
+of multiple samples. A single budget miss cannot establish a regression. Use `full` on a dedicated phone to
+run without ID or tag filters, including performance and device cases.
+Before a full or compat run, enable Location and grant the selected app precise location
+access for the Wi-Fi scan. The local script checks this without changing the
+phone's permissions. Shown system pickers run after native hierarchy checks
+because the two drivers cannot share Android UiAutomation.
+Full runs also require the feature and Logic coverage reports to pass. Each run has its own empty profile,
+plan, report and summary under `conformance/test-results/local.*`. It leaves
+the dev session open. Stop it with `lingxia dev stop local-phone`.
+
+These are local diagnostics. The plan identifies the checkout and records the installed APK digest separately. Filtered runs cannot satisfy clean-export device readiness.
+The guest tests assert denied control operations. Successful host exit and
+process-lifetime update claims still require a disposable host.
