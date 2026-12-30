@@ -171,15 +171,15 @@ test('the graphics profile preserves video-to-editor order and reports native de
 test('a resumed host must retire its old overlay and paint a new one before the first toast', () => {
   const window = (id, focus = 82) => feedbackWindow('73',
     `example0 0 73 82 1 1 0 101\n${id ? `lx_gpu_overlay_-${id} 0 73 123 1001 102 0 -1` : ''}\nFocus window: ${focus}`);
-  const trip = { before: window(1), away: window(null, 12), after: window(2) };
-  const sample = { prewarmLeadMs: 130, surfaces: 1, presents: Array(10).fill({ firstMs: null }) };
+  const trip = { before: window(1), away: window(null, 12), after: window(2), resumeAt: 100 };
+  const sample = { firstPaint: { calledAt: 300, presentedAt: 220 }, surfaces: 1, presents: Array(10).fill({ firstMs: null }) };
   assert(resumedFeedback(trip, sample));
-  for (const change of [{ after: window(1) }, { after: window(null) }, { away: window(1, 12) },
+  for (const change of [{ after: window(2, 123) }, { after: window(1) }, { after: window(null) }, { away: window(1, 12) },
     { away: window(null) }, { after: { ...window(2), hidden: false } }]) {
     assert(!resumedFeedback({ ...trip, ...change }, sample));
   }
-  for (const prewarmLeadMs of [undefined, null, 0, -30, '30']) {
-    assert(!resumedFeedback(trip, { ...sample, prewarmLeadMs }));
+  for (const presentedAt of [undefined, null, 0, 99, 300, 301, '220']) {
+    assert(!resumedFeedback(trip, { ...sample, firstPaint: { calledAt: 300, presentedAt } }));
   }
   assert(!resumedFeedback(trip, { ...sample, presents: Array(10).fill({ firstMs: 12 }) }));
   assert.throws(() => feedbackWindow('99', 'example0 0 73 82 1\nFocus window: 82'));

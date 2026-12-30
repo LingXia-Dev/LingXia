@@ -73,10 +73,11 @@ export function feedbackWindow(pid, windows) {
   const rows = windows.trim().split(/\r?\n/).map(line => line.trim().split(/\s+/));
   const focus = /^Focus window:\s*(\d+)\s*$/m.exec(windows)?.[1];
   const own = rows.filter(fields => fields[2] === pid);
-  assert(focus && own.some(fields => fields[0].startsWith('example')), 'Missing host window');
+  const host = own.find(fields => /^example\d+$/.test(fields[0]));
+  assert(host, 'Missing host window');
   const layers = own.filter(fields => fields[0].startsWith('lx_gpu_overlay_'));
   assert(layers.length <= 1, 'Multiple feedback windows');
-  return { focused: own.some(fields => fields[3] === focus),
+  return { focused: host[3] === focus,
     layer: layers[0]?.[0] ?? null, hidden: layers[0]?.[7] === '-1' };
 }
 
@@ -95,23 +96,26 @@ async function backgroundRoundTrip(serial, pid, out) {
     throw new Error('Unexpected feedback window ' + step + ': ' + JSON.stringify(state));
   };
   const before = await wait('before Home', s => s.focused && s.hidden);
-  let away;
+  let away, resumeAt;
   shell('uitest', 'uiInput', 'keyEvent', 'Home');
   try {
     away = await wait('in background', s => !s.focused && s.layer === null);
   } finally {
+    resumeAt = Number(shell('date', '+%s%3N').trim());
     shell('aa', 'start', '-b', 'app.lingxia.lxapp.example', '-a', 'EntryAbility');
   }
   const after = await wait('on return', s => s.focused && s.hidden && s.layer !== before.layer);
-  return { before, away, after };
+  return { before, away, after, resumeAt };
 }
 
 export function resumedFeedback(trip, sample) {
-  const { before, away, after } = trip ?? {};
+  const { before, away, after, resumeAt } = trip ?? {};
+  const { presentedAt, calledAt } = sample?.firstPaint ?? {};
   return !!(before?.focused && before.hidden && before.layer
     && away?.focused === false && away.layer === null
     && after?.focused && after.hidden && after.layer && after.layer !== before.layer
-    && Number.isFinite(sample?.prewarmLeadMs) && sample.prewarmLeadMs > 0 && sample.surfaces === 1
+    && [resumeAt, presentedAt, calledAt].every(Number.isSafeInteger)
+    && resumeAt > 0 && resumeAt <= presentedAt && presentedAt < calledAt && sample.surfaces === 1
     && sample.presents?.length === 10 && sample.presents[0]?.firstMs === null);
 }
 
@@ -150,13 +154,14 @@ export function verify(plan, dir) {
   }
   if (plan.profile === 'resume') {
     const id = 'PERF-TOAST-001';
+    result.trip = plan.trip;
+    let sample;
     try {
-      const sample = attachment(dir, report.cases.find(c => c.id === id), 'toast-latency').data;
-      if (!resumedFeedback(plan.trip, sample)) problems.add(id);
-      result.trip = plan.trip;
+      sample = attachment(dir, report.cases.find(c => c.id === id), 'toast-latency').data;
     } catch {
-      problems.add(id);
+      problems.add('missing or invalid toast-latency attachment');
     }
+    if (!resumedFeedback(plan.trip, sample)) problems.add(id);
   }
   const incidents = deviceHealth(report);
   for (const event of incidents) problems.add(event.id);

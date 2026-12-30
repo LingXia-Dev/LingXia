@@ -39,7 +39,7 @@ test('a toast after the layer closed shows on the surface it kept, in one frame 
   const work: number[] = [];
   const presents: { firstMs: number | null; workerQueueUs: number; frames: number }[] = [];
   const surfaces = new Set<number>();
-  let prewarmLeadMs: number | null = null;
+  let firstPaint: { calledAt: number; presentedAt: number } | null = null;
   let profile: string | undefined;
   for (let round = 0; round < ROUNDS; round++) {
     await t.waitFor(layerClosed, { until: closed => closed, timeout: 15_000 });
@@ -62,7 +62,7 @@ test('a toast after the layer closed shows on the surface it kept, in one frame 
     });
     await expect(app.feedback.view.testId('lx-toast')).toContainText(`Toast ${round}`, { timeout: 10_000 });
     const first = shown!.firstPresentEpochMs;
-    if (round === 0 && first !== null && first > 0) prewarmLeadMs = calledAt - first;
+    if (round === 0 && first !== null && first > 0) firstPaint = { calledAt, presentedAt: first };
     // A prewarmed layer already presented before the call. Keep the observed
     // latency and record when a fresh surface supplies an actual first frame.
     presents.push({ firstMs: first !== null && first >= calledAt ? first - calledAt : null,
@@ -75,7 +75,7 @@ test('a toast after the layer closed shows on the surface it kept, in one frame 
   }
   const sorted = latency.slice(1).sort((a, b) => a - b);
   const summary = `first ${latency[0]} ms, later p50 ${sorted[Math.floor(sorted.length / 2)]}, max ${Math.max(...latency)} ms · View work max ${Math.max(...work)} ms · ${surfaces.size} surface(s)`;
-  await t.attach('toast-latency', { latencyMs: latency, presents, workMs: work, surfaces: surfaces.size, prewarmLeadMs });
+  await t.attach('toast-latency', { latencyMs: latency, presents, workMs: work, surfaces: surfaces.size, firstPaint });
   expect(surfaces.size, summary).toBe(1);
   // The bars hold for a release core; a debug one that misses them reports what it measured.
   const fast = latency[0] <= FIRST_BUDGET_MS && Math.max(...work.slice(1)) <= FRAME_BUDGET_MS;
