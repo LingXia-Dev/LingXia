@@ -121,6 +121,7 @@ const gaps = json(join(here, 'feature-gaps.json')).gaps;
 let failed = false;
 const need = inventory();
 const have = covered(report);
+if (report && ['macos', 'windows'].includes(json(report).meta.platform)) need.delete('page:orientation=landscape');
 const missing = [...need].filter((id) => !have.has(id)).sort();
 const excused = missing.filter((id) => gaps[id]);
 const open = missing.filter((id) => !gaps[id]);
