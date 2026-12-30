@@ -1,7 +1,8 @@
 import { expect, test, type Fixture, type TestMetrics } from '@lingxia/test';
 import type perfLab from '../../lxapp/pages/perf-lab/index';
 import type { DriveRequest, PerfScene } from '../../lxapp/pages/perf-lab/index';
-import { judgeFrames, judgeInput, judgeReveal, REVEAL_P95_MS, TICK_SHARE } from '../../lxapp/components/perf-judge';
+import { DROPPED_SHARE, FRAME_P95_REFRESHES, judgeFrames, judgeInput, judgeReveal, REVEAL_P95_MS, TICK_SHARE } from '../../lxapp/components/perf-judge';
+import { dataProgress } from './perf-progress.js';
 import { skipWhenCovered } from './covered.js';
 
 type PerfLab = typeof perfLab;
@@ -35,8 +36,24 @@ async function runBudget(t: Fixture, scene: string, count: number): Promise<Test
   await new Promise<void>(resolve => setTimeout(resolve, Math.max(0, request.ms - (Date.now() - started))));
   // A push/pop cycle can run 800 ms past the 5 s: wait for the driver, or the next
   // navigation races the driver's own and pops a page while it is being created.
-  await t.waitFor(() => page.data(), { until: data => data.running === '', timeout: 5000 });
-  return t.app.metrics({ page: 'perf-lab', windowMs: Date.now() - started });
+  const { tick } = await t.waitFor(() => page.data(), { until: data => data.running === '', timeout: 5000 });
+  const windowMs = Date.now() - started;
+  const metrics = await t.app.metrics({ page: 'perf-lab', windowMs });
+  if (['data', 'state', 'text', 'images'].includes(scene)) {
+    // A redraw can reuse the same Logic state. Check the View after closing the timing window.
+    await t.attach('ticks-and-frames', { scene, tick, samples: metrics.samples, windowMs });
+    expect(tick).toBeGreaterThan(0);
+    await expect(t.app.view.testId('perf-tick')).toContainText(new RegExp(`(^|\\D)${tick}(\\D|$)`));
+  }
+  if (scene === 'data') {
+    const progress = dataProgress(metrics, tick, request.ms, DROPPED_SHARE);
+    await t.attach('data-progress', progress);
+    if (!progress.pass) {
+      await t.attach('metrics', metrics);
+      withinBudget(t, metrics, false, progress.line);
+    }
+  }
+  return metrics;
 }
 
 /** The bar holds for a release core; a debug one that misses it reports xfail with what it measured. */
@@ -48,8 +65,14 @@ function withinBudget(t: Fixture, metrics: TestMetrics, pass: boolean, line: str
 async function expectFrames(t: Fixture, metrics: TestMetrics) {
   await t.attach('metrics', metrics);
   const verdict = judgeFrames(metrics);
-  await t.attach('verdict', `${verdict.line} · dropped ${metrics.dropped} of ${metrics.samples + metrics.dropped} refreshes`);
-  withinBudget(t, metrics, verdict.pass && metrics.samples > 5, `${verdict.line} (${metrics.samples} samples)`);
+  const total = metrics.samples + metrics.dropped;
+  const share = total ? (100 * metrics.dropped / total).toFixed(2) + '%' : 'n/a';
+  const limit = FRAME_P95_REFRESHES * (metrics.refreshMs ?? 16.7);
+  const line = `${verdict.line} · p95 limit ${limit.toFixed(2)} ms`
+    + ` · dropped ${metrics.dropped} of ${total} refreshes (${share}, limit ${100 * DROPPED_SHARE}%)`
+    + ` · ${metrics.samples} samples (minimum 6)`;
+  await t.attach('verdict', line);
+  withinBudget(t, metrics, verdict.pass && metrics.samples > 5, line);
 }
 
 /** Waits until a glide has stopped: frames present only while content changes, so none for

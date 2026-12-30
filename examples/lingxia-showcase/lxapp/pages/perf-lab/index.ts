@@ -99,8 +99,8 @@ export default definePage({
               await page.flush();
             }
           } else if (scene === 'data' || scene === 'images' || scene === 'text') {
-            // A GPU page acknowledges a write once the frame showing it is on screen, so the
-            // loop writes once per presented frame.
+            // A GPU page can acknowledge a write as soon as its frame is queued for vsync.
+            // Multiple presents can therefore share a tick.
             for (let tick = 1; Date.now() < until; tick++) {
               page.update(d => { d.tick = tick; });
               await page.flush();
