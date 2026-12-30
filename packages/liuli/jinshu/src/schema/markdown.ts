@@ -9,7 +9,7 @@
 import { blockAsText } from './asText.ts';
 import { bodyOf, fileLosses } from './fileCheck.ts';
 import { MAX_LIST_DEPTH, MAX_QUOTE_DEPTH, blockFields } from './fields.ts';
-import { codeBlock, hashString, inlineKind, newBlockId, paragraph, plainText, walkBlocks } from './helpers.ts';
+import { codeBlock, hashString, inlineKind, inlineLength, newBlockId, paragraph, plainText, walkBlocks } from './helpers.ts';
 import {
   cellSource,
   fitInlines,
@@ -35,6 +35,7 @@ import { editInlines, endAfter, lettersIn, type CookedText, type KeptLetters } f
 import { blockThat, fileWith, isSameBytes, latestOf, NO_MEMORY, shortKey, withBlocks, withFile, type BlockBytes, type SourceMemory } from './earlier.ts';
 import { equalInOrder } from './inOrder.ts';
 import { moveLinks } from './newIds.ts';
+import { inlinePlainProjection, splitInlinesAt } from './ops.ts';
 import { CALLOUT_ALERTS, checkMarkdownProfile } from './profile.ts';
 import { emptyRegistry } from './registry.ts';
 import type {
@@ -768,6 +769,10 @@ function textLines(content: string, ctx: ReadContext): string {
   return paragraphSource(ctx.paste && lines.length > 1 && !isFilled(lines) ? lines.map(line => `${line}  `) : lines);
 }
 
+/** Between the cells of a row that is read as a paragraph. */
+const CELL_GAP = ' | ';
+const rowRuns = (cells: readonly TableCell[]): Inline[] => cells.flatMap((cell, i) => (i === 0 ? cell.runs : [{ text: CELL_GAP }, ...cell.runs]));
+
 function lowerForItem(block: JinshuBlock, ctx: ReadContext, line: number): JinshuBlock[] {
   if (ITEM_CHILD_TYPES.has(block.type)) return [block];
   ctx.warn(`A ${block.type} inside a list item is not kept as one; ${block.type === 'divider' ? 'it is dropped' : 'its content is kept as text'}.`, 'block-in-list', line);
@@ -783,7 +788,7 @@ function lowerForItem(block: JinshuBlock, ctx: ReadContext, line: number): Jinsh
       return block.rows.map(row => ({
         id: ctx.id('p'),
         type: 'paragraph',
-        runs: row.cells.flatMap((cell, i) => (i === 0 ? [...cell.runs] : [{ text: ' | ' }, ...cell.runs])),
+        runs: rowRuns(row.cells),
       }));
     default:
       return [];
@@ -1838,10 +1843,14 @@ function endless(runs: readonly Inline[]): readonly Inline[] {
 
 const withoutEnds = <T extends JinshuBlock>(block: T): T => (block.type === 'paragraph' || block.type === 'heading' ? { ...block, runs: endless((block as { runs: readonly Inline[] }).runs) } : block);
 
+/** `block` of an item, where a table is a paragraph for each row: without the spaces at the edges of its cells. */
+const spokenRow = (block: JinshuBlock): JinshuBlock =>
+  block.type === 'paragraph' ? { ...block, runs: block.runs.map(run => ('text' in run && !(run as InlineRun).code ? { ...run, text: (run as InlineRun).text.replace(/[ \t]+\|[ \t]+/g, CELL_GAP) } : run)) } : block;
+
 /** An item with no text of its own has that of the paragraph it starts with. */
 function spokenItem(item: Pick<ListItem, 'runs' | 'blocks'>): unknown {
   const runs = trimmed(item.runs);
-  const [first, ...rest] = spoken(item.blocks ?? []) as JinshuBlock[];
+  const [first, ...rest] = spoken((item.blocks ?? []).map(spokenRow)) as JinshuBlock[];
   const isTextless = runs.every(run => 'text' in run && !(run as InlineRun).code && !hasContent((run as InlineRun).text));
   return first?.type === 'paragraph' && isTextless ? { ...item, runs: first.runs, blocks: rest } : { ...item, runs, blocks: first ? [first, ...rest] : [] };
 }
@@ -2071,9 +2080,16 @@ function piecesOver(next: readonly JinshuBlock[], units: readonly Unit[], lines:
       continue;
     }
     const other = isJoined ? markFor(next[k], mark, markIn(units[homes[pairOf(k + 1) ?? -1]?.n])) : undefined;
-    // A quote in a list item is read as the blocks in it.
-    const isQuoteInItem = where.inItem === true && unit?.node?.type === 'block_quote' && home!.nth === 0 && unit.blocks.every((_, j) => pairOf(k + j) === at! + j);
-    const now = next.slice(k, k + (isQuoteInItem ? length : 1));
+    // A quote in a list item is read as the blocks in it, a table as a paragraph for each row; rows may go.
+    const isIn = where.inItem === true && home?.nth === 0 ? unit?.node?.type : undefined;
+    const isQuoteInItem = isIn === 'block_quote' && unit!.blocks.every((_, j) => pairOf(k + j) === at! + j);
+    let rows = 0;
+    if (isIn === 'table') for (let from = at! - 1; k + rows < next.length; rows++) {
+      const row = pairOf(k + rows);
+      if (row === undefined || row <= from || row >= at! + length) break;
+      from = row;
+    }
+    const now = next.slice(k, k + (rows || (isQuoteInItem ? length : 1)));
     const after = n === undefined ? undefined : units[n + 1];
     if (unit?.node?.type === 'paragraph') parted = unit;
     const moved = home === undefined && parted ? partOver(parted, undefined, lines, next[k], where, rewrite)
@@ -2088,13 +2104,13 @@ function piecesOver(next: readonly JinshuBlock[], units: readonly Unit[], lines:
       k += 1;
       continue;
     }
-    const over = unit && now.length === length ? blockOver(unit, lines, now, where, { ...rewrite, mark: other }) : null;
+    const over = unit && (rows > 0 || now.length === length) ? blockOver(unit, lines, now, where, { ...rewrite, mark: other }) : null;
     if (over) {
       flush();
       pieces.push({ from: n, to: n, lines: over, reads: now });
       mark = other ?? (next[k].type === 'list' ? own : undefined);
       used.add(n!);
-      k += length;
+      k += now.length;
       continue;
     }
     const only = length === 1 ? n : undefined;
@@ -2139,11 +2155,12 @@ function joined(pieces: readonly Piece[], units: readonly Unit[], isWide = false
 
 /** A changed block with the parts of it that did not change as they are in `lines`; null when it has none or would read otherwise. */
 function blockOver(unit: Unit, lines: readonly string[], now: readonly JinshuBlock[], where: Where, rewrite: Rewrite): Lines | null {
-  const isQuoteInItem = where.inItem === true && unit.node?.type === 'block_quote';
+  const boxed = where.inItem === true ? boxIn(unit, now, where, rewrite) : undefined;
   if (unit.node?.type === 'paragraph' || unit.node?.type === 'heading' || unit.node?.type === 'html_block') return wordsOver(unit, lines, now, where, rewrite);
-  const [was, next] = isQuoteInItem ? [unit.blocks, now].map((blocks): JinshuBlock => ({ id: 'quote', type: 'quote', blocks })) : [unit.blocks[0], now[0]];
+  if (boxed === null) return null;
+  const [was, next] = boxed ?? [unit.blocks[0], now[0]];
   if (was.type !== next.type || !unit.node) return null;
-  const own = { ...rewrite, isNamed: rewrite.isNamed !== false && !unit.isUnnamed };
+  const own = { ...rewrite, isNamed: rewrite.isNamed !== false && !unit.isUnnamed && !(boxed && was.type === 'table') };
   for (const how of [own, { ...own, isWide: true }, { ...own, isWhole: true }]) {
     const out =
       was.type === 'list' && next.type === 'list' ? listOver(unit, lines, was, next, where, how)
@@ -2157,6 +2174,42 @@ function blockOver(unit: Unit, lines: readonly string[], now: readonly JinshuBlo
     if (meaning(undefined, convertChildren(children, quietContext(rewrite.refs), where)) === meaning(undefined, now)) return out;
   }
   return null;
+}
+
+/** The quote, callout or table of `unit` as the file has it, which a list item holds as the blocks of it, with those and with `now`; null where `now` is none. */
+function boxIn(unit: Unit, now: readonly JinshuBlock[], where: Where, rewrite: Rewrite): readonly [JinshuBlock, JinshuBlock] | null | undefined {
+  if (unit.node?.type !== 'block_quote' && unit.node?.type !== 'table') return undefined;
+  const [own] = convertNode(unit.node, quietContext(rewrite.refs), { ...where, inItem: false, quoteDepth: 0 });
+  if (own?.type === 'callout') return [{ ...own, blocks: unit.blocks }, { ...own, blocks: now }];
+  if (own?.type !== 'table') return [{ id: 'quote', type: 'quote', blocks: unit.blocks }, { id: 'quote', type: 'quote', blocks: now }];
+  if (own.rows.length !== unit.blocks.length) return null;
+  const rows = now.map((block): TableRow | undefined => {
+    const at = unit.blocks.findIndex(({ id }) => id === block.id);
+    if (at < 0 || block.type !== 'paragraph') return undefined;
+    const cells = saysSame(unit.blocks[at], block) ? own.rows[at].cells : cellsIn(block.runs, own.rows[at].cells);
+    return cells && { id: block.id, cells };
+  });
+  return rows.every(row => row !== undefined) ? [own, { ...own, rows }] : null;
+}
+
+/** The cells of a row read as a paragraph, `runs`, which had the cells `was`: with one changed, or as its gaps divide it; undefined where neither goes. */
+function cellsIn(runs: readonly Inline[], was: readonly TableCell[]): readonly TableCell[] | undefined {
+  // A gap at an end may have lost its space.
+  const said = plainText(runs);
+  const own = [...(said.startsWith('| ') ? [{ text: ' ' }] : []), ...runs, ...(said.endsWith(' |') ? [{ text: ' ' }] : [])];
+  const length = inlineLength(own);
+  const part = (from: number, to: number) => splitInlinesAt(splitInlinesAt(own, to)[0], from)[1];
+  const sizes = was.map(cell => inlineLength(cell.runs));
+  for (let x = 0; x < was.length; x++) {
+    const from = sizes.slice(0, x).reduce((sum, size) => sum + size + CELL_GAP.length, 0);
+    const to = length - sizes.slice(x + 1).reduce((sum, size) => sum + size + CELL_GAP.length, 0);
+    if (to < from) continue;
+    const cells = was.map((cell, i) => (i === x ? { ...cell, runs: part(from, to) } : cell));
+    if (isSameContent(normalizeInlines(rowRuns(cells)), normalizeInlines(own))) return cells;
+  }
+  const gaps = [...inlinePlainProjection(own).matchAll(/ \| /g)].map(({ index }) => index);
+  if (gaps.length !== was.length - 1) return undefined;
+  return was.map((cell, x) => ({ ...cell, runs: part(x === 0 ? 0 : gaps[x - 1] + CELL_GAP.length, gaps[x] ?? length) }));
 }
 
 /** `line` past its first `columns` columns: of a marker line all of them, of another only its indentation. */
