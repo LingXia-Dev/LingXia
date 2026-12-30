@@ -1309,15 +1309,18 @@ fn present_webview_in_active_group_with_policy(
     if already_active {
         set_window_handle(webtag.key(), host);
         retire_other_group_main_controllers(host, webtag.key(), &[]);
-        // The registry records accepted presentation state, not a query of
-        // WebView2's controller. Reassert visibility so an asynchronous
-        // controller transition cannot leave the active main black.
-        handler.set_content_visible(true)?;
         sync_window_layout(host);
         invalidate_window_chrome(host);
         // A re-present of the active page is still a present: surface the
         // host if something hid it and converge stray duplicates.
         show_presented_host(webtag, host)?;
+        if abandon_outlived_present(webtag, host) {
+            return Ok(());
+        }
+        handler.set_content_visible(!webtag_is_covered(webtag.key()))?;
+        if !converge_on_group_main(webtag, host) {
+            return Ok(());
+        }
         hide_other_workspace_windows(host);
         if presentation == GroupMainPresentation::Replace {
             clear_presented_group_main_for_host(host);
@@ -1407,7 +1410,12 @@ fn present_webview_in_active_group_with_policy(
     // Show the host before the content so the controller's SetIsVisible(true)
     // lands on a visible parent chain and composition starts immediately.
     show_presented_host(webtag, host)?;
-    handler.set_content_visible(true)?;
+    if abandon_outlived_present(webtag, host) {
+        return Ok(());
+    }
+    // A start page or a maximized slot keeps its main live but covers its
+    // controller. Reassert the layout's choice even on a repeated present.
+    handler.set_content_visible(!webtag_is_covered(webtag.key()))?;
     if !converge_on_group_main(webtag, host) {
         return Ok(());
     }
