@@ -139,11 +139,13 @@ impl Compositor {
         self.glyph_cache = Default::default();
     }
 
-    /// Drop what only speeds up coming frames: filtered backdrops and idle textures.
+    /// The next composed frame can recreate these textures from its display list.
     pub(crate) fn release_transient(&mut self) {
         self.backdrops.clear();
         self.glass_blurs.clear();
         self.pool.release_idle();
+        self.depth.clear();
+        self.images.clear();
     }
 
     pub fn texture_stats(&self) -> TextureStats {
@@ -219,7 +221,6 @@ impl Compositor {
         self.direct_frames += 1;
         if self.direct_frames == super::surface::IDLE_FRAMES {
             self.release_transient();
-            self.depth.clear();
         }
     }
 
@@ -1837,5 +1838,42 @@ fn paint_solid_glass(scene: &mut Scene, shapes: &[GlassShape], material: &Resolv
         scene.set_paint(border);
         scene.set_stroke(stroke.clone());
         scene.stroke_path(&hairline(shape));
+    }
+}
+
+#[cfg(test)]
+mod retention_tests {
+    use super::Compositor;
+    use crate::renderer::gpu::{Context, surface::IDLE_FRAMES};
+    use std::sync::Arc;
+
+    #[test]
+    #[ignore = "requires a GPU adapter; run explicitly with --features gpu -- --ignored"]
+    fn unused_compositor_releases_uploaded_images() {
+        let domain = Context::default();
+        let mut context = domain.lock().unwrap();
+        let id = pollster::block_on(context.device(None)).expect("GPU adapter required");
+        let device = &context.devices[id].device;
+        let queue = &context.devices[id].queue;
+        let mut compositor = Compositor::new(device);
+        let upload = |c: &mut Compositor| {
+            let pixels = Arc::new(vello_gpu::Pixmap::new(64, 64));
+            let weak = Arc::downgrade(&pixels);
+            drop(c.images.bindings(device, queue, [pixels]));
+            assert!(weak.upgrade().is_some());
+            weak
+        };
+
+        let first = upload(&mut compositor);
+        for _ in 1..IDLE_FRAMES {
+            compositor.drew_direct();
+        }
+        assert!(first.upgrade().is_some());
+        compositor.drew_direct();
+        assert!(first.upgrade().is_none());
+
+        let second = upload(&mut compositor);
+        compositor.release_transient();
+        assert!(second.upgrade().is_none());
     }
 }
