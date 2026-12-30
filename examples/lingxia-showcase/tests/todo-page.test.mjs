@@ -1,12 +1,6 @@
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
 import { test } from 'node:test';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-
-const require = createRequire(new URL('../lxapp/package.json', import.meta.url));
-const { render } = await import(pathToFileURL(require.resolve('@lingxia/view/testing')));
-const { createLxMock, mount, setLx } = await import(pathToFileURL(require.resolve('@lingxia/logic/testing')));
-const view = fileURLToPath(new URL('../lxapp/pages/todo/index.tsx', import.meta.url));
+import { renderPage } from './render-page.mjs';
 
 test('Todo retries a failed load from the rendered banner without overwriting saved tasks', async t => {
   const saved = { todos: [{ id: 'old', text: 'Keep me', completed: false }], currentFilter: 'all' };
@@ -15,7 +9,7 @@ test('Todo retries a failed load from the rendered banner without overwriting sa
   const retry = Promise.withResolvers();
   const unavailable = new Error('read unavailable');
   const warn = t.mock.method(console, 'warn', () => {});
-  const lx = createLxMock({ storage: {
+  const { screen, sync } = await renderPage(t, 'todo', { storage: {
     async get(key, options) {
       reads.push(key);
       if (reads.length === 1) throw unavailable;
@@ -25,20 +19,7 @@ test('Todo retries a failed load from the rendered banner without overwriting sa
       writes.push([key, structuredClone(value)]);
     },
   } });
-  // The module-level store starts its first read when the page is imported.
-  setLx(lx);
-  t.after(() => setLx(undefined));
-  const { default: todo } = await import('../lxapp/pages/todo/index.ts');
-  const page = await mount(todo, { lx });
-  t.after(() => page.unmount());
-  const screen = await render(view, { data: page.data, actions: page.actions });
   const input = () => screen.getByTestId('todo-input');
-  // Only the transport is local. Every state the View sees comes from definePage.
-  async function sync() {
-    await screen.settle();
-    screen.rerender({ data: page.data });
-  }
-
   await sync();
   assert.deepEqual(warn.mock.calls.map(call => call.arguments[1]), [unavailable]);
   warn.mock.restore();
