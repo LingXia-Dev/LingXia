@@ -24,10 +24,15 @@ test('a push and a pop slide the GPU page on every display frame', {
   const platform = await runtimePlatform(app);
   if (!['harmony', 'android'].includes(platform)) t.skip(`${platform} does not report page slides`);
 
-  await app.nav.go({ page: 'motion-target' });
-  const pushed = await t.waitFor(() => app.metrics({ page: 'motion-target' }), { until: m => m.transition?.durationMs != null });
+  // Push immediately: the outgoing tab's pending presentation callback
+  // must not dismiss the push cover when it is paused.
+  const target = await app.nav.go({ page: 'motion-target' });
+  expect(target.instanceId).toBeTruthy();
+  const { view } = await app.page({ instanceId: target.instanceId! });
+  const pushed = await t.waitFor(() => view.metrics(), { until: m => m.transition?.durationMs != null });
   await t.attach('push', pushed.transition);
   slid(pushed.transition!, 'push');
+  await expect(view.testId('motion-target-body')).toBeVisible();
 
   const before = (await app.metrics({ page: 'view' })).transition?.atMs ?? -1;
   await app.nav.back();
@@ -36,4 +41,5 @@ test('a push and a pop slide the GPU page on every display frame', {
   });
   await t.attach('pop', popped.transition);
   slid(popped.transition!, 'pop');
+  await expect(app.view.testId('view-index')).toBeVisible();
 });
