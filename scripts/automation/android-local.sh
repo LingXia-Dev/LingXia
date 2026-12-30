@@ -60,14 +60,17 @@ fi
 status=0
 (cd "$tests" && lxdev --session "$session" test --preset android \
   --arg "showcaseSha=$sha" --arg "apkSha256=$digest" "${args[@]}" --output-dir "$out/android") || status=$?
-suites=(--suite runner=success)
-if ((status != 0)); then suites=(--suite runner=failure); fi
+suites=()
 if [[ "$profile" == full ]]; then
   feature=failure logic=failure
   node "$tests/tests/feature-coverage.mjs" --report "$out/android/report.json" >"$out/features.log" 2>&1 && feature=success
   node "$tests/tests/scripts/check-covers.mjs" "$out/android/report.json" >"$out/logic.log" 2>&1 && logic=success
   suites+=(--suite "featureCoverage=$feature" --suite "logicCoverage=$logic")
 fi
+if [[ "$profile" == perf || "$profile" == full ]]; then
+  node scripts/automation/device-perf.mjs "$out/android" >"$out/performance.json" || status=1
+fi
+if ((status != 0)); then suites+=(--suite runner=failure); else suites+=(--suite runner=success); fi
 quality=scripts/automation/showcase-quality.mjs
 node "$quality" collect --platform android --reports "$out" --dir "$out/records"
 node "$quality" summary --gate "${suites[@]}" --plan "$out/plan.json" --dir "$out/records" --json "$out/summary.json" --matrix "$out/matrix"

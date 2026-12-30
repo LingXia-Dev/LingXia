@@ -2,6 +2,8 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { harmonyEvidenceProblems } from './harmony-evidence.mjs';
+import { devicePerf } from './device-perf.mjs';
 import { readAttempt } from './showcase-results.mjs';
 import { assertionCount, verifiedOwner } from '../../examples/lingxia-showcase/conformance/tests/scripts/public-surface.mjs';
 import { fullReportProblem } from '../../examples/lingxia-showcase/conformance/tests/scripts/full-report.mjs';
@@ -71,14 +73,20 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       }
     }
     const problems = deviceProblems(summary, report, read('exit-code').trim(), sha, platform, logs);
+    const runDir = join(dir, 'lingxia-showcase-' + platform, 'run');
+    if (platform === 'harmony') {
+      for (const id of harmonyEvidenceProblems(report, runDir)) if (!problems.includes(id)) problems.push(id);
+    }
+    const timing = ['android', 'harmony'].includes(platform) ? devicePerf(report, runDir) : [];
+    for (const row of timing) if (row.problems.length) problems.push(row.id);
     if (output && !problems.length) {
-      const first = readAttempt(join(dir, 'lingxia-showcase-' + platform, 'run'), sha, platform);
+      const first = readAttempt(runDir, sha, platform);
       if (first.problem) throw new Error(first.problem);
       writeFileSync(output, JSON.stringify({ sha, platform, first, shard: '', readiness: true,
         androidTarget: summary.androidTarget }, null, 2), { flag: 'wx' });
     }
     const performance = report.cases.filter(c => c.tags?.includes('perf')).map(c => ({ id: c.id, status: c.status, duration: c.duration_ms }));
-    console.log(JSON.stringify({ sha, platform, problems, performance, build: 'optimized dev session' }, null, 2));
+    console.log(JSON.stringify({ sha, platform, problems, performance, timing, build: 'optimized dev session' }, null, 2));
     if (problems.length) process.exitCode = 1;
   } catch (error) {
     console.log(JSON.stringify({ sha, platform, problems: ['Missing or invalid device evidence: ' + error.message] }));

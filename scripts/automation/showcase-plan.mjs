@@ -64,6 +64,12 @@ export const groups = {
   },
 };
 
+export const timedCases = [
+  'PERF-LIST-001', 'PERF-LIST-002', 'PERF-DATA-001', 'PERF-STATE-001',
+  'PERF-ANIM-001', 'PERF-FILL-001', 'PERF-TEXT-001', 'PERF-IMAGE-001',
+  'PERF-TOUCH-001', 'PERF-NAV-001', 'PERF-BRIDGE-002',
+];
+
 export const commands = {
   browserPages: 'cd examples/lingxia-showcase/browser && lingxia check && npm test',
   terminalSettings: 'cd examples/lingxia-showcase/terminal-settings && npm run check:themes && npm test',

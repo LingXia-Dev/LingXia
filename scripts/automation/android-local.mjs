@@ -2,7 +2,7 @@ import { realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { androidTarget } from './android-target.mjs';
-import { groups, fullCases } from './showcase-plan.mjs';
+import { groups, fullCases, timedCases } from './showcase-plan.mjs';
 
 const profiles = {
   smoke: ['LOGIC-001', 'LOGIC-STORAGE-ATOMIC', 'LOGIC-FS-BINARY', 'LOGIC-LIVE-001',
@@ -19,11 +19,7 @@ profiles.compat = [...new Set([...Object.values(profiles).flat(), 'ANDROID-ORIEN
 
 // Keep compatibility and timing independently runnable. Only full can
 // refresh the coverage reports or run both sets without filters.
-profiles.perf = [
-  'PERF-LIST-001', 'PERF-LIST-002', 'PERF-DATA-001', 'PERF-STATE-001',
-  'PERF-ANIM-001', 'PERF-FILL-001', 'PERF-TEXT-001', 'PERF-IMAGE-001',
-  'PERF-TOUCH-001', 'PERF-NAV-001', 'PERF-BRIDGE-002',
-];
+profiles.perf = timedCases;
 
 profiles.full = [...profiles.compat, ...profiles.perf];
 
