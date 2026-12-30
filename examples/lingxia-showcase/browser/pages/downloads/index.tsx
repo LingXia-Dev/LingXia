@@ -134,7 +134,7 @@ export function render({ data, actions }: View) {
       </view>
       <view className="grow shrink basis-0 min-w-0 gap-0.5">
         {item.status === 'completed'
-          ? <view className="flex-row min-w-0"><Link label={item.fileName} onClick={() => { void open.run({ taskId: item.taskId }); }} data-testid={`download-open-${item.taskId}`} /></view>
+          ? <text className="text-body truncate"><Link label={item.fileName} onClick={() => { void open.run({ taskId: item.taskId }); }} data-testid={`download-open-${item.taskId}`} /></text>
           : <text className="text-body text-text truncate">{item.fileName}</text>}
         {detail(item)}
       </view>
