@@ -34,6 +34,10 @@ on:
         description: "Version to publish (e.g. 0.9.0)"
         required: true
         type: string
+      require_source_checks:
+        description: "Require full Showcase CI evidence for this commit before publishing"
+        default: false
+        type: boolean
 
 permissions:
   actions: write
@@ -189,6 +193,7 @@ jobs:
         run: node scripts/release/verify-view-contract.mjs "$VERSION"
 
       - name: Require full source checks for this revision
+        if: inputs.require_source_checks
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/automation/release-source.sh

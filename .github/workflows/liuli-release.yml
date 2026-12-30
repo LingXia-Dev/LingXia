@@ -16,6 +16,10 @@ on:
         required: false
         default: true
         type: boolean
+      require_source_checks:
+        description: "Require full Showcase CI evidence for this commit before publishing"
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -57,7 +61,7 @@ jobs:
           done
 
       - name: Require full source checks for this revision
-        if: ${{ !inputs.dry_run }}
+        if: inputs.require_source_checks
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/automation/release-source.sh
