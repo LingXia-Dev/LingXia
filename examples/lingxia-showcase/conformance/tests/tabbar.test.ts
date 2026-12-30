@@ -43,7 +43,7 @@ async function tabItems(t: Fixture) {
 }
 
 /** `dialog` reaches the page's bottom edge, and the host lifts the page over its tab bar until it closes. */
-async function coversTheBar(t: Fixture, root: string, open: () => Promise<void>, dialog: Locator, close: () => Promise<void>) {
+async function coversTheBar(t: Fixture, root: string, open: () => Promise<void>, dialog: Locator, close: () => Promise<void>, edgeGap = 0) {
   const before = await tabItems(t);
   console.log(`tab items readable before: ${before?.length ?? 'unsupported'}`);
   const { page, inset } = await bars(t, root);
@@ -54,7 +54,10 @@ async function coversTheBar(t: Fixture, root: string, open: () => Promise<void>,
   const box = await t.waitFor(() => dialog.boundingBox(), {
     until: b => { const settled = b.y === last; last = b.y; return settled; }, interval: 100,
   });
-  expect(bottom(box)).toBeGreaterThanOrEqual(bottom(page) - 1);
+  // Glass pickers float eight points above the physical edge. The backdrop
+  // still owns the entire tab strip, including that gap.
+  if (edgeGap) expect(Math.abs(bottom(page) - bottom(box) - edgeGap)).toBeLessThanOrEqual(1);
+  else expect(bottom(box)).toBeGreaterThanOrEqual(bottom(page) - 1);
   expect(box.y).toBeLessThan(bottom(page) - inset);
   if (before?.length) await t.waitFor(() => tabItems(t), { until: items => items?.length === 0 });
   await close();
@@ -90,13 +93,13 @@ test('another tab page scroll runs under the tab bar too', { covers: ['view:scro
 test('a select picker covers the tab bar', { covers: ['view:select', 'view:dialog'], start: openUnderTabs('select'), requires: { pointer: 'coarse' } }, async (t) => {
   const view = t.app.view;
   await coversTheBar(t, rootOf('select'), () => view.testId('lab-input-plan').click(), view.testId('lx-picker'),
-    () => view.testId('lx-picker-cancel').click());
+    () => view.testId('lx-picker-cancel').click(), 8);
 });
 
 test('a date picker covers the tab bar', { covers: ['view:input', 'view:dialog'], start: openUnderTabs('fields'), requires: { pointer: 'coarse' } }, async (t) => {
   const view = t.app.view;
   await coversTheBar(t, rootOf('fields'), () => view.testId('lab-input-date').click(), view.testId('lx-picker'),
-    () => view.testId('lx-picker-cancel').click());
+    () => view.testId('lx-picker-cancel').click(), 8);
 });
 
 test('an overlay sheet covers the tab bar', { covers: ['view:dialog'], start: openUnderTabs('bottomSheet') }, async (t) => {
@@ -191,7 +194,7 @@ test('every tab page ends its content above the tab bar', { covers: ['view:scrol
   // The bar this platform shows: Desktop is a desktop-only tab. Tabs are told apart by icon, whatever the language.
   const known: Record<string, [string, string]> = {
     home: ['home', 'home-page'], api: ['api', 'api-page'], lab: ['view', 'view-index'], perf: ['perf-lab', 'perf-lab'],
-    todo: ['todo', 'todo-page'], desktop: ['desktop', 'desktop-page'],
+    glass: ['liquid-glass', 'liquid-glass-page'], todo: ['todo', 'todo-page'], desktop: ['desktop', 'desktop-page'],
   };
   const shown = ((await t.app.info()).tabBar?.items ?? []).map((item) => {
     const icon = /tab-([a-z]+)\.svg$/.exec(item.icon ?? '')?.[1] ?? '';

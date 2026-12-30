@@ -27,13 +27,17 @@ test('kit progress reads as a progressbar with its value, and without one while 
   const view = t.app.view;
   const upload = view.getByRole('progressbar', { name: 'Upload' });
   await expect(upload).toHaveValue('40');
-  await expect(view.getByRole('progressbar', { name: 'Storage' })).toHaveValue('40');
+  const storage = view.getByRole('progressbar', { name: 'Storage' });
+  await expect(storage).toHaveValue('40');
   // Indeterminate: the role without a value.
   await expect(view.getByRole('progressbar', { name: 'Syncing' })).not.toHaveValue(/./);
   await expect(view.getByRole('progressbar', { name: 'Connecting' })).not.toHaveValue(/./);
-  await reveal(t, view.testId('lab-progress-more'));
-  await view.testId('lab-progress-more').click();
+  const more = view.testId('lab-progress-more');
+  await more.scrollIntoView();
+  await expect(more).toBeInViewport();
+  await more.click();
   await expect(upload).toHaveValue('60');
+  await expect(storage).toHaveValue('60');
   const width = async (id: string) => (await view.testId(id).boundingBox()).width;
   await expect.poll(async () => Math.round(await width('lab-progress-bar-fill') / await width('lab-progress-bar') * 100)).toBe(60);
 });
