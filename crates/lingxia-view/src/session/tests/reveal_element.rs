@@ -79,3 +79,64 @@ fn a_reveal_in_a_list_at_its_end_stays_as_rows_arrive() {
         "the field stays revealed as a row arrives"
     );
 }
+
+fn top(host: &ViewHost<Fake>, id: &str) -> f64 {
+    host.automation_request(
+        &serde_json::json!({"op": "query", "css": format!("[data-testid=\"{id}\"]")}),
+    )
+    .unwrap()["rect"]["top"]
+        .as_f64()
+        .unwrap()
+}
+
+/// A 160 pt scroll: a title, a header that sticks, then rows; a section of its own around the
+/// header when `held`. The buttons are in a row above it.
+fn under_a_header(platform: &Platform, worker: &Arc<ViewWorker>, held: bool) -> ViewHost<Fake> {
+    let (open, close) = if held {
+        ("h('view',{},", ",h('text',{style:{height:20}},'End'))")
+    } else {
+        ("", "")
+    };
+    let host = platform.host(
+        worker,
+        &source(&format!("function render(){{return h('page',{{}},h('view',{{style:{{flexDirection:'row',height:20}}}},h('button',{{'data-testid':'start',onClick(){{reveal('row-8',{{block:'start'}})}}}},'S'),h('button',{{'data-testid':'near',onClick(){{reveal('row-8')}}}},'N'),h('button',{{'data-testid':'shown',onClick(){{reveal('row-1')}}}},'V')),h('scroll',{{'data-testid':'s',style:{{height:160}}}},h('view',{{}},h('text',{{style:{{height:40}}}},'Title'),{open}h('text',{{'data-testid':'head',style:{{position:'sticky',top:8,height:30}}}},'Head'){close},...Array.from({{length:30}},(_,i)=>h('text',{{key:'r'+i,id:'row-'+i,'data-testid':'row-'+i,style:{{height:40}}}},'Row '+i)))))}}")),
+        false,
+    );
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    host
+}
+
+#[test]
+fn a_reveal_stops_clear_of_a_header_its_own_scroll_makes_stick() {
+    let worker = ViewWorker::spawn("test-reveal-sticky").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = under_a_header(&platform, &worker, false);
+    let scroll = top(&host, "s");
+    assert_eq!(top(&host, "head"), scroll + 40.0, "in its place");
+    click(&platform, &host, "shown");
+    assert_eq!(top(&host, "head"), scroll + 40.0, "a row in view stays");
+    click(&platform, &host, "start");
+    assert_eq!(top(&host, "head"), scroll + 8.0, "stuck at its inset");
+    assert_eq!(top(&host, "row-8"), scroll + 38.0, "right below it");
+    click(&platform, &host, "start");
+    assert_eq!(top(&host, "row-8"), scroll + 38.0, "again, already stuck");
+}
+
+#[test]
+fn a_plain_reveal_past_a_header_ends_at_the_far_edge() {
+    let worker = ViewWorker::spawn("test-reveal-sticky-near").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = under_a_header(&platform, &worker, false);
+    click(&platform, &host, "near");
+    assert_eq!(top(&host, "row-8"), top(&host, "s") + 120.0);
+}
+
+#[test]
+fn a_header_that_leaves_with_its_section_takes_no_room() {
+    let worker = ViewWorker::spawn("test-reveal-sticky-section").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = under_a_header(&platform, &worker, true);
+    click(&platform, &host, "start");
+    assert_eq!(top(&host, "row-8"), top(&host, "s"));
+}

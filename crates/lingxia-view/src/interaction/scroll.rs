@@ -707,6 +707,7 @@ impl ScrollModel {
             }
             // Sticky boxes this scroll holds on this axis cover its edge beside the target: a
             // table's pinned first column, a section header. A reveal stops clear of them.
+            let edge = low;
             for node in frame.nodes.iter() {
                 if node
                     .sticky
@@ -729,8 +730,20 @@ impl ScrollModel {
                     ScrollAxis::Horizontal => [node.sticky_insets[3], node.sticky_insets[1]],
                     ScrollAxis::Vertical => [node.sticky_insets[0], node.sticky_insets[2]],
                 };
-                if before.is_some_and(|inset| from <= low + inset + 0.5) && to > low {
+                if before.is_some_and(|inset| from <= edge + inset + 0.5) && to > edge {
                     low = low.max(to);
+                } else if let Some(inset) = before
+                    && to - pending <= start[axis] + margin + 0.5
+                    && !container_ends_before(
+                        frame,
+                        node,
+                        &current,
+                        axis,
+                        start[axis] + margin + pending,
+                    )
+                {
+                    // Still in its place before the target: this scroll sticks it on the way.
+                    low = low.max(edge + inset + to - from);
                 } else if after.is_some_and(|inset| to >= high - inset - 0.5) && from < high {
                     high = high.min(from);
                 }
@@ -847,6 +860,26 @@ impl ScrollModel {
             _ => Vec::new(),
         }
     }
+}
+
+/// Whether the parent that bounds a sticky box within scroll `current` ends before `at`: the box
+/// leaves with it and never reaches what comes after.
+fn container_ends_before(
+    frame: &PresentedFrame,
+    sticky: &NodeSnapshot,
+    current: &str,
+    axis: usize,
+    at: f32,
+) -> bool {
+    frame
+        .nodes
+        .iter()
+        .filter(|node| super::frame::descends(sticky, node))
+        .max_by_key(|node| node.identity.len())
+        .is_some_and(|parent| {
+            parent.scroll.as_ref().is_none_or(|s| s.id != current)
+                && parent.bounds[axis] + parent.bounds[axis + 2] <= at + 0.5
+        })
 }
 
 /// A box that clips its children, inside the scroll `target` is in, shows none of `target`:
