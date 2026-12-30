@@ -44,7 +44,7 @@ test('Nova DATA rejects idle Logic and repeated frames even with a passing verdi
 });
 
 test('replay retains failed Pixel measurements and rejects missing, skipped or mismatched evidence', t => {
-  const { put, row, item, report } = fixture(t, 'PERF-FILL-001');
+  const { put, row, item, report } = fixture(t, 'PERF-ANIM-001');
   assert.equal(devicePerf({ cases: [] }, '.').filter(r => r.problems.length).length, timedCases.length);
   assert.ok(row().problems.length);
   put('metrics', metrics);
@@ -61,7 +61,7 @@ test('replay retains failed Pixel measurements and rejects missing, skipped or m
   item.status = 'passed';
   put('metrics', { ...metrics, profile: 'debug' });
   assert.ok(row().problems.includes('expected release core'));
-  item.attachments[0].path = item.attachments[0].path.replace('FILL', 'DATA');
+  item.attachments[0].path = item.attachments[0].path.replace('ANIM', 'DATA');
   assert.ok(row().problems.includes('missing or invalid measurements'));
 });
 
@@ -73,5 +73,23 @@ test('a cached return may present immediately but requires actual reveal and pus
   for (const pushes of [[], [128, 129], [128, 129, 251]]) {
     put('push-first-present-ms', pushes);
     assert.deepEqual(row().problems, ['reveal budget']);
+  }
+});
+
+test('FILL rejects missing or flattened blur layers and a growing cache even at a passing FPS', t => {
+  const { put, row } = fixture(t, 'PERF-FILL-001');
+  const composite = { flattened: 0, backdropHits: 0, backdropMisses: 3, lookupUs: 50 };
+  const backdropCache = { filtered: 792, cached: 6, cachedBytes: 291600 };
+  const fill = { ...metrics, composite, backdropCache };
+  put('metrics', fill);
+  assert.deepEqual(row().problems, []);
+  assert.equal(row().lookupUs, 50);
+  for (const change of [{ flattened: 1 }, { backdropMisses: 2 }, { backdropHits: -1, backdropMisses: 4 }]) {
+    put('metrics', { ...fill, composite: { ...composite, ...change } });
+    assert.deepEqual(row().problems, ['FILL backdrop layers']);
+  }
+  for (const cache of [null, { filtered: 3, cached: 3 }, { ...backdropCache, cached: 307 }]) {
+    put('metrics', { ...fill, backdropCache: cache });
+    assert.deepEqual(row().problems, ['FILL backdrop history']);
   }
 });

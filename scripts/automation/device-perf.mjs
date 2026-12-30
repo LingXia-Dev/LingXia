@@ -48,6 +48,19 @@ function measure(row, read) {
   if (!count(samples) || samples <= 5 || !count(dropped) || !positive(row.frameP95) || !judgeFrames(m).pass) {
     problems.push('frame budget or invalid samples');
   }
+  if (id === 'PERF-FILL-001') {
+    // The first three layers blur a moving gradient. A fast but flattened or
+    // frozen frame must not hide missing work, nor an animation-long history.
+    const layers = 3;
+    const c = m.composite;
+    const cache = m.backdropCache;
+    row.backdropCache = cache;
+    row.lookupUs = c?.lookupUs;
+    if (c?.flattened !== 0 || !count(c.backdropHits) || !count(c.backdropMisses)
+        || c.backdropHits + c.backdropMisses !== layers) problems.push('FILL backdrop layers');
+    if (!count(cache?.filtered) || cache.filtered <= layers || !count(cache.cached)
+        || cache.cached > layers * 2) problems.push('FILL backdrop history');
+  }
   if (scenes[id]) {
     const ticks = read('ticks-and-frames');
     row.tick = ticks.tick;
