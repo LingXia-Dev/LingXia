@@ -680,12 +680,27 @@ export interface GpuFrameFrameBudget {
   overruns: number;
 }
 
+/** `RevisionCosts` in the frame contract. */
+export interface GpuFrameRevisionCosts {
+  changed: GpuFrameRevisionGroup;
+  repeated: GpuFrameRevisionGroup;
+}
+
+/** `RevisionGroup` in the frame contract. */
+export interface GpuFrameRevisionGroup {
+  frames: number;
+  workerP95?: number | null;
+}
+
 /** `StageMedians` in the frame contract. */
 export interface GpuFrameStageMedians {
   frames: number;
   total: number;
   view: number;
   viewEval: number;
+  viewTransfer?: number | null;
+  viewDecode?: number | null;
+  byRevision?: GpuFrameRevisionCosts | null;
   layout: number;
   text: number;
   compose: number;

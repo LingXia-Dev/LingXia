@@ -60,8 +60,9 @@ struct Transition {
 /// Total, view, view eval, layout, text, compose and build µs; view and layout passes; then the
 /// frame's queue, worker, vsync wait and main-thread µs; then an off-worker draw's scene, encode,
 /// submit and present µs; then eval phases (render, resolve, recall, rows, encode, vnodes) when
-/// the page opted into them.
-type Stages = [u64; 24];
+/// the page opted into them; transfer, decode and the presented Logic revision.
+type Stages = [u64; 27];
+const DATA_REVISION: usize = 26;
 
 impl Telemetry {
     pub(super) fn opened(&mut self, at: Duration) {
@@ -132,6 +133,9 @@ impl Telemetry {
                 p.rows,
                 p.encode + p.windows,
                 p.h,
+                m.view_transfer_us,
+                m.view_decode_us,
+                snapshot.data_revision,
             ],
         ));
     }
@@ -158,6 +162,9 @@ impl Telemetry {
             "total": ms(0),
             "view": ms(1),
             "viewEval": ms(2),
+            "viewTransfer": ms(24),
+            "viewDecode": ms(25),
+            "byRevision": Self::revision_costs(&samples),
             "layout": ms(3),
             "text": ms(4),
             "compose": ms(5),
@@ -177,10 +184,30 @@ impl Telemetry {
         })
     }
 
+    /// Compare adjacent presentations within this window. The first has no
+    /// predecessor and a skipped revision still counts as just one change.
+    fn revision_costs(samples: &[&Stages]) -> serde_json::Value {
+        let (mut changed, mut repeated) = (Vec::new(), Vec::new());
+        for pair in samples.windows(2) {
+            if pair[0][DATA_REVISION] == pair[1][DATA_REVISION] {
+                repeated.push(pair[1][10]);
+            } else {
+                changed.push(pair[1][10]);
+            }
+        }
+        let group = |mut times: Vec<u64>| {
+            times.sort_unstable();
+            let p95 = (times.len() * 95).div_ceil(100);
+            let worker = p95.checked_sub(1).map(|i| times[i] as f64 / 1000.0);
+            serde_json::json!({"frames": times.len(), "workerP95": worker})
+        };
+        serde_json::json!({"changed": group(changed), "repeated": group(repeated)})
+    }
+
     /// Eval phase medians over the frames that ran the View, or `null` without phases.
     fn phase_medians(&self, samples: &[&Stages]) -> serde_json::Value {
         let evaluated: Vec<&Stages> = samples.iter().copied().filter(|s| s[2] > 0).collect();
-        if evaluated.iter().all(|s| s[18..].iter().all(|v| *v == 0)) {
+        if evaluated.iter().all(|s| s[18..24].iter().all(|v| *v == 0)) {
             return serde_json::Value::Null;
         }
         let median = |i: usize| {
@@ -430,6 +457,32 @@ impl<A: PlatformAdapter> Inner<A> {
 mod tests {
     use super::{Telemetry, TransitionEvent};
     use std::time::Duration;
+
+    #[test]
+    fn repeated_presentations_are_not_logic_updates() {
+        let mut telemetry = Telemetry::default();
+        for (ms, revision, worker) in [(1, 1, 90), (2, 4, 21), (3, 4, 3), (4, 7, 17)] {
+            let mut stages: super::Stages = [0; 27];
+            stages[super::DATA_REVISION] = revision;
+            stages[10] = worker * 1000;
+            stages[2] = 1000;
+            stages[24] = 2000;
+            stages[25] = 500;
+            telemetry.stages.push_back((Duration::from_millis(ms), stages));
+        }
+        let report = telemetry.stage_medians(Duration::from_millis(2));
+        assert_eq!(report["frames"], 3);
+        assert_eq!(report["viewTransfer"], 2.0);
+        assert_eq!(report["viewDecode"], 0.5);
+        assert!(report["viewPhases"].is_null());
+        let costs = &report["byRevision"];
+        assert_eq!(costs["changed"]["frames"], 1);
+        assert_eq!(costs["changed"]["workerP95"], 17.0);
+        assert_eq!(costs["repeated"]["frames"], 1);
+        assert_eq!(costs["repeated"]["workerP95"], 3.0);
+        let last = telemetry.stage_medians(Duration::from_millis(4));
+        assert!(last["byRevision"]["changed"]["workerP95"].is_null());
+    }
 
     #[test]
     fn a_slide_counts_frames_that_moved_the_page_on_the_host_clock() {
