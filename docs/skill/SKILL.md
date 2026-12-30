@@ -161,6 +161,7 @@ A JS-Logic lxapp that calls Rust routes is still B. B's id rule:
 | `HostAddon`, `#[lingxia::native]`, sync routes, `PageState`, audience, native client, facades | [native/development.md](./native/development.md) |
 | Network/privilege grants and the app registry | [native/permissions.md](./native/permissions.md) |
 | Native extension crates, `Ext<T>`, platform side, `nativeExtensions` | [native/extensions.md](./native/extensions.md) |
+| Find and run local programs on desktop, process channels and stdio relays | [native/program.md](./native/program.md) |
 | Campaign launch screen | [native/splash.md](./native/splash.md) |
 | **Ship** | |
 | Publish, update keys, signing, stores, `lingxia account` | [cli/distribution.md](./cli/distribution.md) |
