@@ -70,7 +70,7 @@ class SidebarItemView: NSView {
         self.tabIndex = itemIndex
         super.init(frame: .zero)
         setupViews()
-        focusRingType = .exterior
+        focusRingType = .none
         setAccessibilityElement(true)
         setAccessibilityRole(.radioButton)
         setAccessibilityValue(NSNumber(value: false))
@@ -292,6 +292,14 @@ class SidebarItemView: NSView {
     }
 
     override var acceptsFirstResponder: Bool { true }
+
+    /// The ring is for a reader at the keyboard: focus from a click, or as the window's first
+    /// view, shows none beside the selection.
+    override func becomeFirstResponder() -> Bool {
+        focusRingType = NSApp.currentEvent?.type == .keyDown ? .exterior : .none
+        return super.becomeFirstResponder()
+    }
+
     override var focusRingMaskBounds: NSRect { selectionBackground.frame }
     override func drawFocusRingMask() {
         NSBezierPath(roundedRect: focusRingMaskBounds, xRadius: 7, yRadius: 7).fill()
