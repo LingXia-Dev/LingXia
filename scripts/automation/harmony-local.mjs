@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { verifiedOwner } from '../../examples/lingxia-showcase/conformance/tests/scripts/public-surface.mjs';
 import { fullCases, groups, timedCases } from './showcase-plan.mjs';
+import { buildMatrix, writeMatrix } from './showcase-matrix.mjs';
 import { readAttempt } from './showcase-results.mjs';
 import { checkTarget, memory } from './harmony-renderers.mjs';
 import { harmonyEvidenceProblems } from './harmony-evidence.mjs';
@@ -72,11 +73,14 @@ function hostMemory(serial, pid) {
 
 export function verify(plan, dir) {
   const run = readAttempt(dir, plan.sha, 'harmony');
-  if (run.problem && !run.total) return { readiness: false, profile: plan.profile, problems: [run.problem] };
+  const result = { sha: plan.sha, platform: 'harmony', shard: '', readiness: false, profile: plan.profile,
+    machine: plan.host?.model, sessionCheckout: plan.host?.sessionCheckout, first: run };
+  if (run.problem && !run.total) return { ...result, problems: [run.problem] };
   const report = JSON.parse(readFileSync(join(dir, 'report.json'), 'utf8'));
   const problems = new Set(harmonyEvidenceProblems(report, dir, plan.ids));
   if (run.problem || run.failures || run.flaky) problems.add(run.problem || 'failed or flaky run');
   if (run.filtered !== !!plan.selected.length || run.tags?.length
+      || JSON.stringify([...(run.ids ?? [])].sort()) !== JSON.stringify([...plan.selected].sort())
       || plan.selected.length && report.cases.length !== plan.selected.length) problems.add('wrong selection');
   for (const id of plan.ids) {
     const cases = report.cases.filter(c => c.id === id);
@@ -85,7 +89,11 @@ export function verify(plan, dir) {
   for (const item of report.cases) if (item.act_dropped) problems.add(item.id);
   const performance = plan.ids.includes('PERF-DATA-001') ? devicePerf(report, dir) : [];
   for (const row of performance) if (row.problems.length) problems.add(row.id);
-  return { readiness: false, profile: plan.profile, total: run.total, skipped: run.skipped, problems: [...problems], performance };
+  // Keep failed attempts in the same matrix as clean ones, without promoting
+  // a passing runner status whose on-device proof failed replay.
+  for (const c of run.cases ?? []) if (problems.has(c.id) && c.status === 'passed') c.status = 'invalid';
+  if (problems.has('wrong selection')) run.problem = 'wrong selection';
+  return { ...result, total: run.total, skipped: run.skipped, problems: [...problems], performance };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -100,15 +108,18 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   } else {
     assert.equal(mode, 'verify');
     const plan = JSON.parse(readFileSync(file, 'utf8'));
-    const result = verify(harmonyPlan(plan.sha, plan.profile), join(out, 'harmony'));
+    const result = verify({ ...harmonyPlan(plan.sha, plan.profile), host: plan.host }, join(out, 'harmony'));
     if (value && value !== '0' && !result.problems.length) result.problems.push('runner or coverage failed');
     try {
       const host = target(session, serial);
       assert.deepEqual(host, plan.host);
       result.hostKiB = { before: plan.hostKiB, after: hostMemory(serial, host.pid) };
+    } catch {
+      result.first.problem = 'host changed or lost focus';
+      result.problems.push(result.first.problem);
     }
-    catch { result.problems.push('host changed or lost focus'); }
     writeFileSync(join(out, 'summary.json'), JSON.stringify(result, null, 2), { flag: 'wx' });
+    writeMatrix(join(out, 'matrix'), buildMatrix(plan.sha, [result]));
     console.log('Local diagnostics only. Problems:', result.problems);
     if (result.problems.length) process.exitCode = 1;
   }

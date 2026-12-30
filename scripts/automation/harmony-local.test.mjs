@@ -45,6 +45,9 @@ test('a skipped or missing planned ID cannot pass a focused Harmony run', t => {
     return verify(plan, dir).problems;
   };
   assert.deepEqual(check(), []);
+  report.meta.run.ids.push('extra');
+  assert.ok(check().includes('wrong selection'));
+  report.meta.run.ids.pop();
   for (const change of [{ status: 'skipped' }, { id: 'other' }, { act_dropped: 1 }, { flaky: true }]) {
     report.cases[0] = { id, status: 'passed', app_id: 'lingxia-showcase', ...change };
     assert.ok(check().includes(id));
@@ -88,6 +91,35 @@ test('a failed runner releases only its two USB routes and keeps the Harmony dev
   assert.equal(run.status, 1, run.stderr);
   assert.deepEqual(JSON.parse(readFileSync(join(output, 'summary.json'))).problems, ['no report']);
   assert.equal(readFileSync(join(output, 'exit-code'), 'utf8').trim(), '1');
+  const matrix = JSON.parse(readFileSync(join(output, 'matrix.json')));
+  assert.ok(matrix.rows.every(row => !row.cells.harmony.length));
   assert.equal(readFileSync(routes + '.active', 'utf8').trim().split('\n').length, 3);
   assert.equal(readFileSync(routes, 'utf8'), initial);
+});
+
+test('local reports retain each theme outcome in the matrix without upgrading missing calls to behavior', async t => {
+  const { buildMatrix } = await import('./showcase-matrix.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'harmony-theme-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const id = 'LOGIC-THEME-PREFERENCE-001';
+  const plan = { sha: 'rev', ids: [id], selected: [id], host: { model: 'phone', sessionCheckout: 'older' } };
+  const covers = ['get', 'set', 'watch'].map(member => 'lx.control.preferences.theme.' + member);
+  const item = { id, status: 'passed', app_id: 'lingxia-showcase', assertions: [{ passed: true }], covers, observed: covers.slice(0, 2) };
+  const report = { schema_version: 1, partial: false, total: 1, filtered: true,
+    meta: { args: { showcaseSha: 'rev' }, platform: 'harmony', run: { profile: 'isolated', ids: [id] } }, cases: [item] };
+  const record = () => {
+    writeFileSync(join(dir, 'report.json'), JSON.stringify(report));
+    return verify(plan, dir);
+  };
+  const missing = record();
+  assert.deepEqual(missing.problems, [id]);
+  item.observed = covers;
+  const complete = record();
+  assert.deepEqual(complete.problems, []);
+  const matrix = buildMatrix(plan.sha, [missing, complete]);
+  for (const member of covers) {
+    const cells = matrix.rows.find(row => row.member === member).cells.harmony;
+    assert.deepEqual(cells.map(c => c.status), ['invalid', 'passed']);
+    assert.ok(cells.every(c => !c.readiness && c.kind === 'behavior' && c.machine === 'phone'));
+  }
 });

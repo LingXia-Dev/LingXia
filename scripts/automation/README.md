@@ -288,6 +288,10 @@ For an intentional comparison with an existing host, set
 The session checkout and the suite revision are recorded separately. Neither
 authenticates the installed HAP. Local runs always have `readiness: false`.
 Keep the report, attachments, plan, summary and final `exit-code` together.
+Each run writes `matrix.md` and `matrix.json`. To join several profiles from
+the same checkout, pass their `summary.json` files to `showcase-matrix.mjs`.
+Check `sessionCheckout` and `machine` before comparing runs. A later passing
+run leaves earlier failures visible.
 
 The smoke run includes two pulls, a native tab round trip, a system back
 gesture and compositor sampling during video rotation. The native run adds
