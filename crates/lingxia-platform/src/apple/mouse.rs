@@ -185,6 +185,20 @@ pub(super) fn resolve_page_window(
     }
 }
 
+/// A developer tool's window, the Runner's Inspector, by the identifier the Runner gives it:
+/// input and captures that name no window are meant for the app beside it.
+#[cfg(target_os = "macos")]
+pub(super) unsafe fn is_tool_window(window: *mut objc2::runtime::AnyObject) -> bool {
+    use objc2::msg_send;
+
+    unsafe {
+        let identifier: *mut objc2_foundation::NSString = msg_send![window, identifier];
+        !identifier.is_null() && (*identifier).to_string() == "lingxia.tool"
+    }
+}
+
+/// The window numbered `target_window_number`, or without one the app's own: key, main, else
+/// the largest shown.
 #[cfg(target_os = "macos")]
 pub(super) fn resolve_window(
     app: *mut objc2::runtime::AnyObject,
@@ -214,10 +228,11 @@ pub(super) fn resolve_window(
         }
 
         let mut window: *mut objc2::runtime::AnyObject = msg_send![app, keyWindow];
-        if window.is_null() {
+        if window.is_null() || is_tool_window(window) {
             window = msg_send![app, mainWindow];
         }
-        if window.is_null() {
+        if window.is_null() || is_tool_window(window) {
+            window = std::ptr::null_mut();
             // An inactive app has no key or main window; its first window may be
             // a panel such as the dev mark, so take the largest that can be main.
             let windows: *mut objc2::runtime::AnyObject = msg_send![app, windows];
@@ -229,7 +244,7 @@ pub(super) fn resolve_window(
                         msg_send![windows, objectAtIndex: index];
                     let visible: bool = msg_send![candidate, isVisible];
                     let can_be_main: bool = msg_send![candidate, canBecomeMainWindow];
-                    if !visible || !can_be_main {
+                    if !visible || !can_be_main || is_tool_window(candidate) {
                         continue;
                     }
                     let frame: objc2_foundation::NSRect = msg_send![candidate, frame];
