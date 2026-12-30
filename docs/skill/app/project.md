@@ -25,7 +25,9 @@ form is a bundled guest's `resources.bundles[].permissions.network` host list.
 
 `Lingxia.quickStart()` (Apple, [Apple SDK](./apple-sdk.md)), `quickStart(activity)` (Android,
 [Android SDK](./android-sdk.md)) or `quickStart(context, windowStage)` (Harmony) starts the runtime
-and opens the launch surface. On Harmony, add `onBackPress(): boolean { return handleSystemBack(); }` to your entry page so the system Back pops lxapp pages; without it Back sends the app to the background.
+and opens the launch surface.
+On Harmony the third `quickStart` argument defaults to `webview.RenderProcessMode.MULTIPLE` to isolate WebViews. Pass `null` to keep the host’s render process mode.
+On Harmony, add `onBackPress(): boolean { return handleSystemBack(); }` to your entry page so the system Back pops lxapp pages; without it Back sends the app to the background.
 
 ## Sections
 
