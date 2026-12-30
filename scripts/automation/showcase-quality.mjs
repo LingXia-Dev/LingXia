@@ -5,6 +5,7 @@ import { galleryActions } from '../../examples/lingxia-showcase/conformance/test
 import { buildMatrix, writeMatrix } from './showcase-matrix.mjs';
 import { nodeCases } from './node-evidence.mjs';
 import { ciPlan } from './showcase-ci.mjs';
+import { reuseAttempts } from './showcase-quality-history.mjs';
 import { assess } from './showcase-gate.mjs';
 import { parseArgs } from 'node:util';
 import { changedFiles, head, makePlan } from './showcase-plan.mjs';
@@ -47,33 +48,49 @@ if (command === 'plan') {
   writeFileSync(file, JSON.stringify(record, null, 2));
 } else if (command === 'summary') {
   const plan = read(values.plan);
-  const files = existsSync(dir) ? readdirSync(dir).filter(f => /^(macos|windows|android)-\d+\.json$/.test(f)) : [];
-  const records = files.map(file => read(join(dir, file)));
+  const files = new Map();
+  const records = [];
+  for (const file of existsSync(dir) ? readdirSync(dir) : []) {
+    if (/^(macos|windows|android)-\d+\.json$/.test(file)) {
+      records.push(read(join(dir, file)));
+      files.set(file, true);
+    } else if (file === 'node-evidence.json' || file === 'gallery-evidence.json') {
+      // Keep the slot occupied even if the current receipt is corrupt.
+      try { files.set(file, read(join(dir, file))); }
+      catch { files.set(file, null); }
+    }
+  }
   const suites = {};
   for (const pair of values.suite ?? []) {
     const [suite, status] = pair.split('=');
     if (['success', 'failure', 'cancelled', 'skipped'].includes(status)) suites[suite] = status;
   }
-  const result = summarize(plan, records, suites);
   const previous = values.history && existsSync(values.history)
     ? readdirSync(values.history, { recursive: true }).filter(file => file.endsWith('showcase-quality.json'))
       .map(file => ({ ...read(join(values.history, file)), source: file })) : [];
+  const runId = process.env.GITHUB_RUN_ID;
+  const jobs = values.history && runId && join(values.history, runId, 'jobs.json');
+  const reused = reuseAttempts(plan, { records, suites, files }, previous,
+    jobs && existsSync(jobs) ? read(jobs) : [], runId, Number(process.env.GITHUB_RUN_ATTEMPT));
+  const result = summarize(plan, records, suites);
   result.gate = assess(result, previous);
+  if (values.history) {
+    result.receipts = Object.fromEntries([...files].filter(([name]) => name.endsWith('-evidence.json')));
+    result.reused = reused;
+  }
   if (values.gate && plan.sha !== head()) throw new Error('Plan belongs to another commit');
   if (values.matrix || values.gate || values['require-node']) {
-    const file = join(dir, 'node-evidence.json');
     const required = (values.gate || values['require-node']) && plan.suites.includes('pages');
     try {
-      const receipt = existsSync(file) ? read(file) : undefined;
+      const receipt = files.get('node-evidence.json');
       const cases = receipt ? nodeCases(receipt, plan.sha) : [];
       if (required && (!cases.length || cases.some(c => c.status !== 'passed'))) {
         result.gate.problems.push('Node evidence missing or incomplete');
       }
       const targets = result.targets.filter(t => !t.problem).map(t => ({ ...t, sha: plan.sha, androidTarget: plan.androidTarget }));
-      const gallery = join(dir, 'gallery-evidence.json');
+      const record = files.get('gallery-evidence.json');
       const needsGallery = plan.suites.includes('galleryHost');
-      if (needsGallery && existsSync(gallery)) {
-        const record = read(gallery);
+      if (needsGallery && record) {
         if (record.platform !== 'runner' || record.machine !== 'macos') throw new Error('Wrong Gallery target');
         targets.push(record);
       }
@@ -101,6 +118,7 @@ if (command === 'plan') {
   if (values.gate && !result.gate.passed) process.exitCode = 1;
   if (values.json) writeFileSync(values.json, JSON.stringify(result, null, 2));
   console.log(markdown(result));
+  for (const [key, attempt] of Object.entries(reused)) console.log('- ' + key + ' reused from attempt ' + attempt);
   for (const item of result.gate.infrastructure) console.log('- Earlier evidence unavailable — ' + item);
   for (const warning of result.gate.warnings) console.log('- Warning — ' + warning);
   for (const problem of result.gate.problems) console.log('- ' + problem);
