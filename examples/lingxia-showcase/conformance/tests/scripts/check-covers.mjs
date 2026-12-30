@@ -4,7 +4,7 @@ import process from 'node:process';
 import {
   LX_REQUIRED_RUNTIME_SHAPE_NAMES,
 } from '@lingxia/test/runner';
-import { requirements, verifiedOwner } from './public-surface.mjs';
+import { assertionCount, verifiedOwner } from './public-surface.mjs';
 import manifest from '../logic-api-coverage.mjs';
 import { fullReportProblem } from './full-report.mjs';
 
@@ -29,6 +29,10 @@ const covered = new Set(passing.flatMap((item) => item.covers ?? []));
 // owner must itself pass on that platform; a PEND stub there leaves the API pending.
 const platform = report.meta.platform.toLowerCase();
 
+// A real login item can only be written idempotently on a developer's machine.
+// Report the other branch explicitly and reject a run that executed neither.
+const conditional = [];
+const setters = ['lx.control.autostart.enable', 'lx.control.autostart.disable'];
 const missingLogic = manifest.apis.flatMap((requirement) => {
   if (requirement.mode !== 'automated') return [];
   const override = requirement.owners?.[platform];
@@ -37,9 +41,16 @@ const missingLogic = manifest.apis.flatMap((requirement) => {
   if (owner.startsWith('PEND-')) return [];
   const matches = report.cases.filter(c => c.id === owner);
   const item = matches[0];
-  return matches.length === 1 && item.status === 'passed' && item.covers?.includes(requirement.api)
-    && (!requirements(owner).length || verifiedOwner(item))
-    ? [] : [`${requirement.api} (${owner})`];
+  const api = requirement.api;
+  const missing = [`${api} (${owner})`];
+  if (matches.length !== 1 || !item.covers?.includes(api) || !verifiedOwner(item) || !assertionCount(item)) return missing;
+  // The recorder sees lx properties, but does not instrument returned handles.
+  if (!api.startsWith('lx.') || item.observed?.includes(api)) return [];
+  if (setters.includes(api) && setters.some(key => item.observed?.includes(key))) {
+    conditional.push(api);
+    return [];
+  }
+  return missing;
 });
 const missingShapes = LX_REQUIRED_RUNTIME_SHAPE_NAMES.filter((name) => !covered.has(name));
 
@@ -48,4 +59,5 @@ if (missingLogic.length > 0 || missingShapes.length > 0) {
   process.exit(1);
 }
 
+if (conditional.length) console.warn('Unexercised login item branch: ' + conditional.join(', '));
 console.log(`covers gate ok: ${covered.size} tags from ${passing.length} passing specs`);
