@@ -24,10 +24,11 @@
     "pendingOn": [
       "macos",
       "windows",
-      "android",
       "ios",
       "harmony"
-    ]
+    ],
+    "owner": "ANDROID-PICK-DIRECTORY-001",
+    "coverage": "platform"
   },
   "lx.control.exit": {
     "reason": "A disposable host must exit and an outside observer must verify termination.",
