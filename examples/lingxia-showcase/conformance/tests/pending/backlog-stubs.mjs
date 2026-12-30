@@ -42,16 +42,6 @@ export default [
     reason: "Android is proven by ANDROID-PHOTOS-001 (MediaStore needs no prompt); iOS and HarmonyOS still show the photos permission sheet",
   },
   {
-    id: "PEND-PAGE-SURFACE-PHONE-001",
-    title: "a page opened as a phone sheet reports and changes its surface",
-    mode: "planned",
-    covers: [
-      "PageSurface.kind", "PageSurface.placement", "PageSurface.visible", "PageSurface.closed", "PageSurface.show",
-      "PageSurface.hide", "PageSurface.onMessage", "PageSurface.opened", "PageSurface.alive", "PageHandle.close",
-    ],
-    reason: "the desktop window and workspace specs (DESKTOP-SURFACE-*) prove these on macOS and Windows; a phone sheet's PageSurface has no spec yet",
-  },
-  {
     id: "PEND-ORIENT-001",
     implementedOn: ["android"],
     title: "observe the host physically rotate after page.orientation.lock",
