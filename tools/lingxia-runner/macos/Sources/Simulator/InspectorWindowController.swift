@@ -41,6 +41,8 @@ final class InspectorWindowController: NSWindowController, NSWindowDelegate {
             defer: false
         )
         win.title = "LingXia Inspector"
+        // `is_tool_window` in `lingxia-platform`: automation presses in the simulated app instead.
+        win.identifier = NSUserInterfaceItemIdentifier("lingxia.tool")
         win.minSize = NSSize(width: 720, height: 440)
         win.isReleasedWhenClosed = false
         win.delegate = self

@@ -169,7 +169,7 @@ async fn list_app_windows_macos() -> Result<Vec<WindowInfo>, Error> {
                 id: window_number.to_string(),
                 title,
                 focused: window == key_window,
-                main: window == main_window,
+                main: window == main_window && !super::mouse::is_tool_window(window),
                 visible: is_visible && !is_miniaturized,
                 width: content_width,
                 height: content_height,
@@ -386,7 +386,7 @@ unsafe fn screen_shows_windows() -> bool {
 /// `window_server_image`), so a capture shows exactly what the user sees.
 ///
 /// When `window_id` is `Some`, looks up the NSWindow with that
-/// `windowNumber`. When `None`, falls back to key → main → first window.
+/// `windowNumber`. When `None`, takes the app's own window.
 #[cfg(target_os = "macos")]
 async fn take_app_screenshot_macos(window_id: Option<&str>) -> Result<Vec<u8>, Error> {
     use dispatch2::DispatchQueue;
@@ -437,7 +437,7 @@ async fn take_app_screenshot_macos(window_id: Option<&str>) -> Result<Vec<u8>, E
 
         // Window resolution:
         //   * with explicit id → look it up by windowNumber
-        //   * without id → keyWindow → mainWindow → first window
+        //   * without id → the app's own window
         let mut window: *mut AnyObject = std::ptr::null_mut();
         if let Some(requested) = target_window_number {
             let windows: *mut AnyObject = msg_send![app, windows];
@@ -463,19 +463,7 @@ async fn take_app_screenshot_macos(window_id: Option<&str>) -> Result<Vec<u8>, E
                 return;
             }
         } else {
-            window = msg_send![app, keyWindow];
-            if window.is_null() {
-                window = msg_send![app, mainWindow];
-            }
-            if window.is_null() {
-                let windows: *mut AnyObject = msg_send![app, windows];
-                if !windows.is_null() {
-                    let count: usize = msg_send![windows, count];
-                    if count > 0 {
-                        window = msg_send![windows, objectAtIndex: 0usize];
-                    }
-                }
-            }
+            window = super::mouse::resolve_window(app, None).unwrap_or(window);
         }
         if window.is_null() {
             let _ = sender.send(Err("no NSWindow available to snapshot".to_string()));
