@@ -908,6 +908,33 @@ describe('Markdown keeps the bytes of what did not change', () => {
     const put = (from, to) => applyOps(raised, [{ op: 'text', target: { blockId: 'h', field: 'runs' }, from, to, insert: [{ text: '7' }] }]).doc.blocks[0].runs.map(({ text, script }) => (script ? `^${text}^` : text)).join('');
     assert.deepEqual([put(2, 2), put(1, 3), put(3, 3)], ['x^170^ is', 'x^7^ is', 'x^10^7 is']);
   });
+
+  it('a table or an alert in a list item, read as paragraphs, stays one in the file when its words are changed', () => {
+    const table = ['| **a** x | b \\| c | |', '| :-- | --: | - |', '| `c` | [d](https://a.example "T") | |', '| | e | f |', '| same | x | y |', '| same | x | y |'];
+    const alert = ['> [!TIP] Title', '> body', '>', '> - in it'];
+    const edited = (part, change) => {
+      const file = lines => `- item\n\n${lines.map(line => `  ${line}`).join('\n')}\n- next\n`;
+      const { doc, original } = markdownToDocument(file(part));
+      const [first, ...rest] = doc.blocks[0].items;
+      const { text } = documentToMarkdown({ ...doc, blocks: [{ ...doc.blocks[0], items: [{ ...first, blocks: change(first.blocks) }, ...rest] }] }, { original });
+      const [head, tail] = ['- item\n\n', '\n- next\n'];
+      assert.ok(text.startsWith(head) && text.endsWith(tail), text);
+      return text.slice(head.length, -tail.length).split('\n').map(line => line.slice(2));
+    };
+    const words = (at, find, put) => blocks => blocks.map((block, i) => (i === at ? { ...block, runs: block.runs.map(run => (run.text ? { ...run, text: run.text.replace(find, put) } : run)) } : block));
+    const row = (at, line) => table.map((own, i) => (i === at ? line : own));
+    for (const [change, lines] of [
+      [words(0, 'a', 'A'), row(0, '| **A** x | b \\| c | |')],
+      [words(0, 'b | c', 'b | cc'), row(0, '| **a** x | b \\| cc | |')],
+      [words(1, 'd', 'dd'), row(2, '| `c` | [dd](https://a.example "T") | |')],
+      [words(2, 'e', ''), row(3, '| |  | f |')],
+      [words(4, 'same', 'other'), row(5, '| other | x | y |')],
+      // Halfway through typing "x y".
+      [words(3, 'x', 'x '), table],
+      [blocks => blocks.filter((_, i) => i !== 2), table.filter((_, i) => i !== 3)],
+    ]) assert.deepEqual(edited(table, change), lines);
+    assert.deepEqual(edited(alert, words(1, 'body', 'words')), ['> [!TIP] Title', '> words', '>', '> - in it']);
+  });
 });
 
 describe('Jinshu shorthand tones', () => {
