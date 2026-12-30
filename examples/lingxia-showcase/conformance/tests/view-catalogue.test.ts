@@ -1,6 +1,6 @@
 import { expect, test } from '@lingxia/test';
 import { demos, groups, missing } from '../../lxapp/components/view-lab/text';
-import { inLanguage } from './language';
+import { inLanguage, recordLanguageFrame } from './language';
 
 // The catalogue of View: an index of groups, each a pushed page of demos in one shape.
 test('the index lists each group with its count and opens it', { covers: ['view:catalogue'], start: { page: 'view' } }, async (t) => {
@@ -42,9 +42,13 @@ for (const group of groups) {
   test(`${group.page} reads in Chinese when asked`, { covers: ['view:catalogue'], start: { page: group.page } }, async (t) => {
     const view = t.app.view;
     await inLanguage(t, 'zh-CN');
-    // Retrying: the page redraws once the language reaches it.
-    for (const title of zhNames[group.page]) await expect(view.getByRole('heading', { name: title })).toHaveCount(1);
-    if (missing[group.id].length) await expect(view.testId('view-group-missing')).toContainText('尚未展示');
+    try {
+      // Retrying: the page redraws once the language reaches it.
+      for (const title of zhNames[group.page]) await expect(view.getByRole('heading', { name: title })).toHaveCount(1);
+      if (missing[group.id].length) await expect(view.testId('view-group-missing')).toContainText('尚未展示');
+    } finally {
+      await recordLanguageFrame(t, view.getByRole('heading').nth(0));
+    }
   });
 }
 
