@@ -50,7 +50,7 @@
   },
   "scripts": {
     "prepare": "node scripts/build-engine.mjs",
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --expose-gc --test tests/*.test.mjs"
   },
   "dependencies": {
     "@lingxia/logic": "~0.40.0",
