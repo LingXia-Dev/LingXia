@@ -12,11 +12,11 @@ const { t, lang } = Astro.props;
 const s = t.shell;
 ---
 
-<section id="adaptive" class="section">
+<section id="adaptive" class="section bg-paper-2">
   <div class="wrap">
-    <SectionHeading eyebrow={s.eyebrow} title={s.title} subtitle={s.subtitle} />
+    <SectionHeading title={s.title} subtitle={s.subtitle} />
 
-    <div class="reveal mt-12" data-shell data-strings={JSON.stringify(s.js)}>
+    <div class="reveal mt-14" data-shell data-strings={JSON.stringify(s.js)}>
       <div class="flex flex-col items-start gap-3 sm:flex-row sm:flex-wrap">
         <div role="group" aria-label={s.deviceLabel} class="seg">
           {s.devices.map((d, i) => (
@@ -60,7 +60,7 @@ const s = t.shell;
 
       <p class="mt-5 text-sm text-fg-dim">
         {s.note}
-        <a href={guideUrl(lang, 'adaptive-surfaces')} class="text-link ml-2">
+        <a href={guideUrl(lang, 'adaptive-surfaces')} class="text-link sm:ml-2">
           {s.cta}<Icon name="arrow" size={14} />
         </a>
       </p>
@@ -69,6 +69,12 @@ const s = t.shell;
 </section>
 
 <style>
+  @media (max-width: 39.99rem) {
+    .seg button {
+      padding-inline: 0.55rem;
+      font-size: 0.8rem;
+    }
+  }
   .seg-btn { border-radius: 0.7rem; border: 1px solid var(--color-line); background: #fff; padding: 0.42rem 0.95rem; font-size: 0.85rem; font-weight: 500; color: var(--color-fg); }
   .seg-btn[aria-pressed='true'] { background: var(--color-ink-900); color: #fff; }
 
@@ -76,7 +82,7 @@ const s = t.shell;
     background:
       radial-gradient(60% 70% at 50% 40%, rgb(255 255 255 / 0.9), transparent 70%),
       radial-gradient(circle at 1px 1px, rgb(0 0 0 / 0.06) 1px, transparent 0) 0 0 / 18px 18px,
-      #f4f5f1;
+      #eceef4;
   }
   .shell-wrap { position: relative; transition: width 0.45s var(--ease-out-expo), height 0.45s var(--ease-out-expo); }
   .shell {
@@ -118,29 +124,29 @@ const s = t.shell;
 
   /* page content */
   .shell :global(.page) { background: #fff; }
-  .shell :global(.size) { position: absolute; right: 12px; bottom: 12px; z-index: 3; font-family: var(--font-mono); font-size: 12px; font-weight: 500; padding: 4px 10px; border-radius: 999px; background: #10161d; color: #fff; white-space: nowrap; box-shadow: 0 4px 12px -4px rgb(0 0 0 / 0.4); }
+  .shell :global(.size) { position: absolute; right: 12px; bottom: 72px; z-index: 3; font-family: var(--font-mono); font-size: 12px; font-weight: 500; padding: 4px 10px; border-radius: 999px; background: #10161d; color: #fff; white-space: nowrap; box-shadow: 0 4px 12px -4px rgb(0 0 0 / 0.4); }
   .shell :global(.size b) { color: var(--color-jade-300); font-weight: 500; }
   .shell :global(.size.compact b) { color: #ffd479; }
   .shell :global(.mail) { display: flex; height: 100%; }
   .shell :global(.list) { flex: 1; min-width: 0; }
   .shell :global(.mail.split .list) { flex: none; width: 300px; border-right: 0.5px solid #e6e8eb; }
-  .shell :global(.search) { margin: 10px 16px 6px; height: 36px; border-radius: 10px; background: #f1f3f4; display: flex; align-items: center; gap: 8px; padding: 0 12px; color: #8b939b; font-size: 15px; }
+  .shell :global(.search) { margin: 10px 16px 6px; height: 36px; border-radius: 10px; background: #f1f3f4; display: flex; align-items: center; gap: 8px; padding: 0 12px; color: #5f6770; font-size: 15px; }
   .shell :global(.search svg) { width: 16px; height: 16px; }
   .shell :global(.mrow) { display: flex; gap: 12px; padding: 11px 16px; align-items: flex-start; }
   .shell :global(.mrow.sel) { background: color-mix(in oklab, var(--color-jade-500) 11%, #fff); }
   .shell :global(.av) { width: 40px; height: 40px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 600; font-size: 15px; }
   .shell :global(.mtext) { min-width: 0; flex: 1; border-bottom: 0.5px solid #eceef0; padding-bottom: 11px; }
   .shell :global(.mtop) { display: flex; justify-content: space-between; gap: 8px; font-size: 15px; font-weight: 600; }
-  .shell :global(.mtop em) { font-style: normal; font-weight: 400; font-size: 13px; color: #8b939b; }
-  .shell :global(.mprev) { font-size: 13.5px; color: #6b737c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 3px; }
+  .shell :global(.mtop em) { font-style: normal; font-weight: 400; font-size: 13px; color: #5f6770; }
+  .shell :global(.mprev) { font-size: 13.5px; color: #59616a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 3px; }
   .shell :global(.detail) { flex: 1; min-width: 0; padding: 26px 30px; }
   .shell :global(.detail h4) { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; margin: 0; }
-  .shell :global(.detail .from) { display: flex; align-items: center; gap: 10px; margin: 16px 0 18px; font-size: 14px; color: #6b737c; }
+  .shell :global(.detail .from) { display: flex; align-items: center; gap: 10px; margin: 16px 0 18px; font-size: 14px; color: #59616a; }
   .shell :global(.detail .from .av) { width: 32px; height: 32px; font-size: 13px; }
   .shell :global(.ln) { height: 9px; border-radius: 5px; background: #eef0f2; margin-top: 12px; }
 
   /* tab bars */
-  .shell :global(.tb) { display: flex; color: #8e959c; }
+  .shell :global(.tb) { display: flex; color: #5f6770; }
   .shell :global(.tb .t) { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 10.5px; font-weight: 500; }
   .shell :global(.tb .t svg) { width: 26px; height: 26px; }
   .shell :global(.tb .t.on) { color: var(--color-jade-600); }
@@ -165,17 +171,17 @@ const s = t.shell;
   .shell :global(.row.sub.on) { background: color-mix(in oklab, var(--color-jade-500) 15%, transparent); color: var(--color-jade-700); box-shadow: none; font-weight: 500; }
   .shell :global(.row .ic) { width: 20px; height: 20px; border-radius: 6px; flex: none; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 10px; font-weight: 700; }
   .shell :global(.row .ic svg) { width: 13px; height: 13px; }
-  .shell :global(.row .chev) { margin-left: auto; color: #9aa1a8; font-size: 11px; }
+  .shell :global(.row .chev) { margin-left: auto; color: #5f6770; font-size: 11px; }
   .shell :global(.gap) { height: 6px; }
 
   /* asides */
   .shell :global(.strip) { background: #f7f8f9; border-bottom: 0.5px solid #e3e6e9; display: flex; align-items: center; gap: 8px; padding: 0 12px; font-size: 13px; font-weight: 600; }
   .shell :global(.strip .tile) { width: 20px; height: 20px; border-radius: 6px; }
   .shell :global(.strip .tile svg) { width: 12px; height: 12px; }
-  .shell :global(.strip .act) { margin-left: auto; display: flex; gap: 14px; color: #8b939b; font-weight: 500; }
+  .shell :global(.strip .act) { margin-left: auto; display: flex; gap: 14px; color: #5f6770; font-weight: 500; }
   .shell :global(.strip .nm) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .shell :global(.strip .act + .ctl) { margin-left: 14px; }
-  .shell :global(.ctl) { margin-left: auto; display: flex; gap: 10px; color: #8b939b; }
+  .shell :global(.ctl) { margin-left: auto; display: flex; gap: 10px; color: #5f6770; }
   .shell :global(.ctl b) { display: flex; cursor: pointer; border-radius: 6px; padding: 3px; }
   .shell :global(.ctl b:hover) { background: #e7eaed; color: #1d2329; }
   .shell :global(.ctl svg) { width: 17px; height: 17px; }
@@ -188,8 +194,8 @@ const s = t.shell;
   .shell :global(.slot) { background: #fbfcfc; }
   .shell :global(.slot > .chat) { position: absolute; inset: 0; }
   .shell :global(.web) { position: absolute; inset: 0; background: #fff; }
-  .shell :global(.hist) { height: 36px; display: flex; align-items: center; gap: 14px; padding: 0 14px; border-bottom: 0.5px solid #e6e8eb; color: #6b737c; font-size: 15px; }
-  .shell :global(.hist em) { font-style: normal; font-size: 12px; color: #9aa1a8; margin-left: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .shell :global(.hist) { height: 36px; display: flex; align-items: center; gap: 14px; padding: 0 14px; border-bottom: 0.5px solid #e6e8eb; color: #59616a; font-size: 15px; }
+  .shell :global(.hist em) { font-style: normal; font-size: 12px; color: #5f6770; margin-left: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .shell :global(.doc) { padding: 18px 18px; }
   .shell :global(.doc h5) { font-size: 19px; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 6px; }
   .shell :global(.doc .code) { height: 70px; border-radius: 8px; background: #11151b; margin-top: 16px; }
@@ -201,7 +207,7 @@ const s = t.shell;
   .shell :global(.bub) { max-width: 82%; padding: 8px 12px; border-radius: 16px; }
   .shell :global(.bub.them) { background: #eef0f2; border-bottom-left-radius: 5px; align-self: flex-start; }
   .shell :global(.bub.me) { background: var(--color-jade-600); color: #fff; border-bottom-right-radius: 5px; align-self: flex-end; }
-  .shell :global(.ask) { position: absolute; left: 12px; right: 12px; bottom: 14px; height: 40px; border-radius: 20px; border: 0.5px solid #dadee2; background: #fff; color: #9aa1a8; display: flex; align-items: center; padding: 0 16px; font-size: 13.5px; }
+  .shell :global(.ask) { position: absolute; left: 12px; right: 12px; bottom: 14px; height: 40px; border-radius: 20px; border: 0.5px solid #dadee2; background: #fff; color: #5f6770; display: flex; align-items: center; padding: 0 16px; font-size: 13.5px; }
   .shell :global(.divider) { display: flex; align-items: center; justify-content: center; background: #e7eaec; }
   .shell :global(.divider::after) { content: ''; width: 4px; height: 44px; border-radius: 2px; background: #b4bbc1; }
   .shell :global(.hinge) { background: repeating-linear-gradient(to bottom, rgb(0 0 0 / 0.18) 0 8px, transparent 8px 14px); }
@@ -228,7 +234,7 @@ const s = t.shell;
     close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="7.6" stroke-width="2.1"/><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/></svg>',
   };
   const TAB_ICONS = [ICON.inbox, ICON.search, ICON.people, ICON.me];
-  const AV = ['#e8833a', '#3a8ee8', '#9b5de5', '#14a37f', '#e5486d', '#5c6b7a'];
+  const AV = ['#a85412', '#1f66b8', '#7a3fc4', '#0b735a', '#bf2a50', '#4d5b69'];
   const C = { mail: '#0a7d5e', cal: '#e5486d', web: '#3a8ee8', term: '#2b3138', ai: '#7c5ce6' };
 
   const capsule = () => `<div class="capsule" style="width:100%;height:100%"><span>${ICON.more}</span><i></i><span>${ICON.close}</span></div>`;

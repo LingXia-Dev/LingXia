@@ -1,0 +1,9 @@
+---
+// A heading in parts that stay whole when they fit on a line, so it breaks at its punctuation.
+interface Props {
+  text: string;
+}
+const parts = Astro.props.text.split(/(?<=[.，。？])(\s*)/).filter(Boolean);
+---
+
+{parts.map((part) => (part.trim() ? <span class="inline-block">{part}</span> : part))}

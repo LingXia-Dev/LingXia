@@ -1,5 +1,5 @@
 /* The docs in the landing page's clothes: same faces, paper, ink and jade. */
-@import '@fontsource-variable/space-grotesk';
+@import '@fontsource-variable/inter/opsz.css';
 @import '@fontsource-variable/inter';
 @import '@fontsource/jetbrains-mono/400.css';
 @import '@fontsource/jetbrains-mono/500.css';
@@ -7,7 +7,7 @@
 :root {
   --sl-font: 'Inter Variable', 'PingFang SC', 'Microsoft YaHei';
   --sl-font-mono: 'JetBrains Mono';
-  --lx-font-display: 'Space Grotesk Variable', 'Inter Variable', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --lx-font-display: 'Inter Variable', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   --sl-content-width: 46rem;
 
   /* Dark (Starlight's default) */

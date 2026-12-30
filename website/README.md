@@ -31,22 +31,24 @@ Both outputs are gitignored; edit the sources, never the copies.
 
 Everything that looks like a screen or a terminal on the landing page is recorded, not drawn:
 
-- `src/assets/screens/{phone,desktop}-*.webp` — Liuli's gallery in the Runner, captured with
-  `packages/liuli/scripts/visual-diff.mjs`; the phone frames leave out the band the host's status bar covers.
-- `chart-*.webp` — the plots of Liuli's chart pages, cropped from the same captures.
-- `jinshu-*.webp` — `JinshuEditor` in the Runner on a short document in each language: an agent's direct
-  insert and its suggestion on desktop, the `/` menu on a phone.
-- `src/samples/packing.tsx` — the code sample, with `sample-packing.webp` the same page in the Runner.
+- `src/assets/frames/*.webp` and `public/loops/*` — the lxapp in `capture/`, in the Runner at a device's full
+  density. `capture/scripts/record.sh` records them from a running session, and
+  `capture/scripts/frames.mjs` (needs `ffmpeg`) turns them into the page's files.
+- `src/assets/screens/jinshu-*.webp` — `JinshuEditor` on a short document in each language.
+- `capture/pages/packing/` — the code sample: the page on the picture beside it, imported as it is.
 - `src/samples/session.ts` — an `lxdev` session on that page.
 
-Record them again when the look or the output changes. Two things are drawn: the scenes on the
-capability cards (`FeatureArt.astro`), and the shell preview, a schematic of the hosts' layout rules.
+Record them again when the look or the output changes. No picture may show personal data or an address.
+Drawn instead: the phone bodies, status bars and window bars around the frames, the record covers
+(`node capture/scripts/covers.mjs`), and the lake scenes (`node capture/scripts/scenes.mjs`), which the lxapp shows and the hero
+stands on, and the shell preview, a schematic of the hosts' layout rules.
 
 ## Structure
 
 ```text
 website/
 ├─ astro.config.mjs        # site + base path (GitHub Pages)
+├─ capture/                # the lxapp on the pictures, and the scenes it shows
 ├─ src/
 │  ├─ pages/
 │  │  ├─ index.astro       # English (served at /)
@@ -57,7 +59,7 @@ website/
 │  ├─ layouts/Base.astro   # <head>, SEO/OG, fonts
 │  ├─ i18n/ui.ts           # ALL copy, keyed by language (en / zh)
 │  ├─ lib/                 # base-aware links, release facts, shell layout rules
-│  ├─ samples/             # recorded code sample and lxdev session
+│  ├─ samples/             # the recorded lxdev session
 │  └─ styles/global.css    # Tailwind v4 theme tokens + brand styles
 │                          # (starlight.css carries them into the docs)
 └─ public/                 # favicon, social card, robots.txt
@@ -83,10 +85,11 @@ locale also needs a Starlight locale entry and a matching content tree.
 Colors, fonts, and effects are defined as Tailwind v4 `@theme` tokens in
 [`src/styles/global.css`](src/styles/global.css):
 
-- **Paper / Line** — warm page background and hairlines
+- **Paper / Line** — white page, a cool grey band and hairlines
 - **Ink** — text, code and the dark band (`--color-ink-*`)
-- **Jade** — the only accent, the "spark in the vessel" (`--color-jade-*`)
-- Fonts: Space Grotesk (display) · Inter (body) · JetBrains Mono (code),
+- **Jade** — the accent, the "spark in the vessel" (`--color-jade-*`)
+- **Dusk and night** — the hero and the Look section, in the colours of the lake scenes
+- Fonts: Inter, with its display cut for headings · JetBrains Mono (code),
   all self-hosted via `@fontsource` (no external requests)
 
 ## Brand assets

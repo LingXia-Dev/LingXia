@@ -5,7 +5,7 @@ sidebar:
   order: 6
 ---
 
-**Liuli** (琉璃) is LingXia's design system for GPU View pages: buttons, fields, menus, sheets, lists, tables, list–detail layouts and more, plus packages for charts and block documents. Components are TSX source compiled with your pages, so each one has the same layout and the same accessibility tree on Android, iOS, macOS, HarmonyOS and Windows. Liuli has its own version line, now at 0.1; a component’s props can still change between versions.
+**Liuli** (琉璃) is LingXia's design system for GPU View pages: buttons, fields, menus, sheets, lists, tables, list–detail layouts and more, plus packages for charts and block documents. Components are TSX source compiled with your pages, so each one has the same layout and the same accessibility tree on Android, iOS, macOS, HarmonyOS and Windows. Liuli has its own version line, still below 1.0; a component’s props can change between versions.
 
 | Package | What it holds |
 |---|---|
@@ -58,7 +58,13 @@ A whole page is a command away too: `lingxia ui patterns` lists the shapes and `
 
 ## Theme
 
-Liuli and your own classes read the same theme roles (`bg-surface`, `text-muted`, `bg-accent-solid`, …), so they follow light, dark and high contrast together. Give an lxapp its own look with a `theme.json` at its root; one accent colour derives the rest:
+Liuli and your own classes read the same theme roles (`bg-surface`, `text-muted`, `bg-accent-solid`, …), so they follow light, dark and high contrast together. Give an lxapp its own look with a `theme.json` at its root. One colour is a whole theme:
+
+```json
+{ "accent": "#0f766e" }
+```
+
+Light, dark and high contrast are worked out from it. Write more only where you want something else, such as `colors`, `radius` or `font`.
 
 ```bash
 lingxia theme new       # start a theme file from one accent seed
@@ -66,9 +72,13 @@ lingxia theme check     # every contrast pair in light, dark and high contrast
 lingxia theme preview   # run the lxapp in the Runner under its theme
 ```
 
-The build fails when a role pair misses its contrast. Without a `theme.json`, pages use the host's theme. Styling and themes in depth: [Styling](../../view/styling/).
+The build fails when a role pair misses its contrast. Without a `theme.json`, pages use the host's theme. Everything a theme can say: [Theme](../../view/theme/).
 
-Your own tokens (`@theme`, `@utility`, `@font-face`) go in `theme/index.css`; the build applies it to every page, so pages never import it. The build also writes the theme's type, radius, spacing and motion steps to `.lingxia/theme/tokens.css`. Add `"names": "@liulidesign/core"` to `theme.json` and that file carries Liuli's names too; `@import "../.lingxia/theme/tokens.css";` in `theme/index.css` lets the editor complete them, and a WebView page's Tailwind entry imports it to follow the theme.
+**Glass.** Menus, pickers and action sheets are glass by themselves. For a control that floats over content, pass `variant="glass"` to a `Button`, `IconButton` or `ButtonGroup`, or put `glass-regular` on an element of your own. Keep what people read solid. High contrast, reduced transparency and devices that cannot afford glass get solid fills, so check both looks; `"glass": "solid"` in `theme.json` turns it off. More in [Styling](../../view/styling/#glass-on-floating-controls).
+
+**Themes people make.** The app's [Control app](../control-app/) can offer a settings page that changes the product's colours, corners and glass with `lx.control.preferences.theme`. `check` says whether a choice is readable, and `repair` moves one that is not. An lxapp with its own `theme.json` keeps it.
+
+Your own tokens (`@theme`, `@utility`, `@font-face`) go in `theme/index.css`; the build applies it to every page, so pages never import it. The build also writes the theme's type, radius, spacing and motion steps to `.lingxia/theme/tokens.css`. `@import "../.lingxia/theme/tokens.css";` in `theme/index.css` lets the editor complete them, and a WebView page's Tailwind entry imports it to follow the theme.
 
 ## Jinshu
 
@@ -123,5 +133,6 @@ An agent writes through the same source, and the person stays in charge of the r
 - **Connected** — `createJinshuTools({ documents })` returns five agent tools (`jinshu_list`, `_read`, `_edit`, `_undo`, `_save`) for the host to offer its agent.
 
 Documents are stored as JSON or, with `format: 'markdown'`, as ordinary Markdown files. `JinshuView` reads a
-document and `JinshuDiff` compares two versions. Jinshu is for one person and their agents: two people
-saving the same document resolve a version conflict, and there is no live co-editing.
+document and `JinshuDiff` compares two versions. Jinshu is for one person and their agents. What
+changed in another window, by an agent or in the file itself is merged, or the person is asked; there is no live
+co-editing.

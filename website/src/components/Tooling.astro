@@ -1,8 +1,17 @@
 ---
 import SectionHeading from './SectionHeading.astro';
+import Clauses from './Clauses.astro';
 import Icon from './Icon.astro';
-import { SESSION } from '~/samples/session';
-import { guideUrl } from '~/lib/url';
+import PlatformIcon from './PlatformIcon.astro';
+import { DESKTOP_SHOWCASE, LINGXIA_VERSION, fill } from '~/lib/release';
+import { hanging } from '~/lib/code';
+import { SESSION, TEST } from '~/samples/session';
+import { Code } from 'astro:components';
+import { Image } from 'astro:assets';
+import Phone from './Phone.astro';
+import { frame } from '~/lib/frames';
+import view from '../../capture/pages/packing/index.tsx?raw';
+import { RELEASES_URL, guideUrl, repositoryDocUrl } from '~/lib/url';
 import type { Lang, T } from '~/i18n/ui';
 
 interface Props {
@@ -11,43 +20,367 @@ interface Props {
 }
 const { t, lang } = Astro.props;
 
-// In the order of t.dev.items.
-const marks = [
-  { icon: 'reload', color: '#35e3ad' },
-  { icon: 'shield', color: '#7c9dff' },
-  { icon: 'flask', color: '#ffb84d' },
-  { icon: 'swap', color: '#ff8a80' },
-  { icon: 'search', color: '#5cc8f5' },
-  { icon: 'palette', color: '#b39bff' },
-  { icon: 'globe', color: '#35e3ad' },
-  { icon: 'ship', color: '#ffb84d' },
-];
+// The list's own lines, before and after the edit the pictures were recorded with (capture/scripts/runner.sh).
+const lines = view.split('\n');
+const from = lines.findIndex((l) => l.includes('data.items.map'));
+const before = lines.slice(from, from + 9).map((l) => l.slice(6)).join('\n');
+const after = before.replace('rounded-xl bg-surface', 'rounded-full bg-accent-soft');
+if (after === before) throw new Error('capture/pages/packing no longer has the line the save sequence edits');
+const states = [{ id: 'before', code: before }, { id: 'after', code: after }];
+const s = t.dev.stage;
 ---
 
-<section id="development" class="section dark-band">
+<section id="development" class="section tooling">
   <div class="wrap">
-    <SectionHeading eyebrow={t.dev.eyebrow} title={t.dev.title} subtitle={t.dev.subtitle} />
+    <SectionHeading title={t.dev.title} subtitle={t.dev.subtitle} />
 
-    <div class="reveal mt-12 grid gap-x-10 gap-y-9 sm:grid-cols-2 lg:grid-cols-[1.12fr_1.12fr_1fr_1fr]">
-      <figure class="min-w-0 overflow-hidden sm:col-span-2 lg:row-span-2 rounded-2xl border border-white/10 bg-ink-950">
-        <figcaption class="border-b border-white/8 px-5 py-3 text-[0.8rem] text-fg-dim">{t.dev.terminalLabel}</figcaption>
-        <pre class="overflow-x-auto px-5 py-5 font-mono text-[0.76rem] leading-[1.7] text-fg-muted" tabindex="0"><code>{SESSION.map((line) => (
-          line.cmd !== undefined
-            ? <div class="mt-3 text-fg first:mt-0"><span class="select-none text-jade-400">$ </span>{line.cmd}</div>
-            : <div>{line.out}</div>
-        ))}</code></pre>
-      </figure>
+    <div class="stage reveal mt-12" data-save="before">
+      <div class="min-w-0">
+        <div class="pane">
+          <div class="pane-bar"><i></i><i></i><i></i><span>{s.file}</span></div>
+          <div class="both">{states.map((state) => <div class={`code hanging is-${state.id}`}><Code code={state.code} lang="tsx" theme="github-dark-default" transformers={[hanging]} /></div>)}</div>
+          <div class="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 px-4 py-3 text-[0.85rem]">
+            <p role="status" class="said both text-fg-muted"><span class="is-before font-mono">{s.editing}</span><span class="is-after text-jade-300">{s.saved}</span></p>
+            <button type="button" class="save both" data-save-play><span class="is-before">{s.play}</span><span class="is-after">{s.again}</span></button>
+          </div>
+        </div>
+        <figure class="mt-6">
+          <div class="pane light">
+            <div class="pane-bar"><i></i><i></i><i></i><span>{s.inspector}</span></div>
+            <Image src={frame('inspector')} alt={s.inspectorAlt} widths={[820]} sizes="820px" loading="lazy" class="inspector" />
+          </div>
+          <figcaption class="mt-3 text-sm text-fg-dim">{s.note}</figcaption>
+        </figure>
+      </div>
+      <div class="runner">
+        <div class="runner-bar" aria-hidden="true"><i></i><i></i><span>{s.device} ⌄</span></div>
+        {states.map((state) => <Phone src={frame(`save-${state.id}-${lang}`)} alt={s.alt} title={t.view.shotTitle} sizes="21rem" class={`is-${state.id}`} />)}
+      </div>
+    </div>
+
+    <h3 class="mt-14 text-[1.2rem]">{t.dev.saveTitle}</h3>
+    <dl class="reveal mt-5 grid grid-cols-2 gap-x-6 gap-y-7 sm:gap-x-10 lg:grid-cols-4">
       {
-        t.dev.items.map((item, i) => (
-          <div class="flex flex-col">
-            <span class="tile mb-3" style={`--tile:${marks[i].color}`}><Icon name={marks[i].icon} size={19} /></span>
-            <h3 class="text-[1.02rem]">{item.title}</h3>
-            <p class="mt-1.5 text-[0.9rem] leading-relaxed text-fg-muted">{item.desc}</p>
-            <code class="mt-3 font-mono text-[0.78rem] text-jade-300">{item.cmd}</code>
+        t.dev.saves.map((s) => (
+          <div class="border-t border-white/20 pt-4">
+            <dt class="font-semibold">{s.what}</dt>
+            <dd class="mt-1 leading-relaxed text-fg-muted">{s.then}</dd>
           </div>
         ))
       }
+    </dl>
+
+    <div class="reveal mt-20 sm:mt-24">
+      <h3 class="headline-2 max-w-[44rem]"><Clauses text={t.dev.getTitle} /></h3>
+      <p class="lede mt-4 max-w-[46rem]">{t.dev.getDesc}</p>
+      <ul class="mt-9 border-b border-white/15" aria-label={t.dev.getTitle}>
+        {
+          t.dev.get.map((g) => ({ ...g, cmd: g.cmd.map((c) => fill(c, { v: LINGXIA_VERSION })) })).map((g) => (
+            <li class="get">
+              <div class="flex items-center gap-3">
+                {g.os.map((os) => <PlatformIcon name={os} size={22} mono />)}
+                <div><h4 class="whitespace-nowrap text-[1.15rem]">{g.name}</h4><p class="text-sm text-fg-dim">{g.app}</p></div>
+              </div>
+              <p class="text-[0.95rem] leading-relaxed text-fg-muted">{g.how}</p>
+              <div class="cmd">
+                <code>{g.cmd.map((line) => <div class="hang">{line.split(' ').map((w, i) => <Fragment>{i > 0 && ' '}<span class="whitespace-nowrap">{w.split(/(?<=\d-)/).map((p, k) => <Fragment>{k > 0 && <wbr />}{p}</Fragment>)}</span></Fragment>)}</div>)}</code>
+                <button type="button" data-copy={g.cmd.join('\n')} data-label={t.hero.copy} data-copied-label={t.hero.copied} aria-label={`${t.hero.copy}: ${g.name}`} class="copy-btn"><span class="copy-icon"><Icon name="copy" size={14} /></span></button>
+              </div>
+            </li>
+          ))
+        }
+      </ul>
+      {DESKTOP_SHOWCASE && <p class="mt-7 max-w-[46rem] leading-relaxed text-fg-muted"><strong class="font-semibold text-fg">{t.dev.lookTitle}</strong> {t.dev.lookDesc}</p>}
+      <a href={`${RELEASES_URL}/latest`} target="_blank" rel="noopener" class="text-link mt-7">{t.dev.getCta}<Icon name="external" size={14} /></a>
+
+      <div class="mt-12 grid items-center gap-x-14 gap-y-6 border-t border-white/15 pt-10 lg:grid-cols-2">
+        <div>
+          <h4 class="text-[1.3rem]">{t.dev.ownTitle}</h4>
+          <p class="mt-2 max-w-[34rem] leading-relaxed text-fg-muted">{t.dev.ownDesc}</p>
+        </div>
+        <pre class="cmd" tabindex="0"><code>{t.dev.ownCmd.map((line, i) => <><div class="text-fg-dim"># {t.dev.ownNotes[i]}</div><div>{line}</div></>)}</code></pre>
+      </div>
     </div>
-    <a href={guideUrl(lang, 'development-workflow')} class="text-link mt-10">{t.dev.cta}<Icon name="arrow" size={15} /></a>
+
+    <div class="reveal mt-20 grid items-center gap-x-16 gap-y-10 sm:mt-24 lg:grid-cols-[1fr_1.15fr]">
+      <div>
+        <h3 class="headline-2"><Clauses text={t.dev.toolsTitle} /></h3>
+        <dl class="mt-7 grid gap-5">
+          {
+            t.dev.items.map((item) => (
+              <div>
+                <dt class="font-mono text-[0.95rem] text-jade-300">{item.cmd}</dt>
+                <dd class="mt-0.5 leading-relaxed text-fg-muted">{item.desc}</dd>
+              </div>
+            ))
+          }
+        </dl>
+        <a href={guideUrl(lang, 'development-workflow')} class="text-link mt-6">{t.dev.cta}<Icon name="arrow" size={15} /></a>
+      </div>
+      <figure class="min-w-0 overflow-hidden rounded-2xl bg-black/35 ring-1 ring-white/10">
+        <figcaption class="px-4 sm:px-6 pt-5 text-[0.82rem] text-fg-dim">{t.dev.terminalLabel}</figcaption>
+        <pre class="overflow-x-auto px-4 pb-5 sm:px-6 pt-4 font-mono text-[0.8rem] leading-[1.8] text-fg-muted" tabindex="0"><code>{SESSION[lang].map((line) => (
+          line.cmd !== undefined
+            ? <div class="mt-4 text-fg first:mt-0"><span class="select-none text-jade-400">$ </span>{line.cmd}</div>
+            : <div>{line.out}</div>
+        ))}</code></pre>
+        <div class="hidden border-t border-white/10 sm:block">
+          <p class="px-6 pt-4 text-[0.82rem] text-fg-dim">{t.dev.testLabel}</p>
+          <div class="test hanging"><Code code={TEST[lang]} lang="ts" theme="github-dark-default" transformers={[hanging]} /></div>
+        </div>
+      </figure>
+    </div>
+
+    <div id="ai" class="reveal mt-20 grid gap-x-16 gap-y-6 border-t border-white/15 pt-14 lg:grid-cols-[1fr_1.15fr]">
+      <h3 class="headline-2 max-w-[32rem]"><Clauses text={t.ai.title} /></h3>
+      <div>
+        <p class="lede">{t.ai.subtitle}</p>
+        <p class="mt-4 text-fg-dim">{t.ai.tools}</p>
+        <a href={repositoryDocUrl('docs/skill/SKILL.md')} target="_blank" rel="noopener" class="text-link mt-5">{t.ai.cta}<Icon name="external" size={14} /></a>
+      </div>
+    </div>
   </div>
 </section>
+
+<style>
+  .tooling {
+    --color-fg: #eef2fb;
+    --color-fg-muted: #b3bfd6;
+    --color-fg-dim: #8f9db8;
+    color-scheme: dark;
+    color: var(--color-fg);
+    background: #0a1a3b;
+  }
+  .tooling :global(.text-link) {
+    color: #8fd3ff;
+  }
+  .tooling :global(:focus-visible) {
+    outline-color: #8fd3ff;
+  }
+  .stage {
+    display: grid;
+    gap: 2.5rem clamp(2rem, 4vw, 4rem);
+    align-items: center;
+  }
+  @media (min-width: 64rem) {
+    .stage {
+      grid-template-columns: 1fr 21rem;
+    }
+  }
+  [data-save='before'] .is-after,
+  [data-save='before'] :global(.is-after),
+  [data-save='after'] .is-before,
+  [data-save='after'] :global(.is-before) {
+    display: none;
+  }
+  /* Both states keep their place, so nothing below moves when one takes over. */
+  .both {
+    display: grid;
+  }
+  .both > :global(*) {
+    grid-area: 1 / 1;
+    min-width: 0;
+  }
+  [data-save='before'] .both > :global(.is-after),
+  [data-save='after'] .both > :global(.is-before) {
+    display: block;
+    visibility: hidden;
+  }
+  .pane {
+    overflow: hidden;
+    border: 1px solid rgb(255 255 255 / 0.14);
+    border-radius: 0.9rem;
+    background: #0d1117;
+    box-shadow: 0 40px 70px -40px rgb(0 0 0 / 0.8);
+  }
+  .pane-bar,
+  .runner-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.6rem 0.85rem;
+    font-size: 0.78rem;
+    color: #b3bfd6;
+    background: #1a2030;
+  }
+  .pane.light .pane-bar {
+    color: #4f5b68;
+    background: #e9ebf0;
+  }
+  .pane-bar span {
+    margin-left: 0.6rem;
+  }
+  .pane-bar i,
+  .runner-bar i {
+    width: 0.65rem;
+    height: 0.65rem;
+    border-radius: 50%;
+    background: #ff5f57;
+  }
+  .pane-bar i:nth-child(2),
+  .runner-bar i:nth-child(2) {
+    background: #febc2e;
+  }
+  .pane-bar i:nth-child(3) {
+    background: #28c840;
+  }
+  .code :global(pre),
+  .test :global(pre) {
+    margin: 0;
+    overflow-x: auto;
+    background: transparent !important;
+    padding: 1.1rem 1.25rem;
+    font-size: 0.8rem;
+    line-height: 1.7;
+  }
+  .test :global(pre) {
+    padding: 0.6rem 1.5rem 1.5rem;
+  }
+  .code :global(.line:nth-child(3)) {
+    background: rgb(255 255 255 / 0.07);
+  }
+  .code.is-after :global(.line:nth-child(3)) {
+    background: rgb(53 227 173 / 0.2);
+  }
+  .said {
+    flex: 1 1 12rem;
+    align-items: center;
+  }
+  @media (max-width: 47.99rem) {
+    .code :global(pre) {
+      padding-inline: 0.9rem;
+      font-size: 0.74rem;
+    }
+  }
+  /* The window's top rows: the rest of it is empty. */
+  .inspector {
+    display: block;
+    width: 100%;
+    aspect-ratio: 820 / 440;
+    object-fit: cover;
+    object-position: 0 0;
+  }
+  @media (max-width: 47.99rem) {
+    .inspector {
+      width: 47rem;
+      max-width: none;
+    }
+  }
+  .save {
+    border-radius: 9999px;
+    background: #fff;
+    padding: 0.5rem 1.1rem;
+    font-weight: 600;
+    color: #0a1a3b;
+  }
+  .save:hover {
+    background: #d8f5ea;
+  }
+  .runner {
+    width: min(100%, 21rem);
+    margin-inline: auto;
+  }
+  /* Under the editor on a phone, before the Inspector, and only its top. */
+  @media (max-width: 63.99rem) {
+    .stage > .min-w-0 {
+      display: contents;
+    }
+    .stage {
+      display: flex;
+      flex-direction: column;
+    }
+    .stage .pane,
+    .stage figure {
+      width: 100%;
+      margin-top: 0;
+    }
+    .stage figure {
+      order: 3;
+    }
+    .runner {
+      order: 2;
+      width: 15rem;
+      max-height: 25rem;
+      overflow: hidden;
+      border-bottom: 1px solid rgb(255 255 255 / 0.2);
+    }
+  }
+  .runner-bar {
+    position: relative;
+    margin-bottom: 0.7rem;
+    border-radius: 0.6rem;
+    background: #2b2f38;
+    color: #fff;
+  }
+  .runner-bar span {
+    flex: 1;
+    margin-right: 2.1rem;
+    text-align: center;
+    font-weight: 600;
+  }
+  .get {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem 2.5rem;
+    align-items: center;
+    border-top: 1px solid rgb(255 255 255 / 0.15);
+    padding-block: 1.25rem;
+  }
+  @media (min-width: 80rem) {
+    .get {
+      grid-template-columns: 14.75rem 1fr 40.5rem;
+    }
+  }
+  .get :global(svg) {
+    flex-shrink: 0;
+  }
+  .get code {
+    min-width: 0;
+  }
+  @media (max-width: 39.99rem) {
+    .get .cmd {
+      font-size: 0.74rem;
+    }
+  }
+  .get .cmd {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .hang {
+    padding-left: 2ch;
+    text-indent: -2ch;
+  }
+  .cmd {
+    border-radius: 0.75rem;
+    background: rgb(0 0 0 / 0.32);
+    padding: 0.85rem 1rem;
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    line-height: 1.7;
+    color: var(--color-jade-200);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+</style>
+
+<script>
+  // The save happens once by itself when the stage is on screen; after that the button does it.
+  document.querySelectorAll<HTMLElement>('[data-save]').forEach((stage) => {
+    const flip = () => { stage.dataset.save = stage.dataset.save === 'before' ? 'after' : 'before'; };
+    let timer = 0;
+    stage.querySelector('[data-save-play]')!.addEventListener('click', () => {
+      clearTimeout(timer);
+      seen.disconnect();
+      flip();
+    });
+    const seen = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      seen.disconnect();
+      stage.querySelectorAll('img').forEach((img) => (img.loading = 'eager'));
+      timer = window.setTimeout(flip, 2200);
+    }, { threshold: 0.45 });
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) seen.observe(stage);
+  });
+</script>

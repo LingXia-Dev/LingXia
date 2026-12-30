@@ -19,7 +19,7 @@ const cols = [
       { label: L.jinshu, href: '#jinshu' },
       { label: L.development, href: '#development' },
       { label: L.adaptive, href: '#adaptive' },
-      { label: L.architecture, href: '#architecture' },
+      { label: L.build, href: '#build' },
     ],
   },
   {
@@ -46,7 +46,7 @@ const year = new Date().getFullYear();
 
 <footer class="relative border-t border-line">
   <div class="wrap py-14">
-    <div class="grid gap-10 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
+    <div class="grid grid-cols-2 gap-10 max-lg:[&>:first-child]:col-span-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
       <div class="max-w-xs">
         <Logo size={30} />
         <p class="mt-4 text-sm leading-relaxed text-fg-muted">{t.footer.tagline}</p>

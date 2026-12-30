@@ -1,0 +1,258 @@
+{
+  "trip.title": {
+    "defaultMessage": "Lakeside loop",
+    "description": "Name of the walk."
+  },
+  "trip.place": {
+    "defaultMessage": "Two days · North shore",
+    "description": "Length and place of the walk."
+  },
+  "trip.back": {
+    "defaultMessage": "Back",
+    "description": "Back button."
+  },
+  "trip.save": {
+    "defaultMessage": "Save",
+    "description": "Bookmark button."
+  },
+  "trip.share": {
+    "defaultMessage": "Share",
+    "description": "Share button."
+  },
+  "trip.distance": {
+    "defaultMessage": "Distance",
+    "description": "Fact label."
+  },
+  "trip.climb": {
+    "defaultMessage": "Climb",
+    "description": "Fact label."
+  },
+  "trip.time": {
+    "defaultMessage": "Walking",
+    "description": "Fact label."
+  },
+  "trip.hours": {
+    "defaultMessage": "7 h",
+    "description": "Walking time."
+  },
+  "trip.profile": {
+    "defaultMessage": "Elevation",
+    "description": "Heading of the elevation chart."
+  },
+  "trip.profileNote": {
+    "defaultMessage": "Metres above the sea",
+    "description": "Unit of the elevation chart."
+  },
+  "trip.days": {
+    "defaultMessage": "The route",
+    "description": "Heading of the day list."
+  },
+  "trip.day1": {
+    "defaultMessage": "Trailhead to the north shore",
+    "description": "Day one."
+  },
+  "trip.day1Note": {
+    "defaultMessage": "9.4 km · lunch at the boathouse",
+    "description": "Day one, detail."
+  },
+  "trip.day2": {
+    "defaultMessage": "Over the ridge and home",
+    "description": "Day two."
+  },
+  "trip.day2Note": {
+    "defaultMessage": "8.2 km · leave before nine",
+    "description": "Day two, detail."
+  },
+  "trip.start": {
+    "defaultMessage": "Start walking",
+    "description": "Main action."
+  },
+  "trip.listen": {
+    "defaultMessage": "Audio guide",
+    "description": "Opens the audio guide."
+  },
+  "trip.journal": {
+    "defaultMessage": "Journal",
+    "description": "Opens the journal."
+  },
+  "listen.title": {
+    "defaultMessage": "Night on the north shore",
+    "description": "Chapter of the audio guide."
+  },
+  "listen.chapter": {
+    "defaultMessage": "Audio guide · Chapter 4",
+    "description": "Chapter line."
+  },
+  "listen.play": {
+    "defaultMessage": "Play",
+    "description": "Play button."
+  },
+  "listen.pause": {
+    "defaultMessage": "Pause",
+    "description": "Pause button."
+  },
+  "listen.back": {
+    "defaultMessage": "Back 15 seconds",
+    "description": "Skip button."
+  },
+  "listen.next": {
+    "defaultMessage": "Next chapter",
+    "description": "Next button."
+  },
+  "listen.sleep": {
+    "defaultMessage": "Sleep timer",
+    "description": "Sleep timer button."
+  },
+  "listen.place": {
+    "defaultMessage": "Position",
+    "description": "Name of the position slider."
+  },
+  "listen.line": {
+    "defaultMessage": "When the wind drops, the lake holds every star twice.",
+    "description": "The sentence being read."
+  },
+  "journal.title": {
+    "defaultMessage": "Journal",
+    "description": "Page title."
+  },
+  "journal.day": {
+    "defaultMessage": "Saturday, north shore",
+    "description": "Heading of the entry."
+  },
+  "journal.entry": {
+    "defaultMessage": "What do you want to remember?",
+    "description": "Placeholder of the entry."
+  },
+  "journal.text": {
+    "defaultMessage": "The ridge was clear by nine. We had the whole shore to ourselves, and the water was so still",
+    "description": "The entry as it is being written."
+  },
+  "journal.done": {
+    "defaultMessage": "Done",
+    "description": "Ends the entry."
+  },
+  "journal.weather": {
+    "defaultMessage": "Clear, 14°",
+    "description": "Weather tag."
+  },
+  "journal.walked": {
+    "defaultMessage": "9.4 km walked",
+    "description": "Distance tag."
+  },
+  "packing.title": {
+    "defaultMessage": "Packing list",
+    "description": "Page title."
+  },
+  "packing.new": {
+    "defaultMessage": "New item",
+    "description": "Name of the text field."
+  },
+  "packing.hint": {
+    "defaultMessage": "Add an item",
+    "description": "Placeholder of the text field."
+  },
+  "packing.add": {
+    "defaultMessage": "Add",
+    "description": "Adds the item."
+  },
+  "journal.earlier": {
+    "defaultMessage": "Earlier",
+    "description": "Heading of the older entries."
+  },
+  "journal.friday": {
+    "defaultMessage": "Friday, the trailhead",
+    "description": "An older entry."
+  },
+  "journal.fridayNote": {
+    "defaultMessage": "Twelve photos",
+    "description": "Detail of an older entry."
+  },
+  "plan.title": {
+    "defaultMessage": "Plan the week",
+    "description": "Page title."
+  },
+  "plan.note": {
+    "defaultMessage": "Five days around the lake",
+    "description": "Under the title."
+  },
+  "plan.pace": {
+    "defaultMessage": "Pace",
+    "description": "Name of the pace choice."
+  },
+  "plan.easy": {
+    "defaultMessage": "Easy",
+    "description": "A pace."
+  },
+  "plan.steady": {
+    "defaultMessage": "Steady",
+    "description": "A pace."
+  },
+  "plan.brisk": {
+    "defaultMessage": "Brisk",
+    "description": "A pace."
+  },
+  "plan.climb": {
+    "defaultMessage": "Climb by day, in metres",
+    "description": "Title of the bar chart."
+  },
+  "plan.rest": {
+    "defaultMessage": "Lunch break",
+    "description": "Name of the slider."
+  },
+  "plan.minutes": {
+    "defaultMessage": "{n} min",
+    "description": "Value of the slider."
+  },
+  "plan.alerts": {
+    "defaultMessage": "Weather alerts",
+    "description": "A switch."
+  },
+  "plan.water": {
+    "defaultMessage": "Water for nine kilometres",
+    "description": "To pack."
+  },
+  "plan.lamp": {
+    "defaultMessage": "Head torch and batteries",
+    "description": "To pack."
+  },
+  "plan.packed": {
+    "defaultMessage": "Packed",
+    "description": "Name of the progress bar."
+  },
+  "plan.packedValue": {
+    "defaultMessage": "9 of 12",
+    "description": "Value of the progress bar."
+  },
+  "packing.tent": {
+    "defaultMessage": "Tent and poles",
+    "description": "An item on the packing list."
+  },
+  "packing.bags": {
+    "defaultMessage": "Sleeping bags",
+    "description": "An item on the packing list."
+  },
+  "packing.stove": {
+    "defaultMessage": "Stove and fuel",
+    "description": "An item on the packing list."
+  },
+  "packing.rain": {
+    "defaultMessage": "Rain jackets",
+    "description": "An item on the packing list."
+  },
+  "packing.aid": {
+    "defaultMessage": "First-aid kit",
+    "description": "An item on the packing list."
+  },
+  "packing.lamp": {
+    "defaultMessage": "Head torch",
+    "description": "An item on the packing list."
+  },
+  "packing.map": {
+    "defaultMessage": "Paper map",
+    "description": "An item on the packing list."
+  },
+  "packing.coffee": {
+    "defaultMessage": "Good coffee",
+    "description": "An item on the packing list."
+  }
+}

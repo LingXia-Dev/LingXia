@@ -5,7 +5,7 @@ sidebar:
   order: 6
 ---
 
-**Liuli**（琉璃）是 LingXia 为 GPU View 页面准备的设计系统：按钮、表单项、菜单、底部面板、列表、表格、列表–详情布局等，另有图表包和块文档包。组件以 TSX 源码形式与你的页面一起编译，因此在 Android、iOS、macOS、HarmonyOS 和 Windows 上布局一致、无障碍树一致。Liuli 有自己的版本线，目前为 0.1，组件的属性仍可能随版本调整。
+**Liuli**（琉璃）是 LingXia 为 GPU View 页面准备的设计系统：按钮、表单项、菜单、底部面板、列表、表格、列表–详情布局等，另有图表包和块文档包。组件以 TSX 源码形式与你的页面一起编译，因此在 Android、iOS、macOS、HarmonyOS 和 Windows 上布局一致、无障碍树一致。Liuli 有自己的版本线，尚未到 1.0，组件的属性仍可能随版本调整。
 
 | 包 | 内容 |
 |---|---|
@@ -58,7 +58,13 @@ lingxia ui info Button
 
 ## 主题
 
-Liuli 和你自己的类名读取同一套主题角色（`bg-surface`、`text-muted`、`bg-accent-solid` 等），所以会一起跟随浅色、深色和高对比度。在 lxapp 根目录放一个 `theme.json` 就能给它独立的外观，一个强调色即可推导出其余颜色：
+Liuli 和你自己的类名读取同一套主题角色（`bg-surface`、`text-muted`、`bg-accent-solid` 等），所以会一起跟随浅色、深色和高对比度。在 lxapp 根目录放一个 `theme.json` 就能给它独立的外观。一个颜色就是一套完整的主题：
+
+```json
+{ "accent": "#0f766e" }
+```
+
+浅色、深色和高对比度都由它推算而来。只有想要不同的效果时，才需要再写 `colors`、`radius`、`font` 等内容。
 
 ```bash
 lingxia theme new       # 从一个强调色开始一个主题文件
@@ -66,9 +72,13 @@ lingxia theme check     # 检查浅色、深色、高对比度下的每组对比
 lingxia theme preview   # 在 Runner 中以该主题运行 lxapp
 ```
 
-任何一组颜色对比度不达标，构建都会失败。没有 `theme.json` 时，页面使用宿主的主题。样式与主题详见 [Styling](../../../view/styling/)（英文）。
+任何一组颜色对比度不达标，构建都会失败。没有 `theme.json` 时，页面使用宿主的主题。主题文件的全部内容见 [Theme](../../../view/theme/)（英文）。
 
-你自己的 token（`@theme`、`@utility`、`@font-face`）写在 `theme/index.css` 里；构建会把它应用到每个页面，页面不需要也不能再 import 它。构建还会把主题的字号、圆角、间距和动效档位写到 `.lingxia/theme/tokens.css`。在 `theme.json` 里加上 `"names": "@liulidesign/core"`，这个文件就会同时带上 Liuli 的命名；在 `theme/index.css` 里 `@import "../.lingxia/theme/tokens.css";` 可让编辑器补全它们，WebView 页面的 Tailwind 入口 import 它即可跟随主题。
+**玻璃。** 菜单、选择器和操作面板本身就是玻璃。浮在内容之上的控件，可以给 `Button`、`IconButton` 或 `ButtonGroup` 传 `variant="glass"`，或在自己的元素上加 `glass-regular`。供人阅读的内容保持实色。高对比度、降低透明度以及性能不足的设备会改用实色，所以两种样子都要检查；在 `theme.json` 中写 `"glass": "solid"` 可整体关闭。详见 [Styling](../../../view/styling/#glass-on-floating-controls)（英文）。
+
+**用户自己的主题。** 应用的 [Control app](../control-app/) 可以提供一个设置页，用 `lx.control.preferences.theme` 修改产品的颜色、圆角和玻璃。`check` 判断一个选择是否看得清，`repair` 会调整看不清的选择。自带 `theme.json` 的 lxapp 保持自己的主题。
+
+你自己的 token（`@theme`、`@utility`、`@font-face`）写在 `theme/index.css` 里；构建会把它应用到每个页面，页面不需要也不能再 import 它。构建还会把主题的字号、圆角、间距和动效档位写到 `.lingxia/theme/tokens.css`。在 `theme/index.css` 里 `@import "../.lingxia/theme/tokens.css";` 可让编辑器补全它们，WebView 页面的 Tailwind 入口 import 它即可跟随主题。
 
 ## 锦书（Jinshu）
 
@@ -119,4 +129,4 @@ Agent 通过同一个 source 写入，结果由人决定：
 - **可建议**——`suggest` 模式下，修改以建议的形式留在原处，逐词标出差异，等待接受或拒绝。人正在输入的块，agent 的修改会自动转为建议。
 - **可接入**——`createJinshuTools({ documents })` 返回五个 agent 工具（`jinshu_list`、`_read`、`_edit`、`_undo`、`_save`），由宿主提供给它的 agent。
 
-文档以 JSON 保存；设置 `format: 'markdown'` 后保存为普通 Markdown 文件。`JinshuView` 用于阅读，`JinshuDiff` 用于对比两个版本。锦书面向一个人和他们的 agent：两个人保存同一份文档时需要处理版本冲突，不支持多人实时协同。
+文档以 JSON 保存；设置 `format: 'markdown'` 后保存为普通 Markdown 文件。`JinshuView` 用于阅读，`JinshuDiff` 用于对比两个版本。锦书面向一个人和他们的 agent。另一个窗口、agent 或文件本身带来的改动会自动合并，拿不准时会询问用户；不支持多人实时协同。

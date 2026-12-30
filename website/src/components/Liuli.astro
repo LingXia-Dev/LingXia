@@ -1,10 +1,10 @@
 ---
-import { Image } from 'astro:assets';
-import type { ImageMetadata } from 'astro';
 import SectionHeading from './SectionHeading.astro';
+import { Image } from 'astro:assets';
+import { frame } from '~/lib/frames';
 import Icon from './Icon.astro';
 import { guideUrl } from '~/lib/url';
-import { LIULI_COUNT, LIULI_VERSION, fill, liuliPackages } from '~/lib/release';
+import { LIULI_COUNT, fill, liuliPackages } from '~/lib/release';
 import type { Lang, T } from '~/i18n/ui';
 
 interface Props {
@@ -12,40 +12,15 @@ interface Props {
   lang: Lang;
 }
 const { t, lang } = Astro.props;
-
-const files = import.meta.glob<{ default: ImageMetadata }>('../assets/screens/*.webp', { eager: true });
-const shot = (name: string) => {
-  const found = files[`../assets/screens/${name}.webp`];
-  if (!found) throw new Error(`missing screenshot ${name}`);
-  return found.default;
-};
-
-type ShotName = keyof T['liuli']['shots'];
-const phones: ShotName[] = ['conversation', 'dashboard', 'settings', 'sign-in', 'list-detail', 'calendar'];
-const charts: { name: keyof T['liuli']['charts']; wide?: boolean; dense?: boolean }[] = [
-  { name: 'sankey', wide: true }, { name: 'pie' },
-  { name: 'radar' }, { name: 'treemap', wide: true, dense: true },
-  { name: 'candlestick', wide: true, dense: true }, { name: 'rings' },
-];
 const themes = ['light', 'dark'] as const;
 ---
 
 <section id="liuli" class="section overflow-hidden bg-paper-2" data-shots="light">
   <div class="wrap">
-    <SectionHeading eyebrow={t.liuli.eyebrow} title={fill(t.liuli.title, { n: LIULI_COUNT })} subtitle={t.liuli.subtitle} />
+    <SectionHeading title={fill(t.liuli.title, { n: LIULI_COUNT })} subtitle={t.liuli.subtitle} />
 
-    <div class="reveal mt-10 flex flex-wrap items-center justify-between gap-x-8 gap-y-5 border-t border-line pt-5">
-      <ul class="flex flex-wrap gap-x-8 gap-y-2 text-sm text-fg-muted">
-        {
-          liuliPackages.map((p) => (
-            <li>
-              <strong class="font-display text-[1.05rem] font-semibold text-fg">{p.count}</strong>
-              <span class="ml-1.5">{t.liuli.packages[p.id]}</span>
-            </li>
-          ))
-        }
-        <li class="text-fg-dim">{fill(t.liuli.status, { v: LIULI_VERSION })}</li>
-      </ul>
+    <div class="reveal mt-10 flex flex-wrap items-center justify-between gap-x-8 gap-y-5">
+      <p class="text-fg-muted">{liuliPackages.map((p) => `${p.count} ${t.liuli.packages[p.id]}`).join(' · ')}</p>
       <div role="group" aria-label={t.liuli.themeLabel} class="seg">
         <button type="button" aria-pressed="true" data-shot-theme="light">{t.liuli.light}</button>
         <button type="button" aria-pressed="false" data-shot-theme="dark">{t.liuli.dark}</button>
@@ -53,90 +28,34 @@ const themes = ['light', 'dark'] as const;
     </div>
   </div>
 
-  <div class="strip no-scrollbar reveal mt-10 overflow-x-auto pb-6" tabindex="0" role="region" aria-label={t.liuli.stripLabel}>
-    <div class="flex w-max gap-5 lg:grid lg:w-auto lg:grid-cols-6">
-      {
-        phones.map((name) => (
-          <figure class="w-[11.5rem] shrink-0 sm:w-[13.5rem] lg:w-auto">
-            <div class="phone">
-              {themes.map((theme) => (
-                <Image src={shot(`phone-${name}-${theme}`)} alt={t.liuli.shots[name]} widths={[220, 440]} sizes="13.5rem" loading="lazy" class={`shot-${theme} block aspect-[9/17] w-full object-cover object-top`} />
-              ))}
-            </div>
-            <figcaption class="mt-3 text-sm text-fg-muted">{t.liuli.shots[name]}</figcaption>
-          </figure>
-        ))
-      }
+  <div class="wall no-scrollbar reveal" tabindex="0" role="region" aria-label={t.liuli.wallAlt}>
+    <div class="window">
+      {themes.map((theme) => <Image src={frame(`wall-wide-${theme}-${lang}`)} alt={t.liuli.wallAlt} widths={[1100, 1600, 2400]} sizes="(min-width: 80rem) 1216px, max(92vw, 58rem)" loading="lazy" class={`shot-${theme} h-auto w-full`} />)}
     </div>
   </div>
 
   <div class="wrap">
-    <h3 class="label mt-10">{t.liuli.chartsLabel}</h3>
-    <div class="mt-4 grid gap-4 lg:grid-cols-3">
-      {
-        charts.map(({ name, wide, dense }) => (
-          <figure class:list={['chart-tile reveal', wide && 'lg:col-span-2', dense && 'dense']}>
-            <figcaption>{t.liuli.charts[name]}</figcaption>
-            {themes.map((theme) => (
-              <Image src={shot(`chart-${name}-${theme}`)} alt={t.liuli.charts[name]} widths={wide ? [640, 1280, 1600] : [360, 720]} sizes={wide ? '(min-width: 1024px) 780px, 88vw' : '(min-width: 1024px) 360px, 80vw'} loading="lazy" class={`shot-${theme}`} />
-            ))}
-          </figure>
-        ))
-      }
-    </div>
-
-    <div class="reveal mt-10 grid gap-x-12 gap-y-5 border-t border-line pt-6 md:grid-cols-[1fr_auto] md:items-center">
-      <p class="text-sm text-fg-muted">
+    <ul class="reveal mt-9 hidden flex-wrap gap-2 text-sm sm:flex" aria-label={t.liuli.kindsLabel}>{t.liuli.kinds.map((k) => <li class="rounded-full bg-white px-3.5 py-1.5">{k}</li>)}</ul>
+    <div class="reveal mt-9 grid gap-x-12 gap-y-5 md:grid-cols-[1fr_auto] md:items-center">
+      <p class="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-fg-muted">
         {t.liuli.findLabel}
-        <code class="ml-2 inline-block rounded-md bg-ink-900 px-2.5 py-1 font-mono text-[0.78rem] text-jade-200">lingxia ui search "a row with a status"</code>
+        <code class="rounded-md bg-ink-900 px-2.5 py-1 font-mono text-[0.78rem] text-jade-200">lingxia ui search "a row with a status"</code>
       </p>
       <a href={guideUrl(lang, 'design-system')} class="text-link">{t.liuli.cta}<Icon name="arrow" size={15} /></a>
     </div>
-    <p class="mt-4 text-[0.8rem] text-fg-dim">{t.liuli.note}</p>
   </div>
 </section>
 
 <style>
-  .strip {
-    padding-inline: max(1.25rem, calc((100vw - 80rem) / 2 + 2rem));
-    scroll-padding-inline: 1.25rem;
+  .wall {
+    overflow-x: auto;
+    margin-top: 2rem;
+    padding: 0 max(1.25rem, calc((100vw - 76rem) / 2)) 2.5rem;
   }
-  @media (min-width: 640px) {
-    .strip {
-      padding-inline: max(2rem, calc((100vw - 80rem) / 2 + 2rem));
-    }
-  }
-  .chart-tile {
-    display: flex;
-    flex-direction: column;
-    border: 1px solid var(--color-line);
-    border-radius: 1rem;
-    background: #fff;
-    padding: 1.1rem 1.25rem 1.25rem;
-    transition: background 0.2s;
-  }
-  /* Too fine to read at phone width */
-  @media (max-width: 63.99rem) {
-    .chart-tile.dense {
-      display: none;
-    }
-  }
-  .chart-tile figcaption {
-    font-size: 0.85rem;
-    font-weight: 600;
-  }
-  .chart-tile img {
-    margin-block: auto;
-    width: 100%;
-    height: auto;
-    max-height: 14rem;
-    object-fit: contain;
-    padding-top: 0.75rem;
-  }
-  [data-shots='dark'] .chart-tile {
-    background: #181d28;
-    color: #e8eef5;
-    border-color: transparent;
+  /* A small screen looks along the wall at a size it can read. */
+  .wall .window {
+    width: max(100%, 58rem);
+    border-radius: 1.25rem;
   }
   [data-shots='light'] .shot-dark,
   [data-shots='dark'] .shot-light {

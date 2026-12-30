@@ -3,9 +3,11 @@
 interface Props {
   name: 'android' | 'ios' | 'macos' | 'windows' | 'harmony';
   size?: number;
+  /** In the text's colour, for a dark or coloured ground. */
+  mono?: boolean;
   class?: string;
 }
-const { name, size = 26, class: cls = '' } = Astro.props;
+const { name, size = 26, mono = false, class: cls = '' } = Astro.props;
 
 const marks: Record<Props['name'], { color: string; art: string }> = {
   android: {
@@ -33,4 +35,4 @@ const marks: Record<Props['name'], { color: string; art: string }> = {
 const { color, art } = marks[name];
 ---
 
-<svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" style={`color:${color}`} aria-hidden="true" class={cls} set:html={art} />
+<svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" style={mono ? undefined : `color:${color}`} aria-hidden="true" class={cls} set:html={art} />

@@ -1,0 +1,19 @@
+{
+  "name": "lakeside",
+  "private": true,
+  "description": "The walking guide on the website's pictures. It runs on a phone to be photographed; nothing imports it.",
+  "type": "module",
+  "scripts": {
+    "prepare": "lingxia-prepare"
+  },
+  "dependencies": {
+    "@lingxia/view": "file:../../packages/lingxia-view",
+    "@liulidesign/charts": "file:../../packages/liuli/charts",
+    "@liulidesign/core": "file:../../packages/liuli/core"
+  },
+  "devDependencies": {
+    "@lingxia/logic": "file:../../packages/lingxia-logic",
+    "@lingxia/test": "file:../../packages/lingxia-test",
+    "typescript": "^5.7.2"
+  }
+}

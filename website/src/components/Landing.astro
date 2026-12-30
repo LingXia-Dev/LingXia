@@ -3,13 +3,13 @@ import Base from '~/layouts/Base.astro';
 import Nav from './Nav.astro';
 import Hero from './Hero.astro';
 import ViewEngine from './ViewEngine.astro';
+import Look from './Look.astro';
 import Liuli from './Liuli.astro';
 import Jinshu from './Jinshu.astro';
 import Features from './Features.astro';
 import Tooling from './Tooling.astro';
 import ShellPreview from './ShellPreview.astro';
-import Architecture from './Architecture.astro';
-import AiNative from './AiNative.astro';
+import Build from './Build.astro';
 import Start from './Start.astro';
 import Footer from './Footer.astro';
 import Interactions from './Interactions.astro';
@@ -27,13 +27,13 @@ const t = getT(lang);
   <main id="main">
     <Hero t={t} lang={lang} />
     <ViewEngine t={t} lang={lang} />
+    <Build t={t} lang={lang} />
+    <Look t={t} lang={lang} />
     <Liuli t={t} lang={lang} />
-    <Jinshu t={t} lang={lang} />
-    <Features t={t} lang={lang} />
     <Tooling t={t} lang={lang} />
+    <Jinshu t={t} lang={lang} />
     <ShellPreview t={t} lang={lang} />
-    <Architecture t={t} lang={lang} />
-    <AiNative t={t} lang={lang} />
+    <Features t={t} lang={lang} />
     <Start t={t} lang={lang} />
   </main>
   <Footer t={t} lang={lang} />
