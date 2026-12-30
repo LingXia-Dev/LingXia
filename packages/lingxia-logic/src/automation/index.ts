@@ -979,14 +979,27 @@ export interface PageStageMedians {
   view: number;
   /** Of `view`, evaluating the page's View code. */
   viewEval: number;
-  /** Transfer and decoding of View records, when the host reports them. */
+  /** Time spent transferring View records, when reported. */
   viewTransfer?: number;
+  /** Time spent decoding View records, when reported. */
   viewDecode?: number;
   /** Adjacent presentations within the stage window, grouped by Logic revision.
    * The first sample is excluded. An empty group has no worker p95. */
   byRevision?: {
-    changed: { frames: number; workerP95: number | null };
-    repeated: { frames: number; workerP95: number | null };
+    /** Frames with a different Logic revision from the preceding presentation. */
+    changed: {
+      /** Number of frames in this group. */
+      frames: number;
+      /** 95th percentile of worker time in milliseconds, or `null` for an empty group. */
+      workerP95: number | null;
+    };
+    /** Frames with the same Logic revision as the preceding presentation. */
+    repeated: {
+      /** Number of frames in this group. */
+      frames: number;
+      /** 95th percentile of worker time in milliseconds, or `null` for an empty group. */
+      workerP95: number | null;
+    };
   };
   /** Layout. */
   layout: number;
