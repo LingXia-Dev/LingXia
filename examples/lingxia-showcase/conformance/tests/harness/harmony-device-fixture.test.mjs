@@ -26,6 +26,23 @@ function bmp(signedHeight) {
   return raw;
 }
 
+test('orientation reads the focused window detail and rejects missing evidence', async t => {
+  let list = 'Focus window: 2201\r\n';
+  let detail = 'Orientation: 8\r\n';
+  const base = await serve(t, { hdc: async args => {
+    assert.deepEqual(args.slice(0, 5), ['shell', 'hidumper', '-s', 'WindowManagerService', '-a']);
+    if (args[5] === '-a') return list;
+    assert.equal(args[5], '-w 2201');
+    return detail;
+  } });
+  const read = () => fetch(base + '/orientation');
+  assert.deepEqual(await (await read()).json(), { orientation: 8 });
+  detail = 'WindowRect: [ 0, 0, 1084, 2412 ]';
+  assert.equal((await read()).status, 500);
+  list = 'All Focus window: 2201';
+  assert.equal((await read()).status, 500);
+});
+
 test('pixels read a BMP either way up', () => {
   for (const height of [2, -2]) {
     assert.deepEqual(bmpPixels(bmp(height), [[0, 0], [1, 0], [0, 1], [1, 1]]),

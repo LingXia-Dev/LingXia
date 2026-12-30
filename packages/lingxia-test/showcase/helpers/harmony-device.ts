@@ -27,6 +27,7 @@ export function harmonyDevice(t: Fixture) {
   const nodes = async (): Promise<HarmonyNode[]> => (await request<{ nodes: HarmonyNode[] }>('layout')).nodes;
   return {
     nodes,
+    requestedOrientation: async () => (await request<{ orientation: number }>('orientation')).orientation,
     /** Colours of the composited screen (every window and surface) at screen pixels, as `[r, g, b]`. */
     pixels: async (points: readonly (readonly [number, number])[]) =>
       (await request<{ pixels: [number, number, number][] }>('pixels', { points })).pixels,

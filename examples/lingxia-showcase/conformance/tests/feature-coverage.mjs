@@ -20,7 +20,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const examples = join(here, '../../..');
 const repo = join(examples, '..');
 const lxapps = ['lxapp', 'conformance'].map((dir) => join(examples, 'lingxia-showcase', dir));
-const USER_PATH = /\.(click|dblclick|fill|type|press|selectOption|swipe|drag|fling|pullToRefresh|touch|tap)\(|\bturn\(/;
+const USER_PATH = /\.(click|dblclick|fill|type|press|selectOption|swipe|edgeBack|drag|fling|pullToRefresh|touch|tap)\(|\bturn\(/;
 
 const json = (path) => JSON.parse(readFileSync(path, 'utf8'));
 

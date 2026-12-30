@@ -68,6 +68,16 @@ export function createHarmonyDeviceFixture({ hdc, screen }, token = randomBytes(
     try {
       const operation = path.slice(token.length + 2);
       if (request.method === 'GET' && operation === 'health') return done(200, { ok: true });
+      if (request.method === 'GET' && operation === 'orientation') {
+        // The all-windows table can show 0 even while a page forces landscape.
+        const list = await hdc(['shell', 'hidumper', '-s', 'WindowManagerService', '-a', '-a']);
+        const id = list.match(/^Focus window: +(\d+)\s*$/m)?.[1];
+        if (!id) throw new Error('no focused Harmony window');
+        const window = await hdc(['shell', 'hidumper', '-s', 'WindowManagerService', '-a', `-w ${id}`]);
+        const match = window.match(/^Orientation: +(\d+)\s*$/m);
+        if (!match) throw new Error('missing focused window orientation');
+        return done(200, { orientation: Number(match[1]) });
+      }
       if (request.method === 'GET' && operation === 'layout') {
         const remote = `/data/local/tmp/lingxia-layout-${token}.json`;
         try {
