@@ -123,8 +123,8 @@ export const statusDomains = new Map([
   ['AgentUndoResult.status', "what came of an agent's undo (applied, withdrawn, unchanged, refused)"],
   ['AnswerResult.status', "what came of the person's answer (settled, canceled, refused, failed, none-waiting)"],
   ['SaveRequestResult.status', "what came of an agent's request to save (saved, waiting, refused, failed)"],
-  ['MoveDraftResult.status', 'what came of moving a draft to another key (moved, unchanged, refused)'],
-  ['RemoveResult.status', 'what came of deleting a document (removed, failed)'],
+  ['MoveDraftResult.status', 'what came of moving a draft to another key (moved, unchanged, refused, failed)'],
+  ['RemoveResult.status', 'what came of deleting a document (removed, refused, failed)'],
 ]);
 
 // The shared vocabularies: by the union's name or the prop's.
