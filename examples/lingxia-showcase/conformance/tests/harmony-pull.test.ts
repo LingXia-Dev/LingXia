@@ -9,7 +9,7 @@ import { bindFixture } from '@lingxia/test/showcase/helpers/poll.js';
 // GPU page must give up the drag at its top so the host's refresh takes it.
 test('pull down from the screen to refresh, then refresh again', {
   id: 'HARMONY-PULL-GESTURE-001', app: SHOWCASE_APP_ID,
-  covers: ['page.refresh', 'PageSetup.onRefresh'],
+  covers: ['page:pullToRefresh', 'page.refresh', 'PageSetup.onRefresh'],
   requires: { args: ['harmonyDevice'] },
   reason: 'requires the Harmony device fixture',
   start: { page: 'pull-to-refresh' }, timeout: 60_000,
@@ -24,8 +24,8 @@ test('pull down from the screen to refresh, then refresh again', {
   const strip = await refreshStrip(t, view, device, width);
   for (let gesture = 0; gesture < 2; gesture++) {
     const before = (await page.data()).refreshCount;
-    await device.swipe({ x1: Math.round(width / 2), x2: Math.round(width / 2),
-      y1: Math.round(height * .22), y2: Math.round(height * .75), velocity: 1200 });
+    await t.step('gesture.swipe pull', () => device.swipe({ x1: Math.round(width / 2), x2: Math.round(width / 2),
+      y1: Math.round(height * .22), y2: Math.round(height * .75), velocity: 1200 }));
     await expect.poll(async () => (await page.data()).refreshCount).toBe(before + 1);
     await expect(view.testId('pull-refresh-count')).toHaveText(String(before + 1));
     await strip.visible();
