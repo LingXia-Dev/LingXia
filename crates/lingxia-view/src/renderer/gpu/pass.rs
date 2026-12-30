@@ -13,7 +13,7 @@ type State = Option<(vello_gpu::Renderer, vello_gpu::Resources)>;
 pub(crate) struct SceneRenderer {
     state: Arc<Mutex<State>>,
     pub(super) loss: super::device::DeviceLoss,
-    /// Render calls so far: the glyph atlas ages its entries by them.
+    /// Atlas age in render calls, advanced past every cached scene on reset.
     renders: Arc<AtomicU64>,
 }
 
@@ -118,6 +118,20 @@ impl SceneRenderer {
         self.loss.check()?;
         created(&mut state, device, queue, 256, 256);
         Ok(())
+    }
+
+    /// The caller excludes every draw from recording through submission. Resetting
+    /// Vello shrinks its largest layer pages and upload buffers but drops the atlas
+    /// too, so age out every presenter's recorded glyphs before the next draw.
+    pub(super) fn shrink(&self) {
+        if let Ok(mut state) = self.state.lock()
+            && self.loss.check().is_ok()
+            && let Some((renderer, resources)) = state.as_mut()
+        {
+            renderer.reset_and_shrink(resources);
+            self.renders
+                .fetch_add(super::ATLAS_REFRESH + 1, Ordering::Relaxed);
+        }
     }
 
     pub(crate) fn renders(&self) -> u64 {

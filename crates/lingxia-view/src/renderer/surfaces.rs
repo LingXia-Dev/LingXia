@@ -332,16 +332,18 @@ pub fn release_transient() {
     let presenters: Vec<Shared> = registry()
         .map(|surfaces| surfaces.values().cloned().collect())
         .unwrap_or_default();
-    let mut contexts = Vec::new();
     for presenter in presenters {
         if let Ok(mut presenter) = lock(&presenter) {
             presenter.release_transient();
-            contexts.push(presenter.context());
         }
     }
+    // Pages share the retained domain, which can also outlive the last presenter.
+    let context = retained().clone();
+    if let Some(context) = &context {
+        context.shrink_renderers();
+    }
     drop(_binding);
-    // Pages share one device.
-    if let Some(context) = contexts.pop() {
+    if let Some(context) = context {
         context.reclaim();
     }
 }

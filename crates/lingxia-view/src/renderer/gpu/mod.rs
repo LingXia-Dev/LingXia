@@ -112,6 +112,17 @@ impl Context {
         }
     }
 
+    /// Only under the surface registry's exclusive GPU binding, never on page hide.
+    pub(super) fn shrink_renderers(&self) {
+        let renderers: Vec<_> = match self.1.lock() {
+            Ok(registry) => registry.values().cloned().collect(),
+            Err(_) => return,
+        };
+        for renderer in renderers {
+            renderer.shrink();
+        }
+    }
+
     pub fn renderer_count(&self) -> Result<usize, String> {
         Ok(self
             .1
@@ -2060,6 +2071,40 @@ mod tests {
             .unwrap()
             .layout(160, 120, 2.0)
             .unwrap()
+    }
+
+    #[test]
+    fn shrinking_the_shared_renderer_invalidates_other_pages_glyphs() {
+        let context = Context::default();
+        let mut first = Presenter::headless(context.clone()).expect("GPU adapter required");
+        let mut second = Presenter::headless(context.clone()).unwrap();
+        assert_eq!(context.renderer_count().unwrap(), 1);
+        let display = labelled("First page");
+        let mut job = first.offscreen(1, &display).unwrap();
+        let pixels = |job: &PrepareJob| {
+            read_texture(
+                &job.device,
+                &job.queue,
+                job.target.as_ref().unwrap().texture(),
+            )
+            .unwrap()
+        };
+        job.run(&display).unwrap();
+        let before = pixels(&job);
+        first.release_transient();
+        job.run(&display).unwrap();
+        assert!(
+            job.scene_cache_hit,
+            "hiding one page must not reset the atlas"
+        );
+
+        context.shrink_renderers();
+        second.draw_offscreen(1, &labelled("XYZ 123")).unwrap();
+        job.run(&display).unwrap();
+        assert!(!job.scene_cache_hit, "reused a scene from the old atlas");
+        assert!(pixels(&job) == before, "text changed after memory pressure");
+        job.run(&display).unwrap();
+        assert!(job.scene_cache_hit, "new scenes should still be cached");
     }
 
     #[test]
