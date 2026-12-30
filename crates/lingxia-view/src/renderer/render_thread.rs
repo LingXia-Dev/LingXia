@@ -83,9 +83,9 @@ static QUEUE: LazyLock<Arc<(Mutex<VecDeque<Job>>, Condvar)>> = LazyLock::new(|| 
                         drawn,
                     } => {
                         let backend = drawn.backend;
-                        let result =
-                            catch_unwind(AssertUnwindSafe(|| (backend.prepare)(surface, &display, revision)))
-                                .unwrap_or_else(|panic| lost(&backend, surface, panic).map(|()| None));
+                        let result = frame(&backend, surface, || {
+                            (backend.prepare)(surface, &display, revision)
+                        });
                         let kept = matches!(result, Ok(Some(_)));
                         *lock(&drawn.result) = Some(result);
                         if kept {
@@ -98,8 +98,7 @@ static QUEUE: LazyLock<Arc<(Mutex<VecDeque<Job>>, Condvar)>> = LazyLock::new(|| 
                         }
                     }
                     Job::Rebind(surface) => {
-                        let redrawn = catch_unwind(|| super::surfaces::rebind(surface))
-                            .unwrap_or_else(|panic| lost(&SURFACES, surface, panic));
+                        let redrawn = frame(&SURFACES, surface, || super::surfaces::rebind(surface));
                         if let Err(error) = redrawn {
                             log::warn!(target: "lingxia_view", "video redraw: {error}");
                         }
@@ -150,14 +149,18 @@ fn message(panic: &(dyn std::any::Any + Send)) -> &str {
         .unwrap_or("non-string panic")
 }
 
-/// A panic inside wgpu or the renderer leaves the device unusable. The first moves every
-/// presenter to a new device and drops the frame, which the page then draws again; after a
-/// second the page gets the error and shows its recovery screen instead of staying blank.
-fn lost(
+/// Recover only after the job has released its GPU and presenter locks. A dropped
+/// frame is redrawn. A second loss reaches the page's recovery screen.
+fn frame<T: Default>(
     backend: &Backend,
     surface: u64,
-    panic: Box<dyn std::any::Any + Send>,
-) -> Result<(), String> {
+    job: impl FnOnce() -> Result<T, String>,
+) -> Result<T, String> {
+    let cause = match catch_unwind(AssertUnwindSafe(job)) {
+        Err(panic) => format!("VIEW_GPU_LOST: {}", message(&*panic)),
+        Ok(Err(error)) if error == super::gpu::DEVICE_LOST => error,
+        Ok(other) => return other,
+    };
     let adapter = (backend.presenter)(surface)
         .ok()
         .flatten()
@@ -169,13 +172,13 @@ fn lost(
                 .to_owned()
         })
         .unwrap_or_default();
-    let error = format!("VIEW_GPU_LOST: {} ({adapter})", message(&*panic));
+    let error = format!("{cause} ({adapter})");
     log::error!(target: "lingxia_view", "{error}");
     if LOSSES.fetch_add(1, Ordering::AcqRel) > 0 {
         return Err(error);
     }
     match catch_unwind(backend.reset) {
-        Ok(Ok(())) => Ok(()),
+        Ok(Ok(())) => Ok(T::default()),
         Ok(Err(reset)) => Err(format!("{error}; rebuilding failed: {reset}")),
         Err(panic) => Err(format!(
             "{error}; rebuilding panicked: {}",
@@ -231,9 +234,8 @@ pub fn present(
             Some(Ok(Some(metrics))) if !present => Ok((Some([0; 4]), Some(metrics))),
             Some(Ok(Some(metrics))) => {
                 let backend = target.backend;
-                catch_unwind(|| (backend.present)(surface, revision))
-                    .unwrap_or_else(|panic| lost(&backend, surface, panic).map(|()| None))
-                    .map(|timings| {
+                let shown = frame(&backend, surface, || (backend.present)(surface, revision));
+                shown.map(|timings| {
                     if timings.is_none() {
                         log::debug!(target: "lingxia_view", "gpu present refused surface={surface} revision={revision}");
                     }
@@ -503,9 +505,9 @@ mod tests {
         Ok(())
     }
 
-    fn panicking_frame(surface: u64) -> Result<bool, String> {
+    fn failed_frame(surface: u64, prepare: PrepareFn) -> Result<bool, String> {
         let backend = Backend {
-            prepare: panicking_prepare,
+            prepare,
             present,
             presenter,
             reset: counted_reset,
@@ -529,12 +531,19 @@ mod tests {
     #[test]
     fn a_device_lost_mid_frame_is_rebuilt_once_then_reported_and_the_thread_lives_on() {
         assert_eq!(
-            panicking_frame(9_000_002),
+            failed_frame(9_000_001, |_, _, _| Err("VIEW_SURFACE: refused".into())),
+            Err("VIEW_SURFACE: refused".into())
+        );
+        assert_eq!(RESETS.load(Ordering::SeqCst), 0);
+        assert_eq!(
+            failed_frame(9_000_002, |_, _, _| Err(
+                crate::renderer::gpu::DEVICE_LOST.into()
+            )),
             Ok(false),
             "the first loss rebuilds the presenters and drops the frame for a redraw"
         );
         assert_eq!(RESETS.load(Ordering::SeqCst), 1);
-        let second = panicking_frame(9_000_003);
+        let second = failed_frame(9_000_003, panicking_prepare);
         assert!(
             second
                 .as_ref()

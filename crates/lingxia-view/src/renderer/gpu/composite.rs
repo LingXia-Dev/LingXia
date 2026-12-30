@@ -348,7 +348,7 @@ impl Compositor {
             Ok::<_, String>(surface)
         });
         // A rejected frame can still have published sharp/blur cache entries.
-        gpu.flush_filters();
+        gpu.flush_filters()?;
         let surface = result?;
         for (target, record) in gpu.targets.iter().zip(&mut gpu.resources.draws) {
             if target.same(&surface) {
@@ -621,21 +621,23 @@ impl<F> Gpu<'_, F> {
     fn overwritten(&mut self, width: u16, height: u16) -> Result<Surface, String> {
         let lease = self.resources.pool.lease(self.device, width, height);
         if lease.is_err() && !self.filter_leases.is_empty() {
-            self.flush_filters();
+            self.flush_filters()?;
             return self.resources.pool.lease(self.device, width, height);
         }
         lease
     }
 
-    fn flush_filters(&mut self) {
+    fn flush_filters(&mut self) -> Result<(), String> {
+        self.resources.renderer.loss.check()?;
         if self.filter_commands.is_empty() {
-            return;
+            return Ok(());
         }
         let started = std::time::Instant::now();
         self.queue.submit(self.filter_commands.drain(..));
         self.resources.stats.other_submit_us += crate::renderer::micros(started);
         self.resources.stats.submits += 1;
         self.filter_leases.clear();
+        self.resources.renderer.loss.check()
     }
 
     /// The recording for `target`, started if there is none.
@@ -732,7 +734,7 @@ impl<F> Gpu<'_, F> {
             multiview_mask: None,
         }));
         self.filter_commands.push(encoder.finish());
-        self.flush_filters();
+        self.flush_filters()?;
         self.resources.stats.clears += 1;
         Ok(())
     }
@@ -940,7 +942,7 @@ where
             source.texture().size(),
         );
         self.filter_commands.push(encoder.finish());
-        self.flush_filters();
+        self.flush_filters()?;
         let stats = &mut self.resources.stats;
         stats.copies += 1;
         stats.copy_pixels += u64::from(size.width) * u64::from(size.height);
@@ -1305,7 +1307,7 @@ impl<F> Gpu<'_, F> {
         let (width, height) = (region.filtered_width, region.filtered_height);
         // A run of disjoint backdrops should still share a single scratch surface.
         if !self.filter_leases.is_empty() {
-            self.flush_filters();
+            self.flush_filters()?;
         }
         let filtered = self.overwritten(width, height)?;
         let scratch = self.overwritten(width, height)?;

@@ -154,10 +154,12 @@ impl Context {
             .lock()
             .map_err(|_| "VIEW_SURFACE: poisoned renderer registry")?
             .entry(device_id)
-            .or_default()
+            .or_insert_with(|| pass::SceneRenderer::new(context.devices[device_id].loss.clone()))
             .clone())
     }
 }
+
+pub(super) const DEVICE_LOST: &str = "VIEW_GPU_LOST: wgpu reported device loss";
 
 /// The error when the crash sentinel leaves no graphics card: the page draws on the CPU.
 pub const DRIVER_BLOCKED: &str = "VIEW_SURFACE: the graphics driver is known to crash";
@@ -1105,6 +1107,7 @@ impl Presenter {
         if width == 0 || height == 0 || width > 4096 || height > 4096 {
             return Ok(());
         }
+        self.renderer.loss.check()?;
         if let Some(surface) = &mut self.surface
             && surface.parked() == Some((width, height))
         {
@@ -1439,6 +1442,7 @@ impl Presenter {
     pub(crate) fn device_queue(&self) -> Result<(wgpu::Device, wgpu::Queue), String> {
         let context = self.context.lock()?;
         let device = &context.devices[self.device_id];
+        device.loss.check()?;
         Ok((device.device.clone(), device.queue.clone()))
     }
 
@@ -1661,6 +1665,7 @@ impl Presenter {
     }
 
     pub(crate) fn try_present(&mut self, revision: u64) -> Result<PresentOutcome, String> {
+        self.renderer.loss.check()?;
         self.presentation_us = [0; 4];
         let Some(slot) = self
             .prepared
@@ -1722,9 +1727,11 @@ impl Presenter {
         self.presentation_us[1] = started.elapsed().as_micros() as u64;
         let started = Instant::now();
         queue.submit([command]);
+        self.renderer.loss.check()?;
         self.presentation_us[2] = started.elapsed().as_micros() as u64;
         let started = Instant::now();
         queue.present(texture);
+        self.renderer.loss.check()?;
         if let Some(target) = &self.target {
             target.presented(width, height);
         }

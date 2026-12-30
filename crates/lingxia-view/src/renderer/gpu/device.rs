@@ -1,7 +1,60 @@
 //! wgpu instance, devices and window surfaces, requested at what the renderer binds.
 
 use crate::renderer::sentinel;
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 use wgpu::util::TextureBlitter;
+
+#[derive(Clone, Default)]
+pub(super) struct DeviceLoss(Arc<AtomicBool>);
+
+impl DeviceLoss {
+    fn observe(&self, reason: wgpu::DeviceLostReason) {
+        if reason == wgpu::DeviceLostReason::Unknown {
+            self.0.store(true, Ordering::Release);
+        }
+    }
+
+    pub(super) fn check(&self) -> Result<(), String> {
+        if self.0.load(Ordering::Acquire) {
+            return Err(super::DEVICE_LOST.into());
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn loss_reaches_every_presenter_before_the_next_staged_upload() {
+    let context = super::Context::default();
+    let first = super::Presenter::headless(context.clone()).unwrap();
+    let second = super::Presenter::headless(context.clone()).unwrap();
+    let (device, queue) = first.device_queue().unwrap();
+    let signal = context.lock().unwrap().devices[first.device_id]
+        .loss
+        .clone();
+    signal.observe(wgpu::DeviceLostReason::Unknown);
+    assert!(matches!(first.device_queue(), Err(error) if error == super::DEVICE_LOST));
+    let result: Result<(), String> =
+        second
+            .renderer
+            .with_resources(&device, &queue, 16, 16, |_| {
+                panic!("a renderer used a lost device")
+            });
+    assert_eq!(result, Err(super::DEVICE_LOST.into()));
+}
+
+#[test]
+fn only_an_unexpected_loss_invalidates_a_devices_renderers() {
+    let loss = DeviceLoss::default();
+    let renderer = loss.clone();
+    loss.observe(wgpu::DeviceLostReason::Destroyed);
+    assert!(renderer.check().is_ok());
+    loss.observe(wgpu::DeviceLostReason::Unknown);
+    assert_eq!(renderer.check().unwrap_err(), super::DEVICE_LOST);
+    assert!(DeviceLoss::default().check().is_ok());
+}
 
 /// What the renderer's pipelines bind, at most per stage: five sampled textures, one
 /// sampler, one uniform buffer, four bind groups, no storage buffers or compute. Surfaces
@@ -35,6 +88,7 @@ pub(crate) struct DeviceHandle {
     adapter: wgpu::Adapter,
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
+    pub(super) loss: DeviceLoss,
 }
 
 const NO_DEVICE: &str = "VIEW_SURFACE: no compatible GPU device";
@@ -292,6 +346,7 @@ impl Devices {
             None => (!self.devices.is_empty()).then_some(0),
         };
         if let Some(id) = existing {
+            self.devices[id].loss.check()?;
             let driver = self.devices[id].record();
             return sentinel::arm(&driver)
                 .then_some(id)
@@ -396,9 +451,14 @@ impl Devices {
                 }
             },
         };
+        // wgpu may report loss synchronously inside submit, with renderer locks held.
+        let loss = DeviceLoss::default();
+        let signal = loss.clone();
+        device.set_device_lost_callback(move |reason, _| signal.observe(reason));
         // Page WebGPU devices open on the adapter the UI device runs on.
         crate::webgpu::adapter::publish(&self.instance, &adapter);
         self.devices.push(DeviceHandle {
+            loss,
             adapter,
             device,
             queue,
