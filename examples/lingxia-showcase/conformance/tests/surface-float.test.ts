@@ -20,7 +20,12 @@ test('a float outlives its opener navigating away and stays above a page dialog'
   const key = `surface-float-stack-${Date.now()}`;
   try {
     await app.logic.eval(async ({ lx }, key) => {
-      await lx.nav.open({ page: 'surface' }, { placement: 'float', key }).opened;
+      // Leave the sheet button reachable. The default outside tap dismisses
+      // the float and would test dismissal instead of stacking.
+      await lx.nav.open({ page: 'surface' }, {
+        placement: 'float', key, position: 'end', size: { width: '50%', height: '65%' },
+        interaction: { modal: false, dismiss: 'none' },
+      }).opened;
     }, key);
     await expect((await app.page({ name: 'surface' })).view.testId('surface-counter')).toBeVisible();
 

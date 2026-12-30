@@ -1,4 +1,5 @@
 import { expect, test } from '@lingxia/test';
+import { rawAutomation } from '@lingxia/test/runner';
 import { openDemo } from './open-demo';
 
 // Drag elements, driven by a finger and by their semantics-tree equivalents.
@@ -63,6 +64,17 @@ test('a sheet moves between its detents and closes when dragged off', { covers: 
   await view.drag(view.testId('lab-detents-title'), { dx: 0, dy: 600, durationMs: 500 });
   await expect(sheet).not.toBeAttached();
   await expect(state).toHaveAttribute('data-state', 'open=false at=1 closed=1');
+  // The detached sheet still blocks taps during its exit. Wait for the presented
+  // frames to settle before the one tap that must reopen it.
+  let lastFrame = -1;
+  await t.waitFor(() => rawAutomation().lxapp().page.uiFrame(), {
+    until: frame => {
+      const idle = frame.chromeSnapshot === 0 && !frame.owed && lastFrame === frame.frames;
+      lastFrame = frame.frames;
+      return idle;
+    },
+    interval: 120,
+  });
   // Reopened, it rests on its half detent again, not where the drag left it.
   await view.testId('lab-detents-open').click();
   await expect(state).toHaveAttribute('data-state', 'open=true at=1 closed=1');
