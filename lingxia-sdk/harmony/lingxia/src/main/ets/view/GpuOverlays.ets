@@ -315,6 +315,17 @@ export class GpuOverlays {
     };
     stage.getMainWindowSync().on('windowRectChange', overlay.follow);
     if (overlay.hidden) {
+      // ArkUI creates the XComponent surface only on show. Present the empty,
+      // transparent page once without taking touches or focus.
+      await win.showWindow();
+      if (!overlay.closed && overlay.hidden) {
+        GpuPages.reveal(overlay.page, () => {
+          // A toast or dialog may have arrived during the first draw.
+          if (!overlay.closed && overlay.hidden) {
+            win.minimize().catch((error: Error) => LxLog.e(TAG, `prewarm: ${error.message}`));
+          }
+        });
+      }
       return;
     }
     GpuOverlays.place(overlay);
