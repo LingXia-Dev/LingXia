@@ -20,5 +20,17 @@ final class WindowCaptureTests: XCTestCase {
         tab.isHidden = true
         XCTAssertNil(GpuCapture.overlay(content, into: rep))
     }
+
+    func testPagesAreDrawnBackToFront() {
+        let content = NSView(), aside = NSView(), hidden = NSView()
+        let docked = GpuPageView(token: -2), main = GpuPageView(token: -1), parked = GpuPageView(token: -3)
+        aside.addSubview(docked)
+        hidden.addSubview(parked)
+        hidden.isHidden = true
+        for view in [main, aside, hidden] { content.addSubview(view) }
+        XCTAssertEqual(GpuPages.pagesBackToFront(in: content).map(\.token), [-1, -2])
+        content.addSubview(main)
+        XCTAssertEqual(GpuPages.pagesBackToFront(in: content).map(\.token), [-2, -1])
+    }
 }
 #endif
