@@ -14,7 +14,8 @@ async function onScreen(t: Fixture, target: Locator) {
   return box;
 }
 
-test('embedded webview loads packaged HTML, syncs #hash without reload, enforces mailbox and source policies', { id: 'VIEW-WEBVIEW-001', covers: ['view:webview'], app: CONFORMANCE_APP_ID, start: { page: 'spec-webview' }, pageHealth: { frameGap: false } }, async (t) => {
+// Ten native interactions and two document loads share the case deadline.
+test('embedded webview loads packaged HTML, syncs #hash without reload, enforces mailbox and source policies', { id: 'VIEW-WEBVIEW-001', timeout: 60_000, covers: ['view:webview'], app: CONFORMANCE_APP_ID, start: { page: 'spec-webview' }, pageHealth: { frameGap: false } }, async (t) => {
   const view = t.app.view;
 
   await expect(view.testId('wv-state-load')).toContainText('title=Embed Demo|origin=lxapp|iframeClean=true', { timeout: 8_000 });
