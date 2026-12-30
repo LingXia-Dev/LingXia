@@ -113,10 +113,21 @@ fn plan() -> Result<Plan> {
             version: build.version,
         });
     }
-    let sdk = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lingxia-sdk/android");
+    // A checkout CLI may be cross-compiled on another machine. Only an
+    // explicit local SDK override may replace its build-time checkout.
+    let sdk = match std::env::var_os("LINGXIA_DIALOG_OPERATOR_SDK") {
+        Some(path) => {
+            let path = PathBuf::from(path);
+            if !path.is_absolute() {
+                bail!("LINGXIA_DIALOG_OPERATOR_SDK must be an absolute Android SDK source path");
+            }
+            path
+        }
+        None => Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lingxia-sdk/android"),
+    };
     let sdk = dunce::canonicalize(&sdk).with_context(|| {
         format!(
-            "this CLI's checkout ({}) has no Android SDK to build the dialog operator from",
+            "no Android SDK to build the dialog operator from at {} (set LINGXIA_DIALOG_OPERATOR_SDK to the local lingxia-sdk/android directory)",
             sdk.display()
         )
     })?;
