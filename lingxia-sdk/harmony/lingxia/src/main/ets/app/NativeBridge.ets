@@ -8,6 +8,7 @@ import { LxAppMedia } from '../lxapp/APIs/LxAppMedia';
 import { LxAppScan } from '../lxapp/APIs/LxAppScan';
 import { LxAppContainer } from '../lxapp/LxAppContainer';
 import { LxAppNavigation } from '../lxapp/LxAppNavigation';
+import { FloatSurfaceWindowManager } from '../lxapp/APIs/surface/FloatSurfaceWindow';
 import { LxAppSurface } from '../lxapp/APIs/LxAppSurface';
 import { LxAppBrowserManager } from '../lxapp/LxAppBrowser';
 import { LxAppFile } from '../lxapp/APIs/LxAppFile';
@@ -150,17 +151,17 @@ class NativeBridge {
     });
 
     this.register('gpuPageWindowOrigin', (webTag: string, callbackId: string): void => {
-      const origin = GpuOverlays.pageWindowOrigin(webTag);
+      const origin = GpuOverlays.pageWindowOrigin(webTag, FloatSurfaceWindowManager.windowForPage(webTag));
       onCallback(callbackId, origin.length > 0, origin);
     });
 
     this.register('inputReceiverAt', (x: string, y: string, callbackId: string): void => {
-      const answer = GpuOverlays.inputReceiverAt(Number(x), Number(y));
+      const answer = GpuOverlays.inputReceiverAt(Number(x), Number(y), FloatSurfaceWindowManager.focusedWindow());
       onCallback(callbackId, answer.length > 0, answer);
     });
 
     this.register('inputWindowAt', (x: string, y: string, callbackId: string): void => {
-      const answer = GpuOverlays.inputWindowAt(Number(x), Number(y));
+      const answer = GpuOverlays.inputWindowAt(Number(x), Number(y), FloatSurfaceWindowManager.focusedWindow());
       onCallback(callbackId, answer.length > 0, answer);
     });
 

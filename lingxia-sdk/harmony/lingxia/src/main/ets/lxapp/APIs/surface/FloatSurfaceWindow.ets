@@ -41,8 +41,12 @@ const FLOAT_CONTENT_URL = 1;
 const FLOAT_MASK_COLOR = 'rgba(0,0,0,0.45)';
 const FLOAT_CORNER_RADIUS = 16;
 
-interface FloatSurfaceWindowEntry {
+export interface FloatInputWindow {
   win: window.Window;
+  rootId: string;
+}
+
+interface FloatSurfaceWindowEntry extends FloatInputWindow {
   layout: SurfaceLayoutConfig;
   onFrame: (frame: SurfaceDimensions) => void;
   sizing?: Promise<void>;
@@ -113,6 +117,21 @@ export class FloatSurfaceWindowManager {
     return FloatSurfaceWindowManager.entries.get(key)?.layout ?? null;
   }
 
+  public static windowForPage(webTag: string): window.Window | undefined {
+    return Array.from(FloatSurfaceWindowManager.entries.values())
+      .find((entry: FloatSurfaceWindowEntry) => entry.layout.webTag === webTag)?.win;
+  }
+
+  public static rootId(key: string): string {
+    return `lx-float-root-${key}`;
+  }
+
+  /** A minimized float keeps its page, but must never take input from the page beneath. */
+  public static focusedWindow(): FloatInputWindow | undefined {
+    return Array.from(FloatSurfaceWindowManager.entries.values())
+      .find((entry: FloatSurfaceWindowEntry) => entry.win.isWindowShowing() && entry.win.isFocused());
+  }
+
   public static watch(key: string, onFrame: (frame: SurfaceDimensions) => void,
     onSight: (inSight: boolean) => void): void {
     const entry = FloatSurfaceWindowManager.entries.get(key);
@@ -170,7 +189,9 @@ export class FloatSurfaceWindowManager {
         isModal: false,
         zLevel: 1,
       });
-      const entry: FloatSurfaceWindowEntry = { win, layout, onSight: () => {}, onFrame: () => {} };
+      const entry: FloatSurfaceWindowEntry = {
+        win, layout, rootId: FloatSurfaceWindowManager.rootId(key), onSight: () => {}, onFrame: () => {}
+      };
       FloatSurfaceWindowManager.entries.set(key, entry);
       FloatSurfaceWindowManager.pendingKey = key;
       await win.loadContentByName(FLOAT_ROUTE);
@@ -524,6 +545,7 @@ struct LingXiaFloatSurfacePage {
         }
       }
     }
+    .id(FloatSurfaceWindowManager.rootId(this.lxFloatKey))
     .width('100%')
     .height('100%')
     .backgroundColor(Color.Transparent)

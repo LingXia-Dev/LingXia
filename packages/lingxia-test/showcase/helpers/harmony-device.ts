@@ -44,7 +44,8 @@ export function harmonyDevice(t: Fixture) {
     async edgeBack() {
       const screen = (await nodes()).reduce((a, b) => (b.bounds[2] * b.bounds[3] > a.bounds[2] * a.bounds[3] ? b : a));
       const [, , width, height] = screen.bounds;
-      const y = Math.round(height / 2);
+      // The draggable dev mark initially occupies the middle of the left edge.
+      const y = Math.round(height / 3);
       await request('swipe', { x1: 2, y1: y, x2: Math.round(width / 2), y2: y, velocity: 1500 });
     },
   };
