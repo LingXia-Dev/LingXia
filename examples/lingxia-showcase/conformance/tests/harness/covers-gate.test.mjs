@@ -32,7 +32,7 @@ test('both coverage checks refuse incomplete or unreliable reports', t => {
   for (const overrides of [
     { partial: true }, { filtered: true }, { total: 2 }, { meta: {} },
     { run_errors: [{ message: 'teardown failed' }] }, { state: 'cancelled' }, { error: { message: 'run failed' } },
-    { cases: [{ status: 'passed', flaky: true }] },
+    { cases: [{ status: 'passed', flaky: true }] }, { cases: [{ status: 'passed', attempts: [{}, {}] }] },
   ]) {
     for (const features of [false, true]) {
       const result = check(t, [{ status: 'passed' }], overrides, features);
