@@ -517,23 +517,34 @@ test('accept PATCH and an empty file as a raw body', {
   expect(result.echo.contentType).toBe('application/octet-stream');
 });
 
-test('deny an upload to a host the lxapp never trusted', {
+test('deny downloads and uploads to a host the lxapp never trusted', {
   id: 'TRANSFER-UPLOAD-AUTH-001',
   covers: ['lx.network.download', 'lx.network.upload'],
-  // Home runs unrestricted; the web showcase's grant names only its chat service and loopback.
   app: 'lingxia-showcase-web',
   timeout: 45_000,
   ...pending,
 }, async (t) => {
-  const { app } = bindFixture(t, 'TRANSFER-UPLOAD-AUTH-001');
+  const { app, namespace, defer } = bindFixture(t, 'TRANSFER-UPLOAD-AUTH-001');
 
-  // The host network grant governs uploads exactly as it governs downloads,
-  // and the file resolving first must not be mistaken for permission to send it.
-  const source = await app.logic.eval({ timeout: 30_000 }, async ({ lx }, url) => {
-    const file = await lx.network.download(url).result;
-    return { path: file.path, bytes: Array.from(await lx.fs.file(file.path).bytes()) };
-  }, `${httpBase}/file/auth.bin?size=64`);
-  expect(source.bytes).toEqual(Array.from({ length: 64 }, (_, i) => i));
+  const denied = await app.logic.eval(async ({ lx }) => {
+    try {
+      await lx.network.download('https://not-trusted.example/file.bin').result;
+      return 'accepted';
+    } catch (error) {
+      return (error as { code?: string }).code;
+    }
+  });
+  expect(denied).toBe('E_PERMISSION_DENIED');
+
+  // A LAN fixture is outside this app's loopback grant. Seed a readable file
+  // locally so the denial can only come from the upload under test.
+  const path = 'lx://userdata/' + namespace + '.bin';
+  defer(() => app.logic.eval(async ({ lx }, path) => { await lx.fs.remove(path); }, path));
+  const bytes = await app.logic.eval(async ({ lx }, path) => {
+    await lx.fs.write(path, new Uint8Array([0, 42, 255]));
+    return Array.from(await lx.fs.file(path).bytes());
+  }, path);
+  expect(bytes).toEqual([0, 42, 255]);
   const outcome = await app.logic.eval({ timeout: 30_000 }, async ({ lx }, path): Promise<Caught> => {
     try {
       const value = await lx.network.upload('https://not-trusted.example/upload', {
@@ -546,7 +557,7 @@ test('deny an upload to a host the lxapp never trusted', {
       const { code, message, data } = error as { code?: string; message?: string; data?: unknown };
       return { ok: false, code: code ?? '', message: String(message ?? error), data: data ?? null };
     }
-  }, source.path);
+  }, path);
 
   expect(outcome.ok).toBeFalsy();
   expect(String(outcome.code)).toBe('E_PERMISSION_DENIED');
