@@ -1,4 +1,4 @@
-import { t, List, measureFrames, useEnv, useList, useLocal, type FrameStats, type ListHandle, type MessageKey } from '@lingxia/view';
+import { t, List, measureFrames, useEnv, useList, useLocal, type FrameStats, type Local, type ListHandle, type MessageKey } from '@lingxia/view';
 import { Button } from '@liulidesign/core/Button';
 import { Section } from '@liulidesign/core/Section';
 import { judgeFrames, judgeInput, judgeReveal, type Verdict } from '../../components/perf-judge';
@@ -89,26 +89,12 @@ export function render({ data, actions }: View) {
     <page title={t('title.perfLab')} data-testid="perf-lab" data-scene={scene.value} data-count={String(count)} data-verdict={verdict.value} data-reduced-motion={String(env.reducedMotion)} className="bg-canvas text-text">
       <scroll data-testid="page-scroll" className="grow basis-0">
         <view className="w-full max-w-3xl self-center px-4 pt-5 pb-10 gap-4">
-          <view className="flex-row gap-2 flex-wrap">
-            {order.map(key => (
-              <Button key={key} data-testid={`perf-tab-${key}`} size="sm" variant={scene.value === key ? 'primary' : 'secondary'}
-                disabled={running.value} onClick={() => { scene.set(key); result.set(''); verdict.set(''); }}
-                label={t(`perfLab.scene.${key}`)}
-              />
-            ))}
-          </view>
+          <SceneTabs scene={scene} running={running} result={result} verdict={verdict} />
           <Section title={t(`perfLab.scene.${scene.value}`)} description={`${t(KNOB_LABEL[spec.knob])}: ${count}`} data-testid={`perf-scene-${scene.value}`}
             action={<Button variant="primary" data-testid="perf-run" size="sm" disabled={running.value} onClick={run}
             label={running.value ? t('perfLab.running') : t('perfLab.runBudget')}
           />}>
-            <view className="flex-row gap-2">
-              {spec.counts.map(value => (
-                <Button key={String(value)} data-testid={`perf-count-${value}`} size="sm" variant={value === count ? 'primary' : 'secondary'}
-                  disabled={running.value} onClick={() => counts.set({ ...counts.value, [scene.value]: value })}
-                  label={String(value)}
-                />
-              ))}
-            </view>
+            <SceneCounts scene={scene} running={running} counts={counts} count={count} />
             <text data-testid="perf-result" data-verdict={verdict.value} className="text-xs font-mono tabular-nums">
               {result.value ? `${verdict.value.toUpperCase()} · ${result.value}` : running.value ? t('perfLab.measuring') : t('perfLab.notRun')}
             </text>
@@ -121,6 +107,38 @@ export function render({ data, actions }: View) {
         </view>
       </scroll>
     </page>
+  );
+}
+
+// Only the workload and tick counter change every frame. Keep the controls stable during a run.
+function SceneTabs({ scene, running, result, verdict }: {
+  scene: Local<PerfScene>; running: Local<boolean>; result: Local<string>; verdict: Local<string>;
+}) {
+  return (
+    <view className="flex-row gap-2 flex-wrap">
+      {order.map(key => (
+        <Button key={key} data-testid={`perf-tab-${key}`} size="sm" variant={scene.value === key ? 'primary' : 'secondary'}
+          disabled={running.value} onClick={() => { scene.set(key); result.set(''); verdict.set(''); }}
+          label={t(`perfLab.scene.${key}`)}
+        />
+      ))}
+    </view>
+  );
+}
+
+function SceneCounts({ scene, running, counts, count }: {
+  scene: Local<PerfScene>; running: Local<boolean>; counts: Local<Record<string, number>>; count: number;
+}) {
+  const spec = scenes[scene.value];
+  return (
+    <view className="flex-row gap-2">
+      {spec.counts.map(value => (
+        <Button key={String(value)} data-testid={`perf-count-${value}`} size="sm" variant={value === count ? 'primary' : 'secondary'}
+          disabled={running.value} onClick={() => counts.set({ ...counts.value, [scene.value]: value })}
+          label={String(value)}
+        />
+      ))}
+    </view>
   );
 }
 
@@ -151,6 +169,19 @@ const LIST_PAGE = 2000;
 /** How far a List run scrolls; its glide lasts the whole run. */
 const GLIDE_ROWS = 90;
 
+function renderListItem(i: number) {
+  return (
+    <view data-testid={`perf-row-${i}`} className="flex-row items-center gap-3 px-3 py-2 border-b border-line">
+      <image src={image(i)} alt="" className="w-10 h-10 rounded-full" />
+      <view className="grow basis-0 min-w-0">
+        <text className="text-sm font-medium truncate">{t('video.row', { id: i + 1 })}</text>
+        <text className="text-xs text-muted truncate">{t('perfLab.aSecondLineOf')}</text>
+      </view>
+      <text className="px-2 rounded-full bg-accent text-on-accent text-xs tabular-nums">{String(i % 100)}</text>
+    </view>
+  );
+}
+
 /** Text, an image and a badge per row. A List run glides natively from its run handler (the View
  *  runs only when the window shifts); a Data run moves the anchor two rows per tick, a full render
  *  each. The list grows by pages at its end, so a large knob never asks one render for all its rows. */
@@ -163,16 +194,21 @@ function LongList({ count, step, list }: { count: number; step: number; list: Li
     <List ref={list} data-testid="perf-list" data-shown={String(shown.value)} className="h-96 rounded-lg border border-line" items={rows} getKey={i => String(i)}
       scrollEdgeAction={edge => { if (edge.edge === 'end' && edge.at) grow(); }}
       anchor={step >= 0 ? { index: Math.min(step % count, shown.value - 1), align: 'start' } : undefined}
-      renderItem={i => (
-        <view data-testid={`perf-row-${i}`} className="flex-row items-center gap-3 px-3 py-2 border-b border-line">
-          <image src={image(i)} alt="" className="w-10 h-10 rounded-full" />
-          <view className="grow basis-0 min-w-0">
-            <text className="text-sm font-medium truncate">{t('video.row', { id: i + 1 })}</text>
-            <text className="text-xs text-muted truncate">{t('perfLab.aSecondLineOf')}</text>
-          </view>
-          <text className="px-2 rounded-full bg-accent text-on-accent text-xs tabular-nums">{String(i % 100)}</text>
-        </view>
-      )} />
+      renderItem={renderListItem} />
+  );
+}
+
+const recordKey = (row: PerfRow) => String(row.id);
+
+function renderRecord(row: PerfRow) {
+  return (
+    <view data-testid={`perf-record-${row.id}`} className="flex-row items-center gap-3 px-3 py-2 border-b border-line">
+      <view className="grow basis-0 min-w-0">
+        <text className="text-sm font-medium truncate">{row.title}</text>
+        <text className="text-xs text-muted truncate">{row.note}</text>
+      </view>
+      <text className={`px-2 rounded-full text-xs tabular-nums ${row.done ? 'bg-accent text-on-accent' : 'bg-surface-sunken'}`}>{String(row.count)}</text>
+    </view>
   );
 }
 
@@ -181,16 +217,8 @@ function LongList({ count, step, list }: { count: number; step: number; list: Li
 function Records({ rows, count }: { rows: readonly PerfRow[]; count: number }) {
   if (rows.length === 0) return <text className="text-xs text-muted">{t('perfLab.stateHint', { count })}</text>;
   return (
-    <List data-testid="perf-records" data-rows={String(rows.length)} className="h-96 rounded-lg border border-line" items={rows} getKey={row => String(row.id)}
-      renderItem={row => (
-        <view data-testid={`perf-record-${row.id}`} className="flex-row items-center gap-3 px-3 py-2 border-b border-line">
-          <view className="grow basis-0 min-w-0">
-            <text className="text-sm font-medium truncate">{row.title}</text>
-            <text className="text-xs text-muted truncate">{row.note}</text>
-          </view>
-          <text className={`px-2 rounded-full text-xs tabular-nums ${row.done ? 'bg-accent text-on-accent' : 'bg-surface-sunken'}`}>{String(row.count)}</text>
-        </view>
-      )} />
+    <List data-testid="perf-records" data-rows={String(rows.length)} className="h-96 rounded-lg border border-line" items={rows} getKey={recordKey}
+      renderItem={renderRecord} />
   );
 }
 
