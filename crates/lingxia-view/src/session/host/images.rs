@@ -139,7 +139,8 @@ impl<A: PlatformAdapter> Inner<A> {
                         named(&request.source)
                     ));
                 }
-                let result = bitmap.and_then(|bitmap| session.bind_image(&request.source, bitmap));
+                let result = bitmap
+                    .and_then(|bitmap| session.bind_loaded_image(&request.source, bitmap));
                 // The loader logs its own failures; the bytes' and the budget's are the page's.
                 if let Err(error) = &result
                     && matches!(
@@ -152,7 +153,7 @@ impl<A: PlatformAdapter> Inner<A> {
                         named(&request.source)
                     ));
                 }
-                let bound = matches!(result, Ok(true));
+                let redraw = matches!(result, Ok(true));
                 session.image_completed(
                     ImageSource {
                         source: request.source,
@@ -160,7 +161,7 @@ impl<A: PlatformAdapter> Inner<A> {
                     },
                     result.map(drop),
                 );
-                Ok(bound)
+                Ok(redraw)
             },
             move |inner, result| {
                 let live = inner.main().images.complete(token);
