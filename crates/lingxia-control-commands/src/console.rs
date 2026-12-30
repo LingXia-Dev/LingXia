@@ -23,22 +23,37 @@ pub(crate) fn attach_parent() -> ConsoleGuard {
     use windows::Win32::Foundation::{GENERIC_READ, GENERIC_WRITE};
     use windows::Win32::Globalization::CP_UTF8;
     use windows::Win32::Storage::FileSystem::{
-        CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
+        CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_TYPE_DISK,
+        FILE_TYPE_PIPE, GetFileType, OPEN_EXISTING,
     };
     use windows::Win32::System::Console::{
-        ATTACH_PARENT_PROCESS, AttachConsole, GetConsoleOutputCP, GetConsoleWindow,
+        ATTACH_PARENT_PROCESS, AttachConsole, GetConsoleOutputCP, GetConsoleWindow, GetStdHandle,
         STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, SetConsoleOutputCP, SetStdHandle,
     };
     use windows::core::w;
 
     unsafe {
+        // A pipe or file the caller passed stays; the console only fills in for the others.
+        let streams = [
+            (w!("CONOUT$"), GENERIC_WRITE.0, STD_OUTPUT_HANDLE),
+            (w!("CONOUT$"), GENERIC_WRITE.0, STD_ERROR_HANDLE),
+            (w!("CONIN$"), GENERIC_READ.0, STD_INPUT_HANDLE),
+        ]
+        .map(|(name, access, id)| {
+            let passed = GetStdHandle(id)
+                .ok()
+                .filter(|handle| matches!(GetFileType(*handle), FILE_TYPE_DISK | FILE_TYPE_PIPE));
+            (name, access, id, passed)
+        });
         if !GetConsoleWindow().is_invalid() || AttachConsole(ATTACH_PARENT_PROCESS).is_err() {
             return ConsoleGuard {
                 previous_output_code_page: None,
             };
         }
-        let reopen = |name, access, id| {
-            if let Ok(handle) = CreateFileW(
+        for (name, access, id, passed) in streams {
+            if let Some(handle) = passed {
+                let _ = SetStdHandle(id, handle);
+            } else if let Ok(handle) = CreateFileW(
                 name,
                 access,
                 FILE_SHARE_READ | FILE_SHARE_WRITE,
@@ -50,10 +65,7 @@ pub(crate) fn attach_parent() -> ConsoleGuard {
             {
                 let _ = SetStdHandle(id, handle);
             }
-        };
-        reopen(w!("CONOUT$"), GENERIC_WRITE.0, STD_OUTPUT_HANDLE);
-        reopen(w!("CONOUT$"), GENERIC_WRITE.0, STD_ERROR_HANDLE);
-        reopen(w!("CONIN$"), GENERIC_READ.0, STD_INPUT_HANDLE);
+        }
 
         let previous_output_code_page = GetConsoleOutputCP();
         let _ = SetConsoleOutputCP(CP_UTF8);
