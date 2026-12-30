@@ -145,6 +145,7 @@ jobs:
               - 'crates/lingxia-logic/**'
               - 'crates/lingxia-lxapp/**'
               - 'crates/lingxia-platform/**'
+              - 'crates/lingxia-program/**'
               - 'crates/lingxia-service/**'
               - 'crates/lingxia-settings/**'
               - 'crates/lingxia-surface/**'
@@ -1119,6 +1120,10 @@ jobs:
         shell: bash
         run: bash scripts/ci/cargo-test-required.sh -p lingxia-control-runtime --no-default-features --features local-control --lib named_pipe_restarts_while_an_old_client_is_open
 
+      - name: Test Windows program runs and relays
+        if: matrix.suite == 'runtime'
+        run: cargo test -p lingxia-program --features testing
+
       # The shell chrome and the terminal renderer are behind non-default
       # features, so `--workspace` above never compiles them and their unit
       # tests — glyph-to-column mapping, sidebar geometry — run nowhere else.
@@ -1981,8 +1986,10 @@ jobs:
       - name: Test all workspace crates
         run: cargo test --workspace
 
-      - name: Test the native extension examples
-        run: cargo test -p lingxia-example-echo -p lingxia-example-extension-host --features lingxia-example-echo/testing,lingxia-example-extension-host/testing
+      - name: Test native extensions
+        run: >-
+          cargo test -p lingxia-example-echo -p lingxia-example-extension-host -p lingxia-program
+          --features lingxia-example-echo/testing,lingxia-example-extension-host/testing,lingxia-program/testing
 
   # SDK packaging and compatibility contracts are required, independently scoped gates.
   sdk-android:

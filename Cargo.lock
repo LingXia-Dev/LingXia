@@ -4370,6 +4370,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "lingxia-program"
+version = "0.40.0"
+dependencies = [
+ "getrandom 0.4.3",
+ "libc",
+ "lingxia",
+ "lingxia-native-codegen",
+ "serde",
+ "serde_json",
+ "shlex",
+ "subtle",
+ "tempfile",
+ "tokio",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "lingxia-provider"
 version = "0.40.0"
 dependencies = [

@@ -1,0 +1,57 @@
+[package]
+name = "lingxia-program"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license = "MIT"
+description = "LingXia desktop extension that finds and runs programs on the user's computer"
+links = "app.lingxia.program"
+
+[package.metadata.lingxia.extension]
+id = "app.lingxia.program"
+access = "host"
+
+[features]
+testing = ["lingxia/testing"]
+
+[dependencies]
+lingxia.workspace = true
+
+[target.'cfg(any(target_os = "macos", target_os = "windows", all(target_os = "linux", not(target_env = "ohos"))))'.dependencies]
+getrandom = "0.4"
+serde.workspace = true
+serde_json.workspace = true
+shlex = "2"
+subtle = "2.6"
+tempfile = "3"
+tokio = { workspace = true, features = ["io-std", "io-util", "net", "process", "signal"] }
+
+[target.'cfg(any(target_os = "macos", all(target_os = "linux", not(target_env = "ohos"))))'.dependencies]
+libc.workspace = true
+
+[target.'cfg(windows)'.dependencies.windows-sys]
+version = "0.61"
+features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_JobObjects",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+]
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+
+[build-dependencies]
+lingxia-native-codegen.workspace = true
+
+[[test]]
+name = "run"
+required-features = ["testing"]
+
+[[test]]
+name = "windows"
+required-features = ["testing"]

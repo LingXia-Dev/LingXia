@@ -48,6 +48,7 @@ export const LAYERS = {
   automation: 4,
   lingxia: 5,
   "control-runtime": 6,
+  program: 6,
   "windows-sdk": 6,
 };
 
