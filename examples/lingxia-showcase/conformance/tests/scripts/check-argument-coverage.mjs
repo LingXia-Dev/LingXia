@@ -97,7 +97,7 @@ const withArguments = functions.filter(takesArguments);
 const tables = tableKeys();
 
 const inventory = path.join(root, 'tests/argument-members.json');
-const members = JSON.stringify(withArguments, null, 2) + '\n';
+const members = JSON.stringify(Object.fromEntries(withArguments.map(api => [api, tables.get(api)])), null, 2) + '\n';
 if (process.argv.includes('--write')) fs.writeFileSync(inventory, members);
 if (fs.readFileSync(inventory, 'utf8') !== members) {
   throw new Error('Review changes to the desktop suite and run check-argument-coverage.mjs --write');
