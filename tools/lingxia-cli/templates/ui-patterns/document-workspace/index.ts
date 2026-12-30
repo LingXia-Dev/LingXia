@@ -60,9 +60,9 @@ export default definePage({
     /** The editor's channel: the source of the document it names serves it. */
     const syncDoc: typeof sources.serve = (params, channel) => {
       sources.serve(params, channel);
-      const id = (params as { doc?: string } | undefined)?.doc;
+      const id = typeof params === 'object' && params !== null && 'doc' in params ? params.doc : undefined;
       // A document that cannot be opened closes the channel with the reason.
-      if (id) void sources.open(id).then(source => { if (source) track(id, source); }, () => {});
+      if (typeof id === 'string' && id) void sources.open(id).then(source => { if (source) track(id, source); }, () => {});
     };
     return {
       actions: {
