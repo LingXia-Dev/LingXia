@@ -135,7 +135,8 @@ public func lingxia_ios_capture_app_png(
     let image = Thread.isMainThread ? capture() : DispatchQueue.main.sync(execute: capture)
     // Encoding a full-screen PNG takes about a second on an iPhone 11: off the main thread, the
     // page keeps presenting frames meanwhile.
-    let data = image?.pngData()
+    // Tokio's blocking worker has no run loop to drain UIKit's temporary pixel buffers.
+    let data = autoreleasepool { image?.pngData() }
     guard let data, !data.isEmpty else {
         outLen.pointee = 0
         return nil
