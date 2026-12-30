@@ -102,6 +102,7 @@ if (command === 'plan') {
   if (values.json) writeFileSync(values.json, JSON.stringify(result, null, 2));
   console.log(markdown(result));
   for (const item of result.gate.infrastructure) console.log('- Earlier evidence unavailable — ' + item);
+  for (const warning of result.gate.warnings) console.log('- Warning — ' + warning);
   for (const problem of result.gate.problems) console.log('- ' + problem);
 } else {
   throw new Error('usage: node scripts/automation/showcase-quality.mjs plan|collect|summary');

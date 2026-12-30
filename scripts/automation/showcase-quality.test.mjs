@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { makePlan, groups, fullCases } from './showcase-plan.mjs';
 import { collect, markdown, summarize } from './showcase-results.mjs';
+import { assess } from './showcase-gate.mjs';
 
 const sha = '1234';
 const todo = 'examples/lingxia-showcase/lxapp/pages/todo/index.tsx';
@@ -184,4 +185,19 @@ test('only a clean owner can supply observed reads and UI actions', t => {
   assert.equal(forged.targets[0].results['LOGIC-003'], 'unobserved');
   assert.deepEqual(forged.coverage.macos.logic.reached, []);
   assert.deepEqual(forged.coverage.macos.view.reached, []);
+});
+
+test('a recovered desktop case remains flaky and contributes no first-run member evidence', t => {
+  const save = fixture(t);
+  const id = 'VIEW-WEBVIEW-001';
+  const item = { ...passed(id), app_id: 'lingxia-conformance', covers: ['view:webview'], renderers: ['gpu'],
+    assertions: [{ passed: true }], steps: [{ kind: 'action', status: 'passed', name: 'page.click', detail: '[data-testid="wv-btn-hash"]' }] };
+  const meta = { platform: 'macos', args: { showcaseSha: sha }, run: { profile: 'isolated', tags: ['!perf'], ids: [id] } };
+  save({ state: 'failed', cases: [{ ...item, status: 'failed' }] }, true);
+  const result = cases => summarize({ sha, ids: [id], targets: plan.targets.slice(0, 1), suites: [] }, [save({ meta, cases })]);
+  const ok = result([item]);
+  assert.equal(ok.targets[0].results[id], 'flaky');
+  assert.ok(assess(ok).passed);
+  assert.deepEqual(ok.coverage.macos.view.reached, []);
+  assert.ok(!assess(result([{ ...item, steps: [] }])).passed);
 });

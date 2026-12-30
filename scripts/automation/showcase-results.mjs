@@ -58,7 +58,7 @@ export function readAttempt(dir, sha, platform, shard = '', retry = false) {
     run.reached = run.problem || run.failures || run.flaky ? [] : evidence(cases);
     // A focused plan can also select regression IDs outside the core groups.
     const selected = new Set(ids);
-    run.cases = cases.filter(c => selected.has(c.id) || tracked.has(c.id) || c.covers?.some(tag => members.has(tag)) || platform === 'android').map(c => ({
+    run.cases = cases.filter(c => retry || red.includes(c.status) || selected.has(c.id) || tracked.has(c.id) || c.covers?.some(tag => members.has(tag)) || platform === 'android').map(c => ({
       argumentClaims: c.covers?.filter(tag => tag.startsWith('args:lx.')),
       claims: (c.covers ?? []).filter(tag => members.has(tag)), assertions: assertionCount(c),
       renderers: c.renderers, dropped: c.act_dropped, pressed: c.act_pressed, dispatched: c.act_dispatched,
@@ -98,6 +98,22 @@ function outcome(run, id) {
   if (item.status !== 'passed') return ['xfail', 'skipped'].includes(item.status) ? item.status : 'invalid';
   if (item.flaky || item.attempts?.length > 1) return 'flaky';
   return proofProblem(item) ?? 'passed';
+}
+
+// Desktop wrappers use --last-failed. Require the whole failure set, including
+// cases outside the plan, and keep their first outcomes for the coverage matrix.
+export function recoveredFailures({ platform, first, retry }) {
+  if (!['macos', 'windows'].includes(platform) || !first?.failures || !retry
+      || first.problem || first.flaky || retry.problem || retry.failures !== 0 || retry.flaky) return false;
+  const failed = first.cases.filter(c => red.includes(c.status));
+  if (failed.length !== first.failures || failed.length !== retry.total || retry.ids?.length !== failed.length
+      || retry.cases?.length !== failed.length || JSON.stringify(first.tags) !== JSON.stringify(retry.tags)) return false;
+  return failed.every(({ id, app }) => {
+    const matches = retry.cases.filter(c => c.id === id);
+    return id && app && first.cases.filter(c => c.id === id).length === 1
+      && retry.ids.includes(id) && matches.length === 1 && matches[0].app === app
+      && matches[0].status === 'passed' && !proofProblem(matches[0]);
+  });
 }
 
 export function summarize(plan, records, suites = {}) {
