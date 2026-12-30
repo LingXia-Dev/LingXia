@@ -31,7 +31,7 @@ export async function requireTurn(t: Fixture): Promise<void> {
   const os = await hostOs(t);
   if (os === 'android') {
     if (!t.arg('androidDevice', { required: false })) t.skip(NO_DEVICE);
-  } else if (!DESKTOPS.includes(os)) {
+  } else if (!DESKTOPS.includes(os) && !t.arg('orientationDevice', { required: false })) {
     t.skip(NO_FIXTURE);
   }
 }
@@ -40,6 +40,14 @@ async function turnNow(t: Fixture, orientation: 'portrait' | 'landscape' | 'rest
   if (await android(t)) {
     if (!t.arg('androidDevice', { required: false })) t.skip(NO_DEVICE);
     await androidDevice(t).rotate(orientation);
+    return;
+  }
+  if (!DESKTOPS.includes(await hostOs(t))) {
+    const base = t.arg('orientationDevice')!.replace(/\/+$/, '');
+    const response = await fetch(base + '/rotate', {
+      signal: AbortSignal.timeout(15_000), method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ orientation }),
+    });
+    if (!response.ok) throw new Error('Device rotation failed with status ' + response.status);
     return;
   }
   if (orientation !== 'restore') await t.app.window.orient(orientation);
