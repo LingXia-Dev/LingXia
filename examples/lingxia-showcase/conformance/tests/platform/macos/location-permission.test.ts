@@ -1,4 +1,4 @@
-import { test } from '@lingxia/test';
+import { expect, test } from '@lingxia/test';
 import { attachShot } from '@lingxia/test/showcase/helpers/poll.js';
 import type {
   DesktopAxNode,
@@ -90,7 +90,7 @@ test.configure({ skip: targetPlatform && targetPlatform !== 'macos' ? 'macOS onl
 const promptAppearanceGraceMs = 5_000;
 
 test('handles the macOS location permission sheet when it appears', {
-  id: 'MACOS-LOCATION-001',
+  id: 'MACOS-LOCATION-001', timeout: 90_000,
   covers: ['lx.device.location', 'DesktopDriver.windows', 'DesktopAx.query', 'DesktopAx.invoke'],
 }, async (t) => {
   const auto = t.automation;
@@ -103,9 +103,31 @@ test('handles the macOS location permission sheet when it appears', {
 
   await app.nav.reset({ page: 'location' });
   const location = await app.page({ name: 'location' }, { timeout: 30_000 });
-  const request = location.view.css('button').first();
+  const request = location.view.testId('location-get');
   await request.waitFor({ state: 'visible', timeout: 30_000 });
+  const idle = await location.view.testId('location-status').textContent();
   await request.click();
+
+  // A page action alone does not exercise the observed Logic call. Check the
+  // public result after the OS prompt closes, without logging a real position.
+  const verifyLocation = async () => {
+    await expect(request).toBeEnabled();
+    const outcome = await app.logic.eval({ timeout: 15_000 }, async ({ lx }) => {
+      try {
+        const { latitude, longitude } = await lx.device.location({ signal: AbortSignal.timeout(10_000) });
+        return Number.isFinite(latitude) && Math.abs(latitude) <= 90
+          && Number.isFinite(longitude) && Math.abs(longitude) <= 180 ? 'fix' : 'invalid fix';
+      } catch (error) {
+        if (!error || typeof error !== 'object') throw error;
+        const { code, reason } = error as { code?: string; reason?: string };
+        if (code === 'E_TIMEOUT') return code;
+        if (code === 'E_PERMISSION_DENIED' && reason === 'locationPermissionDenied') return reason;
+        if (code === 'E_INVALID_STATE' && reason === 'locationServicesDisabled') return reason;
+        throw error;
+      }
+    });
+    expect(['fix', 'E_TIMEOUT', 'locationPermissionDenied', 'locationServicesDisabled']).toContain(outcome);
+  };
 
   // Budget: CoreLocation may only settle via its own ~10s timeout on hosts
   // with no position fix, and a settled request still holds a 5s window for
@@ -132,17 +154,14 @@ test('handles the macOS location permission sheet when it appears', {
     const view = location.view;
     const located = await view.testId('location-result').count() > 0;
     const status = located ? '' : await view.testId('location-status').textContent();
-    // Anything but the loading and idle lines is the failure the page shows.
-    const loading = status === 'Getting location...';
-    const state = { loading, located, error: loading || status === 'No location data available' ? '' : status };
-    requestStarted ||= state.loading;
-    const requestSettled = !state.loading
-      && (state.located || state.error.length > 0);
+    const loading = !await request.isEnabled();
+    requestStarted ||= loading;
+    const requestSettled = !loading && (located || (status !== idle && status.trim().length > 0));
     if (requestSettled) {
       if (locationPrompt(await auto.desktop.windows())) {
         throw new Error('Location request settled while its macOS permission dialog stayed open');
       }
-      if (promptHandled) return;
+      if (promptHandled) return verifyLocation();
 
       requestSettledAt ??= Date.now();
       // CoreLocation can return a cached fix before its authorization dialog
@@ -151,7 +170,7 @@ test('handles the macOS location permission sheet when it appears', {
       // to appear and require allowLocation() to close it if it does.
       if (Date.now() - requestSettledAt >= promptAppearanceGraceMs) {
         console.info('No macOS location permission dialog appeared after the request settled');
-        return;
+        return verifyLocation();
       }
     } else {
       requestSettledAt = undefined;
