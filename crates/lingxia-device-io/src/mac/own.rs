@@ -273,15 +273,17 @@ pub(super) fn raise(w: &Window) -> Result<Window> {
     })
 }
 
-/// Set the frame from a top-left global rect, keeping the window on screen as AppKit does.
+/// Read and update on the same AppKit turn. The Window Server snapshot can
+/// still have the previous size when a move immediately follows a resize.
 #[cfg(feature = "window")]
-pub(super) fn set_frame(w: &Window, rect: Rect) -> Result<Window> {
+pub(super) fn update_frame(w: &Window, update: impl FnOnce(Rect) -> Rect + Send) -> Result<Window> {
     with_window(w, move |window| unsafe {
         notify_mutation();
         let minimized: bool = msg_send![window, isMiniaturized];
         if minimized {
             let _: () = msg_send![window, deminiaturize: std::ptr::null_mut::<AnyObject>()];
         }
+        let rect = update(top_left_frame(window)?);
         let height = primary_height()?;
         let frame = NSRect::new(
             NSPoint::new(rect.x as f64, height - rect.y as f64 - rect.h as f64),

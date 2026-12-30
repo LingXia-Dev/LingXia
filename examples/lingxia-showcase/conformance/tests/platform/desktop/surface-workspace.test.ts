@@ -346,7 +346,10 @@ async function webViewOrigin(
   }
   const views: DesktopAxNode[] = [];
   const walk = (node: DesktopAxNode) => {
+    // On first attachment WebKit can report a same-size nested group
+    // outside the host even while its parent and scroll area agree.
     if (node.role === 'group'
+      && windowContainsRect(host, node.rect)
       && Math.abs(node.rect.w - viewport.width) <= 1
       && Math.abs(node.rect.h - viewport.height) <= 1) views.push(node);
     node.children?.forEach(walk);

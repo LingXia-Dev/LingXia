@@ -146,8 +146,7 @@ pub fn raise(target: &WindowTarget) -> Result<Window> {
 pub fn move_to(target: &WindowTarget, x: i32, y: i32) -> Result<Window> {
     let w = resolve(target)?;
     if own::is_own(w.pid) {
-        let rect = Rect { x, y, ..w.bounds };
-        return own::set_frame(&w, rect);
+        return own::update_frame(&w, |frame| Rect { x, y, ..frame });
     }
     let ax = ax_window_for_id(&w.id)?;
     ax.set_point("AXPosition", x as f64, y as f64)?;
@@ -162,12 +161,11 @@ pub fn move_to_display(target: &WindowTarget, display_id: &str) -> Result<Window
         .find(|d| d.id == display_id)
         .ok_or_else(|| Error::NotFound(format!("no display {display_id}")))?;
     if own::is_own(w.pid) {
-        let rect = Rect {
+        return own::update_frame(&w, |frame| Rect {
             x: d.work_area.x,
             y: d.work_area.y,
-            ..w.bounds
-        };
-        return own::set_frame(&w, rect);
+            ..frame
+        });
     }
     let ax = ax_window_for_id(&w.id)?;
     ax.set_point("AXPosition", d.work_area.x as f64, d.work_area.y as f64)?;
@@ -181,12 +179,11 @@ pub fn resize(target: &WindowTarget, width: i32, height: i32) -> Result<Window> 
     let w = resolve(target)?;
     if own::is_own(w.pid) {
         // AXSize keeps the top-left corner; so does this.
-        let rect = Rect {
+        return own::update_frame(&w, |frame| Rect {
             w: width,
             h: height,
-            ..w.bounds
-        };
-        return own::set_frame(&w, rect);
+            ..frame
+        });
     }
     let ax = ax_window_for_id(&w.id)?;
     ax.set_size("AXSize", width as f64, height as f64)?;
@@ -232,7 +229,7 @@ pub fn maximize(target: &WindowTarget) -> Result<Window> {
         .or_else(|| ds.first())
         .ok_or_else(|| Error::Unavailable("no display for window".into()))?;
     if own::is_own(w.pid) {
-        return own::set_frame(&w, d.work_area);
+        return own::update_frame(&w, |_| d.work_area);
     }
     let ax = ax_window_for_id(&w.id)?;
     ax.set_bool("AXMinimized", false)?;
