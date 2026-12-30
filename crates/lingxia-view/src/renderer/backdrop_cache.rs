@@ -362,6 +362,16 @@ impl<T: Clone> BackdropCache<T> {
         true
     }
 
+    /// Tiny filtered textures can fit hundreds of old animation frames in the byte
+    /// budget. Each lookup compares their paint prefixes. Keep room for alternating
+    /// states, but bound that scan by the number of filters in the current frame.
+    #[cfg(feature = "gpu")]
+    pub(crate) fn finish_gpu_frame(&mut self, filters: usize) {
+        while self.entries.len() > filters * 2 {
+            self.evict_oldest();
+        }
+    }
+
     #[cfg_attr(not(feature = "gpu"), allow(dead_code))]
     pub fn bytes(&self) -> u64 {
         self.bytes
@@ -538,6 +548,40 @@ mod tests {
             change(&mut changed);
             assert_eq!(cache.get(&changed), None);
         }
+    }
+
+    #[cfg(feature = "gpu")]
+    #[test]
+    fn moving_backdrops_keep_two_frames_of_layers_and_reuse_alternating_states() {
+        let mut cache = BackdropCache::default();
+        let layer = |frame: u64, index: u16| {
+            let mut k = key();
+            k.clip.bounds[0] += f32::from(index);
+            k.frames = vec![frame];
+            k
+        };
+        for frame in 0..300 {
+            for i in 0..3 {
+                let k = layer(frame, i);
+                assert_eq!(cache.get(&k), None);
+                cache.insert(k, (frame, i), 4, 1 << 20);
+            }
+            cache.finish_gpu_frame(3);
+            assert!(cache.len() <= 6);
+        }
+        assert_eq!((cache.len(), cache.bytes()), (6, 24));
+        assert_eq!(cache.get(&layer(297, 0)), None);
+        for frame in [298, 299, 298] {
+            for i in 0..3 {
+                assert_eq!(cache.get(&layer(frame, i)), Some((frame, i)));
+            }
+            cache.finish_gpu_frame(3);
+        }
+        cache.finish_gpu_frame(1);
+        assert_eq!((cache.len(), cache.bytes()), (2, 8));
+        assert_eq!(cache.get(&layer(298, 2)), Some((298, 2)));
+        cache.finish_gpu_frame(0);
+        assert_eq!((cache.len(), cache.bytes()), (0, 0));
     }
 
     #[test]

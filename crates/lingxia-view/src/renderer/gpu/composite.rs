@@ -5,7 +5,7 @@ use crate::{
     renderer::gpu::kawase::{self, KawaseBlurPass},
     renderer::gpu::liquid_glass::{GlassPassParams, LiquidGlassPass},
     renderer::gpu::pass::{SceneRenderer, Target},
-    scene::composite::{Backend, Extent, Layer},
+    scene::composite::{Backend, Extent, Layer, Step},
     scene::glass::{GlassShape, GlassTier, ResolvedGlassMaterial, union_bounds},
     scene::node::ClipSnapshot,
 };
@@ -408,19 +408,12 @@ impl Compositor {
         let backdrops = crate::renderer::backdrop_cache::keys(&plan, display, true);
         // Scrolling under glass gives it a new key each frame, and an old one does not return.
         self.glass_blurs.retain(|key| backdrops.contains(key));
-        let glasses = plan
+        let filters = plan
             .steps()
             .iter()
-            .filter(|step| {
-                matches!(
-                    step,
-                    crate::scene::composite::Step::Push(
-                        Layer::Backdrop { .. } | Layer::LiquidGlass { .. }
-                    )
-                )
-            })
+            .filter(|step| matches!(step, Step::Push(Layer::Backdrop { .. })))
             .count();
-        let reaches = if glasses > 1 {
+        let reaches = if backdrops.len() > 1 {
             display.reaches()?
         } else {
             Vec::new()
@@ -486,6 +479,7 @@ impl Compositor {
             kept,
             reaches,
         );
+        self.backdrops.finish_gpu_frame(filters);
         self.glass_light_pos = None;
         self.glass_press_glow = None;
         self.underlay = None;
