@@ -513,12 +513,13 @@ impl Renderer {
             }
         }
         // CSS `order` reorders flex and grid items for layout; reading order keeps the source.
+        let mut nodes = Vec::new();
         for (parent, mut items) in children.into_iter().enumerate() {
             let record = &records[parent];
             if matches!(record.tag, tag::SPAN | tag::LINK) {
                 continue;
             }
-            let mut nodes = Vec::with_capacity(items.len() + 2);
+            nodes.clear();
             if record.tag == tag::LIST {
                 let leading = record.number(field::LIST_LEADING).unwrap_or(0.0);
                 nodes.push(kept.spacer(&identities[parent], 0, leading)?);
