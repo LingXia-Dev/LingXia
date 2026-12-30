@@ -44,7 +44,9 @@ pub(super) fn pixels(
     if !drawing.isolates()
         || drawing.image_sources().len() > 16
         || [a, b, c, d] != [scale, 0.0, 0.0, scale]
-        || extent.iter().any(|v| v.fract() != 0.0 || !(1.0..=4096.0).contains(v))
+        || extent
+            .iter()
+            .any(|v| v.fract() != 0.0 || !(1.0..=4096.0).contains(v))
     {
         return None;
     }
@@ -77,7 +79,9 @@ pub(super) fn pixels(
         let used: usize = tiles.iter().map(|tile| area(tile.extent)).sum();
         if tiles.len() >= MAX_TILES
             || used + area(extent) > MAX_PIXELS
-            || !drawing.items().any(|item| matches!(item, Item::Effects(Some(_))))
+            || !drawing
+                .items()
+                .any(|item| matches!(item, Item::Effects(Some(_))))
         {
             return None;
         }
@@ -88,9 +92,8 @@ pub(super) fn pixels(
                 Some((Arc::downgrade(image.pixels()), image.source_size()))
             })
             .collect();
-        let raster = crate::renderer::canvas_raster::rasterize_canvas(
-            drawing, inks, images, size, scale,
-        );
+        let raster =
+            crate::renderer::canvas_raster::rasterize_canvas(drawing, inks, images, size, scale);
         let pixels = Arc::new(raster.ok()?);
         tiles.push(Tile {
             drawing: Arc::downgrade(drawing),
@@ -117,10 +120,14 @@ mod tests {
         page.layout(240, 240, 1.0).unwrap();
         page.report_frame_events().unwrap();
         let frame = page.prepare_native(240, 240, 1.0, false, None, Ok).unwrap();
-        frame.commands.iter().find_map(|paint| match paint {
-            Paint::Canvas { drawing, inks, .. } => Some((drawing.0.clone(), inks.clone())),
-            _ => None,
-        }).expect("canvas in display list")
+        frame
+            .commands
+            .iter()
+            .find_map(|paint| match paint {
+                Paint::Canvas { drawing, inks, .. } => Some((drawing.0.clone(), inks.clone())),
+                _ => None,
+            })
+            .expect("canvas in display list")
     }
 
     const SHADOW: &str = "ctx.shadowColor='#0000ff';ctx.shadowOffsetX=16;ctx.fillStyle='#ff0000';ctx.fillRect(8,8,12,12)";
@@ -194,6 +201,9 @@ mod tests {
             .map(|i| draw(60.0 + i as f64, Affine::IDENTITY).unwrap())
             .collect();
         assert!(draw(90.0, Affine::IDENTITY).is_none());
-        assert!(Arc::ptr_eq(&grid[0], &draw(60.0, Affine::IDENTITY).unwrap()));
+        assert!(Arc::ptr_eq(
+            &grid[0],
+            &draw(60.0, Affine::IDENTITY).unwrap()
+        ));
     }
 }

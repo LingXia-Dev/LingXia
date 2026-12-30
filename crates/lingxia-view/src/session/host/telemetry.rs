@@ -468,7 +468,9 @@ mod tests {
             stages[2] = 1000;
             stages[24] = 2000;
             stages[25] = 500;
-            telemetry.stages.push_back((Duration::from_millis(ms), stages));
+            telemetry
+                .stages
+                .push_back((Duration::from_millis(ms), stages));
         }
         let report = telemetry.stage_medians(Duration::from_millis(2));
         assert_eq!(report["frames"], 3);

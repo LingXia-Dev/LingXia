@@ -139,8 +139,8 @@ impl<A: PlatformAdapter> Inner<A> {
                         named(&request.source)
                     ));
                 }
-                let result = bitmap
-                    .and_then(|bitmap| session.bind_loaded_image(&request.source, bitmap));
+                let result =
+                    bitmap.and_then(|bitmap| session.bind_loaded_image(&request.source, bitmap));
                 // The loader logs its own failures; the bytes' and the budget's are the page's.
                 if let Err(error) = &result
                     && matches!(
