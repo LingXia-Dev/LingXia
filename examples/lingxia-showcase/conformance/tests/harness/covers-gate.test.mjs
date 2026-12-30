@@ -48,7 +48,7 @@ test('Logic needs the right tag on the passing owner, including platform overrid
     if (mode !== 'automated') continue;
     const id = overrides?.android ?? owner;
     if (id.startsWith('PEND-')) continue;
-    if (!owners.has(id)) owners.set(id, { id, status: 'passed', covers: [] });
+    if (!owners.has(id)) owners.set(id, { id, assertions: [{ passed: true }], status: 'passed', covers: [] });
     owners.get(id).covers.push(api);
   }
   for (const item of owners.values()) {
