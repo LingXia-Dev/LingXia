@@ -19,7 +19,7 @@ export default {
     { "api": "lx.control.workspace.open", "mode": "automated", "owner": "DESKTOP-ASIDE-MAXIMIZE-001", "targets": ["windows", "macos"] },
     { "api": "lx.ui.toast", "mode": "automated", "owner": "UI-FEEDBACK-001", "owners": { "android": "UI-FEEDBACK-PRESS-004", "ios": "UI-FEEDBACK-PRESS-004", "harmony": "UI-FEEDBACK-PRESS-004" } },
     { "api": "lx.control.sidebarActions.replace", "mode": "automated", "owner": "HOSTAPP-SIDEBAR-001" },
-    { "api": "lx.app.moreActions.replace", "mode": "external-ui", "owner": "PEND-MORE-ACTIONS-001" },
+    { "api": "lx.app.moreActions.replace", "mode": "automated", "owner": "ANDROID-MORE-ACTIONS-001", "targets": ["android"], "owners": { "ios": "PEND-MORE-ACTIONS-001", "harmony": "PEND-MORE-ACTIONS-001", "windows": "PEND-MORE-ACTIONS-001", "macos": "PEND-MORE-ACTIONS-001" } },
     { "api": "lx.ui.confirm", "mode": "automated", "owner": "UI-FEEDBACK-001", "targets": ["windows", "macos"], "owners": { "android": "UI-FEEDBACK-PRESS-002", "ios": "UI-FEEDBACK-PRESS-002", "harmony": "UI-FEEDBACK-PRESS-002" } },
     { "api": "lx.ui.alert", "mode": "automated", "owner": "UI-FEEDBACK-001", "targets": ["windows", "macos"], "owners": { "android": "UI-FEEDBACK-PRESS-003", "ios": "UI-FEEDBACK-PRESS-003", "harmony": "UI-FEEDBACK-PRESS-003" } },
     { "api": "lx.nav.go", "mode": "automated", "owner": "NAV-REUSE-001" },

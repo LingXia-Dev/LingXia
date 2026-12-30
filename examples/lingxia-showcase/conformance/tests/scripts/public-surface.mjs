@@ -20,7 +20,7 @@ export function acted(c) {
 // insufficient. The spec itself checks the resulting UI and application state.
 export function expectedApp(id) {
   if (id === 'TRANSFER-UPLOAD-AUTH-001') return 'lingxia-showcase-web';
-  if (id === 'VIEW-WEBVIEW-001') return 'lingxia-conformance';
+  if (['VIEW-WEBVIEW-001', 'LOGIC-GUEST-CONTROL', 'ANDROID-MORE-ACTIONS-001'].includes(id)) return 'lingxia-conformance';
   return 'lingxia-showcase';
 }
 
