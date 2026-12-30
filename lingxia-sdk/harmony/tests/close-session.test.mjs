@@ -16,7 +16,8 @@ const hilog = { info() {}, warn() {} };
 const LxAppSurface = { releaseDeclaredPanel() {} };
 const LxAppContainer = { present: () => false, notifyForeground() {} };
 const onLxappOpened = (app, path, session) => app + '#' + session;
-const getCurrentLxapp = () => ({});
+let current = {};
+const getCurrentLxapp = () => current;
 export const paused = [];
 const pauseAllComponentsByAppId = id => paused.push(id);
 let result = 0;
@@ -27,7 +28,12 @@ export class Navigation {
   homeWebTag = '';
   homeSessionId = 0;
   navigationTrigger = 0;
-  close(session, answer, app = 'app') { result = answer; this.closeLxAppWithSession(app, session); }
+  close(session, answer, app = 'app', next = {}) {
+    current = next;
+    result = answer;
+    this.closeLxAppWithSession(app, session);
+  }
+  openLxAppWithSession(app, path, session) { this.revealed = { app, path, session }; }
   ${['guest', 'guestIndexOf', 'setGuest', 'hideGuest', 'closeLxAppWithSession',
     'openAndPresent', 'presentHomePage'].map(method).join('\n')}
 }
@@ -59,4 +65,10 @@ test('a home that is gone leaves, and its restart shows whichever of the two com
   nav.close(3, 0, 'home');
   nav.close(3, 2, 'home');
   assert.equal(nav.homeWebTag, 'home#4');
+});
+
+test('closing a guest resumes the underlying session without asking it to reopen a stale route', () => {
+  const nav = new Navigation();
+  nav.close(8, 1, 'app', { appid: 'home', path: 'pages/native/index.js', sessionId: 3 });
+  assert.deepEqual(nav.revealed, { app: 'home', path: '', session: 3 });
 });

@@ -946,7 +946,8 @@ export struct LxAppNavigation {
       // Get next LxApp from Rust stack and open it
       const currentLxApp: CurrentLxApp = getCurrentLxapp();
       if (currentLxApp.appid && currentLxApp.appid.length > 0) {
-        this.openLxAppWithSession(currentLxApp.appid, currentLxApp.path, currentLxApp.sessionId);
+        // The page may have changed since the stack read. Naming its old path would push it again.
+        this.openLxAppWithSession(currentLxApp.appid, '', currentLxApp.sessionId);
       } else {
         hilog.info(DOMAIN, TAG, `No more LxApps in Rust stack - showing empty state`);
         if (this.homeAppId) {
