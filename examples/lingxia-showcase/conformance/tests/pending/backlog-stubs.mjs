@@ -44,11 +44,11 @@ export default [
   },
   {
     id: "PEND-ORIENT-001",
-    implementedOn: ["android"],
+    implementedOn: ["android", "ios", "harmony"],
     title: "observe the host physically rotate after page.orientation.lock",
     mode: "external-ui",
     covers: ["page.orientation.lock"],
-    reason: "ANDROID-ORIENTATION-001 observes the real Android viewport rotate; other hosts still need a rotation contract",
+    reason: "PHONE-PAGE-LOCK-001 checks page ownership, back and unlock on phones. Desktop window orientation remains separate.",
   },
   {
     id: "PEND-DEVICE-FB-001",
