@@ -29,10 +29,8 @@ when running files or IDs directly. `LOGIC-007` checkpoints before clearing stor
 and refuses to run without isolation. A profile only covers that app's data.
 System settings, external apps and device media still need a dedicated test environment.
 
-### Desktop quality checks
+### Coverage checks
 
-The [quality guide](../../../../scripts/automation/README.md) covers local planning,
-CI selection, first-run evidence, device lab prerequisites and release acceptance.
 Run `npm run test:automation:types` from `conformance/` after preparing both
 lxapps. It checks the demo API inventory, named assertion specs across the
 public catalogue, argument tables and the explicit backlog.

@@ -9,7 +9,6 @@ const progress = (ticks, samples, changed, repeated, refreshMs = 1000 / 60) => d
 }, ticks, 5000, 0.1);
 
 test('DATA rejects smooth redraws of a slow anchor even on a host without revisions', () => {
-  // Nova 13 before and after suppressing the redundant image completion.
   assert.equal(progress(156, 298).pass, false);
   assert.equal(progress(293, 298, 294, 3).pass, true);
   assert.equal(progress(293, 298, 147, 150).pass, false);
