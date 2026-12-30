@@ -96,6 +96,13 @@ const functions = api.members
 const withArguments = functions.filter(takesArguments);
 const tables = tableKeys();
 
+const inventory = path.join(root, 'tests/argument-members.json');
+const members = JSON.stringify(withArguments, null, 2) + '\n';
+if (process.argv.includes('--write')) fs.writeFileSync(inventory, members);
+if (fs.readFileSync(inventory, 'utf8') !== members) {
+  throw new Error('Review changes to the desktop suite and run check-argument-coverage.mjs --write');
+}
+
 const missing = withArguments.filter((api) => !tables.has(api) && !EXEMPT[api]);
 const unknown = [...tables.keys()].filter((api) => !functions.includes(api));
 const noArguments = [...tables.keys()].filter((api) => functions.includes(api) && !withArguments.includes(api));

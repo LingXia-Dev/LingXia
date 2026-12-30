@@ -84,7 +84,7 @@ test('a callout sits its margin clear of its anchor above or below, and a transl
   await carets(corner, box);
 });
 
-test('a parent checkbox reads mixed while some of its boxes are checked, and a tap checks them all', { covers: ['view:checkbox'], start: openDemo('partly') }, async (t) => {
+test('a parent checkbox reads mixed while some of its boxes are checked, and a tap checks them all', { id: 'VIEW-CHECKBOX-001', covers: ['view:checkbox'], start: openDemo('partly') }, async (t) => {
   const view = t.app.view;
   const all = view.testId('lab-partly-all');
   const state = view.testId('lab-partly-state');

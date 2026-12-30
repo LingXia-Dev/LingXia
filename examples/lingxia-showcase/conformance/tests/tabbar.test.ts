@@ -62,7 +62,7 @@ async function coversTheBar(t: Fixture, root: string, open: () => Promise<void>,
   if (before?.length) await t.waitFor(() => tabItems(t), { until: items => items?.length === before.length });
 }
 
-test('a tab page scroll runs under the tab bar and its end scrolls clear of it', { covers: ['view:scroll'], start: openUnderTabs('controls') }, async (t) => {
+test('a tab page scroll runs under the tab bar and its end scrolls clear of it', { id: 'VIEW-SCROLL-001', covers: ['view:scroll'], start: openUnderTabs('controls') }, async (t) => {
   const view = t.app.view;
   const { page, inset, top } = await bars(t, rootOf('controls'));
   const scroll = await view.testId('page-scroll').boundingBox();

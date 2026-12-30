@@ -128,7 +128,7 @@ test('the kit pager reads as a list of pages, its dots follow the page and a tap
   await expect.poll(() => width(2)).toBe(6);
 });
 
-test('a tap on a nested switch, a row button and a rich-text link reaches only that control', { covers: ['view:switch', 'view:link', 'view:button'], start: openDemo('nested') }, async (t) => {
+test('a tap on a nested switch, a row button and a rich-text link reaches only that control', { id: 'VIEW-NESTED-001', covers: ['view:switch', 'view:link', 'view:button'], start: openDemo('nested') }, async (t) => {
   const view = t.app.view;
   const state = view.testId('lab-nested-state');
   await expect(state).toHaveAttribute('data-state', 'opened=0 wifi=true removed=0');
