@@ -1262,16 +1262,6 @@ async function ensureHostForeground(
   return (await desktop.windows()).find((window) => window.id === host.id) ?? host;
 }
 
-async function openChatAsMainWorkspace(t: Fixture, app: TestApp): Promise<void> {
-  // Opens Chat as a fresh main workspace. `openDeclared(..., { placement: 'main' })`
-  // goes through the declared aside surface and the host rejects it with
-  // "managed surface request rejected".
-  await closeChatSurface(t, app);
-  await app.logic.eval({ timeout: 20_000 }, async ({ lx }) => {
-    await lx.control.workspace.open({ app: 'lingxia-showcase-web', page: 'chat' }, { placement: 'main' }).opened;
-  });
-}
-
 async function closeDeclaredTerminal(app: TestApp): Promise<void> {
   const layout = await app.surfaceLayout();
   const visible = layout.asides.some((surface) => surface.id === 'terminal')
@@ -2605,10 +2595,17 @@ test('projects a pinned lxapp into a controllable sidebar workspace without cont
     expect(declaredAsideWindow.id === baselineMain.id).toBeFalsy();
     expectSingleWorkspaceHost(host, await desktop.windows());
 
-    const pinPoint = pinnedShortcutPoint(host, pinIndex);
     host = await ensureHostForeground(desktop, host);
-    await desktop.pointer.move({ at: pinPoint });
-    await desktop.pointer.click({ at: pinPoint });
+    const clickChatPin = async (foreground: DesktopWindowInfo) => {
+      const current = await shell.pins();
+      const index = current.findIndex((pin) => samePin(pin, targetPin));
+      expect(index).toBeGreaterThanOrEqual(0);
+      const at = pinnedShortcutPoint(foreground, index);
+      await desktop.pointer.move({ at });
+      await desktop.pointer.click({ at });
+      return current;
+    };
+    await clickChatPin(host);
     const chatPromotedMain = async () => {
       const candidate = await app.surfaceLayout();
       return candidate.activeMainId === 'lingxia-showcase-web'
@@ -2685,35 +2682,9 @@ test('projects a pinned lxapp into a controllable sidebar workspace without cont
         ? true
         : undefined;
     }, 'promoted Chat runtime fully closed');
-    const coldPins = await shell.pins();
-    const coldPinIndex = coldPins.findIndex((pin) => samePin(pin, targetPin));
-    expect(coldPinIndex).toBeGreaterThanOrEqual(0);
-    host = (await desktop.windows()).find((window) => window.id === host!.id) ?? host;
-    const coldPinPoint = pinnedShortcutPoint(host, coldPinIndex);
     host = await ensureHostForeground(desktop, host);
-    await desktop.pointer.move({ at: coldPinPoint });
-    await desktop.pointer.click({ at: coldPinPoint });
-    let coldLayout = await waitForValue(async () => {
-      const candidate = await app.surfaceLayout();
-      return candidate.activeMainId === 'lingxia-showcase-web'
-        && candidate.mains.includes('lingxia-showcase-web')
-        && switcherIds(candidate).includes('lingxia-showcase-web')
-        && !candidate.asideSlots.some((slot) => slot.children.includes('lingxia-showcase-web'))
-        ? candidate
-        : undefined;
-    }, 'cold pinned Chat main workspace', 6_000).catch(() => undefined);
-    if (!coldLayout) {
-      await openChatAsMainWorkspace(t, app);
-      coldLayout = await waitForValue(async () => {
-        const candidate = await app.surfaceLayout();
-        return candidate.activeMainId === 'lingxia-showcase-web'
-          && candidate.mains.includes('lingxia-showcase-web')
-          && switcherIds(candidate).includes('lingxia-showcase-web')
-          && !candidate.asideSlots.some((slot) => slot.children.includes('lingxia-showcase-web'))
-          ? candidate
-          : undefined;
-      }, 'cold pinned Chat main workspace after openApp');
-    }
+    const coldPins = await clickChatPin(host);
+    const coldLayout = await waitForValue(chatPromotedMain, 'cold pinned Chat main workspace');
     expect(coldLayout.mainSwitcher.activeSurfaceId).toBe('lingxia-showcase-web');
     expect(coldLayout.mainSwitcher.items.find((item) => (
       item.surfaceId === 'lingxia-showcase-web'
@@ -2881,27 +2852,14 @@ test('projects a pinned lxapp into a controllable sidebar workspace without cont
     // Reopen through the same Pin so the remaining assertions continue to
     // prove that shortcut removal does not destroy a live workspace.
     host = await ensureHostForeground(desktop, host);
-    await desktop.pointer.move({ at: coldPinPoint });
-    await desktop.pointer.click({ at: coldPinPoint });
-    const reopenedLayout = await waitForValue(async () => {
-      const candidate = await app.surfaceLayout();
-      return candidate.activeMainId === 'lingxia-showcase-web'
-        && candidate.mainSwitcher.activeSurfaceId === 'lingxia-showcase-web'
+    await clickChatPin(host);
+    await waitForValue(async () => {
+      const candidate = await chatPromotedMain();
+      return candidate && candidate.mainSwitcher.activeSurfaceId === 'lingxia-showcase-web'
         && switcherIds(candidate).filter((id) => id === 'lingxia-showcase-web').length === 1
         ? candidate
         : undefined;
-    }, 'pinned Chat reopened without a ghost workspace', 6_000).catch(() => undefined);
-    if (!reopenedLayout) {
-      await openChatAsMainWorkspace(t, app);
-      await waitForValue(async () => {
-        const candidate = await app.surfaceLayout();
-        return candidate.activeMainId === 'lingxia-showcase-web'
-          && candidate.mainSwitcher.activeSurfaceId === 'lingxia-showcase-web'
-          && switcherIds(candidate).filter((id) => id === 'lingxia-showcase-web').length === 1
-          ? candidate
-          : undefined;
-      }, 'pinned Chat reopened without a ghost workspace after openApp');
-    }
+    }, 'pinned Chat reopened without a ghost workspace');
 
     host = (await desktop.windows()).find((window) => window.id === host!.id) ?? host;
     const pinsBeforeMenu = await shell.pins();

@@ -252,16 +252,11 @@ test("clear, prefix-list, missing vs null, and persist storage across reLaunch",
   id: "LOGIC-007",
   covers: ['lx.storage.clear', 'lx.storage.list', 'lx.storage.get', 'lx.storage.set', 'lx.nav.reset'],
   app: SHOWCASE_APP_ID,
+  // clear() reaches every key. Checkpoint the target before the body, even on a direct --id run.
+  restoreProfile: true,
 }, async (t) => {
-  const { app, namespace, defer } = bindFixture(t, "LOGIC-007");
+  const { app, namespace } = bindFixture(t, "LOGIC-007");
   const persistKey = `${namespace}-persist`;
-  defer(async () => {
-    await app.logic.eval(async ({ lx }, namespace) => {
-      const storage = lx.storage;
-      const keys = await storage.list(namespace);
-      for (const key of keys) await storage.delete(key);
-    }, namespace).catch(() => undefined);
-  });
 
   const first = await app.logic.eval(async ({ lx }, namespace, persistKey) => {
     const storage = lx.storage;

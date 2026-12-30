@@ -15,7 +15,7 @@ The page specs shared with other apps, and their helpers, live in
 
 ## Suite layout
 
-Run them from `conformance/`. `lxdev test tests` discovers every spec under `tests/`;
+Run them from `conformance/`. `lxdev test --preset portable` discovers every spec under `tests/`;
 `shared-setup.ts` (the `test.setup` in `conformance/lxdev.json`) runs first: it names
 the showcase's id for the shared specs, applies the skips, brings the showcase to the
 front and waits until its Logic answers.
@@ -24,6 +24,10 @@ desktop specs off macOS and Windows, and platform specs read `--arg platform=…
 
 `conformance/lxdev.json` names one preset per platform (`lxdev test --preset macos`;
 the npm `test:automation:*` scripts use them; `lxdev test presets` lists them).
+Every preset isolates the Showcase home app with `--profile empty`. Include that flag
+when running files or IDs directly. `LOGIC-007` checkpoints before clearing storage
+and refuses to run without isolation. A profile only covers that app's data.
+System settings, external apps and device media still need a dedicated test environment.
 
 `contract/` holds routed contract tests that need their OpenAPI document:
 `lxdev test tests/contract --openapi tests/contract/devices.openapi.yaml

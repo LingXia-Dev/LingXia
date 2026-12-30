@@ -3,12 +3,12 @@
   "test": {
     "setup": "tests/shared-setup.ts",
     "presets": {
-      "portable": ["tests", "--forbid-only"],
-      "macos": ["tests", "--forbid-only", "--arg", "platform=macos"],
-      "windows": ["tests", "--forbid-only", "--arg", "platform=windows"],
-      "android": ["tests", "--forbid-only", "--arg", "platform=android"],
-      "ios": ["tests", "--forbid-only", "--arg", "platform=ios"],
-      "harmony": ["tests", "--forbid-only", "--arg", "platform=harmony"]
+      "portable": ["tests", "--forbid-only", "--profile", "empty"],
+      "macos": ["tests", "--forbid-only", "--profile", "empty", "--arg", "platform=macos"],
+      "windows": ["tests", "--forbid-only", "--profile", "empty", "--arg", "platform=windows"],
+      "android": ["tests", "--forbid-only", "--profile", "empty", "--arg", "platform=android"],
+      "ios": ["tests", "--forbid-only", "--profile", "empty", "--arg", "platform=ios"],
+      "harmony": ["tests", "--forbid-only", "--profile", "empty", "--arg", "platform=harmony"]
     }
   }
 }
