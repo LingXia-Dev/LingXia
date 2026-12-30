@@ -430,6 +430,13 @@ diagnostics, generated into the runtime (`viewContract`) and the crate
 host/module pair in `crates/lingxia-view/src/engine/readers.txt`. Register
 a pair only when the decoder and runtime hooks support that wire format.
 
+For a release targeting Runtime 0.41 or newer, the shared chunk imports
+`lx:sdk-view/1`. The SDK resolves that exact name in the page context using
+the page's View contract. The compiler leaves Liuli and shared application
+dependencies in the lxapp. Dev sessions and bare single-file
+pages keep their own JS runtime. Keep the SDK runtime for each supported
+[historical reader](release-versioning.md#minruntime-is-a-build-target).
+
 The SDK checks headers before activation. Chunks, catalogues, warm contexts
 and hot swaps must match the page contract. Never rewrite a signed module.
 

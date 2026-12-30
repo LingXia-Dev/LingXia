@@ -3,6 +3,19 @@ use anyhow::Result;
 #[cfg(test)]
 use std::path::Path;
 
+fn release_runtime(target: Option<&str>, sdk: &str) -> Result<bool> {
+    let target = target
+        .and_then(lingxia_control_protocol::dev_session::compat::patch_line)
+        .ok_or_else(|| anyhow::anyhow!("missing or invalid GPU minRuntime"))?;
+    if target >= (0, 41) {
+        return Ok(true);
+    }
+    if crate::versions::sdk_supplies_view(sdk) {
+        anyhow::bail!("GPU releases require minRuntime 0.41.0 or later for the SDK View runtime");
+    }
+    Ok(false)
+}
+
 /// Each page's action catalog, read from its Logic.
 pub(crate) fn catalogs(
     project: &Project,
@@ -43,7 +56,20 @@ pub(super) fn build(
             .join(mode)
             .join("gpu-inputs.json")
     });
+    let sdk_runtime = if dev || !options.release {
+        false
+    } else {
+        // Plugins without a source target acquire one in the built manifest.
+        let manifest = match project.kind {
+            crate::lxapp::project::ProjectKind::LxApp => "lxapp.json",
+            crate::lxapp::project::ProjectKind::LxPlugin => "lxplugin.json",
+        };
+        let built = crate::lxapp::read_manifest(&project.output_dir, manifest)?;
+        release_runtime(built["minRuntime"].as_str(), env!("LINGXIA_SDK_VERSION"))
+            .map_err(|error| anyhow::anyhow!("{manifest}: {error}"))?
+    };
     let compiler_opts = serde_json::json!({
+        "sdkRuntime": sdk_runtime,
         "dev": dev,
         "messages": options.messages,
         "inputsRecord": inputs_record,
@@ -181,6 +207,67 @@ mod tests {
         std::fs::create_dir_all(app.join("node_modules/@lingxia")).unwrap();
         std::os::unix::fs::symlink(&view, app.join("node_modules/@lingxia/view")).unwrap();
         app
+    }
+
+    #[test]
+    fn sdk_release_rejects_old_gpu_targets() {
+        assert!(super::release_runtime(Some("0.40.99"), "0.41.0").is_err());
+        assert!(super::release_runtime(None, "0.41.0").is_err());
+        assert!(super::release_runtime(Some("0.41.0"), "0.42.0").unwrap());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn sdk_runtime_is_external_in_the_cli_linker() {
+        use std::fs;
+        let root = tempfile::tempdir().unwrap();
+        crate::lxapp::view::compiler::testing::gpu_lxapp(root.path());
+        let kit = root.path().join("node_modules/@liulidesign/kit");
+        fs::create_dir_all(&kit).unwrap();
+        fs::write(
+            kit.join("package.json"),
+            r#"{"name":"@liulidesign/kit","type":"module","exports":"./index.tsx"}"#,
+        )
+        .unwrap();
+        fs::write(kit.join("index.tsx"), "import { useLocal } from '@lingxia/view'; export function Badge() { const n = useLocal(1); return <text>Hello {n.value}</text>; }").unwrap();
+        fs::write(root.path().join("pages/a/index.tsx"), "import { Badge } from '@liulidesign/kit'; export function render() { return <Badge />; }").unwrap();
+        let project = crate::lxapp::project::Project::discover(root.path()).unwrap();
+        fs::create_dir_all(&project.output_dir).unwrap();
+        let options = crate::lxapp::options::BuildOptions::cli(true, false, None).unwrap();
+        let manifest = project.output_dir.join("lxapp.json");
+        fs::write(&manifest, r#"{"pages":[],"minRuntime":"0.41.0"}"#).unwrap();
+        super::build(&project, &options, false, Default::default()).unwrap();
+        let chunk = fs::read_dir(project.output_dir.join("_view"))
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap();
+        let source = fs::read_to_string(chunk.path()).unwrap();
+        assert!(source.contains("lx:sdk-view/1"));
+        assert!(!source.contains("__lingxiaRender"));
+        let output = std::process::Command::new("node")
+            .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/lingxia-view"))
+            .args(["--input-type=module", "-e", r#"
+                import { createContext } from 'node:vm';
+                import { readFileSync } from 'node:fs';
+                import { loadScripts } from './tests/support/script.mjs';
+                import { viewAbi, viewContract } from './src/generated/wire.js';
+                const context = createContext({
+                  __lingxiaViewHost: { viewAbi, contract: viewContract },
+                  console, setTimeout, clearTimeout, queueMicrotask,
+                });
+                const dist = process.argv[1];
+                loadScripts(dist, context).run(readFileSync(dist + '/pages/a/index.js', 'utf8'));
+                const frame = context.__lingxiaDescribe(context.__lingxiaRender, { data: {}, env: {} });
+                if (!frame.includes('Hello 1')) throw Error('missing rendered text');
+            "#])
+            .arg(&project.output_dir)
+            .output().unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
     }
 
     #[cfg(unix)]

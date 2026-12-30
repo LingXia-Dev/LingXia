@@ -775,9 +775,9 @@ fn verify_engine_manifest(view_pkg: &Path) -> Result<EngineManifest> {
         }
         bail!(
             "{}: this @lingxia/view ships no compiler engine (engine/manifest.json), so it predates this CLI; \
-             install @lingxia/view ~{}.0",
+             run `npm install {}`",
             view_pkg.display(),
-            cli_line()
+            crate::versions::view_install_spec()
         );
     };
     let manifest: EngineManifest = serde_json::from_str(&manifest)
@@ -785,7 +785,9 @@ fn verify_engine_manifest(view_pkg: &Path) -> Result<EngineManifest> {
     if let Some(problem) = engine_problem(&manifest, |file| fs::read(view_pkg.join(file)).ok()) {
         let fix = match problem {
             EngineProblem::NewerAbi => "update the CLI: `lingxia upgrade`".to_string(),
-            EngineProblem::OlderAbi => format!("install @lingxia/view ~{}.0", cli_line()),
+            EngineProblem::OlderAbi => {
+                format!("run `npm install {}`", crate::versions::view_install_spec())
+            }
             EngineProblem::Stale => rebuild,
         };
         bail!(
@@ -845,14 +847,6 @@ pub(crate) fn current_engine(project_root: &Path) -> Result<String> {
         }
     }
     Ok(verify_engine_manifest(&view_pkg)?.fingerprint)
-}
-
-fn cli_line() -> String {
-    let version = env!("CARGO_PKG_VERSION");
-    version
-        .rsplit_once('.')
-        .map_or(version, |(line, _)| line)
-        .to_string()
 }
 
 #[derive(Debug, PartialEq)]

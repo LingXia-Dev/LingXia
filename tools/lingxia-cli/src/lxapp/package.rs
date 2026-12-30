@@ -58,9 +58,9 @@ pub fn package_dist(project: &Project) -> Result<PathBuf> {
 fn write_tar_zst(src_dir: &Path, archive_path: &Path) -> Result<()> {
     let file = fs::File::create(archive_path)
         .with_context(|| format!("Failed to create {}", archive_path.display()))?;
-    // Level 0 = zstd's default; single-threaded, matching the prior `zstd -T1`.
+    // Level 7 trades extra packaging time for smaller downloads.
     let encoder =
-        zstd::stream::write::Encoder::new(file, 0).context("Failed to create zstd encoder")?;
+        zstd::stream::write::Encoder::new(file, 7).context("Failed to create zstd encoder")?;
     let mut builder = tar::Builder::new(encoder);
 
     append_dir_filtered(&mut builder, src_dir, "")?;

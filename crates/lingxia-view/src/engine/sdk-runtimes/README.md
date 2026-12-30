@@ -1,0 +1,1 @@
+Keep one runtime per supported historical View wire as `<abi>-<hash>.js`, from its newest released line and patch. Register its decoder in `../readers.txt`. Remove the file when retiring the last line using that wire.

@@ -1,6 +1,6 @@
 //! Script modules. Every page, chunk and catalogue file is a classic script whose completion
 //! value is `function (require, module, exports, __lx_abort)`; the host calls it. `require`
-//! serves only `lx:view/*` chunks and caches their exports per context.
+//! serves the SDK runtime and `lx:view/*` chunks and caches their exports per context.
 use super::{JSContext, JSFunc, JSValue};
 use rong::Source;
 use std::{cell::RefCell, rc::Rc};
@@ -92,6 +92,22 @@ impl Modules {
             move |ctx: JSContext, specifier: String| -> rong::JSResult<JSValue> {
                 let loaded = std::panic::catch_unwind(std::panic::AssertUnwindSafe(
                     || -> Result<JSValue, String> {
+                        // The SDK module never aliases a dist path. Its parent chunk loads
+                        // it again when warming a spare context, just like on first open.
+                        if let Some(abi) = specifier.strip_prefix("lx:sdk-view/") {
+                            if abi != "1" || expected_dev_build_id.is_some() {
+                                return Err(format!(
+                                    "VIEW_COMPAT: unsupported View runtime {specifier}"
+                                ));
+                            }
+                            return function(
+                                &ctx,
+                                &specifier,
+                                sdk_runtime(&chunk_contract)?,
+                                &chunk_contract,
+                            )
+                            .map(|(value, _)| value);
+                        }
                         let source = super::chunks::load_chunk(
                             &specifier,
                             chunks.as_ref(),
@@ -183,6 +199,20 @@ impl Modules {
             format!("VIEW_MODULE: {error}")
         }
     }
+}
+
+// A historical decoder also needs the JS bindings for that exact wire.
+fn sdk_runtime(contract: &str) -> Result<&'static str, String> {
+    const HISTORY: &[(u32, &str, &str)] = include!(concat!(env!("OUT_DIR"), "/sdk-runtimes.rs"));
+    if contract == crate::protocol::VIEW_CONTRACT {
+        return Ok(include_str!("sdk-runtime.js"));
+    }
+    let abi =
+        super::compatibility::reader_abi(contract).ok_or("VIEW_COMPAT: unsupported reader")?;
+    HISTORY
+        .iter()
+        .find_map(|&(version, hash, script)| (version == abi && hash == contract).then_some(script))
+        .ok_or_else(|| format!("VIEW_COMPAT: no SDK View runtime for {contract}"))
 }
 
 /// The module function a script file completes to.

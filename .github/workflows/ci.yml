@@ -2326,6 +2326,9 @@ jobs:
       - name: Check generated View contract artifacts
         run: node contracts/view/generate.mjs --check
 
+      - name: Check the View runtime embedded in the SDK
+        run: node packages/lingxia-view/scripts/sdk-runtime.mjs --check
+
       - name: Check View contract style
         run: node contracts/view/check-style.mjs
 

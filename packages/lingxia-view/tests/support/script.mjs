@@ -27,11 +27,14 @@ export function loadScripts(dist, context, abort = new Uint32Array(1)) {
   const cache = new Map();
   const call = (source, module = { exports: {} }, filename = 'page.js') => { run(source, filename)(require, module, module.exports, abort); return module.exports; };
   function require(specifier) {
-    if (!specifier.startsWith('lx:view/')) throw Error(`VIEW_MODULE: ${specifier} is not lx:view/*`);
+    const sdk = specifier === 'lx:sdk-view/1';
+    if (!sdk && !specifier.startsWith('lx:view/')) throw Error(`VIEW_MODULE: ${specifier} is not lx:view/*`);
     if (!cache.has(specifier)) {
       const module = { exports: {} };
       cache.set(specifier, module);
-      call(readFileSync(join(dist, '_view', `${specifier.slice('lx:view/'.length)}.js`), 'utf8'), module, specifier);
+      const file = sdk ? new URL('../../../../crates/lingxia-view/src/engine/sdk-runtime.js', import.meta.url)
+        : join(dist, '_view', `${specifier.slice('lx:view/'.length)}.js`);
+      call(readFileSync(file, 'utf8'), module, specifier);
     }
     return cache.get(specifier).exports;
   }

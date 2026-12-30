@@ -9,9 +9,7 @@
     "directory": "packages/lingxia-view"
   },
   "types": "./src/index.d.ts",
-  "publishConfig": {
-    "access": "public"
-  },
+  "private": true,
   "files": [
     "src/",
     "compiler/",

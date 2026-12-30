@@ -29,7 +29,6 @@ on:
           - all
           - lingxia-logic
           - lingxia-test
-          - lingxia-view
           - lingxia-webview
       version:
         description: "Version to publish (e.g. 0.9.0)"
@@ -45,7 +44,6 @@ env:
   NPM_PACKAGES: >-
     lingxia-webview
     lingxia-logic
-    lingxia-view
     lingxia-test
 
 jobs:
@@ -172,6 +170,17 @@ jobs:
               fi
               ;;
           esac
+
+      # Crates embed these bytes. Check them before the first irreversible upload.
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+      - name: Verify the embedded SDK View runtime
+        working-directory: packages
+        run: |
+          npm ci
+          npm run build --workspace @lingxia/logic
+          node lingxia-view/scripts/sdk-runtime.mjs --check
 
       # The last stop before anything is published.
       - name: Keep the View contract on a patch
@@ -348,6 +357,31 @@ jobs:
           }
 
           publish_cli() {
+            # CLI hotfixes keep the SDK pin of their base release.
+            local sdk
+            sdk="$(awk '/^sdk-version *=/{gsub(/"/, "", $3); print $3; exit}' tools/lingxia-cli/Cargo.toml)"
+            [[ -n "$sdk" ]] || { echo "Missing CLI SDK pin" >&2; exit 1; }
+            gh release view "lingxia-sdk-v$sdk" --json assets --jq '.assets[].name' |
+              grep -Fx "lingxia-view-$sdk.tgz" || {
+                echo "Publish the View package with SDK $sdk before releasing the CLI" >&2
+                exit 1
+              }
+            # Liuli publishes separately. Confirm npm can resolve the scaffold's
+            # peers from the public SDK asset before making the CLI available.
+            local liuli smoke
+            liuli="$(node -p "require('./packages/liuli/core/package.json').version")"
+            smoke="$(mktemp -d)"
+            (
+              cd "$smoke"
+              echo '{"private":true}' > package.json
+              npm install --ignore-scripts --strict-peer-deps --no-audit --no-fund \
+                "https://github.com/$GITHUB_REPOSITORY/releases/download/lingxia-sdk-v$sdk/lingxia-view-$sdk.tgz" \
+                "@liulidesign/core@~${liuli%.*}.0" || exit 1
+              npm ls @lingxia/view @liulidesign/core
+            ) || {
+              echo "Check the SDK asset and publish compatible Liuli packages, then retry component=cli." >&2
+              exit 1
+            }
             local tag="lingxia-cli-v$VERSION"
             local notes_file="docs/releases/cli-${VERSION}.md"
             # A unified workspace release writes docs/releases/<ver>.md, not
@@ -387,9 +421,9 @@ jobs:
           case "$COMPONENT" in
             all)
               publish_crates
+              publish_all_npm_packages
               publish_sdk
               publish_cli
-              publish_all_npm_packages
               ;;
             crates)
               publish_crates

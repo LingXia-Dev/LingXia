@@ -106,11 +106,11 @@ fn require_view(plugin_root: &Path) -> Result<()> {
     if installed() {
         return Ok(());
     }
+    let install = crate::versions::view_install_spec();
     bail!(
         "The plugin playground needs @lingxia/view, which is not installed.\n\
-         Run in {}:\n  npm install -D @lingxia/view@{}",
-        plugin_root.display(),
-        crate::versions::npm_compat_range()
+         Run in {}:\n  npm install -D {install}",
+        plugin_root.display()
     )
 }
 
@@ -695,7 +695,13 @@ mod tests {
         plugin(&root);
         fs::remove_dir_all(root.join("node_modules")).unwrap();
         let err = prepare(&root).unwrap_err().to_string();
-        assert!(err.contains("npm install -D @lingxia/view@"), "{err}");
+        assert!(
+            err.contains("npm install -D ")
+                && err.contains(&crate::versions::view_spec(
+                    &crate::versions::current_versions().sdk
+                )),
+            "{err}"
+        );
         assert!(!root.join(DEV_HOST_DIR).exists());
     }
 }
