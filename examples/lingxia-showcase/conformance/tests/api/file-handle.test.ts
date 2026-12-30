@@ -262,3 +262,33 @@ test('a handle whose file was removed reports it missing and stays listed', {
   expect(result.lookup).toBe(null);
   expect(result.listed).toBe(true);
 });
+
+test('multiple picks preserve selection order, names and bytes across a canceled request', {
+  id: 'FS-PICK-MULTIPLE', app: SHOWCASE_APP_ID,
+  covers: ['lx.pick.files', 'lx.fs.file', 'LxFile.bytes'],
+}, async t => {
+  const f = await fixture(t, 'FS-PICK-MULTIPLE');
+  await f.app.logic.eval(async ({ lx }, dir) => {
+    await lx.fs.write(dir + '/a.bin', new Uint8Array([0, 255]));
+    // The managed path is a URI. The chooser below returns the native filename.
+    await lx.fs.write(dir + '/' + encodeURIComponent('z 文件.bin'), new Uint8Array([128, 0, 42]));
+  }, f.dir);
+  // Both read-only APIs use the same platform call. Check the multiple flag
+  // separately so that a booked answer cannot conceal a single-file request.
+  await f.app.system.answer('pick.file', { cancel: true });
+  expect(await f.app.logic.eval(async ({ lx }) => (await lx.pick.files()).status)).toBe('canceled');
+  await f.app.system.answer('pick.file', { files: [f.nativeDir + '/z 文件.bin', f.nativeDir + '/a.bin'] });
+  const picked = await f.app.logic.eval(async ({ lx }) => {
+    const result = await lx.pick.files();
+    if (result.status !== 'ok') throw new Error('second pick canceled');
+    return Promise.all(result.files.map(async file => ({
+      name: file.name, size: file.size, bytes: Array.from(await lx.fs.file(file.path).bytes()),
+    })));
+  });
+  expect(picked).toEqual([
+    { name: 'z 文件.bin', size: 3, bytes: [128, 0, 42] },
+    { name: 'a.bin', size: 2, bytes: [0, 255] },
+  ]);
+  const calls = (await f.app.system.requests()).filter(c => c.kind === 'pick.file');
+  expect(calls.map(c => c.request.multiple)).toEqual([true, true]);
+});
