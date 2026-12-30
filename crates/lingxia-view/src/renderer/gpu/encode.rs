@@ -366,7 +366,12 @@ impl DisplayList {
                     #[cfg(target_env = "ohos")]
                     if *origin == [bounds[0], bounds[1]]
                         && let Some(pixels) = super::filtered_canvas::pixels(
-                            &drawing.0, inks, &self.images, [w, h], transform, self.scale,
+                            &drawing.0,
+                            inks,
+                            &self.images,
+                            [w, h],
+                            transform,
+                            self.scale,
                         )
                     {
                         let image = super::text::source(&pixels);

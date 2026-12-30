@@ -405,7 +405,10 @@ mod tests {
             for n in [41, 42, 83, 84, 125, 126, 250, 251] {
                 let key = unit.repeat(n);
                 let roster = serde_json::json!([key]);
-                assert_eq!(decode_item_keys(&roster).is_ok(), item_key(&key).len() <= 256);
+                assert_eq!(
+                    decode_item_keys(&roster).is_ok(),
+                    item_key(&key).len() <= 256
+                );
             }
         }
         assert!(decode_item_keys(&serde_json::json!(["a", "a"])).is_err());

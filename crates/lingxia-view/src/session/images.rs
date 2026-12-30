@@ -210,12 +210,17 @@ impl ViewSession {
         }
         // A cached picture can have been bound after layout. A consumer without
         // both dimensions still needs another layout at its natural size.
-        let needs_layout = self.input_records.as_deref().unwrap_or_default().iter().any(|r| {
-            r.tag == tag::IMAGE
-                && (r.string(field::IMAGE_SRC) == Some(src)
-                    || r.string(field::IMAGE_PLACEHOLDER) == Some(src))
-                && (r.number(field::WIDTH).is_none() || r.number(field::HEIGHT).is_none())
-        });
+        let needs_layout = self
+            .input_records
+            .as_deref()
+            .unwrap_or_default()
+            .iter()
+            .any(|r| {
+                r.tag == tag::IMAGE
+                    && (r.string(field::IMAGE_SRC) == Some(src)
+                        || r.string(field::IMAGE_PLACEHOLDER) == Some(src))
+                    && (r.number(field::WIDTH).is_none() || r.number(field::HEIGHT).is_none())
+            });
         Ok(needs_layout)
     }
 

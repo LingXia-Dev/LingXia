@@ -389,7 +389,11 @@ fn a_cached_fixed_image_load_only_redraws_for_new_pixels_or_a_handler() {
     page.image_completed(source.clone(), Ok(()));
     assert!(page.dispatch_image_events(page.generation()).unwrap());
     let frame = page.layout(200, 200, 1.0).unwrap();
-    let status = frame.nodes.iter().find(|node| node.test_id == "status").unwrap();
+    let status = frame
+        .nodes
+        .iter()
+        .find(|node| node.test_id == "status")
+        .unwrap();
     assert_eq!(status.text, "ready");
     assert!(!page.dispatch_image_events(page.generation()).unwrap());
     let replacement = Bitmap::from_rgba(1, 1, &[0, 0, 0, 255]);
