@@ -5,6 +5,7 @@ import { Button } from '@liulidesign/core/Button';
 import { IconButton } from '@liulidesign/core/IconButton';
 import { Tooltip } from '@liulidesign/core/Tooltip';
 import { findBlockById, plainText } from '../schema/helpers';
+import { inlinesAt } from '../schema/ops';
 import { madeOn, type Rewording } from '../schema/suggestions';
 import type { JinshuBlock, JinshuDocument, JinshuFormat, Suggestion } from '../schema/types';
 import { drawRuns } from '../internal/Blocks';
@@ -56,7 +57,7 @@ export function SuggestionCard({ sug, block, doc, format, page, onAccept, onReje
         </view>
       </view>
       {word && target ? (
-        <RangeChange word={word} block={target} />
+        <RangeChange word={word} text={textOf(target, base, word)} />
       ) : (
         base && (
           <Rows
@@ -151,8 +152,7 @@ function OneChange({ id, only, change: { entries, title }, canAnswer, page, onAc
 const AROUND = 24;
 
 /** New words for part of a text, with a little of what is around them; for the same words in other marks, the marks. */
-function RangeChange({ word, block }: { readonly word: Rewording; readonly block: JinshuBlock }) {
-  const text = textOf(block, word);
+function RangeChange({ word, text }: { readonly word: Rewording; readonly text: string }) {
   const was = text.slice(word.from, word.to);
   const now = plainText(word.insert);
   if (was === now) {
@@ -185,7 +185,10 @@ function RangeChange({ word, block }: { readonly word: Rewording; readonly block
 }
 
 /** The text a rewording counts in: the block's own, or the named field's. */
-function textOf(block: JinshuBlock, { target: { field } }: Rewording): string {
+function textOf(block: JinshuBlock, doc: JinshuDocument | null, { target: { blockId, field } }: Rewording): string {
+  // `block` is the one the card stands under; the text may be an item's, or a block's inside it.
+  const inner = blockId !== block.id && doc ? inlinesAt(doc, blockId, field) : null;
+  if (inner) return plainText(inner);
   if (block.type === 'code') return block.code;
   if (block.type === 'math') return block.latex;
   if (field === 'title' && block.type === 'callout') return plainText(block.title ?? []);
