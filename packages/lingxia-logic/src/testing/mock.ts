@@ -49,6 +49,17 @@ function stand(path: string, overrides: Record<string, unknown> | undefined): un
           return undefined;
       }
     },
+    // Page snapshots enumerate supplied metadata. Keep absent fields out
+    // of the snapshot while preserving diagnostics on direct access.
+    ownKeys() {
+      return Object.keys(overrides ?? {});
+    },
+    getOwnPropertyDescriptor(_, key) {
+      if (overrides && Object.prototype.propertyIsEnumerable.call(overrides, key)) {
+        return { configurable: true, enumerable: true, value: overrides[key as string] };
+      }
+      return undefined;
+    },
     has(_, key) {
       return typeof key === 'string' && (`${path}.${key}` in LX_MOCK_SHAPE || (overrides !== undefined && key in overrides));
     },

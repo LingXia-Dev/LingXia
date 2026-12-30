@@ -7,13 +7,13 @@ const { createLxMock, mount, setLx } = await import(pathToFileURL(require.resolv
 
 // Import after installing lx so module-scope stores see the same services as
 // actions. Each test file runs in its own Node process.
-export async function renderPage(t, name, services) {
+export async function renderPage(t, name, services, params) {
   const lx = createLxMock(services);
   setLx(lx);
   t.after(() => setLx(undefined));
   const entry = new URL('../lxapp/pages/' + name + '/index.ts', import.meta.url);
   const { default: definition } = await import(entry);
-  const page = await mount(definition, { lx });
+  const page = await mount(definition, { lx, params });
   t.after(() => page.unmount());
   const screen = await render(fileURLToPath(entry) + 'x', { data: page.data, actions: page.actions });
   async function sync() {

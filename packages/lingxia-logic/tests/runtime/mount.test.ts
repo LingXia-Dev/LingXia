@@ -1075,3 +1075,11 @@ test("a nested write publishes only the committed draft to later subscribers", (
   assert.deepEqual(original.rows, [{ n: 0 }, { n: 1 }]);
   assert.deepEqual(queue.get().rows, [{ n: 3 }, { n: 0 }]);
 });
+
+test("mock device metadata survives a page data snapshot", () => {
+  const info = Object.freeze({ brand: "Acme", model: "M-42" });
+  const mock = createLxMock({ device: { info } });
+  assert.deepEqual({ ...mock.device.info }, info);
+  assert.deepEqual(JSON.parse(JSON.stringify(mock.device.info)), info);
+  assert.throws(() => mock.device.info.os, /lx\.device\.info\.os is not mocked/);
+});

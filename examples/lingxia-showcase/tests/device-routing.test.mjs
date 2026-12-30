@@ -25,7 +25,7 @@ async function fixture() {
   return { mounted, status };
 }
 
-test('a network listener subscribes once and stops on Stop, hide and unload', async () => {
+test('a network listener subscribes once and stops on Stop, hide and unload', async t => {
   const f = await fixture();
   f.mounted.actions.watchNetworkStatus();
   f.mounted.actions.watchNetworkStatus();
@@ -43,8 +43,10 @@ test('a network listener subscribes once and stops on Stop, hide and unload', as
   }
   f.mounted.actions.watchNetworkStatus();
   assert.equal(f.status.size, 1);
+  const warn = t.mock.method(console, 'warn', () => {});
   await f.mounted.unmount();
   assert.equal(f.status.size, 0);
+  assert.deepEqual(warn.mock.calls.map(call => call.arguments[0]), []);
 });
 
 test('the orientation target belongs to the page lock', async () => {

@@ -24,7 +24,7 @@ export default definePage({
         page.set({ currentType: typeof type === 'string' && type ? type : 'device' });
       },
       onHide: stopNetwork,
-      onUnload: stopNetwork,
+      onUnload() { network?.abort(); },
       actions: {
         readDeviceInfo() {
           page.set({ deviceInfo: lx.device.info });
