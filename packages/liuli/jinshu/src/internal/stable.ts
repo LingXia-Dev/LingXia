@@ -18,3 +18,7 @@ export function stableCallbacks<T extends Record<string, AnyFn | undefined>>(anc
   }
   return out as T;
 }
+
+/** `was` while it lists the same ids as `now`, so what draws from it keeps its last render; undefined for none. */
+export const sameIds = (was: readonly string[] | undefined, now: readonly string[] | undefined): readonly string[] | undefined =>
+  (!now || now.length === 0 ? undefined : was && was.length === now.length && was.every((id, i) => id === now[i]) ? was : now);

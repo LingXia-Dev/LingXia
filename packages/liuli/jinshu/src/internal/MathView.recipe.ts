@@ -8,6 +8,7 @@ export const mathRecipe = {
     compact: 'font-serif text-footnote text-text',
     italic: 'italic',
     bold: 'font-semibold',
+    unknown: 'text-danger',
   },
   row: {
     baseline: 'flex-row items-baseline',

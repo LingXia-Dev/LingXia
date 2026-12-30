@@ -57,7 +57,7 @@ View, which also exports the page config. A GPU lxapp starts on Liuli, with
 ## The development loop
 
 `lingxia dev` starts a session (build → install → launch → dev websocket);
-`lxdev` drives it.
+`lxdev` drives it. An app from `lingxia build` has no dev websocket: `lxdev` cannot reach it.
 
 | You changed | Do |
 |---|---|

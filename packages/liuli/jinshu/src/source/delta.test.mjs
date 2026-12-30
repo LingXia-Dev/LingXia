@@ -2,13 +2,14 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { applyOps, createDocument, heading, paragraph, plainText } from '../schema/index.ts';
-import { createJinshuSource } from './index.ts';
-import { applyDocDelta, receivedDocument } from './delta.ts';
+import { applyOps, createDocument, heading, paragraph, plainText, table, tableRow } from '../schema/index.ts';
+import { applyDocDelta, listDelta, patchList, patchSuggestions, receivedDocument } from './delta.ts';
+import { topLevelBlockId } from '../internal/topOwners.ts';
+import { applyBatch, createJinshuSource, serveOn, suggestionsOf } from '../testing/source.mjs';
 
-const HUMAN = { kind: 'human', id: 'editor' };
+const PERSON = { kind: 'person', id: 'editor' };
 let batches = 0;
-const edit = (source, ops) => source.apply({ batchId: `b${++batches}`, origin: HUMAN, base: source.getState().revision, mode: 'direct', ops });
+const edit = (source, ops) => applyBatch(source, { batchId: `b${++batches}`, origin: PERSON, base: source.getState().revision, mode: 'direct', ops });
 
 const lastDelta = view => view.got.findLast(m => m.t === 'delta');
 
@@ -17,6 +18,9 @@ const bigDoc = n =>
     title: 'Long',
     blocks: Array.from({ length: n }, (_, i) => (i % 10 === 0 ? heading(2, `Section ${i}`, { id: `h${i}` }) : paragraph(`Paragraph ${i} with **bold** and *italic* text.`, { id: `p${i}` }))),
   });
+
+/** The id of the `n`th paragraph of `bigDoc`. */
+const nth = n => `p${10 * Math.floor(n / 9) + (n % 9) + 1}`;
 
 /** A page on a channel that copies each message as the bridge does, and patches its copy as the pages do. */
 function page(source, role = 'editor') {
@@ -46,12 +50,36 @@ function page(source, role = 'editor') {
     closed: new Promise(() => {}),
     emit: msg => [...handlers.data].forEach(fn => fn(msg)),
   };
-  source.serve({ doc: 'd', role }, channel);
+  serveOn(source, { doc: 'd', role }, channel);
   view.channel = channel;
   return view;
 }
 
 describe('live document: snapshot once, then deltas', () => {
+  it('a returning page can replay positions across mixed batches and a rebased edit', () => {
+    const doc = bigDoc(20);
+    const source = createJinshuSource({ key: 'd', defaultDoc: doc });
+    const view = page(source);
+    const base = view.revision;
+    const prefix = (blockId, text) => ({ op: 'text', target: { blockId }, from: 0, to: 0, insert: [{ text }] });
+    edit(source, [prefix('p1', 'Paragraph '), { op: 'insert', at: { end: 'doc' }, blocks: [paragraph('Last')] }]);
+    edit(source, [prefix('p2', 'Another ')]);
+    view.channel.emit({ t: 'open', doc: 'd', role: 'editor', revision: base });
+    const replay = view.got.findLast(m => m.t === 'snapshot').textOps;
+    const again = applyOps(doc, replay).doc;
+    assert.deepEqual(again.blocks.slice(1, 3), view.doc.blocks.slice(1, 3));
+
+    const grid = table(['Name', 'Due'], [tableRow(['A', '0'], { id: 'row' })], { id: 't' });
+    edit(source, [{ op: 'insert', at: { end: 'doc' }, blocks: [grid] }]);
+    const at = view.revision;
+    edit(source, [{ op: 'table-column', id: 't', action: 'insert', index: 0 }]);
+    const before = view.doc;
+    const op = { ...prefix('t', '1'), target: { blockId: 't', field: { cell: ['row', 1] } } };
+    assert.equal(source.apply([op], { by: 'person', base: at }).status, 'applied');
+    const message = view.got.findLast(m => m.t === 'delta' || m.t === 'snapshot');
+    assert.deepEqual(applyOps(before, message.textOps).doc, view.doc);
+  });
+
   it('an edit sends only its block, and the page keeps every other block as the same object', () => {
     const source = createJinshuSource({ key: 'd', defaultDoc: bigDoc(50) });
     const view = page(source);
@@ -103,7 +131,7 @@ describe('live document: snapshot once, then deltas', () => {
     edit(source, source.getState().doc.blocks.map(b => ({ op: 'replace', id: b.id, blocks: [paragraph(`Again ${b.id}`, { id: b.id })] })));
     assert.equal(view.got.filter(m => m.t === 'delta').length, 0);
     assert.equal(view.got.filter(m => m.t === 'snapshot').length, 2);
-    view.channel.emit({ t: 'ops', batch: { batchId: 'bad', origin: HUMAN, base: source.getState().revision, mode: 'direct', ops: [{ op: 'edit', id: 'nope', find: 'a', replace: 'b' }] } });
+    view.channel.emit({ t: 'ops', batch: { batchId: 'bad', origin: PERSON, base: source.getState().revision, mode: 'direct', ops: [{ op: 'edit', id: 'nope', find: 'a', replace: 'b' }] } });
     const reject = view.got.at(-1);
     assert.equal(reject.t, 'reject');
     assert.ok(reject.snapshot);
@@ -123,42 +151,194 @@ describe('live document: snapshot once, then deltas', () => {
   });
 });
 
-describe('page cost per edit', () => {
-  // One edit as the editor page pays it: the message through the bridge, the copy it patches, and the local
-  // apply of the next keystroke, whose per-block checks hit for every block the edit left alone.
-  function perEdit(n, mode) {
-    const source = createJinshuSource({ key: 'd', defaultDoc: bigDoc(n) });
-    let doc = receivedDocument(null, JSON.parse(JSON.stringify({ t: 'snapshot', doc: source.getState().doc })));
-    let revision = source.getState().revision;
-    let bytes = 0;
-    const rounds = 12;
-    const step = i => {
-      edit(source, [{ op: 'edit', id: 'p5', find: /Paragraph 5|Edit \d+/.exec(plainText(source.getState().doc.blocks[5].runs))[0], replace: `Edit ${i}` }]);
-      const state = source.getState();
-      const text = mode === 'delta'
-        ? JSON.stringify({ t: 'delta', revision: state.revision, base: revision, blocks: [state.doc.blocks[5]] })
-        : JSON.stringify({ t: 'snapshot', revision: state.revision, doc: state.doc });
-      const t0 = performance.now();
-      const msg = JSON.parse(text);
-      doc = receivedDocument(doc, msg);
-      revision = msg.revision;
-      const local = applyOps(doc, [{ op: 'edit', id: 'p6', find: 'Paragraph', replace: 'Paragraph' }]);
-      assert.equal(local.problems.filter(p => p.severity === 'error').length, 0);
-      bytes = text.length;
-      return performance.now() - t0;
+describe('waiting suggestions and the history travel as changes', () => {
+  const suggest = (source, id) => applyBatch(source, { batchId: `s-${id}`, origin: { kind: 'agent', id: 'a' }, base: source.getState().revision, mode: 'suggest', ops: [{ op: 'edit', id, find: 'Paragraph', replace: 'Text' }] });
+
+  it('a page holds the lists Logic has, and the same object for each entry that did not change', () => {
+    const source = createJinshuSource({ key: 'd', defaultDoc: bigDoc(60) });
+    const view = page(source);
+    let held = [];
+    let steps = [];
+    let at = 0;
+    const check = what => {
+      const before = held;
+      for (const msg of view.got.slice(at)) {
+        if (msg.t === 'suggestions') held = patchSuggestions(held, msg);
+        if (msg.t === 'history') steps = patchList(steps, msg, entry => entry.batchId);
+      }
+      at = view.got.length;
+      assert.deepEqual(held, suggestionsOf(source), what);
+      return before.filter(entry => held.includes(entry)).length;
     };
-    step(0);
-    let total = 0;
-    for (let i = 1; i <= rounds; i++) total += step(i);
-    return { ms: total / rounds, bytes, doc };
+    for (let i = 0; i < 12; i++) suggest(source, nth(i * 2));
+    check('made');
+    const ids = held.map(({ id }) => id);
+    source.answerSuggestion(ids[3], 'accept');
+    check('accepted');
+    source.answerSuggestion(ids[7], 'reject');
+    assert.ok(check('refused') >= 9);
+    edit(source, [{ op: 'edit', id: nth(10), find: 'Paragraph', replace: 'Mine' }]);
+    check('edited under one of them');
+    source.undo();
+    check('undone');
+    const late = page(source);
+    assert.deepEqual(patchSuggestions([], late.got.find(m => m.t === 'suggestions')), held);
+    assert.deepEqual(late.got.find(m => m.t === 'history').changed, steps, 'the history of a page that was there all along');
+  });
+
+  it('one more suggestion, one answered and one edit cost the same among 400 as among 20', () => {
+    const sizes = count => {
+      const source = createJinshuSource({ key: 'd', defaultDoc: bigDoc(900) });
+      const view = page(source);
+      for (let i = 0; i < count; i++) suggest(source, nth(i));
+      for (let i = 0; i < count / 2; i++) edit(source, [{ op: 'edit', id: nth(450 + i), find: 'Paragraph', replace: 'Text' }]);
+      const sizeOf = fn => {
+        const from = view.got.length;
+        fn();
+        return JSON.stringify(view.got.slice(from)).length;
+      };
+      return [
+        sizeOf(() => suggest(source, nth(780))),
+        sizeOf(() => source.answerSuggestion(suggestionsOf(source)[5].id, 'accept')),
+        sizeOf(() => edit(source, [{ op: 'edit', id: nth(790), find: 'Paragraph', replace: 'Text' }])),
+      ];
+    };
+    const [few, many] = [sizes(20), sizes(400)];
+    for (const [i, what] of ['a suggestion made', 'one accepted', 'an edit'].entries()) assert.ok(many[i] < few[i] * 1.5 && many[i] < 8_000, `${what}: ${few[i]} bytes among 20, ${many[i]} among 400`);
+  });
+
+  it('a list that did more than lose, change and gain entries goes whole', () => {
+    const [a, b, c] = ['a', 'b', 'c'].map(key => ({ key }));
+    const between = (prev, next) => {
+      const delta = listDelta(prev, next, ({ key }) => key);
+      assert.deepEqual(patchList(prev, delta, ({ key }) => key), next);
+      return delta;
+    };
+    assert.deepEqual(between([a, b], [a, c]), { changed: [c], gone: ['b'] });
+    assert.deepEqual(between([a, b], [b, a]), { changed: [b, a], all: true });
+    assert.deepEqual(between([a], []), { changed: [], gone: ['a'] });
+    assert.equal(listDelta([a, b], [a, b], ({ key }) => key), null);
+  });
+});
+
+describe('what an edit costs in a long document', () => {
+  /** How many entries `fn` puts in maps and sets, and how often it reads what kind of block one of `doc` is. */
+  const workOf = (doc, fn) => {
+    let count = 0;
+    for (const block of doc.blocks) {
+      const { type } = block;
+      Object.defineProperty(block, 'type', { enumerable: true, configurable: true, get: () => (count++, type) });
+    }
+    const [{ set }, { add }] = [Map.prototype, Set.prototype];
+    Map.prototype.set = function (key, value) { count++; return set.call(this, key, value); };
+    Set.prototype.add = function (value) { count++; return add.call(this, value); };
+    try {
+      fn();
+    } finally {
+      Map.prototype.set = set;
+      Set.prototype.add = add;
+    }
+    return count;
+  };
+  const kinds = {
+    'a key in a paragraph': [{ op: 'edit', id: 'p15', find: 'Paragraph', replace: 'Text' }],
+    'Enter': [{ op: 'split', id: 'p15', at: 4, newId: 'n1' }],
+    'Backspace': [{ op: 'merge', id: 'p15', into: 'p14' }],
+    'a deleted block': [{ op: 'delete', id: 'p15' }],
+    'a block moved two down': [{ op: 'move', id: 'p15', to: { after: 'p17' } }],
+  };
+  for (const [name, ops] of Object.entries(kinds)) {
+    it(`${name}: neither the message nor the work grows with the document`, () => {
+      const costs = count => {
+        const source = createJinshuSource({ key: 'd', defaultDoc: bigDoc(count) });
+        const view = page(source);
+        const known = receivedDocument(null, view.got[0]);
+        // As on a page someone is editing: every block was checked once, and what each holds is known.
+        applyOps(known, [{ op: 'delete', id: 'p1' }]);
+        for (const { id } of [...known.blocks.slice(0, 20), { id: 'nowhere' }]) topLevelBlockId(known, id);
+        let local;
+        const applied = workOf(known, () => (local = applyOps(known, ops)));
+        assert.deepEqual(local.problems, []);
+        edit(source, ops);
+        const message = lastDelta(view);
+        let next;
+        const received = workOf(known, () => {
+          next = receivedDocument(known, message);
+          topLevelBlockId(next, 'p1');
+          topLevelBlockId(next, 'nowhere');
+        });
+        assert.deepEqual(next, source.getState().doc);
+        return { applied, received, bytes: JSON.stringify(message).length };
+      };
+      const [short, long] = [costs(300), costs(3000)];
+      assert.ok(long.bytes < 700 && long.bytes - short.bytes < 16, `${short.bytes} and ${long.bytes} bytes`);
+      assert.ok(long.applied - short.applied < 20, `to apply it ${short.applied}, ten times the blocks ${long.applied}`);
+      assert.ok(long.received - short.received < 20, `to receive it ${short.received}, ten times the blocks ${long.received}`);
+    });
   }
 
-  it('at 3,000 blocks a delta costs the page a fraction of a snapshot, and its size does not grow with the document', t => {
-    const snap = perEdit(3000, 'snapshot');
-    const big = perEdit(3000, 'delta');
-    const small = perEdit(300, 'delta');
-    t.diagnostic(`3,000 blocks: snapshot ${snap.ms.toFixed(1)} ms/edit (${snap.bytes} B), delta ${big.ms.toFixed(1)} ms/edit (${big.bytes} B); 300 blocks: delta ${small.ms.toFixed(1)} ms/edit`);
-    assert.ok(Math.abs(big.bytes - small.bytes) < 16, 'the message is the edited block, whatever the document');
-    assert.ok(big.ms * 2 < snap.ms, `delta ${big.ms.toFixed(1)} ms vs snapshot ${snap.ms.toFixed(1)} ms`);
+  /** What each block holds is read once and kept, so the work counted after this is an edit's own. */
+  const readOnce = source => {
+    for (const id of [nth(0), nth(0)]) edit(source, Array.from({ length: 40 }, (_, i) => ({ op: 'text', target: { blockId: id }, from: 0, to: 0, insert: [{ text: `${i}` }] })));
+    topLevelBlockId(source.getState().doc, 'nowhere');
+  };
+
+  it('undoing a batch 150 steps back costs a little for each step, and next to nothing for the length of the document', () => {
+    const cost = (count, steps) => {
+      const source = createJinshuSource({ key: 'd', defaultDoc: bigDoc(count) });
+      readOnce(source);
+      const { batchId } = edit(source, [{ op: 'edit', id: nth(200), find: 'Paragraph', replace: 'Text' }]);
+      for (let i = 0; i < steps; i++) edit(source, [{ op: 'edit', id: nth(i + 1), find: 'Paragraph', replace: 'Text' }]);
+      const work = workOf(source.getState().doc, () => source.undo(batchId));
+      assert.match(plainText(source.getState().doc.blocks.find(b => b.id === nth(200)).runs), /^Paragraph/);
+      return work;
+    };
+    const [near, far, farInLong] = [cost(300, 10), cost(300, 150), cost(3000, 150)];
+    assert.ok(far - near < 140 * 300, `${near} ten steps back, ${far} a hundred and fifty`);
+    assert.ok(farInLong - far < 2_700 * 4, `${far} among 300 blocks, ${farInLong} among 3,000`);
+  });
+
+  it('words written and taken out again long ago cost an undo nothing', () => {
+    const cost = rounds => {
+      const source = createJinshuSource({ key: 'd', defaultDoc: bigDoc(20) });
+      let last;
+      const write = (from, to, text) => {
+        last = `a${++batches}`;
+        applyBatch(source, { batchId: last, origin: { kind: 'agent', id: 'helper' }, base: source.getState().revision, ops: [{ op: 'text', target: { blockId: 'p1' }, from, to, insert: text ? [{ text }] : [] }] });
+      };
+      for (let i = 0; i < rounds; i++) {
+        write(0, 0, `${i} `);
+        write(0, `${i} `.length);
+        if (i % 50 === 0) for (const act of ['undo', 'redo']) assert.deepEqual(source[act](act === 'undo' ? last : undefined).problems, []);
+      }
+      // What it goes over: the length of each list it takes a part of.
+      let went = 0;
+      const { slice } = Array.prototype;
+      Array.prototype.slice = function (...args) { went += this.length; return slice.apply(this, args); };
+      try {
+        source.undo(last);
+      } finally {
+        Array.prototype.slice = slice;
+      }
+      return went;
+    };
+    const [few, many] = [cost(150), cost(600)];
+    assert.ok(many < few * 1.2, `${few} after 150 words, ${many} after 600`);
+  });
+
+  it('a batch of 200 ops through a source is one message, and goes over the document only a few times', () => {
+    const cost = count => {
+      const source = createJinshuSource({ key: 'd', defaultDoc: bigDoc(count) });
+      const view = page(source);
+      readOnce(source);
+      const from = view.got.length;
+      const work = workOf(source.getState().doc, () => edit(source, Array.from({ length: 200 }, (_, i) => ({ op: 'edit', id: nth(i + 1), find: 'Paragraph', replace: 'Text' }))));
+      const got = view.got.slice(from);
+      assert.equal(got.filter(m => m.t === 'delta').length, 1);
+      return { work, bytes: JSON.stringify(got).length };
+    };
+    const [short, long] = [cost(300), cost(3000)];
+    assert.ok(long.bytes - short.bytes < 1_000, `${short.bytes} and ${long.bytes} bytes`);
+    assert.ok(long.work - short.work < 2_700 * 6, `${short.work} and ${long.work}`);
   });
 });

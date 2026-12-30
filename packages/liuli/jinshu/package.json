@@ -24,6 +24,7 @@
     "messages",
     "tokens.css",
     "docs",
+    "!docs/design.md",
     "catalog.json"
   ],
   "lingxia": {
@@ -38,6 +39,7 @@
     "./JinshuEditor": "./src/JinshuEditor/JinshuEditor.tsx",
     "./schema": "./src/schema/index.ts",
     "./source": "./src/source/index.ts",
+    "./node": "./bin/node.mjs",
     "./catalog.json": "./catalog.json",
     "./tokens.css": "./tokens.css",
     "./package.json": "./package.json",
@@ -45,9 +47,9 @@
   },
   "scripts": {
     "test": "node --import ./scripts/ts-resolve.mjs --test \"src/**/*.test.mjs\"",
-    "check": "node ../core/scripts/check.mjs . && node ../core/scripts/generate.mjs . --check && lingxia gen i18n --package . --check && node --import ./scripts/ts-resolve.mjs scripts/format-doc.mjs --check && tsc --noEmit -p tsconfig.json && npm run check:names",
+    "check": "node ../core/scripts/check.mjs . && node ../core/scripts/generate.mjs . --check && lingxia gen i18n --package . --check && node --import ./scripts/ts-resolve.mjs scripts/format-doc.mjs --check && node ../scripts/source-doc.mjs --check && tsc --noEmit -p tsconfig.json && node scripts/readme-check.mjs && npm run check:names",
     "check:names": "node ../scripts/check-prop-names.mjs",
-    "generate": "lingxia gen i18n --package . && node ../core/scripts/generate.mjs . && node --import ./scripts/ts-resolve.mjs scripts/format-doc.mjs",
+    "generate": "lingxia gen i18n --package . && node ../core/scripts/generate.mjs . && node --import ./scripts/ts-resolve.mjs scripts/format-doc.mjs && node ../scripts/source-doc.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "peerDependencies": {

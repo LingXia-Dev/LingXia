@@ -4,7 +4,7 @@
  * writer and the generated format reference all read it.
  */
 import { inlineKind } from './helpers.ts';
-import type { CalloutTone, FormatSubject, Inline, InlineMarkKey, JinshuDocument, JinshuFormat, Problem } from './types.ts';
+import type { CalloutTone, ProblemSubject, Inline, InlineMarkKey, JinshuDocument, JinshuFormat, Problem } from './types.ts';
 
 export interface MarkdownBlockProfile {
   /** Fields beyond `id` and `type` that Markdown can say. */
@@ -71,11 +71,14 @@ export function mathWritable(latex: string, dialect: 'jinshu' | 'markdown'): boo
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => v !== null && typeof v === 'object' && !Array.isArray(v);
 
+/** What a block was found to hold that Markdown cannot, for as long as it is the same one. */
+const foundIn = new WeakMap<object, readonly Problem[]>();
+
 /** Everything in `doc` a Markdown file cannot hold, as `FORMAT` errors; a title, which is written as a heading, as a warning. */
 export function checkMarkdownProfile(doc: JinshuDocument): Problem[] {
-  const problems: Problem[] = [];
-  const seen = new Set<string>();
-  const error = (message: string, subject: FormatSubject, id?: string) => {
+  let problems: Problem[] = [];
+  let seen = new Set<string>();
+  const error = (message: string, subject: ProblemSubject, id?: string) => {
     const key = `${id ?? ''}\u0000${message}`;
     if (seen.has(key)) return;
     seen.add(key);
@@ -84,7 +87,7 @@ export function checkMarkdownProfile(doc: JinshuDocument): Problem[] {
   if (!isRec(doc)) return problems;
 
   for (const key of Object.keys(doc)) {
-    if (key === 'version' || key === 'blocks' || doc[key as keyof JinshuDocument] === undefined) continue;
+    if (key === 'version' || key === 'blocks' || key === 'template' || doc[key as keyof JinshuDocument] === undefined) continue;
     if (key === 'title') {
       // A warning, as the title is still written: as a leading level-1 heading.
       problems.push({ code: 'FORMAT', severity: 'warning', message: 'Markdown cannot hold a title; it is written as a leading level-1 heading, which reads back as a heading.', subject: { field: 'title' } });
@@ -130,6 +133,8 @@ export function checkMarkdownProfile(doc: JinshuDocument): Problem[] {
       const spec = MARKDOWN_BLOCKS[type];
       if (!spec) {
         error(`Markdown cannot hold "${type}" blocks.`, { block: type }, id);
+        // Its words are written as text; these are nowhere in the file.
+        for (const field of ['poster', 'cover', 'durationMs']) if (b[field] !== undefined) error(`Markdown cannot hold "${field}" on a ${type} block.`, { field, block: type }, id);
         if (Array.isArray(b.blocks)) blocks(b.blocks);
         if (Array.isArray(b.columns)) for (const col of b.columns) if (isRec(col)) blocks(col.blocks);
         continue;
@@ -181,6 +186,16 @@ export function checkMarkdownProfile(doc: JinshuDocument): Problem[] {
       }
     }
   };
-  blocks(doc.blocks);
-  return problems;
+  const found = problems;
+  if (Array.isArray(doc.blocks)) for (const top of doc.blocks) {
+    if (!isRec(top)) continue;
+    let own = foundIn.get(top);
+    if (!own) {
+      [problems, seen] = [[], new Set()];
+      blocks([top]);
+      foundIn.set(top, (own = problems));
+    }
+    for (const problem of own) found.push(problem);
+  }
+  return found;
 }

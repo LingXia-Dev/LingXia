@@ -104,13 +104,27 @@ export const statusDomains = new Map([
   ['MessageBubbleProps.status', "a sent message's delivery (sending, sent, failed)"],
   ['MessageToolCallState.status', "an agent tool call's approval and run (waiting for approval, running, denied)"],
   ['JinshuToolResult.status', 'the result an agent tool returns to the model (ok, pending-review, error)'],
-  ['BlockSuggestion.status', 'whether a suggestion still applies to the document (stale)'],
-  ['JinshuEditorProps.saveStatus', "a document's save state (saved, dirty, saving, conflict, failed)"],
+  ['Suggestion.status', 'whether a suggestion still applies to the document (pending, outdated)'],
+  ['ApplyOpsResult.status', 'what came of ops on a document (applied, unchanged, refused)'],
+  ['SaveAllResult.status', 'whether closing the app now loses anything (safe, would-lose)'],
+  ['JinshuEditorSaving.saveStatus', "a document's save state (saved, dirty, saving, conflict, failed)"],
   ['JinshuPageState.saveStatus', "a document's save state (saved, dirty, saving, conflict, failed)"],
   ['JinshuPageState.status', "whether a page's document is there to show (loading, ready, missing, failed)"],
   ['JinshuSourceState.saveStatus', "a document's save state (saved, dirty, saving, conflict, failed)"],
-  ['SaveResult.status', "how one save ended (saved, conflict, failed)"],
-  ['ChannelServerMessage.saveStatus', "a document's save state (saved, dirty, saving, conflict, failed)"],
+  ['SaveAnswer.status', "what the app's store answers to a save (saved, conflict, missing, failed)"],
+  ['SaveAsAnswer.status', "what the app's own Save As answers (saved, canceled, failed)"],
+  ['SaveResult.status', 'how one save ended (saved, conflict, missing, failed, refused)'],
+  ['WouldDropResult.status', 'that a save was refused, as lines of the file would be lost (refused)'],
+  ['SaveAsResult.status', 'how one copy ended (saved, canceled, failed, refused)'],
+  ['RefreshResult.status', 'what a look at the store found (unchanged, reloaded, conflict, missing, failed)'],
+  ['EditResult.status', 'what came of an edit (applied, unchanged, refused)'],
+  ['AgentEditResult.status', "what came of an agent's edit (applied, suggested, unchanged, refused)"],
+  ['StreamResult.status', "what came of an agent's writing (applied, suggested, unchanged, refused)"],
+  ['AgentUndoResult.status', "what came of an agent's undo (applied, withdrawn, unchanged, refused)"],
+  ['AnswerResult.status', "what came of the person's answer (settled, canceled, refused, failed, none-waiting)"],
+  ['SaveRequestResult.status', "what came of an agent's request to save (saved, waiting, refused, failed)"],
+  ['MoveDraftResult.status', 'what came of moving a draft to another key (moved, unchanged, refused)'],
+  ['RemoveResult.status', 'what came of deleting a document (removed, failed)'],
 ]);
 
 // The shared vocabularies: by the union's name or the prop's.
@@ -139,8 +153,6 @@ export const facts = new Map([
   ['canCopy', 'there is something to copy'],
   ['prop canCopy', 'there is something to copy'],
   ['hasMore', 'the source has rows beyond those loaded'],
-  ['hasMedia', 'the message carries a picture or video'],
-  ['canSaveAs', 'the source supplies a saveAs handler'],
 ]);
 
 // Parameters named `kind`, which otherwise names only a data discriminant.
@@ -253,7 +265,7 @@ export const booleanVerb = /^(?:show|hide|enable|disable|allow|with|use|is|shoul
 // has<Part> shows or leaves out a part the component draws; each name with the part. Undotted names are
 // Liuli's, `prop <name>` keys the View's.
 export const hasParts = new Map([
-  ['hasAgentFeedback', "JinshuView's marks on the agent's edits"],
+  ['hasAgentActivity', "JinshuView's marks on the agent's edits"],
   ['hasArea', "LineChart's fill under the line"],
   ['hasAvatarSpace', "MessageBubble's gutter where an avatar goes"],
   ['hasButtons', "Carousel's previous and next buttons"],
@@ -266,6 +278,7 @@ export const hasParts = new Map([
   ['hasCount', "TextArea's character count"],
   ['hasEndDot', "the dot on a line's last point"],
   ['hasEndLabel', "LineChart's value label at the line's end"],
+  ['hasFind', "JinshuView's find bar"],
   ['hasHours', "Timer's hours field"],
   ['hasLineGuides', "TreeList's indent guides"],
   ['hasLineNumbers', "Code's line numbers"],
@@ -280,6 +293,9 @@ export const hasParts = new Map([
   ['hasTitle', "JinshuView's document title"],
   ['hasToolbar', "LogStream's toolbar"],
   ['hasTooltip', "IconButton's tooltip"],
+  ['hasSave', 'the source has a `save`'],
+  ['hasSaveAs', 'the source has a `saveAs`'],
+  ['hasUndo', "JinshuEditor's Undo and Redo buttons"],
   ['hasUpdateHighlights', "JinshuView's highlight on blocks that just changed"],
   ['hasValueBubble', "Slider's value bubble over the thumb"],
   ['hasWeekNumbers', "Calendar's week-number column"],
@@ -292,7 +308,6 @@ export const defaultTrue = new Map([
   ['MenuCheckboxData.keepOpen', 'rule 1: a checkable menu row stays open to show its change'],
   ['MenuRadioData.keepOpen', 'rule 1: a checkable menu row stays open to show its change'],
   ['JinshuEditorProps.confirmLeave', 'rule 1: a safeguard, on unless turned off'],
-  ['JinshuSourceOptions.guardLargeAgentEdits', 'rule 1: a safeguard, on unless turned off'],
   ['GestureOptions.enabled', 'rule 1: switches the whole hook'],
   ['PanZoomOptions.pan', 'rule 1: switches one gesture'],
 ]);

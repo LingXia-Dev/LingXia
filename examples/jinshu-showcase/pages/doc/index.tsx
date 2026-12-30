@@ -1,5 +1,5 @@
 import type { View } from '@lingxia/view';
-import type { JinshuDocument, OutlineItem } from '@liulidesign/jinshu/schema';
+import type { JinshuDocument } from '@liulidesign/jinshu/schema';
 import type { JinshuChannelAction } from '@liulidesign/jinshu/JinshuView';
 import type { JinshuMissingReason, JinshuPageState } from '@liulidesign/jinshu/source';
 import { Workspace, type DocMode } from '../../components/workspace';
@@ -25,7 +25,6 @@ type Data = {
   doc: JinshuPageState;
   mode: DocMode;
   isCourse: boolean;
-  outline: OutlineItem[];
   savedDoc: JinshuDocument | null;
   draftDoc: JinshuDocument | null;
   runs: RunLog[];
@@ -42,10 +41,9 @@ export function render({ data, actions }: View<Actions, Data>) {
       noDocument={data.doc.status === 'failed' || data.doc.status === 'missing'}
       mode={data.mode}
       isCourse={data.isCourse}
-      waiting={data.doc.waiting}
+      waiting={data.doc.waitingCount}
       saveStatus={data.doc.saveStatus}
       revision={data.doc.revision}
-      outline={data.outline ?? []}
       savedDoc={data.savedDoc}
       draftDoc={data.draftDoc}
       runs={data.runs ?? []}

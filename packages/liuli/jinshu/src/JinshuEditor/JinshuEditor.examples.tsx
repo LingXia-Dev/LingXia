@@ -1,6 +1,5 @@
 import { useLocal } from '@lingxia/view';
 import { callout, codeBlock, createDocument, heading, list, listItem, mathBlock, paragraph, table } from '../schema/helpers';
-import { applyOps } from '../schema/ops';
 import { JinshuEditor } from './JinshuEditor';
 
 const draft = createDocument({
@@ -21,10 +20,10 @@ const notes = createDocument({
   blocks: [heading(2, 'Decisions', { id: 'n1' }), paragraph('Ship the reader first; the editor follows in May.', { id: 'n2' }), paragraph('Open: who owns the migration?', { id: 'n3' })],
 });
 
-/** The editor on a document the page holds: each edit comes back as ops the page applies. */
+/** The editor on a document the page holds: each edit gives the page the document it is now. */
 export function Draft() {
   const doc = useLocal(draft);
-  return <JinshuEditor doc={doc.value} onOps={ops => doc.set(applyOps(doc.value, ops).doc)} confirmLeave={false} data-testid="draft" />;
+  return <JinshuEditor doc={doc.value} onChange={next => doc.set(next)} confirmLeave={false} data-testid="draft" />;
 }
 
 /** Each block's menu offers to hand it to the app's agent; the app opens its own conversation with it. */
@@ -35,7 +34,7 @@ export function AskAgent() {
     <view className="gap-3">
       <JinshuEditor
         doc={doc.value}
-        onOps={ops => doc.set(applyOps(doc.value, ops).doc)}
+        onChange={next => doc.set(next)}
         onAskAgent={ids => asked.set(ids.join(', '))}
         confirmLeave={false}
         data-testid="ask-agent"

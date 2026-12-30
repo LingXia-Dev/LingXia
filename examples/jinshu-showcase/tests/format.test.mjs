@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyOps, checkDocument, normalizeDocument, parseAgentMarkup, toAgentView } from '@liulidesign/jinshu/schema';
+import { applyOps, checkDocument, normalizeDocument, markupToBlocks, documentToMarkup } from '@liulidesign/jinshu/schema';
 import { demoRegistry, draftDoc, lessonDoc, meetingDoc } from '../logic/fixtures.ts';
 
 const fixtures = { lessonDoc, draftDoc, meetingDoc };
@@ -8,10 +8,10 @@ const errors = problems => problems.filter(p => p.severity === 'error');
 
 for (const [name, raw] of Object.entries(fixtures)) {
   test(`markup is lossless for ${name}`, () => {
-    const doc = normalizeDocument(raw, demoRegistry);
-    assert.deepEqual(errors(checkDocument(doc, demoRegistry)), []);
-    const markup = toAgentView(doc, { registry: demoRegistry, maxChars: Infinity });
-    const parsed = parseAgentMarkup(markup, { registry: demoRegistry });
+    const doc = normalizeDocument(raw, { registry: demoRegistry });
+    assert.deepEqual(errors(checkDocument(doc, { registry: demoRegistry })), []);
+    const markup = documentToMarkup(doc, { registry: demoRegistry });
+    const parsed = markupToBlocks(markup, { registry: demoRegistry });
     assert.deepEqual(errors(parsed.problems), []);
     const back = normalizeDocument(
       {
@@ -22,14 +22,14 @@ for (const [name, raw] of Object.entries(fixtures)) {
         ...(parsed.meta !== undefined ? { meta: parsed.meta } : {}),
         blocks: parsed.blocks,
       },
-      demoRegistry,
+      { registry: demoRegistry },
     );
     assert.deepEqual(back, doc);
   });
 
   test(`rewrite with the unmodified agent view changes nothing for ${name}`, () => {
-    const doc = normalizeDocument(raw, demoRegistry);
-    const res = applyOps(doc, [{ op: 'rewrite', markup: toAgentView(doc, { registry: demoRegistry, maxChars: Infinity }) }], demoRegistry);
+    const doc = normalizeDocument(raw, { registry: demoRegistry });
+    const res = applyOps(doc, [{ op: 'rewrite', markup: documentToMarkup(doc, { registry: demoRegistry }) }], { registry: demoRegistry });
     assert.deepEqual(errors(res.problems), []);
     assert.deepEqual(res.doc, doc);
   });

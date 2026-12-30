@@ -5,11 +5,11 @@ export const doc: ComponentDoc = {
   category: 'documents',
   status: 'preview',
   since: '2026-11-24',
-  summary: 'A Jinshu document, read: text, media, tables and the app\'s own blocks, with resume and reading observations',
+  summary: 'A Jinshu document, read: text, media, tables and custom blocks, with resume and reading observations',
   description:
     'JinshuView draws a Jinshu document for reading: headings, paragraphs, lists, callouts, folds, code, formulas, tables, images, ' +
-    'video, audio, files and the app\'s own `x-` blocks. It reads a document the page holds (`doc`), or follows a live one that Logic ' +
-    'serves (`channel` and `docKey`), so an edit made elsewhere, by a person or an agent, appears as it lands, with a bar naming an agent\'s ' +
+    'video, audio, files and custom blocks. It shows a document the page holds (`doc`), or follows one of the app\'s ' +
+    'sources (`docKey`), so an edit made elsewhere, by a person or an agent, appears as it lands, with a bar naming an agent\'s ' +
     'change and a mark where one is writing. It can offer to continue ' +
     'where the reader stopped, open at one block, hold media to a policy, and report what was read and played through `onObserve`.',
   keywords: ['document', 'reader', 'rich text', 'article', 'lesson', 'course', 'blocks', 'markdown', 'viewer', 'jinshu'],
@@ -17,9 +17,10 @@ export const doc: ComponentDoc = {
   recipe: { map: 'jinshuViewRecipe', parts: 'jinshuViewParts' },
   anatomy: [
     { part: 'root', required: true, description: 'The column of blocks, a 65-character reading measure unless `contentWidth` is `full`; with `scrollable`, a list that scrolls itself, the measure on each row.' },
-    { part: 'resume', required: false, description: 'With `resume`: the bar above the document naming where the reader stopped, with Continue and Start over.' },
-    { part: 'agentBar', required: false, description: 'On a live `channel`: an agent\'s latest change, by name and count, with View, which steps through the changed blocks, and Dismiss; held at the top while reading. Changed blocks carry a bar at their start edge.' },
-    { part: 'activity', required: false, description: 'On a live `channel`: a mark above the block an agent is writing in, or under the agent bar for the whole document.' },
+    { part: 'findBar', required: false, description: 'Find in the document: the count, next and previous, Match case and Regular expression. Every match is marked, and a fold holding the current one opens. Opened by Mod+F or `nav.openFind()`; `hasFind={false}` leaves it out.' },
+    { part: 'resume', required: false, description: 'With saved `progress`: the bar above the document naming where the reader stopped, with Continue and Start over.' },
+    { part: 'agentBar', required: false, description: 'Over a source (`docKey`): an agent\'s latest change, by name and count, with View, which steps through the changed blocks, and Dismiss; held at the top while reading. Changed blocks carry a bar at their start edge.' },
+    { part: 'activity', required: false, description: 'Over a source (`docKey`): a mark above the block an agent is writing in, or under the agent bar for the whole document.' },
     { part: 'docTitle', required: false, description: 'The document\'s title, a level-one heading; hidden by `hasTitle={false}`.' },
     { part: 'heading', required: false, description: 'A heading block, levels one to four.' },
     { part: 'paragraph', required: false, description: 'Text in runs: bold, italic, code, highlights, links, inline math and the app\'s atoms.' },
@@ -27,22 +28,26 @@ export const doc: ComponentDoc = {
     { part: 'callout', required: false, description: 'A tinted note in one of four tones, with an optional title in the tone.' },
     { part: 'list', required: false, description: 'A bulleted, numbered or task list; a task\'s box is checkable when the app handles it.' },
     { part: 'code', required: false, description: 'Code under a header of file and language, with line numbers, highlighted lines, and Copy unless `hasCodeCopyButton` is false; long lines scroll sideways.' },
-    { part: 'math', required: false, description: 'A display formula, named by its LaTeX for assistive tech.' },
-    { part: 'table', required: false, description: 'A framed grid; columns are at least 9em, and a table wider than its frame scrolls sideways and fades at the edge it runs under.' },
+    { part: 'math', required: false, description: 'A display formula, read in words by assistive tech.' },
+    { part: 'table', required: false, description: 'A framed grid; columns are at least 9ch, and a table wider than its frame scrolls sideways and fades at the edge it runs under.' },
     { part: 'divider', required: false, description: 'A hairline between sections.' },
     { part: 'image', required: false, description: 'A picture with its caption; pressing it opens a lightbox. A blocked or failed source says so, with Retry.' },
     { part: 'video', required: false, description: 'A player with Liuli\'s video controls, chapters, caption and WebVTT captions, held to `mediaPolicy` and the block\'s own stricter `seek` and `maxRate`.' },
     { part: 'audio', required: false, description: 'An audio card: play, rate, time and a scrubber, then chapters and a folded transcript.' },
     { part: 'file', required: false, description: 'A file card: type badge, name, pages, size, and Download.' },
     { part: 'columns', required: false, description: 'Blocks side by side; stacked on a phone or at a large text size.' },
-    { part: 'extension', required: false, description: 'An `x-` block the app gave no renderer for: its fallback text in a dashed box.' },
+    { part: 'customBlock', required: false, description: 'A custom block the app gave no renderer for: its fallback text in a dashed box.' },
   ],
   accessibility: {
     pattern: null,
     name: null,
     description: [],
     states: [],
-    keyboard: [],
+    keyboard: [
+      { keys: 'Mod+F', effect: 'opens find, with what was looked for last selected' },
+      { keys: 'Mod+G, Mod+Shift+G', effect: 'move to the next or previous match' },
+      { keys: 'Escape in the find field', effect: 'closes find' },
+    ],
     contrast: [
       { what: 'body text', pair: ['text', 'canvas'], minimum: '4.5:1' },
       { what: 'quote and caption', pair: ['text-muted', 'canvas'], minimum: '4.5:1' },
@@ -61,23 +66,27 @@ export const doc: ComponentDoc = {
     notes: [
       'The title and each heading are headings at their level, so a screen reader can move between sections.',
       'Lists are lists of items; a task\'s box is a checkable item named by its text.',
-      'Images are named by `alt`, then the caption; a formula is named by its LaTeX; media controls are named by the block\'s title or caption.',
+      'Images are named by `alt`, then the caption; a formula is read in words (“1 over x squared”), in the page\'s language; media controls are named by the block\'s title or caption.',
       'The agent bar and the writing mark are status regions, so a change or an agent starting to write is announced without moving focus.',
-      'Selection is budgeted per page: past the budget, further text renders unselectable rather than slowing the page.',
+      'Everything readable selects: titles, lists, tables, captions and folds as well as paragraphs; controls, bullets and line numbers stay out of what is copied, and a formula copies as its LaTeX.',
     ],
   },
   guidance: {
     do: [
-      'Hold the document in Logic and pass `channel` and `docKey` when anything else can change it; pass `doc` for a fixed one.',
-      'Pass `resume` from the progress you stored, so a returning reader is offered their place.',
+      'With `doc`, pass `registry` whenever you give `customBlocks` or `customInlines`. With `docKey`, give it to `createJinshuSources`.',
+      'Hold the document in Logic and pass `docKey`, with `channel` or under a `JinshuProvider`, when anything else can change it; pass `doc` for a fixed one.',
+      'Give `doc` the `value` of a `useRead`: null shows placeholders. When the read fails, show the page\'s own message and Retry in the reader\'s place.',
+      'Give the sources a `progress` store, or pass the `progress` you stored, so a returning reader is offered their place.',
+      'On a phone, which has no Mod+F, give the page a Find button that calls `nav.openFind()`.',
       'Use `mediaPolicy` to keep a required video from being skipped; say so near it in the page if it matters.',
       'Keep what `onObserve` reports and decide completion in Logic; the reader reports facts, not grades.',
       'Pass `nav.onVisibleChange` from `useJinshuNav()` to the `<scroll>` holding the reader, with the same `nav` on the reader, for dwell, position and pausing media that scrolls away. A block\'s dwell counts while half of it, or half the screen, shows, in the page\'s shown time only.',
-      'For a document of hundreds of blocks, pass `scrollable` and bound its height instead of putting it in a `<scroll>`: only the blocks near the screen are built, and `nav` jumps, `openAt`, Continue and reading reports go through its own list.',
+      'For a document of hundreds of blocks, pass `scrollable` and bound its height instead of putting it in a `<scroll>`: only the blocks near the screen are built, and `nav` jumps, `openAt`, Continue and reading reports go through its own list. Without it a very long document no longer pauses media scrolled out of sight, nor does an outline follow.',
+      'A custom block counts as 48 nodes of the 4,096 a page takes. Give `maxNodes` with its renderer when one draws more, such as a quiz with many answers.',
     ],
     dont: [
       'Rebuild the document in the page to change one block; send ops through the source.',
-      'Put interactive app content in a block as text; register it as an `x-` block with `customBlocks`.',
+      'Put interactive app content in a block as text; register it as a custom block with `customBlocks`.',
     ],
   },
   examples: [
@@ -85,8 +94,8 @@ export const doc: ComponentDoc = {
     { name: 'Resume', title: 'Continue where the reader stopped' },
     { name: 'Course', title: 'Video and audio held to a policy' },
     { name: 'Attachments', title: 'Files, inline or attached' },
-    { name: 'Unavailable', title: 'No document' },
     { name: 'Loading', title: 'Loading' },
+    { name: 'Find', title: 'A button that opens find' },
     { name: 'WithOutline', title: 'Beside an Outline of its headings' },
   ],
   gaps: [],
@@ -95,7 +104,7 @@ export const doc: ComponentDoc = {
     'A reader shows an agent\'s changes but takes none back and reviews nothing: Undo, Stop and the review queue are the editor\'s. A change made while no page showed the document is told to the first reader to open it, once.',
     '`openAt` brings the block to the nearest edge of the scroll, not to its top.',
     'Dwell is measured per top-level block from scrolling alone: time with the page hidden or the reader away shows as one long `idleMs` stretch, and time since the last scroll is not reported when the page closes.',
-    'Every block is mounted; the page\'s scroll belongs to the app, so the reader does not mount blocks by viewport.',
+    'Without `scrollable` every block is mounted, near the screen or not: the scroll around the reader belongs to the page.',
     'It has no AI entry of its own: an agent reaches documents only through the tools the app registers with `createJinshuTools`.',
   ],
   related: ['JinshuEditor', 'JinshuDiff', 'VideoPlayer', 'Lightbox'],
@@ -114,7 +123,6 @@ export const doc: ComponentDoc = {
       states: [
         { name: 'Resume', title: 'Continue where the reader stopped' },
         { name: 'Loading', title: 'Loading' },
-        { name: 'Unavailable', title: 'Unavailable' },
       ],
       statesLayout: 'stack',
     },

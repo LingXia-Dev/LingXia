@@ -4,7 +4,6 @@ import {
   codeBlock,
   columns,
   createDocument,
-  createRegistry,
   customBlock,
   details,
   divider,
@@ -19,13 +18,17 @@ import {
   quote,
   run,
   table,
+  tableRow,
   video,
   type JinshuDocument,
 } from '@liulidesign/jinshu/schema';
-import { quizBlock, type QuizAttributes } from '../shared/quiz-block';
+import { quizBlock } from '../shared/quiz-block';
 
+export { demoRegistry } from '../shared/quiz-block';
 
-export const demoRegistry = createRegistry({ blocks: [quizBlock] });
+/** The header and rows of table `id`, with the same ids at every start: a kept draft finds its document by them. */
+const rowsOf = (id: string, header: readonly string[], rows: readonly (readonly string[])[]) =>
+  [tableRow(header, { id: `${id}_r0` }), rows.map((cells, at) => tableRow(cells, { id: `${id}_r${at + 1}` }))] as const;
 
 export const lessonDoc: JinshuDocument = createDocument({
   id: 'light-lesson',
@@ -60,8 +63,8 @@ export const lessonDoc: JinshuDocument = createDocument({
       ], { id: 'b_p_model' }),
     columns(
       [
-        [image('public/photos/photo-1.png', { id: 'b_img1', width: 480, height: 360, alt: '清晨的海面，太阳刚出地平线', caption: '日出：冷暖交界' })],
-        [image('public/photos/photo-2.png', { id: 'b_img2', width: 480, height: 360, alt: '上午的山丘，阳光从侧面照来', caption: '上午：侧光的层次' })],
+        { id: 'b_img_col1', blocks: [image('public/photos/photo-1.png', { id: 'b_img1', width: 480, height: 360, alt: '清晨的海面，太阳刚出地平线', caption: '日出：冷暖交界' })] },
+        { id: 'b_img_col2', blocks: [image('public/photos/photo-2.png', { id: 'b_img2', width: 480, height: 360, alt: '上午的山丘，阳光从侧面照来', caption: '上午：侧光的层次' })] },
       ],
       { id: 'b_img_cols' },
     ),
@@ -72,13 +75,12 @@ export const lessonDoc: JinshuDocument = createDocument({
     heading(2, '二、色温与曝光', { id: 'b_h_rich' }),
     paragraph([run('色温用开尔文表示。数值越低越暖，越高越冷；相机的白平衡就是告诉它「什么是白」。')], { id: 'b_p_temp' }),
     table(
-      ['时段', '色温（约）', '适合拍'],
-      [
+      ...rowsOf('b_table1', ['时段', '色温（约）', '适合拍'], [
         ['日出后一小时', '3500 K', '海面、薄雾'],
         ['正午', '5500 K', '建筑、证件照'],
         ['阴天', '6500 K', '人像、花卉'],
         ['日落前一小时', '3000 K', '剪影、山丘'],
-      ],
+      ]),
       { id: 'b_table1', align: ['start', 'end', 'start'] },
     ),
     paragraph([run('曝光值把光圈 '), inlineMath('N'), run(' 和快门 '), inlineMath('t'), run(' 合成一个数：')], { id: 'b_p_ev' }),
@@ -119,14 +121,13 @@ export const lessonDoc: JinshuDocument = createDocument({
     divider({ id: 'b_hr1' }),
     heading(2, '四、课后小测', { id: 'b_h_quiz' }),
     customBlock(
-      'x-demo-quiz',
+      quizBlock,
       {
         question: '日落前一小时拍海面，照片整体偏橙。想保留这种暖意，白平衡应该怎么设？',
         options: ['自动白平衡', '日光（约 5500 K）', '钨丝灯（约 3200 K）'],
         answerIndex: 1,
         explanation: '日光白平衡按正午的光来还原，傍晚的暖光会如实留下来；自动和钨丝灯都会把橙色校正掉。',
-      } satisfies QuizAttributes,
-      '[测验] 傍晚的白平衡',
+      },
       { id: 'b_quiz1' },
     ),
   ],
@@ -152,12 +153,11 @@ export const draftDoc: JinshuDocument = createDocument({
     paragraph('课程按块下载；视频只下载封面和字幕，正片仍需联网。缓存清单由服务端下发：', { id: 'e_p2' }),
     codeBlock(['{', '  "course": "light-101",', '  "version": 7,', '  "blocks": 42,', '  "assets": ["photo-1.png", "intro.m4a"],', '  "videoOffline": false', '}'].join('\n'), { language: 'json', id: 'e_code1', filename: 'manifest.json' }),
     table(
-      ['阶段', '内容', '时间'],
-      [
+      ...rowsOf('e_table1', ['阶段', '内容', '时间'], [
         ['一', '图文与音频离线', '12 月'],
         ['二', '离线进度合并', '1 月'],
         ['三', '视频离线（视版权）', '待定'],
-      ],
+      ]),
       { id: 'e_table1' },
     ),
     callout('warning', [paragraph('视频离线涉及版权方受权，第三阶段之前需要法务确认。', { id: 'e_c1_p' })], { id: 'e_c1', title: '待确认' }),
@@ -200,12 +200,11 @@ export const meetingDoc: JinshuDocument = createDocument({
       { id: 'm_l2' },
     ),
     table(
-      ['事项', '负责人', '截止'],
-      [
+      ...rowsOf('m_tbl', ['事项', '负责人', '截止'], [
         ['下载入口设计稿', '设计', '11 月 28 日'],
         ['缓存清单字段', '服务端', '11 月 27 日'],
         ['视频版权确认', '产品', '12 月 2 日'],
-      ],
+      ]),
       { id: 'm_tbl' },
     ),
     callout('warning', [paragraph('版权结论出来之前，任何宣传材料都不要题「视频离线」。', { id: 'm_c_p' })], {

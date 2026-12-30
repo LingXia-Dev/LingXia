@@ -1375,10 +1375,6 @@ export const docWords: Readonly<Record<string, Readonly<Record<string, readonly 
       "从读者上次停下的地方继续",
       "d10f3c06"
     ],
-    "JinshuView.examples.Unavailable": [
-      "不可用",
-      "da4baaa9"
-    ],
     "JinshuView.lead": [
       "用 JinshuView 显示供阅读的结构化文档：一节课、一篇文章、一本手册。",
       "067c2cc1"

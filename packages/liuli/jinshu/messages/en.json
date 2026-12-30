@@ -3,6 +3,14 @@
     "defaultMessage": "“{title}”: {count, plural, one {# change} other {# changes}}",
     "description": "Consent card summary for an agent edit that changes the draft directly."
   },
+  "@jinshu.agent.list": {
+    "defaultMessage": "Look through the documents",
+    "description": "What an agent does when it lists documents, for a host that shows its calls."
+  },
+  "@jinshu.agent.read": {
+    "defaultMessage": "Read “{title}”",
+    "description": "What an agent does when it reads a document, for a host that shows its calls."
+  },
   "@jinshu.agent.save": {
     "defaultMessage": "Save “{title}”",
     "description": "Consent card summary for an agent saving the document."
@@ -28,7 +36,7 @@
     "description": "Name of a document without a title, in an agent tool summary."
   },
   "@jinshu.blockType": {
-    "defaultMessage": "{type, select, paragraph {Text} heading {Heading {level}} quote {Quote} callout {Callout} details {Toggle} list {List} bullet {Bulleted list} ordered {Numbered list} task {To-do list} code {Code block} math {Equation} table {Table} columns {Columns} divider {Divider} image {Image} video {Video} audio {Audio} file {File} custom {App block} other {{type}}}",
+    "defaultMessage": "{type, select, paragraph {Text} heading {Heading {level}} quote {Quote} callout {Callout} details {Toggle} list {List} bullet {Bulleted list} ordered {Numbered list} task {To-do list} code {Code block} math {Equation} table {Table} columns {Columns} divider {Divider} image {Image} video {Video} audio {Audio} file {File} custom {Custom block} other {{type}}}",
     "description": "A block's kind, as the editor's menus and a diff badge name it; `bullet`, `ordered` and `task` are list styles."
   },
   "@jinshu.calloutTone": {
@@ -47,9 +55,29 @@
     "defaultMessage": "After",
     "description": "Label over a changed block's new version."
   },
+  "@jinshu.diff.attribute": {
+    "defaultMessage": "{field}: {before} → {after}",
+    "description": "A changed setting of a block: its name, then the old and new value."
+  },
+  "@jinshu.diff.attribute.changed": {
+    "defaultMessage": "{field} changed",
+    "description": "A changed setting whose values say nothing in words, such as a table's column widths."
+  },
   "@jinshu.diff.before": {
     "defaultMessage": "Before",
     "description": "Label over a changed block's old version."
+  },
+  "@jinshu.diff.field": {
+    "defaultMessage": "{field, select, tone {Style} frontMatter {Front matter} title {Title} summary {Summary} defaultOpen {Starts open} style {List style} start {First number} language {Language} filename {File name} highlightLines {Highlighted lines} align {Alignment} widths {Column widths} headerRow {Header row} src {File} poster {Cover} cover {Cover} alt {Alt text} caption {Caption} size {Size} chapters {Chapters} subtitles {Subtitles} seek {Seeking} maxRate {Fastest speed} display {Display} name {Name} description {Description} level {Level} other {Settings}}",
+    "description": "Name of a block's setting in a diff."
+  },
+  "@jinshu.diff.fromTo": {
+    "defaultMessage": "From “{before}” to “{after}”",
+    "description": "Read by a screen reader for a changed title: the whole old and new text, in place of struck and inserted words."
+  },
+  "@jinshu.diff.hideUnchanged": {
+    "defaultMessage": "{count, plural, one {Hide # unchanged block} other {Hide # unchanged blocks}}",
+    "description": "Row that folds a run of unchanged blocks again."
   },
   "@jinshu.diff.marksOnly": {
     "defaultMessage": "Formatting only",
@@ -64,8 +92,8 @@
     "description": "Summary badge: blocks changed."
   },
   "@jinshu.diff.moved": {
-    "defaultMessage": "Moved (#{from} → #{to})",
-    "description": "Badge on a moved block: its old and new position."
+    "defaultMessage": "Moved from {from} to {to}",
+    "description": "Badge on a moved block: its old and new place among the document's blocks."
   },
   "@jinshu.diff.movedCount": {
     "defaultMessage": "↕{count} moved",
@@ -74,10 +102,6 @@
   "@jinshu.diff.next": {
     "defaultMessage": "Next",
     "description": "Button that goes to the next change."
-  },
-  "@jinshu.diff.noData": {
-    "defaultMessage": "Nothing to compare",
-    "description": "Shown when the diff has neither two documents nor a computed diff."
   },
   "@jinshu.diff.position": {
     "defaultMessage": "{index} / {count}",
@@ -95,6 +119,14 @@
     "defaultMessage": "-{count} removed",
     "description": "Summary badge: blocks removed."
   },
+  "@jinshu.diff.showAll": {
+    "defaultMessage": "{unit, select, row {Show all {count, plural, one {# row} other {# rows}}} item {Show all {count, plural, one {# item} other {# items}}} other {Show all {count, plural, one {# block} other {# blocks}}}}",
+    "description": "Button under a long change shown in part: shows all of its table rows, list items or blocks."
+  },
+  "@jinshu.diff.showLess": {
+    "defaultMessage": "Show less",
+    "description": "Button under a long change shown whole: shows only its first part again."
+  },
   "@jinshu.diff.showUnchanged": {
     "defaultMessage": "{count, plural, one {Show # unchanged block} other {Show # unchanged blocks}}",
     "description": "Row that unfolds a run of unchanged blocks."
@@ -102,6 +134,14 @@
   "@jinshu.diff.total": {
     "defaultMessage": "{count, plural, =0 {No changes} one {# change} other {# changes}}",
     "description": "Summary bar: how many changes the diff holds."
+  },
+  "@jinshu.diff.value.flag": {
+    "defaultMessage": "{on, select, yes {on} other {off}}",
+    "description": "The value of a setting that is on or off, in a diff."
+  },
+  "@jinshu.diff.value.none": {
+    "defaultMessage": "none",
+    "description": "The value of a setting that is not set, in a diff."
   },
   "@jinshu.editor.activity.reading": {
     "defaultMessage": "{name} is reading…",
@@ -135,6 +175,78 @@
     "defaultMessage": "View",
     "description": "Jumps to the blocks an agent changed."
   },
+  "@jinshu.editor.aside.copy": {
+    "defaultMessage": "Copy the text",
+    "description": "Copies the person's words that are in no document."
+  },
+  "@jinshu.editor.aside.discard": {
+    "defaultMessage": "Discard…",
+    "description": "First press to delete those words."
+  },
+  "@jinshu.editor.aside.discardForGood": {
+    "defaultMessage": "Delete permanently",
+    "description": "Confirms deleting them."
+  },
+  "@jinshu.editor.aside.displaced": {
+    "defaultMessage": "Something you added isn't in the document",
+    "description": "Notice over text whose place someone else changed before it was written there."
+  },
+  "@jinshu.editor.aside.displaced.detail": {
+    "defaultMessage": "Its location changed. The text is still on this device.",
+    "description": "Under it."
+  },
+  "@jinshu.editor.aside.elsewhere": {
+    "defaultMessage": "This document has other unsaved changes",
+    "description": "Notice: a second copy of the app, or a second process, keeps a draft of the same document in the same storage."
+  },
+  "@jinshu.editor.aside.elsewhere.detail": {
+    "defaultMessage": "Edits from another window are still on this device.",
+    "description": "Under it."
+  },
+  "@jinshu.editor.aside.invalid": {
+    "defaultMessage": "An earlier draft couldn't be opened",
+    "description": "Notice: a draft kept on this device breaks the document's rules."
+  },
+  "@jinshu.editor.aside.invalid.detail": {
+    "defaultMessage": "It holds something this document no longer allows. It is still on this device.",
+    "description": "Under it."
+  },
+  "@jinshu.editor.aside.keep": {
+    "defaultMessage": "Keep this text",
+    "description": "Cancels deleting those words."
+  },
+  "@jinshu.editor.aside.late": {
+    "defaultMessage": "There are unsaved changes from an earlier time",
+    "description": "Notice: a draft was found on this device only after the person had begun to edit."
+  },
+  "@jinshu.editor.aside.late.detail": {
+    "defaultMessage": "You had started editing. The earlier changes stayed on this device.",
+    "description": "Under it."
+  },
+  "@jinshu.editor.aside.otherDocument": {
+    "defaultMessage": "There are unsaved changes from another document",
+    "description": "Notice: a draft kept on this device by this document's key was made for another document."
+  },
+  "@jinshu.editor.aside.otherDocument.detail": {
+    "defaultMessage": "Those edits stayed on this device, separate from this document.",
+    "description": "Under it."
+  },
+  "@jinshu.editor.aside.refused": {
+    "defaultMessage": "Your text can't go in here",
+    "description": "Notice after \"Insert below\" for text kept aside: the document refused it."
+  },
+  "@jinshu.editor.aside.refused.detail": {
+    "defaultMessage": "It is still kept. You can copy it instead.",
+    "description": "Under it."
+  },
+  "@jinshu.editor.aside.unread": {
+    "defaultMessage": "Couldn't check for earlier unsaved changes",
+    "description": "Notice: this device's storage cannot be read, so a draft may be waiting there."
+  },
+  "@jinshu.editor.aside.unread.detail": {
+    "defaultMessage": "If there are any, they are safe. Trying again.",
+    "description": "Under it."
+  },
   "@jinshu.editor.block.addColumnButton": {
     "defaultMessage": "Add column",
     "description": "Table toolbar: add a column at the end."
@@ -147,20 +259,16 @@
     "defaultMessage": "{align, select, start {Align start} center {Align center} other {Align end}}",
     "description": "Column alignment buttons in the table toolbar."
   },
-  "@jinshu.editor.block.calloutBody": {
-    "defaultMessage": "Callout text",
-    "description": "Accessible name of the callout body field."
-  },
-  "@jinshu.editor.block.calloutBodyPlaceholder": {
-    "defaultMessage": "Text; a blank line starts a new paragraph",
-    "description": "Placeholder of the callout body field."
-  },
   "@jinshu.editor.block.calloutTitle": {
     "defaultMessage": "Callout title",
     "description": "Accessible name of the callout title field."
   },
+  "@jinshu.editor.block.calloutTone": {
+    "defaultMessage": "Callout style",
+    "description": "Accessible name of the menu that switches a callout between info, tip, warning and danger."
+  },
   "@jinshu.editor.block.cell": {
-    "defaultMessage": "Cell {row}-{column}",
+    "defaultMessage": "Row {row}, column {column}",
     "description": "Accessible name of a body cell's field."
   },
   "@jinshu.editor.block.codeBody": {
@@ -168,8 +276,8 @@
     "description": "Accessible name of a code block's code field."
   },
   "@jinshu.editor.block.codeEdit": {
-    "defaultMessage": "Edit",
-    "description": "Button in a code block's header that opens its editor."
+    "defaultMessage": "Edit code",
+    "description": "Accessible name of a code block in the editor: a press opens it."
   },
   "@jinshu.editor.block.codeFilename": {
     "defaultMessage": "File name",
@@ -223,14 +331,6 @@
     "defaultMessage": "Delete row",
     "description": "Table toolbar: delete the selected row."
   },
-  "@jinshu.editor.block.detailsBody": {
-    "defaultMessage": "Hidden content",
-    "description": "Accessible name of a details block's body field."
-  },
-  "@jinshu.editor.block.detailsBodyPlaceholder": {
-    "defaultMessage": "Hidden content; a blank line starts a new paragraph",
-    "description": "Placeholder of a details block's body field."
-  },
   "@jinshu.editor.block.detailsSummary": {
     "defaultMessage": "Summary",
     "description": "Accessible name of a details block's summary field."
@@ -243,40 +343,20 @@
     "defaultMessage": "Show or hide the contents",
     "description": "Accessible name of the chevron that opens a details block while editing it."
   },
-  "@jinshu.editor.block.done": {
-    "defaultMessage": "Done",
-    "description": "Button that closes a callout or code block editor."
-  },
-  "@jinshu.editor.block.editCallout": {
-    "defaultMessage": "Edit callout {id}",
-    "description": "Accessible name of the button over a callout that opens its editor."
-  },
   "@jinshu.editor.block.editCell": {
-    "defaultMessage": "Edit cell {row}-{column}",
+    "defaultMessage": "Edit row {row}, column {column}",
     "description": "Accessible name of a body cell's edit button."
-  },
-  "@jinshu.editor.block.editColumnBlock": {
-    "defaultMessage": "Edit column block {id}",
-    "description": "Accessible name of the button over a block inside a column."
   },
   "@jinshu.editor.block.editHeaderCell": {
     "defaultMessage": "Edit header {column}",
     "description": "Accessible name of a header cell's edit button."
   },
-  "@jinshu.editor.block.editInColumn": {
-    "defaultMessage": "Edit {type} in column",
-    "description": "Accessible name of the field editing a paragraph or heading inside a column; type is the block type."
-  },
   "@jinshu.editor.block.editItem": {
-    "defaultMessage": "Edit item {index}",
+    "defaultMessage": "{task, select, done {Edit to-do {index}, done} open {Edit to-do {index}, not done} other {Edit item {index}}}",
     "description": "Accessible name of a list item's field and its edit button."
   },
-  "@jinshu.editor.block.editQuote": {
-    "defaultMessage": "Edit quote {id}",
-    "description": "Accessible name of the button over a quote that opens its editor."
-  },
   "@jinshu.editor.block.emptyItem": {
-    "defaultMessage": "Empty item (tap to type)",
+    "defaultMessage": "Empty item",
     "description": "Shown for a list item with no text."
   },
   "@jinshu.editor.block.fileDescription": {
@@ -331,18 +411,6 @@
     "defaultMessage": "List item…",
     "description": "Placeholder of a list item's field."
   },
-  "@jinshu.editor.block.keptChildren": {
-    "defaultMessage": "{count, plural, one {# nested block} other {# nested blocks}} (lists, code, equations…) left unchanged",
-    "description": "Note under a callout, quote or details body: children the text editor does not edit."
-  },
-  "@jinshu.editor.block.listHint": {
-    "defaultMessage": "Enter on an empty item ends the list",
-    "description": "Hint in the list editor's floating bar."
-  },
-  "@jinshu.editor.block.listStyle": {
-    "defaultMessage": "{style, select, bullet {Bulleted} ordered {Numbered} other {Tasks}}",
-    "description": "List style buttons in the list editor's floating bar."
-  },
   "@jinshu.editor.block.move": {
     "defaultMessage": "Move block {number}",
     "description": "Accessible name of a block's drag handle; number is its place in the document."
@@ -366,18 +434,6 @@
   "@jinshu.editor.block.moved": {
     "defaultMessage": "Moved to place {place} of {count}",
     "description": "Announced after a block was dragged or moved by its handle."
-  },
-  "@jinshu.editor.block.quoteBody": {
-    "defaultMessage": "Quote text",
-    "description": "Accessible name of the quote field."
-  },
-  "@jinshu.editor.block.quoteBodyPlaceholder": {
-    "defaultMessage": "Quote; a blank line starts a new paragraph",
-    "description": "Placeholder of the quote field."
-  },
-  "@jinshu.editor.block.removeItem": {
-    "defaultMessage": "Remove",
-    "description": "Button that deletes the list item being edited."
   },
   "@jinshu.editor.block.row": {
     "defaultMessage": "Row {index}",
@@ -403,6 +459,10 @@
     "defaultMessage": "Block actions",
     "description": "Accessible name of a block's action menu and its button."
   },
+  "@jinshu.editor.blockMenu.around": {
+    "defaultMessage": "Whole {type, select, quote {quote} callout {callout} details {toggle} columns {column layout} other {list}}",
+    "description": "Opens the actions on the block that holds this one."
+  },
   "@jinshu.editor.blockMenu.askAgent": {
     "defaultMessage": "Ask agent",
     "description": "Hands the block to the app's agent as context."
@@ -410,6 +470,14 @@
   "@jinshu.editor.blockMenu.delete": {
     "defaultMessage": "Delete block",
     "description": "Block menu item that deletes the block."
+  },
+  "@jinshu.editor.blockMenu.deleteAround": {
+    "defaultMessage": "Delete whole {type, select, quote {quote} callout {callout} details {toggle} columns {column layout} other {list}}",
+    "description": "Deletes the block that holds this one, with everything in it; beside Delete block, which deletes only this one."
+  },
+  "@jinshu.editor.blockMenu.deleteItem": {
+    "defaultMessage": "Delete item",
+    "description": "Block menu item that deletes one list item."
   },
   "@jinshu.editor.blockMenu.detailsStart": {
     "defaultMessage": "{open, select, yes {Start closed} other {Start open}}",
@@ -419,6 +487,14 @@
     "defaultMessage": "Duplicate block",
     "description": "Block menu item that copies the block below itself."
   },
+  "@jinshu.editor.blockMenu.indent": {
+    "defaultMessage": "Indent",
+    "description": "Block menu item that moves a list item one level in."
+  },
+  "@jinshu.editor.blockMenu.item": {
+    "defaultMessage": "List item",
+    "description": "Heading in the block menu over the actions on the list item the caret is in."
+  },
   "@jinshu.editor.blockMenu.moveDown": {
     "defaultMessage": "Move down",
     "description": "Block menu item that moves the block one down."
@@ -427,41 +503,117 @@
     "defaultMessage": "Move up",
     "description": "Block menu item that moves the block one up."
   },
+  "@jinshu.editor.blockMenu.outdent": {
+    "defaultMessage": "Outdent",
+    "description": "Block menu item that moves a list item one level out, or out of the list."
+  },
+  "@jinshu.editor.blockMenu.pick": {
+    "defaultMessage": "Select blocks",
+    "description": "Block menu item: selects this block, to select more beside it and act on them together."
+  },
+  "@jinshu.editor.blockMenu.pickItems": {
+    "defaultMessage": "Select items",
+    "description": "Block menu item: selects this list item, to select more beside it and act on them together."
+  },
   "@jinshu.editor.blockMenu.select": {
     "defaultMessage": "Select",
     "description": "Block menu item: selects a media, table, columns or other object block, showing its bar."
+  },
+  "@jinshu.editor.blockMenu.tick": {
+    "defaultMessage": "{done, select, yes {Mark as not done} other {Mark as done}}",
+    "description": "Ticks the to-do the caret is in, or the selected ones; once all are done, unticks them."
   },
   "@jinshu.editor.blockMenu.turnInto": {
     "defaultMessage": "Turn into",
     "description": "Group heading in the block menu over the types a block can become."
   },
+  "@jinshu.editor.brokeOff": {
+    "defaultMessage": "{name} stopped before it had finished",
+    "description": "Notice: the agent named by {name} broke off while writing."
+  },
+  "@jinshu.editor.brokeOff.kept": {
+    "defaultMessage": "What it had written is waiting as a suggestion.",
+    "description": "Under the notice that an agent broke off while writing."
+  },
+  "@jinshu.editor.brokeOff.nothing": {
+    "defaultMessage": "Nothing it wrote could be used.",
+    "description": "Under the notice that an agent broke off while writing."
+  },
+  "@jinshu.editor.compare": {
+    "defaultMessage": "Compare",
+    "description": "Opens the difference between the draft and the stored version."
+  },
+  "@jinshu.editor.compare.description": {
+    "defaultMessage": "See how the saved version would change your document.",
+    "description": "Under the title of the conflict comparison."
+  },
+  "@jinshu.editor.compare.loading": {
+    "defaultMessage": "Comparing…",
+    "description": "While the comparison is worked out."
+  },
+  "@jinshu.editor.compare.mine": {
+    "defaultMessage": "Yours",
+    "description": "Over a block of the person's own version, in the comparison of a save conflict."
+  },
+  "@jinshu.editor.compare.theirs": {
+    "defaultMessage": "Saved",
+    "description": "Over a block of the stored version, in the comparison of a save conflict."
+  },
+  "@jinshu.editor.compare.title": {
+    "defaultMessage": "Compare with the saved version",
+    "description": "Title of the conflict comparison."
+  },
+  "@jinshu.editor.compare.unreadable": {
+    "defaultMessage": "The saved version couldn't be read.",
+    "description": "The comparison is not possible: the stored version cannot be read."
+  },
   "@jinshu.editor.conflict.copy": {
     "defaultMessage": "Save as a copy",
     "description": "Resolves a save conflict by saving the draft as a new document."
   },
+  "@jinshu.editor.conflict.copyBehind": {
+    "defaultMessage": "The copy doesn't have what you just typed",
+    "description": "Notice: the draft was edited while a copy of it was saved, so the save conflict stays open."
+  },
+  "@jinshu.editor.conflict.copyBehind.detail": {
+    "defaultMessage": "Nothing was replaced. Save a copy again to include it.",
+    "description": "Under it."
+  },
   "@jinshu.editor.conflict.mine": {
-    "defaultMessage": "Keep mine (overwrite)",
-    "description": "Resolves a save conflict by overwriting the server's version."
+    "defaultMessage": "Overwrite with mine",
+    "description": "Resolves a save conflict by overwriting the saved version."
   },
   "@jinshu.editor.conflict.theirs": {
-    "defaultMessage": "Use theirs",
-    "description": "Resolves a save conflict by taking the server's version."
+    "defaultMessage": "Use saved version",
+    "description": "Resolves a save conflict by taking the saved version."
   },
   "@jinshu.editor.done": {
     "defaultMessage": "Done",
     "description": "Ends editing a block."
   },
   "@jinshu.editor.edit.block": {
-    "defaultMessage": "Edit block {id}",
-    "description": "Accessible name of the area that starts editing a text block; id is the block id."
+    "defaultMessage": "Edit {type, select, heading {heading} math {equation} other {paragraph}}: {text}",
+    "description": "Accessible name of the button that opens a line of text for editing; `text` is how it starts."
+  },
+  "@jinshu.editor.edit.emptyBlock": {
+    "defaultMessage": "Edit empty {type, select, heading {heading} math {equation} other {paragraph}}",
+    "description": "Accessible name of the button that opens a line of text that holds nothing yet."
+  },
+  "@jinshu.editor.edit.holding": {
+    "defaultMessage": "{name}: {text}",
+    "description": "Accessible name of the button that opens a field: the field's own name, such as Edit item 3 or Callout title, and how what it holds starts."
   },
   "@jinshu.editor.edit.source": {
-    "defaultMessage": "Edit {type}",
+    "defaultMessage": "Edit {type, select, paragraph {paragraph} heading {heading} math {equation} other {{type}}}",
     "description": "Accessible name of the field editing a block; type is the block's type name, such as paragraph or math."
   },
   "@jinshu.editor.file.checkFailed": {
     "defaultMessage": "Couldn't check the file for changes",
     "description": "Notice when checking the stored file's version failed, e.g. offline; the error follows."
+  },
+  "@jinshu.editor.file.copyFailed": {
+    "defaultMessage": "Couldn't save the copy",
+    "description": "Notice when a copy of the document could not be written; why follows."
   },
   "@jinshu.editor.file.missing": {
     "defaultMessage": "File not found",
@@ -486,6 +638,10 @@
   "@jinshu.editor.file.saveFailed": {
     "defaultMessage": "Couldn't save your changes",
     "description": "Notice after a failed save; the error follows."
+  },
+  "@jinshu.editor.file.wouldDrop": {
+    "defaultMessage": "Saving would lose or change this text",
+    "description": "Notice when a Markdown file could not be written so that it says all the document does and all it did before; the lines follow. Nothing was saved."
   },
   "@jinshu.editor.find.close": {
     "defaultMessage": "Close find",
@@ -547,6 +703,10 @@
     "defaultMessage": "Replace with",
     "description": "Name and placeholder of the replacement field."
   },
+  "@jinshu.editor.find.replaced": {
+    "defaultMessage": "Replaced {count, number}{skipped, plural, =0 {} other {, skipped #}}",
+    "description": "Beside the find field after Replace all: how many matches it replaced, and how many stayed because the new text cannot stand there."
+  },
   "@jinshu.editor.find.toggle": {
     "defaultMessage": "Find and replace",
     "description": "Toolbar button that shows the find and replace bar."
@@ -595,6 +755,14 @@
     "defaultMessage": "Underline",
     "description": "Format button."
   },
+  "@jinshu.editor.full": {
+    "defaultMessage": "This block is too long",
+    "description": "Notice while a person types past what one block holds."
+  },
+  "@jinshu.editor.full.detail": {
+    "defaultMessage": "Shorten or split the text to keep it. Limit 50,000 characters.",
+    "description": "Under the notice that the block being typed in is too long."
+  },
   "@jinshu.editor.heading.placeholder": {
     "defaultMessage": "Heading…",
     "description": "Placeholder of an empty heading being edited."
@@ -611,9 +779,49 @@
     "defaultMessage": "{count, plural, one {Changed # block} other {Changed # blocks}}",
     "description": "A history entry that has no note of its own."
   },
+  "@jinshu.editor.history.noted": {
+    "defaultMessage": "{note}: “{text}”",
+    "description": "A history entry's note and a few of the words it is about."
+  },
+  "@jinshu.editor.history.redoAnyway": {
+    "defaultMessage": "Redo anyway",
+    "description": "Redoes a step although someone changed the same words since; that change goes too."
+  },
+  "@jinshu.editor.history.redoAnyway.detail": {
+    "defaultMessage": "This may drop {count, plural, one {that edit} other {those edits}} or part of the step. Undo brings back everything.",
+    "description": "Under “{name} edited this since”: what “Redo anyway” does."
+  },
+  "@jinshu.editor.history.refused": {
+    "defaultMessage": "{action, select, redo {Not redone} other {Not undone}}: later changes build on this",
+    "description": "Under a history step or the change bar: undo or redo changed nothing."
+  },
+  "@jinshu.editor.history.refused.other": {
+    "defaultMessage": "{action, select, redo {Not redone} other {Not undone}}: {name} edited this since",
+    "description": "Undo or redo changed nothing because someone else edited the same place later."
+  },
+  "@jinshu.editor.history.refused.you": {
+    "defaultMessage": "{action, select, redo {Not redone} other {Not undone}}: you edited this since",
+    "description": "Undo or redo changed nothing because the person edited the same place later."
+  },
+  "@jinshu.editor.history.show": {
+    "defaultMessage": "{note}, show in the document",
+    "description": "Accessible name of a history step that scrolls to its change."
+  },
   "@jinshu.editor.history.titleCount": {
     "defaultMessage": "History · {count}",
     "description": "Title of the history popover with the number of changes."
+  },
+  "@jinshu.editor.history.undoAnyway": {
+    "defaultMessage": "Undo anyway",
+    "description": "Undoes a step although someone changed the same words since; that change goes too."
+  },
+  "@jinshu.editor.history.undoAnyway.detail": {
+    "defaultMessage": "Undoing it takes {count, plural, one {that edit} other {those edits}} back too. Redo brings back everything.",
+    "description": "Under “{name} edited this since”: what “Undo anyway” does."
+  },
+  "@jinshu.editor.history.words": {
+    "defaultMessage": "{kind, select, wrote {Wrote “{text}”} removed {Deleted “{text}”} formatted {Formatted “{text}”} other {Changed “{text}”}}",
+    "description": "A history entry with no note of its own, by a few of its words. wrote: typed or added; removed: taken out; formatted: bold, a link and the like; other: moved or otherwise changed."
   },
   "@jinshu.editor.insert": {
     "defaultMessage": "Insert",
@@ -639,6 +847,10 @@
     "defaultMessage": "Insert {kind}",
     "description": "Accessible name and tooltip of a toolbar button that inserts one kind of block, such as a list or a table."
   },
+  "@jinshu.editor.insert.refused": {
+    "defaultMessage": "“{name}” could not be added: the app gives it content that does not fit.",
+    "description": "Under “Your last change could not be applied.”: a custom block starts with something its rules refuse."
+  },
   "@jinshu.editor.insert.tableCancel": {
     "defaultMessage": "Cancel",
     "description": "Closes the table size dialog without inserting."
@@ -659,13 +871,25 @@
     "defaultMessage": "Insert a table, {rows} by {columns}",
     "description": "Accessible name of a cell of the table size picker."
   },
-  "@jinshu.editor.leave.description": {
-    "defaultMessage": "Your draft stays saved on this device. Leave anyway?",
-    "description": "Body of the leave guard dialog."
-  },
   "@jinshu.editor.leave.discard": {
-    "defaultMessage": "Leave without saving",
+    "defaultMessage": "Discard and leave",
     "description": "Leaves the page without saving."
+  },
+  "@jinshu.editor.leave.kept": {
+    "defaultMessage": "Your changes will stay on this device as a draft.",
+    "description": "Leave dialog: a local draft holds the changes."
+  },
+  "@jinshu.editor.leave.leave": {
+    "defaultMessage": "Keep draft and leave",
+    "description": "Leaves; the changes stay on this device."
+  },
+  "@jinshu.editor.leave.lost": {
+    "defaultMessage": "Leaving without saving will erase your unsaved changes.",
+    "description": "Leave dialog: nothing keeps the changes."
+  },
+  "@jinshu.editor.leave.outside": {
+    "defaultMessage": "Some text isn't in the document. Copy it before you leave: saving won't include it.",
+    "description": "Leaving with unapplied text."
   },
   "@jinshu.editor.leave.save": {
     "defaultMessage": "Save and leave",
@@ -684,12 +908,36 @@
     "description": "Accessible name of the link address field."
   },
   "@jinshu.editor.link.addressPlaceholder": {
-    "defaultMessage": "https://… or #section",
+    "defaultMessage": "Web address, email or #section",
     "description": "Placeholder of the link address field."
   },
   "@jinshu.editor.link.needsText": {
     "defaultMessage": "Put the caret in a paragraph or heading first",
     "description": "Why the toolbar's Link button is disabled: no text block is being edited."
+  },
+  "@jinshu.editor.link.problem.address": {
+    "defaultMessage": "This is not a web or email address",
+    "description": "Why the typed link address was not applied."
+  },
+  "@jinshu.editor.link.problem.app": {
+    "defaultMessage": "This document cannot link to that app",
+    "description": "Why the typed lx: link was not applied."
+  },
+  "@jinshu.editor.link.problem.missing": {
+    "defaultMessage": "Type or paste the address of the link",
+    "description": "Shown under the empty address field of the link panel after Enter."
+  },
+  "@jinshu.editor.link.problem.scheme": {
+    "defaultMessage": "Links cannot open “{scheme}:” addresses",
+    "description": "Why the typed link address was not applied; scheme is the part before the colon."
+  },
+  "@jinshu.editor.link.problem.section": {
+    "defaultMessage": "This document has no such section",
+    "description": "Why the typed in-page link (#id) was not applied."
+  },
+  "@jinshu.editor.link.remove": {
+    "defaultMessage": "Remove link",
+    "description": "Takes the link off its words, which stay."
   },
   "@jinshu.editor.link.sections": {
     "defaultMessage": "Sections in this document",
@@ -707,13 +955,29 @@
     "defaultMessage": "Link",
     "description": "Link button and popover title."
   },
+  "@jinshu.editor.link.update": {
+    "defaultMessage": "Update",
+    "description": "Applies the changed words or address of an existing link."
+  },
   "@jinshu.editor.loading": {
     "defaultMessage": "Loading document…",
     "description": "Shown until the document arrives."
   },
+  "@jinshu.editor.lost": {
+    "defaultMessage": "Your text could not be applied",
+    "description": "Notice over the text a person typed that was refused."
+  },
+  "@jinshu.editor.lost.insert": {
+    "defaultMessage": "Insert below",
+    "description": "Puts the text that was not applied in a new paragraph below."
+  },
+  "@jinshu.editor.lost.stale": {
+    "defaultMessage": "This changed while you were typing, so your text was not applied",
+    "description": "Notice over the text a person typed that was refused."
+  },
   "@jinshu.editor.math.block": {
     "defaultMessage": "As a block",
-    "description": "Inserts the equation as its own block."
+    "description": "Inserts the equation as a separate block."
   },
   "@jinshu.editor.math.editPlaceholder": {
     "defaultMessage": "Type a LaTeX equation, such as {example}",
@@ -728,7 +992,7 @@
     "description": "Inserts the equation inside the text."
   },
   "@jinshu.editor.math.source": {
-    "defaultMessage": "LaTeX source",
+    "defaultMessage": "LaTeX equation",
     "description": "Accessible name of the equation popover's source field."
   },
   "@jinshu.editor.math.sourcePlaceholder": {
@@ -751,6 +1015,14 @@
     "defaultMessage": "Caption",
     "description": "Accessible name of the caption field under selected media."
   },
+  "@jinshu.editor.media.chooseAgain": {
+    "defaultMessage": "Choose file",
+    "description": "Button under a media block whose upload was cut off: asks for the file again."
+  },
+  "@jinshu.editor.media.cutOff": {
+    "defaultMessage": "The app closed before the file was uploaded",
+    "description": "Shown under a media block whose upload an earlier run did not finish."
+  },
   "@jinshu.editor.media.dismiss": {
     "defaultMessage": "Discard",
     "description": "Gives up a failed upload: a replacement keeps the old file, a new block is removed."
@@ -770,6 +1042,22 @@
   "@jinshu.editor.media.name": {
     "defaultMessage": "{kind, select, image {Image} video {Video} audio {Audio} other {File}}: {name}",
     "description": "Accessible name of a media block in the editor: its kind, then its alt text, caption or file name."
+  },
+  "@jinshu.editor.media.nameOnly": {
+    "defaultMessage": "This document can only keep the name of “{name}”",
+    "description": "After adding only the name of a file."
+  },
+  "@jinshu.editor.media.namesOnly": {
+    "defaultMessage": "This document can only keep the names of these {count} files",
+    "description": "After adding only the names of several files."
+  },
+  "@jinshu.editor.media.pickFailed": {
+    "defaultMessage": "Couldn't get a file to add",
+    "description": "Notice when the app's file picker failed."
+  },
+  "@jinshu.editor.media.pickFailed.detail": {
+    "defaultMessage": "Check that this app may use your photos and files, then try again.",
+    "description": "The sentence under it."
   },
   "@jinshu.editor.media.replaceFailed": {
     "defaultMessage": "Couldn't replace the file",
@@ -795,9 +1083,29 @@
     "defaultMessage": "Width",
     "description": "Name of the selected image's width choice."
   },
+  "@jinshu.editor.names.last": {
+    "defaultMessage": "{names} and {name}",
+    "description": "The last of several names, before “edited this since”; `names` are those before it."
+  },
+  "@jinshu.editor.names.more": {
+    "defaultMessage": "{names}, {name}",
+    "description": "One more of several names, with at least one to come."
+  },
+  "@jinshu.editor.newer": {
+    "defaultMessage": "This document was made with a newer version of the app",
+    "description": "Notice over a document this version can show but not edit."
+  },
+  "@jinshu.editor.newer.detail": {
+    "defaultMessage": "You can read it here. Update the app to edit it.",
+    "description": "Under the notice that the document needs a newer version."
+  },
   "@jinshu.editor.object.delete": {
     "defaultMessage": "Delete",
     "description": "Deletes a selected media or other non-text block."
+  },
+  "@jinshu.editor.origin.app": {
+    "defaultMessage": "The app",
+    "description": "Who made a change: the app itself, not a person or an agent."
   },
   "@jinshu.editor.origin.via": {
     "defaultMessage": "{name} via {via}",
@@ -807,17 +1115,77 @@
     "defaultMessage": "You",
     "description": "Who made a change, when it was the person reading."
   },
+  "@jinshu.editor.pasteMerged": {
+    "defaultMessage": "All text pasted. The last paragraphs were combined with line breaks.",
+    "description": "Under a notice that a document holds no more blocks, after a paste with more of them than fit."
+  },
+  "@jinshu.editor.pick.all": {
+    "defaultMessage": "Select all",
+    "description": "Button in the bar for selected blocks or list items: takes in all that stand beside them."
+  },
+  "@jinshu.editor.pick.copy": {
+    "defaultMessage": "Copy",
+    "description": "Button: puts the selected blocks on the clipboard."
+  },
+  "@jinshu.editor.pick.count": {
+    "defaultMessage": "{of, select, items {{count, plural, one {# item selected} other {# items selected}}} other {{count, plural, one {# block selected} other {# blocks selected}}}}",
+    "description": "How many blocks, or items of a list, are selected together, in their bar."
+  },
+  "@jinshu.editor.pick.cut": {
+    "defaultMessage": "Cut",
+    "description": "Button on the bar of selected blocks: puts them on the clipboard and removes them."
+  },
+  "@jinshu.editor.pick.delete": {
+    "defaultMessage": "Delete",
+    "description": "Button: deletes the selected blocks."
+  },
+  "@jinshu.editor.pick.done": {
+    "defaultMessage": "Clear selection",
+    "description": "Button: selects no blocks any more."
+  },
+  "@jinshu.editor.pick.duplicate": {
+    "defaultMessage": "Duplicate",
+    "description": "Button: puts a copy of the selected blocks below them."
+  },
+  "@jinshu.editor.pick.gap": {
+    "defaultMessage": "Between blocks",
+    "description": "Read out while the keyboard rests between two blocks after blocks were deleted or let go of; nothing is selected."
+  },
+  "@jinshu.editor.pick.more": {
+    "defaultMessage": "More actions",
+    "description": "Button on the bar of selected list items: a menu to turn them into something else or move them a level in or out."
+  },
+  "@jinshu.editor.pick.notCut": {
+    "defaultMessage": "This changed while it was being cut, so it was only copied.",
+    "description": "Notice after Cut on selected blocks, when they were changed elsewhere before the clipboard had them. They stay in the document."
+  },
+  "@jinshu.editor.pick.copyFailed": {
+    "defaultMessage": "The clipboard refused the copy. Nothing was removed.",
+    "description": "Shown when the clipboard refuses Copy or Cut."
+  },
+  "@jinshu.editor.pick.toolbar": {
+    "defaultMessage": "Selected blocks",
+    "description": "Accessible name of the bar for blocks selected together."
+  },
+  "@jinshu.editor.pick.upTo": {
+    "defaultMessage": "{of, select, item {Select up to this item} other {Select up to this block}}",
+    "description": "Accessible name of a block while several are being selected on touch: a press extends the selection to it."
+  },
   "@jinshu.editor.queue.conflict": {
-    "defaultMessage": "The server has a newer version",
+    "defaultMessage": "A newer version is saved",
     "description": "Approval item: a save conflict."
   },
   "@jinshu.editor.queue.conflict.file": {
     "defaultMessage": "{name} changed outside this editor. Your changes are not saved yet.",
     "description": "Approval item: the file, named by {name}, changed in another program while the draft had unsaved changes."
   },
+  "@jinshu.editor.queue.conflict.undo": {
+    "defaultMessage": "If you use the saved version, Undo brings yours back.",
+    "description": "Under a save conflict, beside \"Use saved version\"."
+  },
   "@jinshu.editor.queue.count": {
-    "defaultMessage": "{count, plural, one {# item needs you} other {# items need you}}",
-    "description": "Approval bar: suggestions, save requests and conflicts waiting."
+    "defaultMessage": "{index} of {count}",
+    "description": "Which of the things the strip over the document has to say is shown: \"1 of 3\"."
   },
   "@jinshu.editor.queue.downgraded.focus": {
     "defaultMessage": "Held as a suggestion: you were editing there",
@@ -829,11 +1197,11 @@
   },
   "@jinshu.editor.queue.next": {
     "defaultMessage": "Next item",
-    "description": "Approval bar navigation."
+    "description": "Shows the next of the things over the document."
   },
   "@jinshu.editor.queue.previous": {
     "defaultMessage": "Previous item",
-    "description": "Approval bar navigation."
+    "description": "Shows the one before of the things over the document."
   },
   "@jinshu.editor.queue.save": {
     "defaultMessage": "{name} asks to save",
@@ -863,6 +1231,18 @@
     "defaultMessage": "Someone changed this while you were editing, so your last change was not applied.",
     "description": "Shown when an edit made in the blocks is refused because someone changed the same content meanwhile."
   },
+  "@jinshu.editor.restored": {
+    "defaultMessage": "Your unsaved changes are back",
+    "description": "Notice after reopening: a draft kept on this device was opened."
+  },
+  "@jinshu.editor.restored.discard": {
+    "defaultMessage": "Use saved version",
+    "description": "Replaces the restored draft with the stored document; undo takes it back."
+  },
+  "@jinshu.editor.restored.keep": {
+    "defaultMessage": "Keep my changes",
+    "description": "Closes the notice about restored changes."
+  },
   "@jinshu.editor.review.acceptAll": {
     "defaultMessage": "Accept all",
     "description": "Accepts every pending suggestion."
@@ -879,13 +1259,33 @@
     "defaultMessage": "Save",
     "description": "Toolbar button that saves the draft."
   },
+  "@jinshu.editor.save.anyway": {
+    "defaultMessage": "Save without these lines",
+    "description": "Saves although the lines shown would go."
+  },
   "@jinshu.editor.save.conflict": {
-    "defaultMessage": "Not saved: newer version stored",
+    "defaultMessage": "Not saved (newer version)",
     "description": "Save state while a save conflict waits for the person in the review bar."
   },
   "@jinshu.editor.save.failed": {
     "defaultMessage": "Save failed",
     "description": "Save state."
+  },
+  "@jinshu.editor.save.kept": {
+    "defaultMessage": "Your changes are on this device.",
+    "description": "After a failed save, with a local draft."
+  },
+  "@jinshu.editor.save.notNow": {
+    "defaultMessage": "Keep lines, cancel save",
+    "description": "Beside “Save without these lines”: writes nothing and keeps the lines shown, and the notice goes."
+  },
+  "@jinshu.editor.save.notUploaded": {
+    "defaultMessage": "{count, plural, one {# file not uploaded} other {# files not uploaded}}",
+    "description": "Save state in place of 'Saved' while blocks show files whose upload failed; pressing it goes to the first."
+  },
+  "@jinshu.editor.save.overwrite": {
+    "defaultMessage": "Overwrite without that text",
+    "description": "Overwrite a newer version without unfinished text."
   },
   "@jinshu.editor.save.readOnly": {
     "defaultMessage": "Read-only",
@@ -895,6 +1295,10 @@
     "defaultMessage": "Retry save",
     "description": "Toolbar button after a failed save."
   },
+  "@jinshu.editor.save.retrying": {
+    "defaultMessage": "Retrying automatically…",
+    "description": "After a failed auto save."
+  },
   "@jinshu.editor.save.saved": {
     "defaultMessage": "Saved",
     "description": "Save state."
@@ -903,61 +1307,41 @@
     "defaultMessage": "Saving…",
     "description": "Save state and the save button while saving."
   },
+  "@jinshu.editor.save.typed": {
+    "defaultMessage": "Not saved",
+    "description": "Notice after Save: what is being typed on a page could not go into the file."
+  },
+  "@jinshu.editor.save.typed.detail": {
+    "defaultMessage": "What you just typed isn't in the document yet. Finish it and save again.",
+    "description": "Under it."
+  },
   "@jinshu.editor.save.unsaved": {
     "defaultMessage": "Unsaved",
     "description": "Save state."
+  },
+  "@jinshu.editor.save.without": {
+    "defaultMessage": "Save without that text",
+    "description": "Beside “Not saved” or “No copy was saved”: saves the rest; the text in the open field stays there."
   },
   "@jinshu.editor.saveAs": {
     "defaultMessage": "Save as…",
     "description": "Saves the draft to a new file the person picks."
   },
-  "@jinshu.editor.seed.calloutBody": {
-    "defaultMessage": "Add a note",
-    "description": "Starter text of a callout inserted from the menu."
+  "@jinshu.editor.saveAs.typed": {
+    "defaultMessage": "No copy was saved",
+    "description": "Notice after Save as: what is being typed on a page could not go into the copy."
   },
-  "@jinshu.editor.seed.calloutTitle": {
-    "defaultMessage": "Tip",
-    "description": "Starter title of a new callout."
+  "@jinshu.editor.saveAs.typed.detail": {
+    "defaultMessage": "What you just typed isn't in the document yet. Finish it and try again.",
+    "description": "Under it."
+  },
+  "@jinshu.editor.saveAs.without": {
+    "defaultMessage": "Save copy without that text",
+    "description": "Save a copy without unfinished text."
   },
   "@jinshu.editor.seed.column": {
     "defaultMessage": "Column {column}",
     "description": "Starter header of a new table's column."
-  },
-  "@jinshu.editor.seed.columnEnd": {
-    "defaultMessage": "Right column",
-    "description": "Starter text of a new columns block's second column."
-  },
-  "@jinshu.editor.seed.columnStart": {
-    "defaultMessage": "Left column",
-    "description": "Starter text of a new columns block's first column."
-  },
-  "@jinshu.editor.seed.detailsBody": {
-    "defaultMessage": "Write the steps or notes here…",
-    "description": "Starter body of a new toggle block."
-  },
-  "@jinshu.editor.seed.detailsSummary": {
-    "defaultMessage": "Click to show the full explanation",
-    "description": "Starter summary of a new toggle block."
-  },
-  "@jinshu.editor.seed.firstItem": {
-    "defaultMessage": "First item",
-    "description": "Starter item of a new numbered list."
-  },
-  "@jinshu.editor.seed.linkText": {
-    "defaultMessage": "link text",
-    "description": "Placeholder text wrapped when the link format is applied to nothing."
-  },
-  "@jinshu.editor.seed.listItem": {
-    "defaultMessage": "List item",
-    "description": "Starter item of a new bulleted list."
-  },
-  "@jinshu.editor.seed.quote": {
-    "defaultMessage": "Quote",
-    "description": "Starter text of a new quote."
-  },
-  "@jinshu.editor.seed.task": {
-    "defaultMessage": "To-do",
-    "description": "Starter item of a new to-do list."
   },
   "@jinshu.editor.seed.text": {
     "defaultMessage": "text",
@@ -979,10 +1363,6 @@
     "defaultMessage": "Replace",
     "description": "Replaces the selected media through the app."
   },
-  "@jinshu.editor.selection.select": {
-    "defaultMessage": "Select block",
-    "description": "Accessible name of the target that selects a table or other object block."
-  },
   "@jinshu.editor.selection.selectLevel": {
     "defaultMessage": "Select the {type}",
     "description": "Accessible name of a level in that path that is not selected; type is a block type name shown on it."
@@ -999,12 +1379,40 @@
     "defaultMessage": "Matching “/{query}” (↑↓ to choose · Enter to insert)",
     "description": "Hint over the slash menu; query is what was typed after the slash."
   },
+  "@jinshu.editor.slash.unchosen": {
+    "defaultMessage": "Press ↓ to choose a block · Enter starts a new line",
+    "description": "Hint over the slash menu opened after other words, while no choice is made yet."
+  },
   "@jinshu.editor.source.apply": {
     "defaultMessage": "Apply anyway",
     "description": "Applies the Markdown text despite the warnings."
   },
+  "@jinshu.editor.source.compare": {
+    "defaultMessage": "See changes",
+    "description": "Beside “Discard my changes” and “Apply anyway”: opens what applying the Markdown text would change."
+  },
+  "@jinshu.editor.source.compare.description": {
+    "defaultMessage": "What would change in the document as it is now.",
+    "description": "Under the title of that comparison."
+  },
+  "@jinshu.editor.source.compare.mine": {
+    "defaultMessage": "Your text",
+    "description": "Over a block as the person's Markdown text has it."
+  },
+  "@jinshu.editor.source.compare.now": {
+    "defaultMessage": "Now",
+    "description": "Over a block as the document has it now."
+  },
+  "@jinshu.editor.source.compare.title": {
+    "defaultMessage": "If you apply your text",
+    "description": "Title over what applying the Markdown text anyway would change."
+  },
+  "@jinshu.editor.source.compare.unreadable": {
+    "defaultMessage": "This text can't be applied as it is.",
+    "description": "The comparison is not possible: the Markdown text holds something the document cannot."
+  },
   "@jinshu.editor.source.discard": {
-    "defaultMessage": "Discard my changes",
+    "defaultMessage": "Discard my Markdown edits",
     "description": "Leaves the Markdown text without applying it."
   },
   "@jinshu.editor.source.enter": {
@@ -1012,7 +1420,7 @@
     "description": "Toolbar button that shows the whole document as Markdown text."
   },
   "@jinshu.editor.source.field": {
-    "defaultMessage": "Markdown source",
+    "defaultMessage": "Markdown text",
     "description": "Accessible name of the Markdown text field."
   },
   "@jinshu.editor.source.keep": {
@@ -1027,8 +1435,12 @@
     "defaultMessage": "The text could not be applied. Your text is kept.",
     "description": "Shown when the document refused the Markdown text; the reasons follow."
   },
+  "@jinshu.editor.source.section": {
+    "defaultMessage": "Markdown text, part {index} of {count}",
+    "description": "Accessible name of one of several text fields that together hold a long document's Markdown."
+  },
   "@jinshu.editor.source.stale": {
-    "defaultMessage": "Someone changed these blocks while you edited the text. Your text is kept.",
+    "defaultMessage": "These blocks changed while you were editing. Your Markdown is still here; applying it may replace the newer edits.",
     "description": "Shown when the Markdown text cannot be applied because the document changed meanwhile."
   },
   "@jinshu.editor.source.unavailable": {
@@ -1036,32 +1448,60 @@
     "description": "Why the Markdown toggle is disabled; `reason` names the first such content."
   },
   "@jinshu.editor.source.warnings": {
-    "defaultMessage": "{count, plural, one {# thing} other {# things}} will not come through exactly:",
+    "defaultMessage": "{count, plural, one {# item may change:} other {# items may change:}}",
     "description": "Heading of the warnings shown before Markdown text is applied."
   },
   "@jinshu.editor.suggestion.accept": {
     "defaultMessage": "Accept",
     "description": "Accepts one suggestion."
   },
+  "@jinshu.editor.suggestion.acceptGroup": {
+    "defaultMessage": "Accept suggestion",
+    "description": "Accept every change in one suggestion."
+  },
+  "@jinshu.editor.suggestion.acceptOne": {
+    "defaultMessage": "Accept this change",
+    "description": "Button beside one change of a suggestion that holds several."
+  },
   "@jinshu.editor.suggestion.formatOnly": {
     "defaultMessage": "Formatting only",
     "description": "Labels a suggestion that keeps the text and changes only its marks (bold, italic, code…); the new formatting is shown under it."
+  },
+  "@jinshu.editor.suggestion.refused": {
+    "defaultMessage": "This suggestion no longer fits your text",
+    "description": "Notice after Accept: the text the suggestion was made for has changed."
   },
   "@jinshu.editor.suggestion.reject": {
     "defaultMessage": "Reject",
     "description": "Rejects one suggestion."
   },
-  "@jinshu.editor.suggestion.stale": {
-    "defaultMessage": "Text changed, reject only",
+  "@jinshu.editor.suggestion.rejectGroup": {
+    "defaultMessage": "Reject suggestion",
+    "description": "Reject every change in one suggestion."
+  },
+  "@jinshu.editor.suggestion.rejectOne": {
+    "defaultMessage": "Reject this change",
+    "description": "Button beside one change of a suggestion that holds several."
+  },
+  "@jinshu.editor.suggestion.outdated": {
+    "defaultMessage": "Text changed; can only be rejected",
     "description": "Badge on a suggestion whose original text has since changed."
+  },
+  "@jinshu.editor.suggestion.outdatedNewer": {
+    "defaultMessage": "Would remove words added since, reject only",
+    "description": "Badge on a suggestion that deletes or replaces something the person has written more in since it was made."
+  },
+  "@jinshu.editor.suggestion.title": {
+    "defaultMessage": "Document title",
+    "description": "Names the change in a suggestion that renames the document."
   },
   "@jinshu.editor.suggestion.untitled": {
     "defaultMessage": "Suggested edit",
     "description": "Name of a suggestion that has no note."
   },
-  "@jinshu.editor.suggestion.wholeBlock": {
-    "defaultMessage": "(whole block)",
-    "description": "Stands for a deleted block with no text in a suggestion's diff."
+  "@jinshu.editor.suggestion.words": {
+    "defaultMessage": "{kind, select, wrote {Write “{text}”} removed {Delete “{text}”} formatted {Format “{text}”} other {Change “{text}”}}",
+    "description": "What a suggestion with no note asks for, by a few of its words; follows \"{name} suggests: \". wrote: text added or put in place of other; removed: text taken out; formatted: bold, a link and the like; other: moved or otherwise changed."
   },
   "@jinshu.editor.text.placeholder": {
     "defaultMessage": "Type, or press / for blocks…",
@@ -1078,6 +1518,18 @@
   "@jinshu.editor.title.untitled": {
     "defaultMessage": "Untitled document",
     "description": "Shown for a document with no title; also the title field's placeholder."
+  },
+  "@jinshu.editor.tooLong": {
+    "defaultMessage": "This text is too long to edit in one field",
+    "description": "Notice after a press on a paragraph, item, cell or code block that holds more than a text field takes."
+  },
+  "@jinshu.editor.tooLong.detail": {
+    "defaultMessage": "It is kept and shown in full.",
+    "description": "Under the notice that a text is too long to edit in one field."
+  },
+  "@jinshu.editor.tooLong.split": {
+    "defaultMessage": "Split into paragraphs",
+    "description": "Button: cuts a paragraph too long to edit into several."
   },
   "@jinshu.editor.toolbar": {
     "defaultMessage": "Document toolbar",
@@ -1096,16 +1548,28 @@
     "description": "Accessible name of the space after the last block."
   },
   "@jinshu.editor.trailing.hint": {
-    "defaultMessage": "Click here to keep writing, or type / to insert a block…",
+    "defaultMessage": "Keep writing here, or type / to insert a block…",
     "description": "Hint in the space after the last block."
   },
   "@jinshu.editor.undo": {
     "defaultMessage": "Undo",
     "description": "Undoes the last change, or one history entry."
   },
+  "@jinshu.editor.unkept": {
+    "defaultMessage": "Your changes aren't kept on this device",
+    "description": "Notice: writing the draft to local storage fails."
+  },
+  "@jinshu.editor.unkept.detail": {
+    "defaultMessage": "Save before you leave. Trying again in the meantime.",
+    "description": "Under the notice that local storage fails."
+  },
   "@jinshu.editor.uploading": {
     "defaultMessage": "Uploading",
     "description": "Accessible name of an upload's progress bar."
+  },
+  "@jinshu.editor.waits": {
+    "defaultMessage": "Waiting for your answer",
+    "description": "Beside the save state: the page itself asks the person something, and the editor says that it waits."
   },
   "@jinshu.editor.wordCount": {
     "defaultMessage": "{count, plural, one {# word} other {# words}}",
@@ -1116,7 +1580,7 @@
     "description": "A property of a kind of block, as a noun in a list: `block` is the block's name, `field` the property's."
   },
   "@jinshu.format.field": {
-    "defaultMessage": "{field, select, title {Title} caption {Caption} filename {File name} width {Size} height {Size} size {Size} poster {Cover} lang {Language} meta {Document metadata} language {Language} summary {Summary} checked {Check mark} other {{field}}}",
+    "defaultMessage": "{field, select, title {Title} caption {Caption} filename {File name} width {Size} height {Size} size {Size} cover {Cover} durationMs {Length} poster {Cover} lang {Language} meta {Document metadata} language {Language} summary {Summary} checked {Check mark} other {{field}}}",
     "description": "A property a file format cannot hold, as a noun in a list."
   },
   "@jinshu.format.mark": {
@@ -1124,16 +1588,124 @@
     "description": "A text mark a file format cannot hold, as a noun in a list."
   },
   "@jinshu.format.rule": {
-    "defaultMessage": "{rule, select, titleMarks {Title formatting dropped} frontMatterLine {Separator lines in front matter} cellBreak {Line breaks in table cells} cellCodePipe {Pipes in code inside tables} inlineMath {Some inline equations} inlineInexact {Some text formatting} codeLanguage {Code language names with spaces} imageLine {Multi-line image text or addresses} listStart {Very large list numbers} tableHeader {Tables without a header row} inlineImage {Images inside text kept as text} linkAsText {Links kept as text} linkTitle {Link titles dropped} emptyAlt {Empty image descriptions dropped} blockInList {Blocks inside list items kept as text} headingInQuote {Headings in quotes became text} headingLevel {Level 5 and 6 headings became level 4} codeInfo {Extra code fence details dropped} rawHtml {HTML kept as text} alertType {Unknown alert types became notes} calloutTitle {Callout titles became their first line} listDepth {Lists nested too deep became text} tableCells {Extra table cells dropped} unreadable {The file could not be read} other {{rule}}}",
+    "defaultMessage": "{rule, select, titleMarks {Title formatting dropped} frontMatterLine {Separator lines in front matter} cellBreak {Line breaks in table cells} cellCodePipe {Pipes in code inside tables} inlineMath {Some inline equations} inlineInexact {Some text formatting} codeLanguage {Code language names with spaces} imageLine {Multi-line image text or addresses} listStart {Very large list numbers} tableHeader {Tables without a header row} linesLost {Lines of the file you didn't change} linesRewritten {Some lines written differently} inlineImage {Images inside text kept as text} linkAsText {Links kept as text} linkTitle {Link titles dropped} linkUnused {Link addresses no link uses dropped} blockInList {Blocks inside list items kept as text} headingInQuote {Headings in quotes became text} headingLevel {Level 5 and 6 headings became level 4} codeInfo {Extra code fence details dropped} rawHtml {HTML kept as text} alertType {Unknown alert types became notes} calloutTitle {Callout titles became their first line} listDepth {Lists nested too deep became text} tableCells {Extra table cells dropped} unreadable {The file could not be read} other {{rule}}}",
     "description": "A rule of a file format, as a short phrase in a list: either something it cannot hold, or how reading the file changed something."
   },
   "@jinshu.format.separator": {
     "defaultMessage": ", ",
     "description": "Joins the items of a list of format losses."
   },
+  "@jinshu.limit": {
+    "defaultMessage": "{limit, select, blockText {One block holds at most 50,000 characters.} blocks {The document is full: it holds at most 5,000 blocks.} size {The document is full: it cannot get any bigger.} nesting {Blocks cannot go deeper into each other than this.} listDepth {A list goes at most 6 levels deep.} other {}}",
+    "description": "Why a change was refused: the limit it is over, as a sentence under the notice."
+  },
+  "@jinshu.load.failed": {
+    "defaultMessage": "Couldn't load this document",
+    "description": "Title in place of a document that could not be loaded, over a Retry button."
+  },
+  "@jinshu.load.failed.detail": {
+    "defaultMessage": "Check the connection, then try again.",
+    "description": "The sentence under it."
+  },
+  "@jinshu.load.offline": {
+    "defaultMessage": "You're offline",
+    "description": "Title in place of a document that could not be loaded as the device is offline."
+  },
+  "@jinshu.load.offline.detail": {
+    "defaultMessage": "This document opens by itself once you're back online.",
+    "description": "The sentence under it."
+  },
+  "@jinshu.load.unknown": {
+    "defaultMessage": "This document doesn't exist",
+    "description": "Title in place of a document the app does not know."
+  },
+  "@jinshu.load.unknown.detail": {
+    "defaultMessage": "It may have been deleted, or the link to it is wrong.",
+    "description": "The sentence under it."
+  },
+  "@jinshu.load.unreadable": {
+    "defaultMessage": "This document can't be opened",
+    "description": "Title in place of a stored file that is no document this app can read."
+  },
+  "@jinshu.load.unreadable.detail": {
+    "defaultMessage": "The file can't be read as a document. It was not changed.",
+    "description": "The sentence under it."
+  },
+  "@jinshu.math.accent": {
+    "defaultMessage": "{base} {accent, select, hat {hat} bar {bar} tilde {tilde} vec {vector} dot {dot} ddot {double dot} other {{accent}}}",
+    "description": "A formula read aloud: a letter with a mark over it."
+  },
+  "@jinshu.math.arrow": {
+    "defaultMessage": "{direction, select, left {left arrow} other {arrow}} with {above} above",
+    "description": "A formula read aloud: a long arrow with a label over it."
+  },
+  "@jinshu.math.binomial": {
+    "defaultMessage": "{n} choose {k}",
+    "description": "A formula read aloud: a binomial coefficient."
+  },
+  "@jinshu.math.capital": {
+    "defaultMessage": "capital {letter}",
+    "description": "A formula read aloud: a capital Greek letter, by its name."
+  },
+  "@jinshu.math.cases": {
+    "defaultMessage": "{count, plural, one {# case} other {# cases}}: {rows}",
+    "description": "A formula read aloud: a definition by cases, each one after the other."
+  },
+  "@jinshu.math.fraction": {
+    "defaultMessage": "{long, select, yes {the fraction with numerator {top}, and denominator {bottom},} other {{top} over {bottom}}}",
+    "description": "A formula read aloud: a fraction. `long` when either side is more than one term, so the words must say where it ends."
+  },
+  "@jinshu.math.function": {
+    "defaultMessage": "{name, select, sin {sine} cos {cosine} tan {tangent} cot {cotangent} sec {secant} csc {cosecant} arcsin {arc sine} arccos {arc cosine} arctan {arc tangent} log {log} ln {natural log} exp {the exponential of} det {the determinant of} dim {the dimension of} gcd {the greatest common divisor of} lcm {the least common multiple of} other {{name}}}",
+    "description": "A formula read aloud: a function's name."
+  },
+  "@jinshu.math.logBase": {
+    "defaultMessage": "log base {base}",
+    "description": "A formula read aloud: a logarithm with its base."
+  },
+  "@jinshu.math.matrix": {
+    "defaultMessage": "a {rows} by {columns} matrix: {body}",
+    "description": "A formula read aloud: a matrix, then its rows."
+  },
+  "@jinshu.math.matrixRow": {
+    "defaultMessage": "row {row}: {cells}",
+    "description": "A formula read aloud: one row of a matrix."
+  },
+  "@jinshu.math.operator": {
+    "defaultMessage": "{name, select, sum {the sum} prod {the product} coprod {the coproduct} int {the integral} iint {the double integral} iiint {the triple integral} oint {the contour integral} bigcup {the union} bigcap {the intersection} lim {the limit} limsup {the upper limit} liminf {the lower limit} max {the maximum} min {the minimum} sup {the supremum} inf {the infimum} argmax {the argument of the maximum} argmin {the argument of the minimum} other {{name}}}{bounds, select, range { from {from} to {to}} below {{name, select, lim { as} limsup { as} liminf { as} other { over}} {from}} other {}} of",
+    "description": "A formula read aloud: a sum, an integral, a limit and the like, with what is written under and over it."
+  },
+  "@jinshu.math.over": {
+    "defaultMessage": "{base} with a line above",
+    "description": "A formula read aloud: terms with a line over them."
+  },
+  "@jinshu.math.power": {
+    "defaultMessage": "{kind, select, square {{base} squared} cube {{base} cubed} other {{base} to the {power} power}}",
+    "description": "A formula read aloud: a power."
+  },
+  "@jinshu.math.root": {
+    "defaultMessage": "{kind, select, square {the square root} cube {the cube root} other {the {index}th root}} of {body}{long, select, yes {, end root,} other {}}",
+    "description": "A formula read aloud: a root. `long` when it covers more than one term, so the words must say where it ends."
+  },
+  "@jinshu.math.rowSeparator": {
+    "defaultMessage": "; ",
+    "description": "Pause between rows when reading a matrix or cases aloud."
+  },
+  "@jinshu.math.sub": {
+    "defaultMessage": "{base} sub {sub}{long, select, yes {, end sub,} other {}}",
+    "description": "A formula read aloud: a subscript. `long` when it is more than one term, so the words must say where it ends."
+  },
+  "@jinshu.math.symbol": {
+    "defaultMessage": "{name, select, equals {equals} plus {plus} minus {minus} negative {minus} plusMinus {plus or minus} minusPlus {minus or plus} times {times} dot {dot} divide {divided by} star {star} compose {composed with} less {is less than} greater {is greater than} atMost {is at most} atLeast {is at least} notEqual {is not equal to} approx {is approximately} equivalent {is equivalent to} congruent {is congruent to} similar {is similar to} proportional {is proportional to} muchLess {is much less than} muchGreater {is much greater than} to {goes to} yields {yields} left {left arrow} both {two-way arrow} implies {implies} impliedBy {is implied by} iff {if and only if} mapsTo {maps to} reversible {is in equilibrium with} up {up arrow} down {down arrow} in {is in} notIn {is not in} contains {contains} subset {is a subset of} superset {is a superset of} subsetEqual {is a subset of or equal to} supersetEqual {is a superset of or equal to} union {union} intersect {intersect} without {without} empty {the empty set} forAll {for all} exists {there exists} notExists {there is no} not {not} and {and} or {or} therefore {therefore} because {because} angle {angle} triangle {triangle} perpendicular {is perpendicular to} parallel {is parallel to} degrees {degrees} partial {partial} nabla {del} infinity {infinity} dots {dot dot dot} circlePlus {circled plus} circleTimes {circled times} circleMinus {circled minus} open {open parenthesis} close {close parenthesis} openSquare {open bracket} closeSquare {close bracket} openBrace {open brace} closeBrace {close brace} bar {vertical bar} doubleBar {double bar} factorial {factorial} prime {prime} reals {the real numbers} naturals {the natural numbers} integers {the integers} rationals {the rational numbers} complexes {the complex numbers} realPart {the real part of} imaginaryPart {the imaginary part of} hBar {h bar} other {{name}}}",
+    "description": "A formula read aloud: one sign, between or beside its terms."
+  },
   "@jinshu.note.accepted": {
     "defaultMessage": "Accepted {name}'s suggestion",
     "description": "History note: the person accepted an agent suggestion."
+  },
+  "@jinshu.note.acceptedAll": {
+    "defaultMessage": "Accepted {count, plural, one {# suggestion} other {# suggestions}}",
+    "description": "History note: the person accepted several suggestions in one step."
   },
   "@jinshu.note.columnAlign": {
     "defaultMessage": "Changed a column's alignment",
@@ -1164,11 +1736,15 @@
     "description": "History note: a columns block's widths changed."
   },
   "@jinshu.note.custom": {
-    "defaultMessage": "Updated an extension block",
+    "defaultMessage": "Updated a custom block",
     "description": "History note."
   },
   "@jinshu.note.delete": {
     "defaultMessage": "Deleted a block",
+    "description": "History note."
+  },
+  "@jinshu.note.deleteBlocks": {
+    "defaultMessage": "{of, select, items {{count, plural, one {Deleted a list item} other {Deleted # list items}}} other {{count, plural, one {Deleted a block} other {Deleted # blocks}}}}",
     "description": "History note."
   },
   "@jinshu.note.detailsStart": {
@@ -1177,6 +1753,10 @@
   },
   "@jinshu.note.duplicate": {
     "defaultMessage": "Duplicated a block",
+    "description": "History note."
+  },
+  "@jinshu.note.duplicateBlocks": {
+    "defaultMessage": "{of, select, items {{count, plural, one {Duplicated a list item} other {Duplicated # list items}}} other {{count, plural, one {Duplicated a block} other {Duplicated # blocks}}}}",
     "description": "History note."
   },
   "@jinshu.note.editCallout": {
@@ -1191,21 +1771,17 @@
     "defaultMessage": "Edited a toggle",
     "description": "History note."
   },
-  "@jinshu.note.editQuote": {
-    "defaultMessage": "Edited a quote",
-    "description": "History note."
-  },
   "@jinshu.note.imageProps": {
     "defaultMessage": "Changed image settings",
     "description": "History note."
   },
   "@jinshu.note.insert": {
-    "defaultMessage": "Inserted {kind, select, paragraph {text} heading {heading {level}} bullet {a bulleted list} ordered {a numbered list} task {a task list} list {a list} quote {a quote} callout {a callout} details {a toggle} columns {columns} code {a code block} math {an equation} table {a table} divider {a divider} image {an image} video {a video} audio {audio} file {a file} other {a block}}",
+    "defaultMessage": "Inserted {kind, select, paragraph {text} heading {heading {level}} bullet {a bulleted list} ordered {a numbered list} task {a to-do list} list {a list} quote {a quote} callout {a callout} details {a toggle} columns {columns} code {a code block} math {an equation} table {a table} divider {a divider} image {an image} video {a video} audio {audio} file {a file} other {a block}}",
     "description": "History note: a block was inserted."
   },
-  "@jinshu.note.insertText": {
-    "defaultMessage": "Inserted text",
-    "description": "History note."
+  "@jinshu.note.leave": {
+    "defaultMessage": "{kind, select, list {Added a list item} other {Added text below}}",
+    "description": "History note: Enter on the empty last line of a list item, quote, callout or toggle went on below it."
   },
   "@jinshu.note.link": {
     "defaultMessage": "Made a link of an address",
@@ -1239,6 +1815,10 @@
     "defaultMessage": "Joined two blocks",
     "description": "History note."
   },
+  "@jinshu.note.moveBlocks": {
+    "defaultMessage": "{of, select, items {{count, plural, one {Moved a list item} other {Moved # list items}}} other {{count, plural, one {Moved a block} other {Moved # blocks}}}}",
+    "description": "History note."
+  },
   "@jinshu.note.moveDown": {
     "defaultMessage": "Moved a block down",
     "description": "History note."
@@ -1250,6 +1830,18 @@
   "@jinshu.note.paste": {
     "defaultMessage": "Pasted {count, plural, one {# block} other {# blocks}}",
     "description": "History note: pasted text became blocks."
+  },
+  "@jinshu.note.pasteCells": {
+    "defaultMessage": "Pasted {count, plural, one {# cell} other {# cells}}",
+    "description": "History note: a range from a sheet filled table cells."
+  },
+  "@jinshu.note.rejected": {
+    "defaultMessage": "Rejected {name}'s suggestion",
+    "description": "History note: the person turned an agent suggestion down."
+  },
+  "@jinshu.note.rejectedAll": {
+    "defaultMessage": "Rejected {count, plural, one {# suggestion} other {# suggestions}}",
+    "description": "History note: the person turned several suggestions down in one step."
   },
   "@jinshu.note.replace": {
     "defaultMessage": "Replaced “{text}”",
@@ -1276,12 +1868,16 @@
     "description": "History note."
   },
   "@jinshu.note.source": {
-    "defaultMessage": "Edited the Markdown source",
+    "defaultMessage": "Edited the Markdown text",
     "description": "History note: the person changed the document through its Markdown text."
   },
-  "@jinshu.note.spaceCjk": {
-    "defaultMessage": "Spaced Chinese and Latin text",
-    "description": "History note: spaces added between Chinese and Latin text."
+  "@jinshu.note.split": {
+    "defaultMessage": "Split a long paragraph",
+    "description": "History note."
+  },
+  "@jinshu.note.streamBroke": {
+    "defaultMessage": "Written before it broke off",
+    "description": "History/suggestion note: what an agent had written when it broke off by itself."
   },
   "@jinshu.note.streamStopped": {
     "defaultMessage": "Text written before a stop",
@@ -1304,8 +1900,16 @@
     "description": "History note."
   },
   "@jinshu.note.turnInto": {
-    "defaultMessage": "Turned into {kind, select, paragraph {text} heading {heading {level}} bullet {a bulleted list} ordered {a numbered list} task {a task list} list {a list} quote {a quote} callout {a callout} details {a toggle} columns {columns} code {a code block} math {an equation} table {a table} divider {a divider} image {an image} video {a video} audio {audio} file {a file} other {a block}}",
+    "defaultMessage": "Turned into {kind, select, paragraph {text} heading {heading {level}} bullet {a bulleted list} ordered {a numbered list} task {a to-do list} list {a list} quote {a quote} callout {a callout} details {a toggle} columns {columns} code {a code block} math {an equation} table {a table} divider {a divider} image {an image} video {a video} audio {audio} file {a file} other {a block}}",
     "description": "History note: a block changed kind."
+  },
+  "@jinshu.note.useStored": {
+    "defaultMessage": "Went back to the saved file",
+    "description": "History note: the saved file replaced the unsaved draft."
+  },
+  "@jinshu.problem": {
+    "defaultMessage": "{code, select, CHANGED_SINCE {This was changed in the meantime.} NOT_FOUND {This is no longer in the document.} NO_MATCH {The words to change are no longer there.} AMBIGUOUS_MATCH {These words appear more than once.} REJECTED {This can't be changed here.} LIMIT {The document can't hold this.} FORMAT {The file can't hold this.} VERSION {A newer version of the app wrote this. Update the app to edit it.} STOPPED {The assistant was stopped.} other {This change couldn't be made.}}",
+    "description": "Why a change was not made, as a sentence for the person, where the app or a limit gives no better one."
   },
   "@jinshu.view.agent.changed": {
     "defaultMessage": "{name} changed {count, plural, one {# block} other {# blocks}}",
@@ -1367,7 +1971,7 @@
     "defaultMessage": "Details",
     "description": "Summary of a collapsible block that has none."
   },
-  "@jinshu.view.extensionFailed": {
+  "@jinshu.view.customBlockFailed": {
     "defaultMessage": "Couldn't render this block ({type})",
     "description": "Shown when an app's custom block renderer fails; type is the block's type."
   },
@@ -1407,6 +2011,10 @@
     "defaultMessage": "Image preview",
     "description": "Accessible name of the viewer for an image with no alt text."
   },
+  "@jinshu.view.image.undescribed": {
+    "defaultMessage": "Image without a description",
+    "description": "Image with neither alt text nor a caption."
+  },
   "@jinshu.view.images": {
     "defaultMessage": "Images in this document",
     "description": "Accessible name of the image viewer opened from a document without a title."
@@ -1441,15 +2049,11 @@
   },
   "@jinshu.view.retry": {
     "defaultMessage": "Retry",
-    "description": "Button that loads a failed image or audio again."
+    "description": "Button that loads a failed document, image or audio again."
   },
   "@jinshu.view.task": {
     "defaultMessage": "Task",
     "description": "Accessible name of a task checkbox whose item has no text."
-  },
-  "@jinshu.view.unavailable": {
-    "defaultMessage": "This document isn't available",
-    "description": "Shown in place of a document that could not be loaded."
   },
   "@jinshu.view.video.blocked": {
     "defaultMessage": "This video's address is blocked by the security policy",

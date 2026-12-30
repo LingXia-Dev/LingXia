@@ -1,5 +1,5 @@
 import { definePage, lx, type } from '@lingxia/logic';
-import { extractOutline, type JinshuDocument, type OutlineItem } from '@liulidesign/jinshu/schema';
+import type { JinshuDocument } from '@liulidesign/jinshu/schema';
 import { emptyJinshuPageState, type JinshuMissingReason } from '@liulidesign/jinshu/source';
 import {
   ensureLocalFileRegistered,
@@ -38,7 +38,6 @@ export default definePage({
     doc: emptyJinshuPageState(),
     isCourse: false,
     mode: 'read' as DocMode,
-    outline: [] as OutlineItem[],
     // Sent only while the page shows them: a long document is large.
     savedDoc: null as JinshuDocument | null,
     draftDoc: null as JinshuDocument | null,
@@ -51,14 +50,11 @@ export default definePage({
     importNotes: [] as string[],
     /** Why a local file's document cannot reach its file; empty while it can. */
     fileProblem: '' as JinshuMissingReason | '',
-    /** Unsaved edits the person can still save elsewhere. */
   },
   setup(thisPage) {
     let key = LESSON_KEY;
     let mode: DocMode = 'read';
     let unwatchRuns = () => {};
-    let outlineDoc: JinshuDocument | null = null;
-    let outlineItems: OutlineItem[] = [];
     // Found before the source opened: a restored draft is then made to look at its file.
     let fileProblem: JinshuMissingReason | undefined;
     // The chrome follows the document while the page shows it; hiding or leaving saves an auto-saving draft.
@@ -66,20 +62,12 @@ export default definePage({
       d.doc = doc;
       d.isCourse = isCourse(doc.key);
       d.mode = mode;
-      if (!state) {
-        outlineDoc = null;
-        outlineItems = [];
-      } else if (state.doc !== outlineDoc) {
-        outlineDoc = state.doc;
-        outlineItems = extractOutline(state.doc);
-      }
-      d.outline = outlineItems;
       // Sent only while the page shows them: a long document is large.
       d.savedDoc = state && mode === 'changes' ? getSavedDoc(doc.key) : null;
       d.draftDoc = state && mode === 'changes' ? state.doc : null;
       // Jinshu speaks for a missing file: the editor's notice, or in place of a document that could
       // not load. Only a document read from a file that has since gone needs the page's banner.
-      d.fileProblem = (mode !== 'edit' && state?.missing ? state.missingReason : undefined) ?? '';
+      d.fileProblem = (mode !== 'edit' ? state?.missing : undefined) ?? '';
     });
 
     return {
@@ -88,6 +76,8 @@ export default definePage({
         mode = query.mode === 'edit' || query.mode === 'changes' ? query.mode : 'read';
         const notes = takeImportNotes(key);
         thisPage.update(d => {
+          // Before the document is read, so the page does not show another mode first.
+          d.mode = mode;
           d.openAt = query.at ?? '';
           d.importNotes = notes;
           // A page reused for another document never keeps the last one's file.
@@ -110,7 +100,7 @@ export default definePage({
         syncDoc: sources.serve,
         setMode({ mode: next }: { mode: DocMode }) {
           mode = next;
-          shown.refresh();
+          shown.writeAgain();
         },
         async showFile() {
           const file = await sourceFile(key);
@@ -139,8 +129,9 @@ export default definePage({
         openPage({ page }: { page: string }) {
           return openAgentPage(page);
         },
+        /** To the library, also where a link opened this document first and nothing is behind it. */
         async back() {
-          await lx.nav.back();
+          await lx.nav.go({ page: 'home' }, { reuse: true, replace: true });
         },
       },
     };

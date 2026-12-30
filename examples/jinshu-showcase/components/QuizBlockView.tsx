@@ -3,7 +3,7 @@ import { Badge } from '@liulidesign/core/Badge';
 import type { BlockProps } from '@liulidesign/jinshu/schema';
 import type { quizBlock } from '../shared/quiz-block';
 
-/** Interactive custom extension block rendered via `<JinshuView customBlocks={{ 'x-demo-quiz': QuizBlockView }}>`. */
+/** A custom block that answers a press, drawn by `<JinshuView customBlocks={{ 'x-demo-quiz': QuizBlockView }}>`. */
 export function QuizBlockView({ block, emit }: BlockProps<typeof quizBlock>) {
   const chosen = useLocal<number | null>(null);
   const isAnswered = chosen.value !== null;

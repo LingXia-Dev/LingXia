@@ -8,7 +8,7 @@ What changed between two versions of a Jinshu document, block by block, with wor
 import { JinshuDiff } from '@liulidesign/jinshu/JinshuDiff';
 ```
 
-JinshuDiff compares two versions of a document and shows what changed: blocks added, removed, moved and modified, each in a card tinted by its kind, with the unchanged runs between them folded. A summary counts each kind and steps between the changes. A modified block shows its words struck and inserted in place, or the whole block before and after when the edit is too heavy to read word by word; `mode` chooses.
+JinshuDiff compares two versions of a document and shows what changed: a changed title first, then blocks added, removed, moved and modified, each in a card tinted by its kind, with the unchanged runs between them folded. A summary counts each kind and steps between the changes. A modified block shows its words struck and inserted in place, or the whole block before and after when the edit is too heavy to read word by word; `mode` chooses.
 
 ## Examples
 
@@ -105,29 +105,31 @@ export function NoChanges() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `before` | `JinshuDocument` |  | The earlier document. |
-| `after` | `JinshuDocument` |  | The later document. |
-| `diff` | `DocumentDiff` |  | A diff computed in Logic with `diffDocuments`, in place of `before` and `after`; for a long document. |
-| `mode` | `DiffMode` | `'smart'` | `smart` shows words for a light edit and the whole block for a heavy one; `inline` always words; `block` always whole blocks. |
+| `before` | `JinshuDocument \| null` |  | The earlier document. |
+| `after` | `JinshuDocument \| null` |  | The later document. |
+| `diff` | `DocumentDiff \| null` |  | A diff made in Logic with `diffDocuments`, for a long document. |
+| `mode` | `JinshuDiffMode` | `'smart'` | `smart` shows words for a light edit and the whole block for a heavy one; `inline` always words; `block` always whole blocks. |
+| `labels` | `JinshuDiffLabels` | `"Before" and "After"` | What the two versions are called over a block shown as it was and as it is, such as their dates. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  |  |
+
+- `before` + `after` | `diff`: props from one side only.
 
 ## Anatomy
 
 | Part | Element | Required | Description |
 | --- | --- | --- | --- |
 | root | `<view>` | yes | The summary, then the changes in document order. |
-| summary | `<view>` | yes | A bar with the number of changes, a badge per kind, and the stepper. |
+| summary | `<view>` | yes | A bar with the number of changes, or that there are none, a badge per kind, and the stepper. |
 | counts | `<view>` | yes | The total and one badge each for added, changed, removed and moved. |
 | stepper | `<view>` | no | Previous and Next, with the position: "2 / 5"; each step scrolls to that change and rings it. |
 | entries | `<view>` | yes | The changes and the folded runs between them. |
 | expand | `<button>` | no | A dashed row standing for unchanged blocks; pressing it shows them. |
-| change | `<view>` | no | One change, in a card tinted by its kind. |
+| change | `<view>` | no | One change, in a card tinted by its kind: of the title, a Markdown file's front matter, or a block. |
 | changeHeader | `<view>` | no | The change's kind and the block's type. |
 | words | `<text>` | no | A modified block's text with removed words struck through and inserted words tinted. |
-| sides | `<view>` | no | A heavily modified block, before then after, each labeled. |
+| sides | `<view>` | no | A heavily modified block, before then after, each labeled, by `labels` when given. |
 | attributes | `<view>` | no | Attribute changes that have no text: a callout's tone, an image's size. |
-| empty | `<text>` | no | One line when the versions are the same. |
 
 ## What an app may override
 
@@ -141,6 +143,7 @@ export function NoChanges() {
 - Name: none; its content is read.
 - Description: none.
 - Each card names its kind in words (added, removed, moved, changed), so the tint is never the only sign.
+- A changed title is read with its whole old and new text.
 - Removed words are struck through as well as tinted; the before and after sides of a heavy edit are labeled.
 - The stepper's buttons are named Previous and Next, and the position is read beside them.
 
@@ -165,7 +168,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 ## Limits
 
-- Inserted words are told apart by their tint alone; a screen reader reads the block's new text without marking them.
+- In a block, inserted words are told apart by their tint alone; a screen reader reads the block's new text without marking them.
 - It compares two versions; it does not merge them or accept a change.
 
 Related: JinshuEditor, JinshuView, Badge.

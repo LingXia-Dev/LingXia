@@ -429,6 +429,25 @@ test('AlertDialog on a phone: a confirm label longer than its half of the row st
   assert.deepEqual(stacked(), [false, true, true, row.side], 'at 262 pt a half holds the label');
 });
 
+test('Dialog on a phone: three actions stack when two labels do not fit their share, in whatever order they are measured', async () => {
+  for (const order of [[0, 1, 2], [2, 1, 0], [1, 2, 0]]) {
+    const screen = await renderPage(`
+      import { Dialog } from '@liulidesign/core/Dialog';
+      import { Button } from '@liulidesign/core/Button';
+      export function render() {
+        return <page><Dialog open onOpenChange={() => {}} label="Unsaved changes" actions={<>
+          <Button label="Keep editing" data-testid="a" /><Button label="Leave" data-testid="b" /><Button label="Save and leave" variant="primary" data-testid="c" />
+        </>} /></page>;
+      }
+    `, phone);
+    const footer = () => screen.getByTestId('a').parent;
+    screen.layout(footer(), box(314, 400));
+    for (const at of order) screen.layout(screen.getByTestId('abc'[at]), box(65, [85, 40, 100][at]));
+    assert.equal(footer().props.flexDirection, 'column', `measured ${order}`);
+    assert.deepEqual(footer().children.map(node => node.testId), ['c', 'b', 'a']);
+  }
+});
+
 test('AlertDialog on a phone: short labels keep the row, each action half of it', async () => {
   const screen = await alertAt('Change');
   const { cancel, confirm, footer, stacked } = actionsOf(screen);

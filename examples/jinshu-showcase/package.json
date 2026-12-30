@@ -7,6 +7,7 @@
     "prepare": "lingxia-prepare",
     "build": "lingxia build",
     "test": "node --import ../../packages/liuli/jinshu/scripts/ts-resolve.mjs --test pages.test.mjs tests/format.test.mjs tests/interactions.test.mjs tests/rendering.test.mjs tests/fixtures-size.test.mjs tests/store.test.mjs",
+    "test:app": "lxdev test",
     "typecheck": "lingxia check"
   },
   "dependencies": {
@@ -16,6 +17,7 @@
   },
   "devDependencies": {
     "@lingxia/logic": "file:../../packages/lingxia-logic",
+    "@lingxia/test": "file:../../packages/lingxia-test",
     "typescript": "^5.7.2"
   }
 }

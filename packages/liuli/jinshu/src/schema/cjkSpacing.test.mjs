@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyOps, columns, createDocument, heading, paragraph, plainText, spaceCjkOps, table } from './index.ts';
+import { applyOps, codeBlock, columns, createDocument, createRegistry, defineBlock, heading, mathBlock, paragraph, plainText, quote, spaceCjkOps, table } from './index.ts';
+import { isShown, textFields } from './textFields.ts';
 
 const spaced = (doc, options) => {
   const ops = spaceCjkOps(doc, options);
@@ -47,4 +48,18 @@ test('spaceCjkOps: blockIds keeps to the named blocks', () => {
   const { count, doc: out } = spaced(doc, { blockIds: ['b'] });
   assert.equal(count, 1);
   assert.deepEqual(texts(out), ['中文abc', '其他 text']);
+});
+
+test('spaceCjkOps: the words of a custom block get spaces only where its registry reads it, and what follows it always does', () => {
+  const holder = defineBlock({ type: 'x-t-holder', version: 1, aiDescription: 'Holds blocks.', attributesSchema: { type: 'object' }, content: { blocks: 'paragraph+' }, fallbackText: () => 'holder' });
+  const inner = [paragraph('内层text', { id: 'in' })];
+  const doc = createDocument({ blocks: [quote([{ id: 'x', type: 'x-t-holder', attributes: {}, version: 1, fallback: 'holder', blocks: inner }, paragraph('之后text', { id: 'after' })], { id: 'q' })] });
+  const places = registry => spaceCjkOps(doc, { registry }).map(op => op.target.blockId);
+  assert.deepEqual([places(undefined), places(createRegistry()), places(createRegistry({ blocks: [holder] }))], [['after'], ['after'], ['in', 'after']]);
+});
+
+test('textFields: code and math in a custom block say which block they stand in; those after it do not', () => {
+  const block = { id: 'x', type: 'x-t-holder', attributes: {}, version: 1, fallback: '', blocks: [codeBlock('a = 1', { id: 'c1' }), mathBlock('x^2', { id: 'm1' })] };
+  const fields = textFields(quote([block, codeBlock('b = 2', { id: 'c2' }), mathBlock('y', { id: 'm2' })], { id: 'q' }));
+  assert.deepEqual(fields.map(field => [field.target.blockId, isShown(field, ['x']), isShown(field, [])]), [['c1', false, true], ['m1', false, true], ['c2', true, true], ['m2', true, true]]);
 });

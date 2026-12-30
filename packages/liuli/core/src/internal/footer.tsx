@@ -33,9 +33,10 @@ export function Footer({ className, rowClassName, stackedClassName, children }: 
     shares,
     stacked,
     report: (id, { width, maxContentWidth }) => seats.set(s => {
+      // Two labels can settle it before the others of the row have reported theirs.
       const keep = isStacked(s);
       if (s.needs[id] === maxContentWidth && (keep || s.rows[id] === width)) return s;
-      return { ...s, needs: { ...s.needs, [id]: maxContentWidth }, rows: keep ? s.rows : { ...s.rows, [id]: width } };
+      return { ...s, needs: { ...s.needs, [id]: maxContentWidth }, rows: keep && s.rows[id] !== undefined ? s.rows : { ...s.rows, [id]: width } };
     }),
     leave: id => seats.set(s => {
       const { [id]: _need, ...needs } = s.needs;

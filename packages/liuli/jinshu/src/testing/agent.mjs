@@ -6,7 +6,6 @@ export function agentCall(overrides = {}) {
     caller: { appId: 'helper', name: 'Helper' },
     conversation: 'conv-1',
     agent: 'Codex',
-    approved: true,
     language: 'en-US',
     signal: new AbortController().signal,
     ...overrides,
@@ -23,14 +22,15 @@ export function toolsOver(sources, options = {}) {
     pageOf: key => `pages/doc?key=${key}`,
     ...options,
   });
+  const call = (name, args, as = agentCall()) => tools.find(t => t.name === name).run(args, as);
   return {
     tools,
-    async assess(name, args, call = agentCall()) {
-      const tool = tools.find(t => t.name === name);
-      return typeof tool.effect === 'string' ? { effect: tool.effect } : tool.effect(args, call);
-    },
-    call(name, args, call = agentCall()) {
-      return tools.find(t => t.name === name).run(args, call);
+    assess: (name, args, as = agentCall()) => tools.find(t => t.name === name).assess(args, as),
+    call,
+    /** Edits as an agent that has just read the whole document. */
+    async edit(args, as) {
+      await call('jinshu_read', { key: args.key, since: 0 }, as);
+      return call('jinshu_edit', args, as);
     },
   };
 }

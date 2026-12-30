@@ -11,9 +11,9 @@ import {
   documentToMarkdown,
   markdownToDocument,
   normalizeDocument,
-  parseAgentMarkup,
-  toAgentView,
-} from './schema/index.ts';
+  markupToBlocks,
+  documentToMarkup,
+} from './schema/internal.ts';
 
 const root = new URL('./testing/corpus/', import.meta.url);
 const read = path => readFileSync(new URL(path, root), 'utf8');
@@ -25,7 +25,7 @@ const names = (dir, ext) =>
 
 /** The document a markup file reads as, the way the agent tools build it. */
 function markupDoc(text) {
-  const parsed = parseAgentMarkup(text);
+  const parsed = markupToBlocks(text);
   assert.deepEqual(parsed.problems, [], 'markup parses cleanly');
   return normalizeDocument({
     version: parsed.version ?? JINSHU_DOC_VERSION,
@@ -41,7 +41,7 @@ const stripIds = value =>
   Array.isArray(value)
     ? value.map(stripIds)
     : value && typeof value === 'object'
-      ? Object.fromEntries(Object.entries(value).filter(([k]) => k !== 'id').map(([k, v]) => [k, stripIds(v)]))
+      ? Object.fromEntries(Object.entries(value).filter(([k]) => k !== 'id').map(([k, v]) => [k, k === 'link' && v.startsWith('#') ? '#' : stripIds(v)]))
       : value;
 
 describe('corpus: valid documents', () => {
@@ -60,7 +60,7 @@ describe('corpus: valid documents', () => {
 
       it('JSON ↔ markup', () => {
         const markup = read(`valid/${name}.xml`);
-        assert.equal(`${toAgentView(doc)}\n`, markup);
+        assert.equal(`${documentToMarkup(doc)}\n`, markup);
         assert.deepEqual(markupDoc(markup), doc);
       });
 
@@ -79,12 +79,13 @@ describe('corpus: valid documents', () => {
           assert.deepEqual(again.doc, doc);
           const fresh = markdownToDocument(md, title);
           assert.deepEqual(stripIds(fresh.doc), stripIds(doc));
+          assert.deepEqual(fresh.problems, [], 'links inside it have a target there too');
           assert.equal(documentToMarkdown(fresh.doc).text, md);
           assert.deepEqual(markdownToDocument(md, title).doc, fresh.doc, 'derived ids are deterministic');
         });
       } else {
         it('is refused by the Markdown profile', () => {
-          assert.ok(checkDocument(doc, undefined, { format: 'markdown' }).some(p => p.code === 'FORMAT' && p.severity === 'error'));
+          assert.ok(checkDocument(doc, { format: 'markdown' }).some(p => p.code === 'FORMAT' && p.severity === 'error'));
         });
       }
     });
@@ -102,7 +103,7 @@ describe('corpus: invalid documents', () => {
       const wanted = expect[name];
       const profile = wanted.some(w => w.profile === 'markdown') ? { format: 'markdown' } : undefined;
       if (profile) assert.deepEqual(checkDocument(doc).filter(p => p.severity === 'error'), [], 'valid as plain JSON');
-      const errors = checkDocument(doc, undefined, profile).filter(p => p.severity === 'error');
+      const errors = checkDocument(doc, profile).filter(p => p.severity === 'error');
       assert.deepEqual(
         errors.map(p => [p.code, p.id]),
         wanted.map(w => [w.code, w.id]),
@@ -122,10 +123,10 @@ describe('corpus: Markdown read and written back', () => {
       const input = read(`markdown/${name}.md`);
       const parsed = markdownToDocument(input);
       assert.deepEqual(parsed.problems.map(p => [p.severity, p.subject?.rule]), expect[name].warnings.map(r => ['warning', r]));
-      assert.equal(`${toAgentView(parsed.doc)}\n`, read(`markdown/${name}.xml`));
-      assert.deepEqual(checkDocument(parsed.doc, undefined, { format: 'markdown' }).filter(p => p.severity === 'error'), []);
+      assert.equal(`${documentToMarkup(parsed.doc)}\n`, read(`markdown/${name}.xml`));
+      assert.deepEqual(checkDocument(parsed.doc, { format: 'markdown' }).filter(p => p.severity === 'error'), []);
       // Unchanged, the file keeps its bytes; written fresh, it is the canonical form, which is a fixpoint.
-      assert.equal(documentToMarkdown(parsed.doc, { source: parsed.source }).text, input);
+      assert.equal(documentToMarkdown(parsed.doc, { original: parsed.original }).text, input);
       const out = read(`markdown/${name}.out.md`);
       assert.equal(documentToMarkdown(parsed.doc).text, out);
       const reread = markdownToDocument(out, { previous: parsed.doc });

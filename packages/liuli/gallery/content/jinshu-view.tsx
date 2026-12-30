@@ -1,5 +1,5 @@
 // Generated from the doc file by scripts/generate.mjs; do not edit.
-import { Lesson, Course, Attachments, Resume, Loading, Unavailable } from '../../jinshu/src/JinshuView/JinshuView.examples';
+import { Lesson, Course, Attachments, Resume, Loading } from '../../jinshu/src/JinshuView/JinshuView.examples';
 import { t } from '@lingxia/view';
 import { Lead, PageSection, Stage, StageGrid } from '../components/Layout';
 import { doc } from '../components/docText';
@@ -25,9 +25,6 @@ export function Content() {
           </Stage>
           <Stage caption={t('section.stateCaption', { title: doc("JinshuView.examples.Loading", "Loading") })}>
             <Loading />
-          </Stage>
-          <Stage caption={t('section.stateCaption', { title: doc("JinshuView.examples.Unavailable", "Unavailable") })}>
-            <Unavailable />
           </Stage>
         </StageGrid>
       </PageSection>

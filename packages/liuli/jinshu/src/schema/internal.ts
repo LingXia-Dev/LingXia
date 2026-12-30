@@ -1,0 +1,21 @@
+/** All of the format, for the package itself; `index.ts` lists what an app may use. */
+export * from './types.ts';
+export * from './helpers.ts';
+export * from './registry.ts';
+export { upgradeDocument } from './upgrade.ts';
+export * from './validate.ts';
+export { blockFingerprint, inlinesToMarkup, markupToBlocks, parseInlineMarkup, documentToMarkup, toBlockMarkup } from './markup.ts';
+export type { MarkupWriteOptions, ExistingAtoms, MarkupReadResult } from './markup.ts';
+export { applyOps, inlinePlainProjection, isInlineSurrogateSplit, isSurrogateSplit, splitInlinesAt } from './ops.ts';
+export * from './diff.ts';
+export * from './observe.ts';
+export { atomsIn, inlinesToShorthand, shorthandToInlines, sourceMarks, sourceSegments } from './inlineMarkdown.ts';
+export type { InlineDialect, SegmentMarks, SourceGroup, SourceMark, SourceMarks, SourcePart, SourceSegment } from './inlineMarkdown.ts';
+export { formatAllows, checkMarkdownProfile } from './profile.ts';
+export type { FormatMark } from './profile.ts';
+export { documentToMarkdown, markdownToBlocks, markdownToDocument } from './markdown.ts';
+export type { MarkdownOriginal, MarkdownOriginalSegment } from './markdown.ts';
+export { htmlToBlocks } from './html.ts';
+export type { HtmlReadOptions } from './html.ts';
+export { spaceCjkOps } from './cjkSpacing.ts';
+export type { FieldSpec, FieldType } from './fields.ts';

@@ -96,9 +96,12 @@ web page in a hidden Runner.
   `lingxia doctor --project` prints the window and the pins.
 - **Control app.** The Runner draws no capsule on a host's `controlAppId` lxapp, as
   the host does.
-- **Installed app & devices.** `--no-build` (Android, iOS, HarmonyOS) skips native compilation
-  and serves the dev host already on the phone; `--build-only` builds that portable dev host
-  without a device. USB devices connect automatically; wireless devices show a 6-digit PIN when
+- **Build on one machine, run on another** (Android, iOS, HarmonyOS).
+  `lingxia dev -p android --build-only` builds a dev host without a device and prints its path.
+  Install it on the phone, then run `lingxia dev -p android --no-build` in the same project where the
+  phone is: it skips the native build and pushes the current lxapps. Build again only
+  for host code. A desktop app has neither flag: run `lingxia dev` on the machine that shows it.
+- **Devices.** USB devices connect automatically; wireless devices show a 6-digit PIN when
   tapping `PAIR` in the app (`lingxia dev pair [-p <platform>]` pairs explicitly;
   `lingxia dev devices [--unpair <device>]` lists or revokes; `--background` exits with code 12
   if unpaired). Set `LINGXIA_DEV_HOST` when LAN discovery is blocked.
@@ -110,6 +113,9 @@ Saving and mobile push: [Auto-reload](./dev-reload.md). The Runner's
 device, appearance and language: [`lxdev simulate`](./lxdev.md#lxdev-simulate).
 
 ## `lingxia build`
+
+Makes the app to ship or hand over, without the dev websocket. To drive it with `lxdev`, use
+[`lingxia dev`](#lingxia-dev).
 
 `--env dev|prod` picks the host environment (package-id suffix, server);
 `--release` picks the compiler profile. They are independent:

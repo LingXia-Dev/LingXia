@@ -47,8 +47,8 @@ describe('jinshu check', () => {
     }
   });
 
-  it('warns that an in-page link in Markdown points at a derived id', async () => {
-    const res = await jinshu(['check', corpus('valid/prose.md')]);
+  it('warns that an in-page link in Markdown points at nothing', async () => {
+    const res = await jinshu(['check', tmp('link.md', '## Intro\n\n[there](#h-intro)\n')]);
     assert.equal(res.code, 0);
     assert.match(res.err, /warning NOT_FOUND #p-\w+: In-page link "#h-intro" points to no block/);
   });
@@ -154,19 +154,15 @@ describe('jinshu apply', () => {
     assert.match(res.out, /<p id="p-def">A limit tells where/);
   });
 
-  it('--write keeps the bytes of untouched Markdown blocks', async () => {
+  it('--write changes only the edited word of a Markdown file', async () => {
     const original = readFileSync(corpus('markdown/variants.md'), 'utf8');
     const file = tmp('variants.md', original);
     const edit = [{ op: 'edit', id: 'p-18jijxz', find: 'emphasis', replace: 'stress' }];
     const res = await jinshu(['apply', file, tmp('edit.json', JSON.stringify(edit)), '--write']);
     assert.equal(res.code, 0, res.err);
     assert.equal(res.out, '');
-    // The edited paragraph is written canonically; every other line keeps its bytes.
-    const lines = readFileSync(file, 'utf8').split('\n');
-    const was = original.split('\n');
-    const edited = was.findIndex(l => l.includes('*emphasis*'));
-    assert.equal(lines[edited], 'Some *stress*, **strong** and `code`, see https://example.com or https://example.org.');
-    assert.deepEqual(lines.filter((_, i) => i !== edited), was.filter((_, i) => i !== edited));
+    // The other marks and links of that paragraph stay as they were written, too.
+    assert.equal(readFileSync(file, 'utf8'), original.replace('emphasis', 'stress'));
   });
 
   it('-o converts to the output file’s format', async () => {

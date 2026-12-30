@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { createJinshuSource, fileSourceOptions } from './index.ts';
+import { fileSourceOptions } from './index.ts';
 import { createJinshuSources } from './sources.ts';
+import { applyBatch, conflictOf, createJinshuSource, loadFirst } from '../testing/source.mjs';
 
 function memoryFile(initialText, initialOpts = {}) {
   let text = initialText;
@@ -56,10 +57,10 @@ function memoryFile(initialText, initialOpts = {}) {
 describe('fileSourceOptions', () => {
   it('loads in a single readText() call without preliminary stat() and saves byte-identical Markdown', async () => {
     const file = memoryFile('# Hello\n\nBody paragraph.\n');
-    const source = createJinshuSource({ key: 'f1', ...fileSourceOptions(file, { saveMode: 'manual' }) });
-    await source.reload();
+    const source = createJinshuSource({ key: 'f1', ...fileSourceOptions(file), saveMode: 'manual' });
+    await loadFirst(source);
     assert.deepEqual(file.counts(), { statCalls: 0, readCalls: 1 });
-    assert.equal(source.getState().readOnly, undefined);
+    assert.equal(source.getState().readOnly, false);
     assert.equal(source.getState().label, 'notes.md');
 
     const saved = await source.save();
@@ -69,13 +70,13 @@ describe('fileSourceOptions', () => {
 
   it('uses remote.version from readText() after a write conflict even if a third edit landed in between', async () => {
     const file = memoryFile('# Hello\n\nBody.\n');
-    const source = createJinshuSource({ key: 'f2', ...fileSourceOptions(file, { saveMode: 'manual' }) });
-    await source.reload();
+    const source = createJinshuSource({ key: 'f2', ...fileSourceOptions(file), saveMode: 'manual' });
+    await loadFirst(source);
 
     const paraId = source.getState().doc.blocks.find(b => b.type === 'paragraph').id;
-    source.apply({
+    applyBatch(source, {
       batchId: 'b1',
-      origin: { kind: 'human', id: 'u1' },
+      origin: { kind: 'person', id: 'u1' },
       base: source.getState().revision,
       ops: [{ op: 'edit', id: paraId, find: 'Body.', replace: 'Mine.' }],
     });
@@ -88,25 +89,24 @@ describe('fileSourceOptions', () => {
 
     const res = await source.save();
     assert.equal(res.status, 'conflict');
-    assert.equal(res.remoteVersion, 'v3');
-    assert.equal(source.getState().conflicts[0]?.remoteVersion, 'v3');
+    assert.equal(conflictOf(source)?.remoteVersion, 'v3');
   });
 
   it('maps E_NOT_FOUND and accessRevoked to missing in getVersion(), and rethrows transient errors', async () => {
     const file = memoryFile('# Hello\n\nBody.\n');
-    const source = createJinshuSource({ key: 'f3', ...fileSourceOptions(file, { saveMode: 'manual' }) });
-    await source.reload();
+    const source = createJinshuSource({ key: 'f3', ...fileSourceOptions(file), saveMode: 'manual' });
+    await loadFirst(source);
 
     file.setMissing(true);
-    assert.equal(await source.refresh(), 'missing');
-    assert.equal(source.getState().missingReason, 'not-found');
+    assert.equal((await source.refresh()).status, 'missing');
+    assert.equal(source.getState().missing, 'not-found');
     file.setMissing(false);
     file.setRevoked(true);
-    assert.equal(await source.refresh(), 'missing');
-    assert.equal(source.getState().missingReason, 'access-revoked');
+    assert.equal((await source.refresh()).status, 'missing');
+    assert.equal(source.getState().missing, 'access-revoked');
     file.setRevoked(false);
-    assert.equal(await source.refresh(), 'current');
-    assert.equal(source.getState().missingReason, undefined);
+    assert.equal((await source.refresh()).status, 'unchanged');
+    assert.equal(source.getState().missing, undefined);
   });
 
   it('surfaces friendly message for oversized files (reason: fileTooLarge)', async () => {
@@ -142,9 +142,9 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 60));
 function editParagraph(source, find, replace) {
   const state = source.getState();
   const paraId = state.doc.blocks.find(b => b.type === 'paragraph').id;
-  source.apply({
+  applyBatch(source, {
     batchId: `b${state.revision}`,
-    origin: { kind: 'human', id: 'u1' },
+    origin: { kind: 'person', id: 'u1' },
     base: state.revision,
     ops: [{ op: 'edit', id: paraId, find, replace }],
   });
@@ -154,29 +154,29 @@ describe('fileSourceOptions across a restart', () => {
   it('drops the draft once its save lands, however slowly storage writes', async () => {
     const file = memoryFile('# Hello\n\nBody.\n');
     const storage = memoryStorage({ slowSet: true });
-    const source = createJinshuSource({ key: 'r1', storage, ...fileSourceOptions(file, { saveMode: 'manual' }) });
-    await source.reload();
+    const source = createJinshuSource({ key: 'r1', storage, ...fileSourceOptions(file), saveMode: 'manual' });
+    await loadFirst(source);
     editParagraph(source, 'Body.', 'Mine.');
     assert.equal((await source.save()).status, 'saved');
-    // Every queued write settles, however long a loaded machine takes.
-    for (let waited = 0; storage.pending() > 0 && waited < 3000; waited += 20) await new Promise(resolve => setTimeout(resolve, 20));
-    assert.equal(storage.pending(), 0);
-    assert.equal(storage.map.size, 0, 'no draft with a stale base outlives the save');
+    // Every queued write settles, however long a loaded machine takes, and none comes after the delete.
+    for (let turn = 0; storage.map.size > 0 && turn < 200; turn++) await new Promise(resolve => setTimeout(resolve, 20));
+    await settle();
+    assert.deepEqual([storage.pending(), storage.map.size], [0, 0], 'no draft with a stale base outlives the save');
   });
 
   it('a restored draft the file already holds is clean, not a conflict', async () => {
     const file = memoryFile('# Hello\n\nBody.\n');
     const storage = memoryStorage();
-    const options = () => ({ storage, ...fileSourceOptions(file, { saveMode: 'manual' }) });
+    const options = () => ({ storage, ...fileSourceOptions(file), saveMode: 'manual' });
     const before = createJinshuSource({ key: 'r2', ...options() });
-    await before.reload();
+    await loadFirst(before);
     editParagraph(before, 'Body.', 'Mine.');
     await settle();
     // The same bytes reached the file under a version the draft never saw.
     file.setExternal('# Hello\n\nMine.\n', 'v7');
 
     const after = await createJinshuSources(() => options()).open('r2');
-    assert.equal(await after.refresh(), 'current');
+    assert.equal((await after.refresh()).status, 'unchanged');
     assert.equal(after.getState().saveStatus, 'saved');
     assert.equal(after.getState().baseVersion, 'v7');
     await settle();
@@ -185,31 +185,83 @@ describe('fileSourceOptions across a restart', () => {
 
   it('moveDraft carries a draft to a new key, never over one the new key has', async () => {
     const storage = memoryStorage();
-    const options = () => ({ storage, ...fileSourceOptions(memoryFile('# Hello\n\nBody.\n'), { saveMode: 'manual' }) });
+    const options = () => ({ storage, ...fileSourceOptions(memoryFile('# Hello\n\nBody.\n')), saveMode: 'manual' });
     const before = createJinshuSource({ key: 'old', ...options() });
-    await before.reload();
+    await loadFirst(before);
     editParagraph(before, 'Body.', 'Mine.');
     await settle();
     const sources = createJinshuSources(() => options());
-    assert.equal(await sources.moveDraft('old', 'new'), true);
-    assert.equal(await sources.moveDraft('old', 'new'), false, 'nothing left to move');
+    assert.deepEqual(await sources.moveDraft('old', 'new'), { status: 'moved' });
+    assert.deepEqual(await sources.moveDraft('old', 'new'), { status: 'unchanged' }, 'nothing left to move');
     const after = await sources.open('new');
-    assert.match(after.file().text, /Mine\./, 'the draft opens under the new key');
+    assert.match(after.file(), /Mine\./, 'the draft opens under the new key');
 
     const other = createJinshuSource({ key: 'other', ...options() });
-    await other.reload();
+    await loadFirst(other);
     editParagraph(other, 'Body.', 'Theirs.');
     await settle();
-    assert.equal(await sources.moveDraft('other', 'new'), false, "the new key's own draft stays");
-    assert.equal(await sources.moveDraft('other', 'other'), false);
+    assert.deepEqual(await sources.moveDraft('other', 'new'), { status: 'refused', reason: 'has-draft' }, "the new key's own draft stays");
+    assert.deepEqual(await sources.moveDraft('other', 'other'), { status: 'unchanged' });
+  });
+
+  it('a draft whose move fails is still at one of the keys, and is there once it is asked for again', async () => {
+    for (const fails of ['set', 'delete']) {
+      const storage = memoryStorage();
+      const sources = createJinshuSources(() => ({ storage, ...fileSourceOptions(memoryFile('# Hello\n\nBody.\n')), saveMode: 'manual' }));
+      const before = createJinshuSource({ key: 'old', storage, ...fileSourceOptions(memoryFile('# Hello\n\nBody.\n')), saveMode: 'manual' });
+      await loadFirst(before);
+      editParagraph(before, 'Body.', 'Mine.');
+      await settle();
+      const works = storage[fails];
+      storage[fails] = async () => { throw new Error('busy'); };
+      assert.deepEqual(await sources.moveDraft('old', 'new'), { status: 'failed', error: 'busy' }, fails);
+      assert.match(JSON.stringify([...storage.map]), /Mine\./, fails);
+      storage[fails] = works;
+      assert.deepEqual(await sources.moveDraft('old', 'new'), { status: 'moved' }, fails);
+      assert.match((await sources.open('new')).file(), /Mine\./, fails);
+    }
+  });
+
+  it('an edit made while a draft moves on a slow device is under the new key too, and until then under the old one', async () => {
+    for (const [step, isSlow] of [['writing the new', (action, key) => action === 'set' && key.endsWith(':draft:new')], ['deleting the old', (action, key) => action === 'delete' && key.endsWith(':draft:old')]]) {
+      const storage = memoryStorage();
+      const { set, delete: remove } = storage;
+      const [begun, answered] = [Promise.withResolvers(), Promise.withResolvers()];
+      const held = async (action, key) => {
+        if (!isSlow(action, key)) return;
+        begun.resolve();
+        await answered.promise;
+      };
+      storage.set = async (key, value) => {
+        const copy = structuredClone(value);
+        await held('set', key);
+        await set(key, copy);
+      };
+      storage.delete = async key => (await held('delete', key), remove(key));
+      const sources = createJinshuSources(() => ({ storage, ...fileSourceOptions(memoryFile('# Hello\n\nBody.\n')), saveMode: 'manual' }));
+      const source = await sources.open('old');
+      editParagraph(source, 'Body.', 'Mine.');
+      await settle();
+      const moving = sources.moveDraft('old', 'new');
+      await begun.promise;
+      editParagraph(source, 'Mine.', 'Mine, later.');
+      await settle();
+      const under = key => JSON.stringify([...storage.map].filter(([name]) => name.endsWith(`:${key}`)));
+      if (step === 'writing the new') assert.match(under('old'), /Mine, later\./);
+      answered.resolve();
+      assert.deepEqual(await moving, { status: 'moved' });
+      await settle();
+      assert.equal(under('old'), '[]', step);
+      assert.match((await sources.open('new')).file(), /Mine, later\./, step);
+    }
   });
 
   it('a restored draft saves over its unchanged base under a new version', async () => {
     const file = memoryFile('# Hello\n\nBody.\n');
     const storage = memoryStorage();
-    const options = () => ({ storage, ...fileSourceOptions(file, { saveMode: 'manual' }) });
+    const options = () => ({ storage, ...fileSourceOptions(file), saveMode: 'manual' });
     const before = createJinshuSource({ key: 'r3', ...options() });
-    await before.reload();
+    await loadFirst(before);
     editParagraph(before, 'Body.', 'Mine.');
     await settle();
     file.setExternal('# Hello\n\nBody.\n', 'v9');
@@ -217,16 +269,16 @@ describe('fileSourceOptions across a restart', () => {
     const after = await createJinshuSources(() => options()).open('r3');
     const saved = await after.save();
     assert.equal(saved.status, 'saved');
-    assert.equal(after.getState().conflicts.length, 0);
+    assert.equal(conflictOf(after), undefined);
     assert.equal(file.current().text, '# Hello\n\nMine.\n');
   });
 
   it('a real edit made while the app was closed still conflicts', async () => {
     const file = memoryFile('# Hello\n\nBody.\n');
     const storage = memoryStorage();
-    const options = () => ({ storage, ...fileSourceOptions(file, { saveMode: 'manual' }) });
+    const options = () => ({ storage, ...fileSourceOptions(file), saveMode: 'manual' });
     const before = createJinshuSource({ key: 'r4', ...options() });
-    await before.reload();
+    await loadFirst(before);
     editParagraph(before, 'Body.', 'Mine.');
     await settle();
     file.setExternal('# Hello\n\nTheirs.\n', 'v9');

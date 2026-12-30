@@ -1,9 +1,9 @@
-// Renders Liuli examples in Node through `@lingxia/view/testing/wire`. Each render builds a throwaway
-// lxapp that links the package into its node_modules, so Liuli compiles as an installed
+// Renders Liuli examples in Node through `@lingxia/view/testing/wire`. The pages of a test process are those of
+// one throwaway lxapp that links the package into its node_modules, so Liuli compiles as an installed
 // dependency would: its token file applies and its files are named by package. Another Liuli
 // package imports `harnessFor` from `@liulidesign/core/testing`.
-import { readFileSync } from 'node:fs';
-import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,26 +20,31 @@ export function harnessFor(packageDir) {
   const own = resolve(packageDir);
   const links = [...new Set([own, core])].map(dir => ({ dir, name: nameOf(dir) }));
 
+  let made;
+  function app() {
+    if (made) return made;
+    made = mkdtempSync(join(tmpdir(), 'liuli-unit-'));
+    process.once('exit', () => rmSync(made, { recursive: true, force: true }));
+    writeFileSync(join(made, 'lxapp.json'), '{}');
+    for (const { dir, name } of links) {
+      const linked = join(made, 'node_modules', name);
+      mkdirSync(dirname(linked), { recursive: true });
+      symlinkSync(dir, linked, 'junction');
+    }
+    return made;
+  }
+
   /**
-   * Builds and renders a one-page lxapp. `page` is its source, or a function from the linked
-   * package's directory to the source; it may import any linked package.
+   * Renders a page of its own, built once however often it is rendered. `page` is its source, or a function from the
+   * linked package's directory to the source; it may import any linked package.
    */
   async function renderPage(page, view = {}, { points = true } = {}) {
-    const app = await mkdtemp(join(tmpdir(), 'liuli-unit-'));
-    try {
-      await writeFile(join(app, 'lxapp.json'), '{}');
-      for (const { dir, name } of links) {
-        const linked = join(app, 'node_modules', name);
-        await mkdir(dirname(linked), { recursive: true });
-        await symlink(dir, linked, 'junction');
-      }
-      const linked = join(app, 'node_modules', links[0].name);
-      await writeFile(join(app, 'page.tsx'), typeof page === 'function' ? page(linked) : page);
-      // Theme steps read as the built-in pack's points, the numbers these tests state, unless a test reads the steps themselves.
-      return await render(join(app, 'page.tsx'), view, { root: app, points });
-    } finally {
-      await rm(app, { recursive: true, force: true });
-    }
+    const root = app();
+    const source = typeof page === 'function' ? page(join(root, 'node_modules', links[0].name)) : page;
+    const file = join(root, `page-${createHash('sha256').update(source).digest('hex').slice(0, 16)}.tsx`);
+    if (!existsSync(file)) writeFileSync(file, source);
+    // Theme steps read as the built-in pack's points, the numbers these tests state, unless a test reads the steps themselves.
+    return render(file, view, { root, points });
   }
 
   /** Renders `<Example />` from `src/<module>.examples.tsx` inside a page. */
