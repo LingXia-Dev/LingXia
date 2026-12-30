@@ -68,7 +68,7 @@ fixture() {
   exit 2
 }
 fixture http
-if [[ "$profile" == full || "$profile" == native || "$profile" == smoke ]]; then
+if [[ "$profile" == full || "$profile" == native || "$profile" == graphics || "$profile" == smoke ]]; then
   fixture harmony-device --device "$device"
 fi
 if [[ "$profile" == full && -n "${LX_ORIENTATION_DEVICE:-}" ]]; then

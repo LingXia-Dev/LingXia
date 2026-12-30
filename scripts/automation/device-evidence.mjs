@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { harmonyEvidenceProblems } from './harmony-evidence.mjs';
+import { deviceHealth } from './device-health.mjs';
 import { devicePerf } from './device-perf.mjs';
 import { readAttempt } from './showcase-results.mjs';
 import { assertionCount, verifiedOwner } from '../../examples/lingxia-showcase/conformance/tests/scripts/public-surface.mjs';
@@ -10,7 +11,7 @@ import { fullReportProblem } from '../../examples/lingxia-showcase/conformance/t
 
 const androidProbes = ['GpuShareReceiverProbe', 'GpuSliderProbe'];
 export function deviceProblems(summary, report, exit, sha, platform, logs = {}) {
-  const problems = [];
+  const problems = [...new Set(deviceHealth(report).map(event => event.id + ' ' + event.kind))];
   if (platform === 'android') {
     if (!summary.androidTarget?.model || summary.androidTarget.emulatorCheck !== 'passed') problems.push('missing Android target check');
     for (const probe of androidProbes) if (!/^PASS /m.test(logs[probe] ?? '')) problems.push(probe);

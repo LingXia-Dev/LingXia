@@ -9,6 +9,7 @@ import { buildMatrix, writeMatrix } from './showcase-matrix.mjs';
 import { readAttempt } from './showcase-results.mjs';
 import { checkTarget, memory } from './harmony-renderers.mjs';
 import { harmonyEvidenceProblems } from './harmony-evidence.mjs';
+import { deviceHealth } from './device-health.mjs';
 import { devicePerf } from './device-perf.mjs';
 
 const gestures = ['HARMONY-PAGE-ORIENTATION-001', 'HARMONY-PULL-GESTURE-001',
@@ -16,7 +17,12 @@ const gestures = ['HARMONY-PAGE-ORIENTATION-001', 'HARMONY-PULL-GESTURE-001',
   'PAGE-FLOAT-LIFE-001'];
 const smoke = [...gestures, 'VIEW-CONTROLS-001', 'VIEW-INPUT-001', 'LOGIC-003', 'LOGIC-007',
   'LOGIC-STORAGE-ATOMIC', 'LOGIC-FS-BINARY', 'LOGIC-LIVE-001', 'TRANSFER-DOWNLOAD-001'];
+// Keep the original order around the Nova device loss. The next editor
+// exercises the presenter again even if the previous case already failed.
+const graphics = ['TODO-RESTART-001', 'TOP-LAYER-BARS-001', 'TOP-LAYER-BACK-001', 'TOP-LAYER-BARS-002',
+  'a-field-opens-its-suggestions-against-itself-on-focus-and-takes-a-tapped-one-without-blurring-first', 'VIEW-FOCUS-001'];
 const profiles = {
+  graphics,
   smoke,
   native: [...gestures, 'IME-HARMONY-001', 'KEY-HARMONY-001', 'KEY-HARMONY-002',
     'FOCUS-HARMONY-001', 'FOCUS-HARMONY-002', 'SELECT-HARMONY-001', 'PRESS-HARMONY-001',
@@ -82,6 +88,7 @@ export function verify(plan, dir) {
   if (run.filtered !== !!plan.selected.length || run.tags?.length
       || JSON.stringify([...(run.ids ?? [])].sort()) !== JSON.stringify([...plan.selected].sort())
       || plan.selected.length && report.cases.length !== plan.selected.length) problems.add('wrong selection');
+  if (plan.profile === 'graphics' && graphics.some((id, i) => report.cases[i]?.id !== id)) problems.add('wrong selection');
   for (const id of plan.ids) {
     const cases = report.cases.filter(c => c.id === id);
     if (cases.length !== 1 || !verifiedOwner(cases[0])) problems.add(id);
@@ -91,13 +98,15 @@ export function verify(plan, dir) {
     if (item.act_dropped || item.flaky || item.attempts?.length > 1
         || !['passed', 'skipped', 'xfail'].includes(item.status)) problems.add(item.id);
   }
+  const incidents = deviceHealth(report);
+  for (const event of incidents) problems.add(event.id);
   const performance = plan.ids.includes('PERF-DATA-001') ? devicePerf(report, dir) : [];
   for (const row of performance) if (row.problems.length) problems.add(row.id);
   // Keep failed attempts in the same matrix as clean ones, without promoting
   // a passing runner status whose on-device proof failed replay.
   for (const c of run.cases ?? []) if (problems.has(c.id) && c.status === 'passed') c.status = 'invalid';
   if (problems.has('wrong selection')) run.problem = 'wrong selection';
-  return { ...result, total: run.total, skipped: run.skipped, problems: [...problems], performance };
+  return { ...result, total: run.total, skipped: run.skipped, incidents, problems: [...problems], performance };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -125,6 +134,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     writeFileSync(join(out, 'summary.json'), JSON.stringify(result, null, 2), { flag: 'wx' });
     writeMatrix(join(out, 'matrix'), buildMatrix(plan.sha, [result]));
     console.log('Local diagnostics only. Problems:', result.problems);
+    if (result.incidents?.length) console.log('Device events', result.incidents);
     if (result.problems.length) process.exitCode = 1;
   }
 }

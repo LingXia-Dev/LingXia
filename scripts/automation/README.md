@@ -274,6 +274,7 @@ session. The app must be unlocked and in front. From the repository root run
 ```sh
 bash scripts/automation/harmony-local.sh local-phone SERIAL smoke
 bash scripts/automation/harmony-local.sh local-phone SERIAL native
+bash scripts/automation/harmony-local.sh local-phone SERIAL graphics
 bash scripts/automation/harmony-local.sh local-phone SERIAL view
 bash scripts/automation/harmony-local.sh local-phone SERIAL logic
 bash scripts/automation/harmony-local.sh local-phone SERIAL arguments
@@ -296,7 +297,11 @@ run leaves earlier failures visible.
 The smoke run includes two pulls, a native tab round trip, a system back
 gesture and compositor sampling during video rotation. The native run adds
 keyboard, selection, focus, accessibility and floating-window checks. The
-Logic run checks the six theme members through behavior and observed API
+graphics run replays the sequence around an observed GPU device loss, from
+a task restart through native dialogs and full-screen video to editor input.
+The summary retains unexpected host events even after recovery. Check the
+original report for the adapter and stack. A short replay cannot establish
+stability over a full session. The Logic run checks the six theme members through behavior and observed API
 calls. The argument run checks decoding. Only full runs omit all filters
 and check feature and Logic coverage. Supply `LX_ORIENTATION_DEVICE` for a
 physical turning fixture. Clean-export readiness still requires actual turns.

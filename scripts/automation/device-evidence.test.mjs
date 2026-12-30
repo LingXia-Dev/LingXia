@@ -102,3 +102,21 @@ test('Harmony requires both window restoration and device rotation, plus a nativ
   tabs.attachments = [];
   assert.ok(problems().includes(tabs.id));
 });
+
+test('GPU loss and panic stay visible even if the presenter recovers and all assertions passed', () => {
+  const error = message => ({ kind: 'error_log', source: 'Native', message, expected: false });
+  const health = { events: [
+    error("Device with 'LingXia UI' label lost at /private/path. Device is lost. Adapter: Mali"),
+    error('RUST PANIC on thread lingxia-gpu-ren: Buffer is not mapped'),
+    error('VIEW_GPU_LOST: failed to get mapped range'),
+    { kind: 'frame_gap', gap_ms: 1357 },
+    { kind: 'blank_page', opted_out: true },
+    { kind: 'frame_gap', late: true },
+    { ...error('VIEW_CANVAS: expected fixture'), expected: true },
+  ] };
+  const report = { cases: [{ id: 'TYPEAHEAD', status: 'passed', page_health: health }],
+    page_health: { outside: [{ after: 'last', event: error('VIEW_GPU_LOST: lost between tests') }] } };
+  const problems = deviceProblems({}, report, '0', 'a'.repeat(40), 'harmony');
+  assert.deepEqual(problems.filter(p => /^(TYPEAHEAD|after )/.test(p)),
+    ['TYPEAHEAD gpu_lost', 'TYPEAHEAD native_panic', 'TYPEAHEAD frame_gap', 'after last gpu_lost']);
+});

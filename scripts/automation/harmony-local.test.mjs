@@ -12,7 +12,7 @@ test('Harmony local selections keep device cases, theme behavior and argument de
   const full = plan('full');
   assert.deepEqual(full.selected, []);
   assert.equal(full.readiness, false);
-  for (const profile of ['smoke', 'native', 'view', 'logic', 'perf', 'arguments']) {
+  for (const profile of ['smoke', 'native', 'graphics', 'view', 'logic', 'perf', 'arguments']) {
     const { selected } = plan(profile);
     assert.ok(selected.length && new Set(selected).size === selected.length);
     for (const id of selected) assert.ok(full.ids.includes(id), id);
@@ -20,6 +20,7 @@ test('Harmony local selections keep device cases, theme behavior and argument de
   for (const id of timedCases) assert.ok(plan('perf').ids.includes(id));
   assert.ok(plan('logic').ids.includes('LOGIC-THEME-PREFERENCE-001'));
   assert.ok(plan('arguments').ids.includes('ARGS-CONTROL-PREFERENCES-THEME-REPAIR'));
+  assert.ok(plan('graphics').ids.includes('TOP-LAYER-BARS-002'));
   assert.ok(plan('native').ids.includes('IME-HARMONY-001'));
   assert.ok(plan('smoke').ids.includes('HARMONY-VIDEO-ROTATION-001'));
   assert.throws(() => plan('unknown'));
@@ -93,7 +94,7 @@ test('a failed runner releases only its two USB routes and keeps the Harmony dev
   const routes = join(dir, 'routes');
   const initial = 'usb tcp:9999 tcp:8888 [Reverse]\n';
   writeFileSync(routes, initial);
-  const run = spawnSync('bash', ['scripts/automation/harmony-local.sh', 'local', 'usb', 'native'], {
+  const run = spawnSync('bash', ['scripts/automation/harmony-local.sh', 'local', 'usb', 'graphics'], {
     env: { ...process.env, LX_HARMONY_HOST_ROOT: '', PATH: dir + ':' + process.env.PATH, ROUTES: routes },
     encoding: 'utf8', timeout: 30000,
   });
@@ -134,4 +135,35 @@ test('local reports retain each theme outcome in the matrix without upgrading mi
     assert.deepEqual(cells.map(c => c.status), ['invalid', 'passed']);
     assert.ok(cells.every(c => !c.readiness && c.kind === 'behavior' && c.machine === 'phone'));
   }
+});
+
+test('the graphics profile preserves video-to-editor order and reports native device loss even after recovery', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'harmony-graphics-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const plan = harmonyPlan('rev', 'graphics');
+  const report = { schema_version: 1, partial: false, total: plan.ids.length, filtered: true,
+    meta: { args: { showcaseSha: 'rev' }, platform: 'harmony', run: { profile: 'isolated', ids: plan.ids } },
+    cases: plan.ids.map(id => ({ id, app_id: 'lingxia-showcase', status: 'passed',
+      assertions: [{ passed: true }], renderers: ['gpu'],
+      ...(id === 'TODO-RESTART-001' && { observed: ['lx.storage.get'], covers: ['lx.storage.get'] }),
+      ...(id === 'VIEW-FOCUS-001' && { covers: ['view:popover'], steps: [{
+        name: 'page.press', kind: 'action', status: 'passed', detail: '[data-testid="lab-type-input"]',
+      }] }),
+    })) };
+  const read = () => {
+    writeFileSync(join(dir, 'report.json'), JSON.stringify(report));
+    return verify(plan, dir);
+  };
+  assert.deepEqual(read().problems, []);
+  const editor = report.cases.at(-2);
+  editor.page_health = { events: [
+    { kind: 'error_log', source: 'Native', message: 'VIEW_GPU_LOST: details', run_ms: 150 },
+    { kind: 'frame_gap', gap_ms: 1357, run_ms: 1507 },
+  ] };
+  const result = read();
+  assert.deepEqual(result.problems, [editor.id]);
+  assert.deepEqual(result.incidents.map(e => e.kind), ['gpu_lost', 'frame_gap']);
+  assert.equal(result.incidents[1].gapMs, 1357);
+  report.cases.reverse();
+  assert.ok(read().problems.includes('wrong selection'));
 });
