@@ -46,6 +46,8 @@ const PARAMS_LOGIC: &str = r#"
 
 /// Host code moves it while it shows nowhere.
 const MOVED: &str = "com.example.asked-moved";
+/// Never opened as the shared window's stable main, unlike CHAT.
+const PANEL: &str = "com.example.asked-panel";
 
 fn gated_logic() -> String {
     let guide = include_str!("../../../docs/skill/lxapp/lifecycle.md").replace("\r\n", "\n");
@@ -113,7 +115,7 @@ fn store() -> &'static lingxia::testing::TestStore {
         let packages = tempfile::tempdir().unwrap();
         let ordinary = [
             HOME, CHAT, TABS, FULL, GATE, GATE_TABS, START, SLOW, NEVER, DECLARED, GATED, PARAMS,
-            MOVED,
+            MOVED, PANEL,
         ];
         for appid in ordinary.into_iter().chain(RESERVED) {
             let dir = packages.path().join(appid);
@@ -1305,6 +1307,37 @@ async fn a_page_asked_of_an_aside_opens_in_that_aside() {
     assert_eq!(app(HOME).surface_switcher_snapshot().items.len(), mains);
     stands(HOME, &["home"]).await;
     ends(CHAT).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn workspace_moves_keep_a_live_lxapp_session_and_its_page_stack() {
+    let _turn = alone().await;
+    opens(HOME, None, json!({}));
+    let aside = lxapp::LxAppOpenRegion::Aside;
+    let main = lxapp::LxAppOpenRegion::Main;
+    let options = LxAppStartupOptions::new("");
+    lxapp::open_lxapp_in_region(Some(&app(HOME)), PANEL, aside, None, options).unwrap();
+    assert_eq!(
+        app(HOME).shell_surface_role(PANEL),
+        Some(lxapp::SurfaceRole::Aside)
+    );
+    let session = app(PANEL).session_id();
+    app(PANEL).on_lxapp_opened(String::new(), session);
+    stands(PANEL, &["home"]).await;
+    pushes(PANEL, "chat", "?id=7");
+    stands(PANEL, &["home", "chat 7"]).await;
+
+    for (role, region) in [
+        (lxapp::SurfaceRole::Main, main),
+        (lxapp::SurfaceRole::Aside, aside),
+    ] {
+        app(HOME).move_workspace_surface(PANEL, role).await.unwrap();
+        assert_eq!(app(HOME).shell_surface_role(PANEL), Some(role));
+        assert_eq!(lxapp::open_region(PANEL), Some(region));
+        assert_eq!(app(PANEL).session_id(), session);
+        stands(PANEL, &["home", "chat 7"]).await;
+    }
+    ends(PANEL).await;
 }
 
 /// The person left the side panel hidden; the link shows it again, with the page it asks for.
