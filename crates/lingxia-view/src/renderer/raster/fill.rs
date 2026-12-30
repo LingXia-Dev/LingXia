@@ -71,10 +71,10 @@ pub(crate) fn rasterize(lines: &[[f32; 4]], region: IRect) -> Mask {
     let (w, h) = (region.width(), region.height());
     let stride = w + 2;
     let mut acc = vec![0f32; stride * h];
-    let (ox, oy) = (region.x0 as f32, region.y0 as f32);
+    let ox = region.x0 as f32;
     let right = w as f32;
     for &[ax, ay, bx, by] in lines {
-        let (ax, ay, bx, by) = (ax - ox, ay - oy, bx - ox, by - oy);
+        let (ax, bx) = (ax - ox, bx - ox);
         // Split where the line leaves `0..w`: a part left of the region still winds every
         // pixel right of it, so it runs down the left edge; a part right of it reaches none.
         let mut cuts = [0.0f32, 1.0, 1.0, 1.0];
@@ -99,7 +99,7 @@ pub(crate) fn rasterize(lines: &[[f32; 4]], region: IRect) -> Mask {
             let (mut p, mut q) = (at(t0), at(t1));
             p.0 = p.0.clamp(0.0, right);
             q.0 = q.0.clamp(0.0, right);
-            line(&mut acc, stride, h, p, q);
+            line(&mut acc, stride, region.y0, p, q);
         }
     }
     let mut data = vec![0u8; w * h];
@@ -122,8 +122,10 @@ pub(crate) fn rasterize(lines: &[[f32; 4]], region: IRect) -> Mask {
     }
 }
 
-/// Adds the signed area right of the line `p`→`q` (x within `0..=w`) to `acc`.
-fn line(acc: &mut [f32], stride: usize, h: usize, p: (f32, f32), q: (f32, f32)) {
+/// Adds the signed area right of the line `p`→`q` (x within `0..=w`, y in device pixels) to
+/// `acc`, whose rows start at `first`. A row's share comes from the line alone, whatever rows
+/// `acc` holds: bands of a frame must draw what the whole frame draws.
+fn line(acc: &mut [f32], stride: usize, first: i32, p: (f32, f32), q: (f32, f32)) {
     if (p.1 - q.1).abs() <= f32::EPSILON {
         return;
     }
@@ -133,18 +135,18 @@ fn line(acc: &mut [f32], stride: usize, h: usize, p: (f32, f32), q: (f32, f32)) 
         (-1.0f32, q, p)
     };
     let dxdy = (x1 - x0) / (y1 - y0);
-    let top = y0.max(0.0);
-    let bottom = y1.min(h as f32);
-    if top >= bottom {
-        return;
-    }
-    let mut x = x0 + (top - y0) * dxdy;
-    let mut y = top;
-    let mut row = top.floor() as usize;
-    while y < bottom && row < h {
-        let next_y = ((row + 1) as f32).min(bottom);
+    let origin = first as f32;
+    let end = y1.min(origin + (acc.len() / stride) as f32);
+    // Rounding past an end would leave `0..=w`, and the area would land a pixel off.
+    let (left, right) = (x0.min(x1), x0.max(x1));
+    let at = |y: f32| (x0 + (y - y0) * dxdy).clamp(left, right);
+    let mut y = y0.max(origin);
+    while y < end {
+        let top = y.floor();
+        let next_y = (top + 1.0).min(end);
+        let (x, next_x) = (at(y), at(next_y));
         let dy = next_y - y;
-        let next_x = x + dxdy * dy;
+        let row = (top - origin) as usize;
         let d = dy * dir;
         let cells = &mut acc[row * stride..(row + 1) * stride];
         let (xa, xb) = if x < next_x { (x, next_x) } else { (next_x, x) };
@@ -176,9 +178,7 @@ fn line(acc: &mut [f32], stride: usize, h: usize, p: (f32, f32), q: (f32, f32)) 
             }
             cells[xbi] += d * am;
         }
-        x = next_x;
         y = next_y;
-        row += 1;
     }
 }
 
@@ -241,6 +241,30 @@ mod tests {
         );
         let expected = std::f64::consts::PI * 300.0;
         assert!((total(&ring) - expected).abs() < expected * 0.02);
+    }
+
+    #[test]
+    fn a_band_of_a_shape_holds_the_rows_of_the_whole() {
+        for (x, y) in [(32.0, 136.0), (180.0, 1510.0), (31.7, 40.3), (0.4, 700.9)] {
+            for radius in [3.0, 27.9, 28.0, 56.0] {
+                let shape = kurbo::RoundedRect::new(x, y, x + 300.0, y + 260.0, radius);
+                let path = shape.to_path(0.1);
+                let of = |limit| fill(path.iter(), Affine::IDENTITY, limit, 0).unwrap();
+                let whole = of(IRect::new(0, 0, 600, 2000));
+                for rows in [1, 7, 32, 35, 49] {
+                    let mut from = whole.y;
+                    while from < whole.y + whole.h as i32 {
+                        let band = of(IRect::new(0, from, 600, from + rows));
+                        let at = (band.y - whole.y) as usize * whole.w;
+                        assert!(
+                            band.data == whole.data[at..at + band.data.len()],
+                            "radius {radius} at ({x}, {y}), {rows} rows from {from}"
+                        );
+                        from += rows;
+                    }
+                }
+            }
+        }
     }
 
     #[test]
