@@ -22,6 +22,7 @@ members = [
     "crates/lingxia-native-macros",
     "crates/lingxia-lxapp",
     "crates/lingxia-log",
+    "crates/lingxia-program",
     "crates/lingxia-provider",
     "crates/lingxia-update",
     "crates/lingxia-webview",
@@ -105,6 +106,7 @@ lingxia-control-protocol = { path = "crates/lingxia-control-protocol", version =
 lingxia-device-io = { path = "crates/lingxia-device-io", version = "0.40.0", default-features = false }
 lingxia-control-commands = { path = "crates/lingxia-control-commands", version = "0.40.0" }
 lingxia-log = { path = "crates/lingxia-log", version = "0.40.0" }
+lingxia-program = { path = "crates/lingxia-program", version = "0.40.0" }
 lingxia-provider = { path = "crates/lingxia-provider", version = "0.40.0" }
 lingxia-update = { path = "crates/lingxia-update", version = "0.40.0" }
 lingxia-host-config = { path = "crates/lingxia-host-config", version = "0.40.0" }

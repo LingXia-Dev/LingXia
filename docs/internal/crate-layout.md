@@ -19,7 +19,7 @@ line below.
 | 3. Runtime | `lxapp`, `view`, `view-android`, `view-apple`, `view-harmony`, `view-windows`, `logic`, `service`, `media`, `browser`, `terminal`, `terminal-config` | What a shipped app runs. |
 | 4. Products and dev features | `browser-shell`, `proxy`, `control-commands`, `network-dev`, `automation` | Built on the runtime; pulled in by facade features. |
 | 5. Facade | `lingxia` | The app-author API, the platform entry surface, init. |
-| 6. Host integrations | `control-runtime`, `windows-sdk` | Linked by host apps beside the facade. |
+| 6. Host integrations | `control-runtime`, `program`, `windows-sdk` | Linked by host apps beside the facade. |
 
 Build tooling sits outside the layers and may be used from anywhere:
 `native-macros`, `native-codegen`, `windows-build`.
@@ -122,4 +122,5 @@ Names omit the `lingxia-` prefix.
 - `lingxia`: the facade, and the framework routes every host serves whatever products it links (`serviceEnv.*`); a product's routes stay in its crate (`browser-shell`).
 - `control-runtime`: control dispatch, local IPC, the dev-session bridge, and
   the devtool commands' implementations.
+- `program`: host-restricted desktop extension for local program discovery, process trees, line I/O and stdio relays.
 - `windows-sdk`: the Windows host shell.
