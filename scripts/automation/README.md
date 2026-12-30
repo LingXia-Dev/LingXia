@@ -128,22 +128,23 @@ step outcomes and downloads previous Actions summaries for the same revision.
 
 ## What CI counts
 
-Ordinary PRs select affected hosts. Todo alone selects macOS. Liuli Slider
-selects the slider checks on both desktops and Gallery on macOS. Shared Logic,
-View runtime, conformance and runner changes add native shape, decoding and
-file checks to the affected groups. Ordinary PRs use one job per selected
-desktop. Contract edits also exercise the OpenAPI host.
-An unavailable diff selects the core groups on both desktops. Main and the scheduled run include
-both desktops. Timing tests run separately in the lab.
+Ordinary PRs keep the existing Linux and internal Mac checks. Use the
+`full-ci` label to request hosted desktop runs. Main pushes, the merge
+queue and scheduled runs can also run both desktops. Nightly CI has its
+own concurrency group. Measure timing separately in the device lab.
 
-The complete plan lists required IDs independently of discovery. It includes
-every native argument table, shape probes and selected behavior cases. A skip
-or absent owner fails its requirement. Other platform-dependent skips are
-reported separately. Check the raw reports for their reasons. Each Windows
-shard owes its own IDs. Retry results cannot fill a missing first attempt.
-Prior failures, flaky cases and interrupted reports remain blocking at that
-revision. Missing earlier artifacts are diagnostic. A missing current report
-blocks the gate. Rerun all jobs together when a matrix artifact is missing.
+The Showcase quality summary is advisory. CI Success still checks the
+underlying jobs, including any scheduled desktop tests. The plan lists
+required IDs independently of discovery. A skipped or absent owner fails
+its requirement. Desktop hosts check scroll edges with a delivered swipe.
+Phones also check whether the final row clears the bottom tab bar.
+
+Each Windows shard owes its own IDs. Keep the first report. A desktop
+retry can recover a failed selection only when the retry verifies every
+failed case. The report keeps the original failure and the retry. On
+a partial CI rerun, an unchanged job can supply its most recent successful
+evidence from the same run, revision and plan. Earlier failures on the
+revision remain visible.
 
 The `showcase-quality-<attempt>` artifact includes the plan, suite outcomes,
 per-target cases, reach and gaps. Keep these measurements separate.
@@ -195,17 +196,17 @@ receipts leave a lab run unverified. The dev build does not prove production sta
 
 ## Release acceptance
 
-The source gate checks the latest completed push or scheduled CI for the
-same revision and reconstructs the desktop requirements from the candidate.
+Enable `require_source_checks` on a tag or Liuli release to verify the
+latest completed, non-cancelled push or scheduled CI for that revision.
+For a patch branch, a manual CI run on the same branch can supply the
+evidence. Use the full suite. A newer failure supersedes older passes.
 The npm release installs the packed files in a separate consumer, imports
 Node entries or bundles browser and Liuli sources, and publishes the checked
 archives. The CLI smoke runs on matching hosts only.
 
-Before enabling SDK publishing configure the GitHub environment
-`sdk-acceptance` with required reviewers. Keep its approval pending while
-the lab downloads the SDK artifacts and tests signed reference hosts built
-from those exact files. Generate the receipt skeleton from the merged SDK
-artifact directory and tag commit.
+Run SDK acceptance separately against the downloaded SDK files. Generate
+a receipt skeleton from the merged artifact directory and tag commit.
+A skeleton leaves the SDK unverified.
 
 ```sh
 node scripts/automation/sdk-acceptance.mjs dist/sdk-release "$(git rev-parse HEAD)" > receipt.json
@@ -216,10 +217,9 @@ Before the second command fill each target with `hostSha256`, `reportSha256`,
 `signer`, `device`, `previousVersion`, `reviewer` and an HTTPS `evidence`
 link to the retained raw report. Record `physical`, `cleanInstall`, `coldStart`,
 `view`, `logic`, `upgradeReadback` and `noDevService` as true only after
-verification. Apple requires both iOS and macOS. Set the reviewed JSON as
-the environment secret `SDK_ACCEPTANCE` before approval. Missing or outdated
-receipts block upload. The workflow recomputes the SDK digests and checks
-target membership. Reviewers verify the linked reports, host signatures
+verification. Apple requires both iOS and macOS. Keep the reviewed receipt with the lab reports.
+The local command recomputes the SDK digests and checks target membership.
+SDK publication runs independently. Reviewers verify the linked reports, host signatures
 and results. The script does not authenticate external lab claims.
 
 ## Local Android regression

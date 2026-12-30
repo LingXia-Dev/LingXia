@@ -31,6 +31,8 @@ System settings, external apps and device media still need a dedicated test envi
 
 ### Coverage checks
 
+The [quality guide](../../../../scripts/automation/README.md) covers local planning,
+CI reports, device lab prerequisites and release acceptance.
 Run `npm run test:automation:types` from `conformance/` after preparing both
 lxapps. It checks the demo API inventory, named assertion specs across the
 public catalogue, argument tables and the explicit backlog.
