@@ -16,7 +16,7 @@ function hasCheck(node) {
   return ts.forEachChild(node, hasCheck);
 }
 
-const claims = new Set();
+const claims = new Map();
 for (const dir of [root, join(source, 'pages')]) {
   for (const name of readdirSync(dir, { recursive: true })) {
     const file = join(dir, name);
@@ -35,16 +35,32 @@ for (const dir of [root, join(source, 'pages')]) {
       if (!id || !ts.isStringLiteral(id) || !behavioral(id.text)
           || prop('skip')?.kind === ts.SyntaxKind.TrueKeyword || (prop('skip') && ts.isStringLiteral(prop('skip')))
           || !tags || !ts.isArrayLiteralExpression(tags)) continue;
-      for (const tag of tags.elements) if (ts.isStringLiteral(tag)) claims.add(tag.text);
+      for (const tag of tags.elements) if (ts.isStringLiteral(tag)) {
+        if (!claims.has(tag.text)) claims.set(tag.text, new Set());
+        claims.get(tag.text).add(id.text);
+      }
     }
   }
 }
 const missing = logic.filter(name => !claims.has(name));
 console.log('Public lx members with a named assertion spec: ' + (logic.length - missing.length) + '/' + logic.length);
 const gaps = JSON.parse(readFileSync(join(root, 'public-gaps.json')));
+const platforms = ['android', 'ios', 'harmony', 'macos', 'windows'];
+function fail(message) {
+  console.error(message);
+  process.exitCode = 1;
+}
 for (const api of missing) {
-  if (!gaps[api]?.trim()) { console.error('No assertion spec: ' + api); process.exitCode = 1; }
+  if (!gaps[api]) fail('No assertion spec: ' + api);
 }
-for (const api of Object.keys(gaps)) {
-  if (!missing.includes(api)) { console.error('Remove obsolete gap: ' + api); process.exitCode = 1; }
+for (const [api, gap] of Object.entries(gaps)) {
+  if (!logic.includes(api) || !gap.reason?.trim() || !gap.pendingOn?.length
+      || gap.pendingOn.some(platform => !platforms.includes(platform))) fail('Invalid gap: ' + api);
+  if (gap.owner) {
+    if (!claims.get(api)?.has(gap.owner) || !['denial', 'platform', 'booked'].includes(gap.coverage)) {
+      fail('Missing partial coverage owner or kind: ' + api);
+    }
+  } else if (claims.has(api)) fail('Classify the new assertion or remove the resolved gap: ' + api);
 }
+console.log('Known gaps by member: ' + missing.length + ' without a named assertion, '
+  + Object.values(gaps).filter(gap => gap.owner).length + ' partially covered');

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 
 const json = path => JSON.parse(readFileSync(new URL('../../../../../' + path, import.meta.url)));
+export const publicGaps = json('examples/lingxia-showcase/conformance/tests/public-gaps.json');
 export const logic = json('packages/lingxia-logic/api.json').members
   .filter(m => m.entry === 'global' && m.path.startsWith('lx.') && m.kind !== 'namespace')
   .map(m => m.path).sort();

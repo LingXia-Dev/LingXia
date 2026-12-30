@@ -1,6 +1,79 @@
 {
-  "lx.app.update.apply": "Needs a staged app update and readback after relaunch.",
-  "lx.network.wifi.connect": "Needs a device on a test access point with network restoration.",
-  "lx.pick.directory": "Needs a directory grant from a platform picker and readback.",
-  "lx.pick.files": "Needs multiple real picker selections and byte comparison."
+  "lx.app.update.apply": {
+    "reason": "Needs a staged app update and readback after relaunch.",
+    "pendingOn": [
+      "macos",
+      "windows",
+      "android",
+      "ios",
+      "harmony"
+    ]
+  },
+  "lx.network.wifi.connect": {
+    "reason": "Needs a device on a test access point with network restoration.",
+    "pendingOn": [
+      "macos",
+      "windows",
+      "android",
+      "ios",
+      "harmony"
+    ]
+  },
+  "lx.pick.directory": {
+    "reason": "Needs a directory grant from a platform picker and readback.",
+    "pendingOn": [
+      "macos",
+      "windows",
+      "android",
+      "ios",
+      "harmony"
+    ]
+  },
+  "lx.control.exit": {
+    "reason": "A disposable host must exit and an outside observer must verify termination.",
+    "pendingOn": [
+      "macos",
+      "windows",
+      "android",
+      "ios",
+      "harmony"
+    ],
+    "owner": "LOGIC-GUEST-CONTROL",
+    "coverage": "denial"
+  },
+  "lx.control.update.claim": {
+    "reason": "Verify a control app suppresses the built-in update prompt for the process lifetime.",
+    "pendingOn": [
+      "macos",
+      "windows",
+      "android",
+      "ios",
+      "harmony"
+    ],
+    "owner": "LOGIC-GUEST-CONTROL",
+    "coverage": "denial"
+  },
+  "lx.app.moreActions.replace": {
+    "reason": "Exercise the host menu and callback outside Android.",
+    "pendingOn": [
+      "macos",
+      "windows",
+      "ios",
+      "harmony"
+    ],
+    "owner": "ANDROID-MORE-ACTIONS-001",
+    "coverage": "platform"
+  },
+  "lx.pick.files": {
+    "reason": "The booked platform response verifies file grants. Real multi-selection in the system chooser is separate.",
+    "pendingOn": [
+      "macos",
+      "windows",
+      "android",
+      "ios",
+      "harmony"
+    ],
+    "owner": "FS-PICK-MULTIPLE",
+    "coverage": "booked"
+  }
 }
