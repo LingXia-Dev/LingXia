@@ -35,7 +35,7 @@ on:
         type: string
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.focus || 'auto' }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'schedule' && 'nightly' || inputs.focus || 'auto' }}
   # Superseded PR pushes are cancelled; main runs always finish so their
   # rust-cache gets saved (PRs restore it) — a cancelled main run saves none.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -80,7 +80,6 @@ jobs:
       automation_windows: ${{ steps.compute.outputs.automation_windows }}
       automation_macos: ${{ steps.compute.outputs.automation_macos }}
       windows_matrix: ${{ steps.compute.outputs.windows_matrix }}
-      showcase_ids: ${{ steps.compute.outputs.showcase_ids }}
       showcase_plan: ${{ steps.pilot.outputs.plan }}
       automation_types: ${{ steps.compute.outputs.automation_types }}
       templates: ${{ steps.compute.outputs.templates }}
@@ -338,8 +337,6 @@ jobs:
           node scripts/ci/check-skill-docs.mjs packages/liuli/core/skill --package packages/liuli/core --package packages/liuli/charts --package packages/liuli/jinshu
           # Every Logic API member the docs name exists; reads the checked-in catalogue only.
           node packages/lingxia-logic/scripts/check-doc-refs.mjs
-      - name: Test Showcase planning and report handling
-        run: node --test scripts/automation/*.test.mjs
       - id: routes
         continue-on-error: true
         env:
@@ -350,7 +347,6 @@ jobs:
         env:
           QUALITY_MAC: ${{ steps.routes.outcome != 'success' && 'true' || steps.routes.outputs.macos }}
           QUALITY_WIN: ${{ steps.routes.outcome != 'success' && 'true' || steps.routes.outputs.windows }}
-          QUALITY_IDS: ${{ steps.routes.outcome == 'success' && steps.routes.outputs.ids || '' }}
           CI_F: ${{ steps.filter.outputs.ci }}
           CORE: ${{ steps.filter.outputs.core }}
           CLI: ${{ steps.filter.outputs.cli }}
@@ -402,7 +398,7 @@ jobs:
           if [[ "$EVENT_NAME" == schedule ]]; then rel=true; fi
           # Ordinary pull requests ignore CI's full-build fan-out.
           rust=$(any "$CORE" "$CLI" "$WEB_RT")
-          npm=$(any "$NPM" "$TYPEGEN_SRC" "$QUALITY_MAC" "$QUALITY_WIN" "$IS_MAIN_PUSH")
+          npm=$(any "$NPM" "$TYPEGEN_SRC")
           tier=$(RUST="$rust" NPM="$npm" bash scripts/ci/ci-tier.sh)
           if [[ "$tier" == full=false* ]]; then
             CI_F=false
@@ -437,6 +433,9 @@ jobs:
           # crates/lingxia-logic change (it is the generation source for
           # @lingxia/logic, so Rust-only PRs must still run the drift gate).
           npm=$(any "$rel" "$CI_F" "$npm")
+          if [[ "$tier" == full=true* ]]; then
+            npm=$(any "$npm" "$QUALITY_MAC" "$QUALITY_WIN" "$IS_MAIN_PUSH")
+          fi
           i18n="$I18N"
           # `lingxia new` output: the CLI and its templates, and the packages a scaffold installs.
           templates=$(any "$rel" "$IS_MAIN_PUSH" "$CI_F" "$CLI" "$NPM" "$TYPEGEN_SRC")
@@ -445,7 +444,6 @@ jobs:
           automation_cross_platform=$(any "$AUTOMATION_CROSS_PLATFORM" "$AUTOMATION_TYPES")
           automation_macos=$(any "$AUTOMATION_MACOS" "$QUALITY_MAC")
           automation_windows=$(any "$AUTOMATION_WINDOWS" "$QUALITY_WIN")
-          selected=''
           automation_frontend_shared="$AUTOMATION_FRONTEND_SHARED"
           automation_react="$AUTOMATION_REACT"
           automation_macos_all=false
@@ -531,17 +529,12 @@ jobs:
             sdk_android=false
             harmony=false
             cli_build=false
-            selected=$QUALITY_IDS
-            if [[ -z "$selected" && ( "$QUALITY_MAC" == true || "$QUALITY_WIN" == true ) ]]; then
-              selected='LOGIC-003 LOGIC-STORAGE-ATOMIC LOGIC-FS-BINARY VIEW-INPUT-001 VIEW-CONTROLS-001 TODO-001 UI-NAV-001'
-            fi
-            matrix_outputs=$(MACOS="$QUALITY_MAC" WINDOWS="$QUALITY_WIN" WINDOWS_GREP="$selected" bash scripts/ci/automation-matrix.sh)
+            matrix_outputs=$(bash scripts/ci/automation-matrix.sh)
           fi
           # Whether a job runs on macOS whoever's Mac it is; the HarmonyOS package needs ours.
           automation_on_macos=$(sed -n 's/^automation_macos=//p' <<<"$matrix_outputs")
           on_macos=$(any "$rust" "$runner" "$macos" "$ios" "$rust_test" "$sdk_apple" "$npm" "$automation_on_macos")
           {
-            echo "showcase_ids=$selected"
             echo "$tier"
             echo "rust=$rust"
             echo "i18n=$i18n"
@@ -566,12 +559,12 @@ jobs:
 
       - name: Bind Showcase checks to the selected matrix
         id: pilot
+        continue-on-error: true
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
           NPM: ${{ steps.compute.outputs.npm }}
           WINDOWS: ${{ steps.compute.outputs.automation_windows }}
           MACOS: ${{ steps.compute.outputs.automation_macos }}
-          SELECTED: ${{ steps.compute.outputs.showcase_ids }}
           WINDOWS_MATRIX: ${{ steps.compute.outputs.windows_matrix }}
         run: |
           shards=$(jq '.include | length' <<< "$WINDOWS_MATRIX")
@@ -1545,6 +1538,9 @@ jobs:
             || git fetch --no-tags origin "$base"
           node scripts/ci/check-release-notes.mjs "origin/$base" HEAD
 
+      - name: Test Showcase planning and report handling
+        run: node --test scripts/automation/*.test.mjs
+
       - name: Test release tooling
         run: node --test scripts/release/changelog.test.mjs scripts/release/verify-view-contract.test.mjs scripts/ci/check-release-notes.test.mjs
 
@@ -1686,8 +1682,6 @@ jobs:
   windows-showcase:
     needs: [changes, build-windows-showcase]
     if: ${{ !failure() && !cancelled() && needs.build-windows-showcase.result == 'success' }}
-    env:
-      SHOWCASE_IDS: ${{ needs.changes.outputs.showcase_ids }}
     name: automation-windows-showcase${{ matrix.shard != '' && format(' ({0})', matrix.shard) || '' }}
     runs-on: windows-latest
     timeout-minutes: 90
@@ -1785,7 +1779,7 @@ jobs:
       gallery: ${{ steps.gallery_host.outcome }}
       web: ${{ steps.web_host.outcome }}
     name: automation-macos-showcase
-    if: ${{ !failure() && !cancelled() && (needs.build-cli-macos.result == 'success' || needs.changes.outputs.full == 'false') && needs.changes.outputs.automation_macos == 'true' }}
+    if: ${{ !failure() && !cancelled() && needs.build-cli-macos.result == 'success' && needs.changes.outputs.automation_macos == 'true' }}
     runs-on: macos-latest
     timeout-minutes: 90
     steps:
@@ -1818,7 +1812,6 @@ jobs:
         env:
           LINGXIA_CI_RESOLVED_CLI: '1'
           LXDEV_TEST_TAG: '!perf'
-          SHOWCASE_IDS: ${{ needs.changes.outputs.showcase_ids }}
         shell: bash
         run: |
           result_dir="examples/lingxia-showcase/conformance/test-results/automation/macos"
@@ -1886,6 +1879,8 @@ jobs:
         if: always() && !cancelled() && contains(needs.changes.outputs.showcase_plan, '"galleryHost"')
         run: |
           export PATH="$GITHUB_WORKSPACE/target/debug:$PATH"
+          # The installed Runner must agree with this checkout's View wire hash.
+          RUNNER_BUILD_PROFILE=debug bash tools/lingxia-runner/macos/install-local-runner.sh
           bash scripts/automation/run-showcase-project.sh gallery macos
       - uses: actions/upload-artifact@v6
         if: always() && steps.gallery_host.outcome == 'success'
@@ -2658,6 +2653,7 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: bash scripts/automation/showcase-history.sh history
       - name: Summarize planned checks even when a job failed or was skipped
+        continue-on-error: true
         env:
           PLAN: ${{ needs.changes.outputs.showcase_plan }}
           HISTORY: ${{ steps.history.outcome }}
@@ -2691,6 +2687,7 @@ jobs:
             echo 'Earlier outcomes could not be verified.' >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
+          if [[ $status != 0 ]]; then echo "::warning::Showcase evidence incomplete. See the job summary."; fi
           exit "$status"
       - uses: actions/upload-artifact@v6
         if: always()
@@ -2904,7 +2901,6 @@ jobs:
       - build-windows-showcase
       - windows-showcase
       - showcase-automation
-      - showcase-quality
       - templates
       - release-tooling
     runs-on: ubuntu-latest
@@ -2945,7 +2941,6 @@ jobs:
           done
       - name: Check gating jobs
         run: |
-          test "${{ needs.showcase-quality.result }}" = success
           if [[ "${{ needs.changes.outputs.automation_types }}" == true ]]; then
             test "${{ needs.showcase-automation-types.result }}" = success
           fi

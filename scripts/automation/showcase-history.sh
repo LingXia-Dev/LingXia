@@ -4,6 +4,11 @@
 set -euo pipefail
 out=$1
 repo="repos/$GITHUB_REPOSITORY/actions"
+if (( GITHUB_RUN_ATTEMPT > 1 )); then
+  mkdir -p "$out/$GITHUB_RUN_ID"
+  gh api --paginate --slurp "$repo/runs/$GITHUB_RUN_ID/jobs?filter=all&per_page=100" |
+    jq '[.[].jobs[] | {name,run_id,run_attempt,conclusion}]' > "$out/$GITHUB_RUN_ID/jobs.json"
+fi
 runs=$(gh api --paginate "$repo/workflows/ci.yml/runs?head_sha=$HEAD_SHA&per_page=100" \
   --jq '.workflow_runs[] | select(.event != "workflow_dispatch") | .id')
 for id in $(printf '%s\n' "$runs" "$GITHUB_RUN_ID" | sort -nu); do
