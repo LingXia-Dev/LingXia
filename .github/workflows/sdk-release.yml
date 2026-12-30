@@ -127,6 +127,39 @@ jobs:
           echo "Version verified: $workspace_version"
           echo "version=$workspace_version" >> "$GITHUB_OUTPUT"
 
+  view:
+    name: SDK / View compiler and types
+    needs: pre-check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+      - run: npm ci
+        working-directory: packages
+      - name: Pack the development package
+        working-directory: packages
+        env:
+          VERSION: ${{ needs.pre-check.outputs.version }}
+        run: |
+          set -euo pipefail
+          test "$(node -p "require('./lingxia-view/package.json').version")" = "$VERSION"
+          npm run build --workspace @lingxia/logic
+          node lingxia-view/scripts/sdk-runtime.mjs --check
+          npm pack --workspace @lingxia/view
+          tar -tzf "lingxia-view-$VERSION.tgz" > "$RUNNER_TEMP/view-files"
+          for file in engine/manifest.json engine/engine.js src/index.d.ts src/testing/index.js; do
+            grep -Fx "package/$file" "$RUNNER_TEMP/view-files"
+          done
+      - uses: actions/upload-artifact@v6
+        with:
+          name: sdk-view
+          path: packages/lingxia-view-*.tgz
+          if-no-files-found: error
+
   android:
     name: SDK / Android
     needs: pre-check
@@ -321,8 +354,8 @@ jobs:
 
   publish:
     name: Release / Publish SDK assets
-    needs: [pre-check, android, apple, harmony, harmony-watch]
-    if: always() && needs.pre-check.result == 'success' && (github.event_name != 'workflow_dispatch' || !inputs.dry_run)
+    needs: [pre-check, view, android, apple, harmony, harmony-watch]
+    if: always() && needs.pre-check.result == 'success' && needs.view.result == 'success' && (github.event_name != 'workflow_dispatch' || !inputs.dry_run)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

@@ -20,10 +20,25 @@ function repository(t) {
   mkdirSync(dirname(table), { recursive: true });
   const targets = (history) => writeFileSync(table, JSON.stringify({ oldest: "0.41", history }));
   targets({});
+  const engine = join(root, "crates/lingxia-view/src/engine");
+  mkdirSync(engine, { recursive: true });
+  writeFileSync(join(engine, "sdk-runtime.exports"), "h");
+  writeFileSync(join(engine, "sdk-runtime.js"), "initial");
   return {
     targets,
     contract(hash, abi = 7) {
       writeFileSync(source, `pub const VIEW_ABI: u32 = ${abi};\npub const VIEW_CONTRACT: &str = "${hash}";\n`);
+    },
+    runtime(names, code) {
+      const dir = join(root, "crates/lingxia-view/src/engine");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "sdk-runtime.exports"), names);
+      writeFileSync(join(dir, "sdk-runtime.js"), code);
+    },
+    retain(hash, code) {
+      const dir = join(root, "crates/lingxia-view/src/engine/sdk-runtimes");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, hash + ".js"), code);
     },
     reader(pair) {
       const dir = join(root, "crates/lingxia-view/src/engine");
@@ -58,6 +73,7 @@ test("a patch whose View contract is not its line's is stopped, and told the ver
   assert.equal(repo.verify("0.42.0").ok, false);
   assert.equal(repo.verify("1.0.0").ok, false);
   repo.reader("7/bbbb 7/aaaa");
+  repo.retain("7-aaaa", "initial");
   assert.ok(repo.verify("0.42.0").ok);
   repo.release("lingxia-view-v0.42.0");
   assert.equal(repo.verify("1.0.0").ok, false, "a released line needs a historical entry");
@@ -110,4 +126,39 @@ test("retired lines need no reader, supported lines require the original contrac
   assert.ok(repo.verify("0.42.0").ok);
   repo.targets({ "0.41": "7/wrong" });
   assert.equal(repo.verify("0.42.0").ok, false);
+});
+
+test("a patch preserves SDK imports and a historical reader retains its runtime", (t) => {
+  const repo = repository(t);
+  repo.contract("aaaa");
+  repo.runtime("h\n", "original");
+  repo.release("lingxia-sdk-v0.41.0");
+  repo.runtime("h\nnewHook\n", "changed");
+  assert.match(repo.verify("0.41.1").text, /changes the SDK View exports/);
+  repo.contract("bbbb");
+  repo.targets({ "0.41": "7/aaaa" });
+  repo.reader("7/bbbb 7/aaaa");
+  assert.match(repo.verify("0.42.0").text, /offline reopen/);
+  repo.retain("7-aaaa", "original");
+  assert.ok(repo.verify("0.42.0").ok);
+});
+
+test("shared contracts retain one runtime with the latest patch fixes", (t) => {
+  const repo = repository(t);
+  repo.contract("aaaa");
+  repo.runtime("h", "first");
+  repo.release("lingxia-sdk-v0.41.0");
+  repo.runtime("h", "second");
+  repo.release("lingxia-sdk-v0.42.0", "lingxia-sdk-v0.42.2");
+  repo.runtime("h", "fixed");
+  repo.release("lingxia-sdk-v0.42.10");
+  repo.targets({ "0.41": "7/aaaa", "0.42": "7/aaaa" });
+  repo.contract("aaaa", 8);
+  assert.match(repo.verify("0.43.0").text, /Ambiguous View ABI/);
+  repo.contract("bbbb");
+  repo.reader("7/bbbb 7/aaaa");
+  repo.retain("7-aaaa", "first");
+  assert.match(repo.verify("0.43.0").text, /0.42.10/);
+  repo.retain("7-aaaa", "fixed");
+  assert.ok(repo.verify("0.43.0").ok);
 });

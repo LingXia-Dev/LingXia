@@ -14,6 +14,7 @@ const flag = check ? ['--check'] : [];
 const node = script => [process.execPath, [script, ...flag]];
 const generators = [
   ['View contract', node('contracts/view/generate.mjs')],
+  ['SDK View runtime', node('packages/lingxia-view/scripts/sdk-runtime.mjs')],
   ['window feedback page', node('crates/lingxia/feedback/build.mjs')],
   ['desktop media preview page', node('crates/lingxia/preview/build.mjs')],
   ['Runner Inspector page', node('crates/lingxia/inspector/build.mjs')],

@@ -37,7 +37,7 @@ fn parse_manifest(source: &str) -> Result<Manifest, String> {
 }
 
 // Only explicit decoder and wire pairs extend the native contract.
-fn reader_abi(contract: &str) -> Option<u32> {
+pub(super) fn reader_abi(contract: &str) -> Option<u32> {
     if contract == CONTRACT {
         return Some(ABI);
     }

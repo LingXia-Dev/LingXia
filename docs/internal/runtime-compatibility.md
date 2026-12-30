@@ -31,7 +31,8 @@ and [reader floor](../../crates/lingxia-update/src/lib.rs) are independent.
 Raising the first stops new builds for a line. Raising the second blocks
 existing packages on that host. Neither follows the SDK version automatically.
 [View modules](view-authoring.md#module-compatibility) also need an exact
-reader for their ABI and contract.
+reader for their ABI and contract. GPU releases require a target of 0.41 or
+newer. The host reader supplies the JS runtime for that contract.
 
 ## Serving two host generations
 

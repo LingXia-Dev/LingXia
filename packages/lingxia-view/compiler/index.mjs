@@ -1445,7 +1445,7 @@ function validatePageAndCatalog(root, page, catalogs) {
   return { source, rel, base, catalog };
 }
 
-export async function buildPages(root, pages, output, catalogs = {}, { dev = false, messages: messagesPath, inputsRecord, chunks = true, looks, minify, languages = [] } = {}) {
+export async function buildPages(root, pages, output, catalogs = {}, { dev = false, messages: messagesPath, inputsRecord, chunks = true, sdkRuntime = false, looks, minify, languages = [] } = {}) {
   if (messagesPath === undefined || (messagesPath !== null && typeof messagesPath !== 'string')) throw TypeError('buildPages: `messages` is required: the compiled i18n index.js, or null');
   if (typeof inputsRecord !== 'string') throw TypeError('buildPages: `inputsRecord` is required: the file a dev build records its inputs in');
   const { version } = JSON.parse(await readFile(packagePath('package.json'), 'utf8'));
@@ -1574,7 +1574,9 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
   const baseBuildKey = cachePath
     ? JSON.stringify({ dev: Boolean(dev), version, compilerFp, strictClasses, logic, looks: looks ?? null, languages, chunks: Boolean(chunks), appColors: appColors.list, tsconfig, compiledMessages, appInputs })
     : '';
-  const chunkCacheKey = cachePath ? JSON.stringify({ baseBuildKey, scanPages }) : '';
+  // A dev session follows the checkout's sources. Bare hosts serve no modules.
+  const sdk = chunks && !dev && sdkRuntime;
+  const chunkCacheKey = cachePath ? JSON.stringify({ baseBuildKey, scanPages, sdk }) : '';
   const pageCacheKey = (page, chunkId, chunkBuildId) => {
     const catalog = catalogs[page] ?? { __names: [], __modes: {} };
     const effectiveMinify = minify ?? (Boolean(chunkId) && !dev);
@@ -1711,7 +1713,7 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
       tsconfig, runtimeRoot, publicEntry, jsx, compiledMessages, scanFiles,
     });
     chunk = await buildSharedChunk(root, output, {
-      version, dev, appColors: appColors.names, tsconfig, runtime, publicEntry, host, jsx, runtimeRoot,
+      version, dev, sdk, appColors: appColors.names, tsconfig, runtime, publicEntry, host, jsx, runtimeRoot,
       compiledMessages, sharedPackages, analyze: analyzeFile, writeAtomic, shimDir: dirname(recordPath),
     });
     warnPatterns(chunk.patterns);

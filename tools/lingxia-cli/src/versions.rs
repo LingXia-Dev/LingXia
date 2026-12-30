@@ -5,7 +5,7 @@
 //! - the embedded bridge runtime from `@lingxia/webview` (the JS the CLI ships)
 //! - Rong (a different product version)
 //!
-//! What is not: `@lingxia/webview|view|logic` or terminal-settings. Those resolve to
+//! What is not: `@lingxia/webview|logic` or terminal-settings. Those resolve to
 //! the latest published patch on this line (`~M.m.0`) at `lingxia new` / first fetch. Scaffolded crate deps use
 //! the same idea with the base patch as the floor (`~M.m.P`).
 
@@ -33,6 +33,32 @@ pub fn current_versions() -> LingXiaVersions {
 /// the latest published patch.
 pub fn npm_compat_range() -> String {
     minor_tilde_range(env!("LINGXIA_BRIDGE_VERSION"))
+}
+
+// Remove the pre-release workspace branch when the SDK pin moves to 0.41.
+pub fn sdk_supplies_view(sdk: &str) -> bool {
+    lingxia_control_protocol::dev_session::compat::line(sdk).is_some_and(|line| line >= (0, 41))
+}
+
+/// CLI hotfixes keep the SDK pin.
+pub fn view_spec(sdk: &str) -> String {
+    if !sdk_supplies_view(sdk) {
+        return minor_tilde_range(sdk);
+    }
+    format!(
+        "https://github.com/{}/releases/download/lingxia-sdk-v{sdk}/lingxia-view-{sdk}.tgz",
+        crate::github::release_repo()
+    )
+}
+
+pub fn view_install_spec() -> String {
+    let sdk = env!("LINGXIA_SDK_VERSION");
+    let spec = view_spec(sdk);
+    if sdk_supplies_view(sdk) {
+        spec
+    } else {
+        format!("@lingxia/view@{spec}")
+    }
 }
 
 /// Cargo requirement floored at this CLI's base patch (`~0.11.2`).
@@ -357,6 +383,11 @@ mod tests {
             );
             checked.push(name.to_string());
         }
+    }
+
+    #[test]
+    fn view_tarballs_follow_the_sdk_pin() {
+        assert!(view_spec("0.41.2").ends_with("/lingxia-sdk-v0.41.2/lingxia-view-0.41.2.tgz"));
     }
 
     #[test]

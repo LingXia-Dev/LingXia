@@ -1,7 +1,7 @@
 //! `lingxia upgrade` inside a project: after the CLI half, compare the
 //! project's LingXia line (major.minor of npm / crate / SDK pins) with this
 //! CLI. A newer line is printed and offered as a prompt; `--yes` applies
-//! without asking. Same-line patch drift is not a new version.
+//! without asking. Exact View asset pins also follow SDK patches.
 //!
 //! Pins the project owns, rewritten string-level so formatting stays put:
 //! `@lingxia/*` npm ranges, `@liulidesign/*` ones (to the Liuli line this CLI
@@ -41,22 +41,24 @@ const EXIT_UPGRADE_AVAILABLE: i32 = 10;
 const EXIT_CONFIRMATION_REQUIRED: i32 = 1;
 
 /// The project root for upgrade purposes. A host ancestor owns any embedded
-/// lxapp below it; `lxapp.json` is only the fallback for a standalone lxapp.
+/// lxapp or plugin below it.
 pub fn find_project_root() -> Option<PathBuf> {
     find_project_root_from(&std::env::current_dir().ok()?)
 }
 
 pub(crate) fn find_project_root_from(start: &Path) -> Option<PathBuf> {
-    let mut standalone_lxapp = None;
+    let mut standalone = None;
     for dir in start.ancestors() {
         if dir.join(crate::config::HOST_CONFIG_FILE).is_file() {
             return Some(dir.to_path_buf());
         }
-        if standalone_lxapp.is_none() && dir.join("lxapp.json").is_file() {
-            standalone_lxapp = Some(dir.to_path_buf());
+        if standalone.is_none()
+            && (dir.join("lxapp.json").is_file() || dir.join("lxplugin.json").is_file())
+        {
+            standalone = Some(dir.to_path_buf());
         }
     }
-    standalone_lxapp
+    standalone
 }
 
 /// One planned file rewrite, with human-readable change lines.
@@ -77,9 +79,9 @@ enum SdkStep {
 }
 
 struct UpgradePlan {
-    /// Every pin, for a project on an older line; on this CLI's own, the Liuli ranges behind it.
+    /// Every pin, for a project on an older line; on this CLI's own, outdated View assets and Liuli ranges.
     edits: Vec<Edit>,
-    /// `lxapp.json` floors; pending even when the pins are already current.
+    /// App and plugin floors; pending even when the pins are already current.
     min_runtime_edits: Vec<Edit>,
     sdk_steps: Vec<SdkStep>,
     sdk_version: String,
@@ -207,7 +209,7 @@ pub fn execute(root: &Path, check: bool, yes: bool) -> Result<i32> {
         write_edits(&prepared.min_runtime_edits)?;
         if !prepared.min_runtime_edits.is_empty() {
             println!();
-            println!("{} lxapp.json minRuntime updated.", "✓".green());
+            println!("{} minRuntime updated.", "✓".green());
         }
         let failures = apply_sdk_steps(root, &prepared.sdk_steps, &prepared.sdk_version);
         if !failures.is_empty() {
@@ -219,13 +221,8 @@ pub fn execute(root: &Path, check: bool, yes: bool) -> Result<i32> {
     if check {
         println!();
         println!(
-            "{} The project is on an older {} line; run `lingxia upgrade` and confirm to apply.",
-            "!".yellow(),
-            if prepared.line_behind() {
-                "LingXia"
-            } else {
-                "Liuli"
-            }
+            "{} Project dependencies have updates. Run `lingxia upgrade` and confirm to apply.",
+            "!".yellow()
         );
         return Ok(EXIT_UPGRADE_AVAILABLE);
     }
@@ -360,7 +357,13 @@ fn confirm_project_upgrade(prepared: &UpgradePlan, yes: bool) -> ProjectConfirma
             format!(" from {}.{}", project.0, project.1),
             format!("{}.{}", cli.0, cli.1),
         ),
-        _ => ("Liuli", String::new(), crate::versions::liuli_range()),
+        _ => {
+            return confirm(
+                yes,
+                "upgrade project dependencies",
+                "Apply the dependency updates listed above?",
+            );
+        }
     };
     confirm(
         yes,
@@ -522,16 +525,12 @@ fn plan_npm(root: &Path, lingxia: bool) -> Result<Vec<Edit>> {
     for package_json in find_package_jsons(root) {
         let content = fs::read_to_string(&package_json)
             .with_context(|| format!("read {}", package_json.display()))?;
-        let (content, mut changes) = if lingxia {
-            rewrite_npm_ranges(
-                &content,
-                LINGXIA,
-                &crate::versions::npm_compat_range(),
-                |_| true,
-            )
-        } else {
-            (content, Vec::new())
-        };
+        let (content, mut changes) = rewrite_npm_ranges(
+            &content,
+            LINGXIA,
+            &crate::versions::npm_compat_range(),
+            |_| lingxia,
+        );
         let (new_content, liuli) = rewrite_npm_ranges(&content, LIULI, &liuli_range, |spec| {
             is_line_behind(major_minor(spec), liuli_line)
         });
@@ -630,9 +629,17 @@ fn write_edits(edits: &[Edit]) -> Result<()> {
 fn plan_min_runtime(root: &Path) -> Result<Vec<Edit>> {
     let mut edits = Vec::new();
     let floor = crate::versions::min_runtime_floor();
-    for lxapp_json in find_lxapp_jsons(root) {
+    for lxapp_json in find_runtime_manifests(root) {
         let content = fs::read_to_string(&lxapp_json)
             .with_context(|| format!("read {}", lxapp_json.display()))?;
+        // An omitted plugin target already follows the CLI base line.
+        if lxapp_json.ends_with("lxplugin.json")
+            && serde_json::from_str::<serde_json::Value>(&content)?
+                .get("minRuntime")
+                .is_none()
+        {
+            continue;
+        }
         let (new_content, changes) = rewrite_lxapp_min_runtime(&content, &floor);
         if !changes.is_empty() {
             edits.push(Edit {
@@ -817,9 +824,10 @@ fn apply_sdk_steps(root: &Path, steps: &[SdkStep], sdk_version: &str) -> Vec<Str
     failures
 }
 
-fn find_lxapp_jsons(root: &Path) -> Vec<PathBuf> {
+fn find_runtime_manifests(root: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
     walk_named(root, "lxapp.json", &mut found);
+    walk_named(root, "lxplugin.json", &mut found);
     found.sort();
     found
 }
@@ -920,9 +928,54 @@ fn project_lingxia_crates() -> impl Iterator<Item = &'static str> {
     SDK_CRATES.iter().copied()
 }
 
-/// The npm scopes an upgrade moves, as a key of `package.json` starts.
-const LINGXIA: &str = "\"@lingxia/";
-const LIULI: &str = "\"@liulidesign/";
+const LINGXIA: &str = "@lingxia/";
+const LIULI: &str = "@liulidesign/";
+
+struct NpmEntry<'a> {
+    name: String,
+    spec: &'a str,
+    start: usize,
+    peer: bool,
+}
+
+// Borrow the raw JSON values so a version edit preserves formatting and field order.
+// Only the direct dependency maps own install specs. Overrides and metadata are user-owned.
+fn npm_entries<'a>(content: &'a str, scope: &str) -> Vec<NpmEntry<'a>> {
+    type Object<'a> = std::collections::BTreeMap<String, &'a serde_json::value::RawValue>;
+    let Ok(root) = serde_json::from_str::<Object>(content) else {
+        return Vec::new();
+    };
+    let mut entries = Vec::new();
+    for section in [
+        "dependencies",
+        "devDependencies",
+        "optionalDependencies",
+        "peerDependencies",
+    ] {
+        let Some(raw) = root.get(section) else {
+            continue;
+        };
+        let Ok(deps) = serde_json::from_str::<Object>(raw.get()) else {
+            continue;
+        };
+        for (name, value) in deps {
+            if !name.starts_with(scope) {
+                continue;
+            }
+            let Ok(spec) = serde_json::from_str::<&str>(value.get()) else {
+                continue;
+            };
+            entries.push(NpmEntry {
+                name,
+                spec,
+                start: spec.as_ptr() as usize - content.as_ptr() as usize,
+                peer: section == "peerDependencies",
+            });
+        }
+    }
+    entries.sort_unstable_by_key(|entry| entry.start);
+    entries
+}
 
 /// Rewrite each `"<scope>…": "<range>"` entry that `moves` to `range`, leaving
 /// non-version specs (`file:`, `link:`, `workspace:`, git/URLs) untouched.
@@ -932,71 +985,95 @@ fn rewrite_npm_ranges(
     range: &str,
     moves: impl Fn(&str) -> bool,
 ) -> (String, Vec<String>) {
+    rewrite_npm_specs(
+        content,
+        scope,
+        range,
+        &crate::versions::current_versions().sdk,
+        moves,
+    )
+}
+
+fn rewrite_npm_specs(
+    content: &str,
+    scope: &str,
+    range: &str,
+    sdk: &str,
+    moves: impl Fn(&str) -> bool,
+) -> (String, Vec<String>) {
     let mut changes = Vec::new();
+    let view_spec = crate::versions::view_spec(sdk);
     let mut out = String::with_capacity(content.len());
-    for line in content.split_inclusive('\n') {
-        out.push_str(&rewrite_npm_line(line, scope, range, &moves, &mut changes));
+    let mut copied = 0;
+    let mut migrated_peer = false;
+    for NpmEntry {
+        name,
+        spec,
+        start,
+        peer,
+    } in npm_entries(content, scope)
+    {
+        let view = name == "@lingxia/view" && !peer;
+        let range = if view { view_spec.as_str() } else { range };
+        // An SDK tarball is an exact pin. Even on the same line it needs
+        // an explicit upgrade, and a CLI hotfix must never roll it back.
+        let update = if view && let Some(version) = view_tarball_version(spec) {
+            matches!((semver::Version::parse(version), semver::Version::parse(sdk)),
+                (Ok(current), Ok(target)) if current < target)
+        } else {
+            is_version_range(spec) && (view || !spec.starts_with('>')) && moves(spec)
+        };
+        if update && spec != range {
+            migrated_peer |= peer && name == "@lingxia/view";
+            out.push_str(&content[copied..start]);
+            out.push_str(range);
+            copied = start + spec.len();
+            changes.push(format!("{name}: {spec} -> {range}"));
+        }
+    }
+    out.push_str(&content[copied..]);
+    if migrated_peer
+        && crate::versions::sdk_supplies_view(sdk)
+        && install_view_peer(&mut out, &view_spec)
+    {
+        changes.push(format!(
+            "devDependencies: add @lingxia/view from {view_spec}"
+        ));
     }
     (out, changes)
 }
 
-fn rewrite_npm_line(
-    line: &str,
-    scope: &str,
-    range: &str,
-    moves: &impl Fn(&str) -> bool,
-    changes: &mut Vec<String>,
-) -> String {
-    let mut out = String::with_capacity(line.len());
-    let mut copied_through = 0;
-    let mut search_from = 0;
-    while let Some((name, spec, value_start, value_end)) = next_npm_entry(line, scope, search_from)
-    {
-        // An open lower bound (`>=0.27.0`) already admits the new line.
-        if is_version_range(spec) && !spec.starts_with('>') && spec != range && moves(spec) {
-            out.push_str(&line[copied_through..value_start]);
-            out.push_str(range);
-            copied_through = value_end;
-            changes.push(format!("{name}: {spec} -> {range}"));
-        }
-        search_from = value_end + 1;
-    }
-    out.push_str(&line[copied_through..]);
-    out
-}
-
-fn next_npm_entry<'a>(
-    line: &'a str,
-    scope: &str,
-    search_from: usize,
-) -> Option<(&'a str, &'a str, usize, usize)> {
-    let mut cursor = search_from;
-    loop {
-        let key_start = line[cursor..].find(scope)? + cursor;
-        let key_end = line[key_start + 1..].find('"')? + key_start + 1;
-        let after_key = &line[key_end + 1..];
-        let delimiter_offset = after_key.find(|c: char| !c.is_whitespace())?;
-        let delimiter = key_end + 1 + delimiter_offset;
-        if line.as_bytes().get(delimiter) != Some(&b':') {
-            cursor = key_end + 1;
+// npm otherwise tries to auto-install a peer from the registry. Keep the
+// consumer's peer range and supply the SDK asset only for local development.
+fn install_view_peer(content: &mut String, spec: &str) -> bool {
+    type Object<'a> = std::collections::BTreeMap<String, &'a serde_json::value::RawValue>;
+    let Ok(root) = serde_json::from_str::<Object>(content) else {
+        return false;
+    };
+    let mut field = format!(r#""@lingxia/view": "{spec}""#);
+    let mut at = content.find('{').unwrap() + 1;
+    for section in ["dependencies", "optionalDependencies", "devDependencies"] {
+        let Some(raw) = root.get(section) else {
             continue;
+        };
+        let Ok(deps) = serde_json::from_str::<Object>(raw.get()) else {
+            return false;
+        };
+        if deps.contains_key("@lingxia/view") {
+            return false;
         }
-        let after_colon = &line[delimiter + 1..];
-        let value_quote_offset = after_colon.find(|c: char| !c.is_whitespace())?;
-        let value_quote = delimiter + 1 + value_quote_offset;
-        if line.as_bytes().get(value_quote) != Some(&b'"') {
-            cursor = key_end + 1;
-            continue;
+        if section == "devDependencies" {
+            at = raw.get().as_ptr() as usize - content.as_ptr() as usize + 1;
         }
-        let value_start = value_quote + 1;
-        let value_end = line[value_start..].find('"')? + value_start;
-        return Some((
-            &line[key_start + 1..key_end],
-            &line[value_start..value_end],
-            value_start,
-            value_end,
-        ));
     }
+    if !root.contains_key("devDependencies") {
+        field = format!(r#""devDependencies": {{{field}}}"#);
+    }
+    if !content[at..].trim_start().starts_with('}') {
+        field.push(',');
+    }
+    content.insert_str(at, &field);
+    true
 }
 
 /// Whether an npm dependency spec is a plain version range (as opposed to a
@@ -1156,18 +1233,26 @@ fn collect_project_versions(root: &Path) -> Vec<String> {
     versions
 }
 
+fn view_tarball_version(spec: &str) -> Option<&str> {
+    let (_, asset) = spec.split_once("/releases/download/lingxia-sdk-v")?;
+    let (version, _) = asset.split_once('/')?;
+    semver::Version::parse(version).ok()?;
+    (crate::versions::view_spec(version) == spec).then_some(version)
+}
+
 fn npm_range_specs(content: &str) -> Vec<String> {
-    let mut specs = Vec::new();
-    for line in content.lines() {
-        let mut search_from = 0;
-        while let Some((_, spec, _, value_end)) = next_npm_entry(line, LINGXIA, search_from) {
-            if is_version_range(spec) {
-                specs.push(spec.to_string());
+    npm_entries(content, LINGXIA)
+        .into_iter()
+        .filter_map(|entry| {
+            if entry.name == "@lingxia/view"
+                && !entry.peer
+                && let Some(version) = view_tarball_version(entry.spec)
+            {
+                return Some(version.to_owned());
             }
-            search_from = value_end + 1;
-        }
-    }
-    specs
+            is_version_range(entry.spec).then(|| entry.spec.to_owned())
+        })
+        .collect()
 }
 
 fn pinned_windows_sdk_version(root: &Path) -> Option<String> {
@@ -1205,6 +1290,76 @@ mod tests {
         "lingxia-device-io",
         "lingxia-native-codegen",
     ];
+
+    #[test]
+    fn sdk_tarballs_participate_in_upgrade_detection_but_custom_urls_stay_put() {
+        let url = crate::versions::view_spec("0.41.2");
+        let json = format!(r#"{{"dependencies":{{"@lingxia/view":"{url}"}}}}"#);
+        assert_eq!(npm_range_specs(&json), ["0.41.2"]);
+        let custom = json.replace("lingxia-view-0.41.2.tgz", "custom.tgz");
+        assert!(npm_range_specs(&custom).is_empty());
+        assert_eq!(
+            rewrite_npm_ranges(&custom, LINGXIA, "~0.42.0", |_| true).0,
+            custom
+        );
+    }
+
+    #[test]
+    fn view_peer_upgrade_supplies_a_local_install_without_replacing_an_existing_one() {
+        for extra in [
+            "",
+            r#""devDependencies":{},"#,
+            r#""devDependencies":{"other":"1"},"#,
+            r#""devDependencies":{"@lingxia/view":"file:../view"},"#,
+        ] {
+            let json = format!(r#"{{{extra}"peerDependencies":{{"@lingxia/view":"~0.40.0"}}}}"#);
+            let upgrade =
+                |text: &str| rewrite_npm_specs(text, LINGXIA, "~0.41.0", "0.41.2", |_| true);
+            let (out, _) = upgrade(&json);
+            let pkg: serde_json::Value = serde_json::from_str(&out).unwrap();
+            assert_eq!(pkg["peerDependencies"]["@lingxia/view"], "~0.41.0");
+            let expected = if extra.contains("file:") {
+                "file:../view".to_owned()
+            } else {
+                crate::versions::view_spec("0.41.2")
+            };
+            assert_eq!(pkg["devDependencies"]["@lingxia/view"], expected);
+            assert_eq!(upgrade(&out).0, out);
+        }
+    }
+
+    #[test]
+    fn view_patch_upgrades_only_older_managed_assets() {
+        let old = crate::versions::view_spec("0.41.1");
+        let json = format!(
+            r#"{{"overrides":{{"@lingxia/view":"~0.1.0"}},
+          "devDependencies":{{"@lingxia/view":
+            "{old}"}}}}"#
+        );
+        assert_eq!(npm_range_specs(&json), ["0.41.1"]);
+        let (new, edits) = rewrite_npm_specs(&json, LINGXIA, "~0.41.0", "0.41.2", |_| false);
+        assert_eq!(edits.len(), 1);
+        assert_eq!(
+            new,
+            json.replace(&old, &crate::versions::view_spec("0.41.2"))
+        );
+        assert_eq!(
+            rewrite_npm_specs(&new, LINGXIA, "~0.41.0", "0.41.1", |_| true).0,
+            new
+        );
+    }
+
+    #[test]
+    fn view_upgrade_migrates_installs_and_preserves_peer_ranges() {
+        let json = r#"{"dependencies":{"@lingxia/view":">=0.40.0"},
+            "peerDependencies": {"@lingxia/view":"~0.40.0"}}"#;
+        let (out, _) = rewrite_npm_specs(json, LINGXIA, "~0.41.0", "0.41.2", |_| true);
+        assert!(out.contains(&crate::versions::view_spec("0.41.2")));
+        assert!(out.contains(r#""peerDependencies": {"@lingxia/view":"~0.41.0"}"#));
+        let (next, _) =
+            rewrite_npm_specs(&out, LINGXIA, "~0.42.0", "0.42.0", |spec| spec == "0.41.2");
+        assert!(next.contains(&crate::versions::view_spec("0.42.0")));
+    }
 
     #[test]
     fn npm_ranges_are_rewritten_and_paths_kept() {
@@ -1330,11 +1485,13 @@ mod tests {
         let edits = planned(root);
         let npm = crate::versions::npm_compat_range();
         let liuli = crate::versions::liuli_range();
+        let view = crate::versions::view_spec(&crate::versions::current_versions().sdk);
         let app = &edits["lxapp/package.json"];
+        assert!(app.new_content.contains(&view));
         assert_eq!(
             app.changes,
             [
-                format!("@lingxia/view: ~0.1.0 -> {npm}"),
+                format!("@lingxia/view: ~0.1.0 -> {view}"),
                 format!("@liulidesign/core: ~0.0.1 -> {liuli}"),
                 format!("@liulidesign/jinshu: ^0.0.1 -> {liuli}"),
             ]
@@ -1614,6 +1771,35 @@ version = "metadata"
             find_project_root_from(&standalone_nested).as_deref(),
             Some(standalone.as_path())
         );
+    }
+
+    #[test]
+    fn upgrade_moves_explicit_plugin_targets_and_keeps_implicit_ones() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let plugin = root.join("plugin");
+        fs::create_dir_all(&plugin).unwrap();
+        let manifest = plugin.join("lxplugin.json");
+        fs::write(&manifest, r#"{"minRuntime":"0.1.0"}"#).unwrap();
+        fs::write(
+            plugin.join("package.json"),
+            r#"{"dependencies":{"@lingxia/view":"~0.1.0"}}"#,
+        )
+        .unwrap();
+        assert_eq!(find_project_root_from(&plugin).as_ref(), Some(&plugin));
+        assert_eq!(plan_min_runtime(&plugin).unwrap().len(), 1);
+        assert_eq!(plan_npm(&plugin, true).unwrap().len(), 1);
+        fs::write(root.join(crate::config::HOST_CONFIG_FILE), "app: {}").unwrap();
+        assert_eq!(find_project_root_from(&plugin).as_deref(), Some(root));
+        let edits = plan_min_runtime(root).unwrap();
+        assert_eq!(edits[0].path, manifest);
+        assert!(
+            edits[0]
+                .new_content
+                .contains(&crate::versions::min_runtime_floor())
+        );
+        fs::write(&manifest, "{}").unwrap();
+        assert!(plan_min_runtime(root).unwrap().is_empty());
     }
 
     #[test]

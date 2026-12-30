@@ -36,6 +36,8 @@ export interface BuildPagesOptions {
   readonly messages: string | null;
   readonly inputsRecord: string;
   readonly chunks?: boolean;
+  /** Only for a target whose SDK supplies View runtime v1 (0.41+). */
+  readonly sdkRuntime?: boolean;
   readonly looks?: Readonly<Record<string, Readonly<Record<string, string>>>> | null;
   readonly minify?: boolean;
   readonly languages?: readonly string[];

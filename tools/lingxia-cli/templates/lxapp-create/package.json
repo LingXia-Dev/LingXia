@@ -16,7 +16,7 @@
     "test:device": "lingxia dev --background && lxdev test tests/pages/"
   },
   "dependencies": {
-    "{{FRAMEWORK_PKG}}": "{{LINGXIA_FRAMEWORK_RANGE}}",
+    "{{FRAMEWORK_PKG}}": "{{FRAMEWORK_SPEC}}",
     "@lingxia/logic": "{{LINGXIA_FRAMEWORK_RANGE}}"{{FRAMEWORK_RUNTIME_DEPS}}
   },
   "devDependencies": {

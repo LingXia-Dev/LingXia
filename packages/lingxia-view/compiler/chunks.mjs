@@ -172,6 +172,7 @@ export async function discoverSharedPackages(root, pages, {
 export async function buildSharedChunk(root, output, {
   version,
   dev,
+  sdk,
   appColors,
   tsconfig,
   runtime,
@@ -191,7 +192,8 @@ export async function buildSharedChunk(root, output, {
     .map(({ abs, idx }) => `export * as __lxPkg_${idx} from ${JSON.stringify(abs)};`)
     .join('\n');
 
-  const chunkEntry = [
+  const sdkModule = 'lx:sdk-view/1';
+  const chunkEntry = sdk ? `export * from "${sdkModule}";\n${pkgExports}` : [
     `export * from ${JSON.stringify(publicEntry)};`,
     `export * from ${JSON.stringify(host)};`,
     `export { configureClasses, configureFonts, configureI18n, configureRelease, configureSourceMap, enableHotSwap, registerCatalogues, registerLanguageCatalogue } from ${JSON.stringify(runtime)};`,
@@ -212,6 +214,7 @@ export async function buildSharedChunk(root, output, {
     jsxFactory: 'h',
     jsxFragment: 'Fragment',
     inject: [jsx],
+    ...(sdk ? { external: [sdkModule] } : {}),
     logLevel: 'silent',
     tsconfigRaw: tsconfig,
     absWorkingDir: root,
@@ -219,7 +222,7 @@ export async function buildSharedChunk(root, output, {
     plugins: [boundedRuntime, {
       name: 'lingxia-view-chunk',
       setup(builder) {
-        builder.onResolve({ filter: viewImport }, ({ path }) => ({ path: viewModule(publicEntry, path) }));
+        builder.onResolve({ filter: viewImport }, ({ path }) => sdk ? { path: sdkModule, external: true } : { path: viewModule(publicEntry, path) });
         builder.onLoad({ filter: /\.css$/ }, () => ({ contents: '', loader: 'js' }));
         builder.onLoad({ filter: /\.json$/ }, async ({ path }) => {
           const names = new Set();
@@ -232,6 +235,11 @@ export async function buildSharedChunk(root, output, {
           return undefined;
         });
         builder.onLoad({ filter: scriptModule }, async ({ path }) => {
+          // Only the SDK linker understands this virtual import. Keep the
+          // published JSX entry usable by ordinary Node consumers.
+          if (sdk && pathKey(path) === pathKey(jsx)) {
+            return { contents: `export { h, Fragment, __lxFn, __lxIn, __lxOut } from "${sdkModule}";`, loader: 'js' };
+          }
           if (path.toLowerCase().startsWith(runtimeRoot)) return;
           const contents = await readFile(path, 'utf8');
           const owner = authored(root, path) ? null : packageOf(path);

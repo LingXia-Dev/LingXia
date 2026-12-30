@@ -15,7 +15,8 @@ version so it can ship hotfixes against an unchanged base.
 | Rust crates and `lxdev` | crates.io / GitHub Release | workspace version |
 | SDK (Apple/Android/Harmony) | GitHub Release | workspace version |
 | CLI and Runner | GitHub Release | CLI package version |
-| npm packages | npm registry | see npm compatibility below |
+| View development package | SDK GitHub Release | SDK version |
+| Other npm packages | npm registry | see npm compatibility below |
 
 ## npm compatibility
 
@@ -27,8 +28,12 @@ major.minor line. Patches may differ.
 
 - The CLI embeds the bridge runtime built from `@lingxia/webview`. Its build rejects
   a package version that differs from `package.metadata.lingxia.bridge-version`.
-- Types are not embedded. `lingxia new` uses `~M.m.0` to resolve the latest
-  published patch on the base runtime's line.
+- From 0.41, the SDK release attaches `lingxia-view-X.Y.Z.tgz` for the compiler,
+  TS declarations and Node tests. Scaffolds and upgrades use its URL, pinned to
+  the base SDK even on a CLI hotfix. Keep the package name for Liuli peers.
+  Projects installing Liuli need the View tarball as a direct dependency.
+  When upgrading a peer-only library, keep the peer range and install
+  the tarball as a devDependency so npm can resolve the peer locally.
 - The View compiler is not embedded either: the CLI runs the engine the
   project's `@lingxia/view` ships, and serves the `ENGINE_ABI` of every line in
   its build window ([view-authoring.md](view-authoring.md#compiler-hosts)).
@@ -51,11 +56,11 @@ that check.
 Liuli is released by hand, and no workspace release waits for it. The release PR of a new
 minor also moves Liuli's version and peer ranges: `version.sh` leaves them, the CLI bakes in
 the Liuli line of its own tree, and a CLI test fails on that PR until the ranges admit the new
-minor. Move them there, not before: on the old line the same test refuses the new range. Then
-publish in this order: component `npm` (the `@lingxia/view` that Liuli peers on), the Liuli
-workflow, then `all`, which skips what npm already has. `all` alone publishes the CLI before
-npm and Liuli; until both are there, `lingxia new` and `lingxia upgrade` write ranges npm has
-no version for.
+minor. Move them there, not before: on the old line the same test refuses the new range. For a new line,
+publish the crates, npm dependencies and SDK, then Liuli, then the CLI. The
+`all` workflow leaves Liuli to its independent release. Before the CLI tag,
+the workflow installs the View asset and the scaffold's Liuli range in a
+clean project. If Liuli is pending, publish it and retry `component=cli`.
 
 ## `minRuntime` is a build target
 
@@ -68,6 +73,13 @@ The CLI embeds its own View contract at build time. When moving to a new
 line, record the previous line’s first published `ABI/hash` in the
 [`view-lines.json` history](../../tools/lingxia-cli/src/commands/publish/view-lines.json)
 if it remains supported. Keep its [reader](view-authoring.md#module-compatibility).
+For a supported 0.41+ contract that differs from the new one, copy the newest
+released patch of the newest line sharing it from `src/engine/sdk-runtime.js`
+to `src/engine/sdk-runtimes/<abi>-<hash>.js` in `lingxia-view`. Bump `viewAbi`
+for incompatible JS changes or new required exports even when the native
+schema is unchanged. The release gate checks the retained bytes and checks
+the JS export list for an unchanged contract. Preserve the behavior and
+signatures of those exports in patch releases.
 Move `oldest` only when retiring a line. Fetch release tags and run
 `node scripts/release/verify-view-contract.mjs X.Y.Z` before release.
 
@@ -122,11 +134,13 @@ or skills root exists, so a home without agent tooling is never written to;
 
 ## `lingxia upgrade` mechanics
 
-The project half compares major.minor only. Applying a newer line updates:
+The project half compares major.minor for framework ranges. The exact View
+asset also follows newer SDK patches on the same line. Applying a newer line updates
 
 - `@lingxia/*` npm ranges, and those of the `@liulidesign/*` packages the project
   names, to the Liuli line the CLI scaffolds, then runs `npm install`;
-- each `lxapp.json` `minRuntime` to `M.m.0`, adding it when missing and never lowering it;
+- each app's and plugin's explicit `minRuntime` to `M.m.0` without lowering it.
+  Add missing app targets. Plugins without a target inherit the CLI base line.
 - managed LingXia requirements in local Cargo manifests, including support crates
   and `[workspace.dependencies]`, then runs targeted `cargo update -p ...`.
   Inline and expanded dependency tables are supported;

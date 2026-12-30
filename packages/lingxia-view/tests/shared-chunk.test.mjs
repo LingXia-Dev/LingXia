@@ -14,7 +14,7 @@ async function makeApp() {
   await writeFile(join(root, 'lxapp.json'), JSON.stringify({ appId: 'demo' }));
   await writeFile(
     join(root, 'pages', 'a', 'index.tsx'),
-    `import { useLocal } from '@lingxia/view';\nexport function render() { const [n] = useLocal(1); return <text>A {n}</text>; }\n`,
+    `import { useLocal } from '@lingxia/view';\nexport function render() { const n = useLocal(1); return <text>A {n.value}</text>; }\n`,
   );
   await writeFile(
     join(root, 'pages', 'b', 'index.tsx'),
@@ -277,19 +277,10 @@ const context = vm.createContext({
 });
 const source = readFileSync(join(dist, page), 'utf8');
 const manifest = JSON.parse(source.split('\\n', 1)[0].replace('// LingXia View module; ', ''));
-const abort = new Uint32Array(1), modules = new Map();
-vm.runInContext('let __lx_b = 0; const __lx_cp = () => { __lx_b = 1000; return false; };', context);
-const call = (text, module) => { vm.runInContext(text, context)(require, module, module.exports, abort); return module.exports; };
-function require(specifier) {
-  if (!modules.has(specifier)) {
-    const module = { exports: {} };
-    modules.set(specifier, module);
-    call(readFileSync(join(dist, '_view', specifier.slice('lx:view/'.length) + '.js'), 'utf8'), module);
-  }
-  return modules.get(specifier).exports;
-}
-call(source, { exports: {} });
-for (const tag of manifest.catalogueChunk ? [manifest.catalogueSource, language] : []) require(manifest.catalogueChunk + '/' + tag);
+import { loadScripts } from ${JSON.stringify(new URL('./support/script.mjs', import.meta.url).href)};
+const scripts = loadScripts(dist, context);
+scripts.run(source);
+for (const tag of manifest.catalogueChunk ? [manifest.catalogueSource, language] : []) scripts.require(manifest.catalogueChunk + '/' + tag);
 const buffer = context.__lingxiaDescribe(context.__lingxiaRender, { data: {}, env: { language } });
 process.stdout.write(JSON.stringify(buffer.filter(item => typeof item === 'string')));
 `;
@@ -317,10 +308,12 @@ test('a release chunked page renders through its chunk with its classes and cata
     );
     await writeFile(join(root, 'pages', 'b', 'index.tsx'), `import { Button } from '@liulidesign/kit';\nexport function render() { return <Button label="B" />; }\n`);
     const out = join(root, 'dist');
-    await build(root, ['pages/a/index.tsx', 'pages/b/index.tsx'], out, {}, { messages: join(root, '.lingxia', 'i18n', 'index.js') });
-    assert.deepEqual(renderChunked(out, 'pages/a/index.js').filter(text => text), ['Hello', 'Go']);
-    assert.deepEqual(renderChunked(out, 'pages/a/index.js', 'zh-CN').filter(text => text), ['你好', 'Go']);
-    assert.deepEqual(renderChunked(out, 'pages/b/index.js').filter(text => text), ['B']);
+    for (const sdkRuntime of [false, true]) {
+      await build(root, ['pages/a/index.tsx', 'pages/b/index.tsx'], out, {}, { sdkRuntime, messages: join(root, '.lingxia', 'i18n', 'index.js') });
+      assert.deepEqual(renderChunked(out, 'pages/a/index.js').filter(text => text), ['Hello', 'Go']);
+      assert.deepEqual(renderChunked(out, 'pages/a/index.js', 'zh-CN').filter(text => text), ['你好', 'Go']);
+      assert.deepEqual(renderChunked(out, 'pages/b/index.js').filter(text => text), ['B']);
+    }
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -349,6 +342,24 @@ test('an lxplugin emits shared View chunks', async () => {
     const match = cashier.match(/require\(["'](lx:view\/([0-9a-f]{12}))["']\)/);
     assert.ok(match, 'lxplugin GPU page imports shared View chunk');
     assert.ok(existsSync(join(out, '_view', `${match[2]}.js`)), 'shared chunk file exists for lxplugin');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('switching between SDK release and standalone compilation invalidates the chunk cache', async () => {
+  const root = await makeApp();
+  try {
+    for (const sdkRuntime of [true, false, true]) {
+      const out = join(root, 'dist');
+      await build(root, ['pages/a/index.tsx'], out, {}, { sdkRuntime });
+      const page = await readFile(join(out, 'pages/a/index.js'), 'utf8');
+      const id = /lx:view\/([a-f0-9]{12})/.exec(page)[1];
+      const chunk = await readFile(join(out, '_view', id + '.js'), 'utf8');
+      assert.equal(chunk.includes('lx:sdk-view/1'), sdkRuntime);
+      assert.equal(chunk.includes('__lingxiaRender'), !sdkRuntime);
+      assert.ok(renderChunked(out, 'pages/a/index.js').join('').includes('A 1'));
+    }
   } finally {
     await rm(root, { recursive: true, force: true });
   }

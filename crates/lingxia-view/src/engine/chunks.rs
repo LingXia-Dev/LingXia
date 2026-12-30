@@ -1,6 +1,6 @@
 //! Per-lxapp View chunk loading and specifier validation (`lx:view/<id>` and `lx:view/<id>/<lang>`).
 //!
-//! Only `lx:view/*` specifiers are accepted by `require`. Every other specifier (relative paths,
+//! Only `lx:view/*` specifiers reach the dist loader. Every other specifier (relative paths,
 //! `..`, absolute paths, bare packages) is rejected before any file is touched.
 
 use std::collections::HashMap;
@@ -194,6 +194,29 @@ mod tests {
             &format!("globalThis.__lingxiaRegisterCatalogue('{tag}', {messages});"),
             manifest(),
         )
+    }
+
+    #[test]
+    fn sdk_runtime_is_cached_per_context_and_never_resolved_from_dist() {
+        let loader: ChunkLoader = Arc::new(|_| panic!("SDK runtime reached dist"));
+        let source = script_module(
+            r#"const ui = require("lx:sdk-view/1");
+               if (ui !== require("lx:sdk-view/1") || ui.seen) throw Error("wrong realm");
+               ui.seen = true;
+               ui.publishHost(() => ui.h("text", {}, "SDK"), {}, "home");
+               ui.configureClasses([]);
+               ui.configureRelease();"#,
+            manifest(),
+        );
+        for _ in 0..2 {
+            let mut session = ViewSession::new_with_chunks(&source, false, loader.clone()).unwrap();
+            assert_eq!(session.layout(320, 640, 1.0).unwrap().nodes[0].text, "SDK");
+        }
+        let future = source.replace("lx:sdk-view/1", "lx:sdk-view/2");
+        let error = ViewSession::new_with_chunks(&future, false, loader)
+            .err()
+            .unwrap();
+        assert!(error.starts_with("VIEW_COMPAT:"), "{error}");
     }
 
     #[test]

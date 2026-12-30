@@ -40,6 +40,10 @@ stated in each chapter and checked the same way.
 
 ## Host compatibility
 
+GPU release pages require `minRuntime` 0.41.0 or later and use the JavaScript runtime
+inside the host SDK. The project still installs `@lingxia/view` for the
+compiler, types and tests. Use `lingxia upgrade` to move those together.
+
 A compiled page starts with a banner naming the exact View contract it was built for. The host runs
 it only if its own contract is the same, and checks before running any of the page's code; any other
 host refuses the page with `VIEW_COMPAT` and the user sees "update the app". Build the lxapp and the app

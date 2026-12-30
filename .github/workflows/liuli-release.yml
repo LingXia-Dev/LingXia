@@ -1,5 +1,5 @@
 # Liuli (@liulidesign/core, charts, jinshu) releases on its own version line,
-# apart from the LingXia workspace release. Publish the @lingxia/view its peer
+# apart from the LingXia workspace release. Release the SDK whose View version its peer
 # range names first. Versions already on npm are skipped.
 name: Release / Liuli npm
 run-name: Liuli v${{ inputs.version }}${{ inputs.dry_run && ' (dry run)' || '' }}

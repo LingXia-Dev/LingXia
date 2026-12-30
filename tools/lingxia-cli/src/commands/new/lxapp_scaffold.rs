@@ -276,8 +276,7 @@ fn describe_plugin_package(target_dir: &Path, vars: &HashMap<String, String>) ->
     // What a host takes by `package:`; npm would leave out the ignored build output.
     package["files"] = serde_json::json!(["lxplugin.json", format!("{PLUGIN_OUTPUT}/")]);
     if package["dependencies"].get("@lingxia/view").is_none() {
-        package["devDependencies"]["@lingxia/view"] =
-            vars["LINGXIA_FRAMEWORK_RANGE"].clone().into();
+        package["devDependencies"]["@lingxia/view"] = vars["LINGXIA_VIEW_SPEC"].clone().into();
     }
     fs::write(
         &path,
@@ -326,9 +325,7 @@ pub(super) fn build_framework_vars(
         "LINGXIA_BRIDGE_VERSION".to_string(),
         lingxia_bridge_version.to_string(),
     );
-    // One range for every @lingxia/* the scaffold writes. The CLI does not
-    // pin react/html/types individually; npm install takes the latest
-    // published patch on this major.minor.
+    // Registry dependencies follow the latest patch on this line.
     vars.insert(
         "LINGXIA_FRAMEWORK_RANGE".to_string(),
         crate::versions::minor_tilde_range(lingxia_bridge_version),
@@ -398,6 +395,14 @@ pub(super) fn build_framework_vars(
     } else {
         fw_runtime_deps.to_string()
     };
+    let view = crate::versions::view_spec(&versions.sdk);
+    let spec = if fw == "gpu" {
+        view.clone()
+    } else {
+        vars["LINGXIA_FRAMEWORK_RANGE"].clone()
+    };
+    vars.insert("FRAMEWORK_SPEC".into(), spec);
+    vars.insert("LINGXIA_VIEW_SPEC".into(), view);
     vars.insert("FRAMEWORK".to_string(), fw);
     vars.insert("FRAMEWORK_DISPLAY".to_string(), fw_display.to_string());
     vars.insert("FRAMEWORK_PKG".to_string(), fw_pkg.to_string());
@@ -970,7 +975,7 @@ mod tests {
 
         fs::write(
             lxapp.join("package.json"),
-            r#"{"name":"{{APP_PACKAGE_NAME}}","dependencies":{"{{FRAMEWORK_PKG}}":"{{LINGXIA_FRAMEWORK_RANGE}}","@lingxia/logic":"{{LINGXIA_FRAMEWORK_RANGE}}"{{FRAMEWORK_RUNTIME_DEPS}}},"devDependencies":{{{FRAMEWORK_DEV_DEPS_PREFIX}}{{FRAMEWORK_VITE_DEV_DEPS}}"typescript":"^5"}}"#,
+            r#"{"name":"{{APP_PACKAGE_NAME}}","dependencies":{"{{FRAMEWORK_PKG}}":"{{FRAMEWORK_SPEC}}","@lingxia/logic":"{{LINGXIA_FRAMEWORK_RANGE}}"{{FRAMEWORK_RUNTIME_DEPS}}},"devDependencies":{{{FRAMEWORK_DEV_DEPS_PREFIX}}{{FRAMEWORK_VITE_DEV_DEPS}}"typescript":"^5"}}"#,
         ).unwrap();
         fs::write(
             lxapp.join("lxapp.json"),

@@ -4,6 +4,9 @@
 # Generated files: identical bytes on every OS, so a Windows regenerate shows no drift.
 packages/lingxia-logic/api.json text eol=lf
 packages/lingxia-view/api.json text eol=lf
+crates/lingxia-view/src/engine/sdk-runtime.js text eol=lf linguist-generated
+crates/lingxia-view/src/engine/sdk-runtime.exports text eol=lf
+crates/lingxia-view/src/engine/sdk-runtimes/*.js text eol=lf linguist-generated
 packages/lingxia-logic/src/generated/** text eol=lf
 packages/lingxia-logic/src/testing/lx-mock-shape.ts text eol=lf
 crates/lingxia-logic/src/i18n_generated.rs text eol=lf

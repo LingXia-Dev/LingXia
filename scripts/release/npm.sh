@@ -9,13 +9,12 @@ usage() {
 Release LingXia npm packages.
 
 Usage:
-  scripts/release/npm.sh [--package webview|logic|view|test|all|liuli] [--publish] [--dry-run]
+  scripts/release/npm.sh [--package webview|logic|test|all|liuli] [--publish] [--dry-run]
 
 Options:
   --package <name>  Package set to process (default: all). `liuli` is Liuli's
                     published parts (core, charts, jinshu), released on their own
-                    version line (the Liuli release workflow), after the @lingxia/view
-                    they peer on; `all` never includes them.
+                    version line (the Liuli release workflow), after their View SDK; `all` never includes them.
                     A prerelease version publishes under its first identifier
                     as the dist-tag (0.31.0-preview.1 -> `preview`), never `latest`.
   --publish         Publish to npm registry.
@@ -50,13 +49,12 @@ if [[ "$PUBLISH" -eq 0 && "$DRY_RUN" -eq 0 ]]; then
   DRY_RUN=1
 fi
 
-ALL_TARGETS=("logic" "test" "view" "webview")
+ALL_TARGETS=("logic" "test" "webview")
 LIULI_TARGETS=("liuli-core" "liuli-charts" "liuli-jinshu")
 
 case "$PACKAGE_SET" in
   webview) targets=("webview") ;;
   logic) targets=("logic") ;;
-  view) targets=("view") ;;
   test) targets=("test") ;;
   all) targets=("${ALL_TARGETS[@]}") ;;
   liuli) targets=("${LIULI_TARGETS[@]}") ;;
@@ -67,7 +65,6 @@ pkg_dir() {
   case "$1" in
     webview) echo "$ROOT_DIR/packages/lingxia-webview" ;;
     logic) echo "$ROOT_DIR/packages/lingxia-logic" ;;
-    view) echo "$ROOT_DIR/packages/lingxia-view" ;;
     test) echo "$ROOT_DIR/packages/lingxia-test" ;;
     liuli-core) echo "$ROOT_DIR/packages/liuli/core" ;;
     liuli-charts) echo "$ROOT_DIR/packages/liuli/charts" ;;
@@ -82,6 +79,8 @@ verify_package_inventory() {
   for dir in "$ROOT_DIR"/packages/lingxia-*/; do
     [[ -f "${dir}package.json" ]] || continue
     name="$(node -p "require('${dir}package.json').name")"
+    # View is distributed as the SDK release's development tarball.
+    [[ "$name" == "@lingxia/view" ]] && continue
     if ! target="$(pkg_target_for_name "$name")"; then
       unmapped+=("$name")
     elif ! printf '%s\n' "${ALL_TARGETS[@]}" | grep -qx "$target"; then
@@ -125,7 +124,6 @@ verify_workflow_inventory() {
 pkg_target_for_name() {
   case "$1" in
     @lingxia/logic) echo "logic" ;;
-    @lingxia/view) echo "view" ;;
     @lingxia/test) echo "test" ;;
     @lingxia/webview) echo "webview" ;;
     *) return 1 ;;
@@ -139,7 +137,6 @@ const path = require("path");
 const root = process.argv[2];
 const targets = process.argv.slice(3);
 const dirOf = {
-  view: "packages/lingxia-view",
   logic: "packages/lingxia-logic",
   test: "packages/lingxia-test",
   webview: "packages/lingxia-webview",
