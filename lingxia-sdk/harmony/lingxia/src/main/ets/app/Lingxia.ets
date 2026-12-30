@@ -113,13 +113,6 @@ export class Lingxia {
   private static releaseListener: ((size: window.Size) => void) | null = null;
 
   /**
-   * Product-app entry point, paired with `LxAppNavigation`. Only stages the
-   * cheap, frame-independent pieces here; the heavy runtime boot is driven
-   * by `LxAppNavigation` after its first frame — the splash cover — is on
-   * screen, so the OS start window hands off to the cover in one beat
-   * instead of sitting through initialization.
-   */
-  /**
    * Runs [gate] each time an lx API needs a permission it lacks; `null`
    * prompts directly. Last write wins.
    */
@@ -127,10 +120,20 @@ export class Lingxia {
     PermissionGates.gate = gate;
   }
 
-  public static quickStart(context: common.UIAbilityContext, windowStage: window.WindowStage): void {
+  private static renderProcessMode: webview.RenderProcessMode | null = null;
+
+  /**
+   * Stage product-app startup. LxAppNavigation boots the runtime after
+   * its first frame so the OS start window hands off directly to the cover.
+   * The default isolates each Web in its own renderer across the process.
+   * Pass null to keep the host's existing ArkWeb mode, or supply it explicitly.
+   */
+  public static quickStart(context: common.UIAbilityContext, windowStage: window.WindowStage,
+    renderProcessMode: webview.RenderProcessMode | null = webview.RenderProcessMode.MULTIPLE): void {
     if (LxApp.getInstance().getHomeAppId() !== null) {
       return;
     }
+    Lingxia.renderProcessMode = renderProcessMode;
     Lingxia.context = context;
     PermissionManager.initialize(context);
     Lingxia.windowStage = windowStage;
@@ -198,7 +201,11 @@ export class Lingxia {
       return;
     }
 
-    // Initialize WebEngine after schemes are registered
+    // ArkWeb can reuse a closing sheet's renderer for its replacement just
+    // before fast shutdown, terminating the new page too. Isolate each Web.
+    if (Lingxia.renderProcessMode !== null) {
+      webview.WebviewController.setRenderProcessMode(Lingxia.renderProcessMode);
+    }
     webview.WebviewController.initializeWebEngine();
 
     hilog.info(DOMAIN, TAG, `Calling lingxiaInit with callback and file system paths (FIRST AND ONLY TIME)`);
