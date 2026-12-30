@@ -5,18 +5,70 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { LX_REQUIRED_RUNTIME_SHAPE_NAMES } from '@lingxia/test/runner';
+import manifest from '../logic-api-coverage.mjs';
+
+function check(t, cases, overrides = {}, features = false) {
+  const dir = mkdtempSync(join(tmpdir(), 'showcase-covers-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const report = join(dir, 'report.json');
+  writeFileSync(report, JSON.stringify({
+    total: cases.length, partial: false, filtered: false, meta: { platform: 'android' }, cases, ...overrides,
+  }));
+  const script = features ? '../feature-coverage.mjs' : '../scripts/check-covers.mjs';
+  const args = features ? ['--report', report] : [report];
+  return spawnSync(process.execPath, [fileURLToPath(new URL(script, import.meta.url)), ...args], { encoding: 'utf8' });
+}
 
 for (const status of ['failed', 'timeout', 'xpass']) {
-  test(`covers rejects a complete run containing ${status}`, () => {
-    const dir = mkdtempSync(join(tmpdir(), 'showcase-covers-'));
-    try {
-      const report = join(dir, 'report.json');
-      writeFileSync(report, JSON.stringify({total:1, partial:false, filtered:false, cases:[{status}]}));
-      const result = spawnSync(process.execPath, [fileURLToPath(new URL('../scripts/check-covers.mjs', import.meta.url)), report], {encoding:'utf8'});
-      assert.equal(result.status, 2, result.stderr);
-      assert.match(result.stderr, /empty or failing run/);
-    } finally {
-      rmSync(dir, {recursive:true, force:true});
-    }
+  test(`covers rejects a complete run containing ${status}`, t => {
+    const result = check(t, [{ status }, { status: 'passed' }]);
+    assert.equal(result.status, 2, result.stderr);
+    assert.match(result.stderr, /empty or failing run/);
   });
 }
+
+test('both coverage checks refuse incomplete or unreliable reports', t => {
+  for (const overrides of [
+    { partial: true }, { filtered: true }, { total: 2 }, { meta: {} },
+    { run_errors: [{ message: 'teardown failed' }] }, { state: 'cancelled' }, { error: { message: 'run failed' } },
+    { cases: [{ status: 'passed', flaky: true }] },
+  ]) {
+    for (const features of [false, true]) {
+      const result = check(t, [{ status: 'passed' }], overrides, features);
+      assert.equal(result.status, 2, result.stderr);
+    }
+  }
+});
+
+test('Logic needs the right tag on the passing owner, including platform overrides', t => {
+  const owners = new Map();
+  for (const { api, mode, owner, owners: overrides } of manifest.apis) {
+    if (mode !== 'automated') continue;
+    const id = overrides?.android ?? owner;
+    if (id.startsWith('PEND-')) continue;
+    if (!owners.has(id)) owners.set(id, { id, status: 'passed', covers: [] });
+    owners.get(id).covers.push(api);
+  }
+  const unrelated = { id: 'UNRELATED', status: 'passed', covers: [...LX_REQUIRED_RUNTIME_SHAPE_NAMES] };
+  const cases = [...owners.values(), unrelated];
+  const ok = check(t, cases);
+  assert.equal(ok.status, 0, ok.stderr);
+  owners.get('NAV-REUSE-001').status = 'skipped';
+  unrelated.covers.push('lx.nav.go', 'PageHandle.opened', 'lx.nav.open');
+  owners.get('NAV-SHEET-001').covers = [];
+  const result = check(t, cases);
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /lx.nav.go \(NAV-REUSE-001\)/);
+  assert.match(result.stderr, /lx.nav.open \(NAV-SHEET-001\)/);
+});
+
+test('a tap on a different feature cannot supply every tag in a report', t => {
+  const result = check(t, [{
+    id: 'PULL-002', covers: ['page:pullToRefresh', 'view:slider'],
+    status: 'passed', steps: [{ name: 'page.click' }],
+  }], {}, true);
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /UNCOVERED view:slider/);
+  assert.doesNotMatch(result.stderr, /UNCOVERED page:pullToRefresh/);
+});

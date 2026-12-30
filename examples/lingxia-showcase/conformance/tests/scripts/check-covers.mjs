@@ -5,6 +5,7 @@ import {
   LX_REQUIRED_RUNTIME_SHAPE_NAMES,
 } from '@lingxia/test/runner';
 import manifest from '../logic-api-coverage.mjs';
+import { fullReportProblem } from './full-report.mjs';
 
 const reportPath = process.argv[2] ?? process.env.LXDEV_TEST_REPORT;
 if (!reportPath) {
@@ -14,36 +15,27 @@ if (!reportPath) {
 }
 
 const report = JSON.parse(fs.readFileSync(path.resolve(reportPath), 'utf8'));
-if (report.partial) {
-  console.error('refusing to refresh covers from a partial report');
-  process.exit(2);
-}
-if (report.filtered) {
-  console.error('refusing to refresh covers from a filtered selection run');
+const problem = fullReportProblem(report);
+if (problem) {
+  console.error(`refusing to refresh covers from ${problem}`);
   process.exit(2);
 }
 
-if (!(report.total > 0) || (report.cases ?? []).some(item => ['failed', 'timeout', 'xpass'].includes(item.status))
-    || ['failed', 'timeout', 'xpass'].some(status => Number(report[status] ?? 0) > 0)) {
-  console.error('refusing to refresh covers from an empty or failing run');
-  process.exit(2);
-}
-
-const passing = (report.cases ?? []).filter((item) => item.status === 'passed');
+const passing = report.cases.filter((item) => item.status === 'passed');
 const covered = new Set(passing.flatMap((item) => item.covers ?? []));
-const passed = new Set(passing.map((item) => item.id));
 // A requirement with `targets` is owed only by those platforms, and by each platform it names an
 // `owners` entry for; a run on any other platform neither proves nor fails it. A platform's own
 // owner must itself pass on that platform; a PEND stub there leaves the API pending.
-const platform = String(report.meta?.platform ?? '').toLowerCase();
+const platform = report.meta.platform.toLowerCase();
 
 const missingLogic = manifest.apis.flatMap((requirement) => {
   if (requirement.mode !== 'automated') return [];
-  const own = platform ? requirement.owners?.[platform] : undefined;
-  if (own?.startsWith('PEND-')) return [];
-  if (own) return passed.has(own) && covered.has(requirement.api) ? [] : [`${requirement.api} (${own})`];
-  if (requirement.targets && platform && !requirement.targets.includes(platform)) return [];
-  return covered.has(requirement.api) ? [] : [requirement.api];
+  const override = requirement.owners?.[platform];
+  if (!override && requirement.targets && !requirement.targets.includes(platform)) return [];
+  const owner = override ?? requirement.owner;
+  if (owner.startsWith('PEND-')) return [];
+  return passing.some(c => c.id === owner && c.covers?.includes(requirement.api))
+    ? [] : [`${requirement.api} (${owner})`];
 });
 const missingShapes = LX_REQUIRED_RUNTIME_SHAPE_NAMES.filter((name) => !covered.has(name));
 

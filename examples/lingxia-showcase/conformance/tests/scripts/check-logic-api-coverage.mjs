@@ -7,6 +7,7 @@ import {
   LX_RUNTIME_SURFACES,
 } from '@lingxia/test/runner';
 import manifest from '../logic-api-coverage.mjs';
+import { platforms } from './full-report.mjs';
 
 const root = path.resolve(import.meta.dirname, '../..');
 // The Logic it checks is the showcase's; the specs live here.
@@ -372,13 +373,14 @@ function filesBelow(directory, suffix) {
 
 function specCoverage() {
   const result = new Map();
-  // The specs every showcase shares ship in @lingxia/test; one counts when this example's
-  // tests import it, which puts it in the tests project.
+  // shared.test.ts imports even the specs disabled for GPU pages.
   const shared = fs.realpathSync(path.join(root, 'node_modules/@lingxia/test/showcase'));
+  const { skip } = JSON.parse(fs.readFileSync(path.join(root, 'tests/shared-specs.json'), 'utf8'));
   const imported = (file) => programs.some((candidate) => candidate.getSourceFile(file));
   const files = [
     ...filesBelow(path.join(root, 'tests'), '.test.ts'),
-    ...filesBelow(shared, '.test.ts').filter(imported),
+    ...filesBelow(shared, '.test.ts').filter(file =>
+      imported(file) && !Object.hasOwn(skip, path.relative(shared, file).replaceAll('\\', '/'))),
   ];
   for (const file of files) {
     const ast = sourceFile(file);
@@ -414,13 +416,12 @@ const declared = new Map(manifest.apis.map((entry) => [entry.api, entry]));
 const specs = specCoverage();
 const missing = [...scanned.keys()].filter((api) => !declared.has(api));
 const stale = [...declared.keys()].filter((api) => !scanned.has(api));
-const PLATFORMS = ['android', 'ios', 'harmony', 'macos', 'windows'];
 const invalid = manifest.apis.filter((entry) => (
   !entry.api
   || !['automated', 'external-fixture', 'external-ui', 'destructive'].includes(entry.mode)
   || !entry.owner
   || (entry.owners !== undefined && (entry.mode !== 'automated'
-    || Object.entries(entry.owners).some(([platform, owner]) => !PLATFORMS.includes(platform) || typeof owner !== 'string' || !owner)))
+    || Object.entries(entry.owners).some(([platform, owner]) => !platforms.includes(platform) || typeof owner !== 'string' || !owner)))
 ));
 const duplicates = manifest.apis
   .map(({ api }) => api)

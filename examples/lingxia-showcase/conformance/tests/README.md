@@ -106,8 +106,12 @@ for the whole suite without file-specific reset hooks: cold-start, permission,
 and host-window contracts cannot share a generic relaunch reset.
 
 Failure forensics (screenshot + route/state) are attached by `@lingxia/test`.
-The covers gate (`tests/scripts/check-covers.mjs`) only refreshes from a full
-unfiltered passing `report.json`.
+Both `tests/scripts/check-covers.mjs` and `feature-coverage.mjs --report` need a
+complete, unfiltered run on a known platform, free of failures and flaky passes.
+For each automated Logic API the platform owner (or the default owner) must
+pass with that API in its own `covers`. A skipped shared file cannot own an API.
+The feature check matches actions to the spec's source claims by ID or, for
+unnamed specs, literal title. It checks the inventory, not the effect of a gesture.
 
 ## Cross-platform policy
 
