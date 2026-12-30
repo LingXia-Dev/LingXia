@@ -481,3 +481,29 @@ test('screenshots: viewport, full page, element, annotated', {
   expect((annotated.marks ?? []).every((mark) => /^e\d+$/.test(mark.ref) && mark.box.width > 0)).toBe(true);
   expect(await browser.eval<number>({ tab, js: "document.querySelectorAll('lingxia-page-marks').length" })).toBe(0);
 });
+
+test('browser persists a fixture preference across reload and removes exactly that preference', {
+  id: 'BROWSER-PREFERENCE-001',
+  covers: ['BrowserDriver.wait', 'BrowserCookies.set', 'BrowserCookies.list', 'BrowserCookies.delete'],
+}, async t => {
+  const { browser, tab } = await openForm(t);
+  const name = 'lx_theme_' + Date.now();
+  const path = '/browser/';
+  const preferences = async () => (await browser.cookies.list({ tab }))
+    .filter(c => c.name === name && c.path === path);
+  expect(await preferences()).toEqual([]);
+  const remove = async () => {
+    for (const { domain } of await preferences()) await browser.cookies.delete({ tab, name, domain, path });
+  };
+  t.defer(remove);
+  for (const value of ['dark', 'light']) {
+    await browser.cookies.set({ tab, url: FORM_URL, name, path, value });
+    await browser.reload({ tab });
+    await browser.wait({ tab, loaded: true });
+    await expect.poll(async () => (await preferences()).map(c => c.value)).toEqual([value]);
+    await browser.wait({ tab, js: `document.cookie.split('; ').includes('${name}=${value}')` });
+  }
+  await remove();
+  await expect.poll(preferences).toEqual([]);
+  await browser.wait({ tab, js: `!document.cookie.split('; ').some(c => c.startsWith('${name}='))` });
+});
