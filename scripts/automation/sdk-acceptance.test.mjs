@@ -26,3 +26,20 @@ test('Apple SDK needs both hosts and the exact bytes tested', async t => {
   delete receipt.targets.ios;
   assert.throws(() => verify(manifest, receipt));
 });
+
+test('merged SDK artifacts exclude the compiler and checksums, never unknown SDKs', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'sdk-test-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const sha = 'b'.repeat(40);
+  writeFileSync(join(dir, 'lingxia-view-0.41.0.tgz'), 'compiler');
+  writeFileSync(join(dir, 'SHASUMS256-0.41.0-apple.txt'), 'checksums');
+  await assert.rejects(candidate(dir, sha), /No SDK artifacts/);
+  for (const pkg of ['android-maven-0.41.0.zip', 'apple-source-0.41.0.zip', 'harmony-0.41.0.har']) {
+    writeFileSync(join(dir, 'lingxia-sdk-' + pkg), pkg);
+  }
+  const manifest = await candidate(dir, sha);
+  assert.deepEqual(Object.keys(manifest.targets).sort(), ['android', 'harmony', 'ios', 'macos']);
+  assert.throws(() => verify(manifest, manifest), 'A candidate alone does not prove device acceptance');
+  writeFileSync(join(dir, 'lingxia-sdk-other-0.41.0.zip'), 'unknown');
+  await assert.rejects(candidate(dir, sha), /lingxia-sdk-other/);
+});

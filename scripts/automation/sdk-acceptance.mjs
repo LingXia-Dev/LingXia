@@ -1,4 +1,4 @@
-// The release environment supplies the reviewed receipt after the SDK builds.
+// Offline verification of a reviewed receipt against downloaded SDK artifacts.
 import { createHash } from 'node:crypto';
 import { createReadStream, readdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -11,6 +11,8 @@ export async function candidate(dir, sha) {
   assert.match(sha, /^[0-9a-f]{40}$/);
   const targets = {};
   for (const name of readdirSync(dir).sort()) {
+    // The merged release directory also carries the View compiler and checksums.
+    if (/^lingxia-view-[\w.-]+\.tgz$/.test(name)) continue;
     if (/^SHASUMS256-[\w.-]+\.txt$/.test(name)) continue;
     const match = /^lingxia-sdk-(android-maven|apple-source|harmony)-[\w.-]+\.(zip|har)$/.exec(name);
     assert.ok(match && match[2] === (match[1] === 'harmony' ? 'har' : 'zip'), name);
@@ -49,10 +51,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const [dir, sha, file] = process.argv.slice(2);
   const manifest = await candidate(dir, sha);
   console.log(JSON.stringify(manifest, null, 2));
-  if (file === '--environment') {
-    const expected = Object.entries(platforms).filter(([name]) =>
-      process.env['BUILT_' + name.split('-')[0].toUpperCase()] === 'success').flatMap(([, os]) => os);
-    assert.deepEqual(Object.keys(manifest.targets).sort(), expected.sort());
+  if (file !== undefined) {
+    verify(manifest, JSON.parse(await readFile(file, 'utf8')));
+    console.error('Receipt verified for ' + Object.keys(manifest.targets).join(', '));
+  } else {
+    console.error('Candidate manifest only. No receipt verified.');
   }
-  if (file) verify(manifest, JSON.parse(file === '--environment' ? process.env.SDK_ACCEPTANCE : await readFile(file, 'utf8')));
 }

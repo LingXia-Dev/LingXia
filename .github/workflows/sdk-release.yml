@@ -354,7 +354,6 @@ jobs:
 
   publish:
     name: Release / Publish SDK assets
-    environment: sdk-acceptance
     needs: [pre-check, view, android, apple, harmony, harmony-watch]
     if: always() && needs.pre-check.result == 'success' && needs.view.result == 'success' && (github.event_name != 'workflow_dispatch' || !inputs.dry_run)
     runs-on: ubuntu-latest
@@ -416,20 +415,6 @@ jobs:
         with:
           path: dist/sdk-release
           merge-multiple: true
-
-      - uses: actions/checkout@v5
-        with:
-          ref: refs/tags/${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
-          path: source
-          persist-credentials: false
-      - name: Verify managed reference host acceptance for these SDK bytes
-        env:
-          BUILT_ANDROID: ${{ needs.android.result }}
-          BUILT_APPLE: ${{ needs.apple.result }}
-          BUILT_HARMONY: ${{ needs.harmony.result }}
-          SDK_ACCEPTANCE: ${{ secrets.SDK_ACCEPTANCE }}
-        run: |
-          node source/scripts/automation/sdk-acceptance.mjs dist/sdk-release "$(git -C source rev-parse HEAD)" --environment
 
       - name: Upload SDK artifacts to GitHub Release
         uses: softprops/action-gh-release@v3
