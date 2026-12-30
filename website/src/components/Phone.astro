@@ -1,0 +1,28 @@
+---
+// A recorded frame in a plain phone body. The status bar is the system's, so it is drawn here: the
+// recording leaves its place empty. `sizes` is the width the phone is shown at.
+import { Image } from 'astro:assets';
+import type { ImageMetadata } from 'astro';
+
+interface Props {
+  src: ImageMetadata;
+  alt: string;
+  sizes: string;
+  /** The colour of the status bar: light on a dark top, or dark. */
+  bar?: 'light' | 'dark';
+  eager?: boolean;
+  /** The page's title, which the host draws over the recording. */
+  title?: string;
+  class?: string;
+}
+const { src, alt, sizes, bar = 'dark', eager = false, title, class: className } = Astro.props;
+---
+
+<div class:list={['phone', className]}>
+  <div class="phone-bar" style={`color:${bar === 'light' ? '#fff' : '#12161c'}`} aria-hidden="true">
+    <span>9:41</span><i></i>
+    <svg viewBox="0 0 46 12" fill="currentColor"><rect y="7" width="3" height="5" rx="1"/><rect x="4.5" y="5" width="3" height="7" rx="1"/><rect x="9" y="2.5" width="3" height="9.5" rx="1"/><rect x="13.5" width="3" height="12" rx="1"/><rect x="22.6" y=".6" width="20" height="10.8" rx="3.2" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".55"/><rect x="24.4" y="2.4" width="14.5" height="7.2" rx="1.8"/><path d="M44 4v4c1-.3 1.6-1 1.6-2S45 4.300 44 4Z" opacity=".6"/></svg>
+  </div>
+  {title && <p class="phone-title" aria-hidden="true">{title}</p>}
+  <Image src={src} alt={alt} widths={[320, 480, 640, 828]} sizes={sizes} loading={eager ? 'eager' : 'lazy'} fetchpriority={eager ? 'high' : 'auto'} class="block h-auto w-full" />
+</div>

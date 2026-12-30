@@ -1,21 +1,30 @@
-// A recorded lxdev session on samples/packing.tsx in the LingXia Runner (0.40.0), trimmed to the lines
-// that matter. Record it again when the CLI's output changes; do not edit the output by hand.
+// A recorded lxdev session on capture/pages/packing in the LingXia Runner (0.41.0), once in each language,
+// trimmed to the lines that matter. Record it again when the CLI's output changes; do not edit it by hand.
+import testEn from '../../capture/tests/pages/packing.test.ts?raw';
+import testZh from '../../capture/tests/pages/packing.zh.test.ts?raw';
+import type { Lang } from '~/i18n/ui';
+
 type Line = { cmd: string; out?: undefined } | { out: string; cmd?: undefined };
 
-export const SESSION: Line[] = [
+const session = (rows: string[], ref: string, test: string): Line[] => [
   { cmd: 'lingxia dev --background' },
   { out: 'Dev session ready.' },
   { cmd: 'lxdev page snapshot' },
-  { out: '- button "Tent and poles ✓" [ref=e17]' },
-  { out: '- button "Sleeping bags ✓" [ref=e20]' },
-  { out: '- button "Stove and fuel" [ref=e23]' },
-  { out: '- button "Rain jackets" [ref=e26]' },
-  { out: '- button "First-aid kit" [ref=e29]' },
-  { out: '- textbox "New item" [ref=e33]' },
-  { out: '- button "Add" [ref=e34] [disabled]' },
-  { cmd: 'lxdev page click --ref e23' },
-  { cmd: 'lxdev test tests/pages/packing.test.ts' },
-  { out: '→ [1/1] packing an item checks it off' },
-  { out: '✓ passed packing an item checks it off [gpu] (0.80s)' },
-  { out: '1 passed, 0 failed, 0 skipped, 0 timeout, 0 xfail, 0 xpass (1 cases, 0.8s)' },
+  ...rows.map((out) => ({ out })),
+  { out: '…' },
+  { cmd: `lxdev page click --ref ${ref}` },
+  { cmd: `lxdev test ${test}` },
 ];
+
+export const SESSION: Record<Lang, Line[]> = {
+  en: [
+    ...session(['- button "Tent and poles ✓" [ref=e10261]', '- button "Sleeping bags ✓" [ref=e10264]', '- button "Stove and fuel" [ref=e10267]'], 'e10267', 'tests/pages/packing.test.ts'),
+    { out: '✓ passed in 0.9s' },
+  ],
+  zh: [
+    ...session(['- button "帐篷和支杆 ✓" [ref=e25601]', '- button "睡袋 ✓" [ref=e25604]', '- button "炉子和燃料" [ref=e25607]'], 'e25607', 'tests/pages/packing.zh.test.ts'),
+    { out: '✓ passed in 0.9s' },
+  ],
+};
+
+export const TEST: Record<Lang, string> = { en: testEn.trimEnd(), zh: testZh.trimEnd() };

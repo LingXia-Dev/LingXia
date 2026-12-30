@@ -4,8 +4,12 @@ import { Image } from 'astro:assets';
 import SectionHeading from './SectionHeading.astro';
 import Icon from './Icon.astro';
 import PlatformIcon from './PlatformIcon.astro';
-import shot from '~/assets/screens/sample-packing.webp';
-import source from '~/samples/packing.tsx?raw';
+import Clauses from './Clauses.astro';
+import Phone from './Phone.astro';
+import { frame } from '~/lib/frames';
+// The page on the picture, as it is.
+import view from '../../capture/pages/packing/index.tsx?raw';
+import logic from '../../capture/pages/packing/index.ts?raw';
 import { withBase } from '~/lib/url';
 import type { Lang, T } from '~/i18n/ui';
 
@@ -13,88 +17,177 @@ interface Props {
   t: T;
   lang: Lang;
 }
-const { t } = Astro.props;
+const { t, lang } = Astro.props;
 
+const files = [
+  { id: 'view', name: t.view.viewFile, code: view, lang: 'tsx' as const },
+  { id: 'logic', name: t.view.logicFile, code: logic, lang: 'ts' as const },
+];
 const platforms = [
-  { name: 'android', label: 'Android', gpu: 'Vulkan' },
   { name: 'ios', label: 'iOS', gpu: 'Metal' },
+  { name: 'android', label: 'Android', gpu: 'Vulkan' },
+  { name: 'harmony', label: 'HarmonyOS', gpu: 'Vulkan' },
   { name: 'macos', label: 'macOS', gpu: 'Metal' },
   { name: 'windows', label: 'Windows', gpu: 'Direct3D 12' },
-  { name: 'harmony', label: 'HarmonyOS', gpu: 'Vulkan' },
 ] as const;
-type Platform = (typeof platforms)[number]['name'];
-// Where a host presents CPU-drawn pages. Add a platform when its host ships it.
-const cpuReady: Platform[] = ['android'];
-const { gpu, cpu } = t.view.paths;
-const renderers = [
-  { ...gpu, live: (_: Platform) => true, status: (_: Platform, api: string) => api },
-  { ...cpu, live: (p: Platform) => cpuReady.includes(p), status: (p: Platform, _: string) => (cpuReady.includes(p) ? cpu.ready : cpu.next) },
-];
 ---
 
 <section id="view" class="section">
   <div class="wrap">
-    <SectionHeading eyebrow={t.view.eyebrow} title={t.view.title} subtitle={t.view.subtitle} />
+    <SectionHeading title={t.view.title} subtitle={t.view.subtitle} />
 
-    <div class="mt-12 grid items-center gap-8 lg:grid-cols-[1fr_18.5rem] lg:gap-14">
-      <div class="reveal dark-surface min-w-0 overflow-hidden">
-        <div class="window-bar dark"><i></i><i></i><i></i><span>{t.view.file}</span></div>
-        <div class="view-code text-[0.8rem] leading-[1.6]"><Code code={source.trimEnd()} lang="tsx" theme="github-dark-default" /></div>
-      </div>
-      <figure class="reveal mx-auto w-[16.5rem] lg:w-full">
-        <div class="phone"><Image src={shot} alt={t.view.shotAlt} widths={[300, 600]} sizes="18.5rem" loading="lazy" class="block h-auto w-full" /></div>
-        <figcaption class="mt-4 text-center text-sm text-fg-dim">{t.view.shotCaption}</figcaption>
-      </figure>
-    </div>
-
-    <ol class="reveal mt-14 grid gap-x-8 gap-y-7 sm:grid-cols-2 lg:grid-cols-5">
-      {
-        t.view.steps.map((step, i) => (
-          <li class="border-t border-fg/80 pt-4">
-            <h3 class="text-[1.02rem]"><span class="mr-2 font-mono text-xs font-medium text-jade-600">{i + 1}</span>{step.title}</h3>
-            <p class="mt-1.5 text-[0.9rem] leading-relaxed text-fg-muted">{step.desc}</p>
-          </li>
-        ))
-      }
-    </ol>
-
-    <div class="reveal mt-16">
-      <h3 class="text-[1.5rem] sm:text-[1.75rem]">{t.view.paths.label}</h3>
-      <p class="mt-2 max-w-[44rem] leading-relaxed text-fg-muted">{t.view.paths.intro}</p>
-      <div class="mt-7 grid gap-5 lg:grid-cols-2">
+    <div class="mt-14 grid items-center gap-10 lg:grid-cols-[1fr_19rem] lg:gap-16">
+      <div class="editor reveal dark-surface min-w-0 overflow-hidden" data-tabs>
+        <div class="no-scrollbar flex overflow-x-auto border-b border-white/10 font-mono text-[0.78rem]" role="group">
+          {files.map((f, i) => <button type="button" class="file" data-tab={f.id} aria-pressed={i === 0 ? 'true' : 'false'}>{f.name}</button>)}
+        </div>
         {
-          renderers.map((r) => (
-            <div class="card flex flex-col p-6">
-              <h4 class="flex items-baseline gap-3 text-xl">{r.title}<span class="text-sm font-medium text-jade-600">{r.badge}</span></h4>
-              <p class="mb-5 mt-2 text-[0.95rem] leading-relaxed text-fg-muted">{r.desc}</p>
-              <ul class="mt-auto border-t border-line">
-                {platforms.map((p) => (
-                  <li class="flex items-center gap-3 border-b border-line py-2.5 text-sm last:border-0 last:pb-0">
-                    <PlatformIcon name={p.name} size={18} />
-                    <span class="font-medium">{p.label}</span>
-                    <span class:list={['ml-auto', r.live(p.name) ? 'font-medium text-jade-600' : 'text-fg-dim']}>{r.status(p.name, p.gpu)}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
+          files.map((f, i) => (
+            <div data-panel={f.id} hidden={i !== 0} class="code text-[0.8rem] leading-[1.65]"><Code code={f.code.trimEnd()} lang={f.lang} theme="github-dark-default" /></div>
           ))
         }
       </div>
-      <p class="mt-6 max-w-[58rem] text-[0.95rem] leading-relaxed text-fg-muted">
-        <strong class="mr-1 font-semibold text-fg">{t.view.paths.web.title}</strong>
-        <span class="mr-2 text-sm text-fg-dim">{t.view.paths.web.badge}</span>
-        {t.view.paths.web.desc}
+      <div class="reveal hidden sm:block mx-auto w-[15rem] lg:w-full">
+        <Phone src={frame(`packing-light-${lang}`)} alt={t.view.shotAlt} title={t.view.shotTitle} sizes="19rem" />
+      </div>
+    </div>
+
+    <div class="reveal mt-24 text-center sm:mt-28">
+      <h3 class="headline-2 mx-auto max-w-[52rem]"><Clauses text={t.view.drawTitle} /></h3>
+      <p class="lede mx-auto mt-4 max-w-[44rem]">{t.view.drawDesc}</p>
+      <figure class="devices" role="img" aria-label={t.view.devicesAlt}>
+        <div class="window"><div class="window-bar"><i></i><i></i><i></i></div><Image src={frame(`board-wide-light-${lang}`)} alt="" widths={[640, 1000, 1600]} sizes="(min-width: 64rem) 850px, 90vw" loading="lazy" class="block h-auto w-full" /></div>
+        <div class="tablet"><Image src={frame(`board-ipad-light-${lang}`)} alt="" widths={[480, 800, 1200]} sizes="(min-width: 64rem) 470px, 60vw" loading="lazy" class="block h-auto w-full" /></div>
+        <Phone src={frame(`board-dark-${lang}`)} alt="" bar="light" sizes="13rem" />
+      </figure>
+      <dl class="platforms mt-12">
+        {
+          platforms.map((p) => (
+            <div>
+              <dt class="flex items-center justify-center gap-2.5 text-[0.95rem] text-fg-muted"><PlatformIcon name={p.name} size={18} mono />{p.label}</dt>
+              <dd class="mt-2 whitespace-nowrap font-display text-[1.35rem] font-semibold tracking-[-0.025em]">{p.gpu}</dd>
+            </div>
+          ))
+        }
+      </dl>
+      <p class="mt-6 text-sm text-fg-dim">{t.view.devicesNote}</p>
+      <dl class="mx-auto mt-12 grid max-w-[58rem] gap-x-14 gap-y-8 border-t border-line pt-9 text-left md:grid-cols-2">
+        {
+          t.view.modes.map((mode) => (
+            <div>
+              <dt class="font-display text-[1.2rem] font-semibold tracking-[-0.02em]">{mode.title}</dt>
+              <dd class="mt-1.5 leading-relaxed text-fg-muted">{mode.desc}</dd>
+              {'code' in mode && <dd class="mt-3 flex items-start gap-3 text-[0.82rem]"><pre class="rounded-lg bg-paper-2 px-3.5 py-2 font-mono text-fg">{mode.code}</pre><span class="py-2 font-mono text-fg-dim">lingxia.yaml</span></dd>}
+            </div>
+          ))
+        }
+      </dl>
+      <p class="mt-10">
+        <a href={withBase('/view/')} class="text-link">{t.view.cta}<Icon name="arrow" size={15} /></a>
       </p>
-      <a href={withBase('/view/')} class="text-link mt-6">{t.view.cta}<Icon name="arrow" size={15} /></a>
     </div>
   </div>
 </section>
 
 <style>
-  .view-code :global(pre) {
+  .file {
+    flex: none;
+    padding: 0.95rem 1.25rem;
+    color: var(--color-fg-dim);
+    box-shadow: inset 0 0 0 transparent;
+  }
+  .file:hover {
+    color: var(--color-fg);
+  }
+  .file[aria-pressed='true'] {
+    color: var(--color-fg);
+    box-shadow: inset 0 -2px var(--color-jade-400);
+  }
+  .devices {
+    position: relative;
+    margin-top: 3.5rem;
+    padding-bottom: 7%;
+    text-align: left;
+  }
+  .devices > .window {
+    width: 74%;
+    margin-inline: auto;
+  }
+  .devices .tablet {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 38%;
+    overflow: hidden;
+    border: 0.7rem solid #0b0d12;
+    border-radius: 1.5rem;
+    box-shadow: 0 24px 44px -22px rgb(17 21 27 / 0.4);
+  }
+  .devices :global(.phone) {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 17.5%;
+  }
+  @media (max-width: 47.99rem) {
+    .devices {
+      padding-bottom: 34%;
+    }
+    .devices > .window {
+      width: 100%;
+    }
+    .devices .tablet {
+      width: 58%;
+      border-width: 0.4rem;
+      border-radius: 0.9rem;
+    }
+    .devices :global(.phone) {
+      width: 29%;
+      border-width: 3px;
+    }
+  }
+  .platforms {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 2rem 1.5rem;
+  }
+  .platforms > div {
+    flex: 0 1 10.5rem;
+  }
+  @media (max-width: 39.99rem) {
+    .platforms {
+      gap: 1.5rem 0.4rem;
+    }
+    .platforms dt {
+      gap: 0.35rem;
+      font-size: 0.85rem;
+    }
+    .platforms > div {
+      flex: 0 0 30%;
+    }
+    .platforms dd {
+      font-size: 1.1rem;
+    }
+  }
+  .code {
+    height: 42.5rem;
+  }
+  .code :global(pre) {
+    height: 100%;
     background: transparent !important;
-    padding: 1rem 1.25rem 1.25rem;
+    padding: 1.25rem 1.5rem;
     margin: 0;
-    overflow-x: auto;
+    overflow: auto;
+  }
+  @media (max-width: 63.99rem) {
+    .code {
+      height: 23.6rem;
+    }
+  }
+  @media (max-width: 39.99rem) {
+    .code {
+      height: 18.4rem;
+    }
   }
 </style>

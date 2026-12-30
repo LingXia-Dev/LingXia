@@ -13,8 +13,8 @@ const links = [
   { href: '#view', label: t.nav.view },
   { href: '#liuli', label: t.nav.liuli },
   { href: '#development', label: t.nav.development },
+  { href: '#jinshu', label: t.nav.jinshu },
   { href: '#adaptive', label: t.nav.adaptive },
-  { href: '#architecture', label: t.nav.architecture },
 ];
 const home = withBase(langHome(lang));
 const docs = withBase(lang === 'zh' ? '/zh/guide/introduction' : '/guide/introduction');
@@ -27,8 +27,8 @@ const start = guideUrl(lang, 'getting-started');
   class="fixed inset-x-0 top-0 z-50 transition-[background,border-color,backdrop-filter] duration-300"
   data-nav
 >
-  <nav class="mx-auto flex h-16 max-w-[80rem] items-center justify-between px-5 sm:px-8">
-    <a href={home} class="flex items-center rounded-lg" aria-label={t.nav.home}>
+  <nav class="mx-auto grid h-16 max-w-[80rem] grid-cols-[1fr_auto_1fr] items-center px-5 sm:px-8">
+    <a href={home} class="flex items-center justify-self-start rounded-lg" aria-label={t.nav.home}>
       <Logo size={30} />
     </a>
 
@@ -38,7 +38,7 @@ const start = guideUrl(lang, 'getting-started');
         links.map((l) => (
           <a
             href={l.href}
-            class="rounded-lg px-3 py-2 text-sm font-medium text-fg-muted transition-colors hover:text-fg"
+            class="rounded-lg px-2 py-2 text-sm xl:px-3 font-medium text-fg-muted transition-colors hover:text-fg"
           >
             {l.label}
           </a>
@@ -46,21 +46,22 @@ const start = guideUrl(lang, 'getting-started');
       }
       <a
         href={docs}
-        class="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-fg-muted transition-colors hover:text-fg"
+        class="inline-flex items-center gap-1.5 rounded-lg px-2 py-2 text-sm xl:px-3 font-medium text-fg-muted transition-colors hover:text-fg"
       >
         {t.nav.docs}
       </a>
     </div>
 
-    <div class="flex items-center gap-2.5">
+    <div class="col-start-3 flex items-center gap-2.5 justify-self-end">
+      <a href={withBase(langHome(lang === 'en' ? 'zh' : 'en'))} hreflang={lang === 'en' ? 'zh' : 'en'} lang={lang === 'en' ? 'zh' : 'en'} class="p-2 text-sm font-medium sm:hidden">{lang === 'en' ? '中文' : 'EN'}</a>
       <!-- language switch -->
-      <div class="hidden items-center rounded-lg border border-black/10 bg-white p-0.5 text-xs font-medium sm:flex">
+      <div class="hidden items-center whitespace-nowrap rounded-lg lang-switch border p-0.5 text-xs font-medium sm:flex">
         <a
           href={withBase(langHome('en'))}
           hreflang="en"
           lang="en"
           aria-current={lang === 'en' ? 'true' : undefined}
-          class={`rounded-md px-2.5 py-1 transition-colors ${lang === 'en' ? 'bg-black/8 text-fg' : 'text-fg-dim hover:text-fg'}`}
+          class={`rounded-md px-2.5 py-1 transition-colors ${lang === 'en' ? 'lang-on text-fg' : 'text-fg-dim hover:text-fg'}`}
           >EN</a
         >
         <a
@@ -68,7 +69,7 @@ const start = guideUrl(lang, 'getting-started');
           hreflang="zh"
           lang="zh"
           aria-current={lang === 'zh' ? 'true' : undefined}
-          class={`rounded-md px-2.5 py-1 transition-colors ${lang === 'zh' ? 'bg-black/8 text-fg' : 'text-fg-dim hover:text-fg'}`}
+          class={`rounded-md px-2.5 py-1 transition-colors ${lang === 'zh' ? 'lang-on text-fg' : 'text-fg-dim hover:text-fg'}`}
           >中文</a
         >
       </div>
@@ -78,7 +79,7 @@ const start = guideUrl(lang, 'getting-started');
         target="_blank"
         rel="noopener"
         aria-label="GitHub"
-        class="hidden rounded-lg p-2 text-fg-muted transition-colors hover:bg-black/5 hover:text-fg sm:inline-flex"
+        class="hidden rounded-lg p-2 text-fg-muted transition-colors hover:text-fg sm:inline-flex"
       >
         <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
           <path
@@ -95,12 +96,13 @@ const start = guideUrl(lang, 'getting-started');
       <button
         type="button"
         data-nav-toggle
+        aria-controls="nav-panel"
         aria-expanded="false"
         aria-label={t.nav.menu}
         class="inline-flex items-center justify-center rounded-lg p-2 text-fg transition-colors hover:bg-black/5 lg:hidden"
       >
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
-          <path d="M3 6h18M3 12h18M3 18h18"></path>
+          <path class="when-closed" d="M3 6h18M3 12h18M3 18h18"></path><path class="when-open" d="M5 5l14 14M19 5L5 19"></path>
         </svg>
       </button>
     </div>
@@ -109,6 +111,7 @@ const start = guideUrl(lang, 'getting-started');
   <!-- mobile panel -->
   <div
     data-nav-panel
+    id="nav-panel"
     hidden
     class="border-t border-black/5 bg-white/95 px-5 py-4 backdrop-blur-xl lg:hidden"
   >

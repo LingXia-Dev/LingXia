@@ -2,6 +2,8 @@
 import SectionHeading from './SectionHeading.astro';
 import InstallCommand from './InstallCommand.astro';
 import Icon from './Icon.astro';
+import { Image } from 'astro:assets';
+import scene from '~/assets/scenes/dawn.webp';
 import { guideUrl } from '~/lib/url';
 import type { Lang, T } from '~/i18n/ui';
 
@@ -11,29 +13,33 @@ interface Props {
 }
 const { t, lang } = Astro.props;
 
-const samples: Record<string, { cmd?: string; note?: string }[]> = {
+type Line = { cmd?: string; windows?: string; note?: string };
+const samples: Record<string, Line[]> = {
   lxapp: [
     { cmd: 'lingxia new my-lxapp -t lxapp -y' },
-    { cmd: 'cd my-lxapp && npm install' },
+    { cmd: 'cd my-lxapp' },
+    { cmd: 'npm install' },
     { note: t.start.comments.runner },
     { cmd: 'lingxia dev' },
+    { note: t.start.comments.edit },
   ],
   native: [
-    { cmd: 'lingxia new my-app -t native-app -p macos --package-id com.example.myapp -y' },
+    { cmd: 'lingxia new my-app -t native-app -p macos --package-id com.example.myapp -y', windows: 'lingxia new my-app -t native-app -p windows --package-id com.example.myapp -y' },
     { cmd: 'cd my-app' },
     { note: t.start.comments.doctor },
-    { cmd: 'lingxia doctor -p macos' },
+    { cmd: 'lingxia doctor -p macos', windows: 'lingxia doctor -p windows' },
     { cmd: 'lingxia dev' },
   ],
 };
-const copy = (id: string) => samples[id].flatMap((l) => l.cmd ?? []).join('\n');
+const copy = (id: string, windows = false) => samples[id].flatMap((l) => (windows && l.windows) || l.cmd || []).join('\n');
 ---
 
-<section id="start" class="section">
-  <div class="wrap">
-    <SectionHeading eyebrow={t.start.eyebrow} title={t.start.title} subtitle={t.start.subtitle} />
+<section id="start" class="start">
+  <Image src={scene} alt="" widths={[1200, 1800, 2400, 3000]} sizes="(max-width: 64rem) 260vw, 110vw" loading="lazy" class="start-scene" />
+  <div class="wrap relative">
+    <SectionHeading title={t.start.title} subtitle={t.start.subtitle} />
 
-    <div class="reveal mt-12 grid gap-x-12 gap-y-10 lg:grid-cols-[0.8fr_1.2fr]">
+    <div class="start-card reveal mt-14 grid gap-x-12 gap-y-10 lg:grid-cols-[0.85fr_1.15fr]">
       <div class="min-w-0">
         <h3 class="label mb-4">{t.start.installLabel}</h3>
         <InstallCommand t={t} />
@@ -47,13 +53,15 @@ const copy = (id: string) => samples[id].flatMap((l) => l.cmd ?? []).join('\n');
         </div>
         {
           t.start.tabs.map((tab, i) => (
-            <div data-panel={tab.id} hidden={i !== 0} class="dark-surface relative mt-2.5">
-              <button type="button" data-copy={copy(tab.id)} data-label={t.hero.copy} data-copied-label={t.hero.copied} aria-label={t.hero.copy} class="copy-btn absolute right-2 top-2 bg-ink-900">
+            <div data-panel={tab.id} hidden={i !== 0} class="dark-surface relative mt-2.5 rounded-2xl">
+              <button type="button" data-copy={copy(tab.id)} data-copy-windows={copy(tab.id, true)} data-label={t.hero.copy} data-copied-label={t.hero.copied} aria-label={t.hero.copy} class="copy-btn absolute right-2 top-2 bg-ink-900">
                 <span class="copy-icon"><Icon name="copy" size={14} /></span>
                 <span class="copy-text hidden sm:inline">{t.hero.copy}</span>
               </button>
-              <pre class="overflow-x-auto px-5 py-4 pr-24 font-mono text-[0.84rem] leading-[1.9]" tabindex="0"><code>{samples[tab.id].map((l) => (
-                l.cmd ? <div><span class="select-none text-jade-400">$ </span>{l.cmd}</div> : <div class="text-fg-dim">{l.note}</div>
+              <pre class="whitespace-pre-wrap px-4 py-4 pr-24 font-mono text-[0.84rem] leading-[1.8] [overflow-wrap:anywhere]"><code>{samples[tab.id].map((l) => (
+                l.cmd
+                  ? <><div class="line on-macos"><span class="select-none text-jade-400">$ </span>{l.cmd}</div><div class="line on-windows"><span class="select-none text-jade-400">&gt; </span>{l.windows ?? l.cmd}</div></>
+                  : <div class="line text-fg-dim"># {l.note}</div>
               ))}</code></pre>
             </div>
           ))
@@ -62,3 +70,36 @@ const copy = (id: string) => samples[id].flatMap((l) => l.cmd ?? []).join('\n');
     </div>
   </div>
 </section>
+
+<style>
+  /* A wrapped command goes on under its own text, not under the prompt. */
+  .line {
+    padding-left: 2ch;
+    text-indent: -2ch;
+  }
+  .start {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    padding-block: clamp(5rem, 11vw, 9rem) clamp(9rem, 20vw, 18rem);
+    background: #dfeaf5;
+  }
+  .start :global(.lede) {
+    color: #14323d;
+  }
+  .start-card {
+    border-radius: 1.75rem;
+    background: rgb(255 255 255 / 0.94);
+    padding: clamp(1.4rem, 3.4vw, 2.75rem);
+    box-shadow: 0 40px 80px -40px rgb(8 52 58 / 0.5);
+  }
+  .start-scene {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 60% 100%;
+  }
+</style>

@@ -1,6 +1,7 @@
 ---
 import { Image } from 'astro:assets';
 import SectionHeading from './SectionHeading.astro';
+import Phone from './Phone.astro';
 import Icon from './Icon.astro';
 import deskEn from '~/assets/screens/jinshu-desktop-en.webp';
 import deskZh from '~/assets/screens/jinshu-desktop-zh.webp';
@@ -17,21 +18,14 @@ const { t, lang } = Astro.props;
 const desk = lang === 'zh' ? deskZh : deskEn;
 const phone = lang === 'zh' ? phoneZh : phoneEn;
 
-// In the order of t.jinshu.points.
-const marks = [
-  { icon: 'edit', color: '#0a7d5e' },
-  { icon: 'plus', color: '#3563e9' },
-  { icon: 'undo', color: '#b45309' },
-  { icon: 'review', color: '#7446d8' },
-];
 ---
 
-<section id="jinshu" class="section bg-[#eaeefc]">
+<section id="jinshu" class="section">
   <div class="wrap">
-    <SectionHeading eyebrow={t.jinshu.eyebrow} title={t.jinshu.title} subtitle={t.jinshu.subtitle} />
+    <SectionHeading title={t.jinshu.title} subtitle={t.jinshu.subtitle} />
 
-    <div class="reveal mt-12 grid items-end gap-x-10 gap-y-10 lg:grid-cols-[1fr_19rem]">
-      <figure class="min-w-0">
+    <div class="reveal mt-14 grid items-end gap-x-10 gap-y-10 lg:grid-cols-[1fr_19rem]">
+      <figure class="hidden min-w-0 sm:block">
         <div class="window">
           <div class="window-bar"><i></i><i></i><i></i></div>
           <Image src={desk} alt={t.jinshu.deskAlt} widths={[640, 960, 1660]} sizes="(min-width: 1024px) 870px, 92vw" loading="lazy" class="block h-auto w-full" />
@@ -39,27 +33,27 @@ const marks = [
         <figcaption class="mt-4 text-sm text-fg-muted">{t.jinshu.deskCaption}</figcaption>
       </figure>
       <figure class="mx-auto w-[16.5rem] lg:w-full">
-        <div class="phone"><Image src={phone} alt={t.jinshu.phoneAlt} widths={[320, 640]} sizes="19rem" loading="lazy" class="block h-auto w-full" /></div>
+        <Phone src={phone} alt={t.jinshu.phoneAlt} sizes="19rem" />
         <figcaption class="mt-4 text-sm text-fg-muted">{t.jinshu.phoneCaption}</figcaption>
       </figure>
     </div>
 
     <ul class="reveal mt-14 grid gap-x-10 gap-y-9 sm:grid-cols-2 lg:grid-cols-4">
       {
-        t.jinshu.points.map((p, i) => (
+        t.jinshu.points.map((p) => (
           <li>
-            <span class="tile" style={`--tile:${marks[i].color}`}><Icon name={marks[i].icon} size={19} /></span>
-            <h3 class="mt-3 text-[1.08rem]">{p.title}</h3>
-            <p class="mt-1.5 text-[0.92rem] leading-relaxed text-fg-muted">{p.desc}</p>
+            <h3 class="text-[1.2rem]">{p.title}</h3>
+            <p class="mt-1.5 leading-relaxed text-fg-muted">{p.desc}</p>
           </li>
         ))
       }
     </ul>
 
-    <div class="reveal mt-12 grid gap-x-12 gap-y-4 border-t border-[#cdd5f1] pt-6 md:grid-cols-[1fr_auto] md:items-start">
-      <div class="max-w-[48rem] text-sm leading-relaxed text-fg-muted">
-        <p><span class="mr-2 font-semibold text-fg">{t.jinshu.alsoLabel}</span>{t.jinshu.also.join(' · ')}</p>
-        <p class="mt-2">{t.jinshu.scope}</p>
+    <div class="reveal mt-12 grid gap-x-12 gap-y-4 md:grid-cols-[1fr_auto] md:items-start">
+      <div class="max-w-[48rem] text-[0.95rem] leading-relaxed text-fg-muted">
+        <p class="hidden sm:block"><span class="mr-2 font-semibold text-fg">{t.jinshu.alsoLabel}</span></p>
+        <ul class="mt-3 hidden flex-wrap gap-2 text-sm sm:flex">{t.jinshu.also.map((a) => <li class="rounded-full bg-paper-2 px-3 py-1">{a}</li>)}</ul>
+        <p class="sm:mt-5">{t.jinshu.scope}</p>
       </div>
       <a href={`${guideUrl(lang, 'design-system')}#${lang === 'zh' ? '锦书jinshu' : 'jinshu'}`} class="text-link">{t.jinshu.cta}<Icon name="arrow" size={15} /></a>
     </div>

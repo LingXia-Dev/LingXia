@@ -1,20 +1,19 @@
 @import 'tailwindcss';
 
 /* Self-hosted fonts (no external requests) */
-@import '@fontsource-variable/space-grotesk';
-@import '@fontsource-variable/inter';
+@import '@fontsource-variable/inter/opsz.css';
 @import '@fontsource/jetbrains-mono/400.css';
 @import '@fontsource/jetbrains-mono/500.css';
 
 /* ------------------------------------------------------------------ *
- *  Design tokens. 灵匣 = "luminous vessel": warm paper, ink, and one
+ *  Design tokens. 灵匣 = "luminous vessel": white paper, ink, and one
  *  accent, jade. Real frames carry the page; the chrome around them
  *  stays flat and quiet.
  * ------------------------------------------------------------------ */
 @theme {
-  --color-paper: #fbfbf9;
-  --color-paper-2: #f1f2ee;
-  --color-line: #dfe1db;
+  --color-paper: #ffffff;
+  --color-paper-2: #f4f5f8;
+  --color-line: #dfe2e8;
 
   --color-ink-950: #0c0f14;
   --color-ink-900: #11151b;
@@ -32,7 +31,7 @@
   --color-fg-dim: #65707c;
 
   /* CJK falls through to the platform's own face. */
-  --font-display: 'Space Grotesk Variable', 'Inter Variable', 'PingFang SC', 'Microsoft YaHei', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Inter Variable', 'PingFang SC', 'Microsoft YaHei', ui-sans-serif, system-ui, sans-serif;
   --font-sans: 'Inter Variable', 'PingFang SC', 'Microsoft YaHei', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', 'Menlo', monospace;
 
@@ -55,16 +54,29 @@
     text-rendering: optimizeLegibility;
   }
 
+  p, dd, li {
+    text-wrap: pretty;
+  }
+
+  /* Pretty does nothing for Chinese; even lines leave no word alone on the last one. */
+  :lang(zh) :is(p, dd) {
+    text-wrap: balance;
+  }
+  /* On the landing page the places to break are marked (src/middleware.ts). */
+  :lang(zh) main {
+    word-break: keep-all;
+  }
+
   h1, h2, h3, h4 {
     font-family: var(--font-display);
-    letter-spacing: -0.02em;
+    letter-spacing: -0.022em;
     font-weight: 600;
+    font-optical-sizing: auto;
   }
 
   /* Chinese breaks between any two characters: tighten nothing, and keep phrases whole. */
   :lang(zh) :is(h1, h2, h3, h4) {
     letter-spacing: 0;
-    word-break: auto-phrase;
   }
 
   ::selection {
@@ -100,13 +112,32 @@
 
   .section {
     position: relative;
-    padding-block: clamp(4rem, 8vw, 7rem);
+    padding-block: clamp(4rem, 8vw, 7.5rem);
+    scroll-margin-top: -2rem;
   }
 
-  .eyebrow {
-    font-size: 0.92rem;
-    font-weight: 600;
-    color: var(--color-jade-600);
+  .headline {
+    font-size: clamp(2.35rem, 5vw, 4.1rem);
+    line-height: 1.04;
+    letter-spacing: -0.035em;
+    text-wrap: balance;
+  }
+  .headline-2 {
+    font-size: clamp(1.8rem, 3.3vw, 2.75rem);
+    line-height: 1.1;
+    letter-spacing: -0.03em;
+    text-wrap: balance;
+  }
+  .headline:lang(zh),
+  .headline-2:lang(zh) {
+    line-height: 1.22;
+    letter-spacing: 0;
+  }
+  .lede {
+    font-size: clamp(1.08rem, 1.5vw, 1.25rem);
+    line-height: 1.6;
+    color: var(--color-fg-muted);
+    text-wrap: balance;
   }
 
   /* A small heading over a table or a panel */
@@ -123,15 +154,38 @@
     border-radius: 1rem;
   }
 
-  /* An icon on a tint of its own colour */
-  .tile {
-    display: inline-grid;
-    place-items: center;
-    width: 2.4rem;
-    height: 2.4rem;
-    border-radius: 0.7rem;
-    color: var(--tile);
-    background: color-mix(in oklab, var(--tile) 18%, transparent);
+  /* Cards in a row to swipe where they do not fit side by side; a wider screen makes it a grid. */
+  .swipe {
+    gap: 1rem;
+  }
+  @media (max-width: 47.99rem) {
+    .swipe {
+      display: flex;
+      overflow-x: auto;
+      scroll-snap-type: x mandatory;
+      scrollbar-width: none;
+      margin-inline: -1.25rem;
+      padding-inline: 1.25rem;
+      scroll-padding-inline: 1.25rem;
+    }
+    .swipe > li {
+      flex: 0 0 82%;
+      scroll-snap-align: start;
+    }
+  }
+
+  /* Code that wraps: a line goes on two characters in from its own start. */
+  .hanging pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .hanging code {
+    display: grid;
+  }
+  .hanging .line {
+    min-height: 1lh;
+    padding-left: calc((var(--in, 0) + 2) * 1ch);
+    text-indent: calc((var(--in, 0) + 2) * -1ch);
   }
 
   .no-scrollbar {
@@ -152,9 +206,9 @@
     background: var(--color-ink-900);
   }
   .dark-surface {
-    border-radius: 0.9rem;
+    border-radius: 1.25rem;
   }
-  .dark-band :is(.eyebrow, .text-link) {
+  .dark-band .text-link {
     color: var(--color-jade-300);
   }
   .dark-band :focus-visible,
@@ -201,11 +255,44 @@
     border-color: rgb(255 255 255 / 0.08);
   }
   .phone {
+    position: relative;
+    container-type: inline-size;
     overflow: hidden;
-    border: 5px solid var(--color-ink-900);
-    border-radius: 1.9rem;
+    border: 5px solid #0b0d12;
+    /* 14% of the width, on both axes */
+    border-radius: 14% / 6.5%;
     background: var(--color-ink-900);
     box-shadow: 0 24px 44px -22px rgb(17 21 27 / 0.4);
+  }
+
+  .phone-bar {
+    position: absolute;
+    inset: 0 0 auto;
+    display: grid;
+    grid-template-columns: 1fr 26cqw 1fr;
+    align-items: center;
+    height: 13cqw;
+    font-size: 4.1cqw;
+    font-weight: 600;
+    line-height: 1;
+    text-align: center;
+  }
+  .phone-title {
+    position: absolute;
+    inset: 17.5cqw 0 auto;
+    font-size: 4.4cqw;
+    font-weight: 600;
+    text-align: center;
+    color: #12161c;
+  }
+  .phone-bar i {
+    height: 7.6cqw;
+    border-radius: 4cqw;
+    background: #000;
+  }
+  .phone-bar svg {
+    width: 14cqw;
+    margin-inline: auto;
   }
 
   .btn {
@@ -213,10 +300,10 @@
     align-items: center;
     justify-content: center;
     gap: 0.5rem;
-    border-radius: 0.65rem;
+    border-radius: 9999px;
     border: 1px solid transparent;
-    padding: 0.7rem 1.2rem;
-    font-size: 0.95rem;
+    padding: 0.8rem 1.45rem;
+    font-size: 1rem;
     font-weight: 600;
     white-space: nowrap;
     transition: background 0.2s, border-color 0.2s;
@@ -230,7 +317,7 @@
   }
   .btn-ghost {
     background: #fff;
-    border-color: #cfd2ca;
+    border-color: #ccd1da;
   }
   .btn-ghost:hover {
     border-color: var(--color-fg);
@@ -240,7 +327,7 @@
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
-    font-size: 0.92rem;
+    font-size: 1rem;
     font-weight: 600;
     color: var(--color-jade-600);
   }
@@ -254,7 +341,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 0.2rem 0.7rem;
-    border: 1px solid #cfd2ca;
+    border: 1px solid #ccd1da;
     border-radius: 9999px;
     background: #fff;
     padding: 0.35rem 0.95rem;
@@ -326,6 +413,18 @@
     color: var(--color-fg);
   }
 
+  @media (pointer: coarse) {
+    .copy-btn {
+      min-width: 44px;
+      min-height: 44px;
+      justify-content: center;
+    }
+  }
+  [aria-expanded='false'] .when-open,
+  [aria-expanded='true'] .when-closed {
+    display: none;
+  }
+
   .skip-link {
     position: fixed;
     left: 1rem;
@@ -340,11 +439,47 @@
     top: 0.75rem;
   }
 
-  /* Nav once the page is scrolled (class toggled in Interactions) */
+  /* The nav lies on the hero's night sky until the page is scrolled (class toggled in Interactions). */
+  .lang-switch {
+    border-color: rgb(17 21 27 / 0.12);
+  }
+  .lang-on {
+    background: rgb(17 21 27 / 0.08);
+  }
+  /* The system chosen in an install bar; its commands show everywhere (Interactions). */
+  :root:not([data-os='windows']) .on-windows,
+  [data-os='windows'] .on-macos {
+    display: none;
+  }
+
   .nav-scrolled {
     background: color-mix(in oklab, var(--color-paper) 88%, transparent);
     backdrop-filter: blur(14px);
     border-bottom: 1px solid var(--color-line);
+  }
+  .nav-scrolled.nav-night {
+    background: rgb(7 16 40 / 0.86);
+    border-color: rgb(255 255 255 / 0.12);
+  }
+  [data-nav]:is(.nav-night, :not(.nav-scrolled)):not(:has([data-nav-toggle][aria-expanded='true'])) {
+    --color-fg: #fff;
+    --color-fg-muted: rgb(255 255 255 / 0.88);
+    --color-fg-dim: rgb(255 255 255 / 0.8);
+    color: #fff;
+
+    .lang-switch {
+      border-color: rgb(255 255 255 / 0.3);
+    }
+    .lang-on {
+      background: rgb(255 255 255 / 0.2);
+    }
+    .btn-primary {
+      color: #1b1f4b;
+      background: #fff;
+    }
+  }
+  [data-nav]:has([data-nav-toggle][aria-expanded='true']) {
+    background: #fff;
   }
 
   /* Reveal on scroll: only with scripts, so the page is complete without them */

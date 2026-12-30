@@ -32,24 +32,33 @@
     }
   }
 
+  const said = document.createElement('div');
+  said.className = 'sr-only';
+  said.setAttribute('role', 'status');
+  document.body.append(said);
   document.querySelectorAll<HTMLButtonElement>('.copy-btn').forEach((btn) => {
     const iconEl = btn.querySelector<HTMLElement>('.copy-icon');
     const textEl = btn.querySelector<HTMLElement>('.copy-text');
     const original = iconEl?.innerHTML ?? '';
     const labelText = btn.dataset.label ?? '';
+    const name = btn.getAttribute('aria-label') ?? labelText;
     const copiedText = btn.dataset.copiedLabel ?? 'Copied';
     let resetTimer: number | undefined;
 
     btn.addEventListener('click', async () => {
-      const payload = btn.dataset.copy ?? '';
+      const payload = (document.documentElement.dataset.os === 'windows' && btn.dataset.copyWindows) || btn.dataset.copy || '';
       const ok = await copyText(payload);
       if (!ok) return;
       if (iconEl) iconEl.innerHTML = CHECK;
       if (textEl) textEl.textContent = copiedText;
+      btn.setAttribute('aria-label', copiedText);
+      said.textContent = copiedText;
       window.clearTimeout(resetTimer);
       resetTimer = window.setTimeout(() => {
         if (iconEl) iconEl.innerHTML = original;
         if (textEl) textEl.textContent = labelText;
+        btn.setAttribute('aria-label', name);
+        said.textContent = '';
       }, 1600);
     });
   });
@@ -65,30 +74,59 @@
       });
     };
     tabs.forEach((tab) => tab.addEventListener('click', () => select(tab.dataset.tab)));
-    if (group.hasAttribute('data-install') && /Windows/.test(navigator.userAgent)) select('windows');
   });
+
+  // ---- The visitor's system ------------------------------------------------
+  const pickOs = (os: string) => {
+    document.documentElement.dataset.os = os;
+    document.querySelectorAll<HTMLElement>('[data-os-pick]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.osPick === os)));
+  };
+  document.querySelectorAll<HTMLElement>('[data-os-pick]').forEach((b) => b.addEventListener('click', () => pickOs(b.dataset.osPick!)));
+  if (/Windows/.test(navigator.userAgent)) pickOs('windows');
 
   // ---- Mobile nav ----------------------------------------------------------
   const toggle = document.querySelector<HTMLButtonElement>('[data-nav-toggle]');
   const panel = document.querySelector<HTMLElement>('[data-nav-panel]');
   if (toggle && panel) {
-    const close = () => {
-      panel.hidden = true;
-      toggle.setAttribute('aria-expanded', 'false');
-    };
-    toggle.addEventListener('click', () => {
-      const open = panel.hidden;
+    const set = (open: boolean) => {
       panel.hidden = !open;
       toggle.setAttribute('aria-expanded', String(open));
+      document.documentElement.style.overflow = open ? 'hidden' : '';
+    };
+    const close = () => set(false);
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || panel.hidden) return;
+      close();
+      toggle.focus();
+    });
+    matchMedia('(min-width: 64rem)').addEventListener('change', close);
+    toggle.addEventListener('click', () => {
+      set(panel.hidden);
     });
     panel.querySelectorAll('[data-nav-link], a').forEach((a) => a.addEventListener('click', close));
   }
 
+  // ---- Pictures behind a switch --------------------------------------------
+  // Hidden ones never count as near the screen, so fetch them once their section is.
+  document.querySelectorAll<HTMLElement>('[data-theme-pick], [data-shots]').forEach((root) => {
+    const near = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      near.disconnect();
+      root.querySelectorAll('img').forEach((img) => (img.loading = 'eager'));
+    }, { rootMargin: '600px' });
+    near.observe(root);
+  });
+
   // ---- Nav scroll state ----------------------------------------------------
   const nav = document.querySelector<HTMLElement>('[data-nav]');
   if (nav) {
+    const nights = [...document.querySelectorAll('.night, .tooling')];
     const onScroll = () => {
       nav.classList.toggle('nav-scrolled', window.scrollY > 8);
+      nav.classList.toggle('nav-night', nights.some((n) => {
+        const { top, bottom } = n.getBoundingClientRect();
+        return top <= 32 && bottom > 32;
+      }));
     };
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });

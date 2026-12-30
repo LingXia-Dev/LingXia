@@ -5,47 +5,37 @@
 <title>LingXia og:image source — render at 1200×630</title>
 <style>
   @font-face {
-    font-family: 'Space Grotesk';
-    src: url('../../website/node_modules/@fontsource-variable/space-grotesk/files/space-grotesk-latin-wght-normal.woff2') format('woff2');
-    font-weight: 300 700;
-  }
-  @font-face {
     font-family: 'Inter';
-    src: url('../../website/node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2');
+    src: url('../../website/node_modules/@fontsource-variable/inter/files/inter-latin-opsz-normal.woff2') format('woff2');
     font-weight: 100 900;
   }
   * { margin: 0; box-sizing: border-box; }
   body {
-    width: 1200px; height: 630px; overflow: hidden;
-    background: #fbfbf9;
-    color: #1a1f26;
-    font-family: 'Inter', sans-serif;
-    padding: 72px 96px;
-    display: flex; flex-direction: column; justify-content: space-between;
+    position: relative; width: 1200px; height: 630px; overflow: hidden;
+    background: #1b1f4b url('../../website/src/assets/scenes/dusk.webp') 50% 74% / 1500px auto;
+    color: #fff; font-family: 'Inter', sans-serif; font-optical-sizing: auto;
   }
-  .brand { display: flex; align-items: center; gap: 18px; }
-  .brand span {
-    font-family: 'Space Grotesk', sans-serif;
-    font-size: 44px; font-weight: 600; letter-spacing: -0.02em;
-  }
-  h1 {
-    font-family: 'Space Grotesk', sans-serif;
-    font-size: 96px; line-height: 1.04; letter-spacing: -0.025em; font-weight: 600;
-  }
-  h1 .accent { color: #0a7d5e; }
-  p { font-size: 32px; line-height: 1.45; color: #4f5b68; }
+  body::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgb(16 15 48 / 0.8), rgb(16 15 48 / 0.45) 58%, transparent); }
+  main { position: absolute; inset: 60px auto 60px 72px; width: 720px; display: flex; flex-direction: column; justify-content: space-between; }
+  .brand { display: flex; align-items: center; gap: 14px; font-size: 38px; font-weight: 600; letter-spacing: -0.02em; }
+  h1 { font-size: 80px; line-height: 1.04; letter-spacing: -0.038em; font-weight: 600; }
+  p { font-size: 27px; color: rgb(255 255 255 / 0.9); }
+  .phone { position: absolute; left: 836px; top: 64px; width: 292px; border: 7px solid #0b0d12; border-radius: 44px; box-shadow: 0 30px 60px -20px rgb(0 0 0 / 0.6); overflow: hidden; }
+  .phone img { display: block; width: 100%; }
 </style>
 </head>
 <body>
-  <div class="brand">
-    <svg width="64" height="64" viewBox="0 0 100 100" fill="none">
-      <path d="M 28.1 44 L 28.1 57.4 Q 28.1 67.6 38.3 67.6 L 61.7 67.6 Q 71.9 67.6 71.9 57.4 L 71.9 44"
-            stroke="#1B1F26" stroke-width="9.4" stroke-linecap="round"/>
-      <circle cx="50" cy="41.5" r="10" fill="#14CF95"/>
-    </svg>
-    <span>LingXia</span>
-  </div>
-  <h1>One View language.<br><span class="accent">Drawn natively on every platform.</span></h1>
-  <p>Android · iOS · macOS · Windows · HarmonyOS</p>
+  <main>
+    <div class="brand">
+      <svg width="60" height="60" viewBox="0 0 100 100" fill="none">
+        <path d="M 28.1 44 L 28.1 57.4 Q 28.1 67.6 38.3 67.6 L 61.7 67.6 Q 71.9 67.6 71.9 57.4 L 71.9 44" stroke="#fff" stroke-width="9.4" stroke-linecap="round"/>
+        <circle cx="50" cy="41.5" r="10" fill="#14CF95"/>
+      </svg>
+      LingXia
+    </div>
+    <h1>One codebase.<br>Drawn natively on five platforms.</h1>
+    <p>iOS · Android · HarmonyOS · macOS · Windows</p>
+  </main>
+  <div class="phone"><img src="../../website/src/assets/frames/trip-en.webp" alt=""></div>
 </body>
 </html>

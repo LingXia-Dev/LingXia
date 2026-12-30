@@ -1,0 +1,213 @@
+---
+import SectionHeading from './SectionHeading.astro';
+import Phone from './Phone.astro';
+import Icon from './Icon.astro';
+import { getImage } from 'astro:assets';
+import Clauses from './Clauses.astro';
+import { frame } from '~/lib/frames';
+import { withBase } from '~/lib/url';
+import type { Lang, T } from '~/i18n/ui';
+
+interface Props {
+  t: T;
+  lang: Lang;
+}
+const { t, lang } = Astro.props;
+const poster = await getImage({ src: frame(`glass-${lang}`), width: 1920 });
+
+// The accent each `theme-<id>-<lang>` frame was recorded with.
+const themes = [
+  { id: 'teal', accent: '#0f766e' },
+  { id: 'ember', accent: '#b6461c' },
+  { id: 'violet', accent: '#6d28d9' },
+  { id: 'blue', accent: '#1d4ed8' },
+] as const;
+---
+
+<section id="look" class="section night">
+  <div class="wrap">
+    <SectionHeading title={t.look.title} subtitle={t.look.subtitle} />
+
+  </div>
+    <figure class="shore">
+      <video class="glass-close block w-full object-cover" poster={poster.src} muted playsinline preload="none" data-loop aria-label={t.look.glassAlt}>
+        <source src={withBase(`/loops/glass-${lang}.webm`)} type="video/webm" />
+        <source src={withBase(`/loops/glass-${lang}.mp4`)} type="video/mp4" />
+      </video>
+      <button type="button" class="play" data-loop-play aria-label={t.look.play} data-play={t.look.play} data-pause={t.look.pause}><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path class="when-paused" d="M4 2.500v11l9-5.500z"/><path class="when-playing" d="M3.500 2.500h3v11h-3zM9.500 2.500h3v11h-3z"/></svg></button>
+    </figure>
+  <div class="wrap">
+    <ul class="reveal grid gap-x-10 gap-y-7 md:grid-cols-3">
+      {
+        t.look.glass.map((g) => (
+          <li>
+            <h3 class="text-[1.2rem]">{g.title}</h3>
+            <p class="mt-1.5 text-[0.95rem] leading-relaxed text-fg-muted">{g.desc}</p>
+          </li>
+        ))
+      }
+    </ul>
+
+    <div class="theme reveal mt-20 sm:mt-24 grid items-center gap-x-16 gap-y-10 lg:grid-cols-[1fr_auto]" data-theme-pick data-accent="teal" style={`--accent:${themes[0].accent}`}>
+      <div class="min-w-0">
+        <h3 class="headline-2"><Clauses text={t.look.themeTitle} /></h3>
+        <p class="lede mt-4 max-w-[34rem]">{t.look.themeDesc}</p>
+        <div role="group" aria-label={t.look.themeLabel} class="mt-8 flex flex-wrap gap-x-5 gap-y-3">
+          {
+            themes.map((c, i) => (
+              <button type="button" class="swatch" data-pick={c.id} data-color={c.accent} aria-pressed={i === 0 ? 'true' : 'false'}>
+                <i style={`background:${c.accent}`}></i>{t.look.themes[c.id]}
+              </button>
+            ))
+          }
+        </div>
+        <div class="mt-7 max-w-[26rem] rounded-xl border border-white/12 bg-black/25 px-5 py-4 font-mono text-[0.9rem]">
+          <p class="mb-2 text-[0.75rem] text-fg-dim">{t.look.code}</p>
+          <code>{'{ '}<span class="text-jade-300">"accent"</span>: "<span data-accent-code>{themes[0].accent}</span>"{' }'}</code>
+        </div>
+        <p class="mt-7 max-w-[34rem] text-[0.95rem] leading-relaxed text-fg-muted">{t.look.own}</p>
+        <a href={withBase('/view/theme/')} class="text-link mt-6">{t.look.cta}<Icon name="arrow" size={15} /></a>
+      </div>
+      <div class="pair">
+        {themes.map((c) => (
+          <Fragment>
+            <Phone src={frame(`theme-${c.id}-light-${lang}`)} alt={t.look.themeAlt} sizes="17rem" class={`pick pick-${c.id}`} />
+            <Phone src={frame(`theme-${c.id}-dark-${lang}`)} alt={t.look.themeAltDark} bar="light" sizes="17rem" class={`pick pick-${c.id}`} />
+          </Fragment>
+        ))}
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .night {
+    --color-fg: #eef2fb;
+    --color-fg-muted: #b3bfd6;
+    --color-fg-dim: #8f9db8;
+    color-scheme: dark;
+    color: var(--color-fg);
+    background: linear-gradient(#050b1f 40%, #0a1a3b);
+  }
+  .night :global(.text-link) {
+    color: #8fd3ff;
+  }
+  .night :global(:focus-visible) {
+    outline-color: #8fd3ff;
+  }
+  /* The section's own ground: its edges melt into the night above and below. */
+  .shore {
+    position: relative;
+    margin-block: 0 1rem;
+  }
+  .play {
+    position: absolute;
+    right: max(1.25rem, calc((100vw - 76rem) / 2));
+    bottom: 14%;
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 50%;
+    border: 1px solid rgb(255 255 255 / 0.3);
+    background: rgb(5 11 31 / 0.55);
+    color: #fff;
+  }
+  .play:hover {
+    border-color: #fff;
+  }
+  .play:not([data-on]) .when-playing,
+  .play[data-on] .when-paused {
+    display: none;
+  }
+  .pair {
+    display: flex;
+    justify-content: center;
+    gap: 1.25rem;
+  }
+  .pair :global(.phone) {
+    width: min(17rem, 42vw);
+  }
+  .glass-close {
+    mask-image: linear-gradient(transparent, #000 22%, #000 86%, transparent);
+    height: clamp(24rem, 48vw, 54rem);
+  }
+  .swatch {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    border-radius: 9999px;
+    border: 1px solid transparent;
+    padding: 0.35rem 0.9rem 0.35rem 0.4rem;
+    font-size: 0.95rem;
+    font-weight: 500;
+    color: var(--color-fg-muted);
+  }
+  .swatch i {
+    width: 1.6rem;
+    height: 1.6rem;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.35);
+  }
+  .swatch:hover {
+    color: #fff;
+  }
+  .swatch[aria-pressed='true'] {
+    border-color: rgb(255 255 255 / 0.5);
+    background: rgb(255 255 255 / 0.08);
+    color: #fff;
+  }
+  .theme :global(.pick) {
+    display: none;
+  }
+  .theme[data-accent='teal'] :global(.pick-teal),
+  .theme[data-accent='ember'] :global(.pick-ember),
+  .theme[data-accent='violet'] :global(.pick-violet),
+  .theme[data-accent='blue'] :global(.pick-blue) {
+    display: block;
+  }
+</style>
+
+<script>
+  // The film runs twice once it is on screen, then rests; the button runs it again. It never starts by
+  // itself for someone who asked for less motion.
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  document.querySelectorAll<HTMLVideoElement>('[data-loop]').forEach((video) => {
+    const button = video.parentElement!.querySelector<HTMLButtonElement>('[data-loop-play]')!;
+    let left = still.matches ? 0 : 2;
+    let stopped = false;
+    const play = () => void video.play().catch(() => undefined);
+    const show = () => {
+      button.toggleAttribute('data-on', !video.paused);
+      button.setAttribute('aria-label', (video.paused ? button.dataset.play : button.dataset.pause)!);
+    };
+    video.addEventListener('play', show);
+    video.addEventListener('pause', show);
+    video.addEventListener('ended', () => {
+      left -= 1;
+      if (left > 0) play();
+      else show();
+    });
+    button.addEventListener('click', () => {
+      stopped = !video.paused;
+      if (stopped) return video.pause();
+      left = Math.max(left, 1);
+      play();
+    });
+    new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) video.pause();
+      else if (left > 0 && !stopped) play();
+    }).observe(video);
+  });
+  document.querySelectorAll<HTMLElement>('[data-theme-pick]').forEach((root) => {
+    const buttons = root.querySelectorAll<HTMLButtonElement>('[data-pick]');
+    const code = root.querySelector('[data-accent-code]')!;
+    buttons.forEach((button) =>
+      button.addEventListener('click', () => {
+        root.dataset.accent = button.dataset.pick;
+        code.textContent = button.dataset.color!;
+        buttons.forEach((b) => b.setAttribute('aria-pressed', String(b === button)));
+      }),
+    );
+  });
+</script>

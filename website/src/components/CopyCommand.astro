@@ -7,12 +7,14 @@ interface Props {
   copiedLabel: string;
   prompt?: string;
 }
+// Breaks between words and after a slash, never inside a name.
+const words = (text: string) => text.split(/(?<=[ /])/);
 const { command, copyLabel, copiedLabel, prompt = '$' } = Astro.props;
 ---
 
-<div class="dark-surface flex items-center gap-3 rounded-xl py-2 pl-4 pr-2 font-mono text-[0.84rem]">
-  <span class="select-none text-jade-400" aria-hidden="true">{prompt}</span>
-  <code class="no-scrollbar min-w-0 flex-1 overflow-x-auto whitespace-nowrap text-fg" tabindex="0">{command}</code>
+<div class="flex items-center gap-2.5 pl-2 font-mono text-[0.84rem]">
+  <span class="select-none py-1.5 leading-relaxed text-jade-400" aria-hidden="true">{prompt}</span>
+  <code class="min-w-0 flex-1 py-1.5 leading-relaxed text-fg [overflow-wrap:anywhere]">{words(command).map((w) => <Fragment>{w}<wbr /></Fragment>)}</code>
   <button type="button" data-copy={command} data-copied-label={copiedLabel} data-label={copyLabel} class="copy-btn" aria-label={copyLabel}>
     <span class="copy-icon"><Icon name="copy" size={14} /></span>
     <span class="copy-text hidden sm:inline">{copyLabel}</span>

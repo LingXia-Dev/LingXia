@@ -1,31 +1,75 @@
 ---
 import SectionHeading from './SectionHeading.astro';
-import FeatureArt from './FeatureArt.astro';
+import { Image } from 'astro:assets';
+import { frame } from '~/lib/frames';
 import type { Lang, T } from '~/i18n/ui';
 
 interface Props {
   t: T;
   lang: Lang;
 }
-const { t } = Astro.props;
+const { t, lang } = Astro.props;
+const pictures = [[`journal-${lang}`], [`records-light-${lang}`], [`week-light-${lang === 'en' ? 'zh' : 'en'}`]];
 ---
 
 <section id="features" class="section">
   <div class="wrap">
-    <SectionHeading eyebrow={t.features.eyebrow} title={t.features.title} subtitle={t.features.subtitle} />
-
-    <ul class="reveal mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+    <SectionHeading title={t.features.title} subtitle={t.features.subtitle} />
+    <ul class="swipe mt-12 md:grid md:grid-cols-3 md:gap-8" tabindex="0" aria-label={t.features.title}>
       {
-        t.features.items.map((f) => (
-          <li class="card overflow-hidden">
-            <FeatureArt name={f.icon} />
-            <div class="px-5 pb-6 pt-5">
-              <h3 class="text-[1.08rem]">{f.title}</h3>
-              <p class="mt-1.5 text-[0.92rem] leading-relaxed text-fg-muted">{f.desc}</p>
+        t.features.tiles.map((tile, i) => (
+          <li class="reveal">
+            <div class:list={['tile', `tile-${i}`]} role="img" aria-label={tile.alt}>
+              {pictures[i].map((name) => <Image src={frame(name)} alt="" widths={[360, 640, 828]} sizes="24rem" loading="lazy" />)}
             </div>
+            <h3 class="mt-6 text-[1.3rem]">{tile.title}</h3>
+            <p class="mt-1.5 leading-relaxed text-fg-muted">{tile.desc}</p>
           </li>
         ))
       }
     </ul>
+    <dl class="reveal mt-14 grid grid-cols-2 gap-x-8 gap-y-7 border-t border-line pt-9 md:grid-cols-4">
+      {
+        t.features.items.map((f) => (
+          <div>
+            <dt class="font-semibold">{f.title}</dt>
+            <dd class="mt-0.5 text-sm leading-relaxed text-fg-muted">{f.desc}</dd>
+          </div>
+        ))
+      }
+    </dl>
   </div>
 </section>
+
+<style>
+  .tile {
+    display: flex;
+    gap: 1rem;
+    height: 24rem;
+    overflow: hidden;
+    border-radius: 1.5rem;
+    background: var(--color-paper-2);
+  }
+  .tile :global(img) {
+    min-width: 0;
+    flex: 1;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .tile-0 :global(img) {
+    object-position: 0 66%;
+  }
+  .tile-1 :global(img) {
+    object-position: 0 100%;
+  }
+  .tile-2 {
+    justify-content: center;
+    padding: 1.75rem 1.5rem 0;
+  }
+  .tile-2 :global(img) {
+    border-radius: 1rem 1rem 0 0;
+    object-position: 0 0;
+    box-shadow: 0 10px 30px -12px rgb(17 21 27 / 0.3);
+  }
+</style>

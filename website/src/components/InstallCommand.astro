@@ -1,5 +1,5 @@
 ---
-// The install one-liner for macOS or Windows. The visitor's own system is preselected on Windows.
+// The install one-liner for macOS or Windows, in one bar. The choice holds for every command on the page.
 import CopyCommand from './CopyCommand.astro';
 import { INSTALL_CMD, INSTALL_CMD_WINDOWS } from '~/lib/url';
 import type { T } from '~/i18n/ui';
@@ -8,27 +8,56 @@ interface Props {
   t: T;
 }
 const { t } = Astro.props;
-const systems = [
-  { id: 'macos', label: 'macOS', command: INSTALL_CMD, prompt: '$' },
-  { id: 'windows', label: t.hero.windows, command: INSTALL_CMD_WINDOWS, prompt: '>' },
-];
 ---
 
-<div data-tabs data-install>
-  <div role="group" aria-label={t.hero.installLabel} class="flex gap-4 text-sm">
-    {
-      systems.map((s, i) => (
-        <button type="button" data-tab={s.id} aria-pressed={i === 0 ? 'true' : 'false'} class="text-tab">{s.label}</button>
-      ))
-    }
+<div class="install dark-surface">
+  <div role="group" aria-label={t.hero.installLabel} class="os">
+    <button type="button" data-os-pick="macos" aria-pressed="true">macOS</button>
+    <button type="button" data-os-pick="windows" aria-pressed="false">Windows</button>
   </div>
-  <div class="mt-2.5">
-    {
-      systems.map((s, i) => (
-        <div data-panel={s.id} hidden={i !== 0}>
-          <CopyCommand command={s.command} prompt={s.prompt} copyLabel={t.hero.copy} copiedLabel={t.hero.copied} />
-        </div>
-      ))
-    }
-  </div>
+  <div class="on-macos min-w-0 flex-1"><CopyCommand command={INSTALL_CMD} copyLabel={t.hero.copy} copiedLabel={t.hero.copied} /></div>
+  <div class="on-windows min-w-0 flex-1"><CopyCommand command={INSTALL_CMD_WINDOWS} prompt=">" copyLabel={t.hero.copy} copiedLabel={t.hero.copied} /></div>
 </div>
+
+<style>
+  .install {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.5rem;
+    border-radius: 1rem;
+    padding: 0.35rem;
+    text-align: left;
+  }
+  .install :global(.font-mono) {
+    font-size: 0.78rem;
+  }
+  .install > .min-w-0 {
+    flex-basis: 20rem;
+  }
+  @media (max-width: 63.99rem) {
+    .install :global(.copy-text) {
+      display: none;
+    }
+  }
+  .os {
+    display: flex;
+    border-radius: 0.7rem;
+    background: rgb(255 255 255 / 0.08);
+    padding: 3px;
+    font-size: 0.8rem;
+    font-weight: 500;
+  }
+  .os button {
+    border-radius: 0.5rem;
+    padding: 0.4rem 0.7rem;
+    color: var(--color-fg-muted);
+  }
+  .os button:hover {
+    color: var(--color-fg);
+  }
+  .os button[aria-pressed='true'] {
+    background: rgb(255 255 255 / 0.16);
+    color: #fff;
+  }
+</style>

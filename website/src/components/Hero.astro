@@ -1,10 +1,10 @@
 ---
-import InstallCommand from './InstallCommand.astro';
-import PlatformIcon from './PlatformIcon.astro';
+import Phone from './Phone.astro';
 import Icon from './Icon.astro';
 import { Image } from 'astro:assets';
-import desktopShot from '~/assets/screens/desktop-list-detail-light.webp';
-import phoneShot from '~/assets/screens/phone-dashboard-dark.webp';
+import scene from '~/assets/scenes/dusk.webp';
+import { frame } from '~/lib/frames';
+import InstallCommand from './InstallCommand.astro';
 import { GITHUB_URL, RELEASES_URL, guideUrl } from '~/lib/url';
 import { LINGXIA_VERSION, fill } from '~/lib/release';
 import type { Lang, T } from '~/i18n/ui';
@@ -15,58 +15,165 @@ interface Props {
 }
 const { t, lang } = Astro.props;
 
-const platforms = [
-  { name: 'android' as const, label: 'Android' },
-  { name: 'ios' as const, label: 'iOS' },
-  { name: 'macos' as const, label: 'macOS' },
-  { name: 'windows' as const, label: 'Windows' },
-  { name: 'harmony' as const, label: 'HarmonyOS' },
-];
 ---
 
-<section class="overflow-hidden pt-28 sm:pt-36">
-  <div class="wrap">
-    <a href={`${RELEASES_URL}/latest`} target="_blank" rel="noopener" class="reveal chip">
+<section class="hero">
+  <Image src={scene} alt="" widths={[1200, 1800, 2400, 3000]} sizes="(max-width: 64rem) 260vw, 120vw" loading="eager" fetchpriority="high" class="hero-scene" />
+  <div class="hero-shade"></div>
+
+  <div class="wrap relative flex flex-col items-center pt-24 text-center sm:pt-[6.25rem]">
+    <a href={`${RELEASES_URL}/latest`} target="_blank" rel="noopener" class="hero-chip">
       {fill(t.hero.release, { v: LINGXIA_VERSION })}
-      <span class="inline-flex items-center gap-1 font-semibold text-jade-700">{t.hero.releaseLink}<Icon name="arrow" size={13} /></span>
+      <span class="inline-flex items-center gap-1 font-semibold">{t.hero.releaseLink}<Icon name="arrow" size={13} /></span>
     </a>
-
-    <h1 class="reveal mt-6 text-balance text-[2.6rem] leading-[1.06] sm:text-[3.6rem] xl:text-[4.5rem]">
-      {t.hero.titleA}<br />
-      <span class="text-jade-600">{t.hero.titleB}</span>
-    </h1>
-
-    <div class="mt-8 grid gap-x-12 gap-y-8 lg:grid-cols-[1.1fr_0.9fr] lg:items-end">
-      <div class="reveal">
-        <p class="max-w-[36rem] text-[1.12rem] leading-relaxed text-fg-muted">{t.hero.subtitle}</p>
-        <div class="mt-7 flex flex-wrap gap-3">
-          <a href={guideUrl(lang, 'getting-started')} class="btn btn-primary">{t.hero.ctaPrimary}<Icon name="arrow" size={17} /></a>
-          <a href={GITHUB_URL} target="_blank" rel="noopener" class="btn btn-ghost">{t.hero.ctaSecondary}</a>
-        </div>
-      </div>
-      <div class="reveal min-w-0"><InstallCommand t={t} /></div>
+    <h1 class="mt-6 text-balance">{t.hero.titleA}<br />{t.hero.titleB}</h1>
+    <p class="mt-5 max-w-[46rem] text-balance text-[1.15rem] leading-relaxed text-white/90 sm:text-[1.3rem]">{t.hero.subtitle}</p>
+    <div class="mt-7 flex flex-wrap justify-center gap-3">
+      <a href={guideUrl(lang, 'getting-started')} class="btn btn-light">{t.hero.ctaPrimary}<Icon name="arrow" size={17} /></a>
+      <a href={GITHUB_URL} target="_blank" rel="noopener" class="btn btn-glass">{t.hero.ctaSecondary}</a>
     </div>
+    <div class="hero-install"><InstallCommand t={t} /></div>
 
-    <ul class="reveal mt-10 flex flex-wrap gap-x-7 gap-y-3 border-t border-line pt-6" aria-label={t.hero.platformsLabel}>
-      {
-        platforms.map((p) => (
-          <li class="inline-flex items-center gap-2 text-sm font-medium text-fg-muted">
-            <PlatformIcon name={p.name} size={20} />
-            {p.label}
-          </li>
-        ))
-      }
-    </ul>
-
-    <div class="reveal relative mt-12 pb-14 sm:mt-14 sm:pb-16">
-      <figure class="window mr-[12%] sm:mr-[9%]">
-        <div class="window-bar"><i></i><i></i><i></i></div>
-        <Image src={desktopShot} alt={t.hero.shotDesktop} widths={[640, 960, 1280, 1600]} sizes="(min-width: 1280px) 1110px, 88vw" class="block h-auto w-full" loading="eager" fetchpriority="high" />
-      </figure>
-      <figure class="phone absolute bottom-0 right-0 w-[31%] sm:w-[21%]">
-        <Image src={phoneShot} alt={t.hero.shotPhone} widths={[240, 360, 540]} sizes="(min-width: 1280px) 255px, 31vw" class="block aspect-[9/18] h-auto w-full object-cover object-top" loading="eager" />
-      </figure>
-      <p class="absolute bottom-0 left-0 max-w-[60%] text-[0.8rem] text-fg-dim sm:bottom-4">{t.hero.shotNote}</p>
+    <div class="hero-stage">
+      <div class="window hero-window"><div class="window-bar"><i></i><i></i><i></i></div><Image src={frame(`records-wide-light-${lang}`)} alt={t.hero.shotRecords} widths={[720, 1080, 1600]} sizes="(min-width: 64rem) 900px, 130vw" loading="eager" class="block h-auto w-full" /></div>
+      <Phone src={frame(`trip-${lang}`)} alt={t.hero.shotTrip} sizes="(min-width: 64rem) 290px, 56vw" eager bar="light" class="front" />
+      <Phone src={frame(`chat-light-${lang}`)} alt={t.liuli.shots.chat} sizes="(min-width: 64rem) 240px, 40vw" eager class="back" />
     </div>
   </div>
 </section>
+
+<style>
+  .hero {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    color: #fff;
+    background: #1b1f4b;
+  }
+  h1 {
+    font-size: clamp(2.6rem, 5.6vw, 5rem);
+    line-height: 1.02;
+    letter-spacing: -0.038em;
+  }
+  :lang(zh) h1 {
+    line-height: 1.16;
+    letter-spacing: 0;
+  }
+  .hero-scene {
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 50% 100%;
+  }
+  /* The picture's own sky holds the text; this only steadies it on narrow screens, where text runs lower. */
+  .hero-shade {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(rgb(16 15 51 / 0.35), rgb(16 15 51 / 0.3) 45%, transparent 60%);
+  }
+  @media (max-width: 63.99rem) {
+    .hero-shade {
+      background: linear-gradient(rgb(16 15 51 / 0.6), rgb(16 15 51 / 0.62) 60%, transparent 78%);
+    }
+  }
+  @media (min-width: 112rem) {
+    .hero-scene {
+      object-position: 50% 45%;
+    }
+  }
+  .hero-install {
+    margin-top: 1.25rem;
+    width: min(100%, 50rem);
+  }
+  /* Nobody installs a CLI from a phone; the end of the page has it all the same. */
+  @media (max-width: 47.99rem) {
+    .hero-install {
+      display: none;
+    }
+  }
+  .hero-chip {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.2rem 0.7rem;
+    border: 1px solid rgb(255 255 255 / 0.3);
+    border-radius: 9999px;
+    background: rgb(16 15 48 / 0.35);
+    padding: 0.35rem 0.95rem;
+    font-size: 0.85rem;
+  }
+  .hero-chip:hover {
+    border-color: #fff;
+  }
+  .hero-install :global(.dark-surface) {
+    background: rgb(8 8 30 / 0.72);
+  }
+  .btn-light {
+    color: #1b1f4b;
+    background: #fff;
+  }
+  .btn-light:hover {
+    background: #ffe9d2;
+  }
+  .btn-glass {
+    border-color: rgb(255 255 255 / 0.4);
+    background: rgb(255 255 255 / 0.12);
+  }
+  .btn-glass:hover {
+    border-color: #fff;
+    background: rgb(255 255 255 / 0.2);
+  }
+  .hero :global(:focus-visible) {
+    outline-color: #fff;
+  }
+  /* The devices stand in the lake: the page's edge cuts them off. */
+  .hero-stage {
+    position: relative;
+    width: 100%;
+    height: clamp(23rem, 44vw, 36rem);
+    margin-top: 1.5rem;
+    text-align: left;
+  }
+  .hero-window {
+    position: absolute;
+    top: 1rem;
+    right: 0;
+    width: 75%;
+  }
+  .hero-stage :global(.front),
+  .hero-stage :global(.back) {
+    position: absolute;
+  }
+  .hero-stage :global(.front) {
+    top: clamp(3rem, 6vw, 5rem);
+    left: 0;
+    width: min(23.5%, 17.5rem);
+  }
+  .hero-stage :global(.back) {
+    top: min(26.5vw, 20.5rem);
+    right: -2%;
+    width: clamp(8rem, 19vw, 15.5rem);
+  }
+  /* Two phones side by side say it on a phone. */
+  @media (max-width: 39.99rem) {
+    .hero-stage {
+      height: 27rem;
+    }
+    .hero-window {
+      display: none;
+    }
+    .hero-stage :global(.front) {
+      top: 1rem;
+      left: 0;
+      width: 53%;
+    }
+    .hero-stage :global(.back) {
+      top: 5.5rem;
+      right: 0;
+      width: 42%;
+    }
+  }
+</style>

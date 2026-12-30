@@ -1,0 +1,11 @@
+{
+  "appId": "lakeside",
+  "appName": "Lakeside",
+  "version": "0.1.0",
+  "entry": "trip",
+  "minRuntime": "0.41.0",
+  "languages": [
+    "en",
+    "zh"
+  ]
+}

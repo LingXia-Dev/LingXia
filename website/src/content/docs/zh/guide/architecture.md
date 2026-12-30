@@ -11,7 +11,7 @@ lxapp 是一个边界严格的页面式应用。**视图（View）** 负责绘�
 
 ### 视图 —— 绘制页面
 
-**GPU View（默认）。** 页面的 `index.tsx` 导出一个 `render`，用 LingXia 的 TSX 方言编写：在一组固定元素（`<page>`、`<view>`、`<text>`、`<input>`、`<scroll>`、`<List>`……）之上写 JSX，用 Tailwind 类名设置样式。构建时编译器会把每个类名转成原生样式，不支持的直接报出诊断。在设备上，由 LingXia 的 Rust 渲染器完成布局、文字排版并在 GPU 上绘制：iOS 和 macOS 用 Metal，Android 和 HarmonyOS 用 Vulkan，Windows 用 Direct3D 12。在 Android 上，设备没有可用的 GPU 或驱动曾经崩溃时，同一个页面改由 CPU 绘制；其他平台的 CPU 渲染正在开发中。运行时没有 DOM，也没有 CSS。导航栏、标签栏、安全区、键盘、文字输入（输入法）和无障碍服务归宿主所有，页面在它们之内布局，页面的无障碍树交给平台的读屏软件。
+**GPU View（默认）。** 页面的 `index.tsx` 导出一个 `render`，用 LingXia 的 TSX 方言编写：在一组固定元素（`<page>`、`<view>`、`<text>`、`<input>`、`<scroll>`、`<List>`……）之上写 JSX，用 Tailwind 类名设置样式。构建时编译器会把每个类名转成原生样式，不支持的直接报出诊断。在设备上，由 LingXia 的 Rust 渲染器完成布局、文字排版并在 GPU 上绘制：iOS 和 macOS 用 Metal，Android 和 HarmonyOS 用 Vulkan，Windows 用 Direct3D 12。设备没有可用的 GPU，或驱动反复崩溃时，同一个页面改由 CPU 绘制。Android 应用还可以不带 GPU 渲染器：在 `lingxia.yaml` 中写 `android.gpu: false`，或列出仍要保留 GPU 的 ABI。库体积小得多，复杂动画会慢一些。其他平台计划在 0.42 支持。运行时没有 DOM，也没有 CSS。导航栏、标签栏、安全区、键盘、文字输入（输入法）和无障碍服务归宿主所有，页面在它们之内布局，页面的无障碍树交给平台的读屏软件。
 
 **WebView。** 页面也可以用 React 或 HTML 跑在平台 WebView 中，通过 `@lingxia/webview` 实现。适用于已有的 Web 代码，或只有浏览器引擎才能做的事。一个 lxapp 的所有页面只能用同一种。
 

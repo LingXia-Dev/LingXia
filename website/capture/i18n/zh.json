@@ -1,0 +1,194 @@
+{
+  "trip.title": {
+    "defaultMessage": "湖畔环线"
+  },
+  "trip.place": {
+    "defaultMessage": "两天 · 北岸"
+  },
+  "trip.back": {
+    "defaultMessage": "返回"
+  },
+  "trip.save": {
+    "defaultMessage": "收藏"
+  },
+  "trip.share": {
+    "defaultMessage": "分享"
+  },
+  "trip.distance": {
+    "defaultMessage": "路程"
+  },
+  "trip.climb": {
+    "defaultMessage": "爬升"
+  },
+  "trip.time": {
+    "defaultMessage": "步行"
+  },
+  "trip.hours": {
+    "defaultMessage": "7 小时"
+  },
+  "trip.profile": {
+    "defaultMessage": "海拔"
+  },
+  "trip.profileNote": {
+    "defaultMessage": "单位：米"
+  },
+  "trip.days": {
+    "defaultMessage": "路线"
+  },
+  "trip.day1": {
+    "defaultMessage": "登山口到北岸"
+  },
+  "trip.day1Note": {
+    "defaultMessage": "9.4 公里 · 船屋午餐"
+  },
+  "trip.day2": {
+    "defaultMessage": "翻过山脊回程"
+  },
+  "trip.day2Note": {
+    "defaultMessage": "8.2 公里 · 九点前出发"
+  },
+  "trip.start": {
+    "defaultMessage": "开始步行"
+  },
+  "trip.listen": {
+    "defaultMessage": "语音导览"
+  },
+  "trip.journal": {
+    "defaultMessage": "日记"
+  },
+  "listen.title": {
+    "defaultMessage": "北岸之夜"
+  },
+  "listen.chapter": {
+    "defaultMessage": "语音导览 · 第 4 章"
+  },
+  "listen.play": {
+    "defaultMessage": "播放"
+  },
+  "listen.pause": {
+    "defaultMessage": "暂停"
+  },
+  "listen.back": {
+    "defaultMessage": "后退 15 秒"
+  },
+  "listen.next": {
+    "defaultMessage": "下一章"
+  },
+  "listen.sleep": {
+    "defaultMessage": "睡眠定时"
+  },
+  "listen.place": {
+    "defaultMessage": "进度"
+  },
+  "listen.line": {
+    "defaultMessage": "风停的时候，湖面把每颗星星又点亮一遍。"
+  },
+  "journal.title": {
+    "defaultMessage": "日记"
+  },
+  "journal.day": {
+    "defaultMessage": "周六，北岸"
+  },
+  "journal.entry": {
+    "defaultMessage": "想记下些什么？"
+  },
+  "journal.text": {
+    "defaultMessage": "九点前山脊就放晴了。整片湖岸只有我们，水面静得"
+  },
+  "journal.done": {
+    "defaultMessage": "完成"
+  },
+  "journal.weather": {
+    "defaultMessage": "晴，14°"
+  },
+  "journal.walked": {
+    "defaultMessage": "已走 9.4 公里"
+  },
+  "packing.title": {
+    "defaultMessage": "行李清单"
+  },
+  "packing.new": {
+    "defaultMessage": "新物品"
+  },
+  "packing.hint": {
+    "defaultMessage": "添加一件物品"
+  },
+  "packing.add": {
+    "defaultMessage": "添加"
+  },
+  "journal.earlier": {
+    "defaultMessage": "此前"
+  },
+  "journal.friday": {
+    "defaultMessage": "周五，步道起点"
+  },
+  "journal.fridayNote": {
+    "defaultMessage": "12 张照片"
+  },
+  "plan.title": {
+    "defaultMessage": "规划这一周"
+  },
+  "plan.note": {
+    "defaultMessage": "环湖五日"
+  },
+  "plan.pace": {
+    "defaultMessage": "配速"
+  },
+  "plan.easy": {
+    "defaultMessage": "轻松"
+  },
+  "plan.steady": {
+    "defaultMessage": "适中"
+  },
+  "plan.brisk": {
+    "defaultMessage": "较快"
+  },
+  "plan.climb": {
+    "defaultMessage": "每日爬升（米）"
+  },
+  "plan.rest": {
+    "defaultMessage": "午休"
+  },
+  "plan.minutes": {
+    "defaultMessage": "{n} 分钟"
+  },
+  "plan.alerts": {
+    "defaultMessage": "天气提醒"
+  },
+  "plan.water": {
+    "defaultMessage": "备足九公里的饮水"
+  },
+  "plan.lamp": {
+    "defaultMessage": "头灯和电池"
+  },
+  "plan.packed": {
+    "defaultMessage": "已装好"
+  },
+  "plan.packedValue": {
+    "defaultMessage": "9 / 12"
+  },
+  "packing.tent": {
+    "defaultMessage": "帐篷和支杆"
+  },
+  "packing.bags": {
+    "defaultMessage": "睡袋"
+  },
+  "packing.stove": {
+    "defaultMessage": "炉子和燃料"
+  },
+  "packing.rain": {
+    "defaultMessage": "雨衣"
+  },
+  "packing.aid": {
+    "defaultMessage": "急救包"
+  },
+  "packing.lamp": {
+    "defaultMessage": "头灯"
+  },
+  "packing.map": {
+    "defaultMessage": "纸质地图"
+  },
+  "packing.coffee": {
+    "defaultMessage": "好咖啡"
+  }
+}
