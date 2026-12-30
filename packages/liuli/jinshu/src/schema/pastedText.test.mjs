@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { plainBlocks, pastedTextToBlocks } from './pastedText.ts';
+import { visibleText, wordsMissing, writtenText } from './pastedWords.ts';
 import { documentToMarkdown, markdownToBlocks, markdownToDocument } from './index.ts';
 
 /** Each block as a line: its type, then its text with breaks as `⏎` and math between dollars. */
@@ -66,4 +67,20 @@ test('names and captions belong to a paste, and a file keeps its own spelling', 
     const { doc, original } = markdownToDocument(file);
     assert.equal(documentToMarkdown(doc, { original }).text, file);
   }
+});
+
+// Read over from each opening, one of these would take most of an hour; there is no limit here but that of the run.
+test('what is pasted is read once, however many tags, quotes and comments in it never end', () => {
+  const [times, long] = [150_000, 'x'.repeat(300_000)];
+  for (const part of ["<a href='", '<a b="', '<br ', '<!--', '<![CDATA[', '<pre ', '<!--[if !supportLists]-->', ' ']) {
+    assert.ok(visibleText(`<p>first</p>${part.repeat(times)}`).startsWith('first'), part);
+  }
+  assert.equal(writtenText('!['.repeat(times)), '!['.repeat(times));
+  assert.deepEqual(wordsMissing(`${long} ${']('.repeat(times)} end`, long), ['end']);
+});
+
+test('a tag ends at the first bracket outside quotes, and one that never ends is text', () => {
+  assert.equal(visibleText('<p title="a > b">one</p><p title=\'"\'>two</p>'), 'one\ntwo');
+  assert.equal(visibleText('<p>1 < 2</p><p title="open>three</p>'), '1 < 2\n<p title="open>three');
+  assert.equal(visibleText('<p>a<!-- <b hidden> -->b<!-- c</p>'), 'ab');
 });
