@@ -2248,9 +2248,8 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
     }
 
     func stop() {
-        ioQueue.async { [weak self] in
-            self?.stopOnIOQueue()
-        }
+        // Called from the pane's deinit. Keep the session alive until its PTY is closed.
+        ioQueue.async { self.stopOnIOQueue() }
     }
 
     private func startReadTimerOnIOQueue() {

@@ -911,7 +911,7 @@ final class LingXiaTerminalWorkspaceView: NSView {
             .flatMap { activePane(in: $0) }
             .flatMap { $0.currentWorkingDirectory() }
         let tab = TerminalTab(processTitle: "terminal")
-        let firstPane = makePane(for: tab, initialDirectory: inheritedDirectory)
+        let firstPane = makePane(forTabID: tab.id, initialDirectory: inheritedDirectory)
         installRootView(firstPane, into: tab.rootContainer)
         tab.panes[firstPane.paneID] = firstPane
         tab.activePaneID = firstPane.paneID
@@ -981,7 +981,7 @@ final class LingXiaTerminalWorkspaceView: NSView {
         lxTerminalLog("workspace.split start surface=\(surfaceID) direction=\(direction) activePane=\(activePane.paneID.uuidString)")
 
         let newPane = makePane(
-            for: tab,
+            forTabID: tab.id,
             initialDirectory: activePane.currentWorkingDirectory()
         )
         newPane.translatesAutoresizingMaskIntoConstraints = false
@@ -1306,48 +1306,49 @@ final class LingXiaTerminalWorkspaceView: NSView {
         ])
     }
 
+    // The tab owns its panes. Keep only its ID in the callbacks a pane retains.
     private func makePane(
-        for tab: TerminalTab,
+        forTabID tabID: UUID,
         initialDirectory: String? = nil
     ) -> LingXiaTerminalPaneView {
         let pane = LingXiaTerminalPaneView(initialDirectory: initialDirectory)
-        lxTerminalLog("workspace.makePane surface=\(surfaceID) tab=\(tab.id.uuidString) pane=\(pane.paneID.uuidString)")
+        lxTerminalLog("workspace.makePane surface=\(surfaceID) tab=\(tabID.uuidString) pane=\(pane.paneID.uuidString)")
         pane.onActivated = { [weak self] paneID in
             guard let self else { return }
-            self.activatePane(paneID, forTabID: tab.id)
+            self.activatePane(paneID, forTabID: tabID)
         }
         pane.onSplitRequested = { [weak self] paneID, direction in
             guard let self else { return }
-            self.activatePane(paneID, forTabID: tab.id)
+            self.activatePane(paneID, forTabID: tabID)
             self.splitActivePane(direction: direction)
         }
         pane.onZoomRequested = { [weak self] paneID in
-            self?.togglePaneZoom(paneID, forTabID: tab.id)
+            self?.togglePaneZoom(paneID, forTabID: tabID)
         }
         pane.onTitleChanged = { [weak self] paneID, processTitle, detailTitle in
-            self?.updateTitle(processTitle: processTitle, detailTitle: detailTitle, paneID: paneID, tabID: tab.id)
+            self?.updateTitle(processTitle: processTitle, detailTitle: detailTitle, paneID: paneID, tabID: tabID)
         }
         pane.onManualTitleChanged = { [weak self] paneID, title in
             let _ = paneID
-            self?.updateManualTitle(title, tabID: tab.id)
+            self?.updateManualTitle(title, tabID: tabID)
         }
         pane.onTitleEditRequested = { [weak self] paneID in
             guard let self else { return }
-            self.activatePane(paneID, forTabID: tab.id)
-            self.tabRailView.beginEditing(tabID: tab.id)
+            self.activatePane(paneID, forTabID: tabID)
+            self.tabRailView.beginEditing(tabID: tabID)
         }
         pane.onExited = { [weak self] paneID in
-            self?.closePane(paneID, forTabID: tab.id)
+            self?.closePane(paneID, forTabID: tabID)
         }
         pane.onCloseRequested = { [weak self] paneID in
-            self?.closePane(paneID, forTabID: tab.id)
+            self?.closePane(paneID, forTabID: tabID)
         }
         pane.onPaneMoveRequested = { [weak self] sourceID, targetID, direction in
             self?.movePane(
                 sourceID: sourceID,
                 targetID: targetID,
                 direction: direction,
-                tabID: tab.id
+                tabID: tabID
             ) ?? false
         }
         return pane
