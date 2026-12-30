@@ -1001,6 +1001,8 @@ impl Presenter {
         self.presented = None;
         self.held_revision = None;
         self.surface = None;
+        // The source owns the native window too. Release it after the swapchain.
+        self.target = None;
         self.depth = None;
         self.images.clear();
         self.composed = [None, None];
@@ -1017,13 +1019,7 @@ impl Presenter {
 
     /// Bind to `window` again, e.g. after its `Surface` was recreated.
     pub fn resume(&mut self, source: SurfaceSource, width: u32, height: u32) -> Result<(), String> {
-        self.target = Some(source);
-        self.bind(width, height)
-    }
-
-    fn bind(&mut self, width: u32, height: u32) -> Result<(), String> {
         surface_size(width, height)?;
-        let source = self.target.clone().ok_or("VIEW_SURFACE: no target")?;
         // A window carries one surface at a time; release the old one, and everything drawn
         // for it, before binding anew.
         self.suspend();
@@ -1032,7 +1028,7 @@ impl Presenter {
         if surface.dev_id != self.device_id {
             return Err("VIEW_SURFACE: device changed".into());
         }
-        self.depth = None;
+        self.target = Some(source);
         self.surface = Some(surface);
         Ok(())
     }
@@ -2018,6 +2014,25 @@ fn depth_view(surface: &RenderSurface<'_>, device: &wgpu::Device) -> wgpu::Textu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn suspend_releases_the_window_even_when_the_presenter_stays_alive() {
+        let mut presenter = Presenter::headless(Context::default()).expect("GPU adapter required");
+        let unused = || -> wgpu::SurfaceTarget<'static> { unreachable!("no surface expected") };
+        let window = Arc::new(unused);
+        let held = Arc::downgrade(&window);
+        presenter.target = Some(SurfaceSource::Window(window));
+        presenter.trim();
+        assert!(held.upgrade().is_some(), "trim must keep the window");
+        presenter.suspend();
+        assert!(held.upgrade().is_none(), "suspend kept its window");
+
+        let invalid = Arc::new(unused);
+        let refused = Arc::downgrade(&invalid);
+        let result = presenter.resume(SurfaceSource::Window(invalid), 0, 1);
+        assert!(result.is_err());
+        assert!(refused.upgrade().is_none(), "failed bind kept its window");
+    }
 
     #[test]
     fn video_refresh_resumes_on_the_tick_that_completes_the_last_present() {
