@@ -33,7 +33,7 @@ export const jinshuDiffRecipe = {
     base: 'w-full gap-3 break-words',
   },
   summary: {
-    base: 'flex-row flex-wrap items-center justify-between gap-2 rounded-container border border-line bg-surface px-3.5 py-2.5',
+    base: 'sticky top-0 z-10 flex-row flex-wrap items-center justify-between gap-2 rounded-container border border-line bg-surface px-3.5 py-2.5',
   },
   counts: {
     base: 'flex-row flex-wrap items-center gap-2',
@@ -86,7 +86,8 @@ export const jinshuDiffRecipe = {
   words: {
     base: 'text-body leading-relaxed text-text',
     deleted: 'bg-danger-soft text-danger line-through',
-    inserted: 'bg-success-soft text-success',
+    inserted: 'bg-success-soft text-success underline',
+    code: 'font-mono',
   },
   sides: {
     base: 'gap-2',

@@ -2,7 +2,7 @@ import { keepSound } from '../schema/sound';
 import { CHANGE_FRAME, clip, firstOf, isLong, shape, shapeOf, type Screen, type Shape } from '../internal/cost';
 import { topLevelBlockId } from '../internal/topOwners';
 import { diffDocuments } from '../schema/diff';
-import { applyOps } from '../schema/ops';
+import { applyOps, inlinesAt } from '../schema/ops';
 import { madeOn, rewordingIn } from '../schema/suggestions';
 import type { AnyJinshuOp, Inline, JinshuBlock, JinshuDocument, JinshuFormat, SuggestedChange, Suggestion } from '../schema/types';
 import type { ChangeEntry } from '../JinshuDiff/DiffEntry';
@@ -76,10 +76,20 @@ export function firstRuns(runs: readonly Inline[]): readonly Inline[] {
   return first === runs ? runs : [...first, { text: '…' }];
 }
 
+/** A short preview loses link addresses and the distinction between a formula and its source. */
+export function rangePreview(sug: Suggestion, doc: JinshuDocument | null) {
+  const word = rewordingIn(sug);
+  if (!word || !doc) return word;
+  const { blockId, field } = word.target;
+  const rich = (run: Inline) => 'math' in run || 'link' in run;
+  if (word.insert.some(rich) || inlinesAt(doc, blockId, field)?.some(rich)) return undefined;
+  return word;
+}
+
 /** What the card of a suggestion takes. */
 export function shapeOfCard(sug: Suggestion, doc: JinshuDocument | null, screen: Screen, opened: ReadonlySet<string>): Shape {
   const frame = { nodes: 26, px: 70 };
-  const word = rewordingIn(sug);
+  const word = rangePreview(sug, madeOn(sug, doc));
   if (word) return shape({ ...frame, nodes: frame.nodes + firstRuns(word.insert).reduce((sum, run) => sum + runNodes(run), 0) });
   return shape(frame, shapesOfChanges(sug, madeOn(sug, doc), screen, opened));
 }

@@ -8,7 +8,7 @@ What changed between two versions of a Jinshu document, block by block, with wor
 import { JinshuDiff } from '@liulidesign/jinshu/JinshuDiff';
 ```
 
-JinshuDiff compares two versions of a document and shows what changed: a changed title first, then blocks added, removed, moved and modified, each in a card tinted by its kind, with the unchanged runs between them folded. A summary counts each kind and steps between the changes. A modified block shows its words struck and inserted in place, or the whole block before and after when the edit is too heavy to read word by word; `mode` chooses.
+JinshuDiff matches blocks by `id`. It shows changes to the title and Markdown front matter first, then block changes in document order. The pinned summary steps through the changes. Unchanged passages fold away.
 
 ## Examples
 
@@ -110,6 +110,8 @@ export function NoChanges() {
 | `diff` | `DocumentDiff \| null` |  | A diff made in Logic with `diffDocuments`, for a long document. |
 | `mode` | `JinshuDiffMode` | `'smart'` | `smart` shows words for a light edit and the whole block for a heavy one; `inline` always words; `block` always whole blocks. |
 | `labels` | `JinshuDiffLabels` | `"Before" and "After"` | What the two versions are called over a block shown as it was and as it is, such as their dates. |
+| `resolveSrc` | `((src: string) => string)` |  | Turns a stored media address into one the page can load. |
+| `onLinkClick` | `((href: string, details: { readonly blockId: string; }) => void)` |  | Opens a link in a rendered block. Without this handler links are plain text. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  |  |
 
@@ -127,7 +129,7 @@ export function NoChanges() {
 | expand | `<button>` | no | A dashed row standing for unchanged blocks; pressing it shows them. |
 | change | `<view>` | no | One change, in a card tinted by its kind: of the title, a Markdown file's front matter, or a block. |
 | changeHeader | `<view>` | no | The change's kind and the block's type. |
-| words | `<text>` | no | A modified block's text with removed words struck through and inserted words tinted. |
+| words | `<text>` | no | A modified block's text with removed words struck through and inserted words underlined. |
 | sides | `<view>` | no | A heavily modified block, before then after, each labeled, by `labels` when given. |
 | attributes | `<view>` | no | Attribute changes that have no text: a callout's tone, an image's size. |
 
@@ -143,32 +145,33 @@ export function NoChanges() {
 - Name: none; its content is read.
 - Description: none.
 - Each card names its kind in words (added, removed, moved, changed), so the tint is never the only sign.
-- A changed title is read with its whole old and new text.
-- Removed words are struck through as well as tinted; the before and after sides of a heavy edit are labeled.
-- The stepper's buttons are named Previous and Next, and the position is read beside them.
+- Short inline edits have a screen reader label with the old and new words. Long edits can span several text elements.
+- Removed words are struck through and insertions underlined. Whole blocks have before and after labels.
+- Previous and Next update the position beside them, a status message.
 
 | Contrast | Pair | Minimum | Light | Dark |
 | --- | --- | --- | --- | --- |
 | removed words | `danger` on `danger-soft` | 4.5:1 | 4.53:1 | 4.77:1 |
 | inserted words | `success` on `success-soft` | 4.5:1 | 4.68:1 | 6.45:1 |
-| text in an added card | `text` on `success-soft/60` over `canvas` | 4.5:1 | 14.67:1 | 13.30:1 |
-| text in a removed card | `text-muted` on `danger-soft/60` over `canvas` | 4.5:1 | 5.26:1 | 6.53:1 |
-| before label | `danger` on `danger-soft/50` over `canvas` | 4.5:1 | 4.69:1 | 5.45:1 |
-| after label | `success` on `success-soft/50` over `canvas` | 4.5:1 | 4.82:1 | 7.50:1 |
+| text in an added card | `text` on `success-soft` | 4.5:1 | 14.33:1 | 11.76:1 |
+| text in a removed card | `text` on `danger-soft` | 4.5:1 | 14.12:1 | 12.22:1 |
+| before label | `danger` on `danger-soft/50` over `surface` | 4.5:1 | 4.86:1 | 5.15:1 |
+| after label | `success` on `success-soft/50` over `surface` | 4.5:1 | 4.99:1 | 7.07:1 |
 | step position | `text-muted` on `surface` | 4.5:1 | 5.89:1 | 6.64:1 |
 
 Ratios are computed from @lingxia/view/theme and rounded down.
 
 ## Guidance
 
-- Do: Leave `mode` at `smart` for review: light edits read as words, rewrites as before and after.
+- Do: Read revised Markdown with `markdownToDocument(text, { previous: before }).doc` so matching blocks keep their ids.
+- Do: Use `smart` for inline edits and whole-block rewrites.
 - Do: Compute the diff in Logic with `diffDocuments` and pass `diff` for a long document, so the page does not.
 - Do: Use it beside the history, or before an agent's save, to show what will be kept.
 - Don't: Use it to review an agent's change as it happens; the editor marks those blocks and offers undo for the batch.
 
 ## Limits
 
-- In a block, inserted words are told apart by their tint alone; a screen reader reads the block's new text without marking them.
-- It compares two versions; it does not merge them or accept a change.
+- Text cannot be selected. Custom blocks show their type and fallback text.
+- The comparison cannot merge versions or accept changes.
 
 Related: JinshuEditor, JinshuView, Badge.

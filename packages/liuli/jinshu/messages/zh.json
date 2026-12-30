@@ -51,7 +51,7 @@
     "defaultMessage": "修改前"
   },
   "@jinshu.diff.field": {
-    "defaultMessage": "{field, select, tone {样式} frontMatter {文件头信息} title {标题} summary {折叠块标题} defaultOpen {默认展开} style {列表样式} start {起始编号} language {语言} filename {文件名} highlightLines {高亮行} align {对齐方式} widths {列宽} headerRow {表头行} src {文件} poster {封面} cover {封面} alt {替代文本} caption {说明文字} size {大小} chapters {章节} subtitles {字幕} seek {拖动进度} maxRate {最高倍速} display {显示方式} name {名称} description {说明} level {级别} other {设置}}"
+    "defaultMessage": "{field, select, tone {样式} frontMatter {文件头信息} title {标题} summary {折叠块标题} defaultOpen {默认展开} style {列表样式} start {起始编号} language {语言} filename {文件名} highlightLines {高亮行} align {对齐方式} widths {列宽} headerRow {表头行} src {文件} poster {封面} cover {封面} alt {替代文本} caption {说明文字} size {大小} chapters {章节} subtitles {字幕} seek {拖动进度} maxRate {最高倍速} display {显示方式} name {名称} description {说明} link {链接} level {级别} other {设置}}"
   },
   "@jinshu.diff.fromTo": {
     "defaultMessage": "从“{before}”改为“{after}”"
@@ -59,8 +59,11 @@
   "@jinshu.diff.hideUnchanged": {
     "defaultMessage": "收起 {count} 个未修改的块"
   },
-  "@jinshu.diff.marksOnly": {
-    "defaultMessage": "仅格式变化"
+  "@jinshu.diff.formulaChanged": {
+    "defaultMessage": "公式有改动"
+  },
+  "@jinshu.diff.marksChanged": {
+    "defaultMessage": "格式有改动"
   },
   "@jinshu.diff.modified": {
     "defaultMessage": "修改"
@@ -101,11 +104,17 @@
   "@jinshu.diff.total": {
     "defaultMessage": "{count, plural, =0 {无修改} other {共 {count} 处修改}}"
   },
+  "@jinshu.diff.value.align": {
+    "defaultMessage": "{align, select, start {起始对齐} center {居中} other {末尾对齐}}"
+  },
   "@jinshu.diff.value.flag": {
     "defaultMessage": "{on, select, yes {开} other {关}}"
   },
   "@jinshu.diff.value.none": {
     "defaultMessage": "无"
+  },
+  "@jinshu.diff.value.seek": {
+    "defaultMessage": "{seek, select, none {禁止拖动} other {仅限已播放部分}}"
   },
   "@jinshu.editor.activity.reading": {
     "defaultMessage": "{name} 正在阅读…"

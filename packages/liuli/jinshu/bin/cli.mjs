@@ -7,6 +7,7 @@ import {
   checkDocument,
   diffDocuments,
   wordChanges,
+  inlineChanges,
   documentToMarkdown,
   documentTitle,
   extractOutline,
@@ -201,8 +202,11 @@ function entryLine(e) {
       const parts = [];
       const words = wordChanges(e);
       if (words) parts.push(clip(wordDiffText(words), 120));
-      else if (!e.marksOnly) parts.push('replaced');
-      if (e.marksOnly) parts.push('marks only');
+      else if (!e.marksChanged) parts.push('replaced');
+      const { links, formula, formatting } = inlineChanges(e, words);
+      if (links) parts.push(`link: ${links.before || '—'} → ${links.after || '—'}`);
+      if (formula) parts.push('formula changed');
+      if (formatting) parts.push('formatting changed');
       if (e.attributeChanges.length) parts.push(`fields: ${e.attributeChanges.map(c => c.key).join(', ')}`);
       if (e.moved) parts.push(`moved ${e.moved.fromIndex} -> ${e.moved.toIndex}`);
       return `~ ${type} #${e.id}: ${parts.join('; ')}`;

@@ -58,8 +58,14 @@ What counts as having read something is for the app to say. With `onObserve` on 
 
 ## What changed
 
-`<JinshuDiff before={…} after={…} />` shows two versions of a document, block by block, with words struck and inserted.
-`diffDocuments(before, after)` gives the same as data, in Logic as well.
+`<JinshuDiff before={before} after={after} />` matches blocks by `id`. For Markdown, use
+`const after = markdownToDocument(text, { previous: before }).doc` to keep matching ids.
+Text cannot be selected. Custom blocks show their type and fallback. Give `onLinkClick` to open links in rendered blocks
+and `resolveSrc` to load stored media addresses.
+
+`diffDocuments(before, after)` produces the same comparison in Logic. On a modified paragraph or heading,
+`marksChanged` means the plain text stayed equal while the normalized runs changed, including links and inline formulas.
+It can accompany a change of level or block type. When words change, the card compares formatting on the words that stayed.
 
 ## When a document cannot be shown
 

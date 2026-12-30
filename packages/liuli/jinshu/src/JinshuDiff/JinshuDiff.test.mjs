@@ -150,3 +150,196 @@ test("a Markdown file's changed front matter is a change with its own card", asy
     assert.ok(texts.some(text => /two/.test(text)) && texts.some(text => /three/.test(text)), JSON.stringify(texts));
   }
 });
+
+const line = (id, text) => ({ id, type: 'paragraph', runs: [{ text }] });
+const compare = async (before, after, mode = 'smart', env) => {
+  const { renderPage } = await import('../testing/harness.mjs');
+  return renderPage(`import { useView } from '@lingxia/view';
+import { JinshuDiff } from '@liulidesign/jinshu/JinshuDiff';
+export function render() {
+  const { before, after, mode } = useView().data;
+  return <page><scroll className="h-full"><JinshuDiff before={before} after={after} mode={mode} /></scroll></page>;
+}`, { ...env, data: { before: { version: 1, blocks: before }, after: { version: 1, blocks: after }, mode } });
+};
+const labelsOf = screen => screen.nodes.map(node => node.props.ariaLabel ?? node.text);
+
+test('a task check and a column crossing survive a simultaneous word edit', async () => {
+  const tasks = (checked, text) => ({ id: 't', type: 'list', style: 'task', items: [
+    { id: 'i', checked, runs: [{ text: 'Pack' }] }, { id: 'j', runs: [{ text }] }, { id: 'k', runs: [{ text: 'Rest' }] },
+  ] });
+  const columns = (moved, text) => {
+    const across = line('p', 'Across');
+    return { id: 'c', type: 'columns', columns: [
+      { id: 'left', blocks: [line('q', text), ...(moved ? [] : [across])] },
+      { id: 'right', blocks: [...(moved ? [across] : []), line('r', 'Right')] },
+    ] };
+  };
+  const make = (changed, text) => [tasks(changed, text), columns(changed, text)];
+  const texts = shown(await compare(make(false, 'Old word'), make(true, 'New word')));
+  for (const word of ['Pack', 'Rest', 'Across', 'Before', 'After']) assert.equal(texts.filter(t => t === word).length, 2, word);
+});
+
+test('an edited row or item does not hide a reorder', async () => {
+  const table = values => ({ id: 't', type: 'table', rows: values.map(([id, text]) => ({ id, cells: [{ runs: [{ text }] }] })) });
+  const list = values => ({ id: 'l', type: 'list', style: 'bullet', items: values.map(([id, text]) => ({ id, runs: [{ text }] })) });
+  for (const make of [table, list]) {
+    const texts = shown(await compare([make([['a', 'Alpha'], ['b', 'Beta']])], [make([['b', 'Beta'], ['a', 'Edited']])], 'block'));
+    assert.deepEqual(texts.filter(t => ['Alpha', 'Beta', 'Edited'].includes(t)), ['Alpha', 'Beta', 'Beta', 'Edited']);
+  }
+});
+
+test('links, formulas and marks on retained words are visible alongside other edits', async () => {
+  const blocks = changed => [
+    { ...line('h', ''), type: 'heading', level: changed ? 2 : 1, runs: [{ text: 'Read', link: changed ? '#next' : '#h' }] },
+    { ...line('f', 'x'), runs: [changed ? { text: 'x' } : { math: 'x' }] },
+    { ...line('p', ''), runs: [{ text: changed ? 'New ' : 'Old ' }, { text: 'word', bold: changed }] },
+  ];
+  const screen = await compare(blocks(false), blocks(true), 'inline');
+  const labels = labelsOf(screen);
+  for (const text of ['Level: 1 → 2', 'Link: #h → #next', 'Formula changed', 'Formatting changed', 'Old', 'New']) assert.ok(labels.includes(text), text);
+  const whole = await compare(blocks(false), blocks(true), 'block');
+  assert.ok(labelsOf(whole).includes('Formatting changed'));
+  const plain = await compare([{ ...line('p', 'old'), runs: [{ text: 'old', bold: true }, { text: ' kept' }] }], [line('p', 'new kept')], 'inline');
+  assert.ok(!labelsOf(plain).includes('Formatting changed'));
+});
+
+test('transcript edits are readable without opening the player', async () => {
+  const audio = text => ({ id: 'a', type: 'audio', src: 'clip', transcript: [line('p', text)] });
+  const texts = shown(await compare([audio('Old words')], [audio('New words')], 'inline'));
+  assert.ok(texts.includes('Old') && texts.includes('New'));
+});
+
+test('inline covers every piece of a long change including the title', async () => {
+  const { renderPage } = await import('../testing/harness.mjs');
+  const screen = await renderPage(linked => page(linked, `const make = word => {
+    const title = (word + ' keep ').repeat(100);
+    return createDocument({ title, blocks: [paragraph(title, { id: 'p' })] });
+  };
+  const a = make('old'), b = make('new');`).replace('<JinshuDiff ', '<JinshuDiff mode="inline" '));
+  assert.equal(screen.nodes.filter(n => n.tag === 'span' && n.text === 'new').length, 200);
+});
+
+test('the stepper stays pinned and starts over for a different comparison', async () => {
+  const { renderPage } = await import('../testing/harness.mjs');
+  const screen = await renderPage(`import { useLocal } from '@lingxia/view';
+import { JinshuDiff } from '@liulidesign/jinshu/JinshuDiff';
+import { createDocument, paragraph } from '@liulidesign/jinshu/schema';
+const a = createDocument(), b = createDocument({ blocks: ['a','b','c'].map(id => paragraph(id, { id })) });
+const c = { ...b, blocks: b.blocks.slice(1) };
+export function render() {
+  const other = useLocal(false);
+  return <page><button onClick={() => other.set(true)}>Swap</button><JinshuDiff before={a} after={other.value ? c : b} /></page>;
+}`);
+  screen.press(pressable(screen, 'Previous'));
+  assert.ok(screen.getByText('3 / 3'));
+  screen.press(pressable(screen, 'Swap'));
+  assert.ok(screen.getByText('1 / 2'));
+  assert.equal(screen.getByText('2 changes').parent.parent.props.position, 'sticky');
+});
+
+test('insertions are underlined and code and formula words use monospace', async () => {
+  const blocks = word => [{ id: 'c', type: 'code', language: 'text', code: word }, { id: 'm', type: 'math', latex: word }];
+  const screen = await compare(blocks('old'), blocks('new'), 'inline');
+  const added = screen.nodes.filter(n => n.tag === 'span' && n.text === 'new');
+  assert.equal(added.length, 2);
+  for (const span of added) {
+    assert.equal(span.props.textDecorationLine, 'underline');
+    assert.equal(span.parent.props.fontFamily, 'mono');
+  }
+});
+
+test('heading changes include the words that identify the heading', async () => {
+  const h = { ...line('h', 'First'), type: 'heading', level: 1 };
+  const p = line('p', 'Second');
+  const texts = shown(await compare([h, p], [{ ...h, level: 2 }, { ...p, type: 'heading', level: 3 }]));
+  assert.ok(texts.includes('First') && texts.includes('Second'));
+});
+
+test('links need a handler and media and links use the current callbacks', async () => {
+  const { renderPage } = await import('../testing/harness.mjs');
+  const screen = await renderPage(`import { useLocal } from '@lingxia/view';
+import { JinshuDiff } from '@liulidesign/jinshu/JinshuDiff';
+const a = { version: 1, blocks: [] };
+const b = { version: 1, blocks: [{ id: 'p', type: 'paragraph', runs: [{ text: 'Read', link: 'mailto:help' }] }, { id: 'i', type: 'image', src: 'picture' }] };
+export function render() {
+  const active = useLocal(false), heard = useLocal('');
+  return <page><button onClick={() => active.set(true)}>Enable</button><text>{heard.value}</text>
+    <JinshuDiff before={a} after={b} resolveSrc={src => active.value ? 'new-' + src : src}
+      onLinkClick={active.value ? (href, { blockId }) => heard.set(blockId + ' ' + href) : undefined} /></page>;
+}`);
+  const links = () => screen.queryAll(n => n.tag === 'link');
+  assert.equal(links().length, 0);
+  screen.press(pressable(screen, 'Enable'));
+  assert.ok(screen.nodes.some(n => n.props.imageSrc === 'new-picture'));
+  screen.press(links()[0]);
+  assert.ok(screen.getByText('p mailto:help'));
+});
+
+test('both catalogues name every enumerated block setting', async () => {
+  const { BLOCK_FIELDS } = await import('../schema/fields.ts');
+  const { renderPage } = await import('../testing/harness.mjs');
+  const fields = Object.values(BLOCK_FIELDS).flat().filter(field => field.enum && field.type !== 'integer');
+  const attributeChanges = fields.flatMap(({ name, type, enum: values }) =>
+    values.map(value => ({ key: name, after: type === 'enum-list' ? [value] : value })));
+  const block = { type: 'divider', id: 'd' };
+  const diff = { entries: [{ kind: 'modified', id: 'd', before: block, after: block, attributeChanges }], stats: { modified: 1 } };
+  for (const env of [undefined, zh]) {
+    const screen = await renderPage(`import { useView } from '@lingxia/view';
+import { JinshuDiff } from '@liulidesign/jinshu/JinshuDiff';
+export function render() { return <page><JinshuDiff diff={useView().data.diff} /></page>; }`, { ...env, data: { diff } });
+    const words = shown(screen).filter(text => text.includes(' → ')).map(text => text.split(' → ')[1]);
+    for (const field of fields) {
+      const labels = words.splice(0, field.enum.length);
+      assert.equal(new Set(labels).size, field.enum.length, field.name);
+      for (const label of labels) assert.ok(label && !field.enum.includes(label) && (!env || /\p{Script=Han}/u.test(label)), field.name + ' ' + label);
+    }
+  }
+});
+
+test('the contrast table describes the actual card and side backgrounds', async () => {
+  const { doc } = await import('./JinshuDiff.doc.ts');
+  const { jinshuDiffRecipe: recipe } = await import('./JinshuDiff.recipe.ts');
+  for (const [part, classes] of [['added card', recipe.change.kind.added], ['removed card', recipe.change.kind.removed], ['before label', recipe.side.before], ['after label', recipe.side.after]]) {
+    const contrast = doc.accessibility.contrast.find(item => item.what.endsWith(part));
+    assert.ok(classes.split(' ').includes('bg-' + contrast.pair[1]), part);
+  }
+});
+
+test('a suggested link edit identifies both targets and opens through the supplied handler', async () => {
+  const { renderPage } = await import('../testing/harness.mjs');
+  const screen = await renderPage(linked => `import { useEnv, useLocal } from '@lingxia/view';
+import { SuggestionCard } from "${linked}/src/JinshuEditor/SuggestionCard";
+import { changePage } from "${linked}/src/JinshuDiff/DiffEntry";
+import { screenOf } from "${linked}/src/internal/cost";
+import { useLoad } from "${linked}/src/internal/load";
+import { usePresses } from "${linked}/src/internal/presses";
+const block = { type: 'paragraph', id: 'p', runs: [{ text: 'Read', link: 'https://a.test' }] };
+const doc = { version: 1, blocks: [block] };
+const op = { op: 'text', target: { blockId: 'p' }, from: 0, to: 4, insert: [{ text: 'Read', link: 'https://b.test' }] };
+const sug = { id: 's', base: 1, status: 'pending', origin: { kind: 'agent', id: 'test' }, changes: [{ id: 'c', ops: [op] }] };
+export function render() {
+  const heard = useLocal('');
+  const page = changePage(usePresses(), screenOf(useEnv()), useLoad(), undefined, { onLinkClick: href => heard.set(href) });
+  return <page><text>{heard.value}</text><SuggestionCard sug={sug} doc={doc} block={block} format="json" page={page} onAccept={() => {}} onReject={() => {}} /></page>;
+}`);
+  assert.ok(screen.getByText('Link: https://a.test → https://b.test'));
+  screen.press(screen.queryAll(n => n.tag === 'link').at(-1));
+  assert.ok(screen.getByText('https://b.test'));
+});
+
+test('an address inside the document never reaches the link handler', async () => {
+  const { renderPage } = await import('../testing/harness.mjs');
+  const screen = await renderPage(`import { JinshuDiff } from '@liulidesign/jinshu/JinshuDiff';
+const before = { version: 1, blocks: [] };
+const after = { version: 1, blocks: [{ type: 'paragraph', id: 'p', runs: [{ text: 'Site', link: 'https://a.test' }, { text: ' ' }, { text: 'Part', link: '#a' }] }] };
+export function render() { return <page><JinshuDiff before={before} after={after} onLinkClick={() => {}} /></page>; }`);
+  assert.equal(screen.queryAll(n => n.tag === 'link').length, 1);
+  assert.ok(screen.nodes.some(n => n.text?.includes('Part')));
+});
+
+test('dense inline comparisons budget every span without dropping word marks', async () => {
+  const blocks = word => Array.from({ length: 20 }, (_, i) => line('p' + i, (word + ' ').repeat(140)));
+  const screen = await compare(blocks('a'), blocks('b'), 'inline');
+  assert.ok(screen.nodes.length < 4096);
+  assert.ok(screen.nodes.filter(n => n.tag === 'span' && n.text === 'b').length >= 140);
+});

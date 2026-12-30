@@ -2,6 +2,7 @@
 import type { Child } from '@lingxia/view';
 import { Dialog } from '@liulidesign/core/Dialog';
 import { jinshuText } from '../i18n/text';
+import type { JinshuDiffProps } from '../JinshuDiff/JinshuDiff';
 import { DiffRows } from '../JinshuDiff/DiffRows';
 import { ROOM } from '../internal/cost';
 import type { DocumentDiff } from '../schema/diff';
@@ -17,7 +18,7 @@ export interface CompareWords {
   readonly unreadable: string;
 }
 
-export interface CompareDialogProps {
+export interface CompareDialogProps extends Pick<JinshuDiffProps, 'onLinkClick' | 'resolveSrc'> {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   /** @default the draft and the stored version of a save conflict */
@@ -29,7 +30,7 @@ export interface CompareDialogProps {
   readonly actions: Child;
 }
 
-export function CompareDialog({ open, onOpenChange, words, diff, compact, actions }: CompareDialogProps) {
+export function CompareDialog({ open, onOpenChange, words, diff, compact, actions, onLinkClick, resolveSrc }: CompareDialogProps) {
   const said: CompareWords = words ?? {
     title: jinshuText('@jinshu.editor.compare.title'),
     description: jinshuText('@jinshu.editor.compare.description'),
@@ -46,7 +47,7 @@ export function CompareDialog({ open, onOpenChange, words, diff, compact, action
       size={compact ? 'full' : 'lg'}
       actions={actions}
     >
-      {diff ? <DiffRows room={ROOM / 2} diff={diff} labels={{ before: said.before, after: said.after }} /> : <text role="status" className={e.loading.base}>{diff === null ? said.unreadable : jinshuText('@jinshu.editor.compare.loading')}</text>}
+      {diff ? <DiffRows onLinkClick={onLinkClick} resolveSrc={resolveSrc} room={ROOM / 2} diff={diff} labels={{ before: said.before, after: said.after }} /> : <text role="status" className={e.loading.base}>{diff === null ? said.unreadable : jinshuText('@jinshu.editor.compare.loading')}</text>}
     </Dialog>
   );
 }

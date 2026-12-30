@@ -68,20 +68,24 @@
     "description": "Label over a changed block's old version."
   },
   "@jinshu.diff.field": {
-    "defaultMessage": "{field, select, tone {Style} frontMatter {Front matter} title {Title} summary {Summary} defaultOpen {Starts open} style {List style} start {First number} language {Language} filename {File name} highlightLines {Highlighted lines} align {Alignment} widths {Column widths} headerRow {Header row} src {File} poster {Cover} cover {Cover} alt {Alt text} caption {Caption} size {Size} chapters {Chapters} subtitles {Subtitles} seek {Seeking} maxRate {Fastest speed} display {Display} name {Name} description {Description} level {Level} other {Settings}}",
+    "defaultMessage": "{field, select, tone {Style} frontMatter {Front matter} title {Title} summary {Summary} defaultOpen {Starts open} style {List style} start {First number} language {Language} filename {File name} highlightLines {Highlighted lines} align {Alignment} widths {Column widths} headerRow {Header row} src {File} poster {Cover} cover {Cover} alt {Alt text} caption {Caption} size {Size} chapters {Chapters} subtitles {Subtitles} seek {Seeking} maxRate {Fastest speed} display {Display} name {Name} description {Description} link {Link} level {Level} other {Settings}}",
     "description": "Name of a block's setting in a diff."
   },
   "@jinshu.diff.fromTo": {
     "defaultMessage": "From “{before}” to “{after}”",
-    "description": "Read by a screen reader for a changed title: the whole old and new text, in place of struck and inserted words."
+    "description": "Screen reader label for a short passage before and after an edit."
   },
   "@jinshu.diff.hideUnchanged": {
     "defaultMessage": "{count, plural, one {Hide # unchanged block} other {Hide # unchanged blocks}}",
     "description": "Row that folds a run of unchanged blocks again."
   },
-  "@jinshu.diff.marksOnly": {
-    "defaultMessage": "Formatting only",
-    "description": "Badge on a block whose only change is inline formatting."
+  "@jinshu.diff.formulaChanged": {
+    "defaultMessage": "Formula changed",
+    "description": "A formula and plain text can have the same spelling."
+  },
+  "@jinshu.diff.marksChanged": {
+    "defaultMessage": "Formatting changed",
+    "description": "Marks changed on words that stayed."
   },
   "@jinshu.diff.modified": {
     "defaultMessage": "Changed",
@@ -135,6 +139,10 @@
     "defaultMessage": "{count, plural, =0 {No changes} one {# change} other {# changes}}",
     "description": "Summary bar: how many changes the diff holds."
   },
+  "@jinshu.diff.value.align": {
+    "defaultMessage": "{align, select, start {Start} center {Center} other {End}}",
+    "description": "Alignment of a table column."
+  },
   "@jinshu.diff.value.flag": {
     "defaultMessage": "{on, select, yes {on} other {off}}",
     "description": "The value of a setting that is on or off, in a diff."
@@ -142,6 +150,10 @@
   "@jinshu.diff.value.none": {
     "defaultMessage": "none",
     "description": "The value of a setting that is not set, in a diff."
+  },
+  "@jinshu.diff.value.seek": {
+    "defaultMessage": "{seek, select, none {Disabled} other {Played sections only}}",
+    "description": "Where playback can jump."
   },
   "@jinshu.editor.activity.reading": {
     "defaultMessage": "{name} is reading…",
