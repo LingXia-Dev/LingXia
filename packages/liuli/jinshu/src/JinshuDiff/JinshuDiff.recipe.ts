@@ -71,7 +71,7 @@ export const jinshuDiffRecipe = {
     } satisfies Record<Exclude<BlockDiffEntry['kind'], 'unchanged'>, string>,
     /** A change inside a changed block, in its card. */
     inner: 'gap-1',
-    focused: 'ring-2 ring-accent',
+    focused: 'inset-ring-2 inset-ring-accent',
   },
   changeHeader: {
     base: 'flex-row items-start justify-between gap-2',
