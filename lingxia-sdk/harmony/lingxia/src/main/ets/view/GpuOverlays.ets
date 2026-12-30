@@ -50,6 +50,8 @@ class Overlay {
   closed: boolean = false;
   /** Kept for a later show: a new sub-window costs the system a surface. */
   hidden: boolean = false;
+  ready: boolean = false;
+  minimizing: boolean = false;
   /** The page its glass shows, by token. */
   beneath: number | undefined = undefined;
   /** The display its window was sized for, in px. */
@@ -314,22 +316,24 @@ export class GpuOverlays {
         .catch((error: Error) => LxLog.w(TAG, `fit: ${error.message}`));
     };
     stage.getMainWindowSync().on('windowRectChange', overlay.follow);
-    if (overlay.hidden) {
-      // ArkUI creates the XComponent surface only on show. Present the empty,
-      // transparent page once without taking touches or focus.
-      await win.showWindow();
-      if (!overlay.closed && overlay.hidden) {
-        GpuPages.reveal(overlay.page, () => {
-          // A toast or dialog may have arrived during the first draw.
-          if (!overlay.closed && overlay.hidden) {
-            win.minimize().catch((error: Error) => LxLog.e(TAG, `prewarm: ${error.message}`));
-          }
-        });
-      }
+    // ArkUI creates the XComponent surface only on show. Present the empty,
+    // transparent page once without taking touches or focus.
+    if (!overlay.hidden) {
+      GpuOverlays.place(overlay);
+    }
+    await win.showWindow();
+    if (overlay.closed) {
       return;
     }
-    GpuOverlays.place(overlay);
-    await win.showWindow();
+    overlay.ready = true;
+    if (overlay.hidden) {
+      GpuPages.reveal(overlay.page, () => {
+        if (!overlay.closed && overlay.hidden) {
+          GpuOverlays.minimize(overlay);
+        }
+      });
+      return;
+    }
     GpuOverlays.place(overlay);
     if (overlay.focused) {
       GpuOverlays.shiftFocus(overlay, true);
@@ -425,8 +429,22 @@ export class GpuOverlays {
     GpuOverlays.input(token, false);
     GpuOverlays.focus(token, false);
     overlay.hidden = true;
-    // A child window's minimize hides it until showWindow.
-    overlay.win?.minimize().catch((error: Error) => LxLog.e(TAG, `hide: ${error.message}`));
+    GpuOverlays.minimize(overlay);
+  }
+
+  private static minimize(overlay: Overlay): void {
+    const win = overlay.win;
+    if (!overlay.ready || overlay.minimizing || win === null) {
+      return;
+    }
+    // A real toast can arrive while the empty window is being minimized.
+    overlay.minimizing = true;
+    win.minimize().catch((error: Error) => LxLog.e(TAG, `hide: ${error.message}`)).finally(() => {
+      overlay.minimizing = false;
+      if (!overlay.closed && !overlay.hidden) {
+        GpuOverlays.showReady(overlay);
+      }
+    });
   }
 
   static show(token: number): void {
@@ -435,6 +453,12 @@ export class GpuOverlays {
       return;
     }
     overlay.hidden = false;
+    if (overlay.ready && !overlay.minimizing) {
+      GpuOverlays.showReady(overlay);
+    }
+  }
+
+  private static showReady(overlay: Overlay): void {
     GpuOverlays.place(overlay);
     overlay.win?.showWindow()
       .then(() => GpuOverlays.place(overlay))
