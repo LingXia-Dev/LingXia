@@ -42,6 +42,20 @@ describe('Agent tools: effects per call', () => {
     assert.equal((await t.assess('jinshu_undo', { key: 'w3' })).effect, 'write');
   });
 
+  it('asks nobody to allow a direct edit whose markup cannot be read, and does ask where only the document can tell', async () => {
+    const direct = op => ({ key: 'w3', mode: 'direct', ops: [{ op: 'delete', id: 'p3' }, op] });
+    const at = { after: 'p1' };
+    for (const op of [{ op: 'insert', at, markup: '<li>Item</li>' }, { op: 'replace', id: 'p1', markup: '<p>Cut' }, { op: 'rewrite', markup: '<table><p>No</p></table>' }]) {
+      assert.equal((await t.assess('jinshu_edit', direct(op))).effect, 'read', op.markup);
+      const result = await t.call('jinshu_edit', direct(op));
+      assert.equal(result.status, 'error', op.markup);
+      assert.equal(source.getState().history.length, 0);
+    }
+    for (const op of [{ op: 'insert', at, markup: '<p>Fine</p>' }, { op: 'insert', at, markup: '<x-poll/>' }, { op: 'insert', at: { after: 'gone' }, markup: '<p>Fine</p>' }]) {
+      assert.equal((await t.assess('jinshu_edit', direct(op))).effect, 'write', JSON.stringify(op));
+    }
+  });
+
   it('words its summaries from the lxapp catalogue first, as a page does', async () => {
     const asked = [];
     globalThis.__lingxiaAppText = (key, language, args) => {

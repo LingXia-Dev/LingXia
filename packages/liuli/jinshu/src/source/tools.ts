@@ -1,5 +1,5 @@
 import { documentTitle, exportAiSchema, newBlockId } from '../schema/internal.ts';
-import { topIndexOf } from '../schema/markup.ts';
+import { markupToBlocks, topIndexOf } from '../schema/markup.ts';
 import type { JinshuDocument } from '../schema/types.ts';
 import type { FilePolicy, JinshuOp, JinshuRegistry, Origin, Problem } from '../schema/types.ts';
 import { logicText } from '../i18n/logicText.ts';
@@ -183,6 +183,14 @@ function checked(tool: JinshuTool): JinshuTool {
   };
 }
 
+/**
+ * Whether an op's markup cannot be read, whatever the document holds by then: only such a call is sure to be
+ * refused without the person's consent. What `<x-…>` may hold is the registry's to say, so that is left to `run`.
+ */
+const isUnreadable = (op: unknown): boolean =>
+  isObject(op) && typeof op.markup === 'string' && !op.markup.includes('<x-') &&
+  markupToBlocks(op.markup).problems.some(({ code, severity }) => code === 'PARSE' && severity === 'error');
+
 const TOOL_OPTIONS: Readonly<Record<keyof JinshuToolsOptions, true>> = { documents: true, list: true, pageOf: true, registry: true, filePolicy: true };
 
 /**
@@ -324,8 +332,9 @@ export function createJinshuTools(options: JinshuToolsOptions): JinshuTool[] {
       const source = await known(args, call);
       const title = titleOf(source, call.language);
       if (args.mode !== 'direct') return { effect: 'read', summary: logicText(call.language, '@jinshu.agent.suggest', { title }) };
-      const count = Array.isArray(args.ops) ? args.ops.length : 0;
-      return { effect: 'write', summary: logicText(call.language, '@jinshu.agent.edit', { title, count }) };
+      const ops: readonly unknown[] = Array.isArray(args.ops) ? args.ops : [];
+      const count = ops.length;
+      return { effect: ops.some(isUnreadable) ? 'read' : 'write', summary: logicText(call.language, '@jinshu.agent.edit', { title, count }) };
     },
     async run(args, call) {
       // Another call can finish while the document is opening.

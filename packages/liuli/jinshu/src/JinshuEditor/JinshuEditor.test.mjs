@@ -441,6 +441,18 @@ test('suggestion card: a marks-only change shows its new formatting, not the par
   assert.ok(!hasText(screen, 'First paragraph.First paragraph.'));
 });
 
+test('suggestion card: new words for a list item, or a paragraph in a quote, stand beside the words they replace', async () => {
+  const doc = createDocument({ title: 'W', blocks: [list('bullet', [listItem('New menu is out', { id: 'i1' }), listItem('Printer swapped', { id: 'i2' })], { id: 'l' }), quote([paragraph('Quoted words', { id: 'q1' })], { id: 'q' })] });
+  const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
+  const { screen, settle } = await mountLive(source);
+  const tools = toolsOver({ w3: source });
+  await tools.edit({ key: 'w3', mode: 'suggest', ops: [{ op: 'edit', id: 'i2', find: 'Printer swapped', replace: 'Till printer replaced on Wednesday' }] });
+  await tools.edit({ key: 'w3', mode: 'suggest', ops: [{ op: 'edit', id: 'q1', find: 'Quoted', replace: 'Cited' }] });
+  await settle();
+  const spans = screen.queryAll(n => n.tag === 'span').map(n => n.text);
+  assert.deepEqual(spans, ['Printer swapped', 'Till printer replaced on Wednesday', 'Quo', 'Ci', 'ted words']);
+});
+
 test('paste: paragraphs or Markdown become blocks in one undo step; a soft line break stays text', async () => {
   const source = createJinshuSource({ key: 'w3', defaultDoc: lessonDoc() });
   const { screen, settle } = await mountLive(source);
