@@ -31,7 +31,7 @@ test('a field opens its suggestions against itself on focus and takes a tapped o
   await expect(input).toHaveValue('Cherry');
 });
 
-test('an editor gives the page the keys it lists and keeps the caret', { id: 'VIEW-FOCUS-001', covers: ['view:input', 'view:keys'], start: openDemo('suggestions') }, async (t) => {
+test('an editor gives the page the keys it lists and keeps the caret', { id: 'VIEW-FOCUS-001', covers: ['view:input', 'view:keys', 'view:popover'], start: openDemo('suggestions') }, async (t) => {
   const view = t.app.view;
   const input = view.testId('lab-type-input');
   const state = view.testId('lab-type-state');

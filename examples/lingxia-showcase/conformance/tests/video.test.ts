@@ -101,7 +101,7 @@ test('useVideo reports playback and pauses on command', { start: { page: 'video'
 
 const seconds = (text: string) => Number(/([\d.]+)s\s*$/.exec(text)?.[1] ?? NaN);
 
-test('a quality switch keeps the position and the frames moving', { id: 'VIDEO-QUALITY-001', start: { page: 'video' }, timeout: 90_000 }, async (t) => {
+test('a quality switch keeps the position and the frames moving', { id: 'VIDEO-QUALITY-001', covers: ['view:video'], start: { page: 'video' }, timeout: 90_000 }, async (t) => {
   await skipWhenCovered(t, 'video');
   const view = t.app.view;
   const state = view.testId('video-quality-state');

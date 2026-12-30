@@ -11,7 +11,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { view, acted } from './scripts/public-surface.mjs';
+import { interactive, acted } from './scripts/public-surface.mjs';
 import { fullReportProblem } from './scripts/full-report.mjs';
 // The page finder alone: CI runs this check without an npm install.
 import { lxappPages } from '../../../../packages/lingxia-view/compiler/pages.mjs';
@@ -85,7 +85,7 @@ function claims(file) {
 
 function inventory() {
   const ids = new Set(lxapps.flatMap((lxapp) => [...configFeatures(lxapp)]));
-  for (const id of view) ids.add(id);
+  for (const id of interactive) ids.add(id);
   return ids;
 }
 

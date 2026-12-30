@@ -29,41 +29,13 @@ when running files or IDs directly. `LOGIC-007` checkpoints before clearing stor
 and refuses to run without isolation. A profile only covers that app's data.
 System settings, external apps and device media still need a dedicated test environment.
 
-### Desktop quality pilot
+### Desktop quality checks
 
-Run from the repository root on a clean checkout. The plan compares committed
-`HEAD` to the requested base. An absent base or an unmapped change selects all
-three groups. The pilot covers Todo, storage and Slider on both desktops.
-It leaves the existing CI selection and full coverage checks in place.
-
-```sh
-quality=scripts/automation/showcase-quality.mjs
-node "$quality" plan --base origin/main > /tmp/showcase-plan.json
-node -p 'require("/tmp/showcase-plan.json").local.join("\n")'
-```
-
-Run each printed command separately from the root. The package and page
-commands assume the normal workspace build and Showcase `lingxia check`.
-Use the desktop command on its own host with a running Showcase dev session.
-The preset supplies isolation. Keep the same commit and plan on both machines.
-Collect on each host and copy the resulting JSON files into one directory.
-
-```sh
-node "$quality" collect --platform macos --dir /tmp/showcase-results
-node "$quality" collect --platform windows --dir /tmp/showcase-results
-node "$quality" summary --plan /tmp/showcase-plan.json --dir /tmp/showcase-results \
-  --json /tmp/showcase-summary.json
-```
-
-Use a fresh results directory per run. Optional `--suite view=success` and
-similar flags for `logic`, `liuli` and `pages` record command outcomes only.
-Omitted outcomes stay missing. CI uses the same commands with the matrix's
-Windows shard count (`plan --windows 3`, `collect --shard 1/3`, etc.) and
-`--reports examples/lingxia-showcase/conformance/test-results/automation`.
-The summary checks the reported commit, platform, isolated profile and
-per-case app. A targeted pass only accounts for that case. It cannot replace
-a missing first attempt or refresh full coverage. This is advisory evidence
-for one workflow attempt. Local metadata is self-reported.
+The [quality guide](../../../../scripts/automation/README.md) covers local planning,
+CI selection, first-run evidence, device lab prerequisites and release acceptance.
+Run `npm run test:automation:types` from `conformance/` after preparing both
+lxapps. It checks the demo API inventory, named assertion specs across the
+public catalogue, argument tables and the explicit backlog.
 
 ### Other inputs
 
