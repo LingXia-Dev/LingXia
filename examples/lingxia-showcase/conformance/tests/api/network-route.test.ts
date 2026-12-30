@@ -280,7 +280,7 @@ test("switch a scenario's variant mid-spec and answer renames by their JSON body
 
 test("stream SSE answers to fetch and to lx.network.sse, which reconnects with Last-Event-ID", {
   id: "AUT-NET-005",
-  covers: ['NetworkDriver.route', 'NetworkRoute.requests'],
+  covers: ['lx.network.sse', 'NetworkDriver.route', 'NetworkRoute.requests'],
   app: SHOWCASE_APP_ID,
 }, async (t) => {
   const { app } = bindFixture(t, "AUT-NET-005");
@@ -338,7 +338,7 @@ test("stream SSE answers to fetch and to lx.network.sse, which reconnects with L
 
 test("post a JSON body to lx.network.sse, and fail at once on an error status", {
   id: "AUT-NET-010",
-  covers: ['NetworkDriver.route', 'NetworkRoute.requests'],
+  covers: ['lx.network.sse', 'NetworkDriver.route', 'NetworkRoute.requests'],
   app: SHOWCASE_APP_ID,
 }, async (t) => {
   const { app } = bindFixture(t, "AUT-NET-010");

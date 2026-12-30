@@ -1,0 +1,9 @@
+{
+  "lx.app.moreActions.replace": "The shared app owns shell actions. A fixture must restore the original menu after invoking its replacement.",
+  "lx.app.update.apply": "Needs a staged app update and readback after relaunch.",
+  "lx.control.exit": "Needs an external observer after the host exits.",
+  "lx.control.update.claim": "Needs a controlled update feed and a second claimant.",
+  "lx.network.wifi.connect": "Needs a device on a test access point with network restoration.",
+  "lx.pick.directory": "Needs a directory grant from a platform picker and readback.",
+  "lx.pick.files": "Needs multiple real picker selections and byte comparison."
+}

@@ -38,7 +38,7 @@ async function startAtHome(app: TestApp): Promise<void> {
 
 test('reuse returns to the open instance and reports one landing', {
   id: 'NAV-REUSE-001',
-  covers: ['lx.nav.go', 'lx.nav.current', 'PageHandle.opened'],
+  covers: ['lx.nav.go', 'lx.nav.current', 'lx.nav.current.get', 'lx.nav.current.watch', 'PageHandle.opened'],
   app: SHOWCASE_APP_ID,
   timeout: 120_000,
 }, async (t) => {

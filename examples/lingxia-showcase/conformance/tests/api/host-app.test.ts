@@ -1003,3 +1003,45 @@ test('read the page size class and release its watcher', {
   expect(['compact', 'regular']).toContain(result.sizeClass);
   expect(result.canDock).toBe('boolean');
 });
+
+test('contrast changes notify once and restoring the original value stops at unsubscribe', {
+  id: 'HOSTAPP-CONTRAST-001',
+  covers: ['lx.control.preferences.contrast.get', 'lx.control.preferences.contrast.watch', 'lx.control.preferences.contrast.set'],
+  app: SHOWCASE_APP_ID,
+}, async t => {
+  const { app } = bindFixture(t, 'HOSTAPP-CONTRAST-001');
+  const result = await app.logic.eval(async ({ lx }) => {
+    const contrast = lx.control.preferences.contrast;
+    const initial = contrast.get();
+    const next = initial === 'auto' ? 'more' : 'auto';
+    const seen: string[] = [];
+    const stop = contrast.watch(value => seen.push(value));
+    const waitFor = async (predicate: () => boolean) => {
+      const deadline = Date.now() + 3000;
+      while (!predicate()) {
+        if (Date.now() > deadline) throw new Error('Contrast change did not arrive');
+        await new Promise<void>(resolve => setTimeout(() => resolve(), 25));
+      }
+    };
+    let changed;
+    try {
+      await contrast.set(next);
+      await waitFor(() => seen.includes(next));
+      changed = contrast.get();
+    } finally {
+      stop();
+      const restored: string[] = [];
+      const off = contrast.watch(value => restored.push(value));
+      try {
+        await contrast.set(initial);
+        await waitFor(() => restored.includes(initial));
+      } finally {
+        off();
+      }
+    }
+    return { initial, next, changed, seen, restored: contrast.get() };
+  });
+  expect(result.changed).toBe(result.next);
+  expect(result.seen).toEqual([result.initial, result.next]);
+  expect(result.restored).toBe(result.initial);
+});

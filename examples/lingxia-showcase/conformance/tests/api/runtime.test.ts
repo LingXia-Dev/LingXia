@@ -4,7 +4,10 @@ import { waitForCurrentPage } from '@lingxia/test/showcase/helpers/page.js';
 import { SHOWCASE_APP_ID } from '@lingxia/test/showcase/helpers/app.js';
 
 
-test("read core app, device, screen, network, and system state", { id: "LOGIC-001", covers: ['lx.app.info', 'lx.app.info.role', 'lx.device.info', 'lx.device.info.os', 'lx.device.screen.get', 'lx.network.status.get', 'lx.device.systemSettings', 'lx.host.info', 'lx.host.info.formFactor', 'lx.host.info.buildEnv'], app: SHOWCASE_APP_ID }, async (t) => {
+test("read core app, device, screen, network, and system state", { id: "LOGIC-001", covers: ['lx.app.info', 'lx.app.info.role',
+  'lx.app.info.appId', 'lx.app.info.channel', 'lx.app.info.name', 'lx.app.info.version',
+  'lx.device.info.brand', 'lx.device.info.marketName', 'lx.device.info.model', 'lx.device.info.osVersion',
+  'lx.host.info.os', 'lx.host.info.productName', 'lx.host.info.runtimeVersion', 'lx.host.info.version', 'lx.device.info', 'lx.device.info.os', 'lx.device.screen.get', 'lx.network.status.get', 'lx.device.systemSettings', 'lx.host.info', 'lx.host.info.formFactor', 'lx.host.info.buildEnv'], app: SHOWCASE_APP_ID }, async (t) => {
   const { app } = bindFixture(t, "LOGIC-001");
 
   const result = await app.logic.eval(async ({ lx }) => {
@@ -17,7 +20,10 @@ test("read core app, device, screen, network, and system state", { id: "LOGIC-00
     return {
       appId: app.appId,
       role: app.role,
-      device: !!device.os,
+      channel: app.channel,
+      metadata: [app.name, app.version, host.version, host.runtimeVersion].every(s => typeof s === 'string' && s.length > 0),
+      device: !!device.os && device.os === host.os
+        && [device.brand, device.marketName, device.model, device.osVersion].every(s => typeof s === 'string'),
       screen: screen.width > 0 && screen.height > 0 && screen.scale > 0,
       network: typeof network.connected === 'boolean' && !!network.networkType,
       system: typeof system.wifiEnabled === 'boolean',
@@ -29,6 +35,8 @@ test("read core app, device, screen, network, and system state", { id: "LOGIC-00
 
   expect(result.appId).toBe(SHOWCASE_APP_ID);
   expect(['control', 'controlSurface', 'guest']).toContain(result.role);
+  expect(['draft', 'release']).toContain(result.channel);
+  expect(result.metadata).toBe(true);
   expect(result.device).toBeTruthy();
   expect(result.screen).toBeTruthy();
   expect(result.network).toBeTruthy();
@@ -374,7 +382,7 @@ test("replace on write, read directories, LxFile.exists/path, and deny escaped p
   expect(absolute.code).toBe('E_INVALID_ARG');
 });
 
-test('a failed replacement or decoder leaves the last stored snapshot intact', {
+test('an oversized replacement or failed decoder leaves the last stored snapshot intact', {
   id: 'LOGIC-STORAGE-ATOMIC', app: SHOWCASE_APP_ID,
   covers: ['lx.storage.set', 'lx.storage.get', 'lx.storage.has', 'lx.storage.delete'],
 }, async t => {
@@ -393,13 +401,13 @@ test('a failed replacement or decoder leaves the last stored snapshot intact', {
       const decode = await code(() => store.get(key, { decode() { throw new Error('wrong schema'); } }));
       const snapshot = await store.get(key);
       const label = await store.get(key, { decode: raw => (raw as { label: string }).label });
-      return { write, decode, snapshot: snapshot ?? null, label: label ?? null };
+      return { present: await store.has(key), write, decode, snapshot: snapshot ?? null, label: label ?? null };
     } finally {
       await store.delete(key);
     }
   }, namespace);
   expect(result).toEqual({
-    write: 'E_INVALID_ARG', decode: 'E_INVALID_DATA',
+    present: true, write: 'E_INVALID_ARG', decode: 'E_INVALID_DATA',
     snapshot: { label: '零🚀', rows: [0, false, null, ''] }, label: '零🚀',
   });
   expect(await app.logic.eval(({ lx }, key) => lx.storage.has(key), namespace)).toBe(false);
@@ -419,7 +427,10 @@ test('binary copy survives source replacement and removal without sharing bytes'
     try {
       const bytes = new Uint8Array([9, 0, 127, 128, 255, 0, 8]);
       await fs.write(path, bytes.subarray(1, 6));
+      bytes.fill(9);
       await fs.copy(path, { to: copy });
+      const first = await fs.file(copy).bytes();
+      first.fill(8);
       await fs.write(path, new Uint8Array([42]));
       const replacement = Array.from(await fs.file(path).bytes());
       await fs.remove(path);
@@ -429,4 +440,37 @@ test('binary copy survives source replacement and removal without sharing bytes'
     }
   }, namespace);
   expect(result).toEqual({ replacement: [42], exists: false, copy: [0, 127, 128, 255, 0] });
+});
+
+test('device live values deliver the current snapshot synchronously and respect an aborted signal', {
+  id: 'LOGIC-LIVE-001', app: SHOWCASE_APP_ID,
+  covers: ['lx.device.hourCycle.get', 'lx.device.hourCycle.watch', 'lx.device.timeZone.get',
+    'lx.device.timeZone.watch', 'lx.device.screen.get', 'lx.device.screen.watch'],
+}, async t => {
+  const { app } = bindFixture(t, 'LOGIC-LIVE-001');
+  const result = await app.logic.eval(({ lx }) => {
+    const { hourCycle, timeZone, screen } = lx.device;
+    const hours: string[] = [];
+    const zones: string[] = [];
+    const widths: number[] = [];
+    const stop = [
+      hourCycle.watch(value => hours.push(value)),
+      timeZone.watch(value => zones.push(value)),
+      screen.watch(value => widths.push(value.width)),
+    ];
+    try {
+      const controller = new AbortController();
+      controller.abort();
+      timeZone.watch(value => zones.push(value), { signal: controller.signal })();
+      return { hours, zones, widths, hour: hourCycle.get(), zone: timeZone.get(), width: screen.get().width };
+    } finally {
+      for (const off of stop) { off(); off(); }
+    }
+  });
+  expect(['h12', 'h23']).toContain(result.hour);
+  expect(result.zone.length).toBeGreaterThan(0);
+  expect(result.width).toBeGreaterThan(0);
+  expect(result.hours).toEqual([result.hour]);
+  expect(result.zones).toEqual([result.zone]);
+  expect(result.widths).toEqual([result.width]);
 });
