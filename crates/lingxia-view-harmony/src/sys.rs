@@ -50,6 +50,8 @@ pub const NODE_FOCUS_STATUS: i32 = 66;
 pub const NODE_FOCUS_ON_TOUCH: i32 = 84;
 pub const NODE_WIDTH_PERCENT: i32 = 71;
 pub const NODE_HEIGHT_PERCENT: i32 = 72;
+pub const NODE_RENDER_FIT: i32 = 77;
+pub const ARKUI_RENDER_FIT_RESIZE_CONTAIN: i32 = 10;
 pub const NODE_XCOMPONENT_ID: i32 = 12000;
 pub const NODE_XCOMPONENT_TYPE: i32 = 12001;
 

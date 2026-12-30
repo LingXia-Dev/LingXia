@@ -35,6 +35,10 @@ export function harmonyDevice(t: Fixture) {
     key: (key: HarmonyKey) => request('key', { key }),
     /** A finger tap at screen pixels, through the system input path. */
     click: (x: number, y: number) => request('click', { x, y }),
+    /** Tap the colour-bar video's fullscreen control and sample the composited screen during rotation. */
+    videoRotation: async (x: number, y: number) =>
+      (await request<{ frames: { width: number; height: number; pictureWidth: number; pictureHeight: number; rotation: number; touchesEdge: boolean }[] }>(
+        'videoRotation', { x, y })).frames,
     /** A finger held past the long-press delay at screen pixels; resolves once it lifts. */
     longClick: (x: number, y: number) => request('longClick', { x, y }),
     /** Colours at `points` read while a finger rests at x, y; resolves once it lifts. */

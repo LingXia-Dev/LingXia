@@ -1,3 +1,4 @@
+import { tapThroughRotation } from './harmony-rotation.mjs';
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -102,6 +103,9 @@ export function createHarmonyDeviceFixture({ hdc, screen }, token = randomBytes(
         && Number.isInteger(input?.velocity) && input.velocity >= 200 && input.velocity <= 40000) {
         await hdc(['shell', 'uitest', 'uiInput', 'swipe', ...[input.x1, input.y1, input.x2, input.y2, input.velocity].map(String)]);
         return done(200, { ok: true });
+      }
+      if (operation === 'videoRotation' && [input?.x, input?.y].every(coordinate)) {
+        return done(200, { frames: await tapThroughRotation(hdc, input.x, input.y) });
       }
       if (operation === 'click' && [input?.x, input?.y].every(coordinate)) {
         await hdc(['shell', 'uitest', 'uiInput', 'click', String(input.x), String(input.y)]);
