@@ -77,6 +77,7 @@ Or create a standalone lxapp:
 ```bash
 lingxia new my-lxapp -t lxapp -y
 cd my-lxapp
+npm install
 lingxia dev
 ```
 

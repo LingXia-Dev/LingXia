@@ -11,7 +11,7 @@ An lxapp is a page-based app with a strict boundary. The **View** draws. The **L
 
 ### View — draws the page
 
-**GPU View (the default).** A page's `index.tsx` exports `render`, written in LingXia's TSX dialect: JSX over a fixed set of elements (`<page>`, `<view>`, `<text>`, `<input>`, `<scroll>`, `<List>`, …), styled with Tailwind classes. The build compiles it and lowers every class to native style or refuses it with a diagnostic. On the device, LingXia's Rust renderer lays the page out, shapes the text and paints it on the GPU. There is no DOM and no CSS at run time. The host owns the navigation bar, tab bar, safe areas, keyboard, text input (IME) and accessibility services; the page lays out inside them, and its accessibility tree is exposed to the platform's screen reader.
+**GPU View (the default).** A page's `index.tsx` exports `render`, written in LingXia's TSX dialect: JSX over a fixed set of elements (`<page>`, `<view>`, `<text>`, `<input>`, `<scroll>`, `<List>`, …), styled with Tailwind classes. The build compiles it and lowers every class to native style or refuses it with a diagnostic. On the device, LingXia's Rust renderer lays the page out, shapes the text and paints it on the GPU: Metal on iOS and macOS, Vulkan on Android and HarmonyOS, Direct3D 12 on Windows. On Android the same page is drawn on the CPU when a device has no usable GPU or its driver has crashed; the CPU renderer is in development for the other platforms. There is no DOM and no CSS at run time. The host owns the navigation bar, tab bar, safe areas, keyboard, text input (IME) and accessibility services; the page lays out inside them, and its accessibility tree is exposed to the platform's screen reader.
 
 **WebView.** A page can instead be React or HTML in the platform WebView, through `@lingxia/webview`. Use it for existing web code or for what only a browser engine provides. One lxapp uses one kind for all its pages.
 
@@ -23,7 +23,7 @@ Logic changes its `data` with `page.update`; the bridge delivers the changes to 
 
 ### Logic — owns state and APIs
 
-JavaScript Logic (`index.ts`, `definePage`) owns durable state, network, storage and the portable `lx.*` API, with standard Web APIs such as `fetch`, timers and `URL`, but no DOM. Native hosts add **Rust** — host APIs exposed as `#[lingxia::native]` routes that Logic calls through the generated `@lingxia/native` client, background services, or a Rust-controlled host with no JS Logic at all.
+JavaScript Logic (`index.ts`, `definePage`) runs on the system's engine where there is one (JavaScriptCore on iOS and macOS, JSVM on HarmonyOS) and on QuickJS elsewhere. It owns durable state, network, storage and the portable `lx.*` API, with standard Web APIs such as `fetch`, timers and `URL`, but no DOM. Native hosts add **Rust** — host APIs exposed as `#[lingxia::native]` routes that Logic calls through the generated `@lingxia/native` client, background services, or a Rust-controlled host with no JS Logic at all.
 
 ```
 ┌──────────────────────────┐                         ┌──────────────────────────┐

@@ -13,54 +13,54 @@ const s = t.shell;
 ---
 
 <section id="adaptive" class="section">
-  <div class="mx-auto max-w-7xl px-5 sm:px-8">
+  <div class="wrap">
     <SectionHeading eyebrow={s.eyebrow} title={s.title} subtitle={s.subtitle} />
 
     <div class="reveal mt-12" data-shell data-strings={JSON.stringify(s.js)}>
-      <div class="flex flex-col items-center gap-3 sm:flex-row sm:justify-center">
-        <div role="radiogroup" aria-label={s.deviceLabel} class="seg">
+      <div class="flex flex-col items-start gap-3 sm:flex-row sm:flex-wrap">
+        <div role="group" aria-label={s.deviceLabel} class="seg">
           {s.devices.map((d, i) => (
-            <button type="button" role="radio" aria-checked={i === 0 ? 'true' : 'false'} data-device={d.id}>{d.label}</button>
+            <button type="button" aria-pressed={i === 0 ? 'true' : 'false'} data-device={d.id}>{d.label}</button>
           ))}
         </div>
-        <div role="radiogroup" aria-label={s.scenarioLabel} class="seg">
+        <div role="group" aria-label={s.scenarioLabel} class="seg">
           {s.scenarios.map((d, i) => (
-            <button type="button" role="radio" aria-checked={i === 0 ? 'true' : 'false'} data-scenario={d.id}>{d.label}</button>
+            <button type="button" aria-pressed={i === 0 ? 'true' : 'false'} data-scenario={d.id}>{d.label}</button>
           ))}
         </div>
       </div>
 
-      <div class="mt-3 flex h-8 items-center justify-center gap-3 text-sm text-fg-muted" data-width-row hidden>
+      <div class="mt-3 flex h-8 items-center gap-3 text-sm text-fg-muted" data-width-row hidden>
         <label for="shell-width">{s.widthLabel}</label>
         <input id="shell-width" type="range" min="480" max="1600" step="10" value="1200" class="w-56 accent-jade-600" data-width />
         <output class="w-16 font-mono text-xs" data-width-out>1200 dp</output>
       </div>
 
-      <div class="mt-3 flex flex-wrap items-center justify-center gap-3 text-sm text-fg-muted" data-aside-row hidden>
+      <div class="mt-3 flex flex-wrap items-center gap-3 text-sm text-fg-muted" data-aside-row hidden>
         <span>{s.slotLabel}</span>
-        <div role="radiogroup" aria-label={s.slotLabel} class="seg">
+        <div role="group" aria-label={s.slotLabel} class="seg">
           {s.slotTabs.map((d, i) => (
-            <button type="button" role="radio" aria-checked={i === 0 ? 'true' : 'false'} data-tabs={i + 1}>{d}</button>
+            <button type="button" aria-pressed={i === 0 ? 'true' : 'false'} data-tabs={i + 1}>{d}</button>
           ))}
         </div>
         <button type="button" class="seg-btn" aria-pressed="false" data-collapse>{s.js.collapse}</button>
       </div>
 
       <div class="mt-6 grid items-start gap-6 lg:grid-cols-[1fr_20rem]">
-        <div class="stage-box card flex min-h-[40rem] items-center justify-center overflow-hidden p-5 sm:p-8" data-box>
+        <div class="stage-box card flex min-h-[27rem] sm:min-h-[40rem] items-center justify-center overflow-hidden p-5 sm:p-8" data-box>
           <div class="shell-wrap" data-wrap aria-hidden="true"><div class="shell" data-stage></div></div>
         </div>
         <div class="card p-5" aria-live="polite">
-          <p class="font-mono text-[0.68rem] font-medium uppercase tracking-[0.16em] text-jade-600">{s.readsLabel}</p>
+          <p class="label">{s.readsLabel}</p>
           <dl class="mt-3 space-y-2 text-sm" data-readout></dl>
-          <p class="mt-5 font-mono text-[0.68rem] font-medium uppercase tracking-[0.16em] text-jade-600">{s.whyLabel}</p>
+          <p class="mt-5 label">{s.whyLabel}</p>
           <ul class="mt-2 space-y-1.5 text-[0.85rem] leading-relaxed text-fg-muted" data-why></ul>
         </div>
       </div>
 
-      <p class="mt-5 text-center text-sm text-fg-dim">
+      <p class="mt-5 text-sm text-fg-dim">
         {s.note}
-        <a href={guideUrl(lang, 'adaptive-surfaces')} class="ml-1 inline-flex items-center gap-1 font-semibold text-jade-700 hover:text-jade-600">
+        <a href={guideUrl(lang, 'adaptive-surfaces')} class="text-link ml-2">
           {s.cta}<Icon name="arrow" size={14} />
         </a>
       </p>
@@ -69,26 +69,8 @@ const s = t.shell;
 </section>
 
 <style>
-  .seg {
-    display: inline-flex;
-    border-radius: 0.7rem;
-    border: 1px solid rgb(0 0 0 / 0.09);
-    background: #fff;
-    padding: 3px;
-    font-size: 0.85rem;
-    font-weight: 500;
-    box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
-  }
-  .seg button {
-    border-radius: 0.5rem;
-    padding: 0.38rem 0.85rem;
-    color: var(--color-fg-muted);
-    transition: background 0.2s, color 0.2s;
-  }
-  .seg button:hover { color: var(--color-fg); }
-  .seg-btn { border-radius: 0.7rem; border: 1px solid rgb(0 0 0 / 0.09); background: #fff; padding: 0.42rem 0.95rem; font-size: 0.85rem; font-weight: 500; color: var(--color-fg); box-shadow: 0 1px 2px rgb(0 0 0 / 0.04); }
+  .seg-btn { border-radius: 0.7rem; border: 1px solid var(--color-line); background: #fff; padding: 0.42rem 0.95rem; font-size: 0.85rem; font-weight: 500; color: var(--color-fg); }
   .seg-btn[aria-pressed='true'] { background: var(--color-ink-900); color: #fff; }
-  .seg button[aria-checked='true'] { background: var(--color-ink-900); color: #fff; }
 
   .stage-box {
     background:
@@ -409,7 +391,7 @@ const s = t.shell;
       widthOut.value = `${deskW} dp`;
       widthRow.hidden = state.device !== 'desktop';
       asideRow.hidden = state.scenario !== 'aside';
-      tabButtons.forEach((b) => b.setAttribute('aria-checked', String(Number(b.dataset.tabs) === opts.tabs)));
+      tabButtons.forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.tabs) === opts.tabs)));
       collapseBtn.setAttribute('aria-pressed', String(opts.collapsed));
       collapseBtn.textContent = opts.collapsed ? s.restore : s.collapse;
       const L = layout(state.device, state.scenario, deskW, s, opts);
@@ -445,7 +427,7 @@ const s = t.shell;
       const buttons = root.querySelectorAll<HTMLButtonElement>(`[data-${attr}]`);
       buttons.forEach((b) => b.addEventListener('click', () => {
         state[attr] = b.dataset[attr]!;
-        buttons.forEach((o) => o.setAttribute('aria-checked', String(o === b)));
+        buttons.forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
         render();
       }));
     };
@@ -462,6 +444,11 @@ const s = t.shell;
       else if (t.dataset.act === 'tab') opts.active = Number(t.dataset.i);
       render();
     });
+    // Wide screens open on the arrangement a phone cannot show.
+    if (window.matchMedia('(min-width: 1024px)').matches) {
+      root.querySelector<HTMLButtonElement>('[data-device="desktop"]')!.click();
+      root.querySelector<HTMLButtonElement>('[data-scenario="aside"]')!.click();
+    }
     width.addEventListener('input', render);
     new ResizeObserver(render).observe(box);
   });

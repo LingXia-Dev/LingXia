@@ -1,15 +1,51 @@
-/* LingXia brand accent for Starlight docs — jade, matching the marketing site. */
+/* The docs in the landing page's clothes: same faces, paper, ink and jade. */
+@import '@fontsource-variable/space-grotesk';
+@import '@fontsource-variable/inter';
+@import '@fontsource/jetbrains-mono/400.css';
+@import '@fontsource/jetbrains-mono/500.css';
 
-/* Dark theme (Starlight default) */
 :root {
+  --sl-font: 'Inter Variable', 'PingFang SC', 'Microsoft YaHei';
+  --sl-font-mono: 'JetBrains Mono';
+  --lx-font-display: 'Space Grotesk Variable', 'Inter Variable', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --sl-content-width: 46rem;
+
+  /* Dark (Starlight's default) */
   --sl-color-accent-low: #0a3a2c;
-  --sl-color-accent: #14cf95;
-  --sl-color-accent-high: #b6fbe2;
+  --sl-color-accent: #0a7d5e;
+  --sl-color-accent-high: #6ff5cd;
+  --sl-color-black: #11151b;
+  --sl-color-gray-6: #161b22;
+  --sl-color-gray-5: #283039;
+  --sl-color-bg-nav: #0f1318;
+  --sl-color-bg-sidebar: #0f1318;
 }
 
-/* Light theme */
 :root[data-theme='light'] {
-  --sl-color-accent-low: #b6fbe2;
+  --sl-color-accent-low: #d6f3e8;
   --sl-color-accent: #0a7d5e;
-  --sl-color-accent-high: #053d2e;
+  --sl-color-accent-high: #075b45;
+  --sl-color-white: #1b1f26;
+  --sl-color-black: #fbfbf9;
+  --sl-color-gray-7: #f1f2ee;
+  --sl-color-gray-6: #eceee9;
+  --sl-color-gray-5: #dfe1db;
+  --sl-color-bg-nav: #fbfbf9;
+  --sl-color-bg-sidebar: #f6f7f3;
+}
+
+h1,
+.sl-markdown-content :is(h2, h3, h4) {
+  font-family: var(--lx-font-display);
+  letter-spacing: -0.015em;
+}
+:lang(zh) :is(h1, h2, h3, h4) {
+  letter-spacing: 0;
+}
+
+/* The current page: tinted, not a solid block of colour */
+nav.sidebar a[aria-current='page'],
+nav.sidebar a[aria-current='page']:is(:hover, :focus) {
+  background: var(--sl-color-accent-low);
+  color: var(--sl-color-accent-high);
 }

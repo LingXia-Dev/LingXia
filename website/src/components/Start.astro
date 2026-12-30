@@ -1,0 +1,64 @@
+---
+import SectionHeading from './SectionHeading.astro';
+import InstallCommand from './InstallCommand.astro';
+import Icon from './Icon.astro';
+import { guideUrl } from '~/lib/url';
+import type { Lang, T } from '~/i18n/ui';
+
+interface Props {
+  t: T;
+  lang: Lang;
+}
+const { t, lang } = Astro.props;
+
+const samples: Record<string, { cmd?: string; note?: string }[]> = {
+  lxapp: [
+    { cmd: 'lingxia new my-lxapp -t lxapp -y' },
+    { cmd: 'cd my-lxapp && npm install' },
+    { note: t.start.comments.runner },
+    { cmd: 'lingxia dev' },
+  ],
+  native: [
+    { cmd: 'lingxia new my-app -t native-app -p macos --package-id com.example.myapp -y' },
+    { cmd: 'cd my-app' },
+    { note: t.start.comments.doctor },
+    { cmd: 'lingxia doctor -p macos' },
+    { cmd: 'lingxia dev' },
+  ],
+};
+const copy = (id: string) => samples[id].flatMap((l) => l.cmd ?? []).join('\n');
+---
+
+<section id="start" class="section">
+  <div class="wrap">
+    <SectionHeading eyebrow={t.start.eyebrow} title={t.start.title} subtitle={t.start.subtitle} />
+
+    <div class="reveal mt-12 grid gap-x-12 gap-y-10 lg:grid-cols-[0.8fr_1.2fr]">
+      <div class="min-w-0">
+        <h3 class="label mb-4">{t.start.installLabel}</h3>
+        <InstallCommand t={t} />
+        <a href={guideUrl(lang, 'getting-started')} class="btn btn-primary mt-8">{t.start.ctaPrimary}<Icon name="arrow" size={17} /></a>
+      </div>
+
+      <div class="min-w-0" data-tabs>
+        <h3 class="label mb-4">{t.start.createLabel}</h3>
+        <div role="group" aria-label={t.start.createLabel} class="flex gap-4 text-sm">
+          {t.start.tabs.map((tab, i) => <button type="button" data-tab={tab.id} aria-pressed={i === 0 ? 'true' : 'false'} class="text-tab">{tab.label}</button>)}
+        </div>
+        {
+          t.start.tabs.map((tab, i) => (
+            <div data-panel={tab.id} hidden={i !== 0} class="dark-surface relative mt-2.5">
+              <button type="button" data-copy={copy(tab.id)} data-label={t.hero.copy} data-copied-label={t.hero.copied} aria-label={t.hero.copy} class="copy-btn absolute right-2 top-2 bg-ink-900">
+                <span class="copy-icon"><Icon name="copy" size={14} /></span>
+                <span class="copy-text hidden sm:inline">{t.hero.copy}</span>
+              </button>
+              <pre class="overflow-x-auto px-5 py-4 pr-24 font-mono text-[0.84rem] leading-[1.9]" tabindex="0"><code>{samples[tab.id].map((l) => (
+                l.cmd ? <div><span class="select-none text-jade-400">$ </span>{l.cmd}</div> : <div class="text-fg-dim">{l.note}</div>
+              ))}</code></pre>
+            </div>
+          ))
+        }
+      </div>
+    </div>
+  </div>
+</section>

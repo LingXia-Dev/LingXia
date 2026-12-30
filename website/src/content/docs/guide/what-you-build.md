@@ -15,7 +15,7 @@ A page-based app that runs inside any LingXia host. Use it for UI and page work.
 lingxia new my-lxapp -t lxapp -y
 ```
 
-Pages are GPU Views by default; without `-y` you can pick React or HTML in a WebView instead. State and platform calls live in Logic. `lingxia dev` runs it in the LingXia Runner on macOS or Windows, and `lingxia dev listen` runs it inside a host app already installed on a phone.
+Pages are GPU Views by default; without `-y` you can pick React or HTML in a WebView instead. State and platform calls live in Logic. `lingxia dev` runs it in the LingXia Runner on macOS or Windows, and `lingxia dev -p android|ios|harmony` runs it on a phone that has a dev host installed.
 
 ## 02 · Native host app
 
@@ -47,6 +47,8 @@ async fn export(/* … */) { /* native work */ }
 ```
 
 The build generates a typed `@lingxia/native` client. Logic calls it from an action and hands the result to the View through `data`; a GPU View never calls a route directly. A WebView View may also call routes.
+
+To share routes between hosts, package them as a **native extension**: a crate a host links by depending on it. An lxapp lists the extensions it needs, and a host that lacks one refuses to install it.
 
 ## How they combine
 

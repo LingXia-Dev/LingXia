@@ -1,0 +1,53 @@
+---
+import SectionHeading from './SectionHeading.astro';
+import Icon from './Icon.astro';
+import { SESSION } from '~/samples/session';
+import { guideUrl } from '~/lib/url';
+import type { Lang, T } from '~/i18n/ui';
+
+interface Props {
+  t: T;
+  lang: Lang;
+}
+const { t, lang } = Astro.props;
+
+// In the order of t.dev.items.
+const marks = [
+  { icon: 'reload', color: '#35e3ad' },
+  { icon: 'shield', color: '#7c9dff' },
+  { icon: 'flask', color: '#ffb84d' },
+  { icon: 'swap', color: '#ff8a80' },
+  { icon: 'search', color: '#5cc8f5' },
+  { icon: 'palette', color: '#b39bff' },
+  { icon: 'globe', color: '#35e3ad' },
+  { icon: 'ship', color: '#ffb84d' },
+];
+---
+
+<section id="development" class="section dark-band">
+  <div class="wrap">
+    <SectionHeading eyebrow={t.dev.eyebrow} title={t.dev.title} subtitle={t.dev.subtitle} />
+
+    <div class="reveal mt-12 grid gap-x-10 gap-y-9 sm:grid-cols-2 lg:grid-cols-[1.12fr_1.12fr_1fr_1fr]">
+      <figure class="min-w-0 overflow-hidden sm:col-span-2 lg:row-span-2 rounded-2xl border border-white/10 bg-ink-950">
+        <figcaption class="border-b border-white/8 px-5 py-3 text-[0.8rem] text-fg-dim">{t.dev.terminalLabel}</figcaption>
+        <pre class="overflow-x-auto px-5 py-5 font-mono text-[0.76rem] leading-[1.7] text-fg-muted" tabindex="0"><code>{SESSION.map((line) => (
+          line.cmd !== undefined
+            ? <div class="mt-3 text-fg first:mt-0"><span class="select-none text-jade-400">$ </span>{line.cmd}</div>
+            : <div>{line.out}</div>
+        ))}</code></pre>
+      </figure>
+      {
+        t.dev.items.map((item, i) => (
+          <div class="flex flex-col">
+            <span class="tile mb-3" style={`--tile:${marks[i].color}`}><Icon name={marks[i].icon} size={19} /></span>
+            <h3 class="text-[1.02rem]">{item.title}</h3>
+            <p class="mt-1.5 text-[0.9rem] leading-relaxed text-fg-muted">{item.desc}</p>
+            <code class="mt-3 font-mono text-[0.78rem] text-jade-300">{item.cmd}</code>
+          </div>
+        ))
+      }
+    </div>
+    <a href={guideUrl(lang, 'development-workflow')} class="text-link mt-10">{t.dev.cta}<Icon name="arrow" size={15} /></a>
+  </div>
+</section>

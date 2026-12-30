@@ -67,14 +67,14 @@ export function render({ data, actions }: View) {
   return (
     <page title="Notes" className="p-4 gap-3">
       <view className="flex-row gap-2">
-        <input bind={draft} onSubmit={submit} aria-label="New note" placeholder="New note"
+        <input bind={draft} onSubmit={submit} aria-label="New note" placeholder="New note" data-testid="note-title"
           className="flex-1 px-3 py-2 rounded-lg border border-line-strong" />
-        <button onClick={submit} disabled={add.pending}
+        <button onClick={submit} disabled={add.pending} data-testid="note-add"
           className="px-4 py-2 rounded-lg bg-accent-solid text-on-accent-solid active:opacity-80">
           Add
         </button>
       </view>
-      <List className="flex-1" items={data.notes} getKey={note => note.id}
+      <List className="flex-1" items={data.notes} getKey={note => note.id} data-testid="note-list"
         renderItem={note => <text className="py-2">{note.text}</text>} />
     </page>
   );

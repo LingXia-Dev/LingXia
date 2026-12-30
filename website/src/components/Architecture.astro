@@ -1,73 +1,83 @@
 ---
 import SectionHeading from './SectionHeading.astro';
 import Icon from './Icon.astro';
+import { guideUrl } from '~/lib/url';
 import type { Lang, T } from '~/i18n/ui';
 
 interface Props {
   t: T;
   lang: Lang;
 }
-const { t } = Astro.props;
-
-const accents = [
-  { dot: 'bg-jade-500', text: 'text-jade-600', glow: 'bg-jade-400/15', icon: 'split' },
-  { dot: 'bg-cyan-500', text: 'text-cyan-600', glow: 'bg-cyan-400/15', icon: 'bridge' },
-  { dot: 'bg-ink-600', text: 'text-ink-600', glow: 'bg-ink-500/10', icon: 'rust' },
-];
-const layers = t.arch.layers.map((l, i) => ({ ...l, ...accents[i] }));
+const { t, lang } = Astro.props;
 ---
 
 <section id="architecture" class="section">
-  <div class="mx-auto max-w-7xl px-5 sm:px-8">
+  <div class="wrap">
     <SectionHeading eyebrow={t.arch.eyebrow} title={t.arch.title} subtitle={t.arch.subtitle} />
 
-    <div class="relative mt-14">
-      <!-- connecting line (desktop) -->
-      <div class="pointer-events-none absolute left-0 right-0 top-1/2 hidden -translate-y-1/2 lg:block" aria-hidden="true">
-        <svg class="w-full" height="2" preserveAspectRatio="none" viewBox="0 0 100 2">
-          <line x1="0" y1="1" x2="100" y2="1" stroke="url(#flow)" stroke-width="1.5" stroke-dasharray="4 4" style="animation: dash 1.2s linear infinite"></line>
-          <defs>
-            <linearGradient id="flow" x1="0" y1="0" x2="100" y2="0" gradientUnits="userSpaceOnUse">
-              <stop stop-color="#14cf95"></stop>
-              <stop offset="0.5" stop-color="#38d4f0"></stop>
-              <stop offset="1" stop-color="#43536a"></stop>
-            </linearGradient>
-          </defs>
-        </svg>
-      </div>
-
-      <div class="relative grid gap-5 lg:grid-cols-3 lg:gap-6">
-        {
-          layers.map((l, i) => (
-            <div class="reveal" data-delay={i * 90}>
-              <div class="ring-aura card card-hover relative h-full overflow-hidden p-6 sm:p-7">
-                <div class={`absolute -right-6 -top-6 h-24 w-24 rounded-full ${l.glow} blur-2xl`} />
-                <div class="relative">
-                  <div class="flex items-center justify-between">
-                    <span class={`inline-flex h-11 w-11 items-center justify-center rounded-xl border border-black/10 bg-black/[0.02] ${l.text}`}>
-                      <Icon name={l.icon} size={22} />
-                    </span>
-                    <span class="font-mono text-xs text-fg-dim">0{i + 1}</span>
-                  </div>
-                  <h3 class="mt-5 font-display text-2xl font-semibold">{l.tag}</h3>
-                  <div class="mt-3 flex flex-wrap gap-2">
-                    <span class="inline-flex items-center gap-1.5 rounded-full border border-black/8 bg-black/[0.03] px-2.5 py-1 text-xs text-fg-muted">
-                      <span class={`h-1.5 w-1.5 rounded-full ${l.dot}`} />
-                      {l.runs}
-                    </span>
-                    <span class="rounded-full border border-black/8 bg-black/[0.03] px-2.5 py-1 text-xs text-fg-muted">
-                      {l.owns}
-                    </span>
-                  </div>
-                  <p class="mt-4 text-[0.95rem] leading-relaxed text-fg-muted">{l.desc}</p>
-                </div>
+    <div class="reveal mt-12 grid lg:grid-cols-[1fr_auto_1fr_auto_1fr] lg:items-stretch">
+      {
+        t.arch.layers.map((l, i) => (
+          <>
+            {i > 0 && (
+              <div class="flow flex items-center justify-center gap-6 py-3 font-mono text-[0.72rem] text-fg-dim lg:w-28 lg:flex-col lg:gap-3 lg:py-0" aria-hidden="true">
+                <span class="flow-back">{t.arch.down}</span>
+                <span class="flow-go">{t.arch.up}</span>
               </div>
+            )}
+            <div class="card p-6">
+              <h3 class="text-xl">{l.tag}</h3>
+              <p class="mt-1 text-sm font-medium text-jade-600">{l.runs}</p>
+              <p class="mt-3 text-[0.94rem] leading-relaxed text-fg-muted">{l.desc}</p>
+            </div>
+          </>
+        ))
+      }
+    </div>
+    <a href={guideUrl(lang, 'architecture')} class="text-link mt-7">{t.arch.cta}<Icon name="arrow" size={15} /></a>
+
+    <div class="reveal mt-16">
+      <h3 class="label">{t.arch.shapesLabel}</h3>
+      <dl class="mt-4 border-b border-line">
+        {
+          t.arch.shapes.map((s) => (
+            <div class="grid gap-x-8 gap-y-2 border-t border-line py-5 md:grid-cols-[13rem_1fr_auto] md:items-baseline">
+              <dt class="font-display text-[1.05rem] font-semibold">{s.tag}</dt>
+              <dd class="max-w-[40rem] text-[0.95rem] leading-relaxed text-fg-muted">{s.desc}</dd>
+              <dd class="no-scrollbar min-w-0 overflow-x-auto"><code class="whitespace-nowrap font-mono text-[0.78rem] text-fg-dim">{s.cmd}</code></dd>
             </div>
           ))
         }
-      </div>
+      </dl>
+      <p class="mt-5 text-[0.92rem] leading-relaxed text-fg-muted"><span class="mr-2 font-semibold text-fg">{t.arch.hostLabel}</span>{t.arch.host.join(' · ')}</p>
+    </div>
 
-      <p class="reveal mt-8 text-center font-mono text-sm text-fg-dim">{t.arch.footnote}</p>
+    <div class="reveal mt-16">
+      <h3 class="label">{t.arch.packagesLabel}</h3>
+      <dl class="mt-4 grid gap-x-10 border-b border-line sm:grid-cols-2 lg:grid-cols-3">
+        {
+          t.arch.packages.map((p) => (
+            <div class="border-t border-line py-4">
+              <dt><code class="font-mono text-[0.86rem] font-medium text-fg">{p.name}</code></dt>
+              <dd class="mt-1 text-[0.88rem] text-fg-muted">{p.desc}</dd>
+            </div>
+          ))
+        }
+      </dl>
     </div>
   </div>
 </section>
+
+<style>
+  .flow span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+  .flow-back::before { content: '↑'; }
+  .flow-go::after { content: '↓'; }
+  @media (min-width: 64rem) {
+    .flow-back::before { content: '←'; }
+    .flow-go::after { content: '→'; }
+  }
+</style>

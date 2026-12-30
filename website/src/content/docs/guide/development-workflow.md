@@ -27,7 +27,7 @@ lxdev status --check         # session, host and app readiness
 lingxia dev stop
 ```
 
-There is one session per project and platform: running `lingxia dev` again takes over the old one. Different platforms run side by side. To work on an lxapp inside a host app already installed on a phone, use `lingxia dev listen`.
+There is one session per project and platform: running `lingxia dev` again takes over the old one. Different platforms run side by side. To work on a standalone lxapp on a phone that has a dev host installed, run `lingxia dev -p android`, `ios` or `harmony` in the lxapp; it pairs the phone the first time.
 
 ## Reload the layer that changed
 
@@ -45,8 +45,8 @@ A page that fails to compile keeps running and the error, with `file:line:col`, 
 A successful build is only the start. Done means you watched the change work:
 
 1. Navigate to the page: `lxdev app nav go notes`.
-2. Use it: `lxdev page fill '[data-testid="note-title"]' Groceries`, `lxdev page click '[data-testid="note-save"]'`.
-3. Assert the effect: the page outline (`lxdev page snapshot`, `lxdev page snapshot --role button --name Save`; act on a node with `--ref eN`) and Logic state (`lxdev app eval`).
+2. Use it: `lxdev page fill '[data-testid="note-title"]' Groceries`, `lxdev page click '[data-testid="note-add"]'`.
+3. Assert the effect: the page outline (`lxdev page snapshot`, `lxdev page snapshot --role button --name Add`; act on a node with `--ref eN`) and Logic state (`lxdev app eval`).
 4. Check `lxdev logs` for new warnings and errors (`lxdev logs --level warn`).
 
 On a GPU page a selector matches test ids, roles, labels and `data-*` props. A GPU page has no DOM: `lxdev page eval` is for WebView pages only, and Logic state is always `lxdev app eval`. Take a screenshot (`lxdev page screenshot`, or `lxdev host screenshot` for the whole window) only when the change is visual.
@@ -58,7 +58,7 @@ On a GPU page a selector matches test ids, roles, labels and `data-*` props. A G
 | `status` | the running sessions; `--check`: readiness of session, host and app |
 | `logs` | combined native, View, Logic and automation logs (`-f` follows) |
 | `app` | lxapp lifecycle, navigation by page name, Logic `eval` |
-| `page` | the current page, GPU View or WebView: `tree`, `find`, `query`, `click`, `fill`, `select-option`, `type`, `press`, `scroll`, `wait`, `screenshot`; `frame` and `hud` for GPU frame pacing |
+| `page` | the current page, GPU View or WebView: `snapshot`, `query`, `click`, `fill`, `select-option`, `type`, `press`, `scroll`, `wait`, `screenshot`; `frame` and `hud` for GPU frame pacing |
 | `test` | `@lingxia/test` cases in the running app |
 | `mock` / `network` | who answers the app's calls (mocks, real backend, a scenario); what Logic fetched and who answered |
 | `host` | the host's windows, chrome (tab bar, navigation bar), toasts and dialogs, real OS gestures, app links |

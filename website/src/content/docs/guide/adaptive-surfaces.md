@@ -59,11 +59,12 @@ At the shell level the same declaration drives several realizations:
 - **Wide desktop** — full sidebar and docked asides beside the main.
 - **Medium desktop** — the sidebar collapses to an icon rail; at most one aside stays docked.
 - **Narrow desktop** — the icon rail remains; asides overlay the main when they cannot dock.
-- **Phone or tablet** — the sidebar disappears, `main` goes full screen, and asides overlay it.
+- **Tablet or open foldable** — no sidebar: tabs sit in a floating bar or an edge column, and an aside docks beside the main in a side panel, half each by default and split at the hinge.
+- **Phone** — `main` goes full screen with a bottom tab bar, and an aside opens over it.
 
 ## Size classes
 
-Each page reads its lxapp's size class:
+Every page of an lxapp reads the same size class, taken from the lxapp's content area:
 
 | `sizeClass` | Content width |
 |---|---:|

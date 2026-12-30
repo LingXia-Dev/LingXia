@@ -41,7 +41,9 @@ Embedded lxapps use GPU View pages by default, drawn by the native renderer each
 
 ## Capabilities and surfaces
 
-Declare host integrations before using them: `capabilities.browser` enables the in-app browser, `terminal` the native terminal, `notifications` local and push notifications, and `autostart` user-controlled startup registration. Ordinary APIs such as the camera ask for permission when called and need no entry.
+Declare host integrations before using them: `capabilities.webview` allows WebView pages and the `<webview>` element, `browser` (which requires `webview`) the in-app browser, `terminal` the native terminal on macOS and Windows, `notifications` local and push notifications, and `autostart` user-controlled startup registration. Ordinary APIs such as the camera ask for permission when called and need no entry.
+
+The browser's own pages (start page, history, bookmarks, downloads, settings) are an ordinary lxapp that the host supplies through `browser.webui`; LingXia ships none, and the browser hides those entries without it. `lingxia.yaml` and `lxapp.json` refuse unknown keys, and plain `http` and `ws` are refused outside a dev session.
 
 Use the top-level `surfaces:` list to describe the main screen, asides and tray content. See [Adaptive surfaces](../adaptive-surfaces/).
 

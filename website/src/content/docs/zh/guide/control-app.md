@@ -39,7 +39,7 @@ await lx.control.preferences.appearance.set('dark')
 
 `lx.control` 之外的成员对每个 lxapp 开放。每个 lxapp 从 `lx.app.language` 和 `lx.app.appearance` 读取自己实际使用的语言和外观，GPU 页面从 `env.highContrast` 读取对比度。lxapp 自身 bundle 的更新仍走 `lx.app.update`。
 
-终端的设置、配色方案和字体只由内置的终端设置界面（一个 control surface）修改，不属于 `lx`；Control app 打开那个界面，而不是自己调用。
+终端的设置、配色方案和字体只由终端设置界面修改。它是一个 control surface，由宿主通过 `lingxia.yaml` 的 `terminal.settings` 提供。这些设置不属于公开的 `lx`；Control app 打开那个界面，而不是自己调用。
 
 ## 拒绝
 

@@ -33,6 +33,7 @@ export default defineConfig({
       favicon: '/favicon.svg',
       customCss: ['./src/styles/starlight.css'],
       components: {
+        SiteTitle: './src/components/docs/SiteTitle.astro',
         FallbackContentNotice: './src/components/docs/FallbackContentNotice.astro',
       },
       social: [{ icon: 'github', label: 'GitHub', href: GITHUB }],

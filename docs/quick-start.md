@@ -10,7 +10,7 @@ This guide is the human onramp — toolchains, CLI install, your first project. 
 
 Core tools (always needed):
 
-- **Node.js** 18 or later
+- **Node.js** 22.12 or later
 
 Platform toolchains — install only the ones you target:
 
@@ -107,6 +107,7 @@ LingXia has two project shapes. Pick one:
 ```bash
 lingxia new my-lxapp -t lxapp -y
 cd my-lxapp
+npm install
 lingxia dev
 ```
 

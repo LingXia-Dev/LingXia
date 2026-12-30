@@ -1,7 +1,11 @@
 ---
 import { Code } from 'astro:components';
+import { Image } from 'astro:assets';
 import SectionHeading from './SectionHeading.astro';
 import Icon from './Icon.astro';
+import PlatformIcon from './PlatformIcon.astro';
+import shot from '~/assets/screens/sample-packing.webp';
+import source from '~/samples/packing.tsx?raw';
 import { withBase } from '~/lib/url';
 import type { Lang, T } from '~/i18n/ui';
 
@@ -11,90 +15,77 @@ interface Props {
 }
 const { t } = Astro.props;
 
-// A complete page from the View guide's opening chapter.
-const source = `import { useLocal, useRead } from '@lingxia/view';
-import type { View } from './$types';
-
-export function render({ data, actions }: View) {
-  const note = useRead(actions.load, { params: { id: data.id } });
-  const draft = useLocal('');
-  return (
-    <page className="bg-canvas">
-      <scroll className="grow">
-        <view className="p-4 gap-3">
-          <text role="heading" className="text-xl font-semibold">
-            {note.value?.title ?? 'Loading…'}
-          </text>
-          <input bind={draft} aria-label="Reply" placeholder="Reply"
-            className="px-3 py-2 rounded-lg border border-line" />
-          <button disabled={!draft.value} onClick={() => draft.set('')}
-            className="px-4 py-2 rounded-lg bg-accent-solid text-on-accent-solid">
-            Send
-          </button>
-        </view>
-      </scroll>
-    </page>
-  );
-}`;
+const platforms = [
+  { name: 'android', label: 'Android', gpu: 'Vulkan' },
+  { name: 'ios', label: 'iOS', gpu: 'Metal' },
+  { name: 'macos', label: 'macOS', gpu: 'Metal' },
+  { name: 'windows', label: 'Windows', gpu: 'Direct3D 12' },
+  { name: 'harmony', label: 'HarmonyOS', gpu: 'Vulkan' },
+] as const;
+type Platform = (typeof platforms)[number]['name'];
+// Where a host presents CPU-drawn pages. Add a platform when its host ships it.
+const cpuReady: Platform[] = ['android'];
+const { gpu, cpu } = t.view.paths;
+const renderers = [
+  { ...gpu, live: (_: Platform) => true, status: (_: Platform, api: string) => api },
+  { ...cpu, live: (p: Platform) => cpuReady.includes(p), status: (p: Platform, _: string) => (cpuReady.includes(p) ? cpu.ready : cpu.next) },
+];
 ---
 
 <section id="view" class="section">
-  <div class="mx-auto max-w-7xl px-5 sm:px-8">
+  <div class="wrap">
     <SectionHeading eyebrow={t.view.eyebrow} title={t.view.title} subtitle={t.view.subtitle} />
 
-    <div class="mt-14 grid items-start gap-6 lg:grid-cols-[1.15fr_0.85fr]">
-      <div class="reveal ring-aura dark-surface min-w-0 overflow-hidden rounded-2xl border border-white/10 shadow-2xl shadow-black/20">
-        <div class="flex items-center gap-2 border-b border-white/8 bg-white/[0.02] px-4 py-3">
-          <span class="h-3 w-3 rounded-full bg-[#ff5f57]/80"></span>
-          <span class="h-3 w-3 rounded-full bg-[#febc2e]/80"></span>
-          <span class="h-3 w-3 rounded-full bg-[#28c840]/80"></span>
-          <span class="ml-2 font-mono text-xs text-fg-dim">{t.view.file}</span>
-        </div>
-        <div class="view-code overflow-x-auto px-1 py-2 text-[0.8rem] leading-6">
-          <Code code={source} lang="tsx" theme="github-dark-default" />
-        </div>
+    <div class="mt-12 grid items-center gap-8 lg:grid-cols-[1fr_18.5rem] lg:gap-14">
+      <div class="reveal dark-surface min-w-0 overflow-hidden">
+        <div class="window-bar dark"><i></i><i></i><i></i><span>{t.view.file}</span></div>
+        <div class="view-code text-[0.8rem] leading-[1.6]"><Code code={source.trimEnd()} lang="tsx" theme="github-dark-default" /></div>
       </div>
-
-      <div class="reveal" data-delay="100">
-        <ol class="relative space-y-3">
-          {
-            t.view.steps.map((step, i) => (
-              <li class="card flex gap-4 p-4 sm:p-5">
-                <span class="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-jade-500/12 font-mono text-xs font-semibold text-jade-700">
-                  {i + 1}
-                </span>
-                <div class="min-w-0">
-                  <h3 class="font-display text-base font-semibold text-fg">{step.title}</h3>
-                  <p class="mt-1 text-[0.9rem] leading-relaxed text-fg-muted">{step.desc}</p>
-                </div>
-              </li>
-            ))
-          }
-        </ol>
-        <p class="mt-5 text-sm leading-relaxed text-fg-dim">{t.view.chrome}</p>
-        <a href={withBase('/view/')} class="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-jade-700 transition-colors hover:text-jade-600">
-          {t.view.cta}
-          <Icon name="arrow" size={15} />
-        </a>
-      </div>
+      <figure class="reveal mx-auto w-[16.5rem] lg:w-full">
+        <div class="phone"><Image src={shot} alt={t.view.shotAlt} widths={[300, 600]} sizes="18.5rem" loading="lazy" class="block h-auto w-full" /></div>
+        <figcaption class="mt-4 text-center text-sm text-fg-dim">{t.view.shotCaption}</figcaption>
+      </figure>
     </div>
 
-    <div class="reveal mt-14">
-      <p class="font-mono text-[0.68rem] font-medium uppercase tracking-[0.16em] text-jade-600">{t.view.paths.label}</p>
-      <div class="mt-4 grid gap-4 md:grid-cols-3">
+    <ol class="reveal mt-14 grid gap-x-8 gap-y-7 sm:grid-cols-2 lg:grid-cols-5">
+      {
+        t.view.steps.map((step, i) => (
+          <li class="border-t border-fg/80 pt-4">
+            <h3 class="text-[1.02rem]"><span class="mr-2 font-mono text-xs font-medium text-jade-600">{i + 1}</span>{step.title}</h3>
+            <p class="mt-1.5 text-[0.9rem] leading-relaxed text-fg-muted">{step.desc}</p>
+          </li>
+        ))
+      }
+    </ol>
+
+    <div class="reveal mt-16">
+      <h3 class="text-[1.5rem] sm:text-[1.75rem]">{t.view.paths.label}</h3>
+      <p class="mt-2 max-w-[44rem] leading-relaxed text-fg-muted">{t.view.paths.intro}</p>
+      <div class="mt-7 grid gap-5 lg:grid-cols-2">
         {
-          t.view.paths.items.map((p) => (
-            <div class="card flex h-full flex-col p-5">
-              <div class="flex items-center justify-between gap-3">
-                <h3 class="font-display text-base font-semibold text-fg">{p.title}</h3>
-                <span class={`rounded-full px-2.5 py-0.5 font-mono text-[0.66rem] font-medium ${p.primary ? 'bg-jade-500/12 text-jade-700' : 'bg-black/[0.05] text-fg-muted'}`}>{p.badge}</span>
-              </div>
-              <p class="mt-2 flex-1 text-[0.9rem] leading-relaxed text-fg-muted">{p.desc}</p>
-              <code class="mt-4 block truncate font-mono text-[0.72rem] text-fg-dim">{p.meta}</code>
+          renderers.map((r) => (
+            <div class="card flex flex-col p-6">
+              <h4 class="flex items-baseline gap-3 text-xl">{r.title}<span class="text-sm font-medium text-jade-600">{r.badge}</span></h4>
+              <p class="mb-5 mt-2 text-[0.95rem] leading-relaxed text-fg-muted">{r.desc}</p>
+              <ul class="mt-auto border-t border-line">
+                {platforms.map((p) => (
+                  <li class="flex items-center gap-3 border-b border-line py-2.5 text-sm last:border-0 last:pb-0">
+                    <PlatformIcon name={p.name} size={18} />
+                    <span class="font-medium">{p.label}</span>
+                    <span class:list={['ml-auto', r.live(p.name) ? 'font-medium text-jade-600' : 'text-fg-dim']}>{r.status(p.name, p.gpu)}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
           ))
         }
       </div>
+      <p class="mt-6 max-w-[58rem] text-[0.95rem] leading-relaxed text-fg-muted">
+        <strong class="mr-1 font-semibold text-fg">{t.view.paths.web.title}</strong>
+        <span class="mr-2 text-sm text-fg-dim">{t.view.paths.web.badge}</span>
+        {t.view.paths.web.desc}
+      </p>
+      <a href={withBase('/view/')} class="text-link mt-6">{t.view.cta}<Icon name="arrow" size={15} /></a>
     </div>
   </div>
 </section>
@@ -102,7 +93,8 @@ export function render({ data, actions }: View) {
 <style>
   .view-code :global(pre) {
     background: transparent !important;
-    padding: 0.75rem 1rem;
+    padding: 1rem 1.25rem 1.25rem;
     margin: 0;
+    overflow-x: auto;
   }
 </style>

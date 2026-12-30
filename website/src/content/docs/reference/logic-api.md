@@ -5,7 +5,7 @@ sidebar:
   order: 0
 ---
 
-Yes—the **Logic JS API** is the JavaScript/TypeScript surface available in an lxapp's Logic context. Its main entry point is the global `lx` object. The generated reference also includes the `definePage` and `defineApp` contracts, lifecycle types, errors, handles, options, and results that describe that environment.
+The **Logic JS API** is the JavaScript/TypeScript surface available in an lxapp's Logic context. Its main entry point is `lx`, imported from `@lingxia/logic`. The generated reference also includes the `definePage` and `defineApp` contracts, lifecycle types, errors, handles, options, and results that describe that environment.
 
 The generated [Logic JS API](../api/) reference groups every `lx.*` member by capability — navigation, surfaces, files, media, device, network, and the host app — with its published signature and option shape. For the architecture and practical usage pattern, read [LxApp pages](../../guide/lxapp-pages/).
 
@@ -28,4 +28,4 @@ The generated index names the types package version it built against. A member a
 ## What it does not cover
 
 - View framework bindings and hooks live in `@lingxia/webview` (`@lingxia/webview/react` for React).
-- A native host's custom Rust routes use the CLI-generated `@lingxia/native` client; they are app-specific and are not part of the global `lx.*` reference.
+- A native host's custom Rust routes use the CLI-generated `@lingxia/native` client; they are app-specific and are not part of the `lx.*` reference.

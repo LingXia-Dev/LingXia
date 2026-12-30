@@ -247,7 +247,7 @@ GROUPS.forEach((group, index) => {
     const entry = members.get(name);
     body += `## \`${callForm(entry)}\`\n\n`;
     if (entry.summary) body += `${entry.summary}\n\n`;
-    body += '```ts\n' + entry.declarations.map(signature).join('\n') + '\n```\n\n';
+    body += '```ts\n' + [...new Set(entry.declarations.map(signature))].join('\n') + '\n```\n\n';
     const table = entry.kind === 'namespace' ? namespaceTable(entry) : optionsTable(entry);
     if (table) body += `${table}\n`;
   }
@@ -261,7 +261,7 @@ let index = frontmatter(
   0,
   `The lx.* surface published by @lingxia/logic ${typesVersion}, grouped by capability.`,
 );
-index += `Everything an lxapp's Logic context can call on the global \`lx\`, grouped by capability. Generated from \`@lingxia/logic\` **${typesVersion}** — the version a project on the current CLI installs.\n\n`;
+index += `Everything an lxapp's Logic context can call on \`lx\`, grouped by capability. Generated from \`@lingxia/logic\` **${typesVersion}** — the version a project on the current CLI installs.\n\n`;
 index += `| Capability | What it covers |\n| --- | --- |\n`;
 for (const group of written) {
   index += `| [${group.title}](./${group.slug}/) | ${group.summary} |\n`;
