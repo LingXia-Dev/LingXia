@@ -238,6 +238,9 @@ final class SidebarBackdrop: NSView {
         self.placement = placement
         super.init(frame: .zero)
         wantsLayer = true
+        // Glass draws a dark rim outside its bounds, into the card and its margins.
+        // A peek, unlike the dock, needs its shadow outside the slot.
+        if placement == .docked { layer?.masksToBounds = true }
         tint.wantsLayer = true
         tint.autoresizingMask = [.width, .height]
         addSubview(tint)
