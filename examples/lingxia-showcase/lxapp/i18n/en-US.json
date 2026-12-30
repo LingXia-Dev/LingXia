@@ -3087,6 +3087,10 @@
     "defaultMessage": "Keyboard",
     "description": "A label inside a View lab demo."
   },
+  "lab.label.canvasSwatch": {
+    "defaultMessage": "Accent colour sample",
+    "description": "A label inside a View lab demo."
+  },
   "lab.label.canvasSelf": {
     "defaultMessage": "A canvas redrawn on its own",
     "description": "A label inside a View lab demo."

@@ -475,6 +475,7 @@ export const labels = {
   aboutFocus: 'lab.label.aboutFocus',
   agreeBox: 'lab.label.agreeBox',
   keyboardField: 'lab.label.keyboardField',
+  canvasSwatch: 'lab.label.canvasSwatch',
   canvasSelf: 'lab.label.canvasSelf',
   canvasShapes: 'lab.label.canvasShapes',
   canvasPaints: 'lab.label.canvasPaints',

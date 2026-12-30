@@ -2315,6 +2315,9 @@
   "lab.label.keyboardField": {
     "defaultMessage": "键盘"
   },
+  "lab.label.canvasSwatch": {
+    "defaultMessage": "强调色色样"
+  },
   "lab.label.canvasSelf": {
     "defaultMessage": "一块自行重绘的画布"
   },
