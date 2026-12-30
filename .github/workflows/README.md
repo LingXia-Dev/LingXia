@@ -204,8 +204,8 @@ Release / 2. Publish Workspace Component (same version)      → publish all or 
    writes its own reviewed notes file. Either way it opens a PR.
 2. **Release / 2. Publish Workspace Component** verifies that same unified
    version on `main`, then publishes `all`, `crates`, `sdk`, `cli`, or `npm`.
-   `all` remains the recommended default and runs crates → SDKs → CLIs/Runners
-   → all npm packages in order. GitHub Releases use the notes committed by the
+   `all` runs crates → npm packages → SDKs → CLI/Runner. On a new minor it
+   stops before the CLI until Liuli is published; then run `component=cli`. GitHub Releases use the notes committed by the
    version PR; the publish step never regenerates prose after review.
 
 Apart from the CLI patch line, component selection controls what is published,

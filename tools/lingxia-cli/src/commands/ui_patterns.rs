@@ -386,7 +386,7 @@ mod tests {
   "appId": "demo",
   "appName": "Demo",
   "version": "0.0.1",
-  "minRuntime": "0.40.0",
+  "minRuntime": "0.41.0",
   "languages": ["en", "de"]
 }
 "#,
@@ -402,7 +402,7 @@ mod tests {
         );
         write(
             &r.join("package.json"),
-            r#"{ "name": "demo", "dependencies": { "@lingxia/view": "~0.40.0", "@liulidesign/core": "~0.1.0" } }"#,
+            r#"{ "name": "demo", "dependencies": { "@lingxia/view": "~0.41.0", "@liulidesign/core": "~0.2.0" } }"#,
         );
         root
     }

@@ -277,8 +277,8 @@ too; an lxapp ignores it there.
 
 An app that carries lxapps has a theme too, in `themes/` beside `lingxia.yaml`. Every lxapp without a `theme.json` of
 its own takes it. It is the same file with one color more, `shell`: what the app draws around its pages, such as the
-window and the sidebar. On a desktop the system's material shows faintly through the sidebar; `"glass": "solid"` here
-makes it plain `shell`.
+window and the sidebar. On macOS the system's material shows faintly through the sidebar, and `"glass": "solid"` here
+makes it plain `shell`; on Windows the sidebar of an app with a theme is always plain `shell`.
 
 ```json
 {

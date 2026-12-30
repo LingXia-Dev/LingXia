@@ -469,7 +469,7 @@ pub fn ensure_runtime_satisfies(
 }
 
 /// Oldest app and plugin target this SDK can read. Independent of the CLI build floor.
-pub const OLDEST_READABLE_PACKAGE_LINE: (u32, u32) = (0, 40);
+pub const OLDEST_READABLE_PACKAGE_LINE: (u32, u32) = (0, 41);
 
 /// Validate the floor written into an app or plugin archive. Server hints are optional.
 pub fn ensure_package_line_readable<'a>(
@@ -737,7 +737,7 @@ mod tests {
         let error: lingxia_error::Error = error.into();
         assert_eq!(error.reason(), Some(super::APP_INCOMPATIBLE_REASON));
         assert!(super::ensure_package_line_readable(Some(&current), "muke", "2.0.0").is_ok());
-        for floor in [None, Some(""), Some("0.40"), Some("invalid")] {
+        for floor in [None, Some(""), Some("0.41"), Some("invalid")] {
             assert!(matches!(
                 super::ensure_package_line_readable(floor, "muke", "2.0.0"),
                 Err(super::UpdateError::Incompatible(_))

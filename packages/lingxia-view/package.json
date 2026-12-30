@@ -1,6 +1,6 @@
 {
   "name": "@lingxia/view",
-  "version": "0.40.0",
+  "version": "0.41.0",
   "description": "GPU Views for LingXia lxapps: the View runtime, its JSX, the build-time compiler and the Node test host",
   "type": "module",
   "repository": {
@@ -53,7 +53,7 @@
     "test": "node --expose-gc --test tests/*.test.mjs"
   },
   "dependencies": {
-    "@lingxia/logic": "~0.40.0",
+    "@lingxia/logic": "~0.41.0",
     "@webgpu/types": "0.1.74",
     "esbuild": "0.25.12",
     "postcss": "^8.5.31",
@@ -71,7 +71,7 @@
     "messages": "./messages/en.json"
   },
   "peerDependencies": {
-    "@lingxia/test": "~0.40.0"
+    "@lingxia/test": "~0.41.0"
   },
   "peerDependenciesMeta": {
     "@lingxia/test": {

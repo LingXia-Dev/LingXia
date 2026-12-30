@@ -3,19 +3,6 @@ use anyhow::Result;
 #[cfg(test)]
 use std::path::Path;
 
-fn release_runtime(target: Option<&str>, sdk: &str) -> Result<bool> {
-    let target = target
-        .and_then(lingxia_control_protocol::dev_session::compat::patch_line)
-        .ok_or_else(|| anyhow::anyhow!("missing or invalid GPU minRuntime"))?;
-    if target >= (0, 41) {
-        return Ok(true);
-    }
-    if crate::versions::sdk_supplies_view(sdk) {
-        anyhow::bail!("GPU releases require minRuntime 0.41.0 or later for the SDK View runtime");
-    }
-    Ok(false)
-}
-
 /// Each page's action catalog, read from its Logic.
 pub(crate) fn catalogs(
     project: &Project,
@@ -56,20 +43,9 @@ pub(super) fn build(
             .join(mode)
             .join("gpu-inputs.json")
     });
-    let sdk_runtime = if dev || !options.release {
-        false
-    } else {
-        // Plugins without a source target acquire one in the built manifest.
-        let manifest = match project.kind {
-            crate::lxapp::project::ProjectKind::LxApp => "lxapp.json",
-            crate::lxapp::project::ProjectKind::LxPlugin => "lxplugin.json",
-        };
-        let built = crate::lxapp::read_manifest(&project.output_dir, manifest)?;
-        release_runtime(built["minRuntime"].as_str(), env!("LINGXIA_SDK_VERSION"))
-            .map_err(|error| anyhow::anyhow!("{manifest}: {error}"))?
-    };
     let compiler_opts = serde_json::json!({
-        "sdkRuntime": sdk_runtime,
+        // Every line this CLI builds for has the View runtime in its SDK.
+        "sdkRuntime": !dev && options.release,
         "dev": dev,
         "messages": options.messages,
         "inputsRecord": inputs_record,
@@ -209,13 +185,6 @@ mod tests {
         app
     }
 
-    #[test]
-    fn sdk_release_rejects_old_gpu_targets() {
-        assert!(super::release_runtime(Some("0.40.99"), "0.41.0").is_err());
-        assert!(super::release_runtime(None, "0.41.0").is_err());
-        assert!(super::release_runtime(Some("0.41.0"), "0.42.0").unwrap());
-    }
-
     #[cfg(unix)]
     #[test]
     fn sdk_runtime_is_external_in_the_cli_linker() {
@@ -234,8 +203,6 @@ mod tests {
         let project = crate::lxapp::project::Project::discover(root.path()).unwrap();
         fs::create_dir_all(&project.output_dir).unwrap();
         let options = crate::lxapp::options::BuildOptions::cli(true, false, None).unwrap();
-        let manifest = project.output_dir.join("lxapp.json");
-        fs::write(&manifest, r#"{"pages":[],"minRuntime":"0.41.0"}"#).unwrap();
         super::build(&project, &options, false, Default::default()).unwrap();
         let chunk = fs::read_dir(project.output_dir.join("_view"))
             .unwrap()

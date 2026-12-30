@@ -8,7 +8,7 @@ Link this [extension](./extensions.md) directly in the host crate, at the versio
 
 ```toml
 [target.'cfg(any(target_os = "macos", target_os = "windows", all(target_os = "linux", not(target_env = "ohos"))))'.dependencies]
-lingxia-program = "0.40"
+lingxia-program = "0.41"
 
 [package.metadata.lingxia.extension-apps]
 "app.lingxia.program" = ["com.acme.editor"]
@@ -18,7 +18,7 @@ Declare it in the named app's `lxapp.json` and call the routes only from
 desktop Logic, never from Views.
 
 ```json
-"nativeExtensions": { "app.lingxia.program": { "version": "0.40", "on": ["desktop"] } }
+"nativeExtensions": { "app.lingxia.program": { "version": "0.41", "on": ["desktop"] } }
 ```
 
 Call `lingxia::spawn(async { let _ = lingxia_program::warm_up().await; });` in
