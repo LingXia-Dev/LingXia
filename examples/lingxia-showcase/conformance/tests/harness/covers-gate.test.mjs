@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { LX_REQUIRED_RUNTIME_SHAPE_NAMES } from '@lingxia/test/runner';
+import { expectedApp, requiredReads } from '../scripts/public-surface.mjs';
 import manifest from '../logic-api-coverage.mjs';
 
 function check(t, cases, overrides = {}, features = false) {
@@ -49,6 +50,11 @@ test('Logic needs the right tag on the passing owner, including platform overrid
     if (id.startsWith('PEND-')) continue;
     if (!owners.has(id)) owners.set(id, { id, status: 'passed', covers: [] });
     owners.get(id).covers.push(api);
+  }
+  for (const item of owners.values()) {
+    item.app_id = expectedApp(item.id);
+    item.observed = requiredReads[item.id] ?? [];
+    item.covers.push(...item.observed);
   }
   const unrelated = { id: 'UNRELATED', status: 'passed', covers: [...LX_REQUIRED_RUNTIME_SHAPE_NAMES] };
   const cases = [...owners.values(), unrelated];

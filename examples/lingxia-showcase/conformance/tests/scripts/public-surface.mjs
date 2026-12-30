@@ -44,12 +44,43 @@ export const interactions = {
   'VIEW-CHECKBOX-001': { 'view:checkbox': ['page.click', 'lab-partly-all'] },
   'VIEW-SELECT-001': { 'view:select': ['page.selectOption', 'lab-input-plan'] },
   'VIEW-LIST-001': { 'view:list': ['page.click', 'lab-choice-gamma-more'] },
-  'VIEW-SCROLL-001': { 'view:scroll': ['gesture.fling', 'up'] },
+  'VIEW-SCROLL-001': { 'view:scroll': ['gesture.fling', 'up 4000px/s'] },
 };
+
+// The runner's eval recorder must see the owner reach its own API.
+export const requiredReads = {
+  'FS-PICK-MULTIPLE': ['lx.pick.files'],
+  'LOGIC-GUEST-CONTROL': ['lx.control.update.claim', 'lx.control.exit'],
+  'ANDROID-PICK-DIRECTORY-001': ['lx.pick.directory'],
+  'ANDROID-MORE-ACTIONS-001': ['lx.app.moreActions.replace'],
+  'LOGIC-003': ['lx.storage.set', 'lx.storage.get', 'lx.storage.delete'],
+  'LOGIC-STORAGE-ATOMIC': ['lx.storage.set', 'lx.storage.get', 'lx.storage.has'],
+  'LOGIC-LIVE-001': ['lx.device.timeZone.watch', 'lx.device.screen.watch', 'lx.device.hourCycle.watch'],
+  'LOGIC-FS-BINARY': ['lx.fs.copy', 'lx.fs.write', 'lx.fs.remove'],
+  'AUT-NET-010': ['lx.network.sse'],
+  'TRANSFER-UPLOAD-AUTH-001': ['lx.network.download', 'lx.network.upload'],
+  'TRANSFER-DOWNLOAD-001': ['lx.network.download'],
+  'NAV-REUSE-001': ['lx.nav.current.watch', 'lx.nav.go'],
+};
+export const requirements = id => Object.hasOwn(requiredReads, id) ? requiredReads[id] : Object.keys(interactions[id] ?? {});
+
+export function verifiedOwner(item) {
+  if (item.status !== 'passed' || item.app_id !== expectedApp(item.id) || item.flaky || item.attempts?.length > 1) return false;
+  const reached = evidence([item]);
+  return requirements(item.id).every(tag => reached.includes(tag));
+}
+
+function matchesTarget(detail, name, target) {
+  if (typeof detail !== 'string') return false;
+  if (name === 'gesture.fling') return detail === target;
+  const locator = detail.split(' value=')[0];
+  if (target === 'One-time code') return locator.includes(' name="One-time code"');
+  return locator.includes('[data-testid="' + target + '"]');
+}
 
 function performed(steps, [name, target]) {
   return steps?.some(s => (s.kind === 'action' && s.status === 'passed' && s.name === name
-    && s.detail?.includes(target)) || performed(s.steps, [name, target]));
+    && matchesTarget(s.detail, name, target)) || performed(s.steps, [name, target]));
 }
 
 export const behavioral = id => !/^(ARGS|SHAPE|PEND)-/.test(id);

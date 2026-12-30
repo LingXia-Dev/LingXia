@@ -4,6 +4,7 @@ import process from 'node:process';
 import {
   LX_REQUIRED_RUNTIME_SHAPE_NAMES,
 } from '@lingxia/test/runner';
+import { requirements, verifiedOwner } from './public-surface.mjs';
 import manifest from '../logic-api-coverage.mjs';
 import { fullReportProblem } from './full-report.mjs';
 
@@ -34,7 +35,10 @@ const missingLogic = manifest.apis.flatMap((requirement) => {
   if (!override && requirement.targets && !requirement.targets.includes(platform)) return [];
   const owner = override ?? requirement.owner;
   if (owner.startsWith('PEND-')) return [];
-  return passing.some(c => c.id === owner && c.covers?.includes(requirement.api))
+  const matches = report.cases.filter(c => c.id === owner);
+  const item = matches[0];
+  return matches.length === 1 && item.status === 'passed' && item.covers?.includes(requirement.api)
+    && (!requirements(owner).length || verifiedOwner(item))
     ? [] : [`${requirement.api} (${owner})`];
 });
 const missingShapes = LX_REQUIRED_RUNTIME_SHAPE_NAMES.filter((name) => !covered.has(name));
