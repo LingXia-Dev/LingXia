@@ -331,6 +331,7 @@ internal class LxAppPane(
 
     internal var gpuTransitionCover: android.widget.ImageView? = null
     internal var gpuOutgoingCover: android.widget.ImageView? = null
+    private var navigationCoverFor: Long? = null
     /** The outgoing page's copy in flight and the transitions waiting on it, in arrival order. */
     internal var outgoingCapture: Pair<GpuPage, MutableList<Pair<Long, Runnable>>>? = null
     /** The container of a covered navigation's incoming page, drawing off screen until the navigation shows it. */
@@ -536,7 +537,14 @@ internal class LxAppPane(
             // Runtime chrome events precede navigation. Cover the old geometry
             // before changing it; navigation will own the cover if it follows.
             prepareGpuTransition(version, Runnable {
-                // A navigation in the same batch replaced the page and owns the cover and its slide.
+                // A navigation and a tab update can share this version and preview.
+                // Pausing the outgoing page fails its presentation waiters synchronously
+                // before currentWebView changes. Only navigation may remove its cover.
+                if (version != gpuTransitionVersion) return@Runnable
+                if (navigationCoverFor == version) {
+                    setupTabBar(declared, false)
+                    return@Runnable
+                }
                 val owned = { version == gpuTransitionVersion && currentWebView === page }
                 page.afterNextPresentation { success ->
                     if (owned()) {
@@ -1442,6 +1450,7 @@ internal class LxAppPane(
         if (gpuOutgoingCover != null) clearGpuTransitionCover()
         // A replace between kept surfaces needs no cover; see navigateToPage.
         val covered = !(animationType == AnimationType.NONE && com.lingxia.view.GpuView.keepsSurfaces())
+        navigationCoverFor = if (gpuTransitionCover != null || (currentWebView is GpuPage && covered)) version else null
         val navigate = Runnable {
             if (version != gpuTransitionVersion || activity.isFinishing || activity.destroyed) return@Runnable
             stagingFor = 0L
@@ -1460,6 +1469,7 @@ internal class LxAppPane(
             } catch (error: Exception) {
                 chromeInTransitFor = 0L
                 clearGpuTransitionCover()
+                activity.releaseBackHold(version)
                 if (currentWebView === outgoing) outgoing?.resume()
                 LxLog.e(TAG, "Navigation failed: ${error.message}", error)
             }
@@ -1607,6 +1617,7 @@ internal class LxAppPane(
     }
 
     internal fun clearGpuTransitionCover() {
+        navigationCoverFor = null
         slideFinish = null
         // Cancelling the slide skips its end action; the show it carried is still owed.
         slideShow?.let { show ->
@@ -2236,6 +2247,10 @@ internal class LxAppPane(
             if (keepSwitch || gpuTransitionCover != null) awaitFirstFrame(null)
 
         } catch (e: Exception) {
+            if (version == gpuTransitionVersion) {
+                clearGpuTransitionCover()
+                activity.releaseBackHold(version)
+            }
             LxLog.e(TAG, "Error in coordinated navigation: ${e.message}", e)
         }
     }
