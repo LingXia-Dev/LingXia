@@ -27,10 +27,11 @@ test('pull down from the screen to refresh, then refresh again', {
       y1: Math.round(height * .22), y2: Math.round(height * .75), duration: 650 });
     await expect.poll(async () => (await page.data()).refreshCount).toBe(before + 1);
     await expect(view.testId('pull-refresh-count')).toHaveText(String(before + 1));
-    if (gesture === 0) await strip.visible();
+    await strip.visible();
     await view.testId('pull-refresh-stop').click();
     await expect.poll(async () => (await page.data()).isRefreshing).toBe(false);
     await expect(view.testId('pull-refresh-status')).toContainText(/Idle|空闲/);
-    if (gesture === 0) await strip.restored();
+    await strip.restored();
+    expect((await page.data()).refreshCount).toBe(before + 1);
   }
 });
