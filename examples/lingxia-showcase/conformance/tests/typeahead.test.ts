@@ -31,12 +31,14 @@ test('a field opens its suggestions against itself on focus and takes a tapped o
   await expect(input).toHaveValue('Cherry');
 });
 
-test('an editor gives the page the keys it lists and keeps the caret', { covers: ['view:input', 'view:keys'], start: openDemo('suggestions') }, async (t) => {
+test('an editor gives the page the keys it lists and keeps the caret', { id: 'VIEW-FOCUS-001', covers: ['view:input', 'view:keys'], start: openDemo('suggestions') }, async (t) => {
   const view = t.app.view;
   const input = view.testId('lab-type-input');
   const state = view.testId('lab-type-state');
   await input.click();
   await expect(state).toHaveAttribute('data-state', /open=true/);
+  const list = view.testId('lab-type-list');
+  await expect(list).toBeVisible();
   await input.press('ArrowDown');
   await input.press('ArrowDown');
   await input.press('ArrowUp');
@@ -44,10 +46,15 @@ test('an editor gives the page the keys it lists and keeps the caret', { covers:
   await input.press('Enter');
   await expect(state).toHaveAttribute('data-state', 'open=false active=1 last=picked Apricot');
   await expect(input).toHaveValue('Apricot');
+  await expect(list).toBeHidden();
+  await expect(input).toBeFocused();
   await input.fill('g');
   await expect(state).toHaveAttribute('data-state', /open=true/);
+  await expect(list).toBeVisible();
   await input.press('Escape');
+  await expect(list).toBeHidden();
   await expect(state).toHaveAttribute('data-state', 'open=false active=0 last=escape');
+  await expect(input).toBeFocused();
 });
 
 test('moving to another editor blurs the first, and a read-only editor keeps its text', { covers: ['view:input'], start: openDemo('suggestions') }, async (t) => {

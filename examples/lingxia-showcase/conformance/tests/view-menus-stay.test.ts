@@ -24,7 +24,7 @@ test('a keep-open item acts twice with its menu still open, and a plain item clo
 });
 
 // Escape asks the popover first, each time; a press outside does not ask.
-test('a popover refuses Escape while its draft is kept, and closes once it is not', { covers: ['view:close-request'], start: openDemo('refuse') }, async (t) => {
+test('a popover refuses Escape while its draft is kept, and closes once it is not', { id: 'VIEW-DISMISS-001', covers: ['view:close-request'], start: openDemo('refuse') }, async (t) => {
   const view = t.app.view;
   const state = view.testId('lab-refuse-state');
   const note = view.testId('lab-refuse-note');
