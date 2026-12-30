@@ -133,20 +133,6 @@ export default [
     reason: "NAV-APP-001 checks one launch and exact hide/show deltas across a real Android app hop; desktop return navigation remains pending",
   },
   {
-    id: "PEND-BROWSER-DRV-001",
-    title: "BrowserDriver tabs, eval, wait, and cookies",
-    mode: "planned",
-    covers: ["lx.nav.go"],
-    reason: "DESKTOP-BROWSER-001 does not cover cookies or wait",
-  },
-  {
-    id: "PEND-DEVICE-DRV-001",
-    title: "DeviceDriver get, list, and set",
-    mode: "planned",
-    covers: ["lx.device.info"],
-    reason: "automation DeviceDriver is still shape-only",
-  },
-  {
     id: "PEND-POINTER-001",
     title: "PagePointer and PageKey drag, down, and up",
     mode: "planned",

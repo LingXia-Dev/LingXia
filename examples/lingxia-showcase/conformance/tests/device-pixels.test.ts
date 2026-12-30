@@ -3,17 +3,25 @@ import { expect, test } from '@lingxia/test';
 // A simulated phone gives the page the device's own viewport and pixel ratio whatever screen
 // the Runner's window is on, so a page screenshot is the device's pixels, the same every time.
 test('a page on each phone preset measures and renders as the device does', {
-  id: 'DEVICE-PIXELS-001', covers: ['view:environment'], start: { page: 'view' },
+  id: 'DEVICE-PIXELS-001', covers: ['view:environment', 'DeviceDriver.get', 'DeviceDriver.set', 'DeviceDriver.list'], start: { page: 'view' },
 }, async (t) => {
   const device = t.automation.device;
   const presets = await device.list().catch(() => null);
   if (!presets) return t.skip('no simulated device: not a Runner');
   const before = await device.get();
   if (before.group !== 'phone') return t.skip('a desktop or tablet preset: changing to a phone restarts Logic');
+  const phones = presets.filter(preset => preset.group === 'phone');
+  expect(phones.length).toBeGreaterThan(0);
+  expect(new Set(phones.map(p => p.id)).size).toBe(phones.length);
   const view = t.app.view;
   try {
-    for (const preset of presets.filter(preset => preset.group === 'phone')) {
-      await device.set({ id: preset.id, landscape: false });
+    for (const preset of phones) {
+      const changed = await device.set({ id: preset.id, landscape: false });
+      const current = await device.get();
+      for (const state of [changed, current]) {
+        expect([state.id, state.group, state.landscape, state.pixelRatio])
+          .toEqual([preset.id, 'phone', false, preset.pixelRatio]);
+      }
       // An Android or HarmonyOS phone's viewport is its pixels over its density: compare to a hundredth.
       const hundredths = (values: number[]) => values.map(value => Math.round(value * 100) / 100);
       await expect.poll(async () => {
@@ -32,6 +40,8 @@ test('a page on each phone preset measures and renders as the device does', {
     }
   } finally {
     await device.set({ id: before.id, landscape: before.landscape });
+    const restored = await device.get();
+    expect([restored.id, restored.landscape]).toEqual([before.id, before.landscape]);
   }
 });
 
