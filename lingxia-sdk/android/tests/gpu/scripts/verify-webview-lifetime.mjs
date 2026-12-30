@@ -1,11 +1,39 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { repoRoot } from './android-sdk.mjs';
-import { checkDevice, foregroundPackage } from '../../../../../scripts/automation/android-local.mjs';
-import { androidTarget } from '../../../../../scripts/automation/android-target.mjs';
+
+/** The session is this checkout's and the phone forwards to it. */
+export function checkSession(sessions, name, root, forwards) {
+  const matches = sessions.filter(s => s.name === name);
+  const [session] = matches;
+  if (matches.length !== 1 || session.target !== 'android' || session.state !== 'ready'
+      || realpathSync(session.context_root) !== realpathSync(root)) throw Error('Expected this checkout’s ready Android session');
+  const port = new URL(session.ws_url).port;
+  if (!port || !forwards.split('\n').some(row => row.trim().split(/\s+/).at(-1) === 'tcp:' + port)) {
+    throw Error('Selected phone does not forward to this dev session');
+  }
+}
+
+/** The Showcase build in front: several can be installed side by side. */
+export function foregroundPackage(activities) {
+  const rows = [...activities.matchAll(/^\s*(?:mResumedActivity|topResumedActivity)[:=].*?\s([\w.]+)\//gm)];
+  const names = [...new Set(rows.map(row => row[1]))];
+  if (names.length !== 1 || !/^com\.lingxia\.example\.lxapp(?:\.quality)?\.dev$/.test(names[0])) {
+    throw Error('Bring the Showcase dev build to the foreground');
+  }
+  return names[0];
+}
+
+/** The phone's model. An emulator's threads and memory say nothing here. */
+export function phoneModel(serial, prop) {
+  const model = prop('ro.product.model');
+  if (!model || /^emulator-/.test(serial) || /emulator|sdk_gphone/i.test(model)
+      || ['ro.kernel.qemu', 'ro.boot.qemu'].some(key => prop(key) === '1')) throw Error('Expected an Android phone');
+  return model;
+}
 
 export function snapshot(pid, memory, threads) {
   if (!memory.includes('MEMINFO in pid ' + pid + ' ')) throw Error('Missing host memory counters');
@@ -38,8 +66,8 @@ async function run(session, device) {
   const adb = (...args) => read('adb', '-s', device, ...args);
   const shell = (...args) => adb('shell', ...args).trim();
   const project = join(repoRoot, 'examples/lingxia-showcase');
-  checkDevice(JSON.parse(read('lxdev', '--json', 'status')).sessions, session, project, adb('reverse', '--list'));
-  const target = androidTarget(device);
+  checkSession(JSON.parse(read('lxdev', '--json', 'status')).sessions, session, project, adb('reverse', '--list'));
+  const model = phoneModel(device, key => shell('getprop', key));
   const pkg = foregroundPackage(shell('dumpsys', 'activity', 'activities'));
   const pid = shell('pidof', pkg);
   if (!/^\d+$/.test(pid)) throw Error('Expected one running Showcase process');
@@ -48,7 +76,7 @@ async function run(session, device) {
   const dir = mkdtempSync(join(parent, 'webview-lifetime-'));
   console.log(dir);
   const samples = {};
-  const result = { target, pkg, samples };
+  const result = { model, pkg, samples };
   const save = () => writeFileSync(join(dir, 'lifetime.json'), JSON.stringify(result, null, 2));
   async function measure(name, id) {
     if (id) {
