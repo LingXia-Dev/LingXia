@@ -52,6 +52,7 @@ export const interactions = {
   'VIEW-CHECKBOX-001': { 'view:checkbox': ['page.click', 'lab-partly-all'] },
   'VIEW-SELECT-001': { 'view:select': ['page.selectOption', 'lab-input-plan'] },
   'VIEW-LIST-001': { 'view:list': ['page.click', 'lab-choice-gamma-more'] },
+  'VIEW-SCROLL-EDGES-001': { 'view:scroll': ['gesture.swipe', ''] },
   'VIEW-SCROLL-001': { 'view:scroll': ['gesture.fling', 'up 4000px/s'] },
 };
 
@@ -107,7 +108,7 @@ export function verifiedOwner(item) {
 
 function matchesTarget(detail, name, target) {
   if (typeof detail !== 'string') return false;
-  if (name === 'gesture.fling') return detail === target;
+  if (name === 'gesture.fling' || name === 'gesture.swipe') return detail === target;
   const locator = detail.split(' value=')[0];
   if (target === 'One-time code' || target === 'Volume') return locator.includes(' name="' + target + '"');
   return locator.includes('[data-testid="' + target + '"]');
@@ -126,6 +127,8 @@ export function evidence(cases) {
   for (const c of cases) {
     if (c.app_id !== expectedApp(c.id) || c.status !== 'passed' || c.flaky || c.attempts?.length > 1
         || !behavioral(c.id)) continue;
+    // Coordinate swipes have no locator detail. Check the delivered input as well.
+    if (c.id === 'VIEW-SCROLL-EDGES-001' && !c.gestures?.some(g => g.api === 'swipe' && g.events > 0)) continue;
     const actions = interactions[c.id];
     for (const tag of c.covers ?? []) {
       if (tag.startsWith('view:') ? actions?.[tag] && performed(c.steps, actions[tag]) : c.observed?.includes(tag)) reached.add(tag);

@@ -41,7 +41,7 @@ test('a long list filters as its field is typed in, takes a tap on a row and a f
   await expect(view.testId('lab-controls-row-40')).toBeInViewport({ timeout: 3_000 });
 });
 
-test('a scroll reports the edges it is at: the start on mount, neither mid-way, the end, both when its rows fit', { covers: ['view:scroll'], start: openDemo('edges') }, async (t) => {
+test('a scroll reports the edges it is at: the start on mount, neither mid-way, the end, both when its rows fit', { id: 'VIEW-SCROLL-EDGES-001', covers: ['view:scroll'], start: openDemo('edges') }, async (t) => {
   const view = t.app.view;
   const state = view.testId('lab-edges-state');
   // Already twelve rows: the press only brings the demo on screen.
