@@ -48,6 +48,8 @@ test('a rerun combines separate successful jobs and rechecks Node and Gallery re
     { env: { ...process.env, GITHUB_RUN_ID: '7', GITHUB_RUN_ATTEMPT: String(attempt) } });
     return JSON.parse(readFileSync(output, 'utf8'));
   };
+  mkdirSync(file('history/8'), { recursive: true });
+  writeFileSync(file('history/8/showcase-quality.json'), '{');
   mkdirSync(file('1'));
   mkdirSync(file('2'));
   const record = { sha: full.sha, shard: '', first: { cases: [{ id: 'TODO-001', app: 'lingxia-showcase', status: 'passed' }] } };

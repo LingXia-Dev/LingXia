@@ -67,7 +67,17 @@ if (command === 'plan') {
   }
   const previous = values.history && existsSync(values.history)
     ? readdirSync(values.history, { recursive: true }).filter(file => file.endsWith('showcase-quality.json'))
-      .map(file => ({ ...read(join(values.history, file)), source: file })) : [];
+      .flatMap(file => {
+        try {
+          const saved = read(join(values.history, file));
+          if (saved?.plan?.sha !== plan.sha) return [];
+          if (saved.suites && Array.isArray(saved.targets) && saved.targets.every(t => t?.results)) {
+            return [{ ...saved, source: file }];
+          }
+        } catch { /* Older artifacts may be truncated or use an incompatible schema. */ }
+        console.warn('Ignoring unusable history file ' + file);
+        return [];
+      }) : [];
   const runId = process.env.GITHUB_RUN_ID;
   const jobs = values.history && runId && join(values.history, runId, 'jobs.json');
   const reused = reuseAttempts(plan, { records, suites, files }, previous,
