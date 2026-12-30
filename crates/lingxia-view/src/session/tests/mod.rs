@@ -490,6 +490,50 @@ fn nearby_anchors_keep_the_measured_window_until_its_buffer_runs_low() {
 }
 
 #[test]
+fn moving_anchors_keep_half_a_viewport_and_native_scrolling_refills_the_buffer() {
+    let module = source(
+        "globalThis.at=500;function render(){return h(listTag,{count:1000,anchor:{index:globalThis.at,align:'start'},row:i=>h('text',{'data-testid':'row-'+i,style:{height:50}},String(i))})}",
+    );
+    let mut page = ViewSession::new(&module).unwrap();
+    let first = page.layout(200, 300, 1.0).unwrap();
+    let id = first.nodes[0].scroll.as_ref().unwrap().id.clone();
+    let check = |frame: &crate::DisplayList, index: usize, slack: usize| {
+        for row in index - slack..index + 6 + slack {
+            let node = frame
+                .nodes
+                .iter()
+                .find(|n| n.test_id == format!("row-{row}"))
+                .unwrap();
+            let y = (row as f32 - index as f32) * 50.0;
+            let actual = node.bounds[1] - frame.nodes[0].bounds[1];
+            assert!(
+                (actual - y).abs() < 0.1,
+                "index={index} row={row} y={y} actual={actual}"
+            );
+        }
+    };
+    for index in [504, 506, 508, 506, 504] {
+        page.eval(&format!("globalThis.at={index}")).unwrap();
+        let frame = page.layout(200, 300, 1.0).unwrap();
+        check(&frame, index, 3);
+        assert!(frame.nodes.len() < first.nodes.len());
+        assert_eq!(page.frame_metrics().layout_passes, 1);
+    }
+    // Before presentation the anchor still owns the offset.
+    page.animation_presented(
+        crate::session::lifecycle::SurfaceTicket::new(1),
+        page.generation(),
+        std::time::Duration::ZERO,
+    )
+    .unwrap();
+    let offsets = HashMap::from([(id, 508.0 * 50.0)]);
+    let scrolled = page
+        .prepare_native(200, 300, 1.0, false, Some(&offsets), Ok)
+        .unwrap();
+    check(&scrolled, 508, 6);
+}
+
+#[test]
 fn a_moved_anchor_on_a_measured_list_takes_one_layout() {
     let module = source(
         "globalThis.anchor={index:0,align:'start',seq:0};function render(){return h('view',{},h('text',{},String(globalThis.anchor.seq)),h(listTag,{count:1000,anchor:globalThis.anchor,style:{height:300},row:i=>h('text',{'data-testid':'row-'+i,style:{height:40+(i%3)*10}},String(i))}))}",

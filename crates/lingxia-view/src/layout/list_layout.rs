@@ -278,6 +278,7 @@ pub(crate) fn anchor_windows(
                 [node.bounds, node.visible_bounds],
                 target,
                 pinned.get(id),
+                Motion::Anchor,
             )?,
         );
         offsets.insert(id.clone(), target);
@@ -324,6 +325,11 @@ fn request_with(
     })
 }
 
+enum Motion {
+    Anchor,
+    Scroll,
+}
+
 /// An anchor can move within the same measured rows just like a scroll. Keeping their
 /// spacers and identities lets an anchor-only render rebind the layout.
 fn moved_window(
@@ -331,6 +337,7 @@ fn moved_window(
     bounds: [[f32; 4]; 2],
     offset: f32,
     pins: Option<&Vec<usize>>,
+    motion: Motion,
 ) -> Result<Request, String> {
     let needed = request_with(state, bounds, offset, f64::from(bounds[1][3]) * KEEP_SLACK)?;
     let kept = &state.window;
@@ -342,6 +349,12 @@ fn moved_window(
             .matches(kept)
     {
         return Ok(kept.clone());
+    }
+    // A moving anchor already renders on every change. For overlapping windows keep
+    // the same half-viewport margin used by reconciliation, without building another
+    // screen of offscreen rows. A native glide or a jump still gets the full buffer.
+    if matches!(motion, Motion::Anchor) && needed.start < kept.end && kept.start < needed.end {
+        return Ok(needed.pinning(&state.metrics, pins));
     }
     Ok(request(state, bounds, offset)?.pinning(&state.metrics, pins))
 }
@@ -362,7 +375,13 @@ pub(crate) fn scroll_windows(
         };
         // At rest: a moving animation never shifts a window.
         let at_rest = display.at_rest(index);
-        let next = moved_window(state, at_rest, scroll.offset, pinned.get(&scroll.id))?;
+        let next = moved_window(
+            state,
+            at_rest,
+            scroll.offset,
+            pinned.get(&scroll.id),
+            Motion::Scroll,
+        )?;
         changed |= !next.matches(&state.window);
         windows.insert(scroll.id.clone(), next);
     }
