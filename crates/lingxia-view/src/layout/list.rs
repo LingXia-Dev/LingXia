@@ -27,7 +27,10 @@ pub(crate) fn decode_item_keys(value: &serde_json::Value) -> Result<Vec<String>,
         if approx_bytes > crate::protocol::limits::ITEM_KEY_BYTES {
             return Err("VIEW_LIST: itemKeys budget exceeded".into());
         }
-        if item_key(key).len() > 256 || !seen.insert(key) {
+        // JSON escapes at most six bytes per input byte. Short keys fit even
+        // after escaping, so validating a roster need not serialize each one.
+        const ALWAYS_FITS: usize = (256 - "key:\"\"".len()) / 6;
+        if (key.len() > ALWAYS_FITS && item_key(key).len() > 256) || !seen.insert(key) {
             return Err("VIEW_LIST: invalid or duplicate itemKey".into());
         }
         keys.push(key.to_owned());
@@ -395,6 +398,18 @@ fn validate_viewport(offset: f64, viewport: f64) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn roster_validation_matches_the_escaped_key_limit() {
+        for unit in ["a", "\0", "\n", "\"", "\\", "界"] {
+            for n in [41, 42, 83, 84, 125, 126, 250, 251] {
+                let key = unit.repeat(n);
+                let roster = serde_json::json!([key]);
+                assert_eq!(decode_item_keys(&roster).is_ok(), item_key(&key).len() <= 256);
+            }
+        }
+        assert!(decode_item_keys(&serde_json::json!(["a", "a"])).is_err());
+    }
 
     #[test]
     fn thousand_rows_only_request_the_visible_window_and_buffer() {

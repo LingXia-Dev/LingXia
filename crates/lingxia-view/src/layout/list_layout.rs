@@ -1,5 +1,5 @@
 use crate::layout::list::decode_item_keys;
-use crate::protocol::{field, tag};
+use crate::protocol::{Fields, field, tag};
 use crate::{
     DisplayList,
     layout::list::{Align, Anchor, ListMetrics},
@@ -55,7 +55,12 @@ impl Request {
 
     fn matches(&self, other: &Self) -> bool {
         let near = |a: &f64, b: &f64| (*a as f32 - *b as f32).abs() < 0.01;
-        self.runs() == other.runs()
+        let same_rows = if self.pinned.is_empty() && other.pinned.is_empty() {
+            self.start == other.start && self.end == other.end
+        } else {
+            self.runs() == other.runs()
+        };
+        same_rows
             && near(&self.leading, &other.leading)
             && near(&self.trailing, &other.trailing)
             && self.gaps.len() == other.gaps.len()
@@ -130,8 +135,15 @@ pub(crate) struct ListState {
     basis: f64,
     /// This life of the list, never reused: a list made again under its id starts a new one.
     epoch: u64,
-    /// The rows' `itemKeys` as last laid out, so a keyed insert or removal keeps the reader's row.
-    keys: Option<serde_json::Value>,
+    /// Share the current list record's fields: both staging and committing a window would
+    /// otherwise copy every key, including those outside the window.
+    key_fields: Option<Fields>,
+}
+
+impl ListState {
+    fn item_keys(&self) -> Option<&serde_json::Value> {
+        self.key_fields.as_ref()?.get(field::LIST_ITEM_KEYS)
+    }
 }
 
 pub(crate) type Lists = HashMap<String, ListState>;
@@ -261,8 +273,12 @@ pub(crate) fn anchor_windows(
         };
         windows.insert(
             id.clone(),
-            request(state, [node.bounds, node.visible_bounds], target)?
-                .pinning(&state.metrics, pinned.get(id)),
+            moved_window(
+                state,
+                [node.bounds, node.visible_bounds],
+                target,
+                pinned.get(id),
+            )?,
         );
         offsets.insert(id.clone(), target);
     }
@@ -308,6 +324,28 @@ fn request_with(
     })
 }
 
+/// An anchor can move within the same measured rows just like a scroll. Keeping their
+/// spacers and identities lets an anchor-only render rebind the layout.
+fn moved_window(
+    state: &ListState,
+    bounds: [[f32; 4]; 2],
+    offset: f32,
+    pins: Option<&Vec<usize>>,
+) -> Result<Request, String> {
+    let needed = request_with(state, bounds, offset, f64::from(bounds[1][3]) * KEEP_SLACK)?;
+    let kept = &state.window;
+    if kept.start < kept.end
+        && kept.start <= needed.start
+        && kept.end >= needed.end
+        && Request::window(kept.start..kept.end, &state.metrics)
+            .pinning(&state.metrics, pins)
+            .matches(kept)
+    {
+        return Ok(kept.clone());
+    }
+    Ok(request(state, bounds, offset)?.pinning(&state.metrics, pins))
+}
+
 pub(crate) fn scroll_windows(
     display: &DisplayList,
     lists: &Lists,
@@ -324,25 +362,7 @@ pub(crate) fn scroll_windows(
         };
         // At rest: a moving animation never shifts a window.
         let at_rest = display.at_rest(index);
-        let pins = pinned.get(&scroll.id);
-        let needed = request_with(
-            state,
-            at_rest,
-            scroll.offset,
-            f64::from(at_rest[1][3]) * KEEP_SLACK,
-        )?;
-        let kept = &state.window;
-        let next = if kept.start < kept.end
-            && kept.start <= needed.start
-            && kept.end >= needed.end
-            && Request::window(kept.start..kept.end, &state.metrics)
-                .pinning(&state.metrics, pins)
-                .matches(kept)
-        {
-            kept.clone()
-        } else {
-            request(state, at_rest, scroll.offset)?.pinning(&state.metrics, pins)
-        };
+        let next = moved_window(state, at_rest, scroll.offset, pinned.get(&scroll.id))?;
         changed |= !next.matches(&state.window);
         windows.insert(scroll.id.clone(), next);
     }
@@ -414,7 +434,7 @@ pub(crate) fn reconcile(
                     at_end: false,
                     basis: 0.0,
                     epoch: EPOCHS.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
-                    keys: None,
+                    key_fields: None,
                 },
             );
         }
@@ -430,7 +450,7 @@ pub(crate) fn reconcile(
         let mut pins = pinned.get(&id).cloned();
         // They count in the rows of the last frame: the place stays built, and the item that was in
         // it, wherever it is now.
-        let shown = committed.get(&id).and_then(|list| list.keys.as_ref());
+        let shown = committed.get(&id).and_then(ListState::item_keys);
         if let (Some(pins), Some(old), Some(new)) = (&mut pins, shown, keys)
             && old != new
         {
@@ -440,9 +460,9 @@ pub(crate) fn reconcile(
                 .collect();
             pins.extend(moved);
         }
-        position = match (&state.keys, keys) {
+        position = match (state.item_keys(), keys) {
             // At its start a list keeps none, as in CSS: rows added at the top show.
-            (Some(old), Some(new)) if old != new && position > 0.0 => {
+            (Some(old), Some(new)) if position > 0.0 && !std::ptr::eq(old, new) && old != new => {
                 let (old, new) = (decode_item_keys(old)?, decode_item_keys(new)?);
                 if new.len() == count {
                     state.metrics.rekey(&old, &new, position, viewport)?
@@ -452,7 +472,7 @@ pub(crate) fn reconcile(
             }
             _ => state.metrics.resize(count, position, viewport)?,
         };
-        state.keys = keys.cloned();
+        state.key_fields = keys.map(|_| record.fields.clone());
         let rows: Vec<(usize, f64)> = records
             .iter()
             .enumerate()

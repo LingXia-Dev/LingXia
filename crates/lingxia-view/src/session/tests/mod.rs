@@ -455,6 +455,41 @@ fn text_scaling_discards_offscreen_list_measurements() {
 }
 
 #[test]
+fn nearby_anchors_keep_the_measured_window_until_its_buffer_runs_low() {
+    let module = source(
+        "globalThis.at=500;function render(){return h(listTag,{count:1000,anchor:{index:globalThis.at,align:'start'},row:i=>h('text',{'data-testid':'row-'+i,style:{height:50}},String(i))})}",
+    );
+    let mut page = ViewSession::new(&module).unwrap();
+    let first = page.layout(200, 300, 1.0).unwrap();
+    let rows = |frame: &crate::DisplayList| {
+        frame
+            .nodes
+            .iter()
+            .filter(|n| n.test_id.starts_with("row-"))
+            .map(|n| n.test_id.to_string())
+            .collect::<Vec<_>>()
+    };
+    let original = rows(&first);
+    for index in [502, 500, 498, 504] {
+        page.eval(&format!("globalThis.at={index}")).unwrap();
+        let frame = page.layout(200, 300, 1.0).unwrap();
+        let top = frame
+            .nodes
+            .iter()
+            .find(|n| n.test_id == format!("row-{index}"))
+            .unwrap();
+        assert!((top.bounds[1] - frame.nodes[0].bounds[1]).abs() < 0.1);
+        if index == 504 {
+            assert_ne!(rows(&frame), original);
+            assert_eq!(page.frame_metrics().layout_passes, 1);
+        } else {
+            assert_eq!(rows(&frame), original);
+            assert_eq!(page.frame_metrics().layout_passes, 0);
+        }
+    }
+}
+
+#[test]
 fn a_moved_anchor_on_a_measured_list_takes_one_layout() {
     let module = source(
         "globalThis.anchor={index:0,align:'start',seq:0};function render(){return h('view',{},h('text',{},String(globalThis.anchor.seq)),h(listTag,{count:1000,anchor:globalThis.anchor,style:{height:300},row:i=>h('text',{'data-testid':'row-'+i,style:{height:40+(i%3)*10}},String(i))}))}",
@@ -3217,6 +3252,16 @@ fn rows_loaded_above_a_scrolled_list_leave_the_row_the_reader_sees_in_place() {
     };
     let (before, _) = at(&mut page, false, 410.0);
     page.eval("items.unshift('n0','n1','n2')").unwrap();
+    // The failed candidate saw the new keys. The retry must still rekey from the old rows.
+    let failed = page.prepare_native(
+        200,
+        120,
+        1.0,
+        true,
+        Some(&HashMap::from([(scroll.clone(), 410.0)])),
+        |_| Err::<(), _>("presentation failed".into()),
+    );
+    assert_eq!(failed.unwrap_err(), "presentation failed");
     let (after, offset) = at(&mut page, true, 410.0);
     assert_eq!(after, before, "r10 stays where the reader saw it");
     assert_eq!(offset, 410.0 + 3.0 * 40.0);
