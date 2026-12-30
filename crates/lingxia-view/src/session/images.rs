@@ -194,6 +194,31 @@ impl ViewSession {
         let bitmap = crate::scene::image::Bitmap::decode_to(bytes, bucket)?;
         Ok(self.bind_image(src, bitmap)?)
     }
+    /// The loader still completes and dispatches its events when the display
+    /// already used these pixels. Only the redundant redraw can be skipped.
+    pub(crate) fn bind_loaded_image(
+        &mut self,
+        src: &str,
+        bitmap: crate::scene::image::Bitmap,
+    ) -> Result<bool, crate::scene::image::ImageError> {
+        let unchanged = self.images.get(src).is_some_and(|current| {
+            current.same_pixels(&bitmap) && current.source_size() == bitmap.source_size()
+        });
+        let bound = self.bind_image(src, bitmap)?;
+        if !bound || !unchanged || self.input_dirty {
+            return Ok(bound);
+        }
+        // A cached picture can have been bound after layout. A consumer without
+        // both dimensions still needs another layout at its natural size.
+        let needs_layout = self.input_records.as_deref().unwrap_or_default().iter().any(|r| {
+            r.tag == tag::IMAGE
+                && (r.string(field::IMAGE_SRC) == Some(src)
+                    || r.string(field::IMAGE_PLACEHOLDER) == Some(src))
+                && (r.number(field::WIDTH).is_none() || r.number(field::HEIGHT).is_none())
+        });
+        Ok(needs_layout)
+    }
+
     pub(crate) fn bind_image(
         &mut self,
         src: &str,

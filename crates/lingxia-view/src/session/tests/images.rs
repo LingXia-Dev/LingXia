@@ -369,3 +369,46 @@ fn a_scroll_at_its_end_stays_there_as_content_above_shrinks() {
         "the last line still ends the view"
     );
 }
+
+#[test]
+fn a_cached_fixed_image_load_only_redraws_for_new_pixels_or_a_handler() {
+    use crate::scene::image::Bitmap;
+    use std::sync::Arc;
+
+    let module = crate::session::tests::source(
+        "function render(){const status=useLocal('initial');return h('view',{},h('image',{src:'photo',onLoad:()=>status.set('ready'),style:{width:20,height:20}}),h('text',{'data-testid':'status'},status.value))}",
+    );
+    let mut page = ViewSession::new(&module).unwrap();
+    let cached = Bitmap::from_rgba(1, 1, &[255; 4]);
+    let picture = cached.clone();
+    page.set_image_cache(Arc::new(move |_, _| Some(picture.clone())));
+    let frame = page.layout(200, 200, 1.0).unwrap();
+    let source = page.image_requests()[0].clone();
+    assert!(frame.images[&source.source].same_pixels(&cached));
+    assert!(!page.bind_loaded_image(&source.source, cached).unwrap());
+    page.image_completed(source.clone(), Ok(()));
+    assert!(page.dispatch_image_events(page.generation()).unwrap());
+    let frame = page.layout(200, 200, 1.0).unwrap();
+    let status = frame.nodes.iter().find(|node| node.test_id == "status").unwrap();
+    assert_eq!(status.text, "ready");
+    assert!(!page.dispatch_image_events(page.generation()).unwrap());
+    let replacement = Bitmap::from_rgba(1, 1, &[0, 0, 0, 255]);
+    assert!(page.bind_loaded_image(&source.source, replacement).unwrap());
+}
+
+#[test]
+fn an_unsized_consumer_of_the_same_cached_image_still_requests_layout() {
+    use crate::scene::image::Bitmap;
+    use std::sync::Arc;
+
+    let module = crate::session::tests::source(
+        "function render(){return h('view',{},h('image',{src:'photo',style:{width:20,height:20}}),h('image',{src:'photo',style:{width:20}}))}",
+    );
+    let mut page = ViewSession::new(&module).unwrap();
+    let cached = Bitmap::from_rgba(1, 1, &[255; 4]);
+    let picture = cached.clone();
+    page.set_image_cache(Arc::new(move |_, _| Some(picture.clone())));
+    page.layout(200, 200, 1.0).unwrap();
+    let source = page.image_requests()[0].clone();
+    assert!(page.bind_loaded_image(&source.source, cached).unwrap());
+}
