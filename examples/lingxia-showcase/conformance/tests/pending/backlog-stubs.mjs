@@ -22,9 +22,9 @@ export default [
   },
   {
     id: "PEND-DESTRUCTIVE-001",
-    title: "exit and update.apply end the host process under test",
+    title: "exit, successful custom update claim and staged bundle activation",
     mode: "planned",
-    covers: ["lx.control.exit", "lx.app.update.apply"],
+    covers: ["lx.control.exit", "lx.app.update.apply", "lx.control.update.claim"],
     reason: "lx.control.exit exits the whole host (proven: calling it inside the bundled chat lxapp killed the dev session), so it needs an outer lane that owns the process, not an in-suite spec",
   },
   {
@@ -68,10 +68,11 @@ export default [
   },
   {
     id: "PEND-MORE-ACTIONS-001",
+    implementedOn: ["android"],
     title: "moreActions.replace overflow item opens the declared surface",
     mode: "external-ui",
     covers: ["lx.app.moreActions.replace"],
-    reason: "host chrome overflow menu is not exposed as a Logic contract yet",
+    reason: "ANDROID-MORE-ACTIONS-001 checks native replacement and selection. Other platforms still need their own menu driver",
   },
   {
     id: "PEND-NET-FIRE-001",
