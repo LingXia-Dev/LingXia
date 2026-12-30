@@ -29,6 +29,7 @@ pub const SDK_CRATES: &[&str] = &[
     "lingxia-native-macros",
     "lingxia-network-dev",
     "lingxia-platform",
+    "lingxia-program",
     "lingxia-provider",
     "lingxia-proxy",
     "lingxia-service",
