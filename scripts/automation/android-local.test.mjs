@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { androidPlan, checkDevice, checkWifiAccess, foregroundPackage } from './android-local.mjs';
 import { assess } from './showcase-gate.mjs';
 import { summarize, requiredReads } from './showcase-results.mjs';
-import { expectedApp } from '../../examples/lingxia-showcase/conformance/tests/scripts/public-surface.mjs';
+import { argumentsById, expectedApp } from '../../examples/lingxia-showcase/conformance/tests/scripts/public-surface.mjs';
 
 test('a named USB phone must belong to this ready session and checkout', () => {
   const session = { name: 'test', target: 'android', state: 'ready', context_root: '.', ws_url: 'ws://localhost:7777' };
@@ -31,7 +31,7 @@ test('local native cases require the guest, the observed call and a passing resu
   action.app = expectedApp(action.id);
   action.status = 'skipped';
   assert.ok(!gate());
-  assert.equal(androidPlan('head', 'arguments').ids.length, 99);
+  assert.deepEqual(androidPlan('head', 'arguments').ids.sort(), [...argumentsById.keys()].sort());
   assert.throws(() => androidPlan('head', 'empty'));
 });
 

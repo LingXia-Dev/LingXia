@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { logic, view } from '../../examples/lingxia-showcase/conformance/tests/scripts/public-surface.mjs';
 import { owners } from './node-evidence.mjs';
 import { buildMatrix, matrixMarkdown } from './showcase-matrix.mjs';
 import { collect } from './showcase-results.mjs';
@@ -12,9 +13,9 @@ const cell = (matrix, name = 'lx.storage.set') => matrix.rows.find(row => row.me
 
 test('Node evidence requires the exact test and revision and never fills host cells', () => {
   const matrix = buildMatrix('abc', [], receipt);
-  assert.equal(matrix.rows.length, 171);
+  assert.deepEqual(matrix.rows.map(r => r.member).sort(), [...logic, ...view].sort());
   for (const col of ['unitMock', 'pageMock', 'mountedMock']) assert.equal(cell(matrix)[col][0].status, 'passed');
-  assert.equal(matrix.rows.filter(row => row.cells.wire.length).length, 21);
+  assert.deepEqual(matrix.rows.filter(r => r.cells.wire.length).map(r => r.member).sort(), [...view].sort());
   for (const col of matrix.columns.slice(4)) assert.ok(matrix.rows.every(row => !row.cells[col].length));
   assert.match(matrixMarkdown(matrix), /lx.storage.set \| passed/);
   assert.throws(() => buildMatrix('stale', [], receipt));

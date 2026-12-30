@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
+import { argumentsById } from '../../examples/lingxia-showcase/conformance/tests/scripts/public-surface.mjs';
 import { route, ciPlan } from './showcase-ci.mjs';
 
 for (const [file, mac, win, count, id] of [
@@ -99,6 +100,6 @@ test('changing a contract table runs its own cases on both desktops', async () =
 test('shared and unknown table sources exercise the whole argument contract', () => {
   for (const name of ['contract.ts', 'unknown.test.ts']) {
     const result = route(['examples/lingxia-showcase/conformance/tests/api/arguments/' + name]);
-    assert.equal(result.ids.filter(id => id.startsWith('ARGS-')).length, 99);
+    assert.deepEqual(result.ids.filter(id => id.startsWith('ARGS-')).sort(), [...argumentsById.keys()].sort());
   }
 });
