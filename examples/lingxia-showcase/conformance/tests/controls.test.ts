@@ -1,9 +1,13 @@
 import { expect, test } from '@lingxia/test';
+import { SHOWCASE_APP_ID } from '@lingxia/test/showcase/helpers/app.js';
 import { openDemo, rootOf } from './open-demo';
 import { apart, lineRows, reveal, sameHue, sample, trackFill } from './pixels';
 
 // The control, select and composition demos, driven as a user drives them.
-test('the controls take a tap, a drag and typing as a user gives them', { covers: ['view:radio', 'view:slider', 'view:textarea'], start: openDemo('controls') }, async (t) => {
+test('the controls take a tap, a drag and typing as a user gives them', {
+  id: 'VIEW-CONTROLS-001', app: SHOWCASE_APP_ID,
+  covers: ['view:radio', 'view:slider', 'view:textarea'], start: openDemo('controls'),
+}, async (t) => {
   const view = t.app.view;
   const values = view.testId('lab-controls-values');
   await expect(values).toHaveAttribute('data-state', 'size=m volume=40 notes=0');
@@ -34,7 +38,10 @@ test('kit progress reads as a progressbar with its value, and without one while 
   await expect.poll(async () => Math.round(await width('lab-progress-bar-fill') / await width('lab-progress-bar') * 100)).toBe(60);
 });
 
-test('a slider styled by parts reads its valuetext and grows its line and thumb while held', { start: openDemo('controls'), timeout: 60_000 }, async (t) => {
+test('a slider styled by parts reads its valuetext and grows its line and thumb while held', {
+  id: 'VIEW-SLIDER-PRESS-001', app: SHOWCASE_APP_ID,
+  covers: ['view:slider'], start: openDemo('controls'), timeout: 60_000,
+}, async (t) => {
   const view = t.app.view;
   const scrub = view.getByRole('slider', { name: 'Scrub' });
   await expect(scrub).toHaveAttribute('aria-valuetext', '0:30 of 3:00');
