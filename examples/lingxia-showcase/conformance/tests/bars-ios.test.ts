@@ -23,7 +23,7 @@ async function dimsTheBar(t: Fixture) {
   expect(inset, 'a tab bar on the bottom edge').toBeGreaterThan(safe);
   const barTop = page.y + page.height - inset;
   const shot = async () => decodePng((await rawAutomation().lxapps.screenshot()).base64);
-  const before = await shot();
+  let before = await shot();
   const scale = before.width / page.width;
   const px = (x: number, y: number) => [Math.round(x * scale), Math.round(y * scale)] as [number, number];
   // A grid over the bar strip (icons, labels, background), and an empty page point below the centred dialog.
@@ -32,7 +32,12 @@ async function dimsTheBar(t: Fixture) {
     px(page.x + page.width * (i + 0.5) / 64, barTop + inset * fy)));
   const empty = px(page.x + page.width * 0.9, page.y + page.height * 0.7);
   const sum = (rgb: number[]) => rgb[0] + rgb[1] + rgb[2];
-  expect(sum(before.at(...empty)), `page point lit: ${before.at(...empty)}`).toBeGreaterThan(150);
+  // A navigation reset can expose the new layout before UIKit has presented
+  // its first light frame. Use the same presented frame for every baseline.
+  await expect.poll(async () => {
+    before = await shot();
+    return sum(before.at(...empty));
+  }, { timeout: 10_000 }).toBeGreaterThan(150);
 
   await view.testId('lab-overlay-confirm').click();
   const dialog = view.getByRole('dialog', { name: 'Delete note?' });

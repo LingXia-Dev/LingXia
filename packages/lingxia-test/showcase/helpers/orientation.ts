@@ -45,7 +45,7 @@ async function turnNow(t: Fixture, orientation: 'portrait' | 'landscape' | 'rest
   if (!DESKTOPS.includes(await hostOs(t))) {
     const base = t.arg('orientationDevice')!.replace(/\/+$/, '');
     const response = await fetch(base + '/rotate', {
-      signal: AbortSignal.timeout(15_000), method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ orientation }),
+      signal: AbortSignal.timeout(t.arg('iosDevice', { required: false }) ? 50_000 : 15_000), method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ orientation }),
     });
     if (!response.ok) throw new Error('Device rotation failed with status ' + response.status);
     return;

@@ -7,21 +7,22 @@ type Screen = { pixels(points: Point[]): Promise<RGB[]> };
 const delta = (a: RGB, b: RGB) => Math.max(...a.map((value, i) => Math.abs(value - b[i]!)));
 
 // The SDK reports the pull even when its header is behind the page. Sample
-// the OS compositor at the centre of the 64-point strip below the actual bar.
-export async function refreshStrip(t: Fixture, view: TestView, screen: Screen, width: number) {
+// the OS compositor at the centre of the strip below the actual bar.
+export async function refreshStrip(t: Fixture, view: TestView, screen: Screen, width: number, { center, radius } = { center: 32, radius: 10 }) {
   const viewport = await view.viewport();
   const scale = width / viewport.width;
   const top = (await view.testId('page-scroll').boundingBox()).y;
   expect(top, 'content starts below the navigation bar').toBeGreaterThan(0);
   const point = (x: number, y: number): Point =>
-    [Math.round(width / 2 + x * scale), Math.round((top + 32 + y) * scale)];
+    [Math.round(width / 2 + x * scale), Math.round((top + center + y) * scale)];
   const ring = Array.from({ length: 24 }, (_, i) => {
     const angle = i * Math.PI / 12;
-    return point(10 * Math.cos(angle), 10 * Math.sin(angle));
+    return point(radius * Math.cos(angle), radius * Math.sin(angle));
   });
   const controls = [point(0, 0), point(-22, 0), point(22, 0), point(0, -21), point(0, 21)];
   const read = () => screen.pixels([...ring, ...controls]);
   const baseline = await read();
+  let sample = 0;
   return {
     async visible() {
       await expect.poll(async () => (await view.refreshIndicator()).phase).toBe('refreshing');
@@ -37,7 +38,7 @@ export async function refreshStrip(t: Fixture, view: TestView, screen: Screen, w
           return pixels.slice(0, ring.length).filter((p, i) => delta(p, bg) > 32 && delta(p, baseline[i]!) > 32).length;
         }, { timeout: 12_000 }).toBeGreaterThanOrEqual(3);
       } finally {
-        await t.attach('refresh-strip.json', JSON.stringify({ top, scale, ring, controls, baseline, frames }));
+        await t.attach(`refresh-strip-${++sample}.json`, JSON.stringify({ top, scale, ring, controls, baseline, frames }));
       }
     },
     async restored() {
