@@ -60,8 +60,10 @@ class LxAppCapsuleButtons {
         let topConstraint = hostingController.view.topAnchor.constraint(
             equalTo: viewController.view.topAnchor, constant: topMargin
         )
+        // Keep the entire hosting view clear of a landscape cutout. Otherwise
+        // SwiftUI shifts the buttons inside the frame reported to the page.
         let trailingConstraint = hostingController.view.trailingAnchor.constraint(
-            equalTo: viewController.view.trailingAnchor,
+            equalTo: viewController.view.safeAreaLayoutGuide.trailingAnchor,
             constant: -(LxAppTheme.Metrics.capsuleTrailingMargin + (includesStatusBar ? trailingInset : 0))
         )
         if includesStatusBar {

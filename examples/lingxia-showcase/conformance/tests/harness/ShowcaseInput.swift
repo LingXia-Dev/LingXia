@@ -4,8 +4,13 @@ final class ShowcaseInput: XCTestCase {
     @MainActor func testShowcase() throws {
         let app = XCUIApplication(bundleIdentifier: "app.lingxia.example.lxapp.dev")
         let device = XCUIDevice.shared
-        var original: UIDeviceOrientation?
-        defer { if let original { device.orientation = original } }
+        // The full catalogue includes portrait canvases taller than a landscape
+        // phone. Rotation cases return to this baseline between measurements.
+        let original = device.orientation
+        defer {
+            if original.isPortrait || original.isLandscape { device.orientation = original }
+        }
+        device.orientation = .portrait
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("showcase-input.txt")
         try? FileManager.default.removeItem(at: file)
         func signal(_ value: String) {
@@ -35,11 +40,9 @@ final class ShowcaseInput: XCTestCase {
             guard app.state == .runningForeground else { return XCTFail("Showcase lost the foreground") }
             switch parts[1] {
             case "portrait", "landscape":
-                if original == nil { original = device.orientation }
                 device.orientation = parts[1] == "portrait" ? .portrait : .landscapeLeft
             case "restore":
-                if let saved = original { device.orientation = saved }
-                original = nil
+                device.orientation = .portrait
             case "home", "api":
                 let labels = parts[1] == "home" ? ["Home", "首页"] : ["API", "接口"]
                 let frame = app.frame
