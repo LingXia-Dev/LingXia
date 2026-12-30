@@ -890,6 +890,24 @@ describe('Markdown keeps the bytes of what did not change', () => {
     const out = write(doc);
     assert.ok(out.includes('| :-- | --: |') && out.includes('\\<div'));
   });
+
+  it('what is typed in a heading, which shows no bold, is as bold as the text it stands in', () => {
+    const typed = (text, ...edits) => {
+      const { doc, original } = markdownToDocument(`${text}\n`);
+      const ops = edits.map(([from, to, put]) => ({ op: 'text', target: { blockId: doc.blocks[0].id, field: 'runs' }, from, to, insert: [{ text: put }] }));
+      return documentToMarkdown(applyOps(doc, ops).doc, { original }).text.trim();
+    };
+    for (const [text, edits, want] of [
+      ['## **Key points**', [[4, 4, 'new ']], '## **Key new points**'],
+      ['## **Key points**', [[10, 10, ' '], [11, 11, 'now']], '## **Key points now**'],
+      ['## **Key points**', [[0, 3, 'Main']], '## **Main points**'],
+      ['## **Note:** read this', [[6, 10, 'see']], '## **Note:** see this'],
+      ['## Read **this**', [[5, 5, 'all ']], '## Read all **this**'],
+    ]) assert.equal(typed(text, ...edits), want);
+    const raised = createDocument({ blocks: [heading(2, [{ text: 'x' }, { text: '10', script: 'super' }, { text: ' is' }], { id: 'h' })] });
+    const put = (from, to) => applyOps(raised, [{ op: 'text', target: { blockId: 'h', field: 'runs' }, from, to, insert: [{ text: '7' }] }]).doc.blocks[0].runs.map(({ text, script }) => (script ? `^${text}^` : text)).join('');
+    assert.deepEqual([put(2, 2), put(1, 3), put(3, 3)], ['x^170^ is', 'x^7^ is', 'x^10^7 is']);
+  });
 });
 
 describe('Jinshu shorthand tones', () => {
