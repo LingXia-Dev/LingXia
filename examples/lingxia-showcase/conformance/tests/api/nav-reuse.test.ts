@@ -38,7 +38,7 @@ async function startAtHome(app: TestApp): Promise<void> {
 
 test('reuse returns to the open instance and reports one landing', {
   id: 'NAV-REUSE-001',
-  covers: ['lx.nav.go', 'lx.nav.current'],
+  covers: ['lx.nav.go', 'lx.nav.current', 'PageHandle.opened'],
   app: SHOWCASE_APP_ID,
   timeout: 120_000,
 }, async (t) => {
@@ -92,6 +92,7 @@ test('reuse returns to the open instance and reports one landing', {
       (globalThis as { navOrder?: string[] }).navOrder = log;
       const device = lx.nav.open({ page: 'device' });
       await device.opened;
+      if (lx.nav.current.get()?.page !== 'device') throw new Error('device.opened settled before navigation');
       void device.result.then((result) => {
         const canceled = result as { status: string; reason?: string };
         log.push(`result:${canceled.status}:${canceled.reason}`);

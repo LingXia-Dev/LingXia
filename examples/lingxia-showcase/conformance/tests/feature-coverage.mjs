@@ -11,6 +11,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { fullReportProblem } from './scripts/full-report.mjs';
 // The page finder alone: CI runs this check without an npm install.
 import { lxappPages } from '../../../../packages/lingxia-view/compiler/pages.mjs';
 
@@ -83,7 +84,10 @@ function claims(file) {
     const covers = body.match(/covers:\s*\[([^\]]*)\]/);
     if (!covers) return;
     const ids = [...covers[1].matchAll(/'([^']+)'|"([^"]+)"/g)].map((m) => m[1] ?? m[2]);
-    out.push({ ids, userPath: USER_PATH.test(body), file });
+    const options = body.split(/,\s*async\b/, 1)[0];
+    const id = options.match(/\bid:\s*['"]([^'"]+)['"]/)?.[1];
+    const title = body.match(/^test(?:\.\w+)?\(\s*(['"])(.*?)\1\s*,/)?.[2]?.replaceAll("\\'", "'");
+    out.push({ ids, userPath: USER_PATH.test(body), id, title });
   });
   return out;
 }
@@ -96,16 +100,23 @@ function inventory() {
 
 function covered(report) {
   const ids = new Set();
+  const sources = specFiles().flatMap(claims).filter(claim => claim.userPath);
   if (report) {
-    for (const c of json(report).cases ?? []) {
+    const run = json(report);
+    const problem = fullReportProblem(run);
+    if (problem) {
+      console.error(`refusing to refresh features from ${problem}`);
+      process.exit(2);
+    }
+    for (const c of run.cases) {
       const acted = (c.gestures?.length ?? 0) > 0 || flatten(c.steps ?? []).some((s) => ACTION_STEPS.test(s.name ?? ''));
-      if (c.status === 'passed' && acted) for (const id of c.covers ?? []) ids.add(id);
+      if (c.status !== 'passed' || !acted) continue;
+      const claim = sources.find(s => s.id ? s.id === c.id : s.title && s.title === c.title);
+      for (const id of claim?.ids ?? []) if (c.covers?.includes(id)) ids.add(id);
     }
     return ids;
   }
-  for (const file of specFiles()) {
-    for (const claim of claims(file)) if (claim.userPath) for (const id of claim.ids) ids.add(id);
-  }
+  for (const claim of sources) for (const id of claim.ids) ids.add(id);
   return ids;
 }
 
@@ -116,6 +127,10 @@ function flatten(steps) {
 const args = process.argv.slice(2);
 const flag = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
 const report = flag('--report');
+if (args.includes('--report') && !report) {
+  console.error('--report requires a report.json path');
+  process.exit(2);
+}
 const gaps = json(join(here, 'feature-gaps.json')).gaps;
 let failed = false;
 const need = inventory();
