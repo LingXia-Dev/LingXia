@@ -2050,6 +2050,7 @@ enum LxAppSurface {
         /// when a float fills the screen (size 100%) and so reads as full-screen.
         let isFloat: Bool
         let hostView: LxAppHostView?
+        var mountTask: Task<Void, Never>?
         var webView: WKWebView?
         let navigationDelegate: WKNavigationDelegate?
         let browserTabId: String?
@@ -2399,6 +2400,7 @@ enum LxAppSurface {
         let webView: WKWebView?
         let navigationDelegate: WKNavigationDelegate?
         var browserTabId: String?
+        var mountTask: Task<Void, Never>?
 
         switch content {
         case .page(let instanceId, let path):
@@ -2422,10 +2424,12 @@ enum LxAppSurface {
             )
             webView = nil
             navigationDelegate = nil
-            Task { @MainActor in
+            mountTask = Task { @MainActor in
+                guard !Task.isCancelled else { return }
                 do {
                     try await lxHostView.mount(session, notifyVisibleOnMount: true)
                 } catch {
+                    guard !Task.isCancelled, entries[id]?.hostView === lxHostView else { return }
                     LXLog.error("mount failed id=\(id) app=\(appId) path=\(path) error=\(String(describing: error))", category: "Surface", appId: appId, path: path)
                     _ = close(id: id, appId: appId, reason: "failed")
                 }
@@ -2457,6 +2461,7 @@ enum LxAppSurface {
             browserTabId: browserTabId,
             window: window
         )
+        entries[id]?.mountTask = mountTask
         if let tabId = browserTabId {
             attachManagedBrowserTab(id: id, tabId: tabId, to: controller.contentView, attempt: 0)
         }
@@ -2621,6 +2626,8 @@ enum LxAppSurface {
             entries[id] = entry
             return false
         }
+        // A page may close while mount is still waiting for its native view.
+        entry.mountTask?.cancel()
         entry.hostView?.unmount(reason: closeReason(reason))
         if let tabId = entry.browserTabId {
             entry.webView?.removeFromSuperview()

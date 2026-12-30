@@ -62,4 +62,10 @@ test('a phone page float preserves local state, replies to its opener and releas
     }
   }, key);
   expect(closed).toEqual(['api', false, true, 'E_INVALID_STATE']);
+  if (t.arg('platform') === 'ios') {
+    // Keep the host error observer on the originating case through the native
+    // mount retry window (40 × 50 ms). A closed float must not report a timeout.
+    await new Promise<void>(resolve => setTimeout(resolve, 2500));
+    await expect(app.view.testId('home-page')).toBeVisible();
+  }
 });
