@@ -664,7 +664,14 @@ function spliceInlines(
 ): Inline[] {
   const [prefix] = splitInlinesAt(inlines, Math.max(0, from));
   const [, suffix] = splitInlinesAt(inlines, Math.max(from, to));
-  return inHeading ? normalizeHeading([...prefix, ...headingInlines(insert), ...suffix]) : normalizeInlines([...prefix, ...insert, ...suffix]);
+  if (!inHeading) return normalizeInlines([...prefix, ...insert, ...suffix]);
+  // A heading shows no bold, raised or lowered text, so what is typed comes without: it is as bold as what it replaces or
+  // follows, and raised or lowered where it replaces such text or goes into the middle of it.
+  const marks = marksAt(inlines, to > from ? from : Math.max(0, from - 1)) as InlineMarks;
+  const isInside = to > from || marksAt(inlines, from).script === marks.script;
+  const own = { ...(marks.bold ? { bold: true as const } : {}), ...(marks.script && isInside ? { script: marks.script } : {}) };
+  const typed = headingInlines(insert).map(item => (isInlineRun(item) ? { ...item, ...own } : item));
+  return normalizeHeading([...prefix, ...typed, ...suffix]);
 }
 
 function applyMarksToInlines(

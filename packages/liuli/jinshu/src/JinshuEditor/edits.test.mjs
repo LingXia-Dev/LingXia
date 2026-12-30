@@ -188,7 +188,8 @@ for (const format of ['json', 'markdown']) for (const page of [false, true]) {
     await t.settle();
     await keyAt(t, 'Backspace', 0);
     const [h, c] = (await t.save()).blocks;
-    assert.deepEqual(h.runs[1], { text: '6', ...mark });
+    // What follows bold goes on in it; what follows raised text does not.
+    assert.deepEqual(h.runs.slice(1), json ? [{ text: '6', ...mark }, { text: ' cases' }] : [{ text: '6 cases', ...mark }]);
     assert.deepEqual([c.type, c.language, c.filename], json ? ['code', 'js', 'sales.js'] : ['paragraph', undefined, undefined]);
     await t.open('h');
     await keyAt(t, 'Enter', 3);
