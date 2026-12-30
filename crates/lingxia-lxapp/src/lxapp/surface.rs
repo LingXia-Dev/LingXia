@@ -2844,6 +2844,35 @@ impl LxApp {
         }
     }
 
+    /// Move the live provider named by a workspace row. An lxapp has a session
+    /// and a stack entry to migrate, even when its row has no host declaration.
+    pub async fn move_workspace_surface(
+        &self,
+        id: &str,
+        role: SurfaceRole,
+    ) -> Result<(), lingxia_error::Error> {
+        let id = id.trim();
+        let region = match role {
+            SurfaceRole::Main => LxAppOpenRegion::Main,
+            SurfaceRole::Aside => LxAppOpenRegion::Aside,
+            SurfaceRole::Float => {
+                return Err(lingxia_error::Error::invalid_arg(
+                    "workspace moves require a main or aside placement",
+                ));
+            }
+        };
+        let controller = window_controller(PRIMARY_WINDOW, &self.platform);
+        if self.platform.lxapp_region_moves() != LxAppRegionMoves::Unsupported
+            && let Some(lingxia_surface::SurfaceContent::Lxapp { app_id, .. }) =
+                controller.surface_content(id)
+            && let Some(target) = try_get(&app_id)
+        {
+            return target.move_to_region(region, None);
+        }
+        self.set_shell_surface_visible(id, true, Some(role), None)
+            .await
+    }
+
     /// Show or hide a host-declared top-level surface (e.g. the AI-chat panel
     /// or terminal) by its `ui` id. `edge` overrides the declared edge for
     /// this show; `None` keeps the current placement. Delegates to the

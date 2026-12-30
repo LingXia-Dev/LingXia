@@ -436,7 +436,7 @@ fn workspace_move(ctx: JSContext, id: String, options: JSValue) -> JSResult<Prom
             lingxia_surface::Role::Aside
         };
         lxapp
-            .set_shell_surface_visible(&id, true, Some(role), None)
+            .move_workspace_surface(&id, role)
             .await
             .map_err(|err| surface_lifecycle_error("move", err))?;
         Ok(())

@@ -4990,6 +4990,9 @@ test('workspace list follows a panel through collapse, restoration and a move to
     });
     await waitForValue(async () => chatAsideSlot(await app.surfaceLayout())?.visible || undefined, 'Chat docked');
     await expect.poll(listed).toEqual(['aside']);
+    const session = async () => (await t.automation.lxapps.list()).find(item => item.appId === chat)?.sessionId;
+    const opened = await session();
+    expect(opened).toBeDefined();
     await app.logic.eval(({ lx }) => lx.control.workspace.collapse('panel'));
     await waitForValue(async () => chatAsideSlot(await app.surfaceLayout())?.collapsed || undefined, 'Chat collapsed');
     await app.logic.eval(({ lx }) => lx.control.workspace.restore('panel'));
@@ -5000,6 +5003,11 @@ test('workspace list follows a panel through collapse, restoration and a move to
       return layout.activeMainId === chat && !chatAsideSlot(layout) ? layout : undefined;
     }, 'Chat moved to main');
     await expect.poll(listed).toEqual(['main']);
+    expect(await session()).toBe(opened);
+    await app.logic.eval(({ lx }, id) => lx.control.workspace.move(id, { to: 'aside' }), chat);
+    await waitForValue(async () => chatAsideSlot(await app.surfaceLayout())?.visible || undefined, 'Chat moved back');
+    await expect.poll(listed).toEqual(['aside']);
+    expect(await session()).toBe(opened);
   } finally {
     await closeChatSurface(t, app);
     await expect.poll(async () => (await app.surfaceLayout()).activeMainId).toBe(original);
