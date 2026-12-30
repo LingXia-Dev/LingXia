@@ -125,20 +125,6 @@ export default [
     reason: "NAV-APP-001 checks one launch and exact hide/show deltas across a real Android app hop; desktop return navigation remains pending",
   },
   {
-    id: "PEND-POINTER-001",
-    title: "PagePointer and PageKey drag, down, and up",
-    mode: "planned",
-    covers: ["lx.automation"],
-    reason: "only click/type are used as tools today",
-  },
-  {
-    id: "PEND-DESKTOP-DRV-001",
-    title: "DesktopClipboard and DesktopWindow as contracts",
-    mode: "planned",
-    covers: ["lx.automation"],
-    reason: "used as helpers in workspace tests, not first-class specs",
-  },
-  {
     id: "PEND-ANDROID-001",
     title: "wave-1 chrome cases on the Android shared entry",
     mode: "planned",
