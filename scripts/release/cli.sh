@@ -222,6 +222,9 @@ for platform in "${TARGETS[@]}"; do
 
     cp "$bin_src" "$asset_out"
     [[ "$asset_out" == *.exe ]] || chmod +x "$asset_out"
+    if [[ "$platform" == "$(current_cli_target)" ]]; then
+      "$asset_out" --version
+    fi
     BUILT_ASSETS+=("$asset_out")
     echo "✅ CLI asset -> $asset_out"
   done
