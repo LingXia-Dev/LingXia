@@ -37,9 +37,9 @@ SH
 printf '#!/bin/sh\n' >"$work/bin/sleep"
 chmod +x "$work/bin/"*
 
-run() { # CONCLUSION ATTEMPT [EVENT]
-  jq -n --arg c "$1" --argjson a "$2" --arg e "${3:-pull_request}" '{status: "completed", conclusion: $c, run_attempt: $a,
-    head_sha: "abc", head_branch: "topic", event: $e, head_repository: {owner: {login: "o"}}}' >"$work/run"
+run() { # CONCLUSION ATTEMPT [EVENT [BRANCH]]
+  jq -n --arg c "$1" --argjson a "$2" --arg e "${3:-pull_request}" --arg b "${4:-topic}" '{status: "completed", conclusion: $c, run_attempt: $a,
+    head_sha: "abc", head_branch: $b, event: $e, head_repository: {owner: {login: "o"}}}' >"$work/run"
 }
 jobs() { # [NAME CONCLUSION NOTE [ours:STEP...]]..., the conclusions of its steps if our Mac had it
   local all='[]' id=0 label steps
@@ -76,6 +76,9 @@ repeats yes 'no machine for: Clippy'
 : >"$work/refuses" && repeats yes 'repeat 1 of 2'
 run failure 2 && repeats yes 'repeat 2 of 2'
 run failure 3 && repeats no 'it had its 2 repeats'
+run failure 8 push main && repeats yes 'repeat 8 of 8'
+run failure 9 push main && repeats no 'it had its 8 repeats'
+run failure 3 workflow_dispatch release/v1.0.0 && repeats yes 'repeat 3 of 8'
 run success 1 && repeats no 'it is green'
 run failure 1 push && repeats yes 'no machine for: Clippy'
 run failure 1 merge_group && repeats no 'starts again by itself'

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Repeats the jobs a CI run lost, and only those: it ends without a repeat when anything in the run is
-# really red, when somebody cancelled it, when its commit is no longer the newest, or after two
-# repeats. Always says which. Reads the run only through the API.
+# really red, when somebody cancelled it, when its commit is no longer the newest, or after its last
+# repeat: the second, on main and release branches the eighth. Always says which. Reads the run only through the API.
 # RUN_ID, GITHUB_REPOSITORY; GH_TOKEN with `actions: write`, `checks: read`, `pull-requests: read`.
 # DRY_RUN=1 says what it would do.
 set -euo pipefail
@@ -9,7 +9,6 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=mac-runner/rules.sh
 source "$here/mac-runner/rules.sh"
-repeats=2
 repo=repos/${GITHUB_REPOSITORY:?}
 say() {
   echo "$1"
@@ -23,6 +22,9 @@ no() {
 run=$(gh api "$repo/actions/runs/${RUN_ID:?}")
 of() { jq -r "$1 // empty" <<<"$run"; }
 attempt=$(of .run_attempt) sha=$(of .head_sha) branch=$(of .head_branch) event=$(of .event) conclusion=$(of .conclusion)
+# A run of main or of a release has every macOS job, and nobody pushes to it again: in a bad hour
+# GitHub refuses it a Mac four times and more.
+case $branch in main | release/*) repeats=8 ;; *) repeats=2 ;; esac
 say "Run $RUN_ID of $branch, attempt $attempt: ${conclusion:-not over}."
 [[ $(of .status) == completed ]] || no "it is not over"
 [[ $conclusion != success ]] || no "it is green"

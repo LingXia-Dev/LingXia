@@ -59,7 +59,7 @@ used by project build and test commands.
 ### Lost jobs
 
 GitHub finds no Mac for about one request in three and gives up after 15 minutes. `CI goes on`
-(`ci-continue.yml`) repeats such jobs, and those our own Mac left or refused, once the run is over, at most twice, and keeps what is green. It
+(`ci-continue.yml`) repeats such jobs, and those our own Mac left or refused, once the run is over, at most twice (eight times on `main` and `release/*`), and keeps what is green. It
 does nothing when a job is really red or ran out of time, when somebody cancelled the run, or when a newer commit or run is
 there. Its log says which.
 
