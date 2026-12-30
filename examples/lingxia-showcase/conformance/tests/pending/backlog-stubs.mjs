@@ -113,8 +113,8 @@ export default [
     title: "onRefresh fires from the native gesture",
     mode: "planned",
     covers: ["page.refresh"],
-    reason: "ANDROID-PULL-GESTURE-001 covers Android; other hosts still only click start/stop buttons",
-    implementedOn: ["android"],
+    reason: "Android, iOS and Harmony exercise native pulls and the visible spinner. Desktop gestures remain pending.",
+    implementedOn: ["android", "ios", "harmony"],
   },
   {
     id: "PEND-APP-LIFE-001",

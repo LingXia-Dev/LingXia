@@ -68,3 +68,25 @@ node tests/harness/harmony-device-fixture.mjs --device <serial> --port 55321
 hdc -t <serial> rport tcp:55321 tcp:55321
 lxdev test tests/top-layer-device.test.ts --secret-arg harmonyDevice=<printed URL>
 ```
+
+## iPhone input
+
+On a trusted test LAN, connect an unlocked development iPhone to a Mac with
+Xcode signing configured. Run this from the conformance directory in a separate
+terminal. Use the Mac and iPhone IPv4 addresses on that LAN.
+
+```bash
+node tests/harness/ios-device-fixture.mjs --team "$TEAM" --device "$UDID" --host "$MAC_IP" --phone "$PHONE_IP"
+```
+
+Keep the printed URL private. Set it as `LX_ORIENTATION_DEVICE` for device
+readiness or pass both arguments to a local run with Showcase in the foreground.
+
+```bash
+lxdev test --preset ios --secret-arg "iosDevice=$LX_ORIENTATION_DEVICE" \
+  --secret-arg "orientationDevice=$LX_ORIENTATION_DEVICE" --arg "httpBase=$HTTP_BASE"
+```
+
+The fixture builds a signed UI test runner and accepts only that phone's
+requests for tab taps, pull and rotation. It targets the Showcase dev bundle.
+Stop it with Ctrl-C after the run. The phone session expires after an hour.
