@@ -1866,7 +1866,7 @@ mod retention_tests {
     #[test]
     #[ignore = "requires a GPU adapter; run explicitly with --features gpu -- --ignored"]
     fn overlapping_filters_submit_with_their_consumers() {
-        use crate::renderer::backdrop_tests::readback;
+        use crate::renderer::backdrop_tests::{READBACK_STRIDE, readback};
         use crate::scene::color_filter::Saturation;
         use crate::scene::composite::{Layer, Plan, Step};
         use crate::scene::node::ClipSnapshot;
@@ -1879,10 +1879,12 @@ mod retention_tests {
         let queue = &context.devices[id].queue;
         let mut compositor = Compositor::new(device);
         let mut steps = vec![Step::Draw(0..1)];
-        for amount in [1.0, 0.0, 1.0] {
+        let mut extents = Vec::new();
+        for (top, amount) in [(0u16, 1.0), (32, 0.0), (64, 1.0)] {
+            extents.push([16, top, 80, 96]);
             steps.push(Step::Push(Layer::Backdrop {
                 clip: ClipSnapshot {
-                    bounds: [16.0, 16.0, 64.0, 64.0],
+                    bounds: [16.0, top.into(), 64.0, (96 - top).into()],
                     radius: 0.0,
                     radii: None,
                     transform: None,
@@ -1895,7 +1897,6 @@ mod retention_tests {
             steps.push(Step::Pop);
         }
         steps.extend([Step::Push(Layer::Blur(2.0)), Step::Draw(1..2), Step::Pop]);
-        let mut extents = vec![[16, 16, 80, 80]; 3];
         extents.push([32, 32, 64, 64]);
         let plan = Plan::bounded(96, 96, 2, steps, extents).unwrap();
         let output = compositor
@@ -1903,6 +1904,8 @@ mod retention_tests {
                 if span.start == 0 {
                     scene.set_paint(css::RED);
                     scene.fill_rect(&kurbo::Rect::new(0.0, 0.0, 96.0, 96.0));
+                    scene.set_paint(css::WHITE);
+                    scene.fill_rect(&kurbo::Rect::new(64.0, 0.0, 96.0, 96.0));
                 } else {
                     scene.set_paint(css::LIME);
                     scene.fill_rect(&kurbo::Rect::new(40.0, 40.0, 56.0, 56.0));
@@ -1915,12 +1918,24 @@ mod retention_tests {
         assert_eq!(stats.draws, 5);
         assert_eq!(stats.submits, 0);
         let pixels = readback(device, queue, output.texture());
-        let pixel = |x: usize| &pixels[48 * 512 + x * 4..48 * 512 + x * 4 + 4];
-        assert_eq!(pixel(4), [255, 0, 0, 255]);
-        let gray = pixel(28);
+        let pixel = |x: usize, y: usize| {
+            let start = y * READBACK_STRIDE as usize + x * 4;
+            &pixels[start..start + 4]
+        };
+        // The staggered clips expose the same red/white edge after each pass.
+        // Each blur spreads more of the red side onto the white side.
+        let [one, two, three] = [16, 48, 80].map(|y| pixel(68, y));
+        assert!(one[0] == 255 && one[1] < 255);
+        assert!(
+            one[0] > two[0] && two[0] > three[0],
+            "{one:?} {two:?} {three:?}"
+        );
+        assert_eq!(pixel(4, 48), [255, 0, 0, 255]);
+        let gray = pixel(28, 48);
+        assert_eq!(gray[3], 255);
         assert!(gray[0] > 0 && gray[0] == gray[1] && gray[1] == gray[2]);
-        assert!(pixel(39)[1] > gray[1] && pixel(39)[1] < pixel(48)[1]);
-        assert!(pixel(48)[1] > 240);
+        assert!(pixel(39, 48)[1] > gray[1] && pixel(39, 48)[1] < pixel(48, 48)[1]);
+        assert!(pixel(48, 48)[1] > 240);
     }
 
     #[test]
