@@ -501,6 +501,18 @@ pub(super) fn sidebar_top_level_icon_rect(item_rect: RECT, icon_size: i32) -> RE
     })
 }
 
+// The host owns desktop rows. Touch tabs keep the page's inks.
+pub(super) fn sidebar_item_colors(
+    bar: &WindowsShellTabBarLayout,
+    palette: &ShellPalette,
+) -> (u32, u32) {
+    if bar.position == WindowsShellTabBarPosition::Bottom || bar.tab_rail {
+        (bar.color, bar.selected_color)
+    } else {
+        (palette.text_muted, palette.accent)
+    }
+}
+
 /// Draws the indented lxapp leaves plus a parent-child guide. The guide stays
 /// outside the selected pill, so the group remains legible without another
 /// enclosing card.
@@ -512,6 +524,8 @@ pub(super) fn draw_sidebar_items(
     cursor: Option<(i32, i32)>,
     scroll_offset: i32,
 ) {
+    let palette = shell_palette();
+    let (normal, accent) = sidebar_item_colors(tabbar, &palette);
     if !tabbar.background_transparent && tabbar.paint_items_background && !tabbar.items.is_empty() {
         let last = sidebar_item_rect(rect, tabbar, tabbar.items.len() - 1, scroll_offset);
         fill_round_rect_aa(
@@ -563,7 +577,7 @@ pub(super) fn draw_sidebar_items(
                     bottom: item_rect.bottom - px(6),
                 },
                 2,
-                tabbar.selected_color,
+                accent,
             );
         } else {
             draw_step_hover(hdc, item_rect, px(6), steps, cursor);
@@ -576,9 +590,9 @@ pub(super) fn draw_sidebar_items(
             bottom: item_rect.bottom,
         };
         let text_color = if selected {
-            shell_palette().text_primary
+            palette.text_primary
         } else {
-            tabbar.color
+            normal
         };
         let icon_path = &item.icon_path;
         let icon_rect = centered_icon_rect(
@@ -590,11 +604,7 @@ pub(super) fn draw_sidebar_items(
             },
             sidebar_icon_size(),
         );
-        let icon_tint = if selected {
-            tabbar.selected_color
-        } else {
-            tabbar.color
-        };
+        let icon_tint = if selected { accent } else { normal };
         if icon_path.trim().is_empty() || !draw_tinted_icon(hdc, icon_path, icon_rect, icon_tint) {
             draw_default_app_icon(hdc, icon_rect);
         }

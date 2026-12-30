@@ -226,6 +226,7 @@ internal object LxAppBrowser {
         }
         overlayContainer = null
         contentHost = null
+        barColors.clear()
         bottomBar = null
         coverNotices()
         currentActivity = null
@@ -265,7 +266,7 @@ internal object LxAppBrowser {
         if (next != palette) {
             val flipped = next.dark != palette.dark
             palette = next
-            restyleChrome(activity)
+            restyleChrome()
             if (flipped) applyTabsAppearance()
         }
         assertBarGlyphs(activity)
@@ -296,25 +297,26 @@ internal object LxAppBrowser {
         }
     }
 
-    /** Rebuild the bar in the new palette; transient overlays just close. */
-    private fun restyleChrome(activity: Activity) {
-        val container = overlayContainer ?: return
-        closeOverflowMenu()
-        closeTabSwitcher()
-        container.setBackgroundColor(palette.canvas)
-        val oldBar = bottomBar ?: return
-        val typing = addressField?.takeIf { it.hasFocus() }?.text?.toString()
-        val bar = buildBottomBar(activity, activity.resources.displayMetrics.density)
-        val index = container.indexOfChild(oldBar)
-        container.removeView(oldBar)
-        container.addView(bar, index)
-        bottomBar = bar
-        applyActiveModeChrome(activity)
-        if (typing != null) {
-            addressField?.setText(typing)
-        } else {
-            refreshChromeFromActiveWebView()
+    private class Colors {
+        private val paints = mutableListOf<() -> Unit>()
+
+        fun bind(paint: () -> Unit) {
+            paints.add(paint)
+            paint()
         }
+
+        fun refresh() = paints.forEach { it() }
+        fun clear() = paints.clear()
+    }
+
+    private val barColors = Colors()
+    private val popupColors = Colors()
+
+    private fun restyleChrome() {
+        overlayContainer?.setBackgroundColor(palette.canvas)
+        barColors.refresh()
+        popupColors.refresh()
+        addressIcon?.takeIf { it.visibility == View.VISIBLE }?.setColorFilter(palette.warning)
     }
 
     private fun assertBarGlyphs(activity: Activity) {
@@ -444,9 +446,9 @@ internal object LxAppBrowser {
                 bottomMargin = 0
             }
             background = GradientDrawable().apply {
-                setColor(palette.bar)
+                barColors.bind { setColor(palette.bar) }
                 cornerRadius = 0f
-                setStroke(maxOf(1, (0.5f * density).toInt()), palette.stroke)
+                barColors.bind { setStroke(maxOf(1, (0.5f * density).toInt()), palette.stroke) }
             }
             elevation = 0f
             setPadding(dp(activity, 12), dp(activity, 6), dp(activity, 12), dp(activity, 6))
@@ -470,7 +472,7 @@ internal object LxAppBrowser {
                 1f
             )
             background = GradientDrawable().apply {
-                setColor(palette.pill)
+                barColors.bind { setColor(palette.pill) }
                 cornerRadius = dp(activity, 18).toFloat()
             }
             setPadding(dp(activity, 12), 0, dp(activity, 4), 0)
@@ -482,15 +484,15 @@ internal object LxAppBrowser {
             }
             scaleType = ImageView.ScaleType.CENTER_INSIDE
             setImageResource(R.drawable.icon_lock)
-            setColorFilter(palette.secondaryIcon)
+            barColors.bind { setColorFilter(palette.secondaryIcon) }
             isFocusable = false
             isClickable = false
         }
         val addrField = EditText(activity).apply {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            setTextColor(palette.text)
-            setHintTextColor(palette.hint)
+            barColors.bind { setTextColor(palette.text) }
+            barColors.bind { setHintTextColor(palette.hint) }
             hint = Lingxia.localizedString(activity, R.string.lx_browser_address_placeholder)
             setSingleLine(true)
             maxLines = 1
@@ -518,7 +520,7 @@ internal object LxAppBrowser {
                 }
             }
         }
-        val refreshBtn = createIconButton(activity, R.drawable.icon_browser_refresh, R.string.lx_common_refresh, 32, palette.secondaryIcon) {
+        val refreshBtn = createIconButton(activity, R.drawable.icon_browser_refresh, R.string.lx_common_refresh, 32, Palette::secondaryIcon) {
             reloadActiveTab()
         }
 
@@ -537,26 +539,26 @@ internal object LxAppBrowser {
                 1f
             )
         }
-        val backBtn = createIconButton(activity, R.drawable.icon_back, R.string.lx_common_back, 32, palette.secondaryIcon) {
+        val backBtn = createIconButton(activity, R.drawable.icon_back, R.string.lx_common_back, 32, Palette::secondaryIcon) {
             navigateBack()
         }
-        val fwdBtn = createIconButton(activity, R.drawable.icon_forward, R.string.lx_common_forward, 32, palette.secondaryIcon) {
+        val fwdBtn = createIconButton(activity, R.drawable.icon_forward, R.string.lx_common_forward, 32, Palette::secondaryIcon) {
             navigateForward()
         }
-        val plusBtn = createIconButton(activity, R.drawable.icon_plus, R.string.lx_browser_new_tab, 34, palette.icon) {
+        val plusBtn = createIconButton(activity, R.drawable.icon_plus, R.string.lx_browser_new_tab, 34, Palette::icon) {
             openNewTab(activity)
         }
         val tabsBtn = createTabsButton(activity) {
             showTabSwitcher(activity)
         }
-        val menuBtn = createIconButton(activity, R.drawable.icon_menu, R.string.lx_capsule_more, 34, palette.icon) { anchor ->
+        val menuBtn = createIconButton(activity, R.drawable.icon_menu, R.string.lx_capsule_more, 34, Palette::icon) { anchor ->
             showOverflowMenu(activity, anchor)
         }
-        val closeBtn = createIconButton(activity, R.drawable.icon_close_x, R.string.lx_common_close, 34, palette.icon) {
+        val closeBtn = createIconButton(activity, R.drawable.icon_close_x, R.string.lx_common_close, 34, Palette::icon) {
             dismiss()
         }
 
-        val asideRefreshBtn = createIconButton(activity, R.drawable.icon_browser_refresh, R.string.lx_common_refresh, 32, palette.icon) {
+        val asideRefreshBtn = createIconButton(activity, R.drawable.icon_browser_refresh, R.string.lx_common_refresh, 32, Palette::icon) {
             reloadActiveTab()
         }
         asideRefreshBtn.visibility = View.GONE
@@ -893,7 +895,7 @@ internal object LxAppBrowser {
         closeTabSwitcher()
 
         val overlay = browserOverlay(activity, R.string.lx_browser_tabs, ::closeTabSwitcher).apply {
-            setBackgroundColor(palette.scrim)
+            popupColors.bind { setBackgroundColor(palette.scrim) }
         }
         // Edge-to-edge bottom sheet: flush with the screen sides/bottom, only
         // the top corners rounded, content padded past the navigation bar.
@@ -908,7 +910,7 @@ internal object LxAppBrowser {
                 gravity = Gravity.BOTTOM
             }
             background = GradientDrawable().apply {
-                setColor(palette.surface)
+                popupColors.bind { setColor(palette.surface) }
                 cornerRadii = floatArrayOf(
                     dp(activity, 16).toFloat(), dp(activity, 16).toFloat(),
                     dp(activity, 16).toFloat(), dp(activity, 16).toFloat(),
@@ -932,14 +934,14 @@ internal object LxAppBrowser {
         }
         header.addView(TextView(activity).apply {
             text = Lingxia.localizedString(activity, R.string.lx_browser_tabs)
-            setTextColor(palette.title)
+            popupColors.bind { setTextColor(palette.title) }
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
         // New tabs are self mode; hide the affordance while an aside is active.
         if (!isAsideActive) {
-            header.addView(createIconButton(activity, R.drawable.icon_plus, R.string.lx_browser_new_tab, 34, palette.icon) {
+            header.addView(createIconButton(activity, R.drawable.icon_plus, R.string.lx_browser_new_tab, 34, Palette::icon, popupColors) {
                 closeTabSwitcher()
                 openNewTab(activity)
             })
@@ -985,7 +987,7 @@ internal object LxAppBrowser {
                 dp(activity, 52)
             )
             background = GradientDrawable().apply {
-                setColor(if (isActive) palette.activeRow else Color.TRANSPARENT)
+                popupColors.bind { setColor(if (isActive) palette.activeRow else Color.TRANSPARENT) }
                 cornerRadius = dp(activity, 8).toFloat()
             }
             setPadding(dp(activity, 10), 0, dp(activity, 4), 0)
@@ -994,13 +996,13 @@ internal object LxAppBrowser {
 
             addView(TextView(activity).apply {
                 text = tabTitle(activity, tabId)
-                setTextColor(palette.title)
+                popupColors.bind { setTextColor(palette.title) }
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
                 setSingleLine(true)
                 ellipsize = TextUtils.TruncateAt.END
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             })
-            addView(createIconButton(activity, R.drawable.icon_close_x, R.string.lx_surface_close, 32, palette.secondaryIcon) {
+            addView(createIconButton(activity, R.drawable.icon_close_x, R.string.lx_surface_close, 32, Palette::secondaryIcon, popupColors) {
                 closeTab(tabId)
                 if (isShowing()) {
                     showTabSwitcher(activity)
@@ -1011,11 +1013,13 @@ internal object LxAppBrowser {
 
     private fun closeTabSwitcher() {
         tabSwitcher?.let { removeBrowserOverlay(it, tabsBadge?.parent as? View) }
+        if (tabSwitcher != null) popupColors.clear()
         tabSwitcher = null
     }
 
     private fun closeOverflowMenu() {
         overflowMenu?.let { removeBrowserOverlay(it, menuButton) }
+        if (overflowMenu != null) popupColors.clear()
         overflowMenu = null
     }
 
@@ -1074,9 +1078,9 @@ internal object LxAppBrowser {
                 this.bottomMargin = bottomMargin
             }
             background = GradientDrawable().apply {
-                setColor(palette.surface)
+                popupColors.bind { setColor(palette.surface) }
                 cornerRadius = dp(activity, 12).toFloat()
-                setStroke(dp(activity, 1), palette.stroke)
+                popupColors.bind { setStroke(dp(activity, 1), palette.stroke) }
             }
             elevation = dp(activity, 14).toFloat()
             setPadding(dp(activity, 6), dp(activity, 6), dp(activity, 6), dp(activity, 6))
@@ -1145,11 +1149,11 @@ internal object LxAppBrowser {
                 }
                 scaleType = ImageView.ScaleType.CENTER_INSIDE
                 setImageResource(resId)
-                setColorFilter(palette.icon)
+                popupColors.bind { setColorFilter(palette.icon) }
             })
             addView(TextView(activity).apply {
                 text = title
-                setTextColor(palette.title)
+                popupColors.bind { setTextColor(palette.title) }
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
                 includeFontPadding = false
                 layoutParams = LinearLayout.LayoutParams(
@@ -1428,7 +1432,7 @@ internal object LxAppBrowser {
             layoutParams = FrameLayout.LayoutParams(dp(activity, 24), dp(activity, 24), Gravity.CENTER)
             scaleType = ImageView.ScaleType.CENTER_INSIDE
             setImageResource(R.drawable.icon_tabs)
-            setColorFilter(palette.icon)
+            barColors.bind { setColorFilter(palette.icon) }
         })
         val badge = TextView(activity).apply {
             layoutParams = FrameLayout.LayoutParams(
@@ -1439,7 +1443,7 @@ internal object LxAppBrowser {
             background = null
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, 0)
-            setTextColor(palette.icon)
+            barColors.bind { setTextColor(palette.icon) }
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             includeFontPadding = false
@@ -1457,7 +1461,8 @@ internal object LxAppBrowser {
         resId: Int,
         @StringRes name: Int,
         sizeDp: Int,
-        tint: Int,
+        tint: (Palette) -> Int,
+        colors: Colors = barColors,
         onClick: (View) -> Unit
     ): ImageView {
         return ImageView(activity).apply {
@@ -1469,7 +1474,7 @@ internal object LxAppBrowser {
             setPadding(dp(activity, 6), dp(activity, 6), dp(activity, 6), dp(activity, 6))
             nameWhenAsked(name)
             setImageResource(resId)
-            setColorFilter(tint)
+            colors.bind { setColorFilter(tint(palette)) }
             val outValue = TypedValue()
             activity.theme.resolveAttribute(
                 android.R.attr.selectableItemBackgroundBorderless, outValue, true

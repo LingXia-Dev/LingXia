@@ -99,6 +99,14 @@ final class LxAppViewController: UIViewController, ObservableObject {
         sheetDismissHandler != nil
     }
 
+    // A sheet and its opener keep painting their own bars while the sheet has focus.
+    lazy var navigationState = isSheetHosted ? NavigationBarStateManager() : NavigationBarStateManager.shared
+    private var hostedAppId: String?
+    var chromeAppId: String? { hostedAppId ?? currentTabBar?.appId ?? LxAppCore.currentAppId }
+    var chromePath: String {
+        chromeAppId == LxAppCore.currentAppId ? getCurrentPath() : navigationState.currentPath
+    }
+
     private var statusBarHeight: CGFloat {
         return isSheetHosted ? 0 : LxAppTheme.getStatusBarHeight()
     }
@@ -154,8 +162,14 @@ final class LxAppViewController: UIViewController, ObservableObject {
 
         setupUI()
 
-        // Custom-page status bar glyphs follow resolved appearance; refresh
-        // them when the host trait flips.
+        registerForTraitChanges([HostRolesTrait.self]) { (self: Self, _: UITraitCollection) in
+            guard let appId = self.chromeAppId, self.rootContainer != nil else { return }
+            UIView.performWithoutAnimation {
+                self.updateNavigationBarContent(appId: appId, path: self.chromePath)
+                self.currentTabBar?.restyle()
+                self.restylePage()
+            }
+        }
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _: UITraitCollection) in
             self.setNeedsStatusBarAppearanceUpdate()
         }
@@ -165,10 +179,10 @@ final class LxAppViewController: UIViewController, ObservableObject {
         super.viewDidAppear(animated)
 
         // Apply transparency and styling for current app
-        if let currentAppId = LxAppCore.currentAppId {
+        if let currentAppId = chromeAppId, currentAppId == LxAppCore.currentAppId {
             // CRITICAL FIX: Ensure NavigationBarStateManager is updated before applying styling
             let currentPath = LxAppCore.getCurrentPath()
-            NavigationBarStateManager.shared.updateState(appId: currentAppId, path: currentPath)
+            navigationState.updateState(appId: currentAppId, path: currentPath)
             applyAppStyling(for: currentAppId)
             _ = applyOrientationFromRuntime(for: currentAppId)
         }
@@ -274,13 +288,13 @@ final class LxAppViewController: UIViewController, ObservableObject {
     private func resolvedCanvasColor() -> UIColor {
         // A GPU page names its own floor.
         if let chrome = (activeGpuView as? GpuPageView)?.hostChrome { return chrome.canvas }
-        let appId = LxAppCore.currentAppId
+        let appId = chromeAppId
         let dark = appId.flatMap { LxAppAppearanceRegistry.resolvedDark(appId: $0) } ?? false
 
-        if let floor = WebViewManager.floor(appId: appId, shown: getCurrentWebView()?.pageWebTag ?? "") {
+        if let floor = WebViewManager.floor(appId: appId, shown: presentedWebView?.pageWebTag ?? "") {
             return floor
         }
-        if let underPage = getCurrentWebView()?.underPageBackgroundColor {
+        if let underPage = presentedWebView?.underPageBackgroundColor {
             return underPage
         }
         return UIColor.systemBackground.resolvedColor(
@@ -396,6 +410,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
 
         // Set current app ID immediately to ensure all subsequent logic
         // operates on the correct app context.
+        hostedAppId = appId
         LxAppCore.setCurrentApp(appId: appId, path: path, pageInstanceId: pageInstanceId)
 
         // Update NavigationBar state and UI
@@ -547,6 +562,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
             return
         }
         currentSessionId = sessionId
+        hostedAppId = appId
 
         // Capture the outgoing app's page first: once the current app switches,
         // `getCurrentWebView()` already returns a recalled app's own page and
@@ -832,7 +848,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
         if currentTabBar == nil {
             currentTabBar = createTabBar(config: tabConfig, appId: appId)
         } else {
-            currentTabBar?.refreshLayout()
+            currentTabBar?.restyle()
         }
         updateCapsulePlacement()
         applyBarChrome()
@@ -879,7 +895,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
     /// Whether the top tab bar stands in the navigation row. A shown navigation bar keeps the row:
     /// its title is centred where the tabs would be, and its opaque plate would cover their material.
     private func sharesNavigationRow() -> Bool {
-        let navigation = NavigationBarStateManager.shared
+        let navigation = navigationState
         // A sheet's lxapp publishes its own state; the main's bar stays where it is meanwhile.
         guard let bar = currentTabBar, navigation.currentAppId == bar.appId,
               let state = navigation.currentState else { return sharedNavigationRow }
@@ -938,8 +954,10 @@ final class LxAppViewController: UIViewController, ObservableObject {
     }
 
     private func updateWebViewBottomInset(for appId: String) {
-        currentWebViewBottomConstraint?.constant = -standardTabBarInset(for: appId)
-        getCurrentWebView()?.setNeedsLayout()
+        let bottom = -standardTabBarInset(for: appId)
+        guard let constraint = currentWebViewBottomConstraint, constraint.constant != bottom else { return }
+        constraint.constant = bottom
+        presentedWebView?.setNeedsLayout()
     }
 
     private func hideCurrentLxApp() {
@@ -1147,8 +1165,8 @@ final class LxAppViewController: UIViewController, ObservableObject {
     /// This prevents timing issues where navigationAreaHeight might not be updated yet
     private func calculateTopOffset(for appId: String, path: String) -> CGFloat {
         // Get the NavigationBar state for this specific page
-        NavigationBarStateManager.shared.updateState(appId: appId, path: path)
-        let state = NavigationBarStateManager.shared.currentState
+        navigationState.updateState(appId: appId, path: path)
+        let state = navigationState.currentState
 
         let showNavbar = state?.show_navbar ?? false
 
@@ -1177,11 +1195,16 @@ final class LxAppViewController: UIViewController, ObservableObject {
         let existingTopPins = rootContainer.constraints.filter {
             $0.firstItem === webView && $0.firstAttribute == .top
         }
+        let actualTopOffset = max(tabletWebTop, topOffset ?? navigationAreaHeight)
+        if existingTopPins.count == 1, let pin = existingTopPins.first,
+           pin.secondItem === rootContainer, pin.secondAttribute == .top,
+           pin.constant == actualTopOffset {
+            currentWebViewTopConstraint = pin
+            return
+        }
         NSLayoutConstraint.deactivate(existingTopPins)
         existingTopPins.forEach { rootContainer.removeConstraint($0) }
 
-        // Use provided topOffset or calculate from current state
-        let actualTopOffset = max(tabletWebTop, topOffset ?? navigationAreaHeight)
         let newConstraint = webView.topAnchor.constraint(equalTo: rootContainer.topAnchor, constant: actualTopOffset)
         newConstraint.isActive = true
 
@@ -1211,8 +1234,8 @@ final class LxAppViewController: UIViewController, ObservableObject {
     /// where the outgoing page's layout must not move and the bar swaps its
     /// content while translated off-screen.
     private func updateNavigationBarContent(appId: String, path: String) {
-        NavigationBarStateManager.shared.updateState(appId: appId, path: path)
-        globalNavigationBar?.updateWithState(NavigationBarStateManager.shared.currentState)
+        navigationState.updateState(appId: appId, path: path)
+        globalNavigationBar?.updateWithState(navigationState.currentState)
         setNeedsStatusBarAppearanceUpdate()
     }
 
@@ -1222,8 +1245,8 @@ final class LxAppViewController: UIViewController, ObservableObject {
             return
         }
 
-        NavigationBarStateManager.shared.updateState(appId: appId, path: path)
-        let state = NavigationBarStateManager.shared.currentState
+        navigationState.updateState(appId: appId, path: path)
+        let state = navigationState.currentState
 
         navigationBar.updateWithState(state)
         applyBarChrome()
@@ -1294,17 +1317,9 @@ final class LxAppViewController: UIViewController, ObservableObject {
         }
 
         // Window transparency
-        if let window = view.window {
+        if !isSheetHosted, let window = view.window {
             window.backgroundColor = UIColor.clear
             window.isOpaque = false
-        }
-
-        // All windows in scene
-        if let windowScene = view.window?.windowScene {
-            for window in windowScene.windows {
-                window.backgroundColor = UIColor.clear
-                window.isOpaque = false
-            }
         }
 
         // Navigation controller transparency
@@ -1336,7 +1351,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
         // them when the destination page owns a native navbar; otherwise the
         // navbar's asynchronous SwiftUI redraw can reveal the black compositor
         // backing left behind the transparent window.
-        if let window = view.window {
+        if !isSheetHosted, let window = view.window {
             window.backgroundColor = canvas
             window.isOpaque = true
         }
@@ -1346,8 +1361,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
         }
 
         // Configure current WebView only - no need to iterate all apps
-        if LxAppCore.currentAppId != nil,
-           let webView = getCurrentWebView() {
+        if let webView = presentedWebView {
             configureWebView(webView)
         }
     }
@@ -1421,6 +1435,12 @@ final class LxAppViewController: UIViewController, ObservableObject {
         }
     }
 
+    private func restylePage() {
+        if activeGpuView != nil || view.isOpaque { setOpaqueBackgrounds() }
+        pullToRefreshHelper?.restyle()
+        asideRegion?.restyle()
+    }
+
     private func setupNotificationObservers() {
         gpuChromeObserver = NotificationCenter.default.addObserver(
             forName: GpuHostChrome.changed, object: nil, queue: .main
@@ -1428,9 +1448,11 @@ final class LxAppViewController: UIViewController, ObservableObject {
             let page = notification.object as? UIView
             MainActor.assumeIsolated {
                 guard let self, page != nil, page === self.activeGpuView else { return }
-                self.setOpaqueBackgrounds()
-                self.applyBarChrome()
-                self.setNeedsStatusBarAppearanceUpdate()
+                UIView.performWithoutAnimation {
+                    self.applyBarChrome()
+                    self.restylePage()
+                    self.setNeedsStatusBarAppearanceUpdate()
+                }
             }
         }
         closeAppObserver = NotificationCenter.default.addObserver(
@@ -1464,15 +1486,20 @@ final class LxAppViewController: UIViewController, ObservableObject {
                 // observer but before setupUI created the containers. Rust
                 // retains the patch; the first navigation reads the latest
                 // state. Still complete its waiter below while unmounted.
-                if let appId, appId == LxAppCore.currentAppId,
+                if let appId, appId == self.chromeAppId,
                    self.isViewLoaded, self.rootContainer != nil {
-                    let path = self.getCurrentPath()
+                    let path = self.chromePath
                     self.updateTabBar(for: appId, path: path)
                     self.updateNavigationBar(appId: appId, path: path)
                     self.bringUIElementsToFront()
                     // Appearance changes arrive through this notification too;
                     // restyle so every canvas follows the resolved scheme.
-                    self.applyAppStyling(for: appId)
+                    if appId == LxAppCore.currentAppId {
+                        self.applyAppStyling(for: appId)
+                        self.asideRegion?.restyle()
+                    } else {
+                        self.restylePage()
+                    }
                 }
                 if let appId {
                     TabBarUpdateWaiters.complete(appId)
@@ -1496,9 +1523,8 @@ final class LxAppViewController: UIViewController, ObservableObject {
         if let chrome = (activeGpuView as? GpuPageView)?.hostChrome {
             return chrome.dark ? .lightContent : .darkContent
         }
-        let currentPath = LxAppCore.getCurrentPath()
-        let transparent = shouldUseTransparentMode(for: LxAppCore.currentAppId ?? "", path: currentPath)
-        let navState = NavigationBarStateManager.shared.currentState
+        let transparent = shouldUseTransparentMode(for: chromeAppId ?? "", path: chromePath)
+        let navState = navigationState.currentState
 
         // When navbar is hidden, the resolved page-chrome foreground governs
         // the glyphs.
@@ -1509,9 +1535,9 @@ final class LxAppViewController: UIViewController, ObservableObject {
             case "white", "light":
                 return .lightContent
             default:
-                // Unset / "auto": follow the system theme so theme-adaptive
-                // pages stay legible in both modes.
-                return traitCollection.userInterfaceStyle == .dark ? .lightContent : .darkContent
+                let dark = chromeAppId.flatMap { LxAppAppearanceRegistry.resolvedDark(appId: $0) }
+                    ?? (traitCollection.userInterfaceStyle == .dark)
+                return dark ? .lightContent : .darkContent
             }
         }
 
@@ -1532,7 +1558,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
     }
 
     public override var preferredStatusBarUpdateAnimation: UIStatusBarAnimation {
-        return .fade
+        return UIView.areAnimationsEnabled ? .fade : .none
     }
 
     public override func setNeedsStatusBarAppearanceUpdate() {
@@ -1674,7 +1700,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
             return
         }
 
-        globalNavigationBar = LingXiaNavigationBar(includesStatusBar: !isSheetHosted)
+        globalNavigationBar = LingXiaNavigationBar(includesStatusBar: !isSheetHosted, stateManager: navigationState)
         globalNavigationBar?.translatesAutoresizingMaskIntoConstraints = false
         rootContainer.addSubview(globalNavigationBar!)
 

@@ -67,7 +67,7 @@ function resolveCanvasColor(appId: string, webTag: string, dark: boolean, revisi
 }
 
 /** A theme role as ARGB, or `fallback` before the runtime is up. */
-function resolveRoleArgb(appId: string, role: string, dark: boolean, fallback: number): number {
+function resolveRoleArgb(appId: string, role: string, dark: boolean, fallback: number, _revision: number): number {
   try {
     const hex: string = themeRole(appId, role, dark);
     if (hex.length !== 7 && hex.length !== 9) {
@@ -82,7 +82,7 @@ function resolveRoleArgb(appId: string, role: string, dark: boolean, fallback: n
 }
 
 /** A theme role as a colour, or `fallback` before the runtime is up. */
-function resolveRole(appId: string, role: string, dark: boolean, fallback: ResourceColor): ResourceColor {
+function resolveRole(appId: string, role: string, dark: boolean, fallback: ResourceColor, _revision: number): ResourceColor {
   try {
     const color: string = themeRole(appId, role, dark);
     return color.length > 0 ? color : fallback;
@@ -95,7 +95,10 @@ function resolveRole(appId: string, role: string, dark: boolean, fallback: Resou
 const COMPACT_MAX_VP = 600;
 
 /** The pull-to-refresh spinner: the theme's `accent`; empty keeps the system colour. */
-function resolveRefreshIndicatorColor(appId: string, dark: boolean): string {
+function resolveRefreshIndicatorColor(appId: string, dark: boolean, _revision: number, accent: number): string {
+  if (accent !== 0) {
+    return '#' + (accent >>> 0).toString(16).padStart(8, '0');
+  }
   try {
     return themeRole(appId, 'accent', dark);
   } catch (_error) {
@@ -719,7 +722,7 @@ export struct LxAppContainer {
    * This is the data-driven update mechanism
    */
   public refreshTabBarData() {
-    this.tabBarState = null;
+    const previous: TabBarState | null = this.tabBarState;
     this.loadTabBarState();
 
     // Rust manages selected_index, just use it directly
@@ -727,7 +730,14 @@ export struct LxAppContainer {
       this.selectedTabIndex = this.tabBarState.selectedIndex;
     }
 
-    this.tabBarRefreshKey++;
+    // Replacing the whole bar also dismisses its open overflow.
+    const next: TabBarState | null = this.tabBarState;
+    if (!previous || !next || previous.position !== next.position || previous.dimension !== next.dimension ||
+      previous.selectedIndex !== next.selectedIndex || previous.overflowStartIndex !== next.overflowStartIndex ||
+      (previous.backgroundColor >>> 24) !== (next.backgroundColor >>> 24) ||
+      JSON.stringify(previous.items) !== JSON.stringify(next.items)) {
+      this.tabBarRefreshKey++;
+    }
     this.barsRedrawn();
     const bg: number | undefined = this.tabBarState?.backgroundColor;
     const dim: number | undefined = this.tabBarState?.dimension;
@@ -1236,11 +1246,11 @@ export struct LxAppContainer {
           onLensTarget: (slot: number, duration: number): void => this.moveLens(slot, duration),
           keyboardUp: this.capsuleHidden(),
           awaitingFrame: this.frameAwaitedTag !== '' && this.frameAwaitedTag === this.currentWebTag,
-          plateColor: resolveRole(this.appId, 'surface', this.appearanceDark, '#FFFFFF'),
-          edgeColor: resolveRole(this.appId, 'line', this.appearanceDark, '#DDDDDD'),
-          plateTextArgb: resolveRoleArgb(this.appId, 'text', this.appearanceDark, 0xFF172033),
-          plateAccentArgb: resolveRoleArgb(this.appId, 'accent', this.appearanceDark, 0),
-          dark: this.appearanceDark,
+          plateColor: resolveRole(this.appId, 'surface', this.appearanceDark, '#FFFFFF', this.rolesRevision),
+          edgeColor: resolveRole(this.appId, 'line', this.appearanceDark, '#DDDDDD', this.rolesRevision),
+          plateTextArgb: resolveRoleArgb(this.appId, 'text', this.appearanceDark, 0xFF172033, this.rolesRevision),
+          plateAccentArgb: resolveRoleArgb(this.appId, 'accent', this.appearanceDark, 0, this.rolesRevision),
+          dark: this.currentGpuChrome()?.dark ?? this.appearanceDark,
           onTabSelected: (appId: string, index: number, item: TabBarItem): void => this.handleTabSelected(index)
         })
           // Above the left-edge swipe strip so the first tab stays tappable.
@@ -1536,7 +1546,8 @@ export struct LxAppContainer {
     RefreshHeader({
       isRefreshing: this.isRefreshing,
       pullProgress: Math.min(1, this.pullOffsetVp / PULL_TRIGGER_VP),
-      spinnerColor: resolveRefreshIndicatorColor(this.appId, this.appearanceDark)
+      spinnerColor: resolveRefreshIndicatorColor(this.appId, this.appearanceDark, this.rolesRevision,
+        this.currentGpuChrome()?.accent ?? 0)
     })
       .offset({ y: this.getCurrentNavTop() })
       // A GPU page reaches under the navbar, so moved down it still covers this strip.
@@ -2265,6 +2276,7 @@ export struct LxAppContainer {
           webTag: webTag,
           controller: controller,
           appearanceDark: this.pageAppearanceDark(webTag),
+          floor: resolveCanvasColor(this.appId, webTag, this.pageAppearanceDark(webTag), this.rolesRevision),
           renderVisibility: this.getRenderVisibility(webTag),
           renderTranslate: this.getRenderTranslation(webTag),
           renderMargin: this.getRenderMargin(webTag),

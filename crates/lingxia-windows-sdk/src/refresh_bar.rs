@@ -559,6 +559,32 @@ impl Paint {
     }
 }
 
+#[cfg(feature = "components")]
+pub(crate) fn restyle(
+    host: HWND,
+    color: fn(&str) -> Option<u32>,
+    page_visible: &dyn Fn(&str) -> bool,
+) {
+    let keys: Vec<_> = bars()
+        .iter()
+        .filter(|(_, bar)| bar.host == handle(host))
+        .map(|(key, _)| key.clone())
+        .collect();
+    let mut changed = false;
+    for key in keys {
+        let rgb = color(&key).unwrap_or(DEFAULT_RGB);
+        with_bar(&key, |bar| {
+            if bar.host == handle(host) && bar.rgb != rgb {
+                bar.rgb = rgb;
+                changed = true;
+            }
+        });
+    }
+    if changed {
+        tick(host, page_visible);
+    }
+}
+
 /// One frame for every bar on `host`; a page `page_visible` rejects keeps its
 /// refresh but not its bar.
 pub(crate) fn tick(host: HWND, page_visible: &dyn Fn(&str) -> bool) {

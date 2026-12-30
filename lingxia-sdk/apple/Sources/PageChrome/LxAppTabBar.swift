@@ -38,6 +38,33 @@ extension TabBar {
     }
 }
 
+/// A palette change leaves the strip's cells and its open overflow in place.
+private struct TabContents: Equatable {
+    private struct Item: Equatable {
+        let index: Int
+        let path, text, icon, badge: String
+        let dot: Bool
+    }
+
+    private let items: [Item]
+    private let position, presentation, dimension, overflow, selection: Int32
+    private let visible, transparent: Bool
+
+    init(_ bar: TabBar, _ tabs: [TabBarItem]) {
+        position = bar.position
+        presentation = bar.presentation
+        dimension = bar.dimension
+        overflow = bar.overflow_start_index
+        selection = bar.selected_index
+        visible = bar.is_visible
+        transparent = TabBarHelper.isTransparent(bar.background_color)
+        items = tabs.map {
+            Item(index: $0.cachedIndex, path: $0.cachedPagePath, text: $0.cachedText,
+                 icon: $0.cachedIconPath, badge: $0.badge.toString(), dot: $0.has_red_dot)
+        }
+    }
+}
+
 enum TabBarPosition {
     case bottom, left, right
 }
@@ -837,6 +864,7 @@ private final class CapsuleTabButton: UIButton {
 @MainActor
 class iOSTabBarWrapper: UIView, TabBarProtocol {
     private var tabBarConfig: TabBar?
+    private var contents: TabContents?
     var appId: String = ""
     private var selectedIndex: Int = 0
     private var onTabSelectedCallback: ((Int, String) -> Void)?
@@ -853,7 +881,10 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
 
     /// A GPU page's palette; while that page is on screen it paints the bar in place of the configured colours.
     var chrome: GpuHostChrome? {
-        didSet { if chrome != oldValue { refreshLayout() } }
+        didSet {
+            guard chrome != oldValue else { return }
+            if chrome != nil, oldValue != nil { restyle() } else { refreshLayout() }
+        }
     }
     /// The GPU page under the bar has no frame on screen yet, so no material under the capsule.
     var awaitingFrame = false {
@@ -862,6 +893,9 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
     /// The theme's text, for items over the page's glass, which is guarded for it. The selected
     /// one takes the accent, over the indicator plate.
     private var glassInk: UIColor?
+    private var paintItems: [(ItemInk) -> Void] = []
+    private weak var barLine: UIView?
+    private weak var plateContact: UIView?
 
     /// Immersive horizontal bars share the same capsule in both size classes.
     static func usesCapsule(_ config: TabBar) -> Bool {
@@ -946,7 +980,7 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
     }
 
     private func itemInk(config: TabBar) -> ItemInk {
-        let dark = WebViewManager.resolvedDarkAppearance(appId: appId)
+        let dark = chrome?.dark ?? WebViewManager.resolvedDarkAppearance(appId: appId)
         // The selection shades the glass, as the system bar's does, and the accent marks the item.
         let pill = { (text: UIColor) in
             dark ? UIColor.black.withAlphaComponent(0x3D / 255) : text.withAlphaComponent(0x1F / 255)
@@ -1123,7 +1157,15 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
         }
     }
 
+    func restyle() {
+        refreshLayout(colorsOnly: true)
+    }
+
     func refreshLayout() {
+        refreshLayout(colorsOnly: false)
+    }
+
+    private func refreshLayout(colorsOnly: Bool) {
         // Get fresh config from Rust instead of using cached tabBarConfig
         guard var freshConfig = getTabBar(appId) else {
             dismissOverflowPanel()
@@ -1142,7 +1184,9 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
             freshConfig.selected_color = chrome.accent.toARGB()
             freshConfig.border_style = chrome.barLine.toARGB()
         }
-        // Update cached config with fresh data
+        let items = freshConfig.getItems(appId: appId)
+        let next = TabContents(freshConfig, items)
+        let repaint = colorsOnly && contents == next && selectedIndex == Int(freshConfig.selected_index)
         self.tabBarConfig = freshConfig
 
         // Update selected index from fresh config
@@ -1153,12 +1197,23 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
         self.layer.backgroundColor = bgColor.cgColor
         self.isOpaque = ((freshConfig.background_color >> 24) & 0xFF) == 0xFF
 
-        let items = freshConfig.getItems(appId: appId)
+        if repaint {
+            barLine?.backgroundColor = PlatformColor(argb: freshConfig.border_style)
+            let ink = itemInk(config: freshConfig)
+            paintItems.forEach { $0(ink) }
+            if capsule, let capsuleView {
+                paintCapsulePlate(capsuleView)
+                lens.backgroundColor = ink.pill
+                paintCapsuleCells()
+            }
+            overflowPanel?.restyle(config: freshConfig, appId: appId, popover: capsulePopover(config: freshConfig))
+            NotificationCenter.default.post(name: GpuHostChrome.barChanged, object: self)
+            return
+        }
         if capsuleHidden || overflowStart(itemCount: items.count, config: freshConfig) < 0 {
             dismissOverflowPanel()
         }
 
-        // Always recreate layout to ensure fresh badge/red dot data.
         // Do not dismiss an open overflow card here: switchTab chrome sync
         // (and the new page's onShow) would close a card the user just opened.
         setupUIKitLayout(items: items, config: freshConfig)
@@ -1172,6 +1227,8 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
         self.alpha = freshConfig.is_visible && !capsuleHidden ? 1.0 : 0.0
         if !freshConfig.is_visible {
             dismissOverflowPanel()
+        } else {
+            overflowPanel?.restyle(config: freshConfig, appId: appId, popover: capsulePopover(config: freshConfig))
         }
     }
 
@@ -1184,6 +1241,8 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
     }
 
     private func setupUIKitLayout(items: [TabBarItem], config: TabBar) {
+        contents = TabContents(config, items)
+        paintItems.removeAll()
         subviews.forEach { $0.removeFromSuperview() }
 
         let containerView = UIView()
@@ -1213,6 +1272,7 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
         // A GPU page's bottom bar meets the page with its bar line, as the navigation bar does.
         if chrome != nil, !isVertical, isOpaque {
             let line = UIView()
+            barLine = line
             line.backgroundColor = PlatformColor(argb: config.border_style)
             line.translatesAutoresizingMaskIntoConstraints = false
             addSubview(line)
@@ -1404,6 +1464,20 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
         return true
     }
 
+    private func paintCapsulePlate(_ plate: UIView) {
+        if glassInk == nil {
+            let dark = chrome?.dark ?? WebViewManager.resolvedDarkAppearance(appId: appId)
+            let surface = WebViewManager.declaredRoleColor(appId: appId, role: "surface", dark: dark)
+                ?? .systemBackground
+            plate.backgroundColor = surface
+            plateContact?.backgroundColor = surface
+            plate.layer.borderColor = (WebViewManager.declaredRoleColor(appId: appId, role: "line", dark: dark)
+                ?? .separator).cgColor
+        } else if awaitingFrame, let chrome {
+            plate.backgroundColor = chrome.bar.withAlphaComponent(1)
+        }
+    }
+
     private func setupCapsuleLayout(items: [TabBarItem], config: TabBar, containerView: UIView) {
         let layout = capsuleLayout(itemCount: items.count, config: config)
         let slots = layout.fold >= 0 ? layout.fold + 1 : items.count
@@ -1413,18 +1487,11 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
         plate.translatesAutoresizingMaskIntoConstraints = false
         plate.layer.cornerRadius = height / 2
         var contact: UIView?
-        if glassInk == nil {
-            // Over a WebView page no material sits under the capsule: a solid plate with an edge.
-            let dark = WebViewManager.resolvedDarkAppearance(appId: appId)
-            let surface = WebViewManager.declaredRoleColor(appId: appId, role: "surface", dark: dark)
-                ?? .systemBackground
-            plate.backgroundColor = surface
+        paintCapsulePlate(plate)
+        if glassInk == nil, let surface = plate.backgroundColor {
             plate.layer.borderWidth = 0.5
-            plate.layer.borderColor = (WebViewManager.declaredRoleColor(appId: appId, role: "line", dark: dark)
-                ?? .separator).cgColor
             Self.applyPlateShadow(ambient: plate, contact: &contact, surface: surface, in: containerView)
-        } else if awaitingFrame, let chrome {
-            plate.backgroundColor = chrome.bar.withAlphaComponent(1)
+            plateContact = contact
         }
         containerView.addSubview(plate)
         capsuleView = plate
@@ -1548,6 +1615,7 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
         let fallBack = layoutItem(
             in: button,
             iconContainer: iconContainer,
+            glyph: TabBarHelper.isTemplateIcon(path) ? iconView : nil,
             text: item.text.toString(),
             monogram: tabItemMonogram(item),
             selected: isSelected,
@@ -1571,6 +1639,7 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
     private func layoutItem(
         in button: UIButton,
         iconContainer: UIView?,
+        glyph: UIImageView?,
         text: String,
         monogram: String,
         selected: Bool,
@@ -1617,6 +1686,7 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
             if let pillColor = ink.pill {
                 let pill = TabItemPill()
                 pill.backgroundColor = pillColor
+                paintItems.append { [weak pill] in pill?.backgroundColor = $0.pill }
                 pill.isUserInteractionEnabled = false
                 pill.translatesAutoresizingMaskIntoConstraints = false
                 button.insertSubview(pill, at: 0)
@@ -1642,6 +1712,15 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
                     disc.heightAnchor.constraint(equalToConstant: TabBarMetrics.uikitIconSlot)
                 ])
                 indicator = disc
+            }
+        }
+
+        if !capsule {
+            paintItems.append { [weak label, weak glyph, weak indicator] colors in
+                let color = selected ? colors.selected : colors.normal
+                label?.textColor = color
+                glyph?.tintColor = color
+                indicator?.backgroundColor = colors.selected.withAlphaComponent(TabBarMetrics.activeIndicatorOpacity)
             }
         }
 
@@ -1674,7 +1753,10 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
             if let indicator, let button {
                 indicator.removeFromSuperview()
                 let pill = TabItemPill()
-                pill.backgroundColor = ink.selected.withAlphaComponent(TabBarMetrics.activeIndicatorOpacity)
+                pill.backgroundColor = label.textColor.withAlphaComponent(TabBarMetrics.activeIndicatorOpacity)
+                self.paintItems.append { [weak pill] in
+                    pill?.backgroundColor = $0.selected.withAlphaComponent(TabBarMetrics.activeIndicatorOpacity)
+                }
                 pill.isUserInteractionEnabled = false
                 pill.translatesAutoresizingMaskIntoConstraints = false
                 button.insertSubview(pill, at: 0)
@@ -1811,6 +1893,7 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
         _ = layoutItem(
             in: button,
             iconContainer: iconContainer,
+            glyph: iconView,
             text: tabBarMoreLabel(),
             monogram: "",
             selected: isSelected,
@@ -1909,7 +1992,7 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
     private func capsulePopover(config: TabBar) -> LxAppTabBarOverflowPanel.Popover? {
         guard capsule, let capsuleView else { return nil }
         let ink = itemInk(config: config)
-        let dark = WebViewManager.resolvedDarkAppearance(appId: appId)
+        let dark = chrome?.dark ?? WebViewManager.resolvedDarkAppearance(appId: appId)
         let text = glassInk ?? WebViewManager.declaredRoleColor(appId: appId, role: "text", dark: dark) ?? .label
         return LxAppTabBarOverflowPanel.Popover(
             capsule: capsuleView,
@@ -1917,7 +2000,7 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
             normal: ink.normal,
             selected: ink.selected,
             pill: ink.pill ?? text.withAlphaComponent(0x1F / 255),
-            surface: WebViewManager.declaredRoleColor(appId: appId, role: "surface", dark: dark) ?? .systemBackground,
+            surface: chrome?.bar ?? WebViewManager.declaredRoleColor(appId: appId, role: "surface", dark: dark) ?? .systemBackground,
             hairline: text.withAlphaComponent(0x14 / 255)
         )
     }
@@ -1969,6 +2052,7 @@ import SwiftUI
 class macOSTabBarWrapper: NSView, TabBarProtocol, ObservableObject {
     private var hostingController: NSHostingController<AnyView>?
     private var tabBarConfig: TabBar?
+    private var contents: TabContents?
     var appId: String = ""
     @Published private var selectedIndex: Int = 0
     /// Phone-shaped host; see `MacOSLxAppTabBar.compact`. Republished so a
@@ -2093,7 +2177,13 @@ class macOSTabBarWrapper: NSView, TabBarProtocol, ObservableObject {
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        overflowPanel?.paintPlate()
+        if !appId.isEmpty, let fresh = getTabBar(appId), let old = tabBarConfig,
+           old.background_color != fresh.background_color || old.color != fresh.color
+            || old.selected_color != fresh.selected_color || old.border_style != fresh.border_style {
+            refreshLayout()
+        } else {
+            overflowPanel?.paintPlate()
+        }
     }
 
     /// Same orphan as iOS: the panel lives on the window, not the strip.
@@ -2130,17 +2220,18 @@ class macOSTabBarWrapper: NSView, TabBarProtocol, ObservableObject {
     }
 
     func refreshLayout() {
-        // The panel lists items from the config about to be replaced, and it
-        // hangs off a strip that is about to be re-laid out: an open panel
-        // cannot survive the rebuild intact.
-        dismissOverflowPanel()
-
-        // Get fresh config from Rust instead of using cached tabBarConfig
         guard let freshConfig = getTabBar(appId) else {
-            // If no config exists, hide the view.
+            dismissOverflowPanel()
             self.isHidden = true
             return
         }
+        let next = TabContents(freshConfig, freshConfig.getItems(appId: appId))
+        if contents == next {
+            overflowPanel?.restyle(config: freshConfig)
+        } else {
+            dismissOverflowPanel()
+        }
+        contents = next
 
         // Update cached config with fresh data
         self.tabBarConfig = freshConfig

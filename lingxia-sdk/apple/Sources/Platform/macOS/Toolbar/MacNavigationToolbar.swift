@@ -38,9 +38,10 @@ class MacNavigationToolbar: NSView {
     /// The window toolbar follows the shared (main) navigation state. An
     /// aside lxapp's bar is fed its own app's state through `apply(_:)`.
     private let followsSharedState: Bool
+    var pageState: (() -> NavigationBarState?)?
     private var ownedState: NavigationBarState?
     private var currentState: NavigationBarState? {
-        followsSharedState ? NavigationBarStateManager.shared.currentState : ownedState
+        pageState?() ?? (followsSharedState ? NavigationBarStateManager.shared.currentState : ownedState)
     }
     private var hasHostActions: Bool { !hostActionButtons.isEmpty }
     /// An aside's bar has nothing to add at the root of its stack: the slot
@@ -73,8 +74,8 @@ class MacNavigationToolbar: NSView {
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        separator.layer?.backgroundColor = LxAppHostTheme.separator.cgColor
-        updateFromState(currentState)
+        separator.layer?.backgroundColor = themeCGColor(LxAppHostTheme.separator)
+        if showNavbar, let currentState { paint(currentState) }
     }
 
     private func setupViews() {
@@ -181,7 +182,7 @@ class MacNavigationToolbar: NSView {
         // Bottom separator
         separator.translatesAutoresizingMaskIntoConstraints = false
         separator.wantsLayer = true
-        separator.layer?.backgroundColor = LxAppHostTheme.separator.cgColor
+        separator.layer?.backgroundColor = themeCGColor(LxAppHostTheme.separator)
         addSubview(separator)
 
         NSLayoutConstraint.activate([
@@ -213,7 +214,8 @@ class MacNavigationToolbar: NSView {
         NavigationBarStateManager.shared.$currentState
             .receive(on: DispatchQueue.main)
             .sink { [weak self] state in
-                self?.updateFromState(state)
+                guard let self else { return }
+                self.updateFromState(self.pageState?() ?? state)
             }
             .store(in: &cancellables)
     }
@@ -258,6 +260,16 @@ class MacNavigationToolbar: NSView {
 
         titleLabel.stringValue = state.title_text.toString()
 
+        paint(state)
+        needsLayout = true
+        layoutSubtreeIfNeeded()
+        superview?.needsLayout = true
+        superview?.layoutSubtreeIfNeeded()
+        window?.contentView?.needsLayout = true
+        window?.contentView?.layoutSubtreeIfNeeded()
+    }
+
+    private func paint(_ state: NavigationBarState) {
         let foregroundColor = PlatformColor(argb: state.foreground_color)
         backButton.contentTintColor = foregroundColor
         homeButton.contentTintColor = foregroundColor
@@ -271,15 +283,8 @@ class MacNavigationToolbar: NSView {
         if alpha > 0 {
             layer?.backgroundColor = bgColor.cgColor
         } else {
-            layer?.backgroundColor = LxAppHostTheme.surfaceBackground.cgColor
+            layer?.backgroundColor = themeCGColor(LxAppHostTheme.surfaceBackground)
         }
-
-        needsLayout = true
-        layoutSubtreeIfNeeded()
-        superview?.needsLayout = true
-        superview?.layoutSubtreeIfNeeded()
-        window?.contentView?.needsLayout = true
-        window?.contentView?.layoutSubtreeIfNeeded()
     }
 
     /// Force-hide the toolbar (used when browser tab is active)

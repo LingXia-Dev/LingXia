@@ -773,7 +773,7 @@ fn lower_left_coverage(rect: RECT, x: i32, y: i32) -> u32 {
     ((radius - right.hypot(up) + 0.5).clamp(0.0, 1.0) * 255.0) as u32
 }
 
-fn upload_overlay(hwnd: HWND) {
+pub(super) fn upload_overlay(hwnd: HWND) {
     let Some(host) = overlay_host(hwnd) else {
         return;
     };

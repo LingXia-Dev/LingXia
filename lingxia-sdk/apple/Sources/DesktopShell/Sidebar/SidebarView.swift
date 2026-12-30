@@ -261,7 +261,7 @@ private final class SidebarRailPanelHoverView: NSView {
 /// borrowing one; the rail can float over an lxapp WebView, which has none to
 /// borrow. Never key: a hover affordance must not take focus from the page.
 @MainActor
-private final class SidebarRailFloatWindow: NSPanel {
+private final class SidebarRailFloatWindow: NSPanel, HostThemePanel {
     /// Where the float sits against the icon it belongs to.
     enum Alignment {
         /// Centered on the icon — right for a single line of text.
@@ -317,13 +317,17 @@ private final class SidebarRailFloatWindow: NSPanel {
         contentView = backdrop
     }
 
+    func restylePanel() {
+        if let backdrop = contentView {
+            backdrop.layer?.borderColor = backdrop.themeCGColor(LxAppHostTheme.step(.line, on: .overlay))
+        }
+    }
+
     /// `railFrame` is the rail's own screen rect, not the icon's: every float
     /// clears the whole column so a run of them lines up on one edge.
     func present(size: NSSize, anchor: NSView, railFrame: NSRect, alignment: Alignment) {
         guard let host = anchor.window else { return }
-        if let backdrop = contentView {
-            backdrop.layer?.borderColor = backdrop.themeCGColor(LxAppHostTheme.step(.line, on: .overlay))
-        }
+        restylePanel()
         let anchorFrame = host.convertToScreen(anchor.convert(anchor.bounds, to: nil))
         let origin: NSPoint
         switch alignment {
@@ -1005,6 +1009,7 @@ class SidebarView: NSView {
         footerSeparator.layer?.backgroundColor = themeCGColor(SidebarActionChromePalette.divider)
         updateAddButtonAppearance()
         updateHideButtonAppearance()
+        setRailExpandHovered(isRailExpandHovered)
         applySelection()
     }
 

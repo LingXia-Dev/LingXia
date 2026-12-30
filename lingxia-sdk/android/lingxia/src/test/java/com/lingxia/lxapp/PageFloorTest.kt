@@ -56,7 +56,10 @@ class PageFloorTest {
         page.layFloor()
         assertEquals(Color.parseColor("#2e3544"), page.floor)
         Core.floors = mapOf("app app:pages/home#one#1" to "#0f131a")
+        page.visibility = View.GONE
         WebViews.layFloors(root)
+        val fresh = Page(activity).apply { layFloor() }
+        assertEquals(fresh.floor, page.floor)
         assertEquals(Color.parseColor("#0f131a"), page.floor)
     }
 

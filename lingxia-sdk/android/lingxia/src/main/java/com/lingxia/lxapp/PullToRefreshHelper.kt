@@ -175,6 +175,10 @@ internal class PullToRefreshHelper(
         else -> "idle"
     }
 
+    fun restyle() {
+        refreshIndicator?.takeIf { it.visibility == View.VISIBLE }?.setSpinnerColor(spinnerColor())
+    }
+
     /** How far the page is moved down, in px, as drawn (animations included). */
     fun indicatorOffsetPx(): Float = movedWrapper?.translationY ?: currentPullDistance
 

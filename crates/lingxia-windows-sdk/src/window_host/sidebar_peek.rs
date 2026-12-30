@@ -357,7 +357,7 @@ pub(super) fn sync(owner: HWND) {
 }
 
 /// Paints the open peek of `owner` again where it is.
-fn repaint(owner: HWND) {
+pub(super) fn repaint(owner: HWND) {
     if let Some(peek) = peek_for_owner(owner) {
         let _scale = crate::dpi::enter_window_message(owner);
         upload(hwnd_from_handle(peek.window), &peek);

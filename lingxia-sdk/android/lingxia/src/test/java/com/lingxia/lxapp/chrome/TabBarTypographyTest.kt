@@ -17,6 +17,32 @@ import org.robolectric.annotation.Config
 @Config(manifest = Config.NONE, sdk = [31])
 @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
 class TabBarTypographyTest {
+    private fun labels(view: View): List<TextView> = when (view) {
+        is TextView -> listOf(view)
+        is ViewGroup -> (0 until view.childCount).flatMap { labels(view.getChildAt(it)) }
+        else -> emptyList()
+    }
+
+    @Test fun latePageColorsMatchFreshTabsWithoutReplacingLabels() {
+        val state = TabBarState(list = listOf(
+            TabBarItem(0, "home", "Home", ""), TabBarItem(1, "device", "Device", "")
+        ))
+        val initial = TabBar.Theme(Color.WHITE, Color.GRAY, Color.BLUE, Color.BLACK, Color.BLACK)
+        val changed = TabBar.Theme(Color.BLACK, Color.LTGRAY, Color.YELLOW, Color.GRAY, Color.WHITE)
+        fun bar(theme: TabBar.Theme) = TabBar(RuntimeEnvironment.getApplication()).apply {
+            setTheme(theme)
+            setConfig(state)
+        }
+        val live = bar(initial)
+        val original = labels(live)
+        assertEquals(Color.BLUE, original.first().currentTextColor)
+        live.setTheme(changed)
+        val fresh = bar(changed)
+        assertEquals(original, labels(live))
+        assertEquals(fresh.themedConfig, live.themedConfig)
+        assertEquals(labels(fresh).map { it.currentTextColor }, original.map { it.currentTextColor })
+    }
+
     @Test fun largeSystemLabelsFitInsideOpaqueAndTransparentBars() {
         val base = RuntimeEnvironment.getApplication()
         for (fontScale in listOf(1f, 2f)) for (color in listOf(Color.WHITE, Color.TRANSPARENT)) {
@@ -34,11 +60,6 @@ class TabBarTypographyTest {
             bar.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
             bar.layout(0, 0, width, height)
-            fun labels(view: View): List<TextView> = when (view) {
-                is TextView -> listOf(view)
-                is ViewGroup -> (0 until view.childCount).flatMap { labels(view.getChildAt(it)) }
-                else -> emptyList()
-            }
             assertEquals(2, labels(bar).size)
             for (label in labels(bar)) {
                 val bounds = Rect()

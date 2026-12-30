@@ -486,8 +486,25 @@ final class WebViewManager {
     }
 
     #if os(macOS)
-    /// Match the placeholder shown before an opaque lxapp WebView attaches.
+    private static let placeholders = NSMapTable<NSView, NSString>.weakToStrongObjects()
+
+    static func clearPagePlaceholder(_ view: NSView) {
+        placeholders.removeObject(forKey: view)
+    }
+
+    static func restylePagePlaceholders() {
+        for view in placeholders.keyEnumerator().allObjects.compactMap({ $0 as? NSView }) {
+            guard let appId = placeholders.object(forKey: view) else { continue }
+            paintPlaceholder(view, appId: appId as String)
+        }
+    }
+
     static func configureOpaquePagePlaceholder(_ view: NSView, appId: String?) {
+        placeholders.setObject(appId as NSString?, forKey: view)
+        paintPlaceholder(view, appId: appId)
+    }
+
+    private static func paintPlaceholder(_ view: NSView, appId: String?) {
         let style = opaquePageStyle(appId: appId)
         view.appearance = style.appearance
         view.wantsLayer = true

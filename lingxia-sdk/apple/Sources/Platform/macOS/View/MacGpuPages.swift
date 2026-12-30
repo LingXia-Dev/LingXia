@@ -29,6 +29,7 @@ final class GpuPageView: NSView {
         didSet {
             layer?.backgroundColor = seeThrough ? nil : chrome?.canvas.cgColor
             paintCanvas()
+            lxPullToRefreshController?.restyle()
             recolorRecovery()
             NotificationCenter.default.post(name: GpuHostChrome.changed, object: self)
         }

@@ -205,8 +205,16 @@ class PullToRefreshHelper: NSObject {
         webView?.safeAreaInsets.top ?? 0
     }
 
+    func restyle() {
+        refreshIndicator?.applyTint(spinnerColor())
+    }
+
     private func spinnerColor() -> UIColor? {
         let appId = webView?.appId
+        if let appId, let tag = webView?.pageWebTag,
+           let color = NativeComponentColorStyle.parseColor(roleOf(appId, tag, "accent").toString()) {
+            return color
+        }
         let dark = WebViewManager.resolvedDarkAppearance(appId: appId)
         return WebViewManager.declaredRefreshIndicatorColor(appId: appId, dark: dark)
     }

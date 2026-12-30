@@ -206,6 +206,7 @@ export struct LingXiaWebView {
   @Prop renderClip: boolean = false
   @Prop renderZIndex: number = 0
   @Prop renderHitTest: HitTestMode = HitTestMode.Default
+  @Prop floor: ResourceColor = Color.Transparent
   @Prop appearanceDark: boolean = false
   @Prop syncRender: boolean = false
   /** Whether the person sees it: a site out of sight asks nothing. */
@@ -691,9 +692,7 @@ export struct LingXiaWebView {
       .fileAccess(false)
       .databaseAccess(this.rules().siteStorage)
       .mixedMode(MixedMode.None)
-      // Transparent keeps the light-container behavior; a dark lxapp must
-      // paint its own canvas or the container bleeds white before first paint.
-      .backgroundColor(this.onWhite ? Color.White : this.appearanceDark ? '#1C1C1E' : Color.Transparent)
+      .backgroundColor(this.onWhite ? Color.White : this.floor)
       .visibility(this.renderVisibility)
       .margin(this.renderMargin)
       .width(this.renderWidth)

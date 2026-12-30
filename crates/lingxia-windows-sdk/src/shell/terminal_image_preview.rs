@@ -298,6 +298,13 @@ fn centered_origin(owner: HWND, width: i32, height: i32) -> (i32, i32) {
     )
 }
 
+pub(crate) fn restyle(owner: HWND) {
+    let window = previews().get(&(owner.0 as isize)).copied();
+    if let Some(window) = window {
+        dress_window(HWND(window as *mut c_void));
+    }
+}
+
 fn dress_window(hwnd: HWND) {
     let (background, foreground, dark) = super::windows_shell_frame_colors();
     let colorref = |rgb: u32| ((rgb & 0xff) << 16) | (rgb & 0xff00) | ((rgb >> 16) & 0xff);

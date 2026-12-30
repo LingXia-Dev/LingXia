@@ -62,7 +62,7 @@ final class UpdateAvailableCard: NSObject {
         panel.standardWindowButton(.closeButton)?.isHidden = true
         panel.standardWindowButton(.miniaturizeButton)?.isHidden = true
         panel.standardWindowButton(.zoomButton)?.isHidden = true
-        panel.backgroundColor = LxAppHostTheme.overlayBackground
+        panel.restylePanel()
 
         root.orientation = .vertical
         root.alignment = .width
@@ -305,7 +305,11 @@ struct UpdateReadyInfo {
 }
 
 /// Out of reach under a cover, as the window it lies over is.
-final class UpdateCardPanel: NSPanel {
+final class UpdateCardPanel: NSPanel, HostThemePanel {
+    func restylePanel() {
+        backgroundColor = LxAppHostTheme.overlayBackground
+    }
+
     override var canBecomeKey: Bool { !isOutOfReach }
 
     override func accessibilityChildren() -> [Any]? {

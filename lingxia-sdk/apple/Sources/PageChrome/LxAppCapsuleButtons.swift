@@ -29,6 +29,7 @@ class LxAppCapsuleButtons {
         guard viewController.view.viewWithTag(CAPSULE_BUTTON_TAG) == nil else { return }
 
         let capsuleButtons = LxAppUnifiedCapsuleView(
+            stateManager: (viewController as? LxAppViewController)?.navigationState ?? .shared,
             onMoreTapped: {
                 // The capsule is shared across apps; resolve its target at tap time.
                 guard let appId = LxAppCore.currentAppId else { return }
@@ -290,9 +291,10 @@ private struct CapsuleInteractionButtonStyle: ButtonStyle {
 struct LxAppUnifiedCapsuleView: View {
     let onMoreTapped: () -> Void
     let onCloseTapped: () -> Void
-    @ObservedObject private var stateManager = NavigationBarStateManager.shared
+    @ObservedObject private var stateManager: NavigationBarStateManager
 
-    init(onMoreTapped: @escaping () -> Void, onCloseTapped: @escaping () -> Void) {
+    init(stateManager: NavigationBarStateManager = .shared, onMoreTapped: @escaping () -> Void, onCloseTapped: @escaping () -> Void) {
+        self.stateManager = stateManager
         self.onMoreTapped = onMoreTapped
         self.onCloseTapped = onCloseTapped
     }

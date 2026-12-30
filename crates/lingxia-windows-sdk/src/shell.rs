@@ -127,8 +127,8 @@ pub(crate) use runtime::{
     handle_activate_browser_tab, handle_close_browser_tab, handle_managed_aside_event,
     handle_open_url_request, lxapp_main_shown, move_lxapp_region_for_api,
     open_managed_native_surface_for_api, request_lxapp_main_activation, request_related_shell_sync,
-    set_managed_surface_visible_for_api, set_runtime_shell_pins, set_runtime_sidebar_actions,
-    sync_related_shell_layouts, take_lxapp_main_activation,
+    restyle_frame_bars, set_managed_surface_visible_for_api, set_runtime_shell_pins,
+    set_runtime_sidebar_actions, sync_related_shell_layouts, take_lxapp_main_activation,
 };
 
 #[cfg(feature = "device-frame")]
@@ -265,7 +265,9 @@ pub(crate) use terminal_panel::{
 #[cfg(feature = "terminal-runtime")]
 pub(crate) use terminal_grid::{TerminalImageHit, image_hit_at as terminal_image_hit_at};
 #[cfg(feature = "terminal-runtime")]
-pub(crate) use terminal_image_preview::show as show_terminal_image_preview;
+pub(crate) use terminal_image_preview::{
+    restyle as restyle_terminal_image_preview, show as show_terminal_image_preview,
+};
 
 #[cfg(feature = "terminal-runtime")]
 pub(crate) fn terminal_preview_image(

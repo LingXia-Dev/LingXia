@@ -13,7 +13,7 @@ final class NavigationBarStateManager: ObservableObject {
     @Published var currentAppId: String? = nil
     static let shared = NavigationBarStateManager()
 
-    private init() {}
+    private(set) var currentPath = ""
 
     /// The page's own state, before a GPU page's palette paints it.
     private var rawState: NavigationBarState?
@@ -50,6 +50,7 @@ final class NavigationBarStateManager: ObservableObject {
             publish(nil)
             return
         }
+        currentPath = path
         publish(lingxia.getNavigationBarState(appId, path))
         currentAppId = appId
     }
@@ -57,29 +58,10 @@ final class NavigationBarStateManager: ObservableObject {
     /// Force refresh state for a specific app
     func refreshState(for appId: String) {
         #if os(iOS)
-        // Get the current LxAppViewController from iOSLxApp
-        guard let lxAppManager = iOSLxApp.getInstance()?.currentLxAppManager else {
-            return
-        }
-
-        let currentAppId = LxAppCore.currentAppId
-        guard currentAppId == appId else {
-            return
-        }
-
-        let path = lxAppManager.getCurrentPath()
-        publish(lingxia.getNavigationBarState(appId, path))
-        let newState = currentState
-
-        // Force immediate UI update on main thread
-        DispatchQueue.main.async {
-            lxAppManager.updateNavigationBar(appId: appId, path: path)
-            if let navigationBar = lxAppManager.globalNavigationBar {
-                navigationBar.updateWithState(newState)
-                navigationBar.setNeedsLayout()
-                navigationBar.layoutIfNeeded()
-            }
-        }
+        let sheet = iOSLxApp.activeSheetController
+        let controller = sheet?.appId == appId ? sheet?.contentController : iOSLxApp.getInstance()?.currentLxAppManager
+        guard let controller, controller.chromeAppId == appId else { return }
+        controller.updateNavigationBar(appId: appId, path: controller.chromePath)
         #elseif os(macOS)
         macOSLxApp.refreshNavigationBar(appId: appId)
         #endif
@@ -375,13 +357,14 @@ import UIKit
 class iOSNavigationBarView: UIView, NavigationBarProtocol {
     private let includesStatusBar: Bool
     private var hostingController: UIHostingController<ReactiveNavigationBarView>?
-    private var currentState: NavigationBarState?
+    let stateManager: NavigationBarStateManager
     private var statusBarBackgroundView: UIView?
     private var statusBarHeightConstraint: NSLayoutConstraint?
     private let divider = UIView()
     var heightConstraint: NSLayoutConstraint?
 
-    init(frame: CGRect = .zero, includesStatusBar: Bool = true) {
+    init(frame: CGRect = .zero, includesStatusBar: Bool = true, stateManager: NavigationBarStateManager = .shared) {
+        self.stateManager = stateManager
         self.includesStatusBar = includesStatusBar
         super.init(frame: frame)
         backgroundColor = UIColor.clear
@@ -390,6 +373,7 @@ class iOSNavigationBarView: UIView, NavigationBarProtocol {
     }
 
     required init?(coder: NSCoder) {
+        self.stateManager = .shared
         self.includesStatusBar = true
         super.init(coder: coder)
         backgroundColor = UIColor.clear
@@ -399,7 +383,7 @@ class iOSNavigationBarView: UIView, NavigationBarProtocol {
 
     /// Setup SwiftUI view that automatically responds to state changes
     private func setupReactiveView() {
-        let reactiveView = ReactiveNavigationBarView()
+        let reactiveView = ReactiveNavigationBarView(stateManager: stateManager)
         let hostingController = UIHostingController(rootView: reactiveView)
         hostingController.view.backgroundColor = UIColor.clear
         hostingController.view.translatesAutoresizingMaskIntoConstraints = false
@@ -461,15 +445,15 @@ class iOSNavigationBarView: UIView, NavigationBarProtocol {
     var chrome: GpuHostChrome? {
         didSet {
             guard chrome != oldValue else { return }
-            NavigationBarStateManager.shared.chrome = chrome
-            updateWithState(NavigationBarStateManager.shared.currentState)
+            stateManager.chrome = chrome
+            updateWithState(stateManager.currentState)
         }
     }
 
     /// Takes the manager's state, or the page's own from Rust: either way painted by the shown palette.
     func updateWithState(_ state: NavigationBarState?) {
-        let state = NavigationBarStateManager.shared.painted(state)
-        NavigationBarStateManager.shared.currentState = state
+        let state = stateManager.painted(state)
+        stateManager.currentState = state
 
         let showNavbar = state?.show_navbar ?? false
         refreshHeight()
@@ -518,7 +502,7 @@ class iOSNavigationBarView: UIView, NavigationBarProtocol {
 }
 
 struct ReactiveNavigationBarView: View {
-    @ObservedObject private var stateManager = NavigationBarStateManager.shared
+    @ObservedObject var stateManager: NavigationBarStateManager
 
     var body: some View {
         macOSNavigationBarView(

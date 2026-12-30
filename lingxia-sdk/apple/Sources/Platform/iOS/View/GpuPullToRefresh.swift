@@ -189,7 +189,13 @@ final class GpuPullToRefresh {
         return max(page.chromeTop, page.safeAreaInsets.top)
     }
 
+    func restyle() {
+        strip.backgroundColor = page?.hostChrome?.canvas
+        spinner.applyTint(spinnerColor())
+    }
+
     private func spinnerColor() -> UIColor? {
+        if let chrome = page?.hostChrome { return chrome.accent }
         let appId = page.map { gpuPageInfo($0.token).app_id.toString() }
         let dark = WebViewManager.resolvedDarkAppearance(appId: appId)
         return WebViewManager.declaredRefreshIndicatorColor(appId: appId, dark: dark)

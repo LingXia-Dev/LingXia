@@ -248,13 +248,31 @@ internal class AsideRegion(private val activity: LxAppActivity, private val host
                 pane.currentWebView?.pause()
             }
         }
-        restyle()
-    }
-
-    /** The strip and the frame in the colors in effect now. */
-    fun restyle() {
         bindTabs()
         layout()
+    }
+
+    fun restyle() {
+        panes.values.forEach { it.restyle() }
+        val palette = OverlayPalette.of(activity)
+        tabColors.forEach { it(palette) }
+        paintFrame(palette)
+    }
+
+    fun restyleMainColors(palette: OverlayPalette = OverlayPalette.of(activity)) {
+        view.setBackgroundColor(if (overlay) palette.bar else activity.mainPane.statusBandColor())
+        ear.color = activity.mainPane.tabBar?.themedConfig?.selectedColor ?: palette.title
+    }
+
+    private fun paintFrame(palette: OverlayPalette) {
+        restyleMainColors(palette)
+        strip.setBackgroundColor(palette.bar)
+        listOf(maximize, collapseButton).forEach { it.setColorFilter(palette.secondaryText) }
+        divider.lineColor = palette.separator
+        divider.gripColor = palette.secondaryText
+        ear.fill = palette.surface
+        ear.stroke = palette.separator
+        ear.pressedFill = ColorUtils.compositeColors(palette.secondaryFill, palette.surface)
     }
 
     /** Places the region, and the ear of a collapsed slot, for the window as it is now. */
@@ -276,14 +294,11 @@ internal class AsideRegion(private val activity: LxAppActivity, private val host
         // Its fill runs under the side and bottom system bars and a cutout; its strip and pages stay clear.
         val edges = barEdges()
         view.setPadding(edges.left, status, edges.right, edges.bottom)
-        view.setBackgroundColor(if (over) palette.bar else activity.mainPane.statusBandColor())
         view.elevation = if (over) dp(8f).toFloat() else 0f
-        strip.setBackgroundColor(palette.bar)
         val maximized = slot?.maximized == true
         maximize.visibility = if (canDock() && slot?.overlay != true || maximized) View.VISIBLE else View.GONE
         maximize.setImageResource(if (maximized) R.drawable.icon_fullscreen_exit else R.drawable.icon_fullscreen_enter)
         maximize.nameWhenAsked(if (maximized) R.string.lx_aside_restore else R.string.lx_aside_maximize)
-        listOf(maximize, collapseButton).forEach { it.setColorFilter(palette.secondaryText) }
 
         (divider.layoutParams as FrameLayout.LayoutParams).apply {
             gravity = Gravity.END
@@ -292,8 +307,6 @@ internal class AsideRegion(private val activity: LxAppActivity, private val host
             rightMargin = dockedWidth() - dp(DIVIDER_HIT_DP) / 2
             divider.layoutParams = this
         }
-        divider.lineColor = palette.separator
-        divider.gripColor = palette.secondaryText
         divider.draggable = canResize()
         divider.visibility = if (shown && !over) View.VISIBLE else View.GONE
 
@@ -304,13 +317,9 @@ internal class AsideRegion(private val activity: LxAppActivity, private val host
             ear.nameWhenAsked {
                 Lingxia.localizedString(activity, R.string.lx_aside_show_content, title.orEmpty())
             }
-            // The app's accent: the handle reads as the app's own control.
-            ear.color = activity.mainPane.tabBar?.themedConfig?.selectedColor ?: palette.title
-            ear.fill = palette.surface
-            ear.stroke = palette.separator
-            ear.pressedFill = ColorUtils.compositeColors(palette.secondaryFill, palette.surface)
             ear.count = slot?.children?.count(::hosts) ?: 0
         }
+        paintFrame(palette)
         listOf(view, divider, ear).forEach { it.bringToFront() }
         activity.onAsideLayoutChanged()
         placeEar()
@@ -382,12 +391,14 @@ internal class AsideRegion(private val activity: LxAppActivity, private val host
         return RightEdge(blocked, maxOf(0, bars.top - origin[1]), bars.bottom, inset)
     }
 
+    private val tabColors = mutableListOf<(OverlayPalette) -> Unit>()
+
     /**
      * One tab per child. A single child reads as the panel's header (its name, no chip); a
      * second child turns the strip into a tab row at the same height.
      */
     private fun bindTabs() {
-        val palette = OverlayPalette.of(activity)
+        tabColors.clear()
         tabs.removeAllViews()
         headerRow.removeAllViews()
         val active = slot?.active
@@ -403,7 +414,7 @@ internal class AsideRegion(private val activity: LxAppActivity, private val host
                 setPadding(dp(if (header) 6f else 10f), 0, dp(2f), 0)
                 background = GradientDrawable().apply {
                     cornerRadius = dp(8f).toFloat()
-                    setColor(if (selected && !header) palette.secondaryFill else Color.TRANSPARENT)
+                    tabColors.add { setColor(if (selected && !header) it.secondaryFill else Color.TRANSPARENT) }
                 }
                 setOnClickListener { if (!selected) command("focus", id) }
                 setOnLongClickListener { showTabMenu(this, id); true }
@@ -411,7 +422,7 @@ internal class AsideRegion(private val activity: LxAppActivity, private val host
             if (foreign.containsKey(id)) {
                 tab.addView(android.widget.ImageView(activity).apply {
                     setImageResource(R.drawable.icon_globe)
-                    setColorFilter(palette.secondaryText)
+                    tabColors.add { setColorFilter(it.secondaryText) }
                 }, LinearLayout.LayoutParams(dp(16f), dp(16f)).apply { marginEnd = dp(6f) })
             }
             tab.addView(TextView(activity).apply {
@@ -422,10 +433,10 @@ internal class AsideRegion(private val activity: LxAppActivity, private val host
                 if (!header) maxWidth = dp(120f)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, if (header) 15f else 13f)
                 if (header || selected) setTypeface(typeface, android.graphics.Typeface.BOLD)
-                setTextColor(if (selected) palette.title else palette.secondaryText)
+                tabColors.add { setTextColor(if (selected) it.title else it.secondaryText) }
             })
             tab.addView(icon(R.drawable.icon_close_x, R.string.lx_common_close, size = 28f) { close(id) }.apply {
-                setColorFilter(palette.secondaryText)
+                tabColors.add { setColorFilter(it.secondaryText) }
                 alpha = if (selected) 1f else 0.65f
             })
             if (header) {
@@ -437,6 +448,8 @@ internal class AsideRegion(private val activity: LxAppActivity, private val host
             })
             if (selected) tabScroll.post { tabScroll.requestChildRectangleOnScreen(tabs, android.graphics.Rect(tab.left, 0, tab.right, tab.height), false) }
         }
+        val palette = OverlayPalette.of(activity)
+        tabColors.forEach { it(palette) }
     }
 
     private fun showTabMenu(anchor: View, appId: String) {

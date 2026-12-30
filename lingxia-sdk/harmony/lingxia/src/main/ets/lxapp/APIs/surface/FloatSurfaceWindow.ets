@@ -484,6 +484,7 @@ struct LingXiaFloatSurfacePage {
             LingXiaWebView({
               webTag: this.pageWebTag,
               controller: this.pageController,
+              floor: this.cardColor(),
               appearanceDark: this.appearanceDark,
               renderVisibility: Visibility.Visible,
               renderWidth: '100%',

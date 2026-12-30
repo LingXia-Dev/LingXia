@@ -323,7 +323,7 @@ internal class SheetRegion(private val activity: LxAppActivity) {
     fun restyle() {
         if (!isShowing()) return
         layoutSheet(resize = false)
-        activePane?.applyCanvasBackground()
+        activePane?.restyle()
     }
 
     /** Colors and corners; with [resize], also the resting height. */
@@ -336,8 +336,9 @@ internal class SheetRegion(private val activity: LxAppActivity) {
                 sheetCard.layoutParams = lp
             }
         }
-        val dark = (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-            Configuration.UI_MODE_NIGHT_YES
+        val dark = activeAppId?.let(LxApp::appearanceDarkFor)
+            ?: ((activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                Configuration.UI_MODE_NIGHT_YES)
         // The page's own floor, so the card and the page on it are one surface.
         sheetCard.setBackgroundColor(
             activeAppId?.let { NativeApi.floorColor(it, activePane?.getCurrentPageWebTag().orEmpty()) }
@@ -347,7 +348,7 @@ internal class SheetRegion(private val activity: LxAppActivity) {
         (grabberPill.background as GradientDrawable).setColor(
             NativeApi.themeColor("", "line-strong-on-overlay", dark)
                 ?: if (dark) GRABBER_DARK else GRABBER_LIGHT)
-        (sheetCard.foreground as SurfaceLine).setStroke(1, OverlayPalette.of(activity).separator)
+        (sheetCard.foreground as SurfaceLine).setStroke(1, OverlayPalette.forScheme(dark).separator)
         val cornerPx = dp(CORNER_RADIUS_DP).toFloat()
         sheetCard.outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) {

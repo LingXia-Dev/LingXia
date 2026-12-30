@@ -29,6 +29,10 @@ internal data class OverlayPalette(
         fun of(context: Context): OverlayPalette {
             val dark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
                 Configuration.UI_MODE_NIGHT_YES
+            return forScheme(dark)
+        }
+
+        fun forScheme(dark: Boolean): OverlayPalette {
             return ofHost(dark) ?: if (dark) {
                 OverlayPalette(
                     scrim = Color.parseColor("#A6000000"),

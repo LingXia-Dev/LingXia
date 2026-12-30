@@ -114,6 +114,7 @@ class macOSLxAppViewController: NSViewController, WKNavigationDelegate {
         let contentTop: NSLayoutYAxisAnchor
         if hostsAside {
             let bar = MacNavigationToolbar(followsSharedState: false)
+            bar.pageState = { [weak self] in self?.pageNavigationState }
             bar.collapsesWithoutNavigation = true
             bar.translatesAutoresizingMaskIntoConstraints = false
             bar.onNavigationAction = { [weak self] action in
@@ -291,6 +292,7 @@ class macOSLxAppViewController: NSViewController, WKNavigationDelegate {
         // The GPU page on screen stays until this one has its content.
         GpuPageMount.attach(view, to: webViewContainer, over: true)
         activeGpuView = view
+        WebViewManager.clearPagePlaceholder(self.view)
         applyGpuChrome()
         GpuPageMount.shown(appId: appId, path: currentPath)
         return true
@@ -315,6 +317,8 @@ class macOSLxAppViewController: NSViewController, WKNavigationDelegate {
     }
 
     private func applyPageCanvasBackground() {
+        guard activeGpuView == nil else { return }
+        webViewContainer?.layer?.backgroundColor = nil
         WebViewManager.configureOpaquePagePlaceholder(view, appId: appId)
     }
 
@@ -646,6 +650,11 @@ class macOSLxAppViewController: NSViewController, WKNavigationDelegate {
     }
 
     @MainActor
+    var pageNavigationState: NavigationBarState? {
+        guard !currentPath.isEmpty else { return nil }
+        return lingxia.getNavigationBarState(appId, currentPath)
+    }
+
     func updateNavigationBar(appId: String, path: String) {
         // The window toolbar is the main's; an aside shows its own bar.
         if hostsAside {

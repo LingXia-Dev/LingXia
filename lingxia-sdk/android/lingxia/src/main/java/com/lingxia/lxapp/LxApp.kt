@@ -149,8 +149,10 @@ object LxApp {
     /** The host's theme or the contrast changed: chrome on screen reads its colors again. */
     @JvmStatic
     fun hostRolesChanged() {
-        LxAppBrowser.onAppearanceChanged()
-        Handler(Looper.getMainLooper()).post { getCurrentActivity()?.restyleOverlays() }
+        Handler(Looper.getMainLooper()).post {
+            getCurrentActivity()?.restyleOverlays()
+            LxAppBrowser.onAppearanceChanged()
+        }
     }
 
     /** Forget an app whose session ended; its next session applies afresh. */
@@ -180,7 +182,6 @@ object LxApp {
         activity.window.decorView.dispatchConfigurationChanged(
             activity.resources.configuration
         )
-        activity.applyCanvasBackground()
         LxAppActivity.updateNavBarUI(appId)
         LxAppActivity.updateTabBarUI(appId)
         activity.restyleOverlays()

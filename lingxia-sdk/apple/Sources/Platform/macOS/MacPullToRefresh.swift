@@ -344,6 +344,25 @@ final class MacPullToRefreshController {
 
     // MARK: - Presentation
 
+    private var refreshColor: NSColor? {
+        if let chrome = (webView as? GpuPageView)?.chrome { return chrome.accent }
+        if let appId = webView?.refreshAppId, let tag = webView?.refreshWebTag,
+           let color = NativeComponentColorStyle.parseColor(roleOf(appId, tag, "accent").toString()) {
+            return color
+        }
+        let appId = webView?.refreshAppId
+        return WebViewManager.declaredRefreshIndicatorColor(
+            appId: appId, dark: WebViewManager.resolvedDarkAppearance(appId: appId))
+    }
+
+    func restyle() {
+        if mobile {
+            if !indicator.isHidden { paintIndicator() }
+        } else if !bar.isHidden {
+            bar.restyle(color: refreshColor)
+        }
+    }
+
     private func applyPull() {
         guard let container else { return }
         let travel = Self.rubberBand(pull)
@@ -355,10 +374,9 @@ final class MacPullToRefreshController {
             setPageOffset(travel, animated: false)
             return
         }
-        let dark = WebViewManager.resolvedDarkAppearance(appId: webView?.refreshAppId)
         bar.showPull(
             travel / Self.triggerDistance, in: container,
-            color: WebViewManager.declaredRefreshIndicatorColor(appId: webView?.refreshAppId, dark: dark))
+            color: refreshColor)
     }
 
     /// Slide the page down to reveal the strip behind it. Both edges move, so
@@ -397,11 +415,10 @@ final class MacPullToRefreshController {
     private func paintIndicator() {
         let background = webView?.refreshBackground ?? .windowBackgroundColor
         indicator.wantsLayer = true
-        indicator.layer?.backgroundColor = background.cgColor
+        indicator.layer?.backgroundColor = indicator.themeCGColor(background)
         indicator.topInset = mobileTopInset
-        let dark = WebViewManager.resolvedDarkAppearance(appId: webView?.refreshAppId)
         indicator.setColor(
-            WebViewManager.declaredRefreshIndicatorColor(appId: webView?.refreshAppId, dark: dark)
+            refreshColor
                 ?? Self.contrastingColor(for: background))
     }
 
@@ -478,9 +495,8 @@ final class MacPullToRefreshController {
                 reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
             setPageOffset(mobileTopInset + Self.triggerDistance * 0.8, animated: true)
         } else if let container {
-            let dark = WebViewManager.resolvedDarkAppearance(appId: webView?.refreshAppId)
             bar.start(
-                in: container, color: WebViewManager.declaredRefreshIndicatorColor(appId: webView?.refreshAppId, dark: dark))
+                in: container, color: refreshColor)
         }
         announce("lx_pull_refresh_refreshing")
         reportRefresh()
