@@ -59,3 +59,31 @@ test('the scrub plot offers its reset button as its own action', { covers: ['vie
   await view.testId('lab-scrub-start').click();
   await expect(state).toHaveAttribute('data-state', /at=0/);
 });
+
+test('window pointer down, move, up and drag deliver distinct scrub phases', {
+  id: 'VIEW-POINTER-PHASES', start: openDemo('pointer'),
+  covers: ['PagePointer.down', 'PagePointer.move', 'PagePointer.up', 'PagePointer.drag', 'view:pointer'],
+}, async t => {
+  const os = await t.app.logic.eval(({ lx }) => lx.host.info.os);
+  if (os !== 'windows' && os !== 'macos') return t.skip('desktop mouse');
+  const { pointer } = t.app.window;
+  const plot = t.app.view.testId('lab-scrub-plot');
+  const state = t.app.view.testId('lab-scrub-state');
+  await plot.scrollIntoView();
+  const box = await plot.boundingBox();
+  const point = (month: number): [number, number] => [
+    Math.round(box.x + box.width * (month + 0.5) / 12), Math.round(box.y + box.height / 2),
+  ];
+  await pointer.move({ at: point(1) });
+  await pointer.down({ at: point(1) });
+  try {
+    await expect(state).toHaveAttribute('data-state', /at=1 last=down mouse/);
+    await pointer.move({ at: point(9) });
+    await expect(state).toHaveAttribute('data-state', /at=9 last=move mouse/);
+  } finally {
+    await pointer.up({ at: point(9) });
+  }
+  await expect(state).toHaveAttribute('data-state', /at=9 last=up mouse/);
+  await pointer.drag({ from: point(9), to: point(2) });
+  await expect(state).toHaveAttribute('data-state', /at=2 last=up mouse/);
+});
