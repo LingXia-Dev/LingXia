@@ -481,7 +481,11 @@ async fn execute_run(
     shared.request_preemption();
     worker.interrupt_handle().interrupt();
     match tokio::time::timeout(TEARDOWN_GRACE, &mut join).await {
-        Ok(Ok(_)) => return,
+        Ok(Ok(_)) => {
+            // The run may have ended on its own just before the interrupt, which would then hit the next run.
+            note_worker_recovered(&runtime);
+            return;
+        }
         Ok(Err(err)) => {
             finalize_worker_join_failure(&shared, format!("{err:?}"));
             note_worker_recovered(&runtime);
