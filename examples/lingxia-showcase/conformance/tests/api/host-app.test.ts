@@ -3,12 +3,6 @@ import { SHOWCASE_APP_ID } from '@lingxia/test/showcase/helpers/app.js';
 import { bindFixture, type Caught } from '@lingxia/test/showcase/helpers/poll.js';
 
 
-// Autostart refuses on mobile hosts. Keep the
-// behavioral case for desktop hosts, where the login-item contract exists.
-const MOBILE_HOSTS = new Set(['android', 'ios']);
-const autostartSkip = MOBILE_HOSTS.has(globalThis.__LINGXIA_AUTOMATION_HOST__?.control?.platform?.toLocaleLowerCase() ?? '')
-  ? 'autostart is desktop only'
-  : undefined;
 const DESKTOP_HOSTS = new Set(['macos', 'windows']);
 const bannerSkip = DESKTOP_HOSTS.has(globalThis.__LINGXIA_AUTOMATION_HOST__?.control?.platform?.toLocaleLowerCase() ?? '')
   ? undefined
@@ -540,12 +534,10 @@ test('show a frontmost notification unless told to suppress it', {
   if (result.permission === 'granted') expect(result.system).toBe('posted');
 });
 
-test('report autostart state and accept an idempotent write', {
-  skip: autostartSkip,
+test('report autostart state and accept an idempotent write on desktop, refuse all three operations on mobile', {
   id: 'HOSTAPP-AUTOSTART-001',
   covers: ['lx.control.autostart', 'lx.control.autostart.isEnabled', 'lx.control.autostart.enable', 'lx.control.autostart.disable'],
   app: SHOWCASE_APP_ID,
-  reason: 'Autostart is intentionally absent on mobile hosts.',
   // `SMAppService.mainApp.status` costs ~6s per call on macOS; the spec pays
   // that twice rather than pretending the API is cheap.
   timeout: 90_000,
@@ -556,12 +548,26 @@ test('report autostart state and accept an idempotent write', {
   const probe = await app.logic.eval(async ({ lx }) => ({
     desktop: lx.host.info.os === 'macos' || lx.host.info.os === 'windows',
     supported: lx.supports('control.autostart'),
-    refusal: lx.supports('control.autostart') ? null
-      : await lx.control.autostart.isEnabled().then(() => 'resolved', (error: { code?: string }) => error?.code ?? String(error)),
   }));
   expect(probe.supported).toBe(probe.desktop);
   if (!probe.supported) {
-    expect(probe.refusal).toBe('E_NOT_SUPPORTED');
+    const refusals = await app.logic.eval(async ({ lx }) => {
+      const startup = lx.control.autostart;
+      const outcome = async (call: () => Promise<unknown>) => {
+        try {
+          await call();
+          return 'resolved';
+        } catch (error) {
+          return (error as { code?: string }).code ?? null;
+        }
+      };
+      return [
+        await outcome(() => startup.isEnabled()),
+        await outcome(() => startup.enable()),
+        await outcome(() => startup.disable()),
+      ];
+    });
+    expect(refusals).toEqual(['E_NOT_SUPPORTED', 'E_NOT_SUPPORTED', 'E_NOT_SUPPORTED']);
     return;
   }
 

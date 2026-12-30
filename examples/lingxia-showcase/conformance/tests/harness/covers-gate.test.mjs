@@ -60,6 +60,9 @@ test('Logic needs the right tag on the passing owner, including platform overrid
   const cases = [...owners.values(), unrelated];
   const ok = check(t, cases);
   assert.equal(ok.status, 0, ok.stderr);
+  const mobile = cases.map(c => c.id !== 'HOSTAPP-AUTOSTART-001' ? c
+    : { ...c, observed: c.observed.filter(key => key !== 'lx.control.autostart.enable') });
+  assert.match(check(t, mobile).stderr, /lx.control.autostart.enable/);
   const sheet = owners.get('NAV-SHEET-001');
   unrelated.observed = [...sheet.observed];
   unrelated.covers.push(...sheet.covers);

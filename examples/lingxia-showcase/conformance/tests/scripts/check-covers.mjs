@@ -46,7 +46,7 @@ const missingLogic = manifest.apis.flatMap((requirement) => {
   if (matches.length !== 1 || !item.covers?.includes(api) || !verifiedOwner(item) || !assertionCount(item)) return missing;
   // The recorder sees lx properties, but does not instrument returned handles.
   if (!api.startsWith('lx.') || item.observed?.includes(api)) return [];
-  if (setters.includes(api) && setters.some(key => item.observed?.includes(key))) {
+  if (['windows', 'macos'].includes(platform) && setters.includes(api) && setters.some(key => item.observed?.includes(key))) {
     conditional.push(api);
     return [];
   }

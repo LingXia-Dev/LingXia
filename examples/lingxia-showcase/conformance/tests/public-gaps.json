@@ -76,5 +76,58 @@
     ],
     "owner": "FS-PICK-MULTIPLE",
     "coverage": "booked"
+  },
+  "lx.pick.file": {
+    "reason": "The booked file checks a read-only selection. The platform chooser must also return a readable user-selected file.",
+    "pendingOn": [
+      "macos",
+      "android",
+      "ios",
+      "harmony",
+      "windows"
+    ],
+    "owner": "FS-PICK-IMAGES",
+    "coverage": "booked"
+  },
+  "lx.pick.media": {
+    "reason": "Booked images verify order and bytes. Selection in the native photo library needs a seeded album.",
+    "pendingOn": [
+      "macos",
+      "android",
+      "ios",
+      "harmony",
+      "windows"
+    ],
+    "owner": "FS-PICK-IMAGES",
+    "coverage": "booked"
+  },
+  "lx.pick.capture": {
+    "reason": "A booked image verifies the result. A camera recording exercises a separate path from taking a photo.",
+    "pendingOn": [
+      "macos",
+      "android",
+      "ios",
+      "harmony"
+    ],
+    "owner": "FS-PICK-IMAGES",
+    "coverage": "booked"
+  },
+  "lx.control.autostart.enable": {
+    "reason": "A real enable transition needs a disposable login item. Developer hosts write only their current state.",
+    "pendingOn": [
+      "macos",
+      "windows"
+    ],
+    "owner": "HOSTAPP-AUTOSTART-001",
+    "coverage": "platform"
+  },
+  "lx.control.autostart.disable": {
+    "reason": "A real disable transition needs a disposable login item. Developer hosts write only their current state.",
+    "pendingOn": [
+      "macos",
+      "windows"
+    ],
+    "owner": "HOSTAPP-AUTOSTART-001",
+    "coverage": "platform"
   }
 }
