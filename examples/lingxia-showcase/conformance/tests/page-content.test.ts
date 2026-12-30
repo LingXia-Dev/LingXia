@@ -2,6 +2,7 @@ import { expect, test, type Fixture, type PixelRegion } from '@lingxia/test';
 import { rawAutomation } from '@lingxia/test/runner';
 import { SHOWCASE_APP_ID } from '@lingxia/test/showcase/helpers/app.js';
 import { homeAppearance } from './home-window.mjs';
+import { pageWindow } from './page-window.mjs';
 import { decodePng } from './png.js';
 
 // Every page a user can open shows content in the window, light and dark. The picture is the host
@@ -62,7 +63,7 @@ async function pageRegion(t: Fixture, shot: Shot, name: string): Promise<{ regio
  * and spinners never hold). It differs from `previous`, the other appearance, once that reaches
  * the window.
  */
-async function settledShot(t: Fixture, previous?: string): Promise<Shot> {
+async function settledShot(capture: () => Promise<Shot>, previous?: string): Promise<Shot> {
   const deadline = Date.now() + 5_000;
   // A <webview> that has not drawn yet refuses the capture; on a slow host it draws in seconds.
   const drawnBy = Date.now() + 30_000;
@@ -70,7 +71,7 @@ async function settledShot(t: Fixture, previous?: string): Promise<Shot> {
   for (;;) {
     let shot: Shot;
     try {
-      shot = await t.automation.lxapps.screenshot();
+      shot = await capture();
     } catch (error) {
       if (!/has not drawn its content yet/.test(String(error)) || Date.now() > drawnBy) throw error;
       await new Promise<void>(resolve => setTimeout(resolve, 500));
@@ -84,7 +85,7 @@ async function settledShot(t: Fixture, previous?: string): Promise<Shot> {
 
 // This page is stable even when its wallpaper is not. Wait for the actual
 // mark and title in the requested appearance, not a changed screenshot hash.
-async function homeShot(t: Fixture, look: 'light' | 'dark'): Promise<Shot> {
+async function homeShot(t: Fixture, look: 'light' | 'dark', capture: () => Promise<Shot>): Promise<Shot> {
   const view = t.app.view;
   const logo = view.testId('home-logo');
   const title = view.testId('home-title');
@@ -93,7 +94,7 @@ async function homeShot(t: Fixture, look: 'light' | 'dark'): Promise<Shot> {
   let shot: Shot | undefined;
   try {
     await expect.poll(async () => {
-      shot = await t.automation.lxapps.screenshot();
+      shot = await capture();
       const area = await pageRegion(t, shot, 'home');
       if (typeof area === 'string') throw new Error(area);
       const page = await view.viewport();
@@ -122,15 +123,25 @@ for (const { name } of showcasePages) {
     ...(name === 'home' ? { timeout: 60_000 } : {}),
   }, async (t) => {
     if (fixture) return t.skip(fixture);
+    const page = await t.app.page({ name });
     await t.waitFor(() => t.app.metrics({ page: name }), { until: m => m.firstPresentAt !== null, timeout: 20_000 });
 
+    if (name === 'view-web') {
+      const view = t.app.view;
+      await expect(view.testId('lab-webview-state')).toHaveAttribute('data-state', /^title=Embed Demo /, { timeout: 20_000 });
+      for (const card of ['scheme', 'scroll', 'motion']) {
+        await expect(view.testId(`lab-web-${card}-state`)).toHaveAttribute('data-state', /^loads=1 /, { timeout: 12_000 });
+      }
+      await expect(view.testId('lab-web-drags-state')).toHaveAttribute('data-state', /^loaded=2 /, { timeout: 12_000 });
+    }
     const preference = await t.app.logic.eval(({ lx }) => lx.control.preferences.appearance.get());
     t.defer(() => t.app.logic.eval(({ lx }, look) => lx.control.preferences.appearance.set(look), preference));
     let previous: string | undefined;
     for (const look of ['light', 'dark'] as const) {
       await t.app.logic.eval(({ lx }, look) => lx.control.preferences.appearance.set(look), look);
       await t.waitFor(() => t.app.logic.eval(({ lx }) => lx.app.appearance.get()), { until: actual => actual === look });
-      const shot = name === 'home' ? await homeShot(t, look) : await settledShot(t, previous);
+      const capture = () => pageWindow(t, page, look);
+      const shot = name === 'home' ? await homeShot(t, look, capture) : await settledShot(capture, previous);
       const area = await pageRegion(t, shot, name);
       if (typeof area === 'string') throw new Error(`${look}: the page area is unknown: ${area}`);
       previous = shot.base64;
