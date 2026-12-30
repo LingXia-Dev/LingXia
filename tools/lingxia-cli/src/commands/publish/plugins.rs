@@ -221,10 +221,10 @@ mod tests {
                 "release",
                 "^1.0.0",
                 &super::Version::parse("1.0.1").unwrap(),
-                "0.40.0",
+                "0.41.0",
                 |floor| {
                     Ok(Some(
-                        json!({"version":if floor==Some("0.40.0"){branch}else{"1.2.0"}}),
+                        json!({"version":if floor==Some("0.41.0"){branch}else{"1.2.0"}}),
                     ))
                 },
             )

@@ -1,6 +1,6 @@
 {
   "name": "@liulidesign/jinshu",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "license": "MIT",
   "description": "Jinshu (锦书): AI-native structured block document model, renderer, source, and editor for LingXia GPU pages.",
   "repository": {
@@ -53,8 +53,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "peerDependencies": {
-    "@lingxia/logic": ">=0.40.0 <0.41.0",
-    "@lingxia/view": ">=0.40.0 <0.41.0",
-    "@liulidesign/core": "~0.1.0"
+    "@lingxia/logic": ">=0.41.0 <0.42.0",
+    "@lingxia/view": ">=0.41.0 <0.42.0",
+    "@liulidesign/core": "~0.2.0"
   }
 }

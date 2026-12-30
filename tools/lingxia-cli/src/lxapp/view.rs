@@ -1173,7 +1173,7 @@ mod tests {
         let dir = tempdir().unwrap();
         fs::write(
             dir.path().join("lxapp.json"),
-            r#"{ "appId": "web", "version": "1.0.0", "minRuntime": "0.40.0" }"#,
+            r#"{ "appId": "web", "version": "1.0.0", "minRuntime": "0.41.0" }"#,
         )
         .unwrap();
         fs::create_dir_all(dir.path().join("pages/home")).unwrap();

@@ -1,5 +1,5 @@
 {
-  "minRuntime": "0.40.0",
+  "minRuntime": "0.41.0",
   "appId": "com.example.echo-app",
   "version": "1.0.0",
   "logic": true,

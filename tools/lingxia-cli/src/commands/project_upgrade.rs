@@ -1032,10 +1032,7 @@ fn rewrite_npm_specs(
         }
     }
     out.push_str(&content[copied..]);
-    if migrated_peer
-        && crate::versions::sdk_supplies_view(sdk)
-        && install_view_peer(&mut out, &view_spec)
-    {
+    if migrated_peer && install_view_peer(&mut out, &view_spec) {
         changes.push(format!(
             "devDependencies: add @lingxia/view from {view_spec}"
         ));
