@@ -57,6 +57,14 @@ async function redCounter(t: Fixture, canvas: string) {
   };
 }
 
+async function checkContext(t: Fixture) {
+  const check = t.app.view.testId('lab-calls-check');
+  await check.scrollIntoView();
+  // Let the grid finish presenting the scroll before timing the single tap.
+  await t.app.view.settled();
+  await check.click();
+}
+
 // What one press of Check reports: each value the context ignored, once.
 const CHECK_REPORTS = [
   /fillStyle = "not-a-color" was ignored \(invalid\)/,
@@ -392,9 +400,7 @@ test('hit tests, measured text and the text settings read back as the standard d
   id: 'CANVAS-MORE-002', covers: ['view:canvas'], start: openDemo('calls'),
   expectErrors: CHECK_REPORTS,
 }, async (t) => {
-  const check = t.app.view.testId('lab-calls-check');
-  await check.scrollIntoView();
-  await check.click();
+  await checkContext(t);
   await expect(t.app.view.testId('lab-calls-hits')).not.toHaveAttribute('data-state', '');
   expect(await state(t, 'lab-calls-hits')).toBe([
     'in=true,false', 'ring=true,false',
@@ -430,9 +436,7 @@ test('the context reads back the standard defaults, ignores what it cannot take 
   // An ignored colour or font is reported once, so a page that relies on one fails its test.
   expectErrors: CHECK_REPORTS,
 }, async (t) => {
-  const check = t.app.view.testId('lab-calls-check');
-  await check.scrollIntoView();
-  await check.click();
+  await checkContext(t);
   await expect(t.app.view.testId('lab-calls-reads')).not.toHaveAttribute('data-state', '');
   expect(await state(t, 'lab-calls-reads')).toBe([
     'lw=1', 'ml=10', 'ga=1', 'ta=start', 'tb=alphabetic', 'font=10px sans-serif', 'ldo=0', 'is=true',

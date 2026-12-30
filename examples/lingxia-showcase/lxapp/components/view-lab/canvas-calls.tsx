@@ -307,20 +307,10 @@ const toned = (ctx: CanvasContext) => {
 export function CallsDemo() {
   const t = useSay();
   const small = useCanvas();
-  const painted = useCanvas();
-  const extra = useCanvas();
   const effected = useCanvas();
   const effectChecked = useLocal({ reads: '', picture: '' });
-  // What the context reads back, found by a check from a handler: `paint` only draws.
-  const checked = useLocal({ reads: '', styles: '', refusals: '' });
-  const extraChecked = useLocal({ hits: '', metrics: '', settings: '' });
   live.renders++;
   const appendInRender = caught(() => small.append(toned));
-  const check = () => {
-    painted.draw(ctx => { checked.set(standard(ctx)); squares(ctx, paints); });
-    // The check ends in `reset`, which clears this canvas: its squares draw after.
-    extra.draw(ctx => { extraChecked.set(extras(ctx)); squares(ctx, more); });
-  };
   // Reads the effect settings back, then saves the picture and shows the file it wrote.
   const picture = async () => {
     let reads = '';
@@ -343,8 +333,8 @@ export function CallsDemo() {
         <Readout data-testid="lab-calls-runs" state={`renders=${live.renders} draws=${live.draws}`}>{t(readouts.callsRuns(live.renders, live.draws))}</Readout>
       </view>
       <canvas data-testid="lab-calls-shapes" paint={ctx => squares(ctx, shapes)} aria-label={t(labels.canvasShapes)} className="w-80 h-80 bg-surface-sunken" />
-      <canvas data-testid="lab-calls-paints" ref={painted} paint={ctx => { live.draws++; squares(ctx, paints); }} aria-label={t(labels.canvasPaints)} className="w-80 h-120 bg-surface-sunken text-danger" />
-      <canvas data-testid="lab-calls-more" ref={extra} paint={ctx => squares(ctx, more)} aria-label={t(labels.canvasMore)} className="w-80 h-60 bg-surface-sunken text-danger" />
+      <canvas data-testid="lab-calls-paints" paint={ctx => { live.draws++; squares(ctx, paints); }} aria-label={t(labels.canvasPaints)} className="w-80 h-120 bg-surface-sunken text-danger" />
+      <canvas data-testid="lab-calls-more" paint={ctx => squares(ctx, more)} aria-label={t(labels.canvasMore)} className="w-80 h-60 bg-surface-sunken text-danger" />
       <canvas data-testid="lab-calls-effects" ref={effected} paint={ctx => squares(ctx, effects)} aria-label={t(labels.canvasEffects)} className="w-80 h-40 bg-surface-sunken" />
       <view className="flex-row items-center gap-3">
         <Button variant="primary" data-testid="lab-calls-picture" size="sm" onClick={picture} label={t(labels.savePicture)} />
@@ -354,19 +344,39 @@ export function CallsDemo() {
       {effectChecked.value.picture.startsWith('lx://') && (
         <image data-testid="lab-calls-picture-image" src={effectChecked.value.picture} alt="" className="w-80 h-40" />
       )}
-      <view className="flex-row items-center gap-3">
-        <view data-testid="lab-calls-accent" className="w-8 h-8 rounded bg-accent" />
-        <view data-testid="lab-calls-danger" className="w-8 h-8 rounded bg-danger" />
-        <Button variant="primary" data-testid="lab-calls-check" size="sm" onClick={check} label={t(labels.check)} />
-        <Readout data-testid="lab-calls-reads" state={checked.value.reads}>
-          {t(readouts.callsChecked(checked.value.reads ? checked.value.reads.split(';').length : 0))}
-        </Readout>
-        <Readout data-testid="lab-calls-styles" state={checked.value.styles} />
-        <Readout data-testid="lab-calls-refusals" state={checked.value.reads ? `${checked.value.refusals};append=${appendInRender}` : ''} />
-        <Readout data-testid="lab-calls-hits" state={extraChecked.value.hits} />
-        <Readout data-testid="lab-calls-metrics" state={extraChecked.value.metrics} />
-        <Readout data-testid="lab-calls-settings" state={extraChecked.value.settings} />
-      </view>
+      <ContextChecks appendInRender={appendInRender} />
     </>
+  );
+}
+
+// The readbacks need a fresh context. Run them on the colour swatch so checking
+// state does not redraw both large grids and then repaint the entire demo.
+function ContextChecks({ appendInRender }: { appendInRender: string }) {
+  const t = useSay();
+  const sample = useCanvas();
+  // What the context reads back, found by a check from a handler: `paint` only draws.
+  const checked = useLocal({ reads: '', styles: '', refusals: '' });
+  const extraChecked = useLocal({ hits: '', metrics: '', settings: '' });
+  const check = () => sample.draw(ctx => {
+    checked.set(standard(ctx));
+    ctx.reset();
+    extraChecked.set(extras(ctx));
+    // Leave the CSS colour visible as an independent reference for paint tests.
+    ctx.reset();
+  });
+  return (
+    <view className="flex-row items-center gap-3">
+      <canvas aria-label={t(labels.canvasSwatch)} ref={sample} paint={ctx => ctx.reset()} data-testid="lab-calls-accent" className="w-8 h-8 rounded bg-accent" />
+      <view data-testid="lab-calls-danger" className="w-8 h-8 rounded bg-danger" />
+      <Button variant="primary" data-testid="lab-calls-check" size="sm" onClick={check} label={t(labels.check)} />
+      <Readout data-testid="lab-calls-reads" state={checked.value.reads}>
+        {t(readouts.callsChecked(checked.value.reads ? checked.value.reads.split(';').length : 0))}
+      </Readout>
+      <Readout data-testid="lab-calls-styles" state={checked.value.styles} />
+      <Readout data-testid="lab-calls-refusals" state={checked.value.reads ? `${checked.value.refusals};append=${appendInRender}` : ''} />
+      <Readout data-testid="lab-calls-hits" state={extraChecked.value.hits} />
+      <Readout data-testid="lab-calls-metrics" state={extraChecked.value.metrics} />
+      <Readout data-testid="lab-calls-settings" state={extraChecked.value.settings} />
+    </view>
   );
 }
