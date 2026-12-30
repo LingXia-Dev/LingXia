@@ -788,7 +788,7 @@ export struct TabBar {
 
   // The ink is part of the identity: an Image keeps its first colorFilter when only the filter changes.
   private tabItemKey(item: TabBarItem): string {
-    return `${item.pagePath}|${item.text}|${this.refreshKey}|${this.themeContent}|${this.plateTextArgb}|${this.plateAccentArgb}|${this.tabbar.selectedIndex}`;
+    return `${item.pagePath}|${item.text}|${this.refreshKey}|${this.themeContent}|${this.normalArgb()}|${this.selectedArgb()}|${this.plateTextArgb}|${this.plateAccentArgb}|${this.tabbar.selectedIndex}`;
   }
 
   /** First folded item index, or -1 when every item has its own slot. */

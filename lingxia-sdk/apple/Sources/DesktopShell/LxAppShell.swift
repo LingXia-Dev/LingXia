@@ -939,6 +939,7 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
 
         // Navigation toolbar
         let toolbar = MacNavigationToolbar()
+        toolbar.pageState = { [weak self] in self?.currentViewController?.pageNavigationState }
         toolbar.translatesAutoresizingMaskIntoConstraints = false
         toolbar.onNavigationAction = { [weak self] action in
             // The bar shows the state of the app that last published it; a

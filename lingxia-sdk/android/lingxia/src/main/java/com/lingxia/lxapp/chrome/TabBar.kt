@@ -404,8 +404,7 @@ internal class TabBar(context: Context) : LinearLayout(context) {
         context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f,
     ) > 0f
 
-    private fun updateItemsContainerLayout(currentConfig: TabBarState) {
-        updateItemsContainerLayoutOnly(currentConfig)
+    private fun paintItemsContainer(currentConfig: TabBarState) {
         itemsContainer?.apply {
             val isVerticalTabBar = currentConfig.position.value == TabBarState.POSITION_LEFT || currentConfig.position.value == TabBarState.POSITION_RIGHT
             when (shape) {
@@ -629,6 +628,9 @@ internal class TabBar(context: Context) : LinearLayout(context) {
             return
         }
 
+        val previous = config
+        val sameLayout = rawConfig != null && shape == newShape &&
+            centered == (newShape == TabBarShape.FLOATING && newCentered) && cellDp == newCellDp
         rawConfig = newConfig
         shape = newShape
         centered = newShape == TabBarShape.FLOATING && newCentered
@@ -668,9 +670,21 @@ internal class TabBar(context: Context) : LinearLayout(context) {
         elevation = if (isBackgroundTransparent || shape != TabBarShape.STRIP) 0f
             else 8f * resources.displayMetrics.density
 
-        updateItemsContainerLayout(this.config)
-        performLayoutForPosition()
-        setItems(config.list)
+        val repaint = sameLayout && previous.isBackgroundTransparent() == isBackgroundTransparent &&
+            previous.copy(backgroundColor = config.backgroundColor, color = config.color,
+                selectedColor = config.selectedColor, borderStyle = config.borderStyle) == config
+        paintItemsContainer(config)
+        if (repaint) {
+            if (!floating && !isBackgroundTransparent && (config.position == TabBarState.Position.BOTTOM ||
+                    (shape == TabBarShape.COLUMN && config.position == TabBarState.Position.RIGHT))) {
+                getChildAt(0).setBackgroundColor(config.borderStyle)
+            }
+            repaintSlots()
+        } else {
+            updateItemsContainerLayoutOnly(config)
+            performLayoutForPosition()
+            setItems(config.list)
+        }
 
         // Set visibility based on Rust config
         visibility = if (config.visible) View.VISIBLE else View.GONE
@@ -712,9 +726,9 @@ internal class TabBar(context: Context) : LinearLayout(context) {
         return TabBarOverflowSheet.Popover(
             anchorX = anchorX,
             capsule = android.graphics.Rect(left, top, left + capsule.width, top + capsule.height),
-            plate = webPlate ?: theme?.background?.let { it or (0xFF shl 24) } ?: Color.WHITE,
+            plate = theme?.background?.let { it or (0xFF shl 24) } ?: webPlate ?: Color.WHITE,
             ink = theme?.content ?: webInk ?: config.selectedColor,
-            selected = webAccent ?: theme?.selected ?: config.selectedColor,
+            selected = theme?.selected ?: webAccent ?: config.selectedColor,
         )
     }
 
@@ -785,6 +799,10 @@ internal class TabBar(context: Context) : LinearLayout(context) {
             return
         }
         moreOpen = open
+        repaintSlots()
+    }
+
+    private fun repaintSlots() {
         tabViews.forEachIndexed { slotIndex, tabView ->
             slots.getOrNull(slotIndex)?.let { slot ->
                 updateTabState(tabView, slot, isSlotSelected(slot))

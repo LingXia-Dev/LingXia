@@ -46,12 +46,20 @@ internal object CapsuleMenuBottomSheet {
 
     /** The open menu, tagged with its lxapp. */
     private var shown: WeakReference<View>? = null
+    private var shownPalette: OverlayPalette? = null
+
+    private fun palette(activity: Activity, appId: String) =
+        com.lingxia.lxapp.LxApp.appearanceDarkFor(appId)?.let { OverlayPalette.forScheme(it) }
+            ?: OverlayPalette.of(activity)
 
     /** An open menu takes the colors in effect now. */
     fun refresh() {
         val container = shown?.get()?.takeIf { it.isAttachedToWindow } ?: return
+        val activity = container.context as Activity
+        val appId = container.tag as String
+        if (shownPalette == palette(activity, appId)) return
         (container.parent as ViewGroup).removeView(container)
-        show(container.context as Activity, container.tag as String)
+        show(activity, appId)
     }
 
     /** Back closes the menu before the page behind it; false when [activity] shows none. */
@@ -68,7 +76,8 @@ internal object CapsuleMenuBottomSheet {
     }
 
     fun show(activity: Activity, appId: String, lxappInfo: LxAppInfo, moreActions: String) {
-        val palette = OverlayPalette.of(activity)
+        val palette = palette(activity, appId)
+        shownPalette = palette
         val items = listOf(
             MenuItem(
                 iconResId = R.drawable.icon_clean_cache,

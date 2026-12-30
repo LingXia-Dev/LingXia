@@ -5216,10 +5216,14 @@ fn upload_sidebar_tabbar_popup(hwnd: HWND, content: &SidebarPopupContent, width:
 /// layered popup so it remains visible above windowed WebView2 children while
 /// keeping keyboard focus in the page or context menu that triggered it.
 #[cfg(feature = "shell-chrome")]
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 struct ShellNoticePopup {
     window: isize,
     owner: isize,
+    title: String,
+    message: String,
+    width: i32,
+    height: i32,
 }
 
 #[cfg(feature = "shell-chrome")]
@@ -5303,6 +5307,10 @@ fn show_shell_notice_on_thread(owner: isize, title: String, message: String) {
             ShellNoticePopup {
                 window: hwnd_handle(window),
                 owner,
+                title: title.clone(),
+                message: message.clone(),
+                width,
+                height: HEIGHT,
             },
         );
     }
@@ -7143,34 +7151,136 @@ fn stored_primary_host_window() -> Option<HWND> {
     Some(hwnd)
 }
 
-/// Repaint every registered host's chrome after the scheme it draws in moves.
-///
-/// A `WM_SETTINGCHANGE` broadcast may reach a hidden parked parent first and
-/// `refresh_system_theme` reports the change exactly once per process, so the
-/// winner refreshes every host rather than only itself. The forced geometry
-/// resync is not optional: the webview corner wedges carry the scheme-dependent
-/// shell background, and the bounds-dedupe cache would swallow the change.
-#[cfg(feature = "shell-chrome")]
+/// Role changes can arrive while a window waits for the caller.
+#[cfg(feature = "components")]
 pub(crate) fn repaint_all_host_chrome() {
-    if windows_chrome_renderer().is_none() {
-        return;
+    let mut windows: HashSet<_> = registered_host_windows()
+        .into_iter()
+        .map(hwnd_handle)
+        .collect();
+    // Owned popups have a parent, so they are absent from the top-level list.
+    if let Some(floats) = FLOATING_OVERLAYS.get().and_then(|all| all.lock().ok()) {
+        windows.extend(floats.values().flatten().map(|float| float.window));
     }
-    for host in registered_host_windows() {
-        if is_native_framed_window(host) {
-            apply_native_window_dressing(host);
-            continue;
-        }
-        invalidate_window(host);
-        let _ = request_host_layout_sync_inner(host, true);
-        let owner = hwnd_handle(host);
-        post_to_window_thread(owner, Box::new(move || repaint_phone_tab_switcher(owner)));
+    for owner in windows {
+        post_to_window_thread(
+            owner,
+            Box::new(move || {
+                let host = hwnd_from_handle(owner);
+                if host_window_is_retiring(host) {
+                    return;
+                }
+                crate::refresh_bar::restyle(host, refresh_bar_color, &|key| {
+                    page_on_screen(host, key)
+                });
+                #[cfg(feature = "shell-chrome")]
+                if windows_chrome_renderer().is_some() {
+                    let _scale = crate::dpi::enter_window_message(host);
+                    #[cfg(feature = "terminal-runtime")]
+                    crate::shell::restyle_terminal_image_preview(host);
+                    repaint_shell_chrome(host);
+                    if is_native_framed_window(host) {
+                        apply_native_window_dressing(host);
+                    }
+                }
+                #[cfg(not(feature = "shell-chrome"))]
+                apply_native_window_dressing(host);
+            }),
+        );
     }
 }
 
-#[cfg(all(feature = "components", not(feature = "shell-chrome")))]
-pub(crate) fn repaint_all_host_chrome() {
-    for host in registered_host_windows() {
-        apply_native_window_dressing(host);
+#[cfg(feature = "shell-chrome")]
+fn repaint_shell_chrome(host: HWND) {
+    let owner = hwnd_handle(host);
+    invalidate_window(host);
+    if window_is_device_framed(host)
+        && let Some(key) = active_webtag_key_for_window(host)
+        && let Some(tag) = webtag_for_key(&key)
+        && let Some(layout) =
+            current_window_layout(&key).downcast_ref::<crate::shell::WindowsShellWindowLayout>()
+    {
+        crate::shell::restyle_frame_bars(owner, &tag, layout);
+    }
+    repaint_card_corners(host);
+    repaint_transparent_tabbar_overlay(host);
+    if let Some(window) = NAVIGATION_BAR_OVERLAYS
+        .get()
+        .and_then(|entries| entries.lock().ok())
+        .and_then(|entries| entries.get(&owner).map(|entry| entry.window))
+        && let Some(key) = active_webtag_key_for_window(host)
+    {
+        upload_navigation_bar_overlay(hwnd_from_handle(window), &current_window_layout(&key));
+    }
+    if let Some(window) = full_chrome_caption::overlay_window(host) {
+        full_chrome_caption::upload_overlay(hwnd_from_handle(window));
+    }
+    sidebar_peek::repaint(host);
+    tabbar_overflow::restyle(host);
+    repaint_sidebar_tabbar_popup(host);
+    repaint_phone_tab_switcher(owner);
+    let notice = SHELL_NOTICE_POPUPS
+        .get()
+        .and_then(|notices| notices.lock().ok())
+        .and_then(|notices| notices.get(&owner).cloned());
+    if let Some(notice) = notice {
+        upload_shell_notice(
+            hwnd_from_handle(notice.window),
+            &notice.title,
+            &notice.message,
+            notice.width,
+            notice.height,
+        );
+    }
+}
+
+// A full layout pass would also raise surfaces and move focus.
+#[cfg(feature = "shell-chrome")]
+fn repaint_card_corners(host: HWND) {
+    let Some(cache) = WEBTAG_CONTENT_BOUNDS.get() else {
+        return;
+    };
+    let entries: Vec<_> = match cache.lock() {
+        Ok(bounds) => bounds
+            .iter()
+            .filter(|(_, b)| b.hwnd == hwnd_handle(host) && b.corner_radii != [0; 4])
+            .map(|(key, b)| (key.clone(), *b))
+            .collect(),
+        Err(_) => return,
+    };
+    for (key, bounds) in entries {
+        let rect = RECT {
+            left: bounds.left,
+            top: bounds.top,
+            right: bounds.left + bounds.width,
+            bottom: bounds.top + bounds.height,
+        };
+        let (_, outside) = surface_clip_style(host, &key, rect);
+        if outside == bounds.corner_outside {
+            continue;
+        }
+        let Some(tag) = webtag_for_key(&key) else {
+            continue;
+        };
+        let Some(handler) = find_webview_handler(&tag) else {
+            continue;
+        };
+        if handler
+            .set_content_geometry(
+                bounds.left,
+                bounds.top,
+                bounds.width,
+                bounds.height,
+                bounds.corner_radii,
+                outside,
+            )
+            .is_ok()
+            && let Ok(mut entries) = cache.lock()
+            && let Some(current) = entries.get_mut(&key)
+            && *current == bounds
+        {
+            current.corner_outside = outside;
+        }
     }
 }
 
@@ -10698,7 +10808,7 @@ fn set_webtag_pull_down_refreshing_on_window(webtag_key: &str, refreshing: bool)
         hwnd,
         webtag_key,
         page_on_screen(hwnd, webtag_key),
-        refresh_bar_color(),
+        refresh_bar_color(webtag_key),
     ) {
         let rect = content_rect_for_window(hwnd, webtag_key);
         let (radii, _) = surface_clip_style(hwnd, webtag_key, rect);
@@ -10722,7 +10832,7 @@ pub(crate) fn show_page_pull(webtag_key: &str, share: Option<f32>) {
         let Some(hwnd) = window_handle_for_key(&webtag_key) else {
             return;
         };
-        if crate::refresh_bar::show_pull(hwnd, &webtag_key, share, refresh_bar_color()) {
+        if crate::refresh_bar::show_pull(hwnd, &webtag_key, share, refresh_bar_color(&webtag_key)) {
             let rect = content_rect_for_window(hwnd, &webtag_key);
             let (radii, _) = surface_clip_style(hwnd, &webtag_key, rect);
             place_refresh_bar(hwnd, &webtag_key, rect, radii);
@@ -10775,16 +10885,30 @@ fn page_on_screen(hwnd: HWND, webtag_key: &str) -> bool {
         && window_handle_for_key(webtag_key) == Some(hwnd)
 }
 
-/// The host theme's accent for the current appearance, as `0xRRGGBB`.
+/// The host accent in the refreshing page's pinned scheme.
 #[cfg(feature = "runtime")]
-fn refresh_bar_color() -> Option<u32> {
-    let dark = lxapp::host_appearance_dark();
+fn refresh_bar_color(webtag_key: &str) -> Option<u32> {
+    let dark = webtag_for_key(webtag_key)
+        .and_then(|tag| {
+            let app = lxapp::try_get(&tag.extract_appid())?;
+            let page = tag
+                .page_instance_id()
+                .and_then(|id| app.get_page_by_instance_id_str(id));
+            Some(
+                page.map_or_else(
+                    || app.appearance_state().resolved,
+                    |page| app.appearance_of(&page),
+                )
+                .is_dark(),
+            )
+        })
+        .unwrap_or_else(lxapp::host_appearance_dark);
     let [r, g, b, _] = lxapp::theme::host_role(lingxia_theme::Role::Accent, dark)?.0;
     Some(u32::from_be_bytes([0, r, g, b]))
 }
 
 #[cfg(not(feature = "runtime"))]
-fn refresh_bar_color() -> Option<u32> {
+fn refresh_bar_color(_webtag_key: &str) -> Option<u32> {
     None
 }
 
@@ -12589,13 +12713,7 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                         repaint_all_host_chrome();
                     }
                 }
-                // refresh_system_theme() reports the change exactly once per
-                // process, and the broadcast may reach a hidden parked parent
-                // window first — so the winner refreshes EVERY registered
-                // host, not just itself: repaint plus a forced geometry
-                // resync (the webview corner wedges carry the
-                // theme-dependent shell background and the bounds-dedupe
-                // cache would otherwise swallow the change).
+                // A parked parent can be the first to observe the change.
                 #[cfg(feature = "shell-chrome")]
                 if crate::shell::refresh_system_theme() {
                     repaint_all_host_chrome();

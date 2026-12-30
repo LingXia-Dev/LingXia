@@ -2736,7 +2736,14 @@ pub(super) fn draw_window_chrome(
     let ground = if desktop_card || super::runtime::status_band_in(layout) {
         ground
     } else {
-        declared_page_background().unwrap_or(ground)
+        layout
+            .touch_tab_bar
+            .as_ref()
+            .or(layout.tab_bar.as_ref())
+            .map_or_else(declared_page_background, |bar| {
+                page_background(&bar.group_id)
+            })
+            .unwrap_or(ground)
     };
     fill_rect(hdc, client, ground);
     // Under a fused status strip the device frame's status-bar overlay fades
@@ -2773,7 +2780,7 @@ pub(super) fn draw_window_chrome(
         fill_rect(
             hdc,
             strip,
-            declared_page_background().unwrap_or(shell_palette().window_background),
+            page_background(&tabbar.group_id).unwrap_or(shell_palette().window_background),
         );
     }
     draw_shell_top_bar(hdc, &rects);
@@ -4134,6 +4141,28 @@ mod scroll_tests {
         let _ = std::fs::remove_dir_all(&folder);
         assert_eq!(rows, [0x3070f0, 0xa0a8b0, 0x209040]);
         assert_eq!(cells, [0x3070f0, 0xa0a8b0, 0x209040]);
+    }
+
+    #[test]
+    fn retained_sidebar_rows_match_fresh_rows_after_a_palette_change() {
+        let mut retained = bottom_tabbar(true, false);
+        retained.position = WindowsShellTabBarPosition::Left;
+        let mut palette = super::shell_palette();
+        palette.text_muted = 0x233344;
+        palette.accent = 0x665599;
+        let mut fresh = retained.clone();
+        fresh.color = palette.text_muted;
+        fresh.selected_color = palette.accent;
+        assert_ne!(retained.selected_color, fresh.selected_color);
+        assert_eq!(
+            super::sidebar_item_colors(&retained, &palette),
+            (fresh.color, fresh.selected_color)
+        );
+        retained.tab_rail = true;
+        assert_eq!(
+            super::sidebar_item_colors(&retained, &palette),
+            (retained.color, retained.selected_color)
+        );
     }
 
     #[test]

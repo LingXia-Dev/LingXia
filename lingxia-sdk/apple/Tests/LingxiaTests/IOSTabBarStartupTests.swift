@@ -5,6 +5,30 @@ import XCTest
 
 final class IOSTabBarStartupTests: XCTestCase {
     @MainActor
+    func testCoveredBarTakesLateColorsWithoutChangingSheet() throws {
+        func chrome(_ color: UIColor) -> GpuHostChrome {
+            GpuHostChrome(canvas: color, bar: color, barLine: color, content: .white,
+                          contentMuted: .gray, accent: .orange, dark: true)
+        }
+        let live = NavigationBarStateManager()
+        live.updateState(appId: "main", path: "/")
+        live.chrome = chrome(.red)
+        let sheet = LxAppViewController()
+        sheet.sheetDismissHandler = { _, _, _ in }
+        XCTAssertFalse(sheet.navigationState === NavigationBarStateManager.shared)
+        sheet.navigationState.updateState(appId: "sheet", path: "/")
+        sheet.navigationState.chrome = chrome(.green)
+        live.chrome = chrome(.blue)
+        let fresh = NavigationBarStateManager()
+        fresh.chrome = chrome(.blue)
+        fresh.updateState(appId: "main", path: "/")
+        let state = try XCTUnwrap(live.currentState)
+        XCTAssertEqual(state.background_color, fresh.currentState?.background_color)
+        XCTAssertEqual(state.capsule_background_color, UIColor.blue.toARGB())
+        XCTAssertEqual(sheet.navigationState.currentState?.background_color, UIColor.green.toARGB())
+    }
+
+    @MainActor
     func testNotificationsWaitForContainersAndResumeAfterViewLoad() {
         let appId = "ios-tabbar-startup-test"
         let previousAppId = LxAppCore.currentAppId

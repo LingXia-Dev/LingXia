@@ -50,6 +50,25 @@ internal object TabBarOverflowSheet {
      */
     data class Popover(val capsule: android.graphics.Rect, val anchorX: Int, val plate: Int, val ink: Int, val selected: Int)
 
+    private data class Ink(val plate: Int, val normal: Int, val accent: Int) {
+        fun item(selected: Boolean) = if (selected) accent else normal
+    }
+
+    private class PanelColors(var ink: Ink) {
+        private val paints = mutableListOf<(Ink) -> Unit>()
+
+        fun bind(paint: (Ink) -> Unit) {
+            paints.add(paint)
+            paint(ink)
+        }
+
+        fun update(next: Ink) {
+            if (next == ink) return
+            ink = next
+            paints.forEach { it(next) }
+        }
+    }
+
     fun refresh(anchor: View, state: TabBarState, indices: List<Int>, popover: Popover? = null) {
         if (activeAnchor === anchor) {
             activeRefresh?.invoke(state, indices, popover)
@@ -90,7 +109,11 @@ internal object TabBarOverflowSheet {
             onDismiss()
             return
         }
-        val palette = OverlayPalette.of(activity)
+        fun colors(bar: TabBarState, style: Popover?): Ink = if (style != null) {
+            Ink(style.plate, style.ink, style.selected)
+        } else {
+            Ink(panelSurface(activity, appId, OverlayPalette.of(activity), bar), bar.color, bar.selectedColor)
+        }
         val rootView = activity.window.decorView as ViewGroup
         val gapBelowAnchor = gapBelowAnchorTop(rootView, anchor)
 
@@ -149,8 +172,12 @@ internal object TabBarOverflowSheet {
                 dismiss()
             }
         }
-        var panel = if (popover != null) buildPopover(activity, state, indices, popover, pick)
-            else buildPanel(activity, appId, palette, state, indices, pick)
+        var paints = PanelColors(colors(state, popover))
+        var shown = state
+        var slots = indices
+        var placement = popover
+        var panel = if (popover != null) buildPopover(activity, state, indices, paints, pick)
+            else buildPanel(activity, paints, state, indices, pick)
         panel.layoutParams = if (popover != null) popoverParams(activity, rootView, popover) else FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
@@ -165,11 +192,17 @@ internal object TabBarOverflowSheet {
         activeRefresh = { nextState, nextIndices, nextPopover ->
             if (closing || !nextState.visible || nextIndices.isEmpty() || (popover != null) != (nextPopover != null)) {
                 dismiss()
+            } else if (slots == nextIndices && shown.list == nextState.list &&
+                shown.selectedIndex == nextState.selectedIndex &&
+                placement?.anchorX == nextPopover?.anchorX && placement?.capsule == nextPopover?.capsule) {
+                paints.update(colors(nextState, nextPopover))
             } else {
-                // The open panel is part of the bar: runtime style, label and
-                // badge patches must not leave it showing the previous state.
-                val replacement = if (nextPopover != null) buildPopover(activity, nextState, nextIndices, nextPopover, pick)
-                    else buildPanel(activity, appId, OverlayPalette.of(activity), nextState, nextIndices, pick)
+                shown = nextState
+                slots = nextIndices
+                placement = nextPopover
+                paints = PanelColors(colors(nextState, nextPopover))
+                val replacement = if (nextPopover != null) buildPopover(activity, nextState, nextIndices, paints, pick)
+                    else buildPanel(activity, paints, nextState, nextIndices, pick)
                 replacement.layoutParams = if (nextPopover != null) popoverParams(activity, rootView, nextPopover)
                     else panel.layoutParams
                 panel.animate().cancel()
@@ -229,16 +262,17 @@ internal object TabBarOverflowSheet {
         state: TabBarState
     ): Int {
         if (!state.isBackgroundTransparent()) return state.backgroundColor
-        val dark = (activity.resources.configuration.uiMode and
-            Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        NativeApi.floorColor(appId, "")?.let { return it }
+        val dark = com.lingxia.lxapp.LxApp.appearanceDarkFor(appId)
+            ?: ((activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                Configuration.UI_MODE_NIGHT_YES)
         NativeApi.themeColor(appId, "canvas", dark)?.let { return it }
         return palette.surface
     }
 
     private fun buildPanel(
         activity: Activity,
-        appId: String,
-        palette: OverlayPalette,
+        paints: PanelColors,
         state: TabBarState,
         indices: List<Int>,
         onPick: (Int) -> Unit
@@ -247,7 +281,7 @@ internal object TabBarOverflowSheet {
         return LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {
-                setColor(panelSurface(activity, appId, palette, state))
+                paints.bind { setColor(it.plate) }
                 val radius = PANEL_CORNER_RADIUS_DP * density
                 cornerRadius = radius
             }
@@ -258,7 +292,7 @@ internal object TabBarOverflowSheet {
             isClickable = true
 
             indices.chunked(COLUMNS).forEach { row ->
-                addView(buildRow(activity, state, row, onPick))
+                addView(buildRow(activity, state, row, paints, onPick))
             }
         }
     }
@@ -271,6 +305,7 @@ internal object TabBarOverflowSheet {
         activity: Activity,
         state: TabBarState,
         indices: List<Int>,
+        paints: PanelColors,
         onPick: (Int) -> Unit
     ): LinearLayout = LinearLayout(activity).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -281,7 +316,7 @@ internal object TabBarOverflowSheet {
         indices.forEach { index ->
             state.list.getOrNull(index)?.let { item ->
                 val selected = item.index == state.selectedIndex
-                addView(buildCell(activity, state, item, selected) {
+                addView(buildCell(activity, paints, item, selected) {
                     onPick(item.index)
                 })
             }
@@ -295,7 +330,7 @@ internal object TabBarOverflowSheet {
 
     private fun buildCell(
         activity: Activity,
-        state: TabBarState,
+        paints: PanelColors,
         item: TabBarItem,
         selected: Boolean,
         onClick: () -> Unit
@@ -340,11 +375,11 @@ internal object TabBarOverflowSheet {
                     if (selected) {
                         background = GradientDrawable().apply {
                             shape = GradientDrawable.OVAL
-                            setColor((state.selectedColor and 0x00FFFFFF) or (CELL_INDICATOR_ALPHA shl 24))
+                            paints.bind { setColor((it.accent and 0x00FFFFFF) or (CELL_INDICATOR_ALPHA shl 24)) }
                         }
                     }
                 }
-                val icon = loadIcon(activity, item, selected, state, density)
+                val icon = ChromeIcon.loadOrNull(activity, item.iconPath, paints.ink.item(selected))
                 // A missing icon leaves its label alone, never a placeholder.
                 if (icon != null) iconWrapper.addView(ImageView(activity).apply {
                     layoutParams = FrameLayout.LayoutParams(iconSize, iconSize).apply {
@@ -352,6 +387,7 @@ internal object TabBarOverflowSheet {
                     }
                     ChromeIcon.applyTo(this, item.iconPath)
                     setImageDrawable(icon)
+                    if (ChromeIcon.isTemplateGlyph(item.iconPath)) paints.bind { icon.setTint(it.item(selected)) }
                 })
                 if (!item.badge.isNullOrBlank()) {
                     iconWrapper.addView(badgeView(activity, item.badge, density))
@@ -363,7 +399,7 @@ internal object TabBarOverflowSheet {
                 if (!item.text.isNullOrBlank()) {
                     addView(TextView(activity).apply {
                         text = item.text
-                        setTextColor(if (selected) state.selectedColor else state.color)
+                        paints.bind { setTextColor(it.item(selected)) }
                         setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, CELL_TEXT_SIZE_SP)
                         gravity = Gravity.CENTER
                         includeFontPadding = false
@@ -380,17 +416,6 @@ internal object TabBarOverflowSheet {
             }
             addView(content)
         }
-    }
-
-    private fun loadIcon(
-        activity: Activity,
-        item: TabBarItem,
-        selected: Boolean,
-        state: TabBarState,
-        density: Float
-    ): android.graphics.drawable.Drawable? {
-        val tint = if (selected) state.selectedColor else state.color
-        return ChromeIcon.loadOrNull(activity, item.iconPath, tint)
     }
 
     /** Screen coordinates already include RTL mirroring. */
@@ -411,16 +436,18 @@ internal object TabBarOverflowSheet {
         activity: Activity,
         state: TabBarState,
         indices: List<Int>,
-        popover: Popover,
+        paints: PanelColors,
         onPick: (Int) -> Unit,
     ): android.widget.ScrollView {
         val density = activity.resources.displayMetrics.density
         return android.widget.ScrollView(activity).apply {
             clipToOutline = true
             background = GradientDrawable().apply {
-                setColor(popover.plate)
+                paints.bind {
+                    setColor(it.plate)
+                    setStroke(maxOf(1, density.toInt()), TabBar.withAlpha(it.normal, TabBar.HAIRLINE_ALPHA))
+                }
                 cornerRadius = POPOVER_RADIUS_DP * density
-                setStroke(maxOf(1, density.toInt()), TabBar.withAlpha(popover.ink, TabBar.HAIRLINE_ALPHA))
             }
             TabBar.applyChromeShadow(this)
             val padding = (POPOVER_PADDING_DP * density).toInt()
@@ -430,7 +457,7 @@ internal object TabBarOverflowSheet {
             addView(rows, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             indices.forEach { index ->
                 state.list.getOrNull(index)?.let { item ->
-                    rows.addView(buildPopoverRow(activity, item, item.index == state.selectedIndex, popover) {
+                    rows.addView(buildPopoverRow(activity, item, item.index == state.selectedIndex, paints) {
                         onPick(item.index)
                     })
                 }
@@ -451,11 +478,11 @@ internal object TabBarOverflowSheet {
         activity: Activity,
         item: TabBarItem,
         selected: Boolean,
-        popover: Popover,
+        paints: PanelColors,
         onClick: () -> Unit,
     ): LinearLayout {
         val density = activity.resources.displayMetrics.density
-        val ink = if (selected) popover.selected else popover.ink
+        val ink = paints.ink.item(selected)
         return LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -467,7 +494,7 @@ internal object TabBarOverflowSheet {
             isSelected = selected
             if (selected) background = GradientDrawable().apply {
                 cornerRadius = ROW_PILL_RADIUS_DP * density
-                setColor(TabBar.pillColor(popover.ink))
+                paints.bind { setColor(TabBar.pillColor(it.normal)) }
             }
             setOnClickListener { onClick() }
             val iconSize = (CELL_ICON_SIZE_DP * density).toInt()
@@ -478,11 +505,12 @@ internal object TabBarOverflowSheet {
                     }
                     ChromeIcon.applyTo(this, item.iconPath)
                     setImageDrawable(icon)
+                    if (ChromeIcon.isTemplateGlyph(item.iconPath)) paints.bind { icon.setTint(it.item(selected)) }
                 })
             }
             addView(TextView(activity).apply {
                 text = item.text?.takeIf { it.isNotBlank() } ?: item.pagePath.substringAfterLast('/')
-                setTextColor(ink)
+                paints.bind { setTextColor(it.item(selected)) }
                 typeface = if (selected) TabBar.semibold() else TabBar.medium()
                 setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, ROW_TEXT_SIZE_SP)
                 setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, minOf(textSize, 24f * density))

@@ -203,6 +203,9 @@ enum LxAppAppearanceRegistry {
 
     /// The theme or the contrast changed: the ground under every web page follows.
     static func layFloors() {
+        #if os(macOS)
+        WebViewManager.restylePagePlaceholders()
+        #endif
         for (appId, table) in webViews {
             guard let dark = schemes[appId] else { continue }
             for webView in table.allObjects { apply(dark, to: webView) }
@@ -234,9 +237,10 @@ enum LxAppAppearanceRegistry {
         webView.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         // The ground under the page follows, or a dark page flashes light on load and resize.
         if !webView.drawsTransparentCanvas {
-            webView.layer?.backgroundColor =
-                (WebViewManager.pageFloor(webView)
-                    ?? WebViewManager.opaquePageStyle(appId: webView.appId).color).cgColor
+            let floor = WebViewManager.pageFloor(webView)
+                ?? WebViewManager.opaquePageStyle(appId: webView.appId).color
+            webView.underPageBackgroundColor = floor
+            webView.layer?.backgroundColor = floor.cgColor
         }
         #endif
     }

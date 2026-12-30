@@ -75,13 +75,13 @@ extension LxApp {
     nonisolated static func hostRolesChanged() {
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
+                LxAppAppearanceRegistry.layFloors()
                 #if os(macOS)
                 LxAppHostTheme.reapplyEverywhere()
                 LxAppSurface.updateGrounds()
                 #else
                 HostRole.reapplyEverywhere()
                 #endif
-                LxAppAppearanceRegistry.layFloors()
             }
         }
     }

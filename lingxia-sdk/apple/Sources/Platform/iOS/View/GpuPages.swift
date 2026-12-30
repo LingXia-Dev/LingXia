@@ -95,6 +95,7 @@ final class GpuPageView: UIView {
         didSet {
             layer.backgroundColor = seeThrough ? nil : hostChrome?.canvas.cgColor
             recolorRecovery()
+            pullToRefresh?.restyle()
             NotificationCenter.default.post(name: GpuHostChrome.changed, object: self)
             // The bars take the page's colours: the snapshots under a dialog follow.
             recaptureBars()

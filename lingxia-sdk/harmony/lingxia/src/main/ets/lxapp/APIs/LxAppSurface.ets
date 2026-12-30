@@ -1311,6 +1311,7 @@ export struct SurfaceManager {
       LingXiaWebView({
         webTag: surface.pageWebTag,
         controller: this.getPageController(surface),
+        floor: this.cardColor(surface),
         appearanceDark: surface.appearanceDark,
         renderVisibility: Visibility.Visible,
         renderWidth: '100%',

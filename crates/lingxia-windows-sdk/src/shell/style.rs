@@ -276,6 +276,12 @@ pub(super) fn declared_page_background() -> Option<u32> {
     lxapp::theme::host_role(lingxia_theme::Role::Canvas, dark).map(rgb)
 }
 
+pub(super) fn page_background(appid: &str) -> Option<u32> {
+    lxapp::theme::floor_of(appid, "")
+        .map(rgb)
+        .or_else(declared_page_background)
+}
+
 /// The system accent where it stands out on the selected row, else lightened or darkened until it
 /// does. That row is the ground closest to it: what shows there shows on every other one.
 fn accent_seen_on(row: u32, accent: u32) -> u32 {

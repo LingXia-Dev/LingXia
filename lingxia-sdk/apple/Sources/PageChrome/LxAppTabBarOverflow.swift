@@ -40,7 +40,25 @@ final class LxAppTabBarOverflowPanel: UIView {
     private let panel = UIView()
     private let scrim = UIView()
     private let indices: [Int]
-    private let popover: Popover?
+    private var popover: Popover?
+    private var paintRows: [(_ normal: UIColor, _ selected: UIColor, _ pill: UIColor) -> Void] = []
+
+    func restyle(config: TabBar, appId: String, popover: Popover?) {
+        if let popover {
+            self.popover = popover
+            panel.backgroundColor = popover.surface
+            contactShadow?.backgroundColor = popover.surface
+            panel.layer.borderColor = popover.hairline.cgColor
+            paintRows.forEach { $0(popover.normal, popover.selected, popover.pill) }
+        } else {
+            panel.backgroundColor = TabBarHelper.isTransparent(config.background_color)
+                ? WebViewManager.overflowPanelColor(appId: appId)
+                : PlatformColor(argb: config.background_color)
+            let selected = PlatformColor(argb: config.selected_color)
+            let normal = PlatformColor(argb: config.color)
+            paintRows.forEach { $0(normal, selected, selected.withAlphaComponent(TabBarMetrics.activeIndicatorOpacity)) }
+        }
+    }
     private var contactShadow: UIView?
     private let onPick: (Int) -> Void
     private let onDismiss: () -> Void
@@ -78,6 +96,7 @@ final class LxAppTabBarOverflowPanel: UIView {
         } else {
             buildPanel(items: items, config: config, selectedIndex: selectedIndex, appId: appId)
         }
+        restyle(config: config, appId: appId, popover: popover)
     }
 
     required init?(coder: NSCoder) {
@@ -202,10 +221,8 @@ final class LxAppTabBarOverflowPanel: UIView {
 
     private func buildPopover(items: [TabBarItem], selectedIndex: Int, appId: String, style: Popover) {
         panel.translatesAutoresizingMaskIntoConstraints = false
-        panel.backgroundColor = style.surface
         panel.layer.cornerRadius = PopoverMetrics.cornerRadius
         panel.layer.borderWidth = 1 / UIScreen.main.scale
-        panel.layer.borderColor = style.hairline.cgColor
         panel.isUserInteractionEnabled = true
         var contact: UIView?
         iOSTabBarWrapper.applyPlateShadow(ambient: panel, contact: &contact, surface: style.surface, in: self)
@@ -262,10 +279,12 @@ final class LxAppTabBarOverflowPanel: UIView {
         button.addTarget(self, action: #selector(cellTapped(_:)), for: .touchUpInside)
         button.heightAnchor.constraint(equalToConstant: PopoverMetrics.rowHeight).isActive = true
         let ink = selected ? style.selected : style.normal
+        var marker: UIView?
+        var glyph: UIImageView?
 
         if selected {
             let pill = TabItemPill()
-            pill.backgroundColor = style.pill
+            marker = pill
             pill.isUserInteractionEnabled = false
             pill.translatesAutoresizingMaskIntoConstraints = false
             button.addSubview(pill)
@@ -301,12 +320,18 @@ final class LxAppTabBarOverflowPanel: UIView {
             ])
             stack.addArrangedSubview(icon)
             // A failed icon hides itself; the row keeps its label.
+            if template { glyph = icon }
             applyUIKitTabIcon(to: icon, path: path, tint: ink, appId: appId)
         }
         let label = UILabel()
         label.text = text.isEmpty ? tabItemMonogram(item) : text
         label.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: UIFont.systemFont(ofSize: 15, weight: selected ? .semibold : .medium), maximumPointSize: 24)
-        label.textColor = ink
+        paintRows.append { normal, accent, pill in
+            let ink = selected ? accent : normal
+            label.textColor = ink
+            glyph?.tintColor = ink
+            marker?.backgroundColor = pill
+        }
         label.lineBreakMode = .byTruncatingTail
         stack.addArrangedSubview(label)
 
@@ -342,13 +367,6 @@ final class LxAppTabBarOverflowPanel: UIView {
 
     private func buildPanel(items: [TabBarItem], config: TabBar, selectedIndex: Int, appId: String) {
         panel.translatesAutoresizingMaskIntoConstraints = false
-        // The bar itself is drawn with the lxapp's declared colour; the panel
-        // was asking the system instead, so the two disagreed whenever the app
-        // and the system disagreed. Follow the bar, and fall back to the page
-        // only where the bar is transparent and there is nothing to follow.
-        panel.backgroundColor = TabBarHelper.isTransparent(config.background_color)
-            ? WebViewManager.overflowPanelColor(appId: appId)
-            : PlatformColor(argb: config.background_color)
         panel.layer.cornerRadius = Metrics.cornerRadius
         panel.layer.shadowColor = UIColor.black.cgColor
         panel.layer.shadowOpacity = 0.16
@@ -480,16 +498,17 @@ final class LxAppTabBarOverflowPanel: UIView {
         let label = UILabel()
         label.text = item.text.toString()
         label.font = UIFont.systemFont(ofSize: 10, weight: .medium)
-        label.textColor = selected
-            ? PlatformColor(argb: config.selected_color)
-            : PlatformColor(argb: config.color)
+        paintRows.append { normal, accent, pill in
+            let ink = selected ? accent : normal
+            label.textColor = ink
+            if template { icon.tintColor = ink }
+            if selected { indicator.backgroundColor = pill }
+        }
         label.textAlignment = .center
         label.lineBreakMode = .byTruncatingTail
         stack.addArrangedSubview(label)
 
         if selected {
-            indicator.backgroundColor = PlatformColor(argb: config.selected_color)
-                .withAlphaComponent(TabBarMetrics.activeIndicatorOpacity)
             indicator.layer.cornerRadius = 16
             indicator.translatesAutoresizingMaskIntoConstraints = false
             button.insertSubview(indicator, at: 0)
@@ -591,7 +610,8 @@ final class LxAppTabBarOverflowPanel: NSView {
     private let plate = OverflowHitView()
     private let scrim = OverflowScrimView()
     private let indices: [Int]
-    private let config: TabBar
+    private var config: TabBar
+    private var paintRows: [(TabBar) -> Void] = []
     private let appId: String
     private let displayScale: CGFloat
     private let onPick: (Int) -> Void
@@ -690,6 +710,12 @@ final class LxAppTabBarOverflowPanel: NSView {
 
     func dismissPanel() {
         finishDismiss()
+    }
+
+    func restyle(config: TabBar) {
+        self.config = config
+        paintPlate()
+        paintRows.forEach { $0(config) }
     }
 
     func paintPlate() {
@@ -839,8 +865,10 @@ final class LxAppTabBarOverflowPanel: NSView {
         iconContainer.translatesAutoresizingMaskIntoConstraints = false
         iconContainer.wantsLayer = true
 
+        var marker: NSView?
         if selected {
             let indicator = NSView()
+            marker = indicator
             indicator.translatesAutoresizingMaskIntoConstraints = false
             indicator.wantsLayer = true
             indicator.layer?.backgroundColor = tint
@@ -882,6 +910,12 @@ final class LxAppTabBarOverflowPanel: NSView {
         let label = NSTextField(labelWithString: item.text.toString())
         label.font = NSFont.systemFont(ofSize: scaled(Metrics.labelSize), weight: .medium)
         label.textColor = tint
+        paintRows.append { bar in
+            let color = PlatformColor(argb: selected ? bar.selected_color : bar.color)
+            label.textColor = color
+            if template { icon.contentTintColor = color }
+            marker?.layer?.backgroundColor = color.withAlphaComponent(TabBarMetrics.activeIndicatorOpacity).cgColor
+        }
         label.alignment = .center
         label.lineBreakMode = .byTruncatingTail
         label.maximumNumberOfLines = 1

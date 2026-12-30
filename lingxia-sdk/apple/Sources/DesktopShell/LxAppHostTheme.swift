@@ -1,6 +1,11 @@
 #if os(macOS)
 import AppKit
 
+@MainActor
+protocol HostThemePanel: AnyObject {
+    func restylePanel()
+}
+
 enum LxAppHostThemeRole {
     case shell
     case pageFloor
@@ -85,7 +90,11 @@ enum LxAppHostTheme {
     /// every window to do that again.
     @MainActor
     static func reapplyEverywhere() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
         for window in NSApp.windows {
+            (window as? HostThemePanel)?.restylePanel()
             guard let root = window.contentView?.superview ?? window.contentView else { continue }
             reapply(root)
         }
@@ -94,6 +103,7 @@ enum LxAppHostTheme {
     /// Only the SDK's own views: AppKit and WebKit views resolve dynamic colours at draw time.
     @MainActor
     private static func reapply(_ view: NSView) {
+        view.lxPullToRefreshController?.restyle()
         if Bundle(for: type(of: view)) == Bundle(for: LxAppHostThemeLayerView.self) {
             view.viewDidChangeEffectiveAppearance()
         }

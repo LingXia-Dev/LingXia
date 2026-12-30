@@ -55,6 +55,24 @@ pub(crate) struct TabbarOverflowLayout {
     pub(crate) tabbar: WindowsShellTabBarLayout,
 }
 
+impl TabbarOverflowLayout {
+    pub(crate) fn restyle(&mut self, bar: &WindowsShellTabBarLayout) -> bool {
+        if self.tabbar.group_id != bar.group_id {
+            return false;
+        }
+        let old = &mut self.tabbar;
+        let changed = old.color != bar.color
+            || old.selected_color != bar.selected_color
+            || old.background_color != bar.background_color
+            || old.border_color != bar.border_color;
+        old.color = bar.color;
+        old.selected_color = bar.selected_color;
+        old.background_color = bar.background_color;
+        old.border_color = bar.border_color;
+        changed
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum TabbarOverflowHit {
     Item(usize),
@@ -194,12 +212,8 @@ pub(crate) fn paint_tabbar_overflow(
     };
     let sheet = translate(layout.sheet);
     let palette = shell_palette();
-    // A transparent bar lets the page through, so the panel's plate has to be
-    // the page's own colour. `panel_background` is shell chrome and follows the
-    // system, so a light page under a dark system produced a dark panel sitting
-    // over a light strip.
-    let surface = if layout.tabbar.background_transparent || layout.tabbar.background_color == 0 {
-        declared_page_background().unwrap_or(palette.panel_background)
+    let surface = if layout.tabbar.background_transparent {
+        page_background(&layout.tabbar.group_id).unwrap_or(palette.panel_background)
     } else {
         layout.tabbar.background_color
     };
@@ -318,6 +332,19 @@ pub(super) mod tests {
             show_auxiliary_add: false,
             header_actions: Vec::new(),
         }
+    }
+
+    #[test]
+    fn an_open_sheet_takes_the_colors_of_a_fresh_sheet() {
+        let mut bar = tabbar(7, 5);
+        let mut open = tabbar_overflow_layout(390, 844, 780, bar.clone()).unwrap();
+        bar.color = 0x999999;
+        bar.selected_color = 0x336699;
+        bar.background_color = 0x161616;
+        bar.border_color = 0x494949;
+        assert!(open.restyle(&bar));
+        assert!(!open.restyle(&bar));
+        assert_eq!(open, tabbar_overflow_layout(390, 844, 780, bar).unwrap());
     }
 
     #[test]

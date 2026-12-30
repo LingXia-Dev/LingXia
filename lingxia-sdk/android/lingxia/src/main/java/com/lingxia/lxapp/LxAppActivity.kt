@@ -1068,6 +1068,7 @@ class LxAppActivity : AppCompatActivity() {
 
     /** Host chrome over the page takes the colors in effect now. */
     internal fun restyleOverlays() {
+        if (hasAppId) mainPane.restyle()
         if (::aside.isInitialized) aside.restyle()
         sheet?.restyle()
         com.lingxia.lxapp.chrome.CapsuleMenuBottomSheet.refresh()

@@ -220,6 +220,10 @@ final class LxAppAsideRegion {
 
     // MARK: - Layout
 
+    func restyle() {
+        if let owner { tongue.accent = owner.asideAccentColor }
+    }
+
     /// Places the region, its divider, and the tongue of a collapsed slot for the window as it is.
     func layout() {
         guard let owner, let host = owner.view else { return }
@@ -275,7 +279,7 @@ final class LxAppAsideRegion {
         if tongueShown {
             let title = (slot?.active ?? slot?.children.last).map(titleOf) ?? ""
             tongue.accessibilityLabel = L10n.string("lx_aside_show_content", title)
-            tongue.accent = owner.asideAccentColor
+            restyle()
             tongue.count = slot?.children.filter { hosts($0) }.count ?? 0
             let width = tongue.count > 1 ? Self.tongueHitWidthCounted : Self.tongueHitWidth
             // iOS names the housing's side but not its extent, so that whole edge counts as blocked.

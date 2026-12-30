@@ -173,6 +173,9 @@ pub(super) fn reposition_tabbar_overflow(owner: HWND) {
         return;
     }
     pin_tabbar_overflow(hwnd_from_handle(overlay.window), owner, None);
+    if refresh_colors(owner) {
+        repaint(owner);
+    }
 }
 
 fn pin_tabbar_overflow(window: HWND, owner: HWND, size: Option<(i32, i32)>) {
@@ -332,6 +335,32 @@ unsafe extern "system" fn tabbar_overflow_proc(
             LRESULT(0)
         }
         _ => unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) },
+    }
+}
+
+// A page layout can follow the host palette in a later message.
+fn refresh_colors(owner: HWND) -> bool {
+    let Some(key) = active_webtag_key_for_window(owner) else {
+        return false;
+    };
+    let layout = current_window_layout(&key);
+    let Some(bar) = layout
+        .downcast_ref::<crate::shell::WindowsShellWindowLayout>()
+        .and_then(|layout| layout.tab_bar.as_ref())
+    else {
+        return false;
+    };
+    OVERLAYS
+        .get()
+        .and_then(|overlays| overlays.lock().ok())
+        .and_then(|mut overlays| Some(overlays.get_mut(&hwnd_handle(owner))?.layout.restyle(bar)))
+        .unwrap_or(false)
+}
+
+pub(super) fn restyle(owner: HWND) {
+    if overlay_for_owner(owner).is_some() {
+        refresh_colors(owner);
+        repaint(owner);
     }
 }
 

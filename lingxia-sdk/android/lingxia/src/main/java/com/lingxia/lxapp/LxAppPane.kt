@@ -299,18 +299,30 @@ internal class LxAppPane(
     internal fun applyGpuChrome(chrome: com.lingxia.view.GpuView.Chrome?) {
         if (chrome === gpuChrome) return
         gpuChrome = chrome
+        tabBar?.let(::applyWebInk)
         tabBar?.setTheme(chrome?.let { TabBar.Theme(it.bar, it.contentMuted, it.accent, it.barLine, it.content) })
         navigationBar?.setTheme(chrome?.let { NavigationBar.Theme(it.bar, it.content, it.barLine) })
         // The bars take the page's colours: the snapshots under a dialog follow.
         recaptureGpuBars()
-        applyCanvasBackground()
-        if (chrome != null) {
+        restyle()
+        if (chrome != null && isMain) {
             syncNavigationBarToTabBar(tabBar?.visibility == View.VISIBLE)
             val controller = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
             applyStatusBarGlyphs(null)
             if (controller.isAppearanceLightNavigationBars != !chrome.dark) controller.isAppearanceLightNavigationBars = !chrome.dark
         }
     }
+
+    fun restyle() {
+        if (!hasAppId || appId.isBlank()) return
+        applyCanvasBackground()
+        pullToRefreshHelper?.restyle()
+        if (isMain) {
+            activity.statusBand?.setBackgroundColor(statusBandColor())
+            if (activity.hasAsideRegion()) activity.aside.restyleMainColors()
+        }
+    }
+
     internal var gpuTransitionVersion = 0L
     /** The show a running push slide delivers at its end; null when none is running. */
     internal var slideShow: Runnable? = null
@@ -557,6 +569,7 @@ internal class LxAppPane(
                 (bar.parent as? ViewGroup)?.removeView(bar)
             }
             tabBar = null
+            if (isMain && activity.hasAsideRegion()) activity.aside.restyleMainColors()
             syncNavigationBarToTabBar(visible = false)
             updateLayoutMargins()
             return
@@ -620,6 +633,7 @@ internal class LxAppPane(
             syncNavigationBarToTabBar(visible = tabBar?.visibility == View.VISIBLE)
         }
 
+        if (isMain && activity.hasAsideRegion()) activity.aside.restyleMainColors()
         updateLayoutMargins()
     }
 
@@ -683,8 +697,9 @@ internal class LxAppPane(
     }
 
     private fun themeRole(role: String): Int? {
-        val dark = (activity.resources.configuration.uiMode and
-            android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val dark = gpuChrome?.dark ?: LxApp.appearanceDarkFor(appId)
+            ?: ((activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                Configuration.UI_MODE_NIGHT_YES)
         return NativeApi.themeColor(appId, role, dark)
     }
 
@@ -1217,9 +1232,7 @@ internal class LxAppPane(
      * it is LingXia's chrome palette, not the activity theme's AppCompat default.
      */
     internal fun resolveRefreshSpinnerColor(): Int {
-        val dark = (activity.resources.configuration.uiMode and
-            Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-        return NativeApi.themeColor(appId, "accent", dark)
+        return gpuChrome?.accent ?: themeRole("accent")
             ?: com.lingxia.lxapp.chrome.OverlayPalette.of(activity).body
     }
 

@@ -221,6 +221,11 @@ final class MacRefreshBarView: NSView {
         }
     }
 
+    func restyle(color: NSColor?) {
+        self.color = color ?? .secondaryLabelColor
+        layoutLayers()
+    }
+
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         layoutLayers()

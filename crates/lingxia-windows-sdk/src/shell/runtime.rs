@@ -2012,6 +2012,60 @@ fn reconcile_declared_browser_surfaces() {
     }
 }
 
+pub(crate) fn restyle_frame_bars(window: isize, tag: &WebTag, layout: &WindowsShellWindowLayout) {
+    let Some(app) = lxapp::try_get(&tag.extract_appid()) else {
+        return;
+    };
+    if let Some(page) = tag
+        .page_instance_id()
+        .and_then(|id| app.get_page_by_instance_id_str(id))
+        .or_else(|| app.current_page().ok())
+        && page.webtag().key() == tag.key()
+    {
+        paint_frame_bars(window, &app, &page.path(), layout);
+    }
+}
+
+fn paint_frame_bars(window: isize, app: &LxApp, path: &str, layout: &WindowsShellWindowLayout) {
+    let navbar = app.get_navbar_state(path);
+    let band = layout.top_inset > 0 && status_band_in(layout);
+    let immersive = !band && navbar.native_bar_hidden();
+    let (foreground, background) = if band {
+        let sidebar = super::style::shell_palette().sidebar_background;
+        (contrasting_text_color(sidebar), sidebar)
+    } else if immersive {
+        let foreground = app
+            .resolved_navigation_bar_style(path)
+            .foreground_color
+            .rgba()
+            >> 8;
+        (foreground, 0)
+    } else {
+        match layout.navigation_bar.as_ref().filter(|nav| nav.visible) {
+            Some(_) => {
+                let style = app.resolved_navigation_bar_style(path);
+                (
+                    style.foreground_color.rgba() >> 8,
+                    style.background_color.rgba() >> 8,
+                )
+            }
+            None => {
+                let chrome = super::style::page_background(&app.appid)
+                    .unwrap_or(super::style::shell_palette().window_background);
+                (contrasting_text_color(chrome), chrome)
+            }
+        }
+    };
+    set_device_frame_status_bar_style(window, foreground, background, immersive);
+    let capsule = app.resolved_capsule_style(path);
+    set_device_frame_capsule_colors(
+        window,
+        capsule.background_color.argb(),
+        capsule.foreground_color.rgba() >> 8,
+        capsule.divider_color.rgba() >> 8,
+    );
+}
+
 fn sync_app_shell_layout(appid: &str) {
     sync_lxapp_aside_navigation();
     #[cfg(feature = "browser-runtime")]
@@ -2031,41 +2085,8 @@ fn sync_app_shell_layout(appid: &str) {
         let dismiss_compact_switcher = is_active_content && !layout.compact_browser_chrome;
         install_shell_chrome_event_handler(&webtag, &app.appid);
 
-        // Drive the device frame's status bar to match the active page: a visible
-        // navigation bar extends its color up over the status bar (with its text
-        // color); a plain page keeps the chrome-colored strip with contrasting text.
         if is_active_content && let Some(window) = owner_window_handle(appid) {
-            let navbar = app.get_navbar_state(&path);
-            let band = layout.top_inset > 0 && status_band_in(&layout);
-            let immersive = !band && navbar.native_bar_hidden();
-            let (foreground, background) = if band {
-                let sidebar = super::style::shell_palette().sidebar_background;
-                (contrasting_text_color(sidebar), sidebar)
-            } else if immersive {
-                let foreground = app
-                    .resolved_navigation_bar_style(&path)
-                    .foreground_color
-                    .rgba()
-                    >> 8;
-                (foreground, 0)
-            } else {
-                match layout.navigation_bar.as_ref().filter(|nav| nav.visible) {
-                    Some(nav) => (nav.text_color, nav.background_color),
-                    None => {
-                        let chrome = super::style::declared_page_background()
-                            .unwrap_or(super::style::shell_palette().window_background);
-                        (contrasting_text_color(chrome), chrome)
-                    }
-                }
-            };
-            set_device_frame_status_bar_style(window, foreground, background, immersive);
-            let capsule = app.resolved_capsule_style(&path);
-            set_device_frame_capsule_colors(
-                window,
-                capsule.background_color.argb(),
-                capsule.foreground_color.rgba() >> 8,
-                capsule.divider_color.rgba() >> 8,
-            );
+            paint_frame_bars(window, &app, &path, &layout);
         }
 
         if let Err(err) = set_webview_window_layout(&webtag, WindowsWindowLayout::new(layout)) {
