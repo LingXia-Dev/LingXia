@@ -239,6 +239,8 @@ fn settle_video(
 impl PrepareJob {
     /// Draws `display`; holds no presenter or context lock.
     pub(crate) fn run(&mut self, display: &crate::DisplayList) -> Result<(), String> {
+        #[cfg(target_env = "ohos")]
+        filtered_canvas::begin_frame();
         let (width, height) = (self.width, self.height);
         let (has_video, imported) = if self.capture {
             (video::draws_video(display), false)

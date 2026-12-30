@@ -363,6 +363,8 @@ impl DisplayList {
                 } => {
                     let [x, y, w, h] = bounds.map(f64::from);
                     let area = PaintRect::new(x, y, x + w, y + h);
+                    let base =
+                        transform * Affine::translate((f64::from(origin[0]), f64::from(origin[1])));
                     #[cfg(target_env = "ohos")]
                     if *origin == [bounds[0], bounds[1]]
                         && let Some(pixels) = super::filtered_canvas::pixels(
@@ -370,7 +372,7 @@ impl DisplayList {
                             inks,
                             &self.images,
                             [w, h],
-                            transform,
+                            base,
                             self.scale,
                         )
                     {
@@ -394,8 +396,6 @@ impl DisplayList {
                     } else {
                         context.push_clip_rect(&area);
                     }
-                    let base =
-                        transform * Affine::translate((f64::from(origin[0]), f64::from(origin[1])));
                     let bitmap = |bitmap: &crate::scene::image::Bitmap, sampler| {
                         let pixels = bitmap.pixels();
                         let id = image_ids.get(&(Arc::as_ptr(pixels) as usize))?;
