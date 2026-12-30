@@ -197,9 +197,9 @@ receipts leave a lab run unverified. The dev build does not prove production sta
 ## Release acceptance
 
 Enable `require_source_checks` on a tag or Liuli release to verify the
-latest completed, non-cancelled push or scheduled CI for that revision.
+most recently updated non-cancelled push or scheduled CI for that revision.
 For a patch branch, a manual CI run on the same branch can supply the
-evidence. Use the full suite. A newer failure supersedes older passes.
+evidence. Use the full suite. A newer failure or pending rerun supersedes older passes.
 The npm release installs the packed files in a separate consumer, imports
 Node entries or bundles browser and Liuli sources, and publishes the checked
 archives. The CLI smoke runs on matching hosts only.

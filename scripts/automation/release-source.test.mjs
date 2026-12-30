@@ -26,7 +26,7 @@ test('source selection ignores cancellations, never newer failures or unrelated 
     git() { echo commit; }
     gh() {
       if [[ "$1" == api ]]; then
-        [[ "$2" == *'head_sha=commit&status=completed'* ]] || return 1
+        [[ "$2" == *'head_sha=commit&per_page='* ]] || return 1
         echo "$RUNS"
       else
         [[ "$*" == 'run download 12 --name showcase-quality-2 --dir '* ]]
@@ -50,4 +50,9 @@ test('source selection ignores cancellations, never newer failures or unrelated 
   assert.equal(check('patch/042', [manual]).status, 1);
   assert.equal(check('main', [{ ...manual, head_branch: 'main' }]).status, 1);
   assert.equal(check('main', [nightly]).status, 1);
+  // The API lists by creation time, even when an older run was just rerun.
+  for (const conclusion of ['failure', null]) {
+    const rerun = { ...push, id: 10, updated_at: '2026-01-02T00:00:00Z', conclusion };
+    assert.equal(check('main', [{ ...push, updated_at: '2026-01-01T00:00:00Z' }, rerun]).status, 1);
+  }
 });
