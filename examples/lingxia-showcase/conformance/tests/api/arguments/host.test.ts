@@ -76,6 +76,8 @@ argumentContracts({
     refuseOnly: true,
     rows: [
       ...preferenceSetRows('dark'),
+      ['array instead of a file', [[]], 'E_INVALID_ARG'],
+      ['negative radius', [{ radius: { lg: -1 } }], 'E_INVALID_ARG'],
       ['wildcard paint', [{ colors: { '*': '#fff' } }], 'E_INVALID_ARG'],
       ['wildcard in one look', [{ colors: { '*': { light: 'auto' } } }], 'E_INVALID_ARG'],
     ],
@@ -83,6 +85,7 @@ argumentContracts({
   'control.preferences.theme.check': [
     ['no file', [], 'E_INVALID_ARG'],
     ['not a file', ['dark'], 'E_INVALID_ARG'],
+    ['array instead of a file', [[]], 'E_INVALID_ARG'],
     ['automatic choice', ['auto'], 'ok'],
     ['product theme', [{}], 'ok'],
     ['accent throughout', [{ accent: '#0f766e', colors: { '*': 'auto', canvas: { dark: '#000' } } }], 'ok'],
@@ -93,6 +96,7 @@ argumentContracts({
     ['no file', [], 'E_INVALID_ARG'],
     ['options not object', [{}, 'x'], 'E_INVALID_ARG'],
     ['missing look', [{}, { keep: { color: 'text' } }], 'E_INVALID_ARG'],
+    ['unknown look', [{}, { keep: { color: 'text', look: 'night' } }], 'E_INVALID_ARG'],
     ['unknown color', [{}, { keep: { color: 'unknown', look: 'dark' } }], 'E_INVALID_ARG'],
     ['keep a color', [{ accent: '#0f766e' }, { keep: { color: 'accent', look: 'dark' } }], 'ok'],
     ['bad paint', [{ accent: '#12' }], 'ok'],
@@ -102,6 +106,7 @@ argumentContracts({
   'control.preferences.theme.withColor': [
     ['no file', [], 'E_INVALID_ARG'],
     ['no color', [{}, {}, 'red'], 'E_INVALID_ARG'],
+    ['missing paint is not a reset', [{}, { color: 'accent' }], 'E_INVALID_ARG'],
     ['bad look', [{}, { color: 'accent', look: 'night' }, 'red'], 'E_INVALID_ARG'],
     ['computed', [{}, { color: 'selection' }, 'red'], 'E_INVALID_ARG'],
     ['bad value', [{}, { color: 'accent' }, 2], 'E_INVALID_ARG'],
