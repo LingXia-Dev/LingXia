@@ -36,14 +36,30 @@ const APPS = [
   {
     name: 'gallery',
     root: join(repoRoot, 'packages/liuli/gallery'),
-    required: ['node_modules'],
+    // Gallery is a workspace member. npm hoists its packages to packages/node_modules.
+    required: ['../../node_modules/@liulidesign/core'],
   },
 ];
+
+// These builds compare class tables outside the CLI. Supply Gallery's authored
+// colors and its two fill labels. The CLI separately checks the resolved theme.
+function galleryLooks(root) {
+  const { colors } = JSON.parse(readFileSync(join(root, 'theme.json'), 'utf8'));
+  return Object.fromEntries(['light', 'dark'].map(look => {
+    const palette = {};
+    for (const [name, color] of Object.entries(colors)) {
+      palette['app.' + name] = color[look];
+      if (color.use === 'fill') palette['app.on-' + name] = look === 'light' ? '#ffffff' : '#000000';
+    }
+    return [look, palette];
+  }));
+}
 
 async function buildApp(app, pages, chunks) {
   const outDir = mkdtempSync(join(tmpdir(), `lx-real-app-${app.name}-`));
   try {
-    const result = await build(app.root, pages, outDir, {}, { dev: false, chunks });
+    const looks = app.name === 'gallery' ? galleryLooks(app.root) : undefined;
+    const result = await build(app.root, pages, outDir, {}, { dev: false, chunks, looks });
     const mode = chunks ? 'shared-chunk' : 'single-file';
     const uiErrors = result.warnings.filter(w => /VIEW_(?!PERF\b|INERT\b|STYLE_STATIC\b|BUDGET\b|POPOVER\b|TEXT_LITERAL\b)/.test(w));
     assert.deepEqual(uiErrors, [], `${app.name} ${mode}: unexpected VIEW_* diagnostics`);
@@ -73,6 +89,7 @@ const editedSince = (root, files, since) => files.filter(file => {
 for (const app of APPS) {
   test(`real app ${app.name}: single-file and shared-chunk builds agree and every page has a consistent class table`, async t => {
     const missing = app.required.filter(rel => !existsSync(join(app.root, rel)));
+    if (process.env.LX_REQUIRE_REAL_APPS === '1') assert.deepEqual(missing, [], app.name);
     if (missing.length) {
       t.skip(`${app.name} prerequisites missing under ${app.root}: ${missing.join(', ')}`);
       return;
