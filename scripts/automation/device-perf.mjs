@@ -58,8 +58,10 @@ function measure(row, read) {
     row.lookupUs = c?.lookupUs;
     if (c?.flattened !== 0 || !count(c.backdropHits) || !count(c.backdropMisses)
         || c.backdropHits + c.backdropMisses !== layers) problems.push('FILL backdrop layers');
-    if (!count(cache?.filtered) || cache.filtered <= layers || !count(cache.cached)
-        || cache.cached > layers * 2) problems.push('FILL backdrop history');
+    // A moving background normally refilters all three layers per frame.
+    // Allow repeated presents, but require at least one filter per sample on average.
+    if (!count(cache?.filtered) || cache.filtered < samples || !count(cache.cached)
+        || cache.cached < layers || cache.cached > layers * 2) problems.push('FILL backdrop history');
   }
   if (scenes[id]) {
     const ticks = read('ticks-and-frames');

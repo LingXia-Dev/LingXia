@@ -88,7 +88,8 @@ test('FILL rejects missing or flattened blur layers and a growing cache even at 
     put('metrics', { ...fill, composite: { ...composite, ...change } });
     assert.deepEqual(row().problems, ['FILL backdrop layers']);
   }
-  for (const cache of [null, { filtered: 3, cached: 3 }, { ...backdropCache, cached: 307 }]) {
+  for (const cache of [null, { filtered: 6, cached: 3 }, { ...backdropCache, cached: 0 },
+    { ...backdropCache, cached: 307 }]) {
     put('metrics', { ...fill, backdropCache: cache });
     assert.deepEqual(row().problems, ['FILL backdrop history']);
   }
