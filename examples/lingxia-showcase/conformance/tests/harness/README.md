@@ -89,4 +89,4 @@ lxdev test --preset ios --secret-arg "iosDevice=$LX_ORIENTATION_DEVICE" \
 
 The fixture builds a signed UI test runner and accepts only that phone's
 requests for tab taps, pull and rotation. It targets the Showcase dev bundle.
-Stop it with Ctrl-C after the run. The phone session expires after an hour.
+It starts in portrait for the catalogue and restores the original orientation on normal shutdown. Stop it with Ctrl-C after the run. The phone session expires after an hour.
