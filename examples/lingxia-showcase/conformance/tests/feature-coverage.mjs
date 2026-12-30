@@ -11,6 +11,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { view, acted } from './scripts/public-surface.mjs';
 import { fullReportProblem } from './scripts/full-report.mjs';
 // The page finder alone: CI runs this check without an npm install.
 import { lxappPages } from '../../../../packages/lingxia-view/compiler/pages.mjs';
@@ -20,7 +21,6 @@ const examples = join(here, '../../..');
 const repo = join(examples, '..');
 const lxapps = ['lxapp', 'conformance'].map((dir) => join(examples, 'lingxia-showcase', dir));
 const USER_PATH = /\.(click|dblclick|fill|type|press|selectOption|swipe|drag|fling|pullToRefresh|touch|tap)\(|\bturn\(/;
-const ACTION_STEPS = /^(page\.(click|dblclick|fill|type|press|selectOption)|gesture\.|finger\.|chrome\.tap|device\.turn)/;
 
 const json = (path) => JSON.parse(readFileSync(path, 'utf8'));
 
@@ -45,15 +45,6 @@ function configFeatures(lxapp) {
     }
   }
   return ids;
-}
-
-/** Interactive GPU View element kinds, from the View contract. */
-function viewKinds() {
-  const schema = json(join(repo, 'contracts/view/schema.json'));
-  return new Set(Object.entries(schema.elements)
-    .filter(([name, element]) => element.binding || ['button', 'link'].includes(name)
-      || (element.style ?? []).some((group) => group === 'scroll' || group === 'overscroll'))
-    .map(([name]) => `view:${name}`));
 }
 
 function testFiles(dir) {
@@ -94,7 +85,7 @@ function claims(file) {
 
 function inventory() {
   const ids = new Set(lxapps.flatMap((lxapp) => [...configFeatures(lxapp)]));
-  for (const id of viewKinds()) ids.add(id);
+  for (const id of view) ids.add(id);
   return ids;
 }
 
@@ -109,8 +100,7 @@ function covered(report) {
       process.exit(2);
     }
     for (const c of run.cases) {
-      const acted = (c.gestures?.length ?? 0) > 0 || flatten(c.steps ?? []).some((s) => ACTION_STEPS.test(s.name ?? ''));
-      if (c.status !== 'passed' || !acted) continue;
+      if (c.status !== 'passed' || !acted(c)) continue;
       const claim = sources.find(s => s.id ? s.id === c.id : s.title && s.title === c.title);
       for (const id of claim?.ids ?? []) if (c.covers?.includes(id)) ids.add(id);
     }
@@ -118,10 +108,6 @@ function covered(report) {
   }
   for (const claim of sources) for (const id of claim.ids) ids.add(id);
   return ids;
-}
-
-function flatten(steps) {
-  return steps.flatMap((step) => [step, ...flatten(step.steps ?? [])]);
 }
 
 const args = process.argv.slice(2);

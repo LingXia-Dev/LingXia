@@ -4971,3 +4971,37 @@ test('moves a dragged URL aside tab into the main browser without reloading it',
     if (host) await restoreHostBounds(desktop, host.id, originalBounds).catch(() => undefined);
   }
 });
+
+test('workspace list follows a panel through collapse, restoration and a move to main', {
+  skip: desktopSkip,
+  id: 'DESKTOP-WORKSPACE-PANEL-001', app: SHOWCASE_APP_ID,
+  timeout: DESKTOP_CASE_MS,
+  covers: ['lx.control.workspace.list', 'lx.control.workspace.collapse', 'lx.control.workspace.restore', 'lx.control.workspace.move'],
+}, async t => {
+  const app = await desktopApp(t);
+  await closeChatSurface(t, app);
+  const chat = 'lingxia-showcase-web';
+  const original = (await app.surfaceLayout()).activeMainId;
+  const listed = () => app.logic.eval(({ lx }, id) => lx.control.workspace.list()
+    .filter(row => row.id === id).map(row => row.placement), chat);
+  try {
+    await app.logic.eval(async ({ lx }) => {
+      await lx.control.workspace.open({ app: 'lingxia-showcase-web', page: 'chat' }, { placement: 'aside', edge: 'end' }).opened;
+    });
+    await waitForValue(async () => chatAsideSlot(await app.surfaceLayout())?.visible || undefined, 'Chat docked');
+    await expect.poll(listed).toEqual(['aside']);
+    await app.logic.eval(({ lx }) => lx.control.workspace.collapse('panel'));
+    await waitForValue(async () => chatAsideSlot(await app.surfaceLayout())?.collapsed || undefined, 'Chat collapsed');
+    await app.logic.eval(({ lx }) => lx.control.workspace.restore('panel'));
+    await waitForValue(async () => chatAsideSlot(await app.surfaceLayout())?.visible || undefined, 'Chat restored');
+    await app.logic.eval(({ lx }, id) => lx.control.workspace.move(id, { to: 'main' }), chat);
+    await waitForValue(async () => {
+      const layout = await app.surfaceLayout();
+      return layout.activeMainId === chat && !chatAsideSlot(layout) ? layout : undefined;
+    }, 'Chat moved to main');
+    await expect.poll(listed).toEqual(['main']);
+  } finally {
+    await closeChatSurface(t, app);
+    await expect.poll(async () => (await app.surfaceLayout()).activeMainId).toBe(original);
+  }
+});
