@@ -2702,6 +2702,21 @@ describe('drafts kept on the device', () => {
     }
   });
 
+  it('a page that closes while its document loads hears nothing of it any more', async () => {
+    let give;
+    const sources = createJinshuSources(() => ({ load: () => new Promise(resolve => (give = resolve)) }));
+    const closing = new AbortController();
+    let writes = 0;
+    const binding = sources.bind({ update: () => void writes++, signal: closing.signal, visible: { watch: () => () => {} } }, () => {});
+    const shown = binding.show('w3');
+    await wait(0);
+    closing.abort();
+    const before = writes;
+    give({ doc: lesson(), version: 'v1' });
+    edit(await shown, 'First', 'Mine');
+    assert.equal(writes, before);
+  });
+
   it('a deleted document the device still holds says so, and is deleted when asked again', async () => {
     const it = kv();
     const { delete: remove } = it.storage;

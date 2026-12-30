@@ -406,6 +406,8 @@ export function createJinshuSources(
             return leaving;
           }
           const token = ++shown;
+          // Another document is shown by now, or the page is gone, which nothing may listen for any more.
+          const isOver = () => token !== shown || page.signal.aborted;
           current = { key };
           stop();
           if (leaving && leaving.key !== key) internals(leaving).saveOnLeave();
@@ -422,7 +424,7 @@ export function createJinshuSources(
           try {
             source = await open(key);
           } catch (err) {
-            if (token !== shown) return null;
+            if (isOver()) return null;
             const missing = missingReasonOf(err);
             put(pageStateOf(key, missing ? 'missing' : 'failed', missing ? { missing } : { error: messageOf(err) }), undefined);
             const [offOpened, offOnline] = [whenOpened(key), whenOnline(() => void binding.show(key))];
@@ -432,7 +434,7 @@ export function createJinshuSources(
             };
             return null;
           }
-          if (token !== shown) return source;
+          if (isOver()) return source;
           if (!source) {
             isGone();
             return null;
