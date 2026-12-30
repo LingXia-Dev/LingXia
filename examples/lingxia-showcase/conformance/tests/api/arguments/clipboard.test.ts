@@ -1,13 +1,12 @@
 import { argumentContracts } from './contract.js';
 
-// Valid writes would replace the developer's real clipboard, so only reads succeed here.
+// LOGIC-CLIPBOARD-001 exercises valid reads against known contents. A system pasteboard
+// left by another app can require permission even with valid arguments.
 argumentContracts({
   'clipboard.read': [
     ['options not object', ['text'], 'E_INVALID_ARG'],
     ['unknown type', [{ kind: 'html' }], 'E_INVALID_ARG'],
     ['number type', [{ kind: 1 }], 'E_INVALID_ARG'],
-    ['text only', [{ kind: 'text' }], 'ok'],
-    ['every type', [], 'ok'],
   ],
   'clipboard.write': [
     ['no item', [], 'E_INVALID_ARG'],

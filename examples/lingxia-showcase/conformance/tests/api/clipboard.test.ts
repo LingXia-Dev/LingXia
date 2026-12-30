@@ -34,6 +34,7 @@ test('round-trip text, empty clipboard, and typed image items', {
       const written = await lx.clipboard.readText();
       const afterWrite = await lx.clipboard.kinds();
       const typed = await lx.clipboard.read({ kind: 'text' });
+      const all = await lx.clipboard.read();
 
       await lx.clipboard.write({ kind: 'text', text: '' });
       const emptyString = await lx.clipboard.readText();
@@ -49,6 +50,7 @@ test('round-trip text, empty clipboard, and typed image items', {
 
       await lx.clipboard.clear();
       const afterClear = await lx.clipboard.readText();
+      const emptyText = await lx.clipboard.read({ kind: 'text' });
       const emptyRead = await lx.clipboard.read();
       const emptyTypes = await lx.clipboard.kinds();
 
@@ -57,6 +59,7 @@ test('round-trip text, empty clipboard, and typed image items', {
         writtenEmpty: (written.status === 'canceled') ? null : written.text === undefined,
         writtenText: written.status !== 'canceled' ? written.text ?? null : null,
         afterWriteTypes: afterWrite,
+        allText: all.status === 'ok' ? all.items.find(item => item.kind === 'text')?.text ?? null : null,
         typedEmpty: (typed.status === 'canceled') ? true : typed.items.length === 0,
         typedText: typed.status !== 'canceled'
           ? typed.items.find((item) => item.kind === 'text')?.text ?? null
@@ -68,7 +71,8 @@ test('round-trip text, empty clipboard, and typed image items', {
         imageWidth: imageInfo && imageInfo.width,
         imageHeight: imageInfo && imageInfo.height,
         afterClearEmpty: (afterClear.status === 'canceled') ? null : afterClear.text === undefined,
-        emptyRead: (emptyRead.status === 'canceled') ? false : emptyRead.items.length === 0,
+        emptyRead: emptyRead.status === 'ok' && emptyRead.items.length === 0,
+        emptyText: emptyText.status === 'ok' && emptyText.items.length === 0,
         emptyTypes,
       };
     } finally {
@@ -82,6 +86,7 @@ test('round-trip text, empty clipboard, and typed image items', {
   expect(result.afterWriteTypes).toContain('text');
   expect(result.typedEmpty).toBe(false);
   expect(result.typedText).toBe(marker);
+  expect(result.allText).toBe(marker);
   expect(result.emptyStringEmpty).toBe(false);
   expect(result.emptyStringText).toBe('');
   expect(result.imageTypes).toContain('image');
@@ -90,6 +95,7 @@ test('round-trip text, empty clipboard, and typed image items', {
   expect(result.imageHeight).toBe(1);
   expect(result.afterClearEmpty).toBe(true);
   expect(result.emptyRead).toBe(true);
+  expect(result.emptyText).toBe(true);
   expect(result.emptyTypes).toEqual([]);
 });
 
@@ -124,6 +130,7 @@ async function expectHarmonyReadsDenied(
       const textTypes = await lx.clipboard.kinds();
       const readText = await rejection(() => lx.clipboard.readText());
       const read = await rejection(() => lx.clipboard.read({ kind: 'text' }));
+      const readAll = await rejection(() => lx.clipboard.read());
 
       await files.write(fixture, png, { encoding: 'base64' });
       await lx.clipboard.write({ kind: 'image', path: fixture });
@@ -132,14 +139,19 @@ async function expectHarmonyReadsDenied(
 
       await lx.clipboard.clear();
       const afterClear = await lx.clipboard.readText();
+      const emptyText = await lx.clipboard.read({ kind: 'text' });
+      const emptyRead = await lx.clipboard.read();
       const emptyTypes = await lx.clipboard.kinds();
       return {
         textTypes,
         readText,
         read,
+        readAll,
         imageTypes,
         readImage,
         afterClearEmpty: (afterClear.status === 'canceled') ? null : afterClear.text === undefined,
+        emptyRead: emptyRead.status === 'ok' && emptyRead.items.length === 0,
+        emptyText: emptyText.status === 'ok' && emptyText.items.length === 0,
         emptyTypes,
       };
     } finally {
@@ -150,9 +162,12 @@ async function expectHarmonyReadsDenied(
   expect(result.textTypes).toContain('text');
   expect(result.readText).toBe('E_PERMISSION_DENIED');
   expect(result.read).toBe('E_PERMISSION_DENIED');
+  expect(result.readAll).toBe('E_PERMISSION_DENIED');
   expect(result.imageTypes).toContain('image');
   expect(result.readImage).toBe('E_PERMISSION_DENIED');
   // An empty clipboard is answered before any read, so it needs no permission.
   expect(result.afterClearEmpty).toBe(true);
+  expect(result.emptyRead).toBe(true);
+  expect(result.emptyText).toBe(true);
   expect(result.emptyTypes).toEqual([]);
 }
