@@ -54,6 +54,18 @@ test('a skipped or missing planned ID cannot pass a focused Harmony run', t => {
   }
 });
 
+test('the summary names failing cases discovered outside the required full profile', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'harmony-extra-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const report = { schema_version: 1, partial: false, total: 2, filtered: false, failed: 1,
+    meta: { args: { showcaseSha: 'rev' }, platform: 'harmony', run: { profile: 'isolated' } },
+    cases: [{ id: 'extra-focus-case', status: 'failed' }, { id: 'other-platform', status: 'skipped' }] };
+  writeFileSync(join(dir, 'report.json'), JSON.stringify(report));
+  const result = verify({ sha: 'rev', ids: [], selected: [] }, dir);
+  assert.ok(result.problems.includes('extra-focus-case'));
+  assert.ok(!result.problems.includes('other-platform'));
+});
+
 test('a failed runner releases only its two USB routes and keeps the Harmony dev session', { skip: process.platform === 'win32' }, t => {
   const dir = mkdtempSync(join(tmpdir(), 'harmony-offline-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));

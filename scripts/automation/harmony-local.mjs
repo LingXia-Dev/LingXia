@@ -86,7 +86,11 @@ export function verify(plan, dir) {
     const cases = report.cases.filter(c => c.id === id);
     if (cases.length !== 1 || !verifiedOwner(cases[0])) problems.add(id);
   }
-  for (const item of report.cases) if (item.act_dropped) problems.add(item.id);
+  // Full runs also discover cases outside the mandatory profile lists.
+  for (const item of report.cases) {
+    if (item.act_dropped || item.flaky || item.attempts?.length > 1
+        || !['passed', 'skipped', 'xfail'].includes(item.status)) problems.add(item.id);
+  }
   const performance = plan.ids.includes('PERF-DATA-001') ? devicePerf(report, dir) : [];
   for (const row of performance) if (row.problems.length) problems.add(row.id);
   // Keep failed attempts in the same matrix as clean ones, without promoting
