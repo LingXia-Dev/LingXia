@@ -8,7 +8,7 @@ test('device results must match this build and include teardown and user input',
   const entry = { app: 'lingxia-showcase', profile: 'release', started: true, exit: 0, featureCoverage: true, logicCoverage: true,
     result: { keyguardEvents: 0, anrEvents: [], actDropped: 0 } };
   const summary = { platform: 'android', device: 'test', androidTarget: { model: 'Phone', emulatorCheck: 'passed' }, rev: sha, apps: [entry] };
-  const cases = ['TODO-001', 'VIEW-CONTROLS-001', 'LOGIC-003', 'LOGIC-007', 'LOGIC-STORAGE-ATOMIC', 'LOGIC-FS-BINARY', 'LOGIC-LIVE-001', 'VIEW-INPUT-001', 'TRANSFER-DOWNLOAD-001', 'ORIENT-LANDSCAPE-001',
+  const cases = ['TODO-001', 'VIEW-CONTROLS-001', 'LOGIC-003', 'LOGIC-007', 'LOGIC-THEME-PREVIEW-001', 'LOGIC-THEME-PREFERENCE-001', 'LOGIC-STORAGE-ATOMIC', 'LOGIC-FS-BINARY', 'LOGIC-LIVE-001', 'VIEW-INPUT-001', 'TRANSFER-DOWNLOAD-001', 'ORIENT-LANDSCAPE-001',
     'PHONE-PAGE-LOCK-001', 'ANDROID-PULL-GESTURE-001', 'FS-PICK-MULTIPLE', 'FS-PICK-IMAGES', 'PAGE-FLOAT-LIFE-001', 'ANDROID-PICK-DIRECTORY-001']
     .map(id => ({ id, status: 'passed', app_id: 'lingxia-showcase' }));
   for (const id of ['LOGIC-GUEST-CONTROL', 'ANDROID-MORE-ACTIONS-001']) {
@@ -39,6 +39,14 @@ test('device results must match this build and include teardown and user input',
   summary.androidTarget.emulatorCheck = 'unknown';
   assert.deepEqual(problems(), ['missing Android target check']);
   summary.androidTarget.emulatorCheck = 'passed';
+  for (const id of ['LOGIC-THEME-PREVIEW-001', 'LOGIC-THEME-PREFERENCE-001']) {
+    const theme = cases.find(c => c.id === id);
+    for (const member of requiredReads[id]) {
+      theme.observed = requiredReads[id].filter(name => name !== member);
+      assert.deepEqual(problems(), [id]);
+    }
+    theme.observed = requiredReads[id];
+  }
   const storage = cases.find(c => c.id === 'LOGIC-003');
   storage.observed = [];
   assert.deepEqual(problems(), ['LOGIC-003']);

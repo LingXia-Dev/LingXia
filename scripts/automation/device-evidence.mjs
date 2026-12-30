@@ -24,7 +24,7 @@ export function deviceProblems(summary, report, exit, sha, platform, logs = {}) 
   if (report.meta?.run?.profile !== 'isolated') problems.push('missing profile isolation');
   const invalid = fullReportProblem(report);
   if (invalid) problems.push(invalid);
-  const ids = ['TODO-001', 'VIEW-CONTROLS-001', 'LOGIC-003', 'LOGIC-007', 'LOGIC-STORAGE-ATOMIC', 'LOGIC-FS-BINARY', 'LOGIC-LIVE-001', 'VIEW-INPUT-001', 'TRANSFER-DOWNLOAD-001'];
+  const ids = ['TODO-001', 'VIEW-CONTROLS-001', 'LOGIC-003', 'LOGIC-007', 'LOGIC-THEME-PREVIEW-001', 'LOGIC-THEME-PREFERENCE-001', 'LOGIC-STORAGE-ATOMIC', 'LOGIC-FS-BINARY', 'LOGIC-LIVE-001', 'VIEW-INPUT-001', 'TRANSFER-DOWNLOAD-001'];
   ids.push('LOGIC-GUEST-CONTROL', 'FS-PICK-MULTIPLE', 'FS-PICK-IMAGES');
   if (platform !== 'macos') ids.push('PHONE-PAGE-LOCK-001', 'ORIENT-LANDSCAPE-001', 'PAGE-FLOAT-LIFE-001');
   const attachments = new Map();

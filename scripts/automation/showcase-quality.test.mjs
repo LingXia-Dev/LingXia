@@ -40,7 +40,7 @@ test('route real repo paths to packages, page tests and host cases', () => {
 test('the planned IDs still exist in the authored specs and storage argument table', () => {
   const root = new URL('../../examples/lingxia-showcase/conformance/tests/', import.meta.url);
   const read = name => readFileSync(new URL(name, root), 'utf8');
-  const specs = ['api/runtime.test.ts', 'api/io-contracts.test.ts', 'api/navigation.test.ts',
+  const specs = ['api/runtime.test.ts', 'api/theme.test.ts', 'api/io-contracts.test.ts', 'api/navigation.test.ts',
     'api/nav-reuse.test.ts', 'api/network-route.test.ts', 'api/transfer.test.ts', 'input.test.ts', 'typeahead.test.ts', 'view-menus-stay.test.ts', 'controls.test.ts', 'view-range-slider.test.ts',
     'select.test.ts', 'gestures.test.ts', 'overlays.test.ts', 'view-new-rows.test.ts', 'scrolling.test.ts',
     '../../../../packages/lingxia-test/showcase/pages/todo.test.ts'].map(read).join('\n');
