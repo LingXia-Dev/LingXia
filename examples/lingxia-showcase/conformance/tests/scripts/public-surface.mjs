@@ -23,7 +23,7 @@ export function acted(c) {
 export function expectedApp(id) {
   if (Object.hasOwn(galleryActions, id)) return 'liuli-gallery';
   if (id === 'TRANSFER-UPLOAD-AUTH-001') return 'lingxia-showcase-web';
-  if (['VIEW-WEBVIEW-001', 'LOGIC-GUEST-CONTROL', 'ANDROID-MORE-ACTIONS-001'].includes(id)) return 'lingxia-conformance';
+  if (['IOS-CAPSULE-LANDSCAPE-001', 'VIEW-WEBVIEW-001', 'LOGIC-GUEST-CONTROL', 'ANDROID-MORE-ACTIONS-001'].includes(id)) return 'lingxia-conformance';
   return 'lingxia-showcase';
 }
 
