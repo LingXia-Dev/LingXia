@@ -229,3 +229,19 @@ enter probation; missing any patch keeps it on fallback.
 Check logcat for the Vulkan backend and run the Pond and Coaster page tests.
 Append `--remove` to the preparation command and rebuild to return to stock
 dependencies. Keep the host manifest and lockfile overrides out of commits.
+
+### WebView lifetime on an Android phone
+
+With a named Showcase dev session in the foreground, run from the repository root
+
+```bash
+node lingxia-sdk/android/tests/gpu/scripts/verify-webview-lifetime.mjs SESSION SERIAL
+```
+
+This diagnostic opens the catalogue's embedded WebViews, compares three cycles
+with Logic-only runs in the same PID, then waits one minute. The printed directory
+contains each test report and `lifetime.json`. The command fails on remaining
+WebViews or newly created Chromium CookieMonster threads still present after both
+the control run and idle. PSS is supporting evidence. A restarted host, missing
+thread names or an unstable control invalidates the comparison. Persistent threads
+alone cannot distinguish engine retention from a host reference cycle.
