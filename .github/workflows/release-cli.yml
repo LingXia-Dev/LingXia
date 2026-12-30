@@ -9,7 +9,7 @@
 #   build (3-target matrix)        ─┐
 #   build-runner (2 arches)        ─┼─> publish (combine + SHASUMS + gh-release)
 #   build-runner-windows (x64)     ─┤
-#   build-android-dev-app (arm64)  ─┘
+#   build-*-dev-app (4 platforms)  ─┘
 #
 # The CLI does NOT support Linux yet, so we build only macOS (arm64 + x86_64)
 # and Windows (x86_64). Each target builds on its OS runner. The arm64
@@ -79,7 +79,7 @@ jobs:
     name: CLI binary / ${{ matrix.label }}
     needs: guard
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -173,7 +173,7 @@ jobs:
     name: macOS runner / ${{ matrix.label }}
     needs: guard
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -220,33 +220,11 @@ jobs:
           [ -n "$cli_version" ] || { echo "Failed to read lingxia-cli version" >&2; exit 1; }
           [ "$expected" = "$cli_version" ] || { echo "Tag ($expected) != lingxia-cli ($cli_version)" >&2; exit 1; }
 
-      # Restore the Apple credential wallet so `lingxia build` signs + notarizes
-      # directly from it — same code path as a local signed build, no env
-      # plumbing. The two secrets are base64 of the wallet slot files:
-      #   APPLE_CREDENTIALS_JSON_BASE64    base64 -i ~/.lingxia/credentials/apple/<team>/asc.json
-      #   APPLE_DEVELOPER_ID_JSON_BASE64   base64 -i ~/.lingxia/credentials/apple/<team>/developer-id.json
-      # (produced by `lingxia account login apple`; the team id is read from
-      # asc.json). Without the secrets (forks / unset) the CLI leaves the app
-      # ad-hoc signed and the build still succeeds.
-      - name: Restore Apple credential wallet (if secrets present)
-        env:
-          CREDS_B64: ${{ secrets.APPLE_CREDENTIALS_JSON_BASE64 }}
-          DEVID_B64: ${{ secrets.APPLE_DEVELOPER_ID_JSON_BASE64 }}
-        run: |
-          set -euo pipefail
-          if [ -z "${CREDS_B64:-}" ] || [ -z "${DEVID_B64:-}" ]; then
-            echo "ℹ️ Apple signing wallet not configured — runner will be ad-hoc signed."
-            exit 0
-          fi
-          umask 077
-          printf '%s' "$CREDS_B64" | base64 -d > /tmp/asc.json
-          team="$(python3 -c 'import json; print(json.load(open("/tmp/asc.json"))["team_id"])')"
-          dir="$HOME/.lingxia/credentials/apple/$team"
-          mkdir -p "$dir"
-          mv /tmp/asc.json "$dir/asc.json"
-          printf '%s' "$DEVID_B64" | base64 -d > "$dir/developer-id.json"
-          chmod 600 "$dir/asc.json" "$dir/developer-id.json"
-          echo "✅ Apple wallet restored (team $team) — lingxia build will Developer-ID sign + notarize."
+      # Developer ID signing + notarization; without the secrets the Runner stays ad-hoc signed.
+      - uses: ./.github/actions/apple-wallet
+        with:
+          credentials: ${{ secrets.APPLE_CREDENTIALS_JSON_BASE64 }}
+          developer-id: ${{ secrets.APPLE_DEVELOPER_ID_JSON_BASE64 }}
 
       # Inject the private GitHub cloud client when its secrets are present
       # (same-repo only); a no-op on forks, so the runner still builds without it.
@@ -275,7 +253,7 @@ jobs:
     runs-on: windows-latest
     env:
       OPENSSL_SRC_PERL: C:\Strawberry\perl\bin\perl.exe
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
         with:
@@ -334,7 +312,7 @@ jobs:
     name: Android dev app / arm64
     needs: guard
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
         with:
@@ -468,9 +446,110 @@ jobs:
           path: dist/ios-dev-app/*.ipa
           if-no-files-found: error
 
+  # The showcase as an app to open on a desktop: `lingxia package --env dev`, without the private
+  # cloud client. A developer's own lxapp runs in the Runner there, so it carries no dev session.
+  build-macos-dev-app:
+    name: macOS dev app / ${{ matrix.label }}
+    needs: guard
+    runs-on: macos-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            label: arm64
+            target: aarch64-apple-darwin
+          - arch: x86_64
+            label: x64
+            target: x86_64-apple-darwin
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.CHECKOUT_REF }}
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: "26.0"
+
+      - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: release-macos-dev-app-${{ matrix.arch }}
+
+      - uses: ./.github/actions/build-web-packages
+
+      - name: Build lingxia CLI
+        run: cargo build -p lingxia-cli --bin lingxia
+
+      - uses: ./.github/actions/bootstrap-apple-sdk
+        with:
+          cli: ./target/debug/lingxia
+
+      - uses: ./.github/actions/apple-wallet
+        with:
+          credentials: ${{ secrets.APPLE_CREDENTIALS_JSON_BASE64 }}
+          developer-id: ${{ secrets.APPLE_DEVELOPER_ID_JSON_BASE64 }}
+
+      - name: Package the macOS dev app
+        run: |
+          tag="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
+          bash scripts/release/desktop-dev-app.sh macos "${{ matrix.arch }}" "${tag#lingxia-cli-v}" dist/desktop-dev-app
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: lingxia-dev-macos-${{ matrix.label }}
+          path: dist/desktop-dev-app/*.zip
+          if-no-files-found: error
+
+  build-windows-dev-app:
+    name: Windows dev app / x64
+    needs: guard
+    runs-on: windows-latest
+    env:
+      OPENSSL_SRC_PERL: C:\Strawberry\perl\bin\perl.exe
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.CHECKOUT_REF }}
+
+      - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          targets: x86_64-pc-windows-msvc
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: release-windows-dev-app
+
+      - uses: ./.github/actions/build-web-packages
+
+      - name: Build lingxia CLI
+        run: cargo build -p lingxia-cli --bin lingxia
+
+      # Static CRT, as the Runner: no MSVC runtime DLL to install.
+      - name: Package the Windows dev app
+        shell: bash
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: |
+          tag="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
+          bash scripts/release/desktop-dev-app.sh windows x64 "${tag#lingxia-cli-v}" dist/desktop-dev-app
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: lingxia-dev-windows-x64
+          path: dist/desktop-dev-app/*.zip
+          if-no-files-found: error
+
   publish:
     name: Release / Publish CLI assets
-    needs: [build, build-runner, build-runner-windows, build-android-dev-app, build-ios-dev-app]
+    needs: [build, build-runner, build-runner-windows, build-android-dev-app, build-ios-dev-app, build-macos-dev-app, build-windows-dev-app]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -515,6 +594,9 @@ jobs:
 
           # iOS dev-host ipa, unsigned.
           cp artifacts/lingxia-dev-ios-arm64/*.ipa release-assets/
+
+          # The showcase for macOS and Windows.
+          cp artifacts/lingxia-dev-macos-*/*.zip artifacts/lingxia-dev-windows-x64/*.zip release-assets/
 
           # Combined checksum file over every release asset. `lingxia-*` /
           # `lxdev-*` cover the darwin binaries and the windows `.exe` assets;

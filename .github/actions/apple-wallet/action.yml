@@ -1,0 +1,41 @@
+name: Restore the Apple credential wallet
+description: >
+  Puts the Apple credentials where `lingxia package` looks for them, so CI signs and
+  notarizes by the same path as a local build. Both inputs are base64 of the wallet's files
+  (`~/.lingxia/credentials/apple/<team>/asc.json` and `developer-id.json`, written by
+  `lingxia account login apple`). Without them (forks) the app stays ad-hoc signed.
+
+inputs:
+  credentials:
+    description: base64 of asc.json
+    required: false
+    default: ''
+  developer-id:
+    description: base64 of developer-id.json
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Restore Apple credential wallet
+      shell: bash
+      env:
+        CREDS_B64: ${{ inputs.credentials }}
+        DEVID_B64: ${{ inputs.developer-id }}
+      run: |
+        set -euo pipefail
+        if [ -z "${CREDS_B64:-}" ] || [ -z "${DEVID_B64:-}" ]; then
+          echo "Apple signing wallet not configured: the app will be ad-hoc signed."
+          exit 0
+        fi
+        umask 077
+        asc="$RUNNER_TEMP/asc.json"
+        printf '%s' "$CREDS_B64" | base64 -d > "$asc"
+        team="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["team_id"])' "$asc")"
+        dir="$HOME/.lingxia/credentials/apple/$team"
+        mkdir -p "$dir"
+        mv "$asc" "$dir/asc.json"
+        printf '%s' "$DEVID_B64" | base64 -d > "$dir/developer-id.json"
+        chmod 600 "$dir/asc.json" "$dir/developer-id.json"
+        echo "Apple wallet restored: lingxia package will Developer-ID sign and notarize."
