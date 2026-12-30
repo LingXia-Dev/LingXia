@@ -1,3 +1,4 @@
+import { SHOWCASE_APP_ID } from '@lingxia/test/showcase/helpers/app.js';
 import { expect, test } from '@lingxia/test';
 import { openDemo } from './open-demo';
 
@@ -61,7 +62,7 @@ test('the scrub plot offers its reset button as its own action', { covers: ['vie
 });
 
 test('window pointer down, move, up and drag deliver distinct scrub phases', {
-  id: 'VIEW-POINTER-PHASES', start: openDemo('pointer'),
+  id: 'VIEW-POINTER-PHASES', app: SHOWCASE_APP_ID, start: openDemo('pointer'),
   covers: ['PagePointer.down', 'PagePointer.move', 'PagePointer.up', 'PagePointer.drag', 'view:pointer'],
 }, async t => {
   const os = await t.app.logic.eval(({ lx }) => lx.host.info.os);

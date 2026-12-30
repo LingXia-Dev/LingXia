@@ -1,3 +1,4 @@
+import { SHOWCASE_APP_ID } from '@lingxia/test/showcase/helpers/app.js';
 import { expect, test, type Fixture } from '@lingxia/test';
 import { notDesktop } from './only.js';
 import { runtimePlatform } from '@lingxia/test/showcase/helpers/platform.js';
@@ -483,7 +484,7 @@ test('screenshots: viewport, full page, element, annotated', {
 });
 
 test('browser persists a fixture preference across reload and removes exactly that preference', {
-  id: 'BROWSER-PREFERENCE-001',
+  id: 'BROWSER-PREFERENCE-001', app: SHOWCASE_APP_ID,
   covers: ['BrowserDriver.wait', 'BrowserCookies.set', 'BrowserCookies.list', 'BrowserCookies.delete'],
 }, async t => {
   const { browser, tab } = await openForm(t);
