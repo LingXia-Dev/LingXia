@@ -453,6 +453,8 @@ fn seed_lowered(context: &crate::engine::JSContext, module: &crate::engine::byte
 
 /// Frames of garbage a page builds before the host collects it between frames.
 const FRAMES_PER_COLLECTION: u32 = 8;
+/// Even a continuous burst must service its debt at the next eligible worker turn.
+const MAX_UNCOLLECTED_FRAMES: u32 = 4 * FRAMES_PER_COLLECTION;
 
 /// JIT compiling per idle point between frames: at least one queued function, then until this
 /// has passed, so a burst of hot functions compiles over the next few idle points.
@@ -463,10 +465,40 @@ impl ViewSession {
     /// since the last collection; returns whether it did either. The host calls it on the
     /// worker between frames.
     pub fn collect_between_frames(&self) -> bool {
-        self.maintain_between_frames(true)
+        self.maintain_between_frames(true, FRAMES_PER_COLLECTION)
     }
 
-    fn maintain_between_frames(&self, allow_maintenance: bool) -> bool {
+    /// An empty queue after preparing a frame can just be the gap before the
+    /// next Logic update. A delayed check sees whether another frame committed.
+    fn maintain_for_host(
+        &self,
+        idle: bool,
+        after: Option<lifecycle::CommitTicket>,
+    ) -> Option<lifecycle::CommitTicket> {
+        if !<crate::engine::Active as crate::engine::Engine>::HOST_COLLECTIONS {
+            self.maintain_between_frames(idle, FRAMES_PER_COLLECTION);
+            return None;
+        }
+        self.maintain_shared_heap(idle, after)
+    }
+
+    fn maintain_shared_heap(
+        &self,
+        idle: bool,
+        after: Option<lifecycle::CommitTicket>,
+    ) -> Option<lifecycle::CommitTicket> {
+        let defer = after != Some(self.generation);
+        let threshold = if defer {
+            MAX_UNCOLLECTED_FRAMES
+        } else {
+            FRAMES_PER_COLLECTION
+        };
+        self.maintain_between_frames(idle, threshold);
+        (defer && idle && self.uncollected.get() >= FRAMES_PER_COLLECTION)
+            .then_some(self.generation)
+    }
+
+    fn maintain_between_frames(&self, allow_maintenance: bool, threshold: u32) -> bool {
         if !allow_maintenance {
             return false;
         }
@@ -475,7 +507,7 @@ impl ViewSession {
         }
         let compiled = !self.poisoned.get()
             && crate::engine::compile_between_frames(&self.context, JIT_BETWEEN_FRAMES);
-        if self.uncollected.get() < FRAMES_PER_COLLECTION {
+        if self.uncollected.get() < threshold {
             return compiled;
         }
         self.uncollected.set(0);

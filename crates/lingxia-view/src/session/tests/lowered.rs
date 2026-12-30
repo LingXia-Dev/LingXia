@@ -68,13 +68,50 @@ fn contact_defers_maintenance_without_losing_pending_work() {
     session
         .uncollected
         .set(crate::session::FRAMES_PER_COLLECTION);
-    assert!(!session.maintain_between_frames(false));
+    assert!(session.maintain_for_host(false, None).is_none());
     assert_eq!(eval(&session, "__takes"), 0);
     assert_eq!(
         session.uncollected.get(),
         crate::session::FRAMES_PER_COLLECTION
     );
-    assert!(session.maintain_between_frames(true));
+    assert!(session.collect_between_frames());
     assert_eq!(eval(&session, "__takes"), 1);
     assert_eq!(session.uncollected.get(), 0);
+}
+
+#[test]
+fn host_collects_after_a_quiet_gap_but_bounds_a_continuous_burst() {
+    use crate::session::{FRAMES_PER_COLLECTION, MAX_UNCOLLECTED_FRAMES};
+
+    let mut session = page();
+    session.layout(200, 100, 1.0).unwrap();
+    session.uncollected.set(FRAMES_PER_COLLECTION);
+    let first = session.maintain_shared_heap(true, None).unwrap();
+    assert_eq!(eval(&session, "__takes"), 1);
+    assert_eq!(session.uncollected.get(), FRAMES_PER_COLLECTION);
+
+    session.advance();
+    let next = session.maintain_shared_heap(true, Some(first)).unwrap();
+    assert_ne!(first, next);
+    assert!(session.maintain_shared_heap(false, Some(next)).is_none());
+    assert_eq!(session.uncollected.get(), FRAMES_PER_COLLECTION);
+    assert!(session.maintain_shared_heap(true, Some(next)).is_none());
+    assert_eq!(session.uncollected.get(), 0);
+
+    session.uncollected.set(MAX_UNCOLLECTED_FRAMES);
+    assert!(session.maintain_shared_heap(false, None).is_none());
+    assert_eq!(session.uncollected.get(), MAX_UNCOLLECTED_FRAMES);
+    assert!(session.maintain_shared_heap(true, None).is_none());
+    assert_eq!(session.uncollected.get(), 0);
+}
+
+#[test]
+fn only_engines_with_host_managed_gc_request_a_delayed_wake() {
+    use crate::session::FRAMES_PER_COLLECTION;
+
+    let session = page();
+    session.uncollected.set(FRAMES_PER_COLLECTION);
+    let managed = <crate::engine::Active as crate::engine::Engine>::HOST_COLLECTIONS;
+    assert_eq!(session.maintain_for_host(true, None).is_some(), managed);
+    assert_eq!(session.uncollected.get() != 0, managed);
 }

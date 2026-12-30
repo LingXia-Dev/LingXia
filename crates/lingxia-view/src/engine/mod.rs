@@ -72,6 +72,8 @@ pub(crate) trait Engine {
     fn refresh_stack(_context: &JSContext) {}
     /// Per-context / per-runtime engine initialization (e.g. enabling the QuickJS JIT).
     fn init_context(_context: &JSContext) {}
+    /// A collection scans the worker's shared heap, so wait for a quiet gap if possible.
+    const HOST_COLLECTIONS: bool = false;
     /// Hands this isolate's collections to the host where supported.
     fn defer_collections(_context: &JSContext) {}
     /// Runs a between-frames collection where the engine defers GC to the host.
