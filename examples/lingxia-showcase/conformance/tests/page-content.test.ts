@@ -18,6 +18,11 @@ const FIXTURES: Record<string, string> = {
 // The showcase's pages as it reports them: `pages` from @lingxia/test names this suite's own lxapp's.
 const showcasePages = await rawAutomation().lxapp(SHOWCASE_APP_ID).pages();
 
+async function displayScale(): Promise<number> {
+  const displays = await rawAutomation().desktop.displays();
+  return (displays.find((display) => display.primary) ?? displays[0])?.scale ?? 1;
+}
+
 /**
  * The part of the window shot that shows the page clear of bars and host chrome, wherever the host
  * placed the page: the overlap of all its possible placements, and the shot's pixels per point. The
@@ -28,11 +33,8 @@ async function pageRegion(t: Fixture, shot: Shot, name: string): Promise<{ regio
   if (!reported) return 'the host does not report its window size';
   const page = await t.app.view.viewport();
   // Windows reports the window in physical pixels, the page in points: bring the window to the
-  // page's points by the page's own pixels per point.
-  // Only its size is read: an embedded webview still drawing does not matter.
-  const pagePixels = Math.abs(shot.width / reported.width - 1) < 0.01
-    ? (await t.app.view.screenshot({ allowNotReady: true })).width / page.width
-    : 1;
+  // page's points by the scale of the display the shared setup put it on.
+  const pagePixels = Math.abs(shot.width / reported.width - 1) < 0.01 ? await displayScale() : 1;
   const physical = pagePixels > 1.05;
   const window = physical
     ? { ...reported, width: reported.width / pagePixels, height: reported.height / pagePixels }
