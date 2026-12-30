@@ -45,7 +45,7 @@ test('gallery: home opens every category, and each category every page', { start
   }
 });
 
-test('gallery: home search narrows to matching components and opens one', { start: { page: 'home' }, timeout: 60_000 }, async (t) => {
+test('gallery: home search narrows to matching components and opens one', { id: 'GALLERY-SEARCH-001', start: { page: 'home' }, timeout: 60_000 }, async (t) => {
   const view = t.app.view;
   await view.testId('home-search').fill('date');
   await expect(view.testId('result-date-input')).toBeAttached();
@@ -152,7 +152,7 @@ test('text input: an invalid email is marked; typing reaches the field', { start
   await expect(search).toHaveValue('milk');
 });
 
-test('slider: arrows step it, Home and End reach the ends, a drag moves it', { start: { page: 'slider' }, timeout: 60_000 }, async (t) => {
+test('slider: arrows step it, Home and End reach the ends, a drag moves it', { id: 'GALLERY-SLIDER-001', start: { page: 'slider' }, timeout: 60_000 }, async (t) => {
   const view = t.app.view;
   const volume = view.getByRole('slider', { name: 'Volume' });
   await expect(volume).toHaveValue('40');
