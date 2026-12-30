@@ -368,7 +368,8 @@ fn bands_draw_what_one_painter_draws() {
             h('canvas',{paint:dots,'aria-label':'Blurred dots',style:{height:30}})),\
         h('text',{style:{fontSize:14}},'Hello raster bands'),\
         h('canvas',{paint:dots,'aria-label':'Dots',style:{height:24}}),\
-        h('view',{style:{height:30,backgroundColor:'#ff8800',maskImage:[{to:'bottom',stops:[{offset:0,alpha:1},{offset:1,alpha:0}]}]}}))";
+        h('view',{style:{height:30,backgroundColor:'#ff8800',maskImage:[{to:'bottom',stops:[{offset:0,alpha:1},{offset:1,alpha:0}]}]}}),\
+        h('view',{style:{position:'absolute',left:8,top:9,width:100,height:97,borderRadius:28,borderWidth:1,borderStyle:'dashed',borderColor:'#7788aa',rotate:7}}))";
     let body = format!(
         "(()=>{{const dots=ctx=>{{ctx.fillStyle='#22aa44';ctx.points([10,5,40,20,70,12,95,25],6);ctx.strokeStyle='#ff0000';ctx.lineWidth=3;ctx.strokeRect(2,2,60,20)}};return {body}}})()"
     );
@@ -378,24 +379,40 @@ fn bands_draw_what_one_painter_draws() {
         let mut whole = page(body, scale);
         let mut commands = std::mem::take(&mut whole.commands);
         super::paint::fold_opacity(&mut commands);
-        let mut pixels = Pixmap::new(whole.width, whole.height);
-        let px = super::backend::pixels(&mut pixels);
-        px.fill(whole.canvas);
+        let full = super::canvas::IRect::frame(whole.width, whole.height);
+        let width = full.width();
         let mut buffers = super::Buffers::default();
-        let mut painter = super::painter::Painter::band(
-            px,
-            super::canvas::IRect::frame(whole.width, whole.height),
-            &mut buffers,
-        );
-        whole
-            .paint_raster(&mut painter, kurbo::Affine::IDENTITY, &commands)
-            .unwrap();
-        painter.finish();
-        drop(painter);
+        // The band height follows the host's cores: no height may show in the pixels.
+        let mut drawn = |rows: usize| {
+            let mut pixels = Pixmap::new(whole.width, whole.height);
+            let px = super::backend::pixels(&mut pixels);
+            px.fill(whole.canvas);
+            let shared =
+                std::sync::Arc::new(super::painter::SharedBlurs::new(full, commands.len()));
+            for (index, band) in px.chunks_mut(rows * width).enumerate() {
+                let y0 = (index * rows) as i32;
+                let y1 = y0 + (band.len() / width) as i32;
+                let rect = super::canvas::IRect::new(0, y0, full.x1, y1);
+                let mut painter = super::painter::Painter::band(band, rect, &mut buffers);
+                painter.shared = Some(shared.clone());
+                whole
+                    .paint_raster(&mut painter, kurbo::Affine::IDENTITY, &commands)
+                    .unwrap();
+                painter.finish();
+            }
+            pixels
+        };
+        let one = drawn(full.height());
         assert!(
-            banded.data_as_u8_slice() == pixels.data_as_u8_slice(),
+            banded.data_as_u8_slice() == one.data_as_u8_slice(),
             "@{scale}x: bands differ from one painter"
         );
+        for rows in [1, 13, 32, 37, 45, 64] {
+            assert!(
+                drawn(rows).data_as_u8_slice() == one.data_as_u8_slice(),
+                "@{scale}x: bands of {rows} rows differ from one painter"
+            );
+        }
     }
 }
 
