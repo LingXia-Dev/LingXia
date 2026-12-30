@@ -5,6 +5,7 @@ import { LxLog } from '../app/LxLog';
 import { GpuPage } from './GpuPage';
 import { GpuPageModel, GpuPages } from './GpuPages';
 import { backClosesKeyboard, hideKeyboard } from './SoftKeyboard';
+import type { FloatInputWindow } from '../lxapp/APIs/surface/FloatSurfaceWindow';
 import { CAPSULE_ID, CAPSULE_ROW_ID } from '../lxapp/LxAppDrawables';
 
 const TAG = 'LingXia.Overlay';
@@ -83,9 +84,9 @@ export class GpuOverlays {
 
   /**
    * The app window a real touch at main-window point (x, y) vp reaches: the newest shown overlay
-   * that takes touches over it, else the main window. JSON for the window injector.
+   * that takes touches over it, then the focused float, then the main window. JSON for the window injector.
    */
-  static inputWindowAt(x: number, y: number): string {
+  static inputWindowAt(x: number, y: number, float: FloatInputWindow | undefined): string {
     const stage = Lingxia.windowStage;
     if (!stage) {
       return '';
@@ -94,15 +95,19 @@ export class GpuOverlays {
     const density = display.getDefaultDisplaySync().densityPixels;
     const px = main.windowRect.left + x * density;
     const py = main.windowRect.top + y * density;
-    let chosen: window.WindowProperties = main;
+    const accepts = (own: window.WindowProperties): boolean => {
+      const r = own.windowRect;
+      return own.touchable && px >= r.left && px < r.left + r.width && py >= r.top && py < r.top + r.height;
+    };
+    const panel = float?.win.getWindowProperties();
+    let chosen = panel !== undefined && accepts(panel) ? panel : main;
     const overlays = Array.from(GpuOverlays.overlays.values()).reverse();
     for (const overlay of overlays) {
       if (overlay.win === null || overlay.closed || overlay.hidden) {
         continue;
       }
       const own = overlay.win.getWindowProperties();
-      const r = own.windowRect;
-      if (own.touchable && px >= r.left && px < r.left + r.width && py >= r.top && py < r.top + r.height) {
+      if (accepts(own)) {
         chosen = own;
         break;
       }
@@ -121,18 +126,25 @@ export class GpuOverlays {
    * Where a GPU page's view sits in its window now, in vp, as `[x, y]` JSON; empty for no such page.
    * Read from the node: a window offset (the keyboard's) moves it without a layout change of its own.
    */
-  static pageWindowOrigin(webTag: string): string {
+  static pageWindowOrigin(webTag: string, float: window.Window | undefined): string {
     const page = GpuPages.byWebTag(webTag);
     if (page === undefined) {
       return '';
     }
     const stage = Lingxia.windowStage;
     if (stage && !GpuOverlays.overlays.has(page.token)) {
-      const node = stage.getMainWindowSync().getUIContext().getAttachedFrameNodeById(`lx-gpu-page-${page.token}`);
-      if (node !== null) {
-        const at = node.getPositionToWindowWithTransform();
-        return JSON.stringify([at.x ?? 0, at.y ?? 0]);
+      const main = stage.getMainWindowSync();
+      const node = (float ?? main).getUIContext().getAttachedFrameNodeById(`lx-gpu-page-${page.token}`);
+      const at = node?.getPositionToWindowWithTransform();
+      const x = at?.x ?? page.origin[0];
+      const y = at?.y ?? page.origin[1];
+      if (float === undefined) {
+        return JSON.stringify([x, y]);
       }
+      const own = float.getWindowProperties().windowRect;
+      const base = main.getWindowProperties().windowRect;
+      const density = display.getDefaultDisplaySync().densityPixels;
+      return JSON.stringify([x + (own.left - base.left) / density, y + (own.top - base.top) / density]);
     }
     return JSON.stringify(page.origin);
   }
@@ -142,7 +154,7 @@ export class GpuOverlays {
    * main window the topmost shown node under the point, as ArkUI's default hit test blocks the
    * siblings behind a hit node. `{windowPoint, receiver, localPoint?}`, receiver tagged by `kind`.
    */
-  static inputReceiverAt(x: number, y: number): string {
+  static inputReceiverAt(x: number, y: number, float: FloatInputWindow | undefined): string {
     const stage = Lingxia.windowStage;
     if (!stage) {
       return '';
@@ -155,26 +167,33 @@ export class GpuOverlays {
       return JSON.stringify(out);
     };
     const main = stage.getMainWindowSync();
-    const chosen = JSON.parse(GpuOverlays.inputWindowAt(x, y)) as InputWindow;
-    if (chosen.id !== main.getWindowProperties().id) {
-      return answer(who('feedback', 'feedback layer'),
-        [x - chosen.left / chosen.density, y - chosen.top / chosen.density]);
+    const chosen = JSON.parse(GpuOverlays.inputWindowAt(x, y, float)) as InputWindow;
+    const localX = x - chosen.left / chosen.density;
+    const localY = y - chosen.top / chosen.density;
+    const panel = float !== undefined && chosen.id === float.win.getWindowProperties().id ? float : undefined;
+    const target = panel?.win ?? main;
+    if (chosen.id !== target.getWindowProperties().id) {
+      return answer(who('feedback', 'feedback layer'), [localX, localY]);
     }
     // A system window (a permission sheet, an alert) over ours holds the focus and takes the touch.
-    if (!main.isFocused()) {
+    if (!target.isFocused()) {
       return answer(who('system', 'a window over the app'));
     }
-    const ui = main.getUIContext();
+    const ui = target.getUIContext();
     let root: FrameNode | null = null;
-    // An overlay's page lives in its own sub-window: climbing from it would walk that window.
-    const anchors: string[] = GpuPages.all()
-      .filter((page: GpuPageModel) => !GpuOverlays.overlays.has(page.token))
-      .map((page: GpuPageModel) => `lx-gpu-page-${page.token}`);
-    anchors.push(CAPSULE_ID);
-    for (const id of anchors) {
-      root = ui.getAttachedFrameNodeById(id);
-      if (root !== null) {
-        break;
+    // ArkUI can find another window's page by id. A float has its own unique root.
+    if (panel !== undefined) {
+      root = ui.getAttachedFrameNodeById(panel.rootId);
+    } else {
+      const anchors: string[] = GpuPages.all()
+        .filter((page: GpuPageModel) => !GpuOverlays.overlays.has(page.token))
+        .map((page: GpuPageModel) => `lx-gpu-page-${page.token}`);
+      anchors.push(CAPSULE_ID);
+      for (const id of anchors) {
+        root = ui.getAttachedFrameNodeById(id);
+        if (root !== null) {
+          break;
+        }
       }
     }
     if (root === null) {
@@ -189,7 +208,7 @@ export class GpuOverlays {
       const size = node.getMeasuredSize();
       const left = at.x ?? 0;
       const top = at.y ?? 0;
-      return x >= left && y >= top && x < left + (size.width ?? 0) / density && y < top + (size.height ?? 0) / density;
+      return localX >= left && localY >= top && localX < left + (size.width ?? 0) / density && localY < top + (size.height ?? 0) / density;
     };
     // ArkUI's own dispatch skips a None node and passes a Transparent one through to its siblings.
     const behavior = (node: FrameNode): string => {
@@ -232,7 +251,7 @@ export class GpuOverlays {
       if (id.startsWith('lx-gpu-page-')) {
         const token = Number(id.substring('lx-gpu-page-'.length));
         if (GpuOverlays.overlays.has(token)) {
-          return answer(who('feedback', 'feedback layer'), [x - chosen.left / chosen.density, y - chosen.top / chosen.density]);
+          return answer(who('feedback', 'feedback layer'), [localX, localY]);
         }
         const page = GpuPages.byToken(token);
         if (page === undefined || page.pageInstanceId.length === 0) {
@@ -240,7 +259,7 @@ export class GpuOverlays {
         }
         const at = node.getPositionToWindowWithTransform();
         return answer(who('page', 'GPU page', page.appId, page.pageInstanceId),
-          [x - (at.x ?? 0), y - (at.y ?? 0)]);
+          [localX - (at.x ?? 0), localY - (at.y ?? 0)]);
       }
       if (node.getNodeType() === 'Web') {
         // A page's WebView carries its webtag in its id; the core names the page from it.

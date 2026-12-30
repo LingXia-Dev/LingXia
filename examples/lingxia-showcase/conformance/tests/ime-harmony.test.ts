@@ -1,4 +1,5 @@
 import { expect, test } from '@lingxia/test';
+import { settledBox, surface } from './harmony-screen';
 import { harmonyDevice } from '@lingxia/test/showcase/helpers/harmony-device.js';
 
 test.configure({ requires: { args: ['harmonyDevice'] } });
@@ -14,12 +15,9 @@ test('a text field after a numeric one still takes typed letters', {
 }, async (t) => {
   const view = t.app.view;
   const device = harmonyDevice(t);
-  const surface = (await device.nodes()).filter(node => node.type === 'XComponent')
-    .reduce((a, b) => ((b.bounds[2] - b.bounds[0]) * (b.bounds[3] - b.bounds[1]) > (a.bounds[2] - a.bounds[0]) * (a.bounds[3] - a.bounds[1]) ? b : a));
-  const scale = (surface.bounds[2] - surface.bounds[0]) / (await view.viewport()).width;
-  const { width, height } = await view.viewport();
-  // The layout dump clips the surface under the status bar; the page draws from its bottom edge up.
-  const top = surface.bounds[3] - height * scale;
+  const screen = await surface(t);
+  const { left, top, scale } = screen;
+  const { width } = await view.viewport();
   const page = view.testId('view-group-input');
   const tap = async (testId: string) => {
     const target = view.testId(testId);
@@ -31,16 +29,19 @@ test('a text field after a numeric one still takes typed letters', {
       const visible = area.height - keyboard;
       return { top: area.top, visible, low: area.top + (keyboard > 0 ? visible : area.height * 0.45) };
     };
-    let box = await target.boundingBox();
+    await target.scrollIntoView();
+    let box = await settledBox(t, target);
     let shown = await band();
     for (let swipe = 0; swipe < 12 && (box.y < shown.top + shown.visible * 0.1 || box.y + box.height > shown.low); swipe++) {
       const down = box.y + box.height > shown.low;
       const at = (fraction: number) => shown.top + shown.visible * fraction;
       await view.swipe({ from: [width / 2, at(down ? 0.7 : 0.3)], to: [width / 2, at(down ? 0.4 : 0.6)], durationMs: 300 });
-      box = await target.boundingBox();
+      box = await settledBox(t, target);
       shown = await band();
     }
-    await device.click(Math.round(surface.bounds[0] + (box.x + box.width / 2) * scale),
+    expect(box.y).toBeGreaterThanOrEqual(shown.top);
+    expect(box.y + box.height).toBeLessThanOrEqual(shown.top + shown.visible);
+    await device.click(Math.round(left + (box.x + box.width / 2) * scale),
       Math.round(top + (box.y + box.height / 2) * scale));
     await expect(target).toBeFocused();
   };
@@ -53,8 +54,8 @@ test('a text field after a numeric one still takes typed letters', {
     await expect.poll(async () => Number(await page.getAttribute('data-keyboard'))).toBeGreaterThan(0);
     const keyboard = Number(await page.getAttribute('data-keyboard'));
     const bottom = Math.max(...(await device.nodes()).map(node => node.bounds[3]));
-    const keyWidth = (surface.bounds[2] - surface.bounds[0]) / 10;
-    await device.click(Math.round(surface.bounds[0] + keyWidth * (column + 0.5)), Math.round(bottom - keyboard * scale * 0.75));
+    const keyWidth = screen.width / 10;
+    await device.click(Math.round(left + keyWidth * (column + 0.5)), Math.round(bottom - keyboard * scale * 0.75));
     typed += letter;
     // The keyboard capitalises the start of a field.
     await expect(name).toHaveValue(new RegExp(`^${typed}$`, 'i'));

@@ -1,4 +1,6 @@
 import { expect, test, type Fixture } from '@lingxia/test';
+import { settledBox, surface } from './harmony-screen';
+import { reveal } from './pixels';
 import { openDemo } from './open-demo';
 import { harmonyDevice, type HarmonyNode } from '@lingxia/test/showcase/helpers/harmony-device.js';
 
@@ -6,17 +8,6 @@ test.configure({ requires: { args: ['harmonyDevice'] } });
 
 const centre = ({ bounds: [l, t, r, b] }: HarmonyNode): [number, number] => [Math.round((l + r) / 2), Math.round((t + b) / 2)];
 const sum = (rgb: number[]) => rgb[0] + rgb[1] + rgb[2];
-
-/** The page surface on screen, and its device pixels per page pixel. */
-async function surface(t: Fixture) {
-  const device = harmonyDevice(t);
-  const node = (await device.nodes()).filter(n => n.type === 'XComponent')
-    .reduce((a, b) => ((b.bounds[2] - b.bounds[0]) * (b.bounds[3] - b.bounds[1]) > (a.bounds[2] - a.bounds[0]) * (a.bounds[3] - a.bounds[1]) ? b : a));
-  const viewport = await t.app.view.viewport();
-  const scale = (node.bounds[2] - node.bounds[0]) / viewport.width;
-  // The node's top excludes the band the page draws under the title bar; its bottom is the page's.
-  return { left: node.bounds[0], top: node.bounds[3] - viewport.height * scale, scale };
-}
 
 /** The topmost layout node whose text is one of `labels`, waiting up to `timeout` for one. */
 async function waitForText(t: Fixture, labels: string[], timeout = 3000): Promise<HarmonyNode> {
@@ -41,18 +32,10 @@ test('a long press selects a word, and the host menu selects the whole page and 
   const device = harmonyDevice(t);
   const text = view.testId('lab-select-text');
   const page = await surface(t);
-  const half = (await view.viewport()).height / 2;
-  // The sentence sits below the fold; a finger scrolls it to mid-screen, clear of the gesture bar.
-  // It swipes in the page's left margin: a card under it may be a scroller that takes the swipe.
-  const margin = Math.round(page.left + 8 * page.scale);
-  for (let i = 0; i < 6 && (await text.boundingBox()).y > half; i++)
-    await device.swipe({ x1: margin, y1: 1800, x2: margin, y2: 1100, velocity: 2000 });
-  // A swipe flings: wait for the scroll to come to rest before aiming.
-  let box = await text.boundingBox();
-  for (let last = NaN; box.y !== last; box = await text.boundingBox()) {
-    last = box.y;
-    await new Promise<void>(resolve => setTimeout(() => resolve(), 300));
-  }
+  await text.scrollIntoView();
+  // The handles after Select All must fit below the selected word.
+  await reveal(t, text, 0.6);
+  const box = await settledBox(t, text);
   // The first word, "Long".
   await device.longClick(Math.round(page.left + (box.x + 12) * page.scale), Math.round(page.top + (box.y + 10) * page.scale));
   const all = await waitForText(t, ['Select All', '全选']);
