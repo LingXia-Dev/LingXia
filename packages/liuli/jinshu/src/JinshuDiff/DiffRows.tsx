@@ -1,7 +1,7 @@
-import { cx, reveal, useEnv, useId, useLocal, useRef } from '@lingxia/view';
+import { cx, useEnv, useId, useLocal, useRef } from '@lingxia/view';
 import { Badge } from '@liulidesign/core/Badge';
 import { Button } from '@liulidesign/core/Button';
-import { diffDocuments, type JinshuDiffMode, type DocumentDiff, type TextChange } from '../schema/diff';
+import { diffDocuments, textWords, type JinshuDiffMode, type DocumentDiff, type TextChange } from '../schema/diff';
 import { firstText } from './firstText';
 import type { JinshuBlock, JinshuDocument } from '../schema/types';
 import { BlockBody, JinshuSkeleton } from '../internal/Blocks';
@@ -11,7 +11,7 @@ import { planRows, type Plan } from '../internal/plan';
 import { usePresses } from '../internal/presses';
 import { Rows, type RowAim } from '../internal/Rows';
 import { jinshuText } from '../i18n/text';
-import { changePage, DiffChange, readCtx, shapeOfChange, TextChangeCard, kindName, type ChangeEntry } from './DiffEntry';
+import { changePage, DiffChange, shapeOfChange, TextChangeCard, kindName, wordNodes, type ChangeEntry } from './DiffEntry';
 import { jinshuDiffRecipe as r } from './JinshuDiff.recipe';
 import type { JinshuDiffProps } from './JinshuDiff';
 
@@ -28,7 +28,11 @@ const MANY_ROWS = 30;
 
 function shapeOfRow(row: DiffRow, screen: Screen, mode: JinshuDiffMode, opened: ReadonlySet<string>): Shape {
   if (row.kind === 'change') return shapeOfChange(row.entry, screen, { mode, name: row.key, opened });
-  if (row.kind === 'text') return shape({ ...CHANGE_FRAME, nodes: CHANGE_FRAME.nodes + Math.min(240, Math.ceil((row.change.before.length + row.change.after.length) / 3)) });
+  if (row.kind === 'text') {
+    const { before, after } = row.change;
+    const nodes = mode === 'inline' ? wordNodes(textWords(before, after, { mode })!) : Math.min(240, Math.ceil((before.length + after.length) / 3));
+    return shape({ ...CHANGE_FRAME, nodes: CHANGE_FRAME.nodes + nodes });
+  }
   return row.kind === 'block' ? shape({ nodes: 2, px: 10 }, { rows: [shapeOf(row.block, screen)] }) : shape({ nodes: 3, px: 28 });
 }
 
@@ -75,17 +79,17 @@ function diffRows(diff: DocumentDiff, open: ReadonlySet<string>): { readonly row
 }
 
 /** `room` is less than a page's over another document. */
-export function DiffRows({ before, after, diff: given, mode = 'smart', labels, room = ROOM, className, 'data-testid': testId }: JinshuDiffProps & { readonly room?: number }) {
+export function DiffRows({ before, after, diff: given, mode = 'smart', labels, onLinkClick, resolveSrc, room = ROOM, className, 'data-testid': testId }: JinshuDiffProps & { readonly room?: number }) {
   const scope = useId();
   const open = useLocal<readonly string[]>([]);
-  const at = useLocal(0);
+  const step = useLocal({ revision: 0, index: 0 });
   const aim = useLocal<RowAim | null>(null);
   const compared = useRef<{ readonly before: JinshuDocument; readonly after: JinshuDocument; readonly diff: DocumentDiff } | null>(null);
   const env = useEnv();
   const planned = useRef<{ readonly rows: readonly DiffRow[]; readonly screen: Screen; readonly mode: JinshuDiffMode; readonly room: number; readonly opened: ReadonlySet<string>; readonly scale: number; readonly plan: Plan } | null>(null);
   const load = useLoad();
   const presses = usePresses();
-  const drawn = useRef<{ readonly diff: DocumentDiff; readonly open: readonly string[]; readonly shown: ReturnType<typeof diffRows> } | null>(null);
+  const drawn = useRef<{ readonly revision: number; readonly diff: DocumentDiff; readonly open: readonly string[]; readonly shown: ReturnType<typeof diffRows> } | null>(null);
 
   let diff = given ?? null;
   if (!diff && before && after) {
@@ -93,6 +97,7 @@ export function DiffRows({ before, after, diff: given, mode = 'smart', labels, r
     diff = compared.current.diff;
   }
   if (!diff) {
+    drawn.current = null;
     return (
       <view data-testid={testId} className={cx(r.root.base, className)}>
         <JinshuSkeleton />
@@ -101,7 +106,10 @@ export function DiffRows({ before, after, diff: given, mode = 'smart', labels, r
   }
 
   const { stats } = diff;
-  if (drawn.current?.diff !== diff || drawn.current.open !== open.value) drawn.current = { diff, open: open.value, shown: diffRows(diff, new Set(open.value)) };
+  if (drawn.current?.diff !== diff || drawn.current.open !== open.value) {
+    const revision = drawn.current?.diff === diff ? drawn.current.revision : step.value.revision + 1;
+    drawn.current = { revision, diff, open: open.value, shown: diffRows(diff, new Set(open.value)) };
+  }
   const { rows, changes } = drawn.current.shown;
   const screen = screenOf(env);
   const opened = presses.opened.current;
@@ -114,11 +122,14 @@ export function DiffRows({ before, after, diff: given, mode = 'smart', labels, r
   startLoad(load, screen, plan);
   if (!isAllBuilt) void presses.tick.value;
   const total = changes.length;
+  const { revision } = drawn.current;
+  const at = step.value.revision === revision ? step.value.index : 0;
+  const pageAt = (index: number) => changePage(presses, screen, load, plan.smallIn(index), { onLinkClick, resolveSrc });
   const idOf = (index: number) => `jinshu-${scope}-c-${index}`;
   const jumpTo = (next: number) => {
     const index = ((next % total) + total) % total;
-    at.set(index);
-    aim.set({ index: changes[index], id: idOf(index) });
+    step.set({ revision, index });
+    aim.set({ index: changes[index], id: idOf(index), block: 'start' });
   };
   const toggle = (key: string) => open.set(open.value.includes(key) ? open.value.filter(other => other !== key) : [...open.value, key]);
 
@@ -134,9 +145,9 @@ export function DiffRows({ before, after, diff: given, mode = 'smart', labels, r
         </view>
         {total > 0 && (
           <view className={r.stepper.base}>
-            <Button label={jinshuText('@jinshu.diff.previous')} size="sm" variant="ghost" onClick={() => jumpTo(at.value - 1)} />
-            <text role="status" className={r.position.base}>{jinshuText('@jinshu.diff.position', { index: at.value + 1, count: total })}</text>
-            <Button label={jinshuText('@jinshu.diff.next')} size="sm" variant="ghost" onClick={() => jumpTo(at.value + 1)} />
+            <Button label={jinshuText('@jinshu.diff.previous')} size="sm" variant="ghost" onClick={() => jumpTo(at - 1)} />
+            <text role="status" className={r.position.base}>{jinshuText('@jinshu.diff.position', { index: at + 1, count: total })}</text>
+            <Button label={jinshuText('@jinshu.diff.next')} size="sm" variant="ghost" onClick={() => jumpTo(at + 1)} />
           </view>
         )}
       </view>
@@ -147,13 +158,13 @@ export function DiffRows({ before, after, diff: given, mode = 'smart', labels, r
         sizes={plan}
         load={load}
         keyOf={row => row.key}
-        aim={aim}
+        aim={step.value.revision === revision || !aim.value ? aim : undefined}
         renderRow={(row, index) => {
           switch (row.kind) {
             case 'text':
-              return <TextChangeCard key={row.key} id={idOf(row.index)} field={row.field} change={row.change} mode={mode} labels={labels} isFocused={at.value === row.index} />;
+              return <TextChangeCard key={row.key} id={idOf(row.index)} field={row.field} change={row.change} mode={mode} labels={labels} isFocused={at === row.index} />;
             case 'change':
-              return <DiffChange key={row.key} id={idOf(row.index)} entry={row.entry} mode={mode} labels={labels} isFocused={at.value === row.index} page={changePage(presses, screen, load, plan.smallIn(index))} name={row.key} />;
+              return <DiffChange key={row.key} id={idOf(row.index)} entry={row.entry} mode={mode} labels={labels} isFocused={at === row.index} page={pageAt(index)} name={row.key} />;
             case 'near':
               return <NearLine key={row.key} block={row.block} />;
             case 'fold': {
@@ -167,7 +178,7 @@ export function DiffRows({ before, after, diff: given, mode = 'smart', labels, r
             default:
               return (
                 <view key={row.key} className={r.unchangedBlock.base}>
-                  <BlockBody block={row.block} prevType={row.prevType} ctx={readCtx(changePage(presses, screen, load, plan.smallIn(index)))} />
+                  <BlockBody block={row.block} prevType={row.prevType} ctx={pageAt(index)} />
                 </view>
               );
           }

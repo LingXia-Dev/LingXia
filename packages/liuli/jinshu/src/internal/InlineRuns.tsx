@@ -225,14 +225,14 @@ export function renderInlineRuns(inlines: readonly Inline[], opts: InlineRunsOpt
         );
       });
 
-      if (href !== undefined) {
+      // An address inside the document is no business of `onLinkClick`.
+      const inPage = href?.startsWith('#');
+      const open = inPage ? opts.onInPageLink : opts.onLinkClick;
+      if (href !== undefined && !inPage && !open) tellOnce('link', 'onLinkClick', 'a document has links, drawn as plain text: give the component an `onLinkClick`, which calls `lx.openExternal` in Logic.');
+      if (href !== undefined && open) {
         const handleClick = () => {
-          if (href.startsWith('#')) {
-            opts.onInPageLink?.(href.slice(1));
-          } else {
-            if (opts.onLinkClick) opts.onLinkClick(href, { blockId: opts.blockId });
-            else tellOnce('link', 'onLinkClick', 'a link was pressed, and nothing opened it: give the component an `onLinkClick`, which calls `lx.openExternal` in Logic.');
-          }
+          if (inPage) opts.onInPageLink?.(href.slice(1));
+          else opts.onLinkClick?.(href, { blockId: opts.blockId });
         };
         out.push(
           <link key={`link-${i}`} onClick={handleClick} className={r.run.link}>

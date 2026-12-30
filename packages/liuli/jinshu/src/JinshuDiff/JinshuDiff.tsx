@@ -3,7 +3,7 @@ import type { JinshuDocument } from '../schema/types';
 import type { JinshuDiffLabels } from './DiffEntry';
 import { DiffRows } from './DiffRows';
 
-export type { JinshuDiffLabels };
+export type { JinshuDiffLabels, JinshuDiffMode };
 
 /** What to compare: two documents, or a diff already made. Null while it is not here yet, as `useRead`'s `value` is. */
 export type JinshuDiffSubject =
@@ -27,6 +27,10 @@ export type JinshuDiffProps = JinshuDiffSubject & {
   readonly mode?: JinshuDiffMode;
   /** What the two versions are called over a block shown as it was and as it is, such as their dates. @default "Before" and "After" */
   readonly labels?: JinshuDiffLabels;
+  /** Turns a stored media address into one the page can load. */
+  readonly resolveSrc?: (src: string) => string;
+  /** Opens a link in a rendered block. Without this handler links are plain text. */
+  readonly onLinkClick?: (href: string, details: { readonly blockId: string }) => void;
   readonly className?: string;
   readonly 'data-testid'?: string;
 };

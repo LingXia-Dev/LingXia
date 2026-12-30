@@ -1,9 +1,9 @@
 /** One change between two versions, as the diff, a suggestion and a conflict show it. */
-import { cx, useLocal, type Child, type JSX } from '@lingxia/view';
+import { cx, type Child, type JSX } from '@lingxia/view';
 import { Badge } from '@liulidesign/core/Badge';
 import { plainText } from '../schema/helpers';
-import { diffDocuments, matchedIds, textWords, wordChanges, type AttributeChange, type BlockDiffEntry, type JinshuDiffMode, type TextChange, type WordDiffSegment } from '../schema/diff';
-import type { Inline, JinshuBlock, ListBlock, TableBlock } from '../schema/types';
+import { compareBlocks, inlineChanges, matchedIds, textWords, wordChanges, type AttributeChange, type BlockDiffEntry, type JinshuDiffMode, type TextChange, type WordDiffSegment } from '../schema/diff';
+import type { Inline, JinshuBlock, ListItem, TableBlock } from '../schema/types';
 import { BlockBody, withSmall, type BlockRenderContext } from '../internal/Blocks';
 import { CHANGE_FRAME, clip, firstOf, isLong, shape, shapeOf, type Clipped, type Screen, type Shape } from '../internal/cost';
 import { drawText } from '../internal/InlineRuns';
@@ -26,7 +26,7 @@ export interface JinshuDiffLabels {
 }
 
 /** The page a change is drawn on. */
-export interface ChangePage {
+export interface ChangePage extends BlockRenderContext {
   readonly screen: Screen;
   /** The parts it has room for only in their small form. */
   readonly small: SmallParts | undefined;
@@ -34,23 +34,15 @@ export interface ChangePage {
   readonly load: Load;
 }
 
-const pages = new WeakMap<Presses, { readonly plain: ChangePage; readonly bySmall: WeakMap<SmallParts, ChangePage> }>();
-/** The page with these parts small; the same object each time, so a change that is as it was is not drawn again. */
-export function changePage(presses: Presses, screen: Screen, load: Load, small: SmallParts | undefined): ChangePage {
-  let own = pages.get(presses);
-  if (own?.plain.screen !== screen) pages.set(presses, (own = { plain: { screen, small: undefined, presses, load }, bySmall: new WeakMap() }));
-  if (!small) return own.plain;
-  let page = own.bySmall.get(small);
-  if (!page) own.bySmall.set(small, (page = { screen, small, presses, load }));
-  return page;
-}
-
-const readCtxs = new WeakMap<Presses, BlockRenderContext>();
-/** For a block drawn whole on a page; the same one each time. */
-export function readCtx({ screen, small, presses, load }: ChangePage): BlockRenderContext {
-  let ctx = readCtxs.get(presses);
-  if (ctx?.screen !== screen) readCtxs.set(presses, (ctx = Object.freeze({ mode: 'view', isSelectable: false, screen, presses, load })));
-  return withSmall(ctx, small);
+const pages = new WeakMap<Presses, ChangePage>();
+/** Stable while stepping, so unchanged blocks keep their render. */
+export function changePage(presses: Presses, screen: Screen, load: Load, small: SmallParts | undefined, { onLinkClick, resolveSrc }: Pick<BlockRenderContext, 'onLinkClick' | 'resolveSrc'>): ChangePage {
+  let page = pages.get(presses);
+  if (page?.screen !== screen || page.onLinkClick !== onLinkClick || page.resolveSrc !== resolveSrc) {
+    page = { mode: 'view', isSelectable: false, screen, small: undefined, presses, load, onLinkClick, resolveSrc };
+    pages.set(presses, page);
+  }
+  return withSmall(page, small);
 }
 
 /** The most nodes one change takes before it shows its first part, with the rest a press away. */
@@ -64,7 +56,7 @@ function wordsOf(entry: Modified, mode: JinshuDiffMode): readonly WordDiffSegmen
   let known = knownWords.get(entry);
   if (known?.mode !== mode) {
     const words = wordChanges(entry, { mode });
-    knownWords.set(entry, (known = { mode, words: words && words.length > MOST_WORDS ? null : words }));
+    knownWords.set(entry, (known = { mode, words: mode === 'smart' && words && words.length > MOST_WORDS ? null : words }));
   }
   return known!.words;
 }
@@ -75,9 +67,7 @@ export function kindName(block: JinshuBlock): string {
   return jinshuText('@jinshu.blockType', { type: block.type.startsWith('x-') ? 'custom' : block.type, level: block.type === 'heading' ? block.level : 0 });
 }
 
-const NO_VALUE = new Set(['src', 'poster', 'cover', 'align', 'widths', 'highlightLines', 'chapters', 'subtitles', 'attributes']);
-/** Written into a block by the app or the file, and no change a person made. */
-const SILENT = new Set(['code', 'latex', 'fallback', 'width', 'height', 'durationMs', 'mimeType', 'sizeBytes', 'pageCount']);
+const NO_VALUE = new Set(['src', 'poster', 'cover', 'widths', 'highlightLines', 'chapters', 'subtitles', 'attributes']);
 
 function valueText(key: string, value: unknown): string {
   if (value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0)) {
@@ -87,16 +77,25 @@ function valueText(key: string, value: unknown): string {
   if (key === 'tone') return jinshuText('@jinshu.calloutTone', { tone: String(value) });
   if (key === 'style') return jinshuText('@jinshu.blockType', { type: String(value) });
   if (key === 'size') return jinshuText('@jinshu.editor.block.imageSize', { size: String(value) });
+  if (key === 'display') return jinshuText('@jinshu.editor.block.fileDisplay', { display: String(value) });
+  if (key === 'seek') return jinshuText('@jinshu.diff.value.seek', { seek: String(value) });
+  if (key === 'align' && Array.isArray(value)) return value.map(align => jinshuText('@jinshu.diff.value.align', { align })).join(', ');
   if (Array.isArray(value)) return plainText(value as readonly Inline[]);
   return String(value);
 }
 
 /** A changed attribute in words; nothing for one that only follows from another change. */
-function attributeText({ key, before, after }: AttributeChange): string | null {
-  if (SILENT.has(key)) return null;
+function attributeText({ key, before, after }: AttributeChange): string {
   const field = jinshuText('@jinshu.diff.field', { field: key });
   if (NO_VALUE.has(key) || (typeof after === 'object' && after !== null && !Array.isArray(after))) return jinshuText('@jinshu.diff.attribute.changed', { field });
-  return jinshuText('@jinshu.diff.attribute', { field, before: valueText(key, before), after: valueText(key, after) });
+  const was = valueText(key, before);
+  const now = valueText(key, after);
+  return was === now ? jinshuText('@jinshu.diff.attribute.changed', { field }) : jinshuText('@jinshu.diff.attribute', { field, before: was, after: now });
+}
+
+function itemParts({ runs, blocks, ...rest }: ListItem) {
+  const children: JinshuBlock[] = [{ id: rest.id, type: 'paragraph', runs }, ...(blocks ?? [])];
+  return { rest, children };
 }
 
 const narrowCache = new WeakMap<JinshuBlock, { readonly after: JinshuBlock; readonly made: readonly [JinshuBlock, JinshuBlock] }>();
@@ -107,15 +106,19 @@ function narrowed(before: JinshuBlock, after: JinshuBlock): readonly [JinshuBloc
   return known.made;
 }
 function narrow(before: JinshuBlock, after: JinshuBlock): readonly [JinshuBlock, JinshuBlock] {
-  const differing = <T extends { readonly id: string }>(was: readonly T[], next: readonly T[]) => {
+  const differing = <T extends { readonly id: string }>(was: readonly T[], next: readonly T[], parts?: (item: T) => { rest: object }) => {
     const now = matchedIds(was, next);
     const text = (rows: readonly T[]) => new Map(rows.map(row => [row.id, JSON.stringify(row)]));
     const [a, b] = [text(was), text(now)];
-    return [was.filter(row => a.get(row.id) !== b.get(row.id)), now.filter(row => a.get(row.id) !== b.get(row.id))] as const;
+    const shared = was.filter(row => b.has(row.id));
+    const kept = now.filter(row => a.has(row.id));
+    if (kept.some((row, i) => row.id !== shared[i].id || (parts && JSON.stringify(parts(row).rest) !== JSON.stringify(parts(shared[i]).rest)))) return [was, next] as const;
+    const differs = (row: T) => a.get(row.id) !== b.get(row.id);
+    return [was.filter(differs), next.filter((_, i) => differs(now[i]))] as const;
   };
   if (before.type === 'list' && after.type === 'list' && before.style !== 'ordered' && after.style !== 'ordered') {
-    const [was, now] = differing(before.items, after.items);
-    if (was.length + now.length > 0) return [{ ...before, items: was } as ListBlock, { ...after, items: now } as ListBlock];
+    const [was, now] = differing(before.items, after.items, itemParts);
+    if (was.length + now.length > 0) return [{ ...before, items: was }, { ...after, items: now }];
   }
   if (before.type === 'table' && after.type === 'table') {
     const [was, now] = differing(before.rows, after.rows);
@@ -129,33 +132,43 @@ function narrow(before: JinshuBlock, after: JinshuBlock): readonly [JinshuBlock,
 }
 
 const innerCache = new WeakMap<Modified, readonly ChangeEntry[]>();
-/** The changes inside a changed quote, callout, toggle, column or list; none when the block itself is what changed. */
 function innerChanges(entry: Modified): readonly ChangeEntry[] {
   let changes = innerCache.get(entry);
-  if (changes) return changes;
-  const [was, now] = [childrenOf(entry.before), childrenOf(entry.after)];
-  changes =
-    was && now && !entry.typeChanged
-      ? diffDocuments({ version: 1, blocks: was }, { version: 1, blocks: matchedIds(was, now) }).entries.filter((child): child is ChangeEntry => child.kind !== 'unchanged')
-      : [];
-  innerCache.set(entry, changes);
+  if (!changes) {
+    const pair = childrenOf(entry);
+    changes = pair ? compareBlocks({ version: 1, blocks: pair[0] }, { version: 1, blocks: pair[1] }).entries.filter((child): child is ChangeEntry => child.kind !== 'unchanged') : [];
+    innerCache.set(entry, changes);
+  }
   return changes;
 }
 
-/** What a block holds as blocks, a list's items as lines of text. */
-function childrenOf(block: JinshuBlock): readonly JinshuBlock[] | null {
-  switch (block.type) {
-    case 'quote':
-    case 'callout':
-    case 'details':
-      return block.blocks;
-    case 'columns':
-      return block.columns.flatMap(column => column.blocks);
-    case 'list':
-      return block.items.flatMap((item): readonly JinshuBlock[] => [{ id: item.id, type: 'paragraph', runs: item.runs }, ...(item.blocks ?? [])]);
-    default:
-      return null;
+/** Flatten only when the enclosing records and each child's place survive the projection. */
+function childrenOf({ before, after, attributeChanges }: Modified): readonly [readonly JinshuBlock[], readonly JinshuBlock[]] | null {
+  if (before.type !== after.type) return null;
+  const pair = (a: readonly JinshuBlock[], b: readonly JinshuBlock[]) => [a, matchedIds(a, b)] as const;
+  if (before.type === 'audio' && after.type === 'audio') return pair(before.transcript ?? [], after.transcript ?? []);
+  if (before.type === 'quote' || before.type === 'callout' || before.type === 'details') {
+    // Attribute lines flatten titles and summaries to plain text.
+    if (attributeChanges.some(c => (c.key === 'title' || c.key === 'summary') && [c.before, c.after].some(value =>
+      Array.isArray(value) && value.some(run => !('text' in run) || Object.keys(run).length > 1)))) return null;
+    if (after.type === before.type) return pair(before.blocks, after.blocks);
   }
+  const grouped = <T extends { readonly id: string; readonly blocks?: readonly JinshuBlock[] }>(
+    was: readonly T[], next: readonly T[], project: (group: T) => { rest: object; children: readonly JinshuBlock[] },
+  ) => {
+    const a = was.map(project);
+    const b = matchedIds(was, next).map(project);
+    if (a.length !== b.length || a.some((group, i) => group.children.length !== b[i].children.length || JSON.stringify(group.rest) !== JSON.stringify(b[i].rest))) return null;
+    const sides = pair(a.flatMap(group => group.children), b.flatMap(group => group.children));
+    return sides[0].every((child, i) => child.id === sides[1][i].id) ? sides : null;
+  };
+  if (before.type === 'columns' && after.type === 'columns') {
+    return grouped(before.columns, after.columns, ({ blocks, ...rest }) => ({ rest, children: blocks }));
+  }
+  if (before.type === 'list' && after.type === 'list') {
+    return grouped(before.items, after.items, itemParts);
+  }
+  return null;
 }
 
 const isEmptyBlock = (block: JinshuBlock) => (block.type === 'list' && block.items.length === 0) || (block.type === 'table' && block.rows.length === 0);
@@ -170,14 +183,14 @@ export function spokenChange(before: string, after: string): string | undefined 
 }
 
 /** Words struck and inserted in their line; `spoken` says the change where neither can be heard. */
-export function WordsText({ words, spoken }: { readonly words: readonly WordDiffSegment[]; readonly spoken?: string }) {
+export function WordsText({ words, spoken, mono }: { readonly mono?: boolean; readonly words: readonly WordDiffSegment[]; readonly spoken?: string }) {
   const pieces = runPieces(words);
-  if (pieces.length > 1) return <>{pieces.map((piece, index) => <WordsText key={index} words={piece} />)}</>;
+  if (pieces.length > 1) return <>{pieces.map((piece, index) => <WordsText key={index} words={piece} mono={mono} />)}</>;
   return (
     <text aria-label={spoken ?? spokenChange(
       words.filter(word => word.kind !== 'insert').map(word => word.text).join(''),
       words.filter(word => word.kind !== 'delete').map(word => word.text).join(''),
-    )} className={r.words.base}>
+    )} className={cx(r.words.base, mono && r.words.code)}>
       {words.map((word, index) =>
         word.kind === 'equal' ? word.text : <span key={index} className={word.kind === 'delete' ? r.words.deleted : r.words.inserted}>{word.text}</span>,
       )}
@@ -185,9 +198,11 @@ export function WordsText({ words, spoken }: { readonly words: readonly WordDiff
   );
 }
 
-/** The most words of a change that are told apart. */
+/** Each piece needs a text node in addition to its runs. */
+export const wordNodes = (words: readonly WordDiffSegment[]) => runPieces(words).reduce((sum, piece) => sum + piece.length + 1, 0);
+
 const wordsIn = (entry: Modified) => {
-  const lengthOf = (block: JinshuBlock) => ('runs' in block && Array.isArray(block.runs) ? plainText(block.runs as readonly Inline[]).length : block.type === 'code' ? block.code.length : 0);
+  const lengthOf = (block: JinshuBlock) => ('runs' in block && Array.isArray(block.runs) ? plainText(block.runs as readonly Inline[]).length : block.type === 'code' ? block.code.length : block.type === 'math' ? block.latex.length : 0);
   return Math.min(MOST_WORDS, Math.ceil((lengthOf(entry.before) + lengthOf(entry.after)) / 3));
 };
 
@@ -216,9 +231,16 @@ function measure(entry: ChangeEntry, screen: Screen, mode: JinshuDiffMode, most:
     const rows = firstOf(all, most, child => child.all.nodes);
     return shape(frame, { rows, isList: isLong(rows, row => row), hidden: all.slice(rows.length).reduce((sum, child) => sum + child.all.nodes + child.hidden, 0) });
   }
+  if (mode === 'inline') {
+    const words = wordsOf(entry, mode);
+    if (words) {
+      const length = words.reduce((sum, word) => sum + word.text.length, 0);
+      return shape({ nodes: frame.nodes + wordNodes(words), px: frame.px + 22 * Math.ceil(length / screen.line) });
+    }
+  }
   const { rows, hidden } = partsOf(narrowed(entry.before, entry.after).filter(block => !isEmptyBlock(block)), most / 2);
   // Its words are told apart in place of the two texts, if it is one.
-  const words = wordsIn(entry) - rows.reduce((sum, { all }) => sum + all.nodes, 0);
+  const words = mode !== 'smart' ? 0 : wordsIn(entry) - rows.reduce((sum, { all }) => sum + all.nodes, 0);
   return shape(frame, { rows: words > 0 ? [shape({ nodes: words, px: 0 }, { id: entry.id, small: { nodes: 0, px: 0 } }), ...rows] : rows, hidden });
 }
 
@@ -256,10 +278,13 @@ export function DiffChange({ entry, mode = 'smart', labels, id, isFocused = fals
   const toggle = () => press(page.presses, name, !isOpen);
   const moved = entry.kind === 'moved' ? entry : entry.kind === 'modified' ? entry.moved : undefined;
   const block = entry.kind === 'modified' ? entry.after : entry.block;
-  const attributes = entry.kind === 'modified' ? entry.attributeChanges.map(attributeText).filter(text => text !== null) : [];
+  const details = entry.kind === 'modified' && (mode === 'block' || !innerChanges(entry).length) ? inlineChanges(entry, wordsOf(entry, mode)) : undefined;
+  const attributes = entry.kind === 'modified' ? entry.attributeChanges.map(attributeText) : [];
+  if (details?.links) attributes.push(attributeText({ key: 'link', ...details.links }));
+  const header = !isInner || entry.kind !== 'modified' || entry.typeChanged || entry.marksChanged || moved || details?.formatting || details?.formula;
   return (
     <view id={id} className={cx(isInner && entry.kind === 'modified' ? r.change.inner : r.change.kind[entry.kind], isFocused && r.change.focused)}>
-      {!(isInner && entry.kind === 'modified' && !entry.typeChanged && !entry.marksOnly) && <view className={r.changeHeader.base}>
+      {header && <view className={r.changeHeader.base}>
         <view className={r.changeHeader.badges}>
           {entry.kind === 'added' && <Badge label={jinshuText('@jinshu.diff.added')} tone="success" size="sm" />}
           {entry.kind === 'removed' && <Badge label={jinshuText('@jinshu.diff.removed')} tone="danger" size="sm" />}
@@ -268,7 +293,8 @@ export function DiffChange({ entry, mode = 'smart', labels, id, isFocused = fals
           <text className={r.changeKind.base}>
             {entry.kind === 'modified' && entry.typeChanged ? `${kindName(entry.before)} → ${kindName(entry.after)}` : kindName(block)}
           </text>
-          {entry.kind === 'modified' && entry.marksOnly && <Badge label={jinshuText('@jinshu.diff.marksOnly')} tone="info" size="sm" />}
+          {details?.formula && <Badge label={jinshuText('@jinshu.diff.formulaChanged')} tone="info" size="sm" />}
+          {details?.formatting && <Badge label={jinshuText('@jinshu.diff.marksChanged')} tone="info" size="sm" />}
         </view>
         {actions}
       </view>}
@@ -311,7 +337,7 @@ export function TextChangeCard({ field, change, mode, labels, id, isFocused }: {
       </view>
       {kind !== 'modified' ? (
         drawText(before || after, r.words.base)
-      ) : words && words.length <= MOST_WORDS ? (
+      ) : words && (mode === 'inline' || words.length <= MOST_WORDS) ? (
         <WordsText words={words} spoken={nameWith('@jinshu.diff.fromTo', { before, after })} />
       ) : (
         <view className={r.sides.base}>
@@ -343,7 +369,11 @@ function ModifiedBody({ entry, mode, labels, isPlain, room, page, name, isOpen, 
 }) {
   const { screen, small, presses } = page;
   const words = wordsOf(entry, mode);
-  if (words) return words.every(word => word.kind === 'equal') && isPlain ? null : <WordsText words={small?.has(entry.id) ? wholeWords(words) : words} />;
+  if (words) {
+    const mono = [entry.before.type, entry.after.type].some(type => type === 'code' || type === 'math');
+    if (isPlain && words.every(word => word.kind === 'equal') && !entry.typeChanged && entry.after.type !== 'heading') return null;
+    return <WordsText mono={mono} words={mode === 'smart' && small?.has(entry.id) ? wholeWords(words) : words} />;
+  }
   const inner = mode === 'block' ? [] : innerChanges(entry);
   if (inner.length > 0) {
     const shapeIn = (child: ChangeEntry) => shapeOfChange(child, screen, { mode, room, name: innerName(name, child), opened: presses.opened.current });
@@ -392,7 +422,7 @@ function wholeWords(words: readonly WordDiffSegment[]): readonly WordDiffSegment
 }
 
 function PartOfBlock({ block, room, page, isOpen }: { readonly block: JinshuBlock; readonly room: number; readonly page: ChangePage; readonly isOpen: boolean }) {
-  return <BlockBody block={isOpen ? block : clip(block, room, page.screen)?.block ?? block} ctx={readCtx(page)} />;
+  return <BlockBody block={isOpen ? block : clip(block, room, page.screen)?.block ?? block} ctx={page} />;
 }
 
 function MoreOfBlock({ parts, isOpen, onToggle }: { readonly parts: readonly (Clipped | null)[]; readonly isOpen: boolean; readonly onToggle: () => void }) {

@@ -8,6 +8,7 @@ import type { RowSizes } from './plan';
 export interface RowAim {
   /** The element to bring there, once built. */
   readonly id: string;
+  readonly block?: 'nearest' | 'start';
   /** Its row's place among the items. */
   readonly index?: number;
   /** Without an index: the ids of the target and of all around it, one of them the key of the row it is in. */
@@ -41,7 +42,7 @@ function AimMark({ aim, target, share, isLast, drawn, onShow }: {
       timer.after(60, () => go(left - 1));
       return;
     }
-    reveal(target.id);
+    reveal(target.id, { block: target.block });
     // Rows of their own inside this one take the aim on from here.
     if (!isLast) return;
     onShow();

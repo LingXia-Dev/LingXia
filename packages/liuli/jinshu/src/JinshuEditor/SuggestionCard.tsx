@@ -5,7 +5,7 @@ import { Button } from '@liulidesign/core/Button';
 import { IconButton } from '@liulidesign/core/IconButton';
 import { Tooltip } from '@liulidesign/core/Tooltip';
 import { findBlockById, plainText } from '../schema/helpers';
-import { madeOn, rewordingIn, type Rewording } from '../schema/suggestions';
+import { madeOn, type Rewording } from '../schema/suggestions';
 import type { JinshuBlock, JinshuDocument, JinshuFormat, Suggestion } from '../schema/types';
 import { drawRuns } from '../internal/Blocks';
 import { lineOf, runPieces } from '../internal/longText';
@@ -17,7 +17,7 @@ import { stableCallbacks } from '../internal/stable';
 import { sharedEnds, wholeAt } from '../internal/wholeText';
 import { jinshuText } from '../i18n/text';
 import { DiffChange, shapeOfChange, ShowAll, spokenChange, WordsText, type ChangeEntry, type ChangePage } from '../JinshuDiff/DiffEntry';
-import { changeName, FIRST_BLOCKS, FIRST_ROOM, firstRuns, shapesOfChanges, shownChange, type ShownChange } from './suggestionChanges';
+import { changeName, FIRST_BLOCKS, FIRST_ROOM, firstRuns, rangePreview, shapesOfChanges, shownChange, type ShownChange } from './suggestionChanges';
 import { originName, outdatedWord, suggestionText } from './words';
 import { jinshuEditorRecipe as e } from './JinshuEditor.recipe';
 
@@ -38,7 +38,7 @@ export function SuggestionCard({ sug, block, doc, format, page, onAccept, onReje
   const isOutdated = sug.status === 'outdated';
   // Drawn on what it was made for: against the text there now its places would cut words in two.
   const base = madeOn(sug, doc);
-  const word = rewordingIn(sug);
+  const word = rangePreview(sug, base);
   const target = word && (isOutdated && base ? findBlockById(base, word.target.blockId) : block);
   const isMany = sug.changes.length > 1;
   const shapes = word && target ? null : shapesOfChanges(sug, base, page.screen, page.presses.opened.current);

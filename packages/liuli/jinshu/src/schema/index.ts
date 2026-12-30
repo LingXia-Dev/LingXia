@@ -23,7 +23,7 @@ export type { HtmlReadOptions, MarkdownOriginal, MarkdownOriginalSegment, Markup
 
 // Comparing them.
 export { diffDocuments } from './internal.ts';
-export type { AttributeChange, BlockDiffEntry, JinshuDiffMode, DocumentDiff, TextChange } from './internal.ts';
+export type { AttributeChange, BlockDiffEntry, DocumentDiff, TextChange } from './internal.ts';
 
 // Custom blocks, and what a model is told of the format.
 export { attributesOf } from './upgrade.ts';

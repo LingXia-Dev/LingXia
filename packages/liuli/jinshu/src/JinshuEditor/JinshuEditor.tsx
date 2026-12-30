@@ -5434,7 +5434,7 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
   /** Those for blocks that are gone stand above the page, all of them built. */
   const aside = unanchoredSugs.length > 0 ? planRows(unanchoredSugs.map(sug => shapeOfCard(sug, doc, screen, pressed)), screen, { room: ASIDE_ROOM, isAllBuilt: true, opened: pressed }) : null;
   const renderSuggestionCard = (sug: Suggestion, block: JinshuBlock | undefined, small: SmallParts | undefined) => (
-    <SuggestionCard key={sug.id} sug={sug} block={block} doc={doc} format={docFormat} page={changePage(presses, screen, load, small)} onAccept={acceptSuggestion} onReject={rejectSuggestion} />
+    <SuggestionCard key={sug.id} sug={sug} block={block} doc={doc} format={docFormat} page={changePage(presses, screen, load, small, props)} onAccept={acceptSuggestion} onReject={rejectSuggestion} />
   );
 
   const sourceState = source.value;
@@ -7174,6 +7174,8 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
       {comparing.value !== 'closed' && (
         <CompareDialog
           open
+          onLinkClick={props.onLinkClick}
+          resolveSrc={props.resolveSrc}
           compact={env.sizeClass === 'compact'}
           words={comparedWith.value === 'stored' ? undefined : {
             title: jinshuText('@jinshu.editor.source.compare.title'),

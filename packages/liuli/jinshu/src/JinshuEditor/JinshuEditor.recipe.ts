@@ -358,7 +358,7 @@ export const jinshuEditorRecipe = {
     diff: 'text-footnote leading-relaxed text-text',
     context: 'text-footnote text-muted',
     removed: 'bg-danger-soft line-through text-danger',
-    added: 'bg-success-soft font-medium text-success',
+    added: 'bg-success-soft font-medium text-success underline',
   },
   slashMenu: {
     base: 'w-96 max-w-[92vw] rounded-container border border-line bg-surface-overlay p-2 gap-1 shadow-raised transition duration-fast ease-standard starting:opacity-0 exit:opacity-0',

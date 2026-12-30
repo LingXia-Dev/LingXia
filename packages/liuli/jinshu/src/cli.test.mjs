@@ -130,6 +130,15 @@ describe('jinshu diff', () => {
     assert.deepEqual(json.stats, { added: 1, removed: 1, modified: 1, moved: 0, unchanged: 3 });
   });
 
+  it('shows changed link targets alongside heading changes', async () => {
+    const file = (level, link) => tmp(level + '.json', JSON.stringify({ version: 1, blocks: [{ id: 'h', type: 'heading', level, runs: [{ text: 'Read', link }] }] }));
+    const args = ['diff', file(1, '#h'), file(2, '#next')];
+    const result = await jinshu(args);
+    assert.match(result.out, /#h → #next/);
+    assert.match(result.out, /fields: level/);
+    assert.equal(JSON.parse((await jinshu([...args, '--json'])).out).entries[0].marksChanged, true);
+  });
+
   it('keeps Markdown ids between the two files, so an edit is one modified block', async () => {
     const a = readFileSync(corpus('valid/prose.md'), 'utf8');
     const res = await jinshu(['diff', corpus('valid/prose.md'), tmp('b.md', a.replace('Back to the top', 'Back to start'))]);

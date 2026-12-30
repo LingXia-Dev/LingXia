@@ -24,3 +24,13 @@ test('the package root gives each component, the provider and the nav hook, whic
     }`);
   assert.ok(screen.queryAll(node => node.props.ariaLabel === 'Contents').length > 0);
 });
+
+test('the diff mode belongs to the component and package entry points', async () => {
+  const { default: ts } = await import('typescript');
+  const { fileURLToPath } = await import('node:url');
+  const paths = ['JinshuDiff/JinshuDiff.tsx', 'index.ts', 'schema/index.ts'].map(file => fileURLToPath(new URL(file, import.meta.url)));
+  const program = ts.createProgram(paths, { moduleResolution: ts.ModuleResolutionKind.Bundler, jsx: ts.JsxEmit.Preserve, allowImportingTsExtensions: true });
+  const checker = program.getTypeChecker();
+  const names = file => checker.getExportsOfModule(checker.getSymbolAtLocation(program.getSourceFile(file))).map(symbol => symbol.name);
+  assert.deepEqual(paths.map(file => names(file).includes('JinshuDiffMode')), [true, true, false]);
+});

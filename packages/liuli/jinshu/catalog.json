@@ -11,7 +11,7 @@
       "status": "preview",
       "since": "2026-11-24",
       "summary": "What changed between two versions of a Jinshu document, block by block, with words struck and inserted",
-      "description": "JinshuDiff compares two versions of a document and shows what changed: a changed title first, then blocks added, removed, moved and modified, each in a card tinted by its kind, with the unchanged runs between them folded. A summary counts each kind and steps between the changes. A modified block shows its words struck and inserted in place, or the whole block before and after when the edit is too heavy to read word by word; `mode` chooses.",
+      "description": "JinshuDiff matches blocks by `id`. It shows changes to the title and Markdown front matter first, then block changes in document order. The pinned summary steps through the changes. Unchanged passages fold away.",
       "keywords": [
         "diff",
         "compare",
@@ -59,6 +59,18 @@
           "required": false,
           "description": "What the two versions are called over a block shown as it was and as it is, such as their dates.",
           "default": "\"Before\" and \"After\""
+        },
+        {
+          "name": "resolveSrc",
+          "type": "((src: string) => string)",
+          "required": false,
+          "description": "Turns a stored media address into one the page can load."
+        },
+        {
+          "name": "onLinkClick",
+          "type": "((href: string, details: { readonly blockId: string; }) => void)",
+          "required": false,
+          "description": "Opens a link in a rendered block. Without this handler links are plain text."
         },
         {
           "name": "className",
@@ -135,18 +147,16 @@
             "what": "text in an added card",
             "pair": [
               "text",
-              "success-soft/60"
+              "success-soft"
             ],
-            "over": "canvas",
             "minimum": "4.5:1"
           },
           {
             "what": "text in a removed card",
             "pair": [
-              "text-muted",
-              "danger-soft/60"
+              "text",
+              "danger-soft"
             ],
-            "over": "canvas",
             "minimum": "4.5:1"
           },
           {
@@ -155,7 +165,7 @@
               "danger",
               "danger-soft/50"
             ],
-            "over": "canvas",
+            "over": "surface",
             "minimum": "4.5:1"
           },
           {
@@ -164,7 +174,7 @@
               "success",
               "success-soft/50"
             ],
-            "over": "canvas",
+            "over": "surface",
             "minimum": "4.5:1"
           },
           {
@@ -178,9 +188,9 @@
         ],
         "notes": [
           "Each card names its kind in words (added, removed, moved, changed), so the tint is never the only sign.",
-          "A changed title is read with its whole old and new text.",
-          "Removed words are struck through as well as tinted; the before and after sides of a heavy edit are labeled.",
-          "The stepper's buttons are named Previous and Next, and the position is read beside them."
+          "Short inline edits have a screen reader label with the old and new words. Long edits can span several text elements.",
+          "Removed words are struck through and insertions underlined. Whole blocks have before and after labels.",
+          "Previous and Next update the position beside them, a status message."
         ]
       },
       "examples": [
@@ -207,8 +217,8 @@
       ],
       "gaps": [],
       "limits": [
-        "In a block, inserted words are told apart by their tint alone; a screen reader reads the block's new text without marking them.",
-        "It compares two versions; it does not merge them or accept a change."
+        "Text cannot be selected. Custom blocks show their type and fallback text.",
+        "The comparison cannot merge versions or accept changes."
       ],
       "theming": {
         "classProps": [
