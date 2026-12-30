@@ -729,13 +729,13 @@ takes key status leaves the material. Reduced transparency, increased
 contrast, the product's own contrast preference included, and a host theme with `"glass": "solid"` disable the material; so does
 energy saver on Windows, where the system drops it anyway.
 
-The ground's own colour (`shell`, or `surface-overlay` for a rail menu) covers at
-least 60% of the material on every platform, and more where the theme's text
-needs it (`lingxia_theme::share_over`): over the material's worst case `text`
-keeps 4.5:1 and `text-muted` 3:1, with 15% in hand, since the system blends in the
-display's own colour space. Each SDK states that worst case for its own
-materials. Selection, focus and drop targets remain native in
-every state.
+The ground's own colour (`shell`, or `surface-overlay` for a rail menu) covers at least
+60% of the material on every platform, 85% of the dark ones on macOS before 26, whose
+grey would take the ground's hue, and more where the theme's text needs it
+(`lingxia_theme::share_over`): over the material's worst case `text` keeps 4.5:1 and
+`text-muted` 3:1, with 15% in hand, since the system blends in the display's own colour
+space. Each SDK states that worst case for its own materials. Selection, focus and drop
+targets remain native in every state.
 
 macOS and Windows share structure, spacing rules, selection and separation;
 their metrics are each platform's own:
