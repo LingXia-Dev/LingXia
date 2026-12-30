@@ -61,6 +61,7 @@ export const requiredReads = {
   'LOGIC-GUEST-CONTROL': ['lx.control.update.claim', 'lx.control.exit'],
   'ANDROID-PICK-DIRECTORY-001': ['lx.pick.directory'],
   'ANDROID-MORE-ACTIONS-001': ['lx.app.moreActions.replace'],
+  'TODO-RESTART-001': ['lx.storage.get'],
   'LOGIC-001': ['lx.device.screen.get', 'lx.network.status.get', 'lx.device.systemSettings'],
   'LOGIC-002': ['lx.network.status.watch', 'lx.network.wifi.onChange'],
   'LOGIC-007': ['lx.storage.clear', 'lx.storage.list', 'lx.storage.get', 'lx.storage.set'],
