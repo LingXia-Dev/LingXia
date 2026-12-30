@@ -19,6 +19,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
   id-token: write
 
 concurrency:
@@ -54,6 +55,12 @@ jobs:
               exit 1
             fi
           done
+
+      - name: Require full source checks for this revision
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/automation/release-source.sh
 
       - name: Publish (dry run)
         if: inputs.dry_run
