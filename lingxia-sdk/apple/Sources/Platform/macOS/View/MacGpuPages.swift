@@ -1256,7 +1256,7 @@ public enum GpuPages {
         NSGraphicsContext.saveGraphicsState()
         defer { NSGraphicsContext.restoreGraphicsState() }
         NSGraphicsContext.current = context
-        for view in views.values where view.window === contentView.window && !view.isHiddenOrHasHiddenAncestor {
+        for view in pagesBackToFront(in: contentView) {
             // Recovery chrome over the page is part of the window's own bitmap.
             guard !view.recoveryCovers, !view.bounds.isEmpty else { continue }
             guard let image = view.lastFrame() else { return "a visible GPU page has no frame" }
@@ -1280,6 +1280,13 @@ public enum GpuPages {
         }
         context.flushGraphics()
         return nil
+    }
+
+    /// The visible GPU pages under `view`, back to front: chrome redrawn over a page would
+    /// erase a page in front of it that was drawn earlier.
+    @MainActor static func pagesBackToFront(in view: NSView) -> [GpuPageView] {
+        guard !view.isHidden else { return [] }
+        return ((view as? GpuPageView).map { [$0] } ?? []) + view.subviews.flatMap { pagesBackToFront(in: $0) }
     }
 
     /// Chrome stacked over a page (a simulated device's bars) covers its frame on screen too.
