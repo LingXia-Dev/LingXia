@@ -1568,7 +1568,6 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
 
     /// Lays out an icon over a label in `button`, behind them the selection pill (or the
     /// standard bar's indicator under the icon). Returns what turns the item label-only.
-    @discardableResult
     private func layoutItem(
         in button: UIButton,
         iconContainer: UIView?,
@@ -1809,7 +1808,7 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
             iconView.widthAnchor.constraint(equalToConstant: 24),
             iconView.heightAnchor.constraint(equalToConstant: 24)
         ])
-        layoutItem(
+        _ = layoutItem(
             in: button,
             iconContainer: iconContainer,
             text: tabBarMoreLabel(),
