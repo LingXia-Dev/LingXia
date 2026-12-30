@@ -45,7 +45,7 @@ impl DcompTree {
         unsafe {
             // BGRA D3D device backing the wedge surfaces (WebView2 supplies
             // its own content). Hardware first, WARP as fallback.
-            let (d3d_device, d3d_context) = create_d3d_device()?;
+            let (d3d_device, d3d_context) = wedge_device()?;
             let dxgi: IDXGIDevice = d3d_device
                 .cast()
                 .map_err(|err| dcomp_error("IDXGIDevice cast", err))?;
@@ -397,6 +397,27 @@ fn ring_pixels(corner: usize, radius: i32, color: u32) -> Vec<u32> {
     pixels
 }
 
+// Each D3D11 device can keep a driver worker pool alive after its WebView closes.
+// All wedge uploads run on the WebView UI thread. Share its immediate context,
+// while each surface still owns its own DirectComposition device and tree.
+thread_local! {
+    static WEDGE_DEVICE: std::cell::RefCell<Option<(ID3D11Device, ID3D11DeviceContext)>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+fn wedge_device() -> StdResult<(ID3D11Device, ID3D11DeviceContext)> {
+    if let Some(pair) = WEDGE_DEVICE.with_borrow(Clone::clone) {
+        // SAFETY: read-only device status. Recreate after a driver reset.
+        if unsafe { pair.0.GetDeviceRemovedReason() }.is_ok() {
+            return Ok(pair);
+        }
+        drop(WEDGE_DEVICE.take());
+    }
+    let pair = create_d3d_device()?;
+    WEDGE_DEVICE.set(Some(pair.clone()));
+    Ok(pair)
+}
+
 fn create_d3d_device() -> StdResult<(ID3D11Device, ID3D11DeviceContext)> {
     for driver in [D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP] {
         let mut device = None;
@@ -432,7 +453,16 @@ fn dcomp_error(what: &str, err: windows::core::Error) -> WebViewError {
 
 #[cfg(test)]
 mod tests {
-    use super::{CornerOutside, wedge_pixels};
+    use super::{CornerOutside, WEDGE_DEVICE, wedge_device, wedge_pixels};
+
+    #[test]
+    fn webviews_on_one_ui_thread_share_the_wedge_device_and_context() {
+        let (device, context) = wedge_device().unwrap();
+        let (next_device, next_context) = wedge_device().unwrap();
+        drop(WEDGE_DEVICE.take());
+        assert_eq!(device, next_device);
+        assert_eq!(context, next_context);
+    }
 
     #[test]
     fn a_corner_carries_the_hairline_between_the_page_and_the_shell() {
