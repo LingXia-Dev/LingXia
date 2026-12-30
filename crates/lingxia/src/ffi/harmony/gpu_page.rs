@@ -21,7 +21,14 @@ thread_local! {
     static PAGES: RefCell<HashMap<Token, Page>> = RefCell::new(HashMap::new());
 }
 
-/// The app went to the background or memory runs low: kept window overlays close.
+pub(super) fn overlays_foreground_changed(foreground: bool) {
+    #[cfg(feature = "standard")]
+    overlay::foreground_changed(foreground);
+    #[cfg(not(feature = "standard"))]
+    let _ = foreground;
+}
+
+/// Memory pressure closes kept overlays without scheduling a replacement.
 pub(super) fn release_overlays() {
     #[cfg(feature = "standard")]
     overlay::release();

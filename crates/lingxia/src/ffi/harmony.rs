@@ -185,9 +185,7 @@ pub fn on_host_appearance_changed(dark: bool) {
 /// `watch_foreground` callback for it has returned.
 #[napi]
 pub fn on_host_foreground_changed(foreground: bool, grace_token: u32) {
-    if !foreground {
-        gpu_page::release_overlays();
-    }
+    gpu_page::overlays_foreground_changed(foreground);
     if grace_token == 0 {
         crate::app::set_foreground(foreground);
         return;
