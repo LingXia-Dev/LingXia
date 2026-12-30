@@ -1,3 +1,4 @@
+import tables from '../argument-members.json' with { type: 'json' };
 import { readFileSync } from 'node:fs';
 
 const json = path => JSON.parse(readFileSync(new URL('../../../../../' + path, import.meta.url)));
@@ -53,6 +54,9 @@ export const requiredReads = {
   'LOGIC-GUEST-CONTROL': ['lx.control.update.claim', 'lx.control.exit'],
   'ANDROID-PICK-DIRECTORY-001': ['lx.pick.directory'],
   'ANDROID-MORE-ACTIONS-001': ['lx.app.moreActions.replace'],
+  'LOGIC-001': ['lx.device.screen.get', 'lx.network.status.get', 'lx.device.systemSettings'],
+  'LOGIC-002': ['lx.network.status.watch', 'lx.network.wifi.onChange'],
+  'LOGIC-007': ['lx.storage.clear', 'lx.storage.list', 'lx.storage.get', 'lx.storage.set'],
   'LOGIC-003': ['lx.storage.set', 'lx.storage.get', 'lx.storage.delete'],
   'LOGIC-STORAGE-ATOMIC': ['lx.storage.set', 'lx.storage.get', 'lx.storage.has'],
   'LOGIC-LIVE-001': ['lx.device.timeZone.watch', 'lx.device.screen.watch', 'lx.device.hourCycle.watch'],
@@ -64,10 +68,30 @@ export const requiredReads = {
 };
 export const requirements = id => Object.hasOwn(requiredReads, id) ? requiredReads[id] : Object.keys(interactions[id] ?? {});
 
+export const argumentsById = new Map(Object.keys(tables).map(api => ['ARGS-' + api.slice(3).replaceAll('.', '-').toUpperCase(), api]));
+
+export function assertionCount(node) {
+  return (node.assertions ?? []).filter(a => a.passed === true).length
+    + (node.steps ?? []).reduce((count, step) => count + assertionCount(step), 0);
+}
+
+export function proofProblem(item) {
+  const required = requirements(item.id);
+  const argument = argumentsById.get(item.id);
+  if (!required.length && !argument) return;
+  if (!(item.assertions > 0)) return 'no assertion';
+  if (argument && !item.argumentClaims?.includes('args:' + argument)) return 'unobserved';
+  if (required.some(tag => !item.reached?.includes(tag))) return 'unobserved';
+  if (required.some(tag => tag.startsWith('view:'))) {
+    if (!item.renderers?.includes('gpu')) return 'missing GPU renderer';
+    if (item.dropped > 0) return 'dropped input';
+  }
+}
+
 export function verifiedOwner(item) {
   if (item.status !== 'passed' || item.app_id !== expectedApp(item.id) || item.flaky || item.attempts?.length > 1) return false;
-  const reached = evidence([item]);
-  return requirements(item.id).every(tag => reached.includes(tag));
+  return !proofProblem({ id: item.id, reached: evidence([item]), assertions: assertionCount(item),
+    renderers: item.renderers, dropped: item.act_dropped, argumentClaims: item.covers });
 }
 
 function matchesTarget(detail, name, target) {
