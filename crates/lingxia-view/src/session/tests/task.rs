@@ -97,11 +97,11 @@ fn a_task_that_submits_without_yielding_keeps_the_long_window() {
         return;
     }
     super::one_budget_limit();
-    let spin = crate::session::eval_limit().as_millis() * 2;
+    let limit = crate::session::eval_limit().as_millis();
     let module = super::source(&format!(
         "let finish,d,b;const raw={{count:(...a)=>__lingxiaWebGPUTest.raw.count(...a),counters:d=>__lingxiaWebGPUTest.raw.counters(d),decodeOnly:(...a)=>__lingxiaWebGPUTest.raw.decodeOnly(...a)}};\
          globalThis.setup=async()=>{{d=await (await __lingxiaWebGPUTest.gpu.requestAdapter()).requestDevice();raw.decodeOnly(d,true);b=d.createBuffer({{size:4096,usage:8}});globalThis.ready=true}};\
-         globalThis.spin=()=>scheduler.yield().then(()=>{{raw.count(d,true);const end=Date.now()+{spin},data=new Uint8Array(4096);while(Date.now()<end){{d.queue.writeBuffer(b,0,data);d.queue.submit([d.createCommandEncoder().finish()])}}}});\
+         globalThis.spin=limits=>scheduler.yield().then(()=>{{raw.count(d,true);const end=Date.now()+limits*{limit},data=new Uint8Array(4096);while(Date.now()<end){{d.queue.writeBuffer(b,0,data);d.queue.submit([d.createCommandEncoder().finish()])}}}});\
          globalThis.crossed=()=>{{if(raw.counters(d).flushes<2)throw Error('the stream crossed only at the task end')}};\
          globalThis.finishContext=()=>finish();\
          function render(){{return h('view',{{}},h('canvas',{{context:'webgpu','aria-label':'Game',style:{{width:40,height:20}},onContext:()=>new Promise(r=>{{finish=r}})}}),h('text',{{'data-testid':'out'}},'x'))}}"
@@ -131,10 +131,11 @@ fn a_task_that_submits_without_yielding_keeps_the_long_window() {
     }
     page.eval("if(!globalThis.ready)throw Error('no device')")
         .unwrap();
-    page.eval("spin()").unwrap();
+    page.eval("spin(2)").unwrap();
     pump(&mut page).expect("a submitting task past the plain limit finishes while onContext loads");
     page.eval("crossed()").unwrap();
-    page.eval("finishContext(); spin()").unwrap();
+    // The limit counts CPU time, the spin wall time: a busy host still reaches it in forty.
+    page.eval("finishContext(); spin(40)").unwrap();
     let error = pump(&mut page).expect_err("settled, the plain limit holds again");
     assert!(error.starts_with("VIEW_TIMEOUT:"), "{error}");
 }
@@ -142,10 +143,10 @@ fn a_task_that_submits_without_yielding_keeps_the_long_window() {
 #[test]
 fn a_pending_on_context_gives_its_page_tasks_the_long_window() {
     super::one_budget_limit();
-    let spin = crate::session::eval_limit().as_millis() * 2;
+    let limit = crate::session::eval_limit().as_millis();
     // The page's onContext stays pending until `finish`; each yield task spins past the plain limit.
     let module = super::source(&format!(
-        "let finish;globalThis.spin=()=>scheduler.yield().then(()=>{{const end=Date.now()+{spin};while(Date.now()<end);}});globalThis.finishContext=()=>finish();function render(){{return h('view',{{}},h('canvas',{{context:'webgpu','aria-label':'Game',style:{{width:40,height:20}},onContext:()=>new Promise(r=>{{finish=r}})}}),h('text',{{'data-testid':'out'}},'x'))}}"
+        "let finish;globalThis.spin=limits=>scheduler.yield().then(()=>{{const end=Date.now()+limits*{limit};while(Date.now()<end);}});globalThis.finishContext=()=>finish();function render(){{return h('view',{{}},h('canvas',{{context:'webgpu','aria-label':'Game',style:{{width:40,height:20}},onContext:()=>new Promise(r=>{{finish=r}})}}),h('text',{{'data-testid':'out'}},'x'))}}"
     ));
     let mut page = ViewSession::new(&module).unwrap();
     page.gpu_canvas_visible(true).unwrap();
@@ -158,9 +159,10 @@ fn a_pending_on_context_gives_its_page_tasks_the_long_window() {
     };
     text(&mut page);
     pump(&mut page).unwrap();
-    page.eval("spin()").unwrap();
+    page.eval("spin(2)").unwrap();
     pump(&mut page).expect("a task past the plain limit finishes while onContext loads");
-    page.eval("finishContext(); spin()").unwrap();
+    // The limit counts CPU time, the spin wall time: a busy host still reaches it in forty.
+    page.eval("finishContext(); spin(40)").unwrap();
     let error = pump(&mut page).expect_err("settled, the plain limit holds again");
     assert!(error.starts_with("VIEW_TIMEOUT:"), "{error}");
 }
