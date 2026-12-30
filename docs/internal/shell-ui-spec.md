@@ -717,7 +717,8 @@ the page viewport when a peek opens. The docked sidebar and rail share a base.
 macOS 26 uses regular glass for both modes and extends the main background
 behind the dock. `LxAppPageExtension` draws that extension and passes every click to the
 page. Older systems use sidebar and popover materials. Windows requests Mica for the dock
-and the rail on Windows 11 build 22621 or later; peeks and rail menus there are solid. Only
+and the rail on Windows 11 build 22621 or later; peeks and rail menus there are solid. With a
+host theme all of it is solid: Mica's grey would part the sidebar from the tinted ground. Only
 the GDI background fill admits the system material. Keep the main window's non-client
 frame unchanged. Unsupported systems and text hints use solid fills.
 GDI fills and text leave alpha at 0, which Mica shows through: a child window drawn with
