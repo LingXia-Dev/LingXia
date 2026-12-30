@@ -14,7 +14,7 @@ test('a menu popover opens from its button and a menu item closes it', { covers:
   await expect(view.testId('lab-more-last')).toHaveAttribute('data-state', 'last=Share');
 });
 
-test('a dialog hides the page behind it until it closes', { covers: ['view:dialog'], start: openDemo('dialog') }, async (t) => {
+test('a dialog hides the page behind it until it closes', { id: 'VIEW-DIALOG-001', covers: ['view:dialog'], start: openDemo('dialog') }, async (t) => {
   const view = t.app.view;
   await view.testId('lab-overlay-confirm').click();
   await expect(view.getByRole('dialog', { name: 'Delete note?' })).toBeVisible();

@@ -147,8 +147,14 @@ export function argumentContracts(table: Readonly<Record<string, ApiContract | r
           };
           const answers: string[] = [];
           for (const item of calls) answers.push(await call(item));
-          for (const item of cleanup) await call(item);
-          return { supported, answers };
+          const cleanupErrors: string[] = [];
+          for (const item of cleanup as unknown as Call[]) {
+            const result = await call(item);
+            if (result !== 'ok' && !(item.api === 'fs.remove' && result === 'E_NOT_FOUND')) {
+              cleanupErrors.push(item.api + ' ' + result);
+            }
+          }
+          return { supported, answers, cleanupErrors };
         }, calls as unknown as JsonValue[], cleanup as unknown as JsonValue[], namespace, contract.feature ?? null),
       );
 
@@ -169,6 +175,7 @@ export function argumentContracts(table: Readonly<Record<string, ApiContract | r
         }
       });
       expect(observed).toEqual(wanted);
+      expect(run.cleanupErrors).toEqual([]);
     });
   }
 }

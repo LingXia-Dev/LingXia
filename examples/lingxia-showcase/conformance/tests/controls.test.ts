@@ -126,7 +126,7 @@ test('a provided value reaches List rows under rtl and follows its changes', { c
   await expect(view.testId('lab-choice-alpha-state')).toHaveText('md');
 });
 
-test('a popover opens from a List row that names it by a useId id', { covers: ['view:popover', 'view:list'], start: openDemo('shared') }, async (t) => {
+test('a popover opens from a List row that names it by a useId id', { id: 'VIEW-LIST-001', covers: ['view:popover', 'view:list'], start: openDemo('shared') }, async (t) => {
   const view = t.app.view;
   await view.testId('lab-choice-beta').click();
   await view.testId('lab-choice-gamma-more').click();
