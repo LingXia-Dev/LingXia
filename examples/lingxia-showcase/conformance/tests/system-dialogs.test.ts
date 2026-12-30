@@ -1,3 +1,5 @@
+// The Android operator owns UiAutomation through run end. Discover these after
+// the device fixture specs, which need exclusive access for hierarchy dumps.
 import { expect, test } from '@lingxia/test';
 import { SHOWCASE_APP_ID } from '@lingxia/test/showcase/helpers/app.js';
 
