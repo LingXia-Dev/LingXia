@@ -519,7 +519,7 @@ test('accept PATCH and an empty file as a raw body', {
 
 test('deny an upload to a host the lxapp never trusted', {
   id: 'TRANSFER-UPLOAD-AUTH-001',
-  covers: ['lx.network.upload'],
+  covers: ['lx.network.download', 'lx.network.upload'],
   // Home runs unrestricted; the web showcase's grant names only its chat service and loopback.
   app: 'lingxia-showcase-web',
   timeout: 45_000,
@@ -529,11 +529,15 @@ test('deny an upload to a host the lxapp never trusted', {
 
   // The host network grant governs uploads exactly as it governs downloads,
   // and the file resolving first must not be mistaken for permission to send it.
-  const outcome = await app.logic.eval({ timeout: 30_000 }, async ({ lx }, sourceUrl): Promise<Caught> => {
+  const source = await app.logic.eval({ timeout: 30_000 }, async ({ lx }, url) => {
+    const file = await lx.network.download(url).result;
+    return { path: file.path, bytes: Array.from(await lx.fs.file(file.path).bytes()) };
+  }, `${httpBase}/file/auth.bin?size=64`);
+  expect(source.bytes).toEqual(Array.from({ length: 64 }, (_, i) => i));
+  const outcome = await app.logic.eval({ timeout: 30_000 }, async ({ lx }, path): Promise<Caught> => {
     try {
-      const source = await lx.network.download(sourceUrl).result;
       const value = await lx.network.upload('https://not-trusted.example/upload', {
-        path: source.path,
+        path,
         method: 'PUT',
         bodyMode: 'raw',
       }).result;
@@ -542,7 +546,7 @@ test('deny an upload to a host the lxapp never trusted', {
       const { code, message, data } = error as { code?: string; message?: string; data?: unknown };
       return { ok: false, code: code ?? '', message: String(message ?? error), data: data ?? null };
     }
-  }, `${httpBase}/file/auth.bin?size=64`);
+  }, source.path);
 
   expect(outcome.ok).toBeFalsy();
   expect(String(outcome.code)).toBe('E_PERMISSION_DENIED');
