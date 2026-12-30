@@ -160,7 +160,7 @@ fn perform_app_mouse_on_main(
         }
 
         // Events go to the window directly: it needs neither key status nor to be in front.
-        dispatch_action(window, content_view, action)?;
+        dispatch_action(window, window_number, content_view, action)?;
 
         Ok(window_number.to_string())
     }
@@ -251,15 +251,34 @@ pub(super) fn resolve_window(
 #[cfg(target_os = "macos")]
 fn dispatch_action(
     window: *mut objc2::runtime::AnyObject,
+    window_number: isize,
     content_view: *mut objc2::runtime::AnyObject,
     action: &AppMouseAction,
 ) -> Result<(), String> {
+    use std::cell::Cell;
+
+    // AppKit does not count injected events in pressedMouseButtons. A move
+    // between separate down/up calls must reach the pressed view as a drag.
+    thread_local! {
+        static HELD: Cell<Option<(isize, AppMouseButton)>> = const { Cell::new(None) };
+    }
     match action {
-        AppMouseAction::Move { x, y } => post_mouse(window, content_view, *x, *y, MousePhase::Move),
+        AppMouseAction::Move { x, y } => {
+            let phase = match HELD.get() {
+                Some((id, button)) if id == window_number => MousePhase::Drag(button),
+                _ => MousePhase::Move,
+            };
+            post_mouse(window, content_view, *x, *y, phase)
+        }
         AppMouseAction::Down { x, y, button } => {
-            post_mouse(window, content_view, *x, *y, MousePhase::Down(*button, 1))
+            post_mouse(window, content_view, *x, *y, MousePhase::Down(*button, 1))?;
+            HELD.set(Some((window_number, *button)));
+            Ok(())
         }
         AppMouseAction::Up { x, y, button } => {
+            if HELD.get() == Some((window_number, *button)) {
+                HELD.set(None);
+            }
             post_mouse(window, content_view, *x, *y, MousePhase::Up(*button, 1))
         }
         AppMouseAction::Click {
