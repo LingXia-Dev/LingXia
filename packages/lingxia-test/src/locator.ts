@@ -866,7 +866,10 @@ export class PageLocator implements Locator {
             // dispatch reached it, so wait for the new page within the budget.
             const failure = error instanceof DispatchFailure ? error.error : error;
             // The budget ran out inside an attempt: name what refused the ones before.
-            if (failure instanceof TimeoutError && refusal) failure.message += `\n${refusal.reason}`;
+            if (failure instanceof TimeoutError) {
+              if (refusal) failure.message += `\n${refusal.reason}`;
+              else if (last && last.kind !== "unique") failure.message += `\n${this.missText(last)}`;
+            }
             if (error instanceof DispatchFailure) throw failure;
             // Reads only: a dispatch error is a DispatchFailure, never retried.
             // A new frame between finding a List row and revealing it voids where it was: look again.

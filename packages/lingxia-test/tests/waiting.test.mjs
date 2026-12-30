@@ -1328,3 +1328,18 @@ test("view.settled rejects at its timeout while the page keeps presenting", asyn
   const protocol = await globalThis.__LINGXIA_TEST__.run();
   assert.equal(protocol.failed, 0, protocol.failed ? failedMessage(attachments) : "");
 });
+
+test("a stalled retry preserves the last observed locator miss", async () => {
+  const world = createWorld();
+  world.add({ testId: "home-greet", visible: false, text: "Say Hello" });
+  const { attachments } = installFakeHost(world);
+  const query = world.app.page.query;
+  let reads = 0;
+  world.app.page.query = options => ++reads === 1 ? query(options) : new Promise(() => {});
+  lxTest("hidden before query timeout", async t => {
+    await t.app.view.testId("home-greet").click({ timeout: 500 });
+  });
+  await globalThis.__LINGXIA_TEST__.run();
+  assert.ok(reads > 1);
+  assert.match(failedMessage(attachments), /resolved to hidden/);
+});
