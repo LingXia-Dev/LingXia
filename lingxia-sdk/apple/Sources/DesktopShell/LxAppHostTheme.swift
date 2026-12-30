@@ -283,6 +283,12 @@ final class SidebarBackdrop: NSView {
         return dark ? "#ffffff" : "#858585"
     }
 
+    /// The older dark materials are a light grey, which at the common least share takes a deep
+    /// ground's hue; more of the ground stays over them.
+    private var leastShare: CGFloat {
+        material is NSVisualEffectView && LxAppHostTheme.isDark(effectiveAppearance) ? 0.85 : 0
+    }
+
     @objc private func refresh() {
         let workspace = NSWorkspace.shared
         // A sheet or file panel takes key status while its window stays main. The rail's nonactivating
@@ -306,7 +312,7 @@ final class SidebarBackdrop: NSView {
         // mounted under the flat base, so reactivating does not rebuild it.
         let translucent = enabled && (active || material is NSVisualEffectView)
         let alpha = translucent
-            ? LxAppHostTheme.share(of: role, over: worstBeneath, for: effectiveAppearance)
+            ? max(leastShare, LxAppHostTheme.share(of: role, over: worstBeneath, for: effectiveAppearance))
             : 1
         tint.layer?.backgroundColor = themeCGColor(color.withAlphaComponent(alpha))
     }
