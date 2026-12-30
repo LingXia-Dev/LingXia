@@ -21,12 +21,19 @@ export function acted(c) {
 // Each interaction has one reviewed owner. A click elsewhere in a case is
 // insufficient. The spec itself checks the resulting UI and application state.
 export function expectedApp(id) {
+  if (Object.hasOwn(galleryActions, id)) return 'liuli-gallery';
   if (id === 'TRANSFER-UPLOAD-AUTH-001') return 'lingxia-showcase-web';
   if (['VIEW-WEBVIEW-001', 'LOGIC-GUEST-CONTROL', 'ANDROID-MORE-ACTIONS-001'].includes(id)) return 'lingxia-conformance';
   return 'lingxia-showcase';
 }
 
+export const galleryActions = {
+  'GALLERY-SEARCH-001': { 'view:input': ['page.fill', 'home-search'] },
+  'GALLERY-SLIDER-001': { 'view:slider': ['gesture.drag', 'Volume'] },
+};
+
 export const interactions = {
+  ...galleryActions,
   'VIEW-WEBVIEW-001': { 'view:webview': ['page.click', 'wv-btn-hash'] },
   'VIEW-DIALOG-001': { 'view:dialog': ['page.click', 'lab-dialog-cancel'] },
   'VIEW-FOCUS-001': { 'view:popover': ['page.press', 'lab-type-input'] },
@@ -98,7 +105,7 @@ function matchesTarget(detail, name, target) {
   if (typeof detail !== 'string') return false;
   if (name === 'gesture.fling') return detail === target;
   const locator = detail.split(' value=')[0];
-  if (target === 'One-time code') return locator.includes(' name="One-time code"');
+  if (target === 'One-time code' || target === 'Volume') return locator.includes(' name="' + target + '"');
   return locator.includes('[data-testid="' + target + '"]');
 }
 
