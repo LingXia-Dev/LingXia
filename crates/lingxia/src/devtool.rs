@@ -288,6 +288,17 @@ pub(crate) fn prepare_host_app_config(
             return None;
         }
     };
+    if let Some(path) = std::env::var_os("LINGXIA_RUNNER_THEME") {
+        let bytes = std::fs::read(path)
+            .inspect_err(|error| log::error!("Runner theme: {error}"))
+            .ok()?;
+        let runner: lingxia_host_config::ThemeConfig = serde_json::from_slice(&bytes)
+            .inspect_err(|error| log::error!("Runner theme: {error}"))
+            .ok()?;
+        let theme = app_config.theme.get_or_insert_with(Default::default);
+        theme.pack = runner.pack;
+        theme.written = runner.written;
+    }
     app_config.home_app_id = dev_config.identity.appid.clone();
     app_config.home_app_version = dev_config.identity.version.clone();
     Some(app_config)
@@ -595,12 +606,16 @@ pub fn reload_web_pages(
 /// Dev sessions: a saved theme reaches the open pages and chrome of `appid`, or with `None` of
 /// every lxapp that takes the host's theme, without a rebuild; no `pack`, its file is gone.
 /// Returns how many pages took it.
-pub fn apply_dev_theme(appid: Option<&str>, pack: Option<&str>) -> Result<usize, String> {
+pub fn apply_dev_theme(
+    appid: Option<&str>,
+    pack: Option<&str>,
+    written: Option<serde_json::Value>,
+) -> Result<usize, String> {
     // Pages opened later read `theme.json` from the bundle, which carries the saved one.
     if let Some(appid) = appid {
         sync_dev_bundle(appid)?;
     }
-    Ok(lxapp::theme::apply_dev_theme(appid, pack))
+    lxapp::theme::apply_dev_theme(appid, pack, written)
 }
 
 /// Dev sessions: the project type-check's report for `appid` (`None`: clean), shown over its

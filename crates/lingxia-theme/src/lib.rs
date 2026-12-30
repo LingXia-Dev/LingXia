@@ -13,6 +13,7 @@ mod looks;
 mod lxapp;
 mod origin;
 mod place;
+pub mod reader;
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{LazyLock, Mutex};
@@ -1087,12 +1088,12 @@ pub fn installed(pack: Pack) -> Result<Pack, String> {
 
 /// Every reason the pack would ship unreadable or incomplete; empty when it is sound.
 pub fn check(pack: &Pack) -> Vec<Problem> {
-    check_as(pack, None)
+    check_as(pack, None, |_| {})
 }
 
 /// What [`check`] says of the colors of one appearance, with and without high contrast.
 pub fn check_look(pack: &Pack, appearance: Appearance) -> Vec<Problem> {
-    check_as(pack, Some(appearance))
+    check_as(pack, Some(appearance), |_| {})
 }
 
 /// Every pair that misses in a high-contrast look the pack does not write itself. That look is
@@ -1111,13 +1112,17 @@ pub fn check_high_contrast(pack: &Pack) -> Vec<Problem> {
             looks.push(name);
         }
     }
-    let mut problems = check_as(&made, None);
+    let mut problems = check_as(&made, None, |_| {});
     problems.retain(|problem| looks.contains(&problem.appearance));
     check_app_colors(pack, None, true, &mut problems);
     problems
 }
 
-fn check_as(pack: &Pack, only: Option<Appearance>) -> Vec<Problem> {
+fn check_as(
+    pack: &Pack,
+    only: Option<Appearance>,
+    mut preview: impl FnMut(&ResolvedTheme),
+) -> Vec<Problem> {
     use ProblemKind::{Flaw, Unusable};
     let mut problems = Vec::new();
     let mut problem = |kind, about, appearance, places: Vec<String>, message: String| {
@@ -1214,6 +1219,7 @@ fn check_as(pack: &Pack, only: Option<Appearance>) -> Vec<Problem> {
                 continue;
             }
         };
+        preview(&theme);
         let need = if high_contrast { boosted(4.5) } else { 4.5 };
         let grounds = [theme.color(Role::Surface), theme.color(Role::Canvas)];
         let mut refused = Vec::new();
@@ -1388,6 +1394,14 @@ fn check_as(pack: &Pack, only: Option<Appearance>) -> Vec<Problem> {
                     "theme",
                     at,
                     format!("{group}.{key} is not a step; use {}", steps.join(", ")),
+                );
+            } else if group != "shape.radius" && *value == 0.0 {
+                problem(
+                    Unusable,
+                    About::Other,
+                    "theme",
+                    at,
+                    format!("{group}.{key} must be positive"),
                 );
             } else if !(value.is_finite() && *value >= 0.0 && *value <= 16384.0) {
                 problem(

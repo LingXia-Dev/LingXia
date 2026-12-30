@@ -180,12 +180,13 @@ pub(crate) fn prepare_configured_host_assets_with_pairing(
         app_json = serde_json::to_string_pretty(&value)?;
     }
     let theme_id = config.theme.as_ref().and_then(|theme| theme.id());
-    if let Some(pack) = crate::theme::host_theme(project_root, theme_id)? {
+    if let Some(theme) = crate::theme::host_theme(project_root, theme_id)? {
         let mut value: serde_json::Value = serde_json::from_str(&app_json)?;
         if !value["theme"].is_object() {
             value["theme"] = serde_json::json!({});
         }
-        value["theme"]["pack"] = serde_json::to_value(&pack)?;
+        value["theme"]["pack"] = serde_json::to_value(&theme.pack)?;
+        value["theme"]["written"] = serde_json::to_value(&theme.written)?;
         app_json = serde_json::to_string_pretty(&value)?;
     }
     let app_json_hash = sha256_hex(app_json.as_bytes());

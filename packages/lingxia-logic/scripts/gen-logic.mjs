@@ -3,6 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { themeFileTypes } from "../../../contracts/view/theme-file.mjs";
 import { refineWebProfile } from "./refine-web-profile.mjs";
 
 const packageDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -103,6 +104,10 @@ try {
     if (path.endsWith("logic.ts")) {
       source = dropPreludeOverloadPlaceholders(jsonGeneric(dropBindingClasses(source)
         .replace(/export declare class (DirEntry|LxFile|FileHandle) \{\n  private constructor\(\);/g, 'export interface $1 {')))
+        + themeFileTypes(
+          JSON.parse(readFileSync(join(workspaceDir, "contracts/view/schema.json"), "utf8")),
+          JSON.parse(readFileSync(join(workspaceDir, "crates/lingxia-theme/packs/default.json"), "utf8")),
+        )
         + "\n" + featureDeclaration();
     }
     if (path.endsWith("logic-web.d.ts")) source = refineWebProfile(source);

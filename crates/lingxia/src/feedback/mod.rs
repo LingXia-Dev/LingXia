@@ -95,6 +95,9 @@ impl FeedbackLayer for Installed {
     fn contrast_changed(&self) {
         self.0.contrast_changed()
     }
+    fn theme_changed(&self) {
+        self.0.theme_changed()
+    }
     #[cfg(feature = "automation")]
     fn automation(
         &self,
@@ -373,6 +376,26 @@ impl Feedback {
             .collect();
         for surface in surfaces {
             surface.set_beneath(crate::gpu_page::current_token(appid));
+        }
+    }
+
+    fn theme_changed(&self) {
+        let layers: Vec<_> = self
+            .windows
+            .lock()
+            .unwrap()
+            .values_mut()
+            .filter_map(|layer| {
+                let appid = layer.accent.clone()?;
+                layer.theme_revision += 1;
+                Some((layer.surface.clone()?, appid, layer.theme_revision))
+            })
+            .collect();
+        for (surface, appid, revision) in layers {
+            let pack = accent_pack((self.themes)(&appid).as_deref());
+            surface.update_environment(serde_json::json!({
+                "kind": "theme", "revision": revision, "pack": pack,
+            }));
         }
     }
 

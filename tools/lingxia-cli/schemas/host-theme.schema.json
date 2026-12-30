@@ -15,23 +15,29 @@
       "suggestSortText": "01"
     },
     "accent": {
-      "description": "The color of buttons, links and what is selected; charts, tags and soft grounds are computed from it. One color is enough: it is made lighter or darker only where it would not read. A look you name is used exactly as you wrote it.",
+      "description": "The color of buttons, links and what is selected. LingXia fits a single color to both looks. A look you name is used exactly as you wrote it.",
       "anyOf": [
+        {
+          "enum": [
+            "auto"
+          ],
+          "description": "LingXia makes the color as if no file named it in this look."
+        },
         {
           "type": "string",
           "format": "color",
-          "errorMessage": "A color such as \"#2563eb\", or { \"light\": \"#1d4ed8\", \"dark\": \"#8ab4ff\" }.",
-          "patternErrorMessage": "A color such as \"#2563eb\", or { \"light\": \"#1d4ed8\", \"dark\": \"#8ab4ff\" }.",
+          "errorMessage": "A color such as \"#2563eb\", \"auto\", or { \"light\": \"#1d4ed8\", \"dark\": \"#8ab4ff\" }.",
+          "patternErrorMessage": "A color such as \"#2563eb\", \"auto\", or { \"light\": \"#1d4ed8\", \"dark\": \"#8ab4ff\" }.",
           "pattern": "^(#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[a-zA-Z]+|[a-zA-Z][a-zA-Z-]*\\(.*\\))$"
         },
         {
           "type": "object",
           "additionalProperties": false,
           "minProperties": 1,
-          "errorMessage": "A color such as \"#2563eb\", or { \"light\": \"#1d4ed8\", \"dark\": \"#8ab4ff\" }.",
+          "errorMessage": "A color such as \"#2563eb\", \"auto\", or { \"light\": \"#1d4ed8\", \"dark\": \"#8ab4ff\" }.",
           "properties": {
             "light": {
-              "description": "In light, exactly this. Left out: made from the other.",
+              "description": "In light, exactly this. If no file names this look, LingXia fits the other look to it.",
               "defaultSnippets": [
                 {
                   "label": "\"#…\"",
@@ -46,7 +52,7 @@
               "suggestSortText": "01"
             },
             "dark": {
-              "description": "In dark, exactly this. Left out: made from the other.",
+              "description": "In dark, exactly this. If no file names this look, LingXia fits the other look to it.",
               "defaultSnippets": [
                 {
                   "label": "\"#…\"",
@@ -79,7 +85,7 @@
       "suggestSortText": "02"
     },
     "colors": {
-      "description": "The other colors, and colors of your own. One color is enough: LingXia makes it work in light and dark. Grounds, lines and text name their look. What you leave out is LingXia's and goes with what you write; what is computed you may still write. A look you name is used exactly; high contrast is made from both and may move it.",
+      "description": "The other colors, and colors of your own. Grounds, lines and text name their look. A look you name is used exactly. High contrast may move it.",
       "type": "object",
       "properties": {
         "canvas": {
@@ -419,7 +425,7 @@
           "suggestSortText": "12"
         },
         "info": {
-          "description": "Notices that are neither good nor bad. Left out: a blue, or your accent when that is blue.",
+          "description": "Notices that are neither good nor bad. LingXia uses blue, or your accent when that is blue.",
           "defaultSnippets": [
             {
               "label": "\"#…\"",
@@ -803,7 +809,7 @@
           "suggestSortText": "26"
         },
         "shadow": {
-          "description": "Black when left out. The color of shadows; each shadow sets its own strength.",
+          "description": "LingXia uses black. The color of shadows; each shadow sets its own strength.",
           "defaultSnippets": [
             {
               "label": "\"#…\"",
@@ -845,6 +851,13 @@
             }
           ],
           "suggestSortText": "28"
+        },
+        "*": {
+          "enum": [
+            "auto"
+          ],
+          "description": "Compute LingXia's colors in both looks except where you name them here. The grounds take a light tint of the accent. The accent and your own colors stay.",
+          "errorMessage": "Under colors, \"*\" takes only \"auto\" and applies to both looks."
         }
       },
       "patternProperties": {
@@ -920,7 +933,7 @@
           "additionalProperties": false,
           "properties": {
             "light": {
-              "description": "In light, exactly this. Left out: made from the other.",
+              "description": "In light, exactly this. If no file names this look, LingXia fits the other look to it.",
               "defaultSnippets": [
                 {
                   "label": "\"#…\"",
@@ -929,13 +942,13 @@
               ],
               "allOf": [
                 {
-                  "$ref": "#/definitions/color"
+                  "$ref": "#/definitions/ownPaint"
                 }
               ],
               "suggestSortText": "01"
             },
             "dark": {
-              "description": "In dark, exactly this. Left out: made from the other.",
+              "description": "In dark, exactly this. If no file names this look, LingXia fits the other look to it.",
               "defaultSnippets": [
                 {
                   "label": "\"#…\"",
@@ -944,7 +957,7 @@
               ],
               "allOf": [
                 {
-                  "$ref": "#/definitions/color"
+                  "$ref": "#/definitions/ownPaint"
                 }
               ],
               "suggestSortText": "02"
@@ -1056,7 +1069,7 @@
       "additionalProperties": false,
       "properties": {
         "xs": {
-          "description": "`text-xs`. Default 12/16. A size alone keeps the proportion.",
+          "description": "`text-xs`. LingXia’s is 12/16. A size alone keeps the proportion.",
           "anyOf": [
             {
               "type": "string",
@@ -1080,7 +1093,7 @@
           "suggestSortText": "01"
         },
         "sm": {
-          "description": "`text-sm`. Default 13/18. A size alone keeps the proportion.",
+          "description": "`text-sm`. LingXia’s is 13/18. A size alone keeps the proportion.",
           "anyOf": [
             {
               "type": "string",
@@ -1104,7 +1117,7 @@
           "suggestSortText": "02"
         },
         "base": {
-          "description": "`text-base`. Default 15/22. A size alone keeps the proportion.",
+          "description": "`text-base`. LingXia’s is 15/22. A size alone keeps the proportion.",
           "anyOf": [
             {
               "type": "string",
@@ -1128,7 +1141,7 @@
           "suggestSortText": "03"
         },
         "lg": {
-          "description": "`text-lg`. Default 17/24. A size alone keeps the proportion.",
+          "description": "`text-lg`. LingXia’s is 17/24. A size alone keeps the proportion.",
           "anyOf": [
             {
               "type": "string",
@@ -1152,7 +1165,7 @@
           "suggestSortText": "04"
         },
         "xl": {
-          "description": "`text-xl`. Default 20/28. A size alone keeps the proportion.",
+          "description": "`text-xl`. LingXia’s is 20/28. A size alone keeps the proportion.",
           "anyOf": [
             {
               "type": "string",
@@ -1176,7 +1189,7 @@
           "suggestSortText": "05"
         },
         "2xl": {
-          "description": "`text-2xl`. Default 24/32. A size alone keeps the proportion.",
+          "description": "`text-2xl`. LingXia’s is 24/32. A size alone keeps the proportion.",
           "anyOf": [
             {
               "type": "string",
@@ -1200,7 +1213,7 @@
           "suggestSortText": "06"
         },
         "3xl": {
-          "description": "`text-3xl`. Default 28/34. A size alone keeps the proportion.",
+          "description": "`text-3xl`. LingXia’s is 28/34. A size alone keeps the proportion.",
           "anyOf": [
             {
               "type": "string",
@@ -1224,7 +1237,7 @@
           "suggestSortText": "07"
         },
         "4xl": {
-          "description": "`text-4xl`. Default 34/40. A size alone keeps the proportion.",
+          "description": "`text-4xl`. LingXia’s is 34/40. A size alone keeps the proportion.",
           "anyOf": [
             {
               "type": "string",
@@ -1252,7 +1265,7 @@
       "suggestSortText": "05"
     },
     "radius": {
-      "description": "How round corners are, in pixels: 0 is square, 10 the default, 24 the most. The number is the corner of buttons and fields; the others follow. Or single steps: { \"lg\": 12 }.",
+      "description": "How round corners are, in pixels: 0 is square, 10 LingXia’s, 24 the most. The number is the corner of buttons and fields; the others follow. Or single steps: { \"lg\": 12 }.",
       "anyOf": [
         {
           "type": "number",
@@ -1266,42 +1279,42 @@
           "additionalProperties": false,
           "properties": {
             "sm": {
-              "description": "`rounded-sm`: checkboxes. Default 6.",
+              "description": "`rounded-sm`: checkboxes. LingXia’s is 6.",
               "type": "number",
               "minimum": 0,
               "maximum": 16384,
               "suggestSortText": "01"
             },
             "md": {
-              "description": "`rounded-md` and `rounded`: segments. Default 8.",
+              "description": "`rounded-md` and `rounded`: segments. LingXia’s is 8.",
               "type": "number",
               "minimum": 0,
               "maximum": 16384,
               "suggestSortText": "02"
             },
             "lg": {
-              "description": "`rounded-lg`: buttons and fields. Default 10.",
+              "description": "`rounded-lg`: buttons and fields. LingXia’s is 10.",
               "type": "number",
               "minimum": 0,
               "maximum": 16384,
               "suggestSortText": "03"
             },
             "xl": {
-              "description": "`rounded-xl`: cards. Default 14.",
+              "description": "`rounded-xl`: cards. LingXia’s is 14.",
               "type": "number",
               "minimum": 0,
               "maximum": 16384,
               "suggestSortText": "04"
             },
             "2xl": {
-              "description": "`rounded-2xl`: dialogs. Default 20.",
+              "description": "`rounded-2xl`: dialogs. LingXia’s is 20.",
               "type": "number",
               "minimum": 0,
               "maximum": 16384,
               "suggestSortText": "05"
             },
             "3xl": {
-              "description": "`rounded-3xl`: the largest, such as a sheet. Default 28.",
+              "description": "`rounded-3xl`: the largest, such as a sheet. LingXia’s is 28.",
               "type": "number",
               "minimum": 0,
               "maximum": 16384,
@@ -1328,7 +1341,7 @@
       "suggestSortText": "06"
     },
     "spacing": {
-      "description": "One step of space, in pixels: `p-4` is four of them. Default 4.",
+      "description": "One step of space, in pixels: `p-4` is four of them. LingXia’s is 4.",
       "type": "number",
       "exclusiveMinimum": 0,
       "maximum": 64,
@@ -1347,7 +1360,7 @@
       "additionalProperties": false,
       "properties": {
         "fast": {
-          "description": "`duration-fast`. Default 150.",
+          "description": "`duration-fast`. LingXia’s is 150.",
           "type": "number",
           "minimum": 0,
           "maximum": 10000,
@@ -1361,7 +1374,7 @@
           "suggestSortText": "01"
         },
         "base": {
-          "description": "`duration-base`. Default 200.",
+          "description": "`duration-base`. LingXia’s is 200.",
           "type": "number",
           "minimum": 0,
           "maximum": 10000,
@@ -1375,7 +1388,7 @@
           "suggestSortText": "02"
         },
         "slow": {
-          "description": "`duration-slow`. Default 300.",
+          "description": "`duration-slow`. LingXia’s is 300.",
           "type": "number",
           "minimum": 0,
           "maximum": 10000,
@@ -1440,105 +1453,50 @@
   },
   "definitions": {
     "color": {
-      "type": "string",
-      "format": "color",
-      "errorMessage": "A color such as \"#2563eb\".",
-      "patternErrorMessage": "A color such as \"#2563eb\".",
-      "pattern": "^(#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[a-zA-Z]+|[a-zA-Z][a-zA-Z-]*\\(.*\\))$"
-    },
-    "ground": {
-      "type": "object",
-      "additionalProperties": false,
-      "minProperties": 1,
-      "errorMessage": "Name the look, such as { \"light\": \"#ffffff\" }. The other stays LingXia's.",
-      "properties": {
-        "light": {
-          "description": "In light, exactly this. Left out: as if this color were not in the file.",
-          "defaultSnippets": [
-            {
-              "label": "\"#…\"",
-              "body": "#$1"
-            }
-          ],
-          "allOf": [
-            {
-              "$ref": "#/definitions/color"
-            }
-          ],
-          "suggestSortText": "01"
-        },
-        "dark": {
-          "description": "In dark, exactly this. Left out: as if this color were not in the file.",
-          "defaultSnippets": [
-            {
-              "label": "\"#…\"",
-              "body": "#$1"
-            }
-          ],
-          "allOf": [
-            {
-              "$ref": "#/definitions/color"
-            }
-          ],
-          "suggestSortText": "02"
-        }
-      }
-    },
-    "ink": {
-      "type": "object",
-      "additionalProperties": false,
-      "minProperties": 1,
-      "errorMessage": "Name the look, such as { \"light\": \"#222222\" }. The other stays LingXia's.",
-      "properties": {
-        "light": {
-          "description": "In light, exactly this. Left out: as if this color were not in the file.",
-          "defaultSnippets": [
-            {
-              "label": "\"#…\"",
-              "body": "#$1"
-            }
-          ],
-          "allOf": [
-            {
-              "$ref": "#/definitions/color"
-            }
-          ],
-          "suggestSortText": "01"
-        },
-        "dark": {
-          "description": "In dark, exactly this. Left out: as if this color were not in the file.",
-          "defaultSnippets": [
-            {
-              "label": "\"#…\"",
-              "body": "#$1"
-            }
-          ],
-          "allOf": [
-            {
-              "$ref": "#/definitions/color"
-            }
-          ],
-          "suggestSortText": "02"
-        }
-      }
-    },
-    "one": {
       "anyOf": [
+        {
+          "enum": [
+            "auto"
+          ],
+          "description": "LingXia makes the color as if no file named it in this look."
+        },
         {
           "type": "string",
           "format": "color",
-          "errorMessage": "A color such as \"#2563eb\", or { \"light\": \"#1d4ed8\", \"dark\": \"#8ab4ff\" }.",
-          "patternErrorMessage": "A color such as \"#2563eb\", or { \"light\": \"#1d4ed8\", \"dark\": \"#8ab4ff\" }.",
+          "errorMessage": "A color such as \"#2563eb\", or \"auto\".",
+          "patternErrorMessage": "A color such as \"#2563eb\", or \"auto\".",
           "pattern": "^(#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[a-zA-Z]+|[a-zA-Z][a-zA-Z-]*\\(.*\\))$"
+        }
+      ]
+    },
+    "ownPaint": {
+      "type": "string",
+      "format": "color",
+      "errorMessage": "Give a color of your own a CSS color.",
+      "patternErrorMessage": "Give a color of your own a CSS color.",
+      "pattern": "^(#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[a-zA-Z]+|[a-zA-Z][a-zA-Z-]*\\(.*\\))$",
+      "not": {
+        "enum": [
+          "auto"
+        ]
+      }
+    },
+    "ground": {
+      "anyOf": [
+        {
+          "enum": [
+            "auto"
+          ],
+          "description": "LingXia makes the color as if no file named it in this look."
         },
         {
           "type": "object",
           "additionalProperties": false,
           "minProperties": 1,
-          "errorMessage": "A color such as \"#2563eb\", or { \"light\": \"#1d4ed8\", \"dark\": \"#8ab4ff\" }.",
+          "errorMessage": "Write \"auto\" or name the look, such as { \"light\": \"#ffffff\" }.",
           "properties": {
             "light": {
-              "description": "In light, exactly this. Left out: made from the other.",
+              "description": "In light, exactly this. Left out: as if this color were not in the file.",
               "defaultSnippets": [
                 {
                   "label": "\"#…\"",
@@ -1553,7 +1511,110 @@
               "suggestSortText": "01"
             },
             "dark": {
-              "description": "In dark, exactly this. Left out: made from the other.",
+              "description": "In dark, exactly this. Left out: as if this color were not in the file.",
+              "defaultSnippets": [
+                {
+                  "label": "\"#…\"",
+                  "body": "#$1"
+                }
+              ],
+              "allOf": [
+                {
+                  "$ref": "#/definitions/color"
+                }
+              ],
+              "suggestSortText": "02"
+            }
+          }
+        }
+      ]
+    },
+    "ink": {
+      "anyOf": [
+        {
+          "enum": [
+            "auto"
+          ],
+          "description": "LingXia makes the color as if no file named it in this look."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "errorMessage": "Write \"auto\" or name the look, such as { \"light\": \"#222222\" }.",
+          "properties": {
+            "light": {
+              "description": "In light, exactly this. Left out: as if this color were not in the file.",
+              "defaultSnippets": [
+                {
+                  "label": "\"#…\"",
+                  "body": "#$1"
+                }
+              ],
+              "allOf": [
+                {
+                  "$ref": "#/definitions/color"
+                }
+              ],
+              "suggestSortText": "01"
+            },
+            "dark": {
+              "description": "In dark, exactly this. Left out: as if this color were not in the file.",
+              "defaultSnippets": [
+                {
+                  "label": "\"#…\"",
+                  "body": "#$1"
+                }
+              ],
+              "allOf": [
+                {
+                  "$ref": "#/definitions/color"
+                }
+              ],
+              "suggestSortText": "02"
+            }
+          }
+        }
+      ]
+    },
+    "one": {
+      "anyOf": [
+        {
+          "enum": [
+            "auto"
+          ],
+          "description": "LingXia makes the color as if no file named it in this look."
+        },
+        {
+          "type": "string",
+          "format": "color",
+          "errorMessage": "A color such as \"#2563eb\", \"auto\", or { \"light\": \"#1d4ed8\", \"dark\": \"#8ab4ff\" }.",
+          "patternErrorMessage": "A color such as \"#2563eb\", \"auto\", or { \"light\": \"#1d4ed8\", \"dark\": \"#8ab4ff\" }.",
+          "pattern": "^(#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[a-zA-Z]+|[a-zA-Z][a-zA-Z-]*\\(.*\\))$"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "errorMessage": "A color such as \"#2563eb\", \"auto\", or { \"light\": \"#1d4ed8\", \"dark\": \"#8ab4ff\" }.",
+          "properties": {
+            "light": {
+              "description": "In light, exactly this. If no file names this look, LingXia fits the other look to it.",
+              "defaultSnippets": [
+                {
+                  "label": "\"#…\"",
+                  "body": "#$1"
+                }
+              ],
+              "allOf": [
+                {
+                  "$ref": "#/definitions/color"
+                }
+              ],
+              "suggestSortText": "01"
+            },
+            "dark": {
+              "description": "In dark, exactly this. If no file names this look, LingXia fits the other look to it.",
               "defaultSnippets": [
                 {
                   "label": "\"#…\"",
@@ -1572,25 +1633,41 @@
       ]
     },
     "list": {
-      "type": "array",
-      "minItems": 1,
-      "maxItems": 8,
-      "errorMessage": "Up to 8 colors in order, such as [\"#2563eb\", \"#c2410c\"], or one list for each look.",
-      "items": {
-        "allOf": [
-          {
-            "$ref": "#/definitions/color"
-          }
-        ]
-      }
-    },
-    "lists": {
       "anyOf": [
+        {
+          "enum": [
+            "auto"
+          ],
+          "description": "LingXia makes the color as if no file named it in this look."
+        },
         {
           "type": "array",
           "minItems": 1,
           "maxItems": 8,
-          "errorMessage": "Up to 8 colors in order, such as [\"#2563eb\", \"#c2410c\"], or one list for each look.",
+          "errorMessage": "\"auto\" or up to 8 colors in order, such as [\"#2563eb\", \"#c2410c\"], or one list for each look.",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/color"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "lists": {
+      "anyOf": [
+        {
+          "enum": [
+            "auto"
+          ],
+          "description": "LingXia makes the color as if no file named it in this look."
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "errorMessage": "\"auto\" or up to 8 colors in order, such as [\"#2563eb\", \"#c2410c\"], or one list for each look.",
           "items": {
             "allOf": [
               {
@@ -1603,10 +1680,10 @@
           "type": "object",
           "additionalProperties": false,
           "minProperties": 1,
-          "errorMessage": "Up to 8 colors in order, such as [\"#2563eb\", \"#c2410c\"], or one list for each look.",
+          "errorMessage": "\"auto\" or up to 8 colors in order, such as [\"#2563eb\", \"#c2410c\"], or one list for each look.",
           "properties": {
             "light": {
-              "description": "In light, exactly this. Left out: made from the other.",
+              "description": "In light, exactly this. If no file names this look, LingXia fits the other look to it.",
               "defaultSnippets": [
                 {
                   "label": "[\"#…\"]",
@@ -1623,7 +1700,7 @@
               "suggestSortText": "01"
             },
             "dark": {
-              "description": "In dark, exactly this. Left out: made from the other.",
+              "description": "In dark, exactly this. If no file names this look, LingXia fits the other look to it.",
               "defaultSnippets": [
                 {
                   "label": "[\"#…\"]",

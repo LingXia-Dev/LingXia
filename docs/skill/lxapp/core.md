@@ -99,6 +99,21 @@ No lxapp keeps its own copy or offers its own picker.
   are the user's choice (`'auto'` or a value, for the language a BCP-47 tag; contrast `'more'` puts View pages in `env.highContrast`) and can be set. Only the Control app and control surfaces may call them;
   elsewhere they reject `E_PERMISSION_DENIED`. A system change under `'auto'`
   moves only the first pair.
+- The same callers use `lx.control.preferences.theme`. Pass only host changes to `set`.
+  An lxapp with its own theme keeps it. `get()` returns the saved choice. Keep its name and id in app storage.
+  `check(choice)` returns plain `colors` (normal contrast), `settings`, `changed`, `problems` and `warnings`.
+  `changed` lists only colors the choice writes itself. A problem's `color` may be the ground, so name the pair.
+  `withColor(choice, { color: 'chart-3', look: 'dark' }, value)` copies the choice. Use `null` to remove a change.
+  Leave `look` out for both looks: one accent is fitted to each.
+  `repair(choice, { keep: { color, look } })` returns `{ theme, moved }` or `undefined`.
+  Pass `theme` to `set`. `moved` lists what changed or was taken out as `{ color, look }` or `{ setting }`.
+  After an update check `get()` before offering undo. If it fails, offer `set('auto')` to restore the product.
+- Leave a color out and it stays the product's. Write `"auto"` and LingXia makes it, as if no
+  file named the color in that look. The usual rules for a color named only in the other
+  look apply, including for the accent. The six grounds (`canvas`, `surface`, `surface-raised`,
+  `surface-sunken`, `surface-overlay`, `shell`) then take a light tint of the accent.
+  Use `{ accent: '#0f766e', colors: { '*': 'auto' } }` to reset all built-in colors under `colors`
+  in both looks. Named looks beside `'*'` win. The accent, your own colors and their labels stay.
 - A [plugin](./plugins.md#writing-one) page that the host's native code opened may set the language too, such as on a first screen before any Settings.
 
 ## Features and permission

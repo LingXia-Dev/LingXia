@@ -116,7 +116,7 @@ fn endpoint_with(
         token,
         page.into(),
         "test".into(),
-        None,
+        || None,
         no_chunks(),
         "lx://lxapp/test/".into(),
         factory.clone(),
@@ -504,7 +504,7 @@ fn an_app_pack_outlives_the_pages_a_relaunch_replaces() {
             token,
             format!("page-{token}"),
             worker.into(),
-            pack(),
+            pack,
             no_chunks(),
             "lx://lxapp/test/".into(),
             factory.clone(),
@@ -623,4 +623,38 @@ fn a_saved_theme_reaches_the_view_as_a_theme_update() {
         "a pack that is not JSON never reaches the View"
     );
     assert_eq!(shell.calls(), [r#"environment "theme""#]);
+}
+
+#[test]
+fn a_late_page_update_cannot_replace_a_newer_workers_seed() {
+    let worker = "theme-seed:1";
+    let factory = Arc::new(Factory::default());
+    let create = |name: &'static str| {
+        let token = NEXT.fetch_add(1, Ordering::Relaxed);
+        let lease = Lease::new(
+            token,
+            format!("page-{token}"),
+            worker.into(),
+            || {
+                assert!(PACK_HOLDERS.try_lock().is_err());
+                Some(lingxia_theme::Pack {
+                    name: name.into(),
+                    ..lingxia_theme::default_pack()
+                })
+            },
+            no_chunks(),
+            "lx://lxapp/test/".into(),
+            factory.clone(),
+        );
+        register(lease, Arc::new(Shell::default()), true)
+    };
+    let first = create("first");
+    let _second = create("second");
+    first
+        .update_environment(PageViewEnvironment::Theme {
+            pack: r#"{"name":"first","version":1}"#.into(),
+            revision: 1,
+        })
+        .unwrap();
+    assert_eq!(lingxia_theme::app_pack(worker).unwrap().name, "second");
 }

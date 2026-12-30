@@ -183,7 +183,7 @@ impl Lease {
         token: Token,
         page: String,
         worker: String,
-        pack: Option<lingxia_theme::Pack>,
+        seed: impl FnOnce() -> Option<lingxia_theme::Pack>,
         chunks: GpuChunkReader,
         package_base: String,
         factory: Arc<dyn NativeFactory>,
@@ -191,7 +191,8 @@ impl Lease {
         let mut holders = PACK_HOLDERS.lock().unwrap_or_else(|p| p.into_inner());
         *holders.entry(worker.clone()).or_default() += 1;
         install_app_package(&worker, chunks, package_base);
-        lingxia_theme::set_app_pack(&worker, pack);
+        // Read and publish together so a slow creation cannot overwrite a newer seed.
+        lingxia_theme::set_app_pack(&worker, seed());
         Self {
             token,
             page,
@@ -377,7 +378,7 @@ impl GpuPageView for Endpoint {
                 serde_json::json!({"kind": "contrast", "revision": revision, "more": more})
             }
             PageViewEnvironment::Theme { pack, revision } => {
-                lingxia_theme::set_app_pack(&self.lease.worker, bundled_pack(&pack));
+                // This revision belongs to one View. Only creation writes the shared seed.
                 let pack: serde_json::Value = serde_json::from_str(&pack)
                     .map_err(|error| lingxia_error::Error::internal(format!("theme: {error}")))?;
                 serde_json::json!({"kind": "theme", "revision": revision, "pack": pack})
@@ -448,7 +449,7 @@ impl GpuPageViewFactory for Binding {
                 token,
                 page.instance_id_string(),
                 worker.clone(),
-                page.gpu_theme_pack().as_deref().and_then(bundled_pack),
+                || page.gpu_theme_pack().as_deref().and_then(bundled_pack),
                 page.gpu_chunk_reader(),
                 package_base(&page),
                 factory.clone(),

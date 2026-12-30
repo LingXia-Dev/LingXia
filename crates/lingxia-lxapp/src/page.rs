@@ -483,8 +483,10 @@ pub(crate) struct PageInstanceInner {
     ended_entries: AtomicU64,
     /// The attached GPU View holds a module instance no connection has used yet.
     gpu_module_fresh: AtomicBool,
-    /// Dev sessions: the theme the attached GPU View draws with.
-    dev_theme: Mutex<Option<serde_json::Value>>,
+    /// A push may arrive between the factory reading its seed and attaching the View.
+    pending_theme: Mutex<Option<(String, u64)>>,
+    #[cfg(any(test, feature = "dev"))]
+    drawn_theme: Mutex<Option<serde_json::Value>>,
     webview_create_in_flight: AtomicBool,
     initial_setup_succeeded: AtomicBool,
     /// Installed as the start page or by `lx.nav.reset`; Back leaves the app instead of going home.
@@ -879,7 +881,9 @@ impl PageInstance {
             web_flows: Mutex::default(),
             ended_entries: AtomicU64::new(0),
             gpu_module_fresh: AtomicBool::new(false),
-            dev_theme: Mutex::new(None),
+            pending_theme: Mutex::new(None),
+            #[cfg(any(test, feature = "dev"))]
+            drawn_theme: Mutex::new(None),
             webview_create_in_flight: AtomicBool::new(true),
             initial_setup_succeeded: AtomicBool::new(false),
             reset_root: AtomicBool::new(false),
@@ -947,7 +951,9 @@ impl PageInstance {
             web_flows: Mutex::default(),
             ended_entries: AtomicU64::new(0),
             gpu_module_fresh: AtomicBool::new(false),
-            dev_theme: Mutex::new(None),
+            pending_theme: Mutex::new(None),
+            #[cfg(any(test, feature = "dev"))]
+            drawn_theme: Mutex::new(None),
             webview_create_in_flight: AtomicBool::new(false),
             initial_setup_succeeded: AtomicBool::new(false),
             reset_root: AtomicBool::new(false),
@@ -2039,6 +2045,9 @@ impl PageInstance {
             }
             Self::collect_ready_lifecycle_events(&mut state, &mut events_to_fire);
         }
+        // The theme may have changed between serving the HTML and installing its style tag.
+        #[cfg(feature = "webview")]
+        self.push_role_style();
         self.fire_lifecycle_events(events_to_fire);
     }
 
@@ -2139,6 +2148,11 @@ impl PageInstance {
             revision: update.revision,
         });
         #[cfg(feature = "webview")]
+        self.push_role_style();
+    }
+
+    #[cfg(feature = "webview")]
+    fn push_role_style(&self) {
         if let Some(webview) = self.webview() {
             let app = self.owning_lxapp();
             let dark = app.appearance_of(self).is_dark();
@@ -2146,15 +2160,20 @@ impl PageInstance {
         }
     }
 
-    /// Dev sessions: hand the View a saved theme pack and repaint a WebView page's roles. A View
-    /// that has the pack already is left alone: every push draws the page again.
     pub(crate) fn push_theme(&self, pack: &str, revision: u64) {
-        if self.renderer() == PageRenderer::Gpu
-            && let Ok(new) = serde_json::from_str::<serde_json::Value>(pack)
-        {
-            let old = self.inner.dev_theme.lock().unwrap().replace(new.clone());
-            if old == Some(new) {
+        if self.renderer() == PageRenderer::Gpu {
+            let mut pending = self.inner.pending_theme.lock().unwrap();
+            if self.page_view().is_none() {
+                *pending = Some((pack.to_owned(), revision));
                 return;
+            }
+            #[cfg(any(test, feature = "dev"))]
+            if let Ok(new) = serde_json::from_str::<serde_json::Value>(pack) {
+                // A save of the same file would draw the whole page again.
+                let old = self.inner.drawn_theme.lock().unwrap().replace(new.clone());
+                if old == Some(new) {
+                    return;
+                }
             }
         }
         self.push_view_environment(PageViewEnvironment::Theme {
@@ -2162,11 +2181,7 @@ impl PageInstance {
             revision,
         });
         #[cfg(feature = "webview")]
-        if let Some(webview) = self.webview() {
-            let app = self.owning_lxapp();
-            let dark = app.appearance_of(self).is_dark();
-            let _ = webview.exec_js(&app.role_style_script(&self.path(), dark));
-        }
+        self.push_role_style();
     }
 
     /// Dev sessions: the lxapp's latest type-check report, for a View that started after it.
@@ -2468,6 +2483,7 @@ impl PageInstance {
                 "GPU endpoint requires a GPU page",
             ));
         }
+        let mut pending = self.inner.pending_theme.lock().unwrap();
         let mut current = self.inner.view.lock().unwrap();
         if current.is_some() {
             return Err(lingxia_error::Error::internal("page already has a View"));
@@ -2476,9 +2492,15 @@ impl PageInstance {
         drop(current);
         self.inner.discarded.store(false, Ordering::SeqCst);
         self.inner.gpu_module_fresh.store(true, Ordering::SeqCst);
-        if self.owning_lxapp().dev_bundle_root().is_some() {
-            *self.inner.dev_theme.lock().unwrap() =
-                serde_json::from_str(&self.theme_pack_or_default()).ok();
+        let update = pending.take();
+        // A later disk or host snapshot says nothing about the seed this View received.
+        #[cfg(any(test, feature = "dev"))]
+        if let Some((pack, _)) = &update {
+            *self.inner.drawn_theme.lock().unwrap() = serde_json::from_str(pack).ok();
+        }
+        drop(pending);
+        if let Some((pack, revision)) = update {
+            self.push_view_environment(PageViewEnvironment::Theme { pack, revision });
         }
         self.push_text_scale_limit();
         // A new View starts unpinned and floats over nothing.
@@ -2733,6 +2755,10 @@ impl PageInstance {
             }
         }
 
+        // A document without Logic has no bridge handshake to refresh its style tag.
+        #[cfg(feature = "webview")]
+        self.push_role_style();
+
         if self.inner.isolated {
             let lxapp = self.owning_lxapp();
             let revision = lxapp.next_page_chrome_revision();
@@ -2913,8 +2939,21 @@ impl PageInstance {
         plugin::parse_plugin_page_path(&self.inner.path).map(|(id, _)| id)
     }
 
-    /// The theme pack JSON the page renders with: its plugin's (if any), else its lxapp's, else the host's.
+    /// Read the worker seed once, before attaching its View.
     pub fn gpu_theme_pack(&self) -> Option<String> {
+        let pack = self.read_theme_pack();
+        #[cfg(any(test, feature = "dev"))]
+        {
+            let drawn = match &pack {
+                Some(text) => serde_json::from_str(text).ok(),
+                None => serde_json::to_value(lingxia_theme::default_pack()).ok(),
+            };
+            *self.inner.drawn_theme.lock().unwrap() = drawn;
+        }
+        pack
+    }
+
+    fn read_theme_pack(&self) -> Option<String> {
         match self.plugin_id() {
             Some(plugin_id) => self.owning_lxapp().read_plugin_theme_pack(&plugin_id),
             None => self.owning_lxapp().theme_pack(),
@@ -2922,7 +2961,7 @@ impl PageInstance {
     }
 
     pub(crate) fn theme_pack_or_default(&self) -> String {
-        self.gpu_theme_pack().unwrap_or_else(|| {
+        self.read_theme_pack().unwrap_or_else(|| {
             serde_json::to_string(&lingxia_theme::default_pack()).unwrap_or_default()
         })
     }

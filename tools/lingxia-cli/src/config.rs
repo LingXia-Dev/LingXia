@@ -319,6 +319,7 @@ impl ProductTheme {
         ThemeConfig {
             default_appearance: self.0.default_appearance,
             pack: None,
+            written: None,
         }
         .normalized()
     }

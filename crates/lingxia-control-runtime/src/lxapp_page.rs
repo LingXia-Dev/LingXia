@@ -501,7 +501,11 @@ fn handle_lxapp_page_command_impl(
         methods::lxapp::THEME => {
             let args: ThemeArgs = parse_args(handler, args)?;
             let pack = args.pack.map(|pack| pack.to_string());
-            let pages = lingxia::dev::apply_dev_theme(args.appid.as_deref(), pack.as_deref())?;
+            let pages = lingxia::dev::apply_dev_theme(
+                args.appid.as_deref(),
+                pack.as_deref(),
+                args.written,
+            )?;
             Ok(Some(
                 json!({ "ok": true, "action": "theme", "pages": pages }),
             ))
@@ -973,6 +977,7 @@ struct ThemeArgs {
     /// The completed, checked pack; `null` once the file is gone.
     #[serde(deserialize_with = "serde::Deserialize::deserialize")]
     pack: Option<Value>,
+    written: Option<Value>,
 }
 
 #[derive(serde::Deserialize)]

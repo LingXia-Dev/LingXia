@@ -196,6 +196,10 @@ name = "phone_visibility"
 required-features = ["testing", "standard"]
 
 [[test]]
+name = "theme_preference"
+required-features = ["testing", "standard"]
+
+[[test]]
 name = "logic_call"
 required-features = ["testing", "standard"]
 

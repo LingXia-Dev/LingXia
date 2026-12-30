@@ -2,7 +2,8 @@
 
 mod build;
 mod file;
-mod json;
+#[cfg(test)]
+mod preference_tests;
 mod preview;
 pub mod tokens;
 
@@ -266,15 +267,40 @@ fn load_as(path: Option<&Path>, owner: Owner) -> Result<Pack> {
     let Some(path) = path else {
         return Ok(lingxia_theme::default_pack());
     };
+    Ok(checked(path, owner)?.pack)
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct HostTheme {
+    pub pack: Pack,
+    pub written: file::Theme,
+}
+
+impl std::ops::Deref for HostTheme {
+    type Target = Pack;
+    fn deref(&self) -> &Pack {
+        &self.pack
+    }
+}
+
+pub fn load_host(path: &Path) -> Result<HostTheme> {
+    checked(path, Owner::Host)
+}
+
+fn checked(path: &Path, owner: Owner) -> Result<HostTheme> {
     let reading = read(path, owner);
     let faults = reading.faults();
     if !faults.is_empty() {
         bail!("{}", faults.join("\n"));
     }
     advise(&reading, owner);
-    reading
+    let pack = reading
         .pack
-        .with_context(|| format!("{} cannot be read", path.display()))
+        .with_context(|| format!("{} cannot be read", path.display()))?;
+    Ok(HostTheme {
+        pack,
+        written: reading.theme,
+    })
 }
 
 /// Prints what is right but may not be meant, of the colors the author wrote. One build loads the theme for its tokens and again
@@ -314,7 +340,7 @@ fn host_files(root: &Path) -> Vec<PathBuf> {
 
 /// The host's theme, completed: `id` names one of `themes/<id>.json`; without one, the only file
 /// there. Every file there is checked, so a broken theme fails the build even when unused.
-pub fn host_theme(root: &Path, id: Option<&str>) -> Result<Option<Pack>> {
+pub fn host_theme(root: &Path, id: Option<&str>) -> Result<Option<HostTheme>> {
     let files = host_files(root);
     let mut packs = Vec::new();
     let mut faults: Vec<String> = Vec::new();
@@ -324,7 +350,7 @@ pub fn host_theme(root: &Path, id: Option<&str>) -> Result<Option<Pack>> {
             faults.push(fault);
             continue;
         }
-        match load(Some(file)) {
+        match load_host(file) {
             Ok(pack) => packs.push((id, pack)),
             Err(error) => faults.push(error.to_string()),
         }

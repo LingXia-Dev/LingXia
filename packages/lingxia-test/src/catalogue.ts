@@ -51,7 +51,7 @@ export const CONTROL_RUNTIME_API = CONTROL_API.filter(
   (name): name is Exclude<(typeof CONTROL_API)[number], ControlOptionalMember> =>
     name !== 'autostart' && name !== 'cache' && name !== 'terminal',
 );
-export const CONTROL_PREFERENCES_API = ['appearance', 'contrast', 'language'] as const;
+export const CONTROL_PREFERENCES_API = ['appearance', 'contrast', 'language', 'theme'] as const;
 export const AUTOSTART_API = ['disable', 'enable', 'isEnabled'] as const;
 export const BADGE_API = ['clear', 'set'] as const;
 export const BANNER_API = ['dismiss', 'show'] as const;
@@ -62,6 +62,7 @@ export const LIVE_API = ['get', 'watch'] as const;
 // The lxapp follows what it renders in; only the Control app's `lx.control.preferences` sets it.
 export const APP_FOLLOW_API = LIVE_API;
 export const PREFERENCE_API = ['get', 'set', 'watch'] as const;
+export const THEME_PREFERENCE_API = ['check', 'repair', 'withColor', ...PREFERENCE_API] as const;
 export const CONTROL_UPDATE_API = ['check', 'claim'] as const;
 export const TAB_BAR_API = ['update'] as const;
 export const UI_API = ['actionSheet', 'alert', 'confirm', 'toast'] as const;
@@ -427,6 +428,12 @@ export const LX_RUNTIME_SURFACES = [
     layer: 'logic',
     expression: 'lx.control.preferences.contrast',
     members: PREFERENCE_API,
+  },
+  {
+    name: 'lx.control.preferences.theme',
+    layer: 'logic',
+    expression: 'lx.control.preferences.theme',
+    members: THEME_PREFERENCE_API,
   },
   {
     name: 'lx.app.language',

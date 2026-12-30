@@ -463,7 +463,7 @@ export interface ControlApi {
    */
   readonly badge: BadgeApi;
 
-  /** The product's language, light/dark and contrast preferences. */
+  /** The product's language, light/dark, contrast and theme preferences. */
   readonly preferences: ControlPreferencesApi;
 
   /** The product-wide cache, reported and cleared for a settings screen. */
@@ -509,6 +509,14 @@ export interface ControlPreferencesApi {
   readonly appearance: AppearancePreferenceApi;
   /** The product's contrast preference; a page reads the contrast in effect from `env.highContrast`. */
   readonly contrast: ContrastPreferenceApi;
+  /** The saved changes. If an update makes them invalid, the product theme shows.
+   * @example
+   * ```ts
+   * const theme = lx.control.preferences.theme;
+   * const usingFallback = theme.check(theme.get()).problems.length > 0;
+   * ```
+   */
+  readonly theme: ThemePreferenceApi;
 }
 
 /** `lx.app`: this lxapp: its identity, tab bar, updates and More actions. */
@@ -3682,6 +3690,170 @@ export type TerminalApi = {
     open(options?: OpenDeclaredOptions): DeclaredSurface;
 };
 
+/** A preview as plain data that a page can display directly. */
+export type ThemeCheck = {
+    /** Every color as it would appear without high contrast. */
+    colors: {
+        /** The light palette. */
+        light: ThemeColors;
+        /** The dark palette. */
+        dark: ThemeColors;
+    };
+    /** Every other setting, with all steps filled in. */
+    settings: ThemeSettings;
+    /** Lists only colors the choice writes itself, excluding those computed from it or reset by `*` alone. */
+    changed: {
+        /** Changes in light. */
+        light: readonly ThemeColorName[];
+        /** Changes in dark. */
+        dark: readonly ThemeColorName[];
+    };
+    /** Empty when the theme can be applied. */
+    problems: readonly ThemeProblem[];
+    /** Advice that never prevents applying the theme. */
+    warnings: readonly ThemeWarning[];
+};
+
+/** The color to change in one or both looks. */
+export type ThemeColorEdit = {
+    /** The color by its flat name. */
+    color: ThemeWritableColor;
+    /** Leave this out for both looks. A color that needs only one is then fitted to each. */
+    look?: ThemeLook;
+};
+
+/** A flat color name such as `accent`, `canvas`, `chart-3`, `coral` or `on-coral`. */
+export type ThemeColorName = ThemeRole | (string & {});
+
+/** A color in one look. */
+export type ThemeColorPlace = {
+    /** The color by its flat name. */
+    color: ThemeWritableColor;
+    /** The look of this color. */
+    look: ThemeLook;
+};
+
+/** The resolved roles and any colors of your own. */
+export type ThemeColors = Readonly<Record<ThemeRole, `#${string}`>> & { readonly [name: string]: `#${string}` | undefined };
+
+/** One of the two looks a theme supplies. */
+export type ThemeLook = 'light' | 'dark';
+
+/** A written color or setting changed by a repair. */
+export type ThemeMove = (ThemeColorPlace & { setting?: never }) | {
+    /** The setting's path in the file, such as `radius.lg`. */
+    setting: string;
+    color?: never;
+    look?: never;
+};
+
+/** The person's changes over the product's theme. An empty choice reads back as `'auto'`. */
+export type ThemePreference = 'auto' | ThemeFile;
+
+/**
+ * The person's theme over the product's. An lxapp with its own `theme.json` keeps it.
+ * If a product update breaks the choice, the product's theme shows until the choice is repaired.
+ */
+export type ThemePreferenceApi = Omit<Live<ThemePreference>, 'get'> & {
+    /**
+     * What was set. It has no name or id: keep those in your app.
+     * @throws {E_PERMISSION_DENIED} Outside the Control app and control surfaces.
+     */
+    get(): ThemePreference;
+    /**
+     * Preview a theme and what stops it without applying or saving it.
+     * @example
+     * ```ts
+     * import type { ThemeFile } from '@lingxia/logic';
+     * const theme = lx.control.preferences.theme;
+     * const choice: ThemeFile = { accent: '#0f766e', colors: { '*': 'auto' } };
+     * const sample = theme.check(choice);
+     * if (!sample.problems.length) await theme.set(choice);
+     * ```
+     * @throws {E_INVALID_ARG} Expected a theme object or 'auto'.
+     * @throws {E_PERMISSION_DENIED} Outside the Control app and control surfaces.
+     */
+    check(preference: ThemePreference): ThemeCheck;
+    /**
+     * Return a passing theme and what had to change for it.
+     * Return `undefined` when a value is no color or the chosen color cannot be kept exactly.
+     * @throws {E_INVALID_ARG} Expected a theme object or 'auto' and a valid color and look for `keep`.
+     * @throws {E_PERMISSION_DENIED} Outside the Control app and control surfaces.
+     */
+    repair(preference: ThemePreference, options?: ThemeRepairOptions): ThemeRepair | undefined;
+    /**
+     * Copy the theme with one color changed in one or both looks. Use `null` to take the change out.
+     * A look taken out alone may then follow the other one. Leave `look` out to reset both.
+     * The rest of a list and what a color of your own is for stay as they are.
+     * @throws {E_INVALID_ARG} Invalid preference or place, a value that is no string, or a color the file cannot write. `check` reports a string that is no color.
+     * @throws {E_PERMISSION_DENIED} Outside the Control app and control surfaces.
+     */
+    withColor(preference: ThemePreference, place: ThemeColorEdit, value: ThemePaint | null): ThemeFile;
+    /**
+     * Save it as given and show it on open pages. The last of several calls wins.
+     * Use `'auto'` or `{}` to return to the product's theme.
+     * @throws {E_INVALID_ARG} The theme has problems or the preference is invalid.
+     * @throws {E_PERMISSION_DENIED} Outside the Control app and control surfaces.
+     */
+    set(preference: ThemePreference): Promise<void>;
+};
+
+/** A choice that prevents applying the theme. */
+export type ThemeProblem = {
+    /** What a settings page can explain in its own words. */
+    reason: 'invalid' | 'contrast' | 'pressed' | 'selection';
+    /** The checker's explanation for developers. */
+    message: string;
+} & (
+    | {
+        /** The color to change. It may be the ground, so name the pair. */
+        color: ThemeColorName;
+        /** The look that needs the change. */
+        look: ThemeLook;
+        /** The other color of the pair. */
+        against?: ThemeColorName;
+        /** The nearest color that passes, when there is one. */
+        suggested?: `#${string}`;
+        setting?: never;
+    }
+    | {
+        /** The path in the file, such as `radius.lg` or `font.sans`. */
+        setting: string;
+        color?: never;
+        look?: never;
+        against?: never;
+        suggested?: never;
+    }
+);
+
+/** A passing theme and the changes needed to make it pass. */
+export type ThemeRepair = {
+    /** The choice to pass to `set`. */
+    theme: ThemeFile;
+    /** What the repair changed or took out, in reading order: grounds, texts, the accent, the rest. Empty when nothing was wrong. */
+    moved: readonly ThemeMove[];
+};
+
+/** Options for repairing a theme. */
+export type ThemeRepairOptions = {
+    /** Hold this color exactly in the given look. */
+    keep?: ThemeColorPlace;
+};
+
+/** The accent resembles a status color. */
+export type ThemeWarning = {
+    /** The two colors look alike. */
+    reason: 'alike';
+    /** The checker's explanation for developers. */
+    message: string;
+    /** The accent. */
+    color: ThemeColorName;
+    /** The look in which the colors are alike. */
+    look: ThemeLook;
+    /** The status color. */
+    against: ThemeColorName;
+};
+
 /** The toast `lx.ui.toast` returned. */
 export type ToastHandle = {
     /**
@@ -5122,6 +5294,208 @@ export interface WifiApi {
 }
 
 export {};
+
+/** A CSS color or LingXia's choice. */
+export type ThemePaint = 'auto' | (string & {});
+
+/** The colors of a chart or a set of hues, in order. */
+export type ThemePaintList = 'auto' | readonly ThemePaint[];
+
+/** A value in at least one look. */
+export type ThemeLooks<T> = {
+  /** The value in light. */
+  light: T;
+  /** The value in dark. */
+  dark?: T;
+} | {
+  /** The value in light. */
+  light?: T;
+  /** The value in dark. */
+  dark: T;
+};
+
+/** Complete settings in theme file units. Every text size includes its line height. */
+export interface ThemeSettings {
+  /** The family for each face. */
+  font: Record<'sans' | 'serif' | 'mono', string>;
+  /** Size and line height as numbers without units, such as '15/22', in pixels. */
+  'text-size': Record<'xs' | 'sm' | 'base' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl', string>;
+  /** Corner radii in pixels. */
+  radius: Record<'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl', number>;
+  /** Whether to draw glass as a plain fill. */
+  glass: 'auto' | 'solid';
+  /** One step of space in pixels. */
+  spacing: number;
+  /** Motion times in milliseconds. */
+  duration: Record<'fast' | 'base' | 'slow', number>;
+  /** CSS timing functions. */
+  ease: Record<'standard' | 'enter' | 'exit', string>;
+}
+
+/** Every role in a resolved host theme, including the computed colors. */
+export type ThemeRole = 'canvas' | 'surface' | 'surface-raised' | 'surface-sunken' | 'line' | 'text' | 'text-muted' | 'text-faint' | 'accent' | 'on-accent' | 'accent-soft' | 'on-accent-soft' | 'danger' | 'on-danger' | 'danger-soft' | 'success' | 'on-success' | 'success-soft' | 'warning' | 'on-warning' | 'warning-soft' | 'focus' | 'scrim' | 'chart-1' | 'chart-2' | 'chart-3' | 'chart-4' | 'chart-5' | 'line-strong' | 'selection' | 'shadow' | 'media' | 'on-media' | 'surface-overlay' | 'knob' | 'success-mark' | 'warning-mark' | 'danger-mark' | 'media-canvas' | 'info' | 'on-info' | 'info-soft' | 'info-mark' | 'hue-1' | 'hue-2' | 'hue-3' | 'hue-4' | 'hue-5' | 'hue-6' | 'hue-7' | 'hue-8' | 'hue-1-soft' | 'hue-2-soft' | 'hue-3-soft' | 'hue-4-soft' | 'hue-5-soft' | 'hue-6-soft' | 'hue-7-soft' | 'hue-8-soft' | 'chart-6' | 'chart-7' | 'chart-8' | 'accent-solid' | 'on-accent-solid' | 'danger-solid' | 'on-danger-solid' | 'accent-solid-hover' | 'accent-solid-pressed' | 'danger-solid-hover' | 'danger-solid-pressed' | 'neutral-soft' | 'line-on-raised' | 'line-strong-on-raised' | 'line-on-overlay' | 'line-strong-on-overlay' | 'danger-on-raised' | 'danger-on-overlay' | 'shell' | 'chart-1-text' | 'chart-2-text' | 'chart-3-text' | 'chart-4-text' | 'chart-5-text' | 'chart-6-text' | 'chart-7-text' | 'chart-8-text';
+
+/** A color the file can change, including your own colors and labels. */
+export type ThemeWritableColor = 'canvas' | 'surface' | 'surface-raised' | 'surface-sunken' | 'line' | 'text' | 'text-muted' | 'text-faint' | 'accent' | 'accent-soft' | 'on-accent-soft' | 'danger' | 'danger-soft' | 'success' | 'success-soft' | 'warning' | 'warning-soft' | 'focus' | 'scrim' | 'chart-1' | 'chart-2' | 'chart-3' | 'chart-4' | 'chart-5' | 'line-strong' | 'shadow' | 'surface-overlay' | 'info' | 'info-soft' | 'hue-1' | 'hue-2' | 'hue-3' | 'hue-4' | 'hue-5' | 'hue-6' | 'hue-7' | 'hue-8' | 'chart-6' | 'chart-7' | 'chart-8' | 'accent-solid' | 'danger-solid' | 'shell' | (string & {});
+
+/** A fixed CSS color for a color of your own. */
+export type ThemeOwnPaint = `#${string}` | `${string}(${string})` | 'transparent' | 'aliceblue' | 'antiquewhite' | 'aqua' | 'aquamarine' | 'azure' | 'beige' | 'bisque' | 'black' | 'blanchedalmond' | 'blue' | 'blueviolet' | 'brown' | 'burlywood' | 'cadetblue' | 'chartreuse' | 'chocolate' | 'coral' | 'cornflowerblue' | 'cornsilk' | 'crimson' | 'cyan' | 'darkblue' | 'darkcyan' | 'darkgoldenrod' | 'darkgray' | 'darkgreen' | 'darkgrey' | 'darkkhaki' | 'darkmagenta' | 'darkolivegreen' | 'darkorange' | 'darkorchid' | 'darkred' | 'darksalmon' | 'darkseagreen' | 'darkslateblue' | 'darkslategray' | 'darkslategrey' | 'darkturquoise' | 'darkviolet' | 'deeppink' | 'deepskyblue' | 'dimgray' | 'dimgrey' | 'dodgerblue' | 'firebrick' | 'floralwhite' | 'forestgreen' | 'fuchsia' | 'gainsboro' | 'ghostwhite' | 'gold' | 'goldenrod' | 'gray' | 'green' | 'greenyellow' | 'grey' | 'honeydew' | 'hotpink' | 'indianred' | 'indigo' | 'ivory' | 'khaki' | 'lavender' | 'lavenderblush' | 'lawngreen' | 'lemonchiffon' | 'lightblue' | 'lightcoral' | 'lightcyan' | 'lightgoldenrodyellow' | 'lightgray' | 'lightgreen' | 'lightgrey' | 'lightpink' | 'lightsalmon' | 'lightseagreen' | 'lightskyblue' | 'lightslategray' | 'lightslategrey' | 'lightsteelblue' | 'lightyellow' | 'lime' | 'limegreen' | 'linen' | 'magenta' | 'maroon' | 'mediumaquamarine' | 'mediumblue' | 'mediumorchid' | 'mediumpurple' | 'mediumseagreen' | 'mediumslateblue' | 'mediumspringgreen' | 'mediumturquoise' | 'mediumvioletred' | 'midnightblue' | 'mintcream' | 'mistyrose' | 'moccasin' | 'navajowhite' | 'navy' | 'oldlace' | 'olive' | 'olivedrab' | 'orange' | 'orangered' | 'orchid' | 'palegoldenrod' | 'palegreen' | 'paleturquoise' | 'palevioletred' | 'papayawhip' | 'peachpuff' | 'peru' | 'pink' | 'plum' | 'powderblue' | 'purple' | 'rebeccapurple' | 'red' | 'rosybrown' | 'royalblue' | 'saddlebrown' | 'salmon' | 'sandybrown' | 'seagreen' | 'seashell' | 'sienna' | 'silver' | 'skyblue' | 'slateblue' | 'slategray' | 'slategrey' | 'snow' | 'springgreen' | 'steelblue' | 'tan' | 'teal' | 'thistle' | 'tomato' | 'turquoise' | 'violet' | 'wheat' | 'white' | 'whitesmoke' | 'yellow' | 'yellowgreen';
+
+/** A color of your own names its use and at least one look. */
+export type ThemeOwnColor = ThemeLooks<ThemeOwnPaint> & {
+  /** What the color is for. */
+  use: 'text' | 'graphic' | 'fill';
+  /** The grounds it appears on. */
+  on?: readonly ('canvas' | 'surface' | 'surface-raised' | 'surface-sunken' | 'accent-soft' | 'danger-soft' | 'success-soft' | 'warning-soft' | 'surface-overlay' | 'media-canvas' | 'info-soft' | 'hue-1-soft' | 'hue-2-soft' | 'hue-3-soft' | 'hue-4-soft' | 'hue-5-soft' | 'hue-6-soft' | 'hue-7-soft' | 'hue-8-soft')[];
+};
+
+/** The writable roles, lists and labels. */
+export type ThemeFileRoles = {
+  /** The floor of a page, behind everything. */
+  'canvas'?: 'auto' | ThemeLooks<ThemePaint>;
+  /** What lies on the floor: cards, fields, bars. */
+  'surface'?: 'auto' | ThemeLooks<ThemePaint>;
+  /** A card or panel lifted off a surface. */
+  'surface-raised'?: 'auto' | ThemeLooks<ThemePaint>;
+  /** A field or a group set into the page. */
+  'surface-sunken'?: 'auto' | ThemeLooks<ThemePaint>;
+  /** Thin separators and card borders. */
+  'line'?: 'auto' | ThemeLooks<ThemePaint>;
+  /** Borders of what can be touched: fields, checkboxes. 3:1 on its ground. */
+  'line-strong'?: 'auto' | ThemeLooks<ThemePaint>;
+  /** Text. */
+  'text'?: 'auto' | ThemeLooks<ThemePaint>;
+  /** Secondary text, still to be read. */
+  'text-muted'?: 'auto' | ThemeLooks<ThemePaint>;
+  /** Disabled text and small marks, never words to read. */
+  'text-faint'?: 'auto' | ThemeLooks<ThemePaint>;
+  /** Errors and what destroys something. */
+  'danger'?: ThemePaint | ThemeLooks<ThemePaint>;
+  /** What went well. */
+  'success'?: ThemePaint | ThemeLooks<ThemePaint>;
+  /** What needs care. */
+  'warning'?: ThemePaint | ThemeLooks<ThemePaint>;
+  /** Notices that are neither good nor bad. LingXia uses blue, or your accent when that is blue. */
+  'info'?: ThemePaint | ThemeLooks<ThemePaint>;
+  /** Computed from `canvas`. What the app draws around its pages: window, sidebar, rail. */
+  'shell'?: 'auto' | ThemeLooks<ThemePaint>;
+  /** Computed from `accent`. The colors of charts, up to 8 in order. */
+  'chart'?: ThemePaintList | ThemeLooks<ThemePaintList>;
+  /** Computed to stand apart from each other. The colors of tags and avatars, up to 8 in order. */
+  'hue'?: ThemePaintList | ThemeLooks<ThemePaintList>;
+  /** Computed from `accent`. A main button; in dark it is deeper than `accent`. */
+  'accent-solid'?: ThemePaint | ThemeLooks<ThemePaint>;
+  /** Computed from `accent`. The ground of a selected row or a tag. */
+  'accent-soft'?: 'auto' | ThemeLooks<ThemePaint>;
+  /** Computed to read. Text on `accent-soft`. */
+  'on-accent-soft'?: 'auto' | ThemeLooks<ThemePaint>;
+  /** Computed from `accent`. The ring around what the keyboard is on. */
+  'focus'?: ThemePaint | ThemeLooks<ThemePaint>;
+  /** Computed from `surface-raised`. Menus, dialogs, sheets, and the floor of a page shown as one. */
+  'surface-overlay'?: 'auto' | ThemeLooks<ThemePaint>;
+  /** Computed from `danger`. A button that destroys something; in dark it is deeper than `danger`. */
+  'danger-solid'?: ThemePaint | ThemeLooks<ThemePaint>;
+  /** Computed from `danger`. The ground of an error. */
+  'danger-soft'?: 'auto' | ThemeLooks<ThemePaint>;
+  /** Computed from `success`. The ground of a success message. */
+  'success-soft'?: 'auto' | ThemeLooks<ThemePaint>;
+  /** Computed from `warning`. The ground of a warning. */
+  'warning-soft'?: 'auto' | ThemeLooks<ThemePaint>;
+  /** Computed from `info`. The ground of a notice. */
+  'info-soft'?: 'auto' | ThemeLooks<ThemePaint>;
+  /** LingXia uses black. The color of shadows; each shadow sets its own strength. */
+  'shadow'?: ThemePaint | ThemeLooks<ThemePaint>;
+  /** Computed from `canvas`. What dims the page behind a dialog. */
+  'scrim'?: ThemePaint | ThemeLooks<ThemePaint>;
+  /** Compute LingXia's colors in both looks except where you name them here. The grounds take a light tint of the accent. The accent and your own colors stay. */
+  '*'?: 'auto';
+  /** Text on a fill of your own. */
+  [label: `on-${string}`]: ThemePaint | ThemeLooks<ThemePaint> | undefined;
+};
+
+/** Colors to change, including colors of your own. */
+export type ThemeFileColors = ThemeFileRoles | (ThemeFileRoles & Record<string, ThemeOwnColor | undefined>);
+
+/**
+ * Changes over the product's theme in the format of themes/<id>.json.
+ * Leave a color out and it stays the product's. Write "auto" and LingXia makes it, as if no
+ * file named the color in that look. The usual rules for a color named only in the other
+ * look apply, including for the accent. The six grounds (canvas, surface, surface-raised,
+ * surface-sunken, surface-overlay, shell) then take a light tint of the accent.
+ * With colors: { '*': 'auto' }, this applies to every built-in color under colors in both
+ * looks except where you name it here. The accent and your own colors stay.
+ */
+export interface ThemeFile {
+  /** `solid` draws glass as a plain fill on every device; `auto` leaves it to the device, and undoes a `solid` this theme extends. How glass looks is not a theme's to say. On a desktop, `solid` also makes the sidebar plain `shell`. */
+  'glass'?: 'auto' | 'solid';
+  /** The color of buttons, links and what is selected. LingXia fits a single color to both looks. A look you name is used exactly as you wrote it. */
+  'accent'?: ThemePaint | ThemeLooks<ThemePaint>;
+  /** The other colors, and colors of your own. Grounds, lines and text name their look. A look you name is used exactly. High contrast may move it. */
+  'colors'?: ThemeFileColors;
+  /** The faces of text. "system" is the platform's own. */
+  'font'?: {
+    /** Text; `font-sans`. "system", or a family that the lxapps wearing this theme declare with `@font-face`. */
+    'sans'?: string;
+    /** `font-serif`. "system", or a family that the lxapps wearing this theme declare with `@font-face`. */
+    'serif'?: string;
+    /** Code; `font-mono`. "system", or a family that the lxapps wearing this theme declare with `@font-face`. */
+    'mono'?: string;
+  };
+  /** The sizes of text, each with the height of its line: "16/24". The colors of text are in `colors`. */
+  'text-size'?: {
+    /** `text-xs`. LingXia’s is 12/16. A size alone keeps the proportion. */
+    'xs'?: string | number;
+    /** `text-sm`. LingXia’s is 13/18. A size alone keeps the proportion. */
+    'sm'?: string | number;
+    /** `text-base`. LingXia’s is 15/22. A size alone keeps the proportion. */
+    'base'?: string | number;
+    /** `text-lg`. LingXia’s is 17/24. A size alone keeps the proportion. */
+    'lg'?: string | number;
+    /** `text-xl`. LingXia’s is 20/28. A size alone keeps the proportion. */
+    'xl'?: string | number;
+    /** `text-2xl`. LingXia’s is 24/32. A size alone keeps the proportion. */
+    '2xl'?: string | number;
+    /** `text-3xl`. LingXia’s is 28/34. A size alone keeps the proportion. */
+    '3xl'?: string | number;
+    /** `text-4xl`. LingXia’s is 34/40. A size alone keeps the proportion. */
+    '4xl'?: string | number;
+  };
+  /** How round corners are, in pixels: 0 is square, 10 LingXia’s, 24 the most. The number is the corner of buttons and fields; the others follow. Or single steps: { "lg": 12 }. */
+  'radius'?: number | {
+    /** `rounded-sm`: checkboxes. LingXia’s is 6. */
+    'sm'?: number;
+    /** `rounded-md` and `rounded`: segments. LingXia’s is 8. */
+    'md'?: number;
+    /** `rounded-lg`: buttons and fields. LingXia’s is 10. */
+    'lg'?: number;
+    /** `rounded-xl`: cards. LingXia’s is 14. */
+    'xl'?: number;
+    /** `rounded-2xl`: dialogs. LingXia’s is 20. */
+    '2xl'?: number;
+    /** `rounded-3xl`: the largest, such as a sheet. LingXia’s is 28. */
+    '3xl'?: number;
+  };
+  /** One step of space, in pixels: `p-4` is four of them. LingXia’s is 4. */
+  'spacing'?: number;
+  /** How long movement takes, in milliseconds. */
+  'duration'?: {
+    /** `duration-fast`. LingXia’s is 150. */
+    'fast'?: number;
+    /** `duration-base`. LingXia’s is 200. */
+    'base'?: number;
+    /** `duration-slow`. LingXia’s is 300. */
+    'slow'?: number;
+  };
+  /** How movement starts and ends, as in CSS: "ease-out" or "cubic-bezier(0, 0, 0.2, 1)". */
+  'ease'?: {
+    /** `ease-standard`: what changes in place. */
+    'standard'?: string;
+    /** `ease-enter`: what comes in. */
+    'enter'?: string;
+    /** `ease-exit`: what leaves. */
+    'exit'?: string;
+  };
+}
 
 /** What `lx.supports` answers, one key per capability, rooted at the member it guards. */
 export interface LxFeatureMap {

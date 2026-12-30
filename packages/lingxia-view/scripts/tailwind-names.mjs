@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { compileUtilities } from '../compiler/tailwind.mjs';
 
-export const namesFile = new URL('../../../tools/lingxia-cli/src/theme/tailwind-names.json', import.meta.url);
+export const namesFile = new URL('../../../crates/lingxia-theme/src/reader/tailwind-names.json', import.meta.url);
 const prefixes = ['bg', 'text', 'border', 'outline', 'ring', 'divide', 'fill', 'stroke', 'from', 'via', 'to', 'decoration', 'shadow', 'accent', 'caret', 'placeholder'];
 
 /** `names`: a name to its class. `shades`: what stands before `-50` to `-950`, to its prefix. */

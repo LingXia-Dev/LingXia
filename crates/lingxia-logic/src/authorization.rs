@@ -21,6 +21,12 @@ pub(crate) enum LogicRoute {
     AppContrastPreferenceGet,
     AppContrastPreferenceSet,
     AppContrastPreferenceWatch,
+    AppThemePreferenceGet,
+    AppThemePreferenceSet,
+    AppThemePreferenceWatch,
+    AppThemePreferenceCheck,
+    AppThemePreferenceRepair,
+    AppThemePreferenceWithColor,
     AppDisplayLanguagePreferenceGet,
     AppDisplayLanguagePreferenceSet,
     AppDisplayLanguagePreferenceWatch,
@@ -88,6 +94,12 @@ impl LogicRoute {
         Self::AppContrastPreferenceGet,
         Self::AppContrastPreferenceSet,
         Self::AppContrastPreferenceWatch,
+        Self::AppThemePreferenceGet,
+        Self::AppThemePreferenceSet,
+        Self::AppThemePreferenceWatch,
+        Self::AppThemePreferenceCheck,
+        Self::AppThemePreferenceRepair,
+        Self::AppThemePreferenceWithColor,
         Self::AppDisplayLanguagePreferenceGet,
         Self::AppDisplayLanguagePreferenceSet,
         Self::AppDisplayLanguagePreferenceWatch,
@@ -193,6 +205,12 @@ impl LogicRoute {
             | Self::AppContrastPreferenceGet
             | Self::AppContrastPreferenceSet
             | Self::AppContrastPreferenceWatch
+            | Self::AppThemePreferenceGet
+            | Self::AppThemePreferenceSet
+            | Self::AppThemePreferenceWatch
+            | Self::AppThemePreferenceCheck
+            | Self::AppThemePreferenceRepair
+            | Self::AppThemePreferenceWithColor
             | Self::AppDisplayLanguagePreferenceGet
             | Self::AppDisplayLanguagePreferenceSet
             | Self::AppDisplayLanguagePreferenceWatch => RouteAudience::ControlAppOrSurface,
@@ -247,6 +265,12 @@ impl LogicRoute {
             Self::AppContrastPreferenceGet => "lx.control.preferences.contrast.get",
             Self::AppContrastPreferenceSet => "lx.control.preferences.contrast.set",
             Self::AppContrastPreferenceWatch => "lx.control.preferences.contrast.watch",
+            Self::AppThemePreferenceGet => "lx.control.preferences.theme.get",
+            Self::AppThemePreferenceSet => "lx.control.preferences.theme.set",
+            Self::AppThemePreferenceWatch => "lx.control.preferences.theme.watch",
+            Self::AppThemePreferenceCheck => "lx.control.preferences.theme.check",
+            Self::AppThemePreferenceRepair => "lx.control.preferences.theme.repair",
+            Self::AppThemePreferenceWithColor => "lx.control.preferences.theme.withColor",
             Self::AppDisplayLanguagePreferenceGet => "lx.control.preferences.language.get",
             Self::AppDisplayLanguagePreferenceSet => "lx.control.preferences.language.set",
             Self::AppDisplayLanguagePreferenceWatch => "lx.control.preferences.language.watch",
@@ -765,7 +789,7 @@ mod tests {
             .copied()
             .filter(|route| route.audience() == RouteAudience::ControlAppOrSurface)
             .collect();
-        assert_eq!(shared.len(), 9);
+        assert_eq!(shared.len(), 15);
         assert!(
             shared
                 .iter()

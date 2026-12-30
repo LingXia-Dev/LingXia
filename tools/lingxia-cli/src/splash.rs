@@ -163,7 +163,7 @@ fn edge_color(image: &DynamicImage) -> Option<String> {
 /// The host theme's canvas, light and dark; the built-in theme's without one.
 fn host_ground(project_root: &Path, theme_id: Option<&str>) -> Result<Ground> {
     let pack = match crate::theme::host_theme(project_root, theme_id)? {
-        Some(pack) => pack,
+        Some(theme) => theme.pack,
         None => crate::theme::load(None)?,
     };
     let canvas = |appearance| -> Result<String> {

@@ -19,7 +19,7 @@ fn a_thousand_page_lifetimes_leave_no_registry_or_pack_state() {
             token,
             page,
             worker.clone(),
-            pack(),
+            pack,
             no_chunks(),
             "lx://lxapp/test/".into(),
             shared.clone(),

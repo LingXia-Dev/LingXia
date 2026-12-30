@@ -1,10 +1,11 @@
 // What an editor offers and says in a theme file: the JSON Schemas of an lxapp's `theme.json` and of
-// an app's `themes/<id>.json`. The CLI reads the files itself (tools/lingxia-cli/src/theme/file.rs)
-// and has the last word; a test there holds both to the same keys. Where they differ, no theme people
+// an app's `themes/<id>.json`. The shared reader (lingxia-theme)
+// has the last word. A CLI test holds both to the same keys. Where they differ, no theme people
 // write does: the schema refuses spaces around a value and a ground named twice, the CLI does not.
 
 // VS Code's service ignores what stands beside a `$ref`, sorts by `suggestSortText`, and reads
 // `errorMessage` on a branch of `anyOf`, never on the `anyOf` itself.
+import { namedColors } from '../../packages/lingxia-view/src/style/css-color.js';
 import { groundRoles } from './schema.mjs';
 
 const ref = (name, rest = {}) => ({ ...rest, allOf: [{ $ref: `#/definitions/${name}` }] });
@@ -12,13 +13,15 @@ const sorted = entries => Object.fromEntries(Object.entries(entries)
   .map(([key, value], at) => [key, { ...value, suggestSortText: String(at + 1).padStart(2, '0') }]));
 const refused = errorMessage => ({ not: {}, doNotSuggest: true, errorMessage });
 
-const COLOR = 'A color such as "#2563eb".';
-const ONE = 'A color such as "#2563eb", or { "light": "#1d4ed8", "dark": "#8ab4ff" }.';
+const auto = { enum: ['auto'], description: 'LingXia makes the color as if no file named it in this look.' };
+const automatic = field => ({ anyOf: [auto, field] });
+const COLOR = 'A color such as "#2563eb", or "auto".';
+const ONE = 'A color such as "#2563eb", "auto", or { "light": "#1d4ed8", "dark": "#8ab4ff" }.';
 const NAMED = {
-  ground: 'Name the look, such as { "light": "#ffffff" }. The other stays LingXia\'s.',
-  ink: 'Name the look, such as { "light": "#222222" }. The other stays LingXia\'s.',
+  ground: 'Write "auto" or name the look, such as { "light": "#ffffff" }.',
+  ink: 'Write "auto" or name the look, such as { "light": "#222222" }.',
 };
-const LIST = 'Up to 8 colors in order, such as ["#2563eb", "#c2410c"], or one list for each look.';
+const LIST = '"auto" or up to 8 colors in order, such as ["#2563eb", "#c2410c"], or one list for each look.';
 const RADIUS = 'A number of pixels from 0 to 24, or single steps such as { "lg": 12 }.';
 const SIZE = 'A size and the height of its line such as "16/24", or the size alone.';
 
@@ -37,7 +40,7 @@ const chosen = {
   danger: ['one', 'Errors and what destroys something.'],
   success: ['one', 'What went well.'],
   warning: ['one', 'What needs care.'],
-  info: ['one', 'Notices that are neither good nor bad. Left out: a blue, or your accent when that is blue.'],
+  info: ['one', 'Notices that are neither good nor bad. LingXia uses blue, or your accent when that is blue.'],
 };
 const shell = ['ground', 'Computed from `canvas`. What the app draws around its pages: window, sidebar, rail.'];
 const computed = {
@@ -53,7 +56,7 @@ const computed = {
   'success-soft': ['ground', 'Computed from `success`. The ground of a success message.'],
   'warning-soft': ['ground', 'Computed from `warning`. The ground of a warning.'],
   'info-soft': ['ground', 'Computed from `info`. The ground of a notice.'],
-  shadow: ['plain', 'Black when left out. The color of shadows; each shadow sets its own strength.'],
+  shadow: ['plain', 'LingXia uses black. The color of shadows; each shadow sets its own strength.'],
   scrim: ['plain', 'Computed from `canvas`. What dims the page behind a dialog.'],
 };
 
@@ -86,7 +89,7 @@ const color = errorMessage => ({
   pattern: '^(#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[a-zA-Z]+|[a-zA-Z][a-zA-Z-]*\\(.*\\))$',
 });
 const kept = look => `In ${look}, exactly this. Left out: as if this color were not in the file.`;
-const made = look => `In ${look}, exactly this. Left out: made from the other.`;
+const made = look => `In ${look}, exactly this. If no file names this look, LingXia fits the other look to it.`;
 
 /**
  * The schema of a theme file, `host`: of an app's. `contract` is the View contract's schema, `pack`
@@ -106,8 +109,8 @@ export function themeFileSchema(contract, pack, host) {
   });
   const face = description => ({ description, type: 'string', minLength: 1, maxLength: 64, pattern: '^[^,]+$', patternErrorMessage: 'One family, or "system".' });
   const own = {
-    light: ref('color', { description: made('light'), defaultSnippets: [single] }),
-    dark: ref('color', { description: made('dark'), defaultSnippets: [single] }),
+    light: ref('ownPaint', { description: made('light'), defaultSnippets: [single] }),
+    dark: ref('ownPaint', { description: made('dark'), defaultSnippets: [single] }),
     use: {
       description: 'What it is for; the build checks that it can be read or seen there.',
       enum: ['text', 'graphic', 'fill'],
@@ -127,14 +130,22 @@ export function themeFileSchema(contract, pack, host) {
       errorMessage: '"auto" or "solid".',
     },
     accent: {
-      description: 'The color of buttons, links and what is selected; charts, tags and soft grounds are computed from it. One color is enough: it is made lighter or darker only where it would not read. A look you name is used exactly as you wrote it.',
-      anyOf: [color(ONE), looks('color', made('light'), made('dark'), ONE)],
+      description: 'The color of buttons, links and what is selected. LingXia fits a single color to both looks. A look you name is used exactly as you wrote it.',
+      anyOf: [auto, color(ONE), looks('color', made('light'), made('dark'), ONE)],
       defaultSnippets: snippets.one,
     },
     colors: {
-      description: 'The other colors, and colors of your own. One color is enough: LingXia makes it work in light and dark. Grounds, lines and text name their look. What you leave out is LingXia\'s and goes with what you write; what is computed you may still write. A look you name is used exactly; high contrast is made from both and may move it.',
+      description: 'The other colors, and colors of your own. Grounds, lines and text name their look. A look you name is used exactly. High contrast may move it.',
       type: 'object',
-      properties: { ...sorted(Object.fromEntries(Object.entries(colors).map(([name, each]) => [name, entry(each)]))), ...(host ? {} : { shell: refused('Only the theme of an app has shell; an lxapp sets canvas, the floor of its pages.') }) },
+      properties: {
+        ...sorted(Object.fromEntries(Object.entries(colors).map(([name, each]) => [name, entry(each)]))),
+        ...(host ? {} : { shell: refused('Only the theme of an app has shell; an lxapp sets canvas, the floor of its pages.') }),
+        '*': {
+          enum: ['auto'],
+          description: 'Compute LingXia\'s colors in both looks except where you name them here. The grounds take a light tint of the accent. The accent and your own colors stay.',
+          errorMessage: 'Under colors, "*" takes only "auto" and applies to both looks.',
+        },
+      },
       patternProperties: {
         '^accent$': refused('accent stands beside "colors", at the top of the file.'),
         '^(light|dark)$': refused('The look goes inside the color: "canvas": { "light": "#faf6f0", "dark": "#161210" }.'),
@@ -160,23 +171,23 @@ export function themeFileSchema(contract, pack, host) {
       sans: face(`Text; \`font-sans\`. ${family}`), serif: face(`\`font-serif\`. ${family}`), mono: face(`Code; \`font-mono\`. ${family}`),
     }),
     'text-size': steps('The sizes of text, each with the height of its line: "16/24". The colors of text are in `colors`.', Object.fromEntries(Object.keys(sizes).map(step => [step, {
-      description: `\`text-${step}\`. Default ${sizes[step]}/${heights[step]}. A size alone keeps the proportion.`,
+      description: `\`text-${step}\`. LingXia’s is ${sizes[step]}/${heights[step]}. A size alone keeps the proportion.`,
       anyOf: [{ type: 'string', pattern: '^\\d+(\\.\\d+)?(/\\d+(\\.\\d+)?)?$', patternErrorMessage: SIZE, errorMessage: SIZE }, { type: 'number', exclusiveMinimum: 0, maximum: 1000, errorMessage: SIZE }],
       defaultSnippets: [{ label: `"${sizes[step]}/${heights[step]}"`, body: `\${1:${sizes[step]}}/\${2:${heights[step]}}` }],
     }])), 'Sizes of text by step, such as { "base": "16/24" }.'),
     radius: {
-      description: 'How round corners are, in pixels: 0 is square, 10 the default, 24 the most. The number is the corner of buttons and fields; the others follow. Or single steps: { "lg": 12 }.',
+      description: 'How round corners are, in pixels: 0 is square, 10 LingXia’s, 24 the most. The number is the corner of buttons and fields; the others follow. Or single steps: { "lg": 12 }.',
       anyOf: [
         { type: 'number', minimum: 0, maximum: 24, errorMessage: RADIUS },
         { ...steps('Single corners, in pixels.', Object.fromEntries(Object.entries(corners).map(([step, use]) => [step, {
-          description: `\`rounded-${step}\`${step === 'md' ? ' and `rounded`' : ''}: ${use}. Default ${radii[step]}.`, type: 'number', minimum: 0, maximum: 16384,
+          description: `\`rounded-${step}\`${step === 'md' ? ' and `rounded`' : ''}: ${use}. LingXia’s is ${radii[step]}.`, type: 'number', minimum: 0, maximum: 16384,
         }]))), errorMessage: RADIUS },
       ],
       defaultSnippets: [{ label: '12', description: 'All corners', body: '^${1:12}' }, { label: '{ "lg": 12 }', description: 'Single steps', body: { lg: '^${1:12}' } }],
     },
-    spacing: { description: 'One step of space, in pixels: `p-4` is four of them. Default 4.', type: 'number', exclusiveMinimum: 0, maximum: 64, errorMessage: 'A number of pixels, more than 0.', defaultSnippets: [{ label: '4', body: '^${1:4}' }] },
+    spacing: { description: 'One step of space, in pixels: `p-4` is four of them. LingXia’s is 4.', type: 'number', exclusiveMinimum: 0, maximum: 64, errorMessage: 'A number of pixels, more than 0.', defaultSnippets: [{ label: '4', body: '^${1:4}' }] },
     duration: steps('How long movement takes, in milliseconds.', Object.fromEntries(['fast', 'base', 'slow'].map(step => [step, {
-      description: `\`duration-${step}\`. Default ${times[step]}.`, type: 'number', minimum: 0, maximum: 10000, errorMessage: 'A number of milliseconds, such as 150.',
+      description: `\`duration-${step}\`. LingXia’s is ${times[step]}.`, type: 'number', minimum: 0, maximum: 10000, errorMessage: 'A number of milliseconds, such as 150.',
       defaultSnippets: [{ label: String(times[step]), body: `^\${1:${times[step]}}` }],
     }]))),
     ease: steps('How movement starts and ends, as in CSS: "ease-out" or "cubic-bezier(0, 0, 0.2, 1)".', Object.fromEntries(Object.entries({
@@ -194,12 +205,119 @@ export function themeFileSchema(contract, pack, host) {
     title: host ? 'The theme of an app' : 'The theme of an lxapp',
     type: 'object', additionalProperties: false, errorMessage: 'A theme has no such key.', properties,
     definitions: {
-      color: color(COLOR),
-      ground: looks('color', kept('light'), kept('dark'), NAMED.ground),
-      ink: looks('color', kept('light'), kept('dark'), NAMED.ink),
-      one: { anyOf: [color(ONE), looks('color', made('light'), made('dark'), ONE)] },
-      list,
-      lists: { anyOf: [list, looks('list', made('light'), made('dark'), LIST)] },
+      color: automatic(color(COLOR)),
+      ownPaint: { ...color('Give a color of your own a CSS color.'), not: { enum: ['auto'] } },
+      ground: automatic(looks('color', kept('light'), kept('dark'), NAMED.ground)),
+      ink: automatic(looks('color', kept('light'), kept('dark'), NAMED.ink)),
+      one: { anyOf: [auto, color(ONE), looks('color', made('light'), made('dark'), ONE)] },
+      list: automatic(list),
+      lists: { anyOf: [auto, list, looks('list', made('light'), made('dark'), LIST)] },
     },
   };
+}
+
+/** Logic takes the host file with the base fixed by the product. */
+export function themeFileTypes(contract, pack) {
+  const { properties, definitions } = themeFileSchema(contract, pack, true);
+  const fields = Object.fromEntries(Object.entries(properties).filter(([key]) => !['extends', '$schema'].includes(key)));
+  const quote = name => `'${name}'`;
+  const union = values => values.map(quote).join(' | ');
+  const members = props => Object.entries(props).map(([name, field]) =>
+    `  /** ${field.description} */\n  ${quote(name)}?: ${type(field).replaceAll('\n', '\n  ')};`).join('\n');
+  function type(field) {
+    if (field.allOf) return type(definitions[field.allOf[0].$ref.split('/').at(-1)]);
+    if (field.enum) return union(field.enum);
+    if (field === fields.accent || field === definitions.one) return 'ThemePaint | ThemeLooks<ThemePaint>';
+    if (field === definitions.ground || field === definitions.ink) return "'auto' | ThemeLooks<ThemePaint>";
+    if (field === definitions.lists) return 'ThemePaintList | ThemeLooks<ThemePaintList>';
+    if (field.anyOf) return field.anyOf.map(type).join(' | ');
+    if (field.type === 'array') return `readonly (${type(field.items)})[]`;
+    if (field === fields.colors) return 'ThemeFileColors';
+    if (field.type === 'object') return `{\n${members(field.properties)}\n}`;
+    if (field.type === 'string' || field.type === 'number') return field.type;
+    throw Error('unknown theme file field');
+  }
+  const { colors } = fields;
+  const roles = contract.roles.map(role => role.name);
+  const writable = roles.filter(name => name === 'accent' || Object.hasOwn(colors.properties, name) || /^(chart|hue)-[1-8]$/.test(name));
+  const own = Object.values(colors.patternProperties).find(field => field.properties?.use).properties;
+  const steps = (field, value) => `Record<${union(Object.keys(field.properties))}, ${value}>`;
+  return `
+/** A CSS color or LingXia's choice. */
+export type ThemePaint = 'auto' | (string & {});
+
+/** The colors of a chart or a set of hues, in order. */
+export type ThemePaintList = 'auto' | readonly ThemePaint[];
+
+/** A value in at least one look. */
+export type ThemeLooks<T> = {
+  /** The value in light. */
+  light: T;
+  /** The value in dark. */
+  dark?: T;
+} | {
+  /** The value in light. */
+  light?: T;
+  /** The value in dark. */
+  dark: T;
+};
+
+/** Complete settings in theme file units. Every text size includes its line height. */
+export interface ThemeSettings {
+  /** The family for each face. */
+  font: ${steps(fields.font, 'string')};
+  /** Size and line height as numbers without units, such as '15/22', in pixels. */
+  'text-size': ${steps(fields['text-size'], 'string')};
+  /** Corner radii in pixels. */
+  radius: ${steps(fields.radius.anyOf[1], 'number')};
+  /** Whether to draw glass as a plain fill. */
+  glass: ${type(fields.glass)};
+  /** One step of space in pixels. */
+  spacing: ${type(fields.spacing)};
+  /** Motion times in milliseconds. */
+  duration: ${steps(fields.duration, 'number')};
+  /** CSS timing functions. */
+  ease: ${steps(fields.ease, 'string')};
+}
+
+/** Every role in a resolved host theme, including the computed colors. */
+export type ThemeRole = ${union(roles)};
+
+/** A color the file can change, including your own colors and labels. */
+export type ThemeWritableColor = ${union(writable)} | (string & {});
+
+/** A fixed CSS color for a color of your own. */
+export type ThemeOwnPaint = \`#\${string}\` | \`\${string}(\${string})\` | 'transparent' | ${union(Object.keys(namedColors))};
+
+/** A color of your own names its use and at least one look. */
+export type ThemeOwnColor = ThemeLooks<ThemeOwnPaint> & {
+  /** What the color is for. */
+  use: ${type(own.use)};
+  /** The grounds it appears on. */
+  on?: ${type(own.on)};
+};
+
+/** The writable roles, lists and labels. */
+export type ThemeFileRoles = {
+${members(colors.properties)}
+  /** Text on a fill of your own. */
+  [label: \`on-\${string}\`]: ThemePaint | ThemeLooks<ThemePaint> | undefined;
+};
+
+/** Colors to change, including colors of your own. */
+export type ThemeFileColors = ThemeFileRoles | (ThemeFileRoles & Record<string, ThemeOwnColor | undefined>);
+
+/**
+ * Changes over the product's theme in the format of themes/<id>.json.
+ * Leave a color out and it stays the product's. Write "auto" and LingXia makes it, as if no
+ * file named the color in that look. The usual rules for a color named only in the other
+ * look apply, including for the accent. The six grounds (canvas, surface, surface-raised,
+ * surface-sunken, surface-overlay, shell) then take a light tint of the accent.
+ * With colors: { '*': 'auto' }, this applies to every built-in color under colors in both
+ * looks except where you name it here. The accent and your own colors stay.
+ */
+export interface ThemeFile {
+${members(fields)}
+}
+`;
 }

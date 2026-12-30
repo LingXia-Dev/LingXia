@@ -58,6 +58,7 @@ pub mod device_region;
 mod display_language;
 pub mod host_appearance;
 pub mod host_contrast;
+pub mod host_theme;
 #[cfg_attr(not(feature = "js-appservice"), allow(dead_code))]
 pub(crate) mod launch;
 #[cfg(feature = "js-appservice")]
@@ -1685,10 +1686,11 @@ pub(crate) struct LxAppState {
     more_actions: LxAppMoreActionState,
 
     /// Live theme JSON pushed over `apply_dev_theme(Some(appid), ...)`, cleared on manifest reload.
+    #[cfg(feature = "dev")]
     pub(crate) dev_theme_pack: Option<String>,
 
-    /// The resolved theme, read once per manifest load.
-    pub(crate) theme_looks: Option<Arc<lingxia_theme::ThemeLooks>>,
+    /// Cache only the bundle. An absent theme follows every host change.
+    pub(crate) theme_looks: Option<Option<Arc<lingxia_theme::ThemeLooks>>>,
 }
 
 impl LxAppState {
@@ -1713,6 +1715,7 @@ impl LxAppState {
             open_region: None,
             surfaces: Mutex::new(SurfaceRecords::new()),
             more_actions: LxAppMoreActionState::default(),
+            #[cfg(feature = "dev")]
             dev_theme_pack: None,
             theme_looks: None,
         }
@@ -3702,7 +3705,10 @@ impl LxApp {
         {
             let mut state = self.state.lock().unwrap();
             state.tabbar = tabbar;
-            state.dev_theme_pack = None;
+            #[cfg(feature = "dev")]
+            {
+                state.dev_theme_pack = None;
+            }
             state.theme_looks = None;
             if first_load {
                 state.appearance = LxAppAppearanceState {
@@ -3987,6 +3993,7 @@ impl LxApp {
 
     /// The theme the lxapp bundles (`theme.json`, completed by `lingxia build`), or a live dev push.
     fn read_theme_pack(&self) -> Option<String> {
+        #[cfg(feature = "dev")]
         if let Some(pack) = self.state.lock().unwrap().dev_theme_pack.clone() {
             return Some(pack);
         }
@@ -5413,12 +5420,14 @@ impl LxApp {
         self.cold_restart_app_service()?;
         self.reload_manifest()?;
         self.refresh_live_page_config();
-        // Only a dev bundle changes under open pages, which keep their View and its theme.
+        #[cfg(any(test, feature = "dev"))]
         if self.dev_bundle_root().is_some() {
             self.show_theme();
         } else {
             self.sync_host_ui();
         }
+        #[cfg(not(any(test, feature = "dev")))]
+        self.sync_host_ui();
         // Without Logic a page in a surface has lost nothing, and runs on.
         let logic = self.logic_enabled();
         if logic {
@@ -9027,6 +9036,46 @@ mod manifest_reload_tests {
         );
         assert_eq!(app.role_of(&whole.id, "shell"), None);
         close(whole);
+    }
+
+    #[cfg(feature = "js-appservice")]
+    #[test]
+    fn a_view_takes_the_last_theme_pushed_during_creation() {
+        let _views = crate::headless_views();
+        let temp = tempfile::tempdir().unwrap();
+        let appid = format!("app.example.theme.{}", Uuid::new_v4());
+        write_manifest(
+            temp.path(),
+            &appid,
+            r#"{"appId":"APPID","version":"1.0.0","logic":false,"renderer":"gpu","pages":[
+            {"name":"home","path":"pages/home/index.js"}]}"#,
+        );
+        let app = dev_app(temp.path(), &appid);
+        app.set_status(LxAppSessionStatus::Opened);
+        app.create_page_for_entry("pages/home/index.js");
+        let page = app.get_page("pages/home/index.js").unwrap();
+        page.push_theme(r#"{"name":"first","version":1}"#, 1);
+        page.push_theme(r#"{"name":"second","version":1}"#, 2);
+        let view = Arc::new(FactoryEndpoint::default());
+        page.attach_gpu_view(view.clone()).unwrap();
+        assert_eq!(*view.4.lock().unwrap(), vec![(2, "second".to_owned())]);
+    }
+
+    #[cfg(feature = "js-appservice")]
+    #[test]
+    fn attaching_a_view_does_not_mark_a_later_theme_as_drawn() {
+        let _views = crate::headless_views();
+        let (temp, _app, page) = gpu_factory_fixture();
+        let next = r#"{"name":"second","version":1}"#;
+        page.push_theme(r#"{"name":"first","version":1}"#, 1);
+        std::fs::write(temp.path().join("theme.json"), next).unwrap();
+        let view = Arc::new(FactoryEndpoint::default());
+        page.attach_gpu_view(view.clone()).unwrap();
+        page.push_theme(next, 2);
+        assert_eq!(
+            *view.4.lock().unwrap(),
+            vec![(1, "first".to_owned()), (2, "second".to_owned())]
+        );
     }
 
     #[cfg(feature = "js-appservice")]

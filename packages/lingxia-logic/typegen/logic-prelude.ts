@@ -460,7 +460,7 @@ export interface ControlApi {
    */
   readonly badge: BadgeApi;
 
-  /** The product's language, light/dark and contrast preferences. */
+  /** The product's language, light/dark, contrast and theme preferences. */
   readonly preferences: ControlPreferencesApi;
 
   /** The product-wide cache, reported and cleared for a settings screen. */
@@ -506,6 +506,14 @@ export interface ControlPreferencesApi {
   readonly appearance: AppearancePreferenceApi;
   /** The product's contrast preference; a page reads the contrast in effect from `env.highContrast`. */
   readonly contrast: ContrastPreferenceApi;
+  /** The saved changes. If an update makes them invalid, the product theme shows.
+   * @example
+   * ```ts
+   * const theme = lx.control.preferences.theme;
+   * const usingFallback = theme.check(theme.get()).problems.length > 0;
+   * ```
+   */
+  readonly theme: ThemePreferenceApi;
 }
 
 /** `lx.app`: this lxapp: its identity, tab bar, updates and More actions. */

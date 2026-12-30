@@ -147,6 +147,9 @@ pub struct ThemeConfig {
     /// own render with it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pack: Option<serde_json::Value>,
+    /// Merged before fitting, so a preference can replace a whole color family.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub written: Option<serde_json::Value>,
 }
 
 impl ThemeConfig {
@@ -155,7 +158,8 @@ impl ThemeConfig {
         self.default_appearance = self
             .default_appearance
             .filter(|appearance| *appearance != AppearancePreference::Auto);
-        (self.default_appearance.is_some() || self.pack.is_some()).then_some(self)
+        (self.default_appearance.is_some() || self.pack.is_some() || self.written.is_some())
+            .then_some(self)
     }
 }
 
@@ -945,36 +949,18 @@ pub fn take_pending_campaign() -> Option<(String, u32)> {
         .take_and_close()
 }
 
-/// The host theme a dev session saved, or `Some(None)` once its file is gone, replacing the one
-/// the config shipped.
-static DEV_HOST_PACK: std::sync::RwLock<Option<Option<Arc<str>>>> = std::sync::RwLock::new(None);
+static HOST_PACK: std::sync::RwLock<Option<Arc<str>>> = std::sync::RwLock::new(None);
 
-/// Dev sessions: replace the host theme pack (JSON, completed and checked by the CLI), or with
-/// `None` run without one.
-pub fn set_dev_host_theme_pack(pack: Option<String>) {
-    *DEV_HOST_PACK
-        .write()
-        .unwrap_or_else(|error| error.into_inner()) = Some(pack.map(Arc::from));
+/// Published before the first chrome read, then before each live push.
+pub fn set_host_theme_pack(pack: Option<Arc<str>>) {
+    *HOST_PACK.write().unwrap_or_else(|error| error.into_inner()) = pack;
 }
 
-/// The host theme pack as JSON, if the product ships one.
 pub fn host_theme_pack() -> Option<Arc<str>> {
-    if let Some(pack) = DEV_HOST_PACK
+    HOST_PACK
         .read()
         .unwrap_or_else(|error| error.into_inner())
         .clone()
-    {
-        return pack;
-    }
-    static PACK: OnceLock<Option<Arc<str>>> = OnceLock::new();
-    // The config is set once, so the pack is serialised once it exists.
-    let config = APP_CONFIG.get()?;
-    PACK.get_or_init(|| {
-        serde_json::to_string(config.theme.as_ref()?.pack.as_ref()?)
-            .ok()
-            .map(Arc::from)
-    })
-    .clone()
 }
 
 pub fn product_name() -> Option<&'static str> {
@@ -1624,6 +1610,8 @@ mod tests {
         let theme: ThemeConfig =
             serde_json::from_str(r#"{ "defaultAppearance": "auto" }"#).expect("parse theme");
         assert!(theme.normalized().is_none());
+        let written: ThemeConfig = serde_json::from_str(r#"{ "written": {} }"#).unwrap();
+        assert!(written.normalized().unwrap().written.is_some());
 
         let theme: ThemeConfig = serde_json::from_str(
             r##"{ "defaultAppearance": "auto", "pack": { "name": "ocean", "version": 1 } }"##,

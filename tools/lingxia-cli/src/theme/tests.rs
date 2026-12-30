@@ -317,6 +317,37 @@ fn an_lxapp_writes_over_the_brand_it_starts_from_color_by_color() {
 }
 
 #[test]
+fn a_file_extending_a_wildcard_starts_from_its_reset_colors() {
+    let (dir, theme) = brand_and_app(
+        BRAND,
+        r##"{ "extends": "../shared/reset.json", "colors": { "text": { "light": "#112233" } } }"##,
+    );
+    write(
+        &dir.path().join("shared/reset.json"),
+        r##"{ "extends": "./brand.json", "colors": { "canvas": { "dark": "#000000" }, "*": "auto" } }"##,
+    );
+    let pack = load_lxapp(Some(&theme)).unwrap();
+    let expected = lxapp(
+        r##"{ "accent": "#b6461c", "colors": {
+        "*": "auto", "canvas": { "dark": "#000000" }, "text": { "light": "#112233" }
+    } }"##,
+    )
+    .unwrap();
+    assert_eq!(pack.accent, expected.accent);
+    assert_eq!(pack.appearance, expected.appearance);
+    assert_eq!(pack.colors["coral"].light, hex("#ff7a59"));
+    assert_eq!(
+        look(&pack, Appearance::Light).app["on-coral"],
+        hex("#180805")
+    );
+    assert_eq!(pack.shape.radius["lg"], 16.0);
+    for value in [r##""#123""##, r#"{ "light": "auto" }"#, "{}"] {
+        let error = lxapp(&format!(r#"{{ "colors": {{ "*": {value} }} }}"#)).unwrap_err();
+        assert!(error.contains(r#""*" takes only "auto""#), "{error}");
+    }
+}
+
+#[test]
 fn what_is_equal_to_the_default_still_writes_over_the_brand() {
     let (_dir, theme) = brand_and_app(
         r#"{ "glass": "solid", "spacing": 5, "font": { "sans": "Brand Sans" }, "duration": { "fast": 90 } }"#,
@@ -814,7 +845,7 @@ fn the_schemas_and_the_reader_know_the_same_keys() {
         .iter()
         .map(|(name, _)| (*name).to_owned())
         .collect();
-    colors.extend(["chart".to_owned(), "hue".to_owned()]);
+    colors.extend(["chart".to_owned(), "hue".to_owned(), "*".to_owned()]);
     for text in [
         include_str!("../../schemas/lxapp-theme.schema.json"),
         include_str!("../../schemas/host-theme.schema.json"),
@@ -824,6 +855,10 @@ fn the_schemas_and_the_reader_know_the_same_keys() {
         top.insert("$schema".to_owned());
         assert_eq!(keys(&schema), top);
         assert_eq!(keys(&schema["properties"]["colors"]), colors);
+        assert_eq!(
+            schema["properties"]["colors"]["properties"]["*"]["enum"],
+            serde_json::json!(["auto"])
+        );
         let steps = |key: &str| keys(&schema["properties"][key]);
         assert_eq!(steps("font"), set(&file::SLOTS));
         assert_eq!(steps("text-size"), set(&file::TEXT_STEPS));

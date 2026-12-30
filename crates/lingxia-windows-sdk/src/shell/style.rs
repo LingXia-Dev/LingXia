@@ -235,38 +235,40 @@ fn host_roles(dark: bool) -> Option<HostRoles> {
     {
         return Some(*roles);
     }
-    let roles = resolve_host_roles(dark)?;
+    let roles = resolve_host_roles(&looks, dark, strong);
     *kept = Some((looks, dark, strong, roles));
     Some(roles)
 }
 
-fn resolve_host_roles(dark: bool) -> Option<HostRoles> {
+fn resolve_host_roles(looks: &lingxia_theme::ThemeLooks, dark: bool, strong: bool) -> HostRoles {
     use lingxia_theme::Role;
-    let role = |role| lxapp::theme::host_role(role, dark).map(rgb);
+    let role = |role| rgb(looks.role(role, dark, strong));
     let steps = |ground| {
-        lxapp::theme::host_ground(ground, dark).map(|steps| Steps {
+        let steps = looks.on_ground(ground, dark, strong);
+        Steps {
             hovered: 0xff00_0000 | rgb(steps.hovered),
             pressed: 0xff00_0000 | rgb(steps.pressed),
             selected: rgb(steps.selected),
             line: rgb(steps.line),
-        })
+        }
     };
-    Some(HostRoles {
-        shell: role(Role::Shell)?,
-        on_shell: steps(Role::Shell)?,
-        canvas: role(Role::Canvas)?,
-        on_canvas: steps(Role::Canvas)?,
-        page_edge: lxapp::theme::host_page_edge(dark)
+    HostRoles {
+        shell: role(Role::Shell),
+        on_shell: steps(Role::Shell),
+        canvas: role(Role::Canvas),
+        on_canvas: steps(Role::Canvas),
+        page_edge: looks
+            .page_edge(dark, strong)
             .filter(|edge| edge.0[3] > 0)
             .map(rgb),
-        surface: role(Role::Surface)?,
-        overlay: role(Role::SurfaceOverlay)?,
-        on_overlay: steps(Role::SurfaceOverlay)?,
-        text: role(Role::Text)?,
-        text_muted: role(Role::TextMuted)?,
-        accent: role(Role::Accent)?,
-        line: role(Role::Line)?,
-    })
+        surface: role(Role::Surface),
+        overlay: role(Role::SurfaceOverlay),
+        on_overlay: steps(Role::SurfaceOverlay),
+        text: role(Role::Text),
+        text_muted: role(Role::TextMuted),
+        accent: role(Role::Accent),
+        line: role(Role::Line),
+    }
 }
 
 /// The floor of the host's own pages. `None` without a host theme leaves the caller on its own

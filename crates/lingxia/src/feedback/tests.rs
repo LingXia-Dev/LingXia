@@ -397,6 +397,16 @@ fn the_layer_takes_the_products_contrast_when_it_opens_and_when_it_changes() {
 }
 
 #[test]
+fn a_theme_change_refreshes_the_front_item() {
+    let f = Fixture::new();
+    f.feedback.toast("app.a", toast("Saved", None)).unwrap();
+    f.feedback.theme_changed();
+    let pushed = themes_pushed(&f.surface(0));
+    assert_eq!(pushed.len(), 2);
+    assert_ne!(pushed[0]["revision"], pushed[1]["revision"]);
+}
+
+#[test]
 fn an_lxapp_that_turned_glass_off_gets_no_glass_sheet() {
     let f = Fixture::new();
     f.feedback.toast("app.solid", toast("Saved", None)).unwrap();
