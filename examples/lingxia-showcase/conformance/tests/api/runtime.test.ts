@@ -398,16 +398,24 @@ test('an oversized replacement or failed decoder leaves the last stored snapshot
       await store.set(key, value);
       value.rows[0] = 42;
       const write = await code(() => store.set(key, 'x'.repeat(5 * 1024 * 1024 + 1)));
-      const decode = await code(() => store.get(key, { decode() { throw new Error('wrong schema'); } }));
+      const schemaError = new Error('wrong schema');
+      let propagated = false;
+      try {
+        await store.get(key, { decode() { throw schemaError; } });
+      } catch (error) {
+        propagated = error === schemaError;
+      }
+      let missingCalls = 0;
+      const missing = await store.get(key + '-missing', { decode() { missingCalls++; return false; } });
       const snapshot = await store.get(key);
       const label = await store.get(key, { decode: raw => (raw as { label: string }).label });
-      return { present: await store.has(key), write, decode, snapshot: snapshot ?? null, label: label ?? null };
+      return { present: await store.has(key), write, propagated, missingCalls, absent: missing === undefined, snapshot: snapshot ?? null, label: label ?? null };
     } finally {
       await store.delete(key);
     }
   }, namespace);
   expect(result).toEqual({
-    present: true, write: 'E_INVALID_ARG', decode: 'E_INVALID_DATA',
+    present: true, write: 'E_INVALID_ARG', propagated: true, missingCalls: 0, absent: true,
     snapshot: { label: '零🚀', rows: [0, false, null, ''] }, label: '零🚀',
   });
   expect(await app.logic.eval(({ lx }, key) => lx.storage.has(key), namespace)).toBe(false);
