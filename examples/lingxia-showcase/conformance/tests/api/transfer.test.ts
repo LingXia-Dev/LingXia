@@ -83,45 +83,75 @@ test('stream monotonic download progress across pause and resume', {
   ...pending,
 }, async (t) => {
   const { app, namespace } = bindFixture(t, 'TRANSFER-PROGRESS-001');
+  const trace = encodeURIComponent(namespace + '-' + Date.now());
 
-  const outcome = await app.logic.eval(async ({ lx }, slowUrl): Promise<Caught> => {
+  const outcome = await app.logic.eval({ timeout: 30_000 }, async ({ lx }, slowUrl): Promise<Caught> => {
     try {
       const task = lx.network.download(slowUrl);
       const events: { loaded: number; total: number | null; fraction: number | null }[] = [];
       let pausedAt = -1;
       const iterator = task[Symbol.asyncIterator]();
+      let next = iterator.next();
+      let pausedQuiet = false;
       for (;;) {
-        const step = await iterator.next();
+        const step = await next;
         if (step.done) {
           const waited = await task.result;
-          return { ok: true, value: { events, pausedAt, returnedSize: step.value.size, waitedSize: waited.size } };
+          const bytes = await lx.fs.file(waited.path).bytes();
+          const mismatch = bytes.findIndex((byte, index) => byte !== index % 251);
+          return { ok: true, value: { events, pausedAt, pausedQuiet, returnedSize: step.value.size,
+            waitedSize: waited.size, length: bytes.length, mismatch } };
         }
         events.push({ loaded: step.value.loaded, total: step.value.total ?? null, fraction: step.value.fraction ?? null });
-        if (pausedAt < 0) {
+        if (pausedAt < 0 && step.value.loaded > 0 && step.value.fraction !== 1) {
           pausedAt = events.length;
           await task.pause();
-          await new Promise<void>((resolve) => setTimeout(resolve, 150));
-          await task.resume();
+          // Keep a read outstanding for ten fixture chunks. A no-op pause
+          // would deliver progress (or the final result) during this window.
+          next = iterator.next();
+          try {
+            pausedQuiet = await Promise.race([
+              next.then(() => false),
+              task.result.then(() => false),
+              new Promise<boolean>(resolve => setTimeout(() => resolve(true), 600)),
+            ]);
+          } finally {
+            await task.resume();
+          }
+        } else {
+          next = iterator.next();
         }
       }
     } catch (error) {
       const { code, message, data } = error as { code?: string; message?: string; data?: unknown };
       return { ok: false, code: code ?? '', message: String(message ?? error), data: data ?? null };
     }
-  }, `${httpBase}/slow.bin?size=1200000&chunks=40&delayMs=60&case=${encodeURIComponent(namespace)}`);
+  }, `${httpBase}/slow.bin?size=1200000&chunks=40&delayMs=60&trace=${trace}`);
   if (!outcome.ok) {
     throw new Error(`download progress failed: ${JSON.stringify(outcome)}`);
   }
   const result = outcome.value as {
     events: Array<{ loaded: number; total: number | null; fraction: number | null }>;
     pausedAt: number;
+    pausedQuiet: boolean;
+    length: number;
+    mismatch: number;
     returnedSize: number;
     waitedSize: number;
   };
 
   // Progress keeps flowing after a pause and resume, and never goes backwards.
-  expect(result.pausedAt).toBe(1);
+  expect(result.pausedAt).toBeGreaterThan(0);
+  const resumed = await fetch(`${httpBase}/resume-offset?trace=${trace}`);
+  expect(resumed.status).toBe(200);
+  const offset = await resumed.json() as number;
+  expect(offset, 'resume requested the remaining bytes').toBeGreaterThan(0);
+  expect(offset).toBeLessThan(result.waitedSize);
+  expect(result.pausedQuiet).toBe(true);
+  expect(result.length).toBe(1_200_000);
+  expect(result.mismatch).toBe(-1);
   expect(result.events.length).toBeGreaterThan(result.pausedAt + 1);
+  expect(result.events.slice(result.pausedAt).some(event => event.loaded > result.events[result.pausedAt - 1].loaded)).toBe(true);
   expect(result.events.every((event, index) =>
     index === 0 || event.loaded >= result.events[index - 1].loaded)).toBeTruthy();
   expect(result.events.every((event) => event.total === 1_200_000)).toBeTruthy();

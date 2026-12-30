@@ -52,6 +52,19 @@ test('resumes a slow stream from an HTTP byte range', async () => {
   assert.equal(bytes[bytes.length - 1], 4095 % 251);
 });
 
+test('only a successful range request supplies a single-use resume offset for its transfer', async () => {
+  const url = base + '/slow.bin?trace=a&size=4096&delayMs=0';
+  const offset = async id => (await fetch(base + '/resume-offset?trace=' + id)).json();
+  await (await fetch(url)).arrayBuffer();
+  assert.equal(await offset('a'), 0);
+  await (await fetch(url, { headers: { range: 'bytes=1024-', 'if-range': '"other"' } })).arrayBuffer();
+  assert.equal(await offset('a'), 0);
+  await (await fetch(url, { headers: { range: 'bytes=1024-' } })).arrayBuffer();
+  assert.equal(await offset('b'), 0);
+  assert.equal(await offset('a'), 1024);
+  assert.equal(await offset('a'), 0);
+});
+
 test('truncates a body that promised more', async () => {
   await assert.rejects(async () => {
     const response = await fetch(`${base}/truncated?size=4096`);

@@ -71,6 +71,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 export function createFixtureServer() {
   // Host files for `t.automation.browser.setInputFiles`, which takes
   // absolute paths the spec runtime cannot create itself.
+  const resumed = new Map();
   let uploadDir;
   const uploadFiles = () => {
     uploadDir ??= mkdtempSync(join(tmpdir(), 'lx-browser-files-'));
@@ -121,6 +122,13 @@ export function createFixtureServer() {
         return;
       }
 
+      const trace = url.searchParams.get('trace');
+      if (route === '/resume-offset' && trace) {
+        json(200, resumed.get(trace) ?? 0);
+        resumed.delete(trace);
+        return;
+      }
+
       // Trickled in chunks so a spec can observe progress, pause, and cancel.
       if (route === '/slow' || route === '/slow.bin') {
         const bytes = size(url, 'size', 65536);
@@ -134,6 +142,11 @@ export function createFixtureServer() {
           && requestedOffset < bytes
           && (!request.headers['if-range'] || request.headers['if-range'] === etag);
         const offset = canResume ? requestedOffset : 0;
+        if (trace) {
+          resumed.delete(trace);
+          if (resumed.size >= 128) resumed.delete(resumed.keys().next().value);
+          if (canResume) resumed.set(trace, offset);
+        }
         const payload = complete.subarray(offset);
         const step = Math.ceil(bytes / chunks);
         response.writeHead(canResume ? 206 : 200, {
