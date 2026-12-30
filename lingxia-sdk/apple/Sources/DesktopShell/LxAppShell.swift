@@ -2396,7 +2396,9 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
                 pageInstanceId: pageInstanceId.isEmpty ? nil : pageInstanceId,
                 sessionId: nextSessionId
             )
-        } else if closeWindowWhenEmpty && !tabManager.hasTabs {
+        } else if startupBehavior == .automaticHome && closeWindowWhenEmpty && !tabManager.hasTabs {
+            // App UI owns its window across lxapp session changes. Closing it would
+            // unregister the managed shell and reopen the next session in a second shell.
             window?.close()
         }
     }
