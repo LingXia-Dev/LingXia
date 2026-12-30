@@ -363,6 +363,25 @@ impl DisplayList {
                 } => {
                     let [x, y, w, h] = bounds.map(f64::from);
                     let area = PaintRect::new(x, y, x + w, y + h);
+                    #[cfg(target_env = "ohos")]
+                    if *origin == [bounds[0], bounds[1]]
+                        && let Some(pixels) = super::filtered_canvas::pixels(
+                            &drawing.0, inks, &self.images, [w, h], transform, self.scale,
+                        )
+                    {
+                        let image = super::text::source(&pixels);
+                        glyph_images.insert(Arc::as_ptr(&pixels) as usize, pixels);
+                        context.set_paint(vello_gpu::Image {
+                            image,
+                            sampler: Default::default(),
+                        });
+                        context.set_paint_transform(
+                            Affine::translate((x, y)) * Affine::scale(1.0 / f64::from(self.scale)),
+                        );
+                        context.fill_rect(&area);
+                        context.reset_paint_transform();
+                        continue;
+                    }
                     // A clear erases only the canvas: its drawing then needs a layer of its own.
                     let clears = drawing.0.isolates();
                     if clears {

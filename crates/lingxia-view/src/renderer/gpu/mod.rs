@@ -5,6 +5,8 @@ mod device;
 #[cfg(any(target_os = "android", target_env = "ohos"))]
 pub(crate) use device::video_device;
 mod encode;
+#[cfg(any(target_env = "ohos", test))]
+mod filtered_canvas;
 pub use crate::hls;
 pub(crate) mod images;
 pub(crate) mod kawase;
