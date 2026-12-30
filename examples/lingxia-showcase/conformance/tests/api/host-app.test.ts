@@ -73,11 +73,11 @@ test('set and clear the host app badge without leaving one behind', {
 }, async (t) => {
   const { app } = bindFixture(t, 'HOSTAPP-BADGE-001');
   // Android has no badge surface; HOSTAPP-BADGE-003 covers the refusal.
-  if (!await app.logic.eval(({ lx }) => !!lx.supports('control.badge'))) return;
+  if (!await app.logic.eval(({ lx }) => !!lx.supports('control.badge'))) {
+    return t.skip('the host has no badge surface; HOSTAPP-BADGE-003 checks refusal');
+  }
   t.defer(async () => {
-    await app.logic.eval(async ({ lx }) => {
-      try { await lx.control.badge.clear(); } catch {} return true;
-    });
+    await app.logic.eval(({ lx }) => lx.control.badge.clear());
   });
 
   const painted = await app.logic.eval(async ({ lx }) => {
@@ -104,27 +104,24 @@ test('tell a hidden tray from a shown one in what badge.set reports', {
   app: SHOWCASE_APP_ID,
 }, async (t) => {
   const { app } = bindFixture(t, 'HOSTAPP-BADGE-004');
+  if (!await app.logic.eval(({ lx }) => !!lx.supports('control.badge') && !!lx.supports('control.tray'))) {
+    return t.skip('requires both the tray and badge surfaces');
+  }
   t.defer(async () => {
     await app.logic.eval(async ({ lx }) => {
-      try { await lx.control.badge.clear(); await lx.control.tray.update({ visible: false }); } catch {} return true;
+      try { await lx.control.badge.clear(); }
+      finally { await lx.control.tray.update({ visible: false }); }
+      return true;
     });
   });
 
-  // A declared tray has a status item from the start but stays hidden until
-  // `visible: true`, so "the item took the value" is not "the user can see it".
-  // A host without a tray rejects `E_NOT_SUPPORTED`, which reads as not painted.
-  const hidden = await app.logic.eval(async ({ lx }) => {
-    try { await lx.control.tray.update({ visible: false }); return (await lx.control.badge.set(4, { surface: 'tray' })).painted; } catch { return false; }
-  });
-  const shown = await app.logic.eval(async ({ lx }) => {
-    try { await lx.control.tray.update({ visible: true }); return (await lx.control.badge.set(4, { surface: 'tray' })).painted; } catch { return false; }
-  });
-
-  // A hidden item is never a painted badge, whatever the platform. `shown` is
-  // true only where there is a tray at all, so showing may leave it false --
-  // but it can never go the other way.
-  expect(hidden).toBe(false);
-  expect(shown === true || shown === false).toBe(true);
+  const paint = (visible: boolean) => app.logic.eval(async ({ lx }, visible) => {
+    await lx.control.tray.update({ visible });
+    return (await lx.control.badge.set(4, { surface: 'tray' })).painted;
+  }, visible);
+  expect(await paint(false)).toBe(false);
+  // A visible surface can still decline the badge.
+  expect(typeof await paint(true)).toBe('boolean');
 });
 
 test('reject a surface this platform does not have with E_NOT_SUPPORTED', {

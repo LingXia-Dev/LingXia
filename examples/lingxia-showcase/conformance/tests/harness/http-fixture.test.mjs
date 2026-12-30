@@ -23,6 +23,9 @@ test('serves deterministic bytes with a matching digest', async () => {
 
   const again = Buffer.from(await (await fetch(`${base}/bytes?size=4096`)).arrayBuffer());
   assert.ok(bytes.equals(again), 'the same request must produce the same bytes');
+  const file = Buffer.from(await (await fetch(`${base}/file/a.bin?size=4096`)).arrayBuffer());
+  assert.equal(file.length, 4096);
+  assert.equal(file.findIndex((value, index) => value !== index % 251), -1);
 });
 
 test('trickles a slow stream so progress is observable', async () => {

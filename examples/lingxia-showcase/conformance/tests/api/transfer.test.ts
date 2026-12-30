@@ -29,7 +29,11 @@ test('download a body and read the bytes back out of the sandbox', {
     // transfer rather than starting or re-reporting another one.
     const reawaited = await task.result;
     const stat = await lx.fs.stat(awaited.path);
+    const bytes = await lx.fs.file(awaited.path).bytes();
     return {
+      byteLength: bytes.length,
+      // The HTTP fixture emits a repeating 251-byte sequence.
+      firstMismatch: bytes.findIndex((value, index) => value !== index % 251),
       awaitedSize: awaited.size,
       reawaitedSize: reawaited.size,
       sameUri: reawaited.path === awaited.path,
@@ -43,6 +47,8 @@ test('download a body and read the bytes back out of the sandbox', {
   expect(result.sameUri).toBeTruthy();
   // A download the lxapp cannot read back is not a download.
   expect(result.onDisk).toBe(4096);
+  expect(result.byteLength).toBe(4096);
+  expect(result.firstMismatch).toBe(-1);
   expect(result.managed).toBeTruthy();
 });
 
