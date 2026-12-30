@@ -39,6 +39,8 @@ pub struct Settings {
     /// User override for contrast: `more` raises it everywhere; `None` follows the system.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host_contrast: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host_theme: Option<serde_json::Value>,
 }
 
 static SETTINGS_CACHE: OnceLock<DashMap<String, Settings>> = OnceLock::new();
@@ -223,9 +225,40 @@ pub fn set_host_contrast(
     save(app_data_dir, &settings)
 }
 
+pub fn get_host_theme(app_data_dir: &Path) -> Result<Option<serde_json::Value>, SettingsError> {
+    Ok(load(app_data_dir)?.host_theme)
+}
+
+pub fn set_host_theme(
+    app_data_dir: &Path,
+    preference: Option<&serde_json::Value>,
+) -> Result<(), SettingsError> {
+    let _guard = store_lock()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let mut settings = load(app_data_dir)?;
+    settings.host_theme = preference.cloned();
+    save(app_data_dir, &settings)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_theme_file_round_trips_without_its_base() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path();
+        let choice = serde_json::json!({"colors":{"shell":{"dark":"#1e2c43"}}});
+        set_host_theme(path, Some(&choice)).unwrap();
+        set_host_contrast(path, Some("more")).unwrap();
+        cache().remove(&settings_key(path));
+        assert_eq!(get_host_theme(path).unwrap(), Some(choice));
+        set_host_theme(path, None).unwrap();
+        cache().remove(&settings_key(path));
+        assert!(get_host_theme(path).unwrap().is_none());
+        assert_eq!(load(path).unwrap().host_contrast.as_deref(), Some("more"));
+    }
 
     #[test]
     fn display_language_round_trips_with_other_settings() {

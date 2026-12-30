@@ -18,6 +18,16 @@ what to write.
 }
 ```
 
+Leave a color out and it stays what the file you extend says, or LingXia's. Write `"auto"` and LingXia makes it, as if no
+file named the color in that look. The usual rules for a color named only in the other
+look apply, including for the accent. The six grounds (`canvas`, `surface`, `surface-raised`,
+`surface-sunken`, `surface-overlay`, `shell`) then take a light tint of the accent.
+Use `"auto"` on a list or an entry too. A color of your own needs a CSS color.
+To follow one accent throughout, write `{ "accent": "#0f766e", "colors": { "*": "auto" } }`.
+`"*"` takes only `"auto"` and resets every built-in color under `colors` in both looks.
+A color beside it wins in each look you name. The accent, your own colors and their labels
+stay. A file extending this one starts from that result.
+
 - One color is enough: it is fitted to light and dark. A look you name (`{ "light": … }`, `{ "dark": … }` or both) is used
   exactly; a look left out is filled in; high contrast is made from both and may move it.
 - Grounds, lines and text always name their look: `canvas`, `surface`, `surface-raised`, `surface-sunken`, `line`,

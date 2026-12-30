@@ -1,7 +1,7 @@
 //! Theme roles for native chrome and WebView pages, from the same resolver View pages use.
 
 use lingxia_platform::traits::prelude::*;
-use lingxia_theme::{GroundSteps, Rgba, Role, ThemeLooks, looks, lxapp_pack};
+use lingxia_theme::{GroundSteps, Rgba, Role, ThemeLooks, looks};
 use std::sync::Arc;
 
 /// Whether the product is in high contrast: the user's `more` override, or the system's
@@ -129,65 +129,76 @@ pub fn role_stylesheet(looks: &ThemeLooks, dark: bool, high_contrast: bool) -> S
     format!(":root{{{}}}", declarations(looks, dark, high_contrast))
 }
 
-/// Dev sessions: a saved theme (JSON, completed and checked by the CLI) replaces `appid`'s own
-/// theme, or with `None` the host's, in every open page and its chrome without a rebuild. No
-/// `pack`: the file is gone, and what it stood in front of applies.
-/// Returns how many pages took it. The lxapp's bundle must already carry the new `theme.json`,
-/// so pages opened later read it too.
-pub fn apply_dev_theme(appid: Option<&str>, pack: Option<&str>) -> usize {
-    let apps: Vec<Arc<super::LxApp>> = match appid {
-        Some(appid) => {
-            let app = super::try_get(appid);
-            if let Some(app) = &app {
-                app.state.lock().unwrap().dev_theme_pack =
-                    pack.map(|pack| lxapp_pack(pack.to_owned()));
-            }
-            app.into_iter().collect()
-        }
-        None => {
-            lingxia_host_config::set_dev_host_theme_pack(pack.map(str::to_owned));
-            if let Some(platform) = super::runtime_registry::get_platform() {
-                platform.host_roles_changed();
-            }
-            super::get_lxapps_manager()
-                .map(|manager| {
-                    manager
-                        .lxapps
-                        .iter()
-                        .map(|entry| entry.value().clone())
-                        .collect::<Vec<_>>()
-                })
-                .unwrap_or_default()
-                .into_iter()
-                // An lxapp's own theme is completed from the default, never from the host's.
-                .filter(|app: &Arc<super::LxApp>| app.read_theme_pack().is_none())
-                .collect()
-        }
+#[cfg(feature = "dev")]
+pub fn apply_dev_theme(
+    appid: Option<&str>,
+    pack: Option<&str>,
+    written: Option<serde_json::Value>,
+) -> Result<usize, String> {
+    let Some(appid) = appid else {
+        return super::host_theme::replace_base(pack, written);
     };
-    apps.iter().map(|app| app.show_theme()).sum()
+    let Some(app) = super::try_get(appid) else {
+        return Ok(0);
+    };
+    app.state.lock().unwrap().dev_theme_pack =
+        pack.map(|pack| lingxia_theme::lxapp_pack(pack.to_owned()));
+    Ok(app.show_theme())
+}
+
+pub(super) fn show_host_theme() -> usize {
+    let apps: Vec<_> = super::get_lxapps_manager()
+        .map(|manager| {
+            manager
+                .lxapps
+                .iter()
+                .map(|entry| entry.value().clone())
+                .collect()
+        })
+        .unwrap_or_default();
+    let pages = apps
+        .into_iter()
+        .filter(|app| app.read_theme_pack().is_none())
+        .map(|app| app.push_theme(true))
+        .sum();
+    if let Some(layer) = crate::feedback::feedback_layer() {
+        layer.theme_changed();
+    }
+    if let Some(platform) = super::runtime_registry::get_platform() {
+        platform.host_roles_changed();
+    }
+    pages
 }
 
 /// The id of the `<style>` element holding [`role_stylesheet`].
 const ROLE_STYLE_ID: &str = "lx-roles";
 
 impl super::LxApp {
-    /// Dev sessions: hands every open page the theme it renders with now, and the chrome this
-    /// lxapp's. Returns how many pages took this lxapp's; a plugin's page may have its own.
+    #[cfg(any(test, feature = "dev"))]
     pub(crate) fn show_theme(&self) -> usize {
+        let count = self.push_theme(false);
+        self.ask_for_floors();
+        count
+    }
+
+    fn push_theme(&self, host: bool) -> usize {
         use std::sync::atomic::{AtomicU64, Ordering};
         // Past every seeded pack (revision 0), and rising so a View drops an older push.
         static REVISION: AtomicU64 = AtomicU64::new(0);
         let revision = REVISION.fetch_add(1, Ordering::AcqRel) + 1;
         self.state.lock().unwrap().theme_looks = None;
         self.sync_host_ui();
-        self.ask_for_floors();
         let mut pages = 0;
         for page in self.live_page_instances() {
-            page.push_theme(&page.theme_pack_or_default(), revision);
             let own = page
                 .plugin_id()
                 .is_some_and(|id| self.read_own_plugin_theme_pack(&id).is_some());
-            pages += usize::from(!own);
+            if !host || !own {
+                page.push_theme(&page.theme_pack_or_default(), revision);
+            }
+            if !own {
+                pages += 1;
+            }
         }
         pages
     }
@@ -254,12 +265,13 @@ impl super::LxApp {
 
     /// The looks of the theme this lxapp renders with.
     pub fn theme_looks(&self) -> Arc<ThemeLooks> {
-        if let Some(looks) = self.state.lock().unwrap().theme_looks.clone() {
-            return looks;
-        }
-        let resolved = looks(self.theme_pack().as_deref());
-        self.state.lock().unwrap().theme_looks = Some(resolved.clone());
-        resolved
+        let cached = self.state.lock().unwrap().theme_looks.clone();
+        let own = cached.unwrap_or_else(|| {
+            let own = self.read_theme_pack().map(|pack| looks(Some(&pack)));
+            self.state.lock().unwrap().theme_looks = Some(own.clone());
+            own
+        });
+        own.or_else(host_looks).unwrap_or_else(|| looks(None))
     }
 
     /// The looks of the theme the page at `path` renders with: its owning plugin's own
@@ -288,10 +300,13 @@ impl super::LxApp {
 
     /// Replaces a loaded page's role variables in place after an appearance or contrast change.
     pub(crate) fn role_style_script(&self, path: &str, dark: bool) -> String {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static REVISION: AtomicU64 = AtomicU64::new(0);
+        let revision = REVISION.fetch_add(1, Ordering::Relaxed) + 1;
         let css =
             serde_json::to_string(&self.role_stylesheet_for_path(path, dark)).unwrap_or_default();
         format!(
-            "(function(){{var s=document.getElementById('{ROLE_STYLE_ID}');if(s)s.textContent={css};}})();"
+            "(function(){{var s=document.getElementById('{ROLE_STYLE_ID}');if(s&&!(s.lxRevision>={revision})){{s.lxRevision={revision};s.textContent={css};}}}})();"
         )
     }
 }

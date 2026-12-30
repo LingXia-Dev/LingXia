@@ -15,6 +15,7 @@ pub(crate) mod display_language;
 mod notification;
 pub(crate) use notification::{notification_permission, request_notification_permission};
 mod screenshot;
+mod theme;
 mod update;
 
 /// Host app identity. Everything here is fixed for the life of the process;
@@ -290,6 +291,7 @@ pub(crate) fn init_base(ctx: &JSContext) -> JSResult<()> {
     let preferences = crate::namespace::preferences(ctx)?;
     display_language::init_preferences(ctx, &preferences, None)?;
     contrast::init_host(ctx, &preferences)?;
+    theme::init_host(ctx, &preferences)?;
     appearance::init_host(ctx, &preferences)
 }
 

@@ -133,7 +133,6 @@ pub use lxapp::plugin_page;
 #[cfg(feature = "dev")]
 pub use lxapp::set_dev_bundle_preparer;
 pub use lxapp::set_num_workers;
-pub use lxapp::theme;
 pub use lxapp::{
     AppSessionClass, BROWSER_SYSTEM_APP_ID, BrowserStartInstance, CloseReason,
     CreatePageInstanceRequest, CreatedPageInstance, DisplayLanguageEffectiveSource,
@@ -192,6 +191,7 @@ pub use lxapp::{
     ContrastPreference, HostContrastUpdate, host_contrast_update, initialize_host_contrast,
     set_host_contrast_preference, set_system_high_contrast, system_high_contrast,
 };
+pub use lxapp::{host_theme, theme};
 #[doc(hidden)]
 pub use native_authority::NativeControlPlaneAuthority;
 pub use native_component::{NativeComponentHost, register_native_component_host};

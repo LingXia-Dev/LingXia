@@ -83,6 +83,7 @@ pub trait FeedbackLayer: Send + Sync {
     }
     /// The product's contrast preference changed; every open layer takes it.
     fn contrast_changed(&self);
+    fn theme_changed(&self) {}
     /// Open the layer over `appid`'s window hidden, so its first item shows without the cost of
     /// opening it.
     fn prewarm(&self, appid: &str) {

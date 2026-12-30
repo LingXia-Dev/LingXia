@@ -167,6 +167,8 @@ const argumentShapeExceptions = new Set([
   "defineStore",
   // A file write reads as the platform's: the path, then the payload.
   "lx.fs.write",
+  // An immutable update takes the file, the place and the replacement.
+  "lx.control.preferences.theme.withColor",
 ]);
 // Reading the joined network asks the OS and may need a permission, which a `Live` cannot hold.
 const liveShapeExceptions = new Set(["WifiApi"]);
@@ -181,6 +183,8 @@ const fetchTwin = fields => fields.some(field => ["method", "status", "json"].in
 const viewTwinFields = new Set([
   // The View's `FrameStats.inputToPresent`, which `measureFrames` resolves on the page.
   "PageFramePacing.inputToPresent.count",
+  // Theme file keys also name the corresponding classes.
+  "ThemeFile.duration", "ThemeSettings.duration",
 ]);
 
 function checkMember(member) {
@@ -291,10 +295,15 @@ for (const file of ["src/generated/logic.ts", "src/page.ts", "src/index.ts", "sr
 
 // Literals are read from the declarations, where a union alias such as `HostOs` is spelled out.
 // `BarcodeDetector` names its formats in snake case, and a Web twin keeps them.
+// Theme file keys and role names keep the View contract's spelling.
+const themeRoles = new Set(JSON.parse(readFileSync(resolve(packageDir, "../../contracts/view/schema.json"), "utf8")).roles.map(role => role.name));
 const barcodeFormat = /^(aztec|code_128|code_39|code_93|codabar|data_matrix|ean_13|ean_8|itf|pdf417|qr_code|upc_a|upc_e|unknown)$/;
+let themeType = false;
 for (const line of readFileSync(resolve(packageDir, "src/generated/logic.ts"), "utf8").split("\n")) {
+  if (line.startsWith("export ")) themeType = /^export (type|interface) Theme/.test(line);
   if (/^\s*(\*|\/\/|\/\*)/.test(line) || /Brand\]:/.test(line) || /^\s*import\b|\bfrom '/.test(line)) continue;
   for (const [, literal] of line.matchAll(/'([^'\s]+)'/g)) {
+    if (themeType && (literal === "text-size" || themeRoles.has(literal) || (literal === "*" && line.trimStart().startsWith("'*'?:")))) continue;
     if (/^[A-Z]+$/.test(literal) || /^[a-z0-9]+([A-Z][a-z0-9]*)*$/.test(literal) || barcodeFormat.test(literal)) continue;
     if (/:\/\/|\$\{|\//.test(literal) || /^[a-z][\w.]*\.\w/.test(literal)) continue;
     find("literal-case", `logic.ts:'${literal}'`);

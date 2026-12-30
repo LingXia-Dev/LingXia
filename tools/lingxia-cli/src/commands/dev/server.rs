@@ -1472,7 +1472,12 @@ impl DevServerState {
             eprintln!("  ✗ theme of {app_id} not shipped: {error:#}");
             return;
         }
-        self.push_theme(Some(app_id), pack.as_ref(), &format!("theme of {app_id}"));
+        self.push_theme(
+            Some(app_id),
+            pack.as_ref(),
+            None,
+            &format!("theme of {app_id}"),
+        );
         if webview_css_changed && let Some(pages) = super::webview_swap::all_pages(root, &build_dir)
         {
             match self.rebuild_webview_pages(app_id, root, false, &pages) {
@@ -1546,7 +1551,7 @@ impl DevServerState {
                 return;
             }
         };
-        self.push_theme(None, pack.as_ref(), "host theme");
+        self.push_host(pack.as_ref(), "host theme");
     }
 
     /// A standalone lxapp's template names the host its apps run in: the Runner takes that
@@ -1563,8 +1568,7 @@ impl DevServerState {
             return;
         }
         match crate::commands::template_provider::project_host_theme(&self.project_root) {
-            Ok(Some((file, pack))) => self.push_theme(
-                None,
+            Ok(Some((file, pack))) => self.push_host(
                 Some(&pack),
                 &format!("host theme from the template, {},", file.display()),
             ),
@@ -1574,10 +1578,8 @@ impl DevServerState {
     }
 
     fn push_host_theme_file(&self, file: &Path) {
-        match crate::theme::load(Some(file)) {
-            Ok(pack) => {
-                self.push_theme(None, Some(&pack), &format!("host theme {}", file.display()))
-            }
+        match crate::theme::load_host(file) {
+            Ok(pack) => self.push_host(Some(&pack), &format!("host theme {}", file.display())),
             Err(error) => eprintln!(
                 "  ✗ host theme {}: {error:#}\n  the last good theme stays",
                 file.display()
@@ -1601,10 +1603,25 @@ impl DevServerState {
         }
     }
 
+    fn push_host(&self, theme: Option<&crate::theme::HostTheme>, what: &str) {
+        self.push_theme(
+            None,
+            theme.map(|theme| &theme.pack),
+            theme.map(|theme| &theme.written),
+            what,
+        );
+    }
+
     /// Pushes a theme, or with no `pack` that its file is gone, and says in one line what came of
     /// it. What the app does not take is owed until it connects or comes back.
-    fn push_theme(&self, app_id: Option<&str>, pack: Option<&lingxia_theme::Pack>, what: &str) {
-        let took = self.request_theme(app_id, pack, what);
+    fn push_theme(
+        &self,
+        app_id: Option<&str>,
+        pack: Option<&lingxia_theme::Pack>,
+        written: Option<&lingxia_theme::reader::file::Theme>,
+        what: &str,
+    ) {
+        let took = self.request_theme(app_id, pack, written, what);
         match app_id {
             Some(app_id) if !took => {
                 self.lock_stale().insert(app_id.to_owned());
@@ -1618,13 +1635,14 @@ impl DevServerState {
         &self,
         app_id: Option<&str>,
         pack: Option<&lingxia_theme::Pack>,
+        written: Option<&lingxia_theme::reader::file::Theme>,
         what: &str,
     ) -> bool {
         if self.runtime_sender().is_none() {
             println!("  • {what} saved; the app takes it when it connects");
             return false;
         }
-        let params = serde_json::json!({ "appid": app_id, "pack": pack });
+        let params = serde_json::json!({ "appid": app_id, "pack": pack, "written": written });
         match self.runtime_request(
             lingxia_control_protocol::methods::lxapp::THEME,
             params,

@@ -662,6 +662,7 @@ pub(crate) fn init_with_platform(
     // pinned preference read afterwards would miss the product's first paint.
     // The global app config is not installed yet, so the product's default
     // comes from the validated one in hand.
+    lxapp::host_theme::initialize(&runtime.app_data_dir(), app_config.theme.as_ref());
     lxapp::initialize_host_appearance(
         runtime.as_ref(),
         app_config

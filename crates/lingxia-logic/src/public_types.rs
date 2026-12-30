@@ -617,6 +617,168 @@ rong::js_api! {
     set(preference: ContrastPreference): Promise<void>;
 }"###;
 
+        /// The person's changes over the product's theme. An empty choice reads back as `'auto'`.
+        type ThemePreference = r###"'auto' | ThemeFile"###;
+
+        /// One of the two looks a theme supplies.
+        type ThemeLook = r###"'light' | 'dark'"###;
+
+        /// A flat color name such as `accent`, `canvas`, `chart-3`, `coral` or `on-coral`.
+        type ThemeColorName = r###"ThemeRole | (string & {})"###;
+
+        /// The resolved roles and any colors of your own.
+        type ThemeColors = r###"Readonly<Record<ThemeRole, `#${string}`>> & { readonly [name: string]: `#${string}` | undefined }"###;
+
+        /// A color in one look.
+        type ThemeColorPlace = r###"{
+    /** The color by its flat name. */
+    color: ThemeWritableColor;
+    /** The look of this color. */
+    look: ThemeLook;
+}"###;
+
+        /// The color to change in one or both looks.
+        type ThemeColorEdit = r###"{
+    /** The color by its flat name. */
+    color: ThemeWritableColor;
+    /** Leave this out for both looks. A color that needs only one is then fitted to each. */
+    look?: ThemeLook;
+}"###;
+
+        /// A choice that prevents applying the theme.
+        type ThemeProblem = r###"{
+    /** What a settings page can explain in its own words. */
+    reason: 'invalid' | 'contrast' | 'pressed' | 'selection';
+    /** The checker's explanation for developers. */
+    message: string;
+} & (
+    | {
+        /** The color to change. It may be the ground, so name the pair. */
+        color: ThemeColorName;
+        /** The look that needs the change. */
+        look: ThemeLook;
+        /** The other color of the pair. */
+        against?: ThemeColorName;
+        /** The nearest color that passes, when there is one. */
+        suggested?: `#${string}`;
+        setting?: never;
+    }
+    | {
+        /** The path in the file, such as `radius.lg` or `font.sans`. */
+        setting: string;
+        color?: never;
+        look?: never;
+        against?: never;
+        suggested?: never;
+    }
+)"###;
+
+        /// The accent resembles a status color.
+        type ThemeWarning = r###"{
+    /** The two colors look alike. */
+    reason: 'alike';
+    /** The checker's explanation for developers. */
+    message: string;
+    /** The accent. */
+    color: ThemeColorName;
+    /** The look in which the colors are alike. */
+    look: ThemeLook;
+    /** The status color. */
+    against: ThemeColorName;
+}"###;
+
+        /// A preview as plain data that a page can display directly.
+        type ThemeCheck = r###"{
+    /** Every color as it would appear without high contrast. */
+    colors: {
+        /** The light palette. */
+        light: ThemeColors;
+        /** The dark palette. */
+        dark: ThemeColors;
+    };
+    /** Every other setting, with all steps filled in. */
+    settings: ThemeSettings;
+    /** Lists only colors the choice writes itself, excluding those computed from it or reset by `*` alone. */
+    changed: {
+        /** Changes in light. */
+        light: readonly ThemeColorName[];
+        /** Changes in dark. */
+        dark: readonly ThemeColorName[];
+    };
+    /** Empty when the theme can be applied. */
+    problems: readonly ThemeProblem[];
+    /** Advice that never prevents applying the theme. */
+    warnings: readonly ThemeWarning[];
+}"###;
+
+        /// A written color or setting changed by a repair.
+        type ThemeMove = r###"(ThemeColorPlace & { setting?: never }) | {
+    /** The setting's path in the file, such as `radius.lg`. */
+    setting: string;
+    color?: never;
+    look?: never;
+}"###;
+
+        /// A passing theme and the changes needed to make it pass.
+        type ThemeRepair = r###"{
+    /** The choice to pass to `set`. */
+    theme: ThemeFile;
+    /** What the repair changed or took out, in reading order: grounds, texts, the accent, the rest. Empty when nothing was wrong. */
+    moved: readonly ThemeMove[];
+}"###;
+
+        /// Options for repairing a theme.
+        type ThemeRepairOptions = r###"{
+    /** Hold this color exactly in the given look. */
+    keep?: ThemeColorPlace;
+}"###;
+
+        /// The person's theme over the product's. An lxapp with its own `theme.json` keeps it.
+        /// If a product update breaks the choice, the product's theme shows until the choice is repaired.
+        type ThemePreferenceApi = r###"Omit<Live<ThemePreference>, 'get'> & {
+    /**
+     * What was set. It has no name or id: keep those in your app.
+     * @throws {E_PERMISSION_DENIED} Outside the Control app and control surfaces.
+     */
+    get(): ThemePreference;
+    /**
+     * Preview a theme and what stops it without applying or saving it.
+     * @example
+     * ```ts
+     * import type { ThemeFile } from '@lingxia/logic';
+     * const theme = lx.control.preferences.theme;
+     * const choice: ThemeFile = { accent: '#0f766e', colors: { '*': 'auto' } };
+     * const sample = theme.check(choice);
+     * if (!sample.problems.length) await theme.set(choice);
+     * ```
+     * @throws {E_INVALID_ARG} Expected a theme object or 'auto'.
+     * @throws {E_PERMISSION_DENIED} Outside the Control app and control surfaces.
+     */
+    check(preference: ThemePreference): ThemeCheck;
+    /**
+     * Return a passing theme and what had to change for it.
+     * Return `undefined` when a value is no color or the chosen color cannot be kept exactly.
+     * @throws {E_INVALID_ARG} Expected a theme object or 'auto' and a valid color and look for `keep`.
+     * @throws {E_PERMISSION_DENIED} Outside the Control app and control surfaces.
+     */
+    repair(preference: ThemePreference, options?: ThemeRepairOptions): ThemeRepair | undefined;
+    /**
+     * Copy the theme with one color changed in one or both looks. Use `null` to take the change out.
+     * A look taken out alone may then follow the other one. Leave `look` out to reset both.
+     * The rest of a list and what a color of your own is for stay as they are.
+     * @throws {E_INVALID_ARG} Invalid preference or place, a value that is no string, or a color the file cannot write. `check` reports a string that is no color.
+     * @throws {E_PERMISSION_DENIED} Outside the Control app and control surfaces.
+     */
+    withColor(preference: ThemePreference, place: ThemeColorEdit, value: ThemePaint | null): ThemeFile;
+    /**
+     * Save it as given and show it on open pages. The last of several calls wins.
+     * Use `'auto'` or `{}` to return to the product's theme.
+     * @throws {E_INVALID_ARG} The theme has problems or the preference is invalid.
+     * @throws {E_PERMISSION_DENIED} Outside the Control app and control surfaces.
+     */
+    set(preference: ThemePreference): Promise<void>;
+}"###;
+
         /// What the product's language is set to: `'auto'` follows the system,
         /// or any canonical BCP-47 tag. `string & {}` keeps `'auto'` in
         /// autocomplete while still accepting a tag.

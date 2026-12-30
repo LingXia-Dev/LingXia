@@ -38,8 +38,65 @@ With two colors, each is used as it stands:
 { "accent": { "light": "#0b5fff", "dark": "#6ea8ff" } }
 ```
 
+Leave a color out and it stays what the file you extend says, or LingXia's. Write `"auto"` and LingXia makes it, as if no
+file named the color in that look. The usual rules for a color named only in the other
+look apply, including for the accent. The six grounds (`canvas`, `surface`, `surface-raised`,
+`surface-sunken`, `surface-overlay`, `shell`) then take a light tint of the accent.
+The automatic shell follows the final canvas: a step darker in light, and lighter in dark, where its
+hue shows. You can also use `"auto"` for a chart or hue
+list, an entry, or a label. A color of your own needs a CSS color.
+
+Write `"*": "auto"` inside `colors` to apply that rule to every built-in color there in
+both looks. Only `"auto"` is allowed. A color beside `"*"` wins in each look you name.
+The top-level `accent`, your own colors and their labels stay. A file that extends this
+one starts with those resets in place.
+
 High contrast is made from light and dark. There one of your colors may get lighter or darker, so that everything
 reads; in light and dark it never moves.
+
+## Let a person choose the theme
+
+The Control app and control surfaces can edit the host theme. An accent alone keeps the
+grounds and charts the product wrote. To let the whole look follow one accent, use
+
+```ts
+import type { ThemeFile } from '@lingxia/logic';
+
+const theme = lx.control.preferences.theme;
+const choice: ThemeFile = { accent: '#0f766e', colors: { '*': 'auto' } };
+const sample = theme.check(choice);
+if (!sample.problems.length) await theme.set(choice);
+```
+
+`check` returns plain data you can pass to a page's `set` or `JSON.stringify`.
+`colors.light` and `colors.dark` show normal contrast even when the app uses high contrast.
+`settings` fills in every step. Read `text-size` as numbers without units, with a slash
+between size and line height. A problem names a color and look or a setting such as
+`radius.lg`. The `color` to change may be the ground, so describe the pair as
+“`canvas` and `text`” when explaining a problem. You can use the preview colors and
+`suggested` directly as View colors. Warnings about an accent resembling a status color
+never block saving.
+
+Use the same name throughout, such as `accent`, `chart-3`, `coral` or `on-coral`.
+`theme.withColor(choice, { color: 'chart-3', look: 'dark' }, '#6ea8ff')` returns a copy.
+Omit the look to edit both; one accent or status color is then fitted to each. Pass `null` to remove a change listed in `changed.light` or
+`changed.dark`. These lists cover only colors the choice writes itself, excluding colors
+computed from them or reset by `"*"` alone. Removing a color beside `"*"` gives it back
+to LingXia. Lists and the use and grounds of your own colors stay intact. For another
+setting, spread the choice: `{ ...(choice === 'auto' ? {} : choice), radius: 12 }`.
+
+`theme.repair(choice, { keep: { color: 'accent', look: 'light' } })` returns
+`{ theme, moved }` or `undefined` if a value is no color or the chosen color cannot be
+held exactly. Pass the repaired `theme` to `set`. Each entry in `moved` names a color
+or setting the repair changed or took out, as `{ color, look }` or `{ setting }`. Grounds come first, then texts,
+accent and the rest. A passing choice comes back unchanged with an empty list.
+
+`set` saves the changes as given (up to 64 KB) and updates open pages in call order.
+An lxapp with its own `theme.json` keeps it. `get()` returns what was set without a name
+or id. Keep those alongside the choice in app storage.
+After a product update, the saved choice from `get()` may fail `set`. The product theme
+then shows. Check the choice before offering undo and offer `set('auto')` instead if it
+has problems. An empty choice also restores the product and reads back as `'auto'`.
 
 ## Colors to choose
 

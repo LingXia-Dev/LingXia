@@ -453,22 +453,26 @@ fn resolve_project_from(home: &Path, project_root: &Path) -> Result<Option<Insta
 
 /// The host theme of the template `project_root` was created from, checked, with its file;
 /// `None` when the project names no template or its template no host theme.
-pub fn project_host_theme(project_root: &Path) -> Result<Option<(PathBuf, lingxia_theme::Pack)>> {
+pub fn project_host_theme(
+    project_root: &Path,
+) -> Result<Option<(PathBuf, crate::theme::HostTheme)>> {
     match resolve_project(project_root)? {
         Some(template) => host_theme_of(&template),
         None => Ok(None),
     }
 }
 
-fn host_theme_of(template: &InstalledTemplate) -> Result<Option<(PathBuf, lingxia_theme::Pack)>> {
+fn host_theme_of(
+    template: &InstalledTemplate,
+) -> Result<Option<(PathBuf, crate::theme::HostTheme)>> {
     let Some(theme) = &template.manifest.host.theme else {
         return Ok(None);
     };
     let path = resolve_owned_path(&template.root, theme, "host theme")?;
-    let mut pack = crate::theme::load(Some(&path))
+    let mut pack = crate::theme::load_host(&path)
         .with_context(|| format!("Host theme of template `{}`", template.slug))?;
     // Every template may call its file the same; its slug tells them apart in a log.
-    pack.name.clone_from(&template.slug);
+    pack.pack.name.clone_from(&template.slug);
     Ok(Some((path, pack)))
 }
 

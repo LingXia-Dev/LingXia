@@ -49,6 +49,7 @@ import type {
   CompressVideoTask,
   AppearancePreferenceApi,
   ContrastPreferenceApi,
+  ThemePreferenceApi,
   LanguagePreferenceApi,
   DownloadTask,
   ClipboardApi,
@@ -146,6 +147,7 @@ import type {
   PERMISSION_API,
   PICK_API,
   PREFERENCE_API,
+  THEME_PREFERENCE_API,
   PROFILE_DRIVER_API,
   SCENARIO_API,
   PLUGIN_DRIVER_API,
@@ -190,6 +192,7 @@ export type ManifestGate = [
   AssertTrue<Exact<LanguagePreferenceApi, typeof PREFERENCE_API>>,
   AssertTrue<Exact<AppearancePreferenceApi, typeof PREFERENCE_API>>,
   AssertTrue<Exact<ContrastPreferenceApi, typeof PREFERENCE_API>>,
+  AssertTrue<Exact<ThemePreferenceApi, typeof THEME_PREFERENCE_API>>,
   AssertTrue<Exact<AppLanguageApi, typeof APP_FOLLOW_API>>,
   AssertTrue<Exact<AppAppearanceApi, typeof APP_FOLLOW_API>>,
   AssertTrue<Exact<TabBarApi, typeof TAB_BAR_API>>,
@@ -285,6 +288,7 @@ type RuntimeSurfaceTypes = {
   'lx.control.preferences.language': LanguagePreferenceApi;
   'lx.control.preferences.appearance': AppearancePreferenceApi;
   'lx.control.preferences.contrast': ContrastPreferenceApi;
+  'lx.control.preferences.theme': ThemePreferenceApi;
   'lx.app.language': AppLanguageApi;
   'lx.app.appearance': AppAppearanceApi;
   'lx.app.tabBar': TabBarApi;
