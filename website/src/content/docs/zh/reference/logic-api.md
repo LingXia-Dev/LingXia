@@ -5,7 +5,7 @@ sidebar:
   order: 0
 ---
 
-是的，这里的 **Logic JS API** 指 lxapp 的 Logic context 中可用的 JavaScript / TypeScript 接口，主要入口是全局对象 `lx`。生成的 Reference 还包含 `definePage`、`defineApp`、生命周期、错误、句柄、参数与返回值等完整类型。
+**Logic JS API** 指 lxapp 的 Logic context 中可用的 JavaScript / TypeScript 接口，主要入口是从 `@lingxia/logic` 导入的 `lx`。生成的 Reference 还包含 `definePage`、`defineApp`、生命周期、错误、句柄、参数与返回值等完整类型。
 
 自动生成的 [Logic JS API](../../reference/api/) 参考按能力分组——导航、界面外壳、文件、媒体、设备、网络与宿主应用——列出每个 `lx.*` 成员的已发布签名与参数结构；需要理解架构与实际写法时，先读 [LxApp 页面开发](../../guide/lxapp-pages/)。
 
@@ -28,4 +28,4 @@ sidebar:
 ## 不属于这里的内容
 
 - View 侧框架绑定与 hooks 属于 `@lingxia/webview`（React 用 `@lingxia/webview/react`）。
-- 原生宿主自定义 Rust route 使用 CLI 为具体项目生成的 `@lingxia/native` client，不属于全局 `lx.*` API。
+- 原生宿主自定义 Rust route 使用 CLI 为具体项目生成的 `@lingxia/native` client，不属于 `lx.*` API。

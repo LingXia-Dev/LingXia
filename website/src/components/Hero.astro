@@ -1,11 +1,12 @@
 ---
-import CopyCommand from './CopyCommand.astro';
+import InstallCommand from './InstallCommand.astro';
 import PlatformIcon from './PlatformIcon.astro';
 import Icon from './Icon.astro';
 import { Image } from 'astro:assets';
-import desktopShot from '~/assets/screens/desktop-dashboard-light.webp';
+import desktopShot from '~/assets/screens/desktop-list-detail-light.webp';
 import phoneShot from '~/assets/screens/phone-dashboard-dark.webp';
-import { INSTALL_CMD, GITHUB_URL, guideUrl } from '~/lib/url';
+import { GITHUB_URL, RELEASES_URL, guideUrl } from '~/lib/url';
+import { LINGXIA_VERSION, fill } from '~/lib/release';
 import type { Lang, T } from '~/i18n/ui';
 
 interface Props {
@@ -20,84 +21,52 @@ const platforms = [
   { name: 'macos' as const, label: 'macOS' },
   { name: 'windows' as const, label: 'Windows' },
   { name: 'harmony' as const, label: 'HarmonyOS' },
-  { name: 'linux' as const, label: 'Linux', planned: true },
 ];
 ---
 
-<section class="relative overflow-hidden pt-28 pb-16 sm:pt-36 sm:pb-24">
-  <div class="mx-auto grid max-w-7xl items-center gap-12 px-5 sm:px-8 lg:grid-cols-[0.95fr_1.05fr] lg:gap-8">
-    <!-- Copy column -->
-    <div class="relative z-10 min-w-0 max-w-2xl">
-      <span class="chip reveal">
-        <span class="relative flex h-1.5 w-1.5">
-          <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-jade-400 opacity-75"></span>
-          <span class="relative inline-flex h-1.5 w-1.5 rounded-full bg-jade-400"></span>
-        </span>
-        {t.hero.eyebrow}
-      </span>
+<section class="overflow-hidden pt-28 sm:pt-36">
+  <div class="wrap">
+    <a href={`${RELEASES_URL}/latest`} target="_blank" rel="noopener" class="reveal chip">
+      {fill(t.hero.release, { v: LINGXIA_VERSION })}
+      <span class="inline-flex items-center gap-1 font-semibold text-jade-700">{t.hero.releaseLink}<Icon name="arrow" size={13} /></span>
+    </a>
 
-      <h1 class="reveal mt-6 text-balance font-display text-[2.6rem] font-semibold leading-[1.04] tracking-tight sm:text-6xl lg:text-[3.6rem]" data-delay="60">
-        {t.hero.titleA}<br />
-        <span class="text-gradient">{t.hero.titleB}</span>{t.hero.titleC && <>{' '}{t.hero.titleC}</>}
-      </h1>
+    <h1 class="reveal mt-6 text-balance text-[2.6rem] leading-[1.06] sm:text-[3.6rem] xl:text-[4.5rem]">
+      {t.hero.titleA}<br />
+      <span class="text-jade-600">{t.hero.titleB}</span>
+    </h1>
 
-      <p class="reveal mt-6 max-w-xl text-lg leading-relaxed text-fg-muted" data-delay="120">
-        {t.hero.subtitle}
-      </p>
-
-      <div class="reveal mt-8 flex flex-wrap items-center gap-3" data-delay="180">
-        <a href={guideUrl(lang, 'getting-started')} class="btn btn-primary">
-          {t.hero.ctaPrimary}
-          <Icon name="arrow" size={17} />
-        </a>
-        <a href={GITHUB_URL} target="_blank" rel="noopener" class="btn btn-ghost">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2 0-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17 5 18 5.3 18 5.3c.6 1.7.1 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .5Z"></path>
-          </svg>
-          {t.hero.ctaSecondary}
-        </a>
-      </div>
-
-      <div class="reveal mt-6 max-w-md" data-delay="240">
-        <CopyCommand command={INSTALL_CMD} copyLabel={t.hero.copy} copiedLabel={t.hero.copied} />
-      </div>
-
-      <p class="reveal mt-4 text-sm text-fg-dim" data-delay="300">{t.hero.runtimeNote}</p>
-
-      <div class="reveal mt-7 flex flex-wrap items-center gap-x-5 gap-y-3" data-delay="340">
-        {
-          platforms.map((p) => (
-            <span class={`inline-flex items-center gap-2 text-sm font-medium ${p.planned ? 'text-fg-dim' : 'text-fg-muted'}`} title={p.planned ? t.hero.planned : undefined}>
-              <PlatformIcon name={p.name} size={20} class={p.planned ? 'text-fg-dim' : 'text-jade-600/90'} />
-              {p.label}
-              {p.planned && <span class="rounded-full border border-dashed border-black/20 px-1.5 py-px font-mono text-[0.62rem] font-medium uppercase tracking-wide text-fg-dim">{t.hero.planned}</span>}
-            </span>
-          ))
-        }
-      </div>
-    </div>
-
-    <!-- Visual column: real renderer frames, desktop + phone -->
-    <div class="reveal relative z-10 mx-auto w-full min-w-0 max-w-xl lg:max-w-none" data-delay="200">
-      <div class="relative pb-10 pr-6 sm:pr-14">
-        <figure class="ring-aura overflow-hidden rounded-[1.1rem] border border-black/10 bg-white shadow-2xl shadow-black/15">
-          <div class="flex items-center gap-2 border-b border-black/6 bg-paper-2/80 px-3.5 py-2.5">
-            <span class="h-2.5 w-2.5 rounded-full bg-[#ff5f57]"></span>
-            <span class="h-2.5 w-2.5 rounded-full bg-[#febc2e]"></span>
-            <span class="h-2.5 w-2.5 rounded-full bg-[#28c840]"></span>
-            <span class="ml-2 font-mono text-[0.7rem] text-fg-dim">{t.hero.shotDesktop}</span>
-          </div>
-          <Image src={desktopShot} alt={t.hero.shotDesktop} widths={[640, 960, 1280]} sizes="(min-width: 1024px) 600px, 92vw" class="block h-auto w-full" loading="eager" />
-        </figure>
-
-        <figure class="absolute -bottom-2 right-0 w-[34%] min-w-[8.5rem] overflow-hidden rounded-[1.7rem] border-[5px] border-ink-900 bg-ink-900 shadow-2xl shadow-black/35 sm:w-[30%]">
-          <Image src={phoneShot} alt={t.hero.shotPhone} widths={[240, 360, 480]} sizes="(min-width: 1024px) 190px, 34vw" class="block aspect-[9/17] h-auto w-full object-cover object-top" loading="eager" />
-        </figure>
-
-        <div class="anim-float absolute -bottom-1 left-4 hidden rounded-xl border border-jade-400/30 bg-white/90 px-3 py-1.5 text-xs font-medium text-jade-700 shadow-lg backdrop-blur sm:block">
-          {t.hero.shotBadge}
+    <div class="mt-8 grid gap-x-12 gap-y-8 lg:grid-cols-[1.1fr_0.9fr] lg:items-end">
+      <div class="reveal">
+        <p class="max-w-[36rem] text-[1.12rem] leading-relaxed text-fg-muted">{t.hero.subtitle}</p>
+        <div class="mt-7 flex flex-wrap gap-3">
+          <a href={guideUrl(lang, 'getting-started')} class="btn btn-primary">{t.hero.ctaPrimary}<Icon name="arrow" size={17} /></a>
+          <a href={GITHUB_URL} target="_blank" rel="noopener" class="btn btn-ghost">{t.hero.ctaSecondary}</a>
         </div>
       </div>
+      <div class="reveal min-w-0"><InstallCommand t={t} /></div>
+    </div>
+
+    <ul class="reveal mt-10 flex flex-wrap gap-x-7 gap-y-3 border-t border-line pt-6" aria-label={t.hero.platformsLabel}>
+      {
+        platforms.map((p) => (
+          <li class="inline-flex items-center gap-2 text-sm font-medium text-fg-muted">
+            <PlatformIcon name={p.name} size={20} />
+            {p.label}
+          </li>
+        ))
+      }
+    </ul>
+
+    <div class="reveal relative mt-12 pb-14 sm:mt-14 sm:pb-16">
+      <figure class="window mr-[12%] sm:mr-[9%]">
+        <div class="window-bar"><i></i><i></i><i></i></div>
+        <Image src={desktopShot} alt={t.hero.shotDesktop} widths={[640, 960, 1280, 1600]} sizes="(min-width: 1280px) 1110px, 88vw" class="block h-auto w-full" loading="eager" fetchpriority="high" />
+      </figure>
+      <figure class="phone absolute bottom-0 right-0 w-[31%] sm:w-[21%]">
+        <Image src={phoneShot} alt={t.hero.shotPhone} widths={[240, 360, 540]} sizes="(min-width: 1280px) 255px, 31vw" class="block aspect-[9/18] h-auto w-full object-cover object-top" loading="eager" />
+      </figure>
+      <p class="absolute bottom-0 left-0 max-w-[60%] text-[0.8rem] text-fg-dim sm:bottom-4">{t.hero.shotNote}</p>
     </div>
   </div>
 </section>

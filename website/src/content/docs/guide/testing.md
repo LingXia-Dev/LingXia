@@ -17,7 +17,7 @@ import { test, expect } from '@lingxia/test';
 
 test('saving a note lists it', { start: { page: 'notes' } }, async (t) => {
   await t.app.view.testId('note-title').fill('Groceries');
-  await t.app.view.getByRole('button', { name: 'Save' }).click();
+  await t.app.view.getByRole('button', { name: 'Add' }).click();
   await expect(t.app.view.testId('note-list')).toContainText('Groceries');
 });
 ```

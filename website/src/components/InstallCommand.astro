@@ -1,0 +1,34 @@
+---
+// The install one-liner for macOS or Windows. The visitor's own system is preselected on Windows.
+import CopyCommand from './CopyCommand.astro';
+import { INSTALL_CMD, INSTALL_CMD_WINDOWS } from '~/lib/url';
+import type { T } from '~/i18n/ui';
+
+interface Props {
+  t: T;
+}
+const { t } = Astro.props;
+const systems = [
+  { id: 'macos', label: 'macOS', command: INSTALL_CMD, prompt: '$' },
+  { id: 'windows', label: t.hero.windows, command: INSTALL_CMD_WINDOWS, prompt: '>' },
+];
+---
+
+<div data-tabs data-install>
+  <div role="group" aria-label={t.hero.installLabel} class="flex gap-4 text-sm">
+    {
+      systems.map((s, i) => (
+        <button type="button" data-tab={s.id} aria-pressed={i === 0 ? 'true' : 'false'} class="text-tab">{s.label}</button>
+      ))
+    }
+  </div>
+  <div class="mt-2.5">
+    {
+      systems.map((s, i) => (
+        <div data-panel={s.id} hidden={i !== 0}>
+          <CopyCommand command={s.command} prompt={s.prompt} copyLabel={t.hero.copy} copiedLabel={t.hero.copied} />
+        </div>
+      ))
+    }
+  </div>
+</div>

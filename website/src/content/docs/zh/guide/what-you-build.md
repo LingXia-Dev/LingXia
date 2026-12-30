@@ -15,7 +15,7 @@ LingXia 只有**两种项目形态**。Rust 原生代码是原生宿主内部的
 lingxia new my-lxapp -t lxapp -y
 ```
 
-页面默认是 GPU View；不加 `-y` 时可以改选 WebView 中的 React 或 HTML。状态和平台调用放在逻辑里。`lingxia dev` 在 macOS 或 Windows 的 LingXia Runner 中运行它，`lingxia dev listen` 则在手机上已安装的宿主应用里运行它。
+页面默认是 GPU View；不加 `-y` 时可以改选 WebView 中的 React 或 HTML。状态和平台调用放在逻辑里。`lingxia dev` 在 macOS 或 Windows 的 LingXia Runner 中运行它，`lingxia dev -p android|ios|harmony` 则在已安装开发宿主的手机上运行它。
 
 ## 02 · 原生宿主应用
 
@@ -47,6 +47,8 @@ async fn export(/* … */) { /* 原生工作 */ }
 ```
 
 构建会生成带类型的 `@lingxia/native` 客户端。逻辑在 action 中调用它，再通过 `data` 把结果交给视图；GPU View 从不直接调用路由。WebView 视图也可以直接调用。
+
+要在多个宿主之间共享路由，可以把它们打包成**原生扩展**：一个 crate，宿主添加依赖即可链接。lxapp 声明自己需要哪些扩展，缺少其中任何一个的宿主会拒绝安装它。
 
 ## 如何组合
 

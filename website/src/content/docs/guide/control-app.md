@@ -24,7 +24,7 @@ if (lx.app.info.role !== 'control') return  // offer nothing that needs it
 await lx.control.preferences.appearance.set('dark')
 ```
 
-`lx.app.info.role` is `'control'`, `'controlSurface'` or `'guest'`. `lx.control` exists for every lxapp and refuse the wrong class when called, so check the role before showing UI that depends on them.
+`lx.app.info.role` is `'control'`, `'controlSurface'` or `'guest'`. `lx.control` exists for every lxapp and refuses the wrong class when called, so check the role before showing UI that depends on it.
 
 ## What only the Control app may call
 
@@ -39,7 +39,7 @@ The service environment is not part of `lx`. The Control app and control surface
 
 Everything outside `lx.control` is open to every lxapp. Every lxapp reads what it renders in from `lx.app.language` and `lx.app.appearance`, and a GPU page reads contrast from `env.highContrast`. Updates to the lxapp's own bundle stay on `lx.app.update`.
 
-The terminal's settings, color schemes and fonts are edited only by the bundled Terminal Settings screen, a control surface; they are not part of `lx`, and the Control app opens that screen instead.
+The terminal's settings, color schemes and fonts are edited only by a Terminal Settings screen, a control surface that the host supplies through `terminal.settings` in `lingxia.yaml`. They are not part of the public `lx`; the Control app opens that screen instead.
 
 ## Refusal
 

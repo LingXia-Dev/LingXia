@@ -41,7 +41,9 @@ lingxia new my-browser -t native-app -p windows --main browser --control lxapp -
 
 ## 能力声明与界面区域
 
-使用宿主集成前先声明：`capabilities.browser` 启用应用内浏览器，`terminal` 启用原生终端，`notifications` 启用本地与推送通知，`autostart` 提供由用户控制的开机启动。相机等普通 API 在调用时申请权限，不需要写在这里。
+使用宿主集成前先声明：`capabilities.webview` 允许 WebView 页面和 `<webview>` 元素，`browser`（依赖 `webview`）启用应用内浏览器，`terminal` 在 macOS 和 Windows 上启用原生终端，`notifications` 启用本地与推送通知，`autostart` 提供由用户控制的开机启动。相机等普通 API 在调用时申请权限，不需要写在这里。
+
+浏览器自己的页面（起始页、历史记录、书签、下载、设置）是一个普通的 lxapp，由宿主通过 `browser.webui` 提供；LingXia 不自带，未提供时浏览器会隐藏这些入口。`lingxia.yaml` 和 `lxapp.json` 拒绝未知字段；开发会话之外，明文 `http` 和 `ws` 会被拒绝。
 
 用顶层的 `surfaces:` 列表描述主界面、侧栏（aside）和托盘内容。见 [自适应界面区域](../adaptive-surfaces/)。
 

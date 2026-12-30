@@ -22,8 +22,25 @@ npm run dev      # http://localhost:4321/LingXia/
 - `scripts/gen-logic-api.mjs` reads `packages/lingxia-logic` → `src/content/docs/reference/api/`
 - `scripts/gen-view-docs.mjs` copies `docs/view` → `src/content/docs/view/` and `reference/view/`
 
-Both outputs are gitignored; edit the sources, never the copies. Landing-page screenshots in
-`src/assets/screens/` are frames from Liuli's gallery captures (`packages/liuli/scripts/visual-diff.mjs`).
+Both outputs are gitignored; edit the sources, never the copies.
+
+`src/lib/release.ts` reads the LingXia and Liuli versions and the component counts from
+`packages/` at build time, so the landing page never states them by hand.
+
+## Real frames
+
+Everything that looks like a screen or a terminal on the landing page is recorded, not drawn:
+
+- `src/assets/screens/{phone,desktop}-*.webp` — Liuli's gallery in the Runner, captured with
+  `packages/liuli/scripts/visual-diff.mjs`; the phone frames leave out the band the host's status bar covers.
+- `chart-*.webp` — the plots of Liuli's chart pages, cropped from the same captures.
+- `jinshu-*.webp` — `JinshuEditor` in the Runner on a short document in each language: an agent's direct
+  insert and its suggestion on desktop, the `/` menu on a phone.
+- `src/samples/packing.tsx` — the code sample, with `sample-packing.webp` the same page in the Runner.
+- `src/samples/session.ts` — an `lxdev` session on that page.
+
+Record them again when the look or the output changes. Two things are drawn: the scenes on the
+capability cards (`FeatureArt.astro`), and the shell preview, a schematic of the hosts' layout rules.
 
 ## Structure
 
@@ -37,11 +54,13 @@ website/
 │  ├─ content/docs/        # Starlight guides (EN / 中文) + generated references
 │  ├─ components/          # Landing sections + shared UI
 │  │  └─ Landing.astro     # composes every section for a given language
-│  ├─ layouts/Base.astro   # <head>, SEO/OG, fonts, ambient background
+│  ├─ layouts/Base.astro   # <head>, SEO/OG, fonts
 │  ├─ i18n/ui.ts           # ALL copy, keyed by language (en / zh)
-│  ├─ lib/url.ts           # base-aware links + canonical URLs
+│  ├─ lib/                 # base-aware links, release facts, shell layout rules
+│  ├─ samples/             # recorded code sample and lxdev session
 │  └─ styles/global.css    # Tailwind v4 theme tokens + brand styles
-└─ public/                 # favicon, logo, robots.txt
+│                          # (starlight.css carries them into the docs)
+└─ public/                 # favicon, social card, robots.txt
 ```
 
 ## Editing content
@@ -64,28 +83,22 @@ locale also needs a Starlight locale entry and a matching content tree.
 Colors, fonts, and effects are defined as Tailwind v4 `@theme` tokens in
 [`src/styles/global.css`](src/styles/global.css):
 
-- **Ink** — cool near-black canvas (`--color-ink-*`)
-- **Jade** — primary accent, the "spark in the vessel" (`--color-jade-*`)
-- **Cyan / Iris** — secondary aura
+- **Paper / Line** — warm page background and hairlines
+- **Ink** — text, code and the dark band (`--color-ink-*`)
+- **Jade** — the only accent, the "spark in the vessel" (`--color-jade-*`)
 - Fonts: Space Grotesk (display) · Inter (body) · JetBrains Mono (code),
   all self-hosted via `@fontsource` (no external requests)
 
 ## Brand assets
 
-The LingXia mark is a **jade isometric cube** — 匣 (vessel / module / gem), its
-three faces echoing the View / Logic / Bridge layers, with a luminous core (灵).
+The mark is 凵, the open vessel of 匣, holding a rising jade pearl (灵). Masters and their
+construction are in [`design/`](../design/README.md); this site carries copies.
 
-| Asset | Where | Use |
-| ----- | ----- | --- |
-| Logo (vector) | `src/components/Logo.astro` | nav / footer mark + wordmark |
-| Favicon | `public/favicon.svg` | browser tab |
-| Social card | `public/og.png` (1200×630) | OpenGraph / Twitter |
-| App icon (source) | `design/app-icon-{dark,light}.svg` | full-bleed 1024² for iOS/macOS/Android/Harmony icon sets |
-| App icon (raster) | `public/app-icon.png` (1024²) | quick reference |
-| Logo design rationale | `design/logo-concepts.html` | full brand-mark write-up (concept, construction, color, usage, explored directions) — `open` it in a browser |
-
-App-icon SVGs are full-bleed squares; each platform applies its own corner mask,
-so keep the cube within the centered safe area (already accounted for).
+| Asset | Where | Source |
+| ----- | ----- | ------ |
+| Logo | `src/components/Logo.astro` | `design/app-icon/icon-vessel-glyph.svg` |
+| Favicon | `public/favicon.svg` | same geometry on an ink tile |
+| Social card | `public/og.png` | `design/og/og-source.html`, rendered at 1200×630 |
 
 ## Deployment
 
