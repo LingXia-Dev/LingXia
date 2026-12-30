@@ -677,6 +677,16 @@ impl Presenter for HarmonyAdapter {
 
     fn release_transient(&self) {
         self.scratch.release();
+        let surface = self.gpu.load(Ordering::Acquire);
+        if surface != 0 {
+            // A late draw can refill caches after the page hides. Look up the presenter
+            // after queued draws: teardown can overtake this job and detach it first.
+            crate::render::run(move || {
+                if let Ok(Some(presenter)) = surfaces::presenter(surface) {
+                    lock(&presenter).release_transient();
+                }
+            });
+        }
     }
 }
 
