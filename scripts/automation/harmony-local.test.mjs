@@ -5,14 +5,14 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import test from 'node:test';
-import { focusedHost, harmonyPlan, verify } from './harmony-local.mjs';
+import { feedbackWindow, focusedHost, harmonyPlan, resumedFeedback, verify } from './harmony-local.mjs';
 
 test('Harmony local selections keep device cases, theme behavior and argument decoding mandatory in full', () => {
   const plan = name => harmonyPlan('rev', name);
   const full = plan('full');
   assert.deepEqual(full.selected, []);
   assert.equal(full.readiness, false);
-  for (const profile of ['smoke', 'native', 'graphics', 'view', 'logic', 'perf', 'arguments']) {
+  for (const profile of ['smoke', 'native', 'graphics', 'resume', 'view', 'logic', 'perf', 'arguments']) {
     const { selected } = plan(profile);
     assert.ok(selected.length && new Set(selected).size === selected.length);
     for (const id of selected) assert.ok(full.ids.includes(id), id);
@@ -166,4 +166,21 @@ test('the graphics profile preserves video-to-editor order and reports native de
   assert.equal(result.incidents[1].gapMs, 1357);
   report.cases.reverse();
   assert.ok(read().problems.includes('wrong selection'));
+});
+
+test('a resumed host must retire its old overlay and paint a new one before the first toast', () => {
+  const window = (id, focus = 82) => feedbackWindow('73',
+    `example0 0 73 82 1 1 0 101\n${id ? `lx_gpu_overlay_-${id} 0 73 123 1001 102 0 -1` : ''}\nFocus window: ${focus}`);
+  const trip = { before: window(1), away: window(null, 12), after: window(2) };
+  const sample = { prewarmLeadMs: 130, surfaces: 1, presents: Array(10).fill({ firstMs: null }) };
+  assert(resumedFeedback(trip, sample));
+  for (const change of [{ after: window(1) }, { after: window(null) }, { away: window(1, 12) },
+    { away: window(null) }, { after: { ...window(2), hidden: false } }]) {
+    assert(!resumedFeedback({ ...trip, ...change }, sample));
+  }
+  for (const prewarmLeadMs of [undefined, null, 0, -30, '30']) {
+    assert(!resumedFeedback(trip, { ...sample, prewarmLeadMs }));
+  }
+  assert(!resumedFeedback(trip, { ...sample, presents: Array(10).fill({ firstMs: 12 }) }));
+  assert.throws(() => feedbackWindow('99', 'example0 0 73 82 1\nFocus window: 82'));
 });

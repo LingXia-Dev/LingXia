@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { verifiedOwner } from '../../examples/lingxia-showcase/conformance/tests/scripts/public-surface.mjs';
 import { fullCases, groups, timedCases } from './showcase-plan.mjs';
@@ -9,6 +10,7 @@ import { buildMatrix, writeMatrix } from './showcase-matrix.mjs';
 import { readAttempt } from './showcase-results.mjs';
 import { checkTarget, memory } from './harmony-renderers.mjs';
 import { harmonyEvidenceProblems } from './harmony-evidence.mjs';
+import { attachment } from './device-attachment.mjs';
 import { deviceHealth } from './device-health.mjs';
 import { devicePerf } from './device-perf.mjs';
 
@@ -23,6 +25,7 @@ const graphics = ['TODO-RESTART-001', 'TOP-LAYER-BARS-001', 'TOP-LAYER-BACK-001'
   'a-field-opens-its-suggestions-against-itself-on-focus-and-takes-a-tapped-one-without-blurring-first', 'VIEW-FOCUS-001'];
 const profiles = {
   graphics,
+  resume: ['PERF-TOAST-001'],
   smoke,
   native: [...gestures, 'IME-HARMONY-001', 'KEY-HARMONY-001', 'KEY-HARMONY-002',
     'FOCUS-HARMONY-001', 'FOCUS-HARMONY-002', 'SELECT-HARMONY-001', 'PRESS-HARMONY-001',
@@ -65,6 +68,53 @@ function target(session, serial) {
     sessionCheckout: read('git', '-C', project, 'rev-parse', 'HEAD') };
 }
 
+// WindowManager assigns ZOrd -1 to a minimized sub-window.
+export function feedbackWindow(pid, windows) {
+  const rows = windows.trim().split(/\r?\n/).map(line => line.trim().split(/\s+/));
+  const focus = /^Focus window:\s*(\d+)\s*$/m.exec(windows)?.[1];
+  const own = rows.filter(fields => fields[2] === pid);
+  assert(focus && own.some(fields => fields[0].startsWith('example')), 'Missing host window');
+  const layers = own.filter(fields => fields[0].startsWith('lx_gpu_overlay_'));
+  assert(layers.length <= 1, 'Multiple feedback windows');
+  return { focused: own.some(fields => fields[3] === focus),
+    layer: layers[0]?.[0] ?? null, hidden: layers[0]?.[7] === '-1' };
+}
+
+async function backgroundRoundTrip(serial, pid, out) {
+  const shell = (...args) => execFileSync('hdc', ['-t', serial, 'shell', ...args],
+    { encoding: 'utf8', timeout: 10000 });
+  const read = () => feedbackWindow(pid, shell('hidumper', '-s', 'WindowManagerService', '-a', '-a'));
+  const wait = async (step, accept) => {
+    let state;
+    for (let i = 0; i < 40; i++) {
+      state = read();
+      if (accept(state)) return state;
+      await delay(200);
+    }
+    writeFileSync(join(out, 'resume-failure.json'), JSON.stringify({ pid, step, state }));
+    throw new Error('Unexpected feedback window ' + step + ': ' + JSON.stringify(state));
+  };
+  const before = await wait('before Home', s => s.focused && s.hidden);
+  let away;
+  shell('uitest', 'uiInput', 'keyEvent', 'Home');
+  try {
+    away = await wait('in background', s => !s.focused && s.layer === null);
+  } finally {
+    shell('aa', 'start', '-b', 'app.lingxia.lxapp.example', '-a', 'EntryAbility');
+  }
+  const after = await wait('on return', s => s.focused && s.hidden && s.layer !== before.layer);
+  return { before, away, after };
+}
+
+export function resumedFeedback(trip, sample) {
+  const { before, away, after } = trip ?? {};
+  return !!(before?.focused && before.hidden && before.layer
+    && away?.focused === false && away.layer === null
+    && after?.focused && after.hidden && after.layer && after.layer !== before.layer
+    && Number.isFinite(sample?.prewarmLeadMs) && sample.prewarmLeadMs > 0 && sample.surfaces === 1
+    && sample.presents?.length === 10 && sample.presents[0]?.firstMs === null);
+}
+
 function hostMemory(serial, pid) {
   try {
     const dump = execFileSync('hdc', ['-t', serial, 'shell',
@@ -98,6 +148,16 @@ export function verify(plan, dir) {
     if (item.act_dropped || item.flaky || item.attempts?.length > 1
         || !['passed', 'skipped', 'xfail'].includes(item.status)) problems.add(item.id);
   }
+  if (plan.profile === 'resume') {
+    const id = 'PERF-TOAST-001';
+    try {
+      const sample = attachment(dir, report.cases.find(c => c.id === id), 'toast-latency').data;
+      if (!resumedFeedback(plan.trip, sample)) problems.add(id);
+      result.trip = plan.trip;
+    } catch {
+      problems.add(id);
+    }
+  }
   const incidents = deviceHealth(report);
   for (const event of incidents) problems.add(event.id);
   const performance = plan.ids.includes('PERF-DATA-001') ? devicePerf(report, dir) : [];
@@ -115,13 +175,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (mode === 'plan') {
     const plan = harmonyPlan(execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(), value);
     plan.host = target(session, serial);
+    if (plan.profile === 'resume') plan.trip = await backgroundRoundTrip(serial, plan.host.pid, out);
     plan.hostKiB = hostMemory(serial, plan.host.pid);
     writeFileSync(file, JSON.stringify(plan, null, 2), { flag: 'wx' });
     for (const id of plan.selected) console.log(id);
   } else {
     assert.equal(mode, 'verify');
     const plan = JSON.parse(readFileSync(file, 'utf8'));
-    const result = verify({ ...harmonyPlan(plan.sha, plan.profile), host: plan.host }, join(out, 'harmony'));
+    const result = verify({ ...harmonyPlan(plan.sha, plan.profile), host: plan.host, trip: plan.trip }, join(out, 'harmony'));
     if (value && value !== '0' && !result.problems.length) result.problems.push('runner or coverage failed');
     try {
       const host = target(session, serial);
