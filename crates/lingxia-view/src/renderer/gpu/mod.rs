@@ -2429,6 +2429,33 @@ mod tests {
         }
     }
 
+    #[cfg(not(target_os = "android"))]
+    #[test]
+    #[ignore = "requires a GPU adapter; run explicitly with --features gpu -- --ignored"]
+    fn a_canvas_shadow_preserves_the_source_at_the_canvas_edge() {
+        let mut presenter = Presenter::headless(Context::default()).expect("GPU adapter required");
+        for effect in [
+            "ctx.shadowColor='#0000ff';ctx.shadowOffsetX=16;ctx.shadowOffsetY=16",
+            "ctx.filter='drop-shadow(16px 16px 0 #0000ff)'",
+        ] {
+            let module = crate::session::tests::source(&format!(
+                "function render(){{return h('page',{{style:{{backgroundColor:'#ffffff',paddingTop:37,paddingLeft:13}}}},h('canvas',{{paint:ctx=>{{{effect};ctx.fillStyle='#ff0000';ctx.fillRect(8,8,40,40)}},'aria-label':'Pad',style:{{width:60,height:60}}}}))}}"
+            ));
+            let mut page = crate::ViewSession::new(&module).unwrap();
+            page.layout(240, 240, 2.0).unwrap();
+            page.report_frame_events().unwrap();
+            let display = page.prepare_native(240, 240, 2.0, false, None, Ok).unwrap();
+            let (width, _, gpu) = presenter.draw_offscreen(1, &display).unwrap();
+            let rgb = |x: usize, y: usize| {
+                let start = ((37 + y) * 2 * width as usize + (13 + x) * 2) * 4;
+                &gpu[start..start + 3]
+            };
+            assert_eq!(rgb(12, 12), [255, 0, 0], "{effect}: source");
+            assert_eq!(rgb(56, 56), [0, 0, 255], "{effect}: shadow");
+            assert_eq!(rgb(62, 56), [255, 255, 255], "{effect}: outside canvas");
+        }
+    }
+
     /// A blurred canvas shadow on the GPU against the CPU reference: moved down the page, at
     /// scale 2, in a translated and clipped square as the showcase draws it.
     #[cfg(not(target_os = "android"))]

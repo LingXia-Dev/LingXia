@@ -338,6 +338,8 @@ const halfRed = ([r, g, b]: number[]) => r > 200 && g > 60 && g < 200 && Math.ab
 
 /** The effects canvas's squares, as drawn; the saved picture shows the same. */
 const EFFECT_PROBES: Probe[] = [
+  // Both fills start at (8, 8). A filter clipping the source by its 16-point offset still passes at (20, 20).
+  { square: 0, at: [12, 12], is: RED, what: 'the shadow offset leaves the top-left of the fill intact' },
   { square: 0, at: [20, 20], is: RED, what: 'a shadowed fill draws its shape' },
   { square: 0, at: [56, 56], is: BLUE, what: 'the shadow falls by its offset' },
   { square: 0, at: [66, 12], is: WHITE, what: 'the shadow is only where the shape lands' },
@@ -345,6 +347,7 @@ const EFFECT_PROBES: Probe[] = [
   { square: 1, at: [14, 38], is: grey, what: 'shadowBlur fades the shadow out past the edge' },
   { square: 2, at: [18, 38], is: halfRed, what: 'filter blur softens the edge' },
   { square: 2, at: [4, 38], is: WHITE, what: 'filter blur fades out' },
+  { square: 3, at: [12, 12], is: RED, what: 'drop-shadow leaves the top-left of the fill intact' },
   { square: 3, at: [20, 20], is: RED, what: 'drop-shadow keeps the shape' },
   { square: 3, at: [56, 56], is: BLUE, what: 'drop-shadow falls by its offset' },
   { square: 4, at: [38, 38], is: PINK, what: 'filter opacity halves the fill' },

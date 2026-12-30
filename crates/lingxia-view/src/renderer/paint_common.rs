@@ -240,8 +240,15 @@ macro_rules! paint_canvas {
                     context.set_transform(base);
                     let local = base.inverse().transform_rect_bbox(rect);
                     let clip = Shape::to_path(&local, 0.1);
+                    // Vello shifts the existing clip stack into the filter's source
+                    // viewport. Clip the output before that shift, in parent space.
+                    if mode == 0 && filters.iter().any(|(filter, _)| filter.is_some()) {
+                        context.push_layer(Some(&clip), None, None, None, None);
+                        layers += 1;
+                    }
                     for (filter, opacity) in filters {
-                        context.push_layer(Some(&clip), None, opacity, None, filter);
+                        let bounds = filter.is_none().then_some(&clip);
+                        context.push_layer(bounds, None, opacity, None, filter);
                         layers += 1;
                     }
                 }
