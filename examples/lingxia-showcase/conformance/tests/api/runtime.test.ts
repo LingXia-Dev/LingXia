@@ -373,3 +373,60 @@ test("replace on write, read directories, LxFile.exists/path, and deny escaped p
   expect(absolute.ok).toBeFalsy();
   expect(absolute.code).toBe('E_INVALID_ARG');
 });
+
+test('a failed replacement or decoder leaves the last stored snapshot intact', {
+  id: 'LOGIC-STORAGE-ATOMIC', app: SHOWCASE_APP_ID,
+  covers: ['lx.storage.set', 'lx.storage.get', 'lx.storage.has', 'lx.storage.delete'],
+}, async t => {
+  const { app, namespace } = bindFixture(t, 'LOGIC-STORAGE-ATOMIC');
+  const result = await app.logic.eval(async ({ lx }, key) => {
+    const store = lx.storage;
+    const value = { label: '零🚀', rows: [0, false, null, ''] };
+    const code = async (op: () => Promise<unknown>) => {
+      try { await op(); return 'resolved'; }
+      catch (error) { return (error as { code?: string }).code ?? "unknown"; }
+    };
+    try {
+      await store.set(key, value);
+      value.rows[0] = 42;
+      const write = await code(() => store.set(key, 'x'.repeat(5 * 1024 * 1024 + 1)));
+      const decode = await code(() => store.get(key, { decode() { throw new Error('wrong schema'); } }));
+      const snapshot = await store.get(key);
+      const label = await store.get(key, { decode: raw => (raw as { label: string }).label });
+      return { write, decode, snapshot: snapshot ?? null, label: label ?? null };
+    } finally {
+      await store.delete(key);
+    }
+  }, namespace);
+  expect(result).toEqual({
+    write: 'E_INVALID_ARG', decode: 'E_INVALID_DATA',
+    snapshot: { label: '零🚀', rows: [0, false, null, ''] }, label: '零🚀',
+  });
+  expect(await app.logic.eval(({ lx }, key) => lx.storage.has(key), namespace)).toBe(false);
+});
+
+test('binary copy survives source replacement and removal without sharing bytes', {
+  id: 'LOGIC-FS-BINARY', app: SHOWCASE_APP_ID,
+  covers: ['lx.fs.mkdir', 'lx.fs.write', 'lx.fs.file', 'lx.fs.copy', 'lx.fs.remove', 'lx.fs.exists', 'LxFile.bytes'],
+}, async t => {
+  const { app, namespace } = bindFixture(t, 'LOGIC-FS-BINARY');
+  const result = await app.logic.eval(async ({ lx }, key) => {
+    const fs = lx.fs;
+    const root = fs.userCache + '/' + key;
+    const path = root + '/原件.bin';
+    const copy = root + '/copy.bin';
+    await fs.mkdir(root, { recursive: true });
+    try {
+      const bytes = new Uint8Array([9, 0, 127, 128, 255, 0, 8]);
+      await fs.write(path, bytes.subarray(1, 6));
+      await fs.copy(path, { to: copy });
+      await fs.write(path, new Uint8Array([42]));
+      const replacement = Array.from(await fs.file(path).bytes());
+      await fs.remove(path);
+      return { replacement, exists: await fs.exists(path), copy: Array.from(await fs.file(copy).bytes()) };
+    } finally {
+      await fs.remove(root, { recursive: true });
+    }
+  }, namespace);
+  expect(result).toEqual({ replacement: [42], exists: false, copy: [0, 127, 128, 255, 0] });
+});

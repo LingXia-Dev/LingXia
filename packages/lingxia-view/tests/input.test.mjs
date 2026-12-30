@@ -264,3 +264,29 @@ test('a select takes focus: classes like the editors it sits beside', async () =
   const props = rendered(() => h('select', { 'aria-label': 'Plan', options: [{ value: 'a', label: 'A' }], className: 'border border-line-strong focus:border-focus' })).props;
   assert.deepEqual(props.stateStyles.focus, { borderColor: 'focus' });
 });
+
+test('interleaved composition updates preserve each bound field across renders', () => {
+  reset();
+  const commits = [];
+  const form = () => {
+    const field = (name, text) => h('input', {
+      bind: text,
+      onChange(value, event) {
+        if (!event.composing) commits.push([name, value]);
+      },
+    });
+    return h('view', {}, field('first', useLocal('')), field('second', useLocal('')));
+  };
+  const fields = () => rendered(form).children.map(node => node.props);
+  dispatch(fields()[0].onInput, 'ni', 1, { composing: true });
+  assert.deepEqual(fields().map(field => field.inputValue), ['ni', '']);
+  dispatch(fields()[1].onInput, 'hao', 2, { composing: true });
+  assert.deepEqual(fields().map(field => field.inputValue), ['ni', 'hao']);
+  assert.deepEqual(commits, []);
+  dispatch(fields()[0].onInput, '你', 3);
+  assert.deepEqual(fields().map(field => field.inputValue), ['你', 'hao']);
+  dispatch(fields()[1].onInput, '好', 4);
+  dispatch(fields()[0].onInput, '', 5);
+  assert.deepEqual(commits, [['first', '你'], ['second', '好'], ['first', '']]);
+  assert.deepEqual(fields().map(field => field.inputValue), ['', '好']);
+});

@@ -1045,3 +1045,29 @@ test("array mutators keep returning draft rows through moves and chained edits",
   assert.deepEqual(rows.get().map(row => row.info.n), [6, 2]);
   assert.equal(Object.isFrozen(rows.get()[0].info), true);
 });
+
+test("a nested write publishes only the committed draft to later subscribers", () => {
+  const queue = defineStore({ rows: [{ n: 0 }, { n: 1 }] });
+  const original = queue.get();
+  const seen: number[] = [];
+  const stop = queue.watch(({ rows }) => {
+    if (rows[0].n === 1) queue.update(draft => {
+      const moved = draft.rows.shift()!;
+      moved.n++;
+      draft.rows.unshift(moved);
+    });
+  });
+  const observe = (value: number) => { seen.push(value); };
+  const first = queue.pick(value => value.rows[0].n);
+  const spent = first.watch(observe);
+  spent();
+  const off = first.watch(observe);
+  spent();
+  queue.update(draft => { draft.rows.reverse(); });
+  off();
+  stop();
+  queue.update(draft => { draft.rows[0].n++; });
+  assert.deepEqual(seen, [0, 0, 2]);
+  assert.deepEqual(original.rows, [{ n: 0 }, { n: 1 }]);
+  assert.deepEqual(queue.get().rows, [{ n: 3 }, { n: 0 }]);
+});

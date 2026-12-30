@@ -1,7 +1,7 @@
 import { expect, test } from '@lingxia/test';
 import { openDemo } from './open-demo';
 
-test('editors take text through their accessible names', { covers: ['view:input'], start: openDemo('fields') }, async (t) => {
+test('editors take text through their accessible names', { id: 'VIEW-INPUT-001', covers: ['view:input'], start: openDemo('fields') }, async (t) => {
   const view = t.app.view;
   // Below the fold: the locator reveals the editor before it types.
   await view.getByRole('textbox', { name: 'Amount' }).fill('12');
@@ -21,7 +21,7 @@ test('a double click selects the word under it in a selectable text', { covers: 
   }).toBe(true);
 });
 
-test('a field states required and invalid, names its hint and error, in a group with a tooltip and an alertdialog', { covers: ['view:a11y', 'view:input'], start: openDemo('form') }, async (t) => {
+test('a field states required and invalid, names its hint and error, in a group with a tooltip and an alertdialog', { id: 'VIEW-FORM-001', covers: ['view:a11y', 'view:input'], start: openDemo('form') }, async (t) => {
   const view = t.app.view;
   await expect(view.getByRole('group', { name: 'Delivery' })).toHaveCount(1);
   await expect(view.getByRole('tooltip')).toHaveText('We deliver within the city');
