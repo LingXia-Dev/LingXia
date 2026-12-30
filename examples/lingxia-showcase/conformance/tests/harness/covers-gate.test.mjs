@@ -53,13 +53,24 @@ test('Logic needs the right tag on the passing owner, including platform overrid
   }
   for (const item of owners.values()) {
     item.app_id = expectedApp(item.id);
-    item.observed = requiredReads[item.id] ?? [];
+    item.observed = [...item.covers.filter(tag => tag.startsWith('lx.')), ...(requiredReads[item.id] ?? [])];
     item.covers.push(...item.observed);
   }
   const unrelated = { id: 'UNRELATED', status: 'passed', covers: [...LX_REQUIRED_RUNTIME_SHAPE_NAMES] };
   const cases = [...owners.values(), unrelated];
   const ok = check(t, cases);
   assert.equal(ok.status, 0, ok.stderr);
+  const sheet = owners.get('NAV-SHEET-001');
+  unrelated.observed = [...sheet.observed];
+  unrelated.covers.push(...sheet.covers);
+  for (const invalid of [
+    { app_id: 'other' }, { assertions: [] }, { assertions: [{ passed: false }] },
+    { observed: sheet.observed.filter(key => key !== 'lx.nav.open') },
+  ]) {
+    const bad = check(t, cases.map(c => c === sheet ? { ...c, ...invalid } : c));
+    assert.equal(bad.status, 1, bad.stderr);
+    assert.match(bad.stderr, /lx.nav.open \(NAV-SHEET-001\)/);
+  }
   owners.get('NAV-REUSE-001').status = 'skipped';
   unrelated.covers.push('lx.nav.go', 'PageHandle.opened', 'lx.nav.open');
   owners.get('NAV-SHEET-001').covers = [];

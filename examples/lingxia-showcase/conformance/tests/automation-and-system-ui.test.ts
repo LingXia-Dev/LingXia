@@ -78,6 +78,11 @@ test('system.answer() and system.requests() cover external system dialogs withou
       lx.pick.capture({ kind: 'image' }),
     );
     expect(captureCancel).toEqual({ status: 'canceled' });
+  } else {
+    const refusal = await t.app.logic.eval(({ lx }) =>
+      lx.pick.capture({ kind: 'image' }).then(() => 'resolved', error => error.code),
+    );
+    expect(refusal).toBe('E_NOT_SUPPORTED');
   }
 
   // 5. pick.code ok
