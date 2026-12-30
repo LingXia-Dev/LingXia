@@ -57,6 +57,7 @@ export const interactions = {
 
 // The runner's eval recorder must see the owner reach its own API.
 export const requiredReads = {
+  'FS-PICK-IMAGES': ['lx.pick.file', 'lx.pick.media', 'lx.pick.capture'],
   'FS-PICK-MULTIPLE': ['lx.pick.files'],
   'LOGIC-GUEST-CONTROL': ['lx.control.update.claim', 'lx.control.exit'],
   'ANDROID-PICK-DIRECTORY-001': ['lx.pick.directory'],

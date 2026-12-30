@@ -292,3 +292,48 @@ test('multiple picks preserve selection order, names and bytes across a canceled
   const calls = (await f.app.system.requests()).filter(c => c.kind === 'pick.file');
   expect(calls.map(c => c.request.multiple)).toEqual([true, true]);
 });
+
+test('booked file, library and camera choices return the selected image bytes in order', {
+  id: 'FS-PICK-IMAGES', app: SHOWCASE_APP_ID,
+  covers: ['lx.pick.file', 'lx.pick.media', 'lx.pick.capture', 'lx.fs.file', 'LxFile.bytes'],
+}, async t => {
+  const f = await fixture(t, 'FS-PICK-IMAGES');
+  const images = [
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC',
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  ];
+  const { expected, camera } = await f.app.logic.eval(async ({ lx }, dir, images) => {
+    const expected = [];
+    for (const [index, image] of images.entries()) {
+      const path = dir + '/' + index + '.png';
+      await lx.fs.write(path, image, { encoding: 'base64' });
+      const bytes = Array.from(await lx.fs.file(path).bytes());
+      expected.push({ bytes, type: 'image/png', size: bytes.length });
+    }
+    return { expected, camera: lx.supports('pick.camera') };
+  }, f.dir, images);
+  const paths = images.map((_, index) => f.nativeDir + '/' + index + '.png');
+  await f.app.system.answer('pick.file', { files: [paths[0]] });
+  await f.app.system.answer('pick.media', { files: [paths[1], paths[0]] });
+  if (camera) await f.app.system.answer('pick.capture', { files: [paths[1]] });
+  const actual = await f.app.logic.eval(async ({ lx }) => {
+    const read = async (file: { path: string; size: number; type: string }) => ({
+      bytes: Array.from(await lx.fs.file(file.path).bytes()), type: file.type, size: file.size,
+    });
+    const single = await lx.pick.file();
+    const library = await lx.pick.media({ kinds: ['image'], limit: 2 });
+    if (single.status !== 'ok' || library.status !== 'ok') throw Error('booked image selection canceled');
+    const files = await Promise.all(library.files.map(read));
+    const capture = await lx.pick.capture({ kind: 'image' }).then(
+      async result => result.status === 'ok' ? read(result.file) : 'canceled',
+      error => error.code,
+    );
+    return { single: await read(single.file), files, capture };
+  });
+  expect(actual.single).toEqual(expected[0]);
+  expect(actual.files).toEqual([expected[1], expected[0]]);
+  expect(actual.capture).toEqual(camera ? expected[1] : 'E_NOT_SUPPORTED');
+  const calls = await f.app.system.requests();
+  expect(calls.map(c => c.kind)).toEqual(camera ? ['pick.file', 'pick.media', 'pick.capture'] : ['pick.file', 'pick.media']);
+  expect(calls[0].request.multiple).toBe(false);
+});
