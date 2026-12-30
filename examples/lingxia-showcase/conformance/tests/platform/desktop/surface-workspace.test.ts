@@ -2122,6 +2122,7 @@ test('keeps a dynamic app handle synchronized and closes its workspace atomicall
   let closed: DynamicClose | undefined;
   let chatMain: DesktopWindowInfo | undefined;
   let browserTabId: string | undefined;
+  let startTabId: string | undefined;
   try {
     const rejected = await automationPhase('validate dynamic app surface contract', () => app.logic.eval({ timeout: 30_000 }, async ({ lx }) => {
       type Rejection = { code: string; detail: string };
@@ -2293,7 +2294,7 @@ test('keeps a dynamic app handle synchronized and closes its workspace atomicall
     // A main browser tab is a main of its own: opening it selects it, so dynamic
     // Chat hides as any unselected main does. A retained handle.show() selects
     // Chat again and restores the same physical Chat WebView.
-    browserTabId = (await browser.open({ url: 'about:blank' })).tab;
+    browserTabId = (await browser.open({ url: rootMain ? OFF_START_URL : 'about:blank' })).tab;
     await waitForValue(async () => {
       const current = await browser.current();
       return current?.tabId === browserTabId ? current : undefined;
@@ -2316,6 +2317,19 @@ test('keeps a dynamic app handle synchronized and closes its workspace atomicall
         browserCoverMain,
         () => desktop.windows(),
       );
+      // A new blank tab shows its GPU start page. Neither its underlying
+      // WebView nor either outgoing main may cover the start page or Chat.
+      startTabId = (await browser.open({ url: 'about:blank' })).tab;
+      let clear = false;
+      const startWindows = await waitForValue(async () => {
+        const current = await browser.current();
+        const windows = await desktop.windows();
+        // A single empty sample can be the handoff between the two tabs.
+        const previous = clear;
+        clear = current?.tabId === startTabId && visibleHostWebViews(host!, windows).length === 0;
+        return previous && clear ? windows : undefined;
+      }, 'the GPU start page covers the blank tab and the previous main');
+      expectSingleWorkspaceHost(host, startWindows);
     } else {
       await waitForValue(async () => (
         await visibleChatInputAxNode(desktop, host!) ? undefined : true
@@ -2353,6 +2367,7 @@ test('keeps a dynamic app handle synchronized and closes its workspace atomicall
         'dynamic Chat physically replaces its browser cover through handle.show()',
       );
     }
+    if (startTabId) await browser.close({ tab: startTabId });
     await browser.close({ tab: browserTabId });
     browserTabId = undefined;
 
@@ -4583,7 +4598,13 @@ async function dragAsideTabToSidebar(
     from = regionCenter([chip.rect.x, chip.rect.y, chip.rect.w, chip.rect.h]);
   }
   await desktop.window.focus({ window: host.id });
-  await desktop.pointer.drag({ from, to: sidebarDropPoint(platform, host) });
+  try {
+    await desktop.pointer.drag({ from, to: sidebarDropPoint(platform, host) });
+  } finally {
+    // Windows page presses leave the hardware pointer in place. A drop on the rail
+    // can otherwise hold a sidebar popup over later pages after the host is resized.
+    if (platform === 'windows') await parkPointerOverContent(desktop, host).catch(() => undefined);
+  }
 }
 
 /** Press the main navigation bar's Back button above the page showing `anchor`. */
