@@ -169,7 +169,7 @@ fn a_selectable_far_down_a_long_page_selects_after_a_scroll() {
 }
 
 /// Realizing selectables copies no paragraph: 2,000 of them take one layout per distinct text,
-/// and twice the paragraphs take about twice the build.
+/// and eight times the paragraphs take about eight times the build.
 #[test]
 fn selectables_share_their_layouts_and_scale_linearly() {
     let page = |count: usize| {
@@ -184,12 +184,12 @@ fn selectables_share_their_layouts_and_scale_linearly() {
         let display = session.layout(320, 640, 1.0).unwrap();
         (started.elapsed(), display)
     };
-    let (mut half, _) = build(1000);
-    let (mut full, display) = build(2000);
+    let (mut few, _) = build(250);
+    let (mut many, display) = build(2000);
     // A pause of the machine only ever adds: the smallest of several is the work itself.
     for _ in 0..4 {
-        half = half.min(build(1000).0);
-        full = full.min(build(2000).0);
+        few = few.min(build(250).0);
+        many = many.min(build(2000).0);
     }
     let selectables: Vec<_> = display.retained.selectables.iter().flatten().collect();
     assert_eq!(selectables.len(), 2000, "no cap");
@@ -202,9 +202,10 @@ fn selectables_share_their_layouts_and_scale_linearly() {
         "{} layouts for 10 texts",
         distinct.len()
     );
+    // Quadratic work would take 64 times as long; a busy or slowed core at most a few times 8.
     assert!(
-        full.as_secs_f64() < half.as_secs_f64() * 3.0,
-        "1000: {half:?}, 2000: {full:?}"
+        many.as_secs_f64() < few.as_secs_f64() * 32.0,
+        "250: {few:?}, 2000: {many:?}"
     );
 }
 
