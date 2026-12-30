@@ -22,6 +22,10 @@ reaches a product's local-control socket, and `AppCommand` has no `system`.
 
 - A checkout CLI builds it with `gradlew -p lingxia-sdk/android
   :lingxia-dialog-operator:assembleRelease -Plingxia.operator.build=<key>`.
+  For a checkout CLI copied from another machine, set
+  `LINGXIA_DIALOG_OPERATOR_SDK` before starting the dev session to the absolute
+  path of the matching local `lingxia-sdk/android` source tree. The CLI runs
+  Gradle from that tree. Release CLIs ignore this override.
   The key is SHA-256 over the module's files, the version catalogue, wrapper
   and properties, build-tools and `java -version`. A release CLI downloads
   `lingxia-dialog-operator-android-<version>.apk` from its own release and
