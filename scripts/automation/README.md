@@ -263,3 +263,70 @@ the dev session open. Stop it with `lingxia dev stop local-phone`.
 These are local diagnostics. The plan identifies the checkout and records the installed APK digest separately. Filtered runs cannot satisfy clean-export device readiness.
 The guest tests assert denied control operations. Successful host exit and
 process-lifetime update claims still require a disposable host.
+
+### Run Harmony checks on a local USB phone
+
+Use Node 22.18+ for the device reports so Node can load the exact TypeScript
+budgets used by the Showcase page. On macOS, use a connected USB device,
+`hdc`, `sips` and a dedicated, already running release-core Showcase dev
+session. The app must be unlocked and in front. From the repository root run
+
+```sh
+bash scripts/automation/harmony-local.sh local-phone SERIAL smoke
+bash scripts/automation/harmony-local.sh local-phone SERIAL native
+bash scripts/automation/harmony-local.sh local-phone SERIAL view
+bash scripts/automation/harmony-local.sh local-phone SERIAL logic
+bash scripts/automation/harmony-local.sh local-phone SERIAL arguments
+bash scripts/automation/harmony-local.sh local-phone SERIAL perf
+bash scripts/automation/harmony-local.sh local-phone SERIAL full
+```
+
+The runner checks the session checkout, USB route and focused host PID.
+It starts loopback fixtures and removes its own reverse ports on exit.
+For an intentional comparison with an existing host, set
+`LX_HARMONY_HOST_ROOT` to that session's Showcase project directory.
+The session checkout and the suite revision are recorded separately. Neither
+authenticates the installed HAP. Local runs always have `readiness: false`.
+Keep the report, attachments, plan, summary and final `exit-code` together.
+
+The smoke run includes two pulls, a native tab round trip, a system back
+gesture and compositor sampling during video rotation. The native run adds
+keyboard, selection, focus, accessibility and floating-window checks. The
+Logic run checks the six theme members through behavior and observed API
+calls. The argument run checks decoding. Only full runs omit all filters
+and check feature and Logic coverage. Supply `LX_ORIENTATION_DEVICE` for a
+physical turning fixture. Clean-export readiness still requires actual turns.
+
+To check WebView retention separately, close any guest and leave just the
+Showcase host open. Run from the session checkout with a new output directory.
+
+```sh
+node scripts/automation/harmony-renderers.mjs --serial SERIAL --session local-phone --out /tmp/webview-round-1
+```
+
+The probe pushes five pages and verifies the exact pages, document epochs
+and renderer processes on each back operation. It records process dumps and
+`samples.jsonl`, closes the guest and leaves the host running. Compare the
+host's private memory and PSS at equal stack depths after a warm-up.
+A PSS delta alone cannot identify a leak.
+
+### Diagnose slow frames on Android and Harmony
+
+```sh
+node scripts/automation/device-perf.mjs PATH_TO_RUN_DIRECTORY
+node scripts/automation/android-cadence.mjs SERIAL com.lingxia.example.lxapp.dev > trace.json
+node scripts/automation/android-cadence.mjs --replay trace.json
+```
+
+Pass the directory containing `report.json` and `attachments/` to the first
+command. It checks all eleven timed cases, including Logic progress and
+repeated frame revisions for DATA. A skipped scene, debug-only result or
+missing measurement fails the check. Compare the same phone, APK or HAP,
+refresh rate, thermal conditions and scene. Stage medians can overlap.
+`gpuEncode` includes submission work and cannot establish hardware GPU time.
+
+Capture cadence during steady motion in a separate Android run using the
+actual foreground package. The probe reads two overlapping SurfaceFlinger
+histories on one BLAST surface and reports fresh presentation intervals.
+It leaves the buffers intact. Periodic stalls are a reason to correlate a
+trace with engine events before changing collection or layout behavior.

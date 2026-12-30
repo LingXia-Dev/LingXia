@@ -1,0 +1,93 @@
+import { timedCases } from './showcase-plan.mjs';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import test from 'node:test';
+import { focusedHost, harmonyPlan, verify } from './harmony-local.mjs';
+
+test('Harmony local selections keep device cases, theme behavior and argument decoding mandatory in full', () => {
+  const plan = name => harmonyPlan('rev', name);
+  const full = plan('full');
+  assert.deepEqual(full.selected, []);
+  assert.equal(full.readiness, false);
+  for (const profile of ['smoke', 'native', 'view', 'logic', 'perf', 'arguments']) {
+    const { selected } = plan(profile);
+    assert.ok(selected.length && new Set(selected).size === selected.length);
+    for (const id of selected) assert.ok(full.ids.includes(id), id);
+  }
+  for (const id of timedCases) assert.ok(plan('perf').ids.includes(id));
+  assert.ok(plan('logic').ids.includes('LOGIC-THEME-PREFERENCE-001'));
+  assert.ok(plan('arguments').ids.includes('ARGS-CONTROL-PREFERENCES-THEME-REPAIR'));
+  assert.ok(plan('native').ids.includes('IME-HARMONY-001'));
+  assert.ok(plan('smoke').ids.includes('HARMONY-VIDEO-ROTATION-001'));
+  assert.throws(() => plan('unknown'));
+});
+
+test('a hidden app, multiple hosts or a different focused window cannot receive test input', () => {
+  const windows = 'example0  0  73  82  1\nSCBScreenLock 0 5 18 1\nFocus window: 82\nAll Focus window:';
+  focusedHost('73', windows);
+  for (const pid of ['', '5', '73 5']) assert.throws(() => focusedHost(pid, windows));
+  assert.throws(() => focusedHost('73', windows.replace('window: 82', 'window: 18')));
+});
+
+test('a skipped or missing planned ID cannot pass a focused Harmony run', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'harmony-focused-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const id = 'IME-HARMONY-001';
+  const plan = { sha: 'rev', ids: [id], selected: [id] };
+  const report = { schema_version: 1, partial: false, total: 1, filtered: true,
+    meta: { args: { showcaseSha: 'rev' }, platform: 'harmony', run: { profile: 'isolated', ids: [id] } },
+    cases: [{ id, status: 'passed', app_id: 'lingxia-showcase' }] };
+  const check = () => {
+    writeFileSync(join(dir, 'report.json'), JSON.stringify(report));
+    return verify(plan, dir).problems;
+  };
+  assert.deepEqual(check(), []);
+  for (const change of [{ status: 'skipped' }, { id: 'other' }, { act_dropped: 1 }, { flaky: true }]) {
+    report.cases[0] = { id, status: 'passed', app_id: 'lingxia-showcase', ...change };
+    assert.ok(check().includes(id));
+  }
+});
+
+test('a failed runner releases only its two USB routes and keeps the Harmony dev session', { skip: process.platform === 'win32' }, t => {
+  const dir = mkdtempSync(join(tmpdir(), 'harmony-offline-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const stub = (name, body) => writeFileSync(join(dir, name), '#!/bin/bash\nset -eu\n' + body, { mode: 0o755 });
+  stub('hdc', `
+    if [[ "$*" == 'list targets -v' ]]; then echo 'usb USB Connected localhost'; exit; fi
+    [[ "$1 $2" == '-t usb' ]]
+    shift 2
+    case "$*" in
+      'shell pidof app.lingxia.lxapp.example') echo 77 ;;
+      'shell hidumper -s WindowManagerService -a -a') printf 'example0 0 77 9 1\\nFocus window: 9\\n' ;;
+      'shell param get const.product.model') echo Nova ;;
+      'fport ls') cat "$ROUTES" ;;
+      'rport '*) echo "usb $2 $3 [Reverse]" >> "$ROUTES" ;;
+      'fport rm '*) grep -v "usb $3 $4 " "$ROUTES" > "$ROUTES.new"; mv "$ROUTES.new" "$ROUTES" ;;
+      *) exit 2 ;;
+    esac`);
+  stub('lxdev', `
+    if [[ $1 == --json ]]; then
+      echo '{"sessions":[{"name":"local","target":"harmony","state":"ready","host_build":{"version":"test"},"context_root":"examples/lingxia-showcase","ws_url":"ws://localhost:8888"}]}'
+    else
+      [[ "$*" == *"--secret-arg harmonyDevice="* ]] && cp "$ROUTES" "$ROUTES.active"
+      exit 9
+    fi`);
+  const routes = join(dir, 'routes');
+  const initial = 'usb tcp:9999 tcp:8888 [Reverse]\n';
+  writeFileSync(routes, initial);
+  const run = spawnSync('bash', ['scripts/automation/harmony-local.sh', 'local', 'usb', 'native'], {
+    env: { ...process.env, LX_HARMONY_HOST_ROOT: '', PATH: dir + ':' + process.env.PATH, ROUTES: routes },
+    encoding: 'utf8', timeout: 30000,
+  });
+  const output = run.stdout.match(/^Local diagnostic evidence: (.+)$/m)?.[1];
+  assert.ok(output?.startsWith(join(process.cwd(), 'examples/lingxia-showcase/conformance/test-results/local.')), run.stderr);
+  t.after(() => rmSync(output, { recursive: true, force: true }));
+  assert.equal(run.status, 1, run.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(join(output, 'summary.json'))).problems, ['no report']);
+  assert.equal(readFileSync(join(output, 'exit-code'), 'utf8').trim(), '1');
+  assert.equal(readFileSync(routes + '.active', 'utf8').trim().split('\n').length, 3);
+  assert.equal(readFileSync(routes, 'utf8'), initial);
+});
