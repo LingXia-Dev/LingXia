@@ -43,6 +43,23 @@ class TabBarTypographyTest {
         assertEquals(labels(fresh).map { it.currentTextColor }, original.map { it.currentTextColor })
     }
 
+    @Test fun aCapsuleLabelIsCentredEvenWhenAFrameIsDrawnBeforeItsLayout() {
+        val bar = TabBar(RuntimeEnvironment.getApplication())
+        // "More" has an icon without an asset, so its label sits under one.
+        bar.setConfig(TabBarState(overflowStartIndex = 1, list = listOf(
+            TabBarItem(0, "home", "Home", ""), TabBarItem(1, "device", "Device", "")
+        )), newShape = TabBarShape.FLOATING)
+        val label = labels(bar).last()
+        val width = (72 * bar.resources.displayMetrics.density).toInt()
+        val exactly = View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY)
+        label.measure(exactly, View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        label.viewTreeObserver.dispatchOnPreDraw()
+        label.layout(0, 0, width, label.measuredHeight)
+        val line = label.layout
+        val middle = label.totalPaddingLeft - label.scrollX + (line.getLineLeft(0) + line.getLineRight(0)) / 2
+        assertEquals(width / 2f, middle, 1f)
+    }
+
     @Test fun largeSystemLabelsFitInsideOpaqueAndTransparentBars() {
         val base = RuntimeEnvironment.getApplication()
         for (fontScale in listOf(1f, 2f)) for (color in listOf(Color.WHITE, Color.TRANSPARENT)) {

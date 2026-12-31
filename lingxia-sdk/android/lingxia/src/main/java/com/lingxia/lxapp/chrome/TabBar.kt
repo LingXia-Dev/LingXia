@@ -1024,7 +1024,7 @@ internal class TabBar(context: Context) : LinearLayout(context) {
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, if (text == null) MONOGRAM_SP else LABEL_ONLY_SP)
                     if (floating) setTextSize(TypedValue.COMPLEX_UNIT_PX, minOf(textSize, 22f * density))
                     includeFontPadding = false
-                    isSingleLine = true
+                    maxLines = 1
                     ellipsize = android.text.TextUtils.TruncateAt.END
                     gravity = Gravity.CENTER
                     val side = (4 * density).toInt()
@@ -1062,7 +1062,7 @@ internal class TabBar(context: Context) : LinearLayout(context) {
                     }
                     gravity = Gravity.CENTER
                     includeFontPadding = false
-                    isSingleLine = true
+                    maxLines = 1
                     ellipsize = android.text.TextUtils.TruncateAt.END
                     if (floating) {
                         setTextSize(TypedValue.COMPLEX_UNIT_PX, minOf(textSize, 16f * density))
@@ -1187,7 +1187,7 @@ internal class TabBar(context: Context) : LinearLayout(context) {
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 7f)  // Even smaller text
             gravity = Gravity.CENTER
-            isSingleLine = true
+            maxLines = 1
             includeFontPadding = false  // Remove extra font padding
 
             // Create very compact rounded background
