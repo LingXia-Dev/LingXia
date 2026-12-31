@@ -322,7 +322,7 @@ how each host draws the result.
 | Name | Value | Use |
 |---|---:|---|
 | Compact boundary | 600 dp/pt | `compact` below, `regular` at or above |
-| Hysteresis | 24 dp/pt | A size class changes only once the width is this far past the boundary |
+| Hysteresis | 24 dp/pt | How far below the boundary `regular` holds |
 | Sidebar width (budget) | 220 dp/pt | What the budget reserves for an expanded sidebar |
 | Rail width | 56 dp/pt | Icon rail and app rail |
 | Sidebar budget | 820 dp/pt | Sidebar width plus the compact boundary: the free width an expanded sidebar needs |
@@ -354,9 +354,9 @@ than its host's maximum (§7.2).
 
 ### 4.3 Procedure
 
-1. **Size class.** `regular` when W ≥ 600, else `compact`, held across
-   the boundary by the hysteresis: a `compact` window becomes `regular` at
-   W ≥ 624, a `regular` one becomes `compact` at W < 576. Before the
+1. **Size class.** `regular` when W ≥ 600, else `compact`. A `regular`
+   window stays so until W < 576; the hysteresis lies below 600 only, since
+   600 is the full width of many tablets. Before the
    first measurement the size class is `compact`.
 2. **Host kind.**
    - Desktop host form: the desktop shell (§7), in either size class.

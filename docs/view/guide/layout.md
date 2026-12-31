@@ -141,8 +141,8 @@ The same holds for `env.viewport` and `env.sizeClass`: lay out from them in the 
 pass the size on with `page.update`: the View already has it, and the copy arrives a round trip
 later and renders the page again.
 
-`sizeClass` changes 24 px past 600 on either side (compact holds until 624, regular until below
-576), so near the edge it can disagree with `min-[600px]:`. Use `sizeClass` for structure and
+`sizeClass` becomes `regular` at 600 and holds it until below 576, so between the two it can
+disagree with `min-[600px]:`. Use `sizeClass` for structure and
 `min-[…]:` for spacing and type.
 
 `<SizeClassScope value="compact">` gives its subtree another size class: `useEnv().sizeClass` and

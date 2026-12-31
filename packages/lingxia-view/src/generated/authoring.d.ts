@@ -1969,7 +1969,7 @@ export interface Env {
   readonly capsule: Rect | null;
   /** `fine` pointers (mouse, trackpad) hover; `coarse` ones (touch) do not. */
   readonly pointer: "fine" | "coarse";
-  /** `compact` below 600 px of page width, else `regular`, with 24 px of hysteresis: compact holds until 624, regular until below 576. Near the edge it can disagree with `min-[600px]:`; use `sizeClass` for structure and `min-[…]:` for spacing and type. */
+  /** `compact` below 600 px of page width, else `regular`; once `regular`, it holds until below 576. There it can disagree with `min-[600px]:`; use `sizeClass` for structure and `min-[…]:` for spacing and type. */
   readonly sizeClass: "compact" | "regular";
   /** The language the page's text is in: the host's display language narrowed to the `languages` its lxapp.json lists. `t`, built-in words, direction and glyph forms follow it. */
   readonly language: string;

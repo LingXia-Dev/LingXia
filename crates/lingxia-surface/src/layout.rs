@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::model::SurfaceId;
 
 /// Unified available-width band for both shell and content.
-/// Compact `< 600 dp`, Regular `>= 600 dp` (with `±24 dp` hysteresis).
+/// Compact `< 600 dp`, Regular `>= 600 dp`; Regular holds until below 576 (hysteresis).
 /// `Ord` follows the declared order (`Compact < Regular`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -17,7 +17,7 @@ pub enum SizeClass {
 
 /// Compact `< 600`, Regular `>= 600`.
 pub const COMPACT_MAX: f64 = 600.0;
-/// Default hysteresis margin to avoid breakpoint thrashing.
+/// How far below the breakpoint Regular holds, against thrashing.
 pub const DEFAULT_HYSTERESIS: f64 = 24.0;
 /// Expanded left sidebar width in logical dp/pt.
 pub const SIDEBAR_EXPANDED_WIDTH: f64 = 220.0;
@@ -44,19 +44,13 @@ impl SizeClass {
         }
     }
 
-    /// Resolve with hysteresis: only switch class when `width` clears the
-    /// `600 dp` boundary by `margin`, otherwise keep `prev` (prevents edge flicker).
+    /// The class at `width`, where Regular holds until `margin` below the boundary. The margin
+    /// lies on that side only: a tablet exactly 600 dp wide must come back to Regular.
     pub fn resolve(prev: Option<SizeClass>, width: f64, margin: f64) -> Self {
-        let raw = SizeClass::from_width(width);
-        let Some(prev) = prev else { return raw };
-        if prev == raw {
-            return prev;
+        if prev == Some(SizeClass::Regular) && width >= COMPACT_MAX - margin {
+            return SizeClass::Regular;
         }
-        if (width - COMPACT_MAX).abs() < margin {
-            prev
-        } else {
-            raw
-        }
+        SizeClass::from_width(width)
     }
 
     pub fn as_str(self) -> &'static str {

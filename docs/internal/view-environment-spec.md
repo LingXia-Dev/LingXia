@@ -527,8 +527,8 @@ it as `env.insets`. One rule on every page and platform:
 - Adaptive canvas contract (`useEnv()`):
   - `viewport`: the page's own region, not the window. Beside a docked side
     panel it is the main pane. The View receives every change.
-  - `sizeClass`: `'compact' | 'regular'` (`< 600 dp` vs `≥ 600 dp`, `±24 dp`
-    hysteresis), computed from the page's own viewport, so a narrow aside in a
+  - `sizeClass`: `'compact' | 'regular'` (`< 600 dp` vs `≥ 600 dp`; `regular`
+    holds until below 576), computed from the page's own viewport, so a narrow aside in a
     `regular` window reads `compact`. Crossing the 820 dp sidebar budget never
     changes it. `<ListDetail>` and `<Split>` scope it, and `regular:` classes,
     for a subtree through `<SizeClassScope>`; nothing else does. A `<dialog>`

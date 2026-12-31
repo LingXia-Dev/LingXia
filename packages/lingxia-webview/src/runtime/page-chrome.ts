@@ -78,9 +78,8 @@ const COMPACT_MAX = 600;
 const HYSTERESIS = 24;
 
 function resolveDomSizeClass(prev: "compact" | "regular" | null, width: number): "compact" | "regular" {
-  const raw = width < COMPACT_MAX ? "compact" : "regular";
-  if (prev === null || prev === raw) return raw;
-  return Math.abs(width - COMPACT_MAX) < HYSTERESIS ? prev : raw;
+  const edge = prev === "regular" ? COMPACT_MAX - HYSTERESIS : COMPACT_MAX;
+  return width < edge ? "compact" : "regular";
 }
 
 /** Ensure browser previews have the same synchronous contract as native pages. */
