@@ -38,6 +38,9 @@ every platform has:
 | `Automation` | windows, screenshots, gestures |
 | `AudioBackend`, `Links`, `Connectivity`, media, files, stream decoders, … | as named |
 
+`HostEnv::asset_file` is the path of a packaged asset where the package is a directory, and `None`
+where it is an archive (Android, HarmonyOS): then read it as a stream.
+
 What only some hosts have hangs off `Host` as an associated group: `desktop()` gives
 `DesktopChrome` (tray, banner, sidebar, Pins, control indicator, autostart) and
 `DesktopAutomation` (synthetic mouse and keyboard, window raise); `handheld()` gives

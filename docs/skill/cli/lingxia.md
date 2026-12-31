@@ -61,8 +61,8 @@ dev rebuilds never rerun `lingxia:prepare`.
 
 ### Template host
 
-`"host": { "theme": "<path>" }` in `lingxia-template.json` is the host's theme
-under `lingxia dev`, for apps without a `theme.json`. Builds ignore it. It comes from the
+`"host": { "theme": "<path>" }` in `lingxia-template.json` names the host's
+[theme](../lxapp/gpu/theme.md) for `lingxia dev`. Builds ignore it. It comes from the
 installed copy of the template: to edit a theme and see it, use `--host-theme`.
 
 ## `lingxia dev`
@@ -80,9 +80,8 @@ web page in a hidden Runner.
 - **Names.** `--name NAME` gives a stable alias for `lxdev --session` and
   `lingxia dev stop`; `lxdev status` lists live ones.
 - **Mocks.** `--mock all|none`: [Mocks](../lxapp/mock.md).
-- **Host theme.** `--host-theme FILE` runs the session under that host theme, in place of the
-  project's `themes/` or its template's; saving the file, or a theme it extends, applies it. The
-  log names the file in use when the app connects. Lxapps with their own `theme.json` keep theirs.
+- **Host theme.** `--host-theme FILE` runs the session under that host theme
+  ([which applies without it](../lxapp/gpu/theme.md)); saving the file, or a theme it extends, applies it.
 - **Env.** `--env dev|prod` (default `dev`) selects the Runner cloud server
   saved by `lingxia account login lingxia --server` and reaches the template's
   companion: a Worker template runs its local Worker only in `dev`; with

@@ -269,6 +269,12 @@ Init adopts the pre-init outcome without fetching again. Syncing on the main
 thread can hold it past Android's 5 s input timeout, and the ANR dialog then
 takes focus from every spec.
 
+The fonts of a theme travel by content. An lxapp's are in its bundle, put there before its theme. The host's
+are fetched from `/__lingxia/dev/host-font/<sha256>.<ttf|otf>` when a pushed host theme names one the device
+lacks; pages draw in the system's font until all of them are here. What the product's theme names no more goes
+once after that, so a second save during a transfer takes nothing away. A Runner finds those of its first theme beside
+`host-theme.json`.
+
 A dev restart (`lxdev app restart`, a rebuild) is in place: Logic and the
 manifest restart and every page reloads its module in a fresh page context,
 while the app session, its page instances and the View worker's isolate are

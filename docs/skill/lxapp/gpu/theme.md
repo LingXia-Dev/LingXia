@@ -4,6 +4,11 @@ The look of an lxapp (`theme.json` beside `lxapp.json`) or a host (`themes/<id>.
 left out is computed or LingXia's. Run `lingxia theme check` after every edit: it names each problem with its line and
 what to write.
 
+**Which one a page wears.** Its lxapp's `theme.json`; without one, the host's. An lxapp made for one product leaves the
+file out. In an lxapp, `lingxia dev` finds the host's theme by itself: the one its template names, else the one of the host
+project around it, else LingXia's. `--host-theme FILE` tries another. The log names the file when it is the template's or
+yours.
+
 ```json
 {
   "$schema": "./.lingxia/theme.schema.json",
@@ -42,9 +47,13 @@ stay. A file extending this one starts from that result.
   (left out: canvas and surface; either includes `surface-overlay`, for a page that opens as a sheet). One with
   transparency names both looks. A fill's text is chosen to read; `"on-<name>": "#fff"` sets it. A name must not begin with a word of
   LingXia's (`accent-`, `text-`, …) or make a class Tailwind has.
-- `radius` 0–24 sets every corner, `{ "lg": 12 }` single ones. `text-size` `{ "base": "16/24" }`, `font`
-  `{ "sans": "Brand Sans" }` (a declared `@font-face` or `"system"`), `spacing`, `duration` `{ "fast": 120 }` in ms,
-  `ease` `{ "enter": "ease-out" }`. `"glass": "solid"` turns glass off for the whole lxapp.
+- `radius` 0–24 sets every corner, `{ "lg": 12 }` single ones. `text-size` `{ "base": "16/24" }`, `spacing`,
+  `duration` `{ "fast": 120 }` in ms, `ease` `{ "enter": "ease-out" }`. `"glass": "solid"` turns glass off for the whole
+  lxapp.
+- `font`: `{ "sans": ["./fonts/Latin.ttf", "./fonts/Han.otf"], "mono": "system" }`, files relative to this one and tried
+  in order for each character. Latin first, because Chinese fonts contain Latin letters; give both the same weights. A key
+  left out is the host's font in an lxapp, whose `font` needs `minRuntime` 0.42, and the system's in a host, which needs
+  none.
 - `"extends": "../shared/brand.json"` starts from a file; what this one writes wins, and a new color takes along what is
   computed from it.
 - `shell`, the ground around pages, is for a host's theme only.

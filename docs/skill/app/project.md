@@ -102,7 +102,7 @@ Desktop Settings target; omitted means no Settings entry. Pick one `kind`:
 The product's theme is `themes/<id>.json` beside `lingxia.yaml`: the same format as an lxapp's
 `theme.json` ([format](../lxapp/gpu/theme.md)) with one color more, `shell`. Every
 lxapp without a `theme.json` of its own renders with it; an lxapp's own theme is completed from the
-LingXia default, never from the host's.
+LingXia default, never from the host's; only a `font` it leaves out is the host's.
 
 - `theme: <id>` names it; it may be left out when `themes/` holds one file. The map form is
   `theme: { id: ocean, defaultAppearance: dark }`.

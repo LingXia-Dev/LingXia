@@ -234,6 +234,15 @@ error. Right after pipelines are built a background thread reads the cache
 changed. A blob over 8 MB is dropped rather than grown; trimming keeps the
 directory under 32 MB, never dropping the file just written. `lx.control.cache.clear()` empties the directory.
 
+## Theme fonts
+
+Copies of the fonts themes name, where a package cannot be mapped or may be written over, lie under the
+OS cache dir at `lingxia/theme-fonts/<theme>/<sha256>.<ttf|otf>`: `host`, `app-<id>`, `plugin-<id>`, and
+`host-dev` for what a dev session pushed. A copy is checked against its name before it appears; the files a
+theme no longer names go when its next copy is made, and at start those of an lxapp that left the package.
+The host's stay as long as the product's theme names them, whatever the person's own choice leaves out.
+Without a copy, text draws in the system's font.
+
 ## Host cache maintenance
 
 `lx.control.cache.clear()` removes unprotected lxapp usercache, idle session temp,
