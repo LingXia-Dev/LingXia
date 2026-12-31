@@ -1,0 +1,208 @@
+---
+title: Build your first app
+description: Make a packing list in five small steps, and meet data, components, themes, storage and tests on the way.
+---
+
+import Shots from '~/components/docs/Shots.astro';
+import list from '~/assets/guide/list-en.webp';
+import dark from '~/assets/guide/list-dark-en.webp';
+import added from '~/assets/guide/added-en.webp';
+
+In this tutorial you make a packing list: tick things off, add new ones, and find them still there tomorrow. Most of it happens in two files.
+
+Start from the project you made in [Get it running](../getting-started/) and keep `lingxia dev` open, so you see every step as you save it.
+
+<Shots shots={[{ src: added, alt: 'A packing list with four items, one ticked, a text field and an Add button', note: 'What you will have at the end.' }]} />
+
+## 1. Start with the data
+
+A page has two halves. **Logic** holds the data and changes it. The **View** shows it. Begin with Logic.
+
+First delete `tests/logic/home.test.ts`, which tests the page you are about to replace. Then put this in `pages/home/index.ts`:
+
+```ts
+// pages/home/index.ts
+import { definePage } from '@lingxia/logic';
+
+type Item = { id: number; text: string; packed: boolean };
+
+export default definePage({
+  data: {
+    items: [
+      { id: 1, text: 'Tent', packed: true },
+      { id: 2, text: 'Rain jacket', packed: false },
+      { id: 3, text: 'Good coffee', packed: false },
+    ] as Item[],
+  },
+  actions: page => ({
+    add({ text }: { text: string }) {
+      page.update(d => { d.items.push({ id: Date.now(), text, packed: false }); });
+    },
+    toggle({ id }: { id: number }) {
+      page.update(d => {
+        const item = d.items.find(i => i.id === id);
+        if (item) item.packed = !item.packed;
+      });
+    },
+  }),
+});
+```
+
+`data` is everything the page knows. `actions` are the only things the View may ask for. Inside an action you change the data with `page.update`, and the page redraws.
+
+When you save, `lingxia dev` reports type errors: the old View still calls actions you just removed. That is the types doing their job. The next step fixes it.
+
+## 2. Show it
+
+Replace `pages/home/index.tsx`:
+
+```tsx
+// pages/home/index.tsx
+import { useLocal } from '@lingxia/view';
+import { Button } from '@liulidesign/core/Button';
+import { Checkbox } from '@liulidesign/core/Checkbox';
+import { TextInput } from '@liulidesign/core/TextInput';
+import type { View } from './$types';
+
+export function render({ data, actions }: View) {
+  const draft = useLocal('');
+  const left = data.items.filter(item => !item.packed).length;
+  const add = () => {
+    if (!draft.value.trim()) return;
+    actions.add({ text: draft.value.trim() });
+    draft.set('');
+  };
+
+  return (
+    <page title="Packing list" className="p-4 gap-4">
+      <text className="text-muted">
+        {left === 0 ? 'All packed.' : `${left} left to pack`}
+      </text>
+      <view className="gap-1 p-4 rounded-2xl bg-surface">
+        {data.items.map(item => (
+          <Checkbox key={item.id} label={item.text} value={item.packed}
+            onChange={() => actions.toggle({ id: item.id })} />
+        ))}
+      </view>
+      <TextInput label="New item" bind={draft} onSubmit={add} />
+      <Button label="Add" variant="primary"
+        disabled={!draft.value.trim()} onClick={add} />
+    </page>
+  );
+}
+```
+
+Tick something. Add something. The count at the top follows. `title` is what the phone's navigation bar shows, above the part in these pictures.
+
+Three things are worth noticing:
+
+- `render` gets the `data` and `actions` from step 1, with their types. Misspell an action and the build tells you.
+- Only the View needs what someone is typing, so it lives in `useLocal`, not in `data`.
+- `Checkbox`, `TextInput` and `Button` come from [Liuli](../design-system/), LingXia's component library. The rest is plain elements with Tailwind classes.
+
+## 3. Make it yours
+
+Open `theme.json` and change one line:
+
+```json
+{
+  "$schema": "./.lingxia/theme.schema.json",
+  "accent": "#0f766e"
+}
+```
+
+Every button, tick and focus ring changes, and so does dark mode. You did not write a dark mode: LingXia works it out from your colour and checks that text stays readable.
+
+<Shots shots={[
+  { src: list, alt: 'The packing list in light mode with a green tick', note: 'Your colour, light…' },
+  { src: dark, alt: 'The same list in dark mode', note: '…and dark.' },
+]} />
+
+Press the sun in the Runner's title bar to switch.
+
+## 4. Remember it
+
+Restart the app and your new items are gone, because `data` starts fresh each time. To keep them, save them with `lx.storage`. The `lx` object is how Logic reaches everything outside the page: storage, the camera, notifications, navigation.
+
+```ts
+// pages/home/index.ts
+import { definePage, lx } from '@lingxia/logic';
+
+type Item = { id: number; text: string; packed: boolean };
+
+const starter: Item[] = [
+  { id: 1, text: 'Tent', packed: true },
+  { id: 2, text: 'Rain jacket', packed: false },
+  { id: 3, text: 'Good coffee', packed: false },
+];
+
+export default definePage({
+  data: { items: starter },
+  setup: page => {
+    const save = () => lx.storage.set('items', page.data.items);
+    return {
+      async onLoad() {
+        const saved = await lx.storage.get('items', {
+          decode: value => value as Item[],
+        });
+        if (saved) page.update(d => { d.items = saved; });
+      },
+      actions: {
+        async add({ text }: { text: string }) {
+          page.update(d => {
+            d.items.push({ id: Date.now(), text, packed: false });
+          });
+          await save();
+        },
+        async toggle({ id }: { id: number }) {
+          page.update(d => {
+            const item = d.items.find(i => i.id === id);
+            if (item) item.packed = !item.packed;
+          });
+          await save();
+        },
+      },
+    };
+  },
+});
+```
+
+`setup` is for pages that need more than actions. Here it adds `onLoad`, which runs when the page opens. The View does not change at all.
+
+Add an item, then restart the app from a second terminal:
+
+```bash
+lxdev app restart
+```
+
+It is still there.
+
+## 5. Have a test check it
+
+Replace `tests/pages/home.test.ts`:
+
+```ts
+// tests/pages/home.test.ts
+import { expect, test } from '@lingxia/test';
+
+test('an added item joins the list', { start: { page: 'home' } }, async t => {
+  const view = t.app.view;
+  await view.getByRole('textbox', { name: 'New item' }).fill('Head torch');
+  await view.getByRole('button', { name: 'Add' }).click();
+  await expect(view.getByRole('checkbox', { name: 'Head torch' })).toBeVisible();
+});
+```
+
+```bash
+lxdev test --profile empty
+```
+
+This runs in the real app, so you can watch it type. It finds things by their name and role, as a screen reader does. `--profile empty` starts it with no saved items, and leaves yours alone.
+
+## What you have learned
+
+That is the whole model: **Logic holds data, the View shows it, actions connect them.** Everything else builds on it.
+
+- [Pages and logic](../lxapp-pages/): more pages, moving between them, loading from a server.
+- [Design system](../design-system/): what else Liuli has, and how to find it.
+- [Hosts and lxapps](../what-you-build/): put your list on a phone.

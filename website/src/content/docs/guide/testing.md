@@ -1,99 +1,105 @@
 ---
 title: Testing
-description: Write repeatable cases with @lingxia/test, run them in the live app with lxdev test, and unit-test Logic and Views in Node.
-sidebar:
-  order: 11
+description: Write tests that use your app the way a person does, and run them on real devices.
 ---
 
-LingXia tests run **inside the running app**, not against a simulation. `lingxia dev` owns the session; `lxdev test` loads your cases into it and drives the real Logic and the real pages — GPU View or WebView. A passing case means the behavior works on that platform.
+A LingXia test runs **in your real app**. It taps, types and looks, on a phone or in the Runner, so when it passes, the feature works there.
 
-Cases are written with `@lingxia/test` (a scaffolded project already depends on it). They run on a test worker **on the target** (phone or desktop Runner), separate from Logic and pages, so `fetch('http://127.0.0.1:…')` reaches the device's loopback. Keep `@lingxia/test` on the same version as your CLI.
-
-## Write a case
+## Write a test
 
 ```ts
 // tests/pages/notes.test.ts
 import { test, expect } from '@lingxia/test';
 
-test('saving a note lists it', { start: { page: 'notes' } }, async (t) => {
-  await t.app.view.testId('note-title').fill('Groceries');
-  await t.app.view.getByRole('button', { name: 'Add' }).click();
-  await expect(t.app.view.testId('note-list')).toContainText('Groceries');
+test('a saved note appears in the list', { start: { page: 'notes' } }, async t => {
+  const view = t.app.view;
+  await view.getByRole('textbox', { name: 'Title' }).fill('Groceries');
+  await view.getByRole('button', { name: 'Add' }).click();
+  await expect(view.testId('note-list')).toContainText('Groceries');
 });
 ```
 
-- `{ start: { page } }` relaunches the app on that page before the body.
-- `t.app.view.testId(id)` finds the element with `data-testid="id"`; `getByRole(role, { name })` finds it by its accessibility role and name, the same tree screen readers use. Give elements a stable `data-testid` rather than matching on styling.
-- `expect(locator)` retries until the condition holds or times out; `expect(value)` checks once.
-- Await every action: the case is talking to another process.
+It opens a page, does something, and says what should be true. `start` opens the app afresh on that page. If you have used Playwright, you will feel at home.
 
-Read a page's Logic `data` or call its actions directly with `t.app.page<typeof page>({ name })`, and evaluate in Logic with `t.app.logic.eval(({ lx }) => …)` — only for what the UI cannot show. Trigger the behavior under test through the UI.
+## Run it
 
-## Wait, never sleep
-
-State arrives when it arrives. Wait for the condition you care about:
-
-```ts
-await expect(t.app.view.testId('total')).toBeVisible();
-await expect.poll(async () => {
-  const response = await fetch(statusUrl);
-  return (await response.json()).status;
-}).toBe('submitted');
-```
-
-A fixed delay is the most common source of a test that passes on your machine and fails in CI. Register cleanup with `t.defer` so it runs on success or failure. Fake Logic's network with `t.app.network.route(pattern, handler)` to reach error and loading states through the real data layer.
-
-## Organize by what breaks
-
-| Directory | Holds |
-| --- | --- |
-| `tests/api/` | Logic contracts — what `lx.*` and your actions return and reject |
-| `tests/pages/` | Page behavior — rendering, input, navigation within a page |
-| `tests/flows/` | User journeys that cross pages |
-
-## Run
+Start `lingxia dev` first. Then:
 
 ```bash
-lingxia dev --background
-lxdev test                          # everything under tests/
-lxdev test tests/pages/notes.test.ts:12
-lxdev test --grep checkout
-lxdev test --changed                # only tests the uncommitted work can affect
-lxdev test --last-failed            # what failed last time
-lingxia dev stop
+lxdev test                                  # everything in tests/
+lxdev test tests/pages/notes.test.ts        # one file
+lxdev test --grep notes                     # by name
+lxdev test --changed                        # what your edits can affect
+lxdev test --last-failed                    # what failed last time
 ```
 
-Iterate with `--changed` or a file path, fix with `--last-failed`, and run everything once before pushing. Pass values with `--arg key=value` (read with `t.arg('key')`); a `--secret-arg` value is shown as `***` in every report. The app runs in `en-US` unless you pass `--language`.
+Each run writes a report to `test-results/`. Open `report.html`.
 
-Results print as they finish and are written to `test-results/<run-id>/` (`report.html`, `report.json`, `junit.xml`). `lxdev test report` prints the last run again.
+## Find things as people do
 
-## Park work without deleting it
+Use the role and the name: `getByRole('button', { name: 'Add' })`. It is how a screen reader finds the button, so the test also shows that your page can be used with one. For something without a name, such as a list, give it a `data-testid` and use `testId`.
+
+Do not search by class. Classes change whenever the design does.
+
+## Wait for something, not for a time
+
+`expect` keeps looking until what you expect is there, or until time runs out. That is why you never need a pause:
 
 ```ts
-test.skip('resumes an interrupted upload', { reason: 'needs the retry API' });
+await expect(view.testId('total')).toHaveText('€ 42');
+```
 
-test('reconnects an offline client', async (t) => {
-  const offline = await findOfflineClient(t);
-  if (!offline) t.skip('this account has no offline client');
-  // …
-});
+A test with a fixed pause passes on your computer and fails on a slower one.
 
-test.fail('rejects an over-quota upload', { expected: { code: 'E_QUOTA' } }, async (t) => {
-  await uploadLargeFile(t);
+## Try what goes wrong
+
+The interesting cases are the unhappy ones. Answer a request yourself with `t.app.network.route(pattern, handler)`, return an error, and see whether the page says something useful.
+
+## Start clean
+
+Tests share the app's saved data, so one can trip over what another left. Run them on an empty copy, and your own data stays as it is:
+
+```bash
+lxdev test --profile empty
+```
+
+Inside a test, `t.defer` runs clean-up at the end, whether it passed or not.
+
+## Fast tests without an app
+
+Some things need no device. These run in plain Node, in milliseconds:
+
+- **Logic**: `mount(page)` from `@lingxia/logic/testing` runs a page's actions, so you can look at its `data`.
+- **A page's content**: `render(file, { data })` from `@lingxia/view/testing` renders a page, so you can look for its buttons and texts.
+
+Put them in `tests/logic/` and run them with `npm test`:
+
+```ts
+// tests/logic/packing.test.ts
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createLxMock, mount } from '@lingxia/logic/testing';
+import home from '../../pages/home/index.ts';
+
+test('add puts an item on the list', async () => {
+  const lx = createLxMock({
+    storage: { get: async () => undefined, set: async () => {} },
+  });
+  const page = await mount(home, { lx });
+  await page.actions.add({ text: 'Head torch' });
+  assert.ok(page.data.items.some(item => item.text === 'Head torch'));
+  await page.unmount();
 });
 ```
 
-`test.fail` declares a known-broken case: the expected failure is reported as `xfail`, and a body that completes is an unexpected pass that fails the run. Name the failure you expect, so a different one still fails.
+The test stands in for storage, so nothing is really saved. Layout, real input and the device itself still need `lxdev test`.
 
-## Unit tests in Node
+## What is worth a test
 
-Behavior that needs no device runs faster in Node with any test runner (`node --test`, vitest):
+Test what would hurt if it broke unnoticed: saving, paying, signing in, and the bug you just fixed. Leave colours and spacing to your eyes.
 
-- **Page Logic** — `mount(page, { params, lx })` from `@lingxia/logic/testing` runs a page's `definePage` with a mock `lx` (`createLxMock`), so you can call actions and assert `data`.
-- **GPU View components** — `render(file, { data })` from `@lingxia/view/testing` renders a page; find elements by role and name as a screen reader does (`getByRole('button', { name: 'Save' })`), act with the device tests' verbs (`click`, `fill`, `type`, `press`, `selectOption`) and read `text`, `value` and `checked` back.
+## Good to know
 
-Layout, real input and the platform's behavior still need `lxdev test` on a device.
-
-## Behavior worth a permanent test
-
-A permanent case earns its keep when it protects a contract that must not silently change: what an API returns, what a page does with input, what a journey guarantees end to end. One-off visual polish is better served by looking at the running app.
+- A test for a bug you have not fixed yet can stay: `test.fail` expects it to fail, and tells you when it starts to pass.
+- Tests run in English unless you add `--language`.
+- Give passwords with `--secret-arg`. They are hidden in reports.

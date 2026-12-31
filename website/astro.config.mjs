@@ -28,6 +28,9 @@ export default defineConfig({
       title: 'LingXia',
       favicon: '/favicon.svg',
       customCss: ['./src/styles/starlight.css'],
+      expressiveCode: {
+        styleOverrides: { borderRadius: '0.75rem', frames: { shadowColor: 'transparent' } },
+      },
       components: {
         SiteTitle: './src/components/docs/SiteTitle.astro',
         FallbackContentNotice: './src/components/docs/FallbackContentNotice.astro',
@@ -42,13 +45,29 @@ export default defineConfig({
       // carries the `autogenerate` config inside its own `items`.
       sidebar: [
         {
-          label: 'Guide',
-          translations: { 'zh-CN': '指南' },
-          items: [{ autogenerate: { directory: 'guide' } }],
+          label: 'Start here',
+          translations: { 'zh-CN': '从这里开始' },
+          items: ['guide/introduction', 'guide/getting-started', 'guide/first-app', 'guide/architecture'],
+        },
+        {
+          label: 'Build pages',
+          translations: { 'zh-CN': '写页面' },
+          items: ['guide/lxapp-pages', 'guide/design-system', 'guide/adaptive-surfaces', 'guide/jinshu'],
+        },
+        {
+          label: 'Make it an app',
+          translations: { 'zh-CN': '做成应用' },
+          items: ['guide/what-you-build', 'guide/native-host-apps', 'guide/control-app', 'guide/ship', 'guide/agent-control'],
+        },
+        {
+          label: 'Work every day',
+          translations: { 'zh-CN': '日常工作' },
+          items: ['guide/development-workflow', 'guide/testing', 'guide/cli'],
         },
         {
           label: 'View language',
           translations: { 'zh-CN': 'View 语言' },
+          collapsed: true,
           items: [{ autogenerate: { directory: 'view' } }],
         },
         {

@@ -1,0 +1,40 @@
+---
+title: What is LingXia?
+description: Write an app once in TypeScript and ship it as a real native app on iOS, Android, HarmonyOS, macOS and Windows.
+---
+
+import { CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+LingXia (灵匣) lets you write an app once, in TypeScript, and ship it as a native app on **iOS, Android, HarmonyOS, macOS and Windows**.
+
+You write pages in TSX with Tailwind classes, much as you would in React. LingXia compiles them and draws them itself, on the GPU. There is no browser inside, so a page has the same layout on every system, while typing, the keyboard and screen readers stay the system's own.
+
+## Two words to know
+
+**An lxapp** is what you write: a set of pages and the logic behind them, much like a mini-app.
+
+**A host** is what people install: a native app with your lxapp inside. One host can open many lxapps, some bundled with it and some downloaded later.
+
+You can work on an lxapp for a long time before you need a host. It opens in the **Runner**, our desktop app for development, in seconds.
+
+## Is it for you?
+
+LingXia fits well if you
+
+- have one product to ship on phones and desktops, and don't want to write it five times,
+- like the React way of working but want native drawing and native input,
+- want your app to open other apps inside it, as a mini-app platform does.
+
+It is less suited if you
+
+- need Linux today (it is planned, with no date), or
+- want to reuse a large website as it is. LingXia can show React or HTML pages in a WebView, but its strength is pages written for it.
+
+## Where to go next
+
+<CardGrid>
+  <LinkCard title="Get it running" description="Install the CLI and see your first page." href="../getting-started/" />
+  <LinkCard title="Build your first app" description="A packing list, step by step: data, components, colour, storage and a test." href="../first-app/" />
+  <LinkCard title="How it works" description="What happens between a tap and the next frame." href="../architecture/" />
+  <LinkCard title="Hosts and lxapps" description="What you ship, and how one app opens others." href="../what-you-build/" />
+</CardGrid>

@@ -1,61 +1,60 @@
 ---
-title: CLI
-description: lingxia 与 lxdev 各自负责什么，以及为什么参数以 --help 为准。
-sidebar:
-  order: 13
+title: 两个命令
+description: lingxia 和 lxdev 各做什么，以及每天会用到的几个命令。
 ---
 
-LingXia 提供两个可执行文件。记住它们的分工即可，具体参数以 `--help` 为准。
+LingXia 会安装两个命令。**`lingxia`** 管你的项目，**`lxdev`** 和运行中的应用打交道。
 
-| 可执行文件 | 负责 | 命令 |
-|---|---|---|
-| `lingxia` | 项目本身：创建、运行、构建、发布 | `new`、`dev`、`check`、`build`、`package`、`publish`、`gen`、`clean`；`api`、`ui`、`theme`、`i18n`、`icon`、`template`；`device`；`account`、`store`；`doctor`、`pin`、`upgrade`、`skill`、`version` |
-| `lxdev` | 一个运行中的 `lingxia dev` 会话 | `status`、`logs`、`test`、`mock`、`network`、`app`、`page`、`host`、`browser`、`simulate`、`desktop` |
+## 每天都用
 
-`lingxia dev` 负责构建、安装或启动，并维持开发会话。`lxdev` 从不启动会话：它连接、执行一条命令、打印结果然后退出。少数命令会一直运行到结束或被你停止：`logs -f`、`test`、`network devtools`。
+| 要做的事 | 运行 |
+|---|---|
+| 启动应用 | `lingxia dev` |
+| 找出错误 | `lingxia check` |
+| 看日志 | `lxdev logs -f` |
+| 跑测试 | `lxdev test` |
 
-```bash
-lingxia --help
-lingxia new --help
-lxdev --help
-lxdev page --help
-lxdev page snapshot --help
-```
+## 偶尔会用
 
-`lxdev <命令族> <命令> --help` 给出与当前会话版本匹配的参考。本站不重复这些参数。
+| 要做的事 | 运行 |
+|---|---|
+| 创建项目 | `lingxia new` |
+| 看看电脑上缺什么 | `lingxia doctor` |
+| 做安装包 | `lingxia package -p ios` |
+| 发布更新 | `lingxia publish` |
+| 把项目升到新版本 | `lingxia upgrade` |
+| 把构建好的应用装到手机上 | `lingxia device install` |
 
-## 启动、接管、停止
+`lingxia new` 不加 `-y` 时会逐项问你，想知道有哪些选择，这样最方便。
 
-```bash
-lingxia dev                  # 交互式；会话归这个终端所有
-lingxia dev --background     # 会话就绪后返回
-lingxia dev stop             # 结束本项目的会话
-```
+## 查资料
 
-每个项目在每个平台上只有一个会话；再次运行 `lingxia dev` 会接管它。不同平台可以并行。有多个会话时，在命令族之前加 `lxdev --session <名称|平台|序号> …`。
-
-## 写代码时的查询
+不用离开终端：
 
 ```bash
-lingxia check                     # 不构建，列出所有类型错误和编写问题
-lingxia api lx.nav.go             # 查逻辑 API 的成员、命名空间、类型或关键词
-lingxia ui search "date picker"   # 按用户看到的内容搜索琉璃组件
-lingxia ui info DateInput         # 查看一个组件的导入方式和 props
+lingxia api lx.nav.go             # 一个调用、一个类型，或几个英文词
+lingxia ui search "date picker"   # 按样子找组件
+lingxia ui info DateInput         # 怎么引入，有哪些属性
 ```
 
-## 原生宿主的主界面
+## 查看运行中的应用
+
+| 命令 | 查看或改变 |
+|---|---|
+| `lxdev status` | 哪些应用在运行 |
+| `lxdev page` | 页面：上面有什么，点击、输入、截图 |
+| `lxdev app` | 跳转、重启、Logic |
+| `lxdev network`、`lxdev mock` | 请求，以及由谁应答 |
+| `lxdev simulate` | 设备、语言、深色模式、字号 |
+| `lxdev host` | 窗口、轻提示和对话框 |
+| `lxdev browser` | 应用内浏览器 |
+| `lxdev desktop` | 应用之外的整台电脑 |
+
+## 全部选项
+
+每个命令都能说明自己，而且和你安装的版本一致：
 
 ```bash
-lingxia new my-app -t native-app -p macos,windows -y
-lingxia new my-terminal -t native-app --main terminal --control native -y
-lingxia new my-browser -t native-app -p windows --main browser --control lxapp -y
+lingxia dev --help
+lxdev page screenshot --help
 ```
-
-`--main` 和 `--control` 只适用于原生宿主。`--framework react|html` 选用 WebView 页面而不是 GPU View，`--no-app-service` 让宿主里的 lxapp 不带 JS 逻辑。见 [构建形态](../what-you-build/) 和 [原生宿主应用](../native-host-apps/)。
-
-## 接下来读什么
-
-- [快速开始](../getting-started/) —— 安装并创建项目
-- [开发工作流](../development-workflow/) —— 重载、驱动与验证
-- [测试](../testing/) —— `@lingxia/test` 与 `lxdev test`
-- [Agent 控制](../agent-control/) —— 已交付产品自己的命令行，而不是 `lxdev`

@@ -118,7 +118,7 @@ export const ui = {
       ],
       alsoLabel: 'Also in the editor',
       also: ['JSON or Markdown files', 'Autosave', 'History by person and agent', 'Find and replace', 'Drag to reorder', 'Version comparison', 'Your own block types', 'Five ready-made agent tools'],
-      scope: 'Built for one writer and their agents. Edits from another window, an agent or the file are merged, and conflicts come to you. No live multi-user editing.',
+      scope: 'Built for one writer and their agents. When the document changes elsewhere, the new version appears, and with unsaved edits you choose which to keep. No live multi-user editing.',
       cta: 'Add Jinshu to an app',
     },
     shell: {
@@ -435,7 +435,7 @@ export const ui = {
       ],
       alsoLabel: '编辑器还包括',
       also: ['JSON 或 Markdown 文件', '自动保存', '区分人与 Agent 的修改记录', '查找与替换', '拖动排序', '版本对比', '自定义块类型', '五个现成的 Agent 工具'],
-      scope: '适合一个人和自己的 Agent 一起用。来自另一个窗口、Agent 或文件的改动会自动合并，有冲突时由你决定。不支持多人实时协同。',
+      scope: '适合一个人和自己的 Agent 一起用。文档在别处被改过时会显示新版本；如果有没保存的修改，由你决定保留哪一个。不支持多人实时协同。',
       cta: '把锦书加入应用',
     },
     shell: {

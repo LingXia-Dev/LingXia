@@ -1,46 +1,50 @@
 ---
-title: Agent control
-description: Let a local command line or agent drive the product you ship, with the user owning the switch.
-sidebar:
-  order: 12
+title: Let agents use your app
+description: Give the app you ship a command line that a person can switch on for their own agent.
 ---
 
-`lxdev` drives a **development** session. A shipped product can expose its own local interface instead, so a command line or an agent drives the installed app on macOS and Windows. The product decides which surfaces exist; the user decides whether the interface is on.
+People increasingly ask an agent to do things for them. Your desktop app, on macOS and Windows, can let that agent in: through a command line of its own, and only when the person says so.
 
-## Declare the surfaces
+This is for the app you **ship**. While you develop, `lxdev` does the same job.
+
+## 1. Choose how far an agent may go
 
 ```yaml
+# lingxia.yaml
 capabilities:
-  appUse: true       # this product's own windows
-  computerUse: true  # the whole machine
-  browserUse: true   # this product's in-app browser (requires `browser`)
+  appUse: true        # this app's own windows
+  browserUse: true    # its in-app browser
+  computerUse: true   # the whole computer
 ```
 
-- `appUse` — screenshots, the window list, mouse and keyboard on the product's windows; the executable becomes its own command line.
-- `computerUse` — any window, synthetic input, the accessibility tree. It implies `appUse`.
-- `browserUse` — the product's in-app browser only. External browsers are ordinary machine windows and need `computerUse`.
+Take the smallest that does the job. An agent can reach nothing you did not list. `computerUse` includes `appUse`; `browserUse` needs the `browser` capability.
 
-The running product enforces these. A refused namespace is final.
+## 2. Give people a switch
 
-## The user owns the switch
+Listing a capability leaves it switched off. The app listens only after the person turns it on, so you need a setting for it. Two calls in your host's Rust code connect it:
 
-Declaring ships the ability; the endpoint stays closed until the user turns it on. It is local to the user who launched the app, answers only while the app runs, and exposes only the declared surfaces. LingXia offers no agent-callable way to grant access — the product owns that decision and its settings UI.
+- `HostAddon::local_control_at_launch` returns the choice you stored. Without it, the answer is no.
+- `local_control::set_enabled` applies a change at once.
 
-Return the user's stored choice from `HostAddon::local_control_at_launch`; it defaults to `false`, and LingXia opens the endpoint at launch only when it returns `true`. `local_control::set_enabled` applies a change at once, and `local_control::is_enabled` reports the live state.
+Access is for the person signed in to that computer, and only while the app runs. No agent can grant it to itself.
 
-`local_control::subscribe` reports each agent session as `ControlEvent`s: its start, one activity per request (reads, changes or unclassified), and its end (20 s idle, `stop_current_session()`, or access switched off). While an agent is in control the shell shows its own indicator with a Stop button; an agent must never hide or dismiss it.
+## 3. Agents call your app
 
-## The product is its own command
+Your program is its own command line:
 
-Agent tooling invokes the product executable as `<executable> --cli …`; there is no framework launcher. The product owns its agent skill and how the skill finds the executable — for example, a prod build may write its `current_exe()` path to a product-owned locator file, which dev builds leave alone.
+```bash
+MyApp --cli --help
+```
 
-Add product commands in `HostAddon::install_product_cli` with `cli.command(name, about, handler)`; it runs before arguments are parsed, before UI, services or databases start. Register the matching in-app request namespace in `install_host_apis`. Write both without a `#[cfg]`: a build that declares none of the three capabilities never calls them. `start_services` is too late for either.
+You can add commands that make sense for your product, such as `MyApp --cli export-report`, in `HostAddon::install_product_cli`. An agent does better with one clear command than with twenty clicks.
 
-## Driving a shipped product
+## What the person sees
 
-Rules for an agent using a product's command line:
+While an agent is at work, the app shows a sign with a **Stop** button. It is drawn by LingXia, and an agent must not hide it. `local_control::subscribe` tells you when an agent begins, what it does and when it ends, if you want to keep a record.
 
-- Read `<product> --help` and each leaf's `--help`; prefer `--json`.
-- Exit codes: 2 usage, 3 not found, 4 ambiguous, 5 timeout, 6 permission or refusal, 7 unsupported, 8 unavailable, 9 stale handle, 10 failure after the target resolved.
-- On macOS, `computerUse` needs Accessibility and Screen Recording, granted to the product itself. Check with `<product> computer permissions --json` before machine-wide work; if a grant is missing, ask the user and stop retrying.
-- Pass `--allow-destructive` only when the user asked for the destructive effect.
+On macOS, `computerUse` also needs the system's Accessibility and Screen Recording permissions, which only the person can give.
+
+## Good to know
+
+- Tell agents about your commands in a skill or a help page of your own; LingXia does not write one for your product.
+- LingXia's own commands that destroy something refuse to run without `--allow-destructive`. Give yours the same rule.

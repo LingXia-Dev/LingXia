@@ -64,7 +64,7 @@ website/
 │  ├─ samples/             # the recorded lxdev session
 │  └─ styles/global.css    # Tailwind v4 theme tokens + brand styles
 │                          # (starlight.css carries them into the docs)
-└─ public/                 # favicon, social card, robots.txt
+└─ public/                 # favicon, social card, response headers
 ```
 
 ## Editing content
@@ -115,7 +115,14 @@ npm ci && npm run build        # website/dist/, the folder to publish
 ```
 
 The build reads the repository around it (`packages/`, `docs/view/`, `install.sh`), so build from a full checkout.
-`public/_headers` sets the cache of hashed files on Cloudflare. For another address, pass it to the build; every link goes
+It is a classic Cloudflare Pages project, because the domain's DNS lives in another account, which Workers does not allow.
+Upload from an empty folder: inside the project wrangler rewrites it for Workers.
+
+```bash
+cd "$(mktemp -d)" && npx wrangler pages deploy <checkout>/website/dist --project-name lingxia --branch main
+```
+
+`public/_headers` sets the cache of hashed files and the type of `install.ps1`. For another address, pass it to the build; every link goes
 through `withBase()` in `src/lib/url.ts` and follows:
 
 ```bash

@@ -1,0 +1,208 @@
+---
+title: 做第一个应用
+description: 五小步做出一个行李清单，顺便认识数据、组件、主题、存储和测试。
+---
+
+import Shots from '~/components/docs/Shots.astro';
+import list from '~/assets/guide/list-zh.webp';
+import dark from '~/assets/guide/list-dark-zh.webp';
+import added from '~/assets/guide/added-zh.webp';
+
+这篇教程带你做一个行李清单：勾掉带好的，添上新想到的，明天打开还在。主要改两个文件。
+
+从[跑起来](../getting-started/)里创建的项目开始，让 `lingxia dev` 一直开着，每保存一步都能看到效果。
+
+<Shots shots={[{ src: added, alt: '有四项的行李清单，其中一项已勾选，下面是输入框和添加按钮', note: '做完之后的样子。' }]} />
+
+## 1. 先定好页面的数据
+
+一个页面分两半。**Logic** 保存数据、修改数据，**View** 把数据显示出来。先写 Logic。
+
+先删掉 `tests/logic/home.test.ts`，它测的是马上要被替换的旧页面。然后把 `pages/home/index.ts` 换成这样：
+
+```ts
+// pages/home/index.ts
+import { definePage } from '@lingxia/logic';
+
+type Item = { id: number; text: string; packed: boolean };
+
+export default definePage({
+  data: {
+    items: [
+      { id: 1, text: '帐篷', packed: true },
+      { id: 2, text: '雨衣', packed: false },
+      { id: 3, text: '好咖啡', packed: false },
+    ] as Item[],
+  },
+  actions: page => ({
+    add({ text }: { text: string }) {
+      page.update(d => { d.items.push({ id: Date.now(), text, packed: false }); });
+    },
+    toggle({ id }: { id: number }) {
+      page.update(d => {
+        const item = d.items.find(i => i.id === id);
+        if (item) item.packed = !item.packed;
+      });
+    },
+  }),
+});
+```
+
+页面要用的数据都放在 `data` 里。View 能让 Logic 做的事都写在 `actions` 里，本文叫它“操作”。在操作里用 `page.update` 修改数据，页面就会重画。
+
+保存后，`lingxia dev` 会报类型错误：旧的 View 还在调用你刚删掉的操作。这正是类型该做的事，下一步就会修好。
+
+## 2. 把它显示出来
+
+替换 `pages/home/index.tsx`：
+
+```tsx
+// pages/home/index.tsx
+import { useLocal } from '@lingxia/view';
+import { Button } from '@liulidesign/core/Button';
+import { Checkbox } from '@liulidesign/core/Checkbox';
+import { TextInput } from '@liulidesign/core/TextInput';
+import type { View } from './$types';
+
+export function render({ data, actions }: View) {
+  const draft = useLocal('');
+  const left = data.items.filter(item => !item.packed).length;
+  const add = () => {
+    if (!draft.value.trim()) return;
+    actions.add({ text: draft.value.trim() });
+    draft.set('');
+  };
+
+  return (
+    <page title="行李清单" className="p-4 gap-4">
+      <text className="text-muted">
+        {left === 0 ? '都带好了' : `还有 ${left} 样没带`}
+      </text>
+      <view className="gap-1 p-4 rounded-2xl bg-surface">
+        {data.items.map(item => (
+          <Checkbox key={item.id} label={item.text} value={item.packed}
+            onChange={() => actions.toggle({ id: item.id })} />
+        ))}
+      </view>
+      <TextInput label="新物品" bind={draft} onSubmit={add} />
+      <Button label="添加" variant="primary"
+        disabled={!draft.value.trim()} onClick={add} />
+    </page>
+  );
+}
+```
+
+勾掉一项，再添一项，上面的数字会跟着变。`title` 显示在手机的导航栏里，在这些截图范围的上方。
+
+有三点值得留意：
+
+- `render` 拿到的 `data` 和 `actions` 就是第 1 步写的，类型也一起带过来。操作名写错了，构建时就会告诉你。
+- 正在输入的文字只和 View 有关，所以放在 `useLocal` 里，不放进 `data`。
+- `Checkbox`、`TextInput` 和 `Button` 来自 LingXia 的组件库 [Liuli](../design-system/)。其余都是普通元素加 Tailwind 类名。
+
+## 3. 换成你的颜色
+
+打开 `theme.json`，改一行：
+
+```json
+{
+  "$schema": "./.lingxia/theme.schema.json",
+  "accent": "#0f766e"
+}
+```
+
+所有按钮、勾选框和焦点框都变了，深色模式也跟着变。你并没有写过深色模式：LingXia 会根据你的颜色推算出来，并检查文字是否看得清。
+
+<Shots shots={[
+  { src: list, alt: '浅色模式下的行李清单，勾选框是绿色', note: '你的颜色，浅色…' },
+  { src: dark, alt: '同一份清单的深色模式', note: '…和深色。' },
+]} />
+
+点 Runner 标题栏上的太阳图标，就能切换。
+
+## 4. 记住它
+
+重启应用，刚添加的东西就没了，因为 `data` 每次都从头开始。要留住它们，用 `lx.storage` 保存。存储、相机、通知、导航，Logic 都通过 `lx` 来用。
+
+```ts
+// pages/home/index.ts
+import { definePage, lx } from '@lingxia/logic';
+
+type Item = { id: number; text: string; packed: boolean };
+
+const starter: Item[] = [
+  { id: 1, text: '帐篷', packed: true },
+  { id: 2, text: '雨衣', packed: false },
+  { id: 3, text: '好咖啡', packed: false },
+];
+
+export default definePage({
+  data: { items: starter },
+  setup: page => {
+    const save = () => lx.storage.set('items', page.data.items);
+    return {
+      async onLoad() {
+        const saved = await lx.storage.get('items', {
+          decode: value => value as Item[],
+        });
+        if (saved) page.update(d => { d.items = saved; });
+      },
+      actions: {
+        async add({ text }: { text: string }) {
+          page.update(d => {
+            d.items.push({ id: Date.now(), text, packed: false });
+          });
+          await save();
+        },
+        async toggle({ id }: { id: number }) {
+          page.update(d => {
+            const item = d.items.find(i => i.id === id);
+            if (item) item.packed = !item.packed;
+          });
+          await save();
+        },
+      },
+    };
+  },
+});
+```
+
+页面需要的不只是操作时，就用 `setup`。这里多了一个 `onLoad`，它在页面打开时运行。View 一个字都不用改。
+
+添一项，然后在另一个终端里重启应用：
+
+```bash
+lxdev app restart
+```
+
+它还在。
+
+## 5. 让测试来检查
+
+替换 `tests/pages/home.test.ts`：
+
+```ts
+// tests/pages/home.test.ts
+import { expect, test } from '@lingxia/test';
+
+test('添加的物品会出现在清单里', { start: { page: 'home' } }, async t => {
+  const view = t.app.view;
+  await view.getByRole('textbox', { name: '新物品' }).fill('头灯');
+  await view.getByRole('button', { name: '添加' }).click();
+  await expect(view.getByRole('checkbox', { name: '头灯' })).toBeVisible();
+});
+```
+
+```bash
+lxdev test --profile empty
+```
+
+测试就在真实的应用里运行，你能看着它打字。它按名称和角色找东西，和读屏软件一样。`--profile empty` 让它从空数据开始，不会动你自己的清单。
+
+## 你学到了什么
+
+整个模型就这些：**Logic 保存数据，View 显示数据，操作把两边连起来。** 后面的内容都以此为基础。
+
+- [页面与逻辑](../lxapp-pages/)：更多页面、页面之间的跳转、从服务器取数据。
+- [设计系统](../design-system/)：Liuli 还有什么，怎么找。
+- [宿主与 lxapp](../what-you-build/)：把清单放到手机上。

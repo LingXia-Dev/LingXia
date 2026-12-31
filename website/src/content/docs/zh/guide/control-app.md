@@ -1,56 +1,57 @@
 ---
 title: Control app
-description: 哪个 lxapp 受信任、只有该会话能调用什么，以及为什么 app id 不等于授权。
-sidebar:
-  order: 8
+description: 哪个 lxapp 能改变整个产品，其他 lxapp 又怎样被限制在自己的范围内。
 ---
 
-对用户来说，一个产品就是一个应用；对运行时来说，它是好几个 lxapp：宿主自带的 Control app、宿主内置的设置界面，以及用户之后打开的访客应用。它们共用同一套 `lx.*`，甚至可以共用 app id。**一次调用是否被允许，取决于宿主创建会话时赋予的会话类别**，而不是正在运行的代码。
+一个宿主可以运行很多 lxapp，有些是你写的，有些可能来自合作方。如果谁都能退出应用、修改主题，你就管不住自己的产品了。
 
-## 三种会话类别
+所以 LingXia 只把这个权力交给其中一个：**Control app**（主控应用）。它通常就是你的首页。
 
-| 类别 | 哪个会话 | 如何指定 |
-|---|---|---|
-| **Control app** | 产品自己的 lxapp——最多一个，且产品得有。主界面是 lxapp 时它在启动时打开，且只有它能调用 `lx.control` | `lingxia.yaml` 中的 `app.controlAppId` |
-| **Control surface** | 宿主自己内置的设置界面（例如终端设置） | 由 Control app 打开；必须是宿主内置的 lxapp |
-| **Standard app** | 访客、下载的 lxapp、用户打开的任何应用 | 默认 |
+## 指定它
 
-这三类互不重叠：control surface 用不了 Control app 的任何调用，反之亦然。Control app 在别处以访客身份重新打开时，就是一个 Standard app——app id 相同，代码也相同。使用 `--control native` 的桌面宿主，不存在 Control app 会话。
+`lingxia new` 已经设置好了。在 `lingxia.yaml` 里是这样：
 
-## 提供产品设置前先检查
-
-```ts
-if (lx.app.info.role !== 'control') return  // 不提供依赖它的功能
-await lx.control.preferences.appearance.set('dark')
+```yaml
+app:
+  controlAppId: my-home
 ```
 
-`lx.app.info.role` 的值为 `'control'`、`'controlSurface'` 或 `'guest'`。`lx.control` 对每个 lxapp 都存在，只是类别不对时调用会被拒绝，所以显示依赖它们的界面之前先检查角色。
+同一个标识也写在这个 lxapp 的 `lxapp.json` 和 `resources.bundles` 里。
 
-## 只有 Control app 能调用的
+## 它能做什么
 
-`lx.control` 下的全部成员，即作用于产品本身、而非调用方 lxapp 的调用：
+`lx.control` 下的一切都作用于整个产品：
 
-- `exit()`、`activate()`、`screenshot()`、`badge`、`tray`、`cache`、`update`、`autostart`
-- `preferences`——产品的 `language`、`appearance`、`contrast`（control surface 也可以调用）
-- `sidebarActions` 和 `appDisplay`（宿主显示的应用名称与图标）
-- `workspace`——把另一个 lxapp 或声明的界面打开到主区域或侧栏（`lx.control.workspace.open({ app }, { placement: 'main' | 'aside' })`），以及查找、列出、折叠、恢复、移动界面区域
+| 要做的事 | 用 |
+|---|---|
+| 修改语言、外观或主题 | `lx.control.preferences` |
+| 退出、切到前台、截图 | `lx.control.exit()`、`activate()`、`screenshot()` |
+| 显示角标或托盘图标 | `lx.control.badge`、`lx.control.tray` |
+| 把几个 lxapp 并排打开 | `lx.control.workspace` |
+| 设置桌面侧边栏 | `lx.control.sidebarActions` |
+| 更新应用、清理缓存、登录时打开 | `lx.control.update`、`cache`、`autostart` |
 
-服务环境不属于 `lx`。Control app 和 control surface 通过原生路由读取和切换它：`@lingxia/native` 的 `native.serviceEnv.get()` 和 `native.serviceEnv.set({ env: 'dev' | 'prod' })`。`set` 把环境保存到下次启动使用，并请求应用退出。
+```ts
+if (lx.app.info.role === 'control') {
+  await lx.control.preferences.appearance.set('dark');
+}
+```
 
-`lx.control` 之外的成员对每个 lxapp 开放。每个 lxapp 从 `lx.app.language` 和 `lx.app.appearance` 读取自己实际使用的语言和外观，GPU 页面从 `env.highContrast` 读取对比度。lxapp 自身 bundle 的更新仍走 `lx.app.update`。
+其他 lxapp 照样能读取语言和外观、打开自己的页面、使用设备能力，只是不能替整个产品做决定。
 
-终端的设置、配色方案和字体只由终端设置界面修改。它是一个 control surface，由宿主通过 `lingxia.yaml` 的 `terminal.settings` 提供。这些设置不属于公开的 `lx`；Control app 打开那个界面，而不是自己调用。
+## 调用被拒绝时
 
-## 拒绝
-
-类别不对的调用会以 `E_PERMISSION_DENIED` 拒绝，并指明允许的类别：
+其他 lxapp 调用 `lx.control` 会得到 `E_PERMISSION_DENIED`：
 
 ```text
 lx.control.exit is only available in the Control app
 ```
 
-把它当作设计信号：请 Control app 去做产品层面的事，不要重试，也不要冒充它。它既不是用户拒绝（那会以 `status: 'canceled'` 返回），也不是能力缺失（那由 `lx.supports()` 回答）。
+这不是故障，重试也没有用。先检查 `lx.app.info.role`，不能用的按钮就不要显示。
 
-`downloads`、`automation` 等特权由宿主授予，与会话类别无关，每次使用都会重新检查当前授权。
+## 还有几点
 
-`controlAppId` 的设置见 [原生宿主应用](../native-host-apps/)，侧栏操作和界面区域见 [自适应界面区域](../adaptive-surfaces/)。
+- **身份取决于 lxapp 是怎样打开的，不取决于标识。** 你自己的首页如果像普通 lxapp 那样再打开一次，那一个就是*访客*（guest），没有这些权力。
+- **设置页可以有其中一部分权力。** 随宿主自带的设置 lxapp，比如终端设置，属于 *control surface*（控制界面）：能修改偏好，但不能退出应用。
+- **桌面宿主可以没有 Control app**，比如以终端为主界面的应用。
+- **默认情况下，每个 lxapp 都能访问任何公网服务器。** 引入别人的 lxapp 之前，先在 `resources.bundles` 里它那一项下列出允许访问的服务器，或在宿主代码里决定。自动化和保存到系统下载文件夹则相反：宿主代码授权之前，任何 lxapp 都用不了。

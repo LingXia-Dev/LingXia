@@ -1,120 +1,105 @@
 ---
-title: Getting started
-description: Install the LingXia CLI, verify your environment, and run your first project.
-sidebar:
-  order: 2
+title: Get it running
+description: Install the LingXia CLI, create a project and see your first page.
 ---
 
-import { Image } from 'astro:assets';
-import runnerShot from '../../../assets/showcase/macos.png';
+import { LINGXIA_VERSION } from '~/lib/release';
+import { Code, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import { INSTALL_CMD, INSTALL_CMD_WINDOWS } from '~/lib/url';
+import Shots from '~/components/docs/Shots.astro';
+import hello from '~/assets/guide/hello.webp';
 
-The fastest path from zero to a running LingXia app.
+You need **Node.js 22.12 or later** and a Mac or a Windows x64 PC. That is all for now: no Xcode, no Android Studio.
 
-## Prerequisites
+<Steps>
 
-Always needed:
+1. **Install the CLI**
 
-- **Node.js** 22.12 or later
+   <Tabs syncKey="os">
+   <TabItem label="macOS">
+   <Code code={INSTALL_CMD} lang="bash" />
+   </TabItem>
+   <TabItem label="Windows">
+   <Code code={INSTALL_CMD_WINDOWS} lang="powershell" />
+   </TabItem>
+   </Tabs>
 
-A standalone lxapp needs nothing else: it runs in the LingXia Runner on macOS or Windows x64. For a native host app, install the toolchains of the platforms you target:
+   Open a new terminal and run `lingxia version`. If the command is not found, add the line the installer printed to your shell profile.
 
-| Target | Toolchain |
+2. **Create a project**
+
+   ```bash
+   lingxia new my-lxapp -t lxapp -y
+   cd my-lxapp
+   npm install
+   ```
+
+3. **Run it**
+
+   ```bash
+   lingxia dev
+   ```
+
+   The Runner opens with your page in a simulated iPhone.
+
+   <Shots shots={[{ src: hello, alt: 'The new project’s page: a heading, a name field and a Say hello button', note: 'The page a new project starts with.' }]} />
+
+4. **Change something**
+
+   Open `pages/home/index.tsx`, change a class or move an element, and save. The page updates in place, and what you had typed is still there.
+
+</Steps>
+
+You have a working setup. The best next step is to [build your first app](../first-app/).
+
+## What is in the project
+
+| Path | What it is |
 |---|---|
-| Android | Android SDK + NDK (command-line tools), JDK |
-| iOS 17+ / macOS 12+ | Xcode on a macOS host |
-| HarmonyOS | HarmonyOS command-line tools SDK |
-| Windows native host | On Windows: Rust, MSVC Build Tools or Visual Studio, and LLVM (`winget install LLVM.LLVM`) |
+| `pages/home/index.tsx` | What the page looks like |
+| `pages/home/index.ts` | What the page does: its data and actions |
+| `i18n/` | The words on the page, per language |
+| `theme.json` | Your colour |
+| `tests/` | A test that runs in the app, and one that runs in Node |
 
-If you'll write Rust native code (host APIs, a native-only host), also install a **Rust** toolchain via [rustup](https://rustup.rs).
+## Run it on a phone
 
-## 1. Install the CLI
+On a phone, an lxapp needs an app around it. For trying things out, LingXia has one ready: the **dev app**. On the [releases page](https://github.com/LingXia-Dev/LingXia/releases), open the *CLI* release with the same version as your CLI and download the file for your phone. Connect the phone with a cable, then run this in your project:
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/LingXia-Dev/LingXia/main/install.sh | sh
-lingxia version
-```
+<Code lang="bash" code={`lingxia device install --artifact ~/Downloads/lingxia-dev-${LINGXIA_VERSION}-android-arm64.apk
+lingxia dev -p android       # or ios`} />
 
-On Windows PowerShell:
+For Android you need `adb`, from Google's Platform Tools, and USB debugging switched on in the phone's developer options.
 
-```powershell
-irm https://raw.githubusercontent.com/LingXia-Dev/LingXia/main/install.ps1 | iex
-lingxia version
-```
+For an iPhone you need a Mac with Xcode and the `ios` file instead. You sign in once with `lingxia account login apple -m password`, so that the app is signed with your own Apple account. For HarmonyOS, build a host of your own as below.
 
-Both installers place `lingxia` and `lxdev` in `~/.local/bin` (`%USERPROFILE%\.local\bin` on Windows). The PowerShell installer adds the directory to your `PATH`; open a new terminal afterwards. If the shell installer reports that it is missing, add the line it prints to your shell profile.
+## Make a real app
 
-The CLI updates itself to new patches of its release line. A project records the line it builds with in `.lingxia-version`, so a newer global CLI never moves it; `lingxia upgrade` inside the project does, after asking. Build an lxapp and the app that hosts it with the same LingXia version.
-
-## 2. Verify your environment
+When you want an app of your own to install and publish, create a **host**. [Hosts and lxapps](../what-you-build/) explains when you need one.
 
 ```bash
-lingxia doctor
-lingxia doctor -p android     # only the platforms you name
-```
-
-Fix anything reported as **fail** before moving on.
-
-## 3. Create your first project
-
-Pick one of the two project shapes (see [What you build](../what-you-build/)).
-
-### Standalone lxapp
-
-```bash
-lingxia new my-lxapp -t lxapp -y
-cd my-lxapp
-npm install
-lingxia dev
-```
-
-`-y` scaffolds GPU View pages; run without it to choose React or HTML in a WebView instead. `lingxia dev` builds the lxapp and opens it in the LingXia Runner on macOS or Windows.
-
-<Image src={runnerShot} alt="The LingXia Runner on macOS simulating iPhone 15 Pro, running the new lxapp" densities={[1, 2]} style="max-width:320px;border-radius:14px;border:1px solid rgba(0,0,0,0.08);box-shadow:0 24px 60px -20px rgba(0,0,0,0.35)" />
-
-*The LingXia Runner on macOS, simulating an iPhone. Switch the simulated device from the title-bar selector or with `lxdev simulate set`.*
-
-The scaffold gives you one page, `pages/home/`: `index.tsx` (the View, which also exports the page config) and `index.ts` (its Logic), plus a device test under `tests/pages/` and a Node test under `tests/logic/`. The page is built from [Liuli](../design-system/) components. Edit `index.tsx` and save — the page updates in place and keeps its state.
-
-To add a whole page of a common shape, scaffold one from a pattern:
-
-```bash
-lingxia ui patterns                 # settings, sign-in, dashboard, list-detail, chat, …
-lingxia ui scaffold settings prefs  # pages/prefs/ with its messages and tests
-```
-
-### Native host app
-
-```bash
-lingxia new my-app -t native-app -p macos --package-id com.example.myapp -y
+lingxia new my-app -t native-app -p ios,android --package-id com.example.myapp -y
 cd my-app
-lingxia dev
+lingxia dev -p ios
 ```
 
-`-p` accepts a comma-separated list: `-p android,ios,macos,harmony,windows` or `-p all`. `lingxia dev -p android` runs the same project on a connected phone.
+Building a host needs [Rust](https://rustup.rs) on every platform, and these tools:
 
-## 4. Drive the running session with lxdev
+| Platform | You need |
+|---|---|
+| Android | Android SDK and NDK, a JDK |
+| iOS 17+, macOS 12+ | A Mac with Xcode |
+| HarmonyOS | The HarmonyOS command-line tools |
+| Windows | The MSVC Build Tools and LLVM, on a Windows PC |
 
-While `lingxia dev` owns the session, **`lxdev`** inspects and drives it — from any directory.
+`lingxia doctor -p ios` checks what is missing and says how to fix it.
 
-```bash
-lxdev status                            # what is running
-lxdev page snapshot                     # the current page's outline, a ref per node
-lxdev page click --ref e3               # or a selector: '[data-testid="home-greet"]'
-lxdev logs -f                           # follow native, View and Logic logs
-lxdev test                              # run tests/ in the live app
-```
+## Working with an AI assistant
 
-See [Development workflow](../development-workflow/) for the edit → save → interact → assert → logs loop, and [CLI](../cli/) for the `lingxia` / `lxdev` split.
+The CLI installs a **skill** for coding agents in `~/.agents/skills/lingxia/`: the full reference, written for them and kept in step with your CLI version. New projects point to it from `AGENTS.md`, so most agents find it by themselves. If yours needs skills registered, add that folder in its settings.
 
-## 5. Work with an AI assistant
+This guide is for you; the skill is for your agent.
 
-LingXia's deep reference ships as a portable markdown **skill**: the decision tree, the CLIs, page authoring, the GPU View, the `lx.*` Logic API and the Rust surface, organized so an agent routes to the right section.
+## Keeping up to date
 
-The skill ships inside the CLI. The installers write it, and every later `lingxia` command brings the installed copy in step with the CLI you run; a copy you edited or linked yourself, or one newer than the CLI, is kept. It lives in `~/.agents/skills/lingxia/`; `lingxia skill install` writes it on demand. Inside a project it also installs the skills your dependencies offer, such as Liuli's.
-
-```bash
-lingxia skill install
-lingxia version --verbose
-```
-
-Follow the project's `AGENTS.md` pointer to `~/.agents/skills/lingxia/SKILL.md`. If your agent requires explicit skill registration, add `~/.agents/skills/lingxia/` in its skill settings. With Claude Code installed, `~/.claude/skills/lingxia/` links to the same copy.
+The CLI installs small updates by itself, such as 0.41.1 after 0.41.0. A project stays on the line it was made with, such as 0.41, so a newer CLI never moves it to 0.42 behind your back. Run `lingxia upgrade` in the project when you want to move it.

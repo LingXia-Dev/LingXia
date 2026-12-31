@@ -1,61 +1,60 @@
 ---
-title: CLI
-description: What lingxia and lxdev each own, and why --help is the flag reference.
-sidebar:
-  order: 13
+title: The two commands
+description: What lingxia and lxdev do, and the handful of commands you use every day.
 ---
 
-LingXia ships two binaries. Learn the split; flags belong to `--help`.
+LingXia installs two commands. **`lingxia`** works on your project. **`lxdev`** talks to the app while it runs.
 
-| Binary | Owns | Commands |
-|---|---|---|
-| `lingxia` | The project: create, run, build, ship | `new`, `dev`, `check`, `build`, `package`, `publish`, `gen`, `clean`; `api`, `ui`, `theme`, `i18n`, `icon`, `template`; `device`; `account`, `store`; `doctor`, `pin`, `upgrade`, `skill`, `version` |
-| `lxdev` | A running `lingxia dev` session | `status`, `logs`, `test`, `mock`, `network`, `app`, `page`, `host`, `browser`, `simulate`, `desktop` |
+## Every day
 
-`lingxia dev` builds, installs or launches, and keeps the development session alive. `lxdev` never starts a session: it connects, runs one command, prints the result and exits. A few run until they finish or you stop them: `logs -f`, `test`, `network devtools`.
+| To | Run |
+|---|---|
+| Start the app | `lingxia dev` |
+| Find mistakes | `lingxia check` |
+| Read the logs | `lxdev logs -f` |
+| Run the tests | `lxdev test` |
 
-```bash
-lingxia --help
-lingxia new --help
-lxdev --help
-lxdev page --help
-lxdev page snapshot --help
-```
+## Now and then
 
-`lxdev <family> <command> --help` is the version-matched reference for the session you are in. This site does not duplicate those flags.
+| To | Run |
+|---|---|
+| Create a project | `lingxia new` |
+| See what your computer is missing | `lingxia doctor` |
+| Build an installer | `lingxia package -p ios` |
+| Publish an update | `lingxia publish` |
+| Move the project to a newer version | `lingxia upgrade` |
+| Install a build on a phone | `lingxia device install` |
 
-## Start, take over, stop
+`lingxia new` without `-y` asks you what you want, which is a good way to see the choices.
 
-```bash
-lingxia dev                  # interactive; owns the session in this terminal
-lingxia dev --background     # returns once the session is ready
-lingxia dev stop             # ends this project's session
-```
+## Look things up
 
-There is one session per project and platform; running `lingxia dev` again takes it over. Different platforms run side by side. With several live sessions, pass `lxdev --session <name|platform|#> …` before the family name.
-
-## Lookups while you write
+You can stay in the terminal:
 
 ```bash
-lingxia check                     # every type and authoring error, without building
-lingxia api lx.nav.go             # a Logic API member, namespace, type, or words
-lingxia ui search "date picker"   # Liuli components by what the user sees
-lingxia ui info DateInput         # one component's import and props
+lingxia api lx.nav.go             # a call, a type, or just words
+lingxia ui search "date picker"   # a component, by what it looks like
+lingxia ui info DateInput         # its import and props
 ```
 
-## Native host mains
+## Look into the running app
+
+| Command | Shows or changes |
+|---|---|
+| `lxdev status` | Which apps are running |
+| `lxdev page` | The page: what is on it, taps, typing, screenshots |
+| `lxdev app` | Navigation, restart, Logic |
+| `lxdev network`, `lxdev mock` | Requests, and who answers them |
+| `lxdev simulate` | Device, language, dark mode, text size |
+| `lxdev host` | Windows, toasts and dialogs |
+| `lxdev browser` | The in-app browser |
+| `lxdev desktop` | The computer outside your app |
+
+## All the options
+
+Every command explains itself, and matches the version you have:
 
 ```bash
-lingxia new my-app -t native-app -p macos,windows -y
-lingxia new my-terminal -t native-app --main terminal --control native -y
-lingxia new my-browser -t native-app -p windows --main browser --control lxapp -y
+lingxia dev --help
+lxdev page screenshot --help
 ```
-
-`--main` and `--control` apply only to native hosts. `--framework react|html` picks a WebView lxapp instead of the GPU View, and `--no-app-service` gives a host lxapp no JS Logic. See [What you build](../what-you-build/) and [Native host apps](../native-host-apps/).
-
-## What to read next
-
-- [Getting started](../getting-started/) — install and create a project
-- [Development workflow](../development-workflow/) — reload, drive, and verify
-- [Testing](../testing/) — `@lingxia/test` and `lxdev test`
-- [Agent control](../agent-control/) — the shipped product's own command line, not `lxdev`

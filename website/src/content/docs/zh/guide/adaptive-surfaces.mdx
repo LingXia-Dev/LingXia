@@ -1,0 +1,79 @@
+---
+title: 手机、平板与桌面
+description: 让一个页面在窄手机和宽窗口里都好看。
+---
+
+import Shots from '~/components/docs/Shots.astro';
+import phone from '~/assets/frames/records-light-zh.webp';
+import wide from '~/assets/frames/records-wide-light-zh.webp';
+
+同一个页面，可能在手机上，可能在展开的折叠屏上，也可能在一个不断被拖动的桌面窗口里。你不用写三个页面，只要问一个问题：**空间够不够？**
+
+<div class="pair">
+<Shots width="100%" shots={[{ src: phone, alt: '手机上的唱片店，单列', note: 'compact' }]} />
+<Shots width="100%" shots={[{ src: wide, alt: '宽窗口里的同一家店，多列', note: 'regular：同一个页面，空间更大' }]} />
+</div>
+
+## 两种尺寸
+
+| 尺寸 | lxapp 的宽度 |
+|---|---|
+| `compact` | 小于 600 |
+| `regular` | 600 及以上 |
+
+它指的是 lxapp 实际得到的空间，不是设备大小。在大屏幕上，窄侧面板里的 lxapp 仍然是 `compact`。所以不要去判断是什么设备。
+
+## 换一个类名
+
+多数页面这样就够了。以 `regular:` 开头的类名，只在空间够时生效：
+
+```tsx
+<view className="grid grid-cols-1 regular:grid-cols-3 gap-4">
+```
+
+## 换一种布局
+
+布局本身不同时，用 `useEnv` 读取尺寸：
+
+```tsx
+import { useEnv } from '@lingxia/view';
+
+export function render({ data }: View) {
+  const roomy = useEnv().sizeClass === 'regular';
+  return (
+    <page className="p-4">
+      <view className={roomy ? 'grid grid-cols-[18rem_1fr] gap-6' : 'gap-4'}>
+        <OrderList orders={data.orders} />
+        {roomy ? <OrderDetail order={data.selected} /> : null}
+      </view>
+    </page>
+  );
+}
+```
+
+窗口被拉宽时，页面原地变化，已经输入的内容还在。在窄布局里，点一行应该另外打开详情页，否则用户看不到详情。下一节的组件会替你处理好。
+
+## 用现成的组件
+
+列表加详情非常常见，Liuli 已经做好了。`ListDetail` 在空间够时左右并排；不够时，详情盖在列表上打开，并带有返回。`Split` 适合带附属内容的主区域，比如评论：空间够就放在旁边，不够就放到下面，或从底部弹出。见[设计系统](../design-system/)。
+
+## 在页面旁边打开内容
+
+有空余的空间时，可以在页面旁边打开内容，或者放进单独的窗口：
+
+```ts
+// 网页，停靠在旁边
+lx.nav.open({ url: 'https://example.com' }, { placement: 'aside' });
+
+// 自己的页面，放进单独的窗口；没有窗口就浮在上面
+lx.nav.open({ page: 'player' }, { placement: ['window', 'float'], key: 'player' });
+```
+
+写多个位置，意思是按顺序试，用第一个可用的。要安排带侧面板的整个桌面窗口，见[搭建宿主](../native-host-apps/#安排窗口)。
+
+## 还有几点
+
+- 在 600 附近不会来回跳：变宽到 624 才切换，变窄到 576 以下才切回。
+- `useEnv().pointer` 在用鼠标时是 `fine`，用手指时是 `coarse`，可以用来决定悬停效果和行距。
+- 想试不同尺寸，在 Runner 里换设备、折叠，或者拖动窗口。
+- React 或 HTML 页面照常用 CSS。React 也有 `useEnv`，HTML 用 `getEnv` 和 `subscribeEnv`。

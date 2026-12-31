@@ -16,9 +16,9 @@ export const GITHUB_RAW =
   'https://raw.githubusercontent.com/LingXia-Dev/LingXia/main';
 export const RELEASES_URL = `${GITHUB_URL}/releases`;
 /** The site serves the repository's install scripts itself (src/pages/install.*.ts). */
-const PUBLIC = `${import.meta.env.SITE}${withBase('/')}`.replace(/(?<!:)\/+/g, '/');
-export const INSTALL_CMD = `curl -fsSL ${PUBLIC}install.sh | sh`;
-export const INSTALL_CMD_WINDOWS = `irm ${PUBLIC}install.ps1 | iex`;
+export const PUBLIC_URL = `${import.meta.env.SITE}${withBase('/')}`.replace(/(?<!:)\/+/g, '/');
+export const INSTALL_CMD = `curl -fsSL ${PUBLIC_URL}install.sh | sh`;
+export const INSTALL_CMD_WINDOWS = `irm ${PUBLIC_URL}install.ps1 | iex`;
 
 /** Link to a repository document that is not part of the website guide. */
 export function repositoryDocUrl(rel: string): string {
