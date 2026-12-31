@@ -20,8 +20,16 @@ const named = file => {
   if (/^(trip|journal)$/.test(page)) return `${page}-${lang}`;
   return `${page}${{ 'desktop-1440': '-wide', ipad: '-ipad' }[device] ?? ''}-${look}-${lang}`;
 };
-await Promise.all(readdirSync(from).filter(named).map(file => {
+/** `lingxia dev` lays its error report over the page, in this red: a picture with it is not one to publish. */
+const reported = async file => {
+  const { data, info } = await sharp(join(from, file)).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  let red = 0;
+  for (let i = 0; i < data.length; i += info.channels * 7) if (Math.abs(data[i] - 162) < 4 && Math.abs(data[i + 1] - 44) < 4 && Math.abs(data[i + 2] - 45) < 4) red++;
+  return red > data.length / info.channels / 7 / 200;
+};
+await Promise.all(readdirSync(from).filter(named).map(async file => {
   const name = named(file);
+  if (await reported(file)) throw new Error(`${file} shows an error report: fix the page and record it again`);
   return sharp(join(from, file)).resize({ width: /^(wall|game-coaster)/.test(name) ? 2432 : /-wide-/.test(name) ? 1800 : /-ipad-/.test(name) ? 1300 : 900, withoutEnlargement: true }).webp({ quality: 86, smartSubsample: true }).toFile(`${frames}${name}.webp`);
 }));
 
