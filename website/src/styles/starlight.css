@@ -49,3 +49,79 @@ nav.sidebar a[aria-current='page']:is(:hover, :focus) {
   background: var(--sl-color-accent-low);
   color: var(--sl-color-accent-high);
 }
+
+/* Reading: an even rhythm, headings that lead without shouting, code that sits in the line */
+:root {
+  --sl-text-h1: 2.1rem;
+  --sl-text-h2: 1.5rem;
+  --sl-text-h3: 1.2rem;
+  --sl-line-height: 1.75;
+}
+.content-panel + .content-panel {
+  border-top: 0;
+  padding-top: 0;
+}
+.sl-markdown-content :is(h2):not(:where(.not-content *)) {
+  margin-top: 2.75rem;
+}
+.sl-markdown-content code:not(:where(.not-content *)) {
+  border-radius: 0.35rem;
+  padding: 0.15em 0.4em;
+}
+.sl-markdown-content table:not(:where(.not-content *)) {
+  font-size: var(--sl-text-sm);
+}
+/* A note in the site's own green, not the stock blue */
+:root {
+  --sl-color-blue-low: #0a3a2c;
+  --sl-color-blue: #0a7d5e;
+  --sl-color-blue-high: #6ff5cd;
+}
+:root[data-theme='light'] {
+  --sl-color-blue-low: #e6f6ef;
+  --sl-color-blue: #0a7d5e;
+  --sl-color-blue-high: #075b45;
+}
+.starlight-aside {
+  border-inline-start-width: 0;
+  border-radius: 0.75rem;
+}
+
+/* A narrow picture next to a wide one */
+.pair {
+  display: grid;
+  gap: 0 1.5rem;
+}
+.pair .shots,
+.pair figure {
+  margin-block: 0.75rem;
+  flex: 1;
+}
+@media (max-width: 40rem) {
+  .pair > :first-child {
+    max-width: 13rem;
+  }
+}
+@media (min-width: 40rem) {
+  .pair {
+    grid-template-columns: 11rem minmax(0, 1fr);
+    align-items: end;
+  }
+}
+
+/* The copy button sits in the title bar, never over the code */
+.expressive-code .frame:is(.has-title, .is-terminal) .copy {
+  inset-block-start: 0.2rem;
+}
+@media (max-width: 50rem) {
+  .expressive-code .frame:is(.has-title, .is-terminal) .copy {
+    inset-block-start: 0;
+    scale: 0.8;
+  }
+}
+@media (max-width: 50rem) {
+  .expressive-code .frame:not(.has-title, .is-terminal) .copy,
+  .sl-anchor-link {
+    display: none;
+  }
+}

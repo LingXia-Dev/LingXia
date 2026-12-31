@@ -1,0 +1,67 @@
+---
+title: Hosts and lxapps
+description: What you write, what people install, and how one app opens others.
+---
+
+import Shots from '~/components/docs/Shots.astro';
+import host from '~/assets/frames/host-en.webp';
+
+An **lxapp** is what you write: pages and their logic. A **host** is what people install: a native app with an lxapp inside. This page helps you decide which to make, and shows what the two can do together.
+
+## Which one do I need?
+
+| You want to | Make |
+|---|---|
+| Learn, try an idea, build pages | An lxapp. It runs in the Runner right away. |
+| Put your app in a store, or on someone's phone | A host with your lxapp in it. |
+| Add something to a host that exists already | An lxapp. The host opens it. |
+
+Starting with an lxapp costs you nothing: it goes into a host later as it is.
+
+```bash
+lingxia new my-lxapp -t lxapp -y                      # an lxapp
+
+lingxia new my-app -t native-app -p ios,android \
+  --package-id com.example.myapp -y                   # a host, with an lxapp inside
+```
+
+## One app that opens others
+
+The home screen of your app is itself an lxapp, and it can open more of them, the way large messaging and payment apps open mini-apps.
+
+<Shots width="15rem" shots={[{ src: host, alt: 'A shop lxapp risen as a sheet over the app that opened it', note: 'A shop, opened over the home page. Both are lxapps, each with its own code and data.' }]} />
+
+```ts
+lx.nav.open({ app: 'record-shop' }, { placement: 'sheet' });
+```
+
+On a phone it rises as a sheet. On a desktop it opens in the main area.
+
+What this gives you:
+
+- **Ship parts separately.** Each lxapp has its own version. You can publish a new shop without a new release of the whole app.
+- **Load on demand.** An lxapp can come with the host, or be downloaded the first time it is opened.
+- **Keep them apart.** Each has its own logic, storage and files. One cannot read another's data, and you can limit which servers each may reach.
+- **Stay in charge.** Only your home lxapp, the [Control app](../control-app/), may act on the product as a whole.
+
+To ship a second lxapp with your app, put its project in the host and list it in `lingxia.yaml`:
+
+```yaml
+resources:
+  bundles:
+    - { type: lxapp, appId: my-home, path: lxapp }
+    - { type: lxapp, appId: record-shop, path: record-shop }
+```
+
+With an [update server](../ship/), you can leave out `path`: that lxapp is then downloaded the first time it opens.
+
+An lxapp that is open is never swapped under someone's hands. A new version waits for the next start.
+
+## When you need native code
+
+Most apps never do: `lx` already covers files, camera, notifications and much more. When you do, write a function in Rust in the host, and Logic calls it like any other, with types. See [Set up a host](../native-host-apps/#add-native-code).
+
+## Next
+
+- [Set up a host](../native-host-apps/)
+- [Ship it](../ship/)

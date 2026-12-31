@@ -1,46 +1,50 @@
 ---
-title: Agent 控制
-description: 让本地命令行或 agent 驱动你交付的产品，开关始终握在用户手里。
-sidebar:
-  order: 12
+title: 让 AI 助手使用你的应用
+description: 给你发布的应用配一个命令行，由用户决定要不要对自己的助手开放。
 ---
 
-`lxdev` 驱动的是**开发**会话。已交付的产品可以提供自己的本地接口，让命令行或 agent 在 macOS 和 Windows 上驱动已安装的应用。产品决定开放哪些能力，用户决定是否打开这个接口。
+越来越多的人会让 AI 助手替自己做事。你的桌面应用（macOS 和 Windows）可以让助手进来：通过应用自己的命令行，而且要用户同意。
 
-## 声明能力
+这里说的是你**发布出去**的应用。开发时，同样的事由 `lxdev` 来做。
+
+## 1. 决定助手能控制什么
 
 ```yaml
+# lingxia.yaml
 capabilities:
-  appUse: true       # 本产品自己的窗口
-  computerUse: true  # 整台机器
-  browserUse: true   # 本产品的应用内浏览器（需要 `browser`）
+  appUse: true        # 这个应用自己的窗口
+  browserUse: true    # 它的应用内浏览器
+  computerUse: true   # 整台电脑
 ```
 
-- `appUse`——对本产品窗口的截图、窗口列表、鼠标和键盘；可执行文件本身成为它的命令行。
-- `computerUse`——任意窗口、合成输入、无障碍树。它包含 `appUse`。
-- `browserUse`——只限本产品的应用内浏览器。外部浏览器是普通的系统窗口，需要 `computerUse`。
+够用就好，选范围最小的。没有列出来的，助手一概碰不到。`computerUse` 包含 `appUse`；`browserUse` 需要先有 `browser` 能力。
 
-这些由运行中的产品强制执行。被拒绝的命名空间就是最终结果。
+## 2. 给用户一个开关
 
-## 开关在用户手里
+声明了能力，默认仍是关闭的。只有用户开启之后，应用才会接受连接，所以你需要做一个设置项。在宿主的 Rust 代码里用两个调用接上它：
 
-声明只是让产品具备这项能力；在用户打开之前，接口保持关闭。它只对启动应用的那个用户开放，只在应用运行时响应，也只暴露声明过的能力。LingXia 不提供任何可由 agent 调用的授权方式——这个决定以及对应的设置界面都归产品所有。
+- `HostAddon::local_control_at_launch` 返回你保存的选择。不写的话，就是不开放。
+- `local_control::set_enabled` 让改动立刻生效。
 
-在 `HostAddon::local_control_at_launch` 中返回用户保存的选择；默认 `false`，只有它返回 `true` 时 LingXia 才在启动时打开端点。`local_control::set_enabled` 立即生效，`local_control::is_enabled` 返回当前状态。
+只有登录这台电脑的用户本人能用，而且只在应用运行时有效。助手没有办法给自己授权。
 
-`local_control::subscribe` 以 `ControlEvent` 报告每个 agent 会话：开始、每个请求一条活动记录（读取、修改或未分类），以及结束（空闲 20 秒、`stop_current_session()`，或访问被关闭）。agent 控制期间，外壳会显示自己的指示器和“停止”按钮；agent 绝不能隐藏或关闭它。
+## 3. 助手调用你的应用
 
-## 产品就是它自己的命令
+应用程序本身就是命令行：
 
-agent 工具以 `<可执行文件> --cli …` 的方式调用产品；没有框架提供的启动器。产品自己负责它的 agent skill，以及 skill 如何找到可执行文件——例如，正式版构建可以把 `current_exe()` 的路径写到产品自有的定位文件中，开发版构建不去覆盖它。
+```bash
+MyApp --cli --help
+```
 
-在 `HostAddon::install_product_cli` 中用 `cli.command(name, about, handler)` 添加产品命令；它在解析参数之前、在界面、服务和数据库启动之前执行。对应的应用内请求命名空间在 `install_host_apis` 中注册。两者都不需要写 `#[cfg]`：三种能力都没有声明的构建不会调用它们。放到 `start_services` 里注册就太晚了。
+你可以在 `HostAddon::install_product_cli` 里加入适合自己产品的命令，比如 `MyApp --cli export-report`。对助手来说，一个清楚的命令胜过二十次点击。
 
-## 驱动已交付的产品
+## 用户看到什么
 
-agent 使用产品命令行时的规则：
+助手工作时，应用会显示一个提示，上面有**停止**按钮。它由 LingXia 绘制，助手不得隐藏。如果想留下记录，`local_control::subscribe` 会告诉你助手何时开始、做了什么、何时结束。
 
-- 阅读 `<产品> --help` 和各子命令的 `--help`；优先使用 `--json`。
-- 退出码：2 用法错误，3 未找到，4 有歧义，5 超时，6 权限不足或被拒绝，7 不支持，8 不可用，9 句柄过期，10 目标已解析但执行失败。
-- 在 macOS 上，`computerUse` 需要“辅助功能”和“屏幕录制”权限，授予对象是产品本身。做整机操作前先运行 `<产品> computer permissions --json`；缺少权限时询问用户，不要反复重试。
-- 只有在用户明确要求破坏性操作时才传 `--allow-destructive`。
+在 macOS 上，`computerUse` 还需要系统的“辅助功能”和“录屏”权限，只有用户本人能给。
+
+## 还有几点
+
+- 用你自己的 skill 或帮助页告诉助手有哪些命令，LingXia 不会替你的产品写。
+- LingXia 自带的命令中，会造成破坏的那些，不加 `--allow-destructive` 就不执行。你自己的命令也应该这样。

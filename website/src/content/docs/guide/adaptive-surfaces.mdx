@@ -1,0 +1,79 @@
+---
+title: Phone, tablet, desktop
+description: Make one page that looks right in a narrow phone and in a wide window.
+---
+
+import Shots from '~/components/docs/Shots.astro';
+import phone from '~/assets/frames/records-light-en.webp';
+import wide from '~/assets/frames/records-wide-light-en.webp';
+
+The same page can run on a phone, on an unfolded foldable and in a desktop window that someone keeps resizing. You do not write three pages. You ask one question: **is there room?**
+
+<div class="pair">
+<Shots width="100%" shots={[{ src: phone, alt: 'A record shop on a phone, in one column', note: 'compact' }]} />
+<Shots width="100%" shots={[{ src: wide, alt: 'The same shop in a wide window, in several columns', note: 'regular: the same page with more room' }]} />
+</div>
+
+## Two sizes
+
+| Size | Width of your lxapp |
+|---|---|
+| `compact` | Under 600 |
+| `regular` | 600 and above |
+
+It is the room your lxapp has, not the size of the device. On a large screen, an lxapp in a narrow side panel is still `compact`. So never ask which device it is.
+
+## Change a class
+
+For most pages this is all you need. A class with `regular:` in front counts only when there is room:
+
+```tsx
+<view className="grid grid-cols-1 regular:grid-cols-3 gap-4">
+```
+
+## Change the page
+
+When the layout itself differs, read the size with `useEnv`:
+
+```tsx
+import { useEnv } from '@lingxia/view';
+
+export function render({ data }: View) {
+  const roomy = useEnv().sizeClass === 'regular';
+  return (
+    <page className="p-4">
+      <view className={roomy ? 'grid grid-cols-[18rem_1fr] gap-6' : 'gap-4'}>
+        <OrderList orders={data.orders} />
+        {roomy ? <OrderDetail order={data.selected} /> : null}
+      </view>
+    </page>
+  );
+}
+```
+
+When someone widens the window, the page changes in place and keeps what they typed. In the narrow layout, a row should open the detail as a page of its own, or people could never see it. The next section does that for you.
+
+## Use a part that does it for you
+
+A list with a detail is so common that Liuli has it ready. `ListDetail` shows both side by side when there is room. When there is not, it opens the detail over the list, with a way back. `Split` is for a main area with a companion, such as comments: beside it when there is room, below it or in a sheet when there is not. See [Design system](../design-system/).
+
+## Open something beside the page
+
+With room to spare, you can open things next to the page or in a window of their own:
+
+```ts
+// a web page, docked at the side
+lx.nav.open({ url: 'https://example.com' }, { placement: 'aside' });
+
+// one of your pages in its own window, or floating where there are no windows
+lx.nav.open({ page: 'player' }, { placement: ['window', 'float'], key: 'player' });
+```
+
+A list of placements means "the first one that works here". To lay out a whole desktop window with side panels, see [Set up a host](../native-host-apps/#lay-out-the-window).
+
+## Good to know
+
+- Near 600 the size does not flicker: it switches up at 624 and back below 576.
+- `useEnv().pointer` is `fine` with a mouse and `coarse` with a finger. Use it for hover effects and tighter rows.
+- To try sizes, switch the device in the Runner, fold it, or drag the window.
+- In React or HTML pages, use CSS as usual. React has `useEnv` too; HTML has `getEnv` and `subscribeEnv`.

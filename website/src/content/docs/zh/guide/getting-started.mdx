@@ -1,120 +1,105 @@
 ---
-title: 快速开始
-description: 安装 LingXia 命令行、检查环境，并运行第一个项目。
-sidebar:
-  order: 2
+title: 跑起来
+description: 安装 LingXia 命令行工具，创建项目，看到你的第一个页面。
 ---
 
-import { Image } from 'astro:assets';
-import runnerShot from '../../../../assets/showcase/macos.png';
+import { LINGXIA_VERSION } from '~/lib/release';
+import { Code, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import { INSTALL_CMD, INSTALL_CMD_WINDOWS } from '~/lib/url';
+import Shots from '~/components/docs/Shots.astro';
+import hello from '~/assets/guide/hello.webp';
 
-从零到一个跑起来的 LingXia 应用，最快的路径。
+你需要 **Node.js 22.12 或更新版本**，以及一台 Mac 或 Windows x64 电脑。现在这样就够了，不用装 Xcode，也不用装 Android Studio。
 
-## 前置条件
+<Steps>
 
-始终需要：
+1. **安装命令行工具**
 
-- **Node.js** 22.12 或更高版本
+   <Tabs syncKey="os">
+   <TabItem label="macOS">
+   <Code code={INSTALL_CMD} lang="bash" />
+   </TabItem>
+   <TabItem label="Windows">
+   <Code code={INSTALL_CMD_WINDOWS} lang="powershell" />
+   </TabItem>
+   </Tabs>
 
-独立 lxapp 不需要其他工具：它在 macOS 或 Windows x64 的 LingXia Runner 中运行。构建原生宿主应用时，再安装目标平台的工具链：
+   打开一个新终端，运行 `lingxia version`。如果提示找不到命令，把安装程序最后打印的那一行加进你的 shell 配置文件。
 
-| 目标平台 | 工具链 |
+2. **创建项目**
+
+   ```bash
+   lingxia new my-lxapp -t lxapp -y
+   cd my-lxapp
+   npm install
+   ```
+
+3. **运行**
+
+   ```bash
+   lingxia dev
+   ```
+
+   Runner 会打开，你的页面显示在一台模拟的 iPhone 里。
+
+   <Shots shots={[{ src: hello, alt: '新项目的页面：标题、姓名输入框和一个 Say hello 按钮', note: '新项目自带的页面。' }]} />
+
+4. **改点什么**
+
+   打开 `pages/home/index.tsx`，改一个类名，或者挪动一个元素，然后保存。页面会原地更新，你刚才输入的内容还在。
+
+</Steps>
+
+环境已经就绪。接下来最值得做的，是[做第一个应用](../first-app/)。
+
+## 项目里有什么
+
+| 路径 | 是什么 |
 |---|---|
-| Android | Android SDK + NDK（命令行工具）、JDK |
-| iOS 17+ / macOS 12+ | macOS 上的 Xcode |
-| HarmonyOS | HarmonyOS 命令行工具 SDK |
-| Windows 原生宿主 | 在 Windows 上安装 Rust、MSVC Build Tools 或 Visual Studio，以及 LLVM（`winget install LLVM.LLVM`） |
+| `pages/home/index.tsx` | 页面长什么样 |
+| `pages/home/index.ts` | 页面做什么：它的数据和操作 |
+| `i18n/` | 页面上的文字，每种语言一份 |
+| `theme.json` | 你的颜色 |
+| `tests/` | 一个在应用里运行的测试，一个在 Node 里运行的测试 |
 
-如果要写 Rust 原生代码（宿主 API、纯原生宿主），还需通过 [rustup](https://rustup.rs) 安装 **Rust** 工具链。
+## 放到手机上
 
-## 1. 安装命令行
+lxapp 要在手机上运行，外面得有一个应用。试用时可以用 LingXia 现成的**开发应用**。打开[发布页](https://github.com/LingXia-Dev/LingXia/releases)，找到和你的命令行工具版本相同的那个 *CLI* 发布，下载对应手机的文件。用数据线接上手机，在项目里运行：
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/LingXia-Dev/LingXia/main/install.sh | sh
-lingxia version
-```
+<Code lang="bash" code={`lingxia device install --artifact ~/Downloads/lingxia-dev-${LINGXIA_VERSION}-android-arm64.apk
+lingxia dev -p android       # 或 ios`} />
 
-在 Windows PowerShell 中：
+Android 需要 `adb`（在 Google 的 Platform Tools 里），并在手机的开发者选项里打开 USB 调试。
 
-```powershell
-irm https://raw.githubusercontent.com/LingXia-Dev/LingXia/main/install.ps1 | iex
-lingxia version
-```
+iPhone 需要一台装了 Xcode 的 Mac，下载的是 `ios` 那个文件。先用 `lingxia account login apple -m password` 登录一次，安装时会用你自己的 Apple 账号签名。HarmonyOS 需要按下面的方法构建自己的宿主。
 
-两个安装脚本都会把 `lingxia` 和 `lxdev` 放到 `~/.local/bin`（Windows 上为 `%USERPROFILE%\.local\bin`）。PowerShell 安装脚本会自动把该目录加入 `PATH`，之后请打开一个新终端。如果 shell 安装脚本提示缺少该目录，把它打印的那一行加到你的 shell 配置文件里。
+## 做成正式应用
 
-命令行会自动更新到所在版本线的最新补丁。项目在 `.lingxia-version` 中记录自己使用的版本线，所以全局命令行升级不会影响它；在项目内运行 `lingxia upgrade` 并确认后才会迁移。lxapp 和承载它的宿主应用必须使用同一个 LingXia 版本构建。
-
-## 2. 检查环境
+想要一个能安装、能发布的自己的应用时，创建一个**宿主**。什么时候需要，见[宿主与 lxapp](../what-you-build/)。
 
 ```bash
-lingxia doctor
-lingxia doctor -p android     # 只检查指定的平台
-```
-
-先修好所有标为 **fail** 的项，再继续。
-
-## 3. 创建第一个项目
-
-两种项目形态任选其一（见 [构建形态](../what-you-build/)）。
-
-### 独立 lxapp
-
-```bash
-lingxia new my-lxapp -t lxapp -y
-cd my-lxapp
-npm install
-lingxia dev
-```
-
-`-y` 会生成 GPU View 页面；不加 `-y` 时可以在提示中改选 WebView 中的 React 或 HTML。`lingxia dev` 构建 lxapp，并在 macOS 或 Windows 上用 LingXia Runner 打开它。
-
-<Image src={runnerShot} alt="macOS 上的 LingXia Runner 模拟 iPhone 15 Pro，运行刚创建的 lxapp" densities={[1, 2]} style="max-width:320px;border-radius:14px;border:1px solid rgba(0,0,0,0.08);box-shadow:0 24px 60px -20px rgba(0,0,0,0.35)" />
-
-*macOS 上的 LingXia Runner，正在模拟一台 iPhone。可从标题栏的选择器或用 `lxdev simulate set` 切换模拟设备。*
-
-脚手架会生成一个页面 `pages/home/`：`index.tsx`（视图，也导出页面配置）和 `index.ts`（它的逻辑），另外还有 `tests/pages/` 下的真机测试和 `tests/logic/` 下的 Node 测试。页面由 [琉璃](../design-system/) 组件搭建。修改 `index.tsx` 并保存，页面会原地更新，状态保留。
-
-想添加一个常见类型的完整页面，可以从模式生成：
-
-```bash
-lingxia ui patterns                 # settings、sign-in、dashboard、list-detail、chat 等
-lingxia ui scaffold settings prefs  # 生成 pages/prefs/，包含文案和测试
-```
-
-### 原生宿主应用
-
-```bash
-lingxia new my-app -t native-app -p macos --package-id com.example.myapp -y
+lingxia new my-app -t native-app -p ios,android --package-id com.example.myapp -y
 cd my-app
-lingxia dev
+lingxia dev -p ios
 ```
 
-`-p` 接受逗号分隔的列表：`-p android,ios,macos,harmony,windows`，或 `-p all`。`lingxia dev -p android` 会在已连接的手机上运行同一个项目。
+构建宿主时，所有平台都需要 [Rust](https://rustup.rs)，另外还需要：
 
-## 4. 用 lxdev 驱动运行中的会话
+| 平台 | 需要 |
+|---|---|
+| Android | Android SDK 和 NDK，JDK |
+| iOS 17+、macOS 12+ | 一台装有 Xcode 的 Mac |
+| HarmonyOS | HarmonyOS 命令行工具 |
+| Windows | 在 Windows 电脑上装 MSVC 生成工具和 LLVM |
 
-`lingxia dev` 持有会话期间，用 **`lxdev`** 检查和驱动它——在任何目录下都可以。
+`lingxia doctor -p ios` 会检查还缺什么，并告诉你怎么补。
 
-```bash
-lxdev status                            # 正在运行的会话
-lxdev page snapshot                     # 当前页面的大纲，每个节点一个 ref
-lxdev page click --ref e3               # 或用选择器：'[data-testid="home-greet"]'
-lxdev logs -f                           # 跟随原生、视图与逻辑日志
-lxdev test                              # 在运行中的应用里执行 tests/
-```
+## 和 AI 助手一起写
 
-“编辑 → 保存 → 交互 → 断言 → 看日志”的完整循环见 [开发工作流](../development-workflow/)；`lingxia` 与 `lxdev` 的分工见 [CLI](../cli/)。
+命令行工具会为编程助手安装一份 **skill**，放在 `~/.agents/skills/lingxia/`。那是专门写给它们看的完整参考，始终和你的命令行版本一致。新项目的 `AGENTS.md` 里已经写明位置，多数助手自己就能找到；如果你的助手需要手动登记，在它的设置里加上这个目录。
 
-## 5. 与 AI 助手协作
+这份指南写给你，那份 skill 写给你的助手。
 
-LingXia 的深度参考以一份可移植的 markdown **skill** 形式提供：决策树、两个命令行、页面编写、GPU View、`lx.*` 逻辑 API 和 Rust 接口，组织方式便于 agent 直接找到对应章节。
+## 保持更新
 
-skill 随命令行一起发布，由安装脚本写入，之后每次运行 `lingxia` 命令都会让已安装的副本与当前命令行保持一致；你自己修改过或链接的副本，以及比命令行更新的副本，会被保留。它位于 `~/.agents/skills/lingxia/`，也可以用 `lingxia skill install` 随时写入。在项目内，它还会安装依赖包自带的 skill，例如琉璃（Liuli）的。
-
-```bash
-lingxia skill install
-lingxia version --verbose
-```
-
-按项目 `AGENTS.md` 中的指引找到 `~/.agents/skills/lingxia/SKILL.md`。如果你的 agent 需要显式注册 skill，在其设置中添加 `~/.agents/skills/lingxia/`。安装了 Claude Code 时，`~/.claude/skills/lingxia/` 是指向同一份副本的链接。
+命令行工具会自动安装小版本更新，比如从 0.41.0 到 0.41.1。项目则停在创建时的版本线上，比如 0.41，不会因为工具变新就悄悄变成 0.42。想升级时，在项目里运行 `lingxia upgrade`。

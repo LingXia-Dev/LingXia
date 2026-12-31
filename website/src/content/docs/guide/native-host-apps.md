@@ -1,71 +1,119 @@
 ---
-title: Native host apps
-description: Configure an installable multi-platform host, embedded lxapps, capabilities, surfaces, and Rust extensions.
-sidebar:
-  order: 7
+title: Set up a host
+description: Create the native app around your lxapp, choose what it may use, lay out its windows and add native code.
 ---
 
-A native host app is the installable product shell for Android, iOS, macOS, HarmonyOS and Windows. It owns `lingxia.yaml`, the native platform projects and a Rust host crate. Most products also embed a Control app (an lxapp); a desktop terminal- or browser-main host may omit it.
+A host is the native app people install. LingXia generates the Xcode, Gradle and other projects for you, and you steer them from one file: `lingxia.yaml`.
 
-## Scaffold the source of truth
-
-```bash
-lingxia new my-app -t native-app -p macos,windows \
-  --package-id com.example.myapp -y
-```
-
-A desktop product whose main screen is the built-in terminal or browser can skip the embedded control lxapp:
+## Create one
 
 ```bash
-lingxia new my-terminal -t native-app --main terminal --control native -y
-lingxia new my-browser -t native-app -p windows --main browser --control lxapp -y
+lingxia new my-app -t native-app -p ios,macos --package-id com.example.myapp -y
+cd my-app
+lingxia dev -p macos
 ```
 
-`--main terminal|browser` is macOS/Windows only. `--control native` leaves out `controlAppId`, `resources.bundles` and the `lxapp/` tree. `--control lxapp` keeps an embedded lxapp as the trusted [Control app](../control-app/) even when the visible main is the browser.
+List any of `android`, `ios`, `macos`, `harmony` and `windows` after `-p`, or write `-p all`. `lingxia doctor -p ios` tells you what your computer still needs.
 
-Read the generated `lingxia.yaml` for the fields your installed CLI supports. `lingxia build` compiles it into the runtime's generated configuration; never edit those generated files.
-
-## Keep the Control app ids aligned
-
-When the host embeds a Control app, three values must agree:
-
-- `app.controlAppId`
-- one `resources.bundles[].appId`
-- that bundle's `lxapp.json` `appId`
-
-The launch `main` surface's `lxapp:` value must point at the same app. A mismatch either fails the build or launches the wrong content. That session is the Control app; other lxapps are guests even if they share an app id.
-
-## Pages render natively in the host
-
-Embedded lxapps use GPU View pages by default, drawn by the native renderer each platform SDK carries; the host keeps its own navigation and tab bars, keyboard, text input and screen-reader support around them. Saving an embedded lxapp's source during `lingxia dev` reloads it in the running host without a native rebuild.
-
-## Capabilities and surfaces
-
-Declare host integrations before using them: `capabilities.webview` allows WebView pages and the `<webview>` element, `browser` (which requires `webview`) the in-app browser, `terminal` the native terminal on macOS and Windows, `notifications` local and push notifications, and `autostart` user-controlled startup registration. Ordinary APIs such as the camera ask for permission when called and need no entry.
-
-The browser's own pages (start page, history, bookmarks, downloads, settings) are an ordinary lxapp that the host supplies through `browser.webui`; LingXia ships none, and the browser hides those entries without it. `lingxia.yaml` and `lxapp.json` refuse unknown keys, and plain `http` and `ws` are refused outside a dev session.
-
-Use the top-level `surfaces:` list to describe the main screen, asides and tray content. See [Adaptive surfaces](../adaptive-surfaces/).
-
-## JavaScript Logic or native-only Rust
-
-Most hosts keep `features.appService: true` and embed an lxapp with JavaScript Logic. A native-only host flips both sides together:
-
-- `features.appService: false` in `lingxia.yaml`
-- `"logic": false` in the Control app's `lxapp.json` — or no control lxapp at all for a desktop `native: terminal|browser` main
-
-That shape keeps an HTML control lxapp (when there is one) and puts the logic in Rust. A Logic-enabled lxapp under a host with `appService: false` is rejected at startup.
-
-## Add host-specific Rust APIs
-
-Define host routes with `#[lingxia::native("namespace.method")]` and register them through your `HostAddon`. `lingxia build`, `check` and `dev` generate the typed `@lingxia/native` client; Logic calls it from actions or `setup`. A GPU View does not call routes itself — the action does, and the result reaches the View through `data`. These routes are not added to `lx.*`.
-
-## Environments and release builds
-
-`--env dev|prod` chooses the host environment, including package-id suffix and server config. `--release` chooses the compiler profile. They are independent; a shippable build typically uses both:
-
-```bash
-lingxia build --env prod --release
+```text
+my-app/
+├── lingxia.yaml    name, ids, permissions, windows
+├── lxapp/          your lxapp: the same kind of project as before
+├── native/         the host's Rust code; add your own here
+└── ios/ macos/     one folder per platform
 ```
 
-Use `lingxia package` for distributable outputs (it defaults to `--env prod`). See `lingxia build --help` and `lingxia package --help` for platform and signing flags.
+Already have an lxapp? Copy it into `lxapp/`, and see that its `appId` matches the one in `lingxia.yaml`.
+
+## Say what the app may use
+
+Some features have to be switched on before the build includes them:
+
+```yaml
+capabilities:
+  notifications: true   # local and push notifications
+  webview: true         # web pages inside your pages
+  browser: true         # the in-app browser; needs webview
+  terminal: true        # a terminal, on macOS and Windows
+  autostart: true       # an "open at login" setting
+```
+
+The camera, the microphone and location are not here: the system asks the person the first time you use them. Your editor completes `lingxia.yaml` and marks typos, and the build refuses keys it does not know.
+
+## Lay out the window
+
+On a phone your lxapp fills the screen. On a desktop there is room for more, such as an assistant at the side or a terminal below. List what to show together in `surfaces:`, and LingXia finds a place for it. Every lxapp named here must also be in [`resources.bundles`](../what-you-build/#one-app-that-opens-others).
+
+```yaml
+surfaces:
+  - lxapp: my-home
+    role: main          # the main content
+    launch: true
+
+  - lxapp: assistant
+    role: aside         # beside it, when there is room
+    edge: end
+    size: { width: 320 }
+
+  - native: terminal
+    role: aside
+    edge: bottom
+    platforms: [macos, windows]
+```
+
+| Screen | What people see |
+|---|---|
+| Wide window | A full sidebar, with asides next to the main content |
+| Medium window | The sidebar shrinks to icons, and one aside stays |
+| Narrow window | Asides open over the main content |
+| Tablet, open foldable | Tabs in a floating bar or at the edge, and an aside takes half |
+| Phone | The main content fills the screen with tabs below, and an aside opens over it |
+
+There is a third role, `float`, for a small window that opens from the menu bar or the tray.
+
+## Add native code
+
+When `lx` has no call for what you need, write it in Rust, in `native/`:
+
+```rust
+#[derive(serde::Deserialize)]
+struct ExportInput {
+    title: String,
+}
+
+#[lingxia::native("notes.export")]
+async fn export(
+    app: std::sync::Arc<lingxia::LxApp>,
+    input: ExportInput,
+) -> lingxia::Result<String> {
+    let path = lingxia::app::state_file_for(&app, &format!("{}.md", input.title))?;
+    // … write the file …
+    Ok(path.to_string_lossy().into_owned())
+}
+```
+
+The build writes a typed client, so Logic calls it like any function:
+
+```ts
+import { native } from '@lingxia/native';
+
+const path = await native.notes.export({ title: 'Packing list' });
+```
+
+Call it from Logic, and give the page what it needs through `data`. To use the same code in several hosts, put it in a crate (a Rust package) of its own and let each host depend on it.
+
+## Special kinds of host
+
+- **A terminal or browser as the main screen**, on macOS and Windows: `lingxia new my-terminal -t native-app --main terminal -y`.
+- **No JavaScript Logic**, with all logic in Rust: add `--no-app-service`.
+- **Built-in browser pages** (start page, history, downloads): LingXia supplies the browser, and you supply these pages as an lxapp under `browser.webui`.
+
+## Good to know
+
+- Change `lingxia.yaml`, never the `app.json` and `ui.json` made from it.
+- Saving your lxapp's files updates the running app. After a change to `lingxia.yaml` or to Rust, start `lingxia dev` again.
+- Outside a dev session, only `https` and `wss` addresses work.
+
+## Next
+
+[Ship it](../ship/) turns the project into something people can install.

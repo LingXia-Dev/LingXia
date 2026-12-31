@@ -1,0 +1,56 @@
+---
+title: How it works
+description: What happens between a tap and the next frame, and why a page is split in two.
+---
+
+import Layers from '~/components/docs/Layers.astro';
+
+Every page has two halves that run apart from each other. The **View** draws. The **Logic** decides. A **bridge** carries messages between them.
+
+<Layers host="The host" hostNote="your native app: tab bar, keyboard, screen reader, windows" view="Draws the page from data. Keeps only what is on screen now, such as a half-typed word." logic="Holds the data. Talks to the network, to storage and to the device." data="data" actions="actions" />
+
+## Follow one tap
+
+1. Someone taps **Add**. The View calls `actions.add({ text })`.
+2. The bridge takes the call to Logic.
+3. Logic changes its data with `page.update` and perhaps calls a server.
+4. The bridge brings the change back.
+5. The View runs `render` again and draws what is different.
+
+The View never waits for Logic, so scrolling and animation stay smooth while Logic is busy.
+
+## Why split a page?
+
+- **It stays easy to follow.** What you see depends on `data` and little else. To know why the screen looks as it does, look at the data.
+- **It is typed across the gap.** The View imports the types of its own Logic. Rename an action and the build shows every place that still uses the old name.
+- **It is easy to test.** Logic runs in plain Node, without a screen.
+
+## What draws the page
+
+Your TSX is compiled when you build. On the device there is no browser, no DOM and no CSS: LingXia's renderer, written in Rust, lays out the page, shapes the text and paints it.
+
+| System | Draws with |
+|---|---|
+| iOS, macOS | Metal |
+| Android, HarmonyOS | Vulkan |
+| Windows | Direct3D 12 |
+
+If a device has no usable GPU, or its driver keeps crashing, the same page is drawn on the CPU.
+
+What people expect to feel native stays native. The keyboard, text input for every language, the navigation and tab bars, and the screen reader belong to the system, and your page fits around them.
+
+:::note[A smaller Android app]
+On Android you can leave the GPU renderer out with `android.gpu: false` in `lingxia.yaml`. The library gets much smaller, and heavy animation gets slower. Other platforms are planned for 0.42.
+:::
+
+## What runs your JavaScript
+
+[Rong](https://github.com/LingXia-Dev/Rong), LingXia's open-source JavaScript runtime. It uses the system's own engine on Apple devices (JavaScriptCore) and HarmonyOS (JSVM), and QuickJS on Android and Windows. Your code sees one set of APIs: `fetch`, timers, `URL` and the rest of what you know from the web, plus `lx` for the device. There is no DOM.
+
+## Pages from the web
+
+A page can also be React or HTML in a WebView, for code you already have or for things only a browser does. Logic works the same way. One lxapp uses one kind for all its pages.
+
+## Native code of your own
+
+A host can add Rust: APIs that Logic calls like any other function, or services that run in the background. A host can even do without JavaScript Logic. See [Set up a host](../native-host-apps/).

@@ -1,0 +1,40 @@
+---
+title: LingXia 是什么？
+description: 用 TypeScript 写一次应用，在 iOS、Android、HarmonyOS、macOS 和 Windows 上作为真正的原生应用发布。
+---
+
+import { CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+LingXia（灵匣）让你用 TypeScript 写一次应用，就能发布到 **iOS、Android、HarmonyOS、macOS 和 Windows**，每个平台上都是原生应用。
+
+页面用 TSX 和 Tailwind 类名来写，和写 React 差不多。LingXia 把它们编译好，自己用 GPU 画出来，中间没有浏览器。所以同一个页面在各个系统上布局一致，而打字、键盘和读屏仍由系统负责。
+
+## 先认识两个词
+
+**lxapp** 是你写的东西：一组页面，加上背后的逻辑，类似小程序。
+
+**宿主**是用户安装的东西：一个原生应用，里面装着你的 lxapp。一个宿主可以打开很多个 lxapp，有的随应用自带，有的之后再下载。
+
+刚开始不必管宿主。lxapp 可以直接在 **Runner** 里打开，它是我们提供的桌面开发工具，几秒就能看到页面。
+
+## 适合你吗？
+
+这些情况很适合：
+
+- 一个产品要同时上手机和桌面，又不想写五遍；
+- 喜欢 React 的写法，又想要原生的绘制和输入；
+- 想让自己的应用能打开别的应用，像小程序平台那样。
+
+这些情况不太适合：
+
+- 现在就需要 Linux（在计划中，还没有日期）；
+- 想把一个大型网站原样搬过来。LingXia 可以在 WebView 里显示 React 或 HTML 页面，但它的长处在于专门为它写的页面。
+
+## 接下来看什么
+
+<CardGrid>
+  <LinkCard title="跑起来" description="安装命令行工具，看到你的第一个页面。" href="../getting-started/" />
+  <LinkCard title="做第一个应用" description="一步步做一个行李清单：数据、组件、颜色、存储和测试。" href="../first-app/" />
+  <LinkCard title="它是怎么工作的" description="从一次点击到下一帧画面，中间发生了什么。" href="../architecture/" />
+  <LinkCard title="宿主与 lxapp" description="最终发布的是什么，一个应用又怎样打开其他应用。" href="../what-you-build/" />
+</CardGrid>

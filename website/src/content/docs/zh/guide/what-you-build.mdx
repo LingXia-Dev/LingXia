@@ -1,0 +1,67 @@
+---
+title: 宿主与 lxapp
+description: 你写的是什么，用户装的是什么，一个应用又怎样打开其他应用。
+---
+
+import Shots from '~/components/docs/Shots.astro';
+import host from '~/assets/frames/host-zh.webp';
+
+**lxapp** 是你写的东西：页面和它们的逻辑。**宿主**是用户安装的东西：装着 lxapp 的原生应用。这一页帮你决定做哪一种，并说明两者配合起来能做什么。
+
+## 我需要哪一种？
+
+| 你想 | 就做 |
+|---|---|
+| 学习、试想法、写页面 | lxapp。在 Runner 里马上就能运行。 |
+| 上架应用商店，或装到别人手机上 | 宿主，里面放你的 lxapp。 |
+| 给已有的宿主增加内容 | lxapp，由宿主打开。 |
+
+先从 lxapp 开始不会浪费：以后原样放进宿主就行。
+
+```bash
+lingxia new my-lxapp -t lxapp -y                      # 一个 lxapp
+
+lingxia new my-app -t native-app -p ios,android \
+  --package-id com.example.myapp -y                   # 一个宿主，里面带一个 lxapp
+```
+
+## 一个能打开其他应用的应用
+
+你应用的首页本身就是一个 lxapp，它还能打开更多 lxapp，就像大型聊天和支付应用打开小程序那样。
+
+<Shots width="15rem" shots={[{ src: host, alt: '商店 lxapp 从下方升起，盖在打开它的应用上', note: '从首页打开的商店。两个都是 lxapp，代码和数据各自独立。' }]} />
+
+```ts
+lx.nav.open({ app: 'record-shop' }, { placement: 'sheet' });
+```
+
+在手机上，它从下方升起；在桌面上，它在主区域打开。
+
+这样做的好处：
+
+- **分开发布。** 每个 lxapp 有自己的版本。更新商店，不必重新发布整个应用。
+- **按需加载。** lxapp 可以随宿主自带，也可以在第一次打开时下载。
+- **互相隔离。** 逻辑、存储和文件各是各的，谁也读不到别人的数据。你还可以限制每个 lxapp 能访问哪些服务器。
+- **由你做主。** 只有你的首页，也就是 [Control app](../control-app/)（主控应用），才能操作整个产品。
+
+要随应用自带第二个 lxapp，把它的项目放进宿主，并写进 `lingxia.yaml`：
+
+```yaml
+resources:
+  bundles:
+    - { type: lxapp, appId: my-home, path: lxapp }
+    - { type: lxapp, appId: record-shop, path: record-shop }
+```
+
+如果有[更新服务器](../ship/)，可以不写 `path`，这个 lxapp 就在第一次打开时再下载。
+
+正在使用的 lxapp 不会被中途替换。新版本等到下次启动才生效。
+
+## 什么时候需要原生代码
+
+多数应用用不到：文件、相机、通知等等，`lx` 都有。真需要时，在宿主里用 Rust 写一个函数，Logic 像调用普通函数一样调用它，类型也齐全。见[搭建宿主](../native-host-apps/#加入原生代码)。
+
+## 接下来
+
+- [搭建宿主](../native-host-apps/)
+- [发布](../ship/)

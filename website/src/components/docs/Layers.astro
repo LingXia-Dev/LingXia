@@ -1,0 +1,68 @@
+---
+/** View, bridge and Logic inside the host. */
+interface Props {
+  host: string;
+  hostNote: string;
+  view: string;
+  logic: string;
+  data: string;
+  actions: string;
+}
+const p = Astro.props;
+---
+
+<div class="layers not-content" role="img" aria-label={`${p.host}: View — ${p.view} Logic — ${p.logic} ${p.data} ${p.actions}`}>
+  <p><strong>{p.host}</strong> {p.hostNote}</p>
+  <div class="row" aria-hidden="true">
+    <div class="box"><strong>View</strong>{p.view}</div>
+    <div class="wires"><span>← {p.data}</span><span>{p.actions} →</span></div>
+    <div class="box"><strong>Logic</strong>{p.logic}</div>
+  </div>
+</div>
+
+<style>
+  .layers {
+    margin-block: 1.75rem;
+    padding: 1.25rem 1.5rem 1.5rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 1.1rem;
+    font-size: var(--sl-text-sm);
+    line-height: 1.55;
+    color: var(--sl-color-gray-2);
+  }
+  p {
+    margin: 0 0 1rem;
+  }
+  strong {
+    color: var(--sl-color-white);
+  }
+  .row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 1rem;
+  }
+  .box {
+    height: 100%;
+    padding: 1rem 1.1rem;
+    border-radius: 0.8rem;
+    background: var(--sl-color-accent-low);
+    color: var(--sl-color-accent-high);
+  }
+  .box strong {
+    display: block;
+    margin-bottom: 0.25rem;
+    font-size: var(--sl-text-lg);
+  }
+  .wires {
+    display: grid;
+    gap: 0.5rem;
+    text-align: center;
+    font-weight: 600;
+  }
+  @media (max-width: 40rem) {
+    .row {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

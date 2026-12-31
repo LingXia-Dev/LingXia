@@ -1,120 +1,173 @@
 ---
-title: LxApp pages
-description: Write a page as a GPU View and its Logic — typed data and actions, local state, navigation, and the WebView alternative.
-sidebar:
-  order: 5
+title: Pages and logic
+description: Add pages, move between them, load data from a server, and keep the right state in the right place.
 ---
 
-An lxapp is a set of pages. Each page is a View that draws and a Logic that owns state; the bridge connects them.
+If you have not yet, [build your first app](../first-app/) before this page. It explains data, actions and `render`, which everything here uses.
 
-## One page, two files
+## Add a page
+
+A page is a folder under `pages/` with two files. There is nothing to register.
 
 ```text
-pages/notes/
-├── index.ts      # Logic: definePage({ data, actions })
-└── index.tsx     # View: export function render({ data, actions }), and the page config
+pages/
+├── home/
+└── notes/
+    ├── index.ts      what it does
+    └── index.tsx     what it looks like
 ```
 
-Every directory under `pages/` with an `index.tsx` is a page, named by its directory; nothing registers it. The View can export the chrome the host draws before Logic runs, written as a literal:
+For a common kind of page, such as settings, sign-in or a chat, start from a pattern:
+
+```bash
+lingxia ui patterns
+lingxia ui scaffold settings prefs   # writes pages/prefs/
+```
+
+## Move between pages
+
+In the View, give a button a place to go:
 
 ```tsx
-import type { PageConfig } from '@lingxia/view';
-
-export const config = { navigationBar: 'none', orientation: 'portrait' } satisfies PageConfig;
+<button to={{ page: 'detail', params: { id: item.id } }}>
+  <text>{item.text}</text>
+</button>
 ```
 
-Modules only Logic uses go in `logic/`, View-only components in `components/`, and types or pure functions both sides import in `shared/`. `lingxia check` reports an import across them.
+Inside a sentence, use `<link to>` in the same way. The page that opens says which parameters it takes, and the build checks both sides:
 
-## Logic owns state and actions
+```ts
+// pages/detail/index.ts
+import { definePage, type } from '@lingxia/logic';
+
+export default definePage({
+  params: type<{ id: string }>(),
+  data: { id: '' },
+  setup: page => ({
+    onLoad({ id }) {
+      page.update(d => { d.id = id; });
+    },
+  }),
+});
+```
+
+When Logic decides, for example after signing in, it navigates itself:
+
+```ts
+await lx.nav.go({ page: 'detail', params: { id } });
+```
+
+A page under another one keeps its data, so Back shows it as it was. A page someone has left is gone, and opening it again starts fresh. Choose where to keep things by how long they must last:
+
+| What | Where |
+|---|---|
+| A half-typed word, an open menu | `useLocal` in the View |
+| What this page shows | `data` in its Logic |
+| What several pages share, such as a cart | A store: see below |
+| What must survive a restart | `lx.storage` |
+
+A store is a small object that every page's Logic can import:
+
+```ts
+// logic/cart.ts
+import { defineStore } from '@lingxia/logic';
+
+export const cart = defineStore({ items: [] as string[] });
+```
+
+Change it with `cart.update(d => { … })`. A page shows it by adding `follow: { cart: cart.pick(s => s.items) }`, and gets it as `data.cart`.
+
+## Load from a server
+
+Logic does the fetching. `page.signal` cancels the request if the page closes first.
 
 ```ts
 // pages/notes/index.ts
 import { definePage } from '@lingxia/logic';
 
+type Note = { id: string; text: string };
+
 export default definePage({
-  data: { notes: [] as { id: string; text: string }[] },
+  data: { notes: [] as Note[] },
   actions: page => ({
-    add({ text }: { text: string }) {
-      page.update(d => { d.notes.push({ id: String(Date.now()), text }); });
-    },
     async sync() {
-      const res = await fetch('https://api.example.com/notes', { signal: page.signal });
-      const notes = (await res.json()) as { id: string; text: string }[];
+      const res = await fetch('https://api.example.com/notes', {
+        signal: page.signal,
+      });
+      if (!res.ok) throw new Error(`The server answered ${res.status}`);
+      const notes = (await res.json()) as Note[];
       page.update(d => { d.notes = notes; });
     },
   }),
 });
 ```
 
-`page.update` is the only way to change `data`; the View receives the change and re-renders. Only what you list under `actions` is callable from the View. Keep `data` JSON-serializable. When a page also needs lifecycle hooks (`onLoad`, `onShow`, `onUnload`, …), use `setup: page => ({ onLoad() { … }, actions: { … } })` instead of `actions`.
+`fetch` does not fail by itself when the server answers with an error, so check `res.ok`.
 
-## The View renders and calls actions
+In the View, `useAction` tells you whether the call is still running and whether it failed, so you can show both:
 
 ```tsx
 // pages/notes/index.tsx
-import { List, useAction, useLocal } from '@lingxia/view';
+import { List, useAction } from '@lingxia/view';
+import { Button } from '@liulidesign/core/Button';
 import type { View } from './$types';
 
 export function render({ data, actions }: View) {
-  const draft = useLocal('');
-  const add = useAction(actions.add);
-  const submit = () => {
-    if (!draft.value.trim()) return;
-    add.run({ text: draft.value });
-    draft.set('');
-  };
-
+  const sync = useAction(actions.sync);
   return (
     <page title="Notes" className="p-4 gap-3">
-      <view className="flex-row gap-2">
-        <input bind={draft} onSubmit={submit} aria-label="New note" placeholder="New note" data-testid="note-title"
-          className="flex-1 px-3 py-2 rounded-lg border border-line-strong" />
-        <button onClick={submit} disabled={add.pending} data-testid="note-add"
-          className="px-4 py-2 rounded-lg bg-accent-solid text-on-accent-solid active:opacity-80">
-          Add
-        </button>
-      </view>
-      <List className="flex-1" items={data.notes} getKey={note => note.id} data-testid="note-list"
+      <Button label="Refresh" loading={sync.pending} onClick={() => sync.run()} />
+      {sync.error
+        ? <text className="text-danger">That did not work. Try again.</text>
+        : null}
+      <List className="flex-1" items={data.notes} getKey={note => note.id}
         renderItem={note => <text className="py-2">{note.text}</text>} />
     </page>
   );
 }
 ```
 
-- `./$types` is generated from the page's Logic, so `data` and `actions` are typed and calling an action that does not exist fails the build.
-- `useLocal` holds state only this piece of UI shows (a draft, an open menu). It survives hot reload. State Logic reads or keeps goes in `data`.
-- `useAction(actions.x)` adds `pending` / `error` to an action call; `run` never throws. `useRead(actions.x, { params })` loads data when the component appears and again when `params` change. An `async *` action streams its results.
-- Style with Tailwind classes and theme roles (`bg-surface`, `text-muted`, `border-line`), so pages follow light, dark and high contrast. The build checks every class and reports the ones the renderer cannot draw.
-- There are no effects and no DOM: handlers act, Logic answers through `data`.
+`List` draws only the rows on screen, so a long list stays fast. To load as soon as the page appears, without a button, return the data from an action and read it in the View: `const notes = useRead(actions.notes)`. It has `value`, `pending` and `error`.
 
-The [View language guide](../../view/) covers [layout](../../view/layout/), [styling](../../view/styling/), [state and data](../../view/state-and-data/), [lists](../../view/lists-and-scrolling/), [inputs](../../view/inputs-and-forms/), [overlays](../../view/overlays/), [motion](../../view/motion/), [accessibility](../../view/accessibility/) and the rest; every element and utility is in the [View reference](../../reference/view/). For ready-made, accessible components, use [Liuli](../design-system/).
+## Style it
 
-## Navigation
+Use Tailwind classes. For colour, prefer names that say what a thing is, such as `bg-surface`, `text-muted` or `border-line`, over fixed colours: they follow your theme, dark mode and high contrast. The build checks every class and tells you about any it cannot draw.
 
-In the View, `<link to={{ page: 'detail', params: { id } }}>` navigates; the target is type-checked against the app's pages. When Logic decides where to go, it calls `lx.nav.go({ page: 'detail', params: { id } })`. Leaving a page unloads it: entering again starts a fresh instance with default `data`. State several pages share belongs in a `defineStore`, and state that must survive a restart in `lx.storage`.
+## Everyone can use it
 
-## Accessibility is part of the build
+The page's structure is also what a screen reader reads. A button is named by its text, a text field needs a label and a picture needs `alt`. If a control has no name, the build stops with `VIEW_A11Y`. Your tests find things by the same names, so this pays off twice.
 
-A GPU page's accessibility tree comes from its elements: buttons are named by their text, inputs and sliders need `aria-label`, images need `alt`. The build fails with `VIEW_A11Y` when a control has no name. The same tree is what screen readers read and what `lxdev page snapshot` and tests query.
+## Use the device
 
-## Adapt to the room you have
-
-Read `env.sizeClass` (`compact` below 600 logical pixels, `regular` from 600, with a little hysteresis at the edge) from the render's `env` and change the layout; the page re-renders in place, keeping its state. `regular` means room, not desktop. Liuli's `ListDetail` and `Split` give list–detail and two-pane layouts that already adapt. See [Adaptive surfaces](../adaptive-surfaces/).
-
-## Platform APIs
-
-Logic imports `lx`, `definePage`, `defineApp` and every API type from `@lingxia/logic`. It has standard Web APIs (`fetch`, timers, `URL`, streams, `console`) but no DOM. Look up any member with `lingxia api`:
+`lx` covers files, camera, clipboard, notifications and more. Look things up from the terminal:
 
 ```bash
-lingxia api lx.nav.go
 lingxia api clipboard
+lingxia api lx.nav.go
 ```
 
-Network access and privileges are host grants, not `lxapp.json` fields: by default an lxapp may reach the public network. APIs that act on the **product** (quit, dock badge, host update) are [Control app](../control-app/) only.
+Or browse the [Logic API](../../reference/logic-api/).
 
-## WebView pages
+## Good to know
 
-When you already have web code, or need something only a browser engine does, write the View as React or HTML in a WebView with `@lingxia/webview`. Logic, navigation and the tab bar are the same; one lxapp uses one kind for all its pages. A page whose `index.tsx` default-exports a component is a WebView page:
+- Shared code has a home: `logic/` for Logic only, `components/` for the View only, `shared/` for types and plain functions both use. `lingxia check` complains when one reaches into the other.
+- `data` travels between the two halves as JSON. Keep dates as strings or numbers, and leave out functions.
+- A page can ask for no navigation bar or a fixed orientation:
+
+  ```tsx
+  import type { PageConfig } from '@lingxia/view';
+
+  export const config = {
+    navigationBar: 'none',
+    orientation: 'portrait',
+  } satisfies PageConfig;
+  ```
+
+- An action written as `async *` streams: the View gets each piece as it comes. New projects greet you this way.
+
+## React or HTML pages
+
+If you already have web code, choose React or HTML when you run `lingxia new` without `-y`. Logic stays the same. A React page looks like this:
 
 ```tsx
 // pages/home/index.tsx
@@ -127,16 +180,8 @@ export default function Home() {
 }
 ```
 
-`@lingxia/webview/react` mirrors the GPU View's hooks (`useEnv`, `useAction`, `useRead`, `useChannel`); HTML pages use `getView`, `subscribeView` and `pageReady` from `@lingxia/webview`. Size spacing and columns with CSS and container queries.
+`@lingxia/webview/react` has the same hooks: `useEnv`, `useAction`, `useRead`. An HTML page reads its data with `getView` and `subscribeView` from `@lingxia/webview`, and redraws itself.
 
-The three kinds of View reach page data and text differently:
+## Next
 
-| View | Page data and actions | Text | Why |
-| --- | --- | --- | --- |
-| GPU | `import type { View } from './$types'` | `t(key)` from `@lingxia/view` | The build writes `$types` from the page's Logic; `render` reruns on every update and language switch. |
-| React WebView | `useView<typeof page>()` | `useText()` from `@lingxia/webview/react` | Hooks re-render on an update or a language switch. |
-| HTML WebView | `getView<typeof page>()` with `subscribeView` | `t(key)` from `@lingxia/webview/bridge` with `subscribeLanguage` | Nothing re-renders for you, so the page subscribes and draws again. |
-
-## Develop and verify
-
-Save a GPU View file and the running page swaps in place, keeping page and Logic state; a Logic or `lxapp.json` change rebuilds and reopens the lxapp. Then exercise the change and assert it — the loop is in [Development workflow](../development-workflow/).
+The [View language](../../view/) covers everything a page can draw: [layout](../../view/layout/), [styling](../../view/styling/), [lists](../../view/lists-and-scrolling/), [forms](../../view/inputs-and-forms/), [motion](../../view/motion/). If you know React, begin with [Coming from React](../../view/coming-from-react/).

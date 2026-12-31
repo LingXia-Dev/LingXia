@@ -1,0 +1,56 @@
+---
+title: 它是怎么工作的
+description: 从一次点击到下一帧画面，中间发生了什么，以及页面为什么分成两半。
+---
+
+import Layers from '~/components/docs/Layers.astro';
+
+每个页面都分成两半，各自运行。**View** 负责画，**Logic** 负责做决定，两者之间由一座**桥**传递消息。
+
+<Layers host="宿主" hostNote="你的原生应用：标签栏、键盘、读屏、窗口" view="根据数据画出页面。只记住眼前的东西，比如输入到一半的字。" logic="保存数据。和网络、存储、设备打交道。" data="数据" actions="操作" />
+
+## 跟着一次点击走一遍
+
+1. 用户点了**添加**，View 调用 `actions.add({ text })`。
+2. 桥把调用送到 Logic。
+3. Logic 用 `page.update` 修改数据，也许还会请求服务器。
+4. 桥把变化带回来。
+5. View 再运行一次 `render`，把不同的地方画出来。
+
+View 从不等待 Logic，所以 Logic 再忙，滚动和动画也是流畅的。
+
+## 为什么要分成两半？
+
+- **容易看懂。** 画面几乎只取决于 `data`。想知道屏幕为什么是这样，看数据就行。
+- **类型贯通两边。** View 直接使用自己那份 Logic 的类型。改了操作名，构建会指出每一处还在用旧名字的地方。
+- **容易测试。** Logic 在普通的 Node 里就能运行，不需要屏幕。
+
+## 谁来画页面
+
+TSX 在构建时就编译好了。设备上没有浏览器，没有 DOM，也没有 CSS：排版、文字和绘制都由 LingXia 自己的渲染器完成，它用 Rust 写成。
+
+| 系统 | 绘制接口 |
+|---|---|
+| iOS、macOS | Metal |
+| Android、HarmonyOS | Vulkan |
+| Windows | Direct3D 12 |
+
+如果设备没有可用的 GPU，或者驱动反复崩溃，同一个页面会改由 CPU 绘制。
+
+该有原生体验的地方仍是原生的。键盘、各种语言的输入法、导航栏、标签栏和读屏都属于系统，你的页面与它们配合。
+
+:::note[更小的 Android 应用]
+在 Android 上，可以在 `lingxia.yaml` 里写 `android.gpu: false`，不带 GPU 渲染器。库会小很多，复杂动画会慢一些。其他平台计划在 0.42 支持。
+:::
+
+## 谁来运行 JavaScript
+
+是 [Rong](https://github.com/LingXia-Dev/Rong)，LingXia 开源的 JavaScript 运行时。它在苹果设备上使用系统自带的 JavaScriptCore，在 HarmonyOS 上使用 JSVM，在 Android 和 Windows 上使用 QuickJS。你的代码看到的是同一套接口：`fetch`、定时器、`URL` 等熟悉的 Web API，加上访问设备的 `lx`。没有 DOM。
+
+## 来自 Web 的页面
+
+页面也可以是 WebView 里的 React 或 HTML，适合已有的代码，或只有浏览器能做的事。Logic 的写法不变。一个 lxapp 的所有页面用同一种方式。
+
+## 你自己的原生代码
+
+宿主可以加入 Rust：写成接口，Logic 像调用普通函数一样调用；或者写成后台服务。宿主甚至可以完全不用 JavaScript Logic。见[搭建宿主](../native-host-apps/)。

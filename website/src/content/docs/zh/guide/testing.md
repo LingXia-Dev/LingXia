@@ -1,99 +1,105 @@
 ---
 title: 测试
-description: 用 @lingxia/test 编写可重复的用例，用 lxdev test 在运行中的应用里执行，并在 Node 中对逻辑和视图做单元测试。
-sidebar:
-  order: 11
+description: 像用户那样操作你的应用，并在真实设备上运行测试。
 ---
 
-LingXia 的测试**在运行中的应用里**执行，而不是针对模拟环境。`lingxia dev` 持有会话，`lxdev test` 把用例加载进去，驱动真实的逻辑和真实的页面——GPU View 或 WebView 都一样。用例通过，就说明这个行为在该平台上确实可用。
+LingXia 的测试**在真实的应用里**运行。它在手机或 Runner 里点击、输入、查看，所以测试通过，就说明功能在那里确实可用。
 
-用例用 `@lingxia/test` 编写（脚手架生成的项目已经依赖它）。它们运行在**目标设备上**（手机或桌面 Runner）的测试 worker 中，与逻辑和页面相互隔离，所以 `fetch('http://127.0.0.1:…')` 访问的是设备自己的回环地址。保持 `@lingxia/test` 与命令行版本一致。
-
-## 编写用例
+## 写一个测试
 
 ```ts
 // tests/pages/notes.test.ts
 import { test, expect } from '@lingxia/test';
 
-test('saving a note lists it', { start: { page: 'notes' } }, async (t) => {
-  await t.app.view.testId('note-title').fill('Groceries');
-  await t.app.view.getByRole('button', { name: 'Add' }).click();
-  await expect(t.app.view.testId('note-list')).toContainText('Groceries');
+test('a saved note appears in the list', { start: { page: 'notes' } }, async t => {
+  const view = t.app.view;
+  await view.getByRole('textbox', { name: 'Title' }).fill('Groceries');
+  await view.getByRole('button', { name: 'Add' }).click();
+  await expect(view.testId('note-list')).toContainText('Groceries');
 });
 ```
 
-- `{ start: { page } }` 会在用例体执行前把应用重新启动到该页面。
-- `t.app.view.testId(id)` 找到 `data-testid="id"` 的元素；`getByRole(role, { name })` 按无障碍角色和名称查找，用的正是读屏软件读的那棵树。给元素一个稳定的 `data-testid`，不要按样式匹配。
-- `expect(locator)` 会重试，直到条件成立或超时；`expect(value)` 只检查一次。
-- 每个操作都要 `await`：用例是在和另一个进程通信。
-
-用 `t.app.page<typeof page>({ name })` 读取页面逻辑的 `data` 或直接调用它的 action，用 `t.app.logic.eval(({ lx }) => …)` 在逻辑中求值——只用于界面上看不到的东西。被测行为本身要通过界面触发。
-
-## 等待，而不是 sleep
-
-状态什么时候到就什么时候到。等你真正关心的条件：
-
-```ts
-await expect(t.app.view.testId('total')).toBeVisible();
-await expect.poll(async () => {
-  const response = await fetch(statusUrl);
-  return (await response.json()).status;
-}).toBe('submitted');
-```
-
-固定延时是“本机通过、CI 失败”最常见的原因。用 `t.defer` 注册清理，无论成功失败都会执行。用 `t.app.network.route(pattern, handler)` 伪造逻辑的网络请求，经由真实的数据层触达错误和加载状态。
-
-## 按“坏在哪一层”组织
-
-| 目录 | 内容 |
-| --- | --- |
-| `tests/api/` | 逻辑契约——`lx.*` 和你的 action 返回什么、拒绝什么 |
-| `tests/pages/` | 页面行为——渲染、输入、页面内导航 |
-| `tests/flows/` | 跨页面的用户流程 |
+打开一个页面，做一件事，再说明结果应该是什么。`start` 会重新启动应用并停在那个页面。用过 Playwright 的话，会觉得很熟悉。
 
 ## 运行
 
+先启动 `lingxia dev`，然后：
+
 ```bash
-lingxia dev --background
-lxdev test                          # tests/ 下的全部用例
-lxdev test tests/pages/notes.test.ts:12
-lxdev test --grep checkout
-lxdev test --changed                # 只跑未提交改动可能影响的用例
-lxdev test --last-failed            # 上次失败的用例
-lingxia dev stop
+lxdev test                                  # tests/ 里的全部
+lxdev test tests/pages/notes.test.ts        # 一个文件
+lxdev test --grep notes                     # 按名称
+lxdev test --changed                        # 你的改动可能影响到的
+lxdev test --last-failed                    # 上次失败的
 ```
 
-迭代时用 `--changed` 或文件路径，修复时用 `--last-failed`，推送前完整跑一次。用 `--arg key=value` 传入参数（用 `t.arg('key')` 读取）；`--secret-arg` 的值在所有报告里都显示为 `***`。除非传入 `--language`，应用以 `en-US` 运行。
+每次运行都会在 `test-results/` 里写一份报告，打开 `report.html` 就能看。
 
-结果边跑边打印，并写入 `test-results/<run-id>/`（`report.html`、`report.json`、`junit.xml`）。`lxdev test report` 会再次打印上一次运行的结果。
+## 像人那样找东西
 
-## 暂存，而不是删除
+用角色和名称：`getByRole('button', { name: 'Add' })`。读屏软件也是这样找到按钮的，所以测试同时证明了你的页面能配合读屏使用。没有名称的东西，比如一个列表，给它加上 `data-testid`，再用 `testId` 找。
+
+不要按类名找。设计一改，类名就变。
+
+## 等结果，不等时间
+
+`expect` 会一直看，直到出现你要的结果，或者超时。所以永远不需要写停顿：
 
 ```ts
-test.skip('resumes an interrupted upload', { reason: 'needs the retry API' });
+await expect(view.testId('total')).toHaveText('€ 42');
+```
 
-test('reconnects an offline client', async (t) => {
-  const offline = await findOfflineClient(t);
-  if (!offline) t.skip('this account has no offline client');
-  // …
-});
+写死停顿的测试，在你的电脑上能过，在慢一点的电脑上就会失败。
 
-test.fail('rejects an over-quota upload', { expected: { code: 'E_QUOTA' } }, async (t) => {
-  await uploadLargeFile(t);
+## 试试出错的情况
+
+不顺利的情况才最值得测。用 `t.app.network.route(pattern, handler)` 自己应答请求，返回一个错误，看看页面有没有给出有用的提示。
+
+## 从干净的状态开始
+
+测试之间共用应用保存的数据，前一个留下的东西可能影响后一个。让它们在一份空数据上运行，你自己的数据不受影响：
+
+```bash
+lxdev test --profile empty
+```
+
+在测试里，`t.defer` 登记的清理工作，无论成功失败，最后都会执行。
+
+## 不需要应用的快速测试
+
+有些内容用不着设备。下面这些在普通的 Node 里运行，只要几毫秒：
+
+- **Logic**：`@lingxia/logic/testing` 的 `mount(page)` 运行页面的操作，然后检查它的 `data`。
+- **页面内容**：`@lingxia/view/testing` 的 `render(file, { data })` 渲染一个页面，然后查找里面的按钮和文字。
+
+把它们放在 `tests/logic/` 里，用 `npm test` 运行：
+
+```ts
+// tests/logic/packing.test.ts
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createLxMock, mount } from '@lingxia/logic/testing';
+import home from '../../pages/home/index.ts';
+
+test('add puts an item on the list', async () => {
+  const lx = createLxMock({
+    storage: { get: async () => undefined, set: async () => {} },
+  });
+  const page = await mount(home, { lx });
+  await page.actions.add({ text: '头灯' });
+  assert.ok(page.data.items.some(item => item.text === '头灯'));
+  await page.unmount();
 });
 ```
 
-`test.fail` 声明一个已知有问题的用例：预期中的失败报告为 `xfail`，用例体顺利跑完则是意外通过，会让本次运行失败。写明你预期的失败，这样别的失败仍然会报出来。
+测试里用替身代替了真正的存储，所以不会真的保存东西。布局、真实输入和设备能力，仍然要用 `lxdev test`。
 
-## 在 Node 中做单元测试
+## 什么值得测
 
-不需要设备的行为，在 Node 里用任意测试框架（`node --test`、vitest）跑得更快：
+测那些悄悄坏掉会很麻烦的事：保存、支付、登录，还有你刚修好的问题。颜色和间距，交给眼睛。
 
-- **页面逻辑**——`@lingxia/logic/testing` 的 `mount(page, { params, lx })` 用模拟的 `lx`（`createLxMock`）运行页面的 `definePage`，可以调用 action 并断言 `data`。
-- **GPU View 组件**——`@lingxia/view/testing` 的 `render(file, { data })` 渲染页面；像读屏一样按角色和名字找元素（`getByRole('button', { name: '保存' })`），用与设备测试相同的动词操作（`click`、`fill`、`type`、`press`、`selectOption`），再读回 `text`、`value`、`checked`。
+## 还有几点
 
-布局、真实输入和平台行为，仍然需要在设备上用 `lxdev test` 验证。
-
-## 值得写成永久测试的行为
-
-永久用例的价值在于守护不能悄悄改变的契约：API 返回什么、页面如何处理输入、一条流程端到端保证什么。一次性的视觉打磨，直接看运行中的应用更合适。
+- 还没修好的问题也可以先写测试：`test.fail` 预期它失败，等它开始通过时会提醒你。
+- 测试默认用英文运行，可以用 `--language` 指定别的语言。
+- 密码用 `--secret-arg` 传入，报告里会隐藏。

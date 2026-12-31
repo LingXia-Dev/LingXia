@@ -1,56 +1,57 @@
 ---
-title: Control app
-description: Which lxapp is trusted, what only that session may call, and why an app id is not a grant.
-sidebar:
-  order: 8
+title: The Control app
+description: Which lxapp may change the product as a whole, and how the others are kept to themselves.
 ---
 
-A product is one app to its user, but several lxapps to the runtime: the Control app the host ships, host-bundled Settings screens, and guests the user opens later. They share the same `lx.*` surface and can even share an app id. **Whether a call is allowed is answered from the session class the host created**, not from the code that is running.
+One host can run many lxapps. Some you wrote, others may come from partners. If any of them could quit the app or change its theme, you would no longer be in charge of your own product.
 
-## Three session classes
+So LingXia gives that right to one of them: the **Control app**. It is usually your home screen.
 
-| Class | Which session | How it is designated |
-|---|---|---|
-| **Control app** | The product's own lxapp — at most one, and only if the product has one. It opens at launch when the main surface is an lxapp, and it alone may call `lx.control` | `app.controlAppId` in `lingxia.yaml` |
-| **Control surface** | A Settings screen the host itself bundles (for example Terminal Settings) | Opened by the Control app; must be host-bundled |
-| **Standard app** | Guests, downloaded lxapps, anything the user opens | The default |
+## Choose it
 
-The classes are disjoint: a control surface reaches none of the Control app's calls, and the reverse. Re-opening the Control app as a guest elsewhere yields a Standard app with the same app id and the same code. A desktop host with `--control native` has no Control app session.
+`lingxia new` sets it up. In `lingxia.yaml`:
 
-## Check before offering product settings
-
-```ts
-if (lx.app.info.role !== 'control') return  // offer nothing that needs it
-await lx.control.preferences.appearance.set('dark')
+```yaml
+app:
+  controlAppId: my-home
 ```
 
-`lx.app.info.role` is `'control'`, `'controlSurface'` or `'guest'`. `lx.control` exists for every lxapp and refuses the wrong class when called, so check the role before showing UI that depends on it.
+The same id stands in the lxapp's `lxapp.json` and under `resources.bundles`.
 
-## What only the Control app may call
+## What it can do
 
-Everything under `lx.control`, the calls that act on the product rather than the calling lxapp:
+Everything under `lx.control` acts on the whole product:
 
-- `exit()`, `activate()`, `screenshot()`, `badge`, `tray`, `cache`, `update`, `autostart`
-- `preferences` — the product's `language`, `appearance` and `contrast` (control surfaces may call these too)
-- `sidebarActions` and `appDisplay` (the name and icon the host shows)
-- `workspace` — open another lxapp or a declared surface into the main area or an aside (`lx.control.workspace.open({ app }, { placement: 'main' | 'aside' })`), and find, list, collapse, restore and move surfaces
+| To | Use |
+|---|---|
+| Change language, appearance or theme | `lx.control.preferences` |
+| Quit, bring to front, take a screenshot | `lx.control.exit()`, `activate()`, `screenshot()` |
+| Show a badge or a tray icon | `lx.control.badge`, `lx.control.tray` |
+| Open lxapps beside each other | `lx.control.workspace` |
+| Fill the desktop sidebar | `lx.control.sidebarActions` |
+| Update the app, clear its cache, open at login | `lx.control.update`, `cache`, `autostart` |
 
-The service environment is not part of `lx`. The Control app and control surfaces read and switch it through native routes: `native.serviceEnv.get()` and `native.serviceEnv.set({ env: 'dev' | 'prod' })` from `@lingxia/native`. `set` saves the environment for the next launch and asks the app to exit.
+```ts
+if (lx.app.info.role === 'control') {
+  await lx.control.preferences.appearance.set('dark');
+}
+```
 
-Everything outside `lx.control` is open to every lxapp. Every lxapp reads what it renders in from `lx.app.language` and `lx.app.appearance`, and a GPU page reads contrast from `env.highContrast`. Updates to the lxapp's own bundle stay on `lx.app.update`.
+Every other lxapp can still read the language and the appearance, open its own pages and use the device. It just cannot decide for the product.
 
-The terminal's settings, color schemes and fonts are edited only by a Terminal Settings screen, a control surface that the host supplies through `terminal.settings` in `lingxia.yaml`. They are not part of the public `lx`; the Control app opens that screen instead.
+## When a call is refused
 
-## Refusal
-
-A call from the wrong class rejects with `E_PERMISSION_DENIED` and names the admitted class:
+Any other lxapp that calls `lx.control` gets `E_PERMISSION_DENIED`:
 
 ```text
 lx.control.exit is only available in the Control app
 ```
 
-Treat it as a design signal: ask the Control app to do the product work; do not retry or impersonate it. It is never the user declining (that resolves `status: 'canceled'`) and never a missing capability (`lx.supports()` answers that).
+It is not a bug and trying again does not help. Check `lx.app.info.role` first, and leave out buttons that cannot work.
 
-Privileges such as `downloads` and `automation` are host grants, separate from the class, and every use rechecks the live grant.
+## Good to know
 
-See [Native host apps](../native-host-apps/) for how `controlAppId` is set, and [Adaptive surfaces](../adaptive-surfaces/) for sidebar actions and surfaces.
+- **The role belongs to how an lxapp was opened, not to its id.** Your own home app, opened a second time like any other lxapp, is a *guest*: an lxapp without these rights.
+- **Settings screens can have some of these rights.** A settings lxapp that ships in the host, such as the terminal's settings, is a *control surface*: it may change preferences, but not quit the app.
+- **A desktop host can do without a Control app**, for example one whose main screen is a terminal.
+- **By default, every lxapp may reach any public server.** Before you let in lxapps from others, list the servers each may use under its entry in `resources.bundles`, or decide in the host's code. Automation and saving to the system Downloads folder work the other way round: no lxapp has them until the host's code grants them.

@@ -55,7 +55,7 @@ const phone = lang === 'zh' ? phoneZh : phoneEn;
         <ul class="mt-3 hidden flex-wrap gap-2 text-sm sm:flex">{t.jinshu.also.map((a) => <li class="rounded-full bg-paper-2 px-3 py-1">{a}</li>)}</ul>
         <p class="sm:mt-5">{t.jinshu.scope}</p>
       </div>
-      <a href={`${guideUrl(lang, 'design-system')}#${lang === 'zh' ? '锦书jinshu' : 'jinshu'}`} class="text-link">{t.jinshu.cta}<Icon name="arrow" size={15} /></a>
+      <a href={guideUrl(lang, 'jinshu')} class="text-link">{t.jinshu.cta}<Icon name="arrow" size={15} /></a>
     </div>
   </div>
 </section>
