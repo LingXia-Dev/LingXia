@@ -305,12 +305,22 @@ const toned = (ctx: CanvasContext) => {
 };
 
 export function CallsDemo() {
+  return (
+    <>
+      <CallGrids />
+      <ContextChecks />
+    </>
+  );
+}
+
+// The checks update their own readouts. Re-recording the grids would replace
+// the filtered drawing, including its putImageData pixels, on every check.
+function CallGrids() {
   const t = useSay();
   const small = useCanvas();
   const effected = useCanvas();
   const effectChecked = useLocal({ reads: '', picture: '' });
   live.renders++;
-  const appendInRender = caught(() => small.append(toned));
   // Reads the effect settings back, then saves the picture and shows the file it wrote.
   const picture = async () => {
     let reads = '';
@@ -344,16 +354,16 @@ export function CallsDemo() {
       {effectChecked.value.picture.startsWith('lx://') && (
         <image data-testid="lab-calls-picture-image" src={effectChecked.value.picture} alt="" className="w-80 h-40" />
       )}
-      <ContextChecks appendInRender={appendInRender} />
     </>
   );
 }
 
 // The readbacks need a fresh context. Run them on the colour swatch so checking
 // state does not redraw both large grids and then repaint the entire demo.
-function ContextChecks({ appendInRender }: { appendInRender: string }) {
+function ContextChecks() {
   const t = useSay();
   const sample = useCanvas();
+  const appendInRender = caught(() => sample.append(toned));
   // What the context reads back, found by a check from a handler: `paint` only draws.
   const checked = useLocal({ reads: '', styles: '', refusals: '' });
   const extraChecked = useLocal({ hits: '', metrics: '', settings: '' });
