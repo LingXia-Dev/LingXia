@@ -813,7 +813,11 @@ How a suggestion ended, once nothing of it waits.
 
 | `outcome` | With | What it says |
 | --- | --- | --- |
-| `accepted` or `rejected` or `withdrawn` or `outdated` or `canceled` | `revision: number`: The document's by then. | The person took all of it. They took nothing of it. The agent took it back, or suggested other words for the same place. What it changes was changed or is gone, so the person could not accept it any more. Read again, and suggest anew if it still holds. It was not answered: `signal` ended the wait, or the document was removed. |
+| `accepted` | `revision: number`: The document's by then. | The person took all of it. |
+| `rejected` | `revision: number`: The document's by then. | They took nothing of it. |
+| `withdrawn` | `revision: number`: The document's by then. | The agent took it back, or suggested other words for the same place. |
+| `outdated` | `revision: number`: The document's by then. | What it changes was changed or is gone, so the person could not accept it any more. Read again, and suggest anew if it still holds. |
+| `canceled` | `revision: number`: The document's by then. | It was not answered: `signal` ended the wait, or the document was removed. |
 | `accepted-in-part` | `revision: number`: The document's by then.<br>`unacceptedIds: readonly string[]`: The blocks with a change that did not go in: the person turned it down, the agent took it back, or what it changes is gone. Empty when that was only the title or another field of the document. | Some of it went in, and some did not. |
 
 ### ReviewRecord

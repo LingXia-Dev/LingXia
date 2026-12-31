@@ -214,12 +214,14 @@ test('clickAction: a rejection is logged with the component and label, an abort 
   assert.deepEqual(['publish', 'refresh', 'aborted'].map(id => screen.getByTestId(id).props.ariaBusy), [undefined, undefined, undefined]);
 });
 
-test('keepFocus: a format bar button, an icon button or a toggle, leaves the editor editing', async () => {
+test('keepFocus: a format bar button, an icon button, a toggle or a segment, leaves the editor editing', async () => {
   const screen = await renderPage(`
     import { Button } from '@liulidesign/core/Button';
     import { IconButton } from '@liulidesign/core/IconButton';
+    import { SegmentedControl } from '@liulidesign/core/SegmentedControl';
     import { ToggleButton } from '@liulidesign/core/ToggleButton';
     export function render() { return <page>
+      <SegmentedControl label="Size" keepFocus value="s" onChange={() => {}} items={[{ value: 's', label: 'S' }, { value: 'm', label: 'M' }]} data-testid="size" />
       <Button label="Plain" onClick={() => {}} data-testid="plain" />
       <IconButton label="Link" icon="link" keepFocus onClick={() => {}} data-testid="icon" />
       <ToggleButton label="Bold" icon="bold" labelHidden keepFocus value={false} onChange={() => {}} data-testid="toggle" />
@@ -227,6 +229,7 @@ test('keepFocus: a format bar button, an icon button or a toggle, leaves the edi
   assert.ok(!screen.getByTestId('plain').props.keepFocus, 'a button takes focus as usual');
   assert.equal(screen.getByTestId('icon').props.keepFocus, 1);
   assert.equal(screen.getByTestId('toggle').props.keepFocus, 1);
+  assert.equal(screen.getByTestId('size-m').props.keepFocus, 1);
 });
 
 test('id: another element names the button by it, as a plot offers it as an action', async () => {

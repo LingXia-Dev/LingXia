@@ -334,7 +334,7 @@ jobs:
         run: |
           node scripts/ci/check-skill-docs.mjs docs/skill
           # Liuli's skill ships in its package: every name it backticks must exist there.
-          node scripts/ci/check-skill-docs.mjs packages/liuli/core/skill --package packages/liuli/core --package packages/liuli/charts --package packages/liuli/jinshu
+          node scripts/ci/check-skill-docs.mjs packages/liuli/core/skill --package packages/liuli/core --package packages/liuli/charts --package packages/liuli/jinshu --package packages/liuli/huaping
           # Every Logic API member the docs name exists; reads the checked-in catalogue only.
           node packages/lingxia-logic/scripts/check-doc-refs.mjs
       - id: routes
@@ -2558,7 +2558,9 @@ jobs:
       - name: Test components
         id: core
         working-directory: packages
-        run: npm test --workspace @liulidesign/core
+        run: |
+          npm test --workspace @liulidesign/core
+          npm test --workspace @liulidesign/huaping
 
       - name: Test Charts
         id: charts
@@ -2597,6 +2599,10 @@ jobs:
       - name: Check Jinshu's recipes and generated files
         working-directory: packages
         run: npm run check --workspace @liulidesign/jinshu
+
+      - name: Check Huaping's recipes and generated files
+        working-directory: packages
+        run: npm run check --workspace @liulidesign/huaping
 
       # Its typecheck is `lingxia check` too.
       - name: Check Showcase contracts

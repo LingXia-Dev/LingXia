@@ -1,4 +1,4 @@
-# Liuli (@liulidesign/core, charts, jinshu) releases on its own version line,
+# Liuli (@liulidesign/core, charts, jinshu, huaping, huaping-font) releases on its own version line,
 # apart from the LingXia workspace release. Release the SDK whose View version its peer
 # range names first. Versions already on npm are skipped.
 name: Release / Liuli npm
@@ -52,7 +52,7 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          for package in core charts jinshu; do
+          for package in core charts jinshu huaping huaping-font; do
             actual="$(node -p "require('./packages/liuli/$package/package.json').version")"
             if [[ "$actual" != "$VERSION" ]]; then
               echo "Version mismatch: expected $VERSION, found $actual in packages/liuli/$package/package.json" >&2

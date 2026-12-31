@@ -125,6 +125,10 @@ export const statusDomains = new Map([
   ['SaveRequestResult.status', "what came of an agent's request to save (saved, waiting, refused, failed)"],
   ['MoveDraftResult.status', 'what came of moving a draft to another key (moved, unchanged, refused, failed)'],
   ['RemoveResult.status', 'what came of deleting a document (removed, refused, failed)'],
+  ['HuapingPageState.saveStatus', "a drawing's save state (saved, dirty, saving, conflict, failed)"],
+  ['HuapingPageState.status', "whether a page's drawing is there to show (loading, ready, missing, failed)"],
+  ['HuapingSourceState.saveStatus', "a drawing's save state (saved, dirty, saving, conflict, failed)"],
+  ['HuapingToolResult.status', 'the result an agent tool returns to the model (ok, pending-review, error)'],
 ]);
 
 // The shared vocabularies: by the union's name or the prop's.
@@ -138,6 +142,9 @@ export const vocabularies = {
 // increment/decrement (AdjustEvent); these name a physical direction on purpose.
 export const physical = new Map([
   ['SwipeEvent.direction', 'a swipe is a motion on the glass; `inline` gives it as start/end'],
+  ['SketchPlace.place.side', 'which side of an element on the paper of a drawing, which has no reading direction'],
+  ['SketchEnd.side', 'the side of an element, on the paper of a drawing, that an arrow is attached to'],
+  ['Sketch.align(to)', 'edges on the paper of a drawing, which has no reading direction'],
   ['Edges.left', "a box's physical sides, as the system's safe-area insets and CSS's inset give them"],
   ['Edges.right', "a box's physical sides, as the system's safe-area insets and CSS's inset give them"],
 ]);
@@ -219,6 +226,11 @@ export const standardTypes = new Map([
   ['BackgroundGradient', "CSS's gradient syntax"],
   ['VectorPath', "SVG's path data"],
 ]);
+// Types that are a file format's own, by `package.Type`: their members and values stay as its files write them.
+const sceneFormat = 'the open scene format Huaping reads and writes';
+export const formatTypes = new Map(
+  ['Arrowhead', 'ElementBase', 'Style', 'ImageElement', 'DrawingFile']
+    .map(name => [`huaping.${name}`, sceneFormat]));
 // Props and fields copied from HTML and ARIA, which keep their names and values; every `aria-*` too.
 export const ariaName = /^aria-/;
 export const standardProps = new Map([
@@ -271,6 +283,7 @@ export const hasParts = new Map([
   ['hasAgentActivity', "JinshuView's marks on the agent's edits"],
   ['hasArea', "LineChart's fill under the line"],
   ['hasAvatarSpace', "MessageBubble's gutter where an avatar goes"],
+  ['hasBackground', "the paper behind drawingToSvg's picture"],
   ['hasButtons', "Carousel's previous and next buttons"],
   ['hasCancel', "Dialog's cancel button"],
   ['hasChevron', "Item's trailing chevron"],
@@ -281,6 +294,7 @@ export const hasParts = new Map([
   ['hasCount', "TextArea's character count"],
   ['hasEndDot', "the dot on a line's last point"],
   ['hasEndLabel', "LineChart's value label at the line's end"],
+  ['hasExport', "HuapingEditor's commands to export the drawing and to copy it as a picture"],
   ['hasFind', "JinshuView's find bar"],
   ['hasHours', "Timer's hours field"],
   ['hasLineGuides', "TreeList's indent guides"],
@@ -298,11 +312,13 @@ export const hasParts = new Map([
   ['hasTooltip', "IconButton's tooltip"],
   ['hasSave', 'the source has a `save`'],
   ['hasSaveAs', 'the source has a `saveAs`'],
-  ['hasUndo', "JinshuEditor's Undo and Redo buttons"],
+  ['hasUndo', "an editor's Undo and Redo buttons"],
   ['hasUpdateHighlights', "JinshuView's highlight on blocks that just changed"],
+  ['hasStylePanel', "HuapingEditor's style panel"],
   ['hasValueBubble', "Slider's value bubble over the thumb"],
   ['hasWeekNumbers', "Calendar's week-number column"],
   ['hasZoom', "Lightbox's zoom controls"],
+  ['hasZoomBar', "HuapingView's zoom and fit buttons"],
 ]);
 
 // Liuli booleans that default to true outside has<Part>/default<X>, by `Owner.name`.
@@ -311,6 +327,7 @@ export const defaultTrue = new Map([
   ['MenuCheckboxData.keepOpen', 'rule 1: a checkable menu row stays open to show its change'],
   ['MenuRadioData.keepOpen', 'rule 1: a checkable menu row stays open to show its change'],
   ['JinshuEditorProps.confirmLeave', 'rule 1: a safeguard, on unless turned off'],
+  ['HuapingEditorProps.confirmLeave', 'rule 1: a safeguard, on unless turned off'],
   ['GestureOptions.enabled', 'rule 1: switches the whole hook'],
   ['PanZoomOptions.pan', 'rule 1: switches one gesture'],
 ]);

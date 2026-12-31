@@ -195,7 +195,7 @@ mod tests {
     fn the_liuli_range_admits_the_packages_in_the_repository() {
         let packages =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/liuli");
-        for package in ["core", "charts", "jinshu"] {
+        for package in ["core", "charts", "jinshu", "huaping"] {
             let manifest: serde_json::Value = serde_json::from_str(
                 &std::fs::read_to_string(packages.join(package).join("package.json")).unwrap(),
             )
@@ -212,7 +212,7 @@ mod tests {
         let line = semver::Version::parse(env!("LINGXIA_BRIDGE_VERSION")).unwrap();
         let packages =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/liuli");
-        for package in ["core", "charts", "jinshu"] {
+        for package in ["core", "charts", "jinshu", "huaping"] {
             let manifest: serde_json::Value = serde_json::from_str(
                 &std::fs::read_to_string(packages.join(package).join("package.json")).unwrap(),
             )

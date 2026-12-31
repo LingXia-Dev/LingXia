@@ -19,7 +19,7 @@ const categories: Record<string, string[]> = {
   'category-content': ['card', 'item', 'details', 'avatar', 'icon', 'table', 'markdown', 'metadata-list', 'section', 'divider', 'kbd', 'timer', 'code', 'timestamp', 'message-bubble', 'list-detail', 'split', 'schedule', 'qrcode', 'overflow-list', 'citation', 'jump-to-latest', 'log-stream', 'comment-thread'],
   'category-charts': ['stat', 'sparkline', 'bar-chart', 'line-chart', 'pie-chart', 'chart', 'radar-chart', 'heatmap', 'scatter-chart', 'candlestick-chart', 'sankey-chart', 'funnel-chart', 'waterfall-chart', 'gauge-chart', 'boxplot-chart', 'treemap-chart', 'chart-overview'],
   'category-media': ['video-player', 'carousel', 'thumbnail', 'lightbox', 'web-view', 'audio-player'],
-  'category-documents': ['jinshu-view', 'jinshu-editor', 'jinshu-diff'],
+  'category-documents': ['jinshu-view', 'jinshu-editor', 'jinshu-diff', 'huaping-view', 'huaping-editor'],
   'category-patterns': ['sign-in', 'settings', 'uploads', 'list-and-detail', 'dashboard', 'conversation'],
 };
 

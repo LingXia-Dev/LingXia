@@ -1,0 +1,20 @@
+{
+  "name": "@liulidesign/huaping-font",
+  "version": "0.2.0",
+  "license": "OFL-1.1",
+  "description": "Huaping Hand: a handwriting font for Latin, Simplified and Traditional Chinese, for the words on a Huaping board.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/LingXia-Dev/LingXia.git",
+    "directory": "packages/liuli/huaping-font"
+  },
+  "type": "module",
+  "files": [
+    "HuapingHand.ttf",
+    "OFL.txt"
+  ],
+  "exports": {
+    "./HuapingHand.ttf": "./HuapingHand.ttf",
+    "./package.json": "./package.json"
+  }
+}

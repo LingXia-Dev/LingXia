@@ -1800,6 +1800,44 @@ export const entries: GalleryEntry[] = [
     ]
   },
   {
+    "name": "HuapingView",
+    "page": "huaping-view",
+    "category": "documents",
+    "summary": "A hand-drawn whiteboard drawing, read: pan, zoom, fit and links",
+    "keywords": [
+      "whiteboard",
+      "drawing",
+      "sketch",
+      "diagram",
+      "canvas",
+      "flowchart",
+      "hand-drawn",
+      "arrows",
+      "viewer",
+      "huaping"
+    ]
+  },
+  {
+    "name": "HuapingEditor",
+    "page": "huaping-editor",
+    "category": "documents",
+    "summary": "A hand-drawn whiteboard, edited: shapes, arrows, notes, pen, text and pictures, with an agent's suggestions to review",
+    "keywords": [
+      "whiteboard",
+      "drawing",
+      "sketch",
+      "diagram",
+      "editor",
+      "canvas",
+      "pen",
+      "arrows",
+      "flowchart",
+      "hand-drawn",
+      "sticky note",
+      "huaping"
+    ]
+  },
+  {
     "name": "Sign in",
     "page": "sign-in",
     "category": "patterns",
@@ -1930,7 +1968,7 @@ export const galleryCategories: GalleryCategory[] = [
     "icon": "document",
     "description": "Read, edit and compare",
     "page": "category-documents",
-    "count": 3
+    "count": 5
   },
   {
     "id": "patterns",

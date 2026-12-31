@@ -14,6 +14,8 @@ Status: 0.x. A minor release may change a contract; its notes say so.
 | [`core`](core) · `@liulidesign/core` | Actions, fields, selection, overlays, navigation, lists and tables, feedback, media, conversation |
 | [`charts`](charts) · `@liulidesign/charts` | Stat, Sparkline and fourteen charts (line, bar, pie, scatter, heatmap, radar, Sankey, treemap, funnel, gauge, boxplot, candlestick, waterfall, overview), each with a spoken summary |
 | [`jinshu`](jinshu) · `@liulidesign/jinshu` | Jinshu (锦书), a block document that people and agents edit together |
+| [`huaping`](huaping) · `@liulidesign/huaping` | Huaping (画屏), a hand-drawn whiteboard that people and agents draw on together |
+| [`huaping-font`](huaping-font) · `@liulidesign/huaping-font` | A handwriting font for Huaping's boards, for Latin and Chinese |
 | [`gallery`](gallery) | The lxapp with a page per component; its `zz-tests` are the device specs |
 | [`themes`](themes) | Theme packs beyond the default, such as `warm` |
 
@@ -23,7 +25,7 @@ theme roles, and every visible or spoken string is a prop or a catalogue word th
 ## Working on it
 
 ```sh
-# in packages/liuli/core (charts and jinshu are the same)
+# in packages/liuli/core (charts, jinshu and huaping are the same)
 npm test                  # every component's unit tests, in Node
 npm run check             # icons, conventions, generated docs, types, gallery pages
 npm run generate          # after a .doc.ts change: catalog.json, docs/, gallery pages

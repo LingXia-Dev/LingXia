@@ -25,16 +25,20 @@ const { default: categoryDocumentsPage } = await import('../pages/category-docum
 const { default: jinshuViewPage } = await import('../pages/jinshu-view/index.ts');
 const { default: jinshuEditorPage } = await import('../pages/jinshu-editor/index.ts');
 const { default: jinshuDiffPage } = await import('../pages/jinshu-diff/index.ts');
+const { default: huapingViewPage } = await import('../pages/huaping-view/index.ts');
+const { default: huapingEditorPage } = await import('../pages/huaping-editor/index.ts');
 
 const flush = () => new Promise(resolve => setTimeout(resolve, 10));
 
-const jinshuLeafPages = [
+const documentLeafPages = [
   ['jinshu-view', jinshuViewPage],
   ['jinshu-editor', jinshuEditorPage],
   ['jinshu-diff', jinshuDiffPage],
+  ['huaping-view', huapingViewPage],
+  ['huaping-editor', huapingEditorPage],
 ];
 
-for (const [leafName, leafDef] of jinshuLeafPages) {
+for (const [leafName, leafDef] of documentLeafPages) {
   test(`portrait -> landscape rotation on stacked home -> category-documents -> ${leafName} hands off ${leafName} once without timer leaks`, async () => {
     const backCalls = [];
     const goCalls = [];
@@ -61,7 +65,7 @@ for (const [leafName, leafDef] of jinshuLeafPages) {
     });
     setLx(lx);
 
-    // 1. Open home in portrait (compact), then push category-documents, then push jinshu-*.
+    // 1. Open home in portrait (compact), then push category-documents, then push the leaf.
     const home = await mount(homePage, { name: 'home', lx, env: { sizeClass: 'compact' } });
     await flush();
     await home.hide();

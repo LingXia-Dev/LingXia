@@ -4447,6 +4447,11 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "content",
           "fill"
         ]
+      },
+      {
+        "name": "keepFocus",
+        "required": false,
+        "kind": "boolean"
       }
     ],
     "fixed": [

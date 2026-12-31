@@ -30,7 +30,7 @@ plant violations of each rule and require every one caught.
    duration); a length is in px; an event's number naming a place in a list ends in `Index`
    (`ReorderEvent.fromIndex`); how many is `count` or `<noun>Count`.
 5. **String values** are kebab-case. Values copied from a standard (HTML, ARIA, CSS, SVG, Canvas, key
-   names) stay as written; an error reason is the camelCase id of the lx error registry; a code is
+   names) and the types of a file format (`formatTypes`) stay as written; an error reason is the camelCase id of the lx error registry; a code is
    UPPER_SNAKE. A resource's `status` (a load, a stream, a connection) takes the shared status words;
    a domain's own states (presence, delivery) are listed exceptions.
 6. **Vocabularies**: sizes `xs`–`xl` and `full`; tones and widths from the shared lists; `kind` names

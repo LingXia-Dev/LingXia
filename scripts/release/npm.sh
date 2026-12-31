@@ -13,7 +13,7 @@ Usage:
 
 Options:
   --package <name>  Package set to process (default: all). `liuli` is Liuli's
-                    published parts (core, charts, jinshu), released on their own
+                    published parts (core, charts, jinshu, huaping, huaping-font), released on their own
                     version line (the Liuli release workflow), after their View SDK; `all` never includes them.
                     A prerelease version publishes under its first identifier
                     as the dist-tag (0.31.0-preview.1 -> `preview`), never `latest`.
@@ -50,7 +50,7 @@ if [[ "$PUBLISH" -eq 0 && "$DRY_RUN" -eq 0 ]]; then
 fi
 
 ALL_TARGETS=("logic" "test" "webview")
-LIULI_TARGETS=("liuli-core" "liuli-charts" "liuli-jinshu")
+LIULI_TARGETS=("liuli-core" "liuli-charts" "liuli-jinshu" "liuli-huaping" "liuli-huaping-font")
 
 case "$PACKAGE_SET" in
   webview) targets=("webview") ;;
@@ -69,6 +69,8 @@ pkg_dir() {
     liuli-core) echo "$ROOT_DIR/packages/liuli/core" ;;
     liuli-charts) echo "$ROOT_DIR/packages/liuli/charts" ;;
     liuli-jinshu) echo "$ROOT_DIR/packages/liuli/jinshu" ;;
+    liuli-huaping) echo "$ROOT_DIR/packages/liuli/huaping" ;;
+    liuli-huaping-font) echo "$ROOT_DIR/packages/liuli/huaping-font" ;;
     *) return 1 ;;
   esac
 }

@@ -1,0 +1,822 @@
+{
+  "generated": "Generated from the doc file by scripts/generate.mjs; do not edit.",
+  "components": [
+    {
+      "name": "HuapingEditor",
+      "import": "@liulidesign/huaping/HuapingEditor",
+      "exports": [
+        "HuapingProvider",
+        "useHuapingNav",
+        "HuapingEditor"
+      ],
+      "category": "documents",
+      "status": "preview",
+      "since": "2026-12-24",
+      "summary": "A hand-drawn whiteboard, edited: shapes, arrows, notes, pen, text and pictures, with an agent's suggestions to review",
+      "description": "HuapingEditor draws and changes a drawing by finger, pen or mouse. Arrows stay attached to the shapes they join, words wrap inside shapes, and pen strokes follow pressure. On a live drawing (`channel` and `drawingKey`) Logic holds the draft: it saves, undoes, settles conflicts and lets agents suggest changes, which show over the drawing until they are accepted. `defaultDrawing` edits one the page holds.",
+      "keywords": [
+        "whiteboard",
+        "drawing",
+        "sketch",
+        "diagram",
+        "editor",
+        "canvas",
+        "pen",
+        "arrows",
+        "flowchart",
+        "hand-drawn",
+        "sticky note",
+        "huaping"
+      ],
+      "props": [
+        {
+          "name": "channel",
+          "type": "HuapingChannelAction",
+          "required": false,
+          "description": "The page's `syncDrawing` action, which `HuapingSources.serve` answers in Logic: saving, agents and pictures go through it. Defaults to the one of a `HuapingProvider` around it."
+        },
+        {
+          "name": "drawingKey",
+          "type": "string",
+          "required": false,
+          "description": "Which drawing of the app's sources to edit."
+        },
+        {
+          "name": "recoveryActions",
+          "type": "Child",
+          "required": false,
+          "description": "The app's own buttons beside why the drawing cannot be shown, or that its stored file is gone: Open again."
+        },
+        {
+          "name": "appAsks",
+          "type": "readonly (\"conflict\" | \"unread-draft\" | \"restored-draft\" | \"suggestion\")[]",
+          "required": false,
+          "description": "Questions your app asks in its own dialog. The editor does not ask these. Its save mark still shows that something waits."
+        },
+        {
+          "name": "defaultDrawing",
+          "type": "string | Drawing | null",
+          "required": false,
+          "description": "A drawing the page holds, with no source behind it: one from `parseDrawing`, or a file's text; null while it loads. The editor keeps it from then on. An empty board by default."
+        },
+        {
+          "name": "onChange",
+          "type": "((drawing: Drawing) => void)",
+          "required": false,
+          "description": "Runs with the drawing after each change. A page action takes 64 KB, which is about 100 elements: give it `onOps` instead."
+        },
+        {
+          "name": "onOps",
+          "type": "((ops: readonly DrawingOp[]) => void)",
+          "required": false,
+          "description": "Runs with what changed, for a page action that keeps the drawing: `drawing = applyOps(drawing, ops, { lenient: true }).drawing`. A large change comes in several calls, each after the one before was answered; one that failed comes again."
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "required": false,
+          "description": "What the drawing is, for a screen reader: \"Checkout flow\". Defaults to the source label."
+        },
+        {
+          "name": "fonts",
+          "type": "Partial<Readonly<Record<FontRole, string>>>",
+          "required": false,
+          "description": "Font families the page declares, for lettering in the drawing: `{ hand: 'Kalam, sans-serif' }`. Without one the system's fonts are used."
+        },
+        {
+          "name": "readOnly",
+          "type": "boolean",
+          "required": false,
+          "description": "Shows the drawing without letting it be changed; the laser is beside the zoom then. A source loaded with `readOnly` does the same.",
+          "default": "false"
+        },
+        {
+          "name": "tools",
+          "type": "readonly HuapingEditorTool[]",
+          "required": false,
+          "description": "The tools offered, in this order, which is also that of their digit keys; Select stays, as everything goes back to it. All by default."
+        },
+        {
+          "name": "defaultTool",
+          "type": "\"arrow\" | \"diamond\" | \"ellipse\" | \"eraser\" | \"frame\" | \"hand\" | \"laser\" | \"line\" | \"pen\" | \"rectangle\" | \"select\" | \"stickynote\" | \"text\"",
+          "required": false,
+          "description": "The tool in hand at first, one of `tools`.",
+          "values": [
+            "hand",
+            "select",
+            "rectangle",
+            "diamond",
+            "ellipse",
+            "arrow",
+            "line",
+            "pen",
+            "text",
+            "stickynote",
+            "frame",
+            "eraser",
+            "laser"
+          ],
+          "default": "'select'"
+        },
+        {
+          "name": "defaultStyle",
+          "type": "Partial<Style>",
+          "required": false,
+          "description": "How things are drawn until the person chooses otherwise: `{ strokeColor: '#1971c2', roughness: 0 }`."
+        },
+        {
+          "name": "defaultGrid",
+          "type": "boolean",
+          "required": false,
+          "description": "Whether the grid shows, and holds what is drawn, until the person chooses otherwise. By default as the file says."
+        },
+        {
+          "name": "hasToolbar",
+          "type": "boolean",
+          "required": false,
+          "description": "Whether the board shows its tools. Give false when the page has its own, through `nav`.",
+          "default": "true"
+        },
+        {
+          "name": "hasUndo",
+          "type": "boolean",
+          "required": false,
+          "description": "Whether the board shows its Undo and Redo buttons. Give false when the page has its own, through `nav`.",
+          "default": "true"
+        },
+        {
+          "name": "hasExport",
+          "type": "boolean",
+          "required": false,
+          "description": "Whether the board shows its export and picture copy commands. Give false when the page has its own, through `nav`.",
+          "default": "true"
+        },
+        {
+          "name": "hasStylePanel",
+          "type": "boolean",
+          "required": false,
+          "description": "Whether the board shows its style panel. Give false when the page has its own, through `nav`.",
+          "default": "true"
+        },
+        {
+          "name": "toolbarActions",
+          "type": "Child",
+          "required": false,
+          "description": "The app's own buttons at the end of the top: Share, Export. Small ghost `IconButton`s sit best."
+        },
+        {
+          "name": "openAt",
+          "type": "string",
+          "required": false,
+          "description": "An element to open at, once: where an agent's change landed (a tool result's `page`). The view then goes where the person moves it."
+        },
+        {
+          "name": "elementMenu",
+          "type": "((selected: readonly DrawingElement[]) => readonly MenuEntry[])",
+          "required": false,
+          "description": "Returns rows for the menu and command search, with `MenuEntry` from `@liulidesign/core/Menu`. The board passes an empty selection for its own menu and offers no rows on a read-only board."
+        },
+        {
+          "name": "hasZoomBar",
+          "type": "boolean",
+          "required": false,
+          "description": "Whether the board shows its zoom controls. Give false when the page has its own, through `nav`.",
+          "default": "true"
+        },
+        {
+          "name": "nav",
+          "type": "HuapingNavHandle",
+          "required": false,
+          "description": "From `useHuapingNav()`: moves the view, picks tools and undoes from the page's own buttons, and tells where the board stands."
+        },
+        {
+          "name": "onSelectedIdsChange",
+          "type": "((ids: readonly string[]) => void)",
+          "required": false,
+          "description": "Runs when the person selects something else, with the ids; a label counts as its shape."
+        },
+        {
+          "name": "onLinkClick",
+          "type": "((href: string, details: { readonly elementId: string; }) => void)",
+          "required": false,
+          "description": "Opens an element's link: from its menu, or with a press where the board is only read. Without it links can be set but not followed here."
+        },
+        {
+          "name": "confirmLeave",
+          "type": "boolean",
+          "required": false,
+          "description": "Asks before Back or Home leaves changes that nothing has saved: a source without `save`, or a `defaultDrawing` without `onChange` or `onOps`, always has some.",
+          "default": "true"
+        },
+        {
+          "name": "className",
+          "type": "string",
+          "required": false,
+          "description": "Its height, and its place in the page: `grow`."
+        },
+        {
+          "name": "data-testid",
+          "type": "string",
+          "required": false,
+          "description": ""
+        }
+      ],
+      "otherProps": {},
+      "choices": [
+        [
+          [
+            "channel",
+            "drawingKey",
+            "recoveryActions",
+            "appAsks"
+          ],
+          [
+            "defaultDrawing",
+            "onChange",
+            "onOps"
+          ]
+        ]
+      ],
+      "parts": {
+        "root": "view",
+        "surface": "view",
+        "tools": "view",
+        "history": "view",
+        "selection": "view",
+        "menu": "view",
+        "hintLine": "view",
+        "style": "view",
+        "zoom": "view",
+        "back": "view",
+        "notice": "view",
+        "textField": "textarea"
+      },
+      "accessibility": {
+        "pattern": null,
+        "name": "label",
+        "description": [],
+        "states": [
+          {
+            "state": "selected",
+            "from": "the element being in the selection"
+          }
+        ],
+        "keyboard": [
+          {
+            "keys": "1 to 9, 0, or the letter in the shortcut list",
+            "effect": "Picks a tool; the digits follow the toolbar"
+          },
+          {
+            "keys": "Mod+Z, Mod+Shift+Z",
+            "effect": "Undoes and redoes"
+          },
+          {
+            "keys": "Mod+X, Mod+C, Mod+V, Mod+A",
+            "effect": "Cuts, copies, pastes a drawing, words or pictures at the pointer, and selects all. Rows from a spreadsheet become a table, the text of a Mermaid flowchart or sequence diagram its shapes and arrows, unless something in it cannot be drawn, and an address a link; one undo leaves the plain words"
+          },
+          {
+            "keys": "Mod+Shift+C, Mod+Shift+V",
+            "effect": "Copies the style of the selection, and gives it to another"
+          },
+          {
+            "keys": "Mod+Shift+P",
+            "effect": "Copies the selection, or the board, as a picture"
+          },
+          {
+            "keys": "Shift+H, Shift+V",
+            "effect": "Flips the selection sideways or upside down"
+          },
+          {
+            "keys": "Delete or Backspace",
+            "effect": "Deletes the selection, or the picked points of a line while two others remain"
+          },
+          {
+            "keys": "Arrow keys",
+            "effect": "Move the selection or move the paper when nothing is selected"
+          },
+          {
+            "keys": "Shift+Up, Shift+Down",
+            "effect": "Move the selection or paper farther"
+          },
+          {
+            "keys": "[, ]",
+            "effect": "Send the selection backward or bring it forward one step"
+          },
+          {
+            "keys": "Shift+[, Shift+]",
+            "effect": "Send the selection to the back or bring it to the front"
+          },
+          {
+            "keys": "Escape",
+            "effect": "Finishes a line, cancels a crop or drag, lets go of picked points, puts away the tool, leaves a group or clears the selection"
+          },
+          {
+            "keys": "Enter",
+            "effect": "Places a rectangle, diamond, ellipse, note, frame or text in the middle of the view with that tool and opens it for typing"
+          },
+          {
+            "keys": "Enter",
+            "effect": "Edits the selected text or label, starts or ends a picture crop, or finishes a line or arrow made by clicks"
+          },
+          {
+            "keys": "Tab, Shift+Tab",
+            "effect": "With a shape selected or its words open, follow its arrow forward or back. At the end Tab adds a shape. With nothing selected, Tab reaches the list of elements. Use the arrows to move and Enter to select"
+          },
+          {
+            "keys": "Shift+Enter",
+            "effect": "With a shape selected, add a connected shape below it"
+          },
+          {
+            "keys": "Q",
+            "effect": "Keeps the tool in hand after each thing drawn, or no longer"
+          },
+          {
+            "keys": "I, Shift+I",
+            "effect": "Takes the line color, or the fill, from what is pressed next"
+          },
+          {
+            "keys": "S, G",
+            "effect": "Open stroke or fill colors when the panel or side rail offers them"
+          },
+          {
+            "keys": "Space",
+            "effect": "Takes the hand to move the board; again, gives the tool back"
+          },
+          {
+            "keys": "Mod+K",
+            "effect": "Edits the link of the selection"
+          },
+          {
+            "keys": "Mod with the pointer",
+            "effect": "A press picks one of a group; a drag from what is not selected draws a box; any other drag goes without lining up or attaching"
+          },
+          {
+            "keys": "Shift, Alt with the pointer",
+            "effect": "A box dragged to the right selects what is wholly in it, to the left what it touches. Shift adds to the selection, picks several points of a selected line to drag together, and keeps a drag straight or its sides equal; Alt drags a copy, and from an empty place goes around what to select, as a pen does by itself"
+          },
+          {
+            "keys": "Mod+D",
+            "effect": "Duplicates the selection"
+          },
+          {
+            "keys": "Mod+Enter",
+            "effect": "Opens the words of the selected shape"
+          },
+          {
+            "keys": "Mod+Shift+L",
+            "effect": "Locks or unlocks the selection"
+          },
+          {
+            "keys": "Mod+0, Mod+1, Mod+2",
+            "effect": "Shows the drawing at 100%, all of it, or the selection"
+          },
+          {
+            "keys": "Mod+Shift+., Mod+Shift+,",
+            "effect": "Makes the words of the selection a step larger or smaller"
+          },
+          {
+            "keys": "Mod+Shift+Up, Mod+Shift+Down",
+            "effect": "Lines the selection up at the top or the bottom"
+          },
+          {
+            "keys": "Mod+F",
+            "effect": "Finds words on the board"
+          },
+          {
+            "keys": "Mod+/",
+            "effect": "Finds a command by its name and runs it"
+          },
+          {
+            "keys": "?",
+            "effect": "Lists the shortcuts"
+          },
+          {
+            "keys": "#",
+            "effect": "Shows the grid, or no longer"
+          },
+          {
+            "keys": "Mod+G, Mod+Shift+G",
+            "effect": "Groups the selection, or takes a group apart"
+          },
+          {
+            "keys": "Mod+S",
+            "effect": "Saves, where the app can"
+          },
+          {
+            "keys": "+ or =, -",
+            "effect": "Zoom in or out"
+          },
+          {
+            "keys": "Enter or Down, Shift+Enter or Up",
+            "effect": "Go to the next or previous match in Find. Escape closes Find"
+          },
+          {
+            "keys": "Left, Right, Enter",
+            "effect": "While reviewing individual changes, move between changes and toggle whether to keep one"
+          },
+          {
+            "keys": "Escape or Mod+Enter",
+            "effect": "Ends typing and keeps the words"
+          }
+        ],
+        "contrast": [
+          {
+            "what": "selection count and saving",
+            "pair": [
+              "text-muted",
+              "surface-overlay"
+            ],
+            "minimum": "4.5:1"
+          },
+          {
+            "what": "saving failed",
+            "pair": [
+              "danger",
+              "surface-overlay"
+            ],
+            "minimum": "4.5:1"
+          },
+          {
+            "what": "notice",
+            "pair": [
+              "text",
+              "surface-overlay"
+            ],
+            "minimum": "4.5:1"
+          },
+          {
+            "what": "chosen color",
+            "pair": [
+              "accent",
+              "surface-overlay"
+            ],
+            "minimum": "3:1"
+          }
+        ],
+        "notes": [
+          "With a placement tool selected, a screen reader button adds one item in the middle. Select two shapes and choose Connect from More to draw an arrow in selection order.",
+          "The elements on screen are a list to choose from, each named by its kind and its words, up to 200 at once. Choosing one opens the same bar as pressing it.",
+          "Notices are status regions; those about a lost connection, a conflict, a failed save or a refused change are alerts."
+        ]
+      },
+      "examples": [
+        {
+          "name": "Whiteboard",
+          "title": "A sketch to change",
+          "source": "import { useLocal } from '@lingxia/view';\nimport { FILLS, STROKES, sketch } from '@liulidesign/huaping/schema';\nimport { HuapingEditor } from '@liulidesign/huaping/HuapingEditor';\n\nconst plan = sketch()\n  .shape('idea', 'ellipse', [0, 40, 150, 90], { text: 'Idea', backgroundColor: FILLS.cream })\n  .shape('try', 'rectangle', [260, 40, 170, 90], { text: 'Try it', backgroundColor: FILLS.sky, fillStyle: 'hachure', strokeColor: STROKES.blue })\n  .shape('works', 'diamond', [540, 15, 180, 140], { text: 'Works?', backgroundColor: FILLS.mint, strokeColor: STROKES.green })\n  .shape('note', 'stickynote', [270, 240, 170, 150], { text: 'Ask two people who have not seen it' })\n  .arrow('a1', 'idea', 'try')\n  .arrow('a2', 'try', 'works')\n  .arrow('a3', 'note', 'try', { strokeStyle: 'dashed', strokeColor: STROKES.red })\n  .drawing();\n\n/** On a drawing the page holds; an app that saves keeps it in Logic and passes `channel` and `drawingKey`. */\nexport function Whiteboard() {\n  const count = useLocal(plan.elements.length);\n  return (\n    <view className=\"gap-2\">\n      <HuapingEditor\n        defaultDrawing={plan}\n        onChange={({ elements }) => count.set(elements.filter(({ isDeleted }) => !isDeleted).length)}\n        label=\"Plan\"\n        className=\"h-[36rem] rounded-container border border-line\"\n        data-testid=\"board\"\n      />\n      <text className=\"text-footnote text-muted\">{`${count.value} elements`}</text>\n    </view>\n  );\n}"
+        },
+        {
+          "name": "Blank",
+          "title": "An empty board",
+          "source": "import { HuapingEditor } from '@liulidesign/huaping/HuapingEditor';\n\nexport function Blank() {\n  return <HuapingEditor label=\"New drawing\" className=\"h-[36rem] rounded-container border border-line\" data-testid=\"blank-board\" />;\n}"
+        }
+      ],
+      "gaps": [
+        {
+          "missing": "Shift+Left and Shift+Right to move farther sideways",
+          "needs": "View has no key names for these combinations.",
+          "today": "They do nothing. Hold Left or Right to keep moving."
+        },
+        {
+          "missing": "Space, the middle button or the right button to pan",
+          "needs": "key releases, and the button of a pointer event",
+          "today": "The wheel, two fingers and the hand tool (H) move the paper."
+        },
+        {
+          "missing": "Resize and move cursors on the handles",
+          "needs": "cursor values for diagonal resizing and moving",
+          "today": "A handle shows the pointer cursor."
+        },
+        {
+          "missing": "A copy of any size for other apps",
+          "needs": "copy and cut events that ask for the text when it is wanted",
+          "today": "Up to 2 MB other apps get the elements. Of more, as with a photo, they get a line such as \"120 selected [huaping:…]\", while the board still pastes all of it."
+        }
+      ],
+      "limits": [
+        "One person draws at a time. A change made elsewhere, by an agent or another page, appears as it lands. While Logic does not answer, what is drawn stays on the page and is sent once it does; the board tries to connect again by itself.",
+        "Letters, Delete, the arrows and the system's own Copy, Cut, Paste, Select all and Undo reach the board from the start, until another field of the page takes the keyboard; a press on the board brings them back. On a touch screen with a keyboard they start with the first digit or shortcut pressed. While an input method composes, it keeps the letters: use the digits. A board that only shows takes no letters: its laser is a button beside the zoom, or `nav.setTool('laser')`.",
+        "A save that failed is tried again by itself with `saveMode: 'auto'`: after 2 seconds, then after twice as long each time, up to a minute. The board says so until one gets through.",
+        "`nav.toImage` makes a PNG of up to 8,192 pixels a side; a drawing too full for one picture goes out as SVG with `drawingToSvg` from `/schema`.",
+        "A drawing holds about 10,000 elements or 8 MB of them, and 10 MB of pictures. A larger file opens and says so: it can be changed and made smaller, and nothing that would make it larger still is taken. A pen stroke keeps 2,000 points: a longer one goes on without those that show least.",
+        "A drawing the page holds has no picture tool: pictures come through a source.",
+        "Leaving asks first when nothing saves the drawing: a source without `save`, or `defaultDrawing` without `onChange` or `onOps`. `confirmLeave={false}` is for a board whose drawing does not matter.",
+        "`onChange` gives the whole drawing, which a page action takes up to 64 KB: about 100 elements. For an action pass `onOps`, which gives what changed, in calls small enough, or save through a source. When either throws or its promise is rejected, the board says that the drawing was not saved and offers to try again.",
+        "The grid shows as `defaultGrid` says, else as the file has it, until the person turns it on or off. This leaves the file alone. Only a source with `storage` carries the choice to the next board. While it shows, things go to its lines and not to each other."
+      ],
+      "theming": {
+        "classProps": [
+          {
+            "name": "className",
+            "on": "",
+            "description": "Its height, and its place in the page: `grow`."
+          }
+        ],
+        "tokens": [
+          "--spacing-control-sm",
+          "--text-caption",
+          "--text-footnote",
+          "--text-callout",
+          "--shadow-raised",
+          "--radius-control",
+          "--radius-container",
+          "--radius-checkbox"
+        ],
+        "roles": [
+          "accent",
+          "danger",
+          "focus",
+          "line",
+          "line-strong",
+          "surface-overlay",
+          "surface-sunken",
+          "text",
+          "text-muted"
+        ]
+      },
+      "related": [
+        "HuapingView",
+        "JinshuEditor"
+      ],
+      "gallery": {
+        "specimen": "Specimen",
+        "tagline": "A whiteboard",
+        "order": 5,
+        "page": {
+          "lead": "Use HuapingEditor to let people sketch an idea, or to review what an agent drew.",
+          "stage": "bare",
+          "hero": "Whiteboard",
+          "states": [
+            {
+              "name": "Blank",
+              "title": "An empty board"
+            }
+          ],
+          "statesLayout": "stack"
+        }
+      }
+    },
+    {
+      "name": "HuapingView",
+      "import": "@liulidesign/huaping/HuapingView",
+      "exports": [
+        "HuapingProvider",
+        "useHuapingNav",
+        "HuapingView"
+      ],
+      "category": "documents",
+      "status": "preview",
+      "since": "2026-12-24",
+      "summary": "A hand-drawn whiteboard drawing, read: pan, zoom, fit and links",
+      "description": "HuapingView shows a drawing of shapes, arrows, notes, pen strokes, text and pictures in a hand-drawn style. It shows a drawing the page holds (`drawing`), or follows a live one that Logic serves (`channel` and `drawingKey`), so a change by a person or an agent appears as it lands. The whole drawing fits its box until the reader moves it.",
+      "keywords": [
+        "whiteboard",
+        "drawing",
+        "sketch",
+        "diagram",
+        "canvas",
+        "flowchart",
+        "hand-drawn",
+        "arrows",
+        "viewer",
+        "huaping"
+      ],
+      "props": [
+        {
+          "name": "drawing",
+          "type": "string | Drawing | null",
+          "required": false,
+          "description": "A fixed drawing, from `parseDrawing`, or a file's text; null while it loads."
+        },
+        {
+          "name": "channel",
+          "type": "HuapingChannelAction",
+          "required": false,
+          "description": "The page's `syncDrawing` action, for a drawing that changes while it is read. Defaults to the one of a `HuapingProvider` around it."
+        },
+        {
+          "name": "drawingKey",
+          "type": "string",
+          "required": false,
+          "description": "Which drawing of the app's sources to show."
+        },
+        {
+          "name": "recoveryActions",
+          "type": "Child",
+          "required": false,
+          "description": "The app's own buttons beside why the drawing cannot be shown: Open again."
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "required": false,
+          "description": "What the drawing is, for a screen reader: \"Checkout flow\". Defaults to the source label, then the words in the drawing."
+        },
+        {
+          "name": "fonts",
+          "type": "Partial<Readonly<Record<FontRole, string>>>",
+          "required": false,
+          "description": "Font families the page declares, for lettering in the drawing: `{ hand: 'Kalam, sans-serif' }`. Without one the system's fonts are used."
+        },
+        {
+          "name": "className",
+          "type": "string",
+          "required": false,
+          "description": "Its height, and its place in the page: `h-80`, `grow`."
+        },
+        {
+          "name": "data-testid",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "dragMode",
+          "type": "HuapingViewDragMode",
+          "required": false,
+          "description": "What dragging with one finger does. `scroll` leaves it, and the wheel, to the page around a drawing that sits in a text; two fingers, or dragging with a mouse, still move it.",
+          "values": [
+            "pan",
+            "scroll"
+          ],
+          "default": "'pan'"
+        },
+        {
+          "name": "onLinkClick",
+          "type": "((href: string, details: { readonly elementId: string; }) => void)",
+          "required": false,
+          "description": "Opens the link of an element that was pressed. Without it links do nothing and are not marked."
+        },
+        {
+          "name": "nav",
+          "type": "HuapingNavHandle",
+          "required": false,
+          "description": "From `useHuapingNav()`: moves the view and takes a picture from the page's own buttons, and tells the zoom."
+        },
+        {
+          "name": "openAt",
+          "type": "string",
+          "required": false,
+          "description": "An element to open at, once: where an agent's change landed (a tool result's `page`). The view then goes where the person moves it."
+        },
+        {
+          "name": "hasZoomBar",
+          "type": "boolean",
+          "required": false,
+          "description": "Whether the board shows its zoom controls. Give false when the page has its own, through `nav`.",
+          "default": "true"
+        },
+        {
+          "name": "onClick",
+          "type": "(() => void)",
+          "required": false,
+          "description": "Makes the drawing one button: it then shows all of itself and takes no other gesture. Its name is `label`."
+        }
+      ],
+      "otherProps": {},
+      "choices": [
+        [
+          [
+            "drawing"
+          ],
+          [
+            "channel",
+            "drawingKey",
+            "recoveryActions"
+          ]
+        ],
+        [
+          [
+            "dragMode",
+            "onLinkClick",
+            "nav",
+            "openAt",
+            "hasZoomBar"
+          ],
+          [
+            "onClick"
+          ]
+        ]
+      ],
+      "parts": {
+        "root": "view",
+        "board": "view",
+        "zoom": "view",
+        "lost": "view"
+      },
+      "accessibility": {
+        "pattern": null,
+        "name": "label",
+        "description": [],
+        "states": [],
+        "keyboard": [
+          {
+            "keys": "Tab",
+            "effect": "Goes through the linked elements on screen, then the zoom buttons"
+          }
+        ],
+        "contrast": [
+          {
+            "what": "zoom level",
+            "pair": [
+              "text-muted",
+              "surface-overlay"
+            ],
+            "minimum": "4.5:1"
+          },
+          {
+            "what": "link mark",
+            "pair": [
+              "text-muted",
+              "surface-raised"
+            ],
+            "minimum": "4.5:1"
+          }
+        ],
+        "notes": [
+          "Each element on screen is an image named by its kind and its words, in reading order, up to 200 at once; a linked one is a button.",
+          "On a dark page the drawing's colors change places, light for dark, and keep their hue. The file keeps the colors it was drawn with."
+        ]
+      },
+      "examples": [
+        {
+          "name": "Whiteboard",
+          "title": "A sketch with a link",
+          "source": "import { useLocal } from '@lingxia/view';\nimport { FILLS, STROKES, sketch } from '@liulidesign/huaping/schema';\nimport { HuapingView } from '@liulidesign/huaping/HuapingView';\n\nconst signIn = sketch()\n  .text('title', 'Signing in', [0, -110], { fontSize: 36 })\n  .shape('person', 'ellipse', [0, 20, 150, 90], { text: 'Person', backgroundColor: FILLS.cream })\n  .shape('form', 'rectangle', [260, 20, 180, 90], { text: 'Sign-in form', backgroundColor: FILLS.sky, fillStyle: 'hachure', strokeColor: STROKES.blue })\n  .shape('check', 'diamond', [560, -5, 190, 140], { text: 'Known?', backgroundColor: FILLS.mint, strokeColor: STROKES.green })\n  .shape('session', 'rectangle', [570, 240, 170, 84], { text: 'Session', backgroundColor: FILLS.mint, fillStyle: 'cross-hatch', strokeColor: STROKES.green, link: 'https://example.com/session' })\n  .shape('note', 'stickynote', [40, 200, 180, 150], { text: 'Lock after five wrong tries' })\n  .arrow('a1', 'person', 'form')\n  .arrow('a2', 'form', 'check', { text: 'e-mail' })\n  .arrow('a3', 'check', 'session', { text: 'yes', strokeColor: STROKES.green })\n  .arrow('a4', 'note', 'form', { strokeStyle: 'dashed', strokeColor: STROKES.red })\n  .drawing();\n\nexport function Whiteboard() {\n  const opened = useLocal('');\n  return (\n    <view className=\"gap-2\">\n      <HuapingView drawing={signIn} label=\"Signing in\" onLinkClick={(href, { elementId }) => opened.set(href + ' from ' + elementId)} className=\"h-96 rounded-container border border-line\" data-testid=\"board\" />\n      <text className=\"text-footnote text-muted\">{opened.value ? `Would open ${opened.value}` : 'Session is linked: press it.'}</text>\n    </view>\n  );\n}"
+        },
+        {
+          "name": "InText",
+          "title": "Inside a text",
+          "source": "import { FILLS, STROKES, sketch } from '@liulidesign/huaping/schema';\nimport { HuapingView } from '@liulidesign/huaping/HuapingView';\n\nconst screens = sketch()\n  .frame('home', 'Home', [0, 0, 260, 420])\n  .frame('list', 'Results', [320, 0, 260, 420])\n  .shape('bar', 'rectangle', [20, 20, 220, 44], { text: 'Search', strokeWidth: 1, fontSize: 16 })\n  .shape('hero', 'rectangle', [20, 84, 220, 150], { text: 'Picture', backgroundColor: FILLS.sky, fillStyle: 'hachure' })\n  .shape('go', 'rectangle', [20, 340, 220, 52], { text: 'Start', backgroundColor: FILLS.mint })\n  .shape('first', 'rectangle', [340, 20, 220, 60], { text: 'First', strokeWidth: 1 })\n  .shape('second', 'rectangle', [340, 96, 220, 60], { text: 'Second', strokeWidth: 1 })\n  .shape('third', 'rectangle', [340, 172, 220, 60], { text: 'Third', strokeWidth: 1 })\n  .arrow('next', 'go', 'second', { strokeColor: STROKES.red })\n  .drawing();\n\n/** One finger scrolls the page past it; two fingers zoom. */\nexport function InText() {\n  return (\n    <view className=\"gap-3\">\n      <text className=\"text-body text-text\">The list opens from the start button. Its second row is the one people come back for.</text>\n      <HuapingView drawing={screens} dragMode=\"scroll\" label=\"Home and list\" className=\"h-80 rounded-container border border-line\" data-testid=\"board-in-text\" />\n      <text className=\"text-body text-text\">Both screens keep the search at the top.</text>\n    </view>\n  );\n}"
+        },
+        {
+          "name": "Previews",
+          "title": "A list of drawings, each a button",
+          "source": "import { List, useLocal } from '@lingxia/view';\nimport { FILLS, sketch } from '@liulidesign/huaping/schema';\nimport { HuapingView } from '@liulidesign/huaping/HuapingView';\n\nconst boards = ['Draft', 'Prototype', 'Trial', 'Release', 'Review'].map(title => ({\n  title,\n  drawing: sketch()\n    .shape('plan', 'rectangle', [0, 0, 180, 90], { text: title, backgroundColor: FILLS.sky })\n    .shape('note', 'stickynote', [280, -20, 150, 130], { text: 'Two people' })\n    .arrow('who', 'note', 'plan')\n    .drawing(),\n}));\n\n/** Only the drawings near the screen are drawn, however many there are. */\nexport function Previews() {\n  const opened = useLocal('');\n  return (\n    <view className=\"gap-2\">\n      <List\n        items={boards}\n        getKey={({ title }) => title}\n        renderItem={({ title, drawing }) => (\n          <view className=\"gap-1 pb-3\">\n            <HuapingView drawing={drawing} label={title} onClick={() => opened.set(title)} className=\"h-36 rounded-container border border-line overflow-hidden\" data-testid={`preview-${title}`} />\n            <text className=\"text-footnote text-text\">{title}</text>\n          </view>\n        )}\n        className=\"h-96\"\n      />\n      <text className=\"text-footnote text-muted\">{opened.value ? `Would open ${opened.value}` : 'Press one to open it.'}</text>\n    </view>\n  );\n}"
+        },
+        {
+          "name": "Empty",
+          "title": "Nothing drawn yet",
+          "source": "import { emptyDrawing } from '@liulidesign/huaping/schema';\nimport { HuapingView } from '@liulidesign/huaping/HuapingView';\n\nexport function Empty() {\n  return <HuapingView drawing={emptyDrawing()} label=\"New drawing\" className=\"h-56 rounded-container border border-line\" data-testid=\"empty-board\" />;\n}"
+        }
+      ],
+      "gaps": [],
+      "limits": [
+        "Lettering uses the fonts the page declares and names in `fonts`; the package carries none, so without one a drawing is lettered in the system's.",
+        "Web pages placed in a drawing are shown as a box with their address.",
+        "The grid of a drawing that has one is not shown."
+      ],
+      "theming": {
+        "classProps": [
+          {
+            "name": "className",
+            "on": "",
+            "description": "Its height, and its place in the page: `h-80`, `grow`."
+          }
+        ],
+        "tokens": [
+          "--text-callout",
+          "--shadow-raised",
+          "--radius-container"
+        ],
+        "roles": [
+          "line",
+          "surface-overlay",
+          "text"
+        ]
+      },
+      "related": [
+        "HuapingEditor",
+        "JinshuView",
+        "Lightbox"
+      ],
+      "gallery": {
+        "specimen": "Specimen",
+        "tagline": "A drawing, read",
+        "order": 4,
+        "page": {
+          "lead": "Use HuapingView to show a sketch or a diagram people can move around in.",
+          "stage": "bare",
+          "hero": "Whiteboard",
+          "variants": [
+            {
+              "name": "InText",
+              "title": "Inside a text"
+            },
+            {
+              "name": "Previews",
+              "title": "A list of drawings"
+            }
+          ],
+          "states": [
+            {
+              "name": "Empty",
+              "title": "Nothing drawn yet"
+            }
+          ],
+          "statesLayout": "stack"
+        }
+      }
+    }
+  ]
+}

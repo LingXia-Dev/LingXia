@@ -64,7 +64,7 @@ fn liuli_error(root: &Path) -> Option<String> {
     };
     let shown = installed("@lingxia/view")?["version"].as_str()?.to_string();
     let view = semver::Version::parse(&shown).ok()?;
-    let names = ["core", "charts", "jinshu"].map(|name| format!("@liulidesign/{name}"));
+    let names = ["core", "charts", "jinshu", "huaping"].map(|name| format!("@liulidesign/{name}"));
     let refused: Vec<(&String, String)> = names
         .iter()
         .filter_map(|name| {

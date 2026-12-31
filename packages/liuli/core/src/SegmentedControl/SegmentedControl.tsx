@@ -57,6 +57,8 @@ export type SegmentedControlProps<V extends string = string> = SegmentedControlB
   size?: SegmentedControlSize;
   /** @default 'fill' */
   width?: SegmentedControlWidth;
+  /** A press leaves the focused editor editing, its caret, selection and keyboard kept: for a format bar. @default false */
+  keepFocus?: boolean;
   className?: string;
   /** On the group; each segment gets `<testid>-<value>`. */
   'data-testid'?: string;
@@ -71,11 +73,11 @@ const segmentPadding: Record<SegmentedControlSize, number> = { sm: 16, md: 24 };
  * stop, arrows move and choose on arrival. It sets a value or a view's mode; for sections of a page, use Tabs.
  */
 export function SegmentedControl<V extends string = string>(props: SegmentedControlProps<V>) {
-  const { label, items, size = 'md', width = 'fill', className, 'data-testid': testId } = props;
+  const { label, items, size = 'md', width = 'fill', keepFocus, className, 'data-testid': testId } = props;
   const chosen = props.bind ? props.bind.value : props.value;
-  // -1 when the value names no segment: no thumb, nothing checked, every segment still pickable.
+  // -1 when the value names no segment, which an empty one says on purpose: no thumb, nothing checked, every segment still pickable.
   const index = items.findIndex(option => option.value === chosen);
-  if (index < 0 && items.length > 0) warnOnce(`SegmentedControl "${label}": value "${chosen}" matches no segment, so none is chosen`);
+  if (index < 0 && chosen !== '' && items.length > 0) warnOnce(`SegmentedControl "${label}": value "${chosen}" matches no segment, so none is chosen`);
   const choose = (value: V) => {
     if (value === chosen) return;
     haptics();
@@ -122,6 +124,7 @@ export function SegmentedControl<V extends string = string>(props: SegmentedCont
             aria-label={option.label}
             data-state={isChecked ? 'on' : 'off'}
             disabled={option.disabled}
+            keepFocus={keepFocus || undefined}
             data-testid={testId && `${testId}-${option.value}`}
             onClick={() => choose(option.value)}
             // Its content box is the whole segment: the padding sits on the content inside.

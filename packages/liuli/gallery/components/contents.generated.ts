@@ -126,6 +126,8 @@ import { Content as AudioPlayer } from '../content/audio-player';
 import { Content as JinshuView } from '../content/jinshu-view';
 import { Content as JinshuEditor } from '../content/jinshu-editor';
 import { Content as JinshuDiff } from '../content/jinshu-diff';
+import { Content as HuapingView } from '../content/huaping-view';
+import { Content as HuapingEditor } from '../content/huaping-editor';
 import { Content as SignIn } from '../content/sign-in';
 import { Content as Settings } from '../content/settings';
 import { Content as Uploads } from '../content/uploads';
@@ -265,6 +267,8 @@ export const contents: Record<string, GalleryContent> = {
   "jinshu-view": JinshuView,
   "jinshu-editor": JinshuEditor,
   "jinshu-diff": JinshuDiff,
+  "huaping-view": HuapingView,
+  "huaping-editor": HuapingEditor,
   "sign-in": SignIn,
   "settings": Settings,
   "uploads": Uploads,
