@@ -62,6 +62,8 @@ export function TextBox({ text, container, camera, rest, look, meter, value, isR
   const [cx, cy] = onScreen(at, middleOf(container ? boxOf(container) : { x: place.x, y: place.y, width, height }));
   const [wide, high] = [width * zoom + CARET, height * zoom];
   const lettering: TextareaStyle = {
+    // The canvas draws and measures the words without gaps.
+    textAutospace: 'no-autospace',
     fontFamily: look.fonts[role], fontSize: fontSize * zoom, lineHeight, maxTextScale: 1, textAlign: text.textAlign, color: shownColor(text.strokeColor, look.isDark) as Color,
     left: left - (text.textAlign === 'center' ? CARET / 2 : text.textAlign === 'right' ? CARET : 0), top, width: wide, height: high,
     ...(isTurned ? { rotate: (own.angle * 180) / Math.PI, transformOrigin: [(cx - left) / wide, (cy - top) / Math.max(1, high)] } : {}),

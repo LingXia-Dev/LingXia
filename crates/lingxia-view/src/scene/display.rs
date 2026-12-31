@@ -3,6 +3,7 @@ use crate::scene::node::*;
 use crate::scene::paint::*;
 use crate::scene::retained::*;
 use crate::text::editing::*;
+use crate::text::lines::{line_gap, within_line};
 use kurbo::Affine;
 use std::{collections::HashMap, ops::Range, sync::Arc};
 
@@ -640,7 +641,13 @@ impl DisplayList {
             else {
                 continue;
             };
-            let local_caret = focus.geometry(layout, 1.5);
+            let mut local_caret = focus.geometry(layout, 1.5);
+            // At a line's end the caret stands at its last character, not past the gap there.
+            if state.line_end {
+                let gap = line_gap(layout, shaped.places.as_deref(), focus.index());
+                local_caret.x0 -= gap;
+                local_caret.x1 -= gap;
+            }
             let content_bounds = [
                 origin[0],
                 origin[1],
@@ -654,7 +661,7 @@ impl DisplayList {
                     local_caret.x0 as f32,
                     local_caret.x1 as f32,
                     shaped.content_size[0],
-                    layout.width(),
+                    shaped.text_width(),
                 ),
                 if input.scrolled {
                     let room = layout.height() + shaped.text_offset_y - shaped.content_size[1];
@@ -699,7 +706,7 @@ impl DisplayList {
             let selection: Vec<_> = Selection::new(anchor, focus)
                 .geometry(layout)
                 .into_iter()
-                .map(|(rect, _)| bounds(rect))
+                .map(|rect| bounds(within_line(layout, shaped.places.as_deref(), rect)))
                 .collect();
             let composition: Vec<_> = state
                 .composition
@@ -708,8 +715,9 @@ impl DisplayList {
                     Selection::new(a, b)
                         .geometry(layout)
                         .into_iter()
-                        .map(|(rect, _)| {
-                            let mut rect = bounds(rect);
+                        .map(|rect| {
+                            let mut rect =
+                                bounds(within_line(layout, shaped.places.as_deref(), rect));
                             rect[1] += rect[3] - 1.0;
                             rect[3] = 1.0;
                             rect
@@ -923,7 +931,7 @@ impl DisplayList {
             }
             .geometry(&*text.layout)
             .into_iter()
-            .map(|(r, _)| rect(origin, r))
+            .map(|r| rect(origin, within_line(&text.layout, text.places.as_deref(), r)))
             .collect();
             content = Some(content.map_or(own, |c| rect_union(c, own)));
             all.extend_from_slice(&rects);

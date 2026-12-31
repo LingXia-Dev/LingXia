@@ -778,7 +778,7 @@ function rolesOn(schema, table, tag) {
 
 // One line per style group, shown on hover over `StyleGroup.<Name>`.
 /** The groups whose every property children inherit. */
-const inheritedText = new Set(['text', 'staticText']);
+const inheritedText = new Set(['text', 'staticText', 'autospace']);
 const styleGroupDocs = {
   box: 'Size, margin, position, placement as an item, opacity, background, border, shadow, filters and transforms.',
   padding: 'Padding, physical and flow-relative.',
@@ -789,6 +789,7 @@ const styleGroupDocs = {
   grid: 'Grid tracks and auto placement.',
   text: 'Text color, font, line height, spacing, alignment, decoration and wrapping; inherited.',
   staticText: 'How text that is not typed in is selected and its lines divided; inherited.',
+  autospace: 'The gap between Chinese or Japanese and other letters; inherited.',
   textBlock: 'Line clamping, overflow and clipping a background to the text.',
   scroll: 'Which axes scroll.',
   glass: 'Glass behind a container or a button, and its tint.',

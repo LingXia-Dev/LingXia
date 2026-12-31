@@ -38,6 +38,12 @@ A project's `@lingxia/*` packages are on the line of its `minRuntime`, which may
 older than the CLI's. `check`, `build` and `dev` install what `package.json` names, then
 refuse another line and print the command that fixes it. `dev` runs the View runtime of the project's own package.
 
+A published page keeps its look on a newer host. A new default therefore
+travels on the wire: the new JS runtime writes it on every root, and the host
+reads a missing field as the behavior from before the field existed. Test it
+with what the older runtime writes for such a page, as
+`text-autospace.0.41.json` does for `textAutospace`.
+
 ## Serving two host generations
 
 Send the linked SDK as `runtimeVersion`. Filter by channel, target and

@@ -1,0 +1,6 @@
+{
+  "runtime": "lingxia-sdk-v0.41.0",
+  "line": "(id, text, style) => h('view', { style: { alignItems: 'flex-start' } }, h('text', { 'data-testid': id, style: { fontSize: 16, ...style } }, text))",
+  "page": "h('page', {}, line('label', '导入PDF', { width: 64, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }), line('free', '第3版iPhone用户'), line('lines', '在Settings里打开Bluetooth，等待约30秒；没有看到设备就重启App再试。', { width: 150 }))",
+  "wire": [17,-1,"","","",0,0,0,"","","",1,33,"start",2,6,"","label","导入PDF",5,4,16,0,64,117,"hidden",122,"ellipsis",121,"nowrap",0,0,"","","",1,33,"start",2,30,"","free","第3版iPhone用户",1,4,16,0,0,"","","",1,33,"start",2,46,"","lines","在Settings里打开Bluetooth，等待约30秒；没有看到设备就重启App再试。",2,4,16,0,150,-3,1,"","","",0]
+}

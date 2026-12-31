@@ -178,7 +178,7 @@ impl InputHitMap {
             } else {
                 selection.next_line(&shaped.layout, false)
             };
-        } else if can_step(0, shaped.layout.width()) {
+        } else if can_step(0, shaped.text_width()) {
             selection = if edge[0] < 0 {
                 selection.previous_visual(&shaped.layout, false)
             } else {

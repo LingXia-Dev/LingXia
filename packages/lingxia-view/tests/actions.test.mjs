@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {configureActions, createView, takeActionRequests, receiveActionResponse, reset, describe, prepare, commit, h, dispatch, takeActionErrors, takeHandlerFailure, setLoudFailures} from '../src/internal.js';
+import {tree} from './support/wire.mjs';
 const catalog={__names:['increment'],__modes:{increment:'call'}};
 test('actions preserve LegacyV2 payloads and settle responses exactly once', async()=>{
   configureActions(catalog);
@@ -47,7 +48,7 @@ test('catalog and render validation reject invalid modes, payloads and side effe
 test('async event failures are reported without poisoning subsequent events',async()=>{
   configureActions(catalog);
   const buffer=describe(()=>h('button',{'data-testid':'go',onClick:async()=>{throw Error('failed click');}},'go'),{});
-  const handle=buffer[7];
+  const handle=tree(buffer).props.onClick;
   const flush=async()=>{for(let i=0;i<4;i++) await Promise.resolve();};
   assert.equal(dispatch(handle),true);assert.equal(dispatch(handle),true);await flush();
   // Once, as a sync throw would have failed the page once.
@@ -61,7 +62,7 @@ test('a handler that rejects with E_ABORT was canceled, not failed',async()=>{
   const abort=Object.assign(Error('The component is no longer mounted'),{name:'AbortError',code:'E_ABORT'});
   const buffer=describe(()=>h('button',{'data-testid':'go',onClick:async()=>{throw abort;}},'go'),{});
   const flush=async()=>{for(let i=0;i<4;i++) await Promise.resolve();};
-  assert.equal(dispatch(buffer[7]),true);await flush();
+  assert.equal(dispatch(tree(buffer).props.onClick),true);await flush();
   assert.equal(takeHandlerFailure(),'');assert.deepEqual(takeActionErrors(),[]);assert.deepEqual(takeActionRequests(),[]);
   reset();
 });
@@ -141,7 +142,7 @@ test('an async handler whose action payload is refused surfaces VIEW_ACTION',asy
   try {
     const {actions}=createView({},{});
     const node=describe(()=>h('button',{'data-testid':'go',onClick:async()=>{await actions.reserve({when:new Date(0)});}},'go'),{});
-    assert.equal(dispatch(node[7]),true);await flush();
+    assert.equal(dispatch(tree(node).props.onClick),true);await flush();
     assert.deepEqual(takeActionErrors(),['VIEW_HANDLER: onClick of <button data-testid="go"> rejected: VIEW_ACTION: reserve payload field when is not JSON (Date)']);
   } finally { setLoudFailures(true);reset(); }
 });
@@ -150,11 +151,11 @@ test('quiet, a failed handler is logged with its site and the page carries on',a
   const flush=async()=>{for(let i=0;i<4;i++) await Promise.resolve();};
   try {
     const later=describe(()=>h('button',{'data-testid':'go',onClick:async()=>{throw Error('offline');}},'go'),{});
-    assert.equal(dispatch(later[7]),true);await flush();
+    assert.equal(dispatch(tree(later).props.onClick),true);await flush();
     assert.equal(takeHandlerFailure(),'');
     assert.deepEqual(takeActionErrors(),['VIEW_HANDLER: onClick of <button data-testid="go"> rejected: offline']);
     const now=describe(()=>h('button',{'data-testid':'go',onClick:()=>{throw Error('offline');}},'go'),{});
-    assert.equal(dispatch(now[7]),true);
+    assert.equal(dispatch(tree(now).props.onClick),true);
     const [logged]=takeActionErrors();
     assert.ok(logged.startsWith('VIEW_HANDLER: onClick of <button data-testid="go"> threw: offline'),logged);
   } finally { setLoudFailures(true);reset(); }
@@ -187,13 +188,13 @@ test('a failed handler is sent to Logic for App.onError, with the action it call
   try {
     const {actions}=createView({},{});
     const node=describe(()=>h('button',{'data-testid':'go',onClick:async()=>{await actions.increment();}},'go'),{});
-    assert.equal(dispatch(node[7]),true);
+    assert.equal(dispatch(tree(node).props.onClick),true);
     const [call]=takeActionRequests().map(JSON.parse);
     receiveActionResponse({v:2,kind:'res',id:call.id,ok:false,error:{code:'E_CONFLICT',message:'sold out'}});
     await flush();
     assert.deepEqual(takeActionRequests().map(JSON.parse),[{v:2,kind:'failure',prop:'onClick',testId:'go',action:'increment',name:'LxError',message:'sold out'}]);
     const now=describe(()=>h('button',{onClick:()=>{throw TypeError('bad');}},'go'),{});
-    assert.equal(dispatch(now[7]),true);
+    assert.equal(dispatch(tree(now).props.onClick),true);
     const [thrown]=takeActionRequests().map(JSON.parse);
     assert.deepEqual({...thrown,message:thrown.message.split('\n')[0]},{v:2,kind:'failure',prop:'onClick',testId:null,action:null,name:'TypeError',message:'bad'});
     takeActionErrors();

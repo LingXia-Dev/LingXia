@@ -3,7 +3,6 @@ use crate::layout::Renderer;
 use crate::protocol::{Record, field, tag};
 use crate::text::Glyph;
 use crate::text::style::TextStyle;
-use parley::Layout;
 use parley::StyleProperty;
 use parley::style::{FontStyle, FontWeight, LineHeight};
 
@@ -46,17 +45,18 @@ fn optical_size<B: parley::Brush>(size: f32) -> StyleProperty<'static, B> {
 }
 
 pub(crate) fn text_extent(
-    layout: &Layout<crate::text::RunBrush>,
+    text: &crate::text::cache::ShapedText,
     lines: Option<usize>,
 ) -> (f32, f32) {
     let Some(limit) = lines else {
-        return (layout.width(), layout.height());
+        return (text.text_width(), text.height());
     };
     let mut width: f32 = 0.0;
     let mut height = 0.0;
-    for line in layout.lines().take(limit) {
+    for line in text.lines().take(limit) {
         let metrics = line.metrics();
-        width = width.max(metrics.advance - metrics.hanging_advance);
+        let gap = text.gap_at(line.text_range().end);
+        width = width.max(metrics.advance - metrics.hanging_advance - gap);
         height = metrics.block_max_coord;
     }
     (width, height)
@@ -370,7 +370,20 @@ impl Renderer {
         text: &str,
         runs: &[(std::ops::Range<usize>, &TextStyle)],
     ) -> Option<crate::text::cache::ShapedText> {
-        self.shape_inner(record, style, text, runs, true)
+        self.shape_inner(record, style, text, runs, true, None)
+    }
+
+    /// As [`Self::shape`], with no gap at the two `edges` of what an input method composes: its
+    /// letters would jump when they become characters.
+    pub(crate) fn shape_composing(
+        &mut self,
+        record: &Record,
+        style: &TextStyle,
+        text: &str,
+        runs: &[(std::ops::Range<usize>, &TextStyle)],
+        edges: Option<[usize; 2]>,
+    ) -> Option<crate::text::cache::ShapedText> {
+        self.shape_inner(record, style, text, runs, true, edges)
     }
 
     fn shape_inner(
@@ -380,6 +393,7 @@ impl Renderer {
         text: &str,
         runs: &[(std::ops::Range<usize>, &TextStyle)],
         cache: bool,
+        edges: Option<[usize; 2]>,
     ) -> Option<crate::text::cache::ShapedText> {
         if !matches!(
             record.tag,
@@ -419,6 +433,12 @@ impl Renderer {
             style.overflow_wrap,
         );
 
+        // A field as wide as its template, a control's fixed label and hidden text keep to it.
+        let autospace = style.autospace
+            && record.tag != tag::SELECT
+            && record.number(field::SECURE) != Some(1.0)
+            && !record.has(field::SIZE_TEXT)
+            && !record.has(field::DISPLAY_VALUE);
         let started = std::time::Instant::now();
         let auto_dir = record.string(field::DIRECTION) == Some("auto");
         let nowrap = style.nowrap || matches!(record.tag, tag::INPUT);
@@ -441,6 +461,7 @@ impl Renderer {
                 style.rtl,
             )
             .with_runs(hash)
+            .with_autospace(autospace, edges)
         });
         let measure = shaping.as_ref().map(|key| {
             use std::hash::{Hash, Hasher};
@@ -502,6 +523,27 @@ impl Renderer {
                 } else {
                     (text, runs)
                 };
+            let borders = if autospace {
+                crate::text::autospace::borders(shaped_text, style, shaped_runs, edges)
+            } else {
+                Vec::new()
+            };
+            let gaps: Vec<_> = borders
+                .into_iter()
+                .map(|border| {
+                    let at = border.before.start;
+                    let next = shaped_runs.partition_point(|(range, _)| range.end <= at);
+                    let (size, spacing) = match shaped_runs.get(next) {
+                        Some((range, run)) if range.start <= at => {
+                            let size = self.text_scale.map_capped(run.size, run.max_text_scale);
+                            let ratio = if run.size > 0.0 { size / run.size } else { 1.0 };
+                            (size, run.letter_spacing * ratio)
+                        }
+                        _ => (font_size, letter_spacing),
+                    };
+                    (border, size * crate::text::autospace::SPACE, spacing)
+                })
+                .collect();
             let layout = {
                 let breaks = crate::text::breaks::overrides(shaped_text, word_break == 1);
                 let stack =
@@ -608,6 +650,12 @@ impl Renderer {
                     }
                     builder.push(family, range);
                 }
+                for (border, space, spacing) in &gaps {
+                    builder.push(
+                        StyleProperty::LetterSpacing(spacing + space),
+                        border.before.clone(),
+                    );
+                }
                 let mut layout = builder.build(shaped_text);
                 layout.break_all_lines(None);
                 layout
@@ -616,13 +664,18 @@ impl Renderer {
             {
                 self.text_cache.shaped += 1;
             }
-            let links = crate::text::lines::Link::locate(
+            let gaps: Vec<_> = gaps
+                .into_iter()
+                .map(|(border, space, _)| (border, space))
+                .collect();
+            let places = crate::text::lines::Places::locate(
                 &layout,
                 &crate::text::breaks::link_spans(shaped_text),
+                &gaps,
             );
             match key {
-                Some(key) => self.text_cache.insert(key, layout, links),
-                None => crate::text::cache::ShapedText::owned(layout, links),
+                Some(key) => self.text_cache.insert(key, layout, places),
+                None => crate::text::cache::ShapedText::owned(layout, places),
             }
         };
         self.text_time += started.elapsed();
@@ -753,6 +806,14 @@ impl Renderer {
             if fits(&mut self.text_cache, &mut whole) {
                 break 'cut None;
             }
+            // What is left has gaps only where the whole has them, and that may have none for
+            // letters the cut takes away.
+            let gapless = (style.autospace && crate::text::autospace::has_rtl(text)).then(|| {
+                let mut style = style.clone();
+                style.autospace = false;
+                style
+            });
+            let style = gapless.as_ref().unwrap_or(style);
             // Where a character as a reader counts them ends: never inside an emoji or an accent.
             let mut ends: Vec<usize> = icu_segmenter::GraphemeClusterSegmenter::new()
                 .segment_str(text)
@@ -762,7 +823,7 @@ impl Renderer {
             let set = |this: &mut Self, prefix: &str, tail: &str| {
                 let text = format!("{prefix}{tail}");
                 let runs = clipped(prefix.len(), text.len());
-                let mut layout = this.shape_inner(record, style, &text, &runs, false)?;
+                let mut layout = this.shape_inner(record, style, &text, &runs, false, None)?;
                 let fits = fits(&mut this.text_cache, &mut layout);
                 Some((layout, fits))
             };

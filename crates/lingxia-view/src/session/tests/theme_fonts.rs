@@ -348,7 +348,8 @@ fn a_mark_against_chinese_is_drawn_in_the_chinese_font() {
         ("a—b…", 20.0),
         ("中1文", 25.0),
     ] {
-        assert_eq!(width(&mixed(text, ""), "t"), wide, "{text}");
+        let drawn = mixed(text, "textAutospace:'no-autospace'");
+        assert_eq!(width(&drawn, "t"), wide, "{text}");
         let (mut page, _folder) = bilingual(&format!(
             "function render(){{return h('canvas',{{'aria-label':'Pad',paint:ctx=>{{ctx.font='10px sans-serif';\
              globalThis.wide=ctx.measureText({text:?}).width}},style:{{width:90,height:40}}}})}}"
@@ -393,15 +394,17 @@ fn a_cut_keeps_all_that_fits_whichever_font_the_ellipsis_is_in() {
         'a' | 'b' => 5.0,
         _ => 10.0,
     };
-    // `中i…` is 17 wide and `中…` is 20: a longer cut can be the one that fits.
+    let chinese = |c: char| "中文".contains(c);
+    // `中i…` is 18.25 wide and `中…` is 20: a longer cut can be the one that fits.
     let cut = |count: usize| {
         let kept: Vec<char> = text.chars().take(count).collect();
-        let dots = if "中文".contains(kept[count - 1]) {
-            10.0
-        } else {
-            5.0
-        };
-        kept.into_iter().map(wide).sum::<f32>() + dots
+        // None before the ellipsis, whatever the whole text has there.
+        let gaps = (kept.windows(2))
+            .filter(|pair| chinese(pair[0]) != chinese(pair[1]))
+            .count() as f32
+            * 1.25;
+        let dots = if chinese(kept[count - 1]) { 10.0 } else { 5.0 };
+        kept.into_iter().map(wide).sum::<f32>() + gaps + dots
     };
     for room in 7..57 {
         let fits = |count: &usize| cut(*count) <= room as f32 + 0.5;
@@ -432,7 +435,11 @@ fn the_caret_and_the_selection_stand_where_the_glyphs_do() {
         (input.geometry.clone().unwrap(), glyphs(&frame))
     };
     let start = select(0, 0).0.caret[0];
-    for (at, x) in [0.0, 5.0, 15.0, 25.0, 35.0, 45.0].into_iter().enumerate() {
+    // The gap after the a is 1.25, and the caret stands past it, at the character it is before.
+    for (at, x) in [0.0, 6.25, 16.25, 26.25, 36.25, 46.25]
+        .into_iter()
+        .enumerate()
+    {
         let (geometry, glyphs) = select(at as u32, at as u32);
         assert_eq!(geometry.caret[0] - start, x, "the caret before {at}");
         assert_eq!(glyphs[at][0] - glyphs[0][0], x, "the glyph {at}");
@@ -443,5 +450,5 @@ fn the_caret_and_the_selection_stand_where_the_glyphs_do() {
     let selected = &geometry.selection;
     let from = selected.iter().map(left).fold(f32::MAX, f32::min);
     let to = selected.iter().map(right).fold(f32::MIN, f32::max);
-    assert_eq!([from - start, to - start], [5.0, 45.0]);
+    assert_eq!([from - start, to - start], [6.25, 46.25]);
 }

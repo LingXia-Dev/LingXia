@@ -233,7 +233,7 @@ test('children flatten; booleans, nullish values and empty strings render nothin
 });
 
 test('view is the one layout container; its style picks the layout', () => {
-  assert.deepEqual(rendered(() => h('view', {})).props, {});
+  assert.deepEqual(rendered(() => h('view', {}, h('view', {}))).children[0].props, {});
   assert.equal(rendered(() => h('view', { style: { flexDirection: 'row' } })).props.flexDirection, 'row');
   assert.equal(rendered(() => h('view', { style: { display: 'grid' } })).props.display, 'grid');
   for (const tag of ['column', 'row', 'grid', 'stack', 'spacer'])

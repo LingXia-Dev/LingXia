@@ -209,6 +209,12 @@ export const viewExtensions = `@custom-variant exit (&:where(.lx-exit));
   transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
   transition-duration: var(--tw-duration, var(--default-transition-duration));
 }
+@utility text-autospace {
+  text-autospace: normal;
+}
+@utility text-no-autospace {
+  text-autospace: no-autospace;
+}
 @utility glass-none {
   --lx-glass: none;
 }

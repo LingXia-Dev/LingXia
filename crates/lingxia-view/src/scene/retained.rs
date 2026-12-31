@@ -24,6 +24,8 @@ pub(crate) struct SelectableText {
     pub(crate) origin: [f32; 2],
     pub(crate) content: [f32; 4],
     pub(crate) text: String,
+    /// Where its automatic gaps are.
+    pub(crate) places: Option<Arc<crate::text::lines::Places>>,
     /// Authored byte ranges wrapped in FSI/PDI (`\u{2068}`/`\u{2069}`) during shaping for `dir="auto"` runs.
     pub(crate) isolated_runs: Vec<Range<usize>>,
 }
@@ -80,11 +82,18 @@ pub(crate) struct InputLayout {
     /// The unrounded width its lines broke at.
     pub(crate) width: f32,
     pub(crate) color: [u8; 4],
+    /// Where its automatic gaps are.
+    pub(crate) places: Option<Arc<crate::text::lines::Places>>,
     /// Where the value's offsets are drawn in `layout`.
     pub(crate) shown: crate::text::editing::ShownMap,
 }
 
 impl InputLayout {
+    /// The width of its text: how far it can scroll sideways.
+    pub(crate) fn text_width(&self) -> f32 {
+        crate::text::lines::text_width(&self.layout, self.places.as_deref())
+    }
+
     /// A logical page point in the coordinates of `layout`.
     pub(crate) fn local(
         &self,

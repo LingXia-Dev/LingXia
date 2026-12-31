@@ -145,8 +145,8 @@ fn frame_metrics_distinguish_reuse_and_preserve_the_last_success() {
     assert_eq!(measured.paints, display.paint_count());
     assert_eq!(measured.view_passes, 1);
     assert_eq!(measured.layout_passes, 1);
-    // Two nodes of six values, then the buffer's serial header.
-    assert_eq!(measured.wire_values, 18);
+    // Two nodes of six values, the root's `textAutospace`, then the buffer's serial header.
+    assert_eq!(measured.wire_values, 20);
     assert!(
         measured.view_eval_us + measured.view_transfer_us + measured.view_decode_us
             <= measured.view_us

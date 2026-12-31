@@ -2275,6 +2275,8 @@ export interface Style {
   wordBreak?: "normal" | "break-all" | "keep-all";
   /** How lines are divided: filled one by one (`wrap`), evened out in a title of up to six lines (`balance`), or so that a paragraph does not end in one short word (`pretty`). Neither adds a line. An editor always wraps plainly. */
   textWrap?: "wrap" | "balance" | "pretty";
+  /** A gap of an eighth of the font size between Chinese or Japanese and the letters and digits beside it (`normal`, the default). It is only drawn: the text, its copy and its offsets stay as written. Date, time and password fields and the label of a `<select>` have none. */
+  textAutospace?: "normal" | "no-autospace";
   /** Whether a word longer than the line breaks inside rather than overflowing. */
   overflowWrap?: "normal" | "break-word" | "anywhere";
   /** Lines shown at most; the rest is cut with an ellipsis. */
@@ -2574,6 +2576,11 @@ export namespace StyleGroup {
     /** How lines are divided: filled one by one (`wrap`), evened out in a title of up to six lines (`balance`), or so that a paragraph does not end in one short word (`pretty`). Neither adds a line. An editor always wraps plainly. */
     textWrap?: "wrap" | "balance" | "pretty";
   }
+  /** The gap between Chinese or Japanese and other letters; inherited. */
+  export interface Autospace {
+    /** A gap of an eighth of the font size between Chinese or Japanese and the letters and digits beside it (`normal`, the default). It is only drawn: the text, its copy and its offsets stay as written. Date, time and password fields and the label of a `<select>` have none. */
+    textAutospace?: "normal" | "no-autospace";
+  }
   /** Grid tracks and auto placement. */
   export interface Grid {
     /** Column tracks of a grid: a count of equal columns, or a track list. */
@@ -2674,7 +2681,7 @@ export namespace StyleGroup {
   }
 }
 
-export type ViewStyle = StyleGroup.Box & StyleGroup.Glass & StyleGroup.ScrollEdge & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Direction & StyleGroup.Gap & StyleGroup.GlassMerge & StyleGroup.Text & StyleGroup.StaticText & StyleGroup.Grid;
+export type ViewStyle = StyleGroup.Box & StyleGroup.Glass & StyleGroup.ScrollEdge & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Direction & StyleGroup.Gap & StyleGroup.GlassMerge & StyleGroup.Text & StyleGroup.StaticText & StyleGroup.Autospace & StyleGroup.Grid;
 /** The roles a `<view>` takes; `lingxia api role` says where the others go. */
 export type ViewRole = "heading" | "list" | "listitem" | "alert" | "status" | "grid" | "gridcell" | "columnheader" | "rowheader" | "listbox" | "option" | "menu" | "progressbar" | "group" | "tooltip" | "tablist" | "tabpanel" | "radiogroup" | "toolbar" | "tree" | "row" | "img";
 export type ViewProps = Omit<Props, "style" | "children" | "role"> & { role?: ViewRole; style?: ViewStyle; children?: Child;
@@ -2732,7 +2739,7 @@ export type ViewProps = Omit<Props, "style" | "children" | "role"> & { role?: Vi
   /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never;
   /** The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex?: never;
   /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange?: never; });
-export type PopoverStyle = StyleGroup.Box & StyleGroup.Glass & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Direction & StyleGroup.Gap & StyleGroup.Text & StyleGroup.StaticText & StyleGroup.Grid;
+export type PopoverStyle = StyleGroup.Box & StyleGroup.Glass & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Direction & StyleGroup.Gap & StyleGroup.Text & StyleGroup.StaticText & StyleGroup.Autospace & StyleGroup.Grid;
 /** The roles a `<popover>` takes; `lingxia api role` says where the others go. */
 export type PopoverRole = "dialog" | "alert" | "status" | "grid" | "listbox" | "menu" | "group" | "tooltip";
 export type PopoverProps = Omit<Props, "style" | "children" | "role"> & { role?: PopoverRole; style?: PopoverStyle; children?: Child;
@@ -2783,14 +2790,14 @@ export type PopoverProps = Omit<Props, "style" | "children" | "role"> & { role?:
   /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never;
   /** The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex?: never;
   /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange?: never; }) & (OpenProps | { bind?: never; open?: boolean });
-export type PageStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Direction & StyleGroup.Gap & StyleGroup.Text & StyleGroup.StaticText & StyleGroup.Grid;
+export type PageStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Direction & StyleGroup.Gap & StyleGroup.Text & StyleGroup.StaticText & StyleGroup.Autospace & StyleGroup.Grid;
 /** The roles a `<page>` takes; `lingxia api role` says where the others go. */
 export type PageRole = never;
 export type PageProps = Omit<Props, "style" | "children" | "role"> & { role?: PageRole; style?: PageStyle; children?: Child;
   /** The title the host navigation bar shows for the page; the page's only title writer, so Logic changes it through page data, not `navigationBar.update`. */ title?: string;
   /** The accessible name, spoken in place of its text, and in the name or description of what contains it. */ "aria-label"?: string;
 };
-export type TextStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Text & StyleGroup.StaticText & StyleGroup.TextBlock;
+export type TextStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Text & StyleGroup.StaticText & StyleGroup.Autospace & StyleGroup.TextBlock;
 /** The roles a `<text>` takes; `lingxia api role` says where the others go. */
 export type TextRole = "heading" | "listitem" | "alert" | "status" | "gridcell" | "columnheader" | "rowheader" | "option" | "tooltip" | "img";
 export type TextProps = Omit<Props, "style" | "children" | "role"> & { role?: TextRole; style?: TextStyle; children?: RunChild;
@@ -2802,7 +2809,7 @@ export type TextProps = Omit<Props, "style" | "children" | "role"> & { role?: Te
   /** The current item of a set: `"page"` in navigation, `"step"` in a progress of steps, `"location"` where you are in a path (a breadcrumb's last level), `"date"` today in a calendar, `true` otherwise; `false` or absent for the rest. */ "aria-current"?: "page" | "step" | "location" | "date" | boolean;
   /** The id of a `<popover mode="hint">` shown while the pointer rests on it, or on a long press unless it is selectable text, has `onContextMenu` or sits inside a pressable control, where a held finger is the control's. A longer form of what is already shown; a keyboard cannot reach it, so anything a person needs goes on a `<button>`. */ interestFor?: string;
 };
-export type ButtonStyle = StyleGroup.Box & StyleGroup.Glass & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Direction & StyleGroup.Gap & StyleGroup.Text & StyleGroup.StaticText & StyleGroup.Grid;
+export type ButtonStyle = StyleGroup.Box & StyleGroup.Glass & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Direction & StyleGroup.Gap & StyleGroup.Text & StyleGroup.StaticText & StyleGroup.Autospace & StyleGroup.Grid;
 /** The roles a `<button>` takes; `lingxia api role` says where the others go. */
 export type ButtonRole = "gridcell" | "columnheader" | "rowheader" | "option" | "menuitem" | "tab" | "radio" | "treeitem" | "menuitemcheckbox" | "menuitemradio" | "combobox";
 export type ButtonProps = Omit<Props, "style" | "children" | "role"> & { role?: ButtonRole; style?: ButtonStyle; children?: Child;
@@ -2877,7 +2884,7 @@ export type ButtonProps = Omit<Props, "style" | "children" | "role"> & { role?: 
   /** With `role="combobox"`: what is chosen, spoken after the name. */ "aria-valuetext"?: never;
   /** A heading's level, 1..6; a `treeitem`'s or a grid `row`'s depth, 1..32. Left and Right walk levels on a `treeitem` only. */ "aria-level"?: never;
   /** With `role="columnheader"` or `"rowheader"`: the order its column or row is sorted in; leave it out while unsorted. */ "aria-sort"?: never; });
-export type ScrollStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Gap & StyleGroup.Text & StyleGroup.StaticText & StyleGroup.Scroll & StyleGroup.Overscroll;
+export type ScrollStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Gap & StyleGroup.Text & StyleGroup.StaticText & StyleGroup.Autospace & StyleGroup.Scroll & StyleGroup.Overscroll;
 /** The roles a `<scroll>` takes; `lingxia api role` says where the others go. */
 export type ScrollRole = "list" | "grid" | "listbox" | "menu" | "group" | "tree";
 export type ScrollProps = Omit<Props, "style" | "children" | "role"> & { role?: ScrollRole; style?: ScrollStyle; children?: Child;
@@ -2896,7 +2903,7 @@ export type ScrollProps = Omit<Props, "style" | "children" | "role"> & { role?: 
   /** A number `useLocal` cell holding the index of the snap point a `scrollSnapType` scroll rests on. */ snapBind?: never;
   /** The index of the snap point a `scrollSnapType` scroll rests on, with `onSnapIndexChange`; not with `snapBind`. */ snapIndex?: never;
   /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapIndexChange?: never; });
-export type ListStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Gap & StyleGroup.Text & StyleGroup.StaticText & StyleGroup.Overscroll;
+export type ListStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Gap & StyleGroup.Text & StyleGroup.StaticText & StyleGroup.Autospace & StyleGroup.Overscroll;
 /** The roles a `<list>` takes; `lingxia api role` says where the others go. */
 export type ListRole = "list" | "grid" | "listbox" | "menu" | "group" | "tree";
 type ListElementProps = Omit<Props, "style" | "children" | "role" | "ref"> & { role?: ListRole; style?: ListStyle; children?: never;
@@ -2932,7 +2939,7 @@ export type ImageProps = Omit<Props, "style" | "children" | "role"> & { role?: I
   /** Called once per `src` and `retryKey`, when the picture has loaded. */ onLoad?: (event: ImageLoadEvent) => void;
   /** Called once per `src` and `retryKey`, when the picture fails to load, with why; a picture past the size limit fails before it decodes. */ onError?: (event: ImageErrorEvent) => void;
 };
-export type InputStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Text & StyleGroup.Editor & StyleGroup.Ellipsis;
+export type InputStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Text & StyleGroup.Autospace & StyleGroup.Editor & StyleGroup.Ellipsis;
 /** The roles a `<input>` takes; `lingxia api role` says where the others go. */
 export type InputRole = "combobox" | "spinbutton";
 export type InputProps = Omit<Props, "style" | "children" | "role" | "ref"> & { role?: InputRole; style?: InputStyle;
@@ -2979,7 +2986,7 @@ export type InputProps = Omit<Props, "style" | "children" | "role" | "ref"> & { 
   /** The interval a number snaps to. */ step?: number;
   /** On `type="date"`: days the picker grays and will not choose, by `Weekday` (1 = Monday … 7 = Sunday) or by date, besides those outside `min` and `max`. Text typed or set by the page is not checked. */ disabledDays?: DisabledDays;
 } & TextBindingProps;
-export type TextareaStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Text & StyleGroup.Editor;
+export type TextareaStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Text & StyleGroup.Autospace & StyleGroup.Editor;
 /** The roles a `<textarea>` takes; `lingxia api role` says where the others go. */
 export type TextareaRole = never;
 export type TextareaProps = Omit<Props, "style" | "children" | "role" | "ref"> & { role?: TextareaRole; style?: TextareaStyle;
@@ -3018,7 +3025,7 @@ export type TextareaProps = Omit<Props, "style" | "children" | "role" | "ref"> &
   /** Which letters the keyboard capitalizes on its own. */ autoCapitalize?: "none" | "sentences" | "words" | "characters" | "off" | "on";
   /** Whether misspellings are marked and corrected. */ spellCheck?: boolean;
 } & TextBindingProps;
-export type CheckboxStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Gap & StyleGroup.Text & StyleGroup.StaticText;
+export type CheckboxStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Gap & StyleGroup.Text & StyleGroup.StaticText & StyleGroup.Autospace;
 /** The roles a `<checkbox>` takes; `lingxia api role` says where the others go. */
 export type CheckboxRole = never;
 export type CheckboxProps = Omit<Props, "style" | "children" | "role"> & { role?: CheckboxRole; style?: CheckboxStyle; children?: Child;
@@ -3028,7 +3035,7 @@ export type CheckboxProps = Omit<Props, "style" | "children" | "role"> & { role?
   /** Refuses input, shows the disabled style and leaves the Tab order; it stays in accessibility, marked unavailable. A control that must stay reachable to explain itself takes `aria-disabled` instead. */ disabled?: boolean;
   /** Shows its state and takes focus, but a press does not change it. */ readOnly?: boolean;
 } & BindingProps<boolean>;
-export type SwitchStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Text & StyleGroup.StaticText;
+export type SwitchStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Text & StyleGroup.StaticText & StyleGroup.Autospace;
 /** The roles a `<switch>` takes; `lingxia api role` says where the others go. */
 export type SwitchRole = never;
 export type SwitchProps = Omit<Props, "style" | "children" | "role"> & { role?: SwitchRole; style?: SwitchStyle; children?: Child;
@@ -3053,7 +3060,7 @@ export type SliderProps = Omit<Props, "style" | "children" | "role"> & { role?: 
   /** Called with `true` when a finger or pointer takes the thumb and `false` when it lets go. */ onPressChange?: (event: PressChangeEvent) => void;
   /** `vertical`: the track runs up the box, `min` at the bottom, and a vertical drag moves the thumb while a sideways one scrolls the page. Its parts are drawn as the horizontal slider turned a quarter: a line part's height is its thickness, and the thumb's width and x-scale run along the track. Unsized, it is 48 wide and at least 120 tall. With `values`, the lower (bottom) thumb comes first in focus and reading order. */ orientation?: "horizontal" | "vertical";
 } & ((BindingProps<number> & { values?: never; thumbLabels?: never; onChangeEnd?: (value: number) => void }) | RangeBindingProps);
-export type DialogStyle = StyleGroup.Box & StyleGroup.Glass & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Direction & StyleGroup.Gap & StyleGroup.Text & StyleGroup.StaticText & StyleGroup.Grid;
+export type DialogStyle = StyleGroup.Box & StyleGroup.Glass & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Direction & StyleGroup.Gap & StyleGroup.Text & StyleGroup.StaticText & StyleGroup.Autospace & StyleGroup.Grid;
 /** The roles a `<dialog>` takes; `lingxia api role` says where the others go. */
 export type DialogRole = "alertdialog";
 export type DialogProps = Omit<Props, "style" | "children" | "role"> & { role?: DialogRole; style?: DialogStyle; children?: Child;

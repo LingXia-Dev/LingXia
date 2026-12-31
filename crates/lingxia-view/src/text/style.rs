@@ -126,6 +126,8 @@ pub(crate) struct TextStyle {
     pub(crate) word_break: u8,
     pub(crate) overflow_wrap: u8,
     pub(crate) text_wrap: TextWrap,
+    /// `text-autospace`: a gap between Han or kana and the letters and digits beside it.
+    pub(crate) autospace: bool,
     /// The ancestor whose decoration this record's glyphs carry, and its line.
     pub(crate) decoration: Option<(usize, Decoration)>,
     pub(crate) transform: Transform,
@@ -405,6 +407,11 @@ pub(crate) fn computed(records: &[Record], directions: &[bool]) -> Vec<TextStyle
             Some(_) => TextWrap::Wrap,
             None => parent.as_ref().map(|p| p.text_wrap).unwrap_or_default(),
         };
+        let autospace = match record.string(field::TEXT_AUTOSPACE) {
+            Some(value) => value != "no-autospace",
+            // A page's root says it; one from before there were gaps says nothing, and has none.
+            None => parent.as_ref().is_some_and(|p| p.autospace),
+        };
         let family = record
             .string(field::FONT_FAMILY)
             .map(Family::parse)
@@ -476,6 +483,7 @@ pub(crate) fn computed(records: &[Record], directions: &[bool]) -> Vec<TextStyle
             word_break,
             overflow_wrap,
             text_wrap,
+            autospace,
             decoration,
             transform,
             nowrap,

@@ -92,3 +92,28 @@ test('one letter typed in a text or a label of a file is all that changes in it'
   assert.deepEqual(missed, []);
   assertOnly(file, after, ids);
 });
+
+test('words are typed as the board draws them, without gaps beside Chinese, in a text, a label and a note', async () => {
+  const words = '使用GPU渲染';
+  const holder = (id, type, x, more) => ({ ...base, id, type, x, y: 200, width: 200, height: 120, boundElements: [{ id: `${id}-words`, type: 'text' }], ...more });
+  const arrow = { points: [[0, 0], [200, 120]], startBinding: null, endBinding: null, startArrowhead: null, endArrowhead: 'arrow', elbowed: false };
+  const elements = [
+    textIn('text', words),
+    ...[holder('shape', 'rectangle', 0), holder('note', 'stickynote', 300), holder('arrow', 'arrow', 600, arrow)]
+      .flatMap(each => [each, textIn(`${each.id}-words`, words, { x: each.x + 20, y: 245, width: 160, containerId: each.id, textAlign: 'center', verticalAlign: 'middle' })]),
+  ];
+  const source = createHuapingSource({ key: 'k', load: async () => ({ text: JSON.stringify({ type: 'excalidraw', version: 2, elements }), version: '1' }), save: async () => ({ status: 'saved', version: '2' }) });
+  await source.open();
+  const screen = await open(source, wide);
+  for (const id of ['text', 'shape', 'note', 'arrow']) {
+    tap(screen, middleOf(screen, id), 2);
+    await screen.settle();
+    const [field] = screen.queryAll(node => node.tag === 'textarea');
+    assert.equal(field?.props.inputValue, words, id);
+    assert.equal(field.props.textAutospace, 'no-autospace', id);
+    screen.key(field, 'Escape');
+    screen.key(screen.getByTestId('board-keys'), 'Escape');
+    await screen.settle();
+  }
+  source.close();
+});

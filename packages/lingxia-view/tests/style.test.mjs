@@ -173,6 +173,17 @@ test('textWrap is for static text; an editor takes the inherited one without com
   rejects({ textWrap: 'nowrap' }, /VIEW_STYLE_VALUE/, 'text');
 });
 
+test('the root says the gap beside Chinese is on, for its page alone; its own style wins', () => {
+  const root = rendered(() => h('view', {}, h('text', {}, 'a')));
+  assert.equal(root.props.textAutospace, 'normal');
+  assert.equal(root.children[0].props.textAutospace, undefined);
+  for (const tag of ['page', 'scroll', 'text', 'textarea']) assert.equal(rendered(() => h(tag, {})).props.textAutospace, 'normal', tag);
+  assert.equal(style({ textAutospace: 'no-autospace' }).textAutospace, 'no-autospace');
+  assert.ok(!elements.select.style.includes('textAutospace'));
+  rejects({ textAutospace: 'no-autospace' }, /textAutospace is not supported on <select>/, 'select');
+  assert.equal(rendered(() => h('select', { value: 'a', options: [{ value: 'a', label: 'a' }], 'aria-label': 'a' })).props.textAutospace, undefined);
+});
+
 test('typography: CSS line-height multipliers inherit and recompute per font size', () => {
   const root = rendered(() => h('view', { style: { fontSize: 10, lineHeight: 1.5 } }, h('text', { style: { fontSize: 20 } }, 'big'), h('text', {}, 'small')));
   assert.equal(root.props.lineHeight, 15);
