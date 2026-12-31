@@ -64,6 +64,23 @@ fn authored_roles_project_with_levels_positions_and_names() {
 }
 
 #[test]
+fn a_draggable_group_exposes_its_button_without_announcing_a_snap_point() {
+    let frame = frame(
+        "h('view',{'data-testid':'notice',role:'group','aria-label':'Saved',drag:'x',dragSnapPoints:['-120%',0,'120%'],snapBind:useLocal(1)},\
+            h('button',{'data-testid':'close','aria-label':'Dismiss',onClick(){}},'x'))",
+    );
+    let mut ids = SemanticIds::default();
+    ids.update(frame.nodes.iter().map(|n| n.identity.as_ref()));
+    let group = semantic_with(&frame, &ids, "notice").unwrap();
+    assert_eq!(group.role, Role::Group);
+    assert!(group.range.is_none());
+    let close = semantic_with(&frame, &ids, "close").unwrap();
+    assert!(group.children.contains(&close.id));
+    assert_eq!((close.role, close.name.as_str()), (Role::Button, "Dismiss"));
+    assert!(close.clickable);
+}
+
+#[test]
 fn hidden_subtrees_leave_semantics_but_keep_paint() {
     let frame = frame(
         "h('view',{'data-testid':'c','aria-hidden':true},h('text',{'data-testid':'t'},'Decor'),h('button',{'data-testid':'b',onClick(){}},'Ghost'))",

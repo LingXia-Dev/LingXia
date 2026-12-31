@@ -39,6 +39,7 @@ test('Archive: a swipe to either side closes it; a drag back to rest keeps it', 
   const screen = await renderExample('Toast/Toast', 'Archive');
   screen.press(screen.getByTestId('archive-q3-plan'));
   const card = () => screen.queryAll(node => node.props.drag !== undefined)[0];
+  assert.equal(card().props.role, 'group');
   assert.equal(card().props.ariaLabel, '“Q3 plan” archived');
   screen.drag(card(), { phase: 'start' });
   screen.drag(card(), { phase: 'end', index: 1, velocity: 0 });

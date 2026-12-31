@@ -406,7 +406,9 @@ fn a_control_nested_in_a_row_is_described_by_its_open_hint() {
         "function render(){return h('page',{},\
           h('button',{'data-testid':'row','aria-label':'Session',onClick(){}},h('text',{},'Session'),\
             h('button',{'data-testid':'delete','aria-label':'Delete',interestFor:'why',onClick(){}},'x'),\
-            h('popover',{id:'why',mode:'hint',open:true},h('text',{},'Delete this conversation'))))}",
+            h('popover',{id:'why',mode:'hint',open:true},h('text',{},'Delete this conversation'))),\
+          h('button',{'data-testid':'save','aria-label':'Save',interestFor:'hint',onClick(){}},'+'),\
+          h('popover',{id:'hint',mode:'hint',open:true},h('text',{},'Save')))}",
         true,
     );
     assert_eq!(
@@ -415,5 +417,8 @@ fn a_control_nested_in_a_row_is_described_by_its_open_hint() {
         "{}",
         failure(&host)
     );
+    let save = semantic(&host, "save");
+    assert_eq!(save.name, "Save");
+    assert_eq!(save.description, None);
     assert_eq!(semantic(&host, "row").name, "Session");
 }

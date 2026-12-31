@@ -844,6 +844,7 @@ impl Projection<'_> {
             Some(input) => input.edit_token.is_some_and(|token| token > 0),
             None => self.keyboard_focus == Some(index),
         };
+        let description = self.description(node).filter(|text| text != &name);
         Some(SemanticNode {
             id,
             index,
@@ -873,13 +874,14 @@ impl Projection<'_> {
                     value: range.value,
                 })
                 .or_else(|| progress.as_ref().map(|(range, _)| range.clone()))
-                // Any drag element reports its point, whatever role it keeps (a sheet, a swipe row).
+                // An explicit group uses the drag for a gesture, not an adjustable value.
                 .or_else(|| {
-                    drag.map(|(at, count)| Range {
-                        min: 1.0,
-                        max: count as f64,
-                        value: (at + 1) as f64,
-                    })
+                    drag.filter(|_| node.role.as_deref() != Some("group"))
+                        .map(|(at, count)| Range {
+                            min: 1.0,
+                            max: count as f64,
+                            value: (at + 1) as f64,
+                        })
                 }),
             vertical: node.range.as_ref().is_some_and(|range| range.vertical),
             text_field,
@@ -918,7 +920,7 @@ impl Projection<'_> {
                 max_offset: scroll.max_offset,
                 horizontal: scroll.axis == ScrollAxis::Horizontal,
             }),
-            description: self.description(node),
+            description,
             controls: self.controlled(node),
             autocomplete: node.autocomplete.clone(),
             invalid: node.states[4],
