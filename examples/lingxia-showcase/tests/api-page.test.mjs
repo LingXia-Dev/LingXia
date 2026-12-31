@@ -36,11 +36,12 @@ test('the API menu routes a choice, recovers from failed navigation and confirms
   assert.ok(screen.getByTestId('api-error'));
   await click('jinshu-showcase');
   assert.equal(screen.queryByTestId('api-error'), null);
-  assert.deepEqual(calls.slice(1), [['go', 'liuli-gallery'], ['go', 'jinshu-showcase']]);
+  await click('huaping-showcase');
+  assert.deepEqual(calls.slice(1), [['go', 'liuli-gallery'], ['go', 'jinshu-showcase'], ['go', 'huaping-showcase']]);
   await click('system-section');
   await click('exit');
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 4);
   await click('exit');
-  assert.deepEqual(calls.slice(3), [['exit']]);
+  assert.deepEqual(calls.slice(4), [['exit']]);
   assert.equal(answers.length, 0);
 });

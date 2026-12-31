@@ -1,0 +1,22 @@
+{
+  "name": "huaping-showcase",
+  "private": true,
+  "description": "Huaping (画屏) showcase lxapp: a whiteboard app built on @liulidesign/huaping — boards on the device, in files and on a server, reading and editing, and an agent drill over the huaping_* tools.",
+  "type": "module",
+  "scripts": {
+    "prepare": "lingxia-prepare",
+    "build": "lingxia build",
+    "test:app": "lxdev test",
+    "typecheck": "lingxia check"
+  },
+  "dependencies": {
+    "@lingxia/view": "file:../../packages/lingxia-view",
+    "@liulidesign/core": "file:../../packages/liuli/core",
+    "@liulidesign/huaping": "file:../../packages/liuli/huaping"
+  },
+  "devDependencies": {
+    "@lingxia/logic": "file:../../packages/lingxia-logic",
+    "@lingxia/test": "file:../../packages/lingxia-test",
+    "typescript": "^5.7.2"
+  }
+}

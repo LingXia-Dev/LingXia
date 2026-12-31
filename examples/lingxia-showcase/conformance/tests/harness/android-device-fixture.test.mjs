@@ -25,10 +25,18 @@ test('device input requires the capability URL and rejects shell-shaped argument
     ['tap', { x: -1, y: 2 }],
     ['key', { key: 'HOME' }],
     ['swipe', { x1: 0, y1: 0, x2: 1, y2: 1, duration: 60000 }],
+    ['swipe', { x1: 0, y1: 0, x2: 1, y2: 1, duration: 200, pointer: 'pen; reboot' }],
+    ['trace', { points: [[1, 2]] }],
+    ['trace', { points: [[1, 2], [3, '4; reboot']] }],
+    ['trace', { points: [[1, 2], [3, 4]], hold: '1; reboot' }],
   ]) assert.equal((await post(`${token}/${operation}`, body)).status, 400);
   assert.deepEqual(calls, []);
   assert.equal((await post(`${token}/tap`, { x: 10, y: 20 })).status, 200);
-  assert.deepEqual(calls, [['shell', 'input', 'tap', '10', '20']]);
+  assert.equal((await post(`${token}/swipe`, { x1: 1, y1: 2, x2: 3, y2: 4, duration: 200, pointer: 'pen' })).status, 200);
+  assert.deepEqual(calls, [['shell', 'input', 'tap', '10', '20'], ['shell', 'input', 'stylus', 'swipe', '1', '2', '3', '4', '200']]);
+  calls.length = 0;
+  assert.equal((await post(`${token}/trace`, { points: [[1, 2], [3, 4]], pointer: 'pen', hold: 700 })).status, 200);
+  assert.deepEqual(calls, [['shell', 'input stylus motionevent DOWN 1 2 && input stylus motionevent MOVE 3 4 && sleep 0.7 && input stylus motionevent UP 3 4']]);
 });
 
 test('a failed UI dump never returns an old hierarchy', async (t) => {

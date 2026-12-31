@@ -95,7 +95,9 @@ export function createAndroidDeviceFixture(runAdb, token = randomBytes(24).toStr
         const sizes = [...(await runAdb(['shell', 'wm', 'size'])).matchAll(/(?:Physical|Override) size: (\d+)x(\d+)/g)];
         const size = sizes.at(-1);
         if (!size) throw new Error('Android display size unavailable');
-        return reply(200, { width: Number(size[1]), height: Number(size[2]) });
+        // Up to Android 10 the system hands on an injected pen as a finger.
+        const pen = Number(await runAdb(['shell', 'getprop', 'ro.build.version.sdk'])) > 29;
+        return reply(200, { width: Number(size[1]), height: Number(size[2]), pen });
       }
       if (request.method !== 'POST') return reply(404, { error: 'unknown operation' });
       let body = '';
@@ -136,8 +138,18 @@ export function createAndroidDeviceFixture(runAdb, token = randomBytes(24).toStr
       } else if (operation === 'tap' && coordinate(input?.x) && coordinate(input?.y)) {
         args = ['tap', String(input.x), String(input.y)];
       } else if (operation === 'swipe' && [input?.x1, input?.y1, input?.x2, input?.y2].every(coordinate)
-        && Number.isInteger(input?.duration) && input.duration >= 100 && input.duration <= 2000) {
-        args = ['swipe', String(input.x1), String(input.y1), String(input.x2), String(input.y2), String(input.duration)];
+        && Number.isInteger(input?.duration) && input.duration >= 100 && input.duration <= 2000
+        && [undefined, 'pen'].includes(input.pointer)) {
+        args = [...(input.pointer ? ['stylus'] : []), 'swipe', String(input.x1), String(input.y1), String(input.x2), String(input.y2), String(input.duration)];
+      } else if (operation === 'trace' && Array.isArray(input?.points) && input.points.length >= 2 && input.points.length <= 64
+        && input.points.every((point) => Array.isArray(point) && point.length === 2 && point.every(coordinate))
+        && [undefined, 'pen'].includes(input.pointer) && (input.hold === undefined || (Number.isInteger(input.hold) && input.hold >= 0 && input.hold <= 5000))) {
+        // Down at the first point, along the others, a rest at the last, and up: a shape `swipe` cannot draw.
+        const source = input.pointer ? 'stylus' : 'touchscreen';
+        const steps = input.points.map(([x, y], i) => `input ${source} motionevent ${i ? 'MOVE' : 'DOWN'} ${x} ${y}`);
+        const [x, y] = input.points.at(-1);
+        await runAdb(['shell', [...steps, ...(input.hold ? [`sleep ${input.hold / 1000}`] : []), `input ${source} motionevent UP ${x} ${y}`].join(' && ')]);
+        return reply(200, { ok: true });
       } else {
         return reply(400, { error: 'invalid input operation' });
       }
