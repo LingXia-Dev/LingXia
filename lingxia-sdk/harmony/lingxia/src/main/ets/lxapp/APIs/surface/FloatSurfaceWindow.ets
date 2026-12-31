@@ -60,6 +60,8 @@ type FloatSurfaceAppearanceHandler = (appId: string, dark: boolean) => void;
 
 export class FloatSurfaceWindowManager {
   private static entries: Map<string, FloatSurfaceWindowEntry> = new Map();
+  private static opening: Map<string, number> = new Map();
+  private static nextOpenId: number = 0;
   private static closeHandler: FloatSurfaceCloseHandler | null = null;
   private static appearanceByApp: Map<string, boolean> = new Map();
   private static appearanceHandlers: Set<FloatSurfaceAppearanceHandler> = new Set();
@@ -180,6 +182,9 @@ export class FloatSurfaceWindowManager {
       LxLog.e(TAG, 'open failed: windowStage not initialized');
       return false;
     }
+    const openId = ++FloatSurfaceWindowManager.nextOpenId;
+    FloatSurfaceWindowManager.opening.set(key, openId);
+    let entry: FloatSurfaceWindowEntry | undefined = undefined;
     try {
       // zLevel 1 stays under the dev mark (zLevel 10). A plain createSubWindow
       // stacks by show order and paints its ArkWeb over that chip.
@@ -189,23 +194,49 @@ export class FloatSurfaceWindowManager {
         isModal: false,
         zLevel: 1,
       });
-      const entry: FloatSurfaceWindowEntry = {
+      if (FloatSurfaceWindowManager.opening.get(key) !== openId) {
+        await win.destroyWindow().catch(() => {});
+        return false;
+      }
+      FloatSurfaceWindowManager.opening.delete(key);
+      entry = {
         win, layout, rootId: FloatSurfaceWindowManager.rootId(key), onSight: () => {}, onFrame: () => {}
       };
       FloatSurfaceWindowManager.entries.set(key, entry);
       FloatSurfaceWindowManager.pendingKey = key;
       await win.loadContentByName(FLOAT_ROUTE);
+      if (FloatSurfaceWindowManager.entries.get(key) !== entry) {
+        return false;
+      }
       // Full-screen: the content page draws the dim mask + the float rect, so
       // tap-outside-to-close matches the in-tree presentation. Window calls
       // must come AFTER loadContentByName or they throw "window state abnormal".
       entry.sizing = FloatSurfaceWindowManager.fit(win);
       await entry.sizing;
+      if (FloatSurfaceWindowManager.entries.get(key) !== entry) {
+        return false;
+      }
       await win.setWindowBackgroundColor('#00000000');
+      if (FloatSurfaceWindowManager.entries.get(key) !== entry) {
+        return false;
+      }
       await win.showWindow();
+      if (FloatSurfaceWindowManager.entries.get(key) !== entry) {
+        return false;
+      }
       await DevServiceMarkWindow.raise();
       hilog.info(DOMAIN, TAG, `float window shown key=${key}`);
       return true;
     } catch (error) {
+      const closedWhileOpening = entry === undefined
+        ? FloatSurfaceWindowManager.opening.get(key) !== openId
+        : FloatSurfaceWindowManager.entries.get(key) !== entry;
+      if (FloatSurfaceWindowManager.opening.get(key) === openId) {
+        FloatSurfaceWindowManager.opening.delete(key);
+      }
+      if (closedWhileOpening) {
+        return false;
+      }
       LxLog.e(TAG, `open failed key=${key}: ${error}`);
       // Never leave a half-created window behind — even unshown it can hold
       // focus and block the app's input.
@@ -247,6 +278,7 @@ export class FloatSurfaceWindowManager {
   }
 
   public static async close(key: string): Promise<void> {
+    FloatSurfaceWindowManager.opening.delete(key);
     const entry = FloatSurfaceWindowManager.entries.get(key);
     if (!entry) {
       return;
