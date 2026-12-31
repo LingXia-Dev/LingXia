@@ -19754,6 +19754,31 @@
       ]
     },
     {
+      "name": "textWrap",
+      "kind": "style",
+      "type": "\"wrap\" | \"balance\" | \"pretty\"",
+      "css": [
+        "text-wrap"
+      ],
+      "doc": "How lines are divided: filled one by one (`wrap`), evened out in a title of up to six lines (`balance`), or so that a paragraph does not end in one short word (`pretty`). Neither adds a line. An editor always wraps plainly.",
+      "elements": [
+        "view",
+        "popover",
+        "page",
+        "text",
+        "button",
+        "scroll",
+        "List",
+        "checkbox",
+        "switch",
+        "dialog",
+        "select"
+      ],
+      "classes": [
+        "text"
+      ]
+    },
+    {
       "name": "overflowWrap",
       "kind": "style",
       "type": "\"normal\" | \"break-word\" | \"anywhere\"",
@@ -23858,16 +23883,17 @@
         "text-6xl",
         "text-7xl"
       ],
-      "count": 382,
+      "count": 385,
       "keys": [
         "fontSize",
         "lineHeight",
         "color",
+        "textWrap",
         "textAlign",
         "textOverflow",
         "maxTextScale"
       ],
-      "refused": "text-wrap (4); 'inherit' is not a color (1)"
+      "refused": "'inherit' is not a color (1); text-nowrap (1)"
     },
     {
       "name": "text-shadow",

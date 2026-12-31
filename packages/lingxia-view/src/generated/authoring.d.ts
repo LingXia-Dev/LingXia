@@ -2273,6 +2273,8 @@ export interface Style {
   whiteSpace?: "normal" | "nowrap" | "pre" | "pre-wrap" | "pre-line";
   /** Where words may break: anywhere (`break-all`), or never inside CJK runs (`keep-all`). */
   wordBreak?: "normal" | "break-all" | "keep-all";
+  /** How lines are divided: filled one by one (`wrap`), evened out in a title of up to six lines (`balance`), or so that a paragraph does not end in one short word (`pretty`). Neither adds a line. An editor always wraps plainly. */
+  textWrap?: "wrap" | "balance" | "pretty";
   /** Whether a word longer than the line breaks inside rather than overflowing. */
   overflowWrap?: "normal" | "break-word" | "anywhere";
   /** Lines shown at most; the rest is cut with an ellipsis. */
@@ -2565,10 +2567,12 @@ export namespace StyleGroup {
     /** Whether a word longer than the line breaks inside rather than overflowing. */
     overflowWrap?: "normal" | "break-word" | "anywhere";
   }
-  /** How text that is not typed in is selected; inherited. */
+  /** How text that is not typed in is selected and its lines divided; inherited. */
   export interface StaticText {
     /** Whether its text can be selected and copied; inherited. */
     userSelect?: "none" | "text" | "all";
+    /** How lines are divided: filled one by one (`wrap`), evened out in a title of up to six lines (`balance`), or so that a paragraph does not end in one short word (`pretty`). Neither adds a line. An editor always wraps plainly. */
+    textWrap?: "wrap" | "balance" | "pretty";
   }
   /** Grid tracks and auto placement. */
   export interface Grid {

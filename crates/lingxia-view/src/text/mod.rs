@@ -27,6 +27,7 @@ pub mod caret;
 pub(crate) mod editing;
 pub mod fonts;
 pub mod input;
+pub(crate) mod lines;
 pub(crate) mod marks;
 pub mod outlines;
 pub(crate) mod runs;

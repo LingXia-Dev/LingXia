@@ -163,6 +163,16 @@ test('userSelect applies to static text; an editor refuses it and takes an inher
   }
 });
 
+test('textWrap is for static text; an editor takes the inherited one without complaint', () => {
+  assert.equal(style({ textWrap: 'balance' }, 'text').textWrap, 'balance');
+  for (const tag of ['input', 'textarea']) {
+    assert.ok(!elements[tag].style.includes('textWrap'), tag);
+    assert.throws(() => style({ textWrap: 'pretty' }, tag), new RegExp(`textWrap is not supported on <${tag}>`));
+  }
+  assert.doesNotThrow(() => rendered(() => h('view', { style: { textWrap: 'pretty' } }, h('textarea', { value: 'a' }))));
+  rejects({ textWrap: 'nowrap' }, /VIEW_STYLE_VALUE/, 'text');
+});
+
 test('typography: CSS line-height multipliers inherit and recompute per font size', () => {
   const root = rendered(() => h('view', { style: { fontSize: 10, lineHeight: 1.5 } }, h('text', { style: { fontSize: 20 } }, 'big'), h('text', {}, 'small')));
   assert.equal(root.props.lineHeight, 15);

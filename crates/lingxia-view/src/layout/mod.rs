@@ -240,8 +240,12 @@ impl Renderer {
         } else {
             width
         };
-        self.text_cache
-            .break_lines(&mut shaped, Some(width), Some(styles[index].align));
+        self.text_cache.break_lines(
+            &mut shaped,
+            Some(width),
+            Some(styles[index].align),
+            Default::default(),
+        );
         Some((
             shaped.into_layout(),
             crate::text::runs::shown_map(record, paragraph.as_ref()),
@@ -502,7 +506,7 @@ impl Renderer {
                     let mut hasher = std::collections::hash_map::DefaultHasher::new();
                     shape.hash(&mut hasher);
                     record.tag.hash(&mut hasher);
-                    styles[index].nowrap.hash(&mut hasher);
+                    (styles[index].nowrap, styles[index].text_wrap).hash(&mut hasher);
                     for id in [field::TEXT_LINES, field::ROWS, field::MAX_ROWS] {
                         record.number(id).map(f32::to_bits).hash(&mut hasher);
                     }
@@ -595,6 +599,10 @@ impl Renderer {
                             .number(field::ROWS)
                             .map(|rows| (rows, record.number(field::MAX_ROWS)))
                     });
+                    let wrap = context
+                        .as_ref()
+                        .map(|i| crate::text::cache::Wrap::of(&records[**i], &styles[**i]))
+                        .unwrap_or_default();
                     let Some(layout) = context.and_then(|i| layouts[*i].as_mut()) else {
                         return Size::ZERO;
                     };
@@ -622,6 +630,7 @@ impl Renderer {
                             max_width.map(|w| (w - reserve).max(0.0))
                         },
                         None,
+                        wrap,
                     );
                     self.text_time += started.elapsed();
                     let (width, mut height) = text_extent(layout, limit);
@@ -683,7 +692,12 @@ impl Renderer {
                         .max(0.0),
                     )
                 };
-                self.text_cache.break_lines(text, width, None);
+                self.text_cache.break_lines(
+                    text,
+                    width,
+                    None,
+                    crate::text::cache::Wrap::of(record, &styles[index]),
+                );
                 self.text_time += started.elapsed();
                 let label_y = if matches!(
                     record.tag,

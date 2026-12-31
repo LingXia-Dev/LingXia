@@ -981,6 +981,9 @@ fn numeric_variants_inherit_as_opentype_features_and_reset_with_normal() {
 #[path = "tests/addresses.rs"]
 mod addresses;
 
+#[path = "tests/wrapping.rs"]
+mod wrapping;
+
 #[path = "tests/runs.rs"]
 mod runs;
 

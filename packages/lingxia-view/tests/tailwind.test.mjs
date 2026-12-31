@@ -100,6 +100,14 @@ test('numeric variants compose across classes and white-space keeps CSS keywords
   assert.throws(() => describe(() => h('text', { style: { fontVariantNumeric: 'small-caps' } }, '1'), {}), /VIEW_STYLE_VALUE/);
 });
 
+test('text-wrap utilities lower to textWrap, and text-nowrap names its replacement', async () => {
+  await use(['text-wrap', 'text-balance', 'text-pretty']);
+  assert.deepEqual(['text-wrap', 'text-balance', 'text-pretty'].map(name => classStyle(name)),
+    [{ textWrap: 'wrap' }, { textWrap: 'balance' }, { textWrap: 'pretty' }]);
+  const [rule] = await compileUtilities(new Set(['text-nowrap']));
+  assert.match(rule.error.message, /use whitespace-nowrap/);
+});
+
 test('overlays have their own surface role', async () => {
   await use(['bg-surface-overlay']);
   assert.equal(node('view', { className: 'bg-surface-overlay' }).background, 'surface-overlay');

@@ -955,6 +955,7 @@ impl Renderer {
                             &mut full,
                             Some(alignment_width),
                             Some(styles[index].align),
+                            Default::default(),
                         );
                         full_input = Some(full);
                     } else {
@@ -966,8 +967,14 @@ impl Renderer {
                 } else {
                     alignment_width
                 };
+                // A cut was made for the lines plain wrapping gives it.
+                let wrap = if ellipsized {
+                    Default::default()
+                } else {
+                    crate::text::cache::Wrap::of(record, &styles[index])
+                };
                 self.text_cache
-                    .break_lines(text, Some(width), Some(styles[index].align));
+                    .break_lines(text, Some(width), Some(styles[index].align), wrap);
                 let placeholder = matches!(record.tag, tag::INPUT | tag::TEXTAREA | tag::SELECT)
                     && record.string(field::INPUT_VALUE).unwrap_or("").is_empty();
                 let own = record

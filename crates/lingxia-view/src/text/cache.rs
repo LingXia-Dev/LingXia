@@ -1,8 +1,11 @@
-use parley::{Alignment, AlignmentOptions, BreakLines, BreakReason, Layout, YieldData};
+use parley::{Alignment, AlignmentOptions, Layout};
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use crate::protocol::{Record, field};
 use crate::text::RunBrush;
+use crate::text::lines::{self, Link};
+use crate::text::style::{TextStyle, TextWrap};
 
 type TextLayout = Layout<RunBrush>;
 /// A text's family, slant and stretch (tenths of a percent).
@@ -69,72 +72,42 @@ impl Key {
     }
 }
 
-/// How a layout's lines are broken: the width (bits, `u32::MAX` unbounded) and the alignment
-/// applied after (`u8::MAX` none).
-pub(crate) type Lines = (u32, u8);
+/// `text-wrap`, with the lines a clamp leaves: a text past those wraps plainly, as its cut does.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub(crate) struct Wrap {
+    pub(crate) style: TextWrap,
+    pub(crate) limit: Option<usize>,
+}
 
-fn lines_of(width: Option<f32>, align: Option<Alignment>) -> Lines {
+impl Wrap {
+    pub(crate) fn of(record: &Record, style: &TextStyle) -> Self {
+        match style.text_wrap {
+            TextWrap::Wrap => Self::default(),
+            style => Self {
+                style,
+                limit: record.number(field::TEXT_LINES).map(|n| n as usize),
+            },
+        }
+    }
+}
+
+/// How a layout's lines are broken: the width (bits, `u32::MAX` unbounded), the alignment
+/// applied after (`u8::MAX` none), and `text-wrap`.
+pub(crate) type Lines = (u32, u8, Wrap);
+
+fn lines_of(width: Option<f32>, align: Option<Alignment>, wrap: Wrap) -> Lines {
     (
         width.map_or(u32::MAX, f32::to_bits),
         align.map_or(u8::MAX, |align| align as u8),
+        width.map_or_else(Wrap::default, |_| wrap),
     )
-}
-
-/// An email address in a shaped text, as advances from the text's start.
-pub(crate) struct Address {
-    start: f64,
-    /// Its `@`.
-    at: f64,
-    end: f64,
-}
-
-/// How far two sums of the same advances may lie apart; narrower than any letter.
-const SLACK: f64 = 0.02;
-
-impl Address {
-    /// Where the addresses at the byte offsets `spans`, in order, lie in `layout`.
-    pub(crate) fn locate(
-        layout: &TextLayout,
-        spans: &[(usize, usize, usize)],
-    ) -> Option<Arc<[Self]>> {
-        if spans.is_empty() {
-            return None;
-        }
-        let mut clusters: Vec<(usize, f32)> = layout
-            .lines()
-            .flat_map(|line| line.runs())
-            .flat_map(|run| run.clusters())
-            .filter(|cluster| !cluster.is_hard_line_break())
-            .map(|cluster| (cluster.text_range().start, cluster.advance()))
-            .collect();
-        // Runs stand in visual order.
-        clusters.sort_unstable_by_key(|(byte, _)| *byte);
-        let mut clusters = clusters.into_iter().peekable();
-        let mut sum = 0.0;
-        let mut advance = |to: usize| {
-            while let Some((_, advance)) = clusters.next_if(|(byte, _)| *byte < to) {
-                sum += f64::from(advance);
-            }
-            sum
-        };
-        Some(
-            spans
-                .iter()
-                .map(|&(start, at, end)| Self {
-                    start: advance(start),
-                    at: advance(at),
-                    end: advance(end),
-                })
-                .collect(),
-        )
-    }
 }
 
 /// A shaped text, shared with the cache until a caller changes it.
 #[derive(Clone)]
 pub(crate) struct ShapedText {
     layout: Arc<TextLayout>,
-    addresses: Option<Arc<[Address]>>,
+    links: Option<Arc<[Link]>>,
     /// The cache entry it was shaped as; its line breaks are cached under it.
     shape: Option<u64>,
     lines: Option<Lines>,
@@ -150,10 +123,10 @@ impl std::ops::Deref for ShapedText {
 }
 
 impl ShapedText {
-    pub(crate) fn owned(layout: TextLayout, addresses: Option<Arc<[Address]>>) -> Self {
+    pub(crate) fn owned(layout: TextLayout, links: Option<Arc<[Link]>>) -> Self {
         Self {
             layout: Arc::new(layout),
-            addresses,
+            links,
             shape: None,
             lines: None,
             measure: None,
@@ -192,7 +165,7 @@ impl ShapedText {
 
 struct Entry {
     layout: Arc<TextLayout>,
-    addresses: Option<Arc<[Address]>>,
+    links: Option<Arc<[Link]>>,
     id: u64,
     used: u64,
 }
@@ -249,9 +222,9 @@ impl TextCache {
         entry.used = self.frame;
         Some(ShapedText {
             layout: entry.layout.clone(),
-            addresses: entry.addresses.clone(),
+            links: entry.links.clone(),
             shape: Some(entry.id),
-            lines: Some(lines_of(None, None)),
+            lines: Some(lines_of(None, None, Wrap::default())),
             measure: None,
         })
     }
@@ -262,10 +235,10 @@ impl TextCache {
         &mut self,
         key: Key,
         layout: TextLayout,
-        addresses: Option<Arc<[Address]>>,
+        links: Option<Arc<[Link]>>,
     ) -> ShapedText {
         if self.entries.len() >= MAX_ENTRIES || self.text_bytes + key.text.len() > MAX_TEXT_BYTES {
-            return ShapedText::owned(layout, addresses);
+            return ShapedText::owned(layout, links);
         }
         self.next += 1;
         let layout = Arc::new(layout);
@@ -274,28 +247,30 @@ impl TextCache {
             key,
             Entry {
                 layout: layout.clone(),
-                addresses: addresses.clone(),
+                links: links.clone(),
                 id: self.next,
                 used: self.frame,
             },
         );
         ShapedText {
             layout,
-            addresses,
+            links,
             shape: Some(self.next),
-            lines: Some(lines_of(None, None)),
+            lines: Some(lines_of(None, None, Wrap::default())),
             measure: None,
         }
     }
 
-    /// Break `text` at `width` and apply `align`, reusing an earlier frame's result.
+    /// Break `text` at `width` as `wrap` divides it and apply `align`, reusing an earlier frame's
+    /// result.
     pub(crate) fn break_lines(
         &mut self,
         text: &mut ShapedText,
         width: Option<f32>,
         align: Option<Alignment>,
+        wrap: Wrap,
     ) {
-        let lines = lines_of(width, align);
+        let lines = lines_of(width, align, wrap);
         if text.lines == Some(lines) {
             return;
         }
@@ -308,9 +283,9 @@ impl TextCache {
             return;
         }
         let layout = Arc::make_mut(&mut text.layout);
-        match (width, &text.addresses) {
-            (Some(width), Some(addresses)) => break_round(layout, width, addresses),
-            _ => layout.break_all_lines(width),
+        match width {
+            Some(width) => lines::divide(layout, width, text.links.as_deref().unwrap_or(&[]), wrap),
+            None => layout.break_all_lines(None),
         }
         if let Some(align) = align {
             layout.align(align, AlignmentOptions::default());
@@ -350,81 +325,6 @@ impl TextCache {
         self.cuts.clear();
         self.text_bytes = 0;
     }
-}
-
-/// Breaks `layout` at `width`, but ends no line inside an address that fits a line whole: that
-/// line ends before the address. One that does not fit starts a line at its `@` instead, so each
-/// part stays whole as long as it fits.
-fn break_round(layout: &mut TextLayout, width: f32, addresses: &[Address]) {
-    let holding = |end: f64| {
-        let next = addresses.partition_point(|address| address.end <= end + SLACK);
-        addresses
-            .get(next)
-            .filter(|address| address.start < end - SLACK)
-    };
-    let mut lines = layout.break_lines();
-    lines.state_mut().set_layout_max_advance(width);
-    let mut start = 0.0;
-    while let Some((end, _)) = next_line(&mut lines, start, width) {
-        let Some(address) = holding(end) else {
-            start = end;
-            continue;
-        };
-        lines.revert();
-        let line = lines.state().clone();
-        if start < address.start - SLACK
-            && address.end - address.start <= f64::from(width) + SLACK
-            && let Some(before) = line_before(&mut lines, start, address.start, width)
-            && holding(before).is_none()
-            && next_line(&mut lines, before, width)
-                .is_some_and(|(end, _)| end >= address.end - SLACK)
-        {
-            lines.revert();
-            start = before;
-            continue;
-        }
-        lines.revert_to(line.clone());
-        if start < address.at - SLACK
-            && address.at < end - SLACK
-            && let Some(before) = line_before(&mut lines, start, address.at, width)
-        {
-            start = before;
-            continue;
-        }
-        lines.revert_to(line);
-        next_line(&mut lines, start, width);
-        start = end;
-    }
-    lines.finish();
-}
-
-/// Breaks the line starting at `start` at `width`: where it ends, and why.
-fn next_line(
-    lines: &mut BreakLines<'_, RunBrush>,
-    start: f64,
-    width: f32,
-) -> Option<(f64, BreakReason)> {
-    lines.state_mut().set_line_max_advance(width);
-    // Nothing else yields: text holds no inline boxes, and no line has a height limit.
-    let YieldData::LineBreak(line) = lines.break_next()? else {
-        return None;
-    };
-    Some((start + f64::from(line.metrics.advance), line.reason))
-}
-
-/// Ends the line starting at `start` at its last opportunity up to `limit`, if it has one, as a
-/// line of a column `width` wide.
-fn line_before(
-    lines: &mut BreakLines<'_, RunBrush>,
-    start: f64,
-    limit: f64,
-    width: f32,
-) -> Option<f64> {
-    let room = (limit - start + SLACK) as f32;
-    let (end, reason) = next_line(lines, start, room.min(width))?;
-    // Alignment is within the column, not within what the line was held to.
-    lines.set_prior_line_width(width);
-    (reason == BreakReason::Regular && end <= limit + SLACK).then_some(end)
 }
 
 #[cfg(test)]
@@ -682,16 +582,16 @@ mod tests {
         let mut cache = TextCache::default();
         let mut kept = cache.insert(label("kept"), Layout::default(), None);
         let shape = kept.shape_id().unwrap();
-        cache.break_lines(&mut kept, Some(100.0), None);
+        cache.break_lines(&mut kept, Some(100.0), None, Wrap::default());
         cache.keep_cut((shape, 40.0, Some(1), false), None);
         let mut other = cache.insert(label("other"), Layout::default(), None);
         for width in 0..MAX_BROKEN {
-            cache.break_lines(&mut other, Some(width as f32), None);
+            cache.break_lines(&mut other, Some(width as f32), None, Wrap::default());
         }
         assert_eq!(cache.broken.len(), MAX_BROKEN, "the hard bound holds");
         cache.begin_frame();
         let mut again = cache.get(&label("kept")).unwrap();
-        cache.break_lines(&mut again, Some(100.0), None);
+        cache.break_lines(&mut again, Some(100.0), None, Wrap::default());
         assert!(Arc::ptr_eq(&kept.layout, &again.layout));
         assert!(cache.cut((shape, 40.0, Some(1), false)).is_some());
         cache.begin_frame();
@@ -720,14 +620,29 @@ mod tests {
         );
         let mut cache = TextCache::default();
         let mut first = cache.insert(key.clone(), Layout::default(), None);
-        cache.break_lines(&mut first, Some(100.0), Some(parley::Alignment::Center));
+        cache.break_lines(
+            &mut first,
+            Some(100.0),
+            Some(parley::Alignment::Center),
+            Wrap::default(),
+        );
         let mut again = cache.get(&key).unwrap();
-        cache.break_lines(&mut again, Some(100.0), Some(parley::Alignment::Center));
+        cache.break_lines(
+            &mut again,
+            Some(100.0),
+            Some(parley::Alignment::Center),
+            Wrap::default(),
+        );
         assert!(Arc::ptr_eq(&first.layout, &again.layout));
-        cache.break_lines(&mut again, Some(80.0), Some(parley::Alignment::Center));
+        cache.break_lines(
+            &mut again,
+            Some(80.0),
+            Some(parley::Alignment::Center),
+            Wrap::default(),
+        );
         assert!(!Arc::ptr_eq(&first.layout, &again.layout));
         let mut owned = ShapedText::owned(Layout::default(), None);
-        cache.break_lines(&mut owned, Some(100.0), None);
+        cache.break_lines(&mut owned, Some(100.0), None, Wrap::default());
         assert_eq!(
             cache.broken.len(),
             2,

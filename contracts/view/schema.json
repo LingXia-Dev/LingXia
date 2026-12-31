@@ -35,6 +35,7 @@
     "display": ["flex", "grid", "none", "block", "inline-flex", "inline-block", "contents"],
     "scroll-axis": ["horizontal", "vertical"],
     "word-break": ["normal", "break-all", "keep-all"],
+    "text-wrap": ["wrap", "balance", "pretty"],
     "overflow-wrap": ["normal", "break-word", "anywhere"],
     "text-decoration-line": ["none", "line-through", "underline"],
     "text-alignment": ["start", "end", "left", "center", "right", "justify"],
@@ -382,7 +383,8 @@
     {"id": 305, "key": "glassId", "wire": "glassId", "kind": "element-id", "tags": ["view", "button"]},
     {"id": 306, "key": "glassTint", "wire": "glassTint", "kind": "string", "tags": ["view", "button"]},
     {"id": 307, "key": "onHeldSpace", "wire": "onHeldSpace", "kind": "handle", "tags": ["input", "textarea"]},
-    {"id": 308, "key": "middleButton", "wire": "middleButton", "kind": "flag", "tags": ["view", "button", "vector", "canvas"]}
+    {"id": 308, "key": "middleButton", "wire": "middleButton", "kind": "flag", "tags": ["view", "button", "vector", "canvas"]},
+    {"id": 309, "key": "textWrap", "wire": "textWrap", "kind": "text-wrap"}
   ],
   "states": [
     {"id": 0, "key": "focus", "tags": ["input", "textarea", "select"]},
@@ -771,6 +773,7 @@
     "backgroundClip": {"type": "\"border-box\" | \"text\"", "group": "textBlock", "lower": "option", "wire": "backgroundClip", "css": "background-clip", "doc": "`text` paints the background through the glyphs only."},
     "whiteSpace": {"type": "\"normal\" | \"nowrap\" | \"pre\" | \"pre-wrap\" | \"pre-line\"", "group": "text", "lower": "option", "wire": "whiteSpace", "css": "white-space", "doc": "How spaces and newlines collapse and whether lines wrap."},
     "wordBreak": {"type": "\"normal\" | \"break-all\" | \"keep-all\"", "group": "text", "lower": "option", "wire": "wordBreak", "css": "word-break", "doc": "Where words may break: anywhere (`break-all`), or never inside CJK runs (`keep-all`)."},
+    "textWrap": {"type": "\"wrap\" | \"balance\" | \"pretty\"", "group": "staticText", "lower": "option", "wire": "textWrap", "css": "text-wrap", "doc": "How lines are divided: filled one by one (`wrap`), evened out in a title of up to six lines (`balance`), or so that a paragraph does not end in one short word (`pretty`). Neither adds a line. An editor always wraps plainly."},
     "overflowWrap": {"type": "\"normal\" | \"break-word\" | \"anywhere\"", "group": "text", "lower": "option", "wire": "overflowWrap", "css": "overflow-wrap", "doc": "Whether a word longer than the line breaks inside rather than overflowing."},
     "lineClamp": {"type": "number", "group": "textBlock", "lower": "line-clamp", "wire": "textLines", "css": "-webkit-line-clamp", "doc": "Lines shown at most; the rest is cut with an ellipsis."},
     "textOverflow": {"type": "\"clip\" | \"ellipsis\"", "group": "textBlock", "lower": "option", "wire": "textOverflow", "css": "text-overflow", "doc": "`ellipsis` ends a cut line with an ellipsis."},

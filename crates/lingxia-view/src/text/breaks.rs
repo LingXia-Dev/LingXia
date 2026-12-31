@@ -1,8 +1,8 @@
 //! Break opportunities inside addresses and URLs, which UAX #14 treats as one unbreakable word:
 //! without them a long one only breaks where `overflow-wrap` runs out of room, mid-letter.
 //!
-//! An email address reads as one value: line breaking (`TextCache::break_lines`) keeps it whole
-//! where it fits a line, and takes the opportunities opened here where it does not.
+//! An email address reads as one value: line breaking (`text::lines`) keeps it whole where it
+//! fits a line, and takes the opportunities opened here where it does not.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -16,9 +16,15 @@ struct Link {
     end: usize,
 }
 
-/// Each email address in `text`, as the byte offsets of its start, its `@` and its end.
-pub(crate) fn email_spans(text: &str) -> Vec<(usize, usize, usize)> {
-    if !text.contains('@') {
+/// Whether `text` may hold an address or a URL, at a glance.
+fn may_link(text: &str) -> bool {
+    text.contains(['@', '/']) || text.contains("www.")
+}
+
+/// Each address and URL in `text`, as the byte offsets of its start, its `@` when it is an email
+/// address, and its end.
+pub(crate) fn link_spans(text: &str) -> Vec<(usize, Option<usize>, usize)> {
+    if !may_link(text) {
         return Vec::new();
     }
     let chars: Vec<char> = text.chars().collect();
@@ -29,14 +35,20 @@ pub(crate) fn email_spans(text: &str) -> Vec<(usize, usize, usize)> {
         .collect();
     links(&chars)
         .iter()
-        .filter_map(|link| Some((bytes[link.start], bytes[link.at?], bytes[link.end])))
+        .map(|link| {
+            (
+                bytes[link.start],
+                link.at.map(|at| bytes[at]),
+                bytes[link.end],
+            )
+        })
         .collect()
 }
 
 /// The override for `text`, or `None` when it holds no address or URL. With `anywhere`
 /// (`word-break: break-all`) it closes no break.
 pub(crate) fn overrides(text: &str, anywhere: bool) -> Option<Box<LineBreakOverrideFn>> {
-    if !text.contains(['@', '/']) && !text.contains("www.") {
+    if !may_link(text) {
         return None;
     }
     let chars: Vec<char> = text.chars().collect();
