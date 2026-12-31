@@ -36,7 +36,13 @@ export const markdownRecipe = {
   },
   heading: {
     base: 'text-text font-semibold',
-    level: { 1: 'text-title pt-1', 2: 'text-callout pt-1', 3: 'text-body', 4: 'text-footnote text-muted' } satisfies Record<1 | 2 | 3 | 4, string>,
+    level: { 1: 'text-title', 2: 'text-callout', 3: 'text-body', 4: 'text-footnote text-muted' } satisfies Record<1 | 2 | 3 | 4, string>,
+    /** With the column's gap, 24 above the first two levels and 16 above the rest, 8 below; at `sm`, 16, 10 and 6. */
+    above: {
+      sm: { 1: 'mt-2', 2: 'mt-2', 3: 'mt-0.5', 4: 'mt-0.5' },
+      md: { 1: 'mt-3', 2: 'mt-3', 3: 'mt-1', 4: 'mt-1' },
+    } satisfies Record<MarkdownSize, Record<1 | 2 | 3 | 4, string>>,
+    below: { sm: '-mb-0.5', md: '-mb-1' } satisfies Record<MarkdownSize, string>,
   },
   /** At its picture's size, never wider than the text; its height follows its width. */
   image: {
