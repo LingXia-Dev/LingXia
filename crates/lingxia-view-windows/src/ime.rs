@@ -6,6 +6,7 @@ use crate::WindowsAdapter;
 use crate::keys::Held;
 use crate::view::Typed;
 use lingxia_view::interaction::held_input::HeldInput;
+use lingxia_view::interaction::view::HeldKey;
 use lingxia_view::platform::{EditOutcome, Hold};
 use lingxia_view::session::host::{
     CaretState, FrameSnapshot, MenuAction, ViewHost, WeakViewHost, paste_request,
@@ -13,6 +14,7 @@ use lingxia_view::session::host::{
 use lingxia_view::text::caret::{Act, CaretKey, Motion, Toward, Unit, motions};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
+use windows::Win32::UI::Input::KeyboardAndMouse::VK_SPACE;
 
 type Host = ViewHost<WindowsAdapter>;
 
@@ -297,12 +299,36 @@ impl Ime {
         self.state().held.has_key()
     }
 
-    pub(crate) fn key_up(&self, vk: u16) {
-        self.state().held.key_up(u32::from(vk), None);
+    pub(crate) fn composing(&self) -> bool {
+        self.mirror(|m| m.composition.is_some()) == Some(true)
+    }
+
+    /// True if SpaceUp should run now.
+    pub(crate) fn key_up(&self, vk: u16) -> bool {
+        let space = vk == VK_SPACE.0;
+        let mut state = self.state();
+        let queue = space && state.waits();
+        state.held.key_up(
+            u32::from(vk),
+            queue.then_some(Typed::Held(HeldKey::SpaceUp)),
+        );
+        space && !queue
     }
 
     pub(crate) fn keys_up(&self) {
-        self.state().held.keys_up();
+        let mut state = self.state();
+        state.held.keys_up();
+        if state.waits() {
+            state.held.other(Typed::Held(HeldKey::End));
+        }
+    }
+
+    /// A menu will eat the release: a Space still waiting ends in its turn too.
+    pub(crate) fn end_space(&self) {
+        let mut state = self.state();
+        if state.waits() {
+            state.held.other(Typed::Held(HeldKey::End));
+        }
     }
 
     pub(crate) fn offered(&self, key: Typed) {
@@ -314,10 +340,6 @@ impl Ime {
         let mut state = self.state();
         state.settling = false;
         state.offered.take()
-    }
-
-    pub(crate) fn drop_held(&self) {
-        self.state().held.clear();
     }
 
     /// The next of what waits, once it may go on.
@@ -1215,6 +1237,88 @@ mod tests {
                 .unwrap();
         }
         assert_eq!(ime.mirror(|m| m.caret().text).unwrap(), "😀abZ");
+    }
+
+    #[test]
+    fn space_up_waits_behind_the_press_but_not_its_repeated_characters() {
+        use super::{HeldKey, VK_SPACE};
+        let ime = super::Ime::default();
+        let code = VK_SPACE.0;
+        ime.state().held.hold();
+        for repeat in [false, true, true] {
+            ime.hold_key(
+                code,
+                repeat,
+                Typed::Key {
+                    vk: code,
+                    system: false,
+                    held: Held::default(),
+                    meta: false,
+                    lparam: if repeat { 1 << 30 } else { 0 },
+                },
+            );
+            ime.hold_text(Typed::Char {
+                unit: code,
+                lparam: 0,
+            });
+        }
+        assert!(!ime.key_up(code));
+        assert!(ime.next().is_none());
+        ime.state().held.release();
+        assert!(matches!(ime.next(), Some(Typed::Key { lparam: 0, .. })));
+        assert!(matches!(ime.next(), Some(Typed::Char { unit, .. }) if unit == code));
+        assert!(matches!(ime.next(), Some(Typed::Held(HeldKey::SpaceUp))));
+        assert!(ime.next().is_none());
+        assert!(ime.key_up(code));
+    }
+
+    #[test]
+    fn focus_loss_ends_a_down_that_has_not_reached_the_page_yet() {
+        use super::{HeldKey, VK_SPACE};
+        let ime = super::Ime::default();
+        ime.state().held.hold();
+        ime.hold_key(
+            VK_SPACE.0,
+            false,
+            Typed::Key {
+                vk: VK_SPACE.0,
+                held: Held::default(),
+                system: false,
+                meta: false,
+                lparam: 1,
+            },
+        );
+        ime.keys_up();
+        ime.state().held.release();
+        assert!(matches!(ime.next(), Some(Typed::Key { .. })));
+        assert!(matches!(ime.next(), Some(Typed::Held(HeldKey::End))));
+    }
+
+    #[test]
+    fn a_menu_ends_a_waiting_space_and_takes_no_typing_with_it() {
+        use super::{HeldKey, VK_SPACE};
+        let ime = super::Ime::default();
+        ime.end_space();
+        assert!(ime.next().is_none(), "nothing waits");
+        ime.state().held.hold();
+        for repeat in [false, true] {
+            ime.hold_key(
+                VK_SPACE.0,
+                repeat,
+                Typed::Key {
+                    vk: VK_SPACE.0,
+                    held: Held::default(),
+                    system: false,
+                    meta: false,
+                    lparam: 1,
+                },
+            );
+        }
+        ime.end_space();
+        ime.state().held.release();
+        assert!(matches!(ime.next(), Some(Typed::Key { .. })));
+        assert!(matches!(ime.next(), Some(Typed::Held(HeldKey::End))));
+        assert!(ime.next().is_none());
     }
 
     #[test]

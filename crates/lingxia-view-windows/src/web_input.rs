@@ -63,7 +63,7 @@ pub(crate) fn route(page: &Page, hwnd: HWND, msg: u32, wparam: WPARAM, lparam: L
     let target = match held {
         Some(surface) => Some(surface),
         // A press the page took stays the page's.
-        None if pressed => None,
+        None if pressed.is_some() => None,
         None => {
             let (x, y) = page.page_pixels((at.x as f32, at.y as f32));
             page.host()

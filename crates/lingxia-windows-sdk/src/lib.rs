@@ -47,6 +47,13 @@ fn request_host_message_loop_exit() {
     }
 }
 
+/// Call before a native menu opens in any window of the host: its loop takes the keys.
+#[cfg(all(target_os = "windows", feature = "host-api"))]
+pub(crate) fn menu_opening() {
+    #[cfg(feature = "runtime")]
+    lingxia::windows::end_gpu_held_keys();
+}
+
 #[cfg(all(target_os = "windows", feature = "runtime"))]
 mod app_icon;
 #[cfg(all(target_os = "windows", feature = "components"))]

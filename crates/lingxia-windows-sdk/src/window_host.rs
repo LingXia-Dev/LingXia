@@ -12462,6 +12462,11 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 watch_host_lifecycle(hwnd);
                 unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
             }
+            // The system menu; the others announce themselves before they open.
+            WindowsAndMessaging::WM_ENTERMENULOOP => {
+                crate::menu_opening();
+                unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
+            }
             WindowsAndMessaging::WM_SYSCOMMAND => {
                 if handle_lingxia_system_menu_command(hwnd, wparam.0)
                     || cover::host_takes_command(hwnd, wparam, lparam)

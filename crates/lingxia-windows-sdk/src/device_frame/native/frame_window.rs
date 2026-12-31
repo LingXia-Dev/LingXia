@@ -155,6 +155,7 @@ fn show_selector_menu(
         x: layout.selector_rect.left,
         y: layout.toolbar.bottom + layout.px(2),
     };
+    crate::menu_opening();
     unsafe {
         let _ = ClientToScreen(frame, &mut anchor);
         let _ = WindowsAndMessaging::SetForegroundWindow(content);

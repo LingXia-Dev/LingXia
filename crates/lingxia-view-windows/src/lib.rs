@@ -411,6 +411,26 @@ pub fn broadcast_settings_changed() {
     }
 }
 
+/// A native menu is about to open in a window of the host: it takes the keys, so no page would
+/// hear Space let go. On the pages' own thread the holds have ended when this returns.
+pub fn end_held_keys() {
+    let pages = PAGES.lock().unwrap_or_else(|p| p.into_inner()).clone();
+    for Live {
+        hwnd, dispatcher, ..
+    } in pages
+    {
+        if let Some(page) = view::page_for(hwnd) {
+            page.end_held_keys();
+            continue;
+        }
+        dispatcher.post(Box::new(move || {
+            if let Some(page) = view::page_for(hwnd) {
+                page.end_held_keys();
+            }
+        }));
+    }
+}
+
 /// Tell every live Windows GPU page that the system clock or time zone changed.
 pub fn broadcast_time_changed() {
     let pages = PAGES.lock().unwrap_or_else(|p| p.into_inner()).clone();
@@ -1102,6 +1122,12 @@ impl Page {
         self.report();
         // The transparency switch alone does not alter the measured environment.
         self.host.redraw_behind();
+    }
+
+    pub(crate) fn end_held_keys(&self) {
+        self.host.adapter().ime.end_space();
+        self.host
+            .held_key(lingxia_view::interaction::view::HeldKey::End);
     }
 
     /// The system clock or time zone changed.

@@ -146,6 +146,7 @@ pub fn show_context_menu_entries(
                         icon_bitmaps.push(bitmap);
                     }
                 }
+                crate::menu_opening();
                 // Required for the menu to dismiss when clicking elsewhere.
                 let _ = SetForegroundWindow(hwnd);
                 let chosen = TrackPopupMenu(
