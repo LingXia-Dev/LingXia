@@ -68,6 +68,11 @@ pub fn broadcast_gpu_settings_changed() {
     lingxia_view_windows::broadcast_settings_changed();
 }
 
+/// Ends what an editor of a GPU page hears as held, before a native menu of the host opens.
+pub fn end_gpu_held_keys() {
+    lingxia_view_windows::end_held_keys();
+}
+
 /// Tell every live Windows GPU page that the system clock or time zone changed.
 pub fn broadcast_gpu_time_changed() {
     lingxia_view_windows::broadcast_time_changed();

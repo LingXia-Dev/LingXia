@@ -1024,6 +1024,7 @@ fn show_tray_menu(hwnd: HWND) {
             let _ = DestroyMenu(menu);
             return;
         }
+        crate::menu_opening();
         let _ = SetForegroundWindow(hwnd);
         let selected = TrackPopupMenu(
             menu,

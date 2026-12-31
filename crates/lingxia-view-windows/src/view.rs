@@ -3,7 +3,8 @@
 use crate::Page;
 use crate::adapter::CpuFrame;
 use lingxia_view::interaction::view::{
-    Key, Modifiers, NOTCH, Pointer, PointerKind, PointerPhase, WHEEL_IDLE, Wheel, WheelPhase,
+    HeldKey, Key, Modifiers, NOTCH, Pointer, PointerButton, PointerKind, PointerPhase, WHEEL_IDLE,
+    Wheel, WheelPhase,
 };
 use lingxia_view::platform::Clock;
 use std::cell::RefCell;
@@ -25,7 +26,7 @@ use windows::Win32::UI::Input::Ime::{
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetFocus, GetKeyState, MAPVK_VK_TO_CHAR, MapVirtualKeyW, ReleaseCapture, SetCapture, SetFocus,
     TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent, VIRTUAL_KEY, VK_CONTROL, VK_LWIN, VK_MENU,
-    VK_RWIN, VK_SHIFT, VK_TAB,
+    VK_PROCESSKEY, VK_RWIN, VK_SHIFT, VK_SPACE, VK_TAB,
 };
 use windows::Win32::UI::Input::Pointer::{
     GetPointerInfoHistory, GetPointerPenInfo, GetPointerPenInfoHistory, GetPointerType,
@@ -36,13 +37,14 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GetMessageTime, GetSystemMetrics, HTCLIENT, IDC_ARROW, IDC_CROSS, IDC_HAND, IDC_IBEAM,
     IDC_SIZEALL, IDC_SIZENS, IDC_SIZEWE, IsWindowVisible, LoadCursorW, PT_PEN, PT_TOUCH,
     RegisterClassW, RegisterWindowMessageW, SM_CXDRAG, SetCursor, WINDOW_EX_STYLE, WINDOW_STYLE,
-    WM_CAPTURECHANGED, WM_CHAR, WM_DESTROY, WM_DPICHANGED_AFTERPARENT, WM_ERASEBKGND,
-    WM_GETDLGCODE, WM_GETOBJECT, WM_IME_COMPOSITION, WM_IME_ENDCOMPOSITION, WM_IME_SETCONTEXT,
-    WM_IME_STARTCOMPOSITION, WM_KEYDOWN, WM_KEYUP, WM_KILLFOCUS, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN,
-    WM_LBUTTONUP, WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT, WM_POINTERCAPTURECHANGED,
-    WM_POINTERDOWN, WM_POINTERUP, WM_POINTERUPDATE, WM_RBUTTONUP, WM_SETCURSOR, WM_SETFOCUS,
-    WM_SIZE, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TIMER, WNDCLASSW, WS_CHILD, WS_CLIPCHILDREN,
-    WS_CLIPSIBLINGS, WS_POPUP, WS_VISIBLE,
+    WM_CAPTURECHANGED, WM_CHAR, WM_DESTROY, WM_DPICHANGED_AFTERPARENT, WM_ENTERMENULOOP,
+    WM_ERASEBKGND, WM_GETDLGCODE, WM_GETOBJECT, WM_IME_COMPOSITION, WM_IME_ENDCOMPOSITION,
+    WM_IME_SETCONTEXT, WM_IME_STARTCOMPOSITION, WM_KEYDOWN, WM_KEYUP, WM_KILLFOCUS,
+    WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDBLCLK, WM_MBUTTONDOWN, WM_MBUTTONUP,
+    WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT, WM_POINTERCAPTURECHANGED,
+    WM_POINTERDOWN, WM_POINTERUP, WM_POINTERUPDATE, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SETCURSOR,
+    WM_SETFOCUS, WM_SIZE, WM_SYSCHAR, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TIMER, WNDCLASSW, WS_CHILD,
+    WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_POPUP, WS_VISIBLE,
 };
 use windows::core::w;
 
@@ -98,8 +100,7 @@ thread_local! {
 /// Per-window input state, on the window's thread.
 #[derive(Default)]
 pub(crate) struct InputState {
-    /// The left button went down in the page and is held.
-    pub(crate) pressed: bool,
+    pub(crate) pressed: Option<PointerButton>,
     /// Automation posted the held press; physical capture changes must not cancel it.
     synthetic_press: bool,
     /// The press was the second of a double click.
@@ -108,6 +109,8 @@ pub(crate) struct InputState {
     tracking: bool,
     /// A `WM_KEYDOWN` the page took: its `WM_CHAR` is not a second key.
     swallow_char: bool,
+    // A translated Space may arrive after key-up, even after a modifier changed.
+    swallow_space: bool,
     /// The page took an Alt chord while Alt was down: its release opens no window menu.
     alt_chord: bool,
     /// Every finger and pen down on the page, by pointer id; the core arbitrates between them.
@@ -116,6 +119,48 @@ pub(crate) struct InputState {
     pub(crate) pull: crate::pull::PullState,
     /// When the open precision-touchpad swipe last scrolled.
     swipe: Option<std::time::Instant>,
+}
+
+impl InputState {
+    fn take_character(&mut self, unit: u16) -> bool {
+        if unit == VK_SPACE.0 && std::mem::take(&mut self.swallow_space) {
+            return true;
+        }
+        std::mem::take(&mut self.swallow_char)
+    }
+
+    /// The held press of automation, which may never release it and no capture loss ends: any new
+    /// press ends it.
+    fn yielded(&mut self) -> Option<PointerButton> {
+        let held = self.pressed.filter(|_| self.synthetic_press)?;
+        self.release(held);
+        Some(held)
+    }
+
+    /// Whether the other button is held. One that goes down again was let go unheard, and the
+    /// core ends its old press.
+    fn excludes(&self, button: PointerButton) -> bool {
+        self.pressed.is_some_and(|held| held != button)
+    }
+
+    fn release(&mut self, button: PointerButton) -> Option<(bool, bool)> {
+        if self.pressed != Some(button) {
+            return None;
+        }
+        self.pressed = None;
+        Some((
+            std::mem::take(&mut self.synthetic_press),
+            std::mem::take(&mut self.double),
+        ))
+    }
+
+    fn lost_capture(&mut self) -> Option<PointerButton> {
+        if self.synthetic_press {
+            return None;
+        }
+        self.double = false;
+        self.pressed.take()
+    }
 }
 
 struct Finger {
@@ -500,7 +545,10 @@ fn handle(
         return Some(LRESULT(0));
     }
     if matches!(msg, WM_KEYUP | WM_SYSKEYUP) {
-        host.adapter().ime.key_up(wparam.0 as u16);
+        let vk = wparam.0 as u16;
+        if host.adapter().ime.key_up(vk) {
+            host.held_key(HeldKey::SpaceUp);
+        }
     }
     match msg {
         WM_GETOBJECT => crate::uia::get_object(hwnd, wparam, lparam),
@@ -601,25 +649,47 @@ fn handle(
             }
             Some(LRESULT(code as isize))
         }
-        WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => {
+        WM_LBUTTONDOWN | WM_LBUTTONDBLCLK | WM_MBUTTONDOWN | WM_MBUTTONDBLCLK => {
+            let button = if matches!(msg, WM_MBUTTONDOWN | WM_MBUTTONDBLCLK) {
+                PointerButton::Middle
+            } else {
+                PointerButton::Primary
+            };
             if host.input_blocked() {
+                return None;
+            }
+            end_synthetic(page, lparam);
+            if page.input.borrow().excludes(button) {
+                return None;
+            }
+            if button == PointerButton::Primary {
+                // SAFETY: this thread's window. A middle press must leave focus alone.
+                let _ = unsafe { SetFocus(Some(hwnd)) };
+            } else if !pointer(page, button, PointerPhase::Down, lparam) {
+                // The core ended a middle press that was still down here.
+                let old = page.input.borrow_mut().release(button);
+                if matches!(old, Some((false, _))) {
+                    // SAFETY: as at the release that never came.
+                    let _ = unsafe { ReleaseCapture() };
+                }
                 return None;
             }
             let synthetic = wparam.0 & 0xffff_0000 == SYNTHETIC_MOUSE;
             // SAFETY: windows of this thread.
             unsafe {
-                let _ = SetFocus(Some(hwnd));
                 if !synthetic {
                     SetCapture(hwnd);
                 }
             }
             {
                 let mut input = page.input.borrow_mut();
-                input.pressed = true;
+                input.pressed = Some(button);
                 input.synthetic_press = synthetic;
                 input.double = msg == WM_LBUTTONDBLCLK;
             }
-            pointer(page, PointerPhase::Down, lparam);
+            if button == PointerButton::Primary {
+                pointer(page, button, PointerPhase::Down, lparam);
+            }
             Some(LRESULT(0))
         }
         WM_MOUSEMOVE => {
@@ -640,51 +710,48 @@ fn handle(
                 let _ = unsafe { TrackMouseEvent(&mut track) };
             }
             host.hover(Some([x, y]));
-            if page.input.borrow().pressed {
-                pointer(page, PointerPhase::Move, lparam);
+            let button = page.input.borrow().pressed;
+            if let Some(button) = button {
+                pointer(page, button, PointerPhase::Move, lparam);
             }
             Some(LRESULT(0))
         }
-        WM_LBUTTONUP => {
-            let (pressed, synthetic, double) = {
-                let mut input = page.input.borrow_mut();
-                (
-                    std::mem::take(&mut input.pressed),
-                    std::mem::take(&mut input.synthetic_press),
-                    std::mem::take(&mut input.double),
-                )
+        WM_LBUTTONUP | WM_MBUTTONUP => {
+            let button = if msg == WM_MBUTTONUP {
+                PointerButton::Middle
+            } else {
+                PointerButton::Primary
             };
-            if pressed {
-                if double {
-                    let (x, y) = at(page, lparam);
-                    host.select_word_at([x, y]);
-                }
-                pointer(page, PointerPhase::Up, lparam);
+            let (synthetic, double) = page.input.borrow_mut().release(button)?;
+            if double {
+                let (x, y) = at(page, lparam);
+                host.select_word_at([x, y]);
             }
+            pointer(page, button, PointerPhase::Up, lparam);
             if !synthetic {
-                // SAFETY: releases this thread's capture; WM_CAPTURECHANGED sees `pressed` false.
+                // SAFETY: releases this thread's capture; WM_CAPTURECHANGED sees no button.
                 let _ = unsafe { ReleaseCapture() };
             }
             Some(LRESULT(0))
         }
         WM_CAPTURECHANGED => {
             crate::web_input::release(page);
-            let cancelled = {
-                let mut input = page.input.borrow_mut();
-                if input.synthetic_press {
-                    false
-                } else {
-                    std::mem::take(&mut input.pressed)
-                }
-            };
-            if cancelled {
-                pointer(page, PointerPhase::Cancel, LPARAM(0));
+            let cancelled = page.input.borrow_mut().lost_capture();
+            if let Some(button) = cancelled {
+                pointer(page, button, PointerPhase::Cancel, LPARAM(0));
             }
             None
         }
         WM_MOUSELEAVE => {
             page.input.borrow_mut().tracking = false;
             host.hover(None);
+            Some(LRESULT(0))
+        }
+        WM_RBUTTONDOWN => {
+            end_synthetic(page, lparam);
+            None
+        }
+        WM_RBUTTONUP if page.input.borrow().pressed == Some(PointerButton::Middle) => {
             Some(LRESULT(0))
         }
         WM_RBUTTONUP => {
@@ -774,6 +841,12 @@ fn handle(
             };
             host.wheel(wheel).then_some(LRESULT(0))
         }
+        WM_KEYDOWN | WM_SYSKEYDOWN if VIRTUAL_KEY(wparam.0 as u16) == VK_PROCESSKEY => {
+            let mut input = page.input.borrow_mut();
+            input.swallow_char = false;
+            input.swallow_space = false;
+            None
+        }
         WM_KEYDOWN => {
             let vk = wparam.0 as u16;
             // Here, not as the `WM_APPCOMMAND` it becomes, so a held key keeps its repeat bit.
@@ -816,7 +889,9 @@ fn handle(
                 page.input.borrow_mut().alt_chord |= taken;
                 return taken.then_some(LRESULT(0));
             }
-            crate::keys::named_chord(vk, held_keys())?;
+            if vk != VK_SPACE.0 {
+                crate::keys::named_chord(vk, held_keys())?;
+            }
             press(page, Typed::key(vk, lparam.0, true))
         }
         // Alt let go after a chord the page took: the system did not see the chord, so would
@@ -825,13 +900,25 @@ fn handle(
             let taken = std::mem::take(&mut page.input.borrow_mut().alt_chord);
             (taken && msg == WM_SYSKEYUP).then_some(LRESULT(0))
         }
+        WM_SYSCHAR if wparam.0 == usize::from(VK_SPACE.0) => {
+            let ime = &host.adapter().ime;
+            if ime.holds_key() && ime.waits() {
+                ime.hold_text(Typed::SystemSpace(lparam.0));
+                return Some(LRESULT(0));
+            }
+            std::mem::take(&mut page.input.borrow_mut().swallow_space).then_some(LRESULT(0))
+        }
         WM_CHAR => {
             let typed = Typed::Char {
                 unit: wparam.0 as u16,
                 lparam: lparam.0,
             };
             // The character of a key taken at once is that key's, whatever waits since.
-            let own = page.input.borrow().swallow_char && !host.adapter().ime.holds_key();
+            let own = {
+                let input = page.input.borrow();
+                (input.swallow_char || wparam.0 == usize::from(VK_SPACE.0) && input.swallow_space)
+                    && !host.adapter().ime.holds_key()
+            };
             if !own && host.adapter().ime.waits() {
                 host.adapter().ime.hold_text(typed);
                 return Some(LRESULT(0));
@@ -864,6 +951,10 @@ fn handle(
             }
             None
         }
+        WM_ENTERMENULOOP => {
+            page.end_held_keys();
+            None
+        }
         WM_KILLFOCUS => {
             page.input.borrow_mut().alt_chord = false;
             host.adapter().ime.keys_up();
@@ -877,8 +968,11 @@ fn handle(
 
 /// Keyboard input as the window got it, so that it can wait and still mean the same.
 pub(crate) enum Typed {
+    Held(HeldKey),
+    SystemSpace(isize),
     Key {
         vk: u16,
+        meta: bool,
         held: crate::keys::Held,
         lparam: isize,
         /// `WM_SYSKEYDOWN`: an Alt chord.
@@ -901,10 +995,33 @@ fn repeats(lparam: isize) -> bool {
 }
 
 impl Typed {
+    fn space_down(&self) -> Option<HeldKey> {
+        let Self::Key {
+            vk,
+            held,
+            meta,
+            lparam,
+            ..
+        } = *self
+        else {
+            return None;
+        };
+        (vk == VK_SPACE.0).then_some(HeldKey::SpaceDown {
+            repeat: repeats(lparam),
+            modifiers: Modifiers {
+                shift: held.shift,
+                alt: held.alt || lparam & (1 << 29) != 0,
+                ctrl: held.ctrl,
+                meta,
+            },
+        })
+    }
+
     fn key(vk: u16, lparam: isize, system: bool) -> Self {
         Self::Key {
             vk,
             held: held_keys(),
+            meta: held(VK_LWIN) || held(VK_RWIN),
             lparam,
             system,
         }
@@ -939,10 +1056,12 @@ pub(crate) fn resume(hwnd: isize) {
     let ime = &page.host().adapter().ime;
     while let Some(typed) = ime.next() {
         // SAFETY: no arguments; the calling thread's own focus.
-        if !ime.connected() && unsafe { GetFocus() }.0 as isize != page.hwnd() {
-            // The window lost the keyboard and no editor of it is left to type in.
-            ime.drop_held();
-            return;
+        if !matches!(typed, Typed::Held(_))
+            && !ime.connected()
+            && unsafe { GetFocus() }.0 as isize != page.hwnd()
+        {
+            // After blur only releases and interruptions still belong to this window.
+            continue;
         }
         act(&page, typed, false);
     }
@@ -973,12 +1092,31 @@ fn act(page: &Page, typed: Typed, offered: bool) -> Option<LRESULT> {
                 .and_then(Key::from_code)
                 .is_some_and(|key| host.editor_key_repeating(key, Some(repeat)))
     };
+    if !offered
+        && let Some(event) = typed.space_down()
+        && !ime.composing()
+        && !host.input_blocked()
+    {
+        let taken = host.held_key(event);
+        let mut input = page.input.borrow_mut();
+        input.swallow_char = false;
+        input.swallow_space = taken;
+        if taken {
+            input.alt_chord |= matches!(typed, Typed::Key { system: true, .. });
+            return Some(LRESULT(0));
+        }
+    }
     match typed {
+        Typed::Held(event) => {
+            host.held_key(event);
+            Some(LRESULT(0))
+        }
         Typed::Key {
             vk,
             held,
             lparam,
             system: true,
+            ..
         } => {
             let code = crate::keys::named_chord(vk, held)?;
             let listed = offer(Some(code), repeats(lparam));
@@ -994,10 +1132,12 @@ fn act(page: &Page, typed: Typed, offered: bool) -> Option<LRESULT> {
             held,
             lparam,
             system: false,
+            meta,
         } => {
             page.input.borrow_mut().swallow_char = false;
             let again = || Typed::Key {
                 vk,
+                meta,
                 held,
                 lparam,
                 system: false,
@@ -1029,8 +1169,22 @@ fn act(page: &Page, typed: Typed, offered: bool) -> Option<LRESULT> {
             page.input.borrow_mut().swallow_char = handled;
             handled.then_some(LRESULT(0))
         }
+        Typed::SystemSpace(flags) => {
+            if std::mem::take(&mut page.input.borrow_mut().swallow_space) {
+                return Some(LRESULT(0));
+            }
+            // A deferred Alt+Space the page left still opens the window menu.
+            Some(unsafe {
+                DefWindowProcW(
+                    HWND(page.hwnd() as *mut _),
+                    WM_SYSCHAR,
+                    WPARAM(VK_SPACE.0.into()),
+                    LPARAM(flags),
+                )
+            })
+        }
         Typed::Char { unit, lparam } => {
-            if std::mem::take(&mut page.input.borrow_mut().swallow_char) {
+            if page.input.borrow_mut().take_character(unit) {
                 return Some(LRESULT(0));
             }
             if crate::ime::character(host, unit) {
@@ -1073,7 +1227,14 @@ fn composition_text(hwnd: HWND, kind: IME_COMPOSITION_STRING) -> Option<String> 
     }
 }
 
-fn pointer(page: &Page, phase: PointerPhase, lparam: LPARAM) {
+fn end_synthetic(page: &Page, lparam: LPARAM) {
+    let held = page.input.borrow_mut().yielded();
+    if let Some(button) = held {
+        pointer(page, button, PointerPhase::Cancel, lparam);
+    }
+}
+
+fn pointer(page: &Page, button: PointerButton, phase: PointerPhase, lparam: LPARAM) -> bool {
     let (x, y) = at(page, lparam);
     // SAFETY: no arguments.
     let slop =
@@ -1081,7 +1242,7 @@ fn pointer(page: &Page, phase: PointerPhase, lparam: LPARAM) {
     page.host().input_age(input_age());
     page.host().pointer(Pointer {
         phase,
-        button: Default::default(),
+        button,
         id: MOUSE_POINTER,
         kind: PointerKind::Mouse,
         x,
@@ -1092,7 +1253,7 @@ fn pointer(page: &Page, phase: PointerPhase, lparam: LPARAM) {
         velocity: [0.0, 0.0],
         min_fling: f32::MAX,
         time: tick_time(page, message_tick()),
-    });
+    })
 }
 
 /// The modifier keys held now, in this thread's key state.
@@ -1390,6 +1551,90 @@ mod tests {
         CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetPixel,
         ReleaseDC, SelectObject,
     };
+
+    #[test]
+    fn another_button_cannot_release_a_drag_and_capture_loss_cancels_it_once() {
+        use super::PointerButton::{Middle, Primary};
+        for (button, other) in [(Middle, Primary), (Primary, Middle)] {
+            let mut input = super::InputState {
+                pressed: Some(button),
+                ..Default::default()
+            };
+            assert_eq!(input.release(other), None);
+            assert_eq!(input.lost_capture(), Some(button));
+            assert_eq!(input.release(button), None);
+            assert_eq!(input.lost_capture(), None);
+        }
+    }
+
+    #[test]
+    fn a_press_automation_never_released_gives_way_to_any_new_press() {
+        use super::PointerButton::{Middle, Primary};
+        for (held, other) in [(Primary, Middle), (Middle, Primary)] {
+            let mut input = super::InputState {
+                pressed: Some(held),
+                synthetic_press: true,
+                ..Default::default()
+            };
+            assert_eq!(input.lost_capture(), None);
+            assert!(input.excludes(other));
+            assert_eq!(input.yielded(), Some(held));
+            assert!(!input.excludes(other));
+            input.pressed = Some(other);
+            assert_eq!(
+                input.yielded(),
+                None,
+                "a person's press keeps out the other"
+            );
+            assert!(input.excludes(held));
+        }
+    }
+
+    #[test]
+    fn space_keeps_the_repeat_bit_and_modifiers_across_system_keys() {
+        use super::{HeldKey, Modifiers, Typed, VK_PROCESSKEY, VK_SPACE};
+        let key = |vk, system, lparam| Typed::Key {
+            vk,
+            system,
+            lparam,
+            meta: false,
+            held: crate::keys::Held {
+                shift: true,
+                alt: system,
+                ctrl: false,
+            },
+        };
+        for system in [false, true] {
+            assert!(key(VK_PROCESSKEY.0, system, 1).space_down().is_none());
+            for (lparam, repeated) in [(1, false), ((1 << 30) | 1, true)] {
+                let Some(HeldKey::SpaceDown { repeat, modifiers }) =
+                    key(VK_SPACE.0, system, lparam).space_down()
+                else {
+                    panic!("missing Space")
+                };
+                assert_eq!(repeat, repeated);
+                assert_eq!(
+                    modifiers,
+                    Modifiers {
+                        shift: true,
+                        alt: system,
+                        ..Default::default()
+                    }
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn only_the_translated_space_is_suppressed_once() {
+        let mut input = super::InputState {
+            swallow_space: true,
+            ..Default::default()
+        };
+        assert!(!input.take_character(0x3000));
+        assert!(input.take_character(b' ' as u16));
+        assert!(!input.take_character(b' ' as u16));
+    }
 
     #[test]
     fn a_window_grown_past_its_cpu_frame_shows_the_page_background_beside_it() {
