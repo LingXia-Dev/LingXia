@@ -62,6 +62,34 @@ test('a call with a non-finite or far-off number is dropped, as on the web; a ma
   assert.deepEqual(ops, [OP.RECT, 0, 0, 4, 4, OP.POINTS, 2, 2, 1, 2, 5, 6]);
 });
 
+test('a canvas that leaves takes its waiting drawings with it, and paints again when it comes back', () => {
+  reset();
+  let shown, other, kept;
+  const view = () => {
+    shown = useLocal(true); kept = useCanvas(); other = useCanvas();
+    return h('view', {},
+      shown.value ? h('canvas', { ref: kept, 'data-testid': 'pad', 'aria-label': 'Pad', paint: ctx => ctx.fillRect(0, 0, 1, 1) }) : null,
+      h('canvas', { ref: other, 'data-testid': 'other', 'aria-label': 'Other' }));
+  };
+  let nodes = render(view);
+  const pad = byId(nodes, 'pad').props.canvasDrawing;
+  dispatch(byId(nodes, 'pad').props.onLayout, layout(30, 30));
+  dispatch(byId(nodes, 'other').props.onLayout, layout(30, 30));
+  other.draw(ctx => ctx.fillRect(0, 0, 2, 2));
+  shown.set(false);
+  render(view);
+  assert.deepEqual(takeCanvas().map(([, , ops]) => [...ops]), [[OP.FILL_RECT, 0, 0, 2, 2]], 'only the canvas still shown draws');
+  shown.set(true);
+  nodes = render(view);
+  assert.equal(byId(nodes, 'pad').props.canvasDrawing, pad);
+  assert.deepEqual(takeCanvas().map(([at, , ops]) => [at, [...ops]]), [[pad, [OP.FILL_RECT, 0, 0, 1, 1]]], 'native dropped its picture');
+  // One native took before it left is gone there as well.
+  shown.set(false); render(view);
+  shown.set(true); render(view);
+  assert.equal(takeCanvas().length, 1);
+  reset();
+});
+
 test('batch marks take any list of numbers, typed arrays too, and carry one header for the whole set', () => {
   const { ops } = record(ctx => { ctx.rects(new Float32Array([0, 0, 1, 2, 3, 3, 1, 1])); });
   assert.deepEqual(ops, [OP.RECTS, 2, 0, 0, 1, 2, 3, 3, 1, 1]);

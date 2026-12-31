@@ -1038,12 +1038,27 @@ export function resolveCanvas(props, identity, gpu) {
   return canvas.id;
 }
 
-export function commitCanvases(canvases, mounted) {
+/** Takes the waiting drawings of canvases that are not on the page out of the queue. */
+function dropLeft() {
+  if (!queue.length) return;
+  const ids = new Set();
+  for (const [cell] of committed) ids.add(cell.canvas.id);
+  const kept = queue.filter(entry => ids.has(entry[0]));
+  if (kept.length === queue.length) return;
+  for (const entry of queue) if (!ids.has(entry[0])) releaseHeld(entry[7]);
+  queue = kept;
+  queuedWork = queue.reduce((sum, entry) => sum + workOf(entry), 0);
+}
+
+export function commitCanvases(candidates, mounted) {
   const next = new Map();
-  for (const [cell, entry] of canvases ?? []) if (mounted.has(cell)) next.set(cell, entry);
+  for (const [cell, entry] of candidates ?? []) if (mounted.has(cell)) next.set(cell, entry);
   // A canvas that left, or whose `paintFrame` went away, starts its clock at 0 again.
   for (const [cell] of committed) if (!animated(next.get(cell))) cell.canvas.clock = null;
+  // Native keeps nothing of a canvas that left, so it paints anew if it comes back.
+  for (const canvases of [committed, candidates ?? []]) for (const [cell] of canvases) if (!next.has(cell) && cell.canvas) cell.canvas.shown = null;
   committed = next;
+  dropLeft();
   commitGpuCanvases(next);
   publishAnimating();
 }
