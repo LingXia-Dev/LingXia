@@ -1,5 +1,5 @@
 use crate::protocol::env::{self, Environment};
-use lingxia_theme::ThemeLooks;
+use lingxia_theme::{ThemeLooks, Worn};
 use serde::Deserialize;
 use std::sync::Arc;
 
@@ -145,6 +145,9 @@ enum Update {
     Theme {
         revision: u64,
         pack: Box<lingxia_theme::Pack>,
+        /// Files of this device, of which a pack can name none.
+        #[serde(default)]
+        fonts: lingxia_theme::Fonts<std::path::PathBuf>,
     },
     Chrome {
         revision: u64,
@@ -169,11 +172,11 @@ enum Update {
 }
 
 impl HostEnvironment {
-    /// Seeded with the pack the lxapp of `worker`'s app session registered.
+    /// Seeded with the theme the lxapp of `worker`'s app session registered.
     pub(super) fn for_worker(worker: Option<&str>) -> Self {
         let mut host = Self::default();
-        if let Some(pack) = worker.and_then(lingxia_theme::app_pack) {
-            match theme(pack, 0) {
+        if let Some(worn) = worker.and_then(lingxia_theme::app_theme) {
+            match theme(worn, 0) {
                 Ok(theme) => host.theme = Some(theme),
                 Err(error) => {
                     log::warn!(target: "lingxia_view", "{error}; the default theme applies")
@@ -255,10 +258,14 @@ impl HostEnvironment {
                 }
                 self.max_text_scale.replace(max) != Some(max)
             }
-            Update::Theme { revision, pack } => {
+            Update::Theme {
+                revision,
+                pack,
+                fonts,
+            } => {
                 let newer = newer(self.theme.as_ref().map(|t| t.0), revision);
                 if newer {
-                    self.theme = Some(theme(*pack, revision)?);
+                    self.theme = Some(theme(Worn::new(*pack, fonts), revision)?);
                 }
                 newer
             }
@@ -572,13 +579,11 @@ impl HostEnvironment {
 
 /// The pack's looks and its scales push, at `revision`. A push may hand over an installed theme, so
 /// it is held to no more than one: its flaws are drawn.
-fn theme(
-    pack: lingxia_theme::Pack,
-    revision: u64,
-) -> Result<(u64, Arc<ThemeLooks>, serde_json::Value), String> {
+fn theme(worn: Worn, revision: u64) -> Result<(u64, Arc<ThemeLooks>, serde_json::Value), String> {
+    let (pack, fonts) = worn.into_parts();
     let looks = lingxia_theme::installed_looks(pack)
         .map_err(|error| format!("VIEW_ENVIRONMENT: {error}"))?;
-    let scales = crate::protocol::scales::Scales::from_pack(looks.pack(), revision)?;
+    let scales = crate::protocol::scales::Scales::from_pack(looks.pack(), &fonts, revision)?;
     Ok((revision, looks, scales.push()))
 }
 
@@ -835,6 +840,7 @@ mod tests {
             r#"{"kind":"language","revision":1,"language":"en","contentLanguage":""}"#,
             r#"{"kind":"theme","revision":1}"#,
             r#"{"kind":"theme","revision":1,"pack":{"name":"x","version":2}}"#,
+            r#"{"kind":"theme","revision":1,"pack":{"name":"x","version":1,"font":{"sans":["/x.ttf"]}}}"#,
         ] {
             assert!(host.update(bad).is_err(), "{bad}");
         }
@@ -877,6 +883,10 @@ mod tests {
         );
     }
 
+    fn worn(pack: serde_json::Value) -> Worn {
+        Worn::new(serde_json::from_value(pack).unwrap(), Default::default())
+    }
+
     #[test]
     fn a_theme_with_a_flaw_is_drawn_whether_it_was_installed_or_pushed() {
         let pack = |muted: &str| {
@@ -884,9 +894,9 @@ mod tests {
                 "appearance": {"light": {"text-muted": muted}}})
         };
         let key = "older-theme-worker";
-        lingxia_theme::set_app_pack(key, serde_json::from_value(pack("#8f98a8")).ok());
+        lingxia_theme::set_app_theme(key, Some(worn(pack("#8f98a8"))));
         let mut host = HostEnvironment::for_worker(Some(key));
-        lingxia_theme::set_app_pack(key, None);
+        lingxia_theme::set_app_theme(key, None);
         let muted = |host: &HostEnvironment| {
             let mut env = env_with(json!({"appearance": "light"}));
             host.apply(&mut env);
@@ -905,10 +915,10 @@ mod tests {
         let key = "two-pages-worker";
         let pack = json!({"name": "two-pages", "version": 1,
             "accent": {"seed": "#b4236a", "derive": true}});
-        lingxia_theme::set_app_pack(key, serde_json::from_value(pack).ok());
+        lingxia_theme::set_app_theme(key, Some(worn(pack)));
         let [first, second] =
             [(); 2].map(|()| HostEnvironment::for_worker(Some(key)).theme.unwrap().1);
-        lingxia_theme::set_app_pack(key, None);
+        lingxia_theme::set_app_theme(key, None);
         assert!(Arc::ptr_eq(&first, &second));
     }
 

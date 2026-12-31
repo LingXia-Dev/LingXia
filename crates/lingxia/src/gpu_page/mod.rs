@@ -192,7 +192,8 @@ impl Lease {
         *holders.entry(worker.clone()).or_default() += 1;
         install_app_package(&worker, chunks, package_base);
         // Read and publish together so a slow creation cannot overwrite a newer seed.
-        lingxia_theme::set_app_pack(&worker, seed());
+        let theme = seed().map(|pack| lingxia_theme::Worn::new(pack, Default::default()));
+        lingxia_theme::set_app_theme(&worker, theme);
         Self {
             token,
             page,
@@ -212,7 +213,7 @@ impl Lease {
                 *count -= 1;
                 if *count == 0 {
                     holders.remove(&self.worker);
-                    lingxia_theme::set_app_pack(&self.worker, None);
+                    lingxia_theme::set_app_theme(&self.worker, None);
                     clear_app_package(&self.worker);
                 }
             }

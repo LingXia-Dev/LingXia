@@ -71,7 +71,7 @@ fn a_thousand_page_lifetimes_leave_no_registry_or_pack_state() {
     let holders = PACK_HOLDERS.lock().unwrap();
     for worker in &workers {
         assert!(!holders.contains_key(worker), "holder {worker}");
-        assert!(lingxia_theme::app_pack(worker).is_none(), "pack {worker}");
+        assert!(lingxia_theme::app_theme(worker).is_none(), "pack {worker}");
     }
     drop(holders);
     let mut disposed = factory.0.lock().unwrap().clone();

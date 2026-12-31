@@ -515,12 +515,12 @@ fn an_app_pack_outlives_the_pages_a_relaunch_replaces() {
     let new = lease(NEXT.fetch_add(1, Ordering::Relaxed));
     old.dispose();
     assert!(
-        lingxia_theme::app_pack(worker).is_some(),
+        lingxia_theme::app_theme(worker).is_some(),
         "the new page keeps the pack"
     );
     drop(new);
     assert!(
-        lingxia_theme::app_pack(worker).is_none(),
+        lingxia_theme::app_theme(worker).is_none(),
         "the pack ends with the session's last page"
     );
 }
@@ -656,5 +656,8 @@ fn a_late_page_update_cannot_replace_a_newer_workers_seed() {
             revision: 1,
         })
         .unwrap();
-    assert_eq!(lingxia_theme::app_pack(worker).unwrap().name, "second");
+    assert_eq!(
+        lingxia_theme::app_theme(worker).unwrap().pack().name,
+        "second"
+    );
 }

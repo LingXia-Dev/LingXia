@@ -2,10 +2,49 @@
 //! text is. Every glyph but the space is a box.
 #![allow(dead_code)]
 
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
+
+/// Font files of one test, gone with it.
+pub struct Folder(PathBuf);
+
+impl Folder {
+    pub fn new(fonts: Vec<(&str, TestFont)>) -> Self {
+        static COUNT: AtomicU32 = AtomicU32::new(0);
+        let count = COUNT.fetch_add(1, Ordering::Relaxed);
+        let name = format!("lingxia-fonts-{}-{count}", std::process::id());
+        let folder = Self(std::env::temp_dir().join(name));
+        for (name, font) in fonts {
+            folder.put(name, &font.bytes());
+        }
+        folder
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+
+    pub fn at(&self, name: &str) -> PathBuf {
+        self.0.join(name)
+    }
+
+    pub fn put(&self, name: &str, bytes: &[u8]) {
+        let path = self.at(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, bytes).unwrap();
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 pub struct TestFont {
     family: String,
     weight: u16,
-    /// The least and the most of a weight axis.
+    /// The least and the most of a weight axis; at the most, every glyph is half the size wider.
     weights: Option<(u16, u16)>,
     /// Characters with their advances, in thousandths of the size.
     glyphs: Vec<(char, u16)>,
@@ -79,6 +118,7 @@ impl TestFont {
         ];
         if let Some((least, most)) = self.weights {
             tables.insert(2, (b"fvar", self.fvar(least, most)));
+            tables.insert(0, (b"HVAR", self.hvar()));
         }
         let mut file = Out::default();
         file.u32(0x0001_0000).u16(tables.len() as u16);
@@ -232,6 +272,19 @@ impl TestFont {
             out.u32(u32::from(weight) << 16);
         }
         out.u16(0).u16(1);
+        out.0
+    }
+
+    /// One region, from the font's own weight up, in which every advance grows by 500.
+    fn hvar(&self) -> Vec<u8> {
+        let mut out = Out::default();
+        out.u16(1).u16(0).u32(20).zeros(12);
+        out.u16(1).u32(12).u16(1).u32(22);
+        out.u16(1).u16(1).i16(0).i16(0x4000).i16(0x4000);
+        out.u16(self.count()).u16(1).u16(1).u16(0);
+        for _ in 0..self.count() {
+            out.i16(500);
+        }
         out.0
     }
 }

@@ -309,12 +309,9 @@ impl ViewSession {
         }
         self.wire.borrow_mut().set_scales(scales.clone())?;
         self.renderer.control_radius = scales.control_radius();
-        if self.renderer.theme_families != *scales.families() {
-            self.renderer.theme_families = scales.families().clone();
-            self.canvas_measure
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .refonted(&self.renderer);
+        let refonted = self.scales.faces() != scales.faces();
+        if refonted {
+            self.renderer.wear(scales.faces());
         }
         self.scales = scales;
         self.paint_records = None;
@@ -322,6 +319,9 @@ impl ViewSession {
         self.retained = None;
         crate::layout::list_layout::invalidate_measurements(&mut self.lists);
         self.input_dirty = true;
+        if refonted {
+            self.refont_canvases()?;
+        }
         Ok(())
     }
 
