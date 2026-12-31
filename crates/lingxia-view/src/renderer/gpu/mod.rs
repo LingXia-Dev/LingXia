@@ -112,6 +112,17 @@ impl Context {
         }
     }
 
+    /// Only under the surface registry's exclusive GPU binding, never on page hide.
+    pub(super) fn shrink_renderers(&self) {
+        let renderers: Vec<_> = match self.1.lock() {
+            Ok(registry) => registry.values().cloned().collect(),
+            Err(_) => return,
+        };
+        for renderer in renderers {
+            renderer.shrink();
+        }
+    }
+
     pub fn renderer_count(&self) -> Result<usize, String> {
         Ok(self
             .1
@@ -154,10 +165,12 @@ impl Context {
             .lock()
             .map_err(|_| "VIEW_SURFACE: poisoned renderer registry")?
             .entry(device_id)
-            .or_default()
+            .or_insert_with(|| pass::SceneRenderer::new(context.devices[device_id].loss.clone()))
             .clone())
     }
 }
+
+pub(super) const DEVICE_LOST: &str = "VIEW_GPU_LOST: wgpu reported device loss";
 
 /// The error when the crash sentinel leaves no graphics card: the page draws on the CPU.
 pub const DRIVER_BLOCKED: &str = "VIEW_SURFACE: the graphics driver is known to crash";
@@ -423,7 +436,7 @@ impl PrepareJob {
             .chain(self.scenes.glyph_images().cloned());
         let mut bindings = self.images.bindings(&self.device, &self.queue, pixels);
         if has_video {
-            video::bind(display, &mut bindings);
+            video::bind(display, &self.device, &mut bindings);
         }
         let images_us = crate::renderer::micros(started);
         let [mut encode_us, mut submit_us] = [0, 0];
@@ -697,7 +710,10 @@ impl Drop for LayerTransaction {
 /// What a presenter binds its wgpu surface to.
 #[derive(Clone)]
 pub enum SurfaceSource {
-    Window(Arc<dyn Fn() -> wgpu::SurfaceTarget<'static> + Send + Sync>),
+    Window {
+        target: Arc<dyn Fn() -> wgpu::SurfaceTarget<'static> + Send + Sync>,
+        transparent: bool,
+    },
     /// A CAMetalLayer taken from its view on the main thread: wgpu binds a view only there,
     /// a layer from any thread.
     #[cfg(target_vendor = "apple")]
@@ -754,7 +770,33 @@ impl SurfaceSource {
         Arc<W>: Into<wgpu::SurfaceTarget<'static>>,
         W: Send + Sync + 'static,
     {
-        Self::Window(Arc::new(move || window.clone().into()))
+        Self::Window {
+            target: Arc::new(move || window.clone().into()),
+            transparent: false,
+        }
+    }
+
+    /// Configures the initial swapchain for transparent composition so see-through surfaces
+    /// (such as window overlays) do not destroy and recreate their swapchain on the first frame.
+    pub fn with_transparent(self, transparent: bool) -> Self {
+        match self {
+            Self::Window { target, .. } => Self::Window {
+                target,
+                transparent,
+            },
+            #[allow(unreachable_patterns)]
+            other => other,
+        }
+    }
+
+    pub(crate) fn initial_transparent(&self) -> bool {
+        matches!(
+            self,
+            Self::Window {
+                transparent: true,
+                ..
+            }
+        )
     }
 
     /// The backends that can draw into it.
@@ -768,7 +810,7 @@ impl SurfaceSource {
 
     fn create(&self, instance: &wgpu::Instance) -> Result<wgpu::Surface<'static>, String> {
         match self {
-            Self::Window(target) => instance.create_surface(target()),
+            Self::Window { target, .. } => instance.create_surface(target()),
             // SAFETY: `MetalLayer` keeps the layer alive with the source; the surface retains it too.
             #[cfg(target_vendor = "apple")]
             Self::Layer(layer) => unsafe {
@@ -1001,6 +1043,8 @@ impl Presenter {
         self.presented = None;
         self.held_revision = None;
         self.surface = None;
+        // The source owns the native window too. Release it after the swapchain.
+        self.target = None;
         self.depth = None;
         self.images.clear();
         self.composed = [None, None];
@@ -1008,6 +1052,8 @@ impl Presenter {
         self.prepared = [None; 2];
         self.drawn = [None; 2];
         self.lists = Default::default();
+        self.video_plan = None;
+        self.placed = None;
         if let Some(compositor) = &mut self.compositor {
             compositor.clear();
         }
@@ -1017,13 +1063,7 @@ impl Presenter {
 
     /// Bind to `window` again, e.g. after its `Surface` was recreated.
     pub fn resume(&mut self, source: SurfaceSource, width: u32, height: u32) -> Result<(), String> {
-        self.target = Some(source);
-        self.bind(width, height)
-    }
-
-    fn bind(&mut self, width: u32, height: u32) -> Result<(), String> {
         surface_size(width, height)?;
-        let source = self.target.clone().ok_or("VIEW_SURFACE: no target")?;
         // A window carries one surface at a time; release the old one, and everything drawn
         // for it, before binding anew.
         self.suspend();
@@ -1032,7 +1072,7 @@ impl Presenter {
         if surface.dev_id != self.device_id {
             return Err("VIEW_SURFACE: device changed".into());
         }
-        self.depth = None;
+        self.target = Some(source);
         self.surface = Some(surface);
         Ok(())
     }
@@ -1109,6 +1149,7 @@ impl Presenter {
         if width == 0 || height == 0 || width > 4096 || height > 4096 {
             return Ok(());
         }
+        self.renderer.loss.check()?;
         if let Some(surface) = &mut self.surface
             && surface.parked() == Some((width, height))
         {
@@ -1128,6 +1169,8 @@ impl Presenter {
             self.prepared = [None; 2];
             self.drawn = [None; 2];
             self.lists = Default::default();
+            self.video_plan = None;
+            self.placed = None;
         } else {
             context.set_surface_transparent(surface, transparent)?;
         }
@@ -1166,6 +1209,7 @@ impl Presenter {
             self.held_revision = None;
             self.retained = None;
             self.video_plan = None;
+            self.placed = None;
         }
         let slot = slot_for(self.prepared, revision);
         let device = &context.devices[surface.dev_id];
@@ -1252,6 +1296,8 @@ impl Presenter {
         self.scene_cache_hit = job.scene_cache_hit;
         self.prepared[job.slot] = Some(job.revision);
         self.drew_quads = false;
+        // A whole draw replaces the layers even when the revision is unchanged.
+        self.video_plan = None;
         self.placed = job.placed;
         self.drawn[job.slot] = job.drawn;
         self.lists[job.slot] = job.list;
@@ -1325,6 +1371,8 @@ impl Presenter {
         self.prepared = [None; 2];
         self.drawn = [None; 2];
         self.lists = Default::default();
+        self.video_plan = None;
+        self.placed = None;
         if let Some(compositor) = &mut self.compositor {
             compositor.clear();
         }
@@ -1334,6 +1382,8 @@ impl Presenter {
     pub fn release_transient(&mut self) {
         self.base = None;
         self.keep_base = false;
+        // The target remains valid, so keep its geometry for rebuilding the plan.
+        self.video_plan = None;
         if let Some(compositor) = &mut self.compositor {
             compositor.release_transient();
         }
@@ -1443,6 +1493,7 @@ impl Presenter {
     pub(crate) fn device_queue(&self) -> Result<(wgpu::Device, wgpu::Queue), String> {
         let context = self.context.lock()?;
         let device = &context.devices[self.device_id];
+        device.loss.check()?;
         Ok((device.device.clone(), device.queue.clone()))
     }
 
@@ -1660,11 +1711,14 @@ impl Presenter {
         self.prepared = [None; 2];
         self.drawn = [None; 2];
         self.lists = Default::default();
+        self.video_plan = None;
+        self.placed = None;
         self.composed = [None, None];
         Ok(())
     }
 
     pub(crate) fn try_present(&mut self, revision: u64) -> Result<PresentOutcome, String> {
+        self.renderer.loss.check()?;
         self.presentation_us = [0; 4];
         let Some(slot) = self
             .prepared
@@ -1726,9 +1780,11 @@ impl Presenter {
         self.presentation_us[1] = started.elapsed().as_micros() as u64;
         let started = Instant::now();
         queue.submit([command]);
+        self.renderer.loss.check()?;
         self.presentation_us[2] = started.elapsed().as_micros() as u64;
         let started = Instant::now();
         queue.present(texture);
+        self.renderer.loss.check()?;
         if let Some(target) = &self.target {
             target.presented(width, height);
         }
@@ -2020,6 +2076,112 @@ mod tests {
     use super::*;
 
     #[test]
+    fn suspend_releases_the_window_even_when_the_presenter_stays_alive() {
+        let mut presenter = Presenter::headless(Context::default()).expect("GPU adapter required");
+        let unused = || -> wgpu::SurfaceTarget<'static> { unreachable!("no surface expected") };
+        let window = Arc::new(unused);
+        let held = Arc::downgrade(&window);
+        presenter.target = Some(SurfaceSource::Window {
+            target: window,
+            transparent: false,
+        });
+        presenter.trim();
+        assert!(held.upgrade().is_some(), "trim must keep the window");
+        presenter.suspend();
+        assert!(held.upgrade().is_none(), "suspend kept its window");
+
+        let invalid = Arc::new(unused);
+        let refused = Arc::downgrade(&invalid);
+        let result = presenter.resume(
+            SurfaceSource::Window {
+                target: invalid,
+                transparent: false,
+            },
+            0,
+            1,
+        );
+        assert!(result.is_err());
+        assert!(refused.upgrade().is_none(), "failed bind kept its window");
+    }
+
+    #[test]
+    fn video_layers_expire_with_their_targets_and_frames_with_their_device() {
+        let mut presenter = Presenter::headless(Context::default()).unwrap();
+        let (device, queue) = presenter.device_queue().unwrap();
+        let key = "7700992/paused-picture";
+        let picture = device::target_view(&device, 16, 9);
+        let mut display = labelled("Video");
+        display.commands.push(crate::scene::paint::Paint::Video {
+            player: key.into(),
+            bounds: [10.0, 10.0, 48.0, 27.0],
+            radius: 0.0,
+            fit: Default::default(),
+            position: [0.5, 0.5],
+        });
+        let pipelines = video_quad::Pipelines::new(&device, device::TARGET_FORMAT);
+        let plan = |p: &mut Presenter| {
+            video::test_picture(key, &device, &picture);
+            let placed = video_quad::placements(&display).unwrap();
+            let mut draw = video_quad::Draw {
+                device: &device,
+                queue: &queue,
+                renderer: &mut p.renderer,
+                glyph_cache: &mut p.glyph_cache,
+                images: &mut p.images,
+                page_glyphs: Vec::new(),
+            };
+            p.video_plan =
+                video_quad::plan(&mut draw, &pipelines, &display, &placed, &[], 1, 0).unwrap();
+            assert!(p.video_plan.is_some());
+            p.placed = Some(placed);
+        };
+        plan(&mut presenter);
+        presenter.release_transient();
+        assert!(presenter.video_plan.is_none() && presenter.placed.is_some());
+        plan(&mut presenter);
+        presenter.trim();
+        assert!(presenter.video_plan.is_none() && presenter.placed.is_none());
+        plan(&mut presenter);
+        presenter.suspend();
+        assert!(presenter.video_plan.is_none() && presenter.placed.is_none());
+
+        let next = Presenter::headless(Context::default()).unwrap();
+        let (replacement, other_queue) = next.device_queue().unwrap();
+        video::test_picture(key, &device, &picture);
+        assert_eq!(
+            video::import_frames(&device, &queue, &display),
+            (true, false)
+        );
+        assert!(video::frame_view(key, &device).is_some());
+        // A capture can bind without importing. Check the device at consumption too.
+        assert!(video::frame_view(key, &replacement).is_none());
+        let mut bindings = vello_gpu::TextureBindings::new();
+        video::bind(&display, &replacement, &mut bindings);
+        assert!(!bindings.contains(video::texture_id(key)));
+        video::bind(&display, &device, &mut bindings);
+        assert!(bindings.contains(video::texture_id(key)));
+        assert_eq!(
+            video::import_frames(&replacement, &other_queue, &display),
+            (true, true)
+        );
+        assert!(video::frame_view(key, &device).is_none());
+        assert_eq!(
+            video::import_frames(&replacement, &other_queue, &display),
+            (true, false)
+        );
+        let fresh = device::target_view(&replacement, 16, 9);
+        video::test_picture(key, &replacement, &fresh);
+        video::discard_device(&device);
+        assert_eq!(
+            video::frame_view(key, &replacement).unwrap().texture(),
+            fresh.texture()
+        );
+        video::discard_device(&replacement);
+        assert!(video::frame_view(key, &replacement).is_none());
+        video::forget_key(key);
+    }
+
+    #[test]
     fn video_refresh_resumes_on_the_tick_that_completes_the_last_present() {
         let fence = Arc::new(());
         let first = fence.clone();
@@ -2038,6 +2200,40 @@ mod tests {
             .unwrap()
             .layout(160, 120, 2.0)
             .unwrap()
+    }
+
+    #[test]
+    fn shrinking_the_shared_renderer_invalidates_other_pages_glyphs() {
+        let context = Context::default();
+        let mut first = Presenter::headless(context.clone()).expect("GPU adapter required");
+        let mut second = Presenter::headless(context.clone()).unwrap();
+        assert_eq!(context.renderer_count().unwrap(), 1);
+        let display = labelled("First page");
+        let mut job = first.offscreen(1, &display).unwrap();
+        let pixels = |job: &PrepareJob| {
+            read_texture(
+                &job.device,
+                &job.queue,
+                job.target.as_ref().unwrap().texture(),
+            )
+            .unwrap()
+        };
+        job.run(&display).unwrap();
+        let before = pixels(&job);
+        first.release_transient();
+        job.run(&display).unwrap();
+        assert!(
+            job.scene_cache_hit,
+            "hiding one page must not reset the atlas"
+        );
+
+        context.shrink_renderers();
+        second.draw_offscreen(1, &labelled("XYZ 123")).unwrap();
+        job.run(&display).unwrap();
+        assert!(!job.scene_cache_hit, "reused a scene from the old atlas");
+        assert!(pixels(&job) == before, "text changed after memory pressure");
+        job.run(&display).unwrap();
+        assert!(job.scene_cache_hit, "new scenes should still be cached");
     }
 
     #[test]

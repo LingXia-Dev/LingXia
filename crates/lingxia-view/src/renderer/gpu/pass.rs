@@ -12,7 +12,8 @@ type State = Option<(vello_gpu::Renderer, vello_gpu::Resources)>;
 #[derive(Clone, Default)]
 pub(crate) struct SceneRenderer {
     state: Arc<Mutex<State>>,
-    /// Render calls so far: the glyph atlas ages its entries by them.
+    pub(super) loss: super::device::DeviceLoss,
+    /// Atlas age in render calls, advanced past every cached scene on reset.
     renders: Arc<AtomicU64>,
 }
 
@@ -82,6 +83,13 @@ pub(crate) struct Target<'a> {
 }
 
 impl SceneRenderer {
+    pub(super) fn new(loss: super::device::DeviceLoss) -> Self {
+        Self {
+            loss,
+            ..Self::default()
+        }
+    }
+
     /// The renderer's resources (its glyph atlas) while a scene records against them.
     pub(crate) fn with_resources<R>(
         &self,
@@ -95,6 +103,7 @@ impl SceneRenderer {
             .state
             .lock()
             .map_err(|_| "VIEW_SURFACE: poisoned scene renderer")?;
+        self.loss.check()?;
         Ok(record(
             &mut created(&mut state, device, queue, width, height).1,
         ))
@@ -106,8 +115,23 @@ impl SceneRenderer {
             .state
             .lock()
             .map_err(|_| "VIEW_SURFACE: poisoned scene renderer")?;
+        self.loss.check()?;
         created(&mut state, device, queue, 256, 256);
         Ok(())
+    }
+
+    /// The caller excludes every draw from recording through submission. Resetting
+    /// Vello shrinks its largest layer pages and upload buffers but drops the atlas
+    /// too, so age out every presenter's recorded glyphs before the next draw.
+    pub(super) fn shrink(&self) {
+        if let Ok(mut state) = self.state.lock()
+            && self.loss.check().is_ok()
+            && let Some((renderer, resources)) = state.as_mut()
+        {
+            renderer.reset_and_shrink(resources);
+            self.renders
+                .fetch_add(super::ATLAS_REFRESH + 1, Ordering::Relaxed);
+        }
     }
 
     pub(crate) fn renders(&self) -> u64 {
@@ -141,6 +165,7 @@ impl SceneRenderer {
             .state
             .lock()
             .map_err(|_| "VIEW_SURFACE: poisoned scene renderer")?;
+        self.loss.check()?;
         let (renderer, resources) = created(
             &mut state,
             device,
@@ -175,6 +200,8 @@ impl SceneRenderer {
         // Vello reuses buffers uploaded via queue.write_*. A later render call
         // must not replace those uploads before this scene has been submitted.
         queue.submit(before.drain(..).chain([commands]));
+        // A failed submission can leave the staging belt unmapped for the next pass.
+        self.loss.check()?;
         Ok([encode_us, crate::renderer::micros(started)])
     }
 }

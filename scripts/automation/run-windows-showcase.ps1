@@ -298,12 +298,17 @@ function Invoke-ShowcaseSuite {
   if (-not [string]::IsNullOrWhiteSpace($Grep)) {
     $testArguments += @('--grep', $Grep)
   }
+  if ($env:GITHUB_SHA) {
+    $testArguments += @('--arg', "showcaseSha=$env:GITHUB_SHA")
+  }
   if (-not [string]::IsNullOrWhiteSpace($Tag)) {
     $testArguments += @('--tag', $Tag)
   }
   if (-not [string]::IsNullOrWhiteSpace($LastFailed)) {
     # The ids already name this shard's failures; sharding them again would drop some.
     $testArguments += @('--last-failed', $LastFailed)
+  } elseif ($env:SHOWCASE_IDS) {
+    foreach ($id in $env:SHOWCASE_IDS.Split(' ')) { $testArguments += @('--id', $id) }
   } elseif (-not [string]::IsNullOrWhiteSpace($Shard)) {
     $testArguments += @('--shard', $Shard)
   }
@@ -360,6 +365,8 @@ try {
       Push-Location $conformanceRoot
       try {
         $resultDirectory = "test-results/automation/windows"
+        $retry = Join-Path $repoRoot 'scripts\automation\showcase-retry.mjs'
+        Invoke-Checked 'node' @($retry, 'prepare', $resultDirectory)
         # Before the suite: when a run ends the session rebuilds what it queued during the
         # run, and reloading those lxapps races the stress.
         $runRelaunchStress = [string]::IsNullOrWhiteSpace($Shard) -or $Shard.StartsWith('1/')
@@ -371,6 +378,10 @@ try {
         $warnRun = Join-Path $repoRoot 'scripts\automation\warn-showcase-run.mjs'
         $runTitle = "Windows Showcase $Shard".Trim()
         if ($testExitCode -ne 0) {
+          # Keep the journal even when recycling the host itself fails.
+          $lastFailed = & node $retry archive $resultDirectory
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to preserve Windows Showcase first attempt.' }
+          & node $warnRun $runTitle (Join-Path "$resultDirectory-attempt-1" 'report.json') --retry
           # A wedged WebView UI thread surfaces as `request timed out` and
           # kills the suite. Recycle the session once before failing the job.
           Write-Host "Retrying Windows Showcase automation after recycling the session..."
@@ -381,17 +392,6 @@ try {
           Start-ShowcaseSession
           $started = $true
           Set-Location $conformanceRoot
-          # A run that finished reruns only what failed: on a software renderer a few timing
-          # specs fail at random, and a whole-shard retry rarely comes back clean. A cut-off
-          # run, or one that failed without a failing case, reruns in full.
-          $report = Join-Path $resultDirectory 'report.json'
-          & node $warnRun $runTitle $report --retry
-          $lastFailed = ''
-          $first = if (Test-Path -LiteralPath $report) { Get-Content -Raw -LiteralPath $report | ConvertFrom-Json } else { $null }
-          if ($first -and -not $first.partial -and ($first.failed + $first.timeout + $first.xpass) -gt 0) {
-            $lastFailed = Join-Path (Resolve-Path -LiteralPath (Split-Path $resultDirectory)).Path 'windows-attempt-1.json'
-            Copy-Item -LiteralPath $report $lastFailed
-          }
           $testExitCode = Invoke-ShowcaseSuite -ResultDirectory $resultDirectory -LastFailed $lastFailed
         }
 

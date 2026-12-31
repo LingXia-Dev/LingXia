@@ -199,8 +199,15 @@ pub fn attach(
     if existing != 0
         && let Some(presenter) = presenter(existing)?
     {
-        lock(&presenter)?.resume(source, width, height)?;
-        return Ok(existing);
+        // Release the presenter lock before falling through to `rebuild()` on `LOST`.
+        let resumed = lock(&presenter)?.resume(source.clone(), width, height);
+        match resumed {
+            Ok(()) => return Ok(existing),
+            Err(error) if error.starts_with(LOST) => {
+                log::warn!(target: "lingxia_view", "{error}; rebuilding lost presenter {existing}");
+            }
+            Err(error) => return Err(error),
+        }
     }
     if let Some(wait) = lock_down().wait(Instant::now()) {
         return Err(format!(
@@ -234,7 +241,7 @@ pub fn attach(
                 // The kept device was lost while no page used it: start on a new one.
                 Err(error) if error.starts_with(LOST) => {
                     log::warn!(target: "lingxia_view", "{error}; opening a new device");
-                    retained().take();
+                    discard_lost_context()?;
                     open(Default::default(), source, width, height)
                 }
                 opened => opened,
@@ -326,23 +333,38 @@ pub fn suspend(id: u64) {
     }
 }
 
-/// Memory pressure: every page's presenter drops what only speeds up coming frames.
+/// Drop shared scratch allocations and transient caches without losing the last frame.
 pub fn release_transient() {
     let _binding = gpu_binding();
     let presenters: Vec<Shared> = registry()
         .map(|surfaces| surfaces.values().cloned().collect())
         .unwrap_or_default();
-    let mut contexts = Vec::new();
     for presenter in presenters {
         if let Ok(mut presenter) = lock(&presenter) {
             presenter.release_transient();
-            contexts.push(presenter.context());
         }
     }
+    // Pages share the retained domain, which can also outlive the last presenter.
+    let context = retained().clone();
+    if let Some(context) = &context {
+        context.shrink_renderers();
+    }
     drop(_binding);
-    // Pages share one device.
-    if let Some(context) = contexts.pop() {
+    if let Some(context) = context {
         context.reclaim();
+        #[cfg(all(feature = "dev", target_env = "ohos"))]
+        if let Ok(devices) = context.lock() {
+            for handle in &devices.devices {
+                if let Some(report) = handle.device.generate_allocator_report() {
+                    log::info!(
+                        target: "lingxia_view",
+                        "VIEW_GPU_MEMORY live={} reserved={}",
+                        report.total_allocated_bytes,
+                        report.total_reserved_bytes,
+                    );
+                }
+            }
+        }
     }
 }
 
@@ -404,9 +426,28 @@ pub fn reset() -> Result<(), String> {
     rebuild()
 }
 
+// GPU.write() excludes imports. Every shared presenter uses the retained
+// domain, even when its window is suspended. Context::lock recovers poison.
+fn discard_lost_context() -> Result<(), String> {
+    let lost = retained().take();
+    if let Some(context) = lost {
+        let devices: Vec<_> = context
+            .lock()?
+            .devices
+            .iter()
+            .map(|d| d.device.clone())
+            .collect();
+        for device in devices {
+            super::video::discard_device(&device);
+        }
+    }
+    Ok(())
+}
+
 /// [`reset`] for a caller that holds the binding.
 fn rebuild() -> Result<(), String> {
     video_surfaces().clear();
+    discard_lost_context()?;
     let presenters: Vec<(u64, Shared)> = registry()?
         .iter()
         .map(|(id, presenter)| (*id, presenter.clone()))

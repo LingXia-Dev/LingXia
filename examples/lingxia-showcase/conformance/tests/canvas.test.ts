@@ -62,7 +62,11 @@ async function checkContext(t: Fixture) {
   await check.scrollIntoView();
   // Let the grid finish presenting the scroll before timing the single tap.
   await t.app.view.settled();
+  const before = await state(t, 'lab-calls-runs');
+  expect(before).toMatch(/^renders=\d+ draws=\d+$/);
   await check.click();
+  await expect(t.app.view.testId('lab-calls-hits')).not.toHaveAttribute('data-state', '');
+  expect(await state(t, 'lab-calls-runs'), 'checking state leaves the drawing grids alone').toBe(before);
 }
 
 // What one press of Check reports: each value the context ignored, once.
@@ -404,7 +408,6 @@ test('hit tests, measured text and the text settings read back as the standard d
   expectErrors: CHECK_REPORTS,
 }, async (t) => {
   await checkContext(t);
-  await expect(t.app.view.testId('lab-calls-hits')).not.toHaveAttribute('data-state', '');
   expect(await state(t, 'lab-calls-hits')).toBe([
     'in=true,false', 'ring=true,false',
     // Half the 4-point line width each side of the edge.

@@ -700,6 +700,8 @@ struct Main<F> {
     moving: bool,
     /// When the last frame was queued behind an acknowledgement; one per instant.
     animation_queued_at: Duration,
+    /// At most one outstanding check for a quiet interval per page.
+    collection_wake: Option<PageTicket>,
     bootstrap_timer: u64,
     reveal: reveal::Reveal,
     telemetry: telemetry::Telemetry,
@@ -1013,6 +1015,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     animating: false,
                     moving: false,
                     animation_queued_at: Duration::ZERO,
+                    collection_wake: None,
                     bootstrap_timer: 0,
                     reveal: Default::default(),
                     telemetry: Default::default(),

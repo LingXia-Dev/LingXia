@@ -52,7 +52,21 @@ pub(super) fn window_closed(window: u64) {
     }
 }
 
-/// Main thread: the app went to the background or memory runs low.
+/// Main thread: startup owns the initial prewarm, after the home window is ready.
+pub(super) fn foreground_changed(foreground: bool) {
+    let Some(feedback) = FEEDBACK.get() else {
+        return;
+    };
+    if foreground {
+        let home =
+            lingxia_host_config::home_app_id().filter(|_| lingxia_host_config::home_presented());
+        feedback.restore_hidden(home);
+    } else {
+        feedback.release_layers(Some(WINDOW));
+    }
+}
+
+/// Main thread: memory runs low.
 pub(super) fn release() {
     if let Some(feedback) = FEEDBACK.get() {
         feedback.release();
@@ -75,9 +89,10 @@ impl WindowOverlays for HarmonyOverlays {
     ) -> Result<Box<dyn OverlaySurface>, String> {
         let token = NEXT.fetch_sub(1, Ordering::Relaxed);
         overlays().insert(token, logic);
+        // Queue `overlayOpen` directly so ArkTS starts sub-window creation without waiting for an
+        // extra main-thread hop; FIFO priority keeps it ahead of all later events from `Page::new`.
+        arkts(token, "overlayOpen", "");
         lingxia_view_harmony::post_main(Box::new(move || {
-            // ArkTS must know the token before the host's first events, sent during creation.
-            arkts(token, "overlayOpen", "");
             let created = Page::new(token, Arc::new(Bridge), WORKER, true).and_then(|page| {
                 page.set_see_through();
                 page.with_host(|host| {

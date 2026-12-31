@@ -111,6 +111,32 @@ fn a_page_drawn_off_the_device_scale_shows_again_after_hide_and_capture() {
     }
 }
 
+#[test]
+fn a_suspended_presenter_draws_on_a_replacement_layer() {
+    if unsafe { MTLCreateSystemDefaultDevice() }.is_null() {
+        return;
+    }
+    let display = stat_page();
+    let mut id = 0;
+    for revision in 1..=2 {
+        let layer = send0(unsafe { objc_getClass(c"CAMetalLayer".as_ptr()) }, c"new");
+        let owner = Arc::new(Layer(NonNull::new(layer).unwrap()));
+        let held = Arc::downgrade(&owner);
+        let attached = surfaces::attach(SurfaceSource::Layer(owner), 200, 200, id).unwrap();
+        if id != 0 {
+            assert_eq!(attached, id);
+        }
+        id = attached;
+        assert!(show(id, revision, &display));
+        surfaces::trim(id);
+        assert!(held.upgrade().is_some());
+        surfaces::suspend(id);
+        assert!(held.upgrade().is_none());
+        send0(layer, c"release");
+    }
+    surfaces::detach(id);
+}
+
 /// A covered window presents too, so its drawables may not come back: acquiring one times
 /// out, and the present is refused, instead of blocking the render thread for good.
 #[test]

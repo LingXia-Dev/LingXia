@@ -1,7 +1,60 @@
 //! wgpu instance, devices and window surfaces, requested at what the renderer binds.
 
 use crate::renderer::sentinel;
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 use wgpu::util::TextureBlitter;
+
+#[derive(Clone, Default)]
+pub(super) struct DeviceLoss(Arc<AtomicBool>);
+
+impl DeviceLoss {
+    fn observe(&self, reason: wgpu::DeviceLostReason) {
+        if reason == wgpu::DeviceLostReason::Unknown {
+            self.0.store(true, Ordering::Release);
+        }
+    }
+
+    pub(super) fn check(&self) -> Result<(), String> {
+        if self.0.load(Ordering::Acquire) {
+            return Err(super::DEVICE_LOST.into());
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn loss_reaches_every_presenter_before_the_next_staged_upload() {
+    let context = super::Context::default();
+    let first = super::Presenter::headless(context.clone()).unwrap();
+    let second = super::Presenter::headless(context.clone()).unwrap();
+    let (device, queue) = first.device_queue().unwrap();
+    let signal = context.lock().unwrap().devices[first.device_id]
+        .loss
+        .clone();
+    signal.observe(wgpu::DeviceLostReason::Unknown);
+    assert!(matches!(first.device_queue(), Err(error) if error == super::DEVICE_LOST));
+    let result: Result<(), String> =
+        second
+            .renderer
+            .with_resources(&device, &queue, 16, 16, |_| {
+                panic!("a renderer used a lost device")
+            });
+    assert_eq!(result, Err(super::DEVICE_LOST.into()));
+}
+
+#[test]
+fn only_an_unexpected_loss_invalidates_a_devices_renderers() {
+    let loss = DeviceLoss::default();
+    let renderer = loss.clone();
+    loss.observe(wgpu::DeviceLostReason::Destroyed);
+    assert!(renderer.check().is_ok());
+    loss.observe(wgpu::DeviceLostReason::Unknown);
+    assert_eq!(renderer.check().unwrap_err(), super::DEVICE_LOST);
+    assert!(DeviceLoss::default().check().is_ok());
+}
 
 /// What the renderer's pipelines bind, at most per stage: five sampled textures, one
 /// sampler, one uniform buffer, four bind groups, no storage buffers or compute. Surfaces
@@ -35,6 +88,7 @@ pub(crate) struct DeviceHandle {
     adapter: wgpu::Adapter,
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
+    pub(super) loss: DeviceLoss,
 }
 
 const NO_DEVICE: &str = "VIEW_SURFACE: no compatible GPU device";
@@ -179,12 +233,12 @@ impl Devices {
             // With three buffers a HarmonyOS present at vsync waits for the compositor to free one.
             desired_maximum_frame_latency: if cfg!(target_env = "ohos") { 3 } else { 2 },
             alpha_mode: match transparent_alpha_mode {
-                Some(mode) if source.fixed_alpha() => mode,
+                Some(mode) if source.fixed_alpha() || source.initial_transparent() => mode,
                 _ => wgpu::CompositeAlphaMode::Auto,
             },
             view_formats: vec![],
         };
-        configure(&surface, &handle.device, &config)?;
+        configure(&surface, handle, &config)?;
         source.configured();
         Ok(RenderSurface {
             targets: None,
@@ -213,7 +267,7 @@ impl Devices {
         surface.config.alpha_mode = desired;
         configure(
             &surface.surface,
-            &self.devices[surface.dev_id].device,
+            &self.devices[surface.dev_id],
             &surface.config,
         )?;
         Ok(true)
@@ -225,14 +279,17 @@ impl Devices {
         width: u32,
         height: u32,
     ) -> Result<(), String> {
-        let device = &self.devices[surface.dev_id].device;
         surface.config.width = width;
         surface.config.height = height;
         // Direct targets are allocated lazily only when a frame draws without `Compositor`,
         // avoiding two unused full-window texture allocations per resize step on composited pages.
         surface.targets = None;
         surface.parked = None;
-        configure(&surface.surface, device, &surface.config)
+        configure(
+            &surface.surface,
+            &self.devices[surface.dev_id],
+            &surface.config,
+        )
     }
 
     /// Configures a hidden surface at 1x1 until it draws again, freeing its full-size
@@ -247,7 +304,7 @@ impl Devices {
         surface.parked = Some(size);
         configure(
             &surface.surface,
-            &self.devices[surface.dev_id].device,
+            &self.devices[surface.dev_id],
             &surface.config,
         )
     }
@@ -292,6 +349,7 @@ impl Devices {
             None => (!self.devices.is_empty()).then_some(0),
         };
         if let Some(id) = existing {
+            self.devices[id].loss.check()?;
             let driver = self.devices[id].record();
             return sentinel::arm(&driver)
                 .then_some(id)
@@ -396,9 +454,14 @@ impl Devices {
                 }
             },
         };
+        // wgpu may report loss synchronously inside submit, with renderer locks held.
+        let loss = DeviceLoss::default();
+        let signal = loss.clone();
+        device.set_device_lost_callback(move |reason, _| signal.observe(reason));
         // Page WebGPU devices open on the adapter the UI device runs on.
         crate::webgpu::adapter::publish(&self.instance, &adapter);
         self.devices.push(DeviceHandle {
+            loss,
             adapter,
             device,
             queue,
@@ -468,11 +531,17 @@ pub(crate) fn video_device(
 /// still carries another surface refuses one while it rotates.
 fn configure(
     surface: &wgpu::Surface<'_>,
-    device: &wgpu::Device,
+    handle: &DeviceHandle,
     config: &wgpu::SurfaceConfiguration,
 ) -> Result<(), String> {
-    let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
+    handle.loss.check()?;
+    let device = &handle.device;
+    let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let oom = device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
     surface.configure(device, config);
+    let oom = pollster::block_on(oom.pop());
+    let validation = pollster::block_on(validation.pop());
+    configure_result(&handle.loss, oom.or(validation))?;
     // A covered window presents too, and its drawables may not come back: an acquire then
     // times out (refused, and the page holds) rather than blocking every page's render thread.
     #[cfg(target_vendor = "apple")]
@@ -481,7 +550,19 @@ fn configure(
         let layer = hal.render_layer().lock();
         let _: () = unsafe { objc2::msg_send![&**layer, setAllowsNextDrawableTimeout: true] };
     }
-    match pollster::block_on(scope.pop()) {
+    Ok(())
+}
+
+fn configure_result(loss: &DeviceLoss, error: Option<wgpu::Error>) -> Result<(), String> {
+    // wgpu-core loses the device on a swapchain OOM and also reports a scoped error.
+    // Keep the cause in the log: frame recovery matches DEVICE_LOST exactly.
+    if let Some(error @ wgpu::Error::OutOfMemory { .. }) = &error {
+        log::warn!(target: "lingxia_view", "Surface::configure: {error}");
+        loss.observe(wgpu::DeviceLostReason::Unknown);
+    }
+    // A driver reset can reach only the callback, with neither scope reporting it.
+    loss.check()?;
+    match error {
         None => Ok(()),
         Some(error) => Err(format!("{SURFACE_REFUSED}: {error}")),
     }
@@ -525,6 +606,38 @@ pub(crate) fn target_view(device: &wgpu::Device, width: u32, height: u32) -> wgp
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn swapchain_oom_invalidates_the_shared_device_even_before_the_callback() {
+        let loss = DeviceLoss::default();
+        let other = loss.clone();
+        let oom = wgpu::Error::OutOfMemory {
+            source: "swapchain allocation".into(),
+        };
+        let result = configure_result(&loss, Some(oom));
+        assert_eq!(result, Err(super::super::DEVICE_LOST.into()));
+        assert_eq!(other.check(), result);
+    }
+
+    #[test]
+    fn a_surface_refusal_is_retryable_only_while_the_device_is_live() {
+        let loss = DeviceLoss::default();
+        let refused = || wgpu::Error::Validation {
+            source: "window".into(),
+            description: "Invalid surface".into(),
+        };
+        let error = configure_result(&loss, Some(refused())).unwrap_err();
+        assert_eq!(error, format!("{SURFACE_REFUSED}: Invalid surface"));
+        assert!(configure_result(&loss, None).is_ok());
+
+        loss.observe(wgpu::DeviceLostReason::Unknown);
+        for error in [None, Some(refused())] {
+            assert_eq!(
+                configure_result(&loss, error),
+                Err(super::super::DEVICE_LOST.into())
+            );
+        }
+    }
 
     #[test]
     fn an_adapter_without_storage_buffers_meets_the_renderer_limits() {

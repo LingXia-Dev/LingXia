@@ -74,7 +74,7 @@ pub struct HarmonyAdapter {
     raster: OnceLock<Arc<Mailbox<(DisplayList, CommitTicket)>>>,
     /// The attached GPU presenter, or 0.
     pub(crate) gpu: AtomicU64,
-    landing: surfaces::Landing,
+    landing: Mutex<surfaces::Landing>,
     target: Mutex<Target>,
     images: Mutex<HashMap<u64, Box<dyn Send>>>,
     highlights: Mutex<[Option<usize>; 2]>,
@@ -301,7 +301,7 @@ impl HarmonyAdapter {
     /// including any bound but not yet handed over.
     pub(crate) fn release_gpu(&self) -> Vec<u64> {
         self.windows.fetch_add(1, Ordering::AcqRel);
-        let mut surfaces = self.landing.release();
+        let mut surfaces = lock(&self.landing).release();
         surfaces.push(self.gpu.swap(0, Ordering::AcqRel));
         surfaces.retain(|surface| *surface != 0);
         surfaces
@@ -315,8 +315,18 @@ impl HarmonyAdapter {
         }
         let gpu = self.gpu.load(Ordering::Acquire);
         self.windows.fetch_add(1, Ordering::AcqRel);
-        // The window goes when this returns: release its surface on the thread that owns GL.
-        crate::render::run_now(move || surfaces::suspend(gpu));
+        // Retire this window's handovers on the render thread, after any bind
+        // already configuring it. A new window can reuse the parked presenter.
+        let landing = std::mem::take(&mut *lock(&self.landing));
+        crate::render::run_now(move || {
+            surfaces::suspend(gpu);
+            for id in landing.release() {
+                if id != gpu {
+                    surfaces::suspend(id);
+                    surfaces::detach(id);
+                }
+            }
+        });
         host.surface_lost();
     }
 
@@ -429,10 +439,11 @@ fn attach_after(
 ) {
     let adapter = host.adapter();
     let existing = adapter.gpu.load(Ordering::Acquire);
+    let transparent = adapter.wants_texture();
     *lock(&adapter.target) = Target::Waiting;
     let windows = adapter.windows.clone();
     let seen = windows.load(Ordering::Acquire);
-    let landing = adapter.landing.clone();
+    let landing = lock(&adapter.landing).clone();
     let host = host.downgrade();
     crate::render::run(move || {
         // The window went while this waited; binding it would swap into a dead window.
@@ -440,7 +451,8 @@ fn attach_after(
             return;
         }
         let attached = surfaces::attach(
-            SurfaceSource::window(Arc::new(SharedWindow(window.clone()))),
+            SurfaceSource::window(Arc::new(SharedWindow(window.clone())))
+                .with_transparent(transparent),
             width,
             height,
             existing,
@@ -464,18 +476,15 @@ fn attach_after(
             return;
         }
         dispatch::post_main(Box::new(move || {
-            // The page dropped meanwhile and detached it.
+            // A destroyed window already retired its pending bindings. A late
+            // result must never suspend or replace the next window's presenter.
+            if windows.load(Ordering::Acquire) != seen {
+                return;
+            }
             if let Ok(id) = attached
                 && !landing.take(id)
             {
                 return;
-            }
-            // The window went after the bind: `surface_destroyed` could not suspend a presenter
-            // it had not been handed, and presenting to that window fails.
-            if let Ok(id) = attached
-                && windows.load(Ordering::Acquire) != seen
-            {
-                crate::render::run(move || surfaces::suspend(id));
             }
             let Some(host) = host.upgrade() else { return };
             let adapter = host.adapter();

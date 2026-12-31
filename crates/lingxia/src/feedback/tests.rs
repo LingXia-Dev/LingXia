@@ -950,6 +950,50 @@ fn a_prewarmed_layer_waits_hidden_and_the_first_toast_shows_it() {
 }
 
 #[test]
+fn foreground_restores_only_the_hidden_layer_released_on_background() {
+    let f = Fixture::keeping();
+    f.feedback.restore_hidden(Some("app.a"));
+    assert_eq!(f.opened(), 0, "startup owns the initial prewarm");
+    f.feedback.prewarm("app.a", 1);
+    f.feedback.release_layers(Some(MAIN));
+    f.feedback.release_layers(Some(MAIN));
+    assert_eq!(f.closed(), 1);
+    f.feedback.restore_hidden(Some("app.a"));
+    f.feedback.restore_hidden(Some("app.a"));
+    assert_eq!(f.opened(), 2);
+    assert_eq!(*f.surface(1).shown.lock().unwrap(), [false]);
+
+    f.feedback.toast("app.a", toast("Saved", None)).unwrap();
+    assert_eq!(*f.surface(1).shown.lock().unwrap(), [false, true]);
+    f.feedback.release_layers(Some(MAIN));
+    f.feedback.hide_toast("app.a");
+    f.fire(CLOSE_AFTER);
+    assert_eq!(f.closed(), 2, "the busy layer closed after its exit");
+    f.feedback.restore_hidden(Some("app.a"));
+    assert_eq!(f.opened(), 2, "a busy layer was not prewarmed");
+}
+
+#[test]
+fn pressure_or_window_loss_cancels_a_pending_prewarm() {
+    for reason in ["pressure", "closed", "moved", "not ready"] {
+        let f = Fixture::keeping();
+        f.feedback.prewarm("app.a", 1);
+        f.feedback.release_layers(Some(MAIN));
+        match reason {
+            "pressure" => f.feedback.release(),
+            "closed" => f.feedback.window_closed(MAIN),
+            "moved" => {
+                let mut placement = f.overlays.placement.lock().unwrap();
+                placement.insert("app.a".into(), SIDE);
+            }
+            _ => f.feedback.restore_hidden(None),
+        }
+        f.feedback.restore_hidden(Some("app.a"));
+        assert_eq!(f.opened(), 1, "{reason}");
+    }
+}
+
+#[test]
 fn a_host_that_cannot_keep_a_layer_hidden_opens_none_ahead() {
     let f = Fixture::new();
     f.feedback.prewarm("app.a", 1);

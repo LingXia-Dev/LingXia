@@ -718,7 +718,7 @@ fn render(
         .chain(draw.page_glyphs.iter().cloned())
         .chain(glyph_images.values().cloned());
     let mut bindings = draw.images.bindings(draw.device, draw.queue, pixels);
-    super::video::bind(display, &mut bindings);
+    super::video::bind(display, draw.device, &mut bindings);
     let texture = draw.device.create_texture(&wgpu::TextureDescriptor {
         label: Some("LingXia video layers"),
         size: wgpu::Extent3d {
@@ -767,7 +767,7 @@ pub(crate) fn redraw(
 ) -> bool {
     let mut groups = Vec::with_capacity(plan.quads.len());
     for quad in &plan.quads {
-        let Some(view) = super::video::frame_view(&quad.player) else {
+        let Some(view) = super::video::frame_view(&quad.player, device) else {
             return false;
         };
         groups.push(pipelines.texture(device, &view));

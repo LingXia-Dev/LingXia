@@ -18,7 +18,7 @@ Options:
                     A prerelease version publishes under its first identifier
                     as the dist-tag (0.31.0-preview.1 -> `preview`), never `latest`.
   --publish         Publish to npm registry.
-  --dry-run         Build + npm pack --dry-run.
+  --dry-run         Build, pack and install in a clean project without publishing.
   -h, --help        Show help.
 EOF
 }
@@ -284,6 +284,8 @@ install_packages_workspace() {
 }
 
 install_packages_workspace
+packed_dir=$(mktemp -d)
+trap 'rm -rf "$packed_dir"' EXIT
 
 for target in "${targets[@]}"; do
   dir="$(pkg_dir "$target")"
@@ -315,10 +317,10 @@ for target in "${targets[@]}"; do
     (cd "$dir" && npm run "$build_script")
   fi
 
-  if [[ "$DRY_RUN" -eq 1 ]]; then
-    (cd "$dir" && npm pack --dry-run)
-    continue
-  fi
+  # Publishing the checked tarball bypasses the directory's prepublishOnly hook.
+  (cd "$dir" && npm run prepublishOnly --if-present)
+  archive=$(node "$ROOT_DIR/scripts/automation/pack-consumer.mjs" "$dir" "$packed_dir")
+  if [[ "$DRY_RUN" -eq 1 ]]; then continue; fi
 
   publish_args=(--access public)
   dist_tag=""
@@ -327,7 +329,7 @@ for target in "${targets[@]}"; do
     dist_tag="${dist_tag%%.*}"
     publish_args+=(--tag "$dist_tag")
   fi
-  (cd "$dir" && npm publish "${publish_args[@]}")
+  (cd "$dir" && npm publish "$archive" "${publish_args[@]}")
   echo "✓ Published $name@$version ${dist_tag:+(dist-tag $dist_tag)}"
 done
 

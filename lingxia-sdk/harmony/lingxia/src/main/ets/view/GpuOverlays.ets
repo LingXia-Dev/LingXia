@@ -50,6 +50,8 @@ class Overlay {
   closed: boolean = false;
   /** Kept for a later show: a new sub-window costs the system a surface. */
   hidden: boolean = false;
+  ready: boolean = false;
+  minimizing: boolean = false;
   /** The page its glass shows, by token. */
   beneath: number | undefined = undefined;
   /** The display its window was sized for, in px. */
@@ -279,7 +281,12 @@ export class GpuOverlays {
     const overlay = new Overlay(page);
     GpuOverlays.clearBar(overlay);
     GpuOverlays.overlays.set(page.token, overlay);
-    GpuOverlays.create(overlay).catch((error: Error) => LxLog.e(TAG, `open failed: ${error.message}`));
+    GpuOverlays.create(overlay).catch((error: Error) => {
+      if (overlay.closed) {
+        return;
+      }
+      LxLog.e(TAG, `open failed: ${error.message}`);
+    });
   }
 
   private static async create(overlay: Overlay): Promise<void> {
@@ -299,12 +306,18 @@ export class GpuOverlays {
       return;
     }
     overlay.win = win;
-    await win.loadContentByName(ROUTE);
-    await GpuOverlays.fit(overlay);
-    await win.setWindowLayoutFullScreen(true);
+    // Overlap independent window setup with content loading; background color needs loaded content.
+    await Promise.all([
+      win.loadContentByName(ROUTE),
+      GpuOverlays.fit(overlay),
+      win.setWindowLayoutFullScreen(true),
+      win.setWindowFocusable(overlay.focused),
+      win.setWindowTouchable(overlay.blocking),
+    ]);
+    if (overlay.closed) {
+      return;
+    }
     await win.setWindowBackgroundColor('#00000000');
-    await win.setWindowFocusable(overlay.focused);
-    await win.setWindowTouchable(overlay.blocking);
     if (overlay.closed) {
       return;
     }
@@ -314,11 +327,24 @@ export class GpuOverlays {
         .catch((error: Error) => LxLog.w(TAG, `fit: ${error.message}`));
     };
     stage.getMainWindowSync().on('windowRectChange', overlay.follow);
-    if (overlay.hidden) {
+    // ArkUI creates the XComponent surface only on show. Present the empty,
+    // transparent page once without taking touches or focus.
+    if (!overlay.hidden) {
+      GpuOverlays.place(overlay);
+    }
+    await win.showWindow();
+    if (overlay.closed) {
       return;
     }
-    GpuOverlays.place(overlay);
-    await win.showWindow();
+    overlay.ready = true;
+    if (overlay.hidden) {
+      GpuPages.reveal(overlay.page, () => {
+        if (!overlay.closed && overlay.hidden) {
+          GpuOverlays.minimize(overlay);
+        }
+      });
+      return;
+    }
     GpuOverlays.place(overlay);
     if (overlay.focused) {
       GpuOverlays.shiftFocus(overlay, true);
@@ -333,8 +359,10 @@ export class GpuOverlays {
       return;
     }
     overlay.size = [info.width, info.height];
-    await win.resize(info.width, info.height);
-    await win.moveWindowTo(0, 0);
+    await Promise.all([
+      win.resize(info.width, info.height),
+      win.moveWindowTo(0, 0),
+    ]);
   }
 
   /** Page `token` was laid out: an overlay's own, or one that overlays look at. */
@@ -414,8 +442,22 @@ export class GpuOverlays {
     GpuOverlays.input(token, false);
     GpuOverlays.focus(token, false);
     overlay.hidden = true;
-    // A child window's minimize hides it until showWindow.
-    overlay.win?.minimize().catch((error: Error) => LxLog.e(TAG, `hide: ${error.message}`));
+    GpuOverlays.minimize(overlay);
+  }
+
+  private static minimize(overlay: Overlay): void {
+    const win = overlay.win;
+    if (!overlay.ready || overlay.minimizing || win === null) {
+      return;
+    }
+    // A real toast can arrive while the empty window is being minimized.
+    overlay.minimizing = true;
+    win.minimize().catch((error: Error) => LxLog.e(TAG, `hide: ${error.message}`)).finally(() => {
+      overlay.minimizing = false;
+      if (!overlay.closed && !overlay.hidden) {
+        GpuOverlays.showReady(overlay);
+      }
+    });
   }
 
   static show(token: number): void {
@@ -424,6 +466,12 @@ export class GpuOverlays {
       return;
     }
     overlay.hidden = false;
+    if (overlay.ready && !overlay.minimizing) {
+      GpuOverlays.showReady(overlay);
+    }
+  }
+
+  private static showReady(overlay: Overlay): void {
     GpuOverlays.place(overlay);
     overlay.win?.showWindow()
       .then(() => GpuOverlays.place(overlay))

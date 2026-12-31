@@ -36,14 +36,31 @@ test('composites take one Tab stop, arrows move between items and tabs activate 
 test('focus-visible paints after a key moves focus and clears after a finger tap', { start: openDemo('focus') }, async (t) => {
   const view = t.app.view;
   const ring = view.testId('lab-focus-visible');
+  const open = view.testId('lab-focus-open');
+  const accent = await fillOf(t, open);
   const plain = await fillOf(t, ring);
-  await view.testId('lab-focus-open').press('Tab');
+  await open.press('Tab');
   await expect(ring).toBeFocused();
-  const keyed = await fillOf(t, ring);
-  expect(apart(keyed, plain) ? 'painted' : `plain ${JSON.stringify({ keyed, plain })}`).toBe('painted');
-  // A finger, not click(): a click activates without touching keyboard focus, so the ring would stay.
-  await (await view.touch(ring)).up();
-  await expect.poll(async () => apart(await fillOf(t, ring), plain), { timeout: 3_000 }).toBe(false);
+  // Focus may already have moved while the compositor still shows the previous frame.
+  // Require the primary button's fill, then the original fill, without sending another key.
+  const keyed: number[][] = [], tapped: number[][] = [];
+  try {
+    await expect.poll(async () => {
+      const pixel = await fillOf(t, ring);
+      keyed.push(pixel);
+      return apart(pixel, plain) && !apart(pixel, accent);
+    }, { timeout: 3_000 }).toBe(true);
+    await expect(ring).toBeFocused();
+    // A click activates without touching keyboard focus, so use a finger.
+    await (await view.touch(ring)).up();
+    await expect.poll(async () => {
+      const pixel = await fillOf(t, ring);
+      tapped.push(pixel);
+      return !apart(pixel, plain) && apart(pixel, accent);
+    }, { timeout: 3_000 }).toBe(true);
+  } finally {
+    await t.attach('focus-pixels', { plain, accent, keyed, tapped });
+  }
 });
 
 test('a hint shows after a key rests focus on its trigger and Escape hides it', { start: openDemo('focus') }, async (t) => {

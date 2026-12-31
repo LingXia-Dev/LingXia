@@ -5,7 +5,7 @@ use crate::{
     renderer::gpu::kawase::{self, KawaseBlurPass},
     renderer::gpu::liquid_glass::{GlassPassParams, LiquidGlassPass},
     renderer::gpu::pass::{SceneRenderer, Target},
-    scene::composite::{Backend, Extent, Layer},
+    scene::composite::{Backend, Extent, Layer, Step},
     scene::glass::{GlassShape, GlassTier, ResolvedGlassMaterial, union_bounds},
     scene::node::ClipSnapshot,
 };
@@ -37,7 +37,7 @@ pub struct CompositeStats {
     /// Renderer encode and submit of the draws.
     pub encode_us: u64,
     pub submit_us: u64,
-    /// Queue submits besides the draws': clears, copies, saturation.
+    /// Queue submits besides the draws': clears, copies, standalone filters.
     pub submits: u32,
     pub clears: u32,
     pub copies: u32,
@@ -336,7 +336,8 @@ impl Compositor {
             draw,
             backdrops,
             uncleared: Vec::new(),
-            glass_commands: Vec::new(),
+            filter_commands: Vec::new(),
+            filter_leases: Vec::new(),
             pending: Vec::new(),
             targets: Vec::new(),
             reaches,
@@ -347,10 +348,7 @@ impl Compositor {
             Ok::<_, String>(surface)
         });
         // A rejected frame can still have published sharp/blur cache entries.
-        if !gpu.glass_commands.is_empty() {
-            queue.submit(gpu.glass_commands.drain(..));
-            gpu.resources.stats.submits += 1;
-        }
+        gpu.flush_filters()?;
         let surface = result?;
         for (target, record) in gpu.targets.iter().zip(&mut gpu.resources.draws) {
             if target.same(&surface) {
@@ -410,19 +408,12 @@ impl Compositor {
         let backdrops = crate::renderer::backdrop_cache::keys(&plan, display, true);
         // Scrolling under glass gives it a new key each frame, and an old one does not return.
         self.glass_blurs.retain(|key| backdrops.contains(key));
-        let glasses = plan
+        let filters = plan
             .steps()
             .iter()
-            .filter(|step| {
-                matches!(
-                    step,
-                    crate::scene::composite::Step::Push(
-                        Layer::Backdrop { .. } | Layer::LiquidGlass { .. }
-                    )
-                )
-            })
+            .filter(|step| matches!(step, Step::Push(Layer::Backdrop { .. })))
             .count();
-        let reaches = if glasses > 1 {
+        let reaches = if backdrops.len() > 1 {
             display.reaches()?
         } else {
             Vec::new()
@@ -481,13 +472,14 @@ impl Compositor {
                         .map(|bitmap| bitmap.pixels().clone())
                         .chain(glyph_images.values().cloned()),
                 );
-                crate::renderer::gpu::video::bind(display, bindings);
+                crate::renderer::gpu::video::bind(display, device, bindings);
                 Ok(())
             },
             backdrops,
             kept,
             reaches,
         );
+        self.backdrops.finish_gpu_frame(filters);
         self.glass_light_pos = None;
         self.glass_press_glow = None;
         self.underlay = None;
@@ -519,9 +511,11 @@ struct Gpu<'a, F> {
     uncleared: Vec<Surface>,
     /// Work recorded for a surface and not drawn yet: one pass draws it when the surface is read.
     pending: Vec<Pending>,
-    // Glass binds private uniforms. Submit it ahead of the next consumer, in
-    // the same queue call, without deferring Vello's shared scratch uploads.
-    glass_commands: Vec<wgpu::CommandBuffer>,
+    // Glass, blur and saturation bind private uniforms. Submit them before the
+    // next consumer in the same call. Vello's shared uploads cannot be deferred.
+    filter_commands: Vec<wgpu::CommandBuffer>,
+    // Keep a blur's scratch and inputs out of the pool until submission.
+    filter_leases: Vec<Surface>,
     /// Each draw's target, beside its record, to mark the output's draws once it is known.
     targets: Vec<Surface>,
     /// What each drawn index can touch; empty when no second backdrop could profit.
@@ -612,14 +606,32 @@ impl Pending {
 impl<F> Gpu<'_, F> {
     fn blank_surface(&mut self, extent: Extent) -> Result<Surface, String> {
         let (width, height) = size(extent);
-        let surface = self.resources.pool.lease(self.device, width, height)?;
+        let surface = self.overwritten(width, height)?;
         self.uncleared.push(surface.clone());
         Ok(surface)
     }
 
-    /// A pooled surface for a target the next pass overwrites entirely: no clear pass, no submit.
+    /// Only hold filter temporaries while the next surface still fits.
     fn overwritten(&mut self, width: u16, height: u16) -> Result<Surface, String> {
-        self.resources.pool.lease(self.device, width, height)
+        let lease = self.resources.pool.lease(self.device, width, height);
+        if lease.is_err() && !self.filter_leases.is_empty() {
+            self.flush_filters()?;
+            return self.resources.pool.lease(self.device, width, height);
+        }
+        lease
+    }
+
+    fn flush_filters(&mut self) -> Result<(), String> {
+        self.resources.renderer.loss.check()?;
+        if self.filter_commands.is_empty() {
+            return Ok(());
+        }
+        let started = std::time::Instant::now();
+        self.queue.submit(self.filter_commands.drain(..));
+        self.resources.stats.other_submit_us += crate::renderer::micros(started);
+        self.resources.stats.submits += 1;
+        self.filter_leases.clear();
+        self.resources.renderer.loss.check()
     }
 
     /// The recording for `target`, started if there is none.
@@ -715,12 +727,9 @@ impl<F> Gpu<'_, F> {
             occlusion_query_set: None,
             multiview_mask: None,
         }));
-        let started = std::time::Instant::now();
-        self.queue
-            .submit(self.glass_commands.drain(..).chain([encoder.finish()]));
-        self.resources.stats.other_submit_us += crate::renderer::micros(started);
+        self.filter_commands.push(encoder.finish());
+        self.flush_filters()?;
         self.resources.stats.clears += 1;
-        self.resources.stats.submits += 1;
         Ok(())
     }
 
@@ -761,8 +770,9 @@ impl<F> Gpu<'_, F> {
                 depth: Some(&depth),
                 init,
             },
-            &mut self.glass_commands,
+            &mut self.filter_commands,
         )?;
+        self.filter_leases.clear();
         let stats = &mut self.resources.stats;
         stats.draws += 1;
         stats.draw_pixels += pixels;
@@ -925,13 +935,10 @@ where
             target.texture().as_image_copy(),
             source.texture().size(),
         );
-        let started = std::time::Instant::now();
-        self.queue
-            .submit(self.glass_commands.drain(..).chain([encoder.finish()]));
-        self.resources.stats.other_submit_us += crate::renderer::micros(started);
+        self.filter_commands.push(encoder.finish());
+        self.flush_filters()?;
         let stats = &mut self.resources.stats;
         stats.copies += 1;
-        stats.submits += 1;
         stats.copy_pixels += u64::from(size.width) * u64::from(size.height);
         Ok(target)
     }
@@ -1292,6 +1299,10 @@ impl<F> Gpu<'_, F> {
             return Err("VIEW_COMPOSITE: backdrop region outside its source".into());
         }
         let (width, height) = (region.filtered_width, region.filtered_height);
+        // A run of disjoint backdrops should still share a single scratch surface.
+        if !self.filter_leases.is_empty() {
+            self.flush_filters()?;
+        }
         let filtered = self.overwritten(width, height)?;
         let scratch = self.overwritten(width, height)?;
         let colored = if !saturation.is_identity() {
@@ -1329,12 +1340,13 @@ impl<F> Gpu<'_, F> {
                     saturation,
                 )?;
         }
-        let started = std::time::Instant::now();
-        self.queue
-            .submit(self.glass_commands.drain(..).chain([encoder.finish()]));
-        self.resources.stats.other_submit_us += crate::renderer::micros(started);
+        self.filter_commands.push(encoder.finish());
+        self.filter_leases
+            .extend([source.clone(), scratch, filtered.clone()]);
+        if let Some(output) = &colored {
+            self.filter_leases.push(output.clone());
+        }
         let stats = &mut self.resources.stats;
-        stats.submits += 1;
         stats.capture_pixels += u64::from(region.width) * u64::from(region.height);
         stats.filter_pixels += u64::from(width) * u64::from(height);
         Ok(colored.unwrap_or(filtered))
@@ -1367,12 +1379,10 @@ impl<F> Gpu<'_, F> {
                 radius / scale,
                 Edge::Transparent,
             )?;
-        let started = std::time::Instant::now();
-        self.queue
-            .submit(self.glass_commands.drain(..).chain([encoder.finish()]));
-        self.resources.stats.other_submit_us += crate::renderer::micros(started);
+        self.filter_commands.push(encoder.finish());
+        self.filter_leases
+            .extend([source.clone(), scratch, blurred.clone()]);
         let stats = &mut self.resources.stats;
-        stats.submits += 1;
         stats.filter_pixels += u64::from(width) * u64::from(height);
         Ok((blurred, f64::from(scale)))
     }
@@ -1753,7 +1763,7 @@ impl<F> Gpu<'_, F> {
                 output.texture(),
                 &params,
             )?;
-        self.glass_commands.push(encoder.finish());
+        self.filter_commands.push(encoder.finish());
         let elapsed = crate::renderer::micros(started);
         let stats = &mut self.resources.stats;
         stats.glass_pass_us += elapsed;
@@ -1846,6 +1856,81 @@ mod retention_tests {
     use super::Compositor;
     use crate::renderer::gpu::{Context, surface::IDLE_FRAMES};
     use std::sync::Arc;
+
+    #[test]
+    #[ignore = "requires a GPU adapter; run explicitly with --features gpu -- --ignored"]
+    fn overlapping_filters_submit_with_their_consumers() {
+        use crate::renderer::backdrop_tests::{READBACK_STRIDE, readback};
+        use crate::scene::color_filter::Saturation;
+        use crate::scene::composite::{Layer, Plan, Step};
+        use crate::scene::node::ClipSnapshot;
+        use peniko::color::palette::css;
+
+        let domain = Context::default();
+        let mut context = domain.lock().unwrap();
+        let id = pollster::block_on(context.device(None)).expect("GPU adapter required");
+        let device = &context.devices[id].device;
+        let queue = &context.devices[id].queue;
+        let mut compositor = Compositor::new(device);
+        let mut steps = vec![Step::Draw(0..1)];
+        let mut extents = Vec::new();
+        for (top, amount) in [(0u16, 1.0), (32, 0.0), (64, 1.0)] {
+            extents.push([16, top, 80, 96]);
+            steps.push(Step::Push(Layer::Backdrop {
+                clip: ClipSnapshot {
+                    bounds: [16.0, top.into(), 64.0, (96 - top).into()],
+                    radius: 0.0,
+                    radii: None,
+                    transform: None,
+                },
+                paint: 1,
+                blur: 4.0,
+                saturation: Saturation::new(amount).unwrap(),
+                opacity: 1.0,
+            }));
+            steps.push(Step::Pop);
+        }
+        steps.extend([Step::Push(Layer::Blur(2.0)), Step::Draw(1..2), Step::Pop]);
+        extents.push([32, 32, 64, 64]);
+        let plan = Plan::bounded(96, 96, 2, steps, extents).unwrap();
+        let output = compositor
+            .render(&plan, device, queue, |span, _, scene, _| {
+                if span.start == 0 {
+                    scene.set_paint(css::RED);
+                    scene.fill_rect(&kurbo::Rect::new(0.0, 0.0, 96.0, 96.0));
+                    scene.set_paint(css::WHITE);
+                    scene.fill_rect(&kurbo::Rect::new(64.0, 0.0, 96.0, 96.0));
+                } else {
+                    scene.set_paint(css::LIME);
+                    scene.fill_rect(&kurbo::Rect::new(40.0, 40.0, 56.0, 56.0));
+                }
+                Ok(())
+            })
+            .unwrap();
+        let stats = compositor.stats();
+        assert_eq!(stats.backdrop_misses, 3);
+        assert_eq!(stats.draws, 5);
+        assert_eq!(stats.submits, 0);
+        let pixels = readback(device, queue, output.texture());
+        let pixel = |x: usize, y: usize| {
+            let start = y * READBACK_STRIDE as usize + x * 4;
+            &pixels[start..start + 4]
+        };
+        // The staggered clips expose the same red/white edge after each pass.
+        // Each blur spreads more of the red side onto the white side.
+        let [one, two, three] = [16, 48, 80].map(|y| pixel(68, y));
+        assert!(one[0] == 255 && one[1] < 255);
+        assert!(
+            one[0] > two[0] && two[0] > three[0],
+            "{one:?} {two:?} {three:?}"
+        );
+        assert_eq!(pixel(4, 48), [255, 0, 0, 255]);
+        let gray = pixel(28, 48);
+        assert_eq!(gray[3], 255);
+        assert!(gray[0] > 0 && gray[0] == gray[1] && gray[1] == gray[2]);
+        assert!(pixel(39, 48)[1] > gray[1] && pixel(39, 48)[1] < pixel(48, 48)[1]);
+        assert!(pixel(48, 48)[1] > 240);
+    }
 
     #[test]
     #[ignore = "requires a GPU adapter; run explicitly with --features gpu -- --ignored"]

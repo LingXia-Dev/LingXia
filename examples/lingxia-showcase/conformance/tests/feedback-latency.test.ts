@@ -37,7 +37,10 @@ test('a toast after the layer closed shows on the surface it kept, in one frame 
   }
   const latency: number[] = [];
   const work: number[] = [];
+  const presents: { firstMs: number | null; workerQueueUs: number; frames: number }[] = [];
   const surfaces = new Set<number>();
+  let firstPaint: { calledAt: number; presentedAt: number } | null = null;
+  let firstSample: unknown;
   let profile: string | undefined;
   for (let round = 0; round < ROUNDS; round++) {
     await t.waitFor(layerClosed, { until: closed => closed, timeout: 15_000 });
@@ -59,15 +62,28 @@ test('a toast after the layer closed shows on the surface it kept, in one frame 
       throw new Error(`${error.message}; round ${round}, front ${front}, layer ${JSON.stringify(state)}, uiFrame: ${lastError}`);
     });
     await expect(app.feedback.view.testId('lx-toast')).toContainText(`Toast ${round}`, { timeout: 10_000 });
+    const first = shown!.firstPresentEpochMs;
+    if (round === 0 && shown) {
+      // The latest frame can include animation time after the layer first appeared.
+      firstSample = {
+        openToFirstMs: shown.firstPresentAt, openToLastMs: shown.lastPresentAt,
+        stagesMs: shown.stagesMs, presentUs: 'presentUs' in shown ? shown.presentUs : null,
+      };
+    }
+    if (round === 0 && first !== null && first > 0) firstPaint = { calledAt, presentedAt: first };
+    // A prewarmed layer already presented before the call. Keep the observed
+    // latency and record when a fresh surface supplies an actual first frame.
+    presents.push({ firstMs: first !== null && first >= calledAt ? first - calledAt : null,
+      workerQueueUs: shown!.workerQueueUs.last, frames: shown!.frames });
     latency.push(shown!.lastPresentEpochMs! - calledAt);
     work.push(shown!.evalMs.last);
     // One page for the run: its first present stays the same while the surface is kept.
     surfaces.add(shown!.firstPresentAt!);
     profile = shown!.profile;
   }
-  const sorted = [...latency].sort((a, b) => a - b);
-  const summary = `first ${latency[0]} ms, later p50 ${sorted[Math.floor(ROUNDS / 2)]}, max ${sorted[ROUNDS - 1]} ms · View work max ${Math.max(...work)} ms · ${surfaces.size} surface(s)`;
-  await t.attach('toast-latency', { latencyMs: latency, workMs: work, surfaces: surfaces.size });
+  const sorted = latency.slice(1).sort((a, b) => a - b);
+  const summary = `first ${latency[0]} ms, later p50 ${sorted[Math.floor(sorted.length / 2)]}, max ${Math.max(...latency)} ms · View work max ${Math.max(...work)} ms · ${surfaces.size} surface(s)`;
+  await t.attach('toast-latency', { latencyMs: latency, presents, workMs: work, surfaces: surfaces.size, firstPaint, firstSample });
   expect(surfaces.size, summary).toBe(1);
   // The bars hold for a release core; a debug one that misses them reports what it measured.
   const fast = latency[0] <= FIRST_BUDGET_MS && Math.max(...work.slice(1)) <= FRAME_BUDGET_MS;

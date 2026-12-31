@@ -1,6 +1,8 @@
 name: CI
 
 on:
+  schedule:
+    - cron: '27 8 * * *'
   push:
     branches: [main]
     # The site is built and deployed on its own; it links to no workspace code.
@@ -33,7 +35,7 @@ on:
         type: string
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.focus || 'auto' }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'schedule' && 'nightly' || inputs.focus || 'auto' }}
   # Superseded PR pushes are cancelled; main runs always finish so their
   # rust-cache gets saved (PRs restore it) — a cancelled main run saves none.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -78,6 +80,7 @@ jobs:
       automation_windows: ${{ steps.compute.outputs.automation_windows }}
       automation_macos: ${{ steps.compute.outputs.automation_macos }}
       windows_matrix: ${{ steps.compute.outputs.windows_matrix }}
+      showcase_plan: ${{ steps.pilot.outputs.plan }}
       automation_types: ${{ steps.compute.outputs.automation_types }}
       templates: ${{ steps.compute.outputs.templates }}
       cli_build: ${{ steps.compute.outputs.cli_build }}
@@ -91,6 +94,9 @@ jobs:
       rust_source: ${{ steps.filter.outputs.rust_source }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          # Include both parents of the PR merge for path selection.
+          fetch-depth: 2
       - uses: dorny/paths-filter@v4
         id: filter
         with:
@@ -331,9 +337,16 @@ jobs:
           node scripts/ci/check-skill-docs.mjs packages/liuli/core/skill --package packages/liuli/core --package packages/liuli/charts --package packages/liuli/jinshu
           # Every Logic API member the docs name exists; reads the checked-in catalogue only.
           node packages/lingxia-logic/scripts/check-doc-refs.mjs
+      - id: routes
+        continue-on-error: true
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+        run: node scripts/automation/showcase-ci.mjs route >> "$GITHUB_OUTPUT"
       - id: compute
         shell: bash
         env:
+          QUALITY_MAC: ${{ steps.routes.outcome != 'success' && 'true' || steps.routes.outputs.macos }}
+          QUALITY_WIN: ${{ steps.routes.outcome != 'success' && 'true' || steps.routes.outputs.windows }}
           CI_F: ${{ steps.filter.outputs.ci }}
           CORE: ${{ steps.filter.outputs.core }}
           CLI: ${{ steps.filter.outputs.cli }}
@@ -382,6 +395,7 @@ jobs:
           # On a release/* PR, every gating + advisory job runs regardless of
           # which paths actually changed.
           rel="$IS_RELEASE"
+          if [[ "$EVENT_NAME" == schedule ]]; then rel=true; fi
           # Ordinary pull requests ignore CI's full-build fan-out.
           rust=$(any "$CORE" "$CLI" "$WEB_RT")
           npm=$(any "$NPM" "$TYPEGEN_SRC")
@@ -419,14 +433,17 @@ jobs:
           # crates/lingxia-logic change (it is the generation source for
           # @lingxia/logic, so Rust-only PRs must still run the drift gate).
           npm=$(any "$rel" "$CI_F" "$npm")
+          if [[ "$tier" == full=true* ]]; then
+            npm=$(any "$npm" "$QUALITY_MAC" "$QUALITY_WIN" "$IS_MAIN_PUSH")
+          fi
           i18n="$I18N"
           # `lingxia new` output: the CLI and its templates, and the packages a scaffold installs.
           templates=$(any "$rel" "$IS_MAIN_PUSH" "$CI_F" "$CLI" "$NPM" "$TYPEGEN_SRC")
 
           automation_full=$(any "$rel" "$IS_MAIN_PUSH" "$AUTOMATION_SHOWCASE" "$AUTOMATION_CI")
           automation_cross_platform=$(any "$AUTOMATION_CROSS_PLATFORM" "$AUTOMATION_TYPES")
-          automation_macos="$AUTOMATION_MACOS"
-          automation_windows="$AUTOMATION_WINDOWS"
+          automation_macos=$(any "$AUTOMATION_MACOS" "$QUALITY_MAC")
+          automation_windows=$(any "$AUTOMATION_WINDOWS" "$QUALITY_WIN")
           automation_frontend_shared="$AUTOMATION_FRONTEND_SHARED"
           automation_react="$AUTOMATION_REACT"
           automation_macos_all=false
@@ -539,6 +556,20 @@ jobs:
             echo "rust_test=$rust_test"
             echo "control_security=$control_security"
           } >> "$GITHUB_OUTPUT"
+
+      - name: Bind Showcase checks to the selected matrix
+        id: pilot
+        continue-on-error: true
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+          NPM: ${{ steps.compute.outputs.npm }}
+          WINDOWS: ${{ steps.compute.outputs.automation_windows }}
+          MACOS: ${{ steps.compute.outputs.automation_macos }}
+          WINDOWS_MATRIX: ${{ steps.compute.outputs.windows_matrix }}
+        run: |
+          shards=$(jq '.include | length' <<< "$WINDOWS_MATRIX")
+          plan=$(SHARDS="$shards" node scripts/automation/showcase-ci.mjs plan)
+          echo "plan=$plan" >> "$GITHUB_OUTPUT"
 
   # ---- Gating jobs (required via ci-success) ----
   workflow-lint:
@@ -732,7 +763,7 @@ jobs:
 
   build-cli-windows:
     needs: [changes, fmt, workflow-lint]
-    if: ${{ needs.changes.outputs.automation_windows == 'true' }}
+    if: ${{ !failure() && !cancelled() && needs.changes.outputs.automation_windows == 'true' }}
     name: Build CLI (windows)
     runs-on: windows-latest
     timeout-minutes: 45
@@ -1310,7 +1341,10 @@ jobs:
       # The only other run of these tests is the advisory rust-test job. `hot-swap` is a
       # superset: dev sessions ship it, and its tests rot when no gate builds them.
       - name: Test lingxia-view (with hot-swap)
-        run: bash scripts/ci/cargo-test-required.sh -p lingxia-view --lib --features hot-swap,gpu
+        run: |
+          bash scripts/ci/cargo-test-required.sh -p lingxia-view --lib --features hot-swap,gpu
+          bash scripts/ci/cargo-test-required.sh -p lingxia-view --test inputs --features hot-swap,gpu
+          bash scripts/ci/cargo-test-required.sh -p lingxia-view --test sliders --features hot-swap,gpu
 
       # Ignored by default for machines without a GPU, so nothing else runs them.
       - name: Test the GPU renderer against the CPU's pixels
@@ -1504,8 +1538,11 @@ jobs:
             || git fetch --no-tags origin "$base"
           node scripts/ci/check-release-notes.mjs "origin/$base" HEAD
 
+      - name: Test Showcase planning and report handling
+        run: node --test scripts/automation/*.test.mjs
+
       - name: Test release tooling
-        run: node --test scripts/release/changelog.test.mjs scripts/release/verify-view-contract.test.mjs scripts/ci/check-release-notes.test.mjs scripts/automation/warn-showcase-run.test.mjs
+        run: node --test scripts/release/changelog.test.mjs scripts/release/verify-view-contract.test.mjs scripts/ci/check-release-notes.test.mjs
 
       # The lxapps' own Logic is what the `lx.*` declarations are actually for.
       # Nothing type-checked it until now, so a change to the public types could
@@ -1692,6 +1729,21 @@ jobs:
           -Shard '${{ matrix.shard }}'
           -Grep $env:WINDOWS_GREP
 
+      - name: Collect Windows pilot results
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          node scripts/automation/showcase-quality.mjs collect --platform windows --shard='${{ matrix.shard }}' \
+            --reports examples/lingxia-showcase/conformance/test-results/automation --dir observations
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        continue-on-error: true
+        with:
+          name: showcase-observations-${{ github.run_attempt }}-windows-${{ matrix.shard_index }}
+          path: observations/*.json
+
       - name: Show session diagnostics
         if: always()
         working-directory: examples/lingxia-showcase
@@ -1722,6 +1774,10 @@ jobs:
   showcase-automation:
     # The longest job of the run: it waits for nothing but the CLI.
     needs: [changes, fmt, workflow-lint, build-cli-macos]
+    outputs:
+      contract: ${{ steps.contract_host.outcome }}
+      gallery: ${{ steps.gallery_host.outcome }}
+      web: ${{ steps.web_host.outcome }}
     name: automation-macos-showcase
     if: ${{ !failure() && !cancelled() && needs.build-cli-macos.result == 'success' && needs.changes.outputs.automation_macos == 'true' }}
     runs-on: macos-latest
@@ -1746,7 +1802,7 @@ jobs:
       - uses: ./.github/actions/resolve-cli
         with:
           fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
-          use-artifact: 'true'
+          use-artifact: ${{ needs.build-cli-macos.result == 'success' && 'true' || 'false' }}
       - uses: ./.github/actions/bootstrap-apple-sdk
         with:
           cli: ./target/debug/lingxia
@@ -1761,6 +1817,8 @@ jobs:
           result_dir="examples/lingxia-showcase/conformance/test-results/automation/macos"
 
           warn="scripts/automation/warn-showcase-run.mjs"
+          retry="scripts/automation/showcase-retry.mjs"
+          node "$retry" prepare "$result_dir"
 
           for attempt in 1 2; do
             # A full run takes up to 1200 s on a slow runner.
@@ -1775,17 +1833,25 @@ jobs:
             fi
 
             # Recycle the whole host process once when WebKit or AX stops responding.
-            if [[ -d "$result_dir" ]]; then
-              mv "$result_dir" "${result_dir}-attempt-${attempt}"
-            fi
-            # A run that finished reruns only what failed; a cut-off run reruns in full.
-            report="$PWD/${result_dir}-attempt-${attempt}/report.json"
-            if [[ -f "$report" ]] && node -e 'const r = require(process.argv[1]); process.exit(!r.partial && r.failed + r.timeout + r.xpass > 0 ? 0 : 1)' "$report"; then
-              export LXDEV_TEST_LAST_FAILED="$report"
-            fi
-            node "$warn" 'macOS Showcase' "$report" --retry || true
+            LXDEV_TEST_LAST_FAILED=$(node "$retry" archive "$result_dir")
+            export LXDEV_TEST_LAST_FAILED
+            node "$warn" 'macOS Showcase' "${result_dir}-attempt-1/report.json" --retry || true
             echo "Retrying macOS Showcase automation after recycling the session..."
           done
+
+      - name: Collect macOS pilot results
+        if: always()
+        continue-on-error: true
+        run: |
+          node scripts/automation/showcase-quality.mjs collect --platform macos \
+            --reports examples/lingxia-showcase/conformance/test-results/automation --dir observations
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        continue-on-error: true
+        with:
+          name: showcase-observations-${{ github.run_attempt }}-macos
+          path: observations/*.json
 
       - name: Show session diagnostics
         if: always()
@@ -1800,6 +1866,36 @@ jobs:
         working-directory: examples/lingxia-showcase
         shell: bash
         run: ../../target/debug/lingxia dev stop || true
+
+      - name: Validate routed Logic requests against OpenAPI
+        id: contract_host
+        if: always() && !cancelled() && contains(needs.changes.outputs.showcase_plan, '"contractHost"')
+        run: |
+          export PATH="$GITHUB_WORKSPACE/target/debug:$PATH"
+          bash scripts/automation/run-showcase-project.sh contract macos
+
+      - name: Exercise Gallery through the Runner
+        id: gallery_host
+        if: always() && !cancelled() && contains(needs.changes.outputs.showcase_plan, '"galleryHost"')
+        run: |
+          export PATH="$GITHUB_WORKSPACE/target/debug:$PATH"
+          # The installed Runner must agree with this checkout's View wire hash.
+          RUNNER_BUILD_PROFILE=debug bash tools/lingxia-runner/macos/install-local-runner.sh
+          bash scripts/automation/run-showcase-project.sh gallery macos
+      - uses: actions/upload-artifact@v6
+        if: always() && steps.gallery_host.outcome == 'success'
+        with:
+          name: showcase-observations-${{ github.run_attempt }}-gallery
+          path: examples/lingxia-showcase/conformance/test-results/gallery/macos/gallery-evidence.json
+          if-no-files-found: error
+
+      - name: Exercise standalone WebView bridge
+        id: web_host
+        if: always() && !cancelled() && contains(needs.changes.outputs.showcase_plan, '"webHost"')
+        run: |
+          export PATH="$GITHUB_WORKSPACE/target/debug:$PATH"
+          npm ci --prefix examples/lingxia-showcase-web
+          bash scripts/automation/run-showcase-project.sh web macos
 
       # A crashed host exits the dev session silently (the jsonl just stops);
       # the runner's crash report is the only stack we get. ReportCrash writes
@@ -2278,6 +2374,11 @@ jobs:
 
   npm-packages:
     needs: [changes, build-cli-linux]
+    outputs:
+      logic_tests: ${{ steps.logic.outcome }}
+      view_tests: ${{ steps.view.outcome }}
+      browser_pages: ${{ steps.browser_pages.outcome }}
+      terminal_settings: ${{ steps.terminal_settings.outcome }}
     # The HarmonyOS SDK's script tests run here, on each push and without its SDK.
     if: ${{ needs.changes.outputs.npm == 'true' || needs.changes.outputs.harmony_sdk == 'true' }}
     name: Packages (workspace build)
@@ -2312,7 +2413,11 @@ jobs:
           # against the published types.
           node lingxia-logic/tests/error-runtime.mjs
           node lingxia-logic/tests/page-runtime.mjs
-          npm test --workspace @lingxia/logic
+
+      - name: Test Logic
+        id: logic
+        working-directory: packages
+        run: npm test --workspace @lingxia/logic
 
       - name: Check the Logic API against its last release
         # A break to what an lxapp or the Control app calls needs a `!` commit. api.json is
@@ -2329,8 +2434,21 @@ jobs:
       - name: Test the HarmonyOS SDK's scripts
         run: node --test lingxia-sdk/harmony/tests/*.test.mjs
 
-      # The test SDK grades every other suite, so its own specs gate here.
+      - uses: ./.github/actions/resolve-cli
+        with:
+          fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+          use-artifact: 'true'
+
+      - name: Prepare Showcase pages for the View compiler tests
+        working-directory: examples/lingxia-showcase/lxapp
+        run: |
+          npm ci
+          ../../../target/debug/lingxia gen types
+
       - name: Test GPU authoring and compiler
+        id: view
+        env:
+          LX_REQUIRE_REAL_APPS: '1'
         working-directory: packages
         run: npm test --workspace @lingxia/view
 
@@ -2373,18 +2491,23 @@ jobs:
         run: npm test --workspace @lingxia/test
 
 
+      # Page rendering needs the compiled translations produced by check.
+      - name: Test Showcase browser pages and Logic
+        id: browser_pages
+        working-directory: examples/lingxia-showcase/browser
+        run: |
+          npm ci
+          ../../../target/debug/lingxia check
+          npm test
+
       # The showcase host build bundles it; only its JS checks run here.
       - name: Check the showcase Terminal Settings themes and Logic
+        id: terminal_settings
         working-directory: examples/lingxia-showcase/terminal-settings
         run: |
           npm ci
           npm run check:themes
           npm test
-
-      - uses: ./.github/actions/resolve-cli
-        with:
-          fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
-          use-artifact: 'true'
 
       # Game logic and the no-WebGPU probe every game page relies on to show NeedsGpu. Its page
       # renders read the compiled catalogue a check writes.
@@ -2405,6 +2528,12 @@ jobs:
   # through View's compiler, and its contrast tables come from the resolved palette.
   liuli:
     needs: [changes, build-cli-linux]
+    outputs:
+      core_tests: ${{ steps.core.outcome }}
+      charts: ${{ steps.charts.outcome }}
+      jinshu: ${{ steps.jinshu.outcome }}
+      gallery: ${{ steps.gallery.outcome }}
+      showcase_pages: ${{ steps.pages.outcome }}
     if: ${{ needs.changes.outputs.npm == 'true' }}
     name: Liuli
     runs-on: ubuntu-latest
@@ -2427,10 +2556,17 @@ jobs:
           npm run build --workspace @lingxia/logic
 
       - name: Test components
+        id: core
         working-directory: packages
         run: npm test --workspace @liulidesign/core
 
+      - name: Test Charts
+        id: charts
+        working-directory: packages
+        run: npm test --workspace @liulidesign/charts
+
       - name: Test Jinshu (document model, source, editor)
+        id: jinshu
         working-directory: packages
         run: npm test --workspace @liulidesign/jinshu
 
@@ -2463,18 +2599,108 @@ jobs:
         run: npm run check --workspace @liulidesign/jinshu
 
       # Its typecheck is `lingxia check` too.
-      - name: Check showcase contracts and Logic
+      - name: Check Showcase contracts
         working-directory: examples/lingxia-showcase/lxapp
         run: |
           npm ci
           npm run typecheck
-          node --experimental-strip-types --test ../tests/*.test.mjs
 
-      - name: Typecheck core and gallery
+      - name: Test Showcase pages and Logic
+        id: pages
+        run: node scripts/automation/node-evidence.mjs observations/node-evidence.json
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: showcase-observations-${{ github.run_attempt }}-node
+          path: observations/node-evidence.json
+          if-no-files-found: error
+
+      - name: Typecheck core
         working-directory: packages
         run: |
           npm run typecheck --workspace @liulidesign/core
-          npm run typecheck --workspace @liulidesign/gallery
+      - name: Typecheck Gallery
+        id: gallery
+        working-directory: packages
+        run: npm run typecheck --workspace @liulidesign/gallery
+
+  showcase-quality:
+    name: Showcase quality
+    needs: [changes, npm-packages, liuli, windows-showcase, showcase-automation]
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: actions/download-artifact@v7
+        if: needs.changes.outputs.npm == 'true' || needs.changes.outputs.automation_windows == 'true' || needs.changes.outputs.automation_macos == 'true'
+        continue-on-error: true
+        with:
+          pattern: showcase-observations-${{ github.run_attempt }}-*
+          path: observations
+          merge-multiple: true
+      - name: Collect earlier attempts and other CI runs for this revision
+        id: history
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: bash scripts/automation/showcase-history.sh history
+      - name: Summarize planned checks even when a job failed or was skipped
+        continue-on-error: true
+        env:
+          PLAN: ${{ needs.changes.outputs.showcase_plan }}
+          HISTORY: ${{ steps.history.outcome }}
+          FOCUSED: ${{ inputs.focus == 'automation-windows' && inputs.windows_grep != '' }}
+          LOGIC: ${{ needs.npm-packages.outputs.logic_tests }}
+          VIEW: ${{ needs.npm-packages.outputs.view_tests }}
+          BROWSER_PAGES: ${{ needs.npm-packages.outputs.browser_pages }}
+          TERMINAL_SETTINGS: ${{ needs.npm-packages.outputs.terminal_settings }}
+          LIULI: ${{ needs.liuli.outputs.core_tests }}
+          PAGES: ${{ needs.liuli.outputs.showcase_pages }}
+          CHARTS: ${{ needs.liuli.outputs.charts }}
+          JINSHU: ${{ needs.liuli.outputs.jinshu }}
+          GALLERY: ${{ needs.liuli.outputs.gallery }}
+          CONTRACT_HOST: ${{ needs.showcase-automation.outputs.contract }}
+          WEB_HOST: ${{ needs.showcase-automation.outputs.web }}
+          GALLERY_HOST: ${{ needs.showcase-automation.outputs.gallery }}
+        run: |
+          quality=scripts/automation/showcase-quality.mjs
+          test -n "$PLAN"
+          args=(--gate --require-node)
+          if [[ "$FOCUSED" == true ]]; then args=(); fi
+          printf '%s\n' "$PLAN" > plan.json
+          status=0
+          node "$quality" summary "${args[@]}" --history history --plan plan.json --dir observations --json showcase-quality.json --matrix showcase-matrix \
+            --suite "contractHost=$CONTRACT_HOST" --suite "galleryHost=$GALLERY_HOST" --suite "webHost=$WEB_HOST" \
+            --suite "charts=$CHARTS" --suite "jinshu=$JINSHU" --suite "galleryTypes=$GALLERY" \
+            --suite "browserPages=$BROWSER_PAGES" --suite "terminalSettings=$TERMINAL_SETTINGS" \
+            --suite "logic=$LOGIC" --suite "view=$VIEW" --suite "liuli=$LIULI" --suite "pages=$PAGES" >> "$GITHUB_STEP_SUMMARY" || status=$?
+          echo "Desktop jobs — macOS ${{ needs.showcase-automation.result }}, Windows ${{ needs.windows-showcase.result }}" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$HISTORY" != success ]]; then
+            echo 'Earlier outcomes could not be verified.' >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          if [[ $status != 0 ]]; then echo "::warning::Showcase evidence incomplete. See the job summary."; fi
+          exit "$status"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: showcase-quality-${{ github.run_attempt }}
+          path: showcase-quality.json
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: showcase-matrix-${{ github.run_attempt }}
+          path: |
+            showcase-matrix.json
+            showcase-matrix.md
 
   # The release scripts have their own tests but no change signal of their own:
   # they used to ride on the showcase automation job, which a release-plumbing
@@ -2715,6 +2941,9 @@ jobs:
           done
       - name: Check gating jobs
         run: |
+          if [[ "${{ needs.changes.outputs.automation_types }}" == true ]]; then
+            test "${{ needs.showcase-automation-types.result }}" = success
+          fi
           if [[ "${{ needs.changes.outputs.full }}" == "true" && "${{ needs.changes.outputs.rust }}" == "true" && "${{ needs.view-unit-tests.result }}" != "success" ]]; then
             echo "❌ View unit tests did not succeed (result=${{ needs.view-unit-tests.result }})"
             exit 1

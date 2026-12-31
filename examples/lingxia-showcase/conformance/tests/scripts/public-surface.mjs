@@ -58,6 +58,8 @@ export const interactions = {
 
 // The runner's eval recorder must see the owner reach its own API.
 export const requiredReads = {
+  'LOGIC-THEME-PREVIEW-001': ['lx.control.preferences.theme.check', 'lx.control.preferences.theme.repair', 'lx.control.preferences.theme.withColor'],
+  'LOGIC-THEME-PREFERENCE-001': ['lx.control.preferences.theme.get', 'lx.control.preferences.theme.set', 'lx.control.preferences.theme.watch'],
   'FS-PICK-IMAGES': ['lx.pick.file', 'lx.pick.media', 'lx.pick.capture'],
   'FS-PICK-MULTIPLE': ['lx.pick.files'],
   'LOGIC-GUEST-CONTROL': ['lx.control.update.claim', 'lx.control.exit'],

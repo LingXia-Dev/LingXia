@@ -14,21 +14,38 @@ ${source.slice(source.indexOf('const DOMAIN'), source.indexOf('@Component'))}
 ${windows.slice(windows.indexOf('export class FloatSurfaceWindowManager'), windows.indexOf('@Entry({ routeName:'))}
 ${chrome.slice(chrome.indexOf('export function surfaceLine'), chrome.indexOf('/** Shared close control'))}
 const hilog = { info() {}, warn() {} };
+const LxLog = { e(...args) { errors.push(args.join(' ')); } };
 const DevServiceMarkWindow = { raise() {} };
 const FLOAT_ROUTE = 'float';
 const hostRole = (role, dark) => role === 'line-on-overlay' ? (dark ? '#555555' : '#cccccc') : '';
+const notifyPageInstanceHidden = () => {};
+const browserTabClose = () => {};
+const onSurfaceClosed = (...args) => closedEvents.push(args);
 export const rect = { left: 0, top: 0, width: 720, height: 1600 };
 export const sizes = [];
+export const errors = [];
+export const closedEvents = [];
+export let createSubWindowHook = null;
+export function setCreateSubWindowHook(fn) { createSubWindowHook = fn; }
 const Lingxia = { windowStage: {
   getMainWindowSync: () => ({ getWindowProperties: () => ({ windowRect: rect }) }),
-  createSubWindowWithOptions: async () => ({
-    loadContentByName() {}, setWindowBackgroundColor() {}, showWindow() {}, moveWindowTo() {},
-    resize(w, h) { sizes.push([w, h]); }
-  })
+  createSubWindowWithOptions: async (name, opts) => {
+    if (createSubWindowHook) return createSubWindowHook(name, opts);
+    return {
+      loadContentByName() {}, setWindowBackgroundColor() {}, showWindow() {}, moveWindowTo() {},
+      destroyWindow() {},
+      resize(w, h) { sizes.push([w, h]); }
+    };
+  }
 } };
-LxAppSurface.setManagerRef({ getUIContext: () => ({ px2vp: px => px / 2 }) });
+LxAppSurface.setManagerRef({
+  getUIContext: () => ({ px2vp: px => px / 2 }),
+  hasSurface: () => false,
+  close: () => true,
+  finishClose: () => {},
+});
 `, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 } });
-const { LxAppSurface, FloatSurfaceWindowManager: floats, surfaceLine, rect, sizes } =
+const { LxAppSurface, FloatSurfaceWindowManager: floats, surfaceLine, rect, sizes, errors, closedEvents, setCreateSubWindowHook } =
   await import('data:text/javascript;base64,' + Buffer.from(outputText).toString('base64'));
 
 test('a clamped drawer regains its width after unfolding and keeps its page through a turn', async () => {
@@ -60,4 +77,64 @@ test('a percentage sheet sits on the bottom and its exposed line follows the the
   assert.deepEqual(surfaceLine(false, 1, frame).width, { left: 0, right: 0, top: '1px', bottom: 0 });
   assert.equal(surfaceLine(false, 1, frame).color, '#cccccc');
   assert.equal(surfaceLine(true, 2, frame).color, '#555555');
+});
+
+test('closing a float while its sub-window is still creating or loading cancels cleanly without showing or logging errors', async () => {
+  const defer = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; };
+
+  // Case 1: close arrives before createSubWindowWithOptions resolves.
+  {
+    errors.length = 0;
+    closedEvents.length = 0;
+    const creating = defer();
+    const events = [];
+    setCreateSubWindowHook(() => creating.promise);
+    assert.ok(LxAppSurface.present('early-close', 'app', '7', '0', 'web3', 'page3', '', '1',
+      '300', '400', '', '', '0', '2', 'false', 'true', 'false'));
+    assert.equal(floats.isOpening('app::early-close'), true);
+    assert.equal(floats.has('app::early-close'), false);
+    assert.ok(LxAppSurface.close('early-close', 'app', 'programmatic'));
+    assert.equal(floats.isOpening('app::early-close'), false);
+    creating.resolve({
+      loadContentByName() { events.push('load'); },
+      resize() { events.push('resize'); },
+      moveWindowTo() { events.push('move'); },
+      setWindowBackgroundColor() { events.push('bg'); },
+      showWindow() { events.push('show'); },
+      async destroyWindow() { events.push('destroy'); },
+    });
+    await new Promise(resolve => setImmediate(resolve));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(events, ['destroy']);
+    assert.deepEqual(errors, []);
+    assert.equal(floats.has('app::early-close'), false);
+  }
+
+  // Case 2: close arrives while loadContentByName is in flight.
+  {
+    errors.length = 0;
+    const loading = defer();
+    const events = [];
+    setCreateSubWindowHook(async () => ({
+      loadContentByName() { events.push('load'); return loading.promise; },
+      resize() { events.push('resize'); throw new Error('window state abnormal'); },
+      moveWindowTo() { events.push('move'); },
+      setWindowBackgroundColor() { events.push('bg'); },
+      showWindow() { events.push('show'); },
+      async destroyWindow() { events.push('destroy'); },
+    }));
+    assert.ok(LxAppSurface.present('mid-close', 'app', '7', '0', 'web4', 'page4', '', '1',
+      '300', '400', '', '', '0', '2', 'false', 'true', 'false'));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(floats.has('app::mid-close'), true);
+    assert.ok(LxAppSurface.close('mid-close', 'app', 'programmatic'));
+    loading.resolve();
+    await new Promise(resolve => setImmediate(resolve));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(events, ['load', 'destroy']);
+    assert.deepEqual(errors, []);
+    assert.equal(floats.has('app::mid-close'), false);
+  }
+
+  setCreateSubWindowHook(null);
 });

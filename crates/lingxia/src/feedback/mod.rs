@@ -134,6 +134,8 @@ pub(crate) struct Feedback {
     /// An lxapp's bundled `theme.json`.
     themes: fn(&str) -> Option<String>,
     windows: Mutex<HashMap<WindowId, Layer>>,
+    /// A hidden layer discarded on background, unless pressure or window loss intervened.
+    warm_on_return: Mutex<Option<WindowId>>,
     me: Weak<Feedback>,
 }
 
@@ -174,6 +176,7 @@ impl Feedback {
             overlays,
             themes,
             windows: Mutex::default(),
+            warm_on_return: Mutex::default(),
             me: me.clone(),
         })
     }
@@ -412,7 +415,19 @@ impl Feedback {
     /// The app went to the background or memory runs low: kept layers close now, showing ones
     /// once they empty. The next item pays for a new surface.
     pub(crate) fn release(&self) {
+        self.release_layers(None);
+    }
+
+    pub(crate) fn release_layers(&self, background: Option<WindowId>) {
         let mut windows = self.windows.lock().unwrap();
+        // A duplicate background notification finds the layer already gone.
+        // Pressure (None) always cancels the pending prewarm.
+        if background.is_none_or(|window| windows.contains_key(&window)) {
+            *self.warm_on_return.lock().unwrap() = background.filter(|window| {
+                let layer = &windows[window];
+                layer.hidden && layer.model.is_empty() && !layer.release_when_idle
+            });
+        }
         let idle: Vec<WindowId> = (windows.iter_mut())
             .filter_map(|(window, layer)| {
                 layer.release_when_idle = true;
@@ -425,9 +440,24 @@ impl Feedback {
         drop(released);
     }
 
+    #[cfg(any(target_env = "ohos", test))]
+    pub(crate) fn restore_hidden(&self, home: Option<&str>) {
+        let pending = self.warm_on_return.lock().unwrap().take();
+        if let (Some(window), Some(home)) = (pending, home)
+            && self.window(home).ok() == Some(window)
+        {
+            self.prewarm(home, 1);
+        }
+    }
+
     /// The window closed, and its overlay with it: everything pending settles as dismissed.
     pub(crate) fn window_closed(&self, window: WindowId) {
         let layer = self.windows.lock().unwrap().remove(&window);
+        let _ = self
+            .warm_on_return
+            .lock()
+            .unwrap()
+            .take_if(|id| *id == window);
         if let Some(mut layer) = layer {
             layer.model.cancel(None);
         }

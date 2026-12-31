@@ -2,8 +2,8 @@
 //! and preemption.
 use super::Engine;
 
-/// Heap growth at which QuickJS collects inside an allocation, as a backstop: View isolates
-/// collect between frames instead (`collect_between_frames`).
+/// QuickJS compares its whole runtime's allocated bytes against this threshold,
+/// not growth since the last collection. All pages and the spare share it.
 const GC_BACKSTOP: usize = 16 << 20;
 
 pub(crate) struct QuickJs;
@@ -89,6 +89,7 @@ fn stack_low() -> Option<usize> {
 
 impl Engine for QuickJs {
     const PREEMPTIBLE: bool = true;
+    const HOST_COLLECTIONS: bool = true;
     #[cfg(test)]
     const CODE_CACHE: bool = true;
     #[cfg(test)]
@@ -128,7 +129,12 @@ impl Engine for QuickJs {
         use rong_core::engine::JSContextImpl;
         use rong_quickjs_sys as qjs;
         unsafe {
-            qjs::JS_SetGCThreshold(qjs::JS_GetRuntime(*context.as_ref().as_raw()), GC_BACKSTOP)
+            let runtime = qjs::JS_GetRuntime(*context.as_ref().as_raw());
+            // Automatic GC raises this to 1.5 times the live heap. Lowering it
+            // below live bytes would force another full scan on the next allocation.
+            if qjs::JS_GetGCThreshold(runtime) < GC_BACKSTOP {
+                qjs::JS_SetGCThreshold(runtime, GC_BACKSTOP);
+            }
         };
     }
 
@@ -145,11 +151,22 @@ impl Engine for QuickJs {
     fn collect_between_frames(context: &super::JSContext) {
         use rong_core::engine::JSContextImpl;
         use rong_quickjs_sys as qjs;
-        unsafe {
-            let runtime = qjs::JS_GetRuntime(*context.as_ref().as_raw());
-            qjs::JS_RunGC(runtime);
-            qjs::JS_SetGCThreshold(runtime, GC_BACKSTOP);
-        }
+        let runtime = unsafe { qjs::JS_GetRuntime(*context.as_ref().as_raw()) };
+        unsafe { qjs::JS_RunGC(runtime) };
+        // Only automatic GC recalculates the threshold. A discarded page can
+        // leave it very high. Avoid the heap walk on the ordinary 16 MiB path.
+        let previous = unsafe { qjs::JS_GetGCThreshold(runtime) };
+        let threshold = if previous > GC_BACKSTOP {
+            context
+                .runtime()
+                .memory_usage()
+                .and_then(|usage| usage.allocated_bytes)
+                .and_then(|bytes| usize::try_from(bytes).ok())
+                .map_or(previous, |live| live.saturating_add(live / 2))
+        } else {
+            GC_BACKSTOP
+        };
+        unsafe { qjs::JS_SetGCThreshold(runtime, threshold.max(GC_BACKSTOP)) };
     }
 
     fn evaluate_script(
@@ -404,6 +421,40 @@ unsafe fn describe(
 #[cfg(test)]
 mod tests {
     use crate::{ViewApp, session::tests::source};
+
+    #[test]
+    fn collection_tracks_the_shared_live_heap_and_releases_its_high_water_mark() {
+        use crate::engine::{Engine, RongJS};
+        use rong::{JSEngine, Source};
+        use rong_core::engine::JSContextImpl;
+        use rong_quickjs_sys as qjs;
+
+        let runtime = RongJS::runtime();
+        let page = runtime.context();
+        let spare = runtime.context();
+        let raw = unsafe { qjs::JS_GetRuntime(*page.as_ref().as_raw()) };
+        let threshold = || unsafe { qjs::JS_GetGCThreshold(raw) };
+        super::QuickJs::defer_collections(&page);
+        assert_eq!(threshold(), super::GC_BACKSTOP);
+
+        page.eval::<()>(Source::from_bytes(
+            "globalThis.keep = new ArrayBuffer(20 << 20); globalThis.trigger = {}; void 0",
+        ))
+        .unwrap();
+        let raised = threshold();
+        assert!(raised > super::GC_BACKSTOP);
+        super::QuickJs::defer_collections(&spare);
+        assert_eq!(threshold(), raised);
+        super::QuickJs::collect_between_frames(&spare);
+        let live = runtime.memory_usage().unwrap().allocated_bytes.unwrap() as usize;
+        assert!(live >= 20 << 20);
+        assert_eq!(threshold(), live + live / 2);
+
+        page.eval::<()>(Source::from_bytes("globalThis.keep = null; void 0"))
+            .unwrap();
+        super::QuickJs::collect_between_frames(&spare);
+        assert_eq!(threshold(), super::GC_BACKSTOP);
+    }
 
     #[test]
     fn unreadable_bytecode_falls_back_to_the_source() {

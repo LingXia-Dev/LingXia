@@ -15,8 +15,13 @@ lingxia="$cargo_target_dir/debug/lingxia"
 lxdev="$cargo_target_dir/debug/lxdev"
 
 fixture_pid=""
+fixture_log=""
+session_name="showcase-macos"
 cleanup() {
-  (cd "$showcase_root" && "$lingxia" dev stop macos) >/dev/null 2>&1 || true
+  if [[ -n "$session_name" ]]; then
+    (cd "$showcase_root" && "$lingxia" dev stop "$session_name") >/dev/null 2>&1 || true
+  fi
+  if [[ -n "$fixture_log" ]]; then rm -f "$fixture_log"; fi
   [[ -n "$fixture_pid" ]] && kill "$fixture_pid" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
@@ -43,7 +48,6 @@ else
 fi
 (cd "$showcase_root" && "$lingxia" doctor --platform macos)
 
-session_name="showcase-macos"
 dev_args=(dev --background --platform macos --name "$session_name")
 
 result_dir="$conformance_root/test-results/automation/macos"
@@ -58,6 +62,9 @@ echo "Running macOS Showcase automation..."
 selection=()
 if [[ -n "${LXDEV_TEST_LAST_FAILED:-}" ]]; then
   selection=(--last-failed "$LXDEV_TEST_LAST_FAILED")
+elif [[ -n "${SHOWCASE_IDS:-}" ]]; then
+  read -r -a ids <<< "$SHOWCASE_IDS"
+  for id in "${ids[@]}"; do selection+=(--id "$id"); done
 elif [[ -n "${LXDEV_TEST_SHARD:-}" ]]; then
   selection=(--shard "$LXDEV_TEST_SHARD")
 fi
@@ -68,6 +75,7 @@ set +e
   # platform arg.
   "$lxdev" --session "$session_name" test --preset macos \
     --timeout-secs "$timeout_seconds" \
+    ${GITHUB_SHA:+--arg "showcaseSha=$GITHUB_SHA"} \
     ${LXDEV_TEST_TAG:+--tag "$LXDEV_TEST_TAG"} \
     ${selection[@]+"${selection[@]}"} \
     ${fixture_base:+--arg "httpBase=$fixture_base"} \
@@ -134,5 +142,5 @@ set +e
 echo "Stopping macOS Showcase..."
 (cd "$showcase_root" && "$lingxia" dev stop "$session_name")
 
-trap - EXIT
+session_name=""
 echo 'macOS Showcase automation passed.'

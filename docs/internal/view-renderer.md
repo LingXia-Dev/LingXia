@@ -468,6 +468,12 @@ with no text on it does not count). Transforms (`uppercase` etc.) are paint-only
   the page, placed at the picture's device-pixel bounding box, and the frame clears the
   picture's box once the layer shows a frame: opacity, blur, masks and transforms do
   not reach the video's pixels, and a player drawn in two boxes shows in the larger.
+  Imported textures belong to the device that created them. Binding checks that device
+  even on a paused frame. A device reset drops its imported frames, including stills,
+  but keeps saved playback positions and native layers. A new frame restores the picture.
+  A video composition plan holds textures for a particular target and whole draw.
+  Trimming transient allocations drops the plan and keeps the placement for rebuilding it.
+  Releasing or resizing the target drops both.
 - On Windows the player's own thread draws each frame into a D3D11 texture the renderer's D3D12
   device shares, since the system call that draws it blocks for milliseconds. Fences order the
   two; a texture is drawn into again only once the renderer's queue is past it. Without D3D12
@@ -785,9 +791,10 @@ its last frame (~32 MB each at 1080×2504):
 | Other hidden pages on a stack | the three most recently shown |
 | Off the stack | never |
 
-Memory pressure releases every surface but the revealing page's;
-backgrounding alone is not pressure. A page under another lxapp counts as hidden:
-its frames and canvas loop stop.
+Memory pressure releases every surface but the revealing page's.
+On HarmonyOS, backgrounding queues a trim of transient caches and shared renderer
+scratch space on the render thread. The page retention policy stays in effect.
+A page under another lxapp counts as hidden. Its frames and canvas loop stop.
 
 A CPU page drops its pixels when hidden or under memory pressure but keeps the
 display list they showed: shown again with a list that diffs as unchanged, while

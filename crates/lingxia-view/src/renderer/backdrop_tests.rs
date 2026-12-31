@@ -239,7 +239,7 @@ fn verify_isolated(pixels: &[u8], stride: usize) {
 }
 
 #[cfg(feature = "gpu")]
-const READBACK_STRIDE: u32 = 512;
+pub(super) const READBACK_STRIDE: u32 = 512;
 
 #[cfg(feature = "gpu")]
 pub(super) fn readback(

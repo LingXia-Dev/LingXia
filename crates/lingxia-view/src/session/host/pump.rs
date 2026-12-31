@@ -760,6 +760,10 @@ impl<A: PlatformAdapter> Inner<A> {
     /// rather than inside a later frame's View step. Left until pointer contact ends so drags
     /// never stall on JIT compilation or collection.
     pub(super) fn collect_between_frames(self: &Arc<Self>, page: PageTicket) {
+        self.maintain(page, None);
+    }
+
+    fn maintain(self: &Arc<Self>, page: PageTicket, after: Option<CommitTicket>) {
         let idle = |inner: &Arc<Self>| {
             let main = inner.main();
             main.in_flight.is_none() && !main.pending && !main.disposed && !main.pointer_down
@@ -770,8 +774,32 @@ impl<A: PlatformAdapter> Inner<A> {
         self.work_at(
             true,
             Guard::Page(page),
-            move |inner, session| Ok(idle(inner) && session.maintain_between_frames(true)),
-            |_, _| {},
+            move |inner, session| Ok(session.maintain_for_host(idle(inner), after)),
+            move |inner, result| {
+                let Some(Ok(Some(commit))) = result else {
+                    return;
+                };
+                {
+                    let mut main = inner.main();
+                    if !inner.lifecycle.is_current_page(page) || main.collection_wake == Some(page)
+                    {
+                        return;
+                    }
+                    main.collection_wake = Some(page);
+                }
+                inner.after(Duration::from_millis(64), move |host| {
+                    {
+                        let mut main = host.main();
+                        if main.collection_wake != Some(page)
+                            || !host.lifecycle.is_current_page(page)
+                        {
+                            return;
+                        }
+                        main.collection_wake = None;
+                    }
+                    host.maintain(page, Some(commit));
+                });
+            },
         );
     }
 

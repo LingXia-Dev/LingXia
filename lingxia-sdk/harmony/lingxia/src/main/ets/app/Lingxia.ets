@@ -45,6 +45,8 @@ import {
 
 const DOMAIN = 0x0000;
 const TAG = 'LingXia.Lingxia';
+// API 24 added MEMORY_LEVEL_UI_HIDDEN. Keep building against API 23.
+const UI_HIDDEN = 3;
 
 /**
  * Top-level entry point for the LingXia host SDK. Operations scoped to the
@@ -298,7 +300,8 @@ export class Lingxia {
         }
       },
       onMemoryLevel: (level: number): void => {
-        if (level >= AbilityConstant.MemoryLevel.MEMORY_LEVEL_LOW) {
+        // Backgrounding already releases idle windows. UI_HIDDEN is not a low-memory warning.
+        if (level !== UI_HIDDEN && level >= AbilityConstant.MemoryLevel.MEMORY_LEVEL_LOW) {
           onMemoryPressure();
         }
       }
