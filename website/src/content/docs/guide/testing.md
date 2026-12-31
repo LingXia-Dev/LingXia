@@ -96,7 +96,7 @@ The test stands in for storage, so nothing is really saved. Layout, real input a
 
 ## What is worth a test
 
-Test what would hurt if it broke unnoticed: saving, paying, signing in, and the bug you just fixed. Leave colours and spacing to your eyes.
+Test what would hurt if it broke unnoticed: saving, paying, signing in, and the bug you just fixed. Leave colors and spacing to your eyes.
 
 ## Good to know
 

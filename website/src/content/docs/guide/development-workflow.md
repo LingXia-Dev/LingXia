@@ -15,7 +15,7 @@ Keep `lingxia dev` open in one terminal and edit in your editor.
 | You changed | What happens |
 |---|---|
 | A page's look (`index.tsx`, `components/`) | The page updates in place. Typed text and data stay. |
-| `theme.json` | The colours change at once. |
+| `theme.json` | The colors change at once. |
 | Logic, `lxapp.json` | The lxapp restarts. |
 | `lingxia.yaml`, Rust | Start `lingxia dev` again. |
 

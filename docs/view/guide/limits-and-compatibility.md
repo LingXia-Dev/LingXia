@@ -36,7 +36,7 @@ export function render() {
 | Pictures drawn at once | Use `<List>`; one picture too many gets `onError`, and the page stays |
 | Time for one render or handler | Do heavy work in Logic |
 
-With too many elements, too much depth, text or keys, that frame fails with `VIEW_LIMIT`, `VIEW_LIST` or
+With too many elements, too much depth, text or keys, the frame fails with `VIEW_LIMIT`, `VIEW_LIST` or
 `VIEW_TEXT` and the last good picture stays. One picture too many only gets `onError`, and a slow render is kept
 with a warning. The numbers are in [limits](../reference/limits.md).
 

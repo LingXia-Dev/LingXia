@@ -53,13 +53,13 @@ lingxia ui scaffold settings prefs
 
 ## Make it look like yours
 
-One colour is a whole theme. Put it in `theme.json`:
+One color is a whole theme. Put it in `theme.json`:
 
 ```json
 { "accent": "#0f766e" }
 ```
 
-Light mode, dark mode and high contrast follow from it. If you want more say, set single colours, corner radius or a font as well. See [Theme](../../view/theme/).
+Light mode, dark mode and high contrast follow from it. If you want more say, set single colors, corner radius or a font as well. See [Theme](../../view/theme/).
 
 ```bash
 lingxia theme preview    # see your app in it
@@ -72,11 +72,11 @@ An lxapp without a `theme.json` takes the look of its host. In an app made of se
 
 ## Glass
 
-Menus and pickers are glass without your doing anything. For a button that floats over content, write `variant="glass"`. Keep glass for things that float; text people read belongs on a solid ground. Where someone has asked for less transparency, or the device is too slow, LingXia draws a solid colour instead.
+Menus and pickers are glass without your doing anything. For a button that floats over content, write `variant="glass"`. Keep glass for things that float; text people read belongs on a solid ground. Where someone has asked for less transparency, or the device is too slow, LingXia draws a solid color instead.
 
 ## Let people choose
 
-You can offer a settings page where people pick their own colour and corners. The [Control app](../control-app/) sets it with `lx.control.preferences.theme`, which can also check a choice for readability and repair it.
+You can offer a settings page where people pick their own color and corners. The [Control app](../control-app/) sets it with `lx.control.preferences.theme`, which can also check a choice for readability and repair it.
 
 ## Good to know
 
