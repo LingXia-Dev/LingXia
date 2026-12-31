@@ -108,6 +108,13 @@ test('text-wrap utilities lower to textWrap, and text-nowrap names its replaceme
   assert.match(rule.error.message, /use whitespace-nowrap/);
 });
 
+test('text-autospace utilities lower to textAutospace', async () => {
+  await use(['text-autospace', 'text-no-autospace']);
+  assert.deepEqual(['text-autospace', 'text-no-autospace'].map(name => classStyle(name)),
+    [{ textAutospace: 'normal' }, { textAutospace: 'no-autospace' }]);
+  assert.equal(node('textarea', { className: 'text-no-autospace' }).textAutospace, 'no-autospace');
+});
+
 test('overlays have their own surface role', async () => {
   await use(['bg-surface-overlay']);
   assert.equal(node('view', { className: 'bg-surface-overlay' }).background, 'surface-overlay');

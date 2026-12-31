@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use crate::protocol::{Record, field};
 use crate::text::RunBrush;
-use crate::text::lines::{self, Link};
+use crate::text::lines::{self, Places};
 use crate::text::style::{TextStyle, TextWrap};
 
 type TextLayout = Layout<RunBrush>;
@@ -32,6 +32,9 @@ pub(crate) struct Key {
     nowrap: bool,
     features: String,
     rtl: bool,
+    autospace: bool,
+    /// The bytes at which a composition keeps a gap away.
+    edges: Option<[usize; 2]>,
     /// Rich text: a hash of its run ranges and the run styles shaping reads; 0 for plain text.
     runs: u64,
 }
@@ -58,12 +61,20 @@ impl Key {
             nowrap,
             features: features.into(),
             rtl,
+            autospace: false,
+            edges: None,
             runs: 0,
         }
     }
 
     pub(crate) fn cacheable(&self) -> bool {
         self.text.len() <= MAX_ENTRY_BYTES
+    }
+
+    pub(crate) fn with_autospace(mut self, autospace: bool, edges: Option<[usize; 2]>) -> Self {
+        self.autospace = autospace;
+        self.edges = edges.filter(|_| autospace);
+        self
     }
 
     pub(crate) fn with_runs(mut self, runs: u64) -> Self {
@@ -107,7 +118,7 @@ fn lines_of(width: Option<f32>, align: Option<Alignment>, wrap: Wrap) -> Lines {
 #[derive(Clone)]
 pub(crate) struct ShapedText {
     layout: Arc<TextLayout>,
-    links: Option<Arc<[Link]>>,
+    places: Option<Arc<Places>>,
     /// The cache entry it was shaped as; its line breaks are cached under it.
     shape: Option<u64>,
     lines: Option<Lines>,
@@ -123,14 +134,35 @@ impl std::ops::Deref for ShapedText {
 }
 
 impl ShapedText {
-    pub(crate) fn owned(layout: TextLayout, links: Option<Arc<[Link]>>) -> Self {
+    pub(crate) fn owned(layout: TextLayout, places: Option<Arc<Places>>) -> Self {
         Self {
             layout: Arc::new(layout),
-            links,
+            places,
             shape: None,
             lines: None,
             measure: None,
         }
+    }
+
+    /// The width of the automatic gap that the text up to `byte` ends in, 0 without one. A line
+    /// that ends in a gap is as wide as its characters.
+    pub(crate) fn gap_at(&self, byte: usize) -> f32 {
+        self.places
+            .as_ref()
+            .map_or(0.0, |places| places.gap_at(byte))
+    }
+
+    pub(crate) fn has_gaps(&self) -> bool {
+        self.places.as_ref().is_some_and(|places| places.has_gaps())
+    }
+
+    /// The widest line, without the spaces and the gap past its end.
+    pub(crate) fn text_width(&self) -> f32 {
+        lines::text_width(&self.layout, self.places.as_deref())
+    }
+
+    pub(crate) fn places(&self) -> Option<Arc<Places>> {
+        self.places.clone()
     }
 
     /// The cache entry this text was shaped as.
@@ -165,7 +197,7 @@ impl ShapedText {
 
 struct Entry {
     layout: Arc<TextLayout>,
-    links: Option<Arc<[Link]>>,
+    places: Option<Arc<Places>>,
     id: u64,
     used: u64,
 }
@@ -222,7 +254,7 @@ impl TextCache {
         entry.used = self.frame;
         Some(ShapedText {
             layout: entry.layout.clone(),
-            links: entry.links.clone(),
+            places: entry.places.clone(),
             shape: Some(entry.id),
             lines: Some(lines_of(None, None, Wrap::default())),
             measure: None,
@@ -235,10 +267,10 @@ impl TextCache {
         &mut self,
         key: Key,
         layout: TextLayout,
-        links: Option<Arc<[Link]>>,
+        places: Option<Arc<Places>>,
     ) -> ShapedText {
         if self.entries.len() >= MAX_ENTRIES || self.text_bytes + key.text.len() > MAX_TEXT_BYTES {
-            return ShapedText::owned(layout, links);
+            return ShapedText::owned(layout, places);
         }
         self.next += 1;
         let layout = Arc::new(layout);
@@ -247,14 +279,14 @@ impl TextCache {
             key,
             Entry {
                 layout: layout.clone(),
-                links: links.clone(),
+                places: places.clone(),
                 id: self.next,
                 used: self.frame,
             },
         );
         ShapedText {
             layout,
-            links,
+            places,
             shape: Some(self.next),
             lines: Some(lines_of(None, None, Wrap::default())),
             measure: None,
@@ -284,7 +316,7 @@ impl TextCache {
         }
         let layout = Arc::make_mut(&mut text.layout);
         match width {
-            Some(width) => lines::divide(layout, width, text.links.as_deref().unwrap_or(&[]), wrap),
+            Some(width) => lines::divide(layout, width, text.places.as_deref(), wrap),
             None => layout.break_all_lines(None),
         }
         if let Some(align) = align {

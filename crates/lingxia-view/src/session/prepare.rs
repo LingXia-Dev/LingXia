@@ -846,6 +846,9 @@ impl ViewSession {
                 self.renderer.pressed.clone_from(&self.pressed);
                 self.renderer.focused.clone_from(&self.focused_control);
                 self.renderer.editing = inputs.focused().map(str::to_owned);
+                self.renderer.composing = inputs
+                    .focused()
+                    .and_then(|id| Some((id.to_owned(), inputs.caret(id)?.0.composition?)));
                 let started = std::time::Instant::now();
                 let reusable = if !self.input_dirty
                     && !self.pointer_dirty

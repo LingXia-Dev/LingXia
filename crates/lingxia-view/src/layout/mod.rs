@@ -62,6 +62,8 @@ pub struct Renderer {
     pub(crate) focused: Option<String>,
     /// The editor holding text focus: a truncated input shows its whole value while editing.
     pub(crate) editing: Option<String>,
+    /// That editor and the range of its value an input method composes, in UTF-16 units.
+    pub(crate) composing: Option<(String, [u32; 2])>,
     /// `@font-face` names this page declared, to the families their loaded files registered.
     pub(crate) font_faces: std::collections::HashMap<String, Vec<String>>,
     /// The theme pack's faces for `sans`, `serif` and `mono`, from the page's scales.
@@ -143,6 +145,7 @@ impl Default for Renderer {
             pressed: None,
             focused: None,
             editing: None,
+            composing: None,
             font_faces: Default::default(),
             theme_families: Default::default(),
             worn: Default::default(),
@@ -201,6 +204,22 @@ impl Renderer {
         editor.answered(before, left, &mut self.fonts, &mut self.text)
     }
 
+    /// The bytes of its drawn text between which editor `identity` composes.
+    fn composed_edges(
+        &self,
+        identity: &str,
+        record: &Record,
+        paragraph: Option<&crate::text::runs::Paragraph>,
+    ) -> Option<[usize; 2]> {
+        let (_, [start, end]) = self.composing.as_ref().filter(|(id, _)| id == identity)?;
+        let value = record.string(field::INPUT_VALUE)?;
+        let shown = crate::text::runs::shown_map(record, paragraph);
+        Some([
+            shown.display_byte(value, *start)?,
+            shown.display_byte(value, *end)?,
+        ])
+    }
+
     /// Editor `identity` of `records` alone, its lines broken at `width`: what its next frame
     /// draws while its box keeps its width.
     pub(crate) fn editor_layout(
@@ -233,7 +252,8 @@ impl Renderer {
                 Vec::new(),
             ),
         };
-        let mut shaped = self.shape(record, &styles[index], &text, &runs)?;
+        let edges = self.composed_edges(identity, record, paragraph.as_ref());
+        let mut shaped = self.shape_composing(record, &styles[index], &text, &runs, edges)?;
         // A single line never wraps: it scrolls.
         let width = if record.tag == tag::INPUT {
             width.max(shaped.full_width())
@@ -374,6 +394,7 @@ impl Renderer {
         let styles = crate::text::style::computed(records, &directions);
         let mut texts = crate::text::style::display_texts(records, &styles);
         let paragraphs = crate::text::runs::paragraphs(records, &styles);
+        let identities = crate::protocol::identities(records);
         let mut layouts: Vec<Option<crate::text::cache::ShapedText>> =
             Vec::with_capacity(records.len());
         for (index, record) in records.iter().enumerate() {
@@ -388,10 +409,11 @@ impl Renderer {
                 }
                 None => Vec::new(),
             };
-            layouts.push(self.shape(record, &styles[index], &texts[index], &runs));
+            let edges = self.composed_edges(&identities[index], record, paragraphs[index].as_ref());
+            let text = &texts[index];
+            layouts.push(self.shape_composing(record, &styles[index], text, &runs, edges));
         }
         let parents = style::layout_parents(records);
-        let identities = crate::protocol::identities(records);
         let needs_baselines = records.iter().any(|record| {
             record.string(field::ALIGN) == Some("baseline")
                 || record.string(field::ALIGN_SELF) == Some("baseline")

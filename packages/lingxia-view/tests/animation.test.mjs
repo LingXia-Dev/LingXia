@@ -1,7 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import { scales } from '../src/generated/contract.js';
-import { field } from '../src/generated/wire.js';
 import {readFile} from 'node:fs/promises';
 import {compile} from 'tailwindcss';
 import postcss from 'postcss';
@@ -9,6 +8,7 @@ import {lowerAnimation} from '../compiler/animation.mjs';
 import {compileUtilities} from '../compiler/tailwind.mjs';
 import {configureClasses, resolveClasses} from '../src/style/classes.js';
 import {describe, h} from '../src/internal.js';
+import { rendered } from './support/wire.mjs';
 
 const tokens = await readFile(new URL('./fixtures/animation-tokens.css',import.meta.url),'utf8');
 const fixture = JSON.parse(await readFile(new URL('./fixtures/animations.json',import.meta.url),'utf8'));
@@ -56,17 +56,14 @@ test('invalid effects report diagnostics and animate-none clears an animation', 
   const invalid = await compileUtilities(new Set(['animate-enter']), '@theme {--animate-enter:enter 1s;@keyframes enter{from{width:0px}to{width:10px}}}');
   assert.match(invalid[0].error.message,/unsupported animated property width/);
   configureClasses(await compileUtilities(new Set(['animate-enter','animate-none']),theme));
-  const records = describe(()=>h('view',{className:'animate-enter'}));
-  assert.equal(records[6],field.animation);
-  assert.equal(records[7].name,'enter');
-  assert.equal(describe(()=>h('view',{className:'animate-none'}))[5],0);
-  assert.equal(describe(()=>h('view',{className:'animate-enter',style:{animation:null}}))[5],0);
+  const animation = props => rendered(()=>h('view',props)).props.animation;
+  assert.equal(animation({className:'animate-enter'}).name,'enter');
+  assert.equal(animation({className:'animate-none'}),undefined);
+  assert.equal(animation({className:'animate-enter',style:{animation:null}}),undefined);
 });
 
 test('animation wire preserves exact payload and bounds serialization before transport', () => {
-  const encoded = describe(()=>h('view',{style:{animation:fixture.blink}}));
-  assert.equal(encoded[6],field.animation);
-  assert.deepEqual(encoded[7],fixture.blink);
+  assert.deepEqual(rendered(()=>h('view',{style:{animation:fixture.blink}})).props.animation,fixture.blink);
   for (const value of [false,[],42,'blink', {value:NaN},{value:Infinity},{value:undefined},{value:()=>{}},{value:'x'.repeat(32768)}]) {
     assert.throws(()=>describe(()=>h('view',{style:{animation:value}})),/VIEW_ANIMATION/);
   }
@@ -197,9 +194,7 @@ test('transition utilities lower to one bounded transition of painted properties
   assert.equal(resolveClasses('motion-safe:animate-spin', { reducedMotion: true }).base.animation, undefined);
   assert.throws(() => resolveClasses('transition-[padding]'), /animates layout; nearest supported: transition-size/);
   assert.throws(() => resolveClasses('duration-[12s]'), /over 10000ms/);
-  const records = describe(() => h('view', { className: 'transition-opacity duration-200' }));
-  assert.equal(records[6], field.transition);
-  assert.deepEqual(records[7], { properties: ['opacity'], durationMs: 200, delayMs: 0, easing: [0.4, 0, 0.2, 1] });
+  assert.deepEqual(rendered(() => h('view', { className: 'transition-opacity duration-200' })).props.transition, { properties: ['opacity'], durationMs: 200, delayMs: 0, easing: [0.4, 0, 0.2, 1] });
 });
 
 test('duration and easing names are pack steps the host resolves; a pack\'s spring replaces the built-in one', async () => {

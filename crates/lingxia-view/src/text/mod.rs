@@ -21,6 +21,7 @@ impl From<Glyph> for glifo::Glyph {
     }
 }
 
+pub(crate) mod autospace;
 pub(crate) mod breaks;
 pub(crate) mod cache;
 pub mod caret;

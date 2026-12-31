@@ -7,7 +7,7 @@ pub const VIEW_ABI: u32 = 8;
 pub const MAX_FRAME_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
 
 /// The exact View contract: a bundle loads only on a host built from the same schema.
-pub const VIEW_CONTRACT: &str = "bcb5541ea736bd0f";
+pub const VIEW_CONTRACT: &str = "f2b4aba7a811c6ca";
 
 /// `haptics(kind)`'s kinds, from Logic's `HapticKind`.
 pub const HAPTIC_KINDS: &[&str] = &["selection", "short", "long"];
@@ -347,6 +347,7 @@ pub mod field {
     pub const ON_HELD_SPACE: usize = 307;
     pub const MIDDLE_BUTTON: usize = 308;
     pub const TEXT_WRAP: usize = 309;
+    pub const TEXT_AUTOSPACE: usize = 310;
 }
 
 /// Wire state-style ids (carried inside `field::STATE_STYLES`).
@@ -702,6 +703,7 @@ pub const FIELDS: &[(&str, &str)] = &[
     ("onHeldSpace", "handle"),
     ("middleButton", "flag"),
     ("textWrap", "text-wrap"),
+    ("textAutospace", "text-autospace"),
 ];
 
 /// Enumerated values accepted for an option-valued field kind.
@@ -720,6 +722,7 @@ pub fn options(kind: &str) -> Option<&'static [&'static str]> {
         "scroll-axis" => Some(&["horizontal", "vertical"]),
         "word-break" => Some(&["normal", "break-all", "keep-all"]),
         "text-wrap" => Some(&["wrap", "balance", "pretty"]),
+        "text-autospace" => Some(&["normal", "no-autospace"]),
         "overflow-wrap" => Some(&["normal", "break-word", "anywhere"]),
         "text-decoration-line" => Some(&["none", "line-through", "underline"]),
         "text-alignment" => Some(&["start", "end", "left", "center", "right", "justify"]),
@@ -1641,5 +1644,6 @@ pub const FIELD_ADMISSION: &[FieldAdmission] = &[
     FieldAdmission { tags: Some(&[tag::VIEW, tag::BUTTON]), parents: &[] },
     FieldAdmission { tags: Some(&[tag::INPUT, tag::TEXTAREA]), parents: &[] },
     FieldAdmission { tags: Some(&[tag::VIEW, tag::BUTTON, tag::VECTOR, tag::CANVAS]), parents: &[] },
+    FieldAdmission { tags: None, parents: &[] },
     FieldAdmission { tags: None, parents: &[] },
 ];

@@ -43,9 +43,10 @@ fn sample(markup: &str) -> Sample {
     }
 }
 
+/// Without automatic gaps, so that a line is as wide as its characters.
 fn paragraph(sample: &Sample, style: &str) -> String {
     format!(
-        "h('text',{{'data-testid':'p',dir:'auto',style:{{userSelect:'text',fontSize:16,flexShrink:0,{style}}}}}{})",
+        "h('text',{{'data-testid':'p',dir:'auto',style:{{textAutospace:'no-autospace',userSelect:'text',fontSize:16,flexShrink:0,{style}}}}}{})",
         sample.children
     )
 }

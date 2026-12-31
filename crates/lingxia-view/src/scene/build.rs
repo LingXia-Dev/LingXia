@@ -1051,33 +1051,70 @@ impl Renderer {
                 }
                 for (line_at, line) in text.lines().enumerate().take(shown_lines) {
                     let metrics = line.metrics();
-                    for (item_at, item) in line.items().enumerate() {
+                    let line_gap = text.gap_at(line.text_range().end);
+                    let mut items = line.items().enumerate().peekable();
+                    // One run is shaped in pieces, by font and by gap: its background and its
+                    // line are drawn whole, so no seam shows between them.
+                    let mut last = None;
+                    let mut ruled: Option<[f32; 4]> = None;
+                    while let Some((item_at, item)) = items.next() {
                         if let PositionedLayoutItem::GlyphRun(glyph_run) = item {
                             // In rich text the brush names the run record that owns these glyphs.
                             let owner = paragraphs[index]
                                 .as_ref()
                                 .and_then(|p| p.run_at(glyph_run.style().brush))
                                 .unwrap_or(index);
+                            // A gap belongs to the run before it only inside that run.
+                            let gap = if text.has_gaps() {
+                                text.gap_at(last_byte(&glyph_run))
+                            } else {
+                                0.0
+                            };
+                            let next = items.peek().and_then(|(_, item)| match item {
+                                PositionedLayoutItem::GlyphRun(next) => Some(
+                                    paragraphs[index]
+                                        .as_ref()
+                                        .and_then(|p| p.run_at(next.style().brush))
+                                        .unwrap_or(index),
+                                ),
+                                _ => None,
+                            });
+                            let past = if next == Some(owner) { 0.0 } else { gap };
                             let extent = [
                                 x + layout.padding.left + label_x + glyph_run.offset(),
                                 y + layout.padding.top + label_y + metrics.block_min_coord,
-                                glyph_run.advance(),
+                                glyph_run.advance() - past,
                                 metrics.block_max_coord - metrics.block_min_coord,
                             ];
+                            let joins = last.replace(owner) == Some(owner);
+                            let join = |before: &mut [f32; 4]| {
+                                before[2] = extent[0] + extent[2] - before[0];
+                            };
                             if owner != index {
                                 if let Some(background) = records[owner].string(field::BACKGROUND) {
-                                    highlights.push(Paint::Rect {
-                                        corners: None,
-                                        color: if background == "currentColor" {
-                                            palette.ink(inks[owner])?
-                                        } else {
-                                            color(background)?
-                                        },
-                                        bounds: extent,
-                                        radius: 0.0,
-                                    });
+                                    if joins
+                                        && let Some(Paint::Rect { bounds, .. }) =
+                                            highlights.last_mut()
+                                    {
+                                        join(bounds);
+                                    } else {
+                                        highlights.push(Paint::Rect {
+                                            corners: None,
+                                            color: if background == "currentColor" {
+                                                palette.ink(inks[owner])?
+                                            } else {
+                                                color(background)?
+                                            },
+                                            bounds: extent,
+                                            radius: 0.0,
+                                        });
+                                    }
                                 }
-                                run_rects.entry(owner).or_default().push(extent);
+                                let rects = run_rects.entry(owner).or_default();
+                                match rects.last_mut() {
+                                    Some(before) if joins => join(before),
+                                    _ => rects.push(extent),
+                                }
                                 if records[owner].tag == tag::LINK {
                                     let font = glyph_run.run().font_metrics();
                                     let top =
@@ -1098,7 +1135,8 @@ impl Renderer {
                                         (
                                             metrics.offset,
                                             metrics.offset + metrics.advance
-                                                - metrics.hanging_advance,
+                                                - metrics.hanging_advance
+                                                - line_gap,
                                         )
                                     };
                                     // Never past its own line, so it stays off the one above.
@@ -1229,10 +1267,13 @@ impl Renderer {
                                     }
                                 };
                                 let size = size.max(1.0 / scale);
-                                let bounds = [
+                                let goes_on = next.is_some_and(|next| {
+                                    styles[next].decoration == Some((owner, decoration))
+                                });
+                                let mut bounds = [
                                     x + layout.padding.left + label_x + glyph_run.offset(),
                                     y + layout.padding.top + label_y + baseline - offset,
-                                    glyph_run.advance(),
+                                    glyph_run.advance() - if goes_on { 0.0 } else { gap },
                                     size,
                                 ];
                                 let color =
@@ -1243,25 +1284,40 @@ impl Renderer {
                                 let style = crate::scene::border::LineStyle::from_wire(
                                     records[owner].string(field::TEXT_DECORATION_STYLE),
                                 );
-                                commands.push(if style == crate::scene::border::LineStyle::Solid {
-                                    Paint::Rect {
-                                        corners: None,
-                                        color,
-                                        bounds,
-                                        radius: 0.0,
+                                let rule = |bounds: [f32; 4]| {
+                                    if style == crate::scene::border::LineStyle::Solid {
+                                        Paint::Rect {
+                                            corners: None,
+                                            color,
+                                            bounds,
+                                            radius: 0.0,
+                                        }
+                                    } else {
+                                        // A border with only a top edge draws that edge's
+                                        // dashes or dots along the line.
+                                        Paint::Border {
+                                            corners: None,
+                                            color,
+                                            bounds,
+                                            widths: [bounds[3], 0.0, 0.0, 0.0],
+                                            radius: 0.0,
+                                            style,
+                                        }
                                     }
+                                };
+                                if let Some(before) = ruled.take() {
+                                    if [before[1], before[3]] == [bounds[1], bounds[3]] {
+                                        bounds[2] += bounds[0] - before[0];
+                                        bounds[0] = before[0];
+                                    } else {
+                                        commands.push(rule(before));
+                                    }
+                                }
+                                if goes_on {
+                                    ruled = Some(bounds);
                                 } else {
-                                    // A border with only a top edge draws that edge's
-                                    // dashes or dots along the line.
-                                    Paint::Border {
-                                        corners: None,
-                                        color,
-                                        bounds,
-                                        widths: [size, 0.0, 0.0, 0.0],
-                                        radius: 0.0,
-                                        style,
-                                    }
-                                });
+                                    commands.push(rule(bounds));
+                                }
                             }
                         }
                     }
@@ -1296,6 +1352,7 @@ impl Renderer {
                                     .max(0.0),
                             ],
                             text: texts[index].clone(),
+                            places: text.places(),
                             isolated_runs: paragraphs[index]
                                 .as_ref()
                                 .filter(|p| {
@@ -1657,12 +1714,10 @@ impl Renderer {
                 None
             };
             input_layouts.push(if matches!(record.tag, tag::INPUT | tag::TEXTAREA) {
+                let text = full_input.take().or_else(|| layouts[index].take()).unwrap();
                 Some(InputLayout {
-                    layout: full_input
-                        .take()
-                        .or_else(|| layouts[index].take())
-                        .unwrap()
-                        .into_layout(),
+                    places: text.places(),
+                    layout: text.into_layout(),
                     padding: [layout.padding.left, layout.padding.top],
                     text_offset_y,
                     content_size: [
@@ -2713,6 +2768,16 @@ fn clips(record: &Record) -> bool {
         || (record.tag == tag::TEXT && record.get(field::TEXT_LINES).is_some())
 }
 
+/// Where the text of `run` ends.
+fn last_byte(run: &parley::GlyphRun<'_, crate::text::RunBrush>) -> usize {
+    run.run()
+        .clusters()
+        .filter(|cluster| cluster.style_index() == run.style_index())
+        .map(|cluster| cluster.text_range().end)
+        .max()
+        .unwrap_or(0)
+}
+
 /// A dev warning for a text whose lines lay out past its content box `[width, height]` by more
 /// than half a pixel, unless it or a box around it hides that. Glyph ink past the line box does
 /// not count.
@@ -2730,11 +2795,11 @@ fn text_overflow(
     for line in text.lines().take(shown) {
         let metrics = line.metrics();
         let (mut left, mut right) = (x + metrics.offset, x + metrics.offset + metrics.advance);
-        // Trailing spaces hang past the line's end and draw nothing.
+        // Trailing spaces and a gap hang past the line's end and draw nothing.
         if rtl {
             left += metrics.hanging_advance;
         } else {
-            right -= metrics.hanging_advance;
+            right -= metrics.hanging_advance + text.gap_at(line.text_range().end);
         }
         start = start.max(-left);
         end = end.max(right - width);

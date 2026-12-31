@@ -1,7 +1,7 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { h, prepare, commit, reset, createView, configureI18n, registerCatalogues, dispatch, takeHandlerFailure } from '../src/internal.js';
-import { rendered } from './support/wire.mjs';
+import { rendered, tree } from './support/wire.mjs';
 import { isNode, nodeKey } from '../src/runtime/nodes.js';
 import { t, errorText, format, packageText } from '../src/index.js';
 
@@ -60,7 +60,7 @@ test('a handler calls t after an await, in the shown language', async () => {
   let said;
   const records = prepare(() => h('button', { onClick: async () => { await Promise.resolve(); said = t('cart.items', { n: 2 }); } }, 'go'), createView({}, { language: 'zh-CN' }), all);
   commit();
-  assert.equal(dispatch(records[7]), true);
+  assert.equal(dispatch(tree(records).props.onClick), true);
   for (let i = 0; i < 4; i++) await Promise.resolve();
   assert.equal(takeHandlerFailure(), '');
   assert.equal(said, '2 项');
@@ -73,7 +73,7 @@ test('format and packageText answer in a handler, in the shown language', () => 
   let said;
   const records = prepare(() => h('button', { onClick: () => { said = [format.number(1234.5), packageText(words, '@kit.close')]; } }, 'go'), createView({}, { language: 'de-DE' }), all);
   commit();
-  assert.equal(dispatch(records[7]), true);
+  assert.equal(dispatch(tree(records).props.onClick), true);
   assert.equal(takeHandlerFailure(), '');
   assert.deepEqual(said, ['1.234,5', 'Schließen']);
 });

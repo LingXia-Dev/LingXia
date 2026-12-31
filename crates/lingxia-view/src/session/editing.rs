@@ -883,6 +883,7 @@ impl ViewSession {
         };
         let mut uncontrolled = self.uncontrolled.clone();
         let records = self.drawn_records(&records, inputs, &mut uncontrolled)?;
+        self.renderer.composing = state.composition.map(|range| (identity.to_owned(), range));
         let Some((layout, shown)) = self.renderer.editor_layout(&records, identity, width) else {
             return Ok(None);
         };

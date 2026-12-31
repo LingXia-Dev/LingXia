@@ -828,10 +828,14 @@ function resolveElement(tag, original, children, identity, depth, parent, locati
   // The data-* props as variants and automation read them; nothing below changes them.
   const data = bits & DATA ? dataOf(props) : undefined;
   // The root takes the theme's `--font-sans`, as preflight gives the document's root; its classes and style still win.
-  const rootFamily = !parent.typography && pageFamily && element.style.includes('fontFamily') ? { fontFamily: pageFamily } : undefined;
+  // It also says the gap beside Chinese out loud: the host takes a page that says nothing for one built before there was any.
+  const root = parent.typography ? undefined : {
+    ...(pageFamily && element.style.includes('fontFamily') && { fontFamily: pageFamily }),
+    ...(element.style.includes('textAutospace') && { textAutospace: 'normal' }),
+  };
   // A memoized component re-renders when a scope its classes' `regular:`/`compact:` read changes.
   const scopedSize = scopedSizeClass(parent.contexts, classesUseSizeClass(props.className));
-  const style = nodeStyle(kind, props, data, parent.extra ?? rootFamily, parent.typography ?? { fontSize: 14 }, direction, parent.sibling, flat, parent.every, scopedSize, identity, parent.inDialog || tag === 'dialog');
+  const style = nodeStyle(kind, props, data, parent.extra ?? root, parent.typography ?? { fontSize: 14 }, direction, parent.sibling, flat, parent.every, scopedSize, identity, parent.inDialog || tag === 'dialog');
   if (admission.tags[element.wire].parent !== undefined && !parent.inText) throw Error(`VIEW_TEXT: <${tag}> belongs inside <text>; wrap it in a <text>`);
   if (tag === 'link' && parent.inLink) throw Error('VIEW_TEXT: links do not nest');
   if (props.shorthand !== undefined) {

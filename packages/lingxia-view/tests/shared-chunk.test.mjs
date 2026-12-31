@@ -278,11 +278,12 @@ const context = vm.createContext({
 const source = readFileSync(join(dist, page), 'utf8');
 const manifest = JSON.parse(source.split('\\n', 1)[0].replace('// LingXia View module; ', ''));
 import { loadScripts } from ${JSON.stringify(new URL('./support/script.mjs', import.meta.url).href)};
+import { decode } from ${JSON.stringify(new URL('./support/wire.mjs', import.meta.url).href)};
 const scripts = loadScripts(dist, context);
 scripts.run(source);
 for (const tag of manifest.catalogueChunk ? [manifest.catalogueSource, language] : []) scripts.require(manifest.catalogueChunk + '/' + tag);
 const buffer = context.__lingxiaDescribe(context.__lingxiaRender, { data: {}, env: { language } });
-process.stdout.write(JSON.stringify(buffer.filter(item => typeof item === 'string')));
+process.stdout.write(JSON.stringify(decode(buffer).map(node => node.text)));
 `;
 
 function renderChunked(dist, page, language = 'en-US') {

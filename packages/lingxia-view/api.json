@@ -9994,6 +9994,7 @@
         "glassMerge",
         "text",
         "staticText",
+        "autospace",
         "grid"
       ]
     },
@@ -10195,6 +10196,7 @@
         "gap",
         "text",
         "staticText",
+        "autospace",
         "grid"
       ]
     },
@@ -10227,6 +10229,7 @@
         "gap",
         "text",
         "staticText",
+        "autospace",
         "grid"
       ]
     },
@@ -10285,6 +10288,7 @@
         "padding",
         "text",
         "staticText",
+        "autospace",
         "textBlock"
       ]
     },
@@ -10534,6 +10538,7 @@
         "gap",
         "text",
         "staticText",
+        "autospace",
         "grid"
       ]
     },
@@ -10601,6 +10606,7 @@
         "gap",
         "text",
         "staticText",
+        "autospace",
         "scroll",
         "overscroll"
       ]
@@ -10691,6 +10697,7 @@
         "gap",
         "text",
         "staticText",
+        "autospace",
         "overscroll"
       ]
     },
@@ -11032,6 +11039,7 @@
         "box",
         "padding",
         "text",
+        "autospace",
         "editor",
         "ellipsis"
       ]
@@ -11264,6 +11272,7 @@
         "box",
         "padding",
         "text",
+        "autospace",
         "editor"
       ]
     },
@@ -11336,7 +11345,8 @@
         "align",
         "gap",
         "text",
-        "staticText"
+        "staticText",
+        "autospace"
       ]
     },
     {
@@ -11406,6 +11416,7 @@
         "padding",
         "text",
         "staticText",
+        "autospace",
         "parts"
       ]
     },
@@ -11628,6 +11639,7 @@
         "gap",
         "text",
         "staticText",
+        "autospace",
         "grid"
       ]
     },
@@ -19779,6 +19791,32 @@
       ]
     },
     {
+      "name": "textAutospace",
+      "kind": "style",
+      "type": "\"normal\" | \"no-autospace\"",
+      "css": [
+        "text-autospace"
+      ],
+      "doc": "A gap of an eighth of the font size between Chinese or Japanese and the letters and digits beside it (`normal`, the default). It is only drawn: the text, its copy and its offsets stay as written. Date, time and password fields and the label of a `<select>` have none.",
+      "elements": [
+        "view",
+        "popover",
+        "page",
+        "text",
+        "button",
+        "scroll",
+        "List",
+        "input",
+        "textarea",
+        "checkbox",
+        "switch",
+        "dialog"
+      ],
+      "classes": [
+        "text"
+      ]
+    },
+    {
       "name": "overflowWrap",
       "kind": "style",
       "type": "\"normal\" | \"break-word\" | \"anywhere\"",
@@ -23883,11 +23921,12 @@
         "text-6xl",
         "text-7xl"
       ],
-      "count": 385,
+      "count": 387,
       "keys": [
         "fontSize",
         "lineHeight",
         "color",
+        "textAutospace",
         "textWrap",
         "textAlign",
         "textOverflow",
