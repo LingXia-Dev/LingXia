@@ -255,3 +255,193 @@ fn pages_share_one_font_and_the_last_one_closed_frees_it() {
     }
     assert!(!is_open(&file));
 }
+
+const MARKS: &str = "“”‘’…—";
+
+/// A page whose `sans` is a Latin font 5 wide in 10 points, its `i` 2, then a Chinese one 10 wide that stands
+/// taller. Both have the marks.
+fn bilingual(module: &str) -> (ViewSession, Folder) {
+    let latin = TestFont::new("Latin", "ab1 ", 500)
+        .also("i", 200)
+        .also(MARKS, 500);
+    let chinese = TestFont::new("Chinese", "中文。", 1000)
+        .also(MARKS, 1000)
+        .line(1000, 400);
+    let folder = Folder::new(vec![("latin.ttf", latin), ("chinese.ttf", chinese)]);
+    let mut page = ViewSession::new(&source(module)).unwrap();
+    let families = json!([list(&folder, &["latin.ttf", "chinese.ttf"]), null, null]);
+    page.set_environment(dressed(1, families)).unwrap();
+    (page, folder)
+}
+
+/// One text in 10 points, with its frame.
+fn mixed(text: &str, style: &str) -> crate::DisplayList {
+    let text = format!("h('text',{{'data-testid':'t',style:{{fontSize:10,{style}}}}},{text:?})");
+    let (mut page, _folder) = bilingual(&format!(
+        "function render(){{return h('view',{{style:{{alignItems:'flex-start'}}}},{text})}}"
+    ));
+    page.layout(300, 300, 1.0).unwrap()
+}
+
+/// Where each glyph is drawn.
+fn glyphs(frame: &crate::DisplayList) -> Vec<[f32; 2]> {
+    let mut glyphs: Vec<[f32; 2]> = Vec::new();
+    for paint in frame.commands.iter() {
+        if let Paint::Text { glyphs: run, .. } = paint {
+            glyphs.extend(run.iter().map(|glyph| [glyph.x, glyph.y]));
+        }
+    }
+    glyphs
+}
+
+/// The baselines of the glyphs, each once.
+fn baselines(frame: &crate::DisplayList) -> Vec<f32> {
+    let mut lines: Vec<f32> = glyphs(frame).into_iter().map(|[_, y]| y).collect();
+    lines.dedup();
+    lines
+}
+
+fn height(frame: &crate::DisplayList) -> f32 {
+    frame
+        .nodes
+        .iter()
+        .find(|n| n.test_id == "t")
+        .unwrap()
+        .bounds[3]
+}
+
+#[test]
+fn latin_and_chinese_stand_on_one_baseline() {
+    let text = "a中“文”b";
+    // The first font alone places the baseline of a line whose height is written.
+    let written = mixed(text, "lineHeight:'20px'");
+    assert_eq!(height(&written), 20.0);
+    assert_eq!(
+        baselines(&written),
+        baselines(&mixed("ab", "lineHeight:'20px'"))
+    );
+    // Otherwise the taller font makes room for itself.
+    let natural = mixed(text, "");
+    assert_eq!(baselines(&natural).len(), 1);
+    assert_eq!((height(&mixed("ab", "")), height(&natural)), (10.0, 14.0));
+}
+
+#[test]
+fn a_mark_against_chinese_is_drawn_in_the_chinese_font() {
+    for (text, wide) in [
+        ("“中”", 30.0),
+        ("中。”", 30.0),
+        ("中……", 30.0),
+        ("a——中", 35.0),
+        // A pair of quotes is of one font, whichever of the two stands against Chinese.
+        ("“a”中", 35.0),
+        ("中“a” b", 45.0),
+        ("“a‘b’”中", 60.0),
+        ("“a” “中”", 50.0),
+        // An apostrophe closes nothing, and a quote on its own follows its neighbours.
+        ("‘a’b’中", 45.0),
+        ("“a 中", 25.0),
+        ("a”中", 25.0),
+        ("“‘a”中", 40.0),
+        // Against Latin, and digits everywhere, the first font draws.
+        ("“a”", 15.0),
+        ("a—b…", 20.0),
+        ("中1文", 25.0),
+    ] {
+        assert_eq!(width(&mixed(text, ""), "t"), wide, "{text}");
+        let (mut page, _folder) = bilingual(&format!(
+            "function render(){{return h('canvas',{{'aria-label':'Pad',paint:ctx=>{{ctx.font='10px sans-serif';\
+             globalThis.wide=ctx.measureText({text:?}).width}},style:{{width:90,height:40}}}})}}"
+        ));
+        painted(&mut page, 100, 100).unwrap();
+        page.eval(&format!("if(wide!=={wide})throw Error('{text} '+wide)"))
+            .unwrap();
+    }
+}
+
+#[test]
+fn a_mark_in_a_run_of_its_own_is_drawn_as_beside_it() {
+    let (mut page, _folder) = bilingual(
+        "function render(){return h('view',{style:{alignItems:'flex-start'}},\
+         h('text',{'data-testid':'t',style:{fontSize:10}},'中',h('span',{style:{fontWeight:700}},'”a'),'”'))}",
+    );
+    let frame = page.layout(300, 300, 1.0).unwrap();
+    assert_eq!(width(&frame, "t"), 30.0);
+}
+
+#[test]
+fn a_line_wraps_by_the_width_it_is_drawn_in() {
+    let lines = |text: &str, wide: u32| {
+        let frame = mixed(text, &format!("lineHeight:'20px',width:{wide}"));
+        let glyphs = glyphs(&frame);
+        baselines(&frame)
+            .into_iter()
+            .map(|line| glyphs.iter().filter(|[_, y]| *y == line).count())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(lines("ab中文中文", 35), [4, 2]);
+    // The marks are as wide as the characters they are with.
+    assert_eq!(lines("中”文中", 40), [4]);
+    assert_eq!(lines("中”文中", 35), [3, 1]);
+}
+
+#[test]
+fn a_cut_keeps_all_that_fits_whichever_font_the_ellipsis_is_in() {
+    let text = "中i文i中i文iab";
+    let wide = |c: char| match c {
+        'i' => 2.0,
+        'a' | 'b' => 5.0,
+        _ => 10.0,
+    };
+    // `中i…` is 17 wide and `中…` is 20: a longer cut can be the one that fits.
+    let cut = |count: usize| {
+        let kept: Vec<char> = text.chars().take(count).collect();
+        let dots = if "中文".contains(kept[count - 1]) {
+            10.0
+        } else {
+            5.0
+        };
+        kept.into_iter().map(wide).sum::<f32>() + dots
+    };
+    for room in 7..57 {
+        let fits = |count: &usize| cut(*count) <= room as f32 + 0.5;
+        let kept = (1..text.chars().count()).rev().find(fits).unwrap_or(0);
+        let style = format!("width:{room},whiteSpace:'nowrap',textOverflow:'ellipsis'");
+        assert_eq!(glyphs(&mixed(text, &style)).len(), kept + 1, "in {room}");
+    }
+}
+
+#[test]
+fn the_caret_and_the_selection_stand_where_the_glyphs_do() {
+    let text = "a中“文”b";
+    let (mut page, _folder) = bilingual(&format!(
+        "function render(){{return h('view',{{}},h('textarea',{{value:{text:?},autoFocus:true,'aria-label':'B',\
+         style:{{width:200,height:100,fontSize:10}}}}))}}"
+    ));
+    let first = page.layout(300, 300, 1.0).unwrap();
+    let field = &first.nodes[1];
+    let id = field.identity.to_string();
+    let token = field.input.as_ref().unwrap().edit_token.unwrap();
+    let mut select = |anchor: u32, focus: u32| {
+        let edit = crate::text::input::Edit::Selection { anchor, focus };
+        page.edit_input(token, &id, &[edit], false)
+            .unwrap()
+            .unwrap();
+        let frame = page.layout(300, 300, 1.0).unwrap();
+        let input = frame.nodes[1].input.as_ref().unwrap();
+        (input.geometry.clone().unwrap(), glyphs(&frame))
+    };
+    let start = select(0, 0).0.caret[0];
+    for (at, x) in [0.0, 5.0, 15.0, 25.0, 35.0, 45.0].into_iter().enumerate() {
+        let (geometry, glyphs) = select(at as u32, at as u32);
+        assert_eq!(geometry.caret[0] - start, x, "the caret before {at}");
+        assert_eq!(glyphs[at][0] - glyphs[0][0], x, "the glyph {at}");
+    }
+    let (geometry, _) = select(1, 5);
+    let left = |[x, ..]: &[f32; 4]| *x;
+    let right = |[x, _, wide, _]: &[f32; 4]| x + wide;
+    let selected = &geometry.selection;
+    let from = selected.iter().map(left).fold(f32::MAX, f32::min);
+    let to = selected.iter().map(right).fold(f32::MIN, f32::max);
+    assert_eq!([from - start, to - start], [5.0, 45.0]);
+}

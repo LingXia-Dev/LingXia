@@ -33,7 +33,8 @@ struct Open {
 static OPEN: Mutex<Vec<Open>> = Mutex::new(Vec::new());
 /// The files said to be of no use: every page that opens would say it again.
 static REFUSED: Mutex<Vec<String>> = Mutex::new(Vec::new());
-/// Names no font, page or other theme can have: they begin with a control character.
+/// Begins the names of a theme's fonts, which no font, page or other theme can have.
+const MARK: char = '\u{1}';
 static NAMES: AtomicU64 = AtomicU64::new(0);
 
 /// The font at `path`, the same data for everyone who has it open. Files are named by their
@@ -74,6 +75,11 @@ fn open(path: &Path) -> std::io::Result<Blob<u8>> {
         own = Some(same.cloned().unwrap_or(data));
         compared.extend(namesakes);
     }
+}
+
+/// Whether `family` is of a theme's files, and not one a page declares.
+pub(crate) fn is_of_theme(family: &str) -> bool {
+    family.starts_with(MARK)
 }
 
 /// Whether some page still has the font at `path` open.
@@ -129,7 +135,7 @@ impl Renderer {
         }
         let name = |part: usize| {
             let count = NAMES.fetch_add(1, Ordering::Relaxed);
-            format!("\u{1}theme {count}.{part}")
+            format!("{MARK}theme {count}.{part}")
         };
         let mut faces = Vec::new();
         for (part, (_, fonts)) in families.into_iter().enumerate() {

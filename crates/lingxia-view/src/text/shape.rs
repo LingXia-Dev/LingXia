@@ -196,6 +196,8 @@ pub(crate) fn shape_canvas(
 ) -> crate::scene::canvas::Shaped {
     use parley::PositionedLayoutItem;
     use parley::setting::{FontFeature, Tag};
+    let family = Renderer::canvas_stack(faces, theme, font);
+    let marks = super::marks::families(fonts, text, &family, &[]);
     let mut builder = contexts.ranged_builder(fonts, text, 1.0, true);
     builder.set_base_direction(if rtl {
         parley::BaseDirection::Rtl
@@ -212,7 +214,10 @@ pub(crate) fn shape_canvas(
     }));
     builder.push_default(StyleProperty::TextWrapMode(parley::TextWrapMode::NoWrap));
     builder.push_default(StyleProperty::Locale(locale));
-    builder.push_default(Renderer::canvas_stack(faces, theme, font));
+    builder.push_default(family);
+    for (range, family) in marks {
+        builder.push(family, range);
+    }
     if font.letter_spacing != 0.0 {
         builder.push_default(StyleProperty::LetterSpacing(font.letter_spacing));
     }
@@ -499,6 +504,14 @@ impl Renderer {
                 };
             let layout = {
                 let breaks = crate::text::breaks::overrides(shaped_text, word_break == 1);
+                let stack =
+                    |family| Self::font_stack(&self.font_faces, &self.theme_families, family);
+                let family = stack(&style.family);
+                let families: Vec<_> = (shaped_runs.iter())
+                    .map(|(range, run)| (range.clone(), stack(&run.family)))
+                    .collect();
+                let marks =
+                    super::marks::families(&mut self.fonts, shaped_text, &family, &families);
                 let mut builder = self
                     .text
                     .ranged_builder(&mut self.fonts, shaped_text, 1.0, true);
@@ -539,11 +552,7 @@ impl Renderer {
                         .push_default(StyleProperty::FontFeatures(style.features.as_str().into()));
                 }
                 builder.push_default(StyleProperty::Locale(self.locale));
-                builder.push_default(Self::font_stack(
-                    &self.font_faces,
-                    &self.theme_families,
-                    &style.family,
-                ));
+                builder.push_default(family);
                 if let Some(height) = line_height {
                     builder.push_default(StyleProperty::LineHeight(LineHeight::Absolute(height)));
                 }
@@ -568,10 +577,6 @@ impl Renderer {
                             range.clone(),
                         );
                     }
-                    builder.push(
-                        Self::font_stack(&self.font_faces, &self.theme_families, &run.family),
-                        range.clone(),
-                    );
                     if run.letter_spacing != style.letter_spacing {
                         let ratio = if run.size > 0.0 {
                             run_size / run.size
@@ -591,6 +596,17 @@ impl Renderer {
                     }
                     // The brush names the run, so glyph runs split where paint changes.
                     builder.push(StyleProperty::Brush(position as u16 + 1), range);
+                }
+                for (range, family) in families {
+                    builder.push(family, range);
+                }
+                for (range, family) in marks {
+                    if line_height.is_some() {
+                        // The line keeps the first font's baseline: the marks take no room of theirs.
+                        let none = StyleProperty::LineHeight(LineHeight::Absolute(0.0));
+                        builder.push(none, range.clone());
+                    }
+                    builder.push(family, range);
                 }
                 let mut layout = builder.build(shaped_text);
                 layout.break_all_lines(None);
@@ -664,6 +680,8 @@ impl Renderer {
     }
 
     fn measure_advance(&mut self, style: &TextStyle, text: &str) -> f32 {
+        let family = Self::font_stack(&self.font_faces, &self.theme_families, &style.family);
+        let marks = super::marks::families(&mut self.fonts, text, &family, &[]);
         let mut builder = self.text.ranged_builder(&mut self.fonts, text, 1.0, true);
         if !style.features.is_empty() {
             builder.push_default(StyleProperty::FontFeatures(style.features.as_str().into()));
@@ -674,11 +692,10 @@ impl Renderer {
         builder.push_default(StyleProperty::FontWeight(FontWeight::new(style.weight)));
         builder.push_default(StyleProperty::Locale(self.locale));
         builder.push_default(StyleProperty::FontStyle(style.slant.font_style()));
-        builder.push_default(Self::font_stack(
-            &self.font_faces,
-            &self.theme_families,
-            &style.family,
-        ));
+        builder.push_default(family);
+        for (range, family) in marks {
+            builder.push(family, range);
+        }
         let mut layout = builder.build(text);
         layout.break_all_lines(None);
         layout.full_width()
@@ -736,28 +753,56 @@ impl Renderer {
                 .segment_str(text)
                 .collect();
             ends.pop();
-            // Prefixes of `k` characters for k < count; the whole text is known not to fit.
+            let prefix = |count: usize| text[..ends[count]].trim_end();
+            let set = |this: &mut Self, prefix: &str, tail: &str| {
+                let text = format!("{prefix}{tail}");
+                let runs = clipped(prefix.len(), text.len());
+                let mut layout = this.shape_inner(record, style, &text, &runs, false)?;
+                let fits = fits(&mut this.text_cache, &mut layout);
+                Some((layout, fits))
+            };
+            // How many characters fit with no ellipsis, which grows with their count; the whole
+            // text is known not to fit.
             let (mut low, mut high) = (0, ends.len().saturating_sub(1));
-            let mut best = self.shape_inner(record, style, "\u{2026}", &clipped(0, 3), false)?;
             while low < high {
                 let middle = (low + high).div_ceil(2);
-                let prefix = text[..ends[middle]].trim_end();
-                let candidate = format!("{prefix}\u{2026}");
-                let mut layout = self.shape_inner(
-                    record,
-                    style,
-                    &candidate,
-                    &clipped(prefix.len(), candidate.len()),
-                    false,
-                )?;
-                if fits(&mut self.text_cache, &mut layout) {
-                    best = layout;
+                let bare = prefix(middle);
+                if bare.is_empty() || set(self, bare, "")?.1 {
                     low = middle;
                 } else {
                     high = middle - 1;
                 }
             }
-            Some(best)
+            // With one it does not: how wide the ellipsis is depends on the character before it.
+            // So the last few are tried one by one, and only the rest by halves.
+            const TRIED: usize = 32;
+            let mut best = None;
+            let near = low.saturating_sub(TRIED);
+            let mut last = "";
+            while best.is_none() && low > near {
+                let kept = prefix(low);
+                if kept != last {
+                    let (layout, fits) = set(self, kept, "\u{2026}")?;
+                    best = fits.then_some(layout);
+                    last = kept;
+                }
+                low -= 1;
+            }
+            let (mut low, mut high) = (0, if best.is_none() { low } else { 0 });
+            while low < high {
+                let middle = (low + high).div_ceil(2);
+                match set(self, prefix(middle), "\u{2026}")? {
+                    (layout, true) => {
+                        best = Some(layout);
+                        low = middle;
+                    }
+                    _ => high = middle - 1,
+                }
+            }
+            match best {
+                Some(best) => Some(best),
+                None => Some(set(self, "", "\u{2026}")?.0),
+            }
         };
         if let Some(key) = shape {
             self.text_cache.keep_cut(key, cut.clone());
