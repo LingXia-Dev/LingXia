@@ -136,6 +136,14 @@ pub(crate) async fn perform_app_keyboard(
     mut request: lingxia_platform::traits::keyboard::AppKeyboardRequest,
 ) -> Result<lingxia_platform::traits::keyboard::AppKeyboardResult, String> {
     use lingxia_platform::traits::prelude::*;
+    #[cfg(any(target_os = "android", target_os = "ios", target_env = "ohos"))]
+    {
+        use lingxia_platform::traits::keyboard::AppKeyboardAction::{Down, Up};
+        if matches!(&request.action, Down { key } | Up { key } if key == "space") {
+            // A page-test action cannot deliver a hardware key to the focused window.
+            return Err("E_NOT_SUPPORTED: hardware key injection is unavailable".into());
+        }
+    }
     let platform =
         lxapp::get_platform().ok_or_else(|| "platform is not initialized".to_string())?;
     // On Windows the focused control may belong to a cover or a web view over the GPU page.
@@ -233,6 +241,22 @@ fn native_keyboard_action(action: &lingxia_platform::traits::keyboard::AppKeyboa
             cfg!(target_os = "macos") && modifiers.iter().any(|m| *m != AppKeyboardModifier::Shift)
         }
         AppKeyboardAction::Type { .. } => false,
+    }
+}
+
+#[cfg(all(
+    test,
+    any(target_os = "android", target_os = "ios", target_env = "ohos")
+))]
+#[tokio::test]
+async fn mobile_host_space_edges_cannot_fall_through_to_a_page_action() {
+    for kind in ["down", "up"] {
+        let request = serde_json::from_value(serde_json::json!({
+            "action": {"kind": kind, "key": "space"}
+        }))
+        .unwrap();
+        let error = perform_app_keyboard(request).await.unwrap_err();
+        assert!(error.starts_with("E_NOT_SUPPORTED:"));
     }
 }
 

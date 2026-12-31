@@ -11,6 +11,7 @@ use crate::traits::gesture::{
     GestureEnd, GestureInput, GesturePoint, GestureShape, GestureTarget, InputReceiver,
     NativeGesture, PullRefreshIndicator, Receiver, WHEEL_NOTCH, WindowFrame, tap_as_presses,
 };
+use crate::traits::mouse::AppMouseButton;
 use lingxia_error::Error;
 
 const CLASS: &str = "com.lingxia.lxapp.APIs.LxAppGesture";
@@ -112,11 +113,19 @@ fn perform(request: AppGestureRequest) -> Result<AppGestureResult, Error> {
     {
         return wheel(&request, &app_id, &webtag, *at, *ctrl, *phased);
     }
-    if let Some(input) = request.input
-        && input != GestureInput::Touch
+    if request.button == AppMouseButton::Middle {
+        let body = middle_drag(&request)?;
+        let reply = call("perform", [&app_id, &webtag, &body.to_string()], true)?;
+        return Ok(result(GestureInput::Mouse, &reply));
+    }
+    if request.button != AppMouseButton::Left
+        || request
+            .input
+            .is_some_and(|input| input != GestureInput::Touch)
     {
         return Err(Error::not_supported(format!(
-            "{input:?} gestures are not available on Android; use touch"
+            "unsupported Android gesture input {:?} with {:?}",
+            request.input, request.button
         )));
     }
     let end = match request.end {
@@ -147,6 +156,24 @@ fn perform(request: AppGestureRequest) -> Result<AppGestureResult, Error> {
         std::thread::sleep(SETTLE);
     }
     Ok(result(GestureInput::Touch, &reply))
+}
+
+fn middle_drag(request: &AppGestureRequest) -> Result<Value, Error> {
+    if !matches!(request.shape, GestureShape::Line { .. })
+        || request.end != GestureEnd::Up
+        || request.finger.is_some()
+        || request.input != Some(GestureInput::Mouse)
+    {
+        return Err(Error::not_supported(
+            "a middle drag needs a complete mouse path",
+        ));
+    }
+    let points = request.shape.points().map_err(Error::invalid_arg)?;
+    let path = points
+        .iter()
+        .map(|p| [p.x, p.y, p.at_ms])
+        .collect::<Vec<_>>();
+    Ok(json!({ "points": path, "middle": true }))
 }
 
 /// Mouse-wheel notches through the window, as `ACTION_SCROLL`; Android has no phased scroll.
@@ -208,7 +235,7 @@ fn result(input: GestureInput, reply: &Value) -> AppGestureResult {
 #[async_trait]
 impl NativeGesture for Platform {
     fn gesture_inputs(&self) -> Vec<GestureInput> {
-        vec![GestureInput::Touch]
+        vec![GestureInput::Touch, GestureInput::Mouse]
     }
 
     fn host_capabilities(&self) -> Vec<crate::traits::gesture::HostCapability> {
@@ -336,4 +363,24 @@ impl NativeGesture for Platform {
             "window orientation on Android".to_string(),
         ))
     }
+}
+
+#[test]
+fn middle_drag_keeps_its_times_and_never_continues_a_finger() {
+    let mut request: AppGestureRequest = serde_json::from_value(json!({
+        "target":{"kind":"window"}, "button":"middle", "input":"mouse",
+        "shape":{"kind":"line","from":[1,2],"to":[9,8],"duration_ms":50,"steps":2}
+    }))
+    .unwrap();
+    let body = middle_drag(&request).unwrap();
+    assert_eq!(body["middle"], true);
+    assert_eq!(
+        body["points"],
+        json!([[1.0, 2.0, 0.0], [5.0, 5.0, 25.0], [9.0, 8.0, 50.0]])
+    );
+    request.finger = Some(1);
+    assert_eq!(
+        middle_drag(&request).unwrap_err().code(),
+        lingxia_error::code::NOT_SUPPORTED
+    );
 }
