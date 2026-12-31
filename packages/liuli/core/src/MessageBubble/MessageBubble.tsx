@@ -68,6 +68,8 @@ export interface MessageBubbleProps {
   tokens?: readonly MessageToken[];
   /** Makes web and e-mail addresses in `text` links, opened with their address (`https://…`, `mailto:…`); check it is one to open. Without it they are text. */
   onLinkClick?: (href: string) => void;
+  /** Still being written: `text` fills its lines as the words come, and divides them well once it is done. A Markdown in `children` takes its own. @default false */
+  streaming?: boolean;
   /** @default 'start' */
   side?: MessageSide;
   /** Who wrote it, shown over the first bubble of their run. */
@@ -92,7 +94,7 @@ export interface MessageBubbleProps {
 
 /** One message of a conversation. */
 export function MessageBubble({
-  text, children, tokens = [], onLinkClick, side = 'start', author, avatar, hasAvatarSpace = false, meta, status, action,
+  text, children, tokens = [], onLinkClick, streaming = false, side = 'start', author, avatar, hasAvatarSpace = false, meta, status, action,
   joinedBefore = false, joinedAfter = false, className, 'data-testid': testId, ...attributes
 }: MessageBubbleProps) {
   const failed = status === 'failed';
@@ -105,7 +107,7 @@ export function MessageBubble({
           {author !== undefined && <text className={r.author.base}>{author}</text>}
           <view className={cx(r.bubble.base, r.bubble.side[side], joinedBefore && r.bubble.joinBefore[side], joinedAfter && r.bubble.joinAfter[side])}>
             {children ?? (
-              <text className={r.text.base}>
+              <text className={cx(r.text.base, streaming ? r.text.growing : r.text.whole)}>
                 {text === undefined || (tokens.length === 0 && onLinkClick === undefined) ? text : runsOf(text, tokens).flatMap(run => (run.token === undefined && onLinkClick ? linksOf(run.text) : [run])).map((run, index, runs) => {
                   if (run.href !== undefined && onLinkClick) {
                     const href = run.href;

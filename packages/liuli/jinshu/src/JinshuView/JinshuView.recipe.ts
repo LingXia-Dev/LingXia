@@ -97,10 +97,13 @@ export const jinshuViewRecipe = {
     base: 'text-display font-semibold text-text mb-4',
     /** A title of Latin letters. */
     tight: 'tracking-tight',
+    /** Where it is read, not typed in. */
+    read: 'text-balance',
   },
   heading: {
     base: 'font-semibold text-text',
     tight: 'tracking-tight',
+    read: 'text-balance',
     level: {
       1: 'text-display',
       2: 'text-title',

@@ -79,6 +79,8 @@ export interface BlockRenderContext {
   readonly unreadable?: readonly string[];
   /** The reader's text can be selected: its root says so, and a formula, drawn from many pieces, adds its LaTeX. */
   readonly isSelectable?: boolean;
+  /** On a page that only shows it: an editor's heading keeps the lines it is typed in. */
+  readonly isRead?: boolean;
   readonly targetBlockId?: string | null;
   /** Set to reach a block, item, row or line among those not built yet. */
   readonly aim?: Local<RowAim | null>;
@@ -827,12 +829,12 @@ export function renderTextLine(line: ParagraphBlock | HeadingBlock, ctx: BlockRe
   const lineRuns = level === undefined ? block.runs : headingInlines(block.runs);
   const pieces = runPieces(lineRuns);
   if (pieces.length > 1) {
-    return <LongText id={id} testId={testId} pieces={pieces} level={level} opts={opts} className={level === undefined ? r.paragraph.base : cx(r.heading.base, isTightTitle(plainText(block.runs)) && r.heading.tight, r.heading.level[level as HeadingLevel])} />;
+    return <LongText id={id} testId={testId} pieces={pieces} level={level} opts={opts} className={level === undefined ? r.paragraph.base : cx(r.heading.base, ctx.isRead && r.heading.read, isTightTitle(plainText(block.runs)) && r.heading.tight, r.heading.level[level as HeadingLevel])} />;
   }
   if (level === undefined) {
     return <text id={id} data-testid={testId} className={r.paragraph.base}>{block.runs.length > 0 ? renderInlineRuns(block.runs, opts) : '\u200B'}</text>;
   }
-  return <text id={id} data-testid={testId} role="heading" aria-level={level} className={cx(r.heading.base, isTightTitle(plainText(block.runs)) && r.heading.tight, r.heading.level[level as HeadingLevel])}>{renderInlineRuns(lineRuns, opts)}</text>;
+  return <text id={id} data-testid={testId} role="heading" aria-level={level} className={cx(r.heading.base, ctx.isRead && r.heading.read, isTightTitle(plainText(block.runs)) && r.heading.tight, r.heading.level[level as HeadingLevel])}>{renderInlineRuns(lineRuns, opts)}</text>;
 }
 
 /** A task's box; without `onToggle` it only shows its state. */

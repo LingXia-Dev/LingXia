@@ -3434,6 +3434,11 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "sm",
           "md"
         ]
+      },
+      {
+        "name": "streaming",
+        "required": false,
+        "kind": "boolean"
       }
     ],
     "fixed": [],
@@ -3532,6 +3537,11 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "name": "text",
         "required": false,
         "kind": "text"
+      },
+      {
+        "name": "streaming",
+        "required": false,
+        "kind": "boolean"
       },
       {
         "name": "side",

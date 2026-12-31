@@ -68,6 +68,7 @@ export const doc: ComponentDoc = {
       'Join the bubbles of one person\'s run and name the run once.',
       'Label a tool step by what it does, in the user\'s words: "Searched the web for tide times", not the tool\'s name.',
       'Name what allowing does when it cannot be undone: `allowLabel` "Delete 3 files" with `destructive`.',
+      'Set `streaming` while the message is still being written, so no word already read moves to another line; a Markdown in it takes its own.',
     ],
     dont: [
       'Color bubbles per person; side and name tell them apart.',

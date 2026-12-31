@@ -2,6 +2,7 @@ import type { MarkdownSize } from './Markdown';
 
 export const markdownParts = {
   root: 'view',
+  growing: 'text',
   heading: 'text',
   paragraph: 'text',
   image: 'image',
@@ -30,12 +31,17 @@ export const markdownParts = {
 export const markdownRecipe = {
   /** A long address is cut at the edge; `anywhere`, so that a message's bubble around it narrows too. */
   root: {
-    base: 'self-stretch wrap-anywhere',
+    base: 'self-stretch text-pretty wrap-anywhere',
     size: { sm: 'gap-2', md: 'gap-3' } satisfies Record<MarkdownSize, string>,
     selectable: 'select-text',
   },
+  /** The block still being written, and a text in it: words already read stay on their line while more come. */
+  growing: {
+    base: 'text-wrap',
+  },
   heading: {
     base: 'text-text font-semibold',
+    whole: 'text-balance',
     level: { 1: 'text-title', 2: 'text-callout', 3: 'text-body', 4: 'text-footnote text-muted' } satisfies Record<1 | 2 | 3 | 4, string>,
     /** With the column's gap, 24 above the first two levels and 16 above the rest, 8 below; at `sm`, 16, 10 and 6. */
     above: {

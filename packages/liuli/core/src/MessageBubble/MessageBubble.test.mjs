@@ -30,6 +30,23 @@ test('States: a failed message says so in words with an error mark, and offers a
   screen.getByText('Not sent, tried 2 times');
 });
 
+test('streaming: plain lines while it is written, then no word left alone', async () => {
+  const screen = await renderPage(`
+    import { useLocal } from '@lingxia/view';
+    import { MessageBubble } from '@liulidesign/core/MessageBubble';
+    export function render() {
+      const streaming = useLocal(true);
+      return <page>
+        <button data-testid="done" onClick={() => streaming.set(false)}><text>Done</text></button>
+        <MessageBubble text="On its way" streaming={streaming.value} />
+      </page>;
+    }`);
+  const wrap = () => screen.getByText('On its way').props.textWrap;
+  assert.equal(wrap(), 'wrap');
+  await screen.press(screen.getByTestId('done'));
+  assert.equal(wrap(), 'pretty');
+});
+
 test('Reasoning: one line that opens and closes its text; while streaming it reports busy', async () => {
   const screen = await renderExample('MessageBubble/MessageBubble', 'Reasoning');
   const toggle = screen.getByTestId('reasoning');

@@ -225,6 +225,7 @@ export function Reactions() {
 | `children` | `Child` |  | In place of `text`: a Markdown, a Thumbnail, a file row. |
 | `tokens` | `readonly MessageToken[]` | `[]` | Words in `text` drawn as tokens, by the character that starts them: `[{ char: '@', onClick: openProfile }, { char: '#' }]`. |
 | `onLinkClick` | `((href: string) => void)` |  | Makes web and e-mail addresses in `text` links, opened with their address (`https://…`, `mailto:…`); check it is one to open. Without it they are text. |
+| `streaming` | `boolean` | `false` | Still being written: `text` fills its lines as the words come, and divides them well once it is done. A Markdown in `children` takes its own. |
 | `side` | `MessageSide` | `'start'` |  |
 | `author` | `string` |  | Who wrote it, shown over the first bubble of their run. |
 | `avatar` | `Child` |  | Their Avatar, at the bubble\'s start. For the other bubbles of a run pass `hasAvatarSpace` to keep the edge. |
@@ -373,6 +374,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Join the bubbles of one person's run and name the run once.
 - Do: Label a tool step by what it does, in the user's words: "Searched the web for tide times", not the tool's name.
 - Do: Name what allowing does when it cannot be undone: `allowLabel` "Delete 3 files" with `destructive`.
+- Do: Set `streaming` while the message is still being written, so no word already read moves to another line; a Markdown in it takes its own.
 - Don't: Color bubbles per person; side and name tell them apart.
 - Don't: Put a whole form in a bubble; a bubble holds a message, a picture or a file.
 

@@ -32,7 +32,7 @@ export const tourRecipe = {
     } satisfies Record<TourPlacement, string>,
   },
   title: {
-    base: 'text-body font-semibold text-surface',
+    base: 'text-body font-semibold text-surface text-balance',
   },
   description: {
     base: 'text-footnote text-surface whitespace-pre-line',

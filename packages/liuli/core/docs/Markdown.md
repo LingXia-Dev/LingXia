@@ -133,6 +133,7 @@ export function Picture() {
 | `userSelect` | `MarkdownUserSelect` | `'text'` | `text` lets people select and copy the text; `none` for text that is pressed, not read. |
 | `hasCodeCopyButton` | `boolean` | `true` | A copy button on each code block, as CodeBlock draws it, under a header with the fence's language. |
 | `size` | `MarkdownSize` | `'md'` | `sm` for a comment or a card. |
+| `streaming` | `boolean` | `false` | Still being written: its last block fills its lines as the words come, and divides them well once the next one starts or it is done. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  |  |
 
@@ -188,6 +189,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Set `topHeadingLevel` to one below the heading the text sits under.
 - Do: Open links in `onLinkClick`, after checking the address is one the app means to open.
 - Do: Use `sm` inside a card or a comment thread.
+- Do: Set `streaming` while a reply is still being written, so no word already read moves to another line.
 - Don't: Build a page's own layout from Markdown; use the components.
 - Don't: Pass text from strangers and open whatever it links to.
 - Don't: Use it for one styled line; a `<text>` with a `<span>` does that.

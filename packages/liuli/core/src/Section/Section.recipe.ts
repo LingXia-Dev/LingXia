@@ -23,7 +23,7 @@ export const sectionRecipe = {
     stacked: 'self-stretch gap-0.5',
   },
   title: {
-    base: 'font-semibold text-text break-words',
+    base: 'font-semibold text-text text-balance break-words',
     level: { 2: 'text-callout', 3: 'text-body', 4: 'text-footnote text-muted' } satisfies Record<2 | 3 | 4, string>,
   },
   description: {
