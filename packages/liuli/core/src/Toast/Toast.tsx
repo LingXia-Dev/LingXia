@@ -208,6 +208,7 @@ function Shown({ entry, regionId, placement, inset, dismissLabel, durationMs, gl
       className={cx(r.region.base, r.region.placement[placement], r.region.width[isTouch ? 'touch' : 'pointer'])}
     >
       <view
+        role="group"
         drag="x"
         dragSnapPoints={swipePoints}
         snapBind={swipe}
