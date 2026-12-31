@@ -54,7 +54,7 @@
         <activity
             android:name="com.lingxia.lxapp.LxAppActivity"
             android:exported="false"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|fontScale|density|locale|layoutDirection|keyboard|navigation"
             android:theme="@style/Theme.AppCompat.DayNight.NoActionBar" />
         <activity
             android:name="com.lingxia.lxapp.APIs.document.PdfViewerActivity"

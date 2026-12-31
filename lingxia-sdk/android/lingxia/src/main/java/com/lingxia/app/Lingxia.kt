@@ -326,7 +326,10 @@ object Lingxia {
     @JvmName("displayLanguageChanged")
     internal fun displayLanguageChanged() {
         val context = appContext ?: return
-        android.os.Handler(android.os.Looper.getMainLooper()).post { NotificationChannels.rename(context) }
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            NotificationChannels.rename(context)
+            LxApp.getCurrentActivity()?.refreshShellConfiguration()
+        }
     }
 
     /**

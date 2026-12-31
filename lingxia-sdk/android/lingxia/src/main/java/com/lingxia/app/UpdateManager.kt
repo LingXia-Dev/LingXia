@@ -2,6 +2,7 @@ package com.lingxia.app
 
 import com.lingxia.lxapp.LxApp
 import com.lingxia.lxapp.R
+import com.lingxia.lxapp.refreshWhileShowing
 
 import android.app.Activity
 import android.app.AlertDialog
@@ -642,7 +643,7 @@ internal object UpdateManager {
             } else {
                 Lingxia.localizedString(activity, R.string.lx_update_store_message)
             }
-            AlertDialog.Builder(activity)
+            val dialog = AlertDialog.Builder(activity)
                 .setTitle(Lingxia.localizedString(activity, R.string.lx_update_store_title))
                 .setMessage(message)
                 .setPositiveButton(Lingxia.localizedString(activity, R.string.lx_update_open_store)) { _, _ ->
@@ -651,6 +652,10 @@ internal object UpdateManager {
                 .setNegativeButton(Lingxia.localizedString(activity, R.string.lx_common_close), null)
                 .setCancelable(true)
                 .show()
+            activity.refreshWhileShowing(dialog) {
+                dialog.dismiss()
+                showStoreUpdatePrompt(activity, infoJson)
+            }
         }
     }
 
@@ -719,6 +724,7 @@ internal object UpdateManager {
                 if (readyDialog?.get() === dialog) readyDialog = null
             }
             dialog.show()
+            activity.refreshWhileShowing(dialog) { showReadyToInstallPrompt(activity, apkPath, info) }
         }
     }
 

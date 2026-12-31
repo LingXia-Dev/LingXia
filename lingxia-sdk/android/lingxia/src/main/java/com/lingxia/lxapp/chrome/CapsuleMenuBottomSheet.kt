@@ -53,11 +53,11 @@ internal object CapsuleMenuBottomSheet {
             ?: OverlayPalette.of(activity)
 
     /** An open menu takes the colors in effect now. */
-    fun refresh() {
+    fun refresh(force: Boolean = false) {
         val container = shown?.get()?.takeIf { it.isAttachedToWindow } ?: return
         val activity = container.context as Activity
         val appId = container.tag as String
-        if (shownPalette == palette(activity, appId)) return
+        if (!force && shownPalette == palette(activity, appId)) return
         (container.parent as ViewGroup).removeView(container)
         show(activity, appId)
     }

@@ -476,6 +476,16 @@ internal class NavigationBar @JvmOverloads constructor(
         }
     }
 
+    /** Keeps the bar's content below a status bar of [statusInset] px; the bar's plate runs behind it. */
+    fun fitStatusInset(statusInset: Int) {
+        if (paddingTop != statusInset) setPadding(paddingLeft, statusInset, paddingRight, paddingBottom)
+        val height = getCalculatedContentHeightPx() + statusInset
+        layoutParams?.takeIf { it.height != height }?.let {
+            it.height = height
+            layoutParams = it
+        }
+    }
+
     // Method to receive status bar height
     fun setExternalStatusBarHeight(sbh: Int) {
         if (knownStatusBarHeight != sbh) {

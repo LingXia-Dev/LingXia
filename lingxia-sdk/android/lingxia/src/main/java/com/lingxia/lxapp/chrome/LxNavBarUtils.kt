@@ -46,6 +46,7 @@ internal object LxNavBarUtils {
 
     fun configureBackButton(imageView: ImageView, paddingDp: Int = Constants.BACK_ICON_PADDING_DP) {
         configureNavButton(imageView, R.drawable.icon_back, paddingDp)
+        imageView.drawable?.mutate()?.isAutoMirrored = true
     }
 
     fun configureHomeButton(imageView: ImageView, paddingDp: Int = Constants.BACK_ICON_PADDING_DP) {

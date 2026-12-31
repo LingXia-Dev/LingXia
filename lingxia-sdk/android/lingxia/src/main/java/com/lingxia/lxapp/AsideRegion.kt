@@ -70,7 +70,7 @@ internal class AsideRegion(private val activity: LxAppActivity, private val host
         }
     }
 
-    private val density = activity.resources.displayMetrics.density
+    private val density get() = activity.resources.displayMetrics.density
     private fun dp(value: Float) = (value * density).toInt()
 
     val panes = LinkedHashMap<String, LxAppPane>()
@@ -134,7 +134,7 @@ internal class AsideRegion(private val activity: LxAppActivity, private val host
         host.addView(view, FrameLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT))
         host.addView(divider, FrameLayout.LayoutParams(dp(DIVIDER_HIT_DP), ViewGroup.LayoutParams.MATCH_PARENT))
         host.addView(ear, FrameLayout.LayoutParams(
-            dp(TONGUE_HIT_W_DP), dp(TONGUE_HIT_H_DP), Gravity.END or Gravity.CENTER_VERTICAL))
+            dp(TONGUE_HIT_W_DP), dp(TONGUE_HIT_H_DP), Gravity.RIGHT or Gravity.CENTER_VERTICAL))
         divider.visibility = View.GONE
     }
 
@@ -252,6 +252,22 @@ internal class AsideRegion(private val activity: LxAppActivity, private val host
         layout()
     }
 
+    fun refreshChrome() {
+        strip.setPadding(dp(6f), 0, dp(6f), 0)
+        strip.layoutParams = strip.layoutParams.apply { height = dp(STRIP_DP) }
+        listOf(maximize, collapseButton).forEach {
+            it.layoutParams = LinearLayout.LayoutParams(dp(CONTROL_DP), dp(CONTROL_DP))
+            val pad = dp(CONTROL_DP / 4.4f)
+            it.setPadding(pad, pad, pad, pad)
+        }
+        divider.layoutParams = divider.layoutParams.apply { width = dp(DIVIDER_HIT_DP) }
+        ear.layoutParams = ear.layoutParams.apply { height = dp(TONGUE_HIT_H_DP) }
+        ear.refreshMetrics()
+        panes.values.forEach { it.refreshChrome() }
+        bindTabs()
+        layout()
+    }
+
     fun restyle() {
         panes.values.forEach { it.restyle() }
         val palette = OverlayPalette.of(activity)
@@ -286,7 +302,7 @@ internal class AsideRegion(private val activity: LxAppActivity, private val host
         view.visibility = if (shown) View.VISIBLE else View.GONE
         (view.layoutParams as FrameLayout.LayoutParams).apply {
             width = if (over) ViewGroup.LayoutParams.MATCH_PARENT else dockedWidth()
-            gravity = Gravity.END
+            gravity = Gravity.RIGHT
             topMargin = 0
             view.layoutParams = this
         }
@@ -301,7 +317,7 @@ internal class AsideRegion(private val activity: LxAppActivity, private val host
         maximize.nameWhenAsked(if (maximized) R.string.lx_aside_restore else R.string.lx_aside_maximize)
 
         (divider.layoutParams as FrameLayout.LayoutParams).apply {
-            gravity = Gravity.END
+            gravity = Gravity.RIGHT
             topMargin = status
             // The hit area straddles the boundary; its line sits on it.
             rightMargin = dockedWidth() - dp(DIVIDER_HIT_DP) / 2
@@ -338,7 +354,7 @@ internal class AsideRegion(private val activity: LxAppActivity, private val host
             host.height.toFloat(), edge.blocked, (edge.top + dp(BAR_RESERVE_DP)).toFloat(), (edge.bottom + dp(BAR_RESERVE_DP)).toFloat(),
             dp(TONGUE_HIT_H_DP).toFloat(), dp(TONGUE_MARGIN_DP).toFloat())
         val right = column + if (offset == null) edge.inset else 0
-        val gravity = Gravity.END or if (offset == null) Gravity.CENTER_VERTICAL else Gravity.TOP
+        val gravity = Gravity.RIGHT or if (offset == null) Gravity.CENTER_VERTICAL else Gravity.TOP
         val top = offset?.toInt() ?: 0
         if (lp.rightMargin != right || lp.width != width || lp.gravity != gravity || lp.topMargin != top) {
             lp.rightMargin = right
@@ -591,16 +607,21 @@ internal class AsideRegion(private val activity: LxAppActivity, private val host
         private val digits = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textAlign = Paint.Align.CENTER
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-            textSize = 11f * context.resources.displayMetrics.scaledDensity
         }
         private var pressed = false
-        private val corners = android.graphics.CornerPathEffect(density * 3f)
+        private lateinit var corners: android.graphics.CornerPathEffect
+
+        fun refreshMetrics() {
+            digits.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 11f, resources.displayMetrics)
+            corners = android.graphics.CornerPathEffect(density * 3f)
+        }
         private val arrow = context.getDrawable(R.drawable.icon_aside_expand)!!.mutate()
         private var downX = 0f
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val path = Path()
 
         init {
+            refreshMetrics()
             isClickable = true
             setLayerType(LAYER_TYPE_SOFTWARE, null)
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES

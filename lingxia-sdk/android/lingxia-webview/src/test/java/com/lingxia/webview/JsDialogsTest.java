@@ -74,6 +74,33 @@ public final class JsDialogsTest {
     }
 
     @Test
+    public void a_font_change_resizes_the_page_and_keeps_the_open_question() throws Exception {
+        LingXiaWebView page = new LingXiaWebView(view.getContext()) {
+            @Override String admitJsDialog(String app, String path, long session, long id, String url) {
+                return "a.test";
+            }
+        };
+        ((ViewGroup) view.getParent()).addView(page);
+        page.jsDialogs.login("https://a.test/", new LoginServer(
+                "{\"name\":\"a.test\",\"elsewhere\":false,\"unprotected\":false}"),
+                (accepted, byPerson, texts) -> given.add(accepted ? texts[0] : "cancel"));
+        idle();
+        AlertDialog old = ShadowAlertDialog.getLatestAlertDialog();
+        fields(old.getWindow().getDecorView()).get(0).setText("typed");
+        android.content.res.Configuration next = new android.content.res.Configuration(page.getResources().getConfiguration());
+        next.fontScale = 1.5f;
+        page.dispatchConfigurationChanged(next);
+        assertEquals(150, page.getSettings().getTextZoom());
+        idle();
+        assertFalse(old.isShowing());
+        assertTrue(given.isEmpty());
+        press(AlertDialog.BUTTON_POSITIVE);
+        assertEquals(Collections.singletonList("typed"), given);
+        ((ViewGroup) page.getParent()).removeView(page);
+        page.destroy();
+    }
+
+    @Test
     public void only_the_person_s_own_answer_counts_as_one() {
         ask();
         press(AlertDialog.BUTTON_POSITIVE);
