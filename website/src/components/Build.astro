@@ -14,7 +14,10 @@ const { t, lang } = Astro.props;
 const [own, other] = t.build.parts;
 const call = `await lx.nav.open(
   { app: 'record-shop' },
-  { placement: 'sheet' },
+  {
+    placement: 'sheet',
+    size: { height: '60%' },
+  },
 ).opened;`;
 ---
 
@@ -25,7 +28,7 @@ const call = `await lx.nav.open(
     <div class="host reveal">
       <figure>
         <Phone src={frame(`host-${lang}`)} alt={t.build.figureAlt} bar="light" sizes="(min-width: 64rem) 21rem, (min-width: 48rem) 17rem, 14.5rem" />
-        <figcaption class="mt-5 text-center text-sm text-fg-dim">{t.build.figureNote}</figcaption>
+        <figcaption class="-mx-8 mt-5 text-balance text-center text-sm text-fg-dim">{t.build.figureNote}</figcaption>
       </figure>
       <div class="parts">
         <div class="part">
@@ -56,6 +59,7 @@ const call = `await lx.nav.open(
 <style>
   .host {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     justify-items: center;
     gap: 1.5rem;
     margin-top: 2.25rem;
@@ -65,6 +69,7 @@ const call = `await lx.nav.open(
   }
   .parts {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 1.75rem;
     width: 100%;
   }
