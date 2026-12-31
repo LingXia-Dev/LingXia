@@ -60,7 +60,7 @@ fn a_drawing_for_a_canvas_that_went_away_is_dropped_not_misrouted() {
 }
 
 #[test]
-fn a_queued_repaint_is_silent_only_for_a_known_canvas() {
+fn a_drawing_whose_canvas_never_shows_is_dropped_in_silence() {
     let mut page = ViewSession::new(&source(
         "function render(){const shown=useLocal(true);globalThis.shown=shown;return h('view',{},shown.value?h('canvas',{'aria-label':'Pad',style:{width:40,height:40},paint:c=>c.fillRect(0,0,10,10)}):null)}",
     ))
@@ -75,13 +75,36 @@ fn a_queued_repaint_is_silent_only_for_a_known_canvas() {
         "{:?}",
         page.canvas_reported
     );
+    // Taken before any frame showed its canvas, and the next commit has no such canvas.
     page.eval("globalThis.__lingxiaTakeCanvas=()=>[[99,0,new Float64Array(),[],[],[],new Float64Array(),[]]];__lingxiaCanvasQueued()").unwrap();
     page.prepare_native(100, 100, 1.0, false, None, Ok).unwrap();
+    assert_eq!(page.canvas_deferred.len(), 1);
+    page.eval("globalThis.__lingxiaTakeCanvas=()=>[]").unwrap();
+    painted(&mut page, 100, 100).unwrap();
+    assert!(page.canvas_deferred.is_empty());
     assert!(
+        page.canvas_reported.is_empty(),
+        "{:?}",
         page.canvas_reported
-            .iter()
-            .any(|s| s.contains("a drawing for a canvas"))
     );
+}
+
+#[test]
+fn a_drawing_taken_before_its_canvas_is_mounted_shows_with_it() {
+    let mut page = ViewSession::new(&source(
+        "function render(){const a=useCanvas(),on=useLocal(false);globalThis.a=a;globalThis.on=on;const style={width:40,height:40};return h('view',{},h('canvas',{ref:a,'aria-label':'A',style}),on.value?h('canvas',{'aria-label':'B',style}):null)}",
+    ))
+    .unwrap();
+    painted(&mut page, 100, 100).unwrap();
+    // The drawing of B, whose id is the next one, reaches a frame of the layout before it.
+    page.eval("globalThis.take=__lingxiaTakeCanvas;globalThis.__lingxiaTakeCanvas=()=>take().map(e=>[2,...e.slice(1)]);a.draw(c=>{c.fillStyle='#ff0000';c.fillRect(0,0,40,40)})")
+        .unwrap();
+    page.prepare_native(100, 100, 1.0, false, None, Ok).unwrap();
+    page.eval("globalThis.__lingxiaTakeCanvas=take;on.set(true)")
+        .unwrap();
+    let display = painted(&mut page, 100, 100).unwrap();
+    assert_eq!(pixel(display, 20, 60), [255, 0, 0, 255]);
+    assert!(page.canvas_deferred.is_empty());
 }
 
 #[test]

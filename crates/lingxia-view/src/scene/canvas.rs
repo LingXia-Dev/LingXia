@@ -2377,7 +2377,6 @@ pub(crate) fn id_of(record: &Record) -> Option<u64> {
 /// so a drawing for a canvas that went away cannot reach another.
 #[derive(Default)]
 pub(crate) struct Store {
-    known: HashSet<u64>,
     drawings: HashMap<u64, Arc<Drawing>>,
 }
 
@@ -2395,19 +2394,9 @@ impl Store {
     }
 
     /// Keeps only the drawings of canvases in `records`.
-    pub(crate) fn keep_shown(&mut self, records: &[Record], queued: bool) {
+    pub(crate) fn keep_shown(&mut self, records: &[Record]) {
         let shown: HashSet<u64> = records.iter().filter_map(id_of).collect();
         self.drawings.retain(|id, _| shown.contains(id));
-        // The isolate may still have a later batch from the previous render.
-        if queued {
-            self.known.extend(shown);
-        } else {
-            self.known = shown;
-        }
-    }
-
-    pub(crate) fn was_shown(&self, id: u64) -> bool {
-        self.known.contains(&id)
     }
 }
 
@@ -3242,7 +3231,7 @@ mod tests {
         let mut store = Store::default();
         store.insert(1, Arc::new(Drawing::empty()));
         store.insert(2, Arc::new(Drawing::empty()));
-        store.keep_shown(&[canvas(2)], false);
+        store.keep_shown(&[canvas(2)]);
         assert!(store.get(1).is_none());
         assert!(store.get(2).is_some());
     }

@@ -601,8 +601,8 @@ impl ViewSession {
     }
 
     /// Takes the queued drawings for the canvases `records` show and repaints them in the
-    /// retained layout. A drawing for an unknown canvas, or past a limit, is dropped and said
-    /// once. `settled` says the retained layout is this frame's: only then does a chain flatten.
+    /// retained layout. A drawing for a canvas not among them waits for the next commit; one past
+    /// a limit is dropped and said once. `settled` says the retained layout is this frame's: only then does a chain flatten.
     pub(super) fn take_canvas(
         &mut self,
         records: &[Record],
@@ -640,6 +640,19 @@ impl ViewSession {
         self.canvas_pictures()
     }
 
+    /// The View committed `records`: what waited for a canvas it did not mount has nowhere to go.
+    pub(super) fn canvas_committed(&mut self, records: &[Record]) {
+        if self.canvas_deferred.is_empty() {
+            return;
+        }
+        let shown: HashSet<u64> = records
+            .iter()
+            .filter_map(crate::scene::canvas::id_of)
+            .collect();
+        self.canvas_deferred
+            .retain(|queued| shown.contains(&queued.id));
+    }
+
     fn take_queue(
         &mut self,
         records: &[Record],
@@ -662,11 +675,11 @@ impl ViewSession {
                 continue;
             }
             let Some(&at) = shown.get(&id) else {
-                if !self.renderer.canvases.was_shown(id) {
-                    self.canvas_report(
-                        "VIEW_CANVAS: a drawing for a canvas no longer shown was dropped".into(),
-                    );
+                // A render not committed yet may be mounting it.
+                if !queued.append {
+                    self.canvas_deferred.retain(|earlier| earlier.id != id);
                 }
+                self.canvas_deferred.push(queued);
                 continue;
             };
             let record = &records[at];
