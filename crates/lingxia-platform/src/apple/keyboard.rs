@@ -152,6 +152,19 @@ fn dispatch_action(
     use objc2_app_kit::NSEventModifierFlags;
 
     match action {
+        AppKeyboardAction::Down { key } | AppKeyboardAction::Up { key } if key == "space" => {
+            use objc2::msg_send;
+            let down = matches!(action, AppKeyboardAction::Down { .. });
+            let number: isize = unsafe { msg_send![window, windowNumber] };
+            let event = space_event(number, down)?;
+            // The application's event queue also reaches local key-up monitors.
+            unsafe {
+                let app: *mut objc2::runtime::AnyObject =
+                    msg_send![objc2::class!(NSApplication), sharedApplication];
+                let _: () = msg_send![app, postEvent: &*event, atStart: false];
+            }
+            Ok(())
+        }
         AppKeyboardAction::Down { .. } | AppKeyboardAction::Up { .. } => {
             Err(Error::not_supported("Key down and up need a GPU page"))
         }
@@ -264,6 +277,21 @@ fn modifier_flags(modifiers: &[AppKeyboardModifier]) -> objc2_app_kit::NSEventMo
         };
     }
     flags
+}
+
+#[cfg(target_os = "macos")]
+fn space_event(
+    number: isize,
+    down: bool,
+) -> Result<objc2::rc::Retained<objc2_app_kit::NSEvent>, Error> {
+    use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSEventType};
+    use objc2_foundation::{NSPoint, NSString};
+    let (code, text) = named_key("space").map_err(Error::invalid_arg)?;
+    let chars = NSString::from_str(text);
+    NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
+        if down { NSEventType::KeyDown } else { NSEventType::KeyUp },
+        NSPoint::new(0.0, 0.0), NSEventModifierFlags::empty(), 0.0, number, None, &chars, &chars, false, code,
+    ).ok_or_else(|| Error::internal("failed to create key event"))
 }
 
 #[cfg(target_os = "macos")]
@@ -455,6 +483,19 @@ mod tests {
 
     /// The system aborts a process that reads the layout on two threads at once.
     static LAYOUT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    #[test]
+    fn space_edges_target_the_window_without_repeating() {
+        use objc2_app_kit::NSEventType;
+        for (down, kind) in [(true, NSEventType::KeyDown), (false, NSEventType::KeyUp)] {
+            let event = super::space_event(37, down).unwrap();
+            assert_eq!(event.windowNumber(), 37);
+            assert_eq!(event.r#type(), kind);
+            assert_eq!(event.keyCode(), 49);
+            assert_eq!(event.characters().unwrap().to_string(), " ");
+            assert!(!event.isARepeat());
+        }
+    }
 
     #[test]
     fn only_plain_escape_cancels_open_and_save_panels() {

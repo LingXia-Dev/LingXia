@@ -130,6 +130,25 @@ pub struct AppGestureRequest {
     pub end: GestureEnd,
 }
 
+impl AppGestureRequest {
+    pub(crate) fn require_mouse(&mut self, inputs: &[GestureInput]) -> Result<(), Error> {
+        if !inputs.contains(&GestureInput::Mouse)
+            || self.end == GestureEnd::Cancel
+            || self.input.is_some_and(|input| input != GestureInput::Mouse)
+            || matches!(
+                self.shape,
+                GestureShape::Wheel { .. } | GestureShape::Pinch { .. }
+            )
+        {
+            return Err(Error::not_supported(
+                "this gesture cannot inject a mouse button",
+            ));
+        }
+        self.input = Some(GestureInput::Mouse);
+        Ok(())
+    }
+}
+
 /// How the events reached the app: `Window` through the platform's input
 /// dispatch, `View` straight into the target view's handler.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -582,6 +601,26 @@ impl Receiver {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_middle_drag_never_turns_into_a_touch_or_trackpad_scroll() {
+        let mut request: AppGestureRequest = serde_json::from_value(serde_json::json!({
+            "target":{"kind":"window"}, "button":"middle",
+            "shape":{"kind":"line","from":[1,2],"to":[9,8],"duration_ms":50}
+        }))
+        .unwrap();
+        let error = request.require_mouse(&[GestureInput::Touch]).unwrap_err();
+        assert_eq!(error.code(), lingxia_error::code::NOT_SUPPORTED);
+        request
+            .require_mouse(&[GestureInput::Trackpad, GestureInput::Mouse])
+            .unwrap();
+        assert_eq!(request.input, Some(GestureInput::Mouse));
+        request.input = Some(GestureInput::Trackpad);
+        let error = request
+            .require_mouse(&[GestureInput::Trackpad, GestureInput::Mouse])
+            .unwrap_err();
+        assert_eq!(error.code(), lingxia_error::code::NOT_SUPPORTED);
+    }
+
     #[test]
     fn a_tap_is_its_count_of_whole_presses_at_one_point() {
         let request = |count| AppGestureRequest {

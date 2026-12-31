@@ -508,11 +508,14 @@ impl<P: NativeScreenshot + NativeGesture + Send + Sync + 'static> Automation for
     fn host_capabilities(&self) -> Vec<HostCapability> {
         NativeGesture::host_capabilities(self)
     }
-    fn perform_app_gesture(
+    async fn perform_app_gesture(
         &self,
-        request: AppGestureRequest,
-    ) -> impl Future<Output = Result<AppGestureResult, Error>> + Send {
-        NativeGesture::perform_app_gesture(self, request)
+        mut request: AppGestureRequest,
+    ) -> Result<AppGestureResult, Error> {
+        if request.button != super::mouse::AppMouseButton::Left {
+            request.require_mouse(&NativeGesture::gesture_inputs(self))?;
+        }
+        NativeGesture::perform_app_gesture(self, request).await
     }
     fn gesture_viewport(
         &self,
