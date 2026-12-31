@@ -42,6 +42,9 @@ takes a name or an `instance_id` from `page list`). A native-opened plugin page
   labels and `data-*` props.
 - `page drag` presses with real pointer input and moves onto `--to-ref`/`--to-css` or
   `--by dx,dy`; `page hover` holds until the next hover.
+- `page scroll --dy 240` scrolls a WebView down 240 CSS pixels (`--dx` scrolls right).
+  On a GPU page use `page scroll-to SELECTOR` or `page scroll-to --ref eN` to reveal a
+  target, or `host gesture swipe` starting inside the scroll region.
 - A GPU page has no DOM: `page eval` is for WebView pages, Logic state is
   `app eval`. `page frame` and `page hud` are GPU only.
 - `page frame`'s `webgpu` is `null` until the page requests a device, then its live

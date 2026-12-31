@@ -1547,9 +1547,12 @@ pub async fn page_scroll(
     dy: f64,
 ) -> Result<(), String> {
     if page_is_gpu(app, page_name) {
-        return Err("E_NOT_SUPPORTED: scroll by an amount is for WebView pages; on a GPU page use \
-                    locator.scrollIntoView(), or view.swipe() / view.fling() to scroll as a person does"
-            .into());
+        return Err(
+            "E_NOT_SUPPORTED: page scroll is WebView only. On a GPU page, use \
+                    `page scroll-to SELECTOR` or `host gesture swipe` over the scroll region. \
+                    In tests, use locator.scrollIntoView(), view.swipe() or view.fling()."
+                .into(),
+        );
     }
     #[cfg(feature = "webview")]
     let result = resolve_webview(app, page_name)?
