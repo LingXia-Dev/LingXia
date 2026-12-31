@@ -10,7 +10,7 @@ fn page(platform: &Platform, worker: &Arc<ViewWorker>) -> ViewHost<Fake> {
     let host = platform.host(
         worker,
         &source(
-            "function render(){const r=useLocal([20,60]);const log=useLocal('');return h('page',{},h('slider',{'data-testid':'price','aria-label':'Price',thumbLabels:['From','To'],values:r.value,step:10,style:{width:96,height:40},onChange(v){r.set(v)},onChangeEnd(v){log.set(log.value+v.join('-')+' ')}}),h('text',{'data-testid':'now'},r.value.join('-')),h('text',{'data-testid':'log'},log.value||'-'))}",
+            "function render(){const r=useLocal([20,60]);const log=useLocal('');return h('page',{},h('slider',{'data-testid':'price','aria-label':'Price',thumbLabels:['From','To'],values:r.value,step:10,style:{width:96,minWidth:0,height:40},onChange(v){r.set(v)},onChangeEnd(v){log.set(log.value+v.join('-')+' ')}}),h('text',{'data-testid':'now'},r.value.join('-')),h('text',{'data-testid':'log'},log.value||'-'))}",
         ),
         false,
     );
@@ -90,7 +90,7 @@ fn a_press_takes_the_nearer_thumb_and_a_drag_stops_at_the_other() {
         lower > 0 && upper == 100,
         "below the middle the lower is nearer"
     );
-    tap(&platform, &host, 0.8);
+    tap(&platform, &host, 0.7);
     let [still, upper] = values(&host);
     assert!(
         still == lower && upper < 100,
@@ -231,6 +231,22 @@ fn keys_move_the_focused_thumb_and_assistive_tech_meets_two_sliders_in_a_group()
         [("From", 0.0, 60.0, 70.0), ("To", 60.0, 70.0, 100.0)],
         "each reports the values it can reach"
     );
+}
+
+#[test]
+fn a_narrow_pair_reads_the_same_place_on_the_track_for_both_thumbs() {
+    let worker = ViewWorker::spawn("test-range-narrow").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = page(&platform, &worker);
+    let width = |id: &str| query(&host, id)["rect"]["width"].as_f64().unwrap();
+    assert_eq!(
+        [width("price"), width("price-lower"), width("price-upper")],
+        [96.0; 3]
+    );
+    pointer(&platform, &host, PointerPhase::Down, 0.2);
+    pointer(&platform, &host, PointerPhase::Move, 0.5);
+    pointer(&platform, &host, PointerPhase::Up, 0.5);
+    assert_eq!(values(&host), [50, 60]);
 }
 
 #[test]

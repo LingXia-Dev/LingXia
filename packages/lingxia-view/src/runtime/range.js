@@ -58,8 +58,10 @@ export function rangeSlider(props, location) {
   const vertical = rest.orientation === 'vertical';
   const groupStyle = pick(style, key => !drawn(key));
   if (vertical && groupStyle.width === undefined && !partitionClasses(placed, rule => keys(rule).includes('width'))[0]) groupStyle.width = 48;
-  const lowerThumb = thumb('lower', thumbLabels[0], lower, upper, height, vertical ? { ...sized, width: '100%' } : sized);
-  const upperThumb = thumb('upper', thumbLabels[1], upper, lower, height, { ...sized, ...over });
+  // A slider's least width is the group's, so both thumbs measure the same track.
+  if (!vertical && groupStyle.minWidth === undefined && !partitionClasses(placed, rule => keys(rule).includes('minWidth'))[0]) groupStyle.minWidth = 120;
+  const lowerThumb = thumb('lower', thumbLabels[0], lower, upper, height, { ...sized, ...(vertical ? { width: '100%' } : { minWidth: 0 }) });
+  const upperThumb = thumb('upper', thumbLabels[1], upper, lower, height, { ...sized, ...over, ...(!vertical && { minWidth: 0 }) });
   return {
     node: h('view', { key, __loc: location, id, role: 'group', 'aria-label': ariaLabel, 'data-testid': testId, className: placed || undefined, style: groupStyle },
       lowerThumb, upperThumb),

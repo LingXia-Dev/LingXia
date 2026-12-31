@@ -149,6 +149,20 @@ test('two values make a named group of two sliders over one track that cannot cr
   assert.throws(bad({ 'aria-label': undefined }), /VIEW_A11Y/);
 });
 
+test('a pair is as wide at least as one slider, or as its author says, and both thumbs share that width', async () => {
+  reset();
+  configureClasses(await compileUtilities(new Set(['w-20', 'min-w-0'])));
+  const widths = props => {
+    reset();
+    const root = rendered(() => h('page', {}, h('slider', { 'data-testid': 'p', 'aria-label': 'Price', thumbLabels: ['From', 'To'], values: [20, 60], ...props })));
+    return ['p', 'p-lower', 'p-upper'].map(id => points(byTestId(root, id).props.minWidth));
+  };
+  assert.deepEqual(widths({ className: 'w-20' }), [120, 0, 0]);
+  assert.deepEqual(widths({ className: 'w-20 min-w-0' }), [0, 0, 0]);
+  assert.deepEqual(widths({ style: { width: 80, minWidth: 60 } }), [60, 0, 0]);
+  configureClasses([]);
+});
+
 test('orientation="vertical" puts the vertical flag on the wire; other words are refused', () => {
   reset();
   const one = orientation => () => h('page', {}, h('slider', { 'data-testid': 's', 'aria-label': 'Level', value: 30, orientation }));
