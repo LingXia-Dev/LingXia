@@ -2,6 +2,7 @@
 export const words = (language: string) => (language.startsWith('zh') ? zh : en);
 
 const en = {
+  home: { hello: 'Good evening, Mira', title: 'Lakeside', apps: ['Records', 'Planet', 'Planner', 'Trails'] },
   wall: {
     title: 'Components', save: 'Save trip', share: 'Share', skip: 'Skip', offline: 'Offline maps', offlineNote: 'Saved on this phone', pace: 'Pace', paceValue: '4 km/h',
     stay: 'Where to sleep', stays: [['hut', 'Mountain hut', 'Four beds left'], ['tent', 'Own tent', 'By the north shore'], ['inn', 'Inn', 'With breakfast']],
@@ -32,6 +33,7 @@ const en = {
 };
 
 const zh: typeof en = {
+  home: { hello: '晚上好，林晓', title: '湖畔', apps: ['唱片店', '星球', '日程', '步道'] },
   wall: {
     title: '组件', save: '保存行程', share: '分享', skip: '跳过', offline: '离线地图', offlineNote: '已存到这部手机', pace: '配速', paceValue: '4 公里/时',
     stay: '住在哪里', stays: [['hut', '山间小屋', '还剩四个床位'], ['tent', '自带帐篷', '北岸湖边'], ['inn', '客栈', '含早餐']],
