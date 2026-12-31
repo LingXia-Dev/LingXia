@@ -96,6 +96,7 @@ pub struct HarmonyAdapter {
     long_press: AtomicU64,
     claimed: AtomicBool,
     pointers: Mutex<Vec<Tracked>>,
+    mouse: Mutex<crate::mouse::Mouse>,
     /// A touchpad pinch's cumulative scale at its last event; 0 when none runs.
     pinch: Mutex<f64>,
     fling: Mutex<Option<Fling>>,
@@ -204,6 +205,7 @@ impl HarmonyAdapter {
             long_press: AtomicU64::new(0),
             claimed: AtomicBool::new(false),
             pointers: Mutex::new(Vec::new()),
+            mouse: Default::default(),
             pinch: Mutex::new(0.0),
             fling: Mutex::new(None),
         }
@@ -223,6 +225,10 @@ impl HarmonyAdapter {
     /// The touch pointers down on the node, in the order they went down.
     pub(crate) fn pointers(&self) -> MutexGuard<'_, Vec<Tracked>> {
         lock(&self.pointers)
+    }
+
+    pub(crate) fn mouse(&self) -> MutexGuard<'_, crate::mouse::Mouse> {
+        lock(&self.mouse)
     }
 
     pub(crate) fn pinch(&self) -> MutexGuard<'_, f64> {
@@ -327,6 +333,7 @@ impl HarmonyAdapter {
                 }
             }
         });
+        *self.mouse() = Default::default();
         host.surface_lost();
     }
 
@@ -351,7 +358,15 @@ impl HarmonyAdapter {
         log::debug!(target: "lingxia_view", "surface hidden token={}", self.token);
         // A process killed while hidden did not crash in the driver.
         lingxia_view::renderer::sentinel::interrupted();
+        self.keyboard_lost(host);
         host.window_visible(false);
+    }
+
+    /// The window lost the keyboard; fingers on it may go on.
+    pub fn keyboard_lost(&self, host: &pages::Host) {
+        *self.mouse() = Default::default();
+        ime::end_space(self.token);
+        host.keyboard_lost();
     }
 
     /// A display frame: step any fling, run the requested vsync. `display` is the refresh
@@ -1077,6 +1092,9 @@ impl HostEvents for HarmonyAdapter {
         let shown = menu.cloned().zip(self.snapshot());
         let shown = shown.map(|(menu, frame)| (menu.clone(), at_selection(menu, &frame)));
         let json = shown.as_ref().map_or("", |(_, json)| json).to_owned();
+        if shown.is_some() && lock(&self.menu).is_none() {
+            ime::end_space(self.token);
+        }
         *lock(&self.menu) = shown;
         self.shell.text_menu(self.token, &json);
     }

@@ -6,7 +6,7 @@ mod typing;
 
 use lingxia_view::interaction::held_input::HeldInput;
 use lingxia_view::interaction::ime::ReturnKey;
-use lingxia_view::interaction::view::Key;
+use lingxia_view::interaction::view::{HeldKey, Key, Modifiers};
 use lingxia_view::session::host::MenuAction;
 use lingxia_view::text::caret::CaretKey;
 use serde_json::{Value, json};
@@ -38,6 +38,79 @@ fn press(key: Key) -> Press {
         ctrl: false,
         alt: false,
         repeat: false,
+        space_meta: None,
+    }
+}
+
+#[test]
+fn only_keyboard_space_outside_composition_can_be_held() {
+    let space = press(Key::Space);
+    assert!(space.held_space(false).is_none());
+    let hardware = Press {
+        space_meta: Some(false),
+        ..space
+    };
+    assert!(hardware.held_space(true).is_none());
+    assert!(matches!(
+        hardware.held_space(false),
+        Some(HeldKey::SpaceDown { repeat: false, .. })
+    ));
+}
+
+#[test]
+fn long_press_keeps_the_modifiers_including_meta() {
+    let space = Press {
+        shift: true,
+        alt: true,
+        ctrl: true,
+        space_meta: Some(true),
+        repeat: true,
+        ..press(Key::Space)
+    };
+    let Some(HeldKey::SpaceDown { repeat, modifiers }) = space.held_space(false) else {
+        panic!("missing Space");
+    };
+    assert!(repeat);
+    assert_eq!(
+        modifiers,
+        Modifiers {
+            shift: true,
+            alt: true,
+            ctrl: true,
+            meta: true
+        }
+    );
+}
+
+#[test]
+fn release_and_interruption_follow_waiting_space_even_without_an_editor() {
+    for end in [false, true] {
+        let mut input = HeldInput::default();
+        input.hold();
+        let space = press(Key::Space);
+        input.key(typing::SPACE as u32, false, Typed::Key(space));
+        input.key(
+            typing::SPACE as u32,
+            true,
+            Typed::Key(Press {
+                repeat: true,
+                ..space
+            }),
+        );
+        input.other(Typed::Insert("字".into()));
+        typing::release_space(&mut input, end);
+        assert!(input.next(true).is_none());
+        input.release();
+        assert!(matches!(
+            input.next(true),
+            Some(Typed::Key(Press { repeat: false, .. }))
+        ));
+        assert!(matches!(input.next(true), Some(Typed::Insert(_))));
+        assert!(matches!(
+            (end, input.next(false)),
+            (true, Some(Typed::Held(HeldKey::End))) | (false, Some(Typed::Held(HeldKey::SpaceUp)))
+        ));
+        assert!(input.next(false).is_none());
     }
 }
 

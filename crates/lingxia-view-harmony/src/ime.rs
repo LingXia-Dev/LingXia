@@ -8,7 +8,7 @@ use crate::typing::{
 use crate::{dispatch, pages, sys};
 use lingxia_view::interaction::held_input::HeldInput;
 use lingxia_view::interaction::ime::{Keyboard, ReturnKey};
-use lingxia_view::interaction::view::Key;
+use lingxia_view::interaction::view::{HeldKey, Key};
 use lingxia_view::platform::{EditOutcome, Hold};
 use lingxia_view::session::host::{FrameSnapshot, MenuAction};
 use lingxia_view::text::caret::CaretKey;
@@ -208,7 +208,23 @@ pub(crate) fn key_left(page: i64) {
 }
 
 pub(crate) fn key_up(page: i64, code: i32) {
-    held(page, |held| held.input.key_up(code as u32, None));
+    if code == crate::typing::SPACE {
+        held(page, |held| {
+            crate::typing::release_space(&mut held.input, false)
+        });
+        resume(page);
+    } else {
+        held(page, |held| held.input.key_up(code as u32, None));
+    }
+}
+
+pub(crate) fn end_space(page: i64) {
+    pages::with(page, |host| host.held_key(HeldKey::End));
+    held(page, |held| {
+        if held.input.waits() {
+            crate::typing::release_space(&mut held.input, true);
+        }
+    });
 }
 
 /// The page of the connected editor.
@@ -226,6 +242,7 @@ pub(crate) fn returned(page: i64) {
 
 /// Another component has the keyboard.
 pub(crate) fn left(page: i64) {
+    end_space(page);
     let gone = !editing(page) && !focusing(page);
     held(page, |held| {
         held.input.keys_up();
@@ -237,7 +254,7 @@ pub(crate) fn left(page: i64) {
 
 /// Main thread: a key press; whether the page took it. The input method had it before and did
 /// nothing with it, so nobody but the page types its letter.
-pub(crate) fn press(page: i64, code: i32, press: Press) -> bool {
+pub(crate) fn press(page: i64, code: i32, mut press: Press) -> bool {
     // A remote's keys type nothing and follow nothing typed.
     let remote = matches!(
         press.key,
@@ -245,6 +262,10 @@ pub(crate) fn press(page: i64, code: i32, press: Press) -> bool {
     );
     if remote || !waits(page) {
         return act_key(page, press, false);
+    }
+    // The composition may already have finished when this press gets its turn.
+    if press.space_meta.is_some() && mirror_of(page, |m| m.composition.is_some()) == Some(true) {
+        press.space_meta = None;
     }
     held(page, |held| {
         held.input.key(code as u32, press.repeat, Typed::Key(press));
@@ -254,16 +275,22 @@ pub(crate) fn press(page: i64, code: i32, press: Press) -> bool {
 
 /// `ours`: the page had the key already and let it pass.
 fn act_key(page: i64, press: Press, ours: bool) -> bool {
-    if editing(page) {
+    let composing = mirror_of(page, |m| m.composition.is_some());
+    if let Some(event) = press.held_space(composing == Some(true))
+        && pages::with(page, |host| host.held_key(event)) == Some(true)
+    {
+        return true;
+    }
+    if let Some(composing) = composing {
         let took = |key| {
             pages::with(page, |host| {
                 host.editor_key_repeating(key, Some(press.repeat))
             }) == Some(true)
         };
-        let composing = mirror_of(page, |m| m.composition.is_some()) == Some(true);
         if !composing && press.offered.is_some_and(took) {
             let passed = Press {
                 offered: None,
+                space_meta: None,
                 ..press
             };
             held(page, |held| held.offered = Some(passed));
@@ -327,6 +354,10 @@ fn resume(page: i64) {
 }
 
 fn act(page: i64, input: Typed) {
+    if let Typed::Held(event) = input {
+        pages::with(page, |host| host.held_key(event));
+        return;
+    }
     if let Typed::Key(press) = input {
         act_key(page, press, true);
         return;

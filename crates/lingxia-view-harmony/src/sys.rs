@@ -65,6 +65,9 @@ pub const NODE_ON_KEY_EVENT: i32 = 21;
 
 pub const HTM_DEFAULT: i32 = 0;
 pub const HTM_NONE: i32 = 3;
+pub const ARKUI_KEY_SOURCE_TYPE_KEYBOARD: i32 = 4;
+pub const ARKUI_KEYCODE_META_LEFT: i32 = 2076;
+pub const ARKUI_KEYCODE_META_RIGHT: i32 = 2077;
 pub const ARKUI_KEY_EVENT_DOWN: i32 = 0;
 pub const ARKUI_KEY_EVENT_UP: i32 = 1;
 pub const ARKUI_KEY_EVENT_LONG_PRESS: i32 = 2;
@@ -77,7 +80,6 @@ pub const UI_TOUCH_EVENT_ACTION_CANCEL: i32 = 0;
 pub const UI_TOUCH_EVENT_ACTION_DOWN: i32 = 1;
 pub const UI_TOUCH_EVENT_ACTION_MOVE: i32 = 2;
 pub const UI_TOUCH_EVENT_ACTION_UP: i32 = 3;
-pub const UI_MOUSE_EVENT_ACTION_CANCEL: i32 = 13;
 pub const UI_INPUT_EVENT_TOOL_TYPE_FINGER: i32 = 1;
 pub const UI_INPUT_EVENT_TOOL_TYPE_PEN: i32 = 2;
 pub const UI_INPUT_EVENT_TOOL_TYPE_MOUSE: i32 = 3;
@@ -188,13 +190,26 @@ unsafe extern "C" {
         event: *mut ArkUI_NodeEvent,
     ) -> *mut ArkUI_NodeComponentEvent;
     pub fn OH_ArkUI_UIInputEvent_GetAction(event: *const ArkUI_UIInputEvent) -> i32;
+    pub fn OH_ArkUI_MouseEvent_GetMouseButton(event: *const ArkUI_UIInputEvent) -> i32;
     pub fn OH_ArkUI_MouseEvent_GetMouseAction(event: *const ArkUI_UIInputEvent) -> i32;
+    // API 15.
+    pub fn OH_ArkUI_MouseEvent_GetPressedButtons(
+        event: *const ArkUI_UIInputEvent,
+        buttons: *mut i32,
+        length: *mut i32,
+    ) -> i32;
     pub fn OH_ArkUI_UIInputEvent_GetToolType(event: *const ArkUI_UIInputEvent) -> i32;
     pub fn OH_ArkUI_UIInputEvent_GetEventTime(event: *const ArkUI_UIInputEvent) -> i64;
     pub fn OH_ArkUI_UIInputEvent_GetModifierKeyStates(
         event: *const ArkUI_UIInputEvent,
         keys: *mut u64,
     ) -> i32;
+    pub fn OH_ArkUI_UIInputEvent_GetPressedKeys(
+        event: *const ArkUI_UIInputEvent,
+        codes: *mut i32,
+        length: *mut i32,
+    ) -> i32;
+    pub fn OH_ArkUI_KeyEvent_GetKeySource(event: *const ArkUI_UIInputEvent) -> i32;
     pub fn OH_ArkUI_KeyEvent_GetType(event: *const ArkUI_UIInputEvent) -> i32;
     pub fn OH_ArkUI_KeyEvent_GetKeyCode(event: *const ArkUI_UIInputEvent) -> i32;
     // API 19.
