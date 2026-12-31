@@ -947,12 +947,6 @@
   "home.greeting": {
     "defaultMessage": "👋 你好，{name}！(#{count})\n\n🌍 来自 Rust 与 JS 引擎驱动的 App Service\n🕒 {at, time, medium}"
   },
-  "home.ipLoading": {
-    "defaultMessage": "查询中…"
-  },
-  "home.ipUnavailable": {
-    "defaultMessage": "网络信息不可用"
-  },
   "home.language": {
     "defaultMessage": "语言"
   },
@@ -967,9 +961,6 @@
   },
   "home.languageZh": {
     "defaultMessage": "中文"
-  },
-  "home.myIp": {
-    "defaultMessage": "我的 IP"
   },
   "home.nameLabel": {
     "defaultMessage": "姓名"

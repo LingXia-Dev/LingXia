@@ -1,4 +1,4 @@
-import { cx, errorText, t, useAction, useEnv, useLocal } from '@lingxia/view';
+import { errorText, t, useAction, useEnv, useLocal } from '@lingxia/view';
 import { Banner } from '@liulidesign/core/Banner';
 import { Button } from '@liulidesign/core/Button';
 import { Card } from '@liulidesign/core/Card';
@@ -110,13 +110,6 @@ export function render({ data, actions }: View) {
               </text>
             )}
           </Card>
-          <view className="flex-row max-w-full px-4 py-2 gap-2 items-center rounded-full bg-surface/70 backdrop-blur-md">
-            <view className={cx('shrink-0 w-1.5 h-1.5 rounded-full', data.publicIp === null ? 'bg-danger' : 'bg-success')} />
-            <text className="shrink-0 text-xs font-medium tracking-wide text-text">{t('home.myIp')}</text>
-            <text data-testid="home-ip" className="min-w-0 grow truncate text-xs font-mono text-muted">
-              {data.publicIp === null ? t('home.ipUnavailable') : data.publicIp || t('home.ipLoading')}
-            </text>
-          </view>
         </view>
       </scroll>
     </page>
