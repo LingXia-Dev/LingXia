@@ -419,7 +419,7 @@ pub fn inject_wheel(
     Ok(count as u32)
 }
 
-/// Memory pressure: pages drop memory kept only to speed up coming frames.
+/// Process background or memory pressure: drop caches held for future frames.
 pub fn release_transient() {
     lingxia_view::renderer::cpu::PageScratch::release_all();
     render::run(lingxia_view::renderer::surfaces::release_transient);

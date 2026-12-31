@@ -326,7 +326,7 @@ pub fn suspend(id: u64) {
     }
 }
 
-/// Memory pressure: every page's presenter drops what only speeds up coming frames.
+/// Drop shared scratch allocations and transient caches without losing the last frame.
 pub fn release_transient() {
     let _binding = gpu_binding();
     let presenters: Vec<Shared> = registry()
@@ -345,6 +345,19 @@ pub fn release_transient() {
     drop(_binding);
     if let Some(context) = context {
         context.reclaim();
+        #[cfg(all(feature = "dev", target_env = "ohos"))]
+        if let Ok(devices) = context.lock() {
+            for handle in &devices.devices {
+                if let Some(report) = handle.device.generate_allocator_report() {
+                    log::info!(
+                        target: "lingxia_view",
+                        "VIEW_GPU_MEMORY live={} reserved={}",
+                        report.total_allocated_bytes,
+                        report.total_reserved_bytes,
+                    );
+                }
+            }
+        }
     }
 }
 

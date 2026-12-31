@@ -783,9 +783,10 @@ its last frame (~32 MB each at 1080×2504):
 | Other hidden pages on a stack | the three most recently shown |
 | Off the stack | never |
 
-Memory pressure releases every surface but the revealing page's;
-backgrounding alone is not pressure. A page under another lxapp counts as hidden:
-its frames and canvas loop stop.
+Memory pressure releases every surface but the revealing page's.
+On HarmonyOS, backgrounding queues a trim of transient caches and shared renderer
+scratch space on the render thread. The page retention policy stays in effect.
+A page under another lxapp counts as hidden. Its frames and canvas loop stop.
 
 A CPU page drops its pixels when hidden or under memory pressure but keeps the
 display list they showed: shown again with a list that diffs as unchanged, while

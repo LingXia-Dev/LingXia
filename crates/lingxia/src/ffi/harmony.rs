@@ -186,6 +186,11 @@ pub fn on_host_appearance_changed(dark: bool) {
 #[napi]
 pub fn on_host_foreground_changed(foreground: bool, grace_token: u32) {
     gpu_page::overlays_foreground_changed(foreground);
+    // The shared renderer outlives every window. Drop its peak scratch
+    // allocations on background without evicting pages or their surfaces.
+    if !foreground && crate::app::is_foreground() {
+        lingxia_view_harmony::release_transient();
+    }
     if grace_token == 0 {
         crate::app::set_foreground(foreground);
         return;
