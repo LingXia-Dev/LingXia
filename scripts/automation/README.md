@@ -301,7 +301,9 @@ It requires a new hidden window and a frame presented before the first toast.
 
 The smoke run includes two pulls, a native tab round trip, a system back
 gesture and compositor sampling during video rotation. The native run adds
-keyboard, selection, focus, accessibility and floating-window checks. The
+keyboard, selection, focus, accessibility and floating-window checks. It
+also replaces the first guest page three times, taps through the OS to prove
+the new page receives input, and checks the host regains its original page. The
 graphics run replays the sequence around an observed GPU device loss, from
 a task restart through native dialogs and full-screen video to editor input.
 The summary retains unexpected host events even after recovery. Check the

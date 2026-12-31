@@ -22,6 +22,7 @@ test('Harmony local selections keep device cases, theme behavior and argument de
   assert.ok(plan('arguments').ids.includes('ARGS-CONTROL-PREFERENCES-THEME-REPAIR'));
   assert.ok(plan('graphics').ids.includes('TOP-LAYER-BARS-002'));
   assert.ok(plan('native').ids.includes('IME-HARMONY-001'));
+  assert.ok(plan('native').ids.includes('HARMONY-GUEST-RESET-001'));
   assert.ok(plan('smoke').ids.includes('HARMONY-VIDEO-ROTATION-001'));
   assert.throws(() => plan('unknown'));
 });
