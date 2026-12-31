@@ -97,6 +97,10 @@ impl Default for Pointer {
 }
 
 impl ViewInteraction {
+    pub(crate) fn selecting_paragraph(&self) -> bool {
+        self.gesture.text_click == TextClick::Paragraph
+    }
+
     pub(super) fn select_editor(
         &mut self,
         frame: &PresentedFrame,
@@ -137,6 +141,7 @@ impl ViewInteraction {
         let mut effects = Vec::new();
         match event.phase {
             PointerPhase::Down => {
+                let next_click = self.next_text_click.take();
                 self.origin = super::FocusOrigin::Pointer;
                 self.slider.cancel();
                 self.pending_focus = None;
@@ -264,6 +269,34 @@ impl ViewInteraction {
                         effects.push(Effect::ArmLongPress);
                     }
                 }
+                // Native double clicks arrive at release. Recognise the third press here so
+                // its drag can keep the paragraph even before the button comes up.
+                if event.kind == PointerKind::Mouse
+                    && !event.modifiers.shift
+                    && let Some((at, last, identity, next)) = next_click
+                    && self.clock.saturating_sub(at) <= scrub::DOUBLE_TAP
+                    && (event.x - last[0]).hypot(event.y - last[1]) <= event.slop
+                    && let Some(node) = self.gesture.selectable.and_then(|i| frame.node(i))
+                    && node.identity == identity
+                {
+                    self.gesture.text_click = next;
+                    if next == TextClick::Paragraph {
+                        self.gesture.selecting = true;
+                        if frame::editable(node) {
+                            effects.extend(self.cancel_press());
+                            self.select_editor(&frame, node, point, true);
+                        } else {
+                            self.dispatches.push(Dispatch::DragSelectText {
+                                commit: frame.commit,
+                                identity: identity.to_string(),
+                                from: point,
+                                to: point,
+                                fresh: true,
+                            });
+                        }
+                        effects.push(Effect::Dispatch);
+                    }
+                }
             }
             PointerPhase::Move => {
                 if self.gesture.menu {
@@ -357,7 +390,7 @@ impl ViewInteraction {
                     // Selection repaints present new frames; the text stays where it was.
                     let commit = frame.commit;
                     let fresh = !self.gesture.selecting;
-                    if fresh {
+                    if fresh || self.gesture.pressed.is_some() {
                         self.gesture.selecting = true;
                         effects.extend(self.cancel_press());
                     }
@@ -511,6 +544,19 @@ impl ViewInteraction {
                     effects.push(Effect::Claim { exclusive: false });
                     return (true, effects);
                 }
+                if !self.gesture.moved
+                    && !event.modifiers.shift
+                    && let Some(node) = self.gesture.selectable.and_then(|i| frame.node(i))
+                {
+                    let next = match self.gesture.text_click {
+                        TextClick::Word => Some(TextClick::Paragraph),
+                        TextClick::Paragraph => Some(TextClick::Restart),
+                        TextClick::Restart => Some(TextClick::Word),
+                        TextClick::Single => None,
+                    };
+                    self.next_text_click = next
+                        .map(|next| (self.clock, [event.x, event.y], node.identity.clone(), next));
+                }
                 // Its repetition was the press: the release adds none.
                 let repeated = self.end_repeat(&mut effects);
                 let target = self.gesture.pressed.filter(|_| !repeated);
@@ -614,7 +660,12 @@ impl ViewInteraction {
                         self.select_editor(&frame, &frame.nodes[index], point, false);
                         vec![Effect::Dispatch]
                     } else {
-                        self.activate(index, Some(point), self.gesture.double, click)
+                        self.activate(
+                            index,
+                            Some(point),
+                            self.gesture.text_click == TextClick::Word,
+                            click,
+                        )
                     };
                     self.touched(touch, event.kind);
                     // A switch a finger flips ticks as the platform's own does; a key, a reader or
@@ -630,6 +681,7 @@ impl ViewInteraction {
                     effects.extend(activated);
                 } else if !self.gesture.moved
                     && !self.gesture.long_pressed
+                    && !self.gesture.selecting
                     && frame.has_text_selection()
                 {
                     // Any tap that is not a long-press ends the static-text selection.
@@ -644,7 +696,7 @@ impl ViewInteraction {
                     effects.push(Effect::Clicked);
                 }
                 self.gesture.dragging = false;
-                if self.gesture.double
+                if self.gesture.text_click == TextClick::Word
                     && !self.gesture.moved
                     && !target.is_some_and(|i| frame::editable(&frame.nodes[i]))
                 {

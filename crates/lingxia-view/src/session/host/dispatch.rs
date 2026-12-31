@@ -287,7 +287,7 @@ impl<A: PlatformAdapter> Inner<A> {
     /// Resolve activations against the presented frame and queue them for the worker at
     /// once, also while a frame is in flight: input never waits for an idle moment.
     pub(super) fn drain_dispatch(self: &Arc<Self>) {
-        let (dispatches, dropped, snapshot) = {
+        let (dispatches, dropped, snapshot, paragraph, pointers_down) = {
             let mut main = self.main();
             if main.disposed {
                 return;
@@ -297,6 +297,8 @@ impl<A: PlatformAdapter> Inner<A> {
                 dispatches,
                 main.interaction.take_dropped(),
                 main.snapshot.clone(),
+                main.interaction.selecting_paragraph(),
+                main.interaction.pointers_down(),
             )
         };
         let page = self.lifecycle.page();
@@ -382,7 +384,9 @@ impl<A: PlatformAdapter> Inner<A> {
                 } => self.activate_key(
                     page,
                     false,
-                    Box::new(move |session| session.select_editor(commit, &identity, from, to)),
+                    Box::new(move |session| {
+                        session.select_editor(commit, &identity, from, to, paragraph)
+                    }),
                     |_| {},
                 ),
                 Dispatch::Click {
@@ -451,10 +455,12 @@ impl<A: PlatformAdapter> Inner<A> {
                         page,
                         false,
                         Box::new(move |session| {
-                            if !fresh && session.extend_text_selection(1, to)? {
-                                return Ok(true);
+                            let selected = (!fresh && session.extend_text_selection(1, to)?)
+                                || session.drag_select_text(commit, &identity, from, to)?;
+                            if selected && paragraph {
+                                session.expand_paragraphs();
                             }
-                            session.drag_select_text(commit, &identity, from, to)
+                            Ok(selected)
                         }),
                     );
                 }
@@ -468,12 +474,16 @@ impl<A: PlatformAdapter> Inner<A> {
                         page,
                         false,
                         Box::new(move |session| {
-                            session.extend_text_selection_scrolled(
+                            let selected = session.extend_text_selection_scrolled(
                                 usize::from(which),
                                 point,
                                 &region,
                                 offset,
-                            )
+                            )?;
+                            if selected && paragraph && pointers_down {
+                                session.expand_paragraphs();
+                            }
+                            Ok(selected)
                         }),
                     );
                 }

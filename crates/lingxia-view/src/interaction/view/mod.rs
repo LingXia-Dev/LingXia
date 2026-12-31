@@ -6,7 +6,7 @@ use crate::interaction::frame::{self, PresentedFrame};
 use crate::interaction::reach::{ReachTracker, Reached};
 use crate::interaction::scroll::ScrollModel;
 use crate::interaction::slider::{self, Proposal, SliderInput};
-use crate::scene::node::{NodeSnapshot, ScrollAxis};
+use crate::scene::node::{Identity, NodeSnapshot, ScrollAxis};
 use crate::semantics::ids::SemanticIds;
 use crate::semantics::projection::{self, Projection};
 use crate::session::lifecycle::{CommitTicket, PageTicket};
@@ -75,6 +75,16 @@ struct Activation {
     click: ClickInfo,
 }
 
+#[derive(Clone, Copy, Default, PartialEq)]
+enum TextClick {
+    #[default]
+    Single,
+    Word,
+    Paragraph,
+    // Windows may report another double click on the fourth release.
+    Restart,
+}
+
 #[derive(Default)]
 struct Gesture {
     pressed: Option<usize>,
@@ -88,7 +98,7 @@ struct Gesture {
     long_pressed: bool,
     /// Held past the long press on an editor without the focus, which the release gives it.
     held_editor: bool,
-    double: bool,
+    text_click: TextClick,
     /// The pointer stays put while the editor scrolls under it.
     editor_drag: Option<([f32; 2], [f32; 2])>,
     /// The innermost `onContextMenu` element under a finger: a long press asks for its menu.
@@ -164,6 +174,7 @@ pub struct ViewInteraction {
     repeating: Option<(String, u64, CommitTicket)>,
     /// The last pointer click: when, where (logical), on which element, and how many in a row.
     clicks: Option<(std::time::Duration, [f32; 2], String, u32)>,
+    next_text_click: Option<(std::time::Duration, [f32; 2], Identity, TextClick)>,
     gesture: Gesture,
     keyboard_focus: Option<usize>,
     /// Whether `keyboard_focus` shows its ring: false after a pointer moved focus.
@@ -539,7 +550,9 @@ impl ViewInteraction {
         let point = self.logical(x, y);
         // The release must send just one hit test, with the system's click count.
         if self.gesture.touching && self.gesture.pointer.0 == PointerKind::Mouse {
-            self.gesture.double = true;
+            if self.gesture.text_click == TextClick::Single {
+                self.gesture.text_click = TextClick::Word;
+            }
             return Vec::new();
         }
         let Some(index) = frame.selectable_hit(point) else {
@@ -628,6 +641,7 @@ impl ViewInteraction {
         // An interrupted wheel gesture still ends with `end`.
         effects.extend(self.wheel_end());
         self.gesture = Gesture::default();
+        self.next_text_click = None;
         if self.hover.take().is_some() || self.exploring.take().is_some() {
             effects.extend(self.hover_to(None));
         }
