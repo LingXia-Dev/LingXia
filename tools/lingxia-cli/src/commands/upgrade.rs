@@ -9,7 +9,7 @@
 //! LingXia line (npm / crate / SDK pins, major.minor) with this CLI. A newer
 //! line is offered as a prompt — never applied silently.
 
-use crate::update::{self, UpdateScope, UpdateStatus};
+use crate::update::{self, LxdevState, UpdateScope, UpdateStatus};
 use anyhow::{Context, Result};
 use colored::Colorize;
 use semver::Version;
@@ -28,7 +28,7 @@ const INSTALL_SCRIPT_URL: &str =
 /// to re-exec (new binary on disk) or keep going with this process.
 enum CliStep {
     UpToDate,
-    /// `--check` only: a newer CLI exists.
+    /// `--check` only: a newer CLI exists, or its `lxdev` is behind.
     Available,
     /// The release service could not be queried, so the CLI state is unknown.
     Unavailable,
@@ -121,14 +121,29 @@ fn run_cli_step(
 
     report(&status, &pinned);
 
+    // `--cli-only` or a failed download can leave an lxdev of another version behind.
+    let lxdev = if cli_only || status.latest_version != status.current_version {
+        LxdevState::Current
+    } else {
+        update::lxdev_state(&exe_path, &status.current_version)
+    };
+    match &lxdev {
+        LxdevState::Current => {}
+        LxdevState::Missing => println!("  lxdev      {}", "not installed".yellow()),
+        LxdevState::Other(version) => println!("  lxdev      {}", version.yellow()),
+    }
+
     if check {
-        return Ok(if status.update_available {
+        return Ok(if status.update_available || lxdev != LxdevState::Current {
             CliStep::Available
         } else {
             CliStep::UpToDate
         });
     }
     if !status.update_available {
+        if lxdev != LxdevState::Current {
+            update::install_lxdev(&exe_path, &status);
+        }
         return Ok(CliStep::UpToDate);
     }
 

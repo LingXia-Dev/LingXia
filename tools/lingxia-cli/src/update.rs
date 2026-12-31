@@ -219,8 +219,7 @@ pub(crate) fn install_update(
     // together. Both are best-effort: a failure (e.g. offline, or an older
     // release without the asset) must not fail the CLI update.
 
-    // lxdev: the devtools binary installed alongside the CLI.
-    update_sibling_binary(parent, "lxdev", &status.release_repo, &status.latest_tag);
+    install_lxdev(exe_path, status);
 
     // Runner: `lingxia dev` re-provisions if this misses.
     let runner_version = status.latest_version.to_string();
@@ -231,21 +230,69 @@ pub(crate) fn install_update(
     Ok(())
 }
 
+/// The `lxdev` beside the CLI, against the version it has to have.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum LxdevState {
+    Current,
+    Missing,
+    /// Another version, or one that does not run.
+    Other(String),
+}
+
+/// Only an install this CLI may replace is looked at: any other `lxdev` is not its own.
+pub(crate) fn lxdev_state(exe_path: &Path, version: &Version) -> LxdevState {
+    match exe_path.parent() {
+        Some(dir) if is_install_sh_install(exe_path) => lxdev_state_in(dir, version),
+        _ => LxdevState::Current,
+    }
+}
+
+fn lxdev_state_in(dir: &Path, version: &Version) -> LxdevState {
+    let lxdev = dir.join(binary_file_name("lxdev"));
+    if !lxdev.is_file() {
+        return LxdevState::Missing;
+    }
+    // `lxdev 0.41.0 (<commit> <date>)`
+    let found = std::process::Command::new(&lxdev)
+        .arg("--version")
+        .output()
+        .ok()
+        .filter(|output| output.status.success())
+        .and_then(|output| {
+            let text = String::from_utf8(output.stdout).ok()?;
+            text.split_whitespace().nth(1).map(str::to_string)
+        });
+    match found {
+        Some(found) if found == version.to_string() => LxdevState::Current,
+        Some(found) => LxdevState::Other(found),
+        None => LxdevState::Other("does not run".to_string()),
+    }
+}
+
+/// Puts the `lxdev` of the release in `status` beside the CLI.
+pub(crate) fn install_lxdev(exe_path: &Path, status: &UpdateStatus) {
+    if let Some(dir) = exe_path.parent()
+        && update_sibling_binary(dir, "lxdev", &status.release_repo, &status.latest_tag)
+    {
+        println!("Updated lxdev to {}", status.latest_version);
+    }
+}
+
 /// Best-effort refresh of a sibling release binary (e.g. `lxdev`) next to the
 /// CLI. Downloads the platform asset and atomically swaps it; warns and returns
 /// on any failure so the CLI update itself is never blocked. Reached only on
 /// platforms where auto-update runs (see `current_platform_asset_name`).
-fn update_sibling_binary(dir: &Path, name: &str, repo: &str, tag: &str) {
+fn update_sibling_binary(dir: &Path, name: &str, repo: &str, tag: &str) -> bool {
     let suffix = match platform_suffix() {
         Ok(suffix) => suffix,
-        Err(_) => return,
+        Err(_) => return false,
     };
     let asset = format!("{name}-{suffix}");
     let bytes = match github::download_release_asset_from_repo(repo, tag, &asset) {
         Ok(bytes) => bytes,
         Err(err) => {
             eprintln!("warning: failed to update {name}: {err}");
-            return;
+            return false;
         }
     };
     let dest = dir.join(binary_file_name(name));
@@ -264,7 +311,9 @@ fn update_sibling_binary(dir: &Path, name: &str, repo: &str, tag: &str) {
     if let Err(err) = result {
         let _ = fs::remove_file(&temp_path);
         eprintln!("warning: failed to update {name}: {err}");
+        return false;
     }
+    true
 }
 
 /// Puts `temp_path` in place of `dest`, which may be running: a dev broker keeps its executable
@@ -626,6 +675,34 @@ mod tests {
         replaced.unwrap();
         assert!(still_runs);
         assert_eq!(fs::read(&dest).unwrap(), b"new");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_lxdev_of_another_version_is_seen_beside_a_current_cli() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let current = Version::new(0, 41, 0);
+        let state = || lxdev_state_in(dir.path(), &current);
+        assert_eq!(state(), LxdevState::Missing);
+        for (script, expected) in [
+            (
+                "echo 'lxdev 0.40.0 (0123abc 2026-12-01)'",
+                LxdevState::Other("0.40.0".into()),
+            ),
+            (
+                "echo 'lxdev 0.41.0 (0123abc 2026-12-30)'",
+                LxdevState::Current,
+            ),
+            ("exit 1", LxdevState::Other("does not run".into())),
+        ] {
+            // A new file each time: a script still open for writing cannot run.
+            let staged = dir.path().join("staged");
+            fs::write(&staged, format!("#!/bin/sh\n{script}\n")).unwrap();
+            fs::set_permissions(&staged, fs::Permissions::from_mode(0o755)).unwrap();
+            fs::rename(&staged, dir.path().join("lxdev")).unwrap();
+            assert_eq!(state(), expected, "{script}");
+        }
     }
 
     #[test]
