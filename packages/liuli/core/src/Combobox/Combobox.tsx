@@ -8,6 +8,7 @@ import type { IconRef } from '../Icon/Icon';
 import { SpinnerMark } from '../internal/spinner';
 import { comboboxRecipe as r } from './Combobox.recipe';
 import { dataOf } from '../internal/data';
+import { isTightTitle, titleRecipe } from '../internal/title';
 import { ClearButton, useClearDock } from '../internal/ClearButton';
 
 export interface ComboboxOption {
@@ -427,7 +428,7 @@ export function Combobox(props: ComboboxProps) {
           >
             <view aria-hidden className={r.grabber.base} />
             <view className={r.header.base}>
-              <text role="heading" aria-level={2} className={r.title.base}>{label}</text>
+              <text role="heading" aria-level={2} className={cx(r.title.base, isTightTitle(label) && titleRecipe.tight)}>{label}</text>
               {hasCloseButton && (
                 <button aria-label={closeLabel} onClick={leave} data-testid={testId && `${testId}-close`} className={r.close.base}>
                   <Glyph name="close" className={r.close.icon} />

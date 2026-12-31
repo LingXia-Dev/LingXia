@@ -156,6 +156,7 @@
     "./internal/autolink": "./src/internal/autolink.ts",
     "./internal/text": "./src/i18n/text.ts",
     "./internal/action": "./src/internal/action.ts",
+    "./internal/title": "./src/internal/title.ts",
     "./internal/boxes": "./src/internal/boxes.ts",
     "./QRCode": "./src/QRCode/QRCode.tsx",
     "./package.json": "./package.json",

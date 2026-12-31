@@ -54,6 +54,7 @@ import { jinshuText } from '../i18n/text';
 import { BlockBody, JinshuSkeleton, safeResolveSrc, withSmall, type BlockRenderContext, type ResumeMedia } from '../internal/Blocks';
 import { sameIds, stableCallbacks } from '../internal/stable';
 import { shallowMemoObject, topLevelBlockId } from '../internal/topOwners';
+import { isTightTitle } from '@liulidesign/core/internal/title';
 import { jinshuViewRecipe as r } from './JinshuView.recipe';
 import { soundDocument } from '../schema/sound';
 import { Unavailable } from '../internal/Unavailable';
@@ -729,7 +730,7 @@ function ControlledJinshuView({
 
   // A virtualized header can re-enter in a later render, when earlier JSX handles are stale.
   const renderTitle = () => hasTitle && doc.title && (
-    <text role="heading" aria-level={1} className={r.docTitle.base}>
+    <text role="heading" aria-level={1} className={cx(r.docTitle.base, isTightTitle(doc.title) && r.docTitle.tight)}>
       {lineOf(doc.title)}
     </text>
   );

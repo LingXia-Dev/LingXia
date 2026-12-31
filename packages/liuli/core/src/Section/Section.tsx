@@ -3,6 +3,7 @@ import { useStackedAction } from '../internal/largeText';
 import { sectionRecipe as r } from './Section.recipe';
 import { dataOf } from '../internal/data';
 import { firstLineRecipe } from '../internal/firstLine.recipe';
+import { isTightTitle, titleRecipe } from '../internal/title';
 import { ActionEdge } from '../internal/actionEdge';
 
 export interface SectionProps {
@@ -24,16 +25,17 @@ export function Section({ title, description, action, headingLevel = 2, children
   // At large text, or with a long action label, a side-by-side action squeezes the heading to a word a line: it goes under it instead.
   // Only a header with an action is measured.
   const { row, action: actionBox, isStacked } = useStackedAction(action !== undefined);
+  const titleClass = cx(r.title.base, r.title.level[headingLevel], headingLevel === 2 && isTightTitle(title) && titleRecipe.tight);
   return (
     <view data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, className)}>
       <view ref={action !== undefined ? row : undefined} className={isStacked ? r.header.stacked : r.header.base}>
         <view className={isStacked ? r.heading.stacked : r.heading.base}>
-          <text role="heading" aria-level={headingLevel} className={cx(r.title.base, r.title.level[headingLevel])}>{title}</text>
+          <text role="heading" aria-level={headingLevel} className={titleClass}>{title}</text>
           {description !== undefined && <text className={r.description.base}>{description}</text>}
         </view>
         {isStacked ? <ActionEdge.Provider value="start"><view ref={actionBox} className={r.action.stacked}>{action}</view></ActionEdge.Provider> : action !== undefined && (
           <view className={r.action.base}>
-            <text aria-hidden className={cx(r.title.base, r.title.level[headingLevel], firstLineRecipe.strut)}>{'\u200B'}</text>
+            <text aria-hidden className={cx(titleClass, firstLineRecipe.strut)}>{'\u200B'}</text>
             <view ref={actionBox} className={r.actionControls.base}>{action}</view>
           </view>
         )}

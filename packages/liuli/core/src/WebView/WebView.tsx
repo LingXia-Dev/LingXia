@@ -17,6 +17,7 @@ import { liuliText } from '../i18n/text';
 import { Glyph } from '../internal/Glyph';
 import { webViewRecipe as r } from './WebView.recipe';
 import { dataOf } from '../internal/data';
+import { isTightTitle, titleRecipe } from '../internal/title';
 
 export type WebViewExpand = 'sheet' | 'full';
 
@@ -148,7 +149,7 @@ export function WebView({
           className={cx(r.panel.base, r.panel.mode[panelMode])}
         >
           <view className={r.header.base}>
-            <text role="heading" aria-level={2} className={r.title.base}>{session.title || label}</text>
+            <text role="heading" aria-level={2} className={cx(r.title.base, isTightTitle(session.title || label) && titleRecipe.tight)}>{session.title || label}</text>
             <button
               aria-label={closeLabel}
               onClick={() => setOpen(false)}

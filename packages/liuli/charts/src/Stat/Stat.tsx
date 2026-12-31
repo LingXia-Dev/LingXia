@@ -1,5 +1,6 @@
 import { cx, type Child, type VectorPath } from '@lingxia/view';
 import { Skeleton } from '@liulidesign/core/Skeleton';
+import { isTightTitle } from '@liulidesign/core/internal/title';
 import { statRecipe as r } from './Stat.recipe';
 
 export type StatSize = 'sm' | 'md';
@@ -64,9 +65,9 @@ export function Stat({
     <view role="group" aria-label={label} aria-busy={loading || undefined} data-testid={testId} className={cx(r.root.base, className)}>
       {/* The group carries the label as its name, so it is not read a second time. */}
       <text aria-hidden className={r.label.base}>{label}</text>
-      {loading ? <Skeleton textSize={size === 'sm' ? 'title' : 'display'} className={r.skeleton.size[size]} /> : unit === undefined ? <text className={cx(r.value.base, r.value.size[size])}>{value}</text> : (
+      {loading ? <Skeleton textSize={size === 'sm' ? 'title' : 'display'} className={r.skeleton.size[size]} /> : unit === undefined ? <text className={cx(r.value.base, isTightTitle(value) && r.value.tight, r.value.size[size])}>{value}</text> : (
         <view className={r.figure.base}>
-          <text className={cx(r.value.base, r.value.size[size])}>{value}</text>
+          <text className={cx(r.value.base, isTightTitle(value) && r.value.tight, r.value.size[size])}>{value}</text>
           <text className={cx(r.unit.base, r.unit.size[size])}>{unit}</text>
         </view>
       )}

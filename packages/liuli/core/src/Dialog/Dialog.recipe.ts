@@ -79,7 +79,7 @@ export const dialogRecipe = {
     bare: 'justify-end',
   },
   title: {
-    base: 'grow basis-0 min-w-0 text-title font-semibold tracking-tight text-text break-words',
+    base: 'grow basis-0 min-w-0 text-title font-semibold text-text break-words',
     sheet: 'pt-1',
   },
   /** One small control beside the title, on the close button's line. */
