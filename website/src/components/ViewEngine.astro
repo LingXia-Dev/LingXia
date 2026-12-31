@@ -10,7 +10,7 @@ import { frame } from '~/lib/frames';
 // The page on the picture, as it is.
 import view from '../../capture/pages/packing/index.tsx?raw';
 import logic from '../../capture/pages/packing/index.ts?raw';
-import { withBase } from '~/lib/url';
+import { withBase, RONG_URL } from '~/lib/url';
 import type { Lang, T } from '~/i18n/ui';
 
 interface Props {
@@ -102,7 +102,7 @@ const engines = [
         </dl>
       </div>
       <p class="mt-10 flex flex-wrap justify-center gap-x-8 gap-y-3">
-        <a href="https://github.com/LingXia-Dev/Rong" target="_blank" rel="noopener" class="text-link">{t.view.js.cta}<Icon name="external" size={14} /></a>
+        <a href={lang === 'zh' ? `${RONG_URL}zh/` : RONG_URL} target="_blank" rel="noopener" class="text-link">{t.view.js.cta}<Icon name="external" size={14} /></a>
         <a href={withBase('/view/')} class="text-link">{t.view.cta}<Icon name="arrow" size={15} /></a>
       </p>
     </div>

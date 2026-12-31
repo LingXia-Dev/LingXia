@@ -1,0 +1,117 @@
+---
+// The ready showcase app: one direct download per platform, from the release this site describes.
+import SectionHeading from './SectionHeading.astro';
+import PlatformIcon from './PlatformIcon.astro';
+import Icon from './Icon.astro';
+import Phone from './Phone.astro';
+import { frame } from '~/lib/frames';
+import { LINGXIA_VERSION, fill } from '~/lib/release';
+import { RELEASES_URL, guideUrl } from '~/lib/url';
+import type { Lang, T } from '~/i18n/ui';
+
+interface Props {
+  t: T;
+  lang: Lang;
+}
+const { t, lang } = Astro.props;
+const s = t.showcase;
+const file = (name: string) => `${RELEASES_URL}/download/lingxia-cli-v${LINGXIA_VERSION}/lingxia-dev-${LINGXIA_VERSION}-${name}`;
+const phones = [
+  { id: 'view', title: s.titles.view },
+  { id: 'glass' },
+  { id: 'drawing', title: s.titles.drawing },
+] as const;
+const install = [s.iphone.login, fill(s.iphone.cmd, { v: LINGXIA_VERSION })];
+---
+
+<section id="showcase" class="section">
+  <div class="wrap">
+    <div class="grid items-center gap-x-16 gap-y-12 lg:grid-cols-[1fr_1.05fr]">
+      <div class="min-w-0">
+        <SectionHeading title={s.title} subtitle={s.subtitle} />
+        <ul class="reveal mt-9 border-b border-black/10">
+          {s.apps.map((app) => (
+            <li class="border-t border-black/10">
+              <a href={file(app.file)} class="get">
+                <PlatformIcon name={app.os} size={26} />
+                <span class="min-w-0"><span class="block text-[1.1rem] font-semibold">{app.name}</span><span class="block text-[0.95rem] leading-relaxed text-fg-muted">{app.how}</span></span>
+                <span class="go"><Icon name="download" size={18} /><span class="sr-only">{s.download}</span></span>
+              </a>
+              {app.os === 'ios' && (
+                <div class="cmd">
+                  <code>{install.map((line) => <div class="hang">{line.split(' ').map((w, i) => <Fragment>{i > 0 && ' '}<span class={w.length < 20 ? 'whitespace-nowrap' : undefined}>{w}</span></Fragment>)}</div>)}</code>
+                  <button type="button" data-copy={install.join('\n')} data-label={t.hero.copy} data-copied-label={t.hero.copied} aria-label={`${t.hero.copy}: ${app.name}`} class="copy-btn"><span class="copy-icon"><Icon name="copy" size={14} /></span></button>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+        <p class="reveal mt-5 text-sm leading-relaxed text-fg-dim">{s.note}</p>
+        <a href={`${guideUrl(lang, 'getting-started')}/#${s.guideAnchor}`} class="text-link mt-5">{s.cta}<Icon name="arrow" size={15} /></a>
+      </div>
+      <div class="phones reveal">
+        {phones.map((p) => <Phone src={frame(`showcase-${p.id}-${lang}`)} alt={s.alts[p.id]} title={'title' in p ? p.title : undefined} sizes="(min-width: 64rem) 13rem, 32vw" class={`is-${p.id}`} />)}
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .get {
+    display: grid;
+    grid-template-columns: 26px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 1.1rem;
+    padding-block: 1.05rem;
+  }
+  .go {
+    display: grid;
+    place-items: center;
+    width: 2.6rem;
+    height: 2.6rem;
+    border-radius: 50%;
+    color: var(--color-jade-700);
+    background: rgb(17 21 27 / 0.05);
+    transition: color 0.2s, background 0.2s;
+  }
+  .get:hover .go {
+    color: #fff;
+    background: var(--color-jade-600);
+  }
+  .cmd {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.75rem;
+    margin: 0 0 1.15rem calc(26px + 1.1rem);
+    padding: 0.7rem 0.75rem 0.7rem 1rem;
+    border-radius: 0.8rem;
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    line-height: 1.6;
+    background: rgb(17 21 27 / 0.05);
+  }
+  .hang {
+    padding-left: 1.2rem;
+    text-indent: -1.2rem;
+    overflow-wrap: anywhere;
+  }
+  .phones {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: center;
+  }
+  .phones :global(.is-glass) {
+    z-index: 1;
+    margin-inline: -3%;
+    box-shadow: 0 34px 60px -22px rgb(10 20 40 / 0.55);
+  }
+  @media (max-width: 39.99rem) {
+    .phones :global(.phone) {
+      border-width: 3px;
+    }
+    .cmd {
+      margin-left: 0;
+    }
+  }
+</style>
