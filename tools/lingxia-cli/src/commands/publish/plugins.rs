@@ -10,13 +10,13 @@ pub(super) fn query(
     runtime: Option<&str>,
 ) -> Result<Option<Value>> {
     let mut url = url::Url::parse(&format!(
-        "{}/api/v2/lxapp/{}/update",
+        "{}/api/v2/lxplugin/{}/update",
         server.trim_end_matches('/'),
         urlencoding::encode(id)
     ))?;
     url.query_pairs_mut()
         .append_pair("channel", channel)
-        .append_pair("targetVersion", requirement);
+        .append_pair("version", requirement);
     if let Some(runtime) = runtime {
         url.query_pairs_mut().append_pair("runtimeVersion", runtime);
     }
@@ -237,12 +237,15 @@ mod tests {
             use std::io::{Read, Write};
             let (mut conn, _) = listener.accept().unwrap();
             let mut request = [0; 4096];
-            assert!(conn.read(&mut request).unwrap() > 0);
+            let read = conn.read(&mut request).unwrap();
+            assert!(request[..read].starts_with(
+                b"GET /api/v2/lxplugin/pay/update?channel=release&version=%5E1.0.0&runtimeVersion=0.41.0 "
+            ));
             conn.write_all(b"HTTP/1.1 503 Unavailable\r\nContent-Length: 2\r\n\r\n{}")
                 .unwrap();
         });
         assert!(
-            super::query(&url, "pay", "release", "^1.0.0", None)
+            super::query(&url, "pay", "release", "^1.0.0", Some("0.41.0"))
                 .unwrap_err()
                 .to_string()
                 .contains("503")

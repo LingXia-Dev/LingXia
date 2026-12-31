@@ -41,9 +41,10 @@ channel are independent; see [env-version.md](env-version.md).
 
 Cloud v2 latest and range queries follow the
 [Runtime selection rules](runtime-compatibility.md#serving-two-host-generations).
-Encode plugin caret ranges in `targetVersion`. Deploy server support before
-enabling these clients. Recheck identity, signature, range and package
-requirements on the host.
+Only a plugin is requested by version: its own route,
+`/api/v2/lxplugin/{lxPluginId}/update`, takes an exact or caret `version`.
+Deploy server support before enabling these clients. Recheck identity,
+signature, range and package requirements on the host.
 
 An installed app opens without waiting for a background download. A missing
 install joins the update queue and rechecks local state before fetching.
