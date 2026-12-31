@@ -275,7 +275,7 @@ export const ui = {
         { name: 'Your own lxapp', desc: 'Opens first and controls the host.' },
         { name: 'Another lxapp', desc: 'A record shop with its own code, risen over yours as a sheet. It can fill the screen too.' },
       ],
-      figureNote: 'Two lxapps in one LingXia Runner.',
+      figureNote: 'Two lxapps in one LingXia Runner, put together from their screenshots.',
       facts: [
         { title: 'One call opens it', desc: 'Name the lxapp, and a page if you like.' },
         { title: 'Fetched when needed', desc: 'One that is not installed is downloaded as it opens, from the update service your host uses.' },
@@ -592,7 +592,7 @@ export const ui = {
         { name: '你自己的小程序', desc: '最先打开，掌管宿主。' },
         { name: '另一个小程序', desc: '唱片店，有自己的代码，从你的页面上升起。也可以占满整个屏幕。' },
       ],
-      figureNote: '同一个 LingXia Runner 中的两个小程序。',
+      figureNote: '同一个 LingXia Runner 中的两个小程序，由各自的截图合成。',
       facts: [
         { title: '一次调用就能打开', desc: '写上小程序的名字，也可以指定页面。' },
         { title: '用到时才下载', desc: '还没安装的小程序，打开时会从宿主使用的更新服务下载。' },
