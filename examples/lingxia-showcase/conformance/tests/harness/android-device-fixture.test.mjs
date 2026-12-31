@@ -73,6 +73,23 @@ test('rotate turns auto-rotate off and sets the user rotation, and restore puts 
   ], 'a locked phone stays locked; a second restore writes nothing');
 });
 
+test('text size puts back the one it found, also on a phone that never had one set', async (t) => {
+  for (const [found, restored] of [['1.15', '1.15'], ['null', '1.0']]) {
+    const writes = [];
+    const { server, token } = createAndroidDeviceFixture(async (args) => {
+      if (args[2] === 'get') return `${writes.at(-1) ?? found}\n`;
+      writes.push(args.at(-1));
+      return '';
+    });
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    t.after(() => new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); }));
+    const post = (size) => fetch(`http://127.0.0.1:${server.address().port}/${token}/text-size`, { method: 'POST', body: JSON.stringify({ size }) });
+    assert.equal((await post('1.3; reboot')).status, 400);
+    for (const size of [1.3, 0.85, 'restore', 'restore']) assert.equal((await post(size)).status, 200);
+    assert.deepEqual(writes, ['1.3', '0.85', restored]);
+  }
+});
+
 test('pixels reads the composited screen at the given points, whichever header the device writes', async (t) => {
   const screen = (header) => {
     const raw = Buffer.alloc(header + 2 * 2 * 4);

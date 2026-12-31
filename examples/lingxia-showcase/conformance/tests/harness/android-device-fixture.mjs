@@ -28,6 +28,7 @@ export function createAndroidDeviceFixture(runAdb, token = randomBytes(24).toStr
   let injects;
   // The rotation settings before the first turn; `restore` puts back exactly these.
   let found;
+  let textSize;
   const setting = async (name) => (await runAdb(['shell', 'settings', 'get', 'system', name])).trim();
   const put = (name, value) => runAdb(['shell', 'settings', 'put', 'system', name, value]);
   const restoreRotation = async () => {
@@ -35,6 +36,11 @@ export function createAndroidDeviceFixture(runAdb, token = randomBytes(24).toStr
     await put('user_rotation', found.user);
     await put('accelerometer_rotation', found.auto);
     found = undefined;
+  };
+  const restoreTextSize = async () => {
+    if (textSize === undefined) return;
+    await put('font_scale', textSize);
+    textSize = undefined;
   };
   const server = createServer(async (request, response) => {
     const reply = (status, body) => {
@@ -84,6 +90,7 @@ export function createAndroidDeviceFixture(runAdb, token = randomBytes(24).toStr
         const gestures = (await setting('navigation_mode')) === '2' || (await setting('secure_gesture_navigation')) === '1';
         return reply(200, { gestures });
       }
+      if (request.method === 'GET' && operation === 'keyboard') return reply(200, { isUp: /mInputShown=true/.test(await runAdb(['shell', 'dumpsys', 'input_method'])) });
       if (request.method === 'GET' && operation === 'size') {
         const sizes = [...(await runAdb(['shell', 'wm', 'size'])).matchAll(/(?:Physical|Override) size: (\d+)x(\d+)/g)];
         const size = sizes.at(-1);
@@ -107,6 +114,15 @@ export function createAndroidDeviceFixture(runAdb, token = randomBytes(24).toStr
           found ??= { auto: await setting('accelerometer_rotation'), user: await setting('user_rotation') };
           await put('accelerometer_rotation', '0');
           await put('user_rotation', input.orientation === 'landscape' ? '1' : '0');
+        }
+        return reply(200, { ok: true });
+      }
+      if (operation === 'text-size' && (input?.size === 'restore' || (typeof input?.size === 'number' && input.size >= 0.5 && input.size <= 2))) {
+        if (input.size === 'restore') await restoreTextSize();
+        else {
+          const now = await setting('font_scale');
+          textSize ??= now === 'null' ? '1.0' : now;
+          await put('font_scale', String(input.size));
         }
         return reply(200, { ok: true });
       }
@@ -134,7 +150,7 @@ export function createAndroidDeviceFixture(runAdb, token = randomBytes(24).toStr
       busy = false;
     }
   });
-  return { server, token, restoreRotation };
+  return { server, token, restoreRotation, restoreTextSize };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -142,7 +158,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (!process.argv.includes('--device') || !argument('--device')) throw new Error('--device is required');
   const adb = process.argv.includes('--adb') ? argument('--adb') : 'adb';
   const serial = argument('--device');
-  const { server, token, restoreRotation } = createAndroidDeviceFixture(async (args, { binary = false } = {}) => {
+  const { server, token, restoreRotation, restoreTextSize } = createAndroidDeviceFixture(async (args, { binary = false } = {}) => {
     const result = await execute(adb, ['-s', serial, ...args], { timeout: 15000, maxBuffer: (binary ? 64 : 2) * 1024 * 1024,
       windowsHide: true, ...(binary ? { encoding: 'buffer' } : {}) });
     return result.stdout;
@@ -150,8 +166,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   server.listen(process.argv.includes('--port') ? Number(argument('--port')) : 0, '127.0.0.1', () => {
     process.stdout.write(`http://127.0.0.1:${server.address().port}/${token}\n`);
   });
-  // A run cut short must not leave the phone turned.
+  // A run cut short must not leave the phone turned or its text large.
   for (const signal of ['SIGINT', 'SIGTERM']) {
-    process.on(signal, () => restoreRotation().catch(() => {}).finally(() => server.close(() => process.exit(0))));
+    process.on(signal, () => Promise.allSettled([restoreRotation(), restoreTextSize()]).finally(() => server.close(() => process.exit(0))));
   }
 }

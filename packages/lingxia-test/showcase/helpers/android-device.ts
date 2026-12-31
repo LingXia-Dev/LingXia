@@ -54,6 +54,10 @@ export function androidDevice(t: Fixture) {
     canInject: async () => (await request<{ ok: boolean }>('inject')).ok,
     /** Turn the phone as a user does with auto-rotate off; `restore` puts back the rotation settings found before the first turn. */
     rotate: (orientation: 'portrait' | 'landscape' | 'restore') => request('rotate', { orientation }),
+    /** The system's text size as a user sets it, 1 being the usual; `restore` puts back the one found before the first change. */
+    textSize: (size: number | 'restore') => request('text-size', { size }),
+    /** Whether the on-screen keyboard is up. */
+    keyboardIsUp: async () => (await request<{ isUp: boolean }>('keyboard')).isUp,
     swipe: (input: { x1: number; y1: number; x2: number; y2: number; duration: number }) => request('swipe', input),
     /** Colours of the composited screen (every window and surface) at screen pixels, as `[r, g, b]`. */
     pixels: async (points: readonly (readonly [number, number])[]) =>
