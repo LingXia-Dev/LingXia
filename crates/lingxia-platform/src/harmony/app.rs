@@ -16,6 +16,36 @@ use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, mpsc};
 use std::time::Duration;
 
+/// An asset read as it is asked for, closed when dropped.
+struct RawFileReader {
+    raw_file: *mut RawFile,
+    left: usize,
+}
+
+impl Read for RawFileReader {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let wanted = buf.len().min(self.left).min(i32::MAX as usize);
+        if wanted == 0 {
+            return Ok(0);
+        }
+        let read = unsafe {
+            OH_ResourceManager_ReadRawFile(self.raw_file, buf.as_mut_ptr() as *mut c_void, wanted)
+        };
+        let read = usize::try_from(read)
+            .ok()
+            .filter(|read| (1..=wanted).contains(read))
+            .ok_or(std::io::ErrorKind::UnexpectedEof)?;
+        self.left -= read;
+        Ok(read)
+    }
+}
+
+impl Drop for RawFileReader {
+    fn drop(&mut self) {
+        unsafe { OH_ResourceManager_CloseRawFile(self.raw_file) };
+    }
+}
+
 /// HarmonyOS Platform implementation
 ///
 /// # Resource Manager Lifetime
@@ -327,16 +357,16 @@ impl Platform {
                     dirs_to_process.push(full_path);
                 } else {
                     // It's a file, try to read it
-                    match self.read_asset(&full_path) {
-                        Ok(reader) => {
-                            all_files.push(Ok(AssetFileEntry {
-                                path: full_path,
-                                reader,
-                            }));
-                        }
-                        Err(_) => {
-                            // Skip files that can't be read
-                        }
+                    // Read here: a directory of readers would be as many open files.
+                    let mut bytes = Vec::new();
+                    let whole = (self.read_asset(&full_path))
+                        .is_ok_and(|mut reader| reader.read_to_end(&mut bytes).is_ok());
+                    // Skip files that can't be read
+                    if whole {
+                        all_files.push(Ok(AssetFileEntry {
+                            path: full_path,
+                            reader: Box::new(Cursor::new(bytes)),
+                        }));
                     }
                 }
             }
@@ -478,29 +508,10 @@ impl NativeHost for Platform {
                 )));
             }
 
-            // Read the entire file content as bytes
-            let mut buffer = vec![0u8; file_size as usize];
-            let bytes_read = unsafe {
-                OH_ResourceManager_ReadRawFile(
-                    raw_file,
-                    buffer.as_mut_ptr() as *mut c_void,
-                    file_size as usize,
-                )
-            };
-
-            // Close the file
-            unsafe { OH_ResourceManager_CloseRawFile(raw_file) };
-
-            if bytes_read != file_size as i32 {
-                return Err(Error::not_found(format!(
-                    "Failed to read complete asset '{}': expected {} bytes, got {} bytes",
-                    path, file_size, bytes_read
-                )));
-            }
-
-            // Truncate buffer to actual bytes read
-            buffer.truncate(bytes_read as usize);
-            Ok(Box::new(Cursor::new(buffer)))
+            Ok(Box::new(RawFileReader {
+                raw_file,
+                left: file_size as usize,
+            }))
         } else {
             Err(Error::not_found(format!(
                 "Asset '{}' not found or ResourceManager not available",

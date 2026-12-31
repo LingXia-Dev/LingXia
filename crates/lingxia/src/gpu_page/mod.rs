@@ -164,9 +164,9 @@ fn worker_key_for_page(page: &PageInstance) -> String {
     }
 }
 
-/// Live pages per View worker key: an app session's theme pack lasts while any page holds it,
-/// so a relaunch's new page keeps the pack the outgoing pages release.
-static PACK_HOLDERS: LazyLock<Mutex<HashMap<String, usize>>> = LazyLock::new(Default::default);
+/// Live pages per View worker key: an app session's theme lasts while any page holds it,
+/// so a relaunch's new page keeps the one the outgoing pages release.
+static THEME_HOLDERS: LazyLock<Mutex<HashMap<String, usize>>> = LazyLock::new(Default::default);
 
 /// Disposes its native shell exactly once, however it is released.
 struct Lease {
@@ -178,22 +178,21 @@ struct Lease {
 }
 
 impl Lease {
-    /// Holds the app session's pack, registering `pack` before the page's host reads it.
+    /// Holds the app session's theme, registering `seed` before the page's host reads it.
     fn new(
         token: Token,
         page: String,
         worker: String,
-        seed: impl FnOnce() -> Option<lingxia_theme::Pack>,
+        seed: impl FnOnce() -> Option<lingxia_theme::Worn>,
         chunks: GpuChunkReader,
         package_base: String,
         factory: Arc<dyn NativeFactory>,
     ) -> Self {
-        let mut holders = PACK_HOLDERS.lock().unwrap_or_else(|p| p.into_inner());
+        let mut holders = THEME_HOLDERS.lock().unwrap_or_else(|p| p.into_inner());
         *holders.entry(worker.clone()).or_default() += 1;
         install_app_package(&worker, chunks, package_base);
         // Read and publish together so a slow creation cannot overwrite a newer seed.
-        let theme = seed().map(|pack| lingxia_theme::Worn::new(pack, Default::default()));
-        lingxia_theme::set_app_theme(&worker, theme);
+        lingxia_theme::set_app_theme(&worker, seed());
         Self {
             token,
             page,
@@ -208,7 +207,7 @@ impl Lease {
             return;
         }
         {
-            let mut holders = PACK_HOLDERS.lock().unwrap_or_else(|p| p.into_inner());
+            let mut holders = THEME_HOLDERS.lock().unwrap_or_else(|p| p.into_inner());
             if let Some(count) = holders.get_mut(&self.worker) {
                 *count -= 1;
                 if *count == 0 {
@@ -378,12 +377,8 @@ impl GpuPageView for Endpoint {
             PageViewEnvironment::Contrast { more, revision } => {
                 serde_json::json!({"kind": "contrast", "revision": revision, "more": more})
             }
-            PageViewEnvironment::Theme { pack, revision } => {
-                // This revision belongs to one View. Only creation writes the shared seed.
-                let pack: serde_json::Value = serde_json::from_str(&pack)
-                    .map_err(|error| lingxia_error::Error::internal(format!("theme: {error}")))?;
-                serde_json::json!({"kind": "theme", "revision": revision, "pack": pack})
-            }
+            // This revision belongs to one View. Only creation writes the shared seed.
+            PageViewEnvironment::Theme { worn, revision } => worn.push(revision),
             PageViewEnvironment::DevProblems { report } => {
                 serde_json::json!({"kind": "devProblems", "report": report})
             }
@@ -443,14 +438,15 @@ impl GpuPageViewFactory for Binding {
         let factory = self.0.clone();
         Box::pin(async move {
             let source = page.gpu_module_source()?;
+            page.gpu_fonts_ready().await;
             let token = NEXT.fetch_add(1, Ordering::Relaxed);
             let worker = worker_key_for_page(&page);
-            // Hosts read the pack when they are created, so the first frame already carries it.
+            // Hosts read the theme when they are created, so the first frame already carries it.
             let lease = Lease::new(
                 token,
                 page.instance_id_string(),
                 worker.clone(),
-                || page.gpu_theme_pack().as_deref().and_then(bundled_pack),
+                || page.gpu_theme(),
                 page.gpu_chunk_reader(),
                 package_base(&page),
                 factory.clone(),
@@ -480,7 +476,7 @@ impl GpuPageViewFactory for Binding {
     fn app_closed(&self, appid: &str, session: u64) {
         let base = worker_key(appid, session);
         let prefix = format!("{base}:lxplugin:");
-        let plugin_workers: Vec<String> = PACK_HOLDERS
+        let plugin_workers: Vec<String> = THEME_HOLDERS
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .keys()
@@ -600,14 +596,6 @@ fn close_worker(key: &str) {
         windows
     )))]
     let _ = key;
-}
-
-/// The lxapp's bundled theme; the host checks and resolves it, and a bad one keeps the
-/// default palette.
-fn bundled_pack(pack: &str) -> Option<lingxia_theme::Pack> {
-    serde_json::from_str(pack)
-        .inspect_err(|error| log::warn!("theme.json is not a theme: {error}"))
-        .ok()
 }
 
 fn register(lease: Lease, native: Arc<dyn NativePage>, logic: bool) -> Arc<Endpoint> {

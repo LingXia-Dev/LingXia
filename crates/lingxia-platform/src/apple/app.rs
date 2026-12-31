@@ -134,6 +134,10 @@ impl NativeHost for Platform {
         }
     }
 
+    fn asset_file(&self, path: &str) -> Option<PathBuf> {
+        super::resources::asset_file(path)
+    }
+
     fn asset_dir_iter<'a>(
         &'a self,
         asset_dir: &str,

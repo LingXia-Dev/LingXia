@@ -301,6 +301,7 @@ fn init_with_native_authority(
 
     let runtime_arc = Arc::new(runtime.clone());
     super::runtime_registry::set_runtime(runtime_arc.clone());
+    super::theme_fonts::warm_up(runtime_arc.clone());
     install_http_user_agent(&runtime);
     let native_token = crate::terminal_automation::NativeHostRuntimeToken::new(&runtime_arc);
     crate::host::install_bootstrap_resource_grant_resolvers(

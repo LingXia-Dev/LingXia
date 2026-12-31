@@ -40,7 +40,7 @@ struct Product {
     store: lingxia::testing::TestStore,
     app: lingxia::testing::TestApp,
     guest: lingxia::testing::TestApp,
-    own: String,
+    own: lingxia_theme::Pack,
 }
 
 fn product() -> Product {
@@ -50,7 +50,7 @@ fn product() -> Product {
     let own = serde_json::to_string(&lingxia_theme::default_pack()).unwrap();
     std::fs::write(bundle.path().join("theme.json"), &own).unwrap();
     let guest = store.install(bundle.path()).unwrap();
-    let own = lingxia_theme::lxapp_pack(own);
+    let own = serde_json::from_str(&lingxia_theme::lxapp_pack(own)).unwrap();
     Product {
         store,
         app,
@@ -319,7 +319,7 @@ fn set_updates_inheriting_pages_and_their_css_only() {
         )
         .await
         .unwrap();
-        assert_eq!(lxapp::theme_for(GUEST).as_deref(), Some(own.as_str()));
+        assert_eq!(lxapp::theme_for(GUEST).unwrap().pack(), own);
         let selected = home.theme_looks();
         assert_ne!(initial.pack().accent, selected.pack().accent);
         assert_eq!(selected.pack().accent.unwrap().seed.hex(), "#0f766e");
@@ -329,10 +329,9 @@ fn set_updates_inheriting_pages_and_their_css_only() {
             .await
             .unwrap();
         assert!(css.contains(&format!("--lx-accent:{accent};")));
-        assert_eq!(
-            lxapp::theme_for(HOME).as_deref(),
-            lingxia_host_config::host_theme_pack().as_deref()
-        );
+        let host = lingxia_host_config::host_theme_pack().unwrap();
+        let host: lingxia_theme::Pack = serde_json::from_str(&host).unwrap();
+        assert_eq!(lxapp::theme_for(HOME).unwrap().pack(), &host);
 
         app.eval::<Value>("(async () => { await theme.set({}); return theme.get() })()")
             .await
@@ -362,7 +361,7 @@ fn concurrent_sets_apply_in_call_order() {
             home.theme_looks().pack().accent.unwrap().seed.hex(),
             "#b6461c"
         );
-        assert_eq!(lxapp::theme_for(GUEST).as_deref(), Some(own.as_str()));
+        assert_eq!(lxapp::theme_for(GUEST).unwrap().pack(), own);
         let latest = app
             .eval::<String>("theme.check(theme.get()).colors.light.accent")
             .await

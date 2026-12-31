@@ -275,6 +275,12 @@ impl NativeHost for Platform {
         Ok(Box::new(file))
     }
 
+    fn asset_file(&self, path: &str) -> Option<PathBuf> {
+        self.resolve_asset_path(path)
+            .ok()
+            .filter(|path| path.is_file())
+    }
+
     fn asset_dir_iter<'a>(
         &'a self,
         asset_dir: &str,

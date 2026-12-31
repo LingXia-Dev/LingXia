@@ -52,6 +52,13 @@ pub(crate) fn window_closed(window: WindowId) {
     }
 }
 
+/// The live preview draws in the fonts its lxapp has now.
+pub(crate) fn theme_changed() {
+    if let Some(previews) = PREVIEWS.get() {
+        previews.theme_changed();
+    }
+}
+
 /// Whether an overlay page's `src` names a preview item.
 /// `appid`'s live preview, automated as a GPU page is: it is the top, focused layer of its
 /// window, so keys and queries for that window's overlay reach it.
@@ -164,7 +171,16 @@ struct Live {
     model: Model,
     surface: Arc<dyn OverlaySurface>,
     revision: u64,
+    theme_revision: u64,
     labels: serde_json::Value,
+}
+
+/// The default theme in the fonts of `appid`, or of the host.
+fn theme(appid: Option<&str>, revision: u64) -> serde_json::Value {
+    let fonts = lxapp::theme_for(appid.unwrap_or_default())
+        .map(|worn| worn.into_parts().1)
+        .unwrap_or_default();
+    lingxia_theme::Worn::new(lingxia_theme::default_pack(), fonts).push(revision)
 }
 
 impl Live {
@@ -214,6 +230,7 @@ impl Previews {
         let window = (self.overlays.window_of(request.appid.as_deref()))
             .ok_or_else(|| Error::not_supported("media.preview: no window to show it over"))?;
         let id = request.callback_id;
+        let theme = theme(request.appid.as_deref(), 1);
         let me = self.me.clone();
         let logic = Arc::new(move |messages: Vec<ToLogic>| {
             if let Some(me) = me.upgrade() {
@@ -230,6 +247,7 @@ impl Previews {
                 .open(window, PAGE, OverlayCover::Window, logic))
             .map_err(|error| Error::not_supported(format!("media.preview: {error}")))?,
         );
+        surface.update_environment(theme);
         surface.set_input(OverlayInput::Block);
         surface.set_focus(true);
         let mut live = Live {
@@ -244,6 +262,7 @@ impl Previews {
             ),
             surface,
             revision: 0,
+            theme_revision: 1,
             labels: labels(),
         };
         let (surface, write) = live.snapshot();
@@ -268,6 +287,20 @@ impl Previews {
         };
         if let Some(ended) = ended {
             answer(ended, end);
+        }
+    }
+
+    fn theme_changed(&self) {
+        let shown = (self.live.lock().unwrap().as_mut()).map(|live| {
+            live.theme_revision += 1;
+            (
+                live.surface.clone(),
+                live.appid.clone(),
+                live.theme_revision,
+            )
+        });
+        if let Some((surface, appid, revision)) = shown {
+            surface.update_environment(theme(appid.as_deref(), revision));
         }
     }
 

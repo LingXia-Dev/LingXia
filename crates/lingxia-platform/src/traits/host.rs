@@ -103,6 +103,8 @@ pub enum Absent {}
 /// The host process and the device it runs on.
 pub trait HostEnv: Send + Sync + 'static {
     fn read_asset<'a>(&'a self, path: &str) -> Result<Box<dyn Read + 'a>, Error>;
+    /// The asset as a file of its own, where the platform unpacks the app package.
+    fn asset_file(&self, path: &str) -> Option<PathBuf>;
     fn asset_dir_iter<'a>(
         &'a self,
         asset_dir: &str,
@@ -127,6 +129,9 @@ pub trait HostEnv: Send + Sync + 'static {
 impl<P: NativeHost + NativeDevice + NativeHardware + NativeUpdate> HostEnv for P {
     fn read_asset<'a>(&'a self, path: &str) -> Result<Box<dyn Read + 'a>, Error> {
         NativeHost::read_asset(self, path)
+    }
+    fn asset_file(&self, path: &str) -> Option<PathBuf> {
+        NativeHost::asset_file(self, path)
     }
     fn asset_dir_iter<'a>(
         &'a self,

@@ -66,8 +66,11 @@ pub enum PageViewEnvironment {
     Floats { floats: bool },
     /// The product asks for more contrast than the system's.
     Contrast { more: bool, revision: u64 },
-    /// A theme pack (JSON) replaces the seed.
-    Theme { pack: String, revision: u64 },
+    /// A theme replaces the seed.
+    Theme {
+        worn: Box<lingxia_theme::Worn>,
+        revision: u64,
+    },
     /// Dev sessions: the project's type errors, shown over the page; `None` once clean.
     DevProblems { report: Option<String> },
     /// Host-sampled region settings (`timeZone`, `hourCycle`, `firstWeekday`).

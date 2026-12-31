@@ -3,7 +3,7 @@ use objc2::runtime::NSObject;
 use objc2::runtime::{AnyObject, Sel};
 use objc2::{ClassType, msg_send, sel};
 use objc2_foundation::{NSBundle, NSData, NSFileManager, NSString, NSURL};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 #[inline]
@@ -44,79 +44,89 @@ fn get_resource_bundles() -> &'static [Retained<NSBundle>] {
     })
 }
 
+/// `path` in the resources of `bundle`, or under its `Resources/`.
+fn resource_urls(
+    bundle: &'static Retained<NSBundle>,
+    path: &str,
+) -> impl Iterator<Item = Retained<NSURL>> {
+    let clean_path = path.strip_prefix('/').unwrap_or(path);
+    let tries = if clean_path.is_empty() {
+        Vec::new()
+    } else {
+        vec![clean_path.to_owned(), format!("Resources/{clean_path}")]
+    };
+    tries.into_iter().filter_map(move |try_path| unsafe {
+        let (subdirectory, filename) = match try_path.rsplit_once('/') {
+            Some((subdir, file)) if !subdir.is_empty() => (Some(subdir), file),
+            _ => (None, try_path.as_str()),
+        };
+
+        let path_extension = Path::new(filename)
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .unwrap_or("");
+        let name_without_extension = Path::new(filename)
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .unwrap_or(filename);
+
+        // Create NSString objects
+        let name_ns = NSString::from_str(name_without_extension);
+        let extension_ns = if path_extension.is_empty() {
+            None
+        } else {
+            Some(NSString::from_str(path_extension))
+        };
+        let subdirectory_ns = subdirectory.map(NSString::from_str);
+
+        let url: Option<Retained<NSURL>> = if let Some(subdir_ns) = &subdirectory_ns {
+            if let Some(ext_ns) = &extension_ns {
+                msg_send![bundle, URLForResource: &*name_ns, withExtension: &**ext_ns, subdirectory: &**subdir_ns]
+            } else {
+                msg_send![bundle, URLForResource: &*name_ns, withExtension: std::ptr::null::<NSString>(), subdirectory: &**subdir_ns]
+            }
+        } else if let Some(ext_ns) = &extension_ns {
+            msg_send![bundle, URLForResource: &*name_ns, withExtension: &**ext_ns]
+        } else {
+            msg_send![bundle, URLForResource: &*name_ns, withExtension: std::ptr::null::<NSString>()]
+        };
+        url
+    })
+}
+
 /// Read asset data from the bundle resources
 /// Returns the asset data as bytes, or empty Vec if not found
 pub fn read_asset_data(path: &str) -> Vec<u8> {
-    unsafe {
-        // Clean the path - remove leading slash if present
-        let clean_path = path.strip_prefix('/').unwrap_or(path);
-        if clean_path.is_empty() {
-            return Vec::new();
-        }
+    // Main bundle (host assets) first, then the SDK bundle
+    for bundle in get_resource_bundles() {
+        for url in resource_urls(bundle, path) {
+            unsafe {
+                let data: Option<Retained<NSData>> =
+                    msg_send![NSData::class(), dataWithContentsOfURL: &*url];
 
-        let fallback_path = format!("Resources/{}", clean_path);
-
-        // Main bundle (host assets) first, then the SDK bundle
-        for bundle in get_resource_bundles() {
-            // Try the path as-is first, then fallback to Resources/ subdirectory
-            for try_path in [clean_path, fallback_path.as_str()] {
-                let (subdirectory, filename) = match try_path.rsplit_once('/') {
-                    Some((subdir, file)) if !subdir.is_empty() => (Some(subdir), file),
-                    _ => (None, try_path),
-                };
-
-                let path_extension = Path::new(filename)
-                    .extension()
-                    .and_then(|ext| ext.to_str())
-                    .unwrap_or("");
-                let name_without_extension = Path::new(filename)
-                    .file_stem()
-                    .and_then(|stem| stem.to_str())
-                    .unwrap_or(filename);
-
-                // Create NSString objects
-                let name_ns = NSString::from_str(name_without_extension);
-                let extension_ns = if path_extension.is_empty() {
-                    None
-                } else {
-                    Some(NSString::from_str(path_extension))
-                };
-                let subdirectory_ns = subdirectory.map(NSString::from_str);
-
-                // Try to find the resource URL
-                let resource_url: Option<Retained<NSURL>> = if let Some(subdir_ns) =
-                    &subdirectory_ns
-                {
-                    if let Some(ext_ns) = &extension_ns {
-                        msg_send![bundle, URLForResource: &*name_ns, withExtension: &**ext_ns, subdirectory: &**subdir_ns]
-                    } else {
-                        msg_send![bundle, URLForResource: &*name_ns, withExtension: std::ptr::null::<NSString>(), subdirectory: &**subdir_ns]
-                    }
-                } else if let Some(ext_ns) = &extension_ns {
-                    msg_send![bundle, URLForResource: &*name_ns, withExtension: &**ext_ns]
-                } else {
-                    msg_send![bundle, URLForResource: &*name_ns, withExtension: std::ptr::null::<NSString>()]
-                };
-
-                if let Some(url) = resource_url {
-                    // Try to read the data
-                    let data: Option<Retained<NSData>> =
-                        msg_send![NSData::class(), dataWithContentsOfURL: &*url];
-
-                    if let Some(ns_data) = data {
-                        let length: usize = msg_send![&ns_data, length];
-                        if length > 0 {
-                            let bytes_ptr: *const u8 = nsdata_bytes_ptr_unchecked(&ns_data);
-                            let slice = std::slice::from_raw_parts(bytes_ptr.cast::<u8>(), length);
-                            return slice.to_vec();
-                        }
+                if let Some(ns_data) = data {
+                    let length: usize = msg_send![&ns_data, length];
+                    if length > 0 {
+                        let bytes_ptr: *const u8 = nsdata_bytes_ptr_unchecked(&ns_data);
+                        let slice = std::slice::from_raw_parts(bytes_ptr.cast::<u8>(), length);
+                        return slice.to_vec();
                     }
                 }
             }
         }
-
-        Vec::new()
     }
+    Vec::new()
+}
+
+/// Where the bundles hold `path` as a file.
+pub fn asset_file(path: &str) -> Option<PathBuf> {
+    get_resource_bundles()
+        .iter()
+        .flat_map(|bundle| resource_urls(bundle, path))
+        .find_map(|url| {
+            let file: Option<Retained<NSString>> = unsafe { msg_send![&*url, path] };
+            Some(PathBuf::from(file?.to_string())).filter(|file| file.is_file())
+        })
 }
 
 /// List contents of an asset directory

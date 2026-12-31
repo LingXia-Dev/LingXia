@@ -6295,8 +6295,10 @@ fn an_lxapp_pack_paints_the_first_presented_frame() {
     let pack = serde_json::from_value(serde_json::json!(
         {"name": "brand", "version": 1, "accent": {"seed": "#0f9d58", "derive": true}}))
     .unwrap();
-    let worn = lingxia_theme::Worn::new(pack, Default::default());
-    lingxia_theme::set_app_theme(key, Some(worn));
+    lingxia_theme::set_app_theme(
+        key,
+        Some(lingxia_theme::Worn::new(pack, Default::default())),
+    );
     let worker = ViewWorker::shared(key).unwrap();
     let platform = Platform::new(&[&worker]);
     let host = platform.host(
@@ -6329,13 +6331,55 @@ fn an_lxapp_pack_paints_the_first_presented_frame() {
 }
 
 #[test]
+fn the_fonts_of_an_lxapps_theme_are_in_the_first_presented_frame() {
+    use crate::test_font::{Folder, TestFont};
+    let folder = Folder::new(vec![("host.ttf", TestFont::new("Host", "abc", 1000))]);
+    let key = "test-app-fonts";
+    let pack = serde_json::from_value(serde_json::json!({
+        "name": "brand", "version": 1
+    }))
+    .unwrap();
+    let fonts = lingxia_theme::Fonts {
+        sans: Some(lingxia_theme::Font::Files(vec![folder.at("host.ttf")])),
+        ..Default::default()
+    };
+    lingxia_theme::set_app_theme(key, Some(lingxia_theme::Worn::new(pack, fonts)));
+    let worker = ViewWorker::shared(key).unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = platform.host(
+        &worker,
+        &source(
+            "function render(){ return h('view',{style:{alignItems:'flex-start'}},h('text',{'data-testid':'t',style:{fontSize:10}},'abc')) }",
+        ),
+        false,
+    );
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    let text = host
+        .automation_request(&serde_json::json!({"op": "query", "css": "[data-testid=\"t\"]"}))
+        .unwrap();
+    assert_eq!(text["rect"]["width"].as_f64(), Some(30.0), "{text}");
+    assert_eq!(
+        host.adapter().log.lock().unwrap().presented.len(),
+        1,
+        "no frame in another font went before"
+    );
+    drop(host);
+    drop(platform);
+    drop(worker);
+    lingxia_theme::set_app_theme(key, None);
+}
+
+#[test]
 fn a_page_on_a_fresh_worker_reads_the_pack_its_outgoing_worker_left() {
     let key = "test-app-pack-relaunch";
     let pack = serde_json::from_value(serde_json::json!(
         {"name": "brand", "version": 1, "accent": {"seed": "#0f9d58", "derive": true}}))
     .unwrap();
-    let worn = lingxia_theme::Worn::new(pack, Default::default());
-    lingxia_theme::set_app_theme(key, Some(worn));
+    lingxia_theme::set_app_theme(
+        key,
+        Some(lingxia_theme::Worn::new(pack, Default::default())),
+    );
     let argb = |[r, g, b, a]: [u8; 4]| u32::from_be_bytes([a, r, g, b]);
     let builtin = argb(crate::theme::Palette::builtin(false).role(lingxia_theme::Role::Accent));
     // A relaunch: the old stack and its worker go before the new page's host starts a worker.
