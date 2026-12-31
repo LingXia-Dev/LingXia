@@ -7,7 +7,7 @@ const HAN = /\p{Script=Han}/u;
 /** What never starts a line: particles and the short words that lean on the one before. */
 const LEANS = /^(?:[的了着过们里上中时后地得器色于次]|之后|之间|[^\p{L}\p{N}]+)$/u;
 /** Words the segmenter cuts in two. */
-const WHOLE = /小程序|宿主|更新服务|新版本|运行时|自研|开源|过山车|默认值|不支持|或明或暗|装到|悬停|接入|命令行|输入框|另一个|液态玻璃|桌面窗口|下拉刷新|吸顶标题|虚拟列表|折叠屏|侧边栏|标签栏|标签页|块编辑器|渲染器|发布页|安装包|工具链|触控笔|读屏|语义树|实时会话|换色|即时生效/g;
+const WHOLE = /页面|小程序|宿主|更新服务|新版本|运行时|自研|开源|过山车|默认值|不支持|或明或暗|装到|悬停|接入|命令行|输入框|另一个|液态玻璃|桌面窗口|下拉刷新|吸顶标题|虚拟列表|折叠屏|侧边栏|标签栏|标签页|块编辑器|渲染器|发布页|安装包|工具链|触控笔|读屏|语义树|实时会话|换色|即时生效/g;
 const KEEP = /^<(script|style|title|pre|code|svg)\b/i;
 const TAG = /<!--[\s\S]*?-->|<(?:"[^"]*"|'[^']*'|[^'">])*>/g;
 

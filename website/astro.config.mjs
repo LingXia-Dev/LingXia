@@ -10,10 +10,8 @@ import starlight from '@astrojs/starlight';
 
 // GitHub Pages project-site config.
 // The repo is served at https://lingxia-dev.github.io/LingXia/, so `base` is the repo name.
-// If you later attach a custom domain (e.g. lingxia.dev), set:
-//   site: 'https://lingxia.dev', base: '/'
-// and drop the trailing path from links — marketing pages go through `withBase()`
-// in src/lib/url.ts, and Starlight handles base for the docs.
+// A host that serves the site at the root of a domain builds with SITE_URL=https://<domain> BASE_PATH=/ :
+// every link, the canonical addresses and the install commands follow.
 const SITE = process.env.SITE_URL ?? 'https://lingxia-dev.github.io';
 const BASE = process.env.BASE_PATH ?? '/LingXia';
 const GITHUB = 'https://github.com/LingXia-Dev/LingXia';

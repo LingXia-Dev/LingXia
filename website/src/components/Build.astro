@@ -11,38 +11,36 @@ interface Props {
   lang: Lang;
 }
 const { t, lang } = Astro.props;
-const guests = [
-  { src: frame(`records-light-${lang}`), bar: 'dark' },
-  { src: frame(`game-planet-${lang}`), bar: 'light' },
-  { src: frame(`week-light-${lang}`), bar: 'dark' },
-] as const;
+const [own, other] = t.build.parts;
+const call = `await lx.nav.open(
+  { app: 'record-shop' },
+  { placement: 'sheet' },
+).opened;`;
 ---
 
 <section id="build" class="section bg-paper-2">
   <div class="wrap">
     <SectionHeading title={t.build.title} subtitle={t.build.subtitle} />
 
-    <figure class="host reveal" aria-label={t.build.figureAlt}>
-      <p class="host-name"><strong>{t.build.host.name}</strong><span>{t.build.host.desc}</span></p>
-      <div class="inside">
-        <div class="own">
-          <Phone src={frame(`trip-${lang}`)} alt="" bar="light" sizes="(min-width: 48rem) 17rem, 56vw" />
-          <p class="name"><strong>{t.build.own.name}</strong><span>{t.build.own.desc}</span></p>
+    <div class="host reveal">
+      <figure>
+        <Phone src={frame(`host-${lang}`)} alt={t.build.figureAlt} bar="light" sizes="(min-width: 64rem) 21rem, (min-width: 48rem) 17rem, 14.5rem" />
+        <figcaption class="mt-5 text-center text-sm text-fg-dim">{t.build.figureNote}</figcaption>
+      </figure>
+      <div class="parts">
+        <div class="part">
+          <h3>{own.name}</h3>
+          <p>{own.desc}</p>
         </div>
-        <div class="call" translate="no"><pre>{"lx.nav.go({\n  app: 'record-shop',\n})"}</pre><Icon name="arrow" size={20} /></div>
-        <div class="guests">
-          {guests.map((g, i) => (
-            <div>
-              <Phone src={g.src} alt="" bar={g.bar} sizes="(min-width: 48rem) 11rem, 28vw" />
-              <p class="name"><strong>{t.build.guests[i].name}</strong><span>{t.build.guests[i].desc}</span></p>
-            </div>
-          ))}
+        <div class="part">
+          <h3>{other.name}</h3>
+          <p>{other.desc}</p>
+          <pre translate="no" tabindex="0">{call}</pre>
         </div>
       </div>
-    </figure>
-    <p class="mt-4 text-sm text-fg-dim">{t.build.figureNote}</p>
+    </div>
 
-    <dl class="reveal mt-12 grid gap-x-10 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
+    <dl class="reveal mt-9 grid gap-x-10 gap-y-5 sm:mt-14 sm:gap-y-7 sm:grid-cols-2 lg:grid-cols-4">
       {t.build.facts.map((fact) => (
         <div>
           <dt class="font-display text-[1.2rem] font-semibold tracking-[-0.02em]">{fact.title}</dt>
@@ -50,122 +48,98 @@ const guests = [
         </div>
       ))}
     </dl>
-
-    <dl class="shapes reveal">
-      {t.build.shapes.map((s) => (
-        <div>
-          <dt>{s.tag}</dt>
-          <dd class="text-fg-muted">{s.desc}</dd>
-          <dd><code class="font-mono text-[0.82rem] text-jade-600">{s.cmd}</code></dd>
-        </div>
-      ))}
-    </dl>
-    <a href={guideUrl(lang, 'what-you-build')} class="text-link mt-8">{t.build.cta}<Icon name="arrow" size={15} /></a>
+    <p class="mt-8 max-w-[46rem] leading-relaxed text-fg-muted">{t.build.rust}</p>
+    <a href={guideUrl(lang, 'what-you-build')} class="text-link mt-3">{t.build.cta}<Icon name="arrow" size={15} /></a>
   </div>
 </section>
 
 <style>
   .host {
-    margin-top: 3rem;
-    padding: 1.75rem 2.25rem 2.25rem;
-    border: 1px solid var(--color-line);
-    border-radius: 2rem;
-    background: linear-gradient(160deg, #fff 30%, #e3f3ee);
-  }
-  .host-name {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0.2rem 0.8rem;
-    color: var(--color-fg-muted);
-  }
-  .host-name strong {
-    font-family: var(--font-display);
-    font-size: 1.2rem;
-    letter-spacing: -0.02em;
-    color: var(--color-fg);
-  }
-  .inside {
-    display: grid;
-    grid-template-columns: minmax(0, 15.5rem) auto minmax(0, 36rem);
-    align-items: center;
-    justify-content: space-between;
-    gap: clamp(1rem, 2vw, 2rem);
-    margin-top: 1.75rem;
-  }
-  .guests {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: clamp(0.6rem, 1.8vw, 1.5rem);
-  }
-  .name {
-    margin-top: 1rem;
-    text-align: center;
-    font-size: 0.875rem;
-    line-height: 1.45;
-    color: var(--color-fg-muted);
-  }
-  .name strong {
-    display: block;
-    color: var(--color-fg);
-  }
-  .call {
     display: grid;
     justify-items: center;
-    gap: 0.6rem;
+    gap: 1.5rem;
+    margin-top: 2.25rem;
+  }
+  figure {
+    width: 14.5rem;
+  }
+  .parts {
+    display: grid;
+    gap: 1.75rem;
+    width: 100%;
+  }
+  .part h3 {
+    font-family: var(--font-display);
+    font-size: 1.5rem;
+    font-weight: 600;
+    letter-spacing: -0.025em;
+  }
+  .part p {
+    margin-top: 0.4rem;
+    max-width: 28rem;
+    font-size: 1.075rem;
+    line-height: 1.6;
+    color: var(--color-fg-muted);
+  }
+  .part pre {
+    margin-top: 1.1rem;
+    padding: 1rem 1.25rem;
+    overflow-x: auto;
+    border: 1px solid var(--color-line);
+    border-radius: 0.9rem;
+    background: #fff;
+    font-family: var(--font-mono);
+    font-size: 0.85rem;
+    line-height: 1.7;
     color: var(--color-jade-600);
   }
-  .call pre {
-    font-family: var(--font-mono);
-    font-size: 0.78rem;
-    line-height: 1.6;
-  }
-  .shapes {
-    display: grid;
-    gap: 1.75rem 3rem;
-    margin-top: 3.5rem;
-    padding-top: 2.25rem;
-    border-top: 1px solid var(--color-line);
-  }
-  .shapes > div {
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
-    line-height: 1.6;
-  }
-  .shapes dt {
-    font-weight: 600;
+  /* Each part stands beside the piece of the phone it names, tied to it by a line. */
+  @media (min-width: 48rem) {
+    figure {
+      width: 17rem;
+    }
+    .host {
+      margin-top: 3rem;
+      grid-template-columns: 17rem minmax(0, 27rem);
+      justify-content: center;
+      align-items: start;
+      gap: 0 5.5rem;
+    }
+    .parts {
+      position: relative;
+      grid-template-rows: 16rem auto;
+      gap: 0;
+      padding-top: 5rem;
+    }
+    .part {
+      position: relative;
+    }
+    .part::before {
+      content: '';
+      position: absolute;
+      top: 1.1rem;
+      right: calc(100% + 1rem);
+      width: 4.25rem;
+      border-top: 2px solid var(--color-jade-600);
+    }
   }
   @media (min-width: 64rem) {
-    .shapes {
-      grid-template-columns: repeat(3, 1fr);
+    figure {
+      width: 21rem;
     }
-  }
-  @media (max-width: 63.99rem) {
-    .inside {
-      grid-template-columns: minmax(0, 1fr);
-      justify-items: center;
-    }
-    .own {
-      width: min(15rem, 62%);
-    }
-    .call :global(svg) {
-      rotate: 90deg;
-    }
-    .guests {
-      width: min(100%, 34rem);
-    }
-  }
-  @media (max-width: 47.99rem) {
     .host {
-      padding: 1.25rem 1rem 1.5rem;
-      border-radius: 1.5rem;
+      grid-template-columns: 21rem minmax(0, 30rem);
+      gap: 0 6.5rem;
     }
-    .guests :global(.phone) {
-      border-width: 3px;
+    .parts {
+      grid-template-rows: 18rem auto;
+      padding-top: 7rem;
     }
-    .name {
-      font-size: 0.8rem;
+    .part::before {
+      width: 5.25rem;
+    }
+    .part h3 {
+      font-size: 1.75rem;
     }
   }
 </style>
