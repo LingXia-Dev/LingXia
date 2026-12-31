@@ -1600,7 +1600,7 @@ impl DevServerState {
         }
     }
 
-    fn push_host(&self, theme: Option<&crate::theme::HostTheme>, what: &str) {
+    fn push_host(&self, theme: Option<&crate::theme::LoadedTheme>, what: &str) {
         self.push_theme(
             None,
             theme.map(|theme| &theme.pack),

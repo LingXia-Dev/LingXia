@@ -5,6 +5,7 @@ use std::cell::OnceCell;
 use std::path::Path;
 
 use super::file::{self, At, Chain, Fault, Kind, LOOKS, Owner, Paint, Theme, kind_of};
+use super::fonts::{self, Found};
 use lingxia_theme::reader::build::*;
 use lingxia_theme::{
     About, Advice, ColorUse, Given, Hint, Pack, Problem, ResolvedTheme, Rgba, Role, Why, contrast,
@@ -17,6 +18,8 @@ pub struct Reading {
     pub theme: Theme,
     /// `None` when a file could not be read, so that nothing true can be made of the rest.
     pub pack: Option<Pack>,
+    /// The files it draws in, and what is to be said of them.
+    pub fonts: Found,
     /// Warnings and notes, once someone asked for either.
     advice: OnceCell<(Vec<Fault>, Vec<Advice>)>,
 }
@@ -27,6 +30,11 @@ pub fn read(path: &Path, owner: Owner, name: &str) -> Reading {
     let mut theme = Theme::default();
     for file in chain.themes.iter().rev() {
         theme.take(file.clone());
+    }
+    let mut fonts = fonts::inspect(&mut theme, &super::languages(path, owner));
+    chain.faults.append(&mut fonts.faults);
+    if let Some(fault) = super::too_early(&theme, path, owner) {
+        chain.faults.push(fault);
     }
     let pack = chain.whole.then(|| {
         let (pack, issues) = judge(
@@ -46,6 +54,7 @@ pub fn read(path: &Path, owner: Owner, name: &str) -> Reading {
         chain,
         theme,
         pack,
+        fonts,
         advice: OnceCell::new(),
     }
 }
@@ -60,16 +69,17 @@ impl Reading {
             .collect()
     }
 
-    /// What passes and may still not be meant, about colors the author wrote, as `faults` is said.
+    /// What passes and may still not be meant, about what the author wrote, as `faults` is said.
     pub fn warnings(&self, owner: Owner) -> Vec<String> {
         self.advice(owner)
             .0
             .iter()
+            .chain(&self.fonts.warnings)
             .map(|fault| format!("{}: {}", place(&self.chain.shown, fault.at), fault.text))
             .collect()
     }
 
-    /// The rest of it, about colors that were computed.
+    /// The rest of it: about colors that were computed, and about the lxapps in a host.
     pub fn notes(&self, owner: Owner) -> Vec<String> {
         // `hue-2` is a name of the engine's.
         let word = |word: &str| {
@@ -80,7 +90,13 @@ impl Reading {
             let words: Vec<String> = note.to_string().split(' ').map(word).collect();
             words.join(" ")
         };
-        self.advice(owner).1.iter().map(plain).collect()
+        let files = |face: &file::Face| !face.font.files().is_empty();
+        let part = (owner == Owner::Host
+            && !self.theme.text.is_empty()
+            && self.theme.font.iter().flatten().any(files))
+        .then_some("an lxapp with a theme.json of its own takes the font and not the text-size");
+        let colors = self.advice(owner).1.iter().map(plain);
+        colors.chain(part.map(str::to_owned)).collect()
     }
 
     fn advice(&self, owner: Owner) -> &(Vec<Fault>, Vec<Advice>) {

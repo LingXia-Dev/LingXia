@@ -180,7 +180,9 @@ pub(crate) fn prepare_configured_host_assets_with_pairing(
         app_json = serde_json::to_string_pretty(&value)?;
     }
     let theme_id = config.theme.as_ref().and_then(|theme| theme.id());
-    if let Some(theme) = crate::theme::host_theme(project_root, theme_id)? {
+    let theme = crate::theme::host_theme(project_root, theme_id)?;
+    let fonts = theme.as_ref().map_or(&[][..], |theme| &theme.fonts);
+    if let Some(theme) = &theme {
         let mut value: serde_json::Value = serde_json::from_str(&app_json)?;
         if !value["theme"].is_object() {
             value["theme"] = serde_json::json!({});
@@ -264,6 +266,7 @@ pub(crate) fn prepare_configured_host_assets_with_pairing(
                     &mut cache,
                 )?;
                 sync_host_assets(&assets_root, host_assets.as_deref())?;
+                crate::theme::place_fonts(&assets_root, fonts)?;
             }
             platform::detector::PlatformType::Ios => {
                 if !crate::platform::apple::is_macos() {
@@ -293,6 +296,7 @@ pub(crate) fn prepare_configured_host_assets_with_pairing(
                     &mut cache,
                 )?;
                 sync_host_assets(&resources_dir, host_assets.as_deref())?;
+                crate::theme::place_fonts(&resources_dir, fonts)?;
             }
             platform::detector::PlatformType::MacOs => {
                 if !crate::platform::apple::is_macos() {
@@ -322,6 +326,7 @@ pub(crate) fn prepare_configured_host_assets_with_pairing(
                     &mut cache,
                 )?;
                 sync_host_assets(&resources_dir, host_assets.as_deref())?;
+                crate::theme::place_fonts(&resources_dir, fonts)?;
             }
             platform::detector::PlatformType::Harmony => {
                 let ui_json =
@@ -340,6 +345,7 @@ pub(crate) fn prepare_configured_host_assets_with_pairing(
                     &mut cache,
                 )?;
                 sync_host_assets(&rawfile_root, host_assets.as_deref())?;
+                crate::theme::place_fonts(&rawfile_root, fonts)?;
             }
             platform::detector::PlatformType::Windows => {
                 let windows_ui_json =
@@ -361,6 +367,7 @@ pub(crate) fn prepare_configured_host_assets_with_pairing(
                     &mut cache,
                 )?;
                 sync_host_assets(&assets_root, host_assets.as_deref())?;
+                crate::theme::place_fonts(&assets_root, fonts)?;
                 if config
                     .app
                     .as_ref()
@@ -384,6 +391,9 @@ pub(crate) fn prepare_configured_host_assets_with_pairing(
         }
     }
 
+    if let Some(line) = crate::theme::fonts_added(fonts) {
+        println!("  {} {line}", "✓".green());
+    }
     cache.save(project_root)?;
     Ok(())
 }

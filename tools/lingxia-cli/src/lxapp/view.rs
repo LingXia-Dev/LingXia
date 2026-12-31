@@ -122,19 +122,25 @@ pub fn build(
     Ok(report)
 }
 
-/// Writes the lxapp's theme, completed, beside its pages, whichever kind they are, and returns
-/// what it makes of each color. It proves its contrast before any page builds against it.
+/// Writes the lxapp's theme, completed, and its fonts beside its pages, whichever kind they are,
+/// and returns what it makes of each color. It proves its contrast before any page builds against it.
 fn ship_theme(project: &Project) -> Result<Value> {
     let theme = project.root.join(crate::theme::THEME_PATH);
     if !theme.exists() {
+        crate::theme::place_fonts(&project.output_dir, &[])?;
         return Ok(Value::Null);
     }
-    let pack = crate::theme::load_lxapp(Some(&theme))?;
+    let theme = crate::theme::load_lxapp_whole(&theme)?;
     let output = project.output_dir.join(crate::theme::THEME_PATH);
     fs::create_dir_all(&project.output_dir)?;
-    fs::write(&output, serde_json::to_string(&pack)?)
+    // The fonts first: a running app may read the theme as soon as it is written.
+    crate::theme::place_fonts(&project.output_dir, &theme.fonts)?;
+    fs::write(&output, serde_json::to_string(&theme.pack)?)
         .with_context(|| format!("write {}", output.display()))?;
-    Ok(crate::theme::looks(&pack))
+    if let Some(line) = crate::theme::fonts_added(&theme.fonts) {
+        eprintln!("{}: {line}", crate::theme::THEME_PATH);
+    }
+    Ok(crate::theme::looks(&theme.pack))
 }
 
 /// Dev sessions: rebuild the View of the WebView `pages` (`pages/x/index.tsx`) of the lxapp at

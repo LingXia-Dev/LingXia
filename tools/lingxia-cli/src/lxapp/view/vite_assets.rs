@@ -202,12 +202,6 @@ fn copy_configured_static_dirs(
     config_key: &str,
 ) -> Result<()> {
     for relative_dir in static_dirs {
-        if is_internal_lingxia_dir(relative_dir) {
-            bail!(".lingxia is internal build state and cannot be copied as static assets");
-        }
-        if is_reserved_lxplugin_dir(relative_dir) {
-            bail!("lxplugin is reserved for plugin routes and cannot be copied as static assets");
-        }
         let source_dir = project.root.join(relative_dir);
         if !source_dir.exists() {
             if optional_static_dirs.contains(relative_dir) {
@@ -229,16 +223,26 @@ fn copy_configured_static_dirs(
     Ok(())
 }
 
-fn is_internal_lingxia_dir(relative_dir: &str) -> bool {
-    Path::new(relative_dir).components().next().is_some_and(
-        |component| matches!(component, std::path::Component::Normal(name) if name == ".lingxia"),
-    )
-}
-
-fn is_reserved_lxplugin_dir(relative_dir: &str) -> bool {
-    Path::new(relative_dir).components().next().is_some_and(
-        |component| matches!(component, std::path::Component::Normal(name) if name == "lxplugin"),
-    )
+/// Why a static directory cannot go where it would in the bundle. Most file systems do not tell
+/// case apart.
+fn reserved_static_dir(relative_dir: &str) -> Option<&'static str> {
+    let first = Path::new(relative_dir)
+        .components()
+        .find_map(|part| match part {
+            std::path::Component::Normal(name) => name.to_str(),
+            _ => None,
+        })?;
+    [
+        (".lingxia", ".lingxia is internal build state"),
+        ("lxplugin", "lxplugin is reserved for plugin routes"),
+        (
+            lingxia_theme::FONTS_DIR,
+            "theme-fonts is reserved for the fonts of the theme",
+        ),
+    ]
+    .into_iter()
+    .find(|(name, _)| first.eq_ignore_ascii_case(name))
+    .map(|(_, why)| why)
 }
 
 /// The plugins an lxapp's dev build takes from local source, by alias: those its host project
@@ -553,6 +557,14 @@ fn load_lxapp_build_config(project_root: &Path) -> Result<LxAppBuildConfig> {
                             value.value
                         )
                     })?;
+                if let Some(why) = reserved_static_dir(&normalized) {
+                    let before = &source[..value.span.start as usize];
+                    bail!(
+                        "{}:{}: {config_key}: {why} and cannot be copied as static assets",
+                        config_path.display(),
+                        before.matches('\n').count() + 1
+                    );
+                }
                 if config_key == "staticDirs" {
                     optional_static_dirs.remove(&normalized);
                     static_dirs.insert(normalized);
@@ -998,40 +1010,27 @@ resources:
     }
 
     #[test]
-    fn copy_static_assets_rejects_internal_lingxia_dir() {
+    fn a_reserved_static_dir_is_refused_at_its_line() {
         let temp = tempdir().unwrap();
         let project = make_project(temp.path());
-        write_file(
-            temp.path(),
-            "lxapp.config.ts",
-            r#"export default {
-  staticDirs: ['.lingxia']
-};"#,
-        );
-
-        let error = copy_static_assets(&project, &build_options(false))
-            .unwrap_err()
-            .to_string();
-        assert!(error.contains(".lingxia is internal build state"));
-    }
-
-    #[test]
-    fn copy_static_assets_rejects_internal_lingxia_child_dir() {
-        let temp = tempdir().unwrap();
-        let project = make_project(temp.path());
-        write_file(temp.path(), ".lingxia/cache/file.txt", "private");
-        write_file(
-            temp.path(),
-            "lxapp.config.ts",
-            r#"export default {
-  staticDirs: ['.lingxia/cache']
-};"#,
-        );
-
-        let error = copy_static_assets(&project, &build_options(false))
-            .unwrap_err()
-            .to_string();
-        assert!(error.contains(".lingxia is internal build state"));
+        for (dir, why) in [
+            (".lingxia", ".lingxia is internal build state"),
+            (".lingxia/cache", ".lingxia is internal build state"),
+            ("./LxPlugin", "lxplugin is reserved for plugin routes"),
+            ("theme-fonts", "theme-fonts is reserved for the fonts"),
+            ("Theme-Fonts/brand", "theme-fonts is reserved for the fonts"),
+        ] {
+            write_file(temp.path(), &format!("{dir}/file.txt"), "x");
+            for key in ["staticDirs", "devStaticDirs"] {
+                let config = format!("export default {{\n  {key}: ['public',\n    '{dir}']\n}};");
+                write_file(temp.path(), "lxapp.config.ts", &config);
+                let error = copy_static_assets(&project, &build_options(true))
+                    .unwrap_err()
+                    .to_string();
+                let line = format!("lxapp.config.ts:3: {key}: {why}");
+                assert!(error.contains(&line), "{error}");
+            }
+        }
     }
 
     #[test]
