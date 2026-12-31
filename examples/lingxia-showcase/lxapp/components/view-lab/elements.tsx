@@ -1,5 +1,5 @@
 // Drawing, media and control demos of the View catalogue: each is the body of one demo.
-import { createContext, Fragment, List, useCanvas, useContext, useId, useLocal, useRef, useAction, useVideo, type CanvasContext, type CanvasSize, type Local, type PointerInputEvent, type VectorPath } from '@lingxia/view';
+import { createContext, errorText, Fragment, List, useCanvas, useContext, useId, useLocal, useRef, useAction, useVideo, type CanvasContext, type CanvasSize, type Local, type PointerInputEvent, type VectorPath } from '@lingxia/view';
 import { Button } from '@liulidesign/core/Button';
 import { Readout, useSay, type Needs } from './demo';
 import { labels, readouts } from './text';
@@ -117,8 +117,8 @@ export function VideoDemo() {
         <video data-testid="lab-video-player" player={clip} src="public/video/fractal.mp4" poster="public/video/fractal-poster.jpg" aria-label={t(labels.fractalZoom)} loop />
       </view>
       <view className="flex-row items-center gap-3">
-        <Button variant="primary" data-testid="lab-video-toggle" size="sm" onClick={() => (clip.paused ? clip.play() : clip.pause())} label={t(clip.paused ? labels.play : labels.pause)} />
-        <Readout data-testid="lab-video-state" state={`paused=${clip.paused}`}>{t(readouts.video(!clip.paused, at, of))}</Readout>
+        <Button variant="primary" data-testid="lab-video-toggle" size="sm" disabled={clip.error?.recoverable === false} onClick={() => (clip.paused ? clip.play() : clip.pause())} label={t(clip.paused ? labels.play : labels.pause)} />
+        <Readout data-testid="lab-video-state" state={`paused=${clip.paused}`}>{clip.error ? errorText(clip.error) : t(readouts.video(!clip.paused, at, of))}</Readout>
       </view>
     </>
   );
