@@ -54,6 +54,8 @@ pub(crate) struct GpuUse {
     pub video: Option<String>,
     /// A `page.videoStream()`, which a `<video>` plays.
     pub video_stream: Option<String>,
+    /// A `<webview>` on a View page, or a kit's component that shows one.
+    pub webview: Option<String>,
 }
 
 /// What the lxapp at `root` uses of the GPU renderer, read from its pages' View and Logic files
@@ -74,6 +76,7 @@ pub(crate) fn gpu_use(root: &Path) -> GpuUse {
             (&mut found.webgpu, scan.webgpu),
             (&mut found.video, scan.video),
             (&mut found.video_stream, scan.video_stream),
+            (&mut found.webview, scan.webview),
         ] {
             if place.is_none() {
                 *place = line.map(|line| label(root, path, line));
@@ -478,6 +481,7 @@ mod tests {
                 webgpu: Some("pages/home/scene.tsx:2".to_string()),
                 video: None,
                 video_stream: Some("pages/home/camera.ts:2".to_string()),
+                webview: None,
             }
         );
 
@@ -485,13 +489,14 @@ mod tests {
             MANIFEST,
             (
                 "pages/home/index.tsx",
-                "// context=\"webgpu\"\nexport function render() { return <page><canvas/><video src=\"a.mp4\"/></page>; }",
+                "// context=\"webgpu\"\nexport function render() { return <page><canvas/><video src=\"a.mp4\"/>\n<webview src=\"https://a.b\"/></page>; }",
             ),
         ]);
         assert_eq!(
             gpu_use(dir.path()),
             GpuUse {
                 video: Some("pages/home/index.tsx:2".to_string()),
+                webview: Some("pages/home/index.tsx:3".to_string()),
                 ..GpuUse::default()
             }
         );

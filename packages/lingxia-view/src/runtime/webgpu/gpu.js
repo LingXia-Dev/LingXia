@@ -135,7 +135,9 @@ async function waitForAdapter(featureLevel, fallback) {
   for (;;) {
     const answer = native('Adapter')?.();
     if (answer === undefined || answer === 'null') {
-      if (answer === 'null') warn(native('AdapterWhy')?.() || 'this device has no WebGPU adapter: the View renders on the CPU');
+      warn(answer === undefined
+        ? 'requestAdapter() resolved null: this app was built without the GPU renderer (`<platform>.gpu` in lingxia.yaml)'
+        : native('AdapterWhy')?.() || 'this device has no WebGPU adapter: the View renders on the CPU');
       return null;
     }
     if (answer) {

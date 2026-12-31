@@ -718,7 +718,7 @@ impl HostEvents for AppleAdapter {
                 host.refuse_webviews(
                     mounts,
                     lingxia_view::WebViewFailure::Unsupported,
-                    "GPU composition is unavailable on this device",
+                    lingxia_view::WebViewFailure::NO_COMPOSITION,
                 );
             }
             return;

@@ -139,6 +139,13 @@ pub enum WebViewFailure {
 }
 
 impl WebViewFailure {
+    /// The message of an [`Unsupported`](Self::Unsupported) on a page the CPU draws.
+    pub const NO_COMPOSITION: &'static str = if cfg!(feature = "gpu") {
+        "GPU composition is unavailable on this device"
+    } else {
+        "this app was built without the GPU renderer, which shows a <webview>"
+    };
+
     pub fn code(self) -> &'static str {
         match self {
             Self::Source => "E_INVALID_ARG",

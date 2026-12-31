@@ -29,6 +29,10 @@ pub(crate) fn test_value(json: &str) -> serde_json::Value {
     serde_json::from_str(json).expect("test JSON")
 }
 
+/// Whether this build has the GPU renderer. Without it no page shows WebGPU, and none a video or
+/// a web view but through a platform layer.
+pub const HAS_GPU: bool = cfg!(feature = "gpu");
+
 pub use engine::chunks::{ChunkLoadError, ChunkLoader, set_app_chunks};
 pub use error::{ProtocolError, ViewError};
 pub use interaction::input_state::InputReply;

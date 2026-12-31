@@ -87,4 +87,8 @@ not used again until it or LingXia is updated (on Apple and Windows also until t
 by another graphics card or by the processor.
 
 The processor draws the same picture, with three exceptions: a `<webview>` fails with `E_NOT_SUPPORTED`, so
-does a `<video>` except on Android, and WebGPU's `requestAdapter()` gives null.
+does a `<video>` except on Android, and WebGPU's `requestAdapter()` gives null. Glass is a solid fill.
+
+An app can also be built without the graphics part, with `gpu: false` under a platform in `lingxia.yaml`. The
+same exceptions hold for it on every device, but on Android a `<webview>` works. The build names the pages that
+use one of the three. Show `errorText(event.error)` from `onError`, or another way to the content.

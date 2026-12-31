@@ -329,14 +329,16 @@ pub(super) fn warn_missing_gpu(
 }
 
 fn missing_gpu(platform: &str, app_id: &str, used: &lxapp::GpuUse) -> Option<String> {
-    // Android's own player shows a video file under the page; a pushed stream has none.
-    let video = if platform == "android" {
-        ("pushed video streams", used.video_stream.as_ref())
+    // Android's own player shows a video file under the page, which a pushed stream has not, and
+    // its page on the CPU draws the pictures of a web view.
+    let (video, webview) = if platform == "android" {
+        (("pushed video streams", used.video_stream.as_ref()), None)
     } else {
         let place = used.video.as_ref().or(used.video_stream.as_ref());
-        ("<video>", place)
+        (("<video>", place), used.webview.as_ref())
     };
-    let missing: Vec<String> = [("WebGPU", used.webgpu.as_ref()), video]
+    let webgpu = ("WebGPU", used.webgpu.as_ref());
+    let missing: Vec<String> = [webgpu, video, ("<webview>", webview)]
         .into_iter()
         .filter_map(|(what, place)| place.map(|place| format!("{what} ({place})")))
         .collect();
@@ -344,7 +346,7 @@ fn missing_gpu(platform: &str, app_id: &str, used: &lxapp::GpuUse) -> Option<Str
         format!(
             "lxapp '{app_id}' uses {}, which {platform} builds without the GPU renderer cannot \
              show; see {platform}.gpu in {HOST_CONFIG_FILE}",
-            missing.join(" and ")
+            missing.join(", ")
         )
     })
 }
@@ -1284,15 +1286,17 @@ mod tests {
             webgpu: Some("pages/a.tsx:3".into()),
             video: Some("pages/b.tsx:7".into()),
             video_stream: None,
+            webview: Some("pages/c.tsx:9".into()),
         };
         let warning = missing_gpu("windows", "demo", &used).unwrap();
         assert!(
             warning
-                .contains("lxapp 'demo' uses WebGPU (pages/a.tsx:3) and <video> (pages/b.tsx:7)")
+                .contains("lxapp 'demo' uses WebGPU (pages/a.tsx:3), <video> (pages/b.tsx:7), <webview> (pages/c.tsx:9),")
         );
         assert!(warning.contains("windows.gpu"));
         let android = missing_gpu("android", "demo", &used).unwrap();
         assert!(!android.contains("video"), "it plays files: {android}");
+        assert!(!android.contains("webview"), "it draws them: {android}");
         assert_eq!(
             missing_gpu("macos", "demo", &lxapp::GpuUse::default()),
             None
