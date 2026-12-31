@@ -436,7 +436,7 @@ impl PrepareJob {
             .chain(self.scenes.glyph_images().cloned());
         let mut bindings = self.images.bindings(&self.device, &self.queue, pixels);
         if has_video {
-            video::bind(display, &mut bindings);
+            video::bind(display, &self.device, &mut bindings);
         }
         let images_us = crate::renderer::micros(started);
         let [mut encode_us, mut submit_us] = [0, 0];
@@ -1023,6 +1023,8 @@ impl Presenter {
         self.prepared = [None; 2];
         self.drawn = [None; 2];
         self.lists = Default::default();
+        self.video_plan = None;
+        self.placed = None;
         if let Some(compositor) = &mut self.compositor {
             compositor.clear();
         }
@@ -1138,6 +1140,8 @@ impl Presenter {
             self.prepared = [None; 2];
             self.drawn = [None; 2];
             self.lists = Default::default();
+            self.video_plan = None;
+            self.placed = None;
         } else {
             context.set_surface_transparent(surface, transparent)?;
         }
@@ -1176,6 +1180,7 @@ impl Presenter {
             self.held_revision = None;
             self.retained = None;
             self.video_plan = None;
+            self.placed = None;
         }
         let slot = slot_for(self.prepared, revision);
         let device = &context.devices[surface.dev_id];
@@ -1262,6 +1267,8 @@ impl Presenter {
         self.scene_cache_hit = job.scene_cache_hit;
         self.prepared[job.slot] = Some(job.revision);
         self.drew_quads = false;
+        // A whole draw replaces the layers even when the revision is unchanged.
+        self.video_plan = None;
         self.placed = job.placed;
         self.drawn[job.slot] = job.drawn;
         self.lists[job.slot] = job.list;
@@ -1335,6 +1342,8 @@ impl Presenter {
         self.prepared = [None; 2];
         self.drawn = [None; 2];
         self.lists = Default::default();
+        self.video_plan = None;
+        self.placed = None;
         if let Some(compositor) = &mut self.compositor {
             compositor.clear();
         }
@@ -1344,6 +1353,8 @@ impl Presenter {
     pub fn release_transient(&mut self) {
         self.base = None;
         self.keep_base = false;
+        // The target remains valid, so keep its geometry for rebuilding the plan.
+        self.video_plan = None;
         if let Some(compositor) = &mut self.compositor {
             compositor.release_transient();
         }
@@ -1671,6 +1682,8 @@ impl Presenter {
         self.prepared = [None; 2];
         self.drawn = [None; 2];
         self.lists = Default::default();
+        self.video_plan = None;
+        self.placed = None;
         self.composed = [None, None];
         Ok(())
     }
@@ -2050,6 +2063,83 @@ mod tests {
         let result = presenter.resume(SurfaceSource::Window(invalid), 0, 1);
         assert!(result.is_err());
         assert!(refused.upgrade().is_none(), "failed bind kept its window");
+    }
+
+    #[test]
+    fn video_layers_expire_with_their_targets_and_frames_with_their_device() {
+        let mut presenter = Presenter::headless(Context::default()).unwrap();
+        let (device, queue) = presenter.device_queue().unwrap();
+        let key = "7700992/paused-picture";
+        let picture = device::target_view(&device, 16, 9);
+        let mut display = labelled("Video");
+        display.commands.push(crate::scene::paint::Paint::Video {
+            player: key.into(),
+            bounds: [10.0, 10.0, 48.0, 27.0],
+            radius: 0.0,
+            fit: Default::default(),
+            position: [0.5, 0.5],
+        });
+        let pipelines = video_quad::Pipelines::new(&device, device::TARGET_FORMAT);
+        let plan = |p: &mut Presenter| {
+            video::test_picture(key, &device, &picture);
+            let placed = video_quad::placements(&display).unwrap();
+            let mut draw = video_quad::Draw {
+                device: &device,
+                queue: &queue,
+                renderer: &mut p.renderer,
+                glyph_cache: &mut p.glyph_cache,
+                images: &mut p.images,
+                page_glyphs: Vec::new(),
+            };
+            p.video_plan =
+                video_quad::plan(&mut draw, &pipelines, &display, &placed, &[], 1, 0).unwrap();
+            assert!(p.video_plan.is_some());
+            p.placed = Some(placed);
+        };
+        plan(&mut presenter);
+        presenter.release_transient();
+        assert!(presenter.video_plan.is_none() && presenter.placed.is_some());
+        plan(&mut presenter);
+        presenter.trim();
+        assert!(presenter.video_plan.is_none() && presenter.placed.is_none());
+        plan(&mut presenter);
+        presenter.suspend();
+        assert!(presenter.video_plan.is_none() && presenter.placed.is_none());
+
+        let next = Presenter::headless(Context::default()).unwrap();
+        let (replacement, other_queue) = next.device_queue().unwrap();
+        video::test_picture(key, &device, &picture);
+        assert_eq!(
+            video::import_frames(&device, &queue, &display),
+            (true, false)
+        );
+        assert!(video::frame_view(key, &device).is_some());
+        // A capture can bind without importing. Check the device at consumption too.
+        assert!(video::frame_view(key, &replacement).is_none());
+        let mut bindings = vello_gpu::TextureBindings::new();
+        video::bind(&display, &replacement, &mut bindings);
+        assert!(!bindings.contains(video::texture_id(key)));
+        video::bind(&display, &device, &mut bindings);
+        assert!(bindings.contains(video::texture_id(key)));
+        assert_eq!(
+            video::import_frames(&replacement, &other_queue, &display),
+            (true, true)
+        );
+        assert!(video::frame_view(key, &device).is_none());
+        assert_eq!(
+            video::import_frames(&replacement, &other_queue, &display),
+            (true, false)
+        );
+        let fresh = device::target_view(&replacement, 16, 9);
+        video::test_picture(key, &replacement, &fresh);
+        video::discard_device(&device);
+        assert_eq!(
+            video::frame_view(key, &replacement).unwrap().texture(),
+            fresh.texture()
+        );
+        video::discard_device(&replacement);
+        assert!(video::frame_view(key, &replacement).is_none());
+        video::forget_key(key);
     }
 
     #[test]

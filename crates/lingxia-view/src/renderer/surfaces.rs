@@ -234,7 +234,7 @@ pub fn attach(
                 // The kept device was lost while no page used it: start on a new one.
                 Err(error) if error.starts_with(LOST) => {
                     log::warn!(target: "lingxia_view", "{error}; opening a new device");
-                    retained().take();
+                    discard_lost_context()?;
                     open(Default::default(), source, width, height)
                 }
                 opened => opened,
@@ -406,9 +406,28 @@ pub fn reset() -> Result<(), String> {
     rebuild()
 }
 
+// GPU.write() excludes imports. Every shared presenter uses the retained
+// domain, even when its window is suspended. Context::lock recovers poison.
+fn discard_lost_context() -> Result<(), String> {
+    let lost = retained().take();
+    if let Some(context) = lost {
+        let devices: Vec<_> = context
+            .lock()?
+            .devices
+            .iter()
+            .map(|d| d.device.clone())
+            .collect();
+        for device in devices {
+            super::video::discard_device(&device);
+        }
+    }
+    Ok(())
+}
+
 /// [`reset`] for a caller that holds the binding.
 fn rebuild() -> Result<(), String> {
     video_surfaces().clear();
+    discard_lost_context()?;
     let presenters: Vec<(u64, Shared)> = registry()?
         .iter()
         .map(|(id, presenter)| (*id, presenter.clone()))

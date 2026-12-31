@@ -472,7 +472,7 @@ impl Compositor {
                         .map(|bitmap| bitmap.pixels().clone())
                         .chain(glyph_images.values().cloned()),
                 );
-                crate::renderer::gpu::video::bind(display, bindings);
+                crate::renderer::gpu::video::bind(display, device, bindings);
                 Ok(())
             },
             backdrops,

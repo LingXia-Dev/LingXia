@@ -1549,7 +1549,7 @@ enum Job {
 struct Frame {
     /// The frame as a texture; `None` for a player showing it on its own layer.
     #[cfg(feature = "gpu")]
-    view: Option<wgpu::TextureView>,
+    picture: Option<(wgpu::Device, wgpu::TextureView)>,
     size: [u16; 2],
 }
 
@@ -1558,15 +1558,43 @@ impl Frame {
     fn on_layer(size: [u16; 2]) -> Self {
         Self {
             #[cfg(feature = "gpu")]
-            view: None,
+            picture: None,
             size,
         }
+    }
+
+    #[cfg(feature = "gpu")]
+    fn imported(device: &wgpu::Device, texture: &wgpu::Texture, size: [u16; 2]) -> Self {
+        Self {
+            picture: Some((device.clone(), texture.create_view(&Default::default()))),
+            size,
+        }
+    }
+
+    #[cfg(feature = "gpu")]
+    fn view_for(&self, device: &wgpu::Device) -> Option<wgpu::TextureView> {
+        let (owner, view) = self.picture.as_ref()?;
+        (owner == device).then(|| view.clone())
+    }
+
+    /// A paused player or a pending import can have no replacement picture yet.
+    #[cfg(feature = "gpu")]
+    fn take_if(
+        frame: &mut Option<Self>,
+        stale: impl FnOnce(&wgpu::Device) -> bool,
+    ) -> Option<Self> {
+        let (device, _) = frame.as_ref()?.picture.as_ref()?;
+        if !stale(device) {
+            return None;
+        }
+        EPOCH.fetch_add(1, Ordering::Relaxed);
+        frame.take()
     }
 
     /// The renderer holds the frame's pixels, not a layer.
     fn pictured(&self) -> bool {
         #[cfg(feature = "gpu")]
-        return self.view.is_some();
+        return self.picture.is_some();
         #[cfg(not(feature = "gpu"))]
         false
     }
@@ -1935,21 +1963,91 @@ fn stills() -> MutexGuard<'static, Vec<(String, Still)>> {
     STILLS.lock().unwrap_or_else(|p| p.into_inner())
 }
 
+/// Device replacement invalidates imported pictures, including closed players'
+/// stills. Keep their playback positions and native-layer sizes.
+#[cfg(feature = "gpu")]
+pub(super) fn discard_device(device: &wgpu::Device) {
+    // The last reference can destroy a device. Drop it outside both registries.
+    let mut discarded = Vec::new();
+    for entry in players().values_mut() {
+        discarded.extend(Frame::take_if(&mut entry.frame, |owner| owner == device));
+    }
+    for (_, still) in stills().iter_mut() {
+        discarded.extend(Frame::take_if(&mut still.frame, |owner| owner == device));
+    }
+    drop(discarded);
+}
+
+#[cfg(all(test, feature = "gpu"))]
+pub(super) fn test_picture(key: &str, device: &wgpu::Device, view: &wgpu::TextureView) {
+    struct Paused;
+    impl Player for Paused {
+        fn has_new(&self) -> bool {
+            false
+        }
+    }
+    let mut entry = Entry::new(
+        State::Ready(Box::new(Paused)),
+        String::new(),
+        Instant::now(),
+    );
+    let texture = view.texture();
+    let size = [texture.width() as u16, texture.height() as u16];
+    entry.frame = Some(Frame::imported(device, texture, size));
+    players().insert(key.to_owned(), entry);
+}
+
+#[cfg(all(test, feature = "gpu"))]
+#[test]
+fn device_loss_preserves_still_position_and_native_layer_frames() {
+    let context = crate::renderer::gpu::Context::default();
+    let mut devices = context.lock().unwrap();
+    let id = pollster::block_on(devices.device(None)).unwrap();
+    let device = &devices.devices[id].device;
+    let texture = device.create_texture(&wgpu::TextureDescriptor {
+        label: None,
+        size: wgpu::Extent3d {
+            width: 16,
+            height: 9,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+        texture_binding_view_dimension: None,
+    });
+    let other = crate::renderer::gpu::Context::default();
+    let mut other = other.lock().unwrap();
+    let next = pollster::block_on(other.device(None)).unwrap();
+    let key = "7700991/lost-picture";
+    let mut entry = Entry::new(State::Opening, String::new(), Instant::now());
+    entry.frame = Some(Frame::on_layer([16, 9]));
+    players().insert(key.to_owned(), entry);
+    stills().push((
+        key.to_owned(),
+        Still {
+            frame: Some(Frame::imported(device, &texture, [16, 9])),
+            place: Some((5.0, false)),
+        },
+    ));
+    assert!(frame_view(key, device).is_some());
+    assert!(frame_view(key, &other.devices[next].device).is_none());
+    discard_device(device);
+    assert!(frame_view(key, device).is_none());
+    assert_eq!(still_place(key), Some((5.0, false)));
+    assert_eq!(frame_size(key), Some([16, 9]));
+    forget_key(key);
+}
+
 /// Where a closed player was, and whether it played.
 fn still_place(key: &str) -> Option<(f64, bool)> {
     stills()
         .iter()
         .find(|(k, _)| k == key)
         .and_then(|(_, still)| still.place)
-}
-
-#[cfg(feature = "gpu")]
-fn still_frame(key: &str) -> Option<(wgpu::TextureView, [u16; 2])> {
-    stills()
-        .iter()
-        .find(|(k, _)| k == key)
-        .and_then(|(_, still)| still.frame.as_ref())
-        .and_then(|frame| Some((frame.view.clone()?, frame.size)))
 }
 
 fn still_size(key: &str) -> Option<[u16; 2]> {
@@ -2598,10 +2696,7 @@ fn advance_switch(key: &str, entry: &mut Entry, device: &wgpu::Device, queue: &w
     if entry.frame.as_ref().is_none_or(|frame| frame.size != size) {
         EPOCH.fetch_add(1, Ordering::Relaxed);
     }
-    entry.frame = Some(Frame {
-        view: Some(texture.create_view(&Default::default())),
-        size,
-    });
+    entry.frame = Some(Frame::imported(device, &texture, size));
     entry.imported = Some(Instant::now());
     entry.frames += 1;
     entry.url = switch.url;
@@ -2766,7 +2861,7 @@ pub(crate) fn awaits_first(display: &crate::DisplayList) -> bool {
         players
             .get(*key)
             .is_some_and(|entry| entry.frame.is_none() && matches!(entry.state, State::Ready(_)))
-            && still_frame(key).is_none()
+            && still_size(key).is_none()
     })
 }
 
@@ -2789,11 +2884,17 @@ pub(crate) fn frame_size(player: &str) -> Option<[u16; 2]> {
 
 /// A view of the newest frame of `player`, once one is bound.
 #[cfg(feature = "gpu")]
-pub(crate) fn frame_view(player: &str) -> Option<wgpu::TextureView> {
-    let shown = players()
-        .get(player)
-        .and_then(|entry| entry.frame.as_ref().and_then(|frame| frame.view.clone()));
-    shown.or_else(|| still_frame(player).map(|(view, _)| view))
+pub(crate) fn frame_view(player: &str, device: &wgpu::Device) -> Option<wgpu::TextureView> {
+    if let Some(frame) = players().get(player).and_then(|entry| entry.frame.as_ref())
+        && frame.pictured()
+    {
+        return frame.view_for(device);
+    }
+    stills()
+        .iter()
+        .find(|(key, _)| key == player)
+        .and_then(|(_, still)| still.frame.as_ref())
+        .and_then(|frame| frame.view_for(device))
 }
 
 /// Marks the players of `display` drawn, asking for those not open yet; true when one of them
@@ -2937,7 +3038,7 @@ fn keep<'a>(
 }
 
 /// Imports the frame due now of every player `display` draws: whether it draws a video, and
-/// whether a player gave a new frame.
+/// whether a picture changed, including losing a device's last picture.
 #[cfg(feature = "gpu")]
 pub(crate) fn import_frames(
     device: &wgpu::Device,
@@ -2955,6 +3056,14 @@ pub(crate) fn import_frames(
         }
         return (false, false);
     }
+    // Hosts with independent devices can change domains without a registry reset.
+    // Keep stale pictures until the video locks are released.
+    let mut discarded = Vec::new();
+    for (key, still) in stills().iter_mut() {
+        if keys.contains(&key.as_str()) {
+            discarded.extend(Frame::take_if(&mut still.frame, |owner| owner != device));
+        }
+    }
     let mut players = players();
     // Desktop draws come here without passing `has_new`.
     start_waiting(&mut players, display, &views(display));
@@ -2963,6 +3072,7 @@ pub(crate) fn import_frames(
         let Some(entry) = touch(&mut players, key) else {
             continue;
         };
+        discarded.extend(Frame::take_if(&mut entry.frame, |owner| owner != device));
         let frames = entry.frames;
         advance_switch(key, entry, device, queue);
         if entry.frames != frames {
@@ -2994,10 +3104,7 @@ pub(crate) fn import_frames(
                     stills().retain(|(k, _)| k != *key);
                     reset_backoff(key);
                 }
-                entry.frame = Some(Frame {
-                    view: Some(texture.create_view(&Default::default())),
-                    size,
-                });
+                entry.frame = Some(Frame::imported(device, &texture, size));
                 let us = crate::renderer::micros(started);
                 entry.imported = Some(Instant::now());
                 entry.frames += 1;
@@ -3017,7 +3124,7 @@ pub(crate) fn import_frames(
         sync_audible(key, entry);
     }
     drop(players);
-    (!keys.is_empty(), imported)
+    (true, imported || !discarded.is_empty())
 }
 
 /// Counts a failed frame of player `key`, logging the first of a run: the player's error once
@@ -3043,16 +3150,13 @@ fn frame_failed(errors: &mut u8, key: &str, error: &str) -> Option<VideoError> {
 
 /// Binds each player's newest frame under its texture id.
 #[cfg(feature = "gpu")]
-pub(crate) fn bind(display: &crate::DisplayList, bindings: &mut vello_gpu::TextureBindings) {
-    let players = players();
+pub(crate) fn bind(
+    display: &crate::DisplayList,
+    device: &wgpu::Device,
+    bindings: &mut vello_gpu::TextureBindings,
+) {
     for key in keys(display) {
-        if let Some(view) = players
-            .get(key)
-            .and_then(|entry| entry.frame.as_ref())
-            .and_then(|frame| frame.view.clone())
-        {
-            bindings.insert(texture_id(key), view);
-        } else if let Some((view, _)) = still_frame(key) {
+        if let Some(view) = frame_view(key, device) {
             bindings.insert(texture_id(key), view);
         }
     }
