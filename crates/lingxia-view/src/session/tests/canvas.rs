@@ -44,6 +44,11 @@ fn a_drawing_for_a_canvas_that_went_away_is_dropped_not_misrouted() {
         .unwrap();
     let display = painted(&mut page, 100, 100).unwrap();
     assert!(
+        page.canvas_reported.is_empty(),
+        "{:?}",
+        page.canvas_reported
+    );
+    assert!(
         page.renderer.canvases.get(1).is_none(),
         "the gone canvas keeps nothing"
     );
@@ -52,6 +57,31 @@ fn a_drawing_for_a_canvas_that_went_away_is_dropped_not_misrouted() {
         "the other canvas got nothing"
     );
     assert_eq!(pixel(display, 20, 20), [255, 255, 255, 255]);
+}
+
+#[test]
+fn a_queued_repaint_is_silent_only_for_a_known_canvas() {
+    let mut page = ViewSession::new(&source(
+        "function render(){const shown=useLocal(true);globalThis.shown=shown;return h('view',{},shown.value?h('canvas',{'aria-label':'Pad',style:{width:40,height:40},paint:c=>c.fillRect(0,0,10,10)}):null)}",
+    ))
+    .unwrap();
+    painted(&mut page, 100, 100).unwrap();
+    page.eval("__lingxiaCanvasRepaint(null);shown.set(false)")
+        .unwrap();
+    assert!(page.canvas_due());
+    painted(&mut page, 100, 100).unwrap();
+    assert!(
+        page.canvas_reported.is_empty(),
+        "{:?}",
+        page.canvas_reported
+    );
+    page.eval("globalThis.__lingxiaTakeCanvas=()=>[[99,0,new Float64Array(),[],[],[],new Float64Array(),[]]];__lingxiaCanvasQueued()").unwrap();
+    page.prepare_native(100, 100, 1.0, false, None, Ok).unwrap();
+    assert!(
+        page.canvas_reported
+            .iter()
+            .any(|s| s.contains("a drawing for a canvas"))
+    );
 }
 
 #[test]

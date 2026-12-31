@@ -1226,7 +1226,8 @@ impl ViewSession {
                     .committed(&self.inputs, &inputs, self.generation.get() + 1);
                 self.inputs = inputs;
                 self.uncontrolled = uncontrolled;
-                self.renderer.canvases.keep_shown(&records);
+                let queued = self.canvas_due();
+                self.renderer.canvases.keep_shown(&records, queued);
                 let same_view = self
                     .input_records
                     .as_deref()

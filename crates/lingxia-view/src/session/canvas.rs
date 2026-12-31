@@ -601,7 +601,7 @@ impl ViewSession {
     }
 
     /// Takes the queued drawings for the canvases `records` show and repaints them in the
-    /// retained layout. A drawing for a canvas not shown, or past a limit, is dropped and said
+    /// retained layout. A drawing for an unknown canvas, or past a limit, is dropped and said
     /// once. `settled` says the retained layout is this frame's: only then does a chain flatten.
     pub(super) fn take_canvas(
         &mut self,
@@ -662,9 +662,11 @@ impl ViewSession {
                 continue;
             }
             let Some(&at) = shown.get(&id) else {
-                self.canvas_report(
-                    "VIEW_CANVAS: a drawing for a canvas no longer shown was dropped".into(),
-                );
+                if !self.renderer.canvases.was_shown(id) {
+                    self.canvas_report(
+                        "VIEW_CANVAS: a drawing for a canvas no longer shown was dropped".into(),
+                    );
+                }
                 continue;
             };
             let record = &records[at];
