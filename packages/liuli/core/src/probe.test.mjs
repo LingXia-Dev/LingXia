@@ -32,8 +32,11 @@ const measured = line =>
 /** Lengths Liuli cannot state in a step yet: the info button centered on a label's line mixes a space step and a type leading. */
 const mixedScales = new Set(['Field/Info: marginBottom=-7', 'Field/Info: marginTop=-7']);
 
+/** The slider element's own least width, which a pair of thumbs states on its group. */
+const elementFloor = new Set(['Slider/Range: minWidth=120']);
+
 test('every length Liuli draws is a theme step, so a pack reaches it', () => {
-  assert.deepEqual(found.lengths.filter(line => !appPoints.has(line) && !mixedScales.has(line) && !measured(line)), []);
+  assert.deepEqual(found.lengths.filter(line => !appPoints.has(line) && !mixedScales.has(line) && !elementFloor.has(line) && !measured(line)), []);
 });
 
 test('every color drawn is a theme role', () => {

@@ -7786,8 +7786,9 @@ ${compose(hook, seen)}`;}
     const vertical = rest.orientation === "vertical";
     const groupStyle = pick(style2, (key2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return !drawn(key2)});
     if (vertical && groupStyle.width === void 0 && !partitionClasses(placed, (rule) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return keys(rule).includes("width")})[0]) groupStyle.width = 48;
-    const lowerThumb = thumb("lower", thumbLabels[0], lower, upper, height, vertical ? { ...sized2, width: "100%" } : sized2);
-    const upperThumb = thumb("upper", thumbLabels[1], upper, lower, height, { ...sized2, ...over });
+    if (!vertical && groupStyle.minWidth === void 0 && !partitionClasses(placed, (rule) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return keys(rule).includes("minWidth")})[0]) groupStyle.minWidth = 120;
+    const lowerThumb = thumb("lower", thumbLabels[0], lower, upper, height, { ...sized2, ...vertical ? { width: "100%" } : { minWidth: 0 } });
+    const upperThumb = thumb("upper", thumbLabels[1], upper, lower, height, { ...sized2, ...over, ...!vertical && { minWidth: 0 } });
     return {
       node: h(
         "view",
