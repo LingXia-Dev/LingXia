@@ -60,7 +60,7 @@ fn the_cli_and_picker_refuse_the_same_values_in_the_same_words() {
         json!({"radius":"12px"}),
         json!({"text-size":{"base":1e-300}}),
         json!({"spacing":1e-300}),
-        json!({"font":{"sans":"中".repeat(22)}}),
+        json!({"font":{"sans":"system"}}),
         json!({"colors":{"coral":{"use":"fill","light":"auto"}}}),
         json!({"accent":{"dark":"auto","light":"#ffffff"}}),
         json!({"colors":{"chart":["auto","#12"]}}),

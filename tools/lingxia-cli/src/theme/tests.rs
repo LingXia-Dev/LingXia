@@ -190,7 +190,7 @@ fn one_radius_sets_every_corner_and_keeps_a_checkbox_square() {
 fn the_scales_ship_as_steps() {
     let pack = lxapp(
         r##"{
-            "font": { "sans": "Brand Sans", "mono": "system" },
+            "font": { "mono": "system" },
             "text-size": { "sm": "14/20", "lg": 18 },
             "spacing": 5,
             "duration": { "fast": 120 },
@@ -198,8 +198,11 @@ fn the_scales_ship_as_steps() {
         }"##,
     )
     .unwrap();
-    assert_eq!(pack.typography.family.sans, "Brand Sans");
-    assert_eq!(pack.typography.family.serif, "system");
+    // What is not written stays open for the host's theme.
+    assert_eq!(
+        pack.font.slots(),
+        [None, None, Some(&lingxia_theme::Font::System)]
+    );
     assert_eq!(
         (pack.typography.scale["sm"], pack.typography.leading["sm"]),
         (14.0, 20.0)
@@ -350,12 +353,12 @@ fn a_file_extending_a_wildcard_starts_from_its_reset_colors() {
 #[test]
 fn what_is_equal_to_the_default_still_writes_over_the_brand() {
     let (_dir, theme) = brand_and_app(
-        r#"{ "glass": "solid", "spacing": 5, "font": { "sans": "Brand Sans" }, "duration": { "fast": 90 } }"#,
+        r#"{ "glass": "solid", "spacing": 5, "font": { "sans": "./brand.ttf" }, "duration": { "fast": 90 } }"#,
         r#"{ "extends": "../shared/brand.json", "glass": "auto", "spacing": 4, "font": { "sans": "system" } }"#,
     );
     let pack = load_lxapp(Some(&theme)).unwrap();
     assert_eq!(pack.space.unit, 4.0);
-    assert_eq!(pack.typography.family.sans, "system");
+    assert_eq!(pack.font.sans, Some(lingxia_theme::Font::System));
     assert_eq!(pack.motion.fast, 90);
     assert_eq!(pack.glass, Some(lingxia_theme::GlassMode::Auto));
 }

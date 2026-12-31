@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::{ColorUse, Oklch, Rgba, Role, SYSTEM_FAMILY, is_easing, is_kebab};
+use crate::{ColorUse, Font, Oklch, PackedFont, Rgba, Role, SYSTEM_FAMILY, is_easing, is_kebab};
 
 use super::json::{Entry, Json, Node};
 
@@ -69,6 +69,53 @@ pub enum Radius {
     Steps(Vec<(String, f32)>),
 }
 
+/// A font file of a theme.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(from = "String", into = "String")]
+pub enum Source {
+    /// As a file writes it, from `./` or `../`. A [`Pack`](crate::Pack) takes none of these.
+    Path(String),
+    /// As a build ships it.
+    Packed(PackedFont),
+}
+
+impl From<String> for Source {
+    fn from(text: String) -> Self {
+        PackedFont::parse(&text).map_or(Self::Path(text), Self::Packed)
+    }
+}
+
+impl From<Source> for String {
+    fn from(source: Source) -> Self {
+        match source {
+            Source::Path(path) => path,
+            Source::Packed(font) => font.into(),
+        }
+    }
+}
+
+/// What `sans`, `serif` or `mono` was written as.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(from = "Font<Source>", into = "Font<Source>")]
+pub struct Face {
+    pub font: Font<Source>,
+    /// The line of each file, or of `"system"`.
+    pub at: Vec<At>,
+}
+
+impl From<Font<Source>> for Face {
+    fn from(font: Font<Source>) -> Self {
+        let at = vec![At::default(); font.files().len().max(1)];
+        Self { font, at }
+    }
+}
+
+impl From<Face> for Font<Source> {
+    fn from(face: Face) -> Self {
+        face.font
+    }
+}
+
 /// One file as written, or several put together by [`Theme::take`].
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 pub struct Theme {
@@ -87,7 +134,7 @@ pub struct Theme {
     pub own: BTreeMap<String, Own>,
     /// The text on each own fill, by the fill's name, with the line of its key.
     pub labels: BTreeMap<String, (At, Looks)>,
-    pub font: [Option<String>; 3],
+    pub font: [Option<Face>; 3],
     pub text: Vec<(String, TextSize)>,
     /// Each file's, the first written over by the next.
     pub radius: Vec<Radius>,
@@ -1157,37 +1204,45 @@ impl Reader<'_> {
     }
 
     fn font(&mut self, node: &Node) {
-        let forms = r#"font takes sans, serif and mono, such as { "sans": "Brand Sans" }"#;
+        let forms = r#"font takes sans, serif and mono, such as { "sans": "./fonts/brand.ttf" }"#;
         for (entry, slot) in self.steps(node, "font", forms, &SLOTS) {
-            let name = &entry.key;
-            let why = match &entry.node.value {
-                Json::Text(text) if text.contains(',') => format!(
-                    "{name} is one family, not a list; write \"{}\"",
-                    text.split(',')
-                        .next()
-                        .unwrap_or_default()
-                        .trim()
-                        .trim_matches(['"', '\''])
-                ),
-                Json::Text(text)
-                    if text.trim().is_empty()
-                        || text.len() > 64
-                        || text.chars().any(char::is_control) =>
-                {
-                    format!(
-                        "{name} is the name of a family of at most 64 UTF-8 bytes, or \"{SYSTEM_FAMILY}\""
-                    )
-                }
-                Json::Text(text) => {
-                    self.theme.font[slot] = Some(text.clone());
+            let name = format!("font.{}", entry.key);
+            let items = match &entry.node.value {
+                Json::Text(text) if text == SYSTEM_FAMILY => {
+                    self.theme.font[slot] = Some(Face {
+                        font: Font::System,
+                        at: vec![self.at(entry.node.line)],
+                    });
                     continue;
                 }
-                _ => format!(
-                    "{name} is the name of a family, or \"{SYSTEM_FAMILY}\", not {}",
-                    entry.node.shown()
-                ),
+                Json::Text(_) => std::slice::from_ref(&entry.node),
+                Json::List(items) if !items.is_empty() => items.as_slice(),
+                _ => {
+                    let why = format!(
+                        "{name}: write a font file such as \"./fonts/brand.ttf\", a list of them, or \"{SYSTEM_FAMILY}\", not {}",
+                        entry.node.shown()
+                    );
+                    self.fault(entry.node.line, why);
+                    continue;
+                }
             };
-            self.fault(entry.node.line, why);
+            let (mut files, mut at) = (Vec::new(), Vec::new());
+            for item in items {
+                match font_file(item) {
+                    Ok(file) => {
+                        files.push(Source::Path(file.to_owned()));
+                        at.push(self.at(item.line));
+                    }
+                    Err(why) => self.fault(item.line, format!("{name}: {why}")),
+                }
+            }
+            // One file that cannot be used costs the whole key: the rest alone is another font.
+            if files.len() == items.len() {
+                self.theme.font[slot] = Some(Face {
+                    font: Font::Files(files),
+                    at,
+                });
+            }
         }
     }
 
@@ -1453,8 +1508,8 @@ impl Theme {
                 .into_iter()
                 .filter(|(name, _)| kind_of(name).is_some()),
         );
-        for (slot, name) in self.font.iter_mut().zip(top.font) {
-            *slot = name.or(slot.take());
+        for (slot, face) in self.font.iter_mut().zip(top.font) {
+            *slot = face.or(slot.take());
         }
         self.text.extend(top.text);
         for (slot, time) in self.duration.iter_mut().zip(top.duration) {
@@ -1468,6 +1523,35 @@ impl Theme {
         self.spacing = top.spacing.or(self.spacing);
         self.unreadable |= top.unreadable;
         self.broken.extend(top.broken);
+    }
+}
+
+/// The path `item` of a font's list names, or why it cannot be a font file.
+fn font_file(item: &Node) -> Result<&str, String> {
+    let Json::Text(path) = &item.value else {
+        return Err(format!(
+            "a font file is a path such as \"./fonts/brand.ttf\", not {}",
+            item.shown()
+        ));
+    };
+    if path == SYSTEM_FAMILY {
+        return Err(format!(
+            "\"{SYSTEM_FAMILY}\" stands alone; after the files the system's fonts follow anyway"
+        ));
+    }
+    if !(path.starts_with("./") || path.starts_with("../")) {
+        return Err(format!(
+            "\"{path}\" is not a file; write \"./…\" or \"../…\", or \"{SYSTEM_FAMILY}\""
+        ));
+    }
+    let name = path.rsplit('/').next().unwrap_or(path);
+    let extension = name.rsplit_once('.').map(|(_, end)| end.to_lowercase());
+    match extension.as_deref() {
+        Some("ttf" | "otf") => Ok(path),
+        Some("ttc" | "otc") => Err(format!(
+            "{name} holds several fonts; extract the one you need to .ttf or .otf"
+        )),
+        _ => Err(format!("{name} cannot be used; convert it to .ttf or .otf")),
     }
 }
 

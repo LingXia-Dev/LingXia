@@ -2267,7 +2267,7 @@ fn a_pack_color_is_any_fixed_css_color_and_never_a_role() {
 }
 
 #[test]
-fn type_family_names_a_face_for_each_generic_or_the_system() {
+fn a_pack_of_0_41_names_a_declared_face_for_each_generic() {
     let pack: Pack = serde_json::from_str(
         r#"{ "name": "f", "version": 1, "type": { "family": { "sans": "Brand Sans" } } }"#,
     )

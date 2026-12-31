@@ -40,11 +40,6 @@
     "derive": true
   },
   "type": {
-    "family": {
-      "sans": "system",
-      "serif": "system",
-      "mono": "system"
-    },
     "scale": {
       "2xl": 26.0,
       "3xl": 32.0,
