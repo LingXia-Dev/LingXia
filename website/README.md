@@ -8,7 +8,7 @@ landing page built with **Astro 7** and **Tailwind CSS v4**, ready for static ho
 ```bash
 cd website
 npm install
-npm run dev      # http://localhost:4321/LingXia/
+npm run dev      # http://localhost:4321/
 ```
 
 | Command           | Action                                      |
@@ -49,7 +49,7 @@ stands on, and the shell preview, a schematic of the hosts' layout rules.
 
 ```text
 website/
-├─ astro.config.mjs        # site + base path (GitHub Pages)
+├─ astro.config.mjs        # site address + base path
 ├─ capture/                # the lxapp on the pictures, and the scenes it shows
 ├─ src/
 │  ├─ pages/
@@ -107,37 +107,18 @@ construction are in [`design/`](../design/README.md); this site carries copies.
 
 ## Deployment
 
-The site is a plain static build (`dist/`) — host it anywhere. Automated CI
-publishing is intentionally **not** set up yet.
-
-The production `lingxia.app` account transfer, Cloudflare Pages project,
-custom domain, and rollback procedure are operational runbooks kept outside
-this repository.
+The site is a static build, served by Cloudflare at `https://www.lingxia.app`. Publishing is not automated: the account,
+custom domain and rollback procedure are operational runbooks kept outside this repository.
 
 ```bash
-npm run build        # outputs static files to website/dist/
+npm ci && npm run build        # website/dist/, the folder to publish
 ```
 
-`dist/` can be served by any static host (Cloudflare Pages, Netlify, Vercel,
-GitHub Pages, an S3 bucket, nginx, …). The build is configured for a **project
-page** base path of `/LingXia` (`base: '/LingXia'` in `astro.config.mjs`), so it
-expects to be served at `…/LingXia/`. Override per build with env vars:
+The build reads the repository around it (`packages/`, `docs/view/`, `install.sh`), so build from a full checkout.
+`public/_headers` sets the cache of hashed files on Cloudflare. For another address, pass it to the build; every link goes
+through `withBase()` in `src/lib/url.ts` and follows:
 
 ```bash
-SITE_URL=https://example.com BASE_PATH=/ npm run build
+SITE_URL=https://example.com BASE_PATH=/docs npm run build
 ```
 
-> When you're ready to automate GitHub Pages publishing, add a workflow using
-> `actions/upload-pages-artifact` + `actions/deploy-pages`, and enable
-> **repo Settings → Pages → Source: GitHub Actions**.
-
-### Custom domain
-
-To serve from e.g. `lingxia.dev`:
-
-1. In `astro.config.mjs` set `site: 'https://lingxia.dev'` and `base: '/'`
-   (or set the `SITE_URL` / `BASE_PATH` env vars in the workflow).
-2. Add a `public/CNAME` file containing the domain.
-
-Every internal link goes through `withBase()` in `src/lib/url.ts`, so changing
-`base` is all that's needed — no per-link edits.

@@ -8,12 +8,10 @@ import starlight from '@astrojs/starlight';
 // docs (scripts/gen-view-docs.mjs → view/ and reference/view/). The sidebar picks
 // each output up as an ordinary directory.
 
-// GitHub Pages project-site config.
-// The repo is served at https://lingxia-dev.github.io/LingXia/, so `base` is the repo name.
-// A host that serves the site at the root of a domain builds with SITE_URL=https://<domain> BASE_PATH=/ :
+// The site's address. Another one builds with SITE_URL=https://<domain> BASE_PATH=/<path>:
 // every link, the canonical addresses and the install commands follow.
-const SITE = process.env.SITE_URL ?? 'https://lingxia-dev.github.io';
-const BASE = process.env.BASE_PATH ?? '/LingXia';
+const SITE = process.env.SITE_URL ?? 'https://www.lingxia.app';
+const BASE = process.env.BASE_PATH ?? '/';
 const GITHUB = 'https://github.com/LingXia-Dev/LingXia';
 
 export default defineConfig({
