@@ -1086,6 +1086,77 @@ fn a_font_that_loads_reshapes_text_a_handle_drew() {
     );
 }
 
+/// Filled, stroked, measured and drawn off screen, a weight the face lacks grows its outlines by
+/// as much as a text's.
+#[test]
+fn a_bold_the_face_lacks_is_drawn_bolder_wherever_a_canvas_has_text() {
+    use kurbo::Shape;
+    const SIZE: f32 = 48.0;
+    let drawn = |weight: &str| {
+        let mut page = ViewSession::new(&source(
+            "function render(){const c=useCanvas();globalThis.pad=c;return h('canvas',{ref:c,'aria-label':'Pad',style:{width:100,height:100}})}",
+        ))
+        .unwrap();
+        page.register_font("Wide", include_bytes!("wide.ttf").to_vec())
+            .unwrap();
+        painted(&mut page, 100, 100).unwrap();
+        page.eval(&format!(
+            "const font='{weight} {SIZE}px Wide';\
+             pad.draw(ctx=>{{ctx.font=font;ctx.fillText('m',0,60);ctx.strokeText('m',0,60);globalThis.m=ctx.measureText('m')}});\
+             const off=new OffscreenCanvas(100,100).getContext('2d');off.font=font;off.fillText('m',0,60);\
+             globalThis.dark=off.getImageData(0,0,100,100).data.reduce((sum,value)=>sum+value,0)"
+        ))
+        .unwrap();
+        let frame = page.prepare_native(100, 100, 1.0, false, None, Ok).unwrap();
+        let shown = frame.rasterize().unwrap();
+        let shown: u64 = (shown.pixels.data_as_u8_slice().iter())
+            .map(|value| u64::from(*value))
+            .sum();
+        let (mut filled, mut stroked) = (None, None);
+        for item in page.renderer.canvases.get(1).unwrap().items() {
+            match item {
+                crate::scene::canvas::Item::Fill { path, .. } => filled = Some(path.bounding_box()),
+                crate::scene::canvas::Item::Stroke { path, .. } => {
+                    stroked = Some(path.bounding_box())
+                }
+                _ => {}
+            }
+        }
+        let filled = filled.unwrap();
+        assert_eq!(Some(filled), stroked, "{weight}");
+        page.eval(&format!(
+            "const same=(a,b)=>{{if(Math.abs(a-b)>1e-3)throw Error(a+' is not '+b)}};\
+             same(-m.actualBoundingBoxLeft,{});same(m.actualBoundingBoxRight,{});\
+             same(-m.actualBoundingBoxAscent,{});same(m.actualBoundingBoxDescent,{})",
+            filled.x0, filled.x1, filled.y0, filled.y1
+        ))
+        .unwrap();
+        let number = |code: &str| {
+            page.execute(|| {
+                page.context
+                    .eval::<f64>(rong::Source::from_bytes(code))
+                    .map_err(|e| crate::engine::js_error(&page.context, e))
+            })
+            .unwrap()
+        };
+        (filled, shown, number("dark"), number("m.width"))
+    };
+    let (regular, bold) = (drawn("normal"), drawn("bold"));
+    let reach = f64::from(crate::scene::paint::embolden_reach(SIZE));
+    let grown = regular.0.inflate(reach, reach);
+    for (is, wanted) in [
+        (bold.0.x0, grown.x0),
+        (bold.0.y0, grown.y0),
+        (bold.0.x1, grown.x1),
+        (bold.0.y1, grown.y1),
+    ] {
+        assert!((is - wanted).abs() < 0.05, "{:?}, not {grown:?}", bold.0);
+    }
+    assert!(bold.1 != regular.1, "the frame shows it");
+    assert!(bold.2 > regular.2, "off screen: {} {}", bold.2, regular.2);
+    assert_eq!(bold.3, regular.3, "the advance stays, as a text's does");
+}
+
 /// Scratch-card cost: a foil card erased by 400 brush dabs, prepared and rasterized; run with
 /// `--ignored --nocapture` before and after a paint-path change.
 #[test]
