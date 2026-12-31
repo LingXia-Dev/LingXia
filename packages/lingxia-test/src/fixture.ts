@@ -795,6 +795,7 @@ export class LiveFixture implements Fixture {
       noise: noise ? noise.path : null,
       textScale: textScaleSummary(facts?.textScale),
       language: facts?.language ?? subject?.device?.language ?? null,
+      fonts: facts?.fonts ?? null,
       width,
       height,
       at: here,

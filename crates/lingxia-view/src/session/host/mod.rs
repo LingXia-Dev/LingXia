@@ -2602,8 +2602,8 @@ impl<A: PlatformAdapter> ViewHost<A> {
         Ok(self.test_environment_answer())
     }
 
-    /// The pin in force, with the presented frame's text scale table and language, which a
-    /// visual baseline records.
+    /// The pin in force, with the presented frame's text scale table, language and theme fonts,
+    /// which a visual baseline records.
     fn test_environment_answer(&self) -> serde_json::Value {
         let main = self.inner.main();
         let test = main.host_environment.test();
@@ -2618,6 +2618,9 @@ impl<A: PlatformAdapter> ViewHost<A> {
                 .map(|high| if high { "high" } else { "standard" }),
             "textScale": presented.and_then(|env| env.text_scale.clone()),
             "language": presented.map(|env| env.language.clone()),
+            "fonts": presented
+                .and_then(|env| env.scales.as_ref())
+                .and_then(crate::protocol::scales::font_names),
             "glass": main.host_environment.glass_lock().map(crate::scene::glass::GlassTier::name),
         })
     }

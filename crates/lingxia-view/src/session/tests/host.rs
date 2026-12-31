@@ -6364,6 +6364,14 @@ fn the_fonts_of_an_lxapps_theme_are_in_the_first_presented_frame() {
         1,
         "no frame in another font went before"
     );
+    // A visual baseline names the font, and not where it lies.
+    let facts = host
+        .automation_request(&serde_json::json!({"op": "environment", "read": true}))
+        .unwrap();
+    assert_eq!(
+        facts["fonts"],
+        serde_json::json!([["host.ttf"], null, null])
+    );
     drop(host);
     drop(platform);
     drop(worker);
