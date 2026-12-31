@@ -495,6 +495,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     public void resume() {
         nativeGpuActive(true);
         active = true; frozen = false; factsStale(); updateSurfaceVisibility();
+        if (isAttachedToWindow()) requestApplyInsets();
         // A CPU page waited for a surface it can draw on; it has one again.
         if (!gpuEnabled()) requestFrame();
         afterLayout();
@@ -667,7 +668,16 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     /** The core holds the last facts until told they moved; anything {@link #measureFacts} reads says so here. */
     private void factsStale() { if (!destroyed && host != 0) nativeEnvironmentStale(host); }
     // Layout anywhere in the window can move this page or its insets.
-    private final android.view.ViewTreeObserver.OnGlobalLayoutListener layoutMoved = this::factsStale;
+    private int lastKeyboardBottom;
+    private final android.view.ViewTreeObserver.OnGlobalLayoutListener layoutMoved = () -> {
+        factsStale();
+        // A page joining mid-transition may only hear global layout, with unchanged bounds.
+        int bottom = keyboardBottom();
+        if (lastKeyboardBottom != bottom) {
+            lastKeyboardBottom = bottom;
+            if (!destroyed) nativeRedrawBehind(host);
+        }
+    };
     private final android.view.ViewTreeObserver.OnScrollChangedListener scrollMoved = this::factsStale;
     private android.view.ViewTreeObserver movesObserved;
     public long getConnectionGeneration() { return destroyed ? 0 : nativeConnection(host); }
@@ -833,6 +843,8 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         movesObserved.addOnGlobalLayoutListener(layoutMoved);
         movesObserved.addOnScrollChangedListener(scrollMoved);
         // A retained page can come back in another Activity, under other insets and chrome.
+        lastKeyboardBottom = keyboardBottom();
+        requestApplyInsets();
         factsStale();
         startFoldTracking();
         // A page resumed before it was attached hid its surface; only API 24+ re-dispatches
@@ -872,19 +884,25 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         if (!destroyed) nativeEnvironmentChanged(host);
     }
     @Override public android.view.WindowInsets onApplyWindowInsets(android.view.WindowInsets insets) {
+        lastKeyboardBottom = keyboardBottom();
         factsStale();
         // Every page hears the keyboard, in no set order: a hidden one redraws behind the shown one.
         main.post(() -> { if (!destroyed) nativeRedrawBehind(host); });
         return super.onApplyWindowInsets(insets);
     }
+    private int keyboardBottom() {
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            android.view.WindowInsets insets = getRootWindowInsets();
+            return insets == null ? 0 : insets.getInsets(android.view.WindowInsets.Type.ime()).bottom;
+        }
+        // Match the shell's visible-frame fallback on pre-R windows.
+        androidx.core.view.WindowInsetsCompat insets = androidx.core.view.ViewCompat.getRootWindowInsets(this);
+        return insets == null ? 0 : insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime()).bottom;
+    }
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
         super.onMeasure(widthSpec, heightSpec);
         int width = getMeasuredWidth(), height = getMeasuredHeight();
-        android.view.WindowInsets insets = android.os.Build.VERSION.SDK_INT >= 23 ? getRootWindowInsets() : null;
-        boolean keyboard = insets != null && (android.os.Build.VERSION.SDK_INT >= 30
-            ? insets.isVisible(android.view.WindowInsets.Type.ime())
-            : insets.getSystemWindowInsetBottom() > insets.getStableInsetBottom());
-        if (!keyboard || width != unoccludedWidth) {
+        if (keyboardBottom() == 0 || width != unoccludedWidth) {
             unoccludedWidth = width;
             unoccludedHeight = height;
         }
@@ -1086,19 +1104,16 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
 
     private String measureFacts() {
         try {
-            int top = 0, right = 0, bottom = 0, left = 0, keyboard = 0;
+            int top = 0, right = 0, bottom = 0, left = 0, keyboard = keyboardBottom();
             android.view.WindowInsets windowInsets = android.os.Build.VERSION.SDK_INT >= 23 ? getRootWindowInsets() : null;
             if (windowInsets != null) {
                 if (android.os.Build.VERSION.SDK_INT >= 30) {
                     android.graphics.Insets bars = windowInsets.getInsets(
                         android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
                     top = bars.top; right = bars.right; bottom = bars.bottom; left = bars.left;
-                    keyboard = windowInsets.getInsets(android.view.WindowInsets.Type.ime()).bottom;
                 } else {
                     top = windowInsets.getStableInsetTop(); right = windowInsets.getStableInsetRight();
                     bottom = windowInsets.getStableInsetBottom(); left = windowInsets.getStableInsetLeft();
-                    if (windowInsets.getSystemWindowInsetBottom() > bottom)
-                        keyboard = windowInsets.getSystemWindowInsetBottom();
                     if (android.os.Build.VERSION.SDK_INT >= 28 && windowInsets.getDisplayCutout() != null) {
                         android.view.DisplayCutout cutout = windowInsets.getDisplayCutout();
                         top = Math.max(top, cutout.getSafeInsetTop()); right = Math.max(right, cutout.getSafeInsetRight());

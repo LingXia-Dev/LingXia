@@ -572,7 +572,10 @@ class LxAppActivity : AppCompatActivity() {
             mainPane.updateLayoutMargins()
             mainPane.layoutCapsuleButton()
             mainPane.reportSurfaceWidthIfNeeded()
-            if (::aside.isInitialized) aside.layout()
+            if (::aside.isInitialized) {
+                aside.layout()
+                aside.panes.values.forEach { it.updateLayoutMargins() }
+            }
             sheet?.onKeyboardChanged(keyboardVisible)
             insets
         }

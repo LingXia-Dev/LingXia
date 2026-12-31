@@ -1196,6 +1196,8 @@ internal class LxAppPane(
         val navbarState = NativeApi.getNavigationBarState(appId, currentPath)
         if (navbarState != null) {
             updateNavigationBar(navbarState, false, true, currentPath)
+        } else {
+            updateLayoutMargins()
         }
         updatePullToRefreshEnabledForPath(currentPath)
 
