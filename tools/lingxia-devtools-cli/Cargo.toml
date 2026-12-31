@@ -30,6 +30,8 @@ sha2 = "0.11"
 serde_yaml_ng = "0.10"
 # `lxdev test list --grep` without a session.
 regex = "1"
+# Unicode property escapes in test bundles.
+regex-syntax = "0.8"
 # `--visual`: decode shots, encode diffs.
 png = "0.18"
 

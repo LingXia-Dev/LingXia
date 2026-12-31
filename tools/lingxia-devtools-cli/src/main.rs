@@ -9,6 +9,8 @@ mod network;
 mod network_devtools;
 mod pinned;
 mod project;
+#[path = "../../lingxia-cli/src/lxapp/regex_lowering.rs"]
+mod regex_lowering;
 mod runner;
 mod screenshot;
 mod status;

@@ -1708,7 +1708,7 @@ fn transpile_module(
         ..CodegenOptions::default()
     });
     let built = codegen.build(&program);
-    let (code, remaining) = crate::lxapp::regex_lowering::lower(&built.code)
+    let (code, remaining) = crate::lxapp::regex_lowering::lower(&built.code, SourceType::cjs())
         .with_context(|| format!("Failed to lower patterns in {}", path.display()))?;
     if !remaining.is_empty() {
         let mut cursor = built.map.as_ref().map(|map| map.lookup_cursor());

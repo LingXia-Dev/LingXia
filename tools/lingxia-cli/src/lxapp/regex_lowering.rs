@@ -1,4 +1,5 @@
-//! Spells out Unicode property escapes (`\p{…}`, `\P{…}`) in Logic code as code point ranges:
+//! Spells out Unicode property escapes (`\p{…}`, `\P{…}`) in Logic and `lxdev test` code as
+//! code point ranges:
 //! HarmonyOS's JSVM is a V8 without ICU, which rejects them. Covers regular expression literals
 //! and `RegExp` patterns built from fixed text, also around run-time operands.
 
@@ -16,14 +17,14 @@ use regex_syntax::hir::{Class, HirKind};
 const SURROGATES: (u32, u32) = (0xD800, 0xDFFF);
 
 /// Unlowered strings keep their offsets in the original code for source mapping.
-pub(super) fn lower(code: &str) -> Result<(String, Vec<usize>)> {
+pub(super) fn lower(code: &str, source_type: SourceType) -> Result<(String, Vec<usize>)> {
     if !code.contains("p{") && !code.contains("P{") {
         return Ok((code.to_string(), Vec::new()));
     }
     let allocator = Allocator::default();
-    let parsed = Parser::new(&allocator, code, SourceType::cjs()).parse();
+    let parsed = Parser::new(&allocator, code, source_type).parse();
     if !parsed.diagnostics.is_empty() {
-        return Err(anyhow!("built Logic code does not parse"));
+        return Err(anyhow!("built code does not parse"));
     }
     let mut finder = Finder {
         code,
@@ -383,7 +384,7 @@ mod tests {
     #[test]
     fn a_literal_and_a_constructor_lose_their_property_escapes() {
         let code = "const a = /^\\p{Script=Ogham}+$/u;\nconst b = new RegExp(\"[x\\\\p{sc=Ogham}]\", \"gu\");\nconst c = /\\p{L}/;\n";
-        let (lowered, remaining) = lower(code).unwrap();
+        let (lowered, remaining) = lower(code, SourceType::cjs()).unwrap();
         assert!(remaining.is_empty());
         assert!(lowered.contains(&format!("/^[{OGHAM}]+$/u")), "{lowered}");
         assert!(
@@ -399,7 +400,7 @@ mod tests {
     #[test]
     fn a_class_spanning_an_interpolation_takes_the_ranges_as_members() {
         let code = "const p = new RegExp(`([${tokens.join('')}][\\\\p{Script=Ogham}_])` + tail + '\\\\P{Any}', 'gu');";
-        let (lowered, remaining) = lower(code).unwrap();
+        let (lowered, remaining) = lower(code, SourceType::cjs()).unwrap();
         assert!(remaining.is_empty());
         assert_eq!(
             lowered,
@@ -414,7 +415,7 @@ mod tests {
     fn a_v_class_takes_nested_classes_and_a_complement_stays_a_complement() {
         let code = "const p = /[\\p{Script=Ogham}--\\P{Script=Ogham}]/iv;";
         assert_eq!(
-            lower(code).unwrap().0,
+            lower(code, SourceType::cjs()).unwrap().0,
             format!("const p = /[[{OGHAM}]--[^{OGHAM}]]/iv;")
         );
     }
@@ -423,12 +424,12 @@ mod tests {
     fn a_u_complement_is_spelled_out_with_lone_surrogates() {
         let code = "const p = /\\P{Script=Ogham}/u;";
         assert_eq!(
-            lower(code).unwrap().0,
+            lower(code, SourceType::cjs()).unwrap().0,
             "const p = /[\\u{0}-\\u{167F}\\u{169D}-\\u{10FFFF}]/u;"
         );
         let code = "const p = /[\\p{Cs}]/u;";
         assert_eq!(
-            lower(code).unwrap().0,
+            lower(code, SourceType::cjs()).unwrap().0,
             "const p = /[\\u{D800}-\\u{DFFF}]/u;"
         );
     }
@@ -444,7 +445,7 @@ mod tests {
             RegExp('\\p{L}', 'u');
             const text = ['\\p{', '\\P{}', '\\p{not_a_property}', '\\p{l}', '\\\\p{L}'];
         "#;
-        let (_, remaining) = lower(code).unwrap();
+        let (_, remaining) = lower(code, SourceType::cjs()).unwrap();
         assert_eq!(
             remaining,
             [
@@ -458,6 +459,6 @@ mod tests {
     #[test]
     fn an_unknown_property_is_left_for_the_engine_to_name() {
         let code = "const p = /\\p{RGI_Emoji}/v;";
-        assert_eq!(lower(code).unwrap().0, code);
+        assert_eq!(lower(code, SourceType::cjs()).unwrap().0, code);
     }
 }
