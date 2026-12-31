@@ -326,7 +326,7 @@ pub(crate) fn window_controller(
         .or_insert_with(|| {
             std::sync::Arc::new(WindowSurfaceController {
                 window_id: window_id.to_string(),
-                manager: std::sync::Mutex::new(lingxia_surface::SurfaceManager::new(700.0)),
+                manager: std::sync::Mutex::new(lingxia_surface::SurfaceManager::unmeasured(700.0)),
                 native_declarations: std::sync::Mutex::new(HashMap::new()),
                 declared_starts: Default::default(),
                 managed_surface_serializers: ManagedSurfaceSerializers::default(),

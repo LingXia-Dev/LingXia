@@ -22,6 +22,8 @@ pub struct SurfaceManager {
     revision: u64,
     policy: Policy,
     width: f64,
+    /// Whether `width` is the window's own; an assumed width has no say in hysteresis.
+    measured: bool,
     sidebar_width: f64,
     hysteresis: f64,
     size_class: SizeClass,
@@ -49,6 +51,15 @@ impl SurfaceManager {
         Self::with_policy(width, Policy::default())
     }
 
+    /// New manager laid out for an assumed `width` until the first [`Self::set_width`], which
+    /// decides the size class alone.
+    pub fn unmeasured(width: f64) -> Self {
+        Self {
+            measured: false,
+            ..Self::new(width)
+        }
+    }
+
     pub fn with_policy(width: f64, policy: Policy) -> Self {
         Self {
             graph: SurfaceGraph::new(),
@@ -56,6 +67,7 @@ impl SurfaceManager {
             revision: 0,
             policy,
             width,
+            measured: true,
             sidebar_width: 0.0,
             hysteresis: DEFAULT_HYSTERESIS,
             size_class: SizeClass::from_width(width),
@@ -188,7 +200,9 @@ impl SurfaceManager {
     /// after hysteresis, i.e. when the skin must re-derive its layout.
     pub fn set_width(&mut self, width: f64) -> bool {
         self.width = width;
-        let next = SizeClass::resolve(Some(self.size_class), width, self.hysteresis);
+        let held = self.measured.then_some(self.size_class);
+        self.measured = true;
+        let next = SizeClass::resolve(held, width, self.hysteresis);
         let changed = next != self.size_class;
         self.size_class = next;
         self.reconcile_overlay_fallback();
@@ -1545,6 +1559,20 @@ mod tests {
         let shown = plan.floats.into_iter().filter(|float| float.visible);
         shown.map(|float| float.id).collect()
     }
+    #[test]
+    fn the_first_measurement_decides_the_size_class_alone() {
+        for (first, next, class) in [
+            (590.0, 595.0, SizeClass::Compact),
+            (640.0, 590.0, SizeClass::Regular),
+        ] {
+            let mut manager = SurfaceManager::unmeasured(700.0);
+            assert_eq!(manager.size_class(), SizeClass::Regular);
+            manager.set_width(first);
+            assert_eq!(manager.size_class(), class);
+            assert!(!manager.set_width(next));
+        }
+    }
+
     fn desktop(width: f64) -> SurfaceManager {
         let mut m = SurfaceManager::new(width);
         m.set_floats_follow_lxapps(true);

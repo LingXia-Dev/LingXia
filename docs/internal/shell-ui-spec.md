@@ -356,8 +356,9 @@ than its host's maximum (§7.2).
 
 1. **Size class.** `regular` when W ≥ 600, else `compact`. A `regular`
    window stays so until W < 576; the hysteresis lies below 600 only, since
-   600 is the full width of many tablets. Before the
-   first measurement the size class is `compact`.
+   600 is the full width of many tablets. The first measurement decides
+   alone. Until it a page is `compact`; the shell is laid out as `regular`,
+   so what a launch docks is not first shown as an overlay.
 2. **Host kind.**
    - Desktop host form: the desktop shell (§7), in either size class.
    - Mobile host form with smallest width ≥ 600 and size class `regular`: the
