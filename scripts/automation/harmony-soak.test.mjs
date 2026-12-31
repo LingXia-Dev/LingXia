@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { harmonyPlan } from './harmony-local.mjs';
-import { allocation, checkRun, growth, reportSince } from './harmony-soak.mjs';
+import { allocation, checkGrid, checkRun, growth, reportSince } from './harmony-soak.mjs';
 
 test('only a fresh native allocation report counts as a trim', () => {
   const log = { kind: 'log', origin: 'native', timestamp_ms: 10,
@@ -51,4 +51,25 @@ test('compare like post-pressure measurements in their original units, excluding
   assert.deepEqual(growth([sample(1, 100), sample(99, 120), sample(1, 200)]), []);
   assert.throws(() => growth(series(3).slice(1)));
   assert.throws(() => growth([...series(3).slice(1), {}]));
+});
+
+test('Canvas pressure needs all 14 real grid taps in order with a clean host', () => {
+  const id = 'CANVAS-MORE-002';
+  const report = { schema_version: 1, partial: false, total: 14,
+    meta: { args: { showcaseSha: 'head' }, run: { platform: 'harmony', profile: 'isolated',
+      id, repeatEach: '14', retries: '0' } },
+    cases: Array.from({ length: 14 }, (_, i) => ({ id, repeat: i + 1, attempt: 0, app_id: 'lingxia-showcase',
+      status: 'passed', renderers: ['gpu'], assertions: [{ passed: true }],
+      steps: [{ name: 'page.click', status: 'passed', detail: '[data-testid="lab-calls-check"]' }] })) };
+  checkGrid(report, 'head');
+  assert.throws(() => checkGrid(report, 'other'));
+  for (const patch of [{ status: 'skipped' }, { repeat: 1 }, { attempt: 1 }, { flaky: true },
+    { renderers: ['webview'] }, { steps: [] }, { page_health: { events: [{ kind: 'frame_gap' }] } }]) {
+    const bad = structuredClone(report);
+    Object.assign(bad.cases[4], patch);
+    assert.throws(() => checkGrid(bad, 'head'));
+  }
+  const sample = heapAlloc => ({ gpu: { live: 42 }, hostKiB: { gl: 7, native: 7, pss: 28, heapAlloc } });
+  assert.deepEqual(growth([sample(10), sample(20), sample(70_000)], 'canvas'), ['retained growth in heapAlloc']);
+  assert.throws(() => growth([sample(10), sample(), sample(10)], 'canvas'));
 });

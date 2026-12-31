@@ -320,10 +320,14 @@ and USB session alive. Leave Showcase in front and use a fresh output path.
 
 ```sh
 node scripts/automation/harmony-soak.mjs local-phone SERIAL /tmp/nova-soak
+node scripts/automation/harmony-soak.mjs local-phone SERIAL /tmp/nova-grid canvas
 ```
 
-Each of three cycles runs the graphics sequence twice, opens a toast, checks
-the Home round trip, and sends a low-memory event to the Showcase PID only.
+The default mode runs the graphics sequence twice, opens a toast and checks
+the Home round trip in each of three cycles. Canvas mode instead runs 14
+filtered grid interactions per cycle. Both send low-memory events to the
+Showcase PID after each cycle. Canvas mode also fails if heap allocation
+grows by more than 64 MiB between the first and last pressure samples.
 The last graphics run checks that drawing and input still work after reclamation.
 A restart, skipped case, host incident or missing Vulkan report fails the run.
 Keep `steps.jsonl`, `summary.json` and the child directories together. The GPU
