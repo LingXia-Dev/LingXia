@@ -14,8 +14,8 @@ const textIn = node => (node.text ?? '') + (node.children ?? []).map(textIn).joi
 /** How wide text runs, a wide character as two. */
 const widthOf = (text, size) => [...text].reduce((total, char) => total + (char > '\u2e80' ? 2 : 1), 0) * size * CHAR;
 
-/** `height` is the screen's; `stretch` makes all that much taller than laid out, as other fonts would. */
-export function engineLists(page, { height = 760, width = 1100, stretch = 1 } = {}) {
+/** `height` is the screen's; `stretch` makes all that much taller than laid out, as other fonts would; `textScale` is the reader's text size. */
+export function engineLists(page, { height = 760, width = 1100, stretch = 1, textScale = 1 } = {}) {
   const { host } = page;
   const lists = new Map();
   let shown = new Map();
@@ -52,9 +52,9 @@ export function engineLists(page, { height = 760, width = 1100, stretch = 1 } = 
   function sizeOf(node, room, top, found) {
     const { props, tag } = node;
     const [padX, padY] = [px(props, 'paddingLeft', 'paddingRight', 'paddingInlineStart', 'paddingInlineEnd'), stretch * px(props, 'paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth')];
-    let wide = Math.min((room * (props.widthPercent ?? 100)) / 100, props.width ?? Infinity, props.maxWidth ?? Infinity, props.maxWidthCh ? props.maxWidthCh * 8 : Infinity);
+    let wide = Math.min((room * (props.widthPercent ?? 100)) / 100, props.width ?? Infinity, props.maxWidth ?? Infinity, props.maxWidthCh ? props.maxWidthCh * 8 * textScale : Infinity);
     if (tag === 'text' || tag === 'textarea' || tag === 'input') {
-      const [fontSize, lineHeight] = [props.fontSize ?? 15, props.lineHeight ?? 22];
+      const [fontSize, lineHeight] = [textScale * (props.fontSize ?? 15), textScale * (props.lineHeight ?? 22)];
       const isField = tag !== 'text';
       const lines = (isField ? props.inputValue ?? '' : textIn(node)).split('\n').map(line => widthOf(line, fontSize));
       const inner = Math.max(1, wide - padX);

@@ -20,10 +20,15 @@ export const LONG = 600;
 export const MANY_COLUMNS = 12;
 /** Columns that come and go together as a wide table scrolls sideways. */
 export const COLUMN_STEP = 4;
-/** The least height of a table's row and of a line of text, and about the width of a letter, in px. */
-const TABLE_ROW_PX = 35;
+/** The height of a line of text, of one in a table and of one of code, and about the width of a letter, in px. */
 const LINE_PX = 22;
+const CELL_LINE_PX = 18;
+const CODE_LINE_PX = 19.5;
 const CHAR_PX = 7.5;
+/** What is around the lines in a table's row. */
+const ROW_FRAME_PX = 17;
+/** About how wide the column is for text of the usual size; it is counted in characters, so it grows with them. */
+const COLUMN_PX = 540;
 
 /**
  * A screen as blocks are measured on it. Its width counts in steps, so that a window's edge can be dragged a long way on
@@ -36,8 +41,12 @@ export interface Screen {
   readonly textScale: number;
   /** Columns stand one below the other. */
   readonly isStacked: boolean;
-  /** Characters to a line of text. */
+  /** Letters to a line of text; a Chinese character is as wide as two. */
   readonly line: number;
+  /** The heights of a line of text, of one of code and of a table's row of one line, in px; of smaller text `textScale` lowers them with all else. */
+  readonly linePx: number;
+  readonly codeLinePx: number;
+  readonly rowPx: number;
   /** The width of a picture as wide as the text, in px. */
   readonly picture: number;
   /** The most columns built of a table side by side. */
@@ -54,16 +63,21 @@ const screens = new Map<string, Screen>();
 export function screenOf(env: Env, isFullWidth = false, customNodes?: ReadonlyMap<string, number>): Screen {
   const { width, height } = env.viewport;
   const isStacked = env.sizeClass === 'compact' || env.textScale >= 1.35;
-  const steps = Math.ceil((isFullWidth ? width - 32 : Math.min(width - 32, 540)) / (CHAR_PX * env.textScale) / LINE_STEP);
+  const steps = Math.ceil((isFullWidth ? width - 32 : Math.min(width - 32, COLUMN_PX * env.textScale)) / (CHAR_PX * env.textScale) / LINE_STEP);
+  const large = Math.max(1, env.textScale);
+  const rowPx = ROW_FRAME_PX + CELL_LINE_PX * large;
   const across = COLUMN_STEP * Math.ceil(width / 64 / COLUMN_STEP) + 3 * COLUMN_STEP;
   // Of columns that do not fit, how many does not matter.
-  const fitting = Math.min(across, COLUMN_STEP * Math.floor(((ROOM * TABLE_ROW_PX) / (2 * height) - 4) / 2 / COLUMN_STEP));
+  const fitting = Math.min(across, COLUMN_STEP * Math.floor(((ROOM * rowPx) / (2 * height) - 4) / 2 / COLUMN_STEP));
   const weights = `${isStacked} ${env.textScale} ${steps} ${across} ${fitting}${customNodes ? ` ${JSON.stringify([...customNodes].sort())}` : ''}`;
   const key = `${height} ${weights}`;
   const screen = screens.get(key) ?? {
     key, height, isStacked, across, fitting, customNodes,
     textScale: Math.min(1, env.textScale),
     line: Math.max(24, LINE_STEP * steps),
+    linePx: LINE_PX * large,
+    codeLinePx: CODE_LINE_PX * large,
+    rowPx,
     picture: 0.92 * CHAR_PX * env.textScale * Math.max(24, LINE_STEP * (steps - 1)),
     shapes: [...screens.values()].find(each => each.key.endsWith(` ${weights}`))?.shapes ?? new WeakMap<object, Shape>(),
   };
@@ -134,6 +148,11 @@ export function shapeOf(part: Part, screen: Screen): Shape {
   return own;
 }
 
+const wide = /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6]/;
+const narrow = new RegExp(wide.source.replace('[', '[^'), 'g');
+/** How wide `text` runs, in letters: a Chinese, Japanese or Korean character is as wide as two. */
+export const lettersOf = (text: string): number => (wide.test(text) ? text.length + text.replace(narrow, '').length : text.length);
+
 /** The nodes in the `<text>` of `runs`, none for plain words; how many texts it is drawn as, and its lines. */
 function read(runs: readonly Inline[], line: number): { readonly nodes: number; readonly pieces: number; readonly lines: number } {
   let nodes = 0;
@@ -144,7 +163,7 @@ function read(runs: readonly Inline[], line: number): { readonly nodes: number; 
   for (let i = 0; i < runs.length; i++) {
     const run = runs[i];
     if ('text' in run) {
-      length += run.text.length;
+      length += lettersOf(run.text);
       bytes += 3 * run.text.length;
       nodes += run.link === undefined ? 1 : 2;
     } else if ('break' in run) {
@@ -162,10 +181,10 @@ function read(runs: readonly Inline[], line: number): { readonly nodes: number; 
   return { nodes: pieces > 1 && nodes > 0 ? nodes + 2 * pieces : nodes, pieces, lines: lines + Math.floor(Math.max(0, length - 1) / line) };
 }
 
-/** Text in a frame of `nodes` and `px`; small, its marks and links are left out. */
-function text(id: string, runs: readonly Inline[], { nodes, px }: Size, line: number, inside: Partial<Pick<Shape, 'rows' | 'isList' | 'pressed' | 'isAround'>> = {}): Shape {
-  const { nodes: inner, pieces, lines } = read(runs, line);
-  const height = px + LINE_PX * lines;
+/** Text in a frame of `nodes` and `px`, its lines `less` characters shorter than others; small, its marks and links are left out. */
+function text(id: string, runs: readonly Inline[], { nodes, px }: Size, screen: Screen, inside: Partial<Pick<Shape, 'rows' | 'isList' | 'pressed' | 'isAround'>> = {}, less = 0): Shape {
+  const { nodes: inner, pieces, lines } = read(runs, screen.line - less);
+  const height = px + screen.linePx * lines;
   const whole = { nodes: nodes + inner, px: height };
   return shape(whole, { id, small: inner === 0 ? whole : { nodes: nodes + (pieces > 1 ? pieces : 0), px: height }, ...inside });
 }
@@ -199,9 +218,9 @@ export function isWide({ rows }: TableBlock, columns: number, screen: Screen, is
 }
 
 /** The height of a table's row: its words over its whole width, at least one line. */
-function rowPx(row: TableRow, line: number): number {
-  const length = row.cells.reduce((sum, cell) => cell.runs.reduce((total, run) => total + ('text' in run ? run.text.length : 6), sum), 0);
-  return TABLE_ROW_PX + 18 * Math.max(0, Math.floor(length / Math.max(1.15 * line, 20 * row.cells.length)) - 1);
+function rowHeight(row: TableRow, { line, linePx, rowPx }: Screen): number {
+  const length = row.cells.reduce((sum, cell) => cell.runs.reduce((total, run) => total + ('text' in run ? lettersOf(run.text) : 6), sum), 0);
+  return rowPx + (CELL_LINE_PX / LINE_PX) * linePx * Math.max(0, Math.floor(length / Math.max(1.15 * line, 20 * row.cells.length)) - 1);
 }
 
 /** A row of a table: of the cells side by side on a screen, those of the most nodes. */
@@ -216,7 +235,7 @@ function rowShape(row: TableRow, screen: Screen): Shape {
   });
   // On a page that is whole they are all drawn.
   const hidden = cells.reduce((sum, nodes) => sum + nodes, 0) - most;
-  const px = rowPx(row, screen.line);
+  const px = rowHeight(row, screen);
   return shape({ nodes: 4 + most, px }, { id: row.id, hidden, small: { nodes: 4 + 2 * across, px } });
 }
 
@@ -225,22 +244,21 @@ export function tallestTable(table: TableBlock, screen: Screen): number | undefi
   const columns = table.rows.reduce((most, row) => Math.max(most, row.cells.length), 0);
   const across = Math.min(columns, screen.across);
   if (across <= screen.fitting || !isMany(table.rows, screen)) return undefined;
-  const px = Math.floor((0.9 * ROOM * TABLE_ROW_PX) / (2 * (4 + 2 * across)));
-  return table.rows.length * TABLE_ROW_PX > px ? px : undefined;
+  const px = Math.floor((0.9 * ROOM * screen.rowPx) / (2 * (4 + 2 * across)));
+  return table.rows.length * screen.rowPx > px ? px : undefined;
 }
 
 function measure(part: Part, screen: Screen): Shape {
-  const { line } = screen;
   if ('cells' in part) return rowShape(part, screen);
   if (!('type' in part)) {
     const frame = { nodes: 6, px: 6 };
-    return part.blocks ? text(part.id, part.runs, frame, line - 4, stacked(part.blocks, screen)) : text(part.id, part.runs, frame, line - 4);
+    return part.blocks ? text(part.id, part.runs, frame, screen, stacked(part.blocks, screen), 4) : text(part.id, part.runs, frame, screen, {}, 4);
   }
   switch (part.type) {
     case 'paragraph':
-      return text(part.id, part.runs, { nodes: 3, px: 8 }, line);
+      return text(part.id, part.runs, { nodes: 3, px: 8 }, screen);
     case 'heading':
-      return text(part.id, part.runs, { nodes: 3, px: part.level === 1 ? 38 : part.level === 2 ? 18 : 14 }, line);
+      return text(part.id, part.runs, { nodes: 3, px: part.level === 1 ? 38 : part.level === 2 ? 18 : 14 }, screen);
     case 'list':
       return shape({ nodes: 2, px: 8 }, { ...stacked(part.items, screen), isAround: true });
     case 'table': {
@@ -248,17 +266,17 @@ function measure(part: Part, screen: Screen): Shape {
       const rows = part.rows.map(row => shapeOf(row, screen));
       if (px === undefined) return shape({ nodes: 13, px: 18 }, { rows, isList: isMany(part.rows, screen) });
       // It scrolls in its own height, with half of that built above and below.
-      const built = Math.ceil((2 * px) / TABLE_ROW_PX) + 2;
+      const built = Math.ceil((2 * px) / screen.rowPx) + 2;
       const of = (form: 'whole' | 'small') => 12 + built * rows.reduce((most, row) => Math.max(most, row[form].nodes), 0);
       return shape({ nodes: of('whole'), px }, { id: part.id, small: { nodes: of('small'), px } });
     }
     case 'quote':
       return shape({ nodes: 4, px: 16 }, { ...stacked(part.blocks, screen), isAround: true });
     case 'callout':
-      return text(part.id, part.title ?? [], { nodes: 8, px: 46 }, line, { ...stacked(part.blocks, screen), isAround: true });
+      return text(part.id, part.title ?? [], { nodes: 8, px: 46 }, screen, { ...stacked(part.blocks, screen), isAround: true });
     case 'details': {
       const frame = { nodes: 12, px: 40 };
-      return text(part.id, part.summary, frame, line, { ...(part.defaultOpen ? stacked(part.blocks, screen) : { pressed: folded(part.blocks, screen) }), isAround: true });
+      return text(part.id, part.summary, frame, screen, { ...(part.defaultOpen ? stacked(part.blocks, screen) : { pressed: folded(part.blocks, screen) }), isAround: true });
     }
     case 'columns': {
       const inner = part.columns.map(column => shape({ nodes: 1, px: 0 }, stacked(column.blocks, screen)));
@@ -270,12 +288,12 @@ function measure(part: Part, screen: Screen): Shape {
       return isWritten ? shape(small) : shape({ nodes: 11 + nodes, px: px + 32 }, { id: part.id, small, deep: levels / LEVELS_TO_BLOCK });
     }
     case 'code':
-      return codeShape(part);
+      return codeShape(part, screen);
     case 'image': {
-      return withCaption(part, { nodes: 11, px: PICTURE[part.size ?? 'full'] * screen.picture * (part.height && part.width ? part.height / part.width : 0.75) + 16 }, line);
+      return withCaption(part, { nodes: 11, px: PICTURE[part.size ?? 'full'] * screen.picture * (part.height && part.width ? part.height / part.width : 0.75) + 16 }, screen);
     }
     case 'video':
-      return withChapters(withCaption(part, { nodes: 56, px: (screen.picture * 9) / 16 + 16 }, line), part.chapters);
+      return withChapters(withCaption(part, { nodes: 56, px: (screen.picture * 9) / 16 + 16 }, screen), part.chapters);
     case 'audio':
       return withChapters(shape({ nodes: 32, px: 110 }, { id: part.id, pressed: folded(part.transcript, screen) }), part.chapters);
     case 'divider':
@@ -286,7 +304,7 @@ function measure(part: Part, screen: Screen): Shape {
   }
 }
 
-const withCaption = ({ id, caption }: { readonly id: string; readonly caption?: readonly Inline[] }, size: Size, line: number): Shape => (caption && caption.length > 0 ? text(id, caption, size, line) : shape(size, { id }));
+const withCaption = ({ id, caption }: { readonly id: string; readonly caption?: readonly Inline[] }, size: Size, screen: Screen): Shape => (caption && caption.length > 0 ? text(id, caption, size, screen) : shape(size, { id }));
 
 /** How much of the width a picture takes. */
 const PICTURE: Readonly<Record<ImageSize, number>> = { sm: 0.35, md: 0.6, full: 1 };
@@ -298,11 +316,11 @@ function withChapters({ id, whole, small, pressed }: Shape, chapters: readonly M
 }
 
 /** A code block: each part of it is one text of colored runs, or of plain lines. */
-function codeShape(block: CodeBlock): Shape {
+function codeShape(block: CodeBlock, screen: Screen): Shape {
   const { parts } = codeParts(block);
   const marks = block.highlightLines && block.highlightLines.length > 0;
   const rows = parts.map(part => {
-    const px = 19.5 * part.lines.length;
+    const px = screen.codeLinePx * part.lines.length;
     return shape({ nodes: 4 + mostRuns(part, block.language) + (marks ? 1 + part.lines.length : 0), px }, { id: block.id, small: { nodes: 4, px } });
   });
   return shape({ nodes: 14, px: 72 }, { rows, isList: parts.length >= MANY_PARTS });

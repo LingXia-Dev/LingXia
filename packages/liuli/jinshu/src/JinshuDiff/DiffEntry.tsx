@@ -5,7 +5,7 @@ import { plainText } from '../schema/helpers';
 import { compareBlocks, inlineChanges, matchedIds, textWords, wordChanges, type AttributeChange, type BlockDiffEntry, type JinshuDiffMode, type TextChange, type WordDiffSegment } from '../schema/diff';
 import type { Inline, JinshuBlock, ListItem, TableBlock } from '../schema/types';
 import { BlockBody, withSmall, type BlockRenderContext } from '../internal/Blocks';
-import { CHANGE_FRAME, clip, firstOf, isLong, shape, shapeOf, type Clipped, type Screen, type Shape } from '../internal/cost';
+import { CHANGE_FRAME, clip, firstOf, isLong, lettersOf, shape, shapeOf, type Clipped, type Screen, type Shape } from '../internal/cost';
 import { drawText } from '../internal/InlineRuns';
 import { lineOf, runPieces } from '../internal/longText';
 import type { Load } from '../internal/load';
@@ -234,8 +234,8 @@ function measure(entry: ChangeEntry, screen: Screen, mode: JinshuDiffMode, most:
   if (mode === 'inline') {
     const words = wordsOf(entry, mode);
     if (words) {
-      const length = words.reduce((sum, word) => sum + word.text.length, 0);
-      return shape({ nodes: frame.nodes + wordNodes(words), px: frame.px + 22 * Math.ceil(length / screen.line) });
+      const length = words.reduce((sum, word) => sum + lettersOf(word.text), 0);
+      return shape({ nodes: frame.nodes + wordNodes(words), px: frame.px + screen.linePx * Math.ceil(length / screen.line) });
     }
   }
   const { rows, hidden } = partsOf(narrowed(entry.before, entry.after).filter(block => !isEmptyBlock(block)), most / 2);

@@ -582,13 +582,14 @@ import { ALL_SMALL } from ${JSON.stringify(`${linked}/src/internal/plan`)};
 const blocks = ${JSON.stringify(blocks)};
 export function render() { const screen = screenOf(useEnv()); return <page>{blocks.map(block => <view key={block.id}><BlockBody block={block} ctx={{ mode: 'view', screen, small: ALL_SMALL }} /></view>)}</page>; }`, { env });
 
+/** The rows of a page: the children of the element that holds as many as there are blocks. */
+const rowsOf = (page, count) => {
+  const holder = page.queryAll(n => (n.children?.length ?? 0) >= count && n.tag !== 'text').find(n => n.children.length - count <= 2);
+  assert.ok(holder, `${count} rows`);
+  return holder.children.slice(-count);
+};
+
 test('no block or inline takes more than it is weighed at, whole or small, nor stands lower than it is thought to, in any host', async () => {
-  /** The rows of a page: the children of the element that holds as many as there are blocks. */
-  const rowsOf = (page, count) => {
-    const holder = page.queryAll(n => (n.children?.length ?? 0) >= count && n.tag !== 'text').find(n => n.children.length - count <= 2);
-    assert.ok(holder, `${count} rows`);
-    return holder.children.slice(-count);
-  };
   for (const [turn, screen] of [SCREENS[0], SCREENS[2]].entries()) {
     const env = envOf(screen);
     const size = screenOf(env);
@@ -627,6 +628,42 @@ test('no block or inline takes more than it is weighed at, whole or small, nor s
         check('editor', rowsOf(page, blocks.length), 5, whole);
         await checkHeights('editor', page);
         check('small', rowsOf(await bodies(blocks, env), blocks.length), 1, small);
+      }
+    }
+  }
+});
+
+test('text, tables and code are thought about as high as they stand on a phone and a desktop, at every text size, in English and Chinese', async () => {
+  // Both sentences run about equally wide.
+  const languages = {
+    English: ['A limit describes where a function heads as its input approaches a value. ', 'const value = compute(1); // one step'],
+    Chinese: ['极限描述函数在自变量趋近某个值时的走向，例如第3章里用Python画的那条曲线。', 'const value = compute(1); // 第一步'],
+  };
+  for (const [language, [sentence, line]] of Object.entries(languages)) {
+    const doc = createDocument({ blocks: [
+      words('lead'),
+      ...[2, 5, 9, 20].map(n => words(`p${n}`, sentence.repeat(n))),
+      quote([words('q', sentence.repeat(9))], { id: 'quote' }),
+      list('bullet', [listItem(sentence.repeat(9), { id: 'item' })], { id: 'list' }),
+      table(['One', 'Two'], seq(12, row => [String(row), 'Word']), { id: 'table' }),
+      table(['One', 'Two'], seq(6, () => [sentence.repeat(3), sentence.repeat(3)]), { id: 'wordy' }),
+      codeBlock(Array(20).fill(line).join('\n'), { language: 'ts', id: 'code' }),
+    ] });
+    for (const [width, height] of [SCREENS[0], SCREENS[2]]) for (const textScale of [0.85, 1, 1.5, 2]) {
+      const env = { ...envOf([width, height]), textScale };
+      const screen = screenOf(env);
+      for (const [host, page] of [['reader', await reader(doc, '', env)], ['editor', await editor(doc, undefined, '', env)]]) {
+        const lists = engineLists(page, { width, height, textScale });
+        await lists.scrollTo(0);
+        const rows = rowsOf(page, doc.blocks.length);
+        for (const [i, block] of doc.blocks.entries()) {
+          const { marginTop = 0, marginBottom = 0 } = rows[i].props;
+          const stands = lists.heightOf(rows[i]) + marginTop + marginBottom;
+          const thought = shapeOf(block, screen).all.px * screen.textScale;
+          // A line counts in steps of 8 letters; how a table shares its width between its columns is a low guess.
+          const least = block.id === 'wordy' ? 0.6 : 0.75;
+          if (i > 0) assert.ok(thought <= 1.15 * stands && thought >= least * stands, `${block.id} in ${language}, ${host}, ${width} at ${textScale}: ${Math.round(stands)} px high, thought ${Math.round(thought)}`);
+        }
       }
     }
   }
