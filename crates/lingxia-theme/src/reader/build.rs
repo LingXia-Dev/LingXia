@@ -4,13 +4,13 @@
 use std::collections::BTreeMap;
 
 use crate::{
-    About, AppColor, Appearance, ColorUse, Colors, Given, LabelColor, Oklch, Pack, Prefs, Problem,
-    ResolvedTheme, Rgba, Role, ratio_text,
+    About, AppColor, Appearance, ColorUse, Colors, Font, Given, LabelColor, Oklch, Pack, Prefs,
+    Problem, ResolvedTheme, Rgba, Role, ratio_text,
 };
 
 use super::file::{
     self, At, Fault, GROUNDS, Kind, LOOKS, Looks, Own, Owner, PLACES, Paint, RADIUS_STEPS, Radius,
-    Theme, kind_of,
+    Source, Theme, kind_of,
 };
 
 pub fn look_of(appearance: Appearance) -> usize {
@@ -591,15 +591,22 @@ fn own_color(
     })
 }
 
+/// `font` as a pack has it; nothing while a file of it is not packed.
+fn packed(font: &Font<Source>) -> Option<Font> {
+    let files = match font {
+        Font::System => return Some(Font::System),
+        Font::Files(files) => files,
+    };
+    let packed = files.iter().map(|file| match file {
+        Source::Packed(font) => Some(font.clone()),
+        Source::Path(_) => None,
+    });
+    packed.collect::<Option<_>>().map(Font::Files)
+}
+
 fn scales(theme: &Theme, pack: &mut Pack) {
-    let family = &mut pack.typography.family;
-    for (slot, name) in [&mut family.sans, &mut family.serif, &mut family.mono]
-        .into_iter()
-        .zip(&theme.font)
-    {
-        if let Some(name) = name {
-            slot.clone_from(name);
-        }
+    for (slot, face) in pack.font.slots_mut().into_iter().zip(&theme.font) {
+        *slot = face.as_ref().and_then(|face| packed(&face.font));
     }
     for (step, text) in &theme.text {
         let size = pack.typography.scale.entry(step.clone()).or_default();

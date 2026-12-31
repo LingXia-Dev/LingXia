@@ -1452,10 +1452,7 @@ impl DevServerState {
             || previous_pack
                 .as_ref()
                 .zip(pack.as_ref())
-                .is_some_and(|(prev, pack)| {
-                    prev.typography.family != pack.typography.family
-                        || prev.colors.keys().ne(pack.colors.keys())
-                });
+                .is_some_and(|(prev, pack)| prev.colors.keys().ne(pack.colors.keys()));
         let shipped = match &pack {
             Some(pack) => serde_json::to_string(pack)
                 .map_err(anyhow::Error::from)

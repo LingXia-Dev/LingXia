@@ -5316,8 +5316,8 @@ export type ThemeLooks<T> = {
 
 /** Complete settings in theme file units. Every text size includes its line height. */
 export interface ThemeSettings {
-  /** The family for each face. */
-  font: Record<'sans' | 'serif' | 'mono', string>;
+  /** Whose font each face draws in. */
+  font: Record<'mono' | 'sans' | 'serif', 'product' | 'system'>;
   /** Size and line height as numbers without units, such as '15/22', in pixels. */
   'text-size': Record<'xs' | 'sm' | 'base' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl', string>;
   /** Corner radii in pixels. */
@@ -5432,14 +5432,14 @@ export interface ThemeFile {
   'accent'?: ThemePaint | ThemeLooks<ThemePaint>;
   /** The other colors, and colors of your own. Grounds, lines and text name their look. A look you name is used exactly. High contrast may move it. */
   'colors'?: ThemeFileColors;
-  /** The faces of text. "system" is the platform's own. */
+  /** The fonts of text. "system" leaves the product's font for the platform's. */
   'font'?: {
-    /** Text; `font-sans`. "system", or a family that the lxapps wearing this theme declare with `@font-face`. */
-    'sans'?: string;
-    /** `font-serif`. "system", or a family that the lxapps wearing this theme declare with `@font-face`. */
-    'serif'?: string;
-    /** Code; `font-mono`. "system", or a family that the lxapps wearing this theme declare with `@font-face`. */
-    'mono'?: string;
+    /** Code; `font-mono`. */
+    'mono'?: 'system';
+    /** Text; `font-sans`. */
+    'sans'?: 'system';
+    /** `font-serif`. */
+    'serif'?: 'system';
   };
   /** The sizes of text, each with the height of its line: "16/24". The colors of text are in `colors`. */
   'text-size'?: {

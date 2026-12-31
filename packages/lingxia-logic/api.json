@@ -20676,10 +20676,10 @@
         },
         {
           "name": "font",
-          "type": "{ sans?: string; serif?: string; mono?: string; } | undefined",
+          "type": "{ mono?: \"system\"; sans?: \"system\"; serif?: \"system\"; } | undefined",
           "required": false,
-          "summary": "The faces of text.",
-          "description": "The faces of text. \"system\" is the platform's own."
+          "summary": "The fonts of text.",
+          "description": "The fonts of text. \"system\" leaves the product's font for the platform's."
         },
         {
           "name": "text-size",
@@ -20805,25 +20805,25 @@
       "description": "",
       "fields": [
         {
+          "name": "mono",
+          "type": "\"system\" | undefined",
+          "required": false,
+          "summary": "Code; `font-mono`.",
+          "description": "Code; `font-mono`."
+        },
+        {
           "name": "sans",
-          "type": "string | undefined",
+          "type": "\"system\" | undefined",
           "required": false,
           "summary": "Text; `font-sans`.",
-          "description": "Text; `font-sans`. \"system\", or a family that the lxapps wearing this theme declare with `@font-face`."
+          "description": "Text; `font-sans`."
         },
         {
           "name": "serif",
-          "type": "string | undefined",
+          "type": "\"system\" | undefined",
           "required": false,
           "summary": "`font-serif`.",
-          "description": "`font-serif`. \"system\", or a family that the lxapps wearing this theme declare with `@font-face`."
-        },
-        {
-          "name": "mono",
-          "type": "string | undefined",
-          "required": false,
-          "summary": "Code; `font-mono`.",
-          "description": "Code; `font-mono`. \"system\", or a family that the lxapps wearing this theme declare with `@font-face`."
+          "description": "`font-serif`."
         }
       ],
       "source": "src/generated/logic.ts:5436"
@@ -21428,10 +21428,10 @@
       "fields": [
         {
           "name": "font",
-          "type": "Record<\"sans\" | \"serif\" | \"mono\", string>",
+          "type": "Record<\"mono\" | \"sans\" | \"serif\", \"system\" | \"product\">",
           "required": true,
-          "summary": "The family for each face.",
-          "description": "The family for each face."
+          "summary": "Whose font each face draws in.",
+          "description": "Whose font each face draws in."
         },
         {
           "name": "text-size",

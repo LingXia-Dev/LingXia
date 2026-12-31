@@ -1029,35 +1029,137 @@
       "suggestSortText": "03"
     },
     "font": {
-      "description": "The faces of text. \"system\" is the platform's own.",
+      "description": "The fonts of text: files by their path from this one. A character is taken from the first file that has it, at last from the system's font. \"system\" is the platform's own.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "sans": {
-          "description": "Text; `font-sans`. \"system\", or a family that the lxapps wearing this theme declare with `@font-face`.",
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 64,
-          "pattern": "^[^,]+$",
-          "patternErrorMessage": "One family, or \"system\".",
+          "description": "Text; `font-sans`. Left out: the system's.",
+          "errorMessage": "A .ttf or .otf file such as \"./fonts/brand.ttf\", a list of them, or \"system\".",
+          "anyOf": [
+            {
+              "enum": [
+                "system"
+              ]
+            },
+            {
+              "type": "string",
+              "pattern": "^\\.\\.?/.*\\.([tT][tT][fF]|[oO][tT][fF])$",
+              "patternErrorMessage": "A .ttf or .otf file such as \"./fonts/brand.ttf\", a list of them, or \"system\"."
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^\\.\\.?/.*\\.([tT][tT][fF]|[oO][tT][fF])$",
+                "patternErrorMessage": "A .ttf or .otf file such as \"./fonts/brand.ttf\", a list of them, or \"system\"."
+              }
+            }
+          ],
+          "defaultSnippets": [
+            {
+              "label": "\"./…\"",
+              "body": "./$1"
+            },
+            {
+              "label": "[\"./…\"]",
+              "body": [
+                "./$1"
+              ]
+            },
+            {
+              "label": "\"system\"",
+              "body": "system"
+            }
+          ],
           "suggestSortText": "01"
         },
         "serif": {
-          "description": "`font-serif`. \"system\", or a family that the lxapps wearing this theme declare with `@font-face`.",
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 64,
-          "pattern": "^[^,]+$",
-          "patternErrorMessage": "One family, or \"system\".",
+          "description": "`font-serif`. Left out: the system's.",
+          "errorMessage": "A .ttf or .otf file such as \"./fonts/brand.ttf\", a list of them, or \"system\".",
+          "anyOf": [
+            {
+              "enum": [
+                "system"
+              ]
+            },
+            {
+              "type": "string",
+              "pattern": "^\\.\\.?/.*\\.([tT][tT][fF]|[oO][tT][fF])$",
+              "patternErrorMessage": "A .ttf or .otf file such as \"./fonts/brand.ttf\", a list of them, or \"system\"."
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^\\.\\.?/.*\\.([tT][tT][fF]|[oO][tT][fF])$",
+                "patternErrorMessage": "A .ttf or .otf file such as \"./fonts/brand.ttf\", a list of them, or \"system\"."
+              }
+            }
+          ],
+          "defaultSnippets": [
+            {
+              "label": "\"./…\"",
+              "body": "./$1"
+            },
+            {
+              "label": "[\"./…\"]",
+              "body": [
+                "./$1"
+              ]
+            },
+            {
+              "label": "\"system\"",
+              "body": "system"
+            }
+          ],
           "suggestSortText": "02"
         },
         "mono": {
-          "description": "Code; `font-mono`. \"system\", or a family that the lxapps wearing this theme declare with `@font-face`.",
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 64,
-          "pattern": "^[^,]+$",
-          "patternErrorMessage": "One family, or \"system\".",
+          "description": "Code; `font-mono`. Left out: the system's.",
+          "errorMessage": "A .ttf or .otf file such as \"./fonts/brand.ttf\", a list of them, or \"system\".",
+          "anyOf": [
+            {
+              "enum": [
+                "system"
+              ]
+            },
+            {
+              "type": "string",
+              "pattern": "^\\.\\.?/.*\\.([tT][tT][fF]|[oO][tT][fF])$",
+              "patternErrorMessage": "A .ttf or .otf file such as \"./fonts/brand.ttf\", a list of them, or \"system\"."
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^\\.\\.?/.*\\.([tT][tT][fF]|[oO][tT][fF])$",
+                "patternErrorMessage": "A .ttf or .otf file such as \"./fonts/brand.ttf\", a list of them, or \"system\"."
+              }
+            }
+          ],
+          "defaultSnippets": [
+            {
+              "label": "\"./…\"",
+              "body": "./$1"
+            },
+            {
+              "label": "[\"./…\"]",
+              "body": [
+                "./$1"
+              ]
+            },
+            {
+              "label": "\"system\"",
+              "body": "system"
+            }
+          ],
           "suggestSortText": "03"
         }
       },

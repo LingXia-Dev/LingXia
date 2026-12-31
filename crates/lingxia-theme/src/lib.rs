@@ -5,6 +5,7 @@ mod color;
 mod colorspace;
 mod derive;
 mod fit;
+mod font;
 mod generated;
 mod give;
 mod glass;
@@ -26,6 +27,7 @@ pub use color::{
 };
 pub use colorspace::{ColorSpace, HueMethod, mix_rgba};
 pub use fit::{fit, fit_solid, fit_status, label_on};
+pub use font::{FONTS_DIR, Font, Fonts, PackedFont, Worn, with_host_fonts};
 pub use generated::{COMPOSITE_CONTRAST, CONTRAST, ROLE_COUNT, Role, SCALE_STEPS, Tier};
 pub use give::{Given, Why, give_way, gives_way};
 pub use glass::GlassMode;
@@ -115,6 +117,9 @@ pub struct Pack {
     pub accent: Option<Accent>,
     #[serde(default, rename = "type")]
     pub typography: Typography,
+    /// Left out where the theme says nothing, for [`with_host_fonts`] to fill in.
+    #[serde(default, skip_serializing_if = "Fonts::is_empty")]
+    pub font: Fonts,
     #[serde(default)]
     pub shape: Shape,
     #[serde(default)]
@@ -237,13 +242,14 @@ pub struct Accent {
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
 #[serde(deny_unknown_fields, default)]
 pub struct Typography {
+    #[serde(skip_serializing_if = "Families::is_system")]
     pub family: Families,
     pub scale: BTreeMap<String, f32>,
     pub leading: BTreeMap<String, f32>,
 }
 
-/// The faces `sans-serif`, `serif` and `monospace` draw in: a family the lxapp declares with
-/// `@font-face`, or `system` for the platform's. `system-ui` and `ui-*` stay the platform's.
+/// The faces a pack of 0.41 names for `sans-serif`, `serif` and `monospace`: a family the lxapp
+/// declares with `@font-face`, or `system`. Builds write [`Pack::font`] instead.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields, default)]
 pub struct Families {
@@ -267,6 +273,10 @@ impl Default for Families {
 pub const SYSTEM_FAMILY: &str = "system";
 
 impl Families {
+    fn is_system(&self) -> bool {
+        self.declared().iter().all(Option::is_none)
+    }
+
     /// Each slot's declared family, `None` for the platform's.
     pub fn declared(&self) -> [Option<&str>; 3] {
         [&self.sans, &self.serif, &self.mono]

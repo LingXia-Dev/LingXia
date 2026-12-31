@@ -63,8 +63,17 @@ fn settings(pack: &Pack) -> Value {
         .map(|step| (step, pack.shape.radius[step]))
         .collect();
     let motion = &pack.motion;
+    // Which files they are is nothing an lxapp learns.
+    let fonts: BTreeMap<_, _> = file::SLOTS
+        .into_iter()
+        .zip(pack.font.slots())
+        .map(|(slot, font)| match font {
+            Some(crate::Font::Files(_)) => (slot, "product"),
+            _ => (slot, crate::SYSTEM_FAMILY),
+        })
+        .collect();
     serde_json::json!({
-        "font": text.family, "text-size": sizes, "radius": corners,
+        "font": fonts, "text-size": sizes, "radius": corners,
         "glass": pack.glass.unwrap_or(crate::GlassMode::Auto), "spacing": pack.space.unit,
         "duration": {"fast": motion.fast, "base": motion.base, "slow": motion.slow},
         "ease": {"standard": motion.easing, "enter": motion.enter, "exit": motion.exit}
@@ -222,6 +231,32 @@ pub fn prune(value: &mut Value) {
     }
 }
 
+/// Takes out of a preference's `font` what is not `"system"`, with one fault each.
+fn only_system(font: &mut Node, faults: &mut Vec<Fault>) {
+    let mut refuse = |line, what: &str| {
+        faults.push(Fault {
+            at: file::At { file: 0, line },
+            text: format!(
+                "{what} in a theme preference can only be \"{}\"; font files are the product's to choose",
+                crate::SYSTEM_FAMILY
+            ),
+        });
+    };
+    let Json::Object(slots) = &mut font.value else {
+        refuse(font.line, "each of sans, serif and mono under font");
+        font.value = Json::Object(Vec::new());
+        return;
+    };
+    slots.retain(|slot| {
+        let fits = !file::SLOTS.contains(&&*slot.key)
+            || matches!(&slot.node.value, Json::Text(text) if text == crate::SYSTEM_FAMILY);
+        if !fits {
+            refuse(slot.node.line, &format!("font.{}", slot.key));
+        }
+        fits
+    });
+}
+
 fn merged(base: &Theme, value: &Value) -> (Theme, Vec<Field>, Vec<Fault>) {
     if value.to_string().len() > MAX_BYTES {
         let fault = Fault {
@@ -252,6 +287,9 @@ fn merged(base: &Theme, value: &Value) -> (Theme, Vec<Field>, Vec<Fault>) {
             }
             true
         });
+        for entry in entries.iter_mut().filter(|entry| entry.key == "font") {
+            only_system(&mut entry.node, &mut faults);
+        }
     }
     let (choice, _) = file::read_file(&root, Owner::Host, 0, &mut faults);
     let mut theme = base.clone();

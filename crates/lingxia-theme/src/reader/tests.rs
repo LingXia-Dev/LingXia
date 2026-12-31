@@ -109,7 +109,8 @@ fn invalid_fields_keep_their_names() {
         (json!({"duration":{"slow":-1}}), "duration.slow"),
         (json!({"text-size":{"base":1e-300}}), "text-size.base"),
         (json!({"spacing":1e-300}), "spacing"),
-        (json!({"font":{"sans":"中".repeat(22)}}), "font.sans"),
+        (json!({"font":{"sans":"Brand Sans"}}), "font.sans"),
+        (json!({"font":{"mono":["./fonts/brand.ttf"]}}), "font.mono"),
     ] {
         let (_, check) = preference(&Theme::default(), "base", &input);
         let issue = json!(&check.problems[0]);
@@ -132,6 +133,38 @@ fn invalid_fields_keep_their_names() {
         assert!(issue.get("setting").is_none());
         assert!(repair(&Theme::default(), &input, None).unwrap().is_none());
     }
+}
+
+#[test]
+fn a_preference_hears_once_that_a_font_is_only_the_systems() {
+    let only = |what: &str| {
+        format!(
+            "{what} in a theme preference can only be \"system\"; \
+             font files are the product's to choose"
+        )
+    };
+    for font in [
+        json!("Brand Sans"),
+        json!("./fonts/brand.ttf"),
+        json!(["Brand Sans", "./a.woff2"]),
+        json!(12),
+    ] {
+        let (_, check) = preference(&Theme::default(), "base", &json!({"font":{"sans":font}}));
+        let said: Vec<_> = check.problems.iter().map(|p| &*p.message).collect();
+        assert_eq!(said, [only("font.sans")]);
+    }
+    let (_, check) = preference(&Theme::default(), "base", &json!({"font":"Brand Sans"}));
+    assert_eq!(check.problems.len(), 1);
+    assert_eq!(
+        check.problems[0].message,
+        only("each of sans, serif and mono under font")
+    );
+    let (_, check) = preference(
+        &Theme::default(),
+        "base",
+        &json!({"font":{"mono":"system"}}),
+    );
+    check.result().unwrap();
 }
 
 #[test]
@@ -403,10 +436,12 @@ fn automatic_grounds_follow_the_accent() {
 
 #[test]
 fn previews_include_complete_file_values_and_nonblocking_advice() {
-    let base = written(
+    let mut base = written(
         json!({"radius":12,"font":{"mono":"system"},"text-size":{"base":"16/24"},
         "duration":{"fast":90},"ease":{"exit":"linear"},"spacing":5,"glass":"solid"}),
     );
+    let secret = crate::PackedFont::new(&"1".repeat(64), "ttf").unwrap();
+    base.font[0] = Some(crate::Font::Files(vec![file::Source::Packed(secret)]).into());
     let (_, sample) = accepted(
         &base,
         json!({"accent":{"light":"#c93434"},"radius":{"sm":1}}),
@@ -426,7 +461,10 @@ fn previews_include_complete_file_values_and_nonblocking_advice() {
     assert_eq!(values["radius"].as_object().unwrap().len(), 6);
     assert_eq!(values["radius"]["lg"].as_f64(), Some(12.0));
     assert_eq!(values["radius"]["sm"].as_f64(), Some(1.0));
-    assert_eq!(values["font"]["serif"], "system");
+    assert_eq!(
+        values["font"],
+        json!({"sans":"product","serif":"system","mono":"system"})
+    );
     assert_eq!(values["duration"]["fast"], 90);
     assert_eq!(values["duration"]["slow"], 300);
     assert_eq!(values["ease"]["exit"], "linear");
@@ -937,4 +975,59 @@ fn the_reader_limits_the_size_of_a_preference() {
     let (_, check) = preference(&Theme::default(), "base", &value);
     assert!(check.result().unwrap_err().contains("64 KB"));
     assert_eq!(repair(&Theme::default(), &value, None).unwrap(), None);
+}
+
+#[test]
+fn a_font_file_that_cannot_be_used_is_said_at_its_line() {
+    let read = |font: &str| {
+        let root = json::parse(&format!("{{ \"font\": {{ \"sans\":\n{font} }} }}")).unwrap();
+        let mut faults = vec![];
+        let (theme, _) = file::read_file(&root, Owner::Host, 0, &mut faults);
+        let faults: Vec<_> = faults
+            .into_iter()
+            .map(|fault| (fault.at.line, fault.text))
+            .collect();
+        (theme.font[0].clone().map(|face| face.font), faults)
+    };
+    let said = |line, text: &str| (None, vec![(line, format!("font.sans: {text}"))]);
+    assert_eq!(
+        read(r#""Brand Sans""#),
+        said(
+            2,
+            r#""Brand Sans" is not a file; write "./…" or "../…", or "system""#
+        )
+    );
+    assert_eq!(
+        read("[\"./a.ttf\",\n\"../fonts/brand.woff2\"]"),
+        said(3, "brand.woff2 cannot be used; convert it to .ttf or .otf")
+    );
+    assert_eq!(
+        read(r#""./cjk.ttc""#),
+        said(
+            2,
+            "cjk.ttc holds several fonts; extract the one you need to .ttf or .otf"
+        )
+    );
+    assert_eq!(read(r#"["./a.ttf", "system"]"#).0, None);
+    assert_eq!(read("[]").1.len(), 1);
+    assert_eq!(read(r#""system""#), (Some(crate::Font::System), vec![]));
+    let files = ["../a.TTF", "./b.otf"].map(|path| file::Source::Path(path.to_owned()));
+    assert_eq!(
+        read(r#"["../a.TTF", "./b.otf"]"#),
+        (Some(crate::Font::Files(files.to_vec())), vec![])
+    );
+}
+
+#[test]
+fn a_file_on_top_takes_over_only_the_fonts_it_writes() {
+    let mut theme = written(json!({"font":{"sans":"./base.ttf","mono":"./mono.ttf"}}));
+    theme.take(written(json!({"font":{"sans":"system"}})));
+    let unpacked = build::ship(&theme, Owner::Host, "t").font;
+    assert_eq!(unpacked.slots(), [Some(&crate::Font::System), None, None]);
+    let mono = crate::PackedFont::new(&"1".repeat(64), "ttf").unwrap();
+    theme.font[2] = Some(crate::Font::Files(vec![file::Source::Packed(mono.clone())]).into());
+    let pack = build::ship(&theme, Owner::Host, "t");
+    assert_eq!(pack.font.slots()[0], Some(&crate::Font::System));
+    assert_eq!(pack.font.slots()[1], None);
+    assert_eq!(pack.font.slots()[2].unwrap().files(), [mono]);
 }
