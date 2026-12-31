@@ -1,5 +1,5 @@
 import { definePage, lx, type AppearancePreference } from '@lingxia/logic';
-import { appState, publicIp } from '../../logic/app';
+import { appState } from '../../logic/app';
 
 export default definePage({
   data: {
@@ -13,7 +13,6 @@ export default definePage({
   // Showcase is its host's Control app, so it reads and sets the product-wide preferences;
   // the scheme and language it renders in arrive as `env.appearance` and `env.language`.
   follow: {
-    publicIp,
     appearancePreference: lx.control.preferences.appearance,
     languagePreference: lx.control.preferences.language,
   },

@@ -5,7 +5,7 @@ import {
   type OpenLink,
   type SidebarAction,
 } from '@lingxia/logic';
-import { appState, publicIp } from './logic/app';
+import { appState } from './logic/app';
 import { openFeedback } from './logic/feedback';
 
 const PRODUCT_LINK_PREFIX = '/showcase/';
@@ -105,8 +105,6 @@ export default defineApp({
     lx.app.update.onError((failure) => {
       console.warn('Update failed', failure);
     });
-    // Not awaited: the first page's onLoad waits for onLaunch.
-    void lookUpPublicIp();
   },
   onShow() {
     appState.lifecycle.shows++;
@@ -120,18 +118,3 @@ export default defineApp({
     return link ? targetOfLink(link) : undefined;
   },
 });
-
-async function lookUpPublicIp(): Promise<void> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 10_000);
-  try {
-    const response = await fetch('https://api64.ipify.org?format=json', { signal: controller.signal });
-    if (!response.ok) throw new Error(`public IP lookup: HTTP ${response.status}`);
-    publicIp.set(((await response.json()) as { ip: string }).ip);
-  } catch (error) {
-    console.warn('public IP lookup failed', error);
-    publicIp.set(null);
-  } finally {
-    clearTimeout(timeout);
-  }
-}

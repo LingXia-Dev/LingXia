@@ -1263,14 +1263,6 @@
     "defaultMessage": "👋 Hello {name}! (#{count})\n\n🌍 Greetings from appservice powered by Rust and JS engine\n🕒 {at, time, medium}",
     "description": "Reply after a greeting; name = who was greeted, count = greetings so far, at = when."
   },
-  "home.ipLoading": {
-    "defaultMessage": "Looking up…",
-    "description": "Shown in place of the public IP address while it is being looked up."
-  },
-  "home.ipUnavailable": {
-    "defaultMessage": "Network information unavailable",
-    "description": "Shown in place of the public IP address when the lookup failed."
-  },
   "home.language": {
     "defaultMessage": "Language",
     "description": "Text on the home page."
@@ -1289,10 +1281,6 @@
   },
   "home.languageZh": {
     "defaultMessage": "中文",
-    "description": "Text on the home page."
-  },
-  "home.myIp": {
-    "defaultMessage": "My IP",
     "description": "Text on the home page."
   },
   "home.nameLabel": {
