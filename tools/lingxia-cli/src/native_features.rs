@@ -49,7 +49,6 @@ fn expand(feature: &str, platform: &str) -> Vec<String> {
         "devtools" => vec![
             "lingxia/devtool".into(),
             "lingxia-control-runtime/dev-bridge".into(),
-            "lingxia-control-runtime/browser".into(),
             "lingxia-control-runtime/test-runtime".into(),
         ],
         "realtime-capture" => vec!["lingxia/realtime-capture".into()],
@@ -98,6 +97,16 @@ pub fn cargo_features(features: &[String], platform: &str) -> Vec<String> {
                 out.push(name);
             }
         }
+    }
+    // `lxdev browser` drives WebView tabs, and its half in the host links the engine: a dev build
+    // of a host without WebView goes without it, as the product does.
+    let dev_browser = "lingxia-control-runtime/browser";
+    let on = |name: &str| out.iter().any(|feature| feature == name);
+    if on("lingxia-control-runtime/dev-bridge")
+        && (on("lingxia/webview") || on("lingxia/browser-shell"))
+        && !on(dev_browser)
+    {
+        out.push(dev_browser.to_string());
     }
     out
 }
@@ -490,6 +499,23 @@ mod tests {
             cargo_features(&["standard".into(), "webview".into()], "windows");
         assert!(windows_with_webview.contains(&"lingxia/webview".to_string()));
         assert!(windows_with_webview.contains(&"lingxia-windows-sdk/webview".to_string()));
+    }
+
+    #[test]
+    fn a_dev_build_links_the_browser_automation_only_with_webview() {
+        let browser = "lingxia-control-runtime/browser".to_string();
+        for platform in PLATFORMS {
+            let without = cargo_features(&["standard".into(), "devtools".into()], platform);
+            assert!(!without.contains(&browser), "{platform}: {without:?}");
+            for order in [["webview", "devtools"], ["devtools", "webview"]] {
+                let with = cargo_features(&order.map(String::from), platform);
+                assert_eq!(
+                    with.iter().filter(|f| **f == browser).count(),
+                    1,
+                    "{platform}: {with:?}"
+                );
+            }
+        }
     }
 
     /// One declared capability turns on both halves; forgetting the second builds a host
