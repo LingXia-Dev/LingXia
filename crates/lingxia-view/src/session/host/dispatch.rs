@@ -499,6 +499,14 @@ impl<A: PlatformAdapter> Inner<A> {
                         session.choose_option(commit, &identity, index, &value)
                     }),
                 ),
+                Dispatch::HeldSpace {
+                    identity,
+                    handle,
+                    held,
+                } => self.hear(
+                    page,
+                    Box::new(move |session| session.held_space(&identity, handle, held)),
+                ),
                 Dispatch::EditorKey {
                     commit,
                     handle,

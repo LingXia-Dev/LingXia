@@ -344,6 +344,8 @@ export interface Locator {
   selectOption(value: string, options?: ActionOptions): Promise<void>;
   type(text: string, options?: InputOptions): Promise<void>;
   press(key: string, options?: InputOptions): Promise<void>;
+  /** Hold Space on the focused editor until run finishes, even if it throws. */
+  holdKey(key: "Space", run: () => void | Promise<void>): Promise<void>;
   /** Take keyboard focus from the match when it holds it: an editor hears its blur and the keyboard goes. */
   blur(options?: InputOptions): Promise<void>;
   /** Pick the match at `index` (of the filtered matches, after `.filter()`). */
@@ -746,6 +748,7 @@ export interface SwipeOptions {
 }
 
 export interface DragOptions {
+  button?: "primary" | "middle";
   dx: number;
   dy: number;
   /** Default 500 ms. */

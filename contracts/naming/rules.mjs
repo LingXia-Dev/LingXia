@@ -208,6 +208,8 @@ export const standardTypes = new Map([
   ...['CanvasCompositeOperation', 'CanvasContext', 'CanvasGradient', 'CanvasMatrix', 'CanvasPathMethods', 'CanvasPattern', 'ImageData', 'Path2D', 'TextMetrics']
     .map(name => [name, 'the Canvas 2D API']),
   ...['ArrowChord', 'PlainArrowKey', 'EdgeKeyName', 'EditingKeyName', 'EditorKeyName', 'KeyChordName', 'KeyCommandKey', 'KeyCommandName', 'KeyLetter', 'KeyDigit', 'RemoteKeyName', 'MediaKeyName'].map(name => [name, "KeyboardEvent's key names"]),
+  ['HeldKeyName', "KeyboardEvent.code names a physical key"],
+  ['HeldKeyEvent', "KeyboardEvent.code names the physical key in key"],
   ...['AudioContext', 'AudioContextState', 'AudioNode', 'AudioParam', 'AudioBuffer', 'AudioScheduledSourceNode', 'AudioBufferSourceNode',
     'OscillatorNode', 'GainNode', 'StereoPannerNode', 'PannerNode', 'BiquadFilterNode', 'BiquadFilterType', 'DynamicsCompressorNode',
     'AudioDestinationNode', 'AudioListener'].map(name => [name, 'the Web Audio API']),
@@ -228,6 +230,7 @@ export const standardProps = new Map([
   ['enterKeyHint', "HTML's enterkeyhint"],
   ['autoCapitalize', "HTML's autocapitalize"],
   ['closedBy', "HTML's dialog closedby"],
+  ['heldKeys', "KeyboardEvent.code names the physical keys an editor takes"],
   ['keys', "KeyboardEvent's key names an editor takes"],
 ]);
 export const isStandardProp = name => ariaName.test(name) || standardProps.has(name);

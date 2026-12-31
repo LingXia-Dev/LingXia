@@ -221,6 +221,9 @@ test('a disabled or read-only field hears no undo', () => {
 });
 
 const refused = [
+  [{ keys: { Space: none } }, 'keys={{ Space() {} }}', 'Space belongs in heldKeys. Use heldKeys={{ Space: ({ held }) => {} }}'],
+  [{ heldKeys: { Enter: none } }, 'heldKeys={{ Enter() {} }}', 'heldKeys maps Space to a function'],
+  [{ heldKeys: { Space: true } }, 'heldKeys={{ Space: true }}', 'heldKeys maps Space to a function'],
   [{ onUndo: none }, 'onUndo={() => {}}', 'onUndo needs onRedo: who takes undo takes redo'],
   [{ onRedo: none }, 'onRedo={() => {}}', 'onRedo needs onUndo: who takes redo takes undo'],
   [{ canUndo: false }, 'canUndo={false}', 'canUndo needs onUndo; without it the field knows its own steps'],

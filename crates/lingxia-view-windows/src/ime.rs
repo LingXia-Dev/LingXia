@@ -298,7 +298,7 @@ impl Ime {
     }
 
     pub(crate) fn key_up(&self, vk: u16) {
-        self.state().held.key_up(u32::from(vk));
+        self.state().held.key_up(u32::from(vk), None);
     }
 
     pub(crate) fn keys_up(&self) {

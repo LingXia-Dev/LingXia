@@ -28,11 +28,44 @@ test('onPointer hears each event as a frozen object with its timeStamp; pointerA
   assert.equal(byId(nodes, 'both').props.pointerHold, undefined);
   assert.equal(byId(nodes, 'plain').props.onPointer, undefined, 'an element without the prop sends nothing');
   // The host's own keys reach the page under the web's names, every modifier key present.
-  const event = { phase: 'move', x: 12.5, y: -3, width: 300, height: 120, pointer: 'touch', shift: true };
+  const event = { phase: 'move', x: 12.5, y: -3, width: 300, height: 120, pointer: 'touch', button: 'primary', shift: true };
   assert.equal(dispatch(byId(nodes, 'both').props.onPointer, JSON.stringify(event), 1234), true);
-  assert.deepEqual(seen, [{ phase: 'move', x: 12.5, y: -3, width: 300, height: 120, pointerType: 'touch',
+  assert.deepEqual(seen, [{ phase: 'move', x: 12.5, y: -3, width: 300, height: 120, pointerType: 'touch', button: 'primary',
     shiftKey: true, altKey: false, metaKey: false, ctrlKey: false, timeStamp: 1234 }]);
   assert.ok(Object.isFrozen(seen[0]));
+});
+
+test('a removed pointer observer hears each outstanding end after commits run ahead', () => {
+  reset();
+  const seen = [];
+  const view = () => h('page', {}, h('view', { 'data-testid': 'pad', onPointer: e => seen.push([e.phase, e.pointerId]) }));
+  const handle = byId(render(view), 'pad').props.onPointer;
+  const send = (phase, pointerId, detail = { previous: true }) => dispatch(handle, JSON.stringify({ phase, pointerId }), 1, detail);
+  send('down', 1, null);
+  send('down', 2, null);
+  const remove = () => render(() => h('page', {}));
+  for (let i = 0; i < 4; i++) remove();
+  assert.equal(send('down', 3), false, 'an element that is gone begins nothing');
+  send('cancel', 1);
+  remove();
+  send('up', 2);
+  assert.equal(send('cancel', 2), false);
+  assert.deepEqual(seen, [['down', 1], ['down', 2], ['cancel', 1], ['up', 2]]);
+});
+
+test('a held press keeps a few handles however often the page renders, and its end is heard', () => {
+  reset();
+  const ended = [], handles = [];
+  const view = () => h('page', {}, h('view', { 'data-testid': 'pad', onPointer: e => { if (e.phase === 'up') ended.push(e.pointerId); } }));
+  const draw = () => handles.push(byId(render(view), 'pad').props.onPointer);
+  const send = (handle, phase, pointerId, detail) => dispatch(handle, JSON.stringify({ phase, pointerId }), 1, detail);
+  draw();
+  for (let i = 0; i < 3000; i++) send(handles[0], 'down', i);
+  while (handles.length < 3000) draw();
+  for (let i = 0; i < 4; i++) render(() => h('page', {}));
+  // One end through each handle: only a kept one passes it on.
+  handles.forEach((handle, i) => send(handle, 'up', i, { previous: true }));
+  assert.deepEqual(ended, [2997, 2998, 2999]);
 });
 
 test('onPointer and pointerAxis refuse other elements and values', () => {
@@ -59,7 +92,7 @@ const page = `import { useLocal } from '@lingxia/view';
 export function render() {
   const at = useLocal('none');
   return <view>
-    <view data-testid="plot" className="h-40" pointerAxis="x" onPointer={e => at.set(e.phase + ' ' + Math.round(e.x / e.width * 100) + '%')} />
+    <view data-testid="plot" className="h-40" pointerAxis="x" onPointer={e => at.set(e.button + ' ' + e.phase + ' ' + Math.round(e.x / e.width * 100) + '%')} />
     <text data-testid="out">{at.value}</text>
   </view>;
 }
@@ -72,7 +105,7 @@ test('screen.pointer delivers an event to a compiled page and re-renders it', as
     await writeFile(join(root, 'page.tsx'), page);
     const screen = await renderPage(join(root, 'page.tsx'));
     screen.pointer(screen.getByTestId('plot'), { phase: 'move', x: 80, y: 10, width: 320, height: 160 });
-    assert.equal(textOf(screen.getByTestId('out')), 'move 25%');
+    assert.equal(textOf(screen.getByTestId('out')), 'primary move 25%');
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
@@ -80,10 +113,11 @@ test('multiPointer, onPinch and onWheel travel as their own fields; each handler
   reset();
   const pinches = [], wheels = [];
   const nodes = render(() => h('page', {},
-    h('canvas', { multiPointer: true, onPointer() {}, 'aria-label': 'Game', 'data-testid': 'pads' }),
+    h('canvas', { multiPointer: true, middleButton: true, onPointer() {}, 'aria-label': 'Game', 'data-testid': 'pads' }),
     h('view', { onPinch: event => pinches.push(event), 'aria-label': 'Chart', 'data-testid': 'chart' }),
     h('view', { onWheel: event => wheels.push(event), pointerAxis: 'y', 'data-testid': 'board' })));
   assert.equal(byId(nodes, 'pads').props.multiPointer, 1);
+  assert.equal(byId(nodes, 'pads').props.middleButton, 1);
   assert.equal(byId(nodes, 'board').props.pointerAxis, 'y', 'pointerAxis keeps an axis for onWheel too');
   const pinch = { phase: 'move', x: 10, y: 20, pageX: 30, pageY: 40, width: 300, height: 200, scale: 1.25, dx: 2, dy: -1, pointer: 'trackpad', timeStamp: 7 };
   assert.equal(dispatch(byId(nodes, 'chart').props.onPinch, JSON.stringify(pinch)), true);
@@ -98,6 +132,8 @@ test('multiPointer, onPinch and onWheel travel as their own fields; each handler
 test('the pointer, pinch and wheel props refuse what section 9 refuses', () => {
   reset();
   const page = node => () => prepare(() => h('page', {}, node()), { env: {} });
+  assert.throws(page(() => h('view', { middleButton: true })), /VIEW_PROP: middleButton needs onPointer on the same element/);
+  assert.throws(page(() => h('view', { onPointer() {}, middleButton: 1 })), /VIEW_PROP: middleButton is a boolean/);
   assert.throws(page(() => h('view', { multiPointer: true })), /VIEW_PROP: multiPointer needs onPointer on the same element/);
   assert.throws(page(() => h('view', { onPointer() {}, multiPointer: 1 })), /VIEW_PROP: multiPointer is a boolean/);
   assert.throws(page(() => h('view', { onPointer() {}, multiPointer: true, onPinch() {}, 'aria-label': 'Map' })),

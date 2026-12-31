@@ -21,7 +21,9 @@ mod file_drop;
 mod scrub;
 pub use automation::AutomationAct;
 mod effects;
+mod held_key;
 mod keyboard;
+pub use held_key::HeldKey;
 mod number;
 mod pinch;
 mod pointer;
@@ -40,7 +42,7 @@ pub use effects::{
 };
 pub(crate) use keyboard::SCROLL_PAGE;
 pub use keyboard::{CHAR_BASE, DEVICE_BASE, Key, MOD_BASE, MOD_SHIFT_BASE};
-pub use pointer::{Modifiers, Pointer, PointerKind, PointerPhase};
+pub use pointer::{Modifiers, Pointer, PointerButton, PointerKind, PointerPhase};
 
 /// What drove the last input. Core owns it so every platform agrees on when focus is visible:
 /// only a pointer hides it. Focus a page moves itself (a dialog opening) keeps the last origin.
@@ -151,6 +153,7 @@ struct PendingFocus {
 
 #[derive(Default)]
 pub struct ViewInteraction {
+    space: held_key::Space,
     frame: Option<Arc<PresentedFrame>>,
     scroll: ScrollModel,
     drag: crate::interaction::drag::DragModel,
@@ -749,6 +752,9 @@ impl ViewInteraction {
         } else {
             Vec::new()
         };
+        if self.space.reconcile(&next, &mut self.dispatches) {
+            effects.push(Effect::Dispatch);
+        }
         if self.orphaned_reports(&next) {
             effects.push(Effect::Dispatch);
         }

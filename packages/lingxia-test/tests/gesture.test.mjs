@@ -41,6 +41,59 @@ test("swipe, drag and fling send real paths at page points and record their deli
     [["swipe", "window"], ["drag", "window"], ["fling", "window"], ["scrub", "window"]]);
 });
 
+test("holdKey releases even a removed field after a failed middle drag", async () => {
+  const world = createWorld();
+  const field = world.add({ testId: "field", rect: { left: 10, top: 20, width: 50, height: 40 }, inViewport: true });
+  const edges = [];
+  world.app.page.press = async ({ key, css, held }) => { edges.push([key, !!css, held]); };
+  lxTest("hold", async (t) => {
+    const editor = t.app.view.testId("field");
+    await assert.rejects(editor.holdKey("Space", async () => {
+      assert.equal(edges.length, 1);
+      await t.app.view.drag(editor, { dx: 5, dy: 10, button: "middle" });
+      field.attached = false;
+      throw new Error("interrupted");
+    }), /interrupted/);
+  });
+  installFakeHost(world);
+  const report = await run();
+  assert.equal(report.cases[0].status, "passed", JSON.stringify(report.cases[0].error));
+  assert.deepEqual(edges, [["Space", true, true], ["Space", false, false]]);
+  assert.equal(world.gestureCalls[0].button, "middle");
+  assert.equal(world.gestureCalls[0].input, "mouse");
+});
+
+test("holdKey releases a press whose reply failed, and says why it failed", async () => {
+  const world = createWorld();
+  world.add({ testId: "field", rect: { left: 10, top: 20, width: 50, height: 40 }, inViewport: true });
+  const edges = [];
+  world.app.page.press = async ({ held }) => {
+    edges.push(held);
+    throw new Error(held ? "reply lost" : "up failed");
+  };
+  lxTest("hold", async (t) => {
+    await assert.rejects(t.app.view.testId("field").holdKey("Space", () => assert.fail("not held")), /reply lost/);
+  });
+  installFakeHost(world);
+  const report = await run();
+  assert.equal(report.cases[0].status, "passed", JSON.stringify(report.cases[0].error));
+  assert.deepEqual(edges, [true, false]);
+});
+
+test("a middle drag refuses an input that has no middle button", async () => {
+  const world = createWorld();
+  world.add({ testId: "pad", rect: { left: 10, top: 20, width: 50, height: 40 }, inViewport: true });
+  lxTest("drag", async (t) => {
+    const pad = t.app.view.testId("pad");
+    await t.reject(() => t.app.view.drag(pad, { dx: 5, dy: 0, button: "middle", input: "touch" }), { message: /middle button/ });
+    await t.app.view.drag(pad, { dx: 5, dy: 0, button: "middle", input: "mouse" });
+  });
+  installFakeHost(world);
+  const report = await run();
+  assert.equal(report.cases[0].status, "passed", JSON.stringify(report.cases[0].error));
+  assert.deepEqual(world.gestureCalls.map(call => call.input), ["mouse"]);
+});
+
 test("pinch and wheel aim at the locator and send the shapes the host injects", async () => {
   const world = createWorld();
   world.add({ testId: "chart", rect: { left: 100, top: 200, width: 300, height: 150 }, inViewport: true });

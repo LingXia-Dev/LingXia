@@ -11,6 +11,40 @@ const render = view => { const out = decode(prepare(view, { env: {} })); commit(
 const byId = (nodes, id) => nodes.find(node => node.testId === id);
 const key = (name, start = 0, end = start) => JSON.stringify({ key: name, selection: [start, end] });
 
+test('a late Space down reaches the last listed handler and pins it until release', () => {
+  reset();
+  const seen = [];
+  const view = heldKeys => () => h('page', {}, h('input', { value: '', 'aria-label': 'A', 'data-testid': 'a', heldKeys }));
+  const handle = byId(render(view({ Space: event => seen.push(event) })), 'a').props.onHeldSpace;
+  render(view({ Space: event => seen.push({ ...event, last: true }) }));
+  render(view({}));
+  assert.equal(dispatch(handle, true, 10, { previous: true }), true);
+  render(view({}));
+  render(view({}));
+  assert.equal(dispatch(handle, false, 20), false);
+  dispatch(handle, false, 20, { previous: true });
+  assert.deepEqual(seen, [{ key: 'Space', held: true, timeStamp: 10, last: true }, { key: 'Space', held: false, timeStamp: 20, last: true }]);
+  render(view(undefined));
+  assert.equal(dispatch(handle, false, 30, { previous: true }), false);
+});
+
+test('an editor that came back during a hold does not hear the end; the one that heard the begin does', () => {
+  reset();
+  const seen = [];
+  const view = name => () => h('page', {}, name && h('input', { value: '', 'aria-label': 'A', 'data-testid': 'a',
+    heldKeys: { Space: event => seen.push([name, event.held]) } }));
+  const show = name => byId(render(view(name)), 'a')?.props.onHeldSpace;
+  dispatch(show('first'), true, 10, { previous: true });
+  show(null);
+  show('second');
+  const handle = show('second');
+  assert.equal(dispatch(handle, false, 20, { previous: true }), true);
+  assert.equal(dispatch(handle, false, 30, { previous: true }), false, 'nothing has begun');
+  dispatch(handle, true, 40, { previous: true });
+  dispatch(handle, false, 50, { previous: true });
+  assert.deepEqual(seen, [['first', true], ['first', false], ['second', true], ['second', false]]);
+});
+
 test('keys sends its keys as the capture set and calls the handler of the key delivered', () => {
   reset();
   const seen = [];

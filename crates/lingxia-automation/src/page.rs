@@ -142,6 +142,7 @@ struct JSTypeOptions {
 
 #[derive(FromJSObject)]
 struct JSPressOptions {
+    held: Option<bool>,
     key: String,
     css: Option<String>,
     index: Option<usize>,
@@ -809,6 +810,19 @@ impl JSPageDriver {
     #[js_method]
     async fn press(&self, ctx: JSContext, options: JSPressOptions) -> JSResult<()> {
         let app = upgrade_authorized(&ctx, &self.lxapp)?;
+        if let Some(held) = options.held {
+            if options.key != "Space" {
+                return Err(auto_err("E_INVALID_ARG: holdKey takes Space"));
+            }
+            let (_, page) = auto::page_gpu(&app, options.page.as_deref()).map_err(auto_err)?;
+            return act_on(
+                page,
+                options.css.as_deref().unwrap_or(""),
+                options.index,
+                auto::gpu::GpuAction::HeldSpace(held),
+            )
+            .await;
+        }
         auto::page_press(
             &app,
             options.page.as_deref(),
@@ -1447,7 +1461,11 @@ impl JSFeedbackDriver {
     #[js_method]
     async fn press(&self, ctx: JSContext, options: JSPressOptions) -> JSResult<()> {
         let layer = self.layer(&ctx, &options.page)?;
-        let action = auto::gpu::GpuAction::Press { key: options.key };
+        let action = match options.held {
+            Some(held) if options.key == "Space" => auto::gpu::GpuAction::HeldSpace(held),
+            Some(_) => return Err(auto_err("E_INVALID_ARG: holdKey takes Space")),
+            None => auto::gpu::GpuAction::Press { key: options.key },
+        };
         act_on(
             layer,
             options.css.as_deref().unwrap_or(""),

@@ -26,6 +26,7 @@ pub enum GpuAction {
         text: String,
     },
     ScrollIntoView,
+    HeldSpace(bool),
     /// A key by its DOM name; an empty selector presses on what has focus.
     Press {
         key: String,

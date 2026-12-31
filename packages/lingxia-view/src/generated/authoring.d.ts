@@ -780,6 +780,8 @@ export interface PointerInputEvent extends TimeStamped {
   readonly pageX: number; readonly pageY: number;
   /** As the web's: a hovering pen reports `pen`; the mouse reports only while a button is down, or on hover. */
   readonly pointerType: "touch" | "mouse" | "pen";
+  /** The mouse button. Touch, pen, hover and leave always report `primary`. */
+  readonly button: "primary" | "middle";
   /** Pen only: its pressure in `[0, 1]`. */
   readonly pressure?: number;
   /**
@@ -907,6 +909,16 @@ export interface EditorKeyEvent extends CancelableEvent {
 export type EdgeKeyName = "Backspace" | "Delete" | "ArrowLeft" | "ArrowRight";
 /** An `EdgeKeyName` in an editor's `keys`: nothing is selected, and unprevented it does nothing. */
 export interface EditorEdgeKeyEvent extends EditorKeyEvent { readonly edge: "start" | "end" }
+/** A physical key a focused editor can take until release. */
+export type HeldKeyName = "Space";
+/** A held key starts once and ends once, even if the field loses focus first. */
+export interface HeldKeyEvent extends TimeStamped {
+  readonly key: HeldKeyName;
+  /** True on press and false on release or interruption. */
+  readonly held: boolean;
+}
+/** An editor's handlers for physical keys that never repeat or insert text. */
+export type HeldKeys = { [K in HeldKeyName]?: (event: HeldKeyEvent) => void };
 /** An editor's `keys`: a handler per key it hears before the editor. */
 export type EditorKeys = {
   [K in EditorKeyName]?: (event: K extends EdgeKeyName ? EditorEdgeKeyEvent : EditorKeyEvent) => void;
@@ -2667,9 +2679,10 @@ export type ViewProps = Omit<Props, "style" | "children" | "role"> & { role?: Vi
   /** On a direct child of `<page>`: extend under the safe-area insets to the screen edge, on every side or the named ones. */ bleed?: BleedEdge;
   /** Called for PageUp and PageDown on a `role="grid"`. */ onPageTurn?: (event: PageTurnEvent) => void;
   /** Called for a long press or a secondary click, with where it happened. */ onContextMenu?: (event: ContextMenuEvent) => void;
-  /** Reports down, move, up, hold, hover, leave and cancel with `pointerId` and `pointerType`; one pointer at a time unless `multiPointer` is set. A pen that lands cancels every touch on the page, and touches that land while it is down are ignored until they lift; a `multiPointer` element under the pen keeps hearing both. */ onPointer?: (event: PointerInputEvent) => void;
+  /** Reports down, move, up, hold, hover, leave and cancel with `pointerId`, `pointerType` and `button`; one pointer at a time unless `multiPointer` is set. A pen that lands cancels every touch on the page, and touches that land while it is down are ignored until they lift; a `multiPointer` element under the pen keeps hearing both. */ onPointer?: (event: PointerInputEvent) => void;
   /** The axis the element keeps, for `onPointer` drags and for `onWheel` alike; the other is left to the page's scroll. `none` keeps neither: the element hears down, hold and up. */ pointerAxis?: "x" | "y" | "both" | "none";
   /** Reports every pointer on this element through `onPointer`, including a pen and fingers together. Use `pointerId` and `pointerType` to tell them apart. Cannot be combined with `onPinch`. */ multiPointer?: boolean;
+  /** With `onPointer`: the mouse's middle button reports too, as `button: "middle"`. @default false */ middleButton?: boolean;
   /** With `onPointer`: a pointer resting on the element for the system's long-press time sends `hold`; the press under it does not click, and the gesture is the element's on both axes. Cannot be combined with `onContextMenu`. */ pointerHold?: boolean;
   /** Takes zoom gestures: two or more fingers, a trackpad pinch, Ctrl + wheel, the `+` and `-` keys and a screen reader's zoom actions, all as one `PinchEvent`. A pen never joins a pinch. `scale` is the factor since the previous event. Needs `aria-label`. */ onPinch?: (event: PinchEvent) => void;
   /** Takes a mouse wheel and a trackpad's two-finger scroll over the element instead of the scroll around it, in px. `undefined` gives the wheel back to the page. */ onWheel?: (event: WheelInputEvent) => void;
@@ -2731,9 +2744,10 @@ export type PopoverProps = Omit<Props, "style" | "children" | "role"> & { role?:
   /** The accessible name, spoken in place of its text, and in the name or description of what contains it. */ "aria-label"?: string;
   /** Called with its laid-out size after each change, one render behind. */ onLayout?: (event: LayoutEvent) => void;
   /** Called for a long press or a secondary click, with where it happened. */ onContextMenu?: (event: ContextMenuEvent) => void;
-  /** Reports down, move, up, hold, hover, leave and cancel with `pointerId` and `pointerType`; one pointer at a time unless `multiPointer` is set. A pen that lands cancels every touch on the page, and touches that land while it is down are ignored until they lift; a `multiPointer` element under the pen keeps hearing both. */ onPointer?: (event: PointerInputEvent) => void;
+  /** Reports down, move, up, hold, hover, leave and cancel with `pointerId`, `pointerType` and `button`; one pointer at a time unless `multiPointer` is set. A pen that lands cancels every touch on the page, and touches that land while it is down are ignored until they lift; a `multiPointer` element under the pen keeps hearing both. */ onPointer?: (event: PointerInputEvent) => void;
   /** The axis the element keeps, for `onPointer` drags and for `onWheel` alike; the other is left to the page's scroll. `none` keeps neither: the element hears down, hold and up. */ pointerAxis?: "x" | "y" | "both" | "none";
   /** Reports every pointer on this element through `onPointer`, including a pen and fingers together. Use `pointerId` and `pointerType` to tell them apart. Cannot be combined with `onPinch`. */ multiPointer?: boolean;
+  /** With `onPointer`: the mouse's middle button reports too, as `button: "middle"`. @default false */ middleButton?: boolean;
   /** With `onPointer`: a pointer resting on the element for the system's long-press time sends `hold`; the press under it does not click, and the gesture is the element's on both axes. Cannot be combined with `onContextMenu`. */ pointerHold?: boolean;
   /** Called when a mouse, stylus or trackpad pointer enters it. */ onPointerEnter?: (event: PointerEnterEvent) => void;
   /** Called when that pointer leaves it. */ onPointerLeave?: (event: PointerLeaveEvent) => void;
@@ -2793,9 +2807,10 @@ export type ButtonProps = Omit<Props, "style" | "children" | "role"> & { role?: 
   /** On `role="radio"` only: shows its state and takes focus, but a press does not choose it. */ readOnly?: boolean;
   /** Called for a long press or a secondary click, with where it happened. */ onContextMenu?: (event: ContextMenuEvent) => void;
   /** Called with its laid-out size after each change, one render behind. */ onLayout?: (event: LayoutEvent) => void;
-  /** Reports down, move, up, hold, hover, leave and cancel with `pointerId` and `pointerType`; one pointer at a time unless `multiPointer` is set. A pen that lands cancels every touch on the page, and touches that land while it is down are ignored until they lift; a `multiPointer` element under the pen keeps hearing both. */ onPointer?: (event: PointerInputEvent) => void;
+  /** Reports down, move, up, hold, hover, leave and cancel with `pointerId`, `pointerType` and `button`; one pointer at a time unless `multiPointer` is set. A pen that lands cancels every touch on the page, and touches that land while it is down are ignored until they lift; a `multiPointer` element under the pen keeps hearing both. */ onPointer?: (event: PointerInputEvent) => void;
   /** The axis the element keeps, for `onPointer` drags and for `onWheel` alike; the other is left to the page's scroll. `none` keeps neither: the element hears down, hold and up. */ pointerAxis?: "x" | "y" | "both" | "none";
   /** Reports every pointer on this element through `onPointer`, including a pen and fingers together. Use `pointerId` and `pointerType` to tell them apart. Cannot be combined with `onPinch`. */ multiPointer?: boolean;
+  /** With `onPointer`: the mouse's middle button reports too, as `button: "middle"`. @default false */ middleButton?: boolean;
   /** With `onPointer`: a pointer resting on the element for the system's long-press time sends `hold`; the press under it does not click, and the gesture is the element's on both axes. Cannot be combined with `onContextMenu`. */ pointerHold?: boolean;
   /** Called when it is pressed: a tap, a click, Enter or Space, or a screen reader's activation; `event.source` says which, `event.detail` counts quick repeated clicks and the `…Key` fields are the modifier keys held. */ onClick?: (event: ClickEvent) => void;
   /** Called when it takes focus, from a key, a press or code. `focusVisible` says whether focus shows, as the `focus-visible:` variant: always for an editor, for a control only when a key, switch or assistive tool moved it. */ onFocus?: (event: FocusChangeEvent) => void;
@@ -2846,7 +2861,7 @@ export type ButtonProps = Omit<Props, "style" | "children" | "role"> & { role?: 
   /** A press leaves the focused editor editing: its caret, selection and keyboard stay, as a format bar above the keyboard needs. */ keepFocus?: never;
   /** On a menu item: run `onClick` and leave the menu open. */ keepOpen?: never;
   /** Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. */ drag?: never;
-  /** Reports down, move, up, hold, hover, leave and cancel with `pointerId` and `pointerType`; one pointer at a time unless `multiPointer` is set. A pen that lands cancels every touch on the page, and touches that land while it is down are ignored until they lift; a `multiPointer` element under the pen keeps hearing both. */ onPointer?: never;
+  /** Reports down, move, up, hold, hover, leave and cancel with `pointerId`, `pointerType` and `button`; one pointer at a time unless `multiPointer` is set. A pen that lands cancels every touch on the page, and touches that land while it is down are ignored until they lift; a `multiPointer` element under the pen keeps hearing both. */ onPointer?: never;
   /** Takes one step, up or down, from an arrow key on the element's axis or a screen reader's adjust; with `aria-valuenow`, the element is a keyboard stop. */ onAdjust?: never;
   /** Ids of buttons (space-separated) a screen reader offers as this element's actions: a swipe row's, or an onPointer surface's. */ "aria-actions"?: never;
   /** Checked state of a `radio`, `menuitemcheckbox` or `menuitemradio` item; `"mixed"` on a `menuitemcheckbox` that is partly checked. */ "aria-checked"?: never;
@@ -2926,6 +2941,7 @@ export type InputProps = Omit<Props, "style" | "children" | "role" | "ref"> & { 
   /** On a `role="combobox"` or an editor whose keys move through a list: the ids (1..8, space-separated) of the list it opens. Assistive tech and automation read them; an id that names no element is left out. */ "aria-controls"?: string;
   /** With `role="combobox"`: `"list"` when typing filters the list it opens. */ "aria-autocomplete"?: "list" | "none";
   /** Keys the page hears before the editor: a map from key name to a handler. Unless the handler calls `event.preventDefault()`, a listed key does exactly what it does when it is not listed: the caret moves, Tab moves on, Escape closes the topmost overlay, a chord goes on to `useKeyCommand`. Read cells in the handler, not values from the render: several keys can arrive before one render. */ keys?: EditorKeys;
+  /** Physical keys the focused field takes until release. Space reports held once on press and once on release or loss of focus. It never repeats or types a space. */ heldKeys?: HeldKeys;
   /** The text can be selected and copied but not changed. */ readOnly?: boolean;
   /** Called when it takes focus, from a key, a press or code. `focusVisible` says whether focus shows, as the `focus-visible:` variant: always for an editor, for a control only when a key, switch or assistive tool moved it. */ onFocus?: (event: FocusChangeEvent) => void;
   /** Called when focus leaves it; `focusVisible` is how it showed while it was there. */ onBlur?: (event: FocusChangeEvent) => void;
@@ -2967,6 +2983,7 @@ export type TextareaProps = Omit<Props, "style" | "children" | "role" | "ref"> &
   /** The id of the option the editor's keys point at while focus stays in the text; a screen reader hears that option as it changes. */ "aria-activedescendant"?: string;
   /** On a `role="combobox"` or an editor whose keys move through a list: the ids (1..8, space-separated) of the list it opens. Assistive tech and automation read them; an id that names no element is left out. */ "aria-controls"?: string;
   /** Keys the page hears before the editor: a map from key name to a handler. Unless the handler calls `event.preventDefault()`, a listed key does exactly what it does when it is not listed: the caret moves, Tab moves on, Escape closes the topmost overlay, a chord goes on to `useKeyCommand`. Read cells in the handler, not values from the render: several keys can arrive before one render. */ keys?: EditorKeys;
+  /** Physical keys the focused field takes until release. Space reports held once on press and once on release or loss of focus. It never repeats or types a space. */ heldKeys?: HeldKeys;
   /** The text can be selected and copied but not changed. */ readOnly?: boolean;
   /** Called when it takes focus, from a key, a press or code. `focusVisible` says whether focus shows, as the `focus-visible:` variant: always for an editor, for a control only when a key, switch or assistive tool moved it. */ onFocus?: (event: FocusChangeEvent) => void;
   /** Called when focus leaves it; `focusVisible` is how it showed while it was there. */ onBlur?: (event: FocusChangeEvent) => void;
@@ -3069,9 +3086,10 @@ export type VectorStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Accen
 export type VectorRole = never;
 export type VectorProps = Omit<Props, "style" | "children" | "role"> & { role?: VectorRole; style?: VectorStyle; children?: never;
   /** On a direct child of `<page>`: extend under the safe-area insets to the screen edge, on every side or the named ones. */ bleed?: BleedEdge;
-  /** Reports down, move, up, hold, hover, leave and cancel with `pointerId` and `pointerType`; one pointer at a time unless `multiPointer` is set. A pen that lands cancels every touch on the page, and touches that land while it is down are ignored until they lift; a `multiPointer` element under the pen keeps hearing both. */ onPointer?: (event: PointerInputEvent) => void;
+  /** Reports down, move, up, hold, hover, leave and cancel with `pointerId`, `pointerType` and `button`; one pointer at a time unless `multiPointer` is set. A pen that lands cancels every touch on the page, and touches that land while it is down are ignored until they lift; a `multiPointer` element under the pen keeps hearing both. */ onPointer?: (event: PointerInputEvent) => void;
   /** The axis the element keeps, for `onPointer` drags and for `onWheel` alike; the other is left to the page's scroll. `none` keeps neither: the element hears down, hold and up. */ pointerAxis?: "x" | "y" | "both" | "none";
   /** Reports every pointer on this element through `onPointer`, including a pen and fingers together. Use `pointerId` and `pointerType` to tell them apart. Cannot be combined with `onPinch`. */ multiPointer?: boolean;
+  /** With `onPointer`: the mouse's middle button reports too, as `button: "middle"`. @default false */ middleButton?: boolean;
   /** With `onPointer`: a pointer resting on the element for the system's long-press time sends `hold`; the press under it does not click, and the gesture is the element's on both axes. Cannot be combined with `onContextMenu`. */ pointerHold?: boolean;
   /** Takes zoom gestures: two or more fingers, a trackpad pinch, Ctrl + wheel, the `+` and `-` keys and a screen reader's zoom actions, all as one `PinchEvent`. A pen never joins a pinch. `scale` is the factor since the previous event. Needs `aria-label`. */ onPinch?: (event: PinchEvent) => void;
   /** Takes a mouse wheel and a trackpad's two-finger scroll over the element instead of the scroll around it, in px. `undefined` gives the wheel back to the page. */ onWheel?: (event: WheelInputEvent) => void;
@@ -3165,9 +3183,10 @@ export type CanvasStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Accen
 export type CanvasRole = never;
 export type CanvasProps = Omit<Props, "style" | "children" | "role" | "ref"> & { role?: CanvasRole; style?: CanvasStyle; children?: never;
   /** On a direct child of `<page>`: extend under the safe-area insets to the screen edge, on every side or the named ones. */ bleed?: BleedEdge;
-  /** Reports down, move, up, hold, hover, leave and cancel with `pointerId` and `pointerType`; one pointer at a time unless `multiPointer` is set. A pen that lands cancels every touch on the page, and touches that land while it is down are ignored until they lift; a `multiPointer` element under the pen keeps hearing both. */ onPointer?: (event: PointerInputEvent) => void;
+  /** Reports down, move, up, hold, hover, leave and cancel with `pointerId`, `pointerType` and `button`; one pointer at a time unless `multiPointer` is set. A pen that lands cancels every touch on the page, and touches that land while it is down are ignored until they lift; a `multiPointer` element under the pen keeps hearing both. */ onPointer?: (event: PointerInputEvent) => void;
   /** The axis the element keeps, for `onPointer` drags and for `onWheel` alike; the other is left to the page's scroll. `none` keeps neither: the element hears down, hold and up. */ pointerAxis?: "x" | "y" | "both" | "none";
   /** Reports every pointer on this element through `onPointer`, including a pen and fingers together. Use `pointerId` and `pointerType` to tell them apart. Cannot be combined with `onPinch`. */ multiPointer?: boolean;
+  /** With `onPointer`: the mouse's middle button reports too, as `button: "middle"`. @default false */ middleButton?: boolean;
   /** With `onPointer`: a pointer resting on the element for the system's long-press time sends `hold`; the press under it does not click, and the gesture is the element's on both axes. Cannot be combined with `onContextMenu`. */ pointerHold?: boolean;
   /** Takes zoom gestures: two or more fingers, a trackpad pinch, Ctrl + wheel, the `+` and `-` keys and a screen reader's zoom actions, all as one `PinchEvent`. A pen never joins a pinch. `scale` is the factor since the previous event. Needs `aria-label`. */ onPinch?: (event: PinchEvent) => void;
   /** Takes a mouse wheel and a trackpad's two-finger scroll over the element instead of the scroll around it, in px. `undefined` gives the wheel back to the page. */ onWheel?: (event: WheelInputEvent) => void;

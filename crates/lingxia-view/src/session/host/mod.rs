@@ -8,7 +8,7 @@ use super::lifecycle::{
     CommitTicket, ConnectionTicket, FailureKind, Lifecycle, PageTicket, Recovery, Retry,
 };
 use crate::interaction::frame::PresentedFrame;
-use crate::interaction::view::{AccessibilityAction, Key, Pointer, ViewInteraction};
+use crate::interaction::view::{AccessibilityAction, HeldKey, Key, Pointer, ViewInteraction};
 use crate::platform::{ClipboardContent, ClipboardDone, FrameEnvironment, PlatformAdapter};
 use crate::semantics::projection::Projection;
 use crate::{ImageSource, ViewPageId};
@@ -1075,6 +1075,10 @@ impl<A: PlatformAdapter> ViewHost<A> {
     pub fn set_visible(&self, visible: bool) {
         self.inner.main().refused_presents = 0;
         if !visible {
+            self.held_key(HeldKey::End);
+            if self.inner.main().interaction.middle_down() {
+                self.cancel_mouse();
+            }
             self.inner.drop_held_input();
             self.inner.main().hover_point = None;
             self.inner.main().cursor_point = None;
@@ -1542,6 +1546,29 @@ impl<A: PlatformAdapter> ViewHost<A> {
             return false;
         }
         let page = self.inner.lifecycle.page();
+        // Route the middle stream before the host touches menus, hints, focus or press feedback.
+        if event.kind == crate::interaction::view::PointerKind::Mouse
+            && (event.button == crate::interaction::view::PointerButton::Middle
+                || self.inner.main().interaction.middle_down())
+        {
+            let at = self.inner.adapter.now();
+            let mut main = self.inner.main();
+            let (clock, stamp) = input_time(main.clock.pin, at, event.time);
+            main.interaction.set_clock(clock, stamp);
+            let (handled, effects) = main.interaction.pointer(event, page);
+            if handled {
+                main.pointer_seq += 1;
+                main.pointer_down = main.interaction.pointers_down();
+                if !main.pointer_down {
+                    main.release_seq = main.pointer_seq;
+                }
+            }
+            drop(main);
+            if !effects.is_empty() {
+                self.inner.deliver(effects);
+            }
+            return handled;
+        }
         let pen;
         {
             let mut main = self.inner.main();
@@ -1686,6 +1713,9 @@ impl<A: PlatformAdapter> ViewHost<A> {
         if !self.inner.lifecycle.accepts_input() {
             return;
         }
+        if self.inner.main().interaction.middle_down() {
+            return;
+        }
         self.inner.main().hover_point = point;
         self.inner.hover_at(point, true);
         self.inner.main().cursor_point = point;
@@ -1821,6 +1851,30 @@ impl<A: PlatformAdapter> ViewHost<A> {
         handled
     }
 
+    /// Offer physical Space down (including repeats, with the current modifiers) before the
+    /// text path. If true, consume it and suppress its text. Otherwise continue normal input.
+    /// A soft keyboard never calls this. Never report Space used by an input method, including
+    /// composition and full-width spaces. Queue SpaceUp behind the same input as SpaceDown,
+    /// even after focus moves. Send End before a native menu or dialog opens, on window focus
+    /// loss and on page hide. Ignore the result of End and SpaceUp. End spends Space until SpaceUp.
+    pub fn held_key(&self, event: HeldKey) -> bool {
+        if matches!(event, HeldKey::SpaceDown { .. }) && !self.inner.lifecycle.accepts_input() {
+            return false;
+        }
+        let (taken, report) = self.inner.main().interaction.held_key(event);
+        if report {
+            self.inner
+                .deliver(vec![crate::interaction::view::Effect::Dispatch]);
+        }
+        taken
+    }
+
+    /// Whether the focused editor's `heldKeys` lists Space. For a host that must choose, while
+    /// input waits, between queueing the key and leaving it to the input method.
+    pub fn lists_held_space(&self) -> bool {
+        self.inner.main().interaction.lists_space()
+    }
+
     /// A hardware key while an editor has focus; call it before the editor or its input method
     /// handles the key. True when the page or an open overlay took it.
     pub fn editor_key(&self, key: Key) -> bool {
@@ -1884,6 +1938,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
     /// The window gained or lost input focus; losing it ends every gesture in flight.
     pub fn window_focus(&self, focused: bool) {
         if !focused {
+            self.held_key(HeldKey::End);
             self.cancel();
             // Not every platform reports the pointer leaving a window that lost focus.
             self.inner.main().hover_point = None;
@@ -1893,6 +1948,13 @@ impl<A: PlatformAdapter> ViewHost<A> {
             self.inner.lose_interest();
             self.inner.pointer_crossing(None, true);
         }
+    }
+
+    /// The window lost the keyboard while fingers on it go on (split screen, a floating window):
+    /// ends a held key and a mouse button's press, whose release may never come here.
+    pub fn keyboard_lost(&self) {
+        self.held_key(HeldKey::End);
+        self.cancel_mouse();
     }
 
     /// A selection handle drag started or ended; the menu hides while dragging and
@@ -1920,6 +1982,9 @@ impl<A: PlatformAdapter> ViewHost<A> {
     /// A secondary click at a device-pixel point opens the text menu of the static
     /// selection or focused editor there; false when there is none.
     pub fn context_menu(&self, point: [f32; 2]) -> bool {
+        if self.inner.main().interaction.middle_down() {
+            return false;
+        }
         let scale = self
             .snapshot()
             .map_or(1.0, |s| s.scale)
@@ -1978,7 +2043,20 @@ impl<A: PlatformAdapter> ViewHost<A> {
         self.inner.deliver(effects);
         self.inner.update_text_menu();
         let mut main = self.inner.main();
+        main.pointer_down = false;
         main.release_seq = main.pointer_seq;
+    }
+
+    fn cancel_mouse(&self) {
+        let page = self.inner.lifecycle.page();
+        let effects = self.inner.main().interaction.cancel_mouse(page);
+        self.inner.deliver(effects);
+        self.inner.update_text_menu();
+        let mut main = self.inner.main();
+        main.pointer_down = main.interaction.pointers_down();
+        if !main.pointer_down {
+            main.release_seq = main.pointer_seq;
+        }
     }
 
     /// A key moved system focus to the view: keyboard focus walks in and shows its ring. Never
@@ -1990,6 +2068,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
     }
 
     pub fn focus_left(&self) {
+        self.held_key(HeldKey::End);
         let effects = self.inner.main().interaction.focus_left();
         self.inner.deliver(effects);
     }
@@ -2188,6 +2267,9 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     Some("type") => AutomationAct::Type(string("text")),
                     Some("scroll") => AutomationAct::ScrollIntoView,
                     Some("press") => AutomationAct::Press(string("key")),
+                    Some("heldSpace") => AutomationAct::HeldSpace(
+                        action["held"].as_bool().ok_or("heldSpace needs held")?,
+                    ),
                     Some("select") => AutomationAct::SelectOption(string("value")),
                     Some("dblclick") => AutomationAct::DoubleClick,
                     Some("blur") => AutomationAct::Blur,

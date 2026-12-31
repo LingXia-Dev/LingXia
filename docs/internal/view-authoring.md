@@ -117,7 +117,7 @@ inside a control in the same JSX; what a component renders is caught at run
 time.
 
 Input props carry schema rules enforced by the runtime and the compiler alike:
-`multiPointer` needs `onPointer` and never sits with `onPinch`; `pointerHold` needs `onPointer`
+`middleButton` needs `onPointer`. `multiPointer` needs `onPointer` and never sits with `onPinch`; `pointerHold` needs `onPointer`
 and never sits with `onContextMenu`; `pointerAxis` needs `onPointer`
 or `onWheel`; `onPinch` needs `aria-label`; `onPinch` and `onWheel` only on `view`, `vector` and
 `canvas` (elsewhere `VIEW_PROP` says to wrap it in a `<view>`), and inside a composed button
@@ -254,6 +254,10 @@ Caret keys are one table in the core (`text/caret.rs`), read on the layout the
 editor is drawn with; an adapter only names its keys (`move`: unit, direction,
 move/extend/delete) and never works out a word or a line itself. Only the core
 knows where the caret then is, so an adapter's mirror holds or batches what follows.
+
+Offer physical Space before text, except when the input method uses it. A soft keyboard sends text.
+Queue both edges behind earlier input. On up discard queued repeats and their text, keeping the
+original down and the up in order. `heldKeys` owns both edges independently of `keys`.
 
 A key the page took (`keys`, a `useKeyCommand` chord, Escape on an overlay, Tab)
 may give another editor the focus. From then until the frame with the handler's

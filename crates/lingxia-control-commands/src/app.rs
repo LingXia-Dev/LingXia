@@ -69,6 +69,18 @@ pub enum KeyCommand {
     Type(KeyTypeOptions),
     /// Press a key with optional modifiers
     Press(KeyPressOptions),
+    /// Hold Space without auto-repeat
+    Down(KeyEdgeOptions),
+    /// Release Space
+    Up(KeyEdgeOptions),
+}
+
+#[derive(Args, Clone)]
+pub struct KeyEdgeOptions {
+    #[arg(value_parser = ["space"])]
+    key: String,
+    #[command(flatten)]
+    target: KeyTargetOptions,
 }
 
 #[derive(Args, Clone)]
@@ -471,6 +483,8 @@ fn execute_pointer(context: &AppContext, command: PointerCommand) -> Result<()> 
 
 fn execute_key(context: &AppContext, command: KeyCommand) -> Result<()> {
     let (target, action) = match command {
+        KeyCommand::Down(options) => (options.target, json!({"kind":"down","key":options.key})),
+        KeyCommand::Up(options) => (options.target, json!({"kind":"up","key":options.key})),
         KeyCommand::Type(options) => (
             options.target,
             json!({ "kind": "type", "text": options.text, "raw": options.raw }),

@@ -53,6 +53,9 @@ impl NativeKeyboard for Platform {
 fn dispatch_key(window: isize, action: &AppKeyboardAction) -> Result<(), Error> {
     let focus = focus_target(window);
     match action {
+        AppKeyboardAction::Down { .. } | AppKeyboardAction::Up { .. } => {
+            Err(Error::not_supported("Key down and up need a GPU page"))
+        }
         AppKeyboardAction::Type { text, .. } => {
             let target = focus
                 .filter(|target| takes_text(*target))

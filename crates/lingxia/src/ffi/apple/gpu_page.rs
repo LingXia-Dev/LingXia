@@ -899,6 +899,7 @@ fn gpu_page_pointer(
     with_page(token, |page| {
         handled = page.host().pointer(Pointer {
             phase,
+            button: Default::default(),
             id,
             kind: PointerKind::from_code(kind),
             x,

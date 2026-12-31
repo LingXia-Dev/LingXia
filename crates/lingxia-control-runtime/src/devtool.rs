@@ -503,6 +503,7 @@ pub(crate) async fn perform_app_gesture(args: AppGestureArgs) -> Result<serde_js
                 .perform_app_gesture(AppGestureRequest {
                     target,
                     input: args.input,
+                    button: Default::default(),
                     finger: args.finger,
                     shape,
                     end: args.end,
@@ -589,6 +590,7 @@ pub(crate) async fn perform_app_gesture(args: AppGestureArgs) -> Result<serde_js
                 .perform_app_gesture(AppGestureRequest {
                     target,
                     input: args.input,
+                    button: Default::default(),
                     finger: args.finger,
                     shape: GestureShape::Hold {
                         at,

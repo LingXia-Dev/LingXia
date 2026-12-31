@@ -226,6 +226,12 @@ pub enum Dispatch {
         identity: String,
         held: Option<ClickInfo>,
     },
+    /// Space went down or was let go, for an editor whose `heldKeys` lists it.
+    HeldSpace {
+        identity: String,
+        handle: u64,
+        held: bool,
+    },
     /// A key an editor's `keys` lists.
     EditorKey {
         commit: CommitTicket,
@@ -420,6 +426,7 @@ const MAX_SAMPLES: usize = 64;
 pub struct PointerReport {
     pub phase: &'static str,
     pub pointer_id: u8,
+    pub button: super::PointerButton,
     pub x: f32,
     pub y: f32,
     /// The point on the page, as the web's `clientX`/`clientY`: the page itself never scrolls.

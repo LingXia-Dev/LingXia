@@ -208,7 +208,7 @@ pub(crate) fn key_left(page: i64) {
 }
 
 pub(crate) fn key_up(page: i64, code: i32) {
-    held(page, |held| held.input.key_up(code as u32));
+    held(page, |held| held.input.key_up(code as u32, None));
 }
 
 /// The page of the connected editor.

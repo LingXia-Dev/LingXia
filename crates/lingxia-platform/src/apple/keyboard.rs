@@ -152,6 +152,9 @@ fn dispatch_action(
     use objc2_app_kit::NSEventModifierFlags;
 
     match action {
+        AppKeyboardAction::Down { .. } | AppKeyboardAction::Up { .. } => {
+            Err(Error::not_supported("Key down and up need a GPU page"))
+        }
         AppKeyboardAction::Type { text, raw: true } => {
             post_key(window, 0, text, NSEventModifierFlags::empty(), true)?;
             post_key(window, 0, text, NSEventModifierFlags::empty(), false)

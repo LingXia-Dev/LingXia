@@ -4,7 +4,7 @@
  * `type`, `press`, `selectOption`). Roles and names are the ones the engine gives a screen reader
  * and `t.app.view.getByRole`.
  */
-import type { ClipboardContent, Env, HapticKind, KeyCommandName, Props, TextChangeEvent, VideoErrorCode, WebViewErrorCode, WebViewErrorReason } from "../index.js";
+import type { ClipboardContent, Env, HapticKind, HeldKeyName, KeyCommandName, Props, TextChangeEvent, VideoErrorCode, WebViewErrorCode, WebViewErrorReason } from "../index.js";
 import type { ServedChannel, TestFile, ViewInput } from "./wire.js";
 
 /** Roles `getByRole` finds; kept in parity with `@lingxia/test`'s `LocatorRole`. */
@@ -144,6 +144,9 @@ export interface Screen {
    * flips a checkbox or switch.
    */
   press(element: TestElement, key: string, at?: { selection?: { start: number; end: number } }): { prevented: boolean };
+  /** Holds a listed physical key until the callback finishes, even if it throws or rejects. */
+  holdKey(element: TestElement, key: HeldKeyName, run: () => Promise<void>): Promise<void>;
+  holdKey(element: TestElement, key: HeldKeyName, run: () => void): void;
   /** Chooses a select's option by value, else by label. */
   selectOption(element: TestElement, value: string): void;
   /** Flips a checkbox or switch; with `checked`, throws when it is already so, or is not so afterwards (a controlled `onChange` that did not update `value`). */
@@ -190,8 +193,8 @@ export interface Screen {
   visible(element: TestElement, items: ReadonlyArray<{ id?: string; index?: number; ratio: number; top: number }>): void;
   /** A snapping `<scroll>` coming to rest on snap point `index`. */
   snap(element: TestElement, index: number): void;
-  /** An `onPointer` event; `pointerId` defaults to 0, `pointerType` to `touch`, `timeStamp` to the test clock. */
-  pointer(element: TestElement, event: At & { phase: "down" | "move" | "up" | "cancel" | "hover" | "leave" | "hold"; pointerId?: number; pointerType?: "touch" | "mouse" | "pen"; pressure?: number; taps?: number; velocityX?: number; velocityY?: number; shiftKey?: boolean; altKey?: boolean; metaKey?: boolean; ctrlKey?: boolean; samples?: { x: number; y: number; pageX: number; pageY: number; pressure?: number; timeStamp: number }[]; timeStamp?: number }): void;
+  /** An `onPointer` event; `pointerId` defaults to 0, `button` to `primary`, `pointerType` to `touch` (`mouse` for `middle`), `timeStamp` to the test clock. */
+  pointer(element: TestElement, event: At & { phase: "down" | "move" | "up" | "cancel" | "hover" | "leave" | "hold"; pointerId?: number; button?: "primary" | "middle"; pointerType?: "touch" | "mouse" | "pen"; pressure?: number; taps?: number; velocityX?: number; velocityY?: number; shiftKey?: boolean; altKey?: boolean; metaKey?: boolean; ctrlKey?: boolean; samples?: { x: number; y: number; pageX: number; pageY: number; pressure?: number; timeStamp: number }[]; timeStamp?: number }): void;
   /** An `onPinch` event; `phase` defaults to `move`, `scale` to 1, `source` to `touch`. */
   pinch(element: TestElement, event: At & { phase?: "start" | "move" | "end" | "cancel"; scale?: number; panX?: number; panY?: number; source?: "touch" | "trackpad" | "mouse" | "keyboard"; velocityX?: number; velocityY?: number; timeStamp?: number }): void;
   /** An `onWheel` event, `deltaX`/`deltaY` in px; `phase` defaults to `move`. */

@@ -95,6 +95,7 @@ impl<T: ?Sized + Automated> GpuAutomation<T> {
             }
             GpuAction::Type { text } => json!({"kind": "type", "text": text}),
             GpuAction::ScrollIntoView => json!({"kind": "scroll"}),
+            GpuAction::HeldSpace(held) => json!({"kind": "heldSpace", "held": held}),
             GpuAction::Press { key } => json!({"kind": "press", "key": key}),
             GpuAction::SelectOption { value } => json!({"kind": "select", "value": value}),
             GpuAction::DoubleClick => json!({"kind": "dblclick"}),

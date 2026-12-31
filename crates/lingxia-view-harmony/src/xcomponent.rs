@@ -690,6 +690,7 @@ fn touch(host: &pages::Host, input: *mut sys::ArkUI_UIInputEvent) {
                        velocity: [f32; 2],
                        at: i64| Pointer {
             phase,
+            button: Default::default(),
             id: id as u32 as u64,
             kind,
             x,

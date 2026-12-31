@@ -174,12 +174,31 @@ export function commit() {
   try { commitCandidate(); } finally { spent('commit', since); }
 }
 
+// Handles of earlier frames: native learns of a commit only when it presents.
+const previousReports = new Map();
+
 function commitCandidate() {
   const { candidate } = render;
   if (!candidate) throw Error('VIEW_COMMIT: no candidate');
   const previous = page.committed;
   for (const cell of candidate.locals.values()) if (page.updates.has(cell)) cell.value = page.updates.get(cell);
   commitClock();
+  candidate.reports = new Map();
+  for (const entry of candidate.callbacks.values()) {
+    if (!entry.report) continue;
+    entry.report.latest = entry;
+    candidate.reports.set(entry.report.key, entry.report);
+  }
+  // Two frames can commit before a report through the shown one arrives. Once its element is gone,
+  // what has begun keeps the handles it had then until it ends.
+  for (const [handle, retired] of previousReports) {
+    const { report } = retired, gone = candidate.reports.get(report.key) !== report;
+    if (retired.older && !(gone && report.active.size)) previousReports.delete(handle);
+    retired.older = true;
+  }
+  for (const [handle, entry] of page.callbacks) {
+    if (entry.report && !candidate.callbacks.has(handle)) previousReports.set(handle, { report: entry.report });
+  }
   page.locals = candidate.locals; page.callbacks = candidate.callbacks; page.pending = new Map();
   page.committed = candidate; render.candidate = null; page.updates.clear(); page.invalidated = candidate.invalidateAfterCommit === true;
   page.swap = null;
@@ -275,6 +294,7 @@ export function discard(keepUpdates = false) {
 
 export function reset() {
   outsideRender('reset');
+  previousReports.clear();
   discard(); page.updates.clear(); page.committed = null; page.locals.clear(); page.callbacks.clear(); resetPresses();
   page.swap = null;
   for (const resource of page.resources.values()) resource.dispose();
@@ -332,9 +352,16 @@ const where = ({ site }) => site
   ? `${site[0]} of <${site[1]}${typeof site[2] === 'string' ? ` data-testid="${site[2]}"` : ''}>` : 'A handler';
 const messageOf = error => error instanceof Error ? `${error.name === 'Error' ? '' : `${error.name}: `}${error.message}` : String(error);
 
+// An element that came back under its key did not hear the begin; the one before it did.
+function replacedReport({ key }, value) {
+  for (const { report } of previousReports.values()) if (report.key === key && report.takes(value)) return report;
+}
+
 export function dispatch(handle, value, timeStamp, detail) {
   outsideRender('dispatch');
-  const entry = page.callbacks.get(handle);
+  const current = page.callbacks.get(handle);
+  const heard = detail?.previous ? (current ?? previousReports.get(handle))?.report : undefined;
+  const entry = heard ? (heard.takes(value) ? heard : replacedReport(heard, value))?.latest : current;
   if (!entry || !accepts(entry.kind, value)) return false;
   const previous = entry.isolated ? new Map(page.updates) : undefined;
   // The picker's state is not in cells.

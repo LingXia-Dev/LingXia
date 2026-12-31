@@ -1960,6 +1960,7 @@ impl Renderer {
                 active_descendant: record
                     .string(field::ARIA_ACTIVE_DESCENDANT)
                     .map(str::to_owned),
+                on_held_space: record.handle(field::ON_HELD_SPACE),
                 key_map: record
                     .fields
                     .iter()
@@ -2002,6 +2003,7 @@ impl Renderer {
                     .and_then(|(_, value)| value.as_u64())
                     .filter(|handle| *handle != 0)
                     .map(|handle| (handle, pointer_axes(record.string(field::POINTER_AXIS)))),
+                middle_button: record.number(field::MIDDLE_BUTTON) == Some(1.0),
                 multi_pointer: record.number(field::MULTI_POINTER) == Some(1.0),
                 pointer_hold: record.number(field::POINTER_HOLD) == Some(1.0),
                 on_pinch_event: record

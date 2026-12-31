@@ -45,6 +45,8 @@ struct GestureOptions {
     finger: Option<u64>,
     #[serde(default)]
     input: Option<GestureInput>,
+    #[serde(default)]
+    button: lingxia_platform::traits::mouse::AppMouseButton,
     /// A page name or instance id; absent means the current page.
     #[serde(default)]
     page: Option<String>,
@@ -375,6 +377,7 @@ impl JSPageGesture {
         let request = AppGestureRequest {
             target,
             input: options.input,
+            button: options.button,
             finger: options.finger,
             shape: match &frame {
                 Some(frame) => placed(shape, frame),

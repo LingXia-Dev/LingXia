@@ -198,6 +198,8 @@ pub struct NodeSnapshot {
     /// An editor's `keys`: its handle and the keys the page takes from the editor.
     #[serde(skip)]
     pub key_map: Option<(u64, Vec<crate::interaction::view::Key>)>,
+    #[serde(skip)]
+    pub on_held_space: Option<u64>,
     /// An editor's `onFocus` and `onBlur` handles.
     #[serde(skip)]
     pub on_focus: [Option<u64>; 2],
@@ -214,6 +216,8 @@ pub struct NodeSnapshot {
     /// from scrolls.
     #[serde(skip)]
     pub on_pointer_event: Option<(u64, [bool; 2])>,
+    #[serde(skip)]
+    pub middle_button: bool,
     /// `multiPointer`: every finger on the element is reported, not only the first.
     #[serde(skip)]
     pub multi_pointer: bool,

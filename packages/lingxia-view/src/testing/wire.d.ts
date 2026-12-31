@@ -3,7 +3,7 @@
  * and untyped events. Unstable, for the engine and component libraries; an lxapp's tests use
  * `@lingxia/view/testing`.
  */
-import type { ClipboardContent, Env, HapticKind, KeyCommandName, PageChannel, TextChangeEvent } from "../index.js";
+import type { ClipboardContent, Env, HapticKind, HeldKeyName, KeyCommandName, PageChannel, TextChangeEvent } from "../index.js";
 
 /** A decoded wire node: the element, its test id, own text and the props it sent, by field name. */
 export interface WireNode {
@@ -83,6 +83,9 @@ export interface Screen {
   snap(node: WireNode, index: number): void;
   /** A key the editor's `keys` lists, at `selection` (default: where `selectText` left the caret, else the end); unless its handler calls `preventDefault()`, Enter submits or breaks the line and Shift+Enter breaks it, as `onChange` and `onSubmit`. Backspace, Delete, ArrowLeft and ArrowRight act by themselves away from the edge, and their handlers hear them only there. `event.edge` is told from the text alone: read from left to right, with a line for each line break. */
   key(node: WireNode, key: string, at?: { selection?: { start: number; end: number } }): { prevented: boolean };
+  /** Holds a listed physical key until the callback finishes, even if it throws or rejects. */
+  holdKey(node: WireNode, key: HeldKeyName, run: () => Promise<void>): Promise<void>;
+  holdKey(node: WireNode, key: HeldKeyName, run: () => void): void;
   /** The person moves the caret to `start`, or selects `start..end`, in an editor: its `onSelectionChange`, with the caret's laid-out `line` of `lineCount` when given. */
   selectText(node: WireNode, start: number, end?: number, lines?: { line: number; lineCount: number }): void;
   /** A paste into an editor: `onPaste` hears it first, then, unless it called `preventDefault()`, the plain text goes in at `selection` (default: where `selectText` left the caret, else the end) as `onChange`. Without text, nothing changes. */
@@ -101,8 +104,8 @@ export interface Screen {
   focus(node: WireNode, options?: { visible?: boolean; relatedId?: string }): void;
   /** `onBlur`, with `focusVisible` as `focus` reports it; `relatedId` is where focus went. */
   blur(node: WireNode, options?: { visible?: boolean; relatedId?: string }): void;
-  /** An `onPointer` event at a point of the node's content box; `pointerId` defaults to 0, `pointerType` to `touch`, `timeStamp` to the test clock. The engine's arbitration is not run. */
-  pointer(node: WireNode, event: { phase: "down" | "move" | "up" | "cancel" | "hover" | "leave" | "hold"; x: number; y: number; /** Default `x` and `y`: Node lays nothing out. */ pageX?: number; pageY?: number; width: number; height: number; pointerId?: number; pointerType?: "touch" | "mouse" | "pen"; pressure?: number; taps?: number; velocityX?: number; velocityY?: number; shiftKey?: boolean; altKey?: boolean; metaKey?: boolean; ctrlKey?: boolean; samples?: { x: number; y: number; pageX: number; pageY: number; pressure?: number; timeStamp: number }[]; timeStamp?: number }): void;
+  /** An `onPointer` event at a point of the node's content box; `pointerId` defaults to 0, `button` to `primary`, `pointerType` to `touch` (`mouse` for `middle`), `timeStamp` to the test clock. The engine's arbitration is not run. */
+  pointer(node: WireNode, event: { phase: "down" | "move" | "up" | "cancel" | "hover" | "leave" | "hold"; x: number; y: number; /** Default `x` and `y`: Node lays nothing out. */ pageX?: number; pageY?: number; width: number; height: number; pointerId?: number; button?: "primary" | "middle"; pointerType?: "touch" | "mouse" | "pen"; pressure?: number; taps?: number; velocityX?: number; velocityY?: number; shiftKey?: boolean; altKey?: boolean; metaKey?: boolean; ctrlKey?: boolean; samples?: { x: number; y: number; pageX: number; pageY: number; pressure?: number; timeStamp: number }[]; timeStamp?: number }): void;
   /** An `onPinch` event centered at a point of the node's content box (`pageX`/`pageY` default to it); `phase` defaults to `move`, `scale` to 1, `source` to `touch`. */
   pinch(node: WireNode, event: { phase?: "start" | "move" | "end" | "cancel"; x: number; y: number; pageX?: number; pageY?: number; width: number; height: number; scale?: number; panX?: number; panY?: number; source?: "touch" | "trackpad" | "mouse" | "keyboard"; velocityX?: number; velocityY?: number; timeStamp?: number }): void;
   /** An `onWheel` event at a point of the node's content box (`pageX`/`pageY` default to it), `deltaX`/`deltaY` in px; `phase` defaults to `move`. */

@@ -95,6 +95,7 @@ Drag, swipe rows, sheet detents and scroll snap: [Drag and snap](./styling-motio
 - Event `x`/`y` are px in the element's content box; `pageX`/`pageY` are on the page. `onWheel`'s `deltaX`/`deltaY` are the web's (a pan subtracts them); `onPinch`'s `panX`/`panY` are added.
 - A pen never pinches. Pen down cancels touch first and ignores new touches until they lift. The same `multiPointer` element reports both by `pointerType`. For pen drawing and two-finger pan and zoom, put `onPointer` and `onPinch` on one canvas without `multiPointer`.
 - `onPointer` observes (buttons inside still click) and keeps one finger per element (`multiPointer` for all). `pointerAxis="x"` leaves vertical movement to the page's scroll. There are no swipe handlers; drag between elements is only `onReorder`.
+- Add `middleButton` beside `onPointer` to hear mouse drags on both axes without clicks or focus changes. Check `event.button` (`"primary"` or `"middle"`) on every phase.
 - Give every gesture a non-gesture path: a hold also gets a click toggle, an `onPointer` surface `aria-actions` buttons, a custom slider `onAdjust` with `aria-value*`.
 - On phones a finger reaches a control smaller than 44 px (48 px on Android) within that size around it; layout and automation keep the real box. `touch-target-none` opts out.
 - `onReorder`: apply `fromIndex`/`toIndex` to your data and render the new order, children keyed by data, or the rows snap back; don't give the children `transition-layout`.
@@ -112,6 +113,7 @@ Drag, swipe rows, sheet detents and scroll snap: [Drag and snap](./styling-motio
 
 - `<dialog bind={local} aria-label>` (or `open` + `onOpenChange`; forward them as `OpenProps`) is modal over the page and keeps focus inside; `mt-auto mb-0 w-full` makes a sheet, and a panel docked to an edge runs to the screen edge, padding itself by that inset.
 - A `mode="manual"` popover ignores Escape and back unless it has `closedBy="closerequest"`; a toast (`closeAfterMs`) never takes them.
+- On a focused `input` or `textarea`, use `heldKeys={{ Space: ({ held }) => hand.set(held) }}`. Physical Space reports once each way, ends on blur and never repeats or types.
 - `onCloseRequest(event)` on a dialog or popover: call `event.preventDefault()` before any `await` to keep it open; `event.reason` says what asked. It returns nothing; `onPaste` takes the paste the same way, and an editor's `keys` handler keeps its key from the editor. `event.edge` (`"start"`/`"end"`) says the field has nothing left for the key: leave a block there. Backspace, Delete, ArrowLeft and ArrowRight are heard only there; read cells, not render values, in the handler.
 - For chat, use `<textarea enterKeyHint="send" onSubmit={send}>`. List `Enter` only to give Return another meaning (split a block, take a suggestion) and call `event.preventDefault()`.
 - In `onChange(value, event)`, set the text on every call and skip recording undo steps while `event.composing` is true. Finishing a word as typed reports false once with the same text.

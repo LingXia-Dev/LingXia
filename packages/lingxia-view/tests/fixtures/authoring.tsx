@@ -282,7 +282,10 @@ export async function readonlyResources() {
   useEnv().pointer satisfies 'fine' | 'coarse';
   // Handlers hear named events with the web's field names.
   <button onClick={event => { event.detail satisfies number; event.shiftKey satisfies boolean; event.source satisfies 'touch' | 'mouse' | 'pen' | 'keyboard' | 'assistive'; }}/>;
-  <view onPointer={event => { event.pointerType satisfies 'touch' | 'mouse' | 'pen'; event.metaKey satisfies boolean; }}
+  <input aria-label="Title" value="" heldKeys={{ Space: event => {
+    event.key satisfies 'Space'; event.held satisfies boolean; event.timeStamp satisfies number;
+  } }} />;
+  <view middleButton onPointer={event => { event.button satisfies 'primary' | 'middle'; event.pointerType satisfies 'touch' | 'mouse' | 'pen'; event.metaKey satisfies boolean; }}
     onWheel={event => event.deltaY satisfies number} onPinch={event => event.panX satisfies number} aria-label="Map"
     onLayout={event => event.maxContentWidth satisfies number} onContextMenu={event => event.source satisfies 'touch' | 'mouse' | 'keyboard'}/>;
   <image src="a.png" alt="" onError={event => event.error.code satisfies string}/>;

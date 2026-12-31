@@ -30,6 +30,7 @@ pub(super) struct Down {
     /// The platform's identifier.
     pub source: u64,
     pub kind: PointerKind,
+    pub button: PointerButton,
     /// The page's id.
     pub id: u8,
     pub role: Role,
@@ -41,11 +42,53 @@ pub(super) struct Down {
 }
 
 impl ViewInteraction {
+    pub(crate) fn middle_down(&self) -> bool {
+        self.pointers
+            .iter()
+            .any(|down| down.button == PointerButton::Middle)
+    }
+
+    /// Ends the mouse button's press where it last was; fingers and pens go on.
+    pub(crate) fn cancel_mouse(&mut self, page: PageTicket) -> Vec<Effect> {
+        let mouse = self
+            .pointers
+            .iter()
+            .find(|down| down.kind == PointerKind::Mouse);
+        let Some(cancel) = mouse.map(|down| Pointer {
+            phase: PointerPhase::Cancel,
+            id: down.source,
+            kind: down.kind,
+            button: down.button,
+            x: down.at[0],
+            y: down.at[1],
+            ..Pointer::default()
+        }) else {
+            return Vec::new();
+        };
+        self.pointer(cancel, page).1
+    }
+
     /// A finger, pen or mouse button: routed by the table of pointers that are down.
     pub fn pointer(&mut self, event: Pointer, page: PageTicket) -> (bool, Vec<Effect>) {
         if !(event.x.is_finite() && event.y.is_finite()) {
             return (false, Vec::new());
         }
+        if event.kind == PointerKind::Mouse
+            && self
+                .pointers
+                .iter()
+                .any(|down| down.kind == PointerKind::Mouse && down.button != event.button)
+        {
+            return (false, Vec::new());
+        }
+        let event = if event.kind == PointerKind::Mouse {
+            event
+        } else {
+            Pointer {
+                button: PointerButton::Primary,
+                ..event
+            }
+        };
         let index = self
             .pointers
             .iter()
@@ -74,6 +117,7 @@ impl ViewInteraction {
                 let down = &mut self.pointers[index];
                 let event = Pointer {
                     kind: down.kind,
+                    button: down.button,
                     ..event
                 };
                 down.at = [event.x, event.y];
@@ -331,12 +375,36 @@ impl ViewInteraction {
         let mut down = Down {
             source: event.id,
             kind: event.kind,
+            button: event.button,
             id,
             role: Role::Primary,
             down: [event.x, event.y],
             at: [event.x, event.y],
             time: self.clock,
         };
+        if event.button == PointerButton::Middle {
+            let Some(frame) = self.frame.as_ref().filter(|_| !self.inert) else {
+                return (false, effects);
+            };
+            let point = self.logical(event.x, event.y);
+            let Some(index) = scrub::observer_for(frame, point, event.button) else {
+                return (false, effects);
+            };
+            let node = &frame.nodes[index];
+            if !node.multi_pointer && self.followed(&node.identity) {
+                return (false, effects);
+            }
+            let identity = node.identity.to_string();
+            down.role = Role::Report {
+                identity: identity.clone(),
+                moved: false,
+            };
+            self.pointers.push(down);
+            if self.pointer_report(&identity, "down", point, Detail::of(&event, id)) {
+                effects.push(Effect::Dispatch);
+            }
+            return (true, effects);
+        }
         // A finger left over from a pinch keeps scrolls and drags off until every finger lifts.
         if self.pointers.is_empty()
             || (pen && !self.pointers.iter().any(|down| down.role == Role::Primary))
@@ -538,6 +606,7 @@ impl ViewInteraction {
         let detail = Detail {
             id: down.id,
             kind: Some(down.kind),
+            button: down.button,
             ..Detail::default()
         };
         self.pointer_report(identity, "cancel", point, detail)
@@ -564,7 +633,10 @@ impl ViewInteraction {
             let Role::Report { identity, .. } = &self.pointers[index].role else {
                 continue;
             };
-            if keeps(identity, |node| node.on_pointer_event.is_some()) {
+            let middle = self.pointers[index].button == PointerButton::Middle;
+            if keeps(identity, |node| node.on_pointer_event.is_some())
+                && (!middle || keeps(identity, |node| node.middle_button))
+            {
                 continue;
             }
             let down = self.pointers[index].clone();

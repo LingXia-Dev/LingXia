@@ -543,7 +543,7 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
                 }),
             "VIEW_INPUT: invalid min or max",
         ),
-        field::ON_INPUT | field::ON_SUBMIT | field::ON_KEY_DOWN => {
+        field::ON_INPUT | field::ON_SUBMIT | field::ON_KEY_DOWN | field::ON_HELD_SPACE => {
             ensure(handle(value), "VIEW_INPUT: invalid callback")
         }
         field::IMAGE_SRC | field::IMAGE_PLACEHOLDER => ensure(

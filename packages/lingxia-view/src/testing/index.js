@@ -284,6 +284,7 @@ export async function render(page, view, options) {
         wire.type(node, (node.props.inputValue ?? '') + character);
       }
     },
+    holdKey: act('holdKey'),
     press(element, key, at) {
       const node = usable(element, 'press');
       if (editors.has(node.tag)) {

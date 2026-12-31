@@ -102,7 +102,7 @@ export interface PageLike {
   }): Promise<QueryMatch>;
   click(options: { css: string; page?: string; index?: number; force?: boolean }): Promise<void>;
   fill(options: { css: string; text: string; page?: string; index?: number; force?: boolean }): Promise<void>;
-  press?(options: { css: string; key: string; page?: string; index?: number }): Promise<void>;
+  press?(options: { css: string; key: string; held?: boolean; page?: string; index?: number }): Promise<void>;
   type(options: { css: string; text: string; page?: string; index?: number }): Promise<void>;
   selectOption?(options: { css: string; value: string; page?: string; index?: number }): Promise<void>;
   dblclick?(options: { css: string; page?: string; index?: number }): Promise<void>;
@@ -340,6 +340,23 @@ export class PageLocator implements Locator {
 
   // Actions return the fixture's own call, not a wrapper around it: a call
   // the spec never awaited is then the very promise the runtime stops.
+  async holdKey(key: "Space", run: () => void | Promise<void>): Promise<void> {
+    if (!this.page.press) throw new Error("This page driver does not support holdKey");
+    const page = this.options.page;
+    // The callback can remove the field. Key up belongs to the page.
+    const release = () => this.guard(() => this.page.press!({ page, css: "", key, held: false }));
+    try {
+      // The page can have taken the press even when its reply fails.
+      await this.act("holdKey", undefined, (css, index) =>
+        this.page.press!({ page, css, index, key, held: true }));
+      await run();
+    } catch (error) {
+      await release().catch(() => {});
+      throw error;
+    }
+    await release();
+  }
+
   press(key: string, options?: InputOptions): Promise<void> {
     if (!this.page.press) return Promise.reject(new Error("This page driver does not support press"));
     return this.act("press", options, (css, index) => this.page.press!({ page: this.options.page, css, index, key }), `key=${formatValue(key)}`);

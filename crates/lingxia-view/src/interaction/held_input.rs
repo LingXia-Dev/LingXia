@@ -88,14 +88,17 @@ impl<E> HeldInput<E> {
         });
     }
 
-    /// The key was let go: a repeat of it that still waits is not wanted any more.
-    pub fn key_up(&mut self, code: u32) {
+    /// Drop waiting repeats and their text. A reported release still follows the original down.
+    pub fn key_up(&mut self, code: u32, release: Option<E>) {
         let mut dropped = false;
         self.events.retain(|event| {
             dropped = event.source == Source::Key(code, true)
                 || dropped && event.source == Source::KeyText;
             !dropped
         });
+        if let Some(event) = release {
+            self.other(event);
+        }
     }
 
     /// Every key was let go, as when the window loses the keyboard.
@@ -104,7 +107,7 @@ impl<E> HeldInput<E> {
             Source::Key(code, true) => Some(code),
             _ => None,
         }) {
-            self.key_up(code);
+            self.key_up(code, None);
         }
     }
 
@@ -173,7 +176,7 @@ mod tests {
         }
         held.key(65, false, "down a");
         held.text("a");
-        held.key_up(13);
+        held.key_up(13, None);
         held.release();
         assert_eq!(drained(&mut held), ["press", "\r", "down a", "a"]);
     }
@@ -199,7 +202,7 @@ mod tests {
             held.text("\r");
         }
         held.other("composed");
-        held.key_up(13);
+        held.key_up(13, None);
         held.key(13, true, "repeat");
         held.other("settled");
         held.release();

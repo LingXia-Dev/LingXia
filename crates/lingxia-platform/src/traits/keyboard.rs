@@ -27,6 +27,12 @@ pub enum AppKeyboardAction {
         #[serde(default)]
         raw: bool,
     },
+    Down {
+        key: String,
+    },
+    Up {
+        key: String,
+    },
     /// Press a single character or a named key with modifiers.
     Press {
         key: String,
@@ -40,6 +46,8 @@ impl AppKeyboardAction {
         match self {
             Self::Type { .. } => "type",
             Self::Press { .. } => "press",
+            Self::Down { .. } => "down",
+            Self::Up { .. } => "up",
         }
     }
 }

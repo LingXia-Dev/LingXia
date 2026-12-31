@@ -79,6 +79,18 @@ export function restoreComponentNames(names) {
 }
 
 const handle = () => nextHandle++;
+// The callback changes on every render; what it began and has not ended belongs to the element.
+// `takes` says what still reaches the last callback once the element dropped it.
+function reportFor(identity, tag, takes) {
+  const key = `${identity}/${tag}`;
+  return page.committed?.reports.get(key) ?? { key, active: new Set(), takes };
+}
+// A dropped onPointer hears only the end of a press it heard begin.
+function endsPointer(payload) {
+  const { phase, pointerId } = JSON.parse(payload);
+  return (phase === 'up' || phase === 'cancel') && this.active.has(pointerId);
+}
+function takesSpace(held) { return held === true || this.active.size > 0; }
 /** Handles issued so far: a row that issued none holds no callback. */
 export const handlesIssued = () => nextHandle;
 /** Marks callbacks as issued without issuing one: a recalled subtree carries its own. */
@@ -128,7 +140,7 @@ function linkTarget(to, props) {
 // keys skips that group, whose blocks would all be no-ops: most nodes set only className and a key.
 const RARE = 1, ARIA = 2, SEMANTIC = 4, DATA = 8;
 const rareKeys = ['title', 'bleed', 'interestFor', 'ref', 'drag', 'snapIndex', 'snapBind', ...pointerCrossing,
-  'onPointer', 'onAdjust', 'pointerAxis', 'multiPointer', 'pointerHold', 'onPinch', 'onWheel', 'onPageTurn',
+  'onPointer', 'onAdjust', 'pointerAxis', 'multiPointer', 'middleButton', 'pointerHold', 'onPinch', 'onWheel', 'onPageTurn',
   'onContextMenu', 'onReorder', 'onDrop', 'onDropOver', 'reorderHandle', 'reorderFixed', 'onLayout', 'inert',
   'aria-actions', 'aria-describedby', 'id', 'glassId'];
 const semanticKeys = ['role', 'tabIndex', 'accessibilityState', 'ariaLabel', 'ariaHidden', 'ariaLive', 'ariaValueNow',
@@ -912,20 +924,28 @@ function resolveElement(tag, original, children, identity, depth, parent, locati
     // Where a pointer is over the element; it observes, so a button inside still gets its click.
     // Which props need which is schema.json's rules, checked in authoredRules. An element with `onAdjust` and
     // `aria-valuenow` is a keyboard stop: its steps share the pointer's wire handler.
-    if (props.onPointer !== undefined || props.onAdjust !== undefined || props.pointerAxis !== undefined || props.multiPointer !== undefined || props.pointerHold !== undefined) {
+    if (props.onPointer !== undefined || props.onAdjust !== undefined || props.pointerAxis !== undefined || props.multiPointer !== undefined || props.middleButton !== undefined || props.pointerHold !== undefined) {
       if (!pointerTags.has(tag)) throw Error('VIEW_PROP: onPointer and onAdjust belong to a <view>, <popover>, <button>, <vector> or <canvas>');
-      const { onPointer, onAdjust, pointerAxis = 'both', multiPointer, pointerHold } = props;
+      const { onPointer, onAdjust, pointerAxis = 'both', multiPointer, middleButton, pointerHold } = props;
       if (onPointer !== undefined && typeof onPointer !== 'function') throw Error('VIEW_PROP: onPointer takes a function');
       if (onAdjust !== undefined && typeof onAdjust !== 'function') throw Error('VIEW_PROP: onAdjust takes a function');
       if (multiPointer !== undefined && typeof multiPointer !== 'boolean') throw Error('VIEW_PROP: multiPointer is a boolean');
+      if (middleButton !== undefined && typeof middleButton !== 'boolean') throw Error('VIEW_PROP: middleButton is a boolean');
       if (pointerHold !== undefined && typeof pointerHold !== 'boolean') throw Error('VIEW_PROP: pointerHold is a boolean');
       if (!pointerAxes.has(pointerAxis)) throw Error('VIEW_PROP: pointerAxis must be "x", "y", "both" or "none"');
-      if (onPointer !== undefined || onAdjust !== undefined) on('onPointer', (payload, timeStamp) => {
-        const { phase, pointer, shift, alt, meta, ctrl, ...event } = JSON.parse(payload);
-        if (phase === 'increment' || phase === 'decrement') return onAdjust?.(Object.freeze({ direction: phase, timeStamp }));
-        return onPointer?.(Object.freeze({ timeStamp, phase, ...event, pointerType: pointer, ...modifierKeys(shift, alt, meta, ctrl) }));
-      }, 'text');
+      if (onPointer !== undefined || onAdjust !== undefined) {
+        const report = reportFor(identity, tag, endsPointer);
+        const callback = (payload, timeStamp) => {
+          const { phase, pointer, shift, alt, meta, ctrl, ...event } = JSON.parse(payload);
+          if (phase === 'increment' || phase === 'decrement') return onAdjust?.(Object.freeze({ direction: phase, timeStamp }));
+          if (phase === 'down') report.active.add(event.pointerId);
+          if (phase === 'cancel' || phase === 'up') report.active.delete(event.pointerId);
+          return onPointer?.(Object.freeze({ timeStamp, phase, ...event, pointerType: pointer, ...modifierKeys(shift, alt, meta, ctrl) }));
+        };
+        result.handlers.push(['onPointer', handle(), { ...callbackOf(callback, 'text', false, undefined, ['onPointer', tag, props.testId]), report }]);
+      }
       if (pointerAxis !== 'both') wire('pointerAxis', pointerAxis);
+      if (middleButton) wire('middleButton', 1);
       if (multiPointer) wire('multiPointer', 1);
       if (pointerHold) wire('pointerHold', 1);
     }
@@ -1201,6 +1221,21 @@ function resolveElement(tag, original, children, identity, depth, parent, locati
       }
       if (!disabled && props.onChange) on('onInput', props.onChange, 'input');
       if (!disabled && props.onSubmit) { const { onSubmit } = props; on('onSubmit', (value, timeStamp) => onSubmit(Object.freeze({ value, timeStamp })), 'text'); }
+      if (props.heldKeys !== undefined) {
+        const map = props.heldKeys, { names, error } = authoringRules.key.heldKeys;
+        if (!map || typeof map !== 'object' || Array.isArray(map) ||
+            Object.keys(map).some(key => !names.includes(key) || typeof map[key] !== 'function'))
+          throw Error(`VIEW_INPUT: ${error}`);
+        if (!disabled && Object.hasOwn(map, 'Space')) {
+          const { Space } = map;
+          const report = reportFor(identity, tag, takesSpace);
+          const callback = (held, timeStamp) => {
+            if (held) report.active.add('Space'); else report.active.delete('Space');
+            return Space(Object.freeze({ key: 'Space', held, timeStamp }));
+          };
+          result.handlers.push(['onHeldSpace', handle(), { ...callbackOf(callback, 'check', false, undefined, ['heldKeys', tag, props.testId]), report }]);
+        }
+      }
       // Keys the page takes from the editor: the map's keys are the capture set.
       if (props.keys !== undefined) {
         const map = props.keys, keys = map && typeof map === 'object' ? Object.keys(map) : null;

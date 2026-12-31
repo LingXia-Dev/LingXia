@@ -57,6 +57,14 @@ impl Modifiers {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PointerButton {
+    #[default]
+    Primary,
+    Middle,
+}
+
 /// Device-pixel pointer input; velocity is px/s along each axis on release.
 #[derive(Clone, Copy, Debug)]
 pub struct Pointer {
@@ -65,6 +73,8 @@ pub struct Pointer {
     /// gives the page its own id (the lowest free of 0 to 9).
     pub id: u64,
     pub kind: PointerKind,
+    /// Report the mouse button on every phase. Use Primary for touch, pen or an unknown button.
+    pub button: PointerButton,
     pub x: f32,
     pub y: f32,
     /// A pen's pressure in `[0, 1]`; `None` for a finger or a mouse.
@@ -84,6 +94,7 @@ impl Default for Pointer {
             phase: PointerPhase::Down,
             id: 0,
             kind: PointerKind::Touch,
+            button: PointerButton::Primary,
             x: 0.0,
             y: 0.0,
             pressure: None,
@@ -798,7 +809,7 @@ impl ViewInteraction {
 
     /// A secondary click at a logical point: the innermost `onContextMenu` element there.
     pub fn context_menu(&mut self, point: [f32; 2]) -> Option<Vec<Effect>> {
-        if self.inert {
+        if self.inert || self.middle_down() {
             return None;
         }
         let frame = self.frame.clone()?;
