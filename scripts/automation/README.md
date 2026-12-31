@@ -276,6 +276,7 @@ bash scripts/automation/harmony-local.sh local-phone SERIAL smoke
 bash scripts/automation/harmony-local.sh local-phone SERIAL native
 bash scripts/automation/harmony-local.sh local-phone SERIAL graphics
 bash scripts/automation/harmony-local.sh local-phone SERIAL resume
+bash scripts/automation/harmony-local.sh local-phone SERIAL pressure
 bash scripts/automation/harmony-local.sh local-phone SERIAL view
 bash scripts/automation/harmony-local.sh local-phone SERIAL logic
 bash scripts/automation/harmony-local.sh local-phone SERIAL arguments
@@ -298,6 +299,10 @@ run leaves earlier failures visible.
 The resume run needs an idle, prewarmed host. It presses Home, verifies the
 feedback window closed, and brings the same process back to the foreground.
 It requires a new hidden window and a frame presented before the first toast.
+The pressure run also starts with an idle hidden window. It sends a low-memory
+event to the foreground Showcase process, checks that the window disappears,
+then measures a cold toast. The first present must follow the call. The same
+200 ms limit applies. Full runs do not inject either lifecycle change.
 
 The smoke run includes two pulls, a native tab round trip, a system back
 gesture and compositor sampling during video rotation. The native run adds

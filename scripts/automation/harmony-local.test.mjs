@@ -5,14 +5,14 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import test from 'node:test';
-import { feedbackWindow, focusedHost, harmonyPlan, resumedFeedback, verify } from './harmony-local.mjs';
+import { coldFeedback, feedbackWindow, focusedHost, harmonyPlan, resumedFeedback, verify } from './harmony-local.mjs';
 
 test('Harmony local selections keep device cases, theme behavior and argument decoding mandatory in full', () => {
   const plan = name => harmonyPlan('rev', name);
   const full = plan('full');
   assert.deepEqual(full.selected, []);
   assert.equal(full.readiness, false);
-  for (const profile of ['smoke', 'native', 'graphics', 'resume', 'view', 'logic', 'perf', 'arguments']) {
+  for (const profile of ['smoke', 'native', 'graphics', 'resume', 'pressure', 'view', 'logic', 'perf', 'arguments']) {
     const { selected } = plan(profile);
     assert.ok(selected.length && new Set(selected).size === selected.length);
     for (const id of selected) assert.ok(full.ids.includes(id), id);
@@ -185,4 +185,18 @@ test('a resumed host must retire its old overlay and paint a new one before the 
   }
   assert(!resumedFeedback(trip, { ...sample, presents: Array(10).fill({ firstMs: 12 }) }));
   assert.throws(() => feedbackWindow('99', 'example0 0 73 82 1\nFocus window: 82'));
+});
+
+test('a cold toast requires a released window and a first present after the actual call', () => {
+  const trip = { before: { focused: true, hidden: true, layer: 'layer-1' },
+    released: { focused: true, layer: null }, releasedAt: 100 };
+  const sample = { firstPaint: { calledAt: 110, presentedAt: 130 }, surfaces: 1,
+    presents: [{ firstMs: 20 }, ...Array(9).fill({ firstMs: null })] };
+  assert(coldFeedback(trip, sample));
+  for (const change of [{ releasedAt: 120 }, { before: null }, { released: trip.before },
+    { released: { focused: false, layer: null } }]) assert(!coldFeedback({ ...trip, ...change }, sample));
+  for (const change of [{ firstPaint: { calledAt: 120, presentedAt: 110 } }, { surfaces: 2 },
+    { presents: Array(10).fill({ firstMs: null }) }, { presents: [] }]) {
+    assert(!coldFeedback(trip, { ...sample, ...change }));
+  }
 });

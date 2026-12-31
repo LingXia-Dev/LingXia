@@ -26,6 +26,7 @@ const graphics = ['CANVAS-MORE-002', 'TODO-RESTART-001', 'TOP-LAYER-BARS-001', '
 const profiles = {
   graphics,
   resume: ['PERF-TOAST-001'],
+  pressure: ['PERF-TOAST-001'],
   smoke,
   native: [...gestures, 'IME-HARMONY-001', 'KEY-HARMONY-001', 'KEY-HARMONY-002',
     'FOCUS-HARMONY-001', 'FOCUS-HARMONY-002', 'SELECT-HARMONY-001', 'PRESS-HARMONY-001',
@@ -81,7 +82,7 @@ export function feedbackWindow(pid, windows) {
     layer: layers[0]?.[0] ?? null, hidden: layers[0]?.[7] === '-1' };
 }
 
-async function backgroundRoundTrip(serial, pid, out) {
+async function prepareFeedback(serial, pid, out, profile) {
   const shell = (...args) => execFileSync('hdc', ['-t', serial, 'shell', ...args],
     { encoding: 'utf8', timeout: 10000 });
   const read = () => feedbackWindow(pid, shell('hidumper', '-s', 'WindowManagerService', '-a', '-a'));
@@ -95,7 +96,12 @@ async function backgroundRoundTrip(serial, pid, out) {
     writeFileSync(join(out, 'resume-failure.json'), JSON.stringify({ pid, step, state }));
     throw new Error('Unexpected feedback window ' + step + ': ' + JSON.stringify(state));
   };
-  const before = await wait('before Home', s => s.focused && s.hidden);
+  const before = await wait('before ' + profile, s => s.focused && s.hidden);
+  if (profile === 'pressure') {
+    assert.match(shell('aa', 'send-memory-level', '-p', pid, '-l', '1'), /send memory level successfully/i);
+    const released = await wait('after pressure', s => s.focused && s.layer === null);
+    return { before, released, releasedAt: Number(shell('date', '+%s%3N').trim()) };
+  }
   let away, resumeAt;
   shell('uitest', 'uiInput', 'keyEvent', 'Home');
   try {
@@ -117,6 +123,17 @@ export function resumedFeedback(trip, sample) {
     && [resumeAt, presentedAt, calledAt].every(Number.isSafeInteger)
     && resumeAt > 0 && resumeAt <= presentedAt && presentedAt < calledAt && sample.surfaces === 1
     && sample.presents?.length === 10 && sample.presents[0]?.firstMs === null);
+}
+
+export function coldFeedback(trip, sample) {
+  const { before, released, releasedAt } = trip ?? {};
+  const { presentedAt, calledAt } = sample?.firstPaint ?? {};
+  // A prewarmed layer would turn this into another resume measurement.
+  return !!(before?.focused && before.hidden && before.layer && released?.focused && released.layer === null
+    && [releasedAt, calledAt, presentedAt].every(Number.isSafeInteger)
+    && releasedAt > 0 && releasedAt <= calledAt && calledAt <= presentedAt
+    && sample.surfaces === 1 && sample.presents?.length === 10
+    && sample.presents[0]?.firstMs === presentedAt - calledAt);
 }
 
 export function hostMemory(serial, pid) {
@@ -152,7 +169,7 @@ export function verify(plan, dir) {
     if (item.act_dropped || item.flaky || item.attempts?.length > 1
         || !['passed', 'skipped', 'xfail'].includes(item.status)) problems.add(item.id);
   }
-  if (plan.profile === 'resume') {
+  if (plan.profile === 'resume' || plan.profile === 'pressure') {
     const id = 'PERF-TOAST-001';
     result.trip = plan.trip;
     let sample;
@@ -161,7 +178,8 @@ export function verify(plan, dir) {
     } catch {
       problems.add('missing or invalid toast-latency attachment');
     }
-    if (!resumedFeedback(plan.trip, sample)) problems.add(id);
+    const check = plan.profile === 'resume' ? resumedFeedback : coldFeedback;
+    if (!check(plan.trip, sample)) problems.add(id);
   }
   const incidents = deviceHealth(report);
   for (const event of incidents) problems.add(event.id);
@@ -180,7 +198,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (mode === 'plan') {
     const plan = harmonyPlan(execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(), value);
     plan.host = target(session, serial);
-    if (plan.profile === 'resume') plan.trip = await backgroundRoundTrip(serial, plan.host.pid, out);
+    if (plan.profile === 'resume' || plan.profile === 'pressure') {
+      plan.trip = await prepareFeedback(serial, plan.host.pid, out, plan.profile);
+    }
     plan.hostKiB = hostMemory(serial, plan.host.pid);
     writeFileSync(file, JSON.stringify(plan, null, 2), { flag: 'wx' });
     for (const id of plan.selected) console.log(id);
