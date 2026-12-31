@@ -15,17 +15,17 @@
     "astro": "astro"
   },
   "dependencies": {
-    "@astrojs/starlight": "^0.41.7",
-    "@fontsource-variable/inter": "^5.3.0",
-    "@fontsource/jetbrains-mono": "^5.3.0",
-    "@tailwindcss/vite": "^4.3.3",
-    "astro": "^7.2.3",
-    "sharp": "^0.35.5",
-    "tailwindcss": "^4.3.3"
+    "@astrojs/starlight": "^0.43.4",
+    "@fontsource-variable/inter": "^6.0.2",
+    "@fontsource/jetbrains-mono": "^6.0.2",
+    "@tailwindcss/vite": "^4.3.5",
+    "astro": "^7.5.5",
+    "sharp": "^0.35.6",
+    "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
-    "ts-morph": "^28.0.0",
-    "typescript": "^5.9.3"
+    "ts-morph": "^29.1.1",
+    "typescript": "^7.1.2"
   },
   "overrides": {
     "css-select": "^7.0.0",
