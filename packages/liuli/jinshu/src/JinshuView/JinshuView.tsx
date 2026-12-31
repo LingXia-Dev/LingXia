@@ -689,6 +689,7 @@ function ControlledJinshuView({
     customInlines,
     unreadable,
     isSelectable: userSelect === 'text',
+    isRead: true,
     hasCodeCopyButton,
     resumeMedia,
     players: live.players,
@@ -730,7 +731,7 @@ function ControlledJinshuView({
 
   // A virtualized header can re-enter in a later render, when earlier JSX handles are stale.
   const renderTitle = () => hasTitle && doc.title && (
-    <text role="heading" aria-level={1} className={cx(r.docTitle.base, isTightTitle(doc.title) && r.docTitle.tight)}>
+    <text role="heading" aria-level={1} className={cx(r.docTitle.base, r.docTitle.read, isTightTitle(doc.title) && r.docTitle.tight)}>
       {lineOf(doc.title)}
     </text>
   );

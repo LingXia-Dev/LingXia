@@ -17,11 +17,11 @@ export const emptyStateRecipe = {
     base: 'items-center gap-1 max-w-80',
   },
   title: {
-    base: 'font-semibold text-text wrap-anywhere',
+    base: 'font-semibold text-text text-balance wrap-anywhere',
     size: { sm: 'text-body', md: 'text-callout' } satisfies Record<EmptyStateSize, string>,
   },
   description: {
-    base: 'text-muted whitespace-pre-line wrap-anywhere',
+    base: 'text-muted text-balance whitespace-pre-line wrap-anywhere',
     size: { sm: 'text-footnote', md: 'text-body' } satisfies Record<EmptyStateSize, string>,
   },
   actions: {

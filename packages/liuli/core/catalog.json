@@ -13913,6 +13913,13 @@
           "default": "'md'"
         },
         {
+          "name": "streaming",
+          "type": "boolean",
+          "required": false,
+          "description": "Still being written: its last block fills its lines as the words come, and divides them well once the next one starts or it is done.",
+          "default": "false"
+        },
+        {
           "name": "className",
           "type": "string",
           "required": false,
@@ -13929,6 +13936,7 @@
       "choices": [],
       "parts": {
         "root": "view",
+        "growing": "text",
         "heading": "text",
         "paragraph": "text",
         "image": "image",
@@ -14953,6 +14961,13 @@
           "type": "((href: string) => void)",
           "required": false,
           "description": "Makes web and e-mail addresses in `text` links, opened with their address (`https://…`, `mailto:…`); check it is one to open. Without it they are text."
+        },
+        {
+          "name": "streaming",
+          "type": "boolean",
+          "required": false,
+          "description": "Still being written: `text` fills its lines as the words come, and divides them well once it is done. A Markdown in `children` takes its own.",
+          "default": "false"
         },
         {
           "name": "side",

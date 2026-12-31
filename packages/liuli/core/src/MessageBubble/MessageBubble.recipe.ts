@@ -79,6 +79,9 @@ export const messageBubbleRecipe = {
   text: {
     // A conversation is copied from: the words select, as they would on the Web.
     base: 'text-body wrap-anywhere select-text',
+    whole: 'text-pretty',
+    /** While it is written: words already read stay on their line. */
+    growing: 'text-wrap',
   },
   /** A mention, a topic or a command in the text: bolder, and on the other person's side in the accent. */
   token: {

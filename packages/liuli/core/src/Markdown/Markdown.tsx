@@ -28,6 +28,8 @@ export interface MarkdownProps {
   hasCodeCopyButton?: boolean;
   /** `sm` for a comment or a card. @default 'md' */
   size?: MarkdownSize;
+  /** Still being written: its last block fills its lines as the words come, and divides them well once the next one starts or it is done. @default false */
+  streaming?: boolean;
   className?: string;
   'data-testid'?: string;
 }
@@ -40,7 +42,7 @@ const tick = [{ d: 'M3.5 8.5l3 3 6-7', fill: 'none', stroke: 'currentColor', str
 
 /** Markdown drawn as Liuli text: for a message, a note, a help page. It shows text; it does not edit it. */
 export function Markdown({
-  source, onLinkClick, topHeadingLevel = 2, taskDoneLabel = liuliText('@liuli.markdown.taskDone'), taskOpenLabel = liuliText('@liuli.markdown.taskOpen'), userSelect = 'text', hasCodeCopyButton = true, size = 'md', className, 'data-testid': testId, ...attributes
+  source, onLinkClick, topHeadingLevel = 2, taskDoneLabel = liuliText('@liuli.markdown.taskDone'), taskOpenLabel = liuliText('@liuli.markdown.taskOpen'), userSelect = 'text', hasCodeCopyButton = true, size = 'md', streaming = false, className, 'data-testid': testId, ...attributes
 }: MarkdownProps) {
   // Parsed once per source, so a render that leaves the text alone skips the parse.
   const parsed = useRef<{ source: string; result: ReturnType<typeof parseMarkdown> } | null>(null);
@@ -65,20 +67,21 @@ export function Markdown({
     return out;
   };
 
-  const column = (blocks: readonly MarkdownBlock[]) => blocks.map((each, index) => block(each, String(index), index === 0, index === blocks.length - 1));
-  const block = (each: MarkdownBlock, key: string, isFirst: boolean, isLast: boolean): Child => {
+  const column = (blocks: readonly MarkdownBlock[], isGrowing: boolean) => blocks.map((each, index) => block(each, String(index), index === 0, index === blocks.length - 1, isGrowing && index === blocks.length - 1));
+  // `isGrowing`: words may still be added to it, so those already read must not move.
+  const block = (each: MarkdownBlock, key: string, isFirst: boolean, isLast: boolean, isGrowing: boolean): Child => {
     if (each.type === 'heading') {
       const level = Math.min(6, topHeadingLevel + each.level - 1) as 1 | 2 | 3 | 4 | 5 | 6;
       const step = Math.min(4, each.level) as 1 | 2 | 3 | 4;
-      return <text key={key} dir="auto" role="heading" aria-level={level} className={cx(r.heading.base, isTightTitle(plainText(each.runs)) && titleRecipe.tight, r.heading.level[step], !isFirst && r.heading.above[size][step], !isLast && r.heading.below[size])}>{inline(each.runs)}</text>;
+      return <text key={key} dir="auto" role="heading" aria-level={level} className={cx(r.heading.base, isGrowing ? r.growing.base : r.heading.whole, isTightTitle(plainText(each.runs)) && titleRecipe.tight, r.heading.level[step], !isFirst && r.heading.above[size][step], !isLast && r.heading.below[size])}>{inline(each.runs)}</text>;
     }
     // Each block reads in its own text's direction: an English agreement on a Hebrew
     // page keeps its full stops at the end, as the Web's `dir="auto"` does.
-    if (each.type === 'paragraph') return <text key={key} dir="auto" className={cx(r.paragraph.base, r.paragraph.size[size])}>{inline(each.runs)}</text>;
+    if (each.type === 'paragraph') return <text key={key} dir="auto" className={cx(r.paragraph.base, r.paragraph.size[size], isGrowing && r.growing.base)}>{inline(each.runs)}</text>;
     if (each.type === 'image') return <MarkdownImage key={key} src={each.src} alt={each.alt} className={cx(r.paragraph.base, r.paragraph.size[size])} />;
     if (each.type === 'rule') return <view key={key} aria-hidden className={r.rule.base} />;
     // A quote's bar stands on the side its own text starts, like a list's markers.
-    if (each.type === 'quote') return <view key={key} dir="auto" className={r.quote.base}>{column(each.blocks)}</view>;
+    if (each.type === 'quote') return <view key={key} dir="auto" className={r.quote.base}>{column(each.blocks, isGrowing)}</view>;
     if (each.type === 'code') {
       const language = each.language || undefined;
       return (
@@ -111,7 +114,7 @@ export function Markdown({
                     </view>
                   </view>
                 )}
-              <view className={r.itemBody.base}>{column(item.blocks)}</view>
+              <view className={r.itemBody.base}>{column(item.blocks, isGrowing && index === each.items.length - 1)}</view>
             </view>
           ))}
         </view>
@@ -122,7 +125,7 @@ export function Markdown({
       field: `c${column}`,
       header: plainText(cell),
       align: each.align[column] === 'end' ? 'end' : 'start',
-      renderCell: row => <text dir="auto" className={cx(r.paragraph.base, r.cell.base)}>{inline(each.rows[Number(row.row)]?.[column] ?? [])}</text>,
+      renderCell: row => <text dir="auto" className={cx(r.paragraph.base, r.cell.base, isGrowing && row.row === each.rows.length - 1 && r.growing.base)}>{inline(each.rows[Number(row.row)]?.[column] ?? [])}</text>,
     }));
     const rows = each.rows.map((row, index) => ({ row: index, ...Object.fromEntries(each.header.map((_, column) => [`c${column}`, plainText(row[column] ?? [])])) }));
     return <Table key={key} label={columns.map(column => column.header).join(', ')} columns={columns} rows={rows} keyField="row" density="compact" />;
@@ -130,14 +133,14 @@ export function Markdown({
 
   return (
     <view data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, r.root.size[size], userSelect === 'text' && r.root.selectable, className)}>
-      {column(blocks)}
+      {column(blocks, streaming)}
       {notes.length > 0 && (
         // The notes close the text, after a short hairline, numbered as their references are.
         <view role="list" aria-label={liuliText('@liuli.markdown.notes')} data-testid={testId && `${testId}-notes`} className={r.notes.base}>
-          {notes.map(note => (
+          {notes.map((note, index) => (
             <view key={note.id} role="listitem" dir="auto" className={r.item.base}>
               <text aria-hidden className={cx(r.marker.base, r.note.base)}>{`${note.number}.`}</text>
-              <text dir="auto" className={cx(r.paragraph.base, r.note.base, r.note.body)}>{inline(note.runs)}</text>
+              <text dir="auto" className={cx(r.paragraph.base, r.note.base, r.note.body, streaming && index === notes.length - 1 && r.growing.base)}>{inline(note.runs)}</text>
             </view>
           ))}
         </view>

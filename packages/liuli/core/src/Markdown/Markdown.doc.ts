@@ -54,6 +54,7 @@ export const doc: ComponentDoc = {
       'Set `topHeadingLevel` to one below the heading the text sits under.',
       'Open links in `onLinkClick`, after checking the address is one the app means to open.',
       'Use `sm` inside a card or a comment thread.',
+      'Set `streaming` while a reply is still being written, so no word already read moves to another line.',
     ],
     dont: [
       'Build a page\'s own layout from Markdown; use the components.',

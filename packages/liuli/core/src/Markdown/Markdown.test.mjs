@@ -270,3 +270,30 @@ test('a heading stands nearer the text it opens than the text above it, and star
   assert.equal((quoted.props.marginTop ?? 0) + (quoted.props.marginBottom ?? 0), 0);
   for (const [index, [above, below]] of spaces(await render('sm')).entries()) assert.ok(above <= md[index][0] && below <= md[index][1], `${index}`);
 });
+
+test('streaming: only the block being written has plain lines, and each settles once the next starts', async () => {
+  const screen = await renderPage(`
+    import { useLocal } from '@lingxia/view';
+    import { Markdown } from '@liulidesign/core/Markdown';
+    const written = [
+      '# Title',
+      '# Title\\n\\nText',
+      '# Title\\n\\nText\\n\\n- One\\n- Two',
+      '# Title\\n\\nText\\n\\n- One\\n- Two\\n\\n> Quote',
+      '# Title\\n\\nText\\n\\n- One\\n- Two\\n\\n> Quote\\n\\n| Head |\\n| --- |\\n| First |\\n| Second |',
+    ];
+    export function render() {
+      const step = useLocal(0);
+      return <page>
+        <button data-testid="next" onClick={() => step.set(step.value + 1)}><text>Next</text></button>
+        <Markdown source={written[Math.min(step.value, written.length - 1)]} streaming={step.value < written.length} />
+      </page>;
+    }`);
+  const wrap = text => { for (let at = screen.getByText(text); at; at = at.parent) if (at.props.textWrap !== undefined) return at.props.textWrap; };
+  const settled = { Title: 'balance', Text: 'pretty', One: 'pretty', Two: 'pretty', Quote: 'pretty', First: 'pretty', Second: 'pretty' };
+  for (const [shown, growing] of [[1, 'Title'], [2, 'Text'], [4, 'Two'], [5, 'Quote'], [7, 'Second'], [7]]) {
+    const texts = Object.keys(settled).slice(0, shown);
+    assert.deepEqual(Object.fromEntries(texts.map(text => [text, wrap(text)])), Object.fromEntries(texts.map(text => [text, text === growing ? 'wrap' : settled[text]])), growing ?? 'done');
+    await screen.press(screen.getByTestId('next'));
+  }
+});

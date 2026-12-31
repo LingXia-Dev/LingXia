@@ -38,7 +38,7 @@ export const actionSheetRecipe = {
     described: '-mb-2.5',
   },
   title: {
-    base: 'text-footnote font-semibold text-text break-words',
+    base: 'text-footnote font-semibold text-text text-balance break-words',
   },
   /**
    * When the panel reaches its height the message gives way first and scrolls, down to about a line: the rows are
