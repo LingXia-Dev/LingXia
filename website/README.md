@@ -34,6 +34,7 @@ Everything that looks like a screen or a terminal on the landing page is recorde
 - `src/assets/frames/*.webp` and `public/loops/*` — the lxapp in `capture/`, in the Runner at a device's full
   density. `capture/scripts/record.sh` records them from a running session, and
   `capture/scripts/frames.mjs` (needs `ffmpeg`) turns them into the page's files.
+  `capture/scripts/games.sh` records the games of `examples/lingxia-game`; it says how to set up the copy.
 - `src/assets/screens/jinshu-*.webp` — `JinshuEditor` on a short document in each language.
 - `capture/pages/packing/` — the code sample: the page on the picture beside it, imported as it is.
 - `src/samples/session.ts` — an `lxdev` session on that page.

@@ -1,0 +1,129 @@
+---
+import { Code } from 'astro:components';
+import { Image } from 'astro:assets';
+import SectionHeading from './SectionHeading.astro';
+import Icon from './Icon.astro';
+import Phone from './Phone.astro';
+import { frame } from '~/lib/frames';
+import { hanging } from '~/lib/code';
+import { GITHUB_URL, withBase } from '~/lib/url';
+import sample from '~/samples/knot/index.tsx?raw';
+import type { Lang, T } from '~/i18n/ui';
+
+interface Props {
+  t: T;
+  lang: Lang;
+}
+const { t, lang } = Astro.props;
+// From the canvas to the first frame; the guide has the whole page.
+const lines = sample.split('\n');
+const first = lines.findIndex((l) => l.includes('<canvas')), last = lines.findIndex((l) => l.includes('renderer.init'));
+const indent = lines[first].search(/\S/);
+const excerpt = [lines[0], '', ...lines.slice(first, last + 1).map((l) => l.slice(indent)), '', `    // ${t.engines.codeRest}`].join('\n');
+const phones = ['planet', 'marble', 'pond'] as const;
+---
+
+<section id="engines" class="section">
+  <div class="wrap">
+    <SectionHeading title={t.engines.title} subtitle={t.engines.subtitle} />
+
+    <figure class="games reveal">
+      <div class="window"><div class="window-bar"><i></i><i></i><i></i></div><Image src={frame(`game-coaster-${lang}`)} alt={t.engines.coasterAlt} widths={[900, 1400, 2000, 2432]} sizes="(min-width: 80rem) 1216px, max(92vw, 38rem)" loading="lazy" class="picture" /></div>
+      <div class="below">
+      <figcaption class="text-sm leading-relaxed text-fg-dim">
+        <span class="font-semibold text-fg">{t.engines.coaster}</span><span class="block" translate="no">three.js</span>
+        <span class="mt-3 block">{t.engines.note} <a href="https://github.com/StarKnightt/rollercoaster" target="_blank" rel="noopener" class="inline-block underline underline-offset-2">{t.engines.credit}</a></span>
+      </figcaption>
+      <div class="phones">
+        {phones.map((id) => (
+          <div>
+            <Phone src={frame(`game-${id}-${lang}`)} alt={t.engines.games[id].alt} bar="light" sizes="(min-width: 48rem) 14rem, 30vw" />
+            <p class="mt-4 text-center text-sm"><span class="font-semibold text-fg">{t.engines.games[id].name}</span><span class="block text-fg-dim" translate="no">{t.engines.games[id].engine}</span></p>
+          </div>
+        ))}
+      </div>
+      </div>
+    </figure>
+
+    <div class="mt-12 grid gap-10 lg:mt-16 lg:grid-cols-[1.25fr_1fr] lg:items-start lg:gap-16">
+      <div class="reveal dark-surface hidden min-w-0 overflow-hidden rounded-2xl sm:block">
+        <p class="border-b border-white/10 px-5 py-3 font-mono text-[0.78rem] text-fg-muted">pages/knot/index.tsx</p>
+        <div class="code hanging text-[0.8rem] leading-[1.65]"><Code code={excerpt} lang="tsx" theme="github-dark-default" transformers={[hanging]} /></div>
+      </div>
+      <div class="reveal">
+        <dl class="grid gap-7">
+          {t.engines.facts.map((fact) => (
+            <div>
+              <dt class="font-display text-[1.2rem] font-semibold tracking-[-0.02em]">{fact.title}</dt>
+              <dd class="mt-1.5 leading-relaxed text-fg-muted">{fact.desc}</dd>
+            </div>
+          ))}
+        </dl>
+        <p class="mt-8 flex flex-wrap gap-x-7 gap-y-3">
+          <a href={withBase('/view/canvas/#webgpu')} class="text-link">{t.engines.cta}<Icon name="arrow" size={15} /></a>
+          <a href={`${GITHUB_URL}/tree/main/examples/lingxia-game`} target="_blank" rel="noopener" class="text-link">{t.engines.source}<Icon name="external" size={14} /></a>
+        </p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .games {
+    margin-top: 3.5rem;
+  }
+  .games :global(.picture) {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .below {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2rem;
+  }
+  .below figcaption {
+    max-width: 24rem;
+    padding-top: 1.5rem;
+  }
+  .phones {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(3, clamp(8rem, 15.5vw, 13.5rem));
+    justify-content: end;
+    gap: clamp(0.6rem, 2vw, 1.75rem);
+    margin-top: clamp(-15rem, -17vw, -7rem);
+    padding-right: 2.5rem;
+  }
+  .phones :global(.phone) {
+    box-shadow: 0 30px 50px -20px rgb(10 20 40 / 0.55);
+  }
+  .code :global(pre) {
+    margin: 0;
+    padding: 1.1rem 1.25rem 1.3rem;
+    background: transparent !important;
+  }
+  @media (max-width: 47.99rem) {
+    /* Closer on the park and its buttons. */
+    .games :global(.picture) {
+      aspect-ratio: 1 / 0.92;
+      object-fit: cover;
+      object-position: 0 100%;
+    }
+    .below {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 1.5rem;
+    }
+    .below figcaption {
+      padding-top: 1rem;
+    }
+    .phones {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      margin-top: 0;
+      padding-inline: 0;
+    }
+    .phones :global(.phone) {
+      border-width: 3px;
+    }
+  }
+</style>
