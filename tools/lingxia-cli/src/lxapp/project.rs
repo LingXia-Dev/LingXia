@@ -43,6 +43,10 @@ pub struct Project {
 
 impl Project {
     pub fn discover(project_root: &Path) -> Result<Self> {
+        // The bundlers name files by their real path; a root reached through a symlink would
+        // match none of them, and they would ship in the output.
+        let project_root =
+            &dunce::canonicalize(project_root).unwrap_or_else(|_| project_root.to_path_buf());
         let lxapp_path = project_root.join("lxapp.json");
         let lxplugin_path = project_root.join("lxplugin.json");
 
@@ -628,7 +632,7 @@ mod tests {
         assert_eq!(project.framework, ProjectFramework::React);
         assert_eq!(project.pages, vec!["pages/home/index.tsx".to_string()]);
         assert_eq!(project.logic_entry, None);
-        assert_eq!(project.output_dir, temp.path().join("dist"));
+        assert_eq!(project.output_dir, project.root.join("dist"));
         assert_eq!(project.package_name.as_deref(), Some("@demo/home"));
     }
 
@@ -744,7 +748,7 @@ mod tests {
         assert_eq!(project.logic_entry.as_deref(), Some("logic.js"));
         assert_eq!(project.plugin_id.as_deref(), Some("plugin.demo"));
         assert_eq!(project.package_name.as_deref(), Some("plugin.demo"));
-        assert_eq!(project.output_dir, temp.path().join("dist-plugin"));
+        assert_eq!(project.output_dir, project.root.join("dist-plugin"));
     }
 
     #[test]
