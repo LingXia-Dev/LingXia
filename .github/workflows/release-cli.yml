@@ -449,20 +449,10 @@ jobs:
   # The showcase as an app to open on a desktop: `lingxia package --env dev`, without the private
   # cloud client. A developer's own lxapp runs in the Runner there, so it carries no dev session.
   build-macos-dev-app:
-    name: macOS dev app / ${{ matrix.label }}
+    name: macOS dev app / arm64
     needs: guard
     runs-on: macos-latest
     timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: arm64
-            label: arm64
-            target: aarch64-apple-darwin
-          - arch: x86_64
-            label: x64
-            target: x86_64-apple-darwin
     steps:
       - uses: actions/checkout@v5
         with:
@@ -475,11 +465,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
-          targets: ${{ matrix.target }}
+          targets: aarch64-apple-darwin
 
       - uses: Swatinem/rust-cache@v2
         with:
-          prefix-key: release-macos-dev-app-${{ matrix.arch }}
+          prefix-key: release-macos-dev-app-arm64
 
       - uses: ./.github/actions/build-web-packages
 
@@ -498,11 +488,11 @@ jobs:
       - name: Package the macOS dev app
         run: |
           tag="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
-          bash scripts/release/desktop-dev-app.sh macos "${{ matrix.arch }}" "${tag#lingxia-cli-v}" dist/desktop-dev-app
+          bash scripts/release/desktop-dev-app.sh macos arm64 "${tag#lingxia-cli-v}" dist/desktop-dev-app
 
       - uses: actions/upload-artifact@v6
         with:
-          name: lingxia-dev-macos-${{ matrix.label }}
+          name: lingxia-dev-macos-arm64
           path: dist/desktop-dev-app/*.zip
           if-no-files-found: error
 

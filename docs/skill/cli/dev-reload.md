@@ -66,7 +66,7 @@ installed mobile dev host and reloads on save (pairing first if needed);
   `lingxia-dev-<version>-android-arm64.apk`, or on a Mac
   `lingxia-dev-<version>-ios-arm64.ipa`, which is signed with your own Apple
   account (`lingxia account login apple -m password`).
-- `lingxia-dev-<version>-macos-<arch>.zip` and `-windows-x64.zip` there are the same showcase
+- `lingxia-dev-<version>-macos-arm64.zip` and `-windows-x64.zip` there are the same showcase
   to open and look at on a desktop. They join no dev session: your own lxapp runs in the Runner.
 - A busy port fails, naming the session holding it.
 - `--session` refuses an lxapp already in that host's `resources.bundles` (saving
