@@ -23,7 +23,7 @@ Logic changes its `data` with `page.update`; the bridge delivers the changes to 
 
 ### Logic — owns state and APIs
 
-JavaScript Logic (`index.ts`, `definePage`) runs on the system's engine where there is one (JavaScriptCore on iOS and macOS, JSVM on HarmonyOS) and on QuickJS elsewhere. It owns durable state, network, storage and the portable `lx.*` API, with standard Web APIs such as `fetch`, timers and `URL`, but no DOM. Native hosts add **Rust** — host APIs exposed as `#[lingxia::native]` routes that Logic calls through the generated `@lingxia/native` client, background services, or a Rust-controlled host with no JS Logic at all.
+JavaScript Logic (`index.ts`, `definePage`) runs on [Rong](https://github.com/LingXia-Dev/Rong), LingXia's JavaScript runtime in Rust. Rong uses the system's engine where there is one (JavaScriptCore on iOS and macOS, JSVM on HarmonyOS) and QuickJS elsewhere. Logic owns durable state, network, storage and the portable `lx.*` API, with standard Web APIs such as `fetch`, timers and `URL`, but no DOM. Native hosts add **Rust** — host APIs exposed as `#[lingxia::native]` routes that Logic calls through the generated `@lingxia/native` client, background services, or a Rust-controlled host with no JS Logic at all.
 
 ```
 ┌──────────────────────────┐                         ┌──────────────────────────┐

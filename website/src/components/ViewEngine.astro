@@ -30,6 +30,11 @@ const platforms = [
   { name: 'macos', label: 'macOS', gpu: 'Metal' },
   { name: 'windows', label: 'Windows', gpu: 'Direct3D 12' },
 ] as const;
+const engines = [
+  { name: 'JavaScriptCore', on: ['ios', 'macos'] },
+  { name: 'JSVM', on: ['harmony'] },
+  { name: 'QuickJS', on: ['android', 'windows'] },
+].map((e) => ({ ...e, on: platforms.filter((p) => e.on.includes(p.name)) }));
 ---
 
 <section id="view" class="section">
@@ -82,7 +87,22 @@ const platforms = [
           ))
         }
       </dl>
-      <p class="mt-10">
+      <div class="mx-auto mt-12 max-w-[58rem] border-t border-line pt-12">
+        <h3 class="headline-2"><Clauses text={t.view.js.title} /></h3>
+        <p class="lede mx-auto mt-4 max-w-[44rem]">{t.view.js.desc}</p>
+        <dl class="mt-10 grid grid-cols-3 gap-x-3">
+          {
+            engines.map((e) => (
+              <div class="flex flex-col-reverse justify-end">
+                <dd class="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-sm text-fg-muted">{e.on.map((p) => <span class="flex items-center gap-1.5"><PlatformIcon name={p.name} size={16} mono />{p.label}</span>)}</dd>
+                <dt class="whitespace-nowrap font-display text-[1rem] font-semibold tracking-[-0.025em] sm:text-[1.35rem]" translate="no">{e.name}</dt>
+              </div>
+            ))
+          }
+        </dl>
+      </div>
+      <p class="mt-10 flex flex-wrap justify-center gap-x-8 gap-y-3">
+        <a href="https://github.com/LingXia-Dev/Rong" target="_blank" rel="noopener" class="text-link">{t.view.js.cta}<Icon name="external" size={14} /></a>
         <a href={withBase('/view/')} class="text-link">{t.view.cta}<Icon name="arrow" size={15} /></a>
       </p>
     </div>
