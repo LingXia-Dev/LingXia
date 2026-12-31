@@ -2,7 +2,7 @@
 //! path reads, a trackpad through the precise scroll message it reads, mouse through posted
 //! button messages. A WebView page takes no touch here; a trackpad reaches it as the wheel.
 use super::Platform;
-use super::mouse::deepest_child_at;
+use super::mouse::{button_dblclk_message, button_message, button_mk, deepest_child_at};
 use super::screenshot::resolve_screenshot_window;
 use crate::traits::gesture::{
     AppGestureRequest, AppGestureResult, ChromeElement, FRAME_MS, FlingDirection, GestureDelivery,
@@ -10,6 +10,7 @@ use crate::traits::gesture::{
     InputReceiver, NativeGesture, PullRefreshIndicator, Receiver, TAP_GAP_MS, WHEEL_NOTCH,
     WindowFrame, tap_as_presses,
 };
+use crate::traits::mouse::AppMouseButton;
 use async_trait::async_trait;
 use lingxia_error::Error;
 use std::collections::HashMap;
@@ -25,8 +26,7 @@ use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumChildWindows, GetClassNameW, GetClientRect, GetWindowRect, IsWindowVisible, PostMessageW,
     RegisterWindowMessageW, SMTO_ABORTIFHUNG, SMTO_BLOCK, SWP_NOACTIVATE, SWP_NOZORDER,
-    SendMessageTimeoutW, SetWindowPos, WM_GETTEXT, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP,
-    WM_MOUSEMOVE,
+    SendMessageTimeoutW, SetWindowPos, WM_GETTEXT, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE,
 };
 use windows::core::BOOL;
 use windows::core::w;
@@ -48,6 +48,7 @@ struct Held {
     /// The pointer id the page window hears, stable from down to up.
     id: u64,
     input: GestureInput,
+    button: AppMouseButton,
     /// The window the gesture went down in, and how its client maps from target points.
     window: isize,
     origin: (f64, f64),
@@ -749,6 +750,7 @@ fn begin(target: &GestureTarget, input: GestureInput, at: (f64, f64)) -> Result<
     Ok(Held {
         id: NEXT.fetch_add(1, Ordering::Relaxed),
         input,
+        button: AppMouseButton::Left,
         window: child.0 as isize,
         origin: (f64::from(origin.x), f64::from(origin.y)),
         scale,
@@ -815,6 +817,27 @@ fn popup_at(window: isize, target: &GestureTarget, at: (f64, f64)) -> (isize, (f
     (popup.0 as isize, (f64::from(client.x), f64::from(client.y)))
 }
 
+fn mouse_message(button: AppMouseButton, phase: usize) -> (u32, usize) {
+    match phase {
+        0 => (button_message(button, true), button_mk(button)),
+        1 => (WM_MOUSEMOVE, button_mk(button)),
+        _ => (button_message(button, false), 0),
+    }
+}
+
+#[test]
+fn a_middle_drag_sets_only_the_middle_bit_until_release() {
+    use windows::Win32::UI::WindowsAndMessaging::{WM_MBUTTONDOWN, WM_MBUTTONUP};
+    assert_eq!(
+        [0, 1, 2].map(|phase| mouse_message(AppMouseButton::Middle, phase)),
+        [
+            (WM_MBUTTONDOWN, 0x10),
+            (WM_MOUSEMOVE, 0x10),
+            (WM_MBUTTONUP, 0)
+        ]
+    );
+}
+
 fn send(held: &Held, phase: usize, at: (f64, f64)) -> Result<(), Error> {
     let client = client_point(held, at);
     if held.touch {
@@ -822,11 +845,8 @@ fn send(held: &Held, phase: usize, at: (f64, f64)) -> Result<(), Error> {
         return post(held.window, touch_message(), wparam, client);
     }
     let marker = lingxia_webview::platform::windows::SYNTHETIC_MOUSE_WPARAM_MARKER;
-    match phase {
-        0 => post(held.window, WM_LBUTTONDOWN, MK_LBUTTON | marker, client),
-        1 => post(held.window, WM_MOUSEMOVE, MK_LBUTTON | marker, client),
-        _ => post(held.window, WM_LBUTTONUP, marker, client),
-    }
+    let (message, buttons) = mouse_message(held.button, phase);
+    post(held.window, message, buttons | marker, client)
 }
 
 /// A tap. Posted buttons get no double click from the system, so a second press is the
@@ -864,12 +884,22 @@ async fn tap(request: AppGestureRequest) -> Result<AppGestureResult, Error> {
             tokio::time::sleep(Duration::from_millis(TAP_GAP_MS)).await;
         }
         let down = if n == 1 && doubles {
-            WM_LBUTTONDBLCLK
+            button_dblclk_message(request.button)
         } else {
-            WM_LBUTTONDOWN
+            button_message(request.button, true)
         };
-        post(state.window, down, MK_LBUTTON | marker, client)?;
-        post(state.window, WM_LBUTTONUP, marker, client)?;
+        post(
+            state.window,
+            down,
+            button_mk(request.button) | marker,
+            client,
+        )?;
+        post(
+            state.window,
+            button_message(request.button, false),
+            marker,
+            client,
+        )?;
     }
     Ok(AppGestureResult {
         input,
@@ -924,7 +954,8 @@ async fn perform(request: AppGestureRequest) -> Result<AppGestureResult, Error> 
                 .first()
                 .map(|p| (p.x, p.y))
                 .ok_or_else(|| Error::invalid_arg("empty gesture"))?;
-            let state = begin(&request.target, input, first)?;
+            let mut state = begin(&request.target, input, first)?;
+            state.button = request.button;
             if input != GestureInput::Trackpad {
                 send(&state, 0, first)?;
             }

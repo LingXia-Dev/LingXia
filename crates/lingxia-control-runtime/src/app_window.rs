@@ -141,13 +141,18 @@ pub(crate) async fn perform_app_keyboard(
     // On Windows the focused control may belong to a cover or a web view over the GPU page.
     #[cfg(feature = "devtool")]
     if let Some(app) = lxapp::try_get(&lxapp::get_current_lxapp().0) {
-        // AppKit handles window and menu shortcuts. The in-process path takes Shift alone.
-        use lingxia_platform::traits::keyboard::{AppKeyboardAction, AppKeyboardModifier};
-        let native_chord = cfg!(target_os = "macos")
-            && matches!(&request.action, AppKeyboardAction::Press { modifiers, .. }
-                if modifiers.iter().any(|m| *m != AppKeyboardModifier::Shift));
+        let native = native_keyboard_action(&request.action);
+        if native
+            && request.window_id.as_deref() == Some("overlay")
+            && matches!(request.action.kind(), "down" | "up")
+        {
+            if lxapp::automation::feedback_state(&app)["focused"] != true {
+                return Err("E_NOT_SUPPORTED: the overlay does not have keyboard focus".into());
+            }
+            request.window_id = None;
+        }
         #[cfg(target_os = "macos")]
-        if !native_chord
+        if !native
             && matches!(
                 request.window_id.as_deref(),
                 None | Some("focused" | "main")
@@ -172,7 +177,7 @@ pub(crate) async fn perform_app_keyboard(
             }
         }
         let target_overlay = request.window_id.as_deref() == Some("overlay")
-            || (!native_chord
+            || (!native
                 && matches!(request.window_id.as_deref(), None | Some("focused"))
                 && lxapp::automation::feedback_state(&app)
                     .get("focused")
@@ -191,7 +196,7 @@ pub(crate) async fn perform_app_keyboard(
                 request.window_id.as_deref(),
                 None | Some("focused") | Some("main")
             )
-            && !native_chord
+            && !native
             && lxapp::automation::page_is_gpu(&app, None)
         {
             lxapp::automation::gpu_page_keyboard(&app, &request.action).await?;
@@ -214,6 +219,34 @@ pub(crate) async fn perform_app_keyboard(
         .perform_app_keyboard(request)
         .await
         .map_err(|err| err.to_string())
+}
+
+#[cfg(any(feature = "devtool", all(test, any(target_os = "macos", windows))))]
+fn native_keyboard_action(action: &lingxia_platform::traits::keyboard::AppKeyboardAction) -> bool {
+    use lingxia_platform::traits::keyboard::{AppKeyboardAction, AppKeyboardModifier};
+    match action {
+        AppKeyboardAction::Down { key } | AppKeyboardAction::Up { key } => {
+            cfg!(any(target_os = "macos", windows)) && key == "space"
+        }
+        // AppKit handles window and menu shortcuts. The in-process path takes Shift alone.
+        AppKeyboardAction::Press { modifiers, .. } => {
+            cfg!(target_os = "macos") && modifiers.iter().any(|m| *m != AppKeyboardModifier::Shift)
+        }
+        AppKeyboardAction::Type { .. } => false,
+    }
+}
+
+#[cfg(any(target_os = "macos", windows))]
+#[test]
+fn host_space_edges_bypass_the_gpu_shortcut_but_a_press_does_not() {
+    let native = |kind: &str, key: &str| {
+        let action = serde_json::from_value(serde_json::json!({"kind": kind, "key": key})).unwrap();
+        native_keyboard_action(&action)
+    };
+    assert!(native("down", "space"));
+    assert!(native("up", "space"));
+    assert!(!native("press", "space"));
+    assert!(!native("down", "enter"));
 }
 
 #[cfg(any(test, all(feature = "devtool", target_os = "macos")))]

@@ -356,7 +356,7 @@ fn dispatch_action(
 
 #[cfg(target_os = "macos")]
 #[derive(Debug, Clone, Copy)]
-enum MousePhase {
+pub(super) enum MousePhase {
     Move,
     Down(AppMouseButton, isize),
     Up(AppMouseButton, isize),
@@ -445,25 +445,64 @@ fn make_mouse_event(
     y: f64,
     phase: MousePhase,
 ) -> Result<objc2::rc::Retained<objc2_app_kit::NSEvent>, String> {
-    use objc2::msg_send;
-    use objc2_app_kit::{NSEvent, NSEventModifierFlags};
-
     let location = content_point_to_window_point(content_view, x, y)?;
+    let number: isize = unsafe { objc2::msg_send![window, windowNumber] };
+    mouse_event(number, location, 0.0, phase)
+}
 
-    unsafe {
-        let window_number: isize = msg_send![window, windowNumber];
-        NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
-            event_type(phase),
-            location,
-            NSEventModifierFlags::empty(),
-            0.0,
-            window_number,
-            None,
-            INJECTED_EVENT,
-            click_count(phase),
-            1.0,
-        )
-        .ok_or_else(|| "failed to create mouse event".to_string())
+#[cfg(target_os = "macos")]
+pub(super) fn mouse_event(
+    number: isize,
+    location: objc2_foundation::NSPoint,
+    time: f64,
+    phase: MousePhase,
+) -> Result<objc2::rc::Retained<objc2_app_kit::NSEvent>, String> {
+    use objc2_app_kit::{NSEvent, NSEventModifierFlags};
+    use objc2_core_graphics::{CGEvent, CGEventField};
+    let event = NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
+        event_type(phase),
+        location,
+        NSEventModifierFlags::empty(),
+        time,
+        number,
+        None,
+        INJECTED_EVENT,
+        click_count(phase),
+        if matches!(phase, MousePhase::Up(..)) { 0.0 } else { 1.0 },
+    )
+    .ok_or("failed to create mouse event")?;
+    if matches!(
+        phase,
+        MousePhase::Down(AppMouseButton::Middle, _)
+            | MousePhase::Drag(AppMouseButton::Middle)
+            | MousePhase::Up(AppMouseButton::Middle, _)
+    ) {
+        // AppKit creates OtherMouse events with buttonNumber zero and caches it on the NSEvent.
+        let cg = event.CGEvent().ok_or("missing mouse CGEvent")?;
+        CGEvent::set_integer_value_field(Some(&cg), CGEventField::MouseEventButtonNumber, 2);
+        return NSEvent::eventWithCGEvent(&cg).ok_or_else(|| "failed to set mouse button".into());
+    }
+    Ok(event)
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn a_middle_drag_keeps_its_button_and_window_through_appkit() {
+    use AppMouseButton::Middle;
+    use objc2_app_kit::NSEventType;
+    use objc2_foundation::NSPoint;
+    let at = NSPoint::new(12.0, 35.0);
+    for (phase, kind) in [
+        (MousePhase::Down(Middle, 1), NSEventType::OtherMouseDown),
+        (MousePhase::Drag(Middle), NSEventType::OtherMouseDragged),
+        (MousePhase::Up(Middle, 1), NSEventType::OtherMouseUp),
+    ] {
+        let event = mouse_event(37, at, 1.0, phase).unwrap();
+        assert_eq!(event.r#type(), kind);
+        assert_eq!(event.buttonNumber(), 2);
+        assert_eq!(event.windowNumber(), 37);
+        assert_eq!(event.locationInWindow(), at);
+        assert_eq!(event.eventNumber(), INJECTED_EVENT);
     }
 }
 

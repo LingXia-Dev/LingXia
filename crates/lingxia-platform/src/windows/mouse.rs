@@ -324,7 +324,7 @@ fn child_rect_at(parent: HWND, at: POINT) -> Option<HWND> {
     None
 }
 
-fn button_message(button: AppMouseButton, down: bool) -> u32 {
+pub(super) fn button_message(button: AppMouseButton, down: bool) -> u32 {
     match (button, down) {
         (AppMouseButton::Left, true) => WindowsAndMessaging::WM_LBUTTONDOWN,
         (AppMouseButton::Left, false) => WindowsAndMessaging::WM_LBUTTONUP,
@@ -335,7 +335,7 @@ fn button_message(button: AppMouseButton, down: bool) -> u32 {
     }
 }
 
-fn button_dblclk_message(button: AppMouseButton) -> u32 {
+pub(super) fn button_dblclk_message(button: AppMouseButton) -> u32 {
     match button {
         AppMouseButton::Left => WindowsAndMessaging::WM_LBUTTONDBLCLK,
         AppMouseButton::Right => WindowsAndMessaging::WM_RBUTTONDBLCLK,
@@ -343,7 +343,7 @@ fn button_dblclk_message(button: AppMouseButton) -> u32 {
     }
 }
 
-fn button_mk(button: AppMouseButton) -> usize {
+pub(super) fn button_mk(button: AppMouseButton) -> usize {
     match button {
         AppMouseButton::Left => 0x0001,   // MK_LBUTTON
         AppMouseButton::Right => 0x0002,  // MK_RBUTTON

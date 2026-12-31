@@ -192,12 +192,14 @@ impl NativeGesture for Platform {
 #[cfg(target_os = "macos")]
 mod mac {
     use super::super::mouse::{
-        content_point_to_window_point, parse_window_id, resolve_page_window, resolve_window,
+        MousePhase, content_point_to_window_point, mouse_event, parse_window_id,
+        resolve_page_window, resolve_window,
     };
     use crate::traits::gesture::{
         AppGestureRequest, AppGestureResult, FRAME_MS, GestureDelivery, GestureEnd, GestureInput,
         GesturePoint, GestureShape, GestureTarget, PullRefreshIndicator, TAP_GAP_MS, WHEEL_NOTCH,
     };
+    use crate::traits::mouse::AppMouseButton;
     use dispatch2::DispatchQueue;
     use lingxia_error::Error;
     use objc2::msg_send;
@@ -212,6 +214,7 @@ mod mac {
     #[derive(Clone, Copy)]
     struct Held {
         input: GestureInput,
+        button: AppMouseButton,
         window: i64,
         origin: (f64, f64),
         scale: (f64, f64),
@@ -454,43 +457,15 @@ mod mac {
         objc2_foundation::NSProcessInfo::processInfo().systemUptime()
     }
 
-    #[derive(Clone, Copy)]
-    enum Mouse {
-        Down,
-        Dragged,
-        Up,
-    }
-
-    fn post_mouse(window: i64, x: f64, y: f64, phase: Mouse) -> Result<(), String> {
-        post_click(window, x, y, phase, 1)
-    }
-
-    /// A mouse event that is press `clicks` of a run: 2 for a double click's second.
-    fn post_click(window: i64, x: f64, y: f64, phase: Mouse, clicks: isize) -> Result<(), String> {
-        use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSEventType};
+    fn post_mouse(window: i64, x: f64, y: f64, phase: MousePhase) -> Result<(), String> {
+        use objc2_app_kit::NSEvent;
         let (window, content) = content_view_of(window)?;
         let location = content_point_to_window_point(content, x, y)?;
         // A child window that takes the mouse there (an overlay that blocks) gets the press.
         let (window, location) = unsafe { receiving_window(window, location) };
-        let kind = match phase {
-            Mouse::Down => NSEventType::LeftMouseDown,
-            Mouse::Dragged => NSEventType::LeftMouseDragged,
-            Mouse::Up => NSEventType::LeftMouseUp,
-        };
         unsafe {
             let number: isize = msg_send![window, windowNumber];
-            let event = NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
-                kind,
-                location,
-                NSEventModifierFlags::empty(),
-                uptime(),
-                number,
-                None,
-                super::super::mouse::INJECTED_EVENT,
-                if matches!(phase, Mouse::Dragged) { 0 } else { clicks },
-                if matches!(phase, Mouse::Up) { 0.0 } else { 1.0 },
-            )
-            .ok_or("failed to create mouse event")?;
+            let event = mouse_event(number, location, uptime(), phase)?;
             // Queued, not sent: a control's tracking loop started by the down
             // pulls the later events from the queue.
             let app: *mut AnyObject = msg_send![objc2::class!(NSApplication), sharedApplication];
@@ -972,12 +947,13 @@ mod mac {
         let (window, origin, scale) = on_main(move || resolve_target(&target)).await?;
         let (x, y) = (origin.0 + at[0] * scale.0, origin.1 + at[1] * scale.1);
         let started = Instant::now();
+        let button = request.button;
         for clicks in 1..=count as isize {
             if clicks > 1 {
                 tokio::time::sleep(Duration::from_millis(TAP_GAP_MS)).await;
             }
-            on_main(move || post_click(window, x, y, Mouse::Down, clicks)).await?;
-            on_main(move || post_click(window, x, y, Mouse::Up, clicks)).await?;
+            on_main(move || post_mouse(window, x, y, MousePhase::Down(button, clicks))).await?;
+            on_main(move || post_mouse(window, x, y, MousePhase::Up(button, clicks))).await?;
         }
         Ok(AppGestureResult {
             input,
@@ -1006,6 +982,7 @@ mod mac {
             ),
             None => None,
         };
+        let button = continued.map_or(request.button, |held| held.button);
         let input = continued
             .map(|held| held.input)
             .or(request.input)
@@ -1082,9 +1059,11 @@ mod mac {
             let (dx, dy) = (travel.0 - posted.0, travel.1 - posted.1);
             posted = travel;
             let sent = on_main(move || match (input, previous) {
-                (GestureInput::Mouse, None) => post_mouse(window, x, y, Mouse::Down).map(|_| true),
+                (GestureInput::Mouse, None) => {
+                    post_mouse(window, x, y, MousePhase::Down(button, 1)).map(|_| true)
+                }
                 (GestureInput::Mouse, Some(_)) => {
-                    post_mouse(window, x, y, Mouse::Dragged).map(|_| true)
+                    post_mouse(window, x, y, MousePhase::Drag(button)).map(|_| true)
                 }
                 // A trackpad sends nothing for fingers that rest or have not moved.
                 (_, None) => Ok(false),
@@ -1111,6 +1090,7 @@ mod mac {
                     id,
                     Held {
                         input,
+                        button,
                         window,
                         origin,
                         scale,
@@ -1130,9 +1110,9 @@ mod mac {
             ) =>
             {
                 // Pressed for as long as the fingers rested, so a hold still reads as one.
-                on_main(move || post_mouse(window, x, y, Mouse::Down)).await?;
+                on_main(move || post_mouse(window, x, y, MousePhase::Down(button, 1))).await?;
                 tokio::time::sleep(began.elapsed()).await;
-                on_main(move || post_mouse(window, x, y, Mouse::Up)).await?;
+                on_main(move || post_mouse(window, x, y, MousePhase::Up(button, 1))).await?;
                 events += 2;
                 None
             }
@@ -1140,7 +1120,7 @@ mod mac {
                 let velocity = fling_velocity(&request.shape);
                 let (cx, cy) = cursor.unwrap_or((x, y));
                 on_main(move || match input {
-                    GestureInput::Mouse => post_mouse(window, x, y, Mouse::Up),
+                    GestureInput::Mouse => post_mouse(window, x, y, MousePhase::Up(button, 1)),
                     _ => {
                         let phase = if end == GestureEnd::Cancel {
                             CANCELLED

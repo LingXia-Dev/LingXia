@@ -53,6 +53,22 @@ impl NativeKeyboard for Platform {
 fn dispatch_key(window: isize, action: &AppKeyboardAction) -> Result<(), Error> {
     let focus = focus_target(window);
     match action {
+        AppKeyboardAction::Down { key } | AppKeyboardAction::Up { key } if key == "space" => {
+            let target = focus.unwrap_or(HWND(window as *mut _));
+            let layout = unsafe { GetKeyboardLayout(GetWindowThreadProcessId(target, None)) };
+            let down = matches!(action, AppKeyboardAction::Down { .. });
+            let (msg, flags) = key_message(VK_SPACE.0, down, &[], layout);
+            // The window's TranslateMessage produces the one WM_CHAR.
+            unsafe {
+                WindowsAndMessaging::PostMessageW(
+                    Some(target),
+                    msg,
+                    WPARAM(VK_SPACE.0.into()),
+                    LPARAM(flags),
+                )
+            }
+            .map_err(|err| Error::internal(format!("PostMessageW failed: {err}")))
+        }
         AppKeyboardAction::Down { .. } | AppKeyboardAction::Up { .. } => {
             Err(Error::not_supported("Key down and up need a GPU page"))
         }
@@ -142,6 +158,11 @@ const AUTOMATION_KEY: u32 = 1 << 28;
 /// transition flags) so key-aware controls accept it. `held` are the modifiers
 /// down while it is sent: Alt without Ctrl makes it a system key, as a keyboard does.
 fn key_event(target: HWND, vk: u16, down: bool, held: &[u16], layout: HKL) -> Result<(), Error> {
+    let (msg, flags) = key_message(vk, down, held, layout);
+    send(target, msg, vk as usize, flags)
+}
+
+fn key_message(vk: u16, down: bool, held: &[u16], layout: HKL) -> (u32, isize) {
     let scan = unsafe { MapVirtualKeyExW(vk as u32, MAPVK_VK_TO_VSC, Some(layout)) } & 0xFF;
     let mut lparam = (scan << 16) | 1 | AUTOMATION_KEY;
     let system = held.contains(&VK_MENU.0) && !held.contains(&VK_CONTROL.0);
@@ -159,7 +180,7 @@ fn key_event(target: HWND, vk: u16, down: bool, held: &[u16], layout: HKL) -> Re
         (true, true) => WindowsAndMessaging::WM_SYSKEYDOWN,
         (false, true) => WindowsAndMessaging::WM_SYSKEYUP,
     };
-    send(target, msg, vk as usize, lparam as isize)
+    (msg, lparam as isize)
 }
 
 // Notifications bypass TranslateMessage, so only the explicit WM_CHAR types.
@@ -330,6 +351,49 @@ fn keys_follow_focus_into_an_owned_window_and_type_once() {
             DispatchMessageW(&msg);
         }
         let mut contents = [0u16; 16];
+        let len = GetWindowTextW(edit, &mut contents) as usize;
+        assert_eq!(String::from_utf16_lossy(&contents[..len]), expected);
+        dispatch_key(
+            window,
+            &AppKeyboardAction::Down {
+                key: "space".into(),
+            },
+        )
+        .unwrap();
+        dispatch_key(
+            window,
+            &AppKeyboardAction::Up {
+                key: "space".into(),
+            },
+        )
+        .unwrap();
+        for message in [
+            WindowsAndMessaging::WM_KEYDOWN,
+            WindowsAndMessaging::WM_KEYUP,
+        ] {
+            assert!(
+                PeekMessageW(
+                    &mut msg,
+                    Some(edit),
+                    WindowsAndMessaging::WM_KEYDOWN,
+                    WindowsAndMessaging::WM_KEYUP,
+                    PM_REMOVE,
+                )
+                .as_bool()
+            );
+            assert_eq!(msg.message, message);
+            assert_eq!(msg.wParam.0, usize::from(VK_SPACE.0));
+            assert_eq!(
+                msg.lParam.0 & (1 << 30) != 0,
+                message == WindowsAndMessaging::WM_KEYUP
+            );
+            let _ = TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+        while PeekMessageW(&mut msg, Some(edit), 0, 0, PM_REMOVE).as_bool() {
+            DispatchMessageW(&msg);
+        }
+        expected.push(' ');
         let len = GetWindowTextW(edit, &mut contents) as usize;
         assert_eq!(String::from_utf16_lossy(&contents[..len]), expected);
         assert!(SetWindowSubclass(edit, Some(dismiss), 1, 0).as_bool());
