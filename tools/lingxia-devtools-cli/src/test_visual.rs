@@ -317,7 +317,7 @@ pub struct ShotResult {
     pub before: Option<String>,
     pub after: String,
     pub diff: Option<String>,
-    /// What changed under the shot since its baseline: OS build, text scale, language.
+    /// What changed under the shot since its baseline: OS build, text scale, language, font.
     pub context: Vec<String>,
 }
 
@@ -337,10 +337,16 @@ impl Summary {
                 Status::SizeMismatch(why) | Status::Unreadable(why) => {
                     format!("visual {}: {why}", shown_key(&shot.key))
                 }
-                _ => format!(
-                    "visual {}: changed against its baseline",
-                    shown_key(&shot.key)
-                ),
+                _ => {
+                    let font = match shot.context.iter().any(|note| note == FONT_CHANGED) {
+                        true => "; its theme has another font now",
+                        false => "",
+                    };
+                    format!(
+                        "visual {}: changed against its baseline{font}",
+                        shown_key(&shot.key)
+                    )
+                }
             })
             .collect()
     }
@@ -580,6 +586,8 @@ fn other_sizes(device_dir: &Path, size: &str, key: &str) -> Vec<(PathBuf, String
     found
 }
 
+const FONT_CHANGED: &str = "font changed";
+
 /// What moves every pixel without being a regression, named when it differs from the baseline's.
 fn context(record: &Path, sidecar: &Value) -> Vec<String> {
     let Ok(record) = std::fs::read(record)
@@ -610,6 +618,9 @@ fn context(record: &Path, sidecar: &Value) -> Vec<String> {
             shown(&record["language"]),
             shown(&sidecar["language"])
         ));
+    }
+    if record["fonts"] != sidecar["fonts"] {
+        changed.push(FONT_CHANGED.to_string());
     }
     changed
 }
@@ -650,6 +661,7 @@ fn accept(
         "osVersion": sidecar["device"]["osVersion"],
         "textScale": sidecar["textScale"],
         "language": sidecar["language"],
+        "fonts": sidecar["fonts"],
         "noise": result.noise.map(|n| json!({ "fraction": n.fraction, "largestCluster": n.largest_cluster })),
     });
     std::fs::write(with_ext(".json"), serde_json::to_vec_pretty(&record)?)?;
@@ -1099,6 +1111,26 @@ mod tests {
             device_label(&sidecar, "harmony-huawei-alt-al10"),
             "harmony-huawei-alt-al10"
         );
+    }
+
+    #[test]
+    fn a_shot_in_another_font_says_so() {
+        let mut fixture = Fixture::new();
+        let shade = |shade| image(200, 300, |_, _| [shade, shade, shade, 255]);
+        fixture.baseline("dressed", &shade(255));
+        let record = fixture
+            .baselines
+            .join("app.lingxia.gallery/android-xiaomi-redmi-9/200x300/spec%2Fone/dressed.json");
+        let was = json!({
+            "osVersion": "11", "textScale": null, "language": "en-US",
+            "fonts": [["brand.ttf"], null, null],
+        });
+        std::fs::write(record, was.to_string()).unwrap();
+        fixture.shot("dressed", &shade(0), None, json!([]), true);
+        let summary = fixture.run(VisualMode::Compare, &[]);
+        assert_eq!(status(&summary, "dressed").context, [FONT_CHANGED]);
+        let failures = summary.failures();
+        assert!(failures[0].contains("another font"), "{failures:?}");
     }
 
     #[test]

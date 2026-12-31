@@ -68,6 +68,25 @@ fn easing(css: &str) -> Option<[f64; 4]> {
     })
 }
 
+/// The faces of a `scales` push by name, without where a file lies; `None` when all three are the
+/// platform's.
+pub(crate) fn font_names(pushed: &Value) -> Option<Value> {
+    let name = |face: &Value| -> Value {
+        match face {
+            Value::String(file) => file.rsplit(['/', '\\']).next().unwrap_or_default().into(),
+            other => other.clone(),
+        }
+    };
+    let faces = pushed["families"].as_array()?;
+    let names: Vec<Value> = (faces.iter())
+        .map(|face| match face {
+            Value::Array(files) => files.iter().map(name).collect(),
+            other => other.clone(),
+        })
+        .collect();
+    (!names.iter().all(Value::is_null)).then(|| names.into())
+}
+
 impl Scales {
     /// The built-in pack's values, for a page whose host pushed none.
     pub fn builtin() -> Arc<Scales> {

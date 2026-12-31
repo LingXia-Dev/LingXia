@@ -1347,6 +1347,8 @@ export interface PageTestEnvironment {
   textScale: ReadonlyArray<readonly [number, number]> | null;
   /** The page's `env.language`. */
   language: string | null;
+  /** The theme's fonts for `sans`, `serif` and `mono`: files by content, a family, or `null` for the system's; `null` with none. */
+  fonts: ReadonlyArray<readonly string[] | string | null> | null;
   /** What glass is held to; `null`: the device's choice. */
   glass: "solid" | "glass" | null;
 }
