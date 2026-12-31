@@ -51,7 +51,7 @@ export function focusedHost(pid, windows) {
   }), 'Unlock the USB phone and bring Showcase to the foreground');
 }
 
-function target(session, serial) {
+export function target(session, serial) {
   const read = (cmd, ...args) => execFileSync(cmd, args, { encoding: 'utf8', timeout: 15000 }).trim();
   const hdc = (...args) => read('hdc', '-t', serial, ...args);
   const project = process.env.LX_HARMONY_HOST_ROOT || 'examples/lingxia-showcase';
@@ -119,7 +119,7 @@ export function resumedFeedback(trip, sample) {
     && sample.presents?.length === 10 && sample.presents[0]?.firstMs === null);
 }
 
-function hostMemory(serial, pid) {
+export function hostMemory(serial, pid) {
   try {
     const dump = execFileSync('hdc', ['-t', serial, 'shell',
       'grep "^VmRSS:" /proc/' + pid + '/status; hidumper --mem ' + pid], { encoding: 'utf8', timeout: 15000 });

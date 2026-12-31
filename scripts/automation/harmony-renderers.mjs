@@ -39,13 +39,15 @@ export function processes(ps) {
 export function memory(dump) {
   const total = dump.match(/^\s*Total[ \t]+(\d+(?:[ \t]+\d+){9})[ \t]*$/m);
   assert(total && /Pss\s+Shared\s+Shared\s+Private\s+Private/.test(dump), 'Unexpected hidumper memory table');
-  const [pss, , , clean, dirty] = total[1].split(/\s+/).map(Number);
+  const [pss, , , clean, dirty, , swapPss, , heapAlloc] = total[1].split(/\s+/).map(Number);
   const field = name => {
     const match = dump.match(new RegExp('^\\s*' + name + '\\s+(\\d+)', 'm'));
     assert(match, 'Missing ' + name);
     return Number(match[1]);
   };
-  return { pss, private: clean + dirty, rss: field('VmRSS:'), gl: field('GL'), graph: field('Graph'), native: field('native heap') };
+  const jsvm = /^\s*jsvm heap\s+(\d+)/m.exec(dump);
+  return { pss, private: clean + dirty, rss: field('VmRSS:'), gl: field('GL'), graph: field('Graph'),
+    native: field('native heap'), swapPss, heapAlloc, ...(jsvm && { jsvm: Number(jsvm[1]) }) };
 }
 
 export function checkStep(current, previous, restored) {

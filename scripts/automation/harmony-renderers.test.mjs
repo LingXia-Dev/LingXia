@@ -33,9 +33,12 @@ test('reads KiB and private clean + dirty without counting shared pages or swap 
        GL   120
        Graph 14
        native heap 3662
-       Total 38163 115864 1220 15560 1508 256 31 0 0 0
+       jsvm heap 879
+       Total 38163 115864 1220 15560 1508 256 31 3012 2714 298
        native heap:`;
-  assert.deepEqual(memory(dump), { pss: 38163, private: 17068, rss: 156600, gl: 120, graph: 14, native: 3662 });
+  assert.deepEqual(memory(dump), { pss: 38163, private: 17068, rss: 156600, gl: 120, graph: 14, native: 3662,
+    swapPss: 31, heapAlloc: 2714, jsvm: 879 });
+  assert.equal(memory(dump.replace('jsvm heap', 'other heap')).jsvm, undefined);
   assert.throws(() => memory(dump.replace('38163', 'NaN')));
   assert.throws(() => memory(dump.replace('Graph', 'Other')));
   assert.throws(() => memory(dump.replace('Pss', 'Rss')));

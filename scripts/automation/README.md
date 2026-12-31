@@ -311,6 +311,29 @@ calls. The argument run checks decoding. Only full runs omit all filters
 and check feature and Logic coverage. Supply `LX_ORIENTATION_DEVICE` for a
 physical turning fixture. Clean-export readiness still requires actual turns.
 
+To check repeated graphics work on a dedicated Nova, keep the same dev host
+and USB session alive. Leave Showcase in front and use a fresh output path.
+
+```sh
+node scripts/automation/harmony-soak.mjs local-phone SERIAL /tmp/nova-soak
+```
+
+Each of three cycles runs the graphics sequence twice, opens a toast, checks
+the Home round trip, and sends a low-memory event to the Showcase PID only.
+The last graphics run checks that drawing and input still work after reclamation.
+A restart, skipped case, host incident or missing Vulkan report fails the run.
+Keep `steps.jsonl`, `summary.json` and the child directories together. The GPU
+samples are allocator bytes at trim time. Process samples are KiB, taken after
+returning to the foreground or four seconds after pressure. GL and Graph are
+already included in PSS.
+
+Compare the first and third post-pressure samples. Net increases above 8 MiB
+of live Vulkan allocations, 32 MiB of GL or native heap PSS, or 64 MiB of
+process PSS fail this diagnostic. Inspect allocator reservations, JSVM, swap
+and native heap allocation separately. Repeat in the same process to distinguish
+warm-up from continued growth. These Nova limits diagnose retention and do
+not establish a leak or qualify a release.
+
 To check WebView retention separately, close any guest and leave just the
 Showcase host open. Run from the session checkout with a new output directory.
 
