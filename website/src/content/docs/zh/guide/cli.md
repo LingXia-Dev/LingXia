@@ -52,7 +52,7 @@ lingxia ui info DateInput         # 怎么引入，有哪些属性
 
 ## 全部选项
 
-每个命令都能说明自己，而且和你安装的版本一致：
+在任何命令后面加 `--help`，就能看到它的全部选项，内容和你安装的版本一致：
 
 ```bash
 lingxia dev --help

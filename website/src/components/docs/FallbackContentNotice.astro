@@ -11,7 +11,7 @@ let label = Astro.locals.t('i18n.untranslatedContent');
 
 if (slug.startsWith('reference/api')) {
   label = isChinese
-    ? '此 Logic JS API Reference 由 @lingxia/logic 自动生成；API 名称与类型签名保持原文，不做本地化。'
+    ? '这份参考由 @lingxia/logic 自动生成，中英文共用一份，内容是英文的。'
     : 'This Logic JS API reference is generated from @lingxia/logic; API names and type signatures are intentionally not localized.';
 }
 ---

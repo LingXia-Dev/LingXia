@@ -50,7 +50,7 @@ export default definePage({
 
 页面要用的数据都放在 `data` 里。View 能让 Logic 做的事都写在 `actions` 里，本文叫它“操作”。在操作里用 `page.update` 修改数据，页面就会重画。
 
-保存后，`lingxia dev` 会报类型错误：旧的 View 还在调用你刚删掉的操作。这正是类型该做的事，下一步就会修好。
+保存后，`lingxia dev` 会报类型错误：旧的 View 还在调用你刚删掉的操作。这是正常的，下一步就会改好。
 
 ## 2. 把它显示出来
 
@@ -175,7 +175,7 @@ export default definePage({
 lxdev app restart
 ```
 
-它还在。
+刚才添加的那一项还在。
 
 ## 5. 让测试来检查
 
@@ -201,7 +201,7 @@ lxdev test --profile empty
 
 ## 你学到了什么
 
-整个模型就这些：**Logic 保存数据，View 显示数据，操作把两边连起来。** 后面的内容都以此为基础。
+核心就这几点：**Logic 保存数据，View 显示数据，操作把两边连起来。** 后面的内容都以此为基础。
 
 - [页面与逻辑](../lxapp-pages/)：更多页面、页面之间的跳转、从服务器取数据。
 - [设计系统](../design-system/)：Liuli 还有什么，怎么找。
