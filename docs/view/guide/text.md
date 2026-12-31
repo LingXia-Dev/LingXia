@@ -83,6 +83,10 @@ Spaces and line breaks in a string become one space, as in CSS. To keep a `\n`, 
 - `truncate` cuts at one line with an ellipsis, `line-clamp-3` at three. A screen reader still reads it all.
 - In a row, `truncate` also needs `min-w-0`, or the text pushes its neighbors out ([Layout](layout.md)).
 - `max-w-[24ch]` limits a line to the width of 24 zeros in its font.
+- `text-balance` gives a title of up to six lines rows of about equal length. `text-pretty` keeps a paragraph from
+  ending in one short word or one character. Neither adds a line. `text-wrap` is the default.
+- Leave text plain while it is still being written: with `text-pretty` words already read would move. Liuli's
+  `<Markdown>` and `<MessageBubble>` take `streaming` for it.
 - `text-center`, `text-end` and so on align lines. `start` and `end` follow the reading direction.
 
 ## Size and line height
@@ -146,6 +150,11 @@ On a container it applies to every `<text>` inside, and a selection can run acro
 - `wrap-break-word` (or `break-words`) cuts a word only when its box is narrower. In a row the box stays as wide
   as its longest word unless it has `min-w-0`. `wrap-anywhere` lets the box shrink by itself, down to one
   letter.
+- Chinese and Japanese stand a little apart from the letters and digits beside them, without a space in the
+  text, so type none there, also beside a placeholder in a message. The labels of a `<select>`, canvas text and
+  what the system shows, such as a notification, have no gap. `text-no-autospace` turns it off, for a serial number for example. Put it on
+  the `<text>` or on a box around it; a `<span>` cannot differ from its text. `text-autospace` turns it on again.
+- `text-nowrap` is refused; write `whitespace-nowrap`.
 - `uppercase`, `lowercase` and `capitalize` change only what is drawn.
 
 ### Units
