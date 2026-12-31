@@ -239,7 +239,7 @@ internal object DevPairingManager {
         showCardDialog(activity, initialPairingMode = false)
     }
 
-    private fun showCardDialog(activity: Activity, initialPairingMode: Boolean) {
+    private fun showCardDialog(activity: Activity, initialPairingMode: Boolean, resuming: Boolean = false) {
         val initialSnap = runCatching { JSONObject(DevPairingNative.snapshot()) }.getOrNull() ?: return
         val initialPairedCount = initialSnap.optJSONArray("pairedClis")?.length() ?: 0
         var pairingMode = initialPairingMode
@@ -369,7 +369,7 @@ internal object DevPairingManager {
             dialog.dismiss()
         }
 
-        if (pairingMode) {
+        if (pairingMode && !resuming) {
             enterPinMode()
         } else {
             applySnapshot(initialSnap)
@@ -414,6 +414,13 @@ internal object DevPairingManager {
             }
         }
         dialog.show()
+        activity.refreshWhileShowing(dialog) {
+            // Keep the outstanding PIN and its expiry while replacing the card.
+            dismissed = true
+            mainHandler.removeCallbacks(poll)
+            dialog.dismiss()
+            showCardDialog(activity, pairingMode, resuming = true)
+        }
         mainHandler.postDelayed(poll, 500L)
     }
 }

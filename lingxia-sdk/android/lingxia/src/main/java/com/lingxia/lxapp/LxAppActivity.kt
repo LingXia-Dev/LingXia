@@ -37,6 +37,7 @@ import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 
+import androidx.core.view.doOnDetach
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -115,6 +116,29 @@ internal data class NavigationState(
     val isNavigating: Boolean = false
 )
 
+internal fun Activity.refreshWhileShowing(dialog: android.app.Dialog, refresh: () -> Unit) {
+    if (this !is LxAppActivity) return
+    refreshDialogs.add(refresh)
+    dialog.window?.decorView?.doOnDetach { refreshDialogs.remove(refresh) }
+}
+
+internal fun activityEntry(
+    intent: Intent,
+    restoring: Boolean,
+    current: CurrentLxApp?,
+    sessionOf: (String) -> Long,
+): CurrentLxApp? {
+    // In-place opens never replace the task intent. The runtime stack survives the activity.
+    if (restoring && current != null && current.isValid()) return current
+    val id = intent.getStringExtra(LxAppActivity.EXTRA_APP_ID) ?: return null
+    val session = sessionOf(id).takeIf { it > 0L }
+        ?: intent.getLongExtra(LxAppActivity.EXTRA_SESSION_ID, 0L).takeIf { !restoring && it > 0L }
+        ?: return null
+    val path = current?.takeIf { it.appId == id && it.sessionId == session && it.path.isNotBlank() }?.path
+        ?: intent.getStringExtra(LxAppActivity.EXTRA_PATH).orEmpty()
+    return CurrentLxApp(id, path, session)
+}
+
 class LxAppActivity : AppCompatActivity() {
     private data class MediaFullscreenState(
         val tabBarVisibility: Int,
@@ -143,6 +167,7 @@ class LxAppActivity : AppCompatActivity() {
         internal const val DEFAULT_NAV_BAR_HEIGHT_DP = 44
         /** How long lifting a forced orientation waits for the window to turn back. */
         private const val ORIENTATION_RETURN_TIMEOUT_MS = 1500L
+        private const val STATE_BACKGROUND = "lx.background"
         private const val STATE_ORIENTATION_BEFORE_FORCE = "lx.orientationBeforeForce"
 
         /**
@@ -338,6 +363,8 @@ class LxAppActivity : AppCompatActivity() {
     internal val destroyed: Boolean get() = isDestroyed
     private var isDestroyed = false
     private var presenterReady = false
+    private lateinit var shellConfiguration: Configuration
+    private var shellLanguage = ""
 
     internal val canPresentLxApp: Boolean
         get() = presenterReady && !isFinishing && !isDestroyed
@@ -380,42 +407,6 @@ class LxAppActivity : AppCompatActivity() {
         callback?.invoke(resolveHostFileDialogResult(result.resultCode, result.data))
     }
 
-    private fun ensureRuntimeReady(
-        targetAppId: String,
-        requestedPath: String,
-        requestedSessionId: Long
-    ): Pair<String, Long>? {
-        if (LxApp.homeAppId == null) {
-            LxLog.e(TAG, "LxApp runtime is not initialized before LxAppActivity creation")
-            return null
-        }
-
-        var sessionId = NativeApi.getLxAppSessionId(targetAppId)
-        if (sessionId <= 0L) {
-            sessionId = requestedSessionId
-        } else if (requestedSessionId > 0L && requestedSessionId != sessionId) {
-            Log.w(TAG, "Ignoring stale intent sessionId=$requestedSessionId for appId=$targetAppId, using runtime sessionId=$sessionId")
-        }
-
-        if (sessionId <= 0L) {
-            LxLog.e(TAG, "Missing valid runtime session for appId=$targetAppId")
-            return null
-        }
-
-        val current = NativeApi.getCurrentLxApp()
-        val currentMatches = current != null &&
-            current.isValid() &&
-            current.appId == targetAppId &&
-            current.sessionId == sessionId
-        val resolvedPath = if (currentMatches && !current.path.isNullOrBlank()) {
-            current.path
-        } else {
-            requestedPath
-        }
-
-        return Pair(resolvedPath, sessionId)
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -433,21 +424,6 @@ class LxAppActivity : AppCompatActivity() {
             // the host entry point. Its addon and fresh sessions must be created there.
             Lingxia.restartFromLauncher(this)
             return
-        }
-
-        // Take the page's orientation before the first frame. The manifest
-        // orientation only covers the bootstrap activity; this one would
-        // otherwise be created following the sensor and rotate once the page
-        // opens and applies its config — a flip the user sees through the
-        // launch cover, and one that leaves any WebView warmed while hidden
-        // with a stale visual viewport from the pre-rotation window.
-        intent.getStringExtra(EXTRA_APP_ID)?.let { launchAppId ->
-            runCatching {
-                val path = intent.getStringExtra(EXTRA_PATH).orEmpty()
-                updateRequestedOrientation(
-                    NativeApi.getPageOrientation(launchAppId, mainPane.normalizePath(path))
-                )
-            }
         }
 
         if (SplashOverlay.launchActive()) {
@@ -473,25 +449,17 @@ class LxAppActivity : AppCompatActivity() {
         configureTransparentSystemBars(this)
         forceHostImmersive = isHostImmersiveEnabled()
 
-        // Initialize appId from intent FIRST (check for null)
-        appId = intent.getStringExtra(EXTRA_APP_ID) ?: run {
-            LxLog.e(TAG, "Missing required parameter: appId")
+        val entry = activityEntry(intent, savedInstanceState != null, NativeApi.getCurrentLxApp(),
+            NativeApi::getLxAppSessionId)
+        if (entry == null) {
+            LxLog.e(TAG, "Missing live lxapp session")
             finish()
             return
         }
-        var initialPath = intent.getStringExtra(EXTRA_PATH) ?: ""
-        val requestedSessionId = intent.getLongExtra(EXTRA_SESSION_ID, 0L)
-        val resolvedEntry = ensureRuntimeReady(appId, initialPath, requestedSessionId) ?: run {
-            finish()
-            return
-        }
-        initialPath = resolvedEntry.first
-        currentSessionId = resolvedEntry.second
-        if (currentSessionId <= 0L) {
-            LxLog.e(TAG, "Runtime returned invalid session for appId=$appId")
-            finish()
-            return
-        }
+        appId = entry.appId
+        currentSessionId = entry.sessionId
+        val initialPath = entry.path
+        hasEnteredBackground = savedInstanceState?.getBoolean(STATE_BACKGROUND) == true
 
         if (savedInstanceState != null && savedInstanceState.containsKey(STATE_ORIENTATION_BEFORE_FORCE)) {
             orientationBeforeForce = savedInstanceState.getInt(STATE_ORIENTATION_BEFORE_FORCE)
@@ -505,6 +473,9 @@ class LxAppActivity : AppCompatActivity() {
             Log.w(TAG, "Failed to apply initial orientation before first frame: ${error.message}")
         }
 
+        shellConfiguration = Configuration(resources.configuration)
+        shellLanguage = Lingxia.getDisplayLanguage()
+        window.decorView.layoutDirection = shellConfiguration.layoutDirection
         setContentView(rootContainer)
         mainPane.observeGpuChromeInsets()
         rootContainer.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
@@ -596,6 +567,8 @@ class LxAppActivity : AppCompatActivity() {
             mainPane.tabBar?.config?.let { cfg ->
                 mainPane.tabBar?.let { tb -> mainPane.applyTabBarLayoutParams(tb, cfg) }
             }
+            // A new display size is announced before its status bar height is.
+            mainPane.navigationBar?.fitStatusInset(mainPane.statusInset())
             mainPane.updateLayoutMargins()
             mainPane.layoutCapsuleButton()
             mainPane.reportSurfaceWidthIfNeeded()
@@ -825,6 +798,7 @@ class LxAppActivity : AppCompatActivity() {
     }
     override fun onResume() {
         super.onResume()
+        if (!presenterReady) return
         mainPane.webViewContainer.visibility = View.VISIBLE
         // On a cold start the first screen is still being presented; it attaches itself.
         mainPane.currentWebView?.let(mainPane::attachWebViewToUI)
@@ -912,6 +886,7 @@ class LxAppActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
+        if (!presenterReady) return
         mainPane.currentWebView?.pause()
         NativeBridge.notifyPageInactive(mainPane.currentWebView)
         if (::aside.isInitialized) aside.onHostPaused(true)
@@ -1473,15 +1448,41 @@ class LxAppActivity : AppCompatActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_BACKGROUND, hasEnteredBackground)
         orientationBeforeForce?.let { outState.putInt(STATE_ORIENTATION_BEFORE_FORCE, it) }
     }
 
-    // Handle configuration changes to prevent Activity recreation
+    internal fun refreshShellConfiguration() {
+        if (!presenterReady || isDestroyed) return
+        val next = resources.configuration
+        val language = Lingxia.getDisplayLanguage()
+        val changes = shellConfiguration.diff(next)
+        shellConfiguration.setTo(next)
+        if (language == shellLanguage && changes and (ActivityInfo.CONFIG_FONT_SCALE or
+                ActivityInfo.CONFIG_DENSITY or ActivityInfo.CONFIG_LOCALE or ActivityInfo.CONFIG_LAYOUT_DIRECTION or
+                ActivityInfo.CONFIG_SMALLEST_SCREEN_SIZE) == 0) return
+        shellLanguage = language
+        window.decorView.layoutDirection = next.layoutDirection
+        window.decorView.dispatchConfigurationChanged(next)
+        mainPane.refreshChrome()
+        aside.refreshChrome()
+        sheet?.refreshChrome()
+        CapsuleMenuBottomSheet.refresh(force = true)
+        LxAppBrowser.refreshChrome(this)
+        DevServiceMark.refresh(this)
+        refreshDialogs.toList().forEach { it() }
+        rootContainer.requestApplyInsets()
+    }
+
+    internal val refreshDialogs = mutableSetOf<() -> Unit>()
+
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
+        if (!presenterReady) return
         releaseOrientationIfReturned()
 
         NativeApi.onHostAppearanceChanged()
+        refreshShellConfiguration()
 
         // Update layout to adapt to screen orientation changes
         if (::mainPane.isInitialized && mainPane.hasWebViewContainer) {

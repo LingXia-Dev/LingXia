@@ -319,6 +319,20 @@ internal class SheetRegion(private val activity: LxAppActivity) {
         backdrop.alpha = (1f - sheetCard.translationY / height).coerceIn(0f, 1f)
     }
 
+    fun refreshChrome() {
+        overlay.elevation = dp(16f).toFloat()
+        sheetCard.elevation = dp(12f).toFloat()
+        sheetCard.foreground = SurfaceLine(sheetCard, dp(CORNER_RADIUS_DP).toFloat(), seated = true)
+        grabberPill.layoutParams = (grabberPill.layoutParams as FrameLayout.LayoutParams).apply {
+            width = dp(GRABBER_WIDTH_DP)
+            height = dp(GRABBER_HEIGHT_DP)
+            topMargin = dp(GRABBER_TOP_DP)
+        }
+        (grabberPill.background as GradientDrawable).cornerRadius = dp(GRABBER_HEIGHT_DP / 2).toFloat()
+        activePane?.refreshChrome()
+        if (isShowing()) layoutSheet()
+    }
+
     /** The sheet on screen takes the colors in effect now. */
     fun restyle() {
         if (!isShowing()) return
@@ -511,7 +525,7 @@ internal class SheetRegion(private val activity: LxAppActivity) {
      * to the bar's buttons; takes every touch its children leave, so none reaches the scrim.
      */
     private inner class SheetCard : FrameLayout(activity) {
-        private val touchSlop = ViewConfiguration.get(activity).scaledTouchSlop
+        private val touchSlop get() = ViewConfiguration.get(activity).scaledTouchSlop
         private var velocity: VelocityTracker? = null
         private var downX = 0f
         private var downY = 0f

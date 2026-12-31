@@ -118,6 +118,8 @@ internal class LxAppPane(
         clearGpuTransitionCover()
         dropStagedIncoming()
         pullToRefreshHelper?.detach()
+        // The replacement activity can already have reparented the runtime's page.
+        if (currentWebView == null || currentWebView?.parent?.parent !== webViewContainer) return
         // Destroy native components before pausing WebView
         NativeBridge.notifyPageDestroyed(currentWebView)
         // Pause current WebView but don't destroy it: WebView destruction is managed by native.
@@ -310,6 +312,28 @@ internal class LxAppPane(
             val controller = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
             applyStatusBarGlyphs(null)
             if (controller.isAppearanceLightNavigationBars != !chrome.dark) controller.isAppearanceLightNavigationBars = !chrome.dark
+        }
+    }
+
+    internal fun refreshChrome() {
+        if (!hasAppId || appId.isBlank()) return
+        pullToRefreshHelper?.refreshMetrics()
+        navigationBar?.let { root.removeView(it) }
+        navigationBar = null
+        createNavBar()
+        root.findViewWithTag<View>("capsule_button")?.let { root.removeView(it) }
+        tabBar?.invalidateLayout()
+        setupTabBar(NativeApi.getTabBarState(appId), preserveGpuFrame = false)
+        updateNavigationBar(null, false, disableAnimation = true)
+        if (topLayerOpen) {
+            navigationBar?.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            recaptureGpuBars()
+        }
+        root.post {
+            if (!activity.destroyed) {
+                reportSurfaceWidthIfNeeded()
+                NativeApi.syncLxAppHostUI(appId)
+            }
         }
     }
 
@@ -811,8 +835,8 @@ internal class LxAppPane(
                 width = tabBarSizePx
                 height = ViewGroup.LayoutParams.MATCH_PARENT
                 gravity = when (config.position) {
-                    TabBarState.Position.LEFT -> Gravity.START
-                    TabBarState.Position.RIGHT -> Gravity.END
+                    TabBarState.Position.LEFT -> Gravity.LEFT
+                    TabBarState.Position.RIGHT -> Gravity.RIGHT
                     else -> Gravity.START
                 }
                 // The column runs to the top edge in its own colour; its items keep below the status bar.
@@ -832,8 +856,8 @@ internal class LxAppPane(
             val newLayoutParams = if (isVertical) {
                 FrameLayout.LayoutParams(tabBarSizePx, ViewGroup.LayoutParams.MATCH_PARENT).apply {
                     gravity = when (config.position) {
-                        TabBarState.Position.LEFT -> Gravity.START
-                        TabBarState.Position.RIGHT -> Gravity.END
+                        TabBarState.Position.LEFT -> Gravity.LEFT
+                        TabBarState.Position.RIGHT -> Gravity.RIGHT
                         else -> Gravity.START
                     }
                     topMargin = 0
@@ -1315,7 +1339,7 @@ internal class LxAppPane(
             ).apply {
                 gravity = Gravity.TOP or Gravity.END
                 topMargin = capsuleTopMarginPx
-                rightMargin = (LxAppTheme.Metrics.CAPSULE_TRAILING_MARGIN_DP * density).toInt() + trailingColumnWidth()
+                marginEnd = capsuleEndMargin(density)
             }
             setOnMenuClickListener {
                 CapsuleMenuBottomSheet.show(activity, appId)
@@ -1328,20 +1352,28 @@ internal class LxAppPane(
         root.post {
             root.removeView(root.findViewWithTag("capsule_button"))
             root.addView(capsule)
+            capsule.addOnLayoutChangeListener { _, left, top, right, bottom, oldL, oldT, oldR, oldB ->
+                if (left != oldL || top != oldT || right != oldR || bottom != oldB) {
+                    capsule.post { if (capsule.isAttachedToWindow) NativeApi.syncLxAppHostUI(appId) }
+                }
+            }
         }
     }
+
+    private fun capsuleEndMargin(density: Float): Int =
+        (LxAppTheme.Metrics.CAPSULE_TRAILING_MARGIN_DP * density).toInt() +
+            if (root.layoutDirection == View.LAYOUT_DIRECTION_RTL) leadingColumnWidth() else trailingColumnWidth()
 
     internal fun layoutCapsuleButton() {
         val capsule = root.findViewWithTag<View>("capsule_button") ?: return
         val lp = capsule.layoutParams as? FrameLayout.LayoutParams ?: return
         val density = activity.resources.displayMetrics.density
         val top = LxAppTheme.Metrics.calculateCapsuleTopMargin(statusInset(), density)
-        val trailing = (LxAppTheme.Metrics.CAPSULE_TRAILING_MARGIN_DP * density).toInt() + trailingColumnWidth()
-        if (lp.topMargin != top || lp.rightMargin != trailing) {
+        val trailing = capsuleEndMargin(density)
+        if (lp.topMargin != top || lp.marginEnd != trailing) {
             lp.topMargin = top
-            lp.rightMargin = trailing
+            lp.marginEnd = trailing
             capsule.layoutParams = lp
-            capsule.post { NativeApi.syncLxAppHostUI(appId) }
         }
     }
 
@@ -2401,16 +2433,15 @@ internal class LxAppPane(
             val statusBarHeight = statusInset()
             navigationBar = NavigationBar(activity).apply {
                 gpuChrome?.let { setTheme(NavigationBar.Theme(it.bar, it.content, it.barLine)) }
-                val navBarContentHeight = getCalculatedContentHeightPx()
                 layoutParams = FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
-                    navBarContentHeight + statusBarHeight  // Include status bar height
+                    getCalculatedContentHeightPx()
                 ).apply {
                     gravity = Gravity.TOP
                     topMargin = 0  // Start from very top
                 }
 
-                setPadding(paddingLeft, statusBarHeight, paddingRight, paddingBottom)  // Add status bar padding
+                fitStatusInset(statusBarHeight)
                 setOnBackButtonClickListener { handleBackButtonClick() }
                 setOnHomeButtonClickListener { handleHomeButtonClick() }
                 // A page drawing this bar under its dialog needs the new title, not the old one.

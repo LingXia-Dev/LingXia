@@ -73,10 +73,10 @@ internal class PullToRefreshHelper(
     // Set while the indicator lingers after a stop to honour MIN_VISIBLE_MS.
     private var pendingDismiss: Runnable? = null
 
-    private val density = context.resources.displayMetrics.density
-    private val triggerDistancePx = TRIGGER_DISTANCE_DP * density
-    private val maxPullDistancePx = MAX_PULL_DISTANCE_DP * density
-    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private val density get() = context.resources.displayMetrics.density
+    private val triggerDistancePx get() = TRIGGER_DISTANCE_DP * density
+    private val maxPullDistancePx get() = MAX_PULL_DISTANCE_DP * density
+    private val touchSlop get() = ViewConfiguration.get(context).scaledTouchSlop
 
     init {
         setupRefreshIndicator()
@@ -173,6 +173,13 @@ internal class PullToRefreshHelper(
         isPulling -> if (currentPullDistance >= triggerDistancePx) "armed" else "pulling"
         pendingDismiss != null || indicatorOffsetPx() > 1f -> "ending"
         else -> "idle"
+    }
+
+    fun refreshMetrics() {
+        refreshIndicator?.let {
+            it.layoutParams = it.layoutParams.apply { height = maxPullDistancePx.toInt() }
+            it.invalidate()
+        }
     }
 
     fun restyle() {
@@ -456,11 +463,10 @@ internal class PullToRefreshHelper(
  * loading. Drawn straight on the strip, like the system indicator on iOS.
  */
 private class RefreshSpinnerView(context: Context) : View(context) {
-    private val density = context.resources.displayMetrics.density
-    private val radius = 10f * density
+    private val density get() = context.resources.displayMetrics.density
+    private val radius get() = 10f * density
     private val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 2.5f * density
         strokeCap = Paint.Cap.ROUND
     }
     private val arcBounds = RectF()
@@ -522,6 +528,7 @@ private class RefreshSpinnerView(context: Context) : View(context) {
     }
 
     override fun onDraw(canvas: Canvas) {
+        arcPaint.strokeWidth = 2.5f * density
         val cx = width / 2f
         // Centred in the strip the page has uncovered, below the status bar
         // once the strip is taller than it.

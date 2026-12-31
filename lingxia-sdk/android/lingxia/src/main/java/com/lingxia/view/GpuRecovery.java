@@ -33,6 +33,8 @@ final class GpuRecovery {
     private View line;
     /** What the panel shows (kind, message, action, Back), so a repeat keeps the laid-out panel. */
     private String shown;
+    private int messageCode, actionIndex;
+    private String language;
     private Runnable retryCallback;
     private androidx.core.util.Supplier<Boolean> backCallback;
 
@@ -55,6 +57,9 @@ final class GpuRecovery {
         }
         clear();
         shown = key;
+        messageCode = code;
+        actionIndex = actionCode;
+        language = com.lingxia.app.Lingxia.getDisplayLanguage();
         // Device runs pair these with the chrome reader's lines.
         android.util.Log.i("LingXia.Chrome", "recovery panel added " + key);
         android.content.Context context = host.getContext();
@@ -223,6 +228,19 @@ final class GpuRecovery {
         if (banner) layout.setMargins(insets.left, insets.top, insets.right, 0);
         else layout.setMargins(0, 0, 0, 0);
         panel.setLayoutParams(layout);
+    }
+
+    void refresh(boolean metricsChanged) {
+        if (panel == null || (!metricsChanged && language.equals(com.lingxia.app.Lingxia.getDisplayLanguage()))) return;
+        boolean waiting = action != null && !action.isEnabled();
+        boolean leaving = back != null && !back.isEnabled();
+        shown = null;
+        show(banner, messageCode, actionIndex, detail == null ? "" : detail.getText().toString(), retryCallback, backCallback);
+        if (leaving) back.setEnabled(false);
+        if (waiting) {
+            action.setEnabled(false);
+            if (actionIndex != KEEP_WAITING) action.setText(string(R.string.lx_gpu_retrying));
+        }
     }
 
     void clear() {

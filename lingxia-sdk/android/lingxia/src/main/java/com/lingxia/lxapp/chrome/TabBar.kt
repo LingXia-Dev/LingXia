@@ -611,6 +611,12 @@ internal class TabBar(context: Context) : LinearLayout(context) {
         private set
     private var rawConfig: TabBarState? = null
 
+    internal fun invalidateLayout() {
+        // The same declaration now needs new pixel sizes and a newly translated overflow cell.
+        rawConfig = null
+        TabBarOverflowSheet.dismiss(this)
+    }
+
     fun setTheme(newTheme: Theme?) {
         if (theme == newTheme) return
         theme = newTheme

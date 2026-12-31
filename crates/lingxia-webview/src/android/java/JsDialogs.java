@@ -2,6 +2,7 @@ package com.lingxia.webview;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.res.Configuration;
 import android.text.InputType;
 import android.util.Log;
 import android.view.View;
@@ -45,6 +46,7 @@ final class JsDialogs {
         final Reply reply;
         final boolean login;
         AlertDialog dialog;
+        Runnable refresh;
 
         Open(Reply reply, boolean login) {
             this.reply = reply;
@@ -55,6 +57,8 @@ final class JsDialogs {
     private static final class Content {
         String title;
         String message;
+        int question;
+        boolean unprotected;
         int ok = R.string.lx_common_ok;
         /** 0: the dialog has one button. */
         int cancel = R.string.lx_common_cancel;
@@ -95,7 +99,7 @@ final class JsDialogs {
     /** Our own question about a site. Running the result takes it away, answered as no. */
     Runnable permission(String origin, int message, SitePermissions.Reply reply) {
         Content content = new Content();
-        content.message = text(message);
+        content.question = message;
         content.ok = R.string.lx_browser_allow;
         content.cancel = R.string.lx_browser_dont_allow;
         return show(origin, content, (accepted, byPerson, texts) -> reply.given(accepted, byPerson));
@@ -105,11 +109,9 @@ final class JsDialogs {
     void login(String pageUrl, LoginServer server, Reply reply) {
         Content content = new Content();
         content.title = server.name;
-        content.message = text(server.elsewhere
-                ? R.string.lx_browser_ask_login_elsewhere : R.string.lx_browser_ask_login);
-        if (server.unprotected) {
-            content.message += "\n\n" + text(R.string.lx_browser_login_unprotected);
-        }
+        content.question = server.elsewhere
+                ? R.string.lx_browser_ask_login_elsewhere : R.string.lx_browser_ask_login;
+        content.unprotected = server.unprotected;
         content.ok = R.string.lx_browser_sign_in;
         content.login = true;
         show(pageUrl, content, reply);
@@ -156,9 +158,33 @@ final class JsDialogs {
             reply.given(false, false, new String[0]);
             return () -> { };
         }
+        configuration = new Configuration(activity.getResources().getConfiguration());
+        language = Lingxia.getDisplayLanguage();
+        open.put(asked, true);
+        present(asked, activity, content, title, new ArrayList<>());
+        return () -> dismiss(asked);
+    }
+
+    private Configuration configuration;
+    private String language;
+
+    void refresh(Configuration next) {
+        if (open.isEmpty()) return;
+        String display = Lingxia.getDisplayLanguage();
+        if (configuration.diff(next) == 0 && display.equals(language)) return;
+        configuration.setTo(next);
+        language = display;
+        for (Open asked : new ArrayList<>(open.keySet())) {
+            if (asked.dialog.isShowing()) asked.refresh.run();
+        }
+    }
+
+    private void present(Open asked, Activity activity, Content content, String title, ArrayList<EditText> previous) {
+        String message = content.question == 0 ? content.message : text(content.question);
+        if (content.unprotected) message += "\n\n" + text(R.string.lx_browser_login_unprotected);
         AlertDialog.Builder builder = new AlertDialog.Builder(activity)
                 .setTitle(content.title != null ? content.title : title)
-                .setMessage(content.message);
+                .setMessage(message);
         ArrayList<EditText> fields = new ArrayList<>();
         if (content.login) {
             fields.add(field(activity, InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
@@ -201,15 +227,25 @@ final class JsDialogs {
         // Taken away: whatever the person did not answer.
         dialog.setOnDismissListener(dismissed -> answer(asked, false, false, new String[0]));
         asked.dialog = dialog;
-        open.put(asked, true);
+        asked.refresh = () -> {
+            // Rebuild the window without answering the question or taking another admission.
+            dialog.setOnDismissListener(null);
+            dialog.dismiss();
+            present(asked, activity, content, title, fields);
+        };
         try {
             dialog.show();
             showWholeTitle(dialog);
+            for (int i = 0; i < previous.size(); i++) {
+                EditText old = previous.get(i), field = fields.get(i);
+                field.setText(old.getText());
+                field.setSelection(old.getSelectionStart(), old.getSelectionEnd());
+                if (old.hasFocus()) field.requestFocus();
+            }
         } catch (RuntimeException e) {
             Log.w(TAG, "Could not show a dialog", e);
             answer(asked, false, false, new String[0]);
         }
-        return () -> dismiss(asked);
     }
 
     /**

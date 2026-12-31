@@ -434,6 +434,28 @@ internal object LxAppBrowser {
         return true
     }
 
+    fun refreshChrome(activity: Activity) {
+        val container = overlayContainer?.takeIf { currentActivity === activity } ?: return
+        val editing = addressField?.takeIf { it.hasFocus() }?.let {
+            Triple(it.text.toString(), it.selectionStart, it.selectionEnd)
+        }
+        closeTabSwitcher()
+        closeOverflowMenu()
+        container.removeView(bottomBar)
+        barColors.clear()
+        bottomBar = buildBottomBar(activity, activity.resources.displayMetrics.density)
+        container.addView(bottomBar)
+        applyActiveModeChrome(activity)
+        updateAddressBar(activeUrl())
+        editing?.let { (value, start, end) ->
+            addressField?.apply {
+                setText(value)
+                requestFocus()
+                setSelection(start, end)
+            }
+        }
+    }
+
     private fun buildBottomBar(activity: Activity, density: Float): View {
         val barHeight = dp(activity, 96)
         val bar = LinearLayout(activity).apply {

@@ -76,6 +76,10 @@ internal object WebTargetMenu {
         view.addOnAttachStateChangeListener(gone)
         menu.setOnDismissListener { view.removeOnAttachStateChangeListener(gone) }
         menu.show()
+        activity.refreshWhileShowing(menu) {
+            menu.dismiss()
+            show(view, tabId, link, image)
+        }
         return true
     }
 

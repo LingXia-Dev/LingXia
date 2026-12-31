@@ -3,6 +3,7 @@ package com.lingxia.webview;
 import android.app.Activity;
 import android.content.Context;
 import android.content.ContextWrapper;
+import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Rect;
@@ -332,6 +333,30 @@ public class LingXiaWebView extends WebView {
         this.currentPath = null;
         this.sessionId = 0L;
         this.pageLoaded = false;
+        syncTextZoom(getResources().getConfiguration());
+    }
+
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        syncTextZoom(getResources().getConfiguration());
+    }
+
+    @Override protected void onConfigurationChanged(Configuration next) {
+        super.onConfigurationChanged(next);
+        syncTextZoom(next);
+        jsDialogs.refresh(next);
+    }
+
+    private void syncTextZoom(Configuration configuration) {
+        int zoom = Math.round(configuration.fontScale * 100);
+        WebSettings settings = getSettings();
+        if (settings != null && zoom > 0 && settings.getTextZoom() != zoom) {
+            settings.setTextZoom(zoom);
+            if (pageLoaded && allowsNativeComponentBridge()) {
+                // A font-only change leaves the viewport the same size. Wake subscribeEnv after layout.
+                evaluateJavascript("requestAnimationFrame(()=>window.dispatchEvent(new Event('resize')))", null);
+            }
+        }
     }
 
     private static android.content.Context sApplicationContext;
@@ -418,13 +443,9 @@ public class LingXiaWebView extends WebView {
             Object dark = lxApp.getMethod("appearanceDarkFor", String.class).invoke(null, appId);
             Log.i(TAG, "WebView creation context for " + appId + ": dark=" + dark);
             if (dark instanceof Boolean) {
-                android.content.res.Configuration config = new android.content.res.Configuration(
-                    base.getResources().getConfiguration());
-                config.uiMode = (config.uiMode
-                        & ~android.content.res.Configuration.UI_MODE_NIGHT_MASK)
-                    | (((Boolean) dark)
-                        ? android.content.res.Configuration.UI_MODE_NIGHT_YES
-                        : android.content.res.Configuration.UI_MODE_NIGHT_NO);
+                // A full snapshot would also pin density, locale and font scale.
+                Configuration config = new Configuration();
+                config.uiMode = (Boolean) dark ? Configuration.UI_MODE_NIGHT_YES : Configuration.UI_MODE_NIGHT_NO;
                 base = base.createConfigurationContext(config);
                 // Chromium keys prefers-color-scheme off the theme's
                 // isLightTheme attribute, not the raw uiMode bit; a DayNight
