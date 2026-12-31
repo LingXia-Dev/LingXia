@@ -11238,3 +11238,56 @@ fn a_glass_lock_needs_a_dev_build() {
         serde_json::Value::Null
     );
 }
+
+#[test]
+fn a_list_drop_under_a_resting_mouse_enters_the_settled_row_once() {
+    use crate::interaction::view::PointerKind;
+    let worker = ViewWorker::spawn("test-reorder-hover").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let page = source(
+        r#"function render(){
+        const order=useLocal(['a','b']), over=useLocal(''), log=useLocal('');
+        const record=s=>log.set(log.value+s);
+        return h('page',{},h(List,{items:order.value,getKey:k=>k,style:{width:100,height:150},
+          onReorder(){record('!');order.set(['b','a'])},
+          renderItem:k=>h('view',{'data-testid':k,reorderHandle:true,'aria-label':k,
+            onPointerEnter(){record(k+'+');over.set(k)},onPointerLeave(){record(k+'-');over.set('')},
+            style:{width:100,height:k==='a'?40:80,opacity:over.value===k?1:0.7,
+              transition:{properties:['opacity'],durationMs:200,delayMs:0,easing:'linear'}}})}),
+          h('text',{'data-testid':'log'},log.value||'-'))
+    }"#,
+    );
+    let host = platform.host(&worker, &page, false);
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    let mouse = |phase, y| {
+        host.pointer(Pointer {
+            phase,
+            kind: PointerKind::Mouse,
+            x: 60.0,
+            y,
+            ..Default::default()
+        })
+    };
+    mouse(PointerPhase::Down, 20.0);
+    // At 2x, the last move crosses b before the first frame showing the lift.
+    host.hover(Some([60.0, 190.0]));
+    mouse(PointerPhase::Move, 190.0);
+    mouse(PointerPhase::Up, 190.0);
+    let shown = || {
+        let snapshot = host.snapshot().unwrap();
+        let rows = &snapshot.frame.nodes;
+        let node = |id: &str| rows.iter().find(|node| node.test_id == id).unwrap();
+        (node("log").text.clone(), node("a").bounds[1])
+    };
+    // Even the highlight's rebuild must show the row between its release and landing.
+    run_frames(&platform, &host, 4);
+    let (log, y) = shown();
+    assert_eq!(log, "b+");
+    assert!((80.0..=85.0).contains(&y), "{y}");
+    run_frames(&platform, &host, 56);
+    assert_eq!(shown(), ("b+!b-a+".to_owned(), 80.0));
+    let settled = presents(&host);
+    run_frames(&platform, &host, 6);
+    assert_eq!(presents(&host), settled);
+}

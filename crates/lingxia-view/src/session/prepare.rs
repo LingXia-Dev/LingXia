@@ -1111,10 +1111,11 @@ impl ViewSession {
                         .filter_map(|scroll| Some((scroll.id.clone(), scroll.glide.clone()?)))
                         .collect();
                     let started = std::time::Instant::now();
+                    // Recomposition needs the row translations too. Only scroll offsets persist in applied.
                     let (composed, redecorate) = animation.compose(
                         &records,
                         super::frame_animation::Base::Composed(std::borrow::Cow::Owned(display)),
-                        &applied,
+                        &offsets,
                         &self.renderer.palette,
                     )?;
                     display = composed.into_owned();

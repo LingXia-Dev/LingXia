@@ -1655,6 +1655,14 @@ impl<A: PlatformAdapter> Inner<A> {
                 }
             };
             let rehover = main.hover_point.filter(|_| {
+                // The frame accepting a drop can still carry the old order's offsets.
+                // Re-hit the resting pointer on the first frame clear of them.
+                if main.interaction.reordering()
+                    || offsets.keys().any(|key| key.starts_with("reorder:"))
+                {
+                    main.hover_frame = None;
+                    return false;
+                }
                 let at = (snapshot.frame.commit, offsets.clone());
                 main.hover_frame.as_ref() != Some(&at) && {
                     main.hover_frame = Some(at);
