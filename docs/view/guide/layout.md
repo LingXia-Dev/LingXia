@@ -248,8 +248,8 @@ drawn where, not the order in which it is read or focused.
 
 ### Size class rules
 
-- The size changes 24 px past 600: up at 624, and back below 576. Near the edge it can therefore
-  disagree with `min-[600px]:`.
+- The size becomes `regular` at 600 and stays so until the width falls below 576. Between the two it can
+  therefore disagree with `min-[600px]:`.
 - `<SizeClassScope value="compact">` gives everything inside it another size, for a pane narrower than
   the window. A `<dialog>` covers the page and reads the page's size; a popover keeps that of its opener.
   `<SizeClassScope value="page">` returns to the page's size, for a component that picks the form of its
