@@ -18,6 +18,3 @@ export const LIULI_COUNT = liuliPackages.reduce((sum, p) => sum + p.count, 0);
 /** Fills `{v}` and `{n}` in a copy string. */
 export const fill = (text: string, values: { v?: string; n?: number }) =>
   text.replace('{v}', values.v ?? '').replace('{n}', String(values.n ?? ''));
-
-/** Whether the release carries the showcase as a desktop app. Turn on once those files are in it. */
-export const DESKTOP_SHOWCASE = false;
