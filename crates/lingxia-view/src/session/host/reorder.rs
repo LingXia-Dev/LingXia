@@ -30,7 +30,7 @@ impl<A: PlatformAdapter> Inner<A> {
             self.deliver(effects);
         }
         if more {
-            self.after(self.motion_step(), move |inner| inner.reorder_step(jump));
+            self.after_step(move |inner| inner.reorder_step(jump));
         }
     }
 }

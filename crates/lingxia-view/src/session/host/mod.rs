@@ -2878,15 +2878,25 @@ impl<A: PlatformAdapter> Inner<A> {
         delay: Duration,
         wake: impl FnOnce(&Arc<Self>) + Send + 'static,
     ) {
+        self.adapter.post_after(delay, self.weakly(wake));
+    }
+
+    /// Runs the next step of a motion the host drives.
+    pub(super) fn after_step(self: &Arc<Self>, wake: impl FnOnce(&Arc<Self>) + Send + 'static) {
+        self.adapter
+            .post_step(self.motion_step(), self.weakly(wake));
+    }
+
+    fn weakly(
+        self: &Arc<Self>,
+        wake: impl FnOnce(&Arc<Self>) + Send + 'static,
+    ) -> crate::platform::Task {
         let host = Arc::downgrade(self);
-        self.adapter.post_after(
-            delay,
-            Box::new(move || {
-                if let Some(host) = host.upgrade() {
-                    wake(&host);
-                }
-            }),
-        );
+        Box::new(move || {
+            if let Some(host) = host.upgrade() {
+                wake(&host);
+            }
+        })
     }
 
     /// An input reached the page now; a platform timestamp given just before wins.

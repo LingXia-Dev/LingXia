@@ -109,6 +109,11 @@ pub trait FrameScheduler {
 pub trait MainThread {
     fn post(&self, task: Task);
     fn post_after(&self, delay: Duration, task: Task);
+    /// The next step of a motion the host drives, about `step` from now. A platform whose
+    /// delays are too coarse for that runs it on the next display refresh instead.
+    fn post_step(&self, step: Duration, task: Task) {
+        self.post_after(step, task);
+    }
 }
 
 pub trait EnvironmentSource {

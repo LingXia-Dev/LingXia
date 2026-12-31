@@ -82,9 +82,7 @@ impl<A: PlatformAdapter> Inner<A> {
         };
         self.deliver(effects);
         if !done {
-            self.after(self.motion_step(), move |inner| {
-                inner.drag_step(release, serial, started)
-            });
+            self.after_step(move |inner| inner.drag_step(release, serial, started));
         }
     }
 

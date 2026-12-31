@@ -484,6 +484,11 @@ impl MainThread for WindowsAdapter {
     fn post_after(&self, delay: Duration, task: Task) {
         self.dispatcher.post_after(delay, task);
     }
+
+    /// A 16 ms wait ends on the 15.6 ms system clock, up to two refreshes later.
+    fn post_step(&self, _: Duration, task: Task) {
+        crate::vsync::step(self.dispatcher, task);
+    }
 }
 
 impl EnvironmentSource for WindowsAdapter {
