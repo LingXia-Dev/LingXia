@@ -86,7 +86,11 @@ impl Engine for Jsvm {
                 bytecode::report(Outcome::Memory, size, started.elapsed());
                 return Ok((value, key));
             }
-            if let Ok(compiled) = context.compile_to_bytecode(source.as_bytes()) {
+            // V8 names a script when it loads it, so the bytecode carries the name for stack traces.
+            let compiled = context
+                .compile_to_bytecode(source.as_bytes())
+                .map(|compiled| compiled.with_name(name));
+            if let Ok(compiled) = compiled {
                 let size = compiled.code().len();
                 cache_put(key, compiled.clone());
                 let value = context
