@@ -926,6 +926,7 @@ function declarations(nodes, vars, root) {
     // Tailwind writes the prefixed twin of user-select; it carries nothing more.
     if (prop === '-webkit-user-select') continue;
     if (prop === 'user-select' && node.value.trim() === 'auto') unsupported('select-auto (text is unselectable by default; use select-text or select-none)');
+    if (prop === 'text-wrap' && node.value.trim() === 'nowrap') unsupported('text-nowrap (use whitespace-nowrap)');
     if (prop === 'cursor') {
       const value = node.value.trim();
       const nearest = { 'ew-resize': 'col-resize', 'ns-resize': 'row-resize', 'e-resize': 'col-resize', 'w-resize': 'col-resize', 'n-resize': 'row-resize', 's-resize': 'row-resize', move: 'grab' }[value];

@@ -616,13 +616,13 @@ impl Renderer {
             {
                 self.text_cache.shaped += 1;
             }
-            let addresses = crate::text::cache::Address::locate(
+            let links = crate::text::lines::Link::locate(
                 &layout,
-                &crate::text::breaks::email_spans(shaped_text),
+                &crate::text::breaks::link_spans(shaped_text),
             );
             match key {
-                Some(key) => self.text_cache.insert(key, layout, addresses),
-                None => crate::text::cache::ShapedText::owned(layout, addresses),
+                Some(key) => self.text_cache.insert(key, layout, links),
+                None => crate::text::cache::ShapedText::owned(layout, links),
             }
         };
         self.text_time += started.elapsed();
@@ -725,7 +725,12 @@ impl Renderer {
         };
         let fits = |cache: &mut crate::text::cache::TextCache,
                     layout: &mut crate::text::cache::ShapedText| {
-            cache.break_lines(layout, if style.nowrap { None } else { Some(width) }, None);
+            cache.break_lines(
+                layout,
+                if style.nowrap { None } else { Some(width) },
+                None,
+                Default::default(),
+            );
             // One word wider than the box still breaks into one line: a single line must fit too.
             // A line past the limit with nothing on it, as after a final newline, loses nothing.
             lines.is_none_or(|limit| {

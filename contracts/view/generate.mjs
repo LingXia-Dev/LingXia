@@ -788,7 +788,7 @@ const styleGroupDocs = {
   gap: 'Space between children.',
   grid: 'Grid tracks and auto placement.',
   text: 'Text color, font, line height, spacing, alignment, decoration and wrapping; inherited.',
-  staticText: 'How text that is not typed in is selected; inherited.',
+  staticText: 'How text that is not typed in is selected and its lines divided; inherited.',
   textBlock: 'Line clamping, overflow and clipping a background to the text.',
   scroll: 'Which axes scroll.',
   glass: 'Glass behind a container or a button, and its tint.',

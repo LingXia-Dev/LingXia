@@ -100,6 +100,16 @@ impl Slant {
     }
 }
 
+/// `text-wrap`: whether every line is filled, a title's lines are evened out, or a paragraph
+/// ends in more than one short word.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub(crate) enum TextWrap {
+    #[default]
+    Wrap,
+    Balance,
+    Pretty,
+}
+
 #[derive(Clone)]
 pub(crate) struct TextStyle {
     pub(crate) size: f32,
@@ -115,6 +125,7 @@ pub(crate) struct TextStyle {
     pub(crate) align: Alignment,
     pub(crate) word_break: u8,
     pub(crate) overflow_wrap: u8,
+    pub(crate) text_wrap: TextWrap,
     /// The ancestor whose decoration this record's glyphs carry, and its line.
     pub(crate) decoration: Option<(usize, Decoration)>,
     pub(crate) transform: Transform,
@@ -386,6 +397,14 @@ pub(crate) fn computed(records: &[Record], directions: &[bool]) -> Vec<TextStyle
             _ if record.tag == tag::TEXTAREA => 1,
             _ => parent.as_ref().map(|p| p.overflow_wrap).unwrap_or(0),
         };
+        let text_wrap = match record.string(field::TEXT_WRAP) {
+            // What is typed never moves up or down a line because of what follows it.
+            _ if matches!(record.tag, tag::INPUT | tag::TEXTAREA) => TextWrap::Wrap,
+            Some("balance") => TextWrap::Balance,
+            Some("pretty") => TextWrap::Pretty,
+            Some(_) => TextWrap::Wrap,
+            None => parent.as_ref().map(|p| p.text_wrap).unwrap_or_default(),
+        };
         let family = record
             .string(field::FONT_FAMILY)
             .map(Family::parse)
@@ -456,6 +475,7 @@ pub(crate) fn computed(records: &[Record], directions: &[bool]) -> Vec<TextStyle
             align,
             word_break,
             overflow_wrap,
+            text_wrap,
             decoration,
             transform,
             nowrap,

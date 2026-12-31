@@ -148,7 +148,7 @@ Unlike Tailwind, `ring-offset-<n>` leaves a transparent gap between box and ring
 | `slashed` | `slashed-zero` |  |
 | `stacked` | `stacked-fractions` |  |
 | `tabular` | `tabular-nums` |  |
-| `text` | `text-2xl`, `text-3xl`, `text-4xl`, `text-5xl`, `text-6xl`, … (382) | text-wrap (4); 'inherit' is not a color (1) |
+| `text` | `text-2xl`, `text-3xl`, `text-4xl`, `text-5xl`, `text-6xl`, … (385) | 'inherit' is not a color (1); text-nowrap (1) |
 | `text-shadow` | `text-shadow` | text shadows (363); text-shadow (6) |
 | `tracking` | `tracking-normal`, `tracking-tight`, `tracking-tighter`, `tracking-wide`, `tracking-wider`, `tracking-widest` | em sizes only width, height, padding, margin, gap and inset (6) |
 | `truncate` | `truncate` |  |
