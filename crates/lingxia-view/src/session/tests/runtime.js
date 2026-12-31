@@ -14512,11 +14512,23 @@ ${compose(hook, seen)}`;}
     }
     return canvas.id;
   }
-  function commitCanvases(canvases, mounted) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+  function dropLeft() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    if (!queue2.length) return;
+    const ids2 = /* @__PURE__ */ new Set();
+    for (const [cell] of committed) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;ids2.add(cell.canvas.id);}
+    const kept2 = queue2.filter((entry) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return ids2.has(entry[0])});
+    if (kept2.length === queue2.length) return;
+    for (const entry of queue2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;if (!ids2.has(entry[0])) releaseHeld(entry[7]);}
+    queue2 = kept2;
+    queuedWork = queue2.reduce((sum, entry) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return sum + workOf(entry)}, 0);
+  }
+  function commitCanvases(candidates, mounted) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     const next2 = /* @__PURE__ */ new Map();
-    for (const [cell, entry] of canvases ?? []) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;if (mounted.has(cell)) next2.set(cell, entry);}
+    for (const [cell, entry] of candidates ?? []) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;if (mounted.has(cell)) next2.set(cell, entry);}
     for (const [cell] of committed) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;if (!animated(next2.get(cell))) cell.canvas.clock = null;}
+    for (const canvases of [committed, candidates ?? []]) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;for (const [cell] of canvases) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;if (!next2.has(cell) && cell.canvas) cell.canvas.shown = null;}}
     committed = next2;
+    dropLeft();
     commitGpuCanvases(next2);
     publishAnimating();
   }
