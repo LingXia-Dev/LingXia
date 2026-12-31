@@ -3,7 +3,7 @@ title: 让 AI 助手使用你的应用
 description: 给你发布的应用配一个命令行，由用户决定要不要对自己的助手开放。
 ---
 
-越来越多的人会让 AI 助手替自己做事。你的桌面应用（macOS 和 Windows）可以让助手进来：通过应用自己的命令行，而且要用户同意。
+越来越多的人会让 AI 助手替自己做事。你的桌面应用（macOS 和 Windows）也可以开放给助手用：助手通过应用自己的命令行来操作，前提是用户同意。
 
 这里说的是你**发布出去**的应用。开发时，同样的事由 `lxdev` 来做。
 
@@ -36,7 +36,7 @@ capabilities:
 MyApp --cli --help
 ```
 
-你可以在 `HostAddon::install_product_cli` 里加入适合自己产品的命令，比如 `MyApp --cli export-report`。对助手来说，一个清楚的命令胜过二十次点击。
+你可以在 `HostAddon::install_product_cli` 里加入适合自己产品的命令，比如 `MyApp --cli export-report`。对助手来说，调用一个命令比在界面上点二十下省事得多。
 
 ## 用户看到什么
 

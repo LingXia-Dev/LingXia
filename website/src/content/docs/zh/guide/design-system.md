@@ -51,9 +51,9 @@ lingxia ui patterns
 lingxia ui scaffold settings prefs
 ```
 
-## 换成你的样子
+## 换成你的风格
 
-一个颜色就是一套主题。写在 `theme.json` 里：
+选一个颜色，写进 `theme.json`，就有了整套主题：
 
 ```json
 { "accent": "#0f766e" }
