@@ -592,6 +592,14 @@ convert OS events and report pointer state; they compute no geometry.
   the `onClick` handle since native and JS identities differ), so no adapter knows about it. The
   core sends the stop on release, cancel, sliding off and losing the press; the View also stops
   when a commit drops the button's `onClick`.
+- Pen down cancels touch reports and gestures before becoming primary. Both events use
+  the pen's stamp, and each cancel uses the kind saved at down. A pen never pinches.
+  A touch suppressed at down or interrupted by the pen stays out of the pointer table
+  until a fresh down. Only reports on the same `multiPointer` element survive together.
+  On takeover stop flings, pause queued and running snaps until the last contact lifts,
+  and cancel the finger's pull without refreshing.
+  A lone pen follows normal element and host gesture rules. On overlap, keep both axes
+  until the last pen and palm lift or cancel, even when a native pull already took the finger.
 - `onPointer` is one finger and `onPinch` two or more: a pinch ends below two fingers and the
   finger left owns its gesture, reporting from its first move past the slop. A pinch's scales are lossless from where the second
   finger landed.

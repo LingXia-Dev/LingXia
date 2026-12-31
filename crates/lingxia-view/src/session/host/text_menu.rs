@@ -60,7 +60,7 @@ struct EditorRequest {
 #[derive(Debug, Default)]
 pub(super) struct MenuState {
     editor: Option<EditorRequest>,
-    dragging: bool,
+    pub(super) dragging: bool,
     shown: Option<TextMenu>,
     /// A mouse selects without a menu; it shows for the static text a secondary click asked for.
     fine: bool,

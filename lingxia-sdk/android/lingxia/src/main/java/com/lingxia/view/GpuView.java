@@ -1502,7 +1502,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         @Override public void focusRing(int node) { onMain(() -> { surface.showFocusRing(node); }); }
         @Override public void clearFocusRing() { onMain(() -> { surface.clearFocusRing(); }); }
         @Override public void claim(boolean exclusive) { onMain(() -> {
-            if (surface.getParent() != null) surface.getParent().requestDisallowInterceptTouchEvent(exclusive);
+            if (surface.getParent() != null) surface.getParent().requestDisallowInterceptTouchEvent(exclusive || surface.interruptedPull);
         }); }
         @Override public void armLongPress() { onMain(() -> { surface.armLongPress(); }); }
         @Override public void cancelLongPress() { onMain(() -> { surface.disarmLongPress(); }); }
@@ -1694,6 +1694,9 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         private int flingPosition;
         private boolean flingHorizontal;
         private boolean refreshingGesture;
+        private int pullingPen = -1;
+        private boolean penOverlap;
+        private boolean interruptedPull;
         private final Runnable longPress = () -> { if (!destroyed) nativeLongPress(host); };
         private final Choreographer.FrameCallback flingFrame = new Choreographer.FrameCallback() {
             @Override public void doFrame(long time) {
@@ -1828,30 +1831,75 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
             Choreographer.getInstance().removeFrameCallback(flingFrame);
             flingRegion = null;
         }
-        void cancelRefreshGesture() {
-            if (!refreshingGesture) return;
-            refreshingGesture = false;
-            long now = android.os.SystemClock.uptimeMillis();
-            MotionEvent cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0, 0, 0);
-            try { if (pullToRefresh != null) pullToRefresh.onTouch(cancel); }
-            finally { cancel.recycle(); }
-            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+        void cancelRefreshGesture() { cancelRefreshGesture(false); }
+        private void cancelRefreshGesture(boolean hold) {
+            if (!refreshingGesture && !interruptedPull) return;
+            interruptedPull = hold;
+            if (refreshingGesture) {
+                refreshingGesture = false;
+                long now = android.os.SystemClock.uptimeMillis();
+                MotionEvent cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0, 0, 0);
+                try { if (pullToRefresh != null) pullToRefresh.onTouch(cancel); }
+                finally { cancel.recycle(); }
+            }
+            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(hold);
         }
         @Override public boolean onTouchEvent(MotionEvent event) {
             String refused = destroyed ? "destroyed" : !active ? "inactive" : nativeInputBlocked(host) ? "session failed" : null;
             if (refused != null) { inputRefused(refused, event); return false; }
             if (touchpad(event)) return true;
-            if (staticSelection.touch(event)) {
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) penOverlap = false;
+            if (penOverlap && refreshingGesture && pullingPen >= 0) {
+                int index = event.findPointerIndex(pullingPen);
+                if (index < 0 || action == MotionEvent.ACTION_CANCEL) {
+                    cancelRefreshGesture();
+                } else if (action == MotionEvent.ACTION_MOVE) {
+                    sendPenPull(event, index, MotionEvent.ACTION_MOVE);
+                } else if ((action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP)
+                        && event.getActionIndex() == index) {
+                    sendPenPull(event, index, MotionEvent.ACTION_UP);
+                    refreshingGesture = false;
+                    if (action == MotionEvent.ACTION_UP) cancelRefreshGesture();
+                }
+                return true;
+            }
+            if (interruptedPull && (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
+                    || action == MotionEvent.ACTION_DOWN)) cancelRefreshGesture();
+            boolean takeover = false;
+            if (action == MotionEvent.ACTION_POINTER_DOWN) {
+                boolean pen = false, touch = false;
+                for (int i = 0; i < event.getPointerCount(); i++) {
+                    int kind = pointerKind(event.getToolType(i));
+                    pen |= kind == 1;
+                    touch |= kind == 0;
+                }
+                // No new pull starts during overlap, even after one contact lifts.
+                penOverlap |= pen && touch;
+                takeover = touch && pointerKind(event.getToolType(event.getActionIndex())) == 1;
+                if (penOverlap && refreshingGesture) {
+                    // The pull already cancelled its pointer in the core.
+                    if (pullingPen >= 0) {
+                        interruptedPull = true;
+                        if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                        return true;
+                    }
+                    cancelRefreshGesture(true);
+                }
+                if (pen && !takeover && (staticSelection.dragging() || selectionHandles.dragging()
+                        || (interruptedPull && tracked.isEmpty()))) return true;
+            }
+            // Both handle trackers release on POINTER_DOWN. Let the new pen through.
+            if (staticSelection.touch(event) && !takeover) {
                 cancel();
                 getParent().requestDisallowInterceptTouchEvent(staticSelection.dragging());
                 return true;
             }
-            if (selectionHandles.touch(event)) {
+            if (selectionHandles.touch(event) && !takeover) {
                 cancel();
                 getParent().requestDisallowInterceptTouchEvent(selectionHandles.dragging());
                 return true;
             }
-            int action = event.getActionMasked();
             if (action == MotionEvent.ACTION_DOWN) {
                 refreshingGesture = false;
                 // A finger on a device that also has a mouse leaves no hover behind.
@@ -1871,12 +1919,30 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
             }
             return pagePointer(event, action);
         }
+        // The pull helper reads raw coordinates and resets on a multi-pointer event.
+        private void sendPenPull(MotionEvent event, int index, int action) {
+            if (pullToRefresh == null) return;
+            MotionEvent.PointerProperties pen = new MotionEvent.PointerProperties();
+            MotionEvent.PointerCoords point = new MotionEvent.PointerCoords();
+            event.getPointerProperties(index, pen);
+            event.getPointerCoords(index, point);
+            float dx = event.getRawX() - event.getX(), dy = event.getRawY() - event.getY();
+            point.x += dx;
+            point.y += dy;
+            MotionEvent single = MotionEvent.obtain(event.getDownTime(), event.getEventTime(), action, 1,
+                    new MotionEvent.PointerProperties[]{pen}, new MotionEvent.PointerCoords[]{point},
+                    event.getMetaState(), event.getButtonState(), event.getXPrecision(), event.getYPrecision(),
+                    event.getDeviceId(), event.getEdgeFlags(), event.getSource(), event.getFlags());
+            single.offsetLocation(-dx, -dy);
+            try { pullToRefresh.onTouch(single); } finally { single.recycle(); }
+        }
         private boolean pagePointer(MotionEvent event, int action) {
-            boolean refreshConsumed = pullToRefresh != null && pullToRefresh.onTouch(event);
+            boolean refreshConsumed = !penOverlap && pullToRefresh != null && pullToRefresh.onTouch(event);
             if (refreshConsumed || refreshingGesture) {
                 if (!refreshingGesture) {
                     cancel();
                     refreshingGesture = true;
+                    pullingPen = pointerKind(event.getToolType(0)) == 1 ? event.getPointerId(0) : -1;
                 }
                 if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) refreshingGesture = false;
                 return true;

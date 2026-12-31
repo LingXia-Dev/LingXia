@@ -29,7 +29,7 @@ import { NavigationBar, NavigationBarState, NAVBAR_TOTAL_HEIGHT, isColorDark } f
 import { NavigationButton, CapsuleButton, CAPSULE_ID, CAPSULE_ROW_ID } from './LxAppDrawables';
 import { TabBar, tabBarExtraBottomHeight, capsuleOcclusion, capsulePillWidth, capsuleCells, TAB_BAR_CAPSULE_PADDING, TAB_BAR_CAPSULE_HEIGHT, TAB_BAR_CAPSULE_MARGIN } from './TabBar';
 import { TabBarPosition, TabBarItem, UiEventType } from 'liblingxia.so';
-import liblingxia, { gpuPageChromeSnapshot, gpuPageDeclineChromeSnapshot, gpuPageCloseRequest, gpuPageScrollsRightAt, tabBarVisibleOn, gpuPageTransitionStart, gpuPageTransitionFrame, gpuPageTransitionEnd, TabBarState, getNavigationBarState, isPullDownRefreshEnabled, reportPullRefreshIndicator, onPageShow, onLxappEvent, setSurfaceViewport, setSurfaceWidth, themeRole, syncLxappHostUI } from 'liblingxia.so';
+import liblingxia, { gpuPageChromeSnapshot, gpuPageDeclineChromeSnapshot, gpuPageCloseRequest, gpuPageCanScrollVertically, gpuPageScrollsRightAt, tabBarVisibleOn, gpuPageTransitionStart, gpuPageTransitionFrame, gpuPageTransitionEnd, TabBarState, getNavigationBarState, isPullDownRefreshEnabled, reportPullRefreshIndicator, onPageShow, onLxappEvent, setSurfaceViewport, setSurfaceWidth, themeRole, syncLxappHostUI } from 'liblingxia.so';
 import { notePageOrigin, noteTabBarHeight, clearTabBarHeight, dropTabBarHeight, setCapsuleGeometryListener } from './capsuleGeometry';
 import { NAVIGATION_ACTION_BACK, NAVIGATION_ACTION_HOME, CAPSULE_ACTION_CLOSE } from '../app/NativeBridge';
 import { AnimationType, EDGE_BACK_SWIPE_ZONE_WIDTH_VP } from './LxAppNavigation';
@@ -306,6 +306,10 @@ export struct LxAppContainer {
   // A programmatic start already reported the refresh; `Refresh` echoes the
   // bound `refreshing` flip through onRefreshing, which must not report it twice.
   private programmaticRefreshPending: boolean = false
+  @Watch('reportRefreshIndicator') @State private pullBlocked: boolean = false
+  private pullPen: boolean = false
+  private pullX: number = 0
+  private pullY: number = 0
   @Watch('reportRefreshIndicator') @State private pullRefreshEnabled: boolean = false
   @State private refreshingWebTag: string = ''
   private refreshShownAt: number = 0
@@ -1557,6 +1561,33 @@ export struct LxAppContainer {
       .visibility(this.pullOffsetVp > 0 || this.isRefreshing ? Visibility.Visible : Visibility.Hidden)
   }
 
+  // Hit testing sees the second down even when the GPU node stops propagation.
+  private notePullTouch(event: TouchEvent): HitTestMode {
+    const page = this.gpuPages.get(this.currentWebTag);
+    if (event.type === TouchType.Down && page !== undefined && this.pullRefreshEnabled) {
+      const pen = event.sourceTool === SourceTool.Pen;
+      const pulling = this.refreshStatus === RefreshStatus.Drag || this.refreshStatus === RefreshStatus.OverDrag;
+      if (event.touches.length > 1 || pulling) {
+        // Refresh exposes a single offset, so it cannot follow just the pen.
+        if (pen !== this.pullPen) this.pullBlocked = true;
+      } else {
+        this.pullBlocked = false;
+        this.pullPen = pen;
+        const touch = event.changedTouches[0];
+        if (touch !== undefined) {
+          this.pullX = vp2px(touch.windowX - page.origin[0]);
+          this.pullY = vp2px(touch.windowY - page.origin[1]);
+        }
+      }
+    }
+    return HitTestMode.Default;
+  }
+
+  private gpuKeepsPull(): boolean {
+    const page = this.gpuPages.get(this.currentWebTag);
+    return page !== undefined && gpuPageCanScrollVertically(page.token, this.pullX, this.pullY, -1);
+  }
+
   /**
    * Build WebView area
    */
@@ -1567,12 +1598,13 @@ export struct LxAppContainer {
     Refresh({ refreshing: $$this.isRefreshing, builder: this.RefreshHeaderBuilder() }) {
       this.renderWebStackBuilder()
     }
+    .onTouchIntercept((event: TouchEvent) => this.notePullTouch(event))
     .onRefreshing(() => {
       if (this.programmaticRefreshPending) {
         this.programmaticRefreshPending = false
         return
       }
-      if (this.pullRefreshEnabled) {
+      if (this.pullRefreshEnabled && !this.pullBlocked && !this.gpuKeepsPull()) {
         this.refreshingWebTag = this.currentWebTag;
         this.noteRefreshShown();
         this.handlePullToRefresh(this.currentWebTag)
@@ -1582,12 +1614,15 @@ export struct LxAppContainer {
     })
     // Rubber band: follow the finger at first, resist more the further the
     // content is pulled, and never pass the maximum.
-    .pullDownRatio(this.pullRefreshEnabled ? Math.max(0, 1 - this.pullOffsetVp / PULL_MAX_VP) : 0)
+    .pullDownRatio(this.pullRefreshEnabled && !this.pullBlocked ? Math.max(0, 1 - this.pullOffsetVp / PULL_MAX_VP) : 0)
     // The content holds at the header's height while refreshing, but only a
     // pull released past the trigger distance starts a refresh.
     .refreshOffset(PULL_HOLD_VP)
-    .pullToRefresh(this.pullOffsetVp >= PULL_TRIGGER_VP || this.isRefreshing)
+    .pullToRefresh((!this.pullBlocked && this.pullOffsetVp >= PULL_TRIGGER_VP) || this.isRefreshing)
     .onOffsetChange((offset: number) => {
+      if (offset > 0 && !this.isRefreshing && !this.pullBlocked && this.gpuKeepsPull()) {
+        this.pullBlocked = true
+      }
       this.pullOffsetVp = offset
     })
     .onStateChange((status: RefreshStatus) => {
@@ -1686,7 +1721,7 @@ export struct LxAppContainer {
     if (this.pullRefreshEnabled) {
       if (this.isRefreshing) {
         phase = 'refreshing';
-      } else if (this.refreshStatus === RefreshStatus.Drag || this.refreshStatus === RefreshStatus.OverDrag) {
+      } else if (!this.pullBlocked && (this.refreshStatus === RefreshStatus.Drag || this.refreshStatus === RefreshStatus.OverDrag)) {
         phase = this.pullOffsetVp >= PULL_TRIGGER_VP ? 'armed' : 'pulling';
       } else {
         phase = this.pullOffsetVp > 1 ? 'ending' : 'idle';
@@ -2000,6 +2035,7 @@ export struct LxAppContainer {
 
   private navigateToPage(newWebTag: string): boolean {
     this.wantedWebTag = newWebTag;
+    if (this.currentWebTag !== newWebTag) this.pullBlocked = false;
     const path: string = extractWebTag(newWebTag)?.path ?? '';
     hilog.info(DOMAIN, TAG, `navigate: ${newWebTag} with type: ${AnimationType[this.currentAnimationType]}`);
 

@@ -149,26 +149,14 @@ impl ViewInteraction {
                     && own.starts_with(&*identity)
                     && own.as_bytes()[identity.len()] == b'/')
         };
-        let ended: Vec<(String, u8, [f32; 2])> = self
-            .pointers
-            .iter_mut()
-            .filter_map(|down| match &down.role {
-                Role::Report { identity: own, .. } if inside(own) => {
-                    let report = (own.clone(), down.id, down.at);
-                    down.role = Role::Ignored;
-                    Some(report)
-                }
-                _ => None,
-            })
-            .collect();
-        for (own, id, at) in ended {
-            let point = self.logical(at[0], at[1]);
-            let detail = super::scrub::Detail {
-                id,
-                kind: Some(PointerKind::Touch),
-                ..Default::default()
-            };
-            reported |= self.pointer_report(&own, "cancel", point, detail);
+        for index in 0..self.pointers.len() {
+            if let Role::Report { identity, .. } = &self.pointers[index].role
+                && inside(identity)
+            {
+                let down = self.pointers[index].clone();
+                self.pointers[index].role = Role::Ignored;
+                reported |= self.cancel_report(&down);
+            }
         }
         if reported {
             effects.push(Effect::Dispatch);

@@ -147,11 +147,11 @@ box.
 
 | `phase` | When |
 | --- | --- |
-| `down` | a finger or mouse button goes down on the element, at once |
+| `down` | a finger, pen or mouse button goes down on the element, at once |
 | `move` | it moves |
 | `up` | it lifts: with `taps` after a tap, with `velocityX` and `velocityY` after a drag or a hold |
 | `hold` | with `pointerHold`: it has rested for about half a second |
-| `cancel` | something else took the gesture, such as a scroll, a dragged element or a long press for a menu, or the page lost it |
+| `cancel` | something else took the gesture, such as a scroll, a dragged element, a long press for a menu or a pen that landed, or the page lost it |
 | `hover`, `leave` | a mouse moves over the element with no button down, then leaves it |
 
 `onPointer` only watches. A button inside the element still gets its click, and the element hears that
@@ -161,6 +161,9 @@ press too.
 and leaves up and down to the scroll. The default, `"both"`, keeps everything.
 
 **For several fingers at once**, as on a piano, add `multiPointer` and tell them apart by `pointerId`.
+
+**With a pen**, a resting palm does not disturb the stroke: the pen takes over from the fingers when it
+lands. For a drawing surface see [Fingers and pens](canvas.md#fingers-and-pens).
 
 For tap, double tap, hold, pan and swipe callbacks on one element, use Liuli's `useGesture`. Its
 `usePanZoom` does pinch, pan and wheel zoom with limits.
@@ -654,6 +657,17 @@ a keyboard stop. Left and Right, or Up and Down with `pointerAxis="y"`, and the 
 
 Nothing can be dragged from one element to another, except to put a container's
 [children in order](#reordering-children).
+
+### Pen and fingers
+
+- When a pen lands, every touch on the page ends with `cancel`: a scroll stops in place, a pull closes
+  without refreshing, a pressed button does not click. The `cancel` has the touch's own `pointerType`
+  and the same `timeStamp` as the pen's `down`.
+- A finger that lands while the pen is down is ignored until it lifts, even if the pen lifts first. A pen
+  that only hovers changes nothing.
+- A `multiPointer` element under the pen is the exception: it hears the pen and its fingers together.
+- A pen used alone scrolls, pulls to refresh, swipes back, presses and selects text as a finger does. It
+  never takes part in a pinch.
 
 ### Pinch and wheel
 

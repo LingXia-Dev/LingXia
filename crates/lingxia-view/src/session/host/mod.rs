@@ -1538,7 +1538,27 @@ impl<A: PlatformAdapter> ViewHost<A> {
             }
             return false;
         }
-        self.inner.main().pointer_seq += 1;
+        let page = self.inner.lifecycle.page();
+        let pen;
+        {
+            let mut main = self.inner.main();
+            pen = event.kind == crate::interaction::view::PointerKind::Pen
+                && event.phase == crate::interaction::view::PointerPhase::Down
+                && !main.interaction.pen_down();
+            if pen {
+                main.banner_press = false;
+                main.text_menu.dragging = false;
+            } else if !main.banner_press && main.interaction.ignores_touch(&event) {
+                // A palm can begin or end an exclusive claim without changing press feedback.
+                let (handled, effects) = main.interaction.pointer(event, page);
+                drop(main);
+                if !effects.is_empty() {
+                    self.inner.deliver(effects);
+                }
+                return handled;
+            }
+            main.pointer_seq += 1;
+        }
         if self.inner.problems_pointer(&event) {
             return true;
         }
@@ -1557,7 +1577,10 @@ impl<A: PlatformAdapter> ViewHost<A> {
         {
             let mut main = self.inner.main();
             let main = &mut *main;
-            let first = !main.interaction.pointers_down();
+            let first = pen || !main.interaction.pointers_down();
+            if pen && main.interaction.touch_down() {
+                main.snaps.interrupt();
+            }
             let (clock, stamp) = input_time(main.clock.pin, at, event.time);
             main.interaction.set_clock(clock, stamp);
             let press = main.interaction.frame().map(|frame| {
@@ -1595,7 +1618,6 @@ impl<A: PlatformAdapter> ViewHost<A> {
                 main.telemetry.stats.pointer(at, [event.x, event.y]);
             }
         }
-        let page = self.inner.lifecycle.page();
         let (handled, effects, contact_ended, lifted) = {
             let mut main = self.inner.main();
             let was_down = main.pointer_down;
@@ -1873,6 +1895,9 @@ impl<A: PlatformAdapter> ViewHost<A> {
     /// A selection handle drag started or ended; the menu hides while dragging and
     /// an editor's menu returns on release.
     pub fn text_handle_drag(&self, active: bool) {
+        if self.inner.main().interaction.pen_down() {
+            return;
+        }
         if !active {
             self.inner.main().interaction.text_handle_released();
         }
@@ -2675,11 +2700,13 @@ impl<A: PlatformAdapter> ViewHost<A> {
     /// Held near the edge of a scroll around its text, the end scrolls it until the handle is
     /// let go (`text_handle_drag(false)`) or moves away.
     pub fn move_text_selection(&self, identity: String, which: u8, point: [f32; 2]) {
-        let point = self
-            .inner
-            .main()
-            .interaction
-            .text_handle_moved(which, point);
+        let point = {
+            let mut main = self.inner.main();
+            if !main.text_menu.dragging {
+                return;
+            }
+            main.interaction.text_handle_moved(which, point)
+        };
         self.inner.change_text_selection(move |session| {
             session.move_text_selection(&identity, which as usize, point)
         });
