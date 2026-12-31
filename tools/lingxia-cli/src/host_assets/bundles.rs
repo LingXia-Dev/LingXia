@@ -1891,7 +1891,7 @@ mod tests {
     #[test]
     fn a_plugin_is_read_where_its_build_writes_it() {
         let temp = tempfile::tempdir().unwrap();
-        let root = temp.path();
+        let root = &dunce::canonicalize(temp.path()).unwrap();
         fs::create_dir_all(root.join("pages/home")).unwrap();
         fs::write(root.join("pages/home/index.html"), "<!doctype html>").unwrap();
         fs::write(

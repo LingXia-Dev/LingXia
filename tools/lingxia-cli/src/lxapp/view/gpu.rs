@@ -239,6 +239,24 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
+    fn a_project_reached_through_a_symlink_ships_no_path_of_this_machine() {
+        let base = tempfile::tempdir().unwrap();
+        let real = std::fs::canonicalize(base.path()).unwrap().join("real");
+        crate::lxapp::view::compiler::testing::gpu_lxapp(&real.join("app"));
+        let link = base.path().join("link");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        let project = crate::lxapp::project::Project::discover(&link.join("app")).unwrap();
+        assert_eq!(project.root, real.join("app"));
+        std::fs::create_dir_all(&project.output_dir).unwrap();
+        let options = crate::lxapp::options::BuildOptions::cli(true, false, None).unwrap();
+        super::build(&project, &options, false, Default::default()).unwrap();
+        let page = std::fs::read_to_string(project.output_dir.join("pages/a/index.js")).unwrap();
+        assert!(!page.contains("real/app"), "{page}");
+        crate::lxapp::hardening::harden_release_output(&project).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn only_a_dev_session_build_rebuilds_a_stale_checkout_engine() {
         let base = tempfile::tempdir().unwrap();
         let app = lxapp_on_a_stale_engine(base.path());
