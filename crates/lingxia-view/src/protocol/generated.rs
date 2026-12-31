@@ -7,7 +7,7 @@ pub const VIEW_ABI: u32 = 8;
 pub const MAX_FRAME_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
 
 /// The exact View contract: a bundle loads only on a host built from the same schema.
-pub const VIEW_CONTRACT: &str = "9dd65743ea2c7def";
+pub const VIEW_CONTRACT: &str = "de2cf1cd4b23dede";
 
 /// `haptics(kind)`'s kinds, from Logic's `HapticKind`.
 pub const HAPTIC_KINDS: &[&str] = &["selection", "short", "long"];
@@ -344,6 +344,8 @@ pub mod field {
     pub const SCROLL_EDGE_EFFECT: usize = 304;
     pub const GLASS_ID: usize = 305;
     pub const GLASS_TINT: usize = 306;
+    pub const ON_HELD_SPACE: usize = 307;
+    pub const MIDDLE_BUTTON: usize = 308;
 }
 
 /// Wire state-style ids (carried inside `field::STATE_STYLES`).
@@ -696,6 +698,8 @@ pub const FIELDS: &[(&str, &str)] = &[
     ("scrollEdgeEffect", "scroll-edge-effect"),
     ("glassId", "element-id"),
     ("glassTint", "string"),
+    ("onHeldSpace", "handle"),
+    ("middleButton", "flag"),
 ];
 
 /// Enumerated values accepted for an option-valued field kind.
@@ -1632,4 +1636,6 @@ pub const FIELD_ADMISSION: &[FieldAdmission] = &[
     FieldAdmission { tags: Some(&[tag::VIEW]), parents: &[] },
     FieldAdmission { tags: Some(&[tag::VIEW, tag::BUTTON]), parents: &[] },
     FieldAdmission { tags: Some(&[tag::VIEW, tag::BUTTON]), parents: &[] },
+    FieldAdmission { tags: Some(&[tag::INPUT, tag::TEXTAREA]), parents: &[] },
+    FieldAdmission { tags: Some(&[tag::VIEW, tag::BUTTON, tag::VECTOR, tag::CANVAS]), parents: &[] },
 ];

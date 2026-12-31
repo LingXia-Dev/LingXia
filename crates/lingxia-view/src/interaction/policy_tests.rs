@@ -44,12 +44,14 @@ pub(crate) fn node(identity: &str, tag: &'static str, bounds: [f32; 4]) -> NodeS
         intrinsic: None,
         truncated: false,
         on_pointer_event: None,
+        middle_button: false,
         multi_pointer: false,
         pointer_hold: false,
         on_pinch_event: None,
         on_wheel_event: None,
         on_focus: [None; 2],
         key_map: None,
+        on_held_space: None,
         active_descendant: None,
         content_box: [0.0, 0.0, bounds[2], bounds[3]],
         on_press: None,
@@ -1556,6 +1558,160 @@ fn clicks_in_a_row_count_on_one_element_within_the_double_tap_time() {
     // Past the double-tap time the count starts again, and on another element too.
     assert_eq!(click(1000, 20.0), ("mouse", true, 1));
     assert_eq!(click(1100, 140.0), ("mouse", true, 1));
+}
+
+mod middle {
+    use super::*;
+    use PointerButton::{Middle, Primary};
+    use PointerPhase::{Down, Move, Up};
+
+    fn mouse(button: PointerButton, phase: PointerPhase) -> Pointer {
+        Pointer {
+            kind: PointerKind::Mouse,
+            button,
+            ..press(phase, 30.0, 90.0)
+        }
+    }
+
+    fn pad() -> NodeSnapshot {
+        let mut pad = node("pad", "view", [0.0, 0.0, 100.0, 100.0]);
+        pad.on_pointer_event = Some((7, [false; 2]));
+        pad.middle_button = true;
+        pad.pointer_hold = true;
+        pad
+    }
+
+    fn reports(view: &mut ViewInteraction) -> Vec<(u64, &'static str, PointerButton)> {
+        view.take_dispatch()
+            .into_iter()
+            .map(|dispatch| {
+                let Dispatch::PointerEvent { handle, event, .. } = dispatch else {
+                    panic!("only a report was expected");
+                };
+                if event.button == Middle {
+                    assert_eq!(event.pointer, "mouse");
+                    assert_eq!(event.taps, None);
+                }
+                (handle, event.phase, event.button)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn middle_reports_through_controls_on_both_axes_and_only_the_wheel_scrolls() {
+        let page = PageTicket::new(1);
+        let mut view = ViewInteraction::default();
+        let mut list = node("list", "scroll", [0.0, 0.0, 100.0, 100.0]);
+        list.scroll = Some(region("list", None, 0.0, 300.0));
+        let mut inner = node("pad/inner", "view", [0.0, 0.0, 80.0, 80.0]);
+        inner.on_pointer_event = Some((8, [true; 2]));
+        let mut button = node("pad/inner/go", "button", [0.0, 0.0, 60.0, 60.0]);
+        button.on_click = Some(9);
+        button.on_context_menu = Some(10);
+        presented(&mut view, vec![list, pad(), inner, button], 1);
+        let (_, effects) = view.pointer(mouse(Middle, Down), page);
+        assert_eq!(effects, [Effect::Dispatch]);
+        assert!(view.pointer_hover(Some([15.0, 45.0])).is_empty());
+        assert!(view.context_menu([15.0, 45.0]).is_none());
+        view.long_press();
+        view.pointer(mouse(Middle, Up), page);
+        view.pointer(mouse(Middle, Down), page);
+        for (x, y) in [(140.0, 90.0), (140.0, 10.0)] {
+            view.pointer(
+                Pointer {
+                    x,
+                    y,
+                    ..mouse(Middle, Move)
+                },
+                page,
+            );
+        }
+        assert_eq!(view.scroll().offset("list"), 0.0);
+        assert!(
+            view.wheel(Wheel {
+                x: 190.0,
+                y: 190.0,
+                dx: 0.0,
+                dy: -1.0,
+                precise: false,
+                phase: WheelPhase::Discrete,
+                modifiers: Modifiers::default(),
+                touchpad_pinch: false,
+            })
+            .0
+        );
+        assert!(view.scroll().offset("list") > 0.0);
+        view.pointer(mouse(Middle, Up), page);
+        assert_eq!(view.keyboard_focus(), None);
+        assert_eq!(
+            reports(&mut view),
+            ["down", "up", "down", "move", "move", "up"].map(|phase| (7, phase, Middle))
+        );
+    }
+
+    #[test]
+    fn mouse_buttons_cannot_replace_or_release_each_other_even_with_one_platform_id() {
+        let page = PageTicket::new(1);
+        for (first, other) in [(Middle, Primary), (Primary, Middle)] {
+            let mut view = ViewInteraction::default();
+            presented(&mut view, vec![pad()], 1);
+            view.pointer(mouse(first, Down), page);
+            for phase in [Down, Move, Up] {
+                assert_eq!(view.pointer(mouse(other, phase), page), (false, vec![]));
+            }
+            view.pointer(mouse(first, Up), page);
+            assert_eq!(reports(&mut view), [(7, "down", first), (7, "up", first)]);
+        }
+    }
+
+    #[test]
+    fn middle_survives_a_pen_and_shares_its_pad_only_with_multi_pointer() {
+        let page = PageTicket::new(1);
+        for multi in [false, true] {
+            let mut view = ViewInteraction::default();
+            let mut target = pad();
+            target.multi_pointer = multi;
+            presented(&mut view, vec![target], 1);
+            view.pointer(mouse(Middle, Down), page);
+            let mut expected = vec![(7, "down", Middle)];
+            for kind in [PointerKind::Touch, PointerKind::Pen] {
+                for phase in [Down, Up] {
+                    view.pointer(
+                        Pointer {
+                            kind,
+                            id: 5,
+                            ..press(phase, 30.0, 90.0)
+                        },
+                        page,
+                    );
+                }
+                if multi {
+                    expected.extend([(7, "down", Primary), (7, "up", Primary)]);
+                }
+            }
+            view.pointer(mouse(Middle, Move), page);
+            view.cancel_all();
+            expected.extend([(7, "move", Middle), (7, "cancel", Middle)]);
+            assert_eq!(reports(&mut view), expected);
+        }
+    }
+
+    #[test]
+    fn an_unrequested_middle_press_has_no_target_or_gesture() {
+        let mut view = ViewInteraction::default();
+        let mut target = pad();
+        target.middle_button = false;
+        target.on_click = Some(9);
+        presented(&mut view, vec![target], 1);
+        for phase in [Down, Move, Up] {
+            assert_eq!(
+                view.pointer(mouse(Middle, phase), PageTicket::new(1)),
+                (false, vec![])
+            );
+            assert!(!view.pointers_down());
+        }
+        assert!(view.take_dispatch().is_empty());
+    }
 }
 
 mod pen {

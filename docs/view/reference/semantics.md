@@ -64,8 +64,9 @@ A literal combination that breaks one of these fails the build; a computed one f
 | `onSnapIndexChange` | on `<view>`, `<button>`, `<dialog>`, `<popover>`: `onSnapIndexChange belongs to an element with drag; add drag="x" or drag="y"` · on `<view>`, `<button>`, `<dialog>`, `<popover>`, `<scroll>`: `onSnapIndexChange reports the snap index you pass in snapIndex; add snapIndex, or pass snapBind instead` |
 | `onDragStart` | on `<view>`, `<button>`, `<dialog>`, `<popover>`: `onDragStart belongs to an element with drag; add drag="x" or drag="y"` |
 | `onDragEnd` | on `<view>`, `<button>`, `<dialog>`, `<popover>`: `onDragEnd belongs to an element with drag; add drag="x" or drag="y"` |
-| `multiPointer` | on `<view>`, `<button>`, `<vector>`, `<canvas>`, `<popover>`: `multiPointer needs onPointer on the same element; add onPointer or remove {prop}` · `two fingers are either two pointers (multiPointer) or one pinch (onPinch); keep one` |
-| `pointerHold` | on `<view>`, `<button>`, `<vector>`, `<canvas>`, `<popover>`: `pointerHold needs onPointer on the same element; add onPointer or remove {prop}` · `a long press is either a hold (pointerHold) or a menu request (onContextMenu); keep one` |
+| `multiPointer` | on `<view>`, `<button>`, `<vector>`, `<canvas>`, `<popover>`: `multiPointer needs onPointer on the same element; add onPointer or remove multiPointer` · `two fingers are either two pointers (multiPointer) or one pinch (onPinch); keep one` |
+| `middleButton` | on `<view>`, `<button>`, `<vector>`, `<canvas>`, `<popover>`: `middleButton needs onPointer on the same element; add onPointer or remove middleButton` |
+| `pointerHold` | on `<view>`, `<button>`, `<vector>`, `<canvas>`, `<popover>`: `pointerHold needs onPointer on the same element; add onPointer or remove pointerHold` · `a long press is either a hold (pointerHold) or a menu request (onContextMenu); keep one` |
 | `src` | on `<video>`: `src and sources both name the video; give src for one file, or sources for a choice of quality` |
 | `sources` | on `<video>`: `sources and src both name the video; give src for one file, or sources for a choice of quality` |
 | `pointerAxis` | `pointerAxis needs onPointer or onWheel on the same element; add one or remove pointerAxis` |

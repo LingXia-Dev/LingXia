@@ -894,6 +894,14 @@ mod tests {
     }
 
     #[test]
+    fn space_has_separate_edges_without_auto_repeat() {
+        for edge in ["down", "up"] {
+            assert!(TestCli::try_parse_from(["test", "key", edge, "space"]).is_ok());
+            assert!(TestCli::try_parse_from(["test", "key", edge, "space", "--repeat"]).is_err());
+        }
+    }
+
+    #[test]
     fn app_key_type_accepts_leading_hyphen_text() {
         let cli = TestCli::try_parse_from(["test", "key", "type", "-typed"]).unwrap();
         assert!(matches!(

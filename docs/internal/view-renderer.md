@@ -588,6 +588,19 @@ convert OS events and report pointer state; they compute no geometry.
   back, a hidden stretch taking the side of the cursor's affinity, so a caret never rests inside
   hidden text. Offsets, events and the accessible value stay the source; caret and IME rects are
   what is drawn. A boundary keystroke goes to the run before unless that run is shorthand.
+- The core binds a fresh physical Space (Shift allowed) to the focused editor's identity and edit
+  token. Consume repeats and ignore later modifier changes. Release once on up, focus loss, hide,
+  native menu or dialog, removal or loss of the binding. Keep a still-down key spent until up.
+  Reports carry the element's identity: the newest View's callback hears them, else the last one that
+  listed Space, kept until it has heard its end (an `onPointer` press likewise). An editor that came
+  back during a hold leaves the end to the one before it. Closing the page
+  discards it. Ending a key leaves any pointer gesture alone. Where a window can lose the keyboard
+  under a moving finger (iPad, HarmonyOS), that ends the key and a mouse button's press only.
+- Middle goes straight to `Report` on the innermost `middleButton` observer, skipping other controls
+  and leaving WebViews alone. No observer means no effect. Bypass the gesture machine, focus, taps
+  and axis checks. The first mouse button excludes the other until release. Middle suppresses hover,
+  preserves wheel input and survives pen takeover. Respect `multiPointer` for simultaneous fingers.
+  Carry the button through cancellation. Touch, pen and hover crossings always report `primary`.
 - Pointers, pinch and wheel: the core owns the table of pointers that are down and every rule
   about a later finger (`interaction/view/pointers.rs`); adapters forward every pointer with the
   platform's id, its age and its coalesced samples, and never cancel on a second finger. The core

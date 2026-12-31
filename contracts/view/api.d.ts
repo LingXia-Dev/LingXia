@@ -791,6 +791,8 @@ export interface PointerInputEvent extends TimeStamped {
   readonly pageX: number; readonly pageY: number;
   /** As the web's: a hovering pen reports `pen`; the mouse reports only while a button is down, or on hover. */
   readonly pointerType: "touch" | "mouse" | "pen";
+  /** The mouse button. Touch, pen, hover and leave always report `primary`. */
+  readonly button: "primary" | "middle";
   /** Pen only: its pressure in `[0, 1]`. */
   readonly pressure?: number;
   /**
@@ -918,6 +920,16 @@ export interface EditorKeyEvent extends CancelableEvent {
 export type EdgeKeyName = "Backspace" | "Delete" | "ArrowLeft" | "ArrowRight";
 /** An `EdgeKeyName` in an editor's `keys`: nothing is selected, and unprevented it does nothing. */
 export interface EditorEdgeKeyEvent extends EditorKeyEvent { readonly edge: "start" | "end" }
+/** A physical key a focused editor can take until release. */
+export type HeldKeyName = "Space";
+/** A held key starts once and ends once, even if the field loses focus first. */
+export interface HeldKeyEvent extends TimeStamped {
+  readonly key: HeldKeyName;
+  /** True on press and false on release or interruption. */
+  readonly held: boolean;
+}
+/** An editor's handlers for physical keys that never repeat or insert text. */
+export type HeldKeys = { [K in HeldKeyName]?: (event: HeldKeyEvent) => void };
 /** An editor's `keys`: a handler per key it hears before the editor. */
 export type EditorKeys = {
   [K in EditorKeyName]?: (event: K extends EdgeKeyName ? EditorEdgeKeyEvent : EditorKeyEvent) => void;

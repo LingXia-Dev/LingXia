@@ -3,7 +3,8 @@
 //! gesture on an axis the element does not keep (`pointerAxis`), which ends the report with
 //! `cancel`. This file reports the first pointer; later ones are `pointers.rs`'.
 use super::{
-    Dispatch, Effect, Modifiers, Pointer, PointerKind, PointerPhase, PointerReport, ViewInteraction,
+    Dispatch, Effect, Modifiers, Pointer, PointerButton, PointerKind, PointerPhase, PointerReport,
+    ViewInteraction,
 };
 use crate::interaction::frame::{PresentedFrame, contains, hit_target};
 use std::time::Duration;
@@ -33,6 +34,7 @@ pub(super) struct Detail {
     pub id: u8,
     /// `None` for a keyboard or assistive step.
     pub kind: Option<PointerKind>,
+    pub button: PointerButton,
     pub pressure: Option<f32>,
     pub modifiers: Modifiers,
     pub taps: Option<u32>,
@@ -45,6 +47,7 @@ impl Detail {
         Self {
             id,
             kind: Some(event.kind),
+            button: event.button,
             pressure: event
                 .pressure
                 .filter(|_| event.kind == PointerKind::Pen)
@@ -70,15 +73,29 @@ fn inside(inner: &str, outer: &str) -> bool {
 
 /// The innermost element with `onPointer` that the topmost target at `point` is, or sits in.
 pub(super) fn observer(frame: &PresentedFrame, point: [f32; 2]) -> Option<usize> {
+    observer_for(frame, point, PointerButton::Primary)
+}
+
+pub(super) fn observer_for(
+    frame: &PresentedFrame,
+    point: [f32; 2],
+    button: PointerButton,
+) -> Option<usize> {
+    let middle = button == PointerButton::Middle;
     let (_, target) = frame.hit_order().find(|(_, node)| {
-        (node.on_pointer_event.is_some() || hit_target(node)) && contains(node, point, false)
+        (node.on_pointer_event.is_some() || hit_target(node) || middle && node.webview.is_some())
+            && contains(node, point, false)
     })?;
+    if middle && target.webview.is_some() {
+        return None;
+    }
     let target = &*target.identity;
     frame
         .nodes
         .iter()
         .enumerate()
         .filter(|(_, node)| node.on_pointer_event.is_some() && !node.inert)
+        .filter(|(_, node)| !middle || node.middle_button)
         .filter(|(_, node)| target == &*node.identity || inside(target, &node.identity))
         .max_by_key(|(_, node)| node.identity.len())
         .map(|(index, _)| index)
@@ -118,6 +135,7 @@ impl ViewInteraction {
         let event = PointerReport {
             phase,
             pointer_id: detail.id,
+            button: detail.button,
             x,
             y,
             page_x,
@@ -178,7 +196,7 @@ impl ViewInteraction {
             if vx.is_finite() && vy.is_finite() && (vx != 0.0 || vy != 0.0) {
                 detail.velocity = Some([vx / scale, vy / scale]);
             }
-        } else {
+        } else if event.button == PointerButton::Primary {
             detail.taps = Some(self.count_tap(point));
         }
     }
@@ -336,7 +354,7 @@ impl ViewInteraction {
 
     /// A fine pointer with no button down moved to a logical point, or left the page (`None`).
     pub fn pointer_hover(&mut self, point: Option<[f32; 2]>) -> Vec<Effect> {
-        if self.scrub.is_some() || self.inert {
+        if self.scrub.is_some() || self.inert || self.middle_down() {
             return Vec::new();
         }
         let over = self.frame.clone().zip(point).and_then(|(frame, point)| {

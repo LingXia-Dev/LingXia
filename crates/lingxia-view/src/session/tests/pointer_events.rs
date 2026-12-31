@@ -305,6 +305,79 @@ fn an_element_with_a_value_is_a_keyboard_stop_that_arrows_and_assistive_input_st
     assert_eq!(text(&host, "log"), "-", "its handler heard no step");
 }
 
+#[test]
+fn middle_skips_the_field_and_cancels_through_the_innermost_removed_observer() {
+    use crate::interaction::view::{PointerButton, PointerKind};
+    let worker = ViewWorker::spawn("test-middle-field").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let render = r#"function render() {
+        const log=useLocal(''), show=useLocal(true), value=useLocal('');
+        const unexpected=()=>log.set(log.value+'unexpected ');
+        const report=e=>{ log.set(log.value+e.phase+':'+e.button+' '); show.set(false) };
+        return h('page',{},h('view',{onPointer:unexpected,middleButton:true},
+          show.value && h('view',{onPointer:report,middleButton:true},
+            h('input',{bind:value,'aria-label':'Field',onFocus:unexpected,style:{width:80,height:40}}))),
+          h('text',{'data-testid':'log'},log.value||'-'));
+    }"#;
+    let host = page(&platform, &worker, render, true);
+    let mouse = |phase| Pointer {
+        kind: PointerKind::Mouse,
+        button: PointerButton::Middle,
+        phase,
+        x: 20.0,
+        y: 20.0,
+        ..Default::default()
+    };
+    assert!(host.pointer(mouse(PointerPhase::Down)));
+    platform.settle(&[&host]);
+    run_frames(&platform, &host, 3);
+    host.pointer(mouse(PointerPhase::Up));
+    platform.settle(&[&host]);
+    assert!(host.adapter().log.lock().unwrap().editors.is_empty());
+    assert_eq!(text(&host, "log"), "down:middle cancel:middle ");
+}
+
+#[test]
+fn a_press_on_an_element_that_went_away_ends_after_two_more_commits() {
+    let mut page = crate::session::ViewSession::new(&source(
+        r#"globalThis.shown = true; globalThis.log = '';
+        function render() {
+          return h('page', {}, globalThis.shown && h('view', {'data-testid':'pad',
+            style:{width:40,height:40}, onPointer:e=>{globalThis.log += e.phase + ' '}}));
+        }"#,
+    ))
+    .unwrap();
+    let frame = page.layout(240, 100, 1.0).unwrap();
+    let node = frame
+        .nodes
+        .iter()
+        .find(|node| node.on_pointer_event.is_some())
+        .unwrap();
+    let (identity, shown) = (node.identity.to_string(), page.generation());
+    let handle = node.on_pointer_event.unwrap().0;
+    let report = |page: &mut crate::session::ViewSession, phase: &str| {
+        let payload = serde_json::json!({ "phase": phase, "pointerId": 0 }).to_string();
+        page.input_report(
+            crate::session::InputKind::Pointer,
+            shown,
+            handle,
+            &identity,
+            &payload,
+        )
+        .unwrap()
+    };
+    assert!(report(&mut page, "down"));
+    page.eval("globalThis.shown = false").unwrap();
+    for _ in 0..2 {
+        page.layout(240, 100, 1.0).unwrap();
+    }
+    assert!(!report(&mut page, "move"));
+    assert!(report(&mut page, "cancel"));
+    assert!(!report(&mut page, "cancel"));
+    page.eval("if(globalThis.log !== 'down cancel ') throw Error(globalThis.log)")
+        .unwrap();
+}
+
 /// One finger of several, by its platform id, at a logical point.
 fn finger(
     platform: &Platform,
@@ -342,6 +415,56 @@ fn every_finger_on_a_multi_pointer_element_reports_with_its_own_id() {
         "down0 down1 up0 down0 up1 ",
         "page ids are the lowest free, whatever the platform's"
     );
+}
+
+#[test]
+fn a_window_that_loses_the_keyboard_ends_the_mouse_press_and_leaves_the_finger_and_hover() {
+    use crate::interaction::view::{PointerButton, PointerKind};
+    let render = r#"function render() {
+        const log=useLocal(''), over=useLocal('out');
+        return h('page',{},h('view',{multiPointer:true,middleButton:true,style:{width:100,height:100},
+            onPointer:e=>log.set(log.value+e.phase+':'+e.pointerType+' '),
+            onPointerEnter:()=>over.set('over'),onPointerLeave:()=>over.set('out')}),
+          h('text',{'data-testid':'log'},log.value||'-'),h('text',{'data-testid':'over'},over.value));
+    }"#;
+    for button in [PointerButton::Primary, PointerButton::Middle] {
+        let worker = ViewWorker::spawn("test-keyboard-lost").unwrap();
+        let platform = Platform::new(&[&worker]);
+        let host = page(&platform, &worker, render, true);
+        let settle = || {
+            platform.settle(&[&host]);
+            run_frames(&platform, &host, 2);
+        };
+        host.hover(Some([20.0, 20.0]));
+        settle();
+        host.keyboard_lost();
+        settle();
+        assert_eq!(text(&host, "over"), "over");
+        let mouse = |phase| {
+            host.pointer(Pointer {
+                kind: PointerKind::Mouse,
+                button,
+                phase,
+                id: 9,
+                x: 20.0,
+                y: 20.0,
+                ..Default::default()
+            });
+            settle();
+        };
+        finger(&platform, &host, 1, PointerPhase::Down, 80.0, 50.0);
+        mouse(PointerPhase::Down);
+        host.keyboard_lost();
+        settle();
+        mouse(PointerPhase::Up);
+        finger(&platform, &host, 1, PointerPhase::Move, 50.0, 50.0);
+        finger(&platform, &host, 1, PointerPhase::Up, 50.0, 50.0);
+        assert_eq!(
+            text(&host, "log"),
+            "hover:mouse down:touch down:mouse cancel:mouse move:touch up:touch ",
+            "{button:?}"
+        );
+    }
 }
 
 const STAGE: &str = "function render(){const zoom=useLocal(1),log=useLocal('');return h('page',{},h('view',{'aria-label':'Photo','data-testid':'stage',style:{width:100,height:100},onPinch:e=>{zoom.set(zoom.value*e.scale);log.set(log.value+e.phase+' ')},onPointer:e=>log.set(log.value+'p'+e.phase+(e.taps?'t':'')+' ')},h('view',{'data-testid':'knob',onPointer:e=>log.set(log.value+'k'+e.phase+' '),style:{width:30,height:30}})),h('text',{'data-testid':'zoom'},zoom.value.toFixed(2)),h('text',{'data-testid':'log'},log.value||'-'))}";

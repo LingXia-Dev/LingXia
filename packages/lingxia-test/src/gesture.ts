@@ -153,7 +153,7 @@ export class Gestures {
     return this.window ? { window: true } : { ...this.scope.target };
   }
 
-  private async perform(api: string, options: Omit<GestureOptions, "page" | "window">): Promise<GestureResult> {
+  private async perform(api: string, options: Omit<GestureOptions, "page" | "window"> & { button?: "middle" }): Promise<GestureResult> {
     const result = await this.scope.driver().perform({ ...options, ...this.where() });
     this.scope.record({ api, ...trace(result) });
     return result;
@@ -182,11 +182,15 @@ export class Gestures {
   drag(locator: Locator, options: DragOptions): Promise<GestureTrace> {
     return this.scope.act("gesture.drag", locator instanceof PageLocator ? locator.describe() : "", async () => {
       const from = await centerOf(this.scope, locator, "drag");
+      if (options.button === "middle" && options.input !== undefined && options.input !== "mouse")
+        throw new TypeError(`only a mouse has a middle button; leave out input: ${JSON.stringify(options.input)}`);
       const to: Point = [from[0] + options.dx, from[1] + options.dy];
       return trace(await this.perform("drag", {
         shape: { kind: "line", from, to, durationMs: positive(options.durationMs, 500, "durationMs"), holdMs: positive(options.hold, 100, "hold") },
         // A drag is a pressed pointer: a finger, or the mouse on a desktop.
-        input: options.input ?? (this.scope.driver().inputs().includes("touch") ? "touch" : "mouse"),
+        ...(options.button === "middle"
+          ? { input: "mouse" as const, button: "middle" as const }
+          : { input: options.input ?? (this.scope.driver().inputs().includes("touch") ? "touch" : "mouse") }),
       }));
     });
   }

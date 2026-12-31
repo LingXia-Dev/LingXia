@@ -16,6 +16,46 @@ async function withPage(source, run, view = {}) {
   } finally { await rm(root, { recursive: true, force: true }); }
 }
 
+test('a held key spans sync and async actions, follows renders and always releases', () => withPage(`
+import { useLocal } from '@lingxia/view';
+export function render() {
+  const text = useLocal(''), log = useLocal(''), remove = useLocal(false);
+  return <page>
+    <input aria-label="Field" bind={text} heldKeys={remove.value ? {} : {
+      Space: e => log.set(log.value + (e.held ? '+' : '-'))
+    }} />
+    <view middleButton onPointer={e => log.set(log.value + e.button + e.pointerType)}>
+      <button data-testid="remove" onClick={() => remove.set(true)}>Remove</button>
+    </view>
+    <text data-testid="log">{log.value || 'empty'}</text>
+  </page>;
+}`, async screen => {
+  const field = screen.getByRole('textbox'), log = screen.getByTestId('log');
+  const point = { phase: 'down', x: 1, y: 2, width: 30, height: 40 };
+  assert.throws(() => screen.holdKey(field, 'Space', () => {
+    assert.equal(log.text, '+');
+    screen.pointer(screen.getByTestId('remove'), { ...point, button: 'middle' });
+    throw Error('sync');
+  }), /sync/);
+  assert.equal(log.text, '+middlemouse-');
+  await assert.rejects(screen.holdKey(field, 'Space', async () => {
+    await Promise.resolve();
+    assert.equal(log.text, '+middlemouse-+');
+    throw Error('async');
+  }), /async/);
+  assert.equal(log.text, '+middlemouse-+-');
+  screen.holdKey(field, 'Space', () => {
+    screen.blur(field);
+    assert.equal(log.text, '+middlemouse-+-+-');
+  });
+  screen.holdKey(field, 'Space', () => {
+    screen.click(screen.getByTestId('remove'));
+    assert.equal(log.text, '+middlemouse-+-+-+-');
+  });
+  assert.equal(log.text, '+middlemouse-+-+-+-');
+  assert.equal(field.value, '');
+}));
+
 const form = `import { useLocal } from '@lingxia/view';
 export function render() {
   const name = useLocal('');

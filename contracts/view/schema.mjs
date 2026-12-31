@@ -66,7 +66,7 @@ export function rules(schema, common) {
     if (entry.refuses?.length && !entry.refused) throw Error(`schema.json: rules.trait.${name}: refuses needs a refused message`);
     out.trait[name] = entry;
     for (const member of entry.props) {
-      const derived = [{ on: entry.on, with: [entry.key], error: entry.error.replace('{prop}', member) }];
+      const derived = [{ on: entry.on, with: [entry.key], error: entry.error.replaceAll('{prop}', member) }];
       for (const form of entry.forms ?? []) if (form.without?.[member])
         derived.push({ on: entry.on, not: { [entry.key]: form.values }, error: form.without[member] });
       (out.prop[member] ??= []).push(...derived);

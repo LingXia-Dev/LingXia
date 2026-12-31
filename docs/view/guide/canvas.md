@@ -211,6 +211,41 @@ export function render() {
 Keep controls away from the edges of the screen, where the system's own gestures win. To zoom, use
 `onPinch`; it cannot go together with `multiPointer`.
 
+## Pan a canvas
+
+Drag with the middle button to move the picture. Or focus the field, hold Space and drag.
+Choose the tool on `down` so the drag can finish even if the field loses focus.
+
+```tsx
+import { useLocal, useRef } from '@lingxia/view';
+
+export function render() {
+  const name = useLocal(''), hand = useLocal(false);
+  const pan = useLocal({ x: 0, y: 0 });
+  const start = useRef<{ x: number, y: number } | null>(null);
+  return (
+    <page className="p-4 gap-2">
+      <input aria-label="Name" bind={name}
+        heldKeys={{ Space: ({ held }) => hand.set(held) }} />
+      <canvas aria-label="Picture" className="h-48 bg-surface-sunken" middleButton
+        onPointer={({ phase, button, x, y }) => {
+          if (phase === 'down' && (button === 'middle' || hand.value))
+            start.current = { x: x - pan.value.x, y: y - pan.value.y };
+          if (phase === 'move' && start.current)
+            pan.set({ x: x - start.current.x, y: y - start.current.y });
+          if (phase === 'up' || phase === 'cancel') start.current = null;
+        }}
+        paint={ctx => {
+          ctx.translate(pan.value.x, pan.value.y);
+          ctx.fillStyle = 'accent';
+          ctx.fillRect(48, 48, 64, 64);
+        }} />
+      <button onClick={() => pan.set({ x: 0, y: 0 })}>Reset</button>
+    </page>
+  );
+}
+```
+
 ## Write text on it
 
 `font` takes the CSS shorthand: `'italic 600 15px Inter, sans-serif'`. Write the size of labels in `em`,

@@ -119,6 +119,8 @@ pub struct AppGestureRequest {
     pub target: GestureTarget,
     #[serde(default)]
     pub input: Option<GestureInput>,
+    #[serde(default)]
+    pub button: super::mouse::AppMouseButton,
     /// A held pointer from an earlier `Hold` result; the shape continues it
     /// without a new down.
     #[serde(default)]
@@ -585,6 +587,7 @@ mod tests {
         let request = |count| AppGestureRequest {
             target: GestureTarget::Window { window_id: None },
             input: Some(GestureInput::Touch),
+            button: Default::default(),
             finger: None,
             shape: GestureShape::Tap {
                 at: [10.0, 20.0],

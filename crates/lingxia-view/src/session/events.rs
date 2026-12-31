@@ -333,6 +333,24 @@ impl ViewSession {
         }
     }
 
+    pub(crate) fn held_space(
+        &mut self,
+        identity: &str,
+        handle: u64,
+        held: bool,
+    ) -> Result<bool, String> {
+        let handle = self
+            .retained
+            .as_ref()
+            .and_then(|frame| frame.nodes.iter().find(|node| node.identity == identity))
+            .and_then(|node| node.on_held_space)
+            .unwrap_or(handle);
+        let value = if held { "true" } else { "false" };
+        Ok(self
+            .dispatch_payload(handle, value, Some(r#"{"previous":true}"#))?
+            .is_some())
+    }
+
     pub fn text_event(
         &mut self,
         generation: lifecycle::CommitTicket,
@@ -850,6 +868,12 @@ impl ViewSession {
             });
         match current {
             Some(Some(handle)) => self.text_event(self.generation, handle, payload),
+            _ if matches!(kind, InputKind::Pointer) => {
+                let encoded = serde_json::to_string(payload).map_err(|e| e.to_string())?;
+                Ok(self
+                    .dispatch_payload(handle, &encoded, Some(r#"{"previous":true}"#))?
+                    .is_some())
+            }
             Some(None) => Ok(false),
             None => self.text_event(generation, handle, payload),
         }

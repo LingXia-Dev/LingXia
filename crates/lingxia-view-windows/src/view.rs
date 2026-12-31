@@ -1081,6 +1081,7 @@ fn pointer(page: &Page, phase: PointerPhase, lparam: LPARAM) {
     page.host().input_age(input_age());
     page.host().pointer(Pointer {
         phase,
+        button: Default::default(),
         id: MOUSE_POINTER,
         kind: PointerKind::Mouse,
         x,
@@ -1215,6 +1216,7 @@ fn send_touch(
     page.host().input_age(input_age());
     page.host().pointer(Pointer {
         phase,
+        button: Default::default(),
         id,
         kind,
         x,

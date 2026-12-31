@@ -7992,6 +7992,8 @@ mod fixed_in_popover;
 mod focused_row;
 #[path = "handler_failure.rs"]
 mod handler_failure;
+#[path = "held_keys.rs"]
+mod held_keys;
 #[path = "hint_in_control.rs"]
 mod hint_in_control;
 #[path = "hover_pin.rs"]

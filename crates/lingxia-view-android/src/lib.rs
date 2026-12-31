@@ -959,6 +959,7 @@ extern "system" fn pointer<'a>(
         });
         Ok(host.pointer(Pointer {
             phase,
+            button: Default::default(),
             id: id as u32 as u64,
             kind: PointerKind::from_code(kind as u8),
             x,

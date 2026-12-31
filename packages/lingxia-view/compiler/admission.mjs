@@ -5,6 +5,7 @@ import {
   isStringLike,
   isStringLiteral,
   jsxAttrName,
+  propKeyName,
   stringValue,
   unwrapParens,
 } from './source.mjs';
@@ -114,8 +115,19 @@ export function admissionProblems(node) {
   }
   const keys = named.get('keys')?.value?.expression;
   if (has(kindOf(kind).props, 'keys') && keys) for (const property of unwrapParens(keys).properties ?? []) {
-    const key = property.key && !property.computed && isStringLike(property.key) ? stringValue(property.key) : undefined;
+    const key = propKeyName(property.key, property.computed);
     if (has(rules.key.keys, key)) problems.push([property, `VIEW_INPUT: ${rules.key.keys[key]}`]);
+  }
+  const held = named.get('heldKeys');
+  if (held && has(kindOf(kind).props, 'heldKeys')) {
+    const map = held.value?.expression && unwrapParens(held.value.expression);
+    const { names, error } = rules.key.heldKeys;
+    const bad = map?.properties?.find(property => {
+      const key = propKeyName(property.key, property.computed);
+      return key !== undefined && (!names.includes(key) || literals(property.value) || isNullLiteral(property.value));
+    });
+    if (bad || attributeValues(held)?.every(value => value !== undefined) || map && (isNullLiteral(map) || map.type === 'ArrayExpression'))
+      problems.push([bad ?? held, `VIEW_INPUT: ${error}`]);
   }
   return problems;
 }

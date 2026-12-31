@@ -32,7 +32,7 @@ Styles each element accepts are in [styles.md](styles.md).
 
 ## `<view>`
 
-Children: any elements and text. `dragSnapPoints`, `snapBind`, `snapIndex`, `onSnapIndexChange`, `onDragStart`, `onDragEnd` need `drag`: tsc and the build refuse them otherwise (`VIEW_PROP`). `multiPointer`, `pointerHold` need `onPointer`: the build refuses them otherwise (`VIEW_PROP`). At most one of `snapBind` or `snapIndex` (and its `onSnapIndexChange`) (`VIEW_PROP`).
+Children: any elements and text. `dragSnapPoints`, `snapBind`, `snapIndex`, `onSnapIndexChange`, `onDragStart`, `onDragEnd` need `drag`: tsc and the build refuse them otherwise (`VIEW_PROP`). `multiPointer`, `middleButton`, `pointerHold` need `onPointer`: the build refuses them otherwise (`VIEW_PROP`). At most one of `snapBind` or `snapIndex` (and its `onSnapIndexChange`) (`VIEW_PROP`).
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
@@ -44,9 +44,10 @@ Children: any elements and text. `dragSnapPoints`, `snapBind`, `snapIndex`, `onS
 | `bleed` | `BleedEdge` |  | On a direct child of `<page>`: extend under the safe-area insets to the screen edge, on every side or the named ones. |
 | `onPageTurn` | `(event: PageTurnEvent) => void` |  | Called for PageUp and PageDown on a `role="grid"`. |
 | `onContextMenu` | `(event: ContextMenuEvent) => void` |  | Called for a long press or a secondary click, with where it happened. |
-| `onPointer` | `(event: PointerInputEvent) => void` |  | Reports down, move, up, hold, hover, leave and cancel with `pointerId` and `pointerType`; one pointer at a time unless `multiPointer` is set. A pen that lands cancels every touch on the page, and touches that land while it is down are ignored until they lift; a `multiPointer` element under the pen keeps hearing both. |
+| `onPointer` | `(event: PointerInputEvent) => void` |  | Reports down, move, up, hold, hover, leave and cancel with `pointerId`, `pointerType` and `button`; one pointer at a time unless `multiPointer` is set. A pen that lands cancels every touch on the page, and touches that land while it is down are ignored until they lift; a `multiPointer` element under the pen keeps hearing both. |
 | `pointerAxis` | `"x" \| "y" \| "both" \| "none"` |  | The axis the element keeps, for `onPointer` drags and for `onWheel` alike; the other is left to the page's scroll. `none` keeps neither: the element hears down, hold and up. |
 | `multiPointer` | `boolean` |  | Reports every pointer on this element through `onPointer`, including a pen and fingers together. Use `pointerId` and `pointerType` to tell them apart. Cannot be combined with `onPinch`. |
+| `middleButton` | `boolean` |  | With `onPointer`: the mouse's middle button reports too, as `button: "middle"`. @default false |
 | `pointerHold` | `boolean` |  | With `onPointer`: a pointer resting on the element for the system's long-press time sends `hold`; the press under it does not click, and the gesture is the element's on both axes. Cannot be combined with `onContextMenu`. |
 | `onPinch` | `(event: PinchEvent) => void` |  | Takes zoom gestures: two or more fingers, a trackpad pinch, Ctrl + wheel, the `+` and `-` keys and a screen reader's zoom actions, all as one `PinchEvent`. A pen never joins a pinch. `scale` is the factor since the previous event. Needs `aria-label`. |
 | `onWheel` | `(event: WheelInputEvent) => void` |  | Takes a mouse wheel and a trackpad's two-finger scroll over the element instead of the scroll around it, in px. `undefined` gives the wheel back to the page. |
@@ -75,7 +76,7 @@ Children: any elements and text. `dragSnapPoints`, `snapBind`, `snapIndex`, `onS
 
 ## `<popover>`
 
-Children: any elements and text. Renders as `view`. `dragSnapPoints`, `snapBind`, `snapIndex`, `onSnapIndexChange`, `onDragStart`, `onDragEnd` need `drag`: tsc and the build refuse them otherwise (`VIEW_PROP`). `multiPointer`, `pointerHold` need `onPointer`: the build refuses them otherwise (`VIEW_PROP`). At most one of `snapBind` or `snapIndex` (and its `onSnapIndexChange`) (`VIEW_PROP`). Inside a pressable control only a `mode="hint"` popover may sit (`VIEW_BUTTON`): it shows under a resting pointer, or on focus of a control nested there that names it, never on a held finger, and stays out of the control's name and press.
+Children: any elements and text. Renders as `view`. `dragSnapPoints`, `snapBind`, `snapIndex`, `onSnapIndexChange`, `onDragStart`, `onDragEnd` need `drag`: tsc and the build refuse them otherwise (`VIEW_PROP`). `multiPointer`, `middleButton`, `pointerHold` need `onPointer`: the build refuses them otherwise (`VIEW_PROP`). At most one of `snapBind` or `snapIndex` (and its `onSnapIndexChange`) (`VIEW_PROP`). Inside a pressable control only a `mode="hint"` popover may sit (`VIEW_BUTTON`): it shows under a resting pointer, or on focus of a control nested there that names it, never on a held finger, and stays out of the control's name and press.
 
 Open: `open` with `onOpenChange`, or `bind={local}` with a boolean `useLocal`; with neither, its invokers open and close it and `onOpenChange` still follows.
 
@@ -96,9 +97,10 @@ Open: `open` with `onOpenChange`, or `bind={local}` with a boolean `useLocal`; w
 | `aria-label` | `string` |  | The accessible name, spoken in place of its text, and in the name or description of what contains it. |
 | `onLayout` | `(event: LayoutEvent) => void` |  | Called with its laid-out size after each change, one render behind. |
 | `onContextMenu` | `(event: ContextMenuEvent) => void` |  | Called for a long press or a secondary click, with where it happened. |
-| `onPointer` | `(event: PointerInputEvent) => void` |  | Reports down, move, up, hold, hover, leave and cancel with `pointerId` and `pointerType`; one pointer at a time unless `multiPointer` is set. A pen that lands cancels every touch on the page, and touches that land while it is down are ignored until they lift; a `multiPointer` element under the pen keeps hearing both. |
+| `onPointer` | `(event: PointerInputEvent) => void` |  | Reports down, move, up, hold, hover, leave and cancel with `pointerId`, `pointerType` and `button`; one pointer at a time unless `multiPointer` is set. A pen that lands cancels every touch on the page, and touches that land while it is down are ignored until they lift; a `multiPointer` element under the pen keeps hearing both. |
 | `pointerAxis` | `"x" \| "y" \| "both" \| "none"` |  | The axis the element keeps, for `onPointer` drags and for `onWheel` alike; the other is left to the page's scroll. `none` keeps neither: the element hears down, hold and up. |
 | `multiPointer` | `boolean` |  | Reports every pointer on this element through `onPointer`, including a pen and fingers together. Use `pointerId` and `pointerType` to tell them apart. Cannot be combined with `onPinch`. |
+| `middleButton` | `boolean` |  | With `onPointer`: the mouse's middle button reports too, as `button: "middle"`. @default false |
 | `pointerHold` | `boolean` |  | With `onPointer`: a pointer resting on the element for the system's long-press time sends `hold`; the press under it does not click, and the gesture is the element's on both axes. Cannot be combined with `onContextMenu`. |
 | `onPointerEnter` | `(event: PointerEnterEvent) => void` |  | Called when a mouse, stylus or trackpad pointer enters it. |
 | `onPointerLeave` | `(event: PointerLeaveEvent) => void` |  | Called when that pointer leaves it. |
@@ -136,7 +138,7 @@ Children: text, `<span>` and `<link>` runs.
 
 ## `<button>`
 
-Children: text, or noninteractive content elements (a composed control). `dragSnapPoints`, `snapBind`, `snapIndex`, `onSnapIndexChange`, `onDragStart`, `onDragEnd` need `drag`: tsc and the build refuse them otherwise (`VIEW_PROP`). `multiPointer`, `pointerHold` need `onPointer`: the build refuses them otherwise (`VIEW_PROP`). At most one of `snapBind` or `snapIndex` (and its `onSnapIndexChange`) (`VIEW_PROP`).
+Children: text, or noninteractive content elements (a composed control). `dragSnapPoints`, `snapBind`, `snapIndex`, `onSnapIndexChange`, `onDragStart`, `onDragEnd` need `drag`: tsc and the build refuse them otherwise (`VIEW_PROP`). `multiPointer`, `middleButton`, `pointerHold` need `onPointer`: the build refuses them otherwise (`VIEW_PROP`). At most one of `snapBind` or `snapIndex` (and its `onSnapIndexChange`) (`VIEW_PROP`).
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
@@ -148,9 +150,10 @@ Children: text, or noninteractive content elements (a composed control). `dragSn
 | `readOnly` | `boolean` |  | On `role="radio"` only: shows its state and takes focus, but a press does not choose it. |
 | `onContextMenu` | `(event: ContextMenuEvent) => void` |  | Called for a long press or a secondary click, with where it happened. |
 | `onLayout` | `(event: LayoutEvent) => void` |  | Called with its laid-out size after each change, one render behind. |
-| `onPointer` | `(event: PointerInputEvent) => void` |  | Reports down, move, up, hold, hover, leave and cancel with `pointerId` and `pointerType`; one pointer at a time unless `multiPointer` is set. A pen that lands cancels every touch on the page, and touches that land while it is down are ignored until they lift; a `multiPointer` element under the pen keeps hearing both. |
+| `onPointer` | `(event: PointerInputEvent) => void` |  | Reports down, move, up, hold, hover, leave and cancel with `pointerId`, `pointerType` and `button`; one pointer at a time unless `multiPointer` is set. A pen that lands cancels every touch on the page, and touches that land while it is down are ignored until they lift; a `multiPointer` element under the pen keeps hearing both. |
 | `pointerAxis` | `"x" \| "y" \| "both" \| "none"` |  | The axis the element keeps, for `onPointer` drags and for `onWheel` alike; the other is left to the page's scroll. `none` keeps neither: the element hears down, hold and up. |
 | `multiPointer` | `boolean` |  | Reports every pointer on this element through `onPointer`, including a pen and fingers together. Use `pointerId` and `pointerType` to tell them apart. Cannot be combined with `onPinch`. |
+| `middleButton` | `boolean` |  | With `onPointer`: the mouse's middle button reports too, as `button: "middle"`. @default false |
 | `pointerHold` | `boolean` |  | With `onPointer`: a pointer resting on the element for the system's long-press time sends `hold`; the press under it does not click, and the gesture is the element's on both axes. Cannot be combined with `onContextMenu`. |
 | `onClick` | `(event: ClickEvent) => void` |  | Called when it is pressed: a tap, a click, Enter or Space, or a screen reader's activation; `event.source` says which, `event.detail` counts quick repeated clicks and the `…Key` fields are the modifier keys held. |
 | `onFocus` | `(event: FocusChangeEvent) => void` |  | Called when it takes focus, from a key, a press or code. `focusVisible` says whether focus shows, as the `focus-visible:` variant: always for an editor, for a control only when a key, switch or assistive tool moved it. |
@@ -251,6 +254,7 @@ Binding: `bind={local}` with a `useLocal<string>` cell, `value` plus `onChange(v
 | `aria-controls` | `string` |  | On a `role="combobox"` or an editor whose keys move through a list: the ids (1..8, space-separated) of the list it opens. Assistive tech and automation read them; an id that names no element is left out. |
 | `aria-autocomplete` | `"list" \| "none"` |  | With `role="combobox"`: `"list"` when typing filters the list it opens. |
 | `keys` | `EditorKeys` |  | Keys the page hears before the editor: a map from key name to a handler. Unless the handler calls `event.preventDefault()`, a listed key does exactly what it does when it is not listed: the caret moves, Tab moves on, Escape closes the topmost overlay, a chord goes on to `useKeyCommand`. Read cells in the handler, not values from the render: several keys can arrive before one render. |
+| `heldKeys` | `HeldKeys` |  | Physical keys the focused field takes until release. Space reports held once on press and once on release or loss of focus. It never repeats or types a space. |
 | `readOnly` | `boolean` |  | The text can be selected and copied but not changed. |
 | `onFocus` | `(event: FocusChangeEvent) => void` |  | Called when it takes focus, from a key, a press or code. `focusVisible` says whether focus shows, as the `focus-visible:` variant: always for an editor, for a control only when a key, switch or assistive tool moved it. |
 | `onBlur` | `(event: FocusChangeEvent) => void` |  | Called when focus leaves it; `focusVisible` is how it showed while it was there. |
@@ -296,6 +300,7 @@ Binding: `bind={local}` with a `useLocal<string>` cell, `value` plus `onChange(v
 | `aria-activedescendant` | `string` |  | The id of the option the editor's keys point at while focus stays in the text; a screen reader hears that option as it changes. |
 | `aria-controls` | `string` |  | On a `role="combobox"` or an editor whose keys move through a list: the ids (1..8, space-separated) of the list it opens. Assistive tech and automation read them; an id that names no element is left out. |
 | `keys` | `EditorKeys` |  | Keys the page hears before the editor: a map from key name to a handler. Unless the handler calls `event.preventDefault()`, a listed key does exactly what it does when it is not listed: the caret moves, Tab moves on, Escape closes the topmost overlay, a chord goes on to `useKeyCommand`. Read cells in the handler, not values from the render: several keys can arrive before one render. |
+| `heldKeys` | `HeldKeys` |  | Physical keys the focused field takes until release. Space reports held once on press and once on release or loss of focus. It never repeats or types a space. |
 | `readOnly` | `boolean` |  | The text can be selected and copied but not changed. |
 | `onFocus` | `(event: FocusChangeEvent) => void` |  | Called when it takes focus, from a key, a press or code. `focusVisible` says whether focus shows, as the `focus-visible:` variant: always for an editor, for a control only when a key, switch or assistive tool moved it. |
 | `onBlur` | `(event: FocusChangeEvent) => void` |  | Called when focus leaves it; `focusVisible` is how it showed while it was there. |
@@ -405,14 +410,15 @@ Open: `open` with `onOpenChange`, or `bind={local}` with a boolean `useLocal`; i
 
 ## `<vector>`
 
-Children: none. `multiPointer`, `pointerHold` need `onPointer`: the build refuses them otherwise (`VIEW_PROP`).
+Children: none. `multiPointer`, `middleButton`, `pointerHold` need `onPointer`: the build refuses them otherwise (`VIEW_PROP`).
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `bleed` | `BleedEdge` |  | On a direct child of `<page>`: extend under the safe-area insets to the screen edge, on every side or the named ones. |
-| `onPointer` | `(event: PointerInputEvent) => void` |  | Reports down, move, up, hold, hover, leave and cancel with `pointerId` and `pointerType`; one pointer at a time unless `multiPointer` is set. A pen that lands cancels every touch on the page, and touches that land while it is down are ignored until they lift; a `multiPointer` element under the pen keeps hearing both. |
+| `onPointer` | `(event: PointerInputEvent) => void` |  | Reports down, move, up, hold, hover, leave and cancel with `pointerId`, `pointerType` and `button`; one pointer at a time unless `multiPointer` is set. A pen that lands cancels every touch on the page, and touches that land while it is down are ignored until they lift; a `multiPointer` element under the pen keeps hearing both. |
 | `pointerAxis` | `"x" \| "y" \| "both" \| "none"` |  | The axis the element keeps, for `onPointer` drags and for `onWheel` alike; the other is left to the page's scroll. `none` keeps neither: the element hears down, hold and up. |
 | `multiPointer` | `boolean` |  | Reports every pointer on this element through `onPointer`, including a pen and fingers together. Use `pointerId` and `pointerType` to tell them apart. Cannot be combined with `onPinch`. |
+| `middleButton` | `boolean` |  | With `onPointer`: the mouse's middle button reports too, as `button: "middle"`. @default false |
 | `pointerHold` | `boolean` |  | With `onPointer`: a pointer resting on the element for the system's long-press time sends `hold`; the press under it does not click, and the gesture is the element's on both axes. Cannot be combined with `onContextMenu`. |
 | `onPinch` | `(event: PinchEvent) => void` |  | Takes zoom gestures: two or more fingers, a trackpad pinch, Ctrl + wheel, the `+` and `-` keys and a screen reader's zoom actions, all as one `PinchEvent`. A pen never joins a pinch. `scale` is the factor since the previous event. Needs `aria-label`. |
 | `onWheel` | `(event: WheelInputEvent) => void` |  | Takes a mouse wheel and a trackpad's two-finger scroll over the element instead of the scroll around it, in px. `undefined` gives the wheel back to the page. |
@@ -520,14 +526,15 @@ Children: none. Not allowed inside a pressable control (`VIEW_BUTTON`). Moves li
 
 ## `<canvas>`
 
-Children: none. `multiPointer`, `pointerHold` need `onPointer`: the build refuses them otherwise (`VIEW_PROP`).
+Children: none. `multiPointer`, `middleButton`, `pointerHold` need `onPointer`: the build refuses them otherwise (`VIEW_PROP`).
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `bleed` | `BleedEdge` |  | On a direct child of `<page>`: extend under the safe-area insets to the screen edge, on every side or the named ones. |
-| `onPointer` | `(event: PointerInputEvent) => void` |  | Reports down, move, up, hold, hover, leave and cancel with `pointerId` and `pointerType`; one pointer at a time unless `multiPointer` is set. A pen that lands cancels every touch on the page, and touches that land while it is down are ignored until they lift; a `multiPointer` element under the pen keeps hearing both. |
+| `onPointer` | `(event: PointerInputEvent) => void` |  | Reports down, move, up, hold, hover, leave and cancel with `pointerId`, `pointerType` and `button`; one pointer at a time unless `multiPointer` is set. A pen that lands cancels every touch on the page, and touches that land while it is down are ignored until they lift; a `multiPointer` element under the pen keeps hearing both. |
 | `pointerAxis` | `"x" \| "y" \| "both" \| "none"` |  | The axis the element keeps, for `onPointer` drags and for `onWheel` alike; the other is left to the page's scroll. `none` keeps neither: the element hears down, hold and up. |
 | `multiPointer` | `boolean` |  | Reports every pointer on this element through `onPointer`, including a pen and fingers together. Use `pointerId` and `pointerType` to tell them apart. Cannot be combined with `onPinch`. |
+| `middleButton` | `boolean` |  | With `onPointer`: the mouse's middle button reports too, as `button: "middle"`. @default false |
 | `pointerHold` | `boolean` |  | With `onPointer`: a pointer resting on the element for the system's long-press time sends `hold`; the press under it does not click, and the gesture is the element's on both axes. Cannot be combined with `onContextMenu`. |
 | `onPinch` | `(event: PinchEvent) => void` |  | Takes zoom gestures: two or more fingers, a trackpad pinch, Ctrl + wheel, the `+` and `-` keys and a screen reader's zoom actions, all as one `PinchEvent`. A pen never joins a pinch. `scale` is the factor since the previous event. Needs `aria-label`. |
 | `onWheel` | `(event: WheelInputEvent) => void` |  | Takes a mouse wheel and a trackpad's two-finger scroll over the element instead of the scroll around it, in px. `undefined` gives the wheel back to the page. |

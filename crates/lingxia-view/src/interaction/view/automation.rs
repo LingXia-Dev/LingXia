@@ -17,6 +17,7 @@ pub enum AutomationAct {
     /// A key by its DOM name (`Enter`, `Tab`, `Shift+Tab`, `ArrowUp`, `Home`, ` `, …),
     /// on the match or, with an empty selector, on what has focus.
     Press(String),
+    HeldSpace(bool),
     /// Choose a `<select>` option by value, else by label.
     SelectOption(String),
     /// Select the word at the match's center (text and editors), as a long press or a
@@ -311,8 +312,51 @@ impl ViewInteraction {
         force: bool,
         page: PageTicket,
     ) -> Result<Vec<Effect>, String> {
+        if act == AutomationAct::HeldSpace(false) {
+            let (_, report) = self.held_key(super::HeldKey::SpaceUp);
+            return Ok(if report {
+                vec![Effect::Dispatch]
+            } else {
+                Vec::new()
+            });
+        }
         if self.parked {
             return Err("E_PAGE_NOT_READY: the page is parked (it left the stack); queries read its last frame".into());
+        }
+        if act == AutomationAct::HeldSpace(true) {
+            if !selector.is_empty() {
+                let projection = self
+                    .semantics()
+                    .ok_or("E_PAGE_NOT_READY: no presented frame")?;
+                let matches = query::select(&projection, selector)?;
+                let position = index.unwrap_or(0);
+                let node = *matches
+                    .get(position)
+                    .ok_or_else(|| format!("Element not found: {selector} (index {position})"))?;
+                let target = &projection.frame.nodes[node];
+                if target
+                    .input
+                    .as_ref()
+                    .and_then(|input| input.edit_token)
+                    .is_none()
+                {
+                    return Err("E_NOT_SUPPORTED: holdKey needs the focused editor".into());
+                }
+            }
+            let (taken, report) = self.held_key(super::HeldKey::SpaceDown {
+                repeat: false,
+                modifiers: Default::default(),
+            });
+            if !taken {
+                return Err(
+                    "E_NOT_SUPPORTED: the focused editor does not list Space in heldKeys".into(),
+                );
+            }
+            return Ok(if report {
+                vec![Effect::Dispatch]
+            } else {
+                Vec::new()
+            });
         }
         if let AutomationAct::Press(name) = &act {
             return self.press(selector, index, name, page);
@@ -490,6 +534,7 @@ impl ViewInteraction {
             AutomationAct::Click | AutomationAct::DoubleClick => AccessibilityAction::Click,
             AutomationAct::ScrollIntoView
             | AutomationAct::Press(_)
+            | AutomationAct::HeldSpace(_)
             | AutomationAct::Blur
             | AutomationAct::SelectOption(_) => {
                 unreachable!("handled above")

@@ -299,12 +299,17 @@ function screen(host, view, resolved) {
     if (resolved) for (const node of decoded) node.props = points(node.props);
     return decoded;
   };
-  let nodes;
+  let nodes, held;
   const words = host.__lingxiaHostWords;
   const draw = () => {
     nodes = read();
     // The host takes these with the frame; LOCAL the runtime clears itself.
     words[0] &= ~(DRAWS & ~LOCAL);
+    if (held?.node) {
+      const next = again(held.node);
+      if (next?.props.onHeldSpace) held.node = next;
+      else releaseSpace();
+    }
   };
   // Answers what the page sent, then draws while its code left a mark, the one a device draws by. A
   // device also draws for what only it holds (typed text, a slider's thumb), which is not in `nodes`.
@@ -331,6 +336,11 @@ function screen(host, view, resolved) {
   const again = node => {
     const wanted = identity(node);
     return nodes.find(at => at.tag === node.tag && identity(at) === wanted);
+  };
+  const releaseSpace = () => {
+    const node = held.node;
+    held.node = null;
+    if (node) dispatch(host, node.props.onHeldSpace, false, clock, { previous: true });
   };
   const editorTags = new Set(['input', 'textarea']);
   const edgeKeys = new Set(['Backspace', 'Delete', 'ArrowLeft', 'ArrowRight']);
@@ -482,6 +492,27 @@ function screen(host, view, resolved) {
       ? json(node, 'onError', imageReasons[code] ? { code, reason: imageReasons[code], message: `${code} in a test` } : { code, message: `${code} in a test` })
       : fire(node, 'onLoad'),
     snap: (node, index) => fire(node, 'onSnapChange', String(index)),
+    holdKey(node, key, run) {
+      if (key !== 'Space' || !node.props.onHeldSpace) throw Error(`holdKey: ${label(node)} does not list ${key} in heldKeys`);
+      if (held) throw Error('holdKey: Space is already down');
+      held = { node };
+      const up = () => {
+        releaseSpace();
+        held = undefined;
+        refresh();
+      };
+      let pending = false;
+      try {
+        fire(node, 'onHeldSpace', true);
+        const result = run();
+        if (result && typeof result.then === 'function') {
+          pending = true;
+          return Promise.resolve(result).finally(up);
+        }
+      } finally {
+        if (!pending) up();
+      }
+    },
     /** Return or a listed key, told its edge from the text alone: read from left to right, with a line for each line break. Unless its handler prevents it, Enter submits or breaks the line and Shift+Enter breaks it, as the host does; away from its edge, Backspace or Delete deletes and Left or Right moves the caret, unheard. */
     key(node, key, { selection } = {}) {
       const returning = key === 'Enter' || key === 'Shift+Enter';
@@ -533,12 +564,28 @@ function screen(host, view, resolved) {
     },
     // An editor's focus always shows; a control's shows when a key moved it.
     focus: (node, { visible, relatedId } = {}) => fire(node, 'onFocus', editorTags.has(node.tag) || visible === true, relatedId),
-    blur: (node, { visible, relatedId } = {}) => fire(node, 'onBlur', editorTags.has(node.tag) || visible === true, relatedId),
+    blur(node, { visible, relatedId } = {}) {
+      if (held?.node === node) {
+        releaseSpace();
+        if (!node.props.onBlur) return refresh();
+      }
+      fire(node, 'onBlur', editorTags.has(node.tag) || visible === true, relatedId);
+    },
     layout: (node, { width, height, minContentWidth, maxContentWidth, truncated = false }) => json(node, 'onLayout', { width, height, minContentWidth, maxContentWidth, truncated }),
     // Node lays nothing out, so the page point defaults to the element's own.
     // Each sends the host's report, in its own keys, so the runtime's mapping to the page's names runs.
-    pointer: (node, { phase, x, y, pageX = x, pageY = y, width, height, pointerId = 0, pointerType = 'touch', pressure, taps, velocityX, velocityY, shiftKey, altKey, metaKey, ctrlKey, samples, timeStamp = clock }) =>
-      json(node, 'onPointer', { phase, pointerId, x, y, pageX, pageY, width, height, pointer: pointerType, pressure, taps, velocityX, velocityY, shift: shiftKey, alt: altKey, meta: metaKey, ctrl: ctrlKey, samples, timeStamp }),
+    pointer(node, { phase, x, y, pageX = x, pageY = y, width, height, pointerId = 0, button = 'primary', pointerType = button === 'middle' ? 'mouse' : 'touch', pressure, taps, velocityX, velocityY, shiftKey, altKey, metaKey, ctrlKey, samples, timeStamp = clock }) {
+      if (pointerType !== 'mouse' || phase === 'hover' || phase === 'leave') button = 'primary';
+      if (button === 'middle') {
+        while (node && !node.props.middleButton) {
+          if (node.tag === 'webview') return;
+          node = node.parent;
+        }
+        if (!node || phase === 'hold') return;
+        taps = undefined;
+      }
+      json(node, 'onPointer', { phase, pointerId, button, x, y, pageX, pageY, width, height, pointer: pointerType, pressure, taps, velocityX, velocityY, shift: shiftKey, alt: altKey, meta: metaKey, ctrl: ctrlKey, samples, timeStamp });
+    },
     pinch: (node, { phase = 'move', x, y, pageX = x, pageY = y, width, height, scale = 1, panX = 0, panY = 0, source = 'touch', velocityX, velocityY, timeStamp = clock }) =>
       json(node, 'onPinch', { phase, x, y, pageX, pageY, width, height, scale, dx: panX, dy: panY, pointer: source, velocityX, velocityY, timeStamp }),
     wheel: (node, { phase = 'move', x, y, pageX = x, pageY = y, width, height, deltaX = 0, deltaY = 0, momentum = false, shiftKey, altKey, metaKey, ctrlKey, timeStamp = clock }) =>

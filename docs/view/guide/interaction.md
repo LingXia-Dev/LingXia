@@ -484,6 +484,34 @@ one gets a ring. You do not have to do anything for it.
 - In a `role="menu"`, up and down move between the items and wrap around. Home and End go to the first
   and last. A letter goes to the next item that starts with it.
 
+### Hold Space
+
+Use `heldKeys` on an `input` or `textarea`. Focus the field and hold Space to switch tools.
+
+```tsx
+import { useLocal } from '@lingxia/view';
+
+export function render() {
+  const name = useLocal(''), hand = useLocal(false);
+  return (
+    <page className="p-4 gap-2">
+      <input aria-label="Name" bind={name}
+        heldKeys={{ Space: ({ held }) => hand.set(held) }} />
+      <text>{hand.value ? 'Hand' : 'Pencil'}</text>
+    </page>
+  );
+}
+```
+
+You get one `true` and one `false`. Space never repeats or types in this field. Shift is fine.
+Ctrl, Cmd or Alt with Space does not start a hold. Pressing a modifier later leaves it alone.
+An on-screen keyboard types as usual. Space used by an input method stays with it.
+
+Letting go ends the hold. So does losing field or window focus, hiding the page, opening a system
+menu or dialog, or removing the field or its Space handler. The last handler that listed Space gets
+`false`. A closed page runs no handler. Let go before starting again. A drag already under way
+can finish on its own. See [Pan a canvas](canvas.md#pan-a-canvas).
+
 ### Key commands
 
 `useKeyCommand` runs a function when a key is pressed, while the component is on the page. `Mod` is ⌘ on
@@ -606,6 +634,14 @@ A `<checkbox>` may hold layout, text, images and vectors too.
 
 ### Pointer events
 
+- Every phase has `button`. Touch, pen, hover, leave and the left button give `"primary"`.
+  Add `middleButton` beside `onPointer` for `"middle"`. The innermost element that asks gets it,
+  even over a button, field or other observer. A `webview` keeps it for the web page.
+  If nobody asks, nothing happens. Right click still opens `onContextMenu`.
+- Middle reports both axes at once, whatever `pointerAxis` says. It never clicks, moves focus,
+  gives `taps` or starts a hold or other gesture. While it is down the wheel works, other mouse
+  buttons and hover do nothing. A left press also blocks middle. A pen can land without canceling
+  middle. Use `multiPointer` to hear fingers too. An interruption sends `cancel`.
 - `x` and `y` can fall outside the box, and are not mirrored in a right-to-left page.
 - `pageX` and `pageY` are the point on the page, as the web's `clientX` and `clientY`. The page itself
   never scrolls. Use them when the drag moves the element, such as a column's edge: `x` would shift with
@@ -805,15 +841,19 @@ belongs to `useBackHandler`.
 
 In a Node test:
 
-- a pointer: `screen.pointer(node, { phase, x, y, width, height, pointerId?, pointerType? })`; a hold is the
+- a pointer: `screen.pointer(node, { phase, x, y, width, height, pointerId?, pointerType?, button? })`; a hold is the
   same with `phase: 'hold'`
 - one step: `screen.adjust(node, direction)`
 - a pinch: `screen.pinch(element, { x, y, width, height, scale })`
 - the wheel: `screen.wheel(element, { x, y, width, height, deltaY })`
+- Hold Space with `screen.holdKey(field, 'Space', () => screen.pointer(pad, down))`.
 - a key command: `screen.command('Mod+K')`
 
 On a device:
 
+- Drag with `await t.app.view.drag(pad, { dx: 40, dy: 20, button: 'middle' })`.
+- Hold Space on a focused field with `await field.holdKey('Space', async () => { await t.app.view.drag(pad, { dx: 40, dy: 20 }) })`.
+  Both test helpers release Space even if the callback fails.
 - a pointer: `t.app.view.scrub(locator, { from, to })`
 - a hold: `(await t.app.view.touch(at, { press: true })).hold(ms)`
 - a pinch: `t.app.view.pinch(locator, { scale })`

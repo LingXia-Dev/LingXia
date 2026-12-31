@@ -60,6 +60,13 @@ pub async fn feedback_keyboard(
             let key = gpu_key_name(key, modifiers)?;
             layer.act("", None, gpu::GpuAction::Press { key }).await
         }
+        AppKeyboardAction::Down { key } | AppKeyboardAction::Up { key } => {
+            if key != "space" {
+                return Err("E_INVALID_ARG: key down and up take space".into());
+            }
+            let held = matches!(action, AppKeyboardAction::Down { .. });
+            layer.act("", None, gpu::GpuAction::HeldSpace(held)).await
+        }
         AppKeyboardAction::Type { text, .. } => {
             layer
                 .act("", None, gpu::GpuAction::Type { text: text.clone() })
@@ -1073,6 +1080,16 @@ pub async fn gpu_page_keyboard(
         AppKeyboardAction::Press { key, modifiers } => {
             let key = gpu_key_name(key, modifiers)?;
             page_press(app, None, &key, None, None).await
+        }
+        AppKeyboardAction::Down { key } | AppKeyboardAction::Up { key } => {
+            if key != "space" {
+                return Err("E_INVALID_ARG: key down and up take space".into());
+            }
+            let held = matches!(action, AppKeyboardAction::Down { .. });
+            gpu::backend(app, None)?
+                .ok_or("E_NOT_SUPPORTED: held keys need a GPU page")?
+                .act("", None, gpu::GpuAction::HeldSpace(held))
+                .await
         }
         AppKeyboardAction::Type { text, .. } => page_type(app, None, "", None, text).await,
     }

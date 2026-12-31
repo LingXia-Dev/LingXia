@@ -505,8 +505,9 @@ fn pond_draws_fish_and_text_and_responds_to_pointer() {
     let tap = |page: &mut ViewSession, x: f64, y: f64| {
         let payload = serde_json::json!({
             "phase": "down",
-            "id": 1,
-            "pointerType": "touch",
+            "pointerId": 1,
+            "pointer": "touch",
+            "button": "primary",
             "x": x,
             "y": y,
             "width": 320,
