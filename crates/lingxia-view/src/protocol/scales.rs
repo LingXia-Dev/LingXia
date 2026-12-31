@@ -1,5 +1,7 @@
 //! Theme steps on the wire: `[slot, times, plus]` resolved against the page's scales.
 use super::{FIELDS, Record, SCALES, field, values};
+use crate::text::theme_fonts::{Face, Faces};
+use lingxia_theme::Font;
 use serde_json::Value;
 use std::sync::{Arc, LazyLock};
 
@@ -16,8 +18,8 @@ pub enum Slot {
 pub struct Scales {
     pub revision: u64,
     slots: Vec<Slot>,
-    /// The pack's declared faces for `sans`, `serif` and `mono`; `None` is the platform's.
-    families: crate::text::shape::ThemeFamilies,
+    /// The pack's faces for `sans`, `serif` and `mono`.
+    faces: Faces,
 }
 
 /// The step a resolved field came from, kept to resolve it again when the scales change.
@@ -40,7 +42,10 @@ pub enum Step {
 }
 
 static BUILTIN: LazyLock<Arc<Scales>> = LazyLock::new(|| {
-    Arc::new(Scales::from_pack(&lingxia_theme::default_pack(), 0).expect("default pack scales"))
+    Arc::new(
+        Scales::from_pack(&lingxia_theme::default_pack(), &Default::default(), 0)
+            .expect("default pack scales"),
+    )
 });
 
 /// A CSS timing function as cubic-bezier control points.
@@ -69,13 +74,32 @@ impl Scales {
         BUILTIN.clone()
     }
 
-    /// The values `pack` gives each slot.
-    pub fn from_pack(pack: &lingxia_theme::Pack, revision: u64) -> Result<Scales, String> {
-        let families = pack
+    /// The values `pack` gives each slot, and its text drawn in `fonts`. The fonts `pack` itself
+    /// names are not looked at: they are no files of this device.
+    pub fn from_pack(
+        pack: &lingxia_theme::Pack,
+        fonts: &lingxia_theme::Fonts<std::path::PathBuf>,
+        revision: u64,
+    ) -> Result<Scales, String> {
+        let mut faces = pack
             .typography
             .family
             .declared()
-            .map(|name| name.map(Arc::from));
+            .map(|name| name.map(|name| Face::Declared(name.into())));
+        for (face, font) in faces.iter_mut().zip(fonts.slots()) {
+            match font {
+                None => {}
+                Some(Font::System) => *face = None,
+                Some(Font::Files(files)) => {
+                    *face = Some(Face::Files(
+                        files
+                            .iter()
+                            .map(|file| file.to_string_lossy().into())
+                            .collect(),
+                    ));
+                }
+            }
+        }
         let pack = serde_json::to_value(lingxia_theme::complete(pack.clone()))
             .map_err(|e| e.to_string())?;
         let slots = SCALES
@@ -103,7 +127,7 @@ impl Scales {
         Ok(Scales {
             revision,
             slots,
-            families,
+            faces,
         })
     }
 
@@ -118,11 +142,21 @@ impl Scales {
                 Slot::None => Value::Null,
             })
             .collect();
-        serde_json::json!({ "revision": self.revision, "values": values, "families": self.families.iter().map(|name| name.as_deref()).collect::<Vec<_>>() })
+        let faces: Vec<Value> = self
+            .faces
+            .iter()
+            .map(|face| match face {
+                None => Value::Null,
+                Some(Face::Declared(name)) => (&**name).into(),
+                Some(Face::Files(files)) => files.iter().map(|file| &**file).collect(),
+            })
+            .collect();
+        serde_json::json!({ "revision": self.revision, "values": values, "families": faces })
     }
 
     /// The host's `scales` push: `{revision, values, families}`, one value per slot and the
-    /// `sans`, `serif` and `mono` faces (`null` for the platform's).
+    /// `sans`, `serif` and `mono` faces: a declared family, a list of files, or `null` for the
+    /// platform's.
     pub fn decode(pushed: &Value) -> Result<Scales, String> {
         let invalid = || "VIEW_ENVIRONMENT: invalid scales".to_string();
         let revision = pushed["revision"].as_u64().ok_or_else(invalid)?;
@@ -151,18 +185,22 @@ impl Scales {
             })
             .collect::<Option<_>>()
             .ok_or_else(invalid)?;
-        let families = pushed["families"]
+        let faces = pushed["families"]
             .as_array()
             .filter(|families| families.len() == 3)
             .and_then(|families| {
-                let mut out: crate::text::shape::ThemeFamilies = Default::default();
+                let mut out = Faces::default();
                 for (slot, family) in out.iter_mut().zip(families) {
                     *slot = match family {
                         Value::Null => None,
                         Value::String(name)
                             if (1..=64).contains(&name.len()) && !name.contains(',') =>
                         {
-                            Some(Arc::from(name.as_str()))
+                            Some(Face::Declared(name.as_str().into()))
+                        }
+                        Value::Array(files) if !files.is_empty() => {
+                            let files = files.iter().map(|file| file.as_str().map(Arc::from));
+                            Some(Face::Files(files.collect::<Option<_>>()?))
                         }
                         _ => return None,
                     };
@@ -173,13 +211,13 @@ impl Scales {
         Ok(Scales {
             revision,
             slots,
-            families,
+            faces,
         })
     }
 
     /// The pack's faces for `sans`, `serif` and `mono`.
-    pub fn families(&self) -> &crate::text::shape::ThemeFamilies {
-        &self.families
+    pub fn faces(&self) -> &Faces {
+        &self.faces
     }
 
     /// The small control radius rings around text take.

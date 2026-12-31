@@ -45,6 +45,11 @@ impl ViewSession {
         self.renderer.clear_text_cache();
         self.retained = None;
         crate::layout::list_layout::invalidate_measurements(&mut self.lists);
+        self.refont_canvases()
+    }
+
+    /// Canvases measure and draw their text in the page's fonts of now.
+    pub(super) fn refont_canvases(&mut self) -> Result<(), String> {
         self.canvas_measure
             .lock()
             .unwrap_or_else(|e| e.into_inner())

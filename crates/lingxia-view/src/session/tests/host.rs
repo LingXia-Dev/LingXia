@@ -6295,7 +6295,8 @@ fn an_lxapp_pack_paints_the_first_presented_frame() {
     let pack = serde_json::from_value(serde_json::json!(
         {"name": "brand", "version": 1, "accent": {"seed": "#0f9d58", "derive": true}}))
     .unwrap();
-    lingxia_theme::set_app_pack(key, Some(pack));
+    let worn = lingxia_theme::Worn::new(pack, Default::default());
+    lingxia_theme::set_app_theme(key, Some(worn));
     let worker = ViewWorker::shared(key).unwrap();
     let platform = Platform::new(&[&worker]);
     let host = platform.host(
@@ -6324,7 +6325,7 @@ fn an_lxapp_pack_paints_the_first_presented_frame() {
     drop(host);
     drop(platform);
     drop(worker);
-    lingxia_theme::set_app_pack(key, None);
+    lingxia_theme::set_app_theme(key, None);
 }
 
 #[test]
@@ -6333,7 +6334,8 @@ fn a_page_on_a_fresh_worker_reads_the_pack_its_outgoing_worker_left() {
     let pack = serde_json::from_value(serde_json::json!(
         {"name": "brand", "version": 1, "accent": {"seed": "#0f9d58", "derive": true}}))
     .unwrap();
-    lingxia_theme::set_app_pack(key, Some(pack));
+    let worn = lingxia_theme::Worn::new(pack, Default::default());
+    lingxia_theme::set_app_theme(key, Some(worn));
     let argb = |[r, g, b, a]: [u8; 4]| u32::from_be_bytes([a, r, g, b]);
     let builtin = argb(crate::theme::Palette::builtin(false).role(lingxia_theme::Role::Accent));
     // A relaunch: the old stack and its worker go before the new page's host starts a worker.
@@ -6364,7 +6366,7 @@ fn a_page_on_a_fresh_worker_reads_the_pack_its_outgoing_worker_left() {
     drop(host);
     drop(platform);
     drop(worker);
-    lingxia_theme::set_app_pack(key, None);
+    lingxia_theme::set_app_theme(key, None);
 }
 
 #[test]

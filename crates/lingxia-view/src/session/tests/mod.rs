@@ -36,6 +36,7 @@ mod spotlight;
 mod std_timers;
 mod surface_lines;
 mod task;
+mod theme_fonts;
 #[cfg(feature = "gpu")]
 mod video;
 #[cfg(feature = "gpu")]

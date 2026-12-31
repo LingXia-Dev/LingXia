@@ -16,6 +16,9 @@ mod sealed;
 pub mod semantics;
 pub mod session;
 pub mod svg;
+#[cfg(test)]
+#[path = "../tests/support/font.rs"]
+pub(crate) mod test_font;
 pub mod text;
 pub mod theme;
 pub mod webgpu;

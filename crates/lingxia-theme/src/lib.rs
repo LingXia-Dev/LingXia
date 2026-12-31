@@ -43,21 +43,21 @@ pub fn default_pack() -> Pack {
     DEFAULT.clone()
 }
 
-static APP_PACKS: LazyLock<Mutex<HashMap<String, Pack>>> = LazyLock::new(Default::default);
+static APP_THEMES: LazyLock<Mutex<HashMap<String, Worn>>> = LazyLock::new(Default::default);
 
-/// Sets or clears the pack an lxapp bundles, keyed by its app session's View worker key,
-/// before its pages are created; page hosts read it at creation.
-pub fn set_app_pack(key: &str, pack: Option<Pack>) {
-    let mut packs = APP_PACKS.lock().unwrap_or_else(|p| p.into_inner());
-    match pack {
-        Some(pack) => packs.insert(key.to_owned(), pack),
-        None => packs.remove(key),
+/// Sets or clears the theme of an lxapp's pages, keyed by its app session's View worker key,
+/// before they are created; page hosts read it at creation.
+pub fn set_app_theme(key: &str, theme: Option<Worn>) {
+    let mut themes = APP_THEMES.lock().unwrap_or_else(|p| p.into_inner());
+    match theme {
+        Some(theme) => themes.insert(key.to_owned(), theme),
+        None => themes.remove(key),
     };
 }
 
-/// The pack registered for `key`, if any.
-pub fn app_pack(key: &str) -> Option<Pack> {
-    APP_PACKS
+/// The theme registered for `key`, if any.
+pub fn app_theme(key: &str) -> Option<Worn> {
+    APP_THEMES
         .lock()
         .unwrap_or_else(|p| p.into_inner())
         .get(key)

@@ -34,4 +34,5 @@ pub(crate) mod shape;
 pub(crate) mod style;
 #[cfg(test)]
 mod tests;
+pub(crate) mod theme_fonts;
 pub(crate) mod words;

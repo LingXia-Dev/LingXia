@@ -307,11 +307,13 @@ fn keys(lang: &str) -> Vec<(Script, Option<Language>)> {
 /// stays sorted for binary search.
 pub(crate) const HIDDEN_HVGL: [u8; 4] = *b"hvgk";
 
-/// Maps a face file for registration. fontique drops every face carrying an `hvgl` table, since
-/// it cannot outline them; our renderer outlines those through the platform, so such a file is
-/// mapped copy-on-write and the table renamed, which copies only the directory's pages.
-fn map_face_file(file: &std::fs::File) -> Option<parley::fontique::Blob<u8>> {
-    // SAFETY: system font files are read-only for the life of the process.
+/// Maps a face file for registration, one nobody writes over. fontique drops every face carrying
+/// an `hvgl` table, since it cannot outline them; our renderer outlines those through the
+/// platform, so such a file is mapped copy-on-write and the table renamed, which copies only the
+/// directory's pages.
+pub(crate) fn map_face_file(file: &std::fs::File) -> Option<parley::fontique::Blob<u8>> {
+    // SAFETY: system font files are read-only for the life of the process; a theme's are named by
+    // their content and only ever put in place whole.
     let data = unsafe { memmap2::Mmap::map(file) }.ok()?;
     if hvgl_records(&data).is_empty() {
         return Some(parley::fontique::Blob::new(std::sync::Arc::new(data)));
@@ -375,7 +377,12 @@ pub fn family_name(path: &Path, index: u32) -> Option<String> {
     let file = std::fs::File::open(path).ok()?;
     // SAFETY: system font files are read-only for the life of the process.
     let data = unsafe { memmap2::Mmap::map(&file) }.ok()?;
-    let font = FontRef::from_index(&data, index).ok()?;
+    family_of(&data, index)
+}
+
+/// [`family_name`] of the face at `index` of a file's `data`.
+pub(crate) fn family_of(data: &[u8], index: u32) -> Option<String> {
+    let font = FontRef::from_index(data, index).ok()?;
     [StringId::TYPOGRAPHIC_FAMILY_NAME, StringId::FAMILY_NAME]
         .into_iter()
         .find_map(|id| font.localized_strings(id).english_or_first())
