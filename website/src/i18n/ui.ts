@@ -51,7 +51,7 @@ export const ui = {
       shotAlt: 'The packing list this code draws',
       shotTitle: 'Packing list',
       drawTitle: 'One page, on each system’s graphics API.',
-      drawDesc: 'No browser and no DOM, so a page is laid out the same everywhere, in each system’s own fonts.',
+      drawDesc: 'No browser and no DOM, so a page is laid out the same everywhere. Bundle your brand’s font, or keep each system’s own.',
       modes: [
         { title: 'GPU, with a CPU fallback', desc: 'The default on every platform. Where no GPU is usable, LingXia’s own CPU renderer draws the same page.' },
         { title: 'CPU only', desc: 'Leave the GPU renderer out for a smaller library. Heavy animation runs slower. On Android today; the other platforms are planned for 0.42.', code: 'android:\n  gpu: false' },
@@ -369,7 +369,7 @@ export const ui = {
       shotAlt: '这段代码画出的行李清单',
       shotTitle: '行李清单',
       drawTitle: '同一个页面，直通各系统的图形接口。',
-      drawDesc: '没有浏览器，也没有 DOM，页面在各平台上布局一致，文字使用系统自带字体。',
+      drawDesc: '没有浏览器，也没有 DOM，页面在各平台上布局一致。可以打包自己的品牌字体，不设置就用系统字体。',
       modes: [
         { title: 'GPU 绘制，CPU 兜底', desc: '所有平台的默认方式。没有可用的 GPU 时，由 LingXia 自己的 CPU 渲染器绘制同样的页面。' },
         { title: '仅用 CPU', desc: '不带 GPU 渲染器，库体积更小，复杂动画会慢一些。Android 现已支持，其他平台计划在 0.42 支持。', code: 'android:\n  gpu: false' },
