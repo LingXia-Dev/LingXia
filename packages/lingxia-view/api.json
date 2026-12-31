@@ -9423,8 +9423,8 @@
     },
     {
       "name": "WebViewBlockedEvent",
-      "summary": "A navigation the host canceled: an address outside trustedDomains, or a scheme other than https.",
-      "description": "A navigation the host canceled: an address outside trustedDomains, or a scheme other than https.",
+      "summary": "A navigation the host canceled: an address outside the hosts granted to the lxapp, or a scheme other than https.",
+      "description": "A navigation the host canceled: an address outside the hosts granted to the lxapp, or a scheme other than https.",
       "source": "src/generated/authoring.d.ts:618",
       "kind": "interface",
       "fields": [
@@ -12018,7 +12018,7 @@
           "name": "onBlocked",
           "type": "(event: WebViewBlockedEvent) => void",
           "required": false,
-          "doc": "Called with a navigation the host canceled: outside trustedDomains, or not https."
+          "doc": "Called with a navigation the host canceled: outside the hosts granted to the lxapp, or not https."
         },
         {
           "name": "onError",
@@ -14800,7 +14800,7 @@
         {
           "type": "(event: WebViewBlockedEvent) => void",
           "required": false,
-          "doc": "Called with a navigation the host canceled: outside trustedDomains, or not https.",
+          "doc": "Called with a navigation the host canceled: outside the hosts granted to the lxapp, or not https.",
           "elements": [
             "webview"
           ]

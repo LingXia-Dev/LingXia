@@ -614,7 +614,7 @@ export interface WebViewErrorEvent extends TimeStamped { readonly error: WebView
 export interface WebViewLoadEvent extends TimeStamped { readonly url: string; readonly title: string }
 /** `data` is what the page passed to `window.lingxia.postMessage`; the host fills `origin` ("lxapp" for a packaged or `lx://` file). */
 export interface WebViewMessageEvent extends TimeStamped { readonly data: unknown; readonly origin: string }
-/** A navigation the host canceled: an address outside trustedDomains, or a scheme other than https. */
+/** A navigation the host canceled: an address outside the hosts granted to the lxapp, or a scheme other than https. */
 export interface WebViewBlockedEvent extends TimeStamped { readonly url: string }
 /**
  * What the box of a `<webview>` shows. `idle`: no `<webview>` shows this handle. `pending`: nothing on screen yet: the
@@ -3157,7 +3157,7 @@ export type WebviewProps = Omit<Props, "style" | "children" | "role"> & { role?:
   /** Called when it enters or leaves full screen. */ onFullscreenChange?: (event: FullscreenChangeEvent) => void;
   /** Called when a page has loaded, with its address and title. */ onLoad?: (event: WebViewLoadEvent) => void;
   /** Called with what the web page posts through `window.lingxia.postMessage`. */ onMessage?: (event: WebViewMessageEvent) => void;
-  /** Called with a navigation the host canceled: outside trustedDomains, or not https. */ onBlocked?: (event: WebViewBlockedEvent) => void;
+  /** Called with a navigation the host canceled: outside the hosts granted to the lxapp, or not https. */ onBlocked?: (event: WebViewBlockedEvent) => void;
   /** Called when a page fails to load. */ onError?: (event: WebViewErrorEvent) => void;
 };
 export type CanvasStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Accent;

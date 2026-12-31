@@ -513,7 +513,7 @@ Children: none. Not allowed inside a pressable control (`VIEW_BUTTON`). Moves li
 | `onFullscreenChange` | `(event: FullscreenChangeEvent) => void` |  | Called when it enters or leaves full screen. |
 | `onLoad` | `(event: WebViewLoadEvent) => void` |  | Called when a page has loaded, with its address and title. |
 | `onMessage` | `(event: WebViewMessageEvent) => void` |  | Called with what the web page posts through `window.lingxia.postMessage`. |
-| `onBlocked` | `(event: WebViewBlockedEvent) => void` |  | Called with a navigation the host canceled: outside trustedDomains, or not https. |
+| `onBlocked` | `(event: WebViewBlockedEvent) => void` |  | Called with a navigation the host canceled: outside the hosts granted to the lxapp, or not https. |
 | `onError` | `(event: WebViewErrorEvent) => void` |  | Called when a page fails to load. |
 
 `handlesDrags`: the web page handles its own drags (a map, a canvas); a drag starting on it never passes to the page. Off by default. When the screen takes a drag the page had started, the page gets `pointercancel` and `touchcancel`; on HarmonyOS they are synthetic (`isTrusted` false), and the page's own overflow scrolling, fixed when the finger lands, keeps scrolling.

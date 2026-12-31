@@ -625,7 +625,7 @@ export interface WebViewErrorEvent extends TimeStamped { readonly error: WebView
 export interface WebViewLoadEvent extends TimeStamped { readonly url: string; readonly title: string }
 /** `data` is what the page passed to `window.lingxia.postMessage`; the host fills `origin` ("lxapp" for a packaged or `lx://` file). */
 export interface WebViewMessageEvent extends TimeStamped { readonly data: unknown; readonly origin: string }
-/** A navigation the host canceled: an address outside trustedDomains, or a scheme other than https. */
+/** A navigation the host canceled: an address outside the hosts granted to the lxapp, or a scheme other than https. */
 export interface WebViewBlockedEvent extends TimeStamped { readonly url: string }
 /**
  * What the box of a `<webview>` shows. `idle`: no `<webview>` shows this handle. `pending`: nothing on screen yet: the

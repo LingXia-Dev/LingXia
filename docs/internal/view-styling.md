@@ -131,8 +131,8 @@ inline start (offset 0 = right edge) and advances leftward.
 `docs/view/reference/variants.md` (generated) lists every supported variant and the elements
 it applies to. Each paint-only state lowers to its own wire field (`focusStyle`, `pressedStyle`,
 `hoverStyle`, `focusVisibleStyle`, `focusWithinStyle`, `groupPressedStyle`, `hasCheckedStyle`, …);
-`starting:`/`exit:` lower to `startingStyle`/`exitStyle`; `disabled:` replaces
-the base cascade; `data-*` resolves in the isolate at render, so it may set any utility.
+`starting:`/`exit:` lower to `startingStyle`/`exitStyle`; `disabled:` and
+`read-only:` ship the whole style of that state, the base with their rules over it; `data-*` resolves in the isolate at render, so it may set any utility.
 
 Paint properties are color, background color/image, opacity, border color,
 box shadow, placeholder color and static transforms. Native applies state deltas to a copy after
