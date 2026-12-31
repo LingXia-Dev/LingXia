@@ -103,7 +103,8 @@ thumbnail's memory.
 `onError` tells you; show something in its place. Trying again needs a change, so raise `retryKey`, as the
 first example does. `errorText(e.error)` is a sentence you can show.
 
-`placeholder="images/blank.png"` shows another picture until then, and if loading fails.
+`placeholder="images/blank.png"` shows another picture until this one has loaded, and if
+loading fails.
 
 `onLoad` tells you when the picture is on screen. Each fires once for a given `src` and `retryKey`.
 

@@ -67,7 +67,7 @@ Mark the parts a listener would want to jump to or count:
 - `role="list"` on a list and `role="listitem"` on each item.
 
 Buttons, fields, pictures and text have their roles already. Tabs, menus, trees and other composed controls
-need more; [Liuli's components](https://www.npmjs.com/package/@liulidesign/core) do it for you. To build one
+need more; [Liuli's components](https://www.lingxia.app/guide/design-system/) do it for you. To build one
 yourself, see [the roles below](#roles).
 
 ## Say when something changed

@@ -136,9 +136,9 @@ Put a prefix before a class to use it only sometimes:
 | `focus-within:`, `has-focus:` | it or something inside has focus |
 | `group-active:` | the control around it, marked `group`, is pressed |
 
-`active:`, `hover:`, `focus:`, `has-*` and `group-active:` can change colors, opacity, shadow and transforms,
-but not size or spacing. `disabled:` and `data-*` can change anything. Otherwise, decide in TypeScript and choose
-the class.
+Prefixes for a press, a pointer or focus, and `has-*`, change only colors, opacity, shadow and transforms, not
+size or spacing. The others can change anything, except `placeholder:`, which takes only a text color. For the
+rest, decide in TypeScript and choose the class.
 
 ## Move, turn and scale
 

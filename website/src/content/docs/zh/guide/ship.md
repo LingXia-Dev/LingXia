@@ -32,8 +32,8 @@ iOS 和 macOS 应用要在 Mac 上构建，Windows 应用要在 Windows 上构�
 | Android | 一个密钥库，用 `keytool` 生成一次，应用存在多久就用多久 |
 | iOS | Apple 开发者账号 |
 | macOS | Developer ID 证书，以及公证用的 App Store Connect 密钥 |
-| Windows | 代码签名证书 |
-| HarmonyOS | AppGallery Connect 的证书和配置文件 |
+| Windows | 代码签名证书，自行分发时需要；上架 Microsoft Store 时由商店签名 |
+| HarmonyOS | AppGallery Connect 的 Connect API 客户端。用 `lingxia account login harmony` 登录后，证书和配置文件由命令行工具生成 |
 
 `lingxia account login apple` 会把 Apple 凭据存在你的电脑上，不进项目。Android 的密钥库路径和密码写在 `android/keystore.properties` 里，git 会忽略它。
 
@@ -63,6 +63,6 @@ lingxia build --env prod --release    # 和用户拿到的一样
 
 ## 发布之前
 
-1. 在真实手机上跑一遍测试：`lxdev test`。
+1. 在真实手机上跑一遍测试：先运行 `lingxia dev -p ios`（或 `android`），再在另一个终端运行 `lxdev test`。
 2. 每个页面都看一遍深色模式、大字号，以及你支持的每种语言。
 3. 把打包好的文件装到一台干净的设备上，打开看看。

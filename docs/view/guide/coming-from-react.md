@@ -148,7 +148,7 @@ Tailwind classes and `style` are all there is: no CSS files, modules, CSS-in-JS 
 ## Libraries
 
 React component libraries do not work, since they draw DOM. Plain TypeScript libraries do, if they need no DOM. For ready-made components, use
-[Liuli](https://www.npmjs.com/package/@liulidesign/core), LingXia's component library.
+[Liuli](https://www.lingxia.app/guide/design-system/), LingXia's component library.
 
 ## Details
 

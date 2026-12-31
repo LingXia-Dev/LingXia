@@ -147,6 +147,17 @@ nav.sidebar a[aria-current='page']:is(:hover, :focus) {
 }
 @media (max-width: 50rem) {
   .sl-markdown-content td code {
-    overflow-wrap: break-word;
+    overflow-wrap: anywhere;
   }
+  /* Wide enough that a short name such as useChannel stays whole */
+  .sl-markdown-content td:first-child {
+    min-width: 7.5rem;
+  }
+}
+.sl-markdown-content :is(h2, h3) code:not(:where(.not-content *)) {
+  background: none;
+  padding: 0;
+}
+.refused .expressive-code .title::after {
+  border-top-color: #e5484d !important;
 }

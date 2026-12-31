@@ -66,7 +66,7 @@ export const ui = {
       cta: 'Read the View guide',
     },
     look: {
-      title: 'Glass where it floats. Your colours everywhere.',
+      title: 'Glass where it floats. Your colors everywhere.',
       subtitle: 'Bars, menus and buttons over your content can be Liquid Glass, on every platform. What people read stays solid.',
       glassAlt: 'Three glass player buttons over a lake at night, close enough to flow into each other',
       glass: [
@@ -74,22 +74,22 @@ export const ui = {
         { title: 'Adapts to what is behind it', desc: 'Glass adapts to bright and dark content, which helps labels stay readable while the page scrolls.' },
         { title: 'Turns solid when it should', desc: 'People who ask for less transparency or more contrast get solid fills. So do devices that cannot afford glass.' },
       ],
-      themeTitle: 'One colour is a theme.',
-      themeDesc: 'Light, dark and high contrast are derived from it. Every pair of colours is checked before you ship.',
-      themeLabel: 'Accent colour',
+      themeTitle: 'One color is a theme.',
+      themeDesc: 'Light, dark and high contrast are derived from it. Every pair of colors is checked before you ship.',
+      themeLabel: 'Accent color',
       themes: { teal: 'Lake', ember: 'Ember', violet: 'Heather', blue: 'Glacier' },
       play: 'Play the film',
       pause: 'Pause the film',
       themeAltDark: 'The same planner in dark',
-      themeAlt: 'A walk planner in the chosen accent colour: chart, slider, switch and button',
-      own: 'People can make it theirs, too: a settings page can offer colours, corners and glass, live. A colour that would be hard to read is adjusted.',
+      themeAlt: 'A walk planner in the chosen accent color: chart, slider, switch and button',
+      own: 'People can make it theirs, too: a settings page can offer colors, corners and glass, live. A color that would be hard to read is adjusted.',
       code: 'theme.json',
       cta: 'Theme guide',
     },
     liuli: {
       title: '{n} components, ready for real screens.',
       subtitle:
-        'Liuli (琉璃) covers forms, navigation, tables, overlays, conversation, charts and documents. It takes its colours from your theme, adapts from phone to desktop, and compiles from TSX source with your pages.',
+        'Liuli (琉璃) covers forms, navigation, tables, overlays, conversation, charts and documents. It takes its colors from your theme, adapts from phone to desktop, and compiles from TSX source with your pages.',
       status: 'Version {v}',
       light: 'Light',
       dark: 'Dark',
@@ -197,7 +197,7 @@ export const ui = {
       tiles: [
         { title: 'Text that behaves', desc: 'The caret, selection, undo and paste of the system’s own fields, with a finger, a mouse or a keyboard.', alt: 'A journal entry being written, with the caret in the text' },
         { title: 'Lists that stay smooth', desc: 'Virtualized rows, sticky headers and pull to refresh, with glass bars passing over them.', alt: 'A record shop: covers in two columns under a glass player bar' },
-        { title: 'Languages, live', desc: 'Message catalogues, right-to-left layout and dates in the reader’s own form, switched without a restart.', alt: 'A calendar page in Chinese' },
+        { title: 'Languages, live', desc: 'Message catalogs, right-to-left layout and dates in the reader’s own form, switched without a restart.', alt: 'A calendar page in Chinese' },
       ],
       items: [
         { title: 'Motion', desc: 'Springs, enter and exit, layout motion' },
@@ -237,7 +237,7 @@ export const ui = {
       saveTitle: 'What a save does',
       saves: [
         { what: 'A page', then: 'Swaps in place. State and scroll position stay.' },
-        { what: 'A theme', then: 'Recolours every open page, without a rebuild.' },
+        { what: 'A theme', then: 'Recolors every open page, without a rebuild.' },
         { what: 'Logic', then: 'Restarts that lxapp only. The window stays.' },
         { what: 'A mistake', then: 'The last good page keeps running, and shows the error.' },
       ],

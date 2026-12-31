@@ -32,8 +32,8 @@ Every system wants to know who made an app. Development builds are signed for te
 | Android | A keystore you make once with `keytool`, and keep for the life of the app |
 | iOS | An Apple Developer account |
 | macOS | A Developer ID certificate, and an App Store Connect key for notarization |
-| Windows | A code-signing certificate |
-| HarmonyOS | A certificate and a profile from AppGallery Connect |
+| Windows | A code-signing certificate, for apps you hand out yourself. The Microsoft Store signs for you |
+| HarmonyOS | A Connect API client from AppGallery Connect. `lingxia account login harmony` stores it, and the CLI makes the certificate and profile |
 
 `lingxia account login apple` stores Apple credentials on your computer, outside the project. For Android, put the keystore's path and passwords in `android/keystore.properties`, which git ignores.
 
@@ -63,6 +63,6 @@ Updates from a server are signed. You [make a key pair](https://github.com/LingX
 
 ## Before you ship
 
-1. Run your tests on a real phone: `lxdev test`.
+1. Run your tests on a real phone: start `lingxia dev -p ios` (or `android`), then `lxdev test` in a second terminal.
 2. Look at every page in dark mode, with large text and in each language you offer.
 3. Install the packaged file itself on a clean device and open it.

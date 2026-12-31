@@ -29,7 +29,7 @@ lingxia new my-app -t native-app -p ios,android \
 
 你应用的首页本身就是一个 lxapp，它还能打开更多 lxapp，就像大型聊天和支付应用打开小程序那样。
 
-<Shots width="15rem" shots={[{ src: host, alt: '商店 lxapp 从下方升起，盖在打开它的应用上', note: '从首页打开的商店。两个都是 lxapp，代码和数据各自独立。' }]} />
+<Shots width="15rem" shots={[{ src: host, alt: '唱片店 lxapp 从下方升起，盖在打开它的应用上', note: '从首页打开的唱片店。两个都是 lxapp，代码和数据各自独立。' }]} />
 
 ```ts
 lx.nav.open({ app: 'record-shop' }, { placement: 'sheet' });
@@ -39,7 +39,7 @@ lx.nav.open({ app: 'record-shop' }, { placement: 'sheet' });
 
 这样做的好处：
 
-- **分开发布。** 每个 lxapp 有自己的版本。更新商店，不必重新发布整个应用。
+- **分开发布。** 每个 lxapp 有自己的版本。发布新版唱片店，不必重新发布整个应用。
 - **按需加载。** lxapp 可以随宿主自带，也可以在第一次打开时下载。
 - **互相隔离。** 逻辑、存储和文件各是各的，谁也读不到别人的数据。你还可以限制每个 lxapp 能访问哪些服务器。
 - **由你做主。** 只有你的首页，也就是 [Control app](../control-app/)（主控应用），才能操作整个产品。
@@ -55,7 +55,7 @@ resources:
 
 如果有[更新服务器](../ship/)，可以不写 `path`，这个 lxapp 就在第一次打开时再下载。
 
-正在使用的 lxapp 不会被中途替换。新版本等到下次启动才生效。
+正在使用的 lxapp 不会被中途替换。新版本等到下次启动才生效；准备好时，LingXia 会询问是否重启。
 
 ## 什么时候需要原生代码
 

@@ -15,24 +15,40 @@ no background:
 ```tsx
 import { useLocal } from '@lingxia/view';
 
+const photos = ['lake', 'forest', 'pier', 'dunes'];
+
 export function render() {
   const saved = useLocal(false);
   return (
-    <view className="absolute bottom-4 self-center flex-row gap-2 rounded-full
-      glass-regular p-2">
-      <button
-        className="rounded-full bg-transparent px-4 py-2 text-text"
-        onClick={() => saved.set(false)}
-      >
-        Cancel
-      </button>
-      <button
-        className="rounded-full bg-transparent px-4 py-2 text-text"
-        onClick={() => saved.set(true)}
-      >
-        Save
-      </button>
-    </view>
+    <page>
+      <scroll className="grow">
+        <view className="gap-2 p-2 pb-24">
+          {photos.map(photo => (
+            <image
+              key={photo}
+              src={`https://images.example.com/${photo}.jpg`}
+              alt={photo}
+              className="w-full aspect-video rounded-xl object-cover"
+            />
+          ))}
+        </view>
+      </scroll>
+      <view className="fixed bottom-4 self-center flex-row gap-2 rounded-full
+        glass-regular p-2">
+        <button
+          className="rounded-full px-4 py-2 text-text"
+          onClick={() => saved.set(false)}
+        >
+          Cancel
+        </button>
+        <button
+          className="rounded-full px-4 py-2 text-text"
+          onClick={() => saved.set(true)}
+        >
+          Save
+        </button>
+      </view>
+    </page>
   );
 }
 ```
@@ -47,8 +63,8 @@ Liuli components paint their own background, so they have a prop instead:
   `JumpToLatest`.
 
 The device decides whether it draws glass or a solid fill, and a page cannot ask. Check that labels, focus
-rings and selected states read well in both. Tests can ask for one:
-`t.app.view.environment({ glass: 'solid' })`.
+rings and selected states read well in both. Tests can ask for either:
+`t.app.view.environment({ glass: 'solid' })` or `{ glass: 'glass' }`.
 
 ## Details
 
@@ -76,7 +92,7 @@ its pixels in tests.
 - Glass without asking: menus, pickers, action sheets and alerts, from Liuli and from `lx.ui`, and the panel
   of a `<select>` or of a date or time `<input>`. The field stays solid.
 - It may be glass: the pressed thumb of a `Switch` or `Slider`, and an `immersive` tab bar over a GPU page.
-- Everything else is solid, also a toast, a tooltip and a command palette.
+- Everything else is solid until you ask for glass, also a toast, a tooltip and a command palette.
 - A `Menu` with a `header` or `footer` is solid, because your content might not read well on glass. `glass`
   keeps it glass if that content is plain `text-text`; `glass={false}` makes any `Menu` solid.
 - A `full` dialog and an inline `CommandPalette` stay solid. In a glass dialog the main button stays
@@ -94,7 +110,7 @@ its pixels in tests.
   medium weight or more. Check see-through text, gradients and images over bright and dark content. Labels
   that need opposite backgrounds need separate surfaces. Over bright photos, put a dim layer under
   `glass-clear`.
-- Do not put glass on glass: it is drawn as a plain fill, as it is in a rotated or unevenly scaled box. In a
+- Do not put glass on glass: it is drawn as a plain fill. So is glass in a rotated or unevenly scaled box. In a
   glass toolbar give Liuli buttons `variant="ghost"`. In a glass `TopBar` they are `ghost` unless you say
   otherwise, and a `SegmentedControl` tints the glass by itself.
 - `glass-*` takes the place of `backdrop-blur-*` on the same element.

@@ -131,7 +131,7 @@ export function render({ data, actions }: View) {
 
 ## Style it
 
-Use Tailwind classes. For colour, prefer names that say what a thing is, such as `bg-surface`, `text-muted` or `border-line`, over fixed colours: they follow your theme, dark mode and high contrast. The build checks every class and tells you about any it cannot draw.
+Use Tailwind classes. For color, prefer names that say what a thing is, such as `bg-surface`, `text-muted` or `border-line`, over fixed colors: they follow your theme, dark mode and high contrast. The build checks every class and tells you about any it cannot draw.
 
 ## Everyone can use it
 
