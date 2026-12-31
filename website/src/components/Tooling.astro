@@ -1,4 +1,7 @@
 ---
+import appearance from '../../../design/icons/svg/icon_appearance_light.svg?raw';
+import rotate from '../../../design/icons/svg/icon_rotate.svg?raw';
+import gear from '../../../design/icons/svg/icon_browser_settings.svg?raw';
 import SectionHeading from './SectionHeading.astro';
 import Clauses from './Clauses.astro';
 import Icon from './Icon.astro';
@@ -28,6 +31,8 @@ const after = before.replace('rounded-xl bg-surface', 'rounded-full bg-accent-so
 if (after === before) throw new Error('capture/pages/packing no longer has the line the save sequence edits');
 const states = [{ id: 'before', code: before }, { id: 'after', code: after }];
 const s = t.dev.stage;
+/** The Runner's own toolbar icons, in its order: appearance, rotate, inspector. */
+const runnerIcons = [appearance, rotate, gear].map((svg) => svg.replaceAll('#666666', 'currentColor')).join('');
 ---
 
 <section id="development" class="section tooling">
@@ -53,7 +58,7 @@ const s = t.dev.stage;
         </figure>
       </div>
       <div class="runner">
-        <div class="runner-bar" aria-hidden="true"><i></i><i></i><span>{s.device} ⌄</span></div>
+        <div class="runner-bar" aria-hidden="true"><i></i><i></i><span>{s.device}<svg viewBox="0 0 10 6"><path d="m1 1 4 4 4-4" /></svg></span><b set:html={runnerIcons} /></div>
         {states.map((state) => <Phone src={frame(`save-${state.id}-${lang}`)} alt={s.alt} title={t.view.shotTitle} sizes="21rem" class={`is-${state.id}`} />)}
       </div>
     </div>
@@ -218,6 +223,26 @@ const s = t.dev.stage;
     background: #ff5f57;
   }
   .pane-bar i:nth-child(2),
+  .runner-bar span svg {
+    display: inline-block;
+    width: 0.55rem;
+    margin-left: 0.35rem;
+    vertical-align: middle;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+  }
+  .runner-bar b {
+    position: absolute;
+    right: 0.8rem;
+    display: flex;
+    gap: 0.6rem;
+    color: rgb(255 255 255 / 0.7);
+  }
+  .runner-bar b :global(svg) {
+    width: 0.95rem;
+    height: 0.95rem;
+  }
   .runner-bar i:nth-child(2) {
     background: #febc2e;
   }
@@ -305,6 +330,9 @@ const s = t.dev.stage;
       border-bottom: 1px solid rgb(255 255 255 / 0.2);
     }
   }
+  .runner {
+    container-type: inline-size;
+  }
   .runner-bar {
     position: relative;
     margin-bottom: 0.7rem;
@@ -317,6 +345,14 @@ const s = t.dev.stage;
     margin-right: 2.1rem;
     text-align: center;
     font-weight: 600;
+  }
+  @container (max-width: 18rem) {
+    .runner-bar span {
+      margin-right: 4.4rem;
+    }
+    .runner-bar b {
+      gap: 0.4rem;
+    }
   }
   .get {
     display: grid;
