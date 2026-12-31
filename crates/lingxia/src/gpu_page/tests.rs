@@ -495,16 +495,16 @@ fn hot_swap_matches_routes_with_or_without_module_extension() {
 }
 
 #[test]
-fn an_app_pack_outlives_the_pages_a_relaunch_replaces() {
+fn an_app_theme_outlives_the_pages_a_relaunch_replaces() {
     let factory: Arc<dyn NativeFactory> = Arc::new(Factory::default());
-    let worker = "pack-holders:1";
-    let pack = || bundled_pack(r##"{"name":"brand","version":1}"##);
+    let worker = "theme-holders:1";
+    let theme = || Some(named("brand"));
     let lease = |token| {
         Lease::new(
             token,
             format!("page-{token}"),
             worker.into(),
-            pack,
+            theme,
             no_chunks(),
             "lx://lxapp/test/".into(),
             factory.clone(),
@@ -516,25 +516,13 @@ fn an_app_pack_outlives_the_pages_a_relaunch_replaces() {
     old.dispose();
     assert!(
         lingxia_theme::app_theme(worker).is_some(),
-        "the new page keeps the pack"
+        "the new page keeps the theme"
     );
     drop(new);
     assert!(
         lingxia_theme::app_theme(worker).is_none(),
-        "the pack ends with the session's last page"
+        "the theme ends with the session's last page"
     );
-}
-
-#[test]
-fn a_bundled_pack_parses_and_a_malformed_one_is_skipped() {
-    assert_eq!(
-        bundled_pack(r##"{"name":"brand","version":1}"##)
-            .unwrap()
-            .name,
-        "brand"
-    );
-    assert!(bundled_pack("{").is_none());
-    assert!(bundled_pack(r#"{"name":"x","version":1,"extra":true}"#).is_none());
 }
 
 #[test]
@@ -603,25 +591,24 @@ fn a_screenshot_waits_for_a_revealed_pages_first_frame_and_gives_up_with_the_sam
     assert!(started.elapsed() < std::time::Duration::from_millis(500));
 }
 
+fn named(name: &str) -> lingxia_theme::Worn {
+    let pack = lingxia_theme::Pack {
+        name: name.into(),
+        ..lingxia_theme::default_pack()
+    };
+    lingxia_theme::Worn::new(pack, Default::default())
+}
+
 #[test]
 fn a_saved_theme_reaches_the_view_as_a_theme_update() {
     let factory = Arc::new(Factory::default());
     let (endpoint, shell, _) = endpoint(&factory, "theme-push");
     endpoint
         .update_environment(PageViewEnvironment::Theme {
-            pack: r#"{"name":"brand","version":1}"#.into(),
+            worn: Box::new(named("brand")),
             revision: 2,
         })
         .unwrap();
-    assert!(
-        endpoint
-            .update_environment(PageViewEnvironment::Theme {
-                pack: "{".into(),
-                revision: 3,
-            })
-            .is_err(),
-        "a pack that is not JSON never reaches the View"
-    );
     assert_eq!(shell.calls(), [r#"environment "theme""#]);
 }
 
@@ -636,11 +623,8 @@ fn a_late_page_update_cannot_replace_a_newer_workers_seed() {
             format!("page-{token}"),
             worker.into(),
             || {
-                assert!(PACK_HOLDERS.try_lock().is_err());
-                Some(lingxia_theme::Pack {
-                    name: name.into(),
-                    ..lingxia_theme::default_pack()
-                })
+                assert!(THEME_HOLDERS.try_lock().is_err());
+                Some(named(name))
             },
             no_chunks(),
             "lx://lxapp/test/".into(),
@@ -652,7 +636,7 @@ fn a_late_page_update_cannot_replace_a_newer_workers_seed() {
     let _second = create("second");
     first
         .update_environment(PageViewEnvironment::Theme {
-            pack: r#"{"name":"first","version":1}"#.into(),
+            worn: Box::new(named("first")),
             revision: 1,
         })
         .unwrap();

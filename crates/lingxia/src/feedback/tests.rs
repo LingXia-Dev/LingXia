@@ -230,20 +230,26 @@ impl Fixture {
     }
 }
 
-/// app.a seeds a green accent; app.b writes its accent roles; app.solid turns glass off; others
-/// bundle no theme.
-fn themes(appid: &str) -> Option<String> {
-    match appid {
-        "app.a" => Some(r##"{"name":"a","version":1,"accent":{"seed":"#0f9d58","derive":true}}"##.into()),
-        "app.b" => Some(
+/// app.a seeds a green accent and has a font; app.b writes its accent roles; app.solid turns glass
+/// off; others have no theme.
+fn themes(appid: &str) -> Option<lingxia_theme::Worn> {
+    let pack = match appid {
+        "app.a" => r##"{"name":"a","version":1,"accent":{"seed":"#0f9d58","derive":true}}"##,
+        "app.b" => {
             r##"{"name":"b","version":1,"appearance":{"light":{"accent":"#7a2bd9","canvas":"#000000"},"dark":{"accent":"#b48cff"}}}"##
-                .into(),
-        ),
-        "app.solid" => Some(
-            r##"{"name":"solid","version":1,"glass":"solid"}"##.into(),
-        ),
-        _ => None,
-    }
+        }
+        "app.solid" => r##"{"name":"solid","version":1,"glass":"solid"}"##,
+        _ => return None,
+    };
+    let font = || lingxia_theme::Font::Files(vec!["/fonts/a.ttf".into()]);
+    let fonts = lingxia_theme::Fonts {
+        sans: (appid == "app.a").then(font),
+        ..Default::default()
+    };
+    Some(lingxia_theme::Worn::new(
+        serde_json::from_str(pack).unwrap(),
+        fonts,
+    ))
 }
 
 fn themes_pushed(surface: &Surface) -> Vec<Value> {
@@ -838,6 +844,35 @@ fn an_emptied_layer_hides_and_the_next_item_shows_it_again_without_a_new_surface
     assert_eq!(f.opened(), 1, "the kept surface shows it");
     assert_eq!(*f.surface(0).shown.lock().unwrap(), [false, true]);
     assert_eq!(f.data(0)["toast"]["title"], "Again");
+}
+
+#[test]
+fn a_kept_layer_holds_no_fonts_and_takes_the_theme_of_its_time_when_shown_again() {
+    let f = Fixture::keeping();
+    f.feedback
+        .toast("app.a", toast("Saved", Some(1500)))
+        .unwrap();
+    f.fire(Duration::from_millis(1500));
+    f.fire(CLOSE_AFTER);
+    let surface = f.surface(0);
+    f.feedback.theme_changed();
+    let fonts = || -> Vec<Value> {
+        (themes_pushed(&surface).iter())
+            .map(|push| push["fonts"].clone())
+            .collect()
+    };
+    let (worn, none) = (json!({ "sans": ["/fonts/a.ttf"] }), json!({}));
+    assert_eq!(
+        fonts(),
+        [worn.clone(), none.clone()],
+        "hidden, it takes no other"
+    );
+    f.feedback.toast("app.a", toast("Again", None)).unwrap();
+    assert_eq!(fonts(), [worn.clone(), none, worn]);
+    let revisions: Vec<u64> = (themes_pushed(&surface).iter())
+        .map(|push| push["revision"].as_u64().unwrap())
+        .collect();
+    assert!(revisions.is_sorted_by(|a, b| a < b), "{revisions:?}");
 }
 
 /// On a slow renderer the answered dialog is still the last frame when its exit would be over:

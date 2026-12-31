@@ -124,6 +124,7 @@ mod system_back_tests;
 pub use security::{LxAppSecurityPrivilege, is_public_network_address};
 pub mod tabbar;
 pub mod theme;
+mod theme_fonts;
 #[cfg(test)]
 mod update_recovery_tests;
 pub mod uri;
@@ -3985,10 +3986,53 @@ impl LxApp {
     }
 
     /// The theme this lxapp renders with: its own `theme.json`, else the host's theme. An
-    /// lxapp's own theme was completed from the LingXia default, never from the host's.
-    pub fn theme_pack(&self) -> Option<String> {
-        self.read_theme_pack()
-            .or_else(|| lingxia_host_config::host_theme_pack().map(|pack| pack.to_string()))
+    /// lxapp's own theme was completed from the LingXia default, and takes only fonts from the
+    /// host's. A font still to be copied is left out, and pushed later.
+    pub fn worn(&self) -> Option<lingxia_theme::Worn> {
+        theme_fonts::now(&self.platform, self.worn_theme(None))
+    }
+
+    /// The theme of a page of `plugin`, or of this lxapp: [`theme_fonts::wear`].
+    fn worn_theme(
+        &self,
+        plugin: Option<&str>,
+    ) -> (Option<lingxia_theme::Worn>, Vec<theme_fonts::Missing>) {
+        let of_plugin = plugin.and_then(|id| {
+            let theme = self.read_own_plugin_theme_pack(id)?;
+            let dir = self.locked_plugin(id)?.dir;
+            let built = !matches!(
+                self.bundle_source,
+                LxAppBundleSource::Installed | LxAppBundleSource::BuiltinAssets
+            ) || self.synced_dev_root().is_some();
+            Some((theme, theme_fonts::Shelf::folder("plugin", id, &dir, built)))
+        });
+        let own = of_plugin.or_else(|| Some((self.read_theme_pack()?, self.font_shelf())));
+        theme_fonts::wear(&self.platform, own)
+    }
+
+    fn font_shelf(&self) -> theme_fonts::Shelf {
+        let folder = |dir: &Path, built| theme_fonts::Shelf::folder("app", &self.appid, dir, built);
+        match (self.synced_dev_root(), &self.bundle_source) {
+            (Some(root), _) => folder(&root, true),
+            (None, LxAppBundleSource::BuiltinAssets) => theme_fonts::Shelf::packaged(&self.appid),
+            (None, LxAppBundleSource::DevPath { .. }) => folder(&self.lxapp_dir, true),
+            (None, _) => folder(&self.lxapp_dir, false),
+        }
+    }
+
+    /// Waits until the fonts a page of `plugin`, or of this lxapp, draws in are on this device.
+    pub(crate) async fn fonts_ready(&self, plugin: Option<&str>) {
+        let (_, missing) = self.worn_theme(plugin);
+        if missing.is_empty() {
+            return;
+        }
+        let platform = self.platform.clone();
+        let copied = rong_rt::RongExecutor::global()
+            .spawn_blocking(move || theme_fonts::copy(&platform, &missing))
+            .await;
+        if let Err(error) = copied {
+            warn!("theme fonts: {error}").with_appid(self.appid.clone());
+        }
     }
 
     /// The theme the lxapp bundles (`theme.json`, completed by `lingxia build`), or a live dev push.
@@ -4023,9 +4067,9 @@ impl LxApp {
         None
     }
 
-    pub(crate) fn read_plugin_theme_pack(&self, plugin_id: &str) -> Option<String> {
-        self.read_own_plugin_theme_pack(plugin_id)
-            .or_else(|| self.theme_pack())
+    /// [`Self::worn`] for a page of a plugin.
+    pub(crate) fn worn_by_plugin(&self, plugin_id: &str) -> Option<lingxia_theme::Worn> {
+        theme_fonts::now(&self.platform, self.worn_theme(Some(plugin_id)))
     }
 
     pub(crate) fn read_plugin_gpu_image(
@@ -7889,9 +7933,8 @@ mod manifest_reload_tests {
                 crate::PageViewEnvironment::Floats { floats } => {
                     self.3.lock().unwrap().push(floats);
                 }
-                crate::PageViewEnvironment::Theme { pack, revision } => {
-                    let pack: serde_json::Value = serde_json::from_str(&pack).unwrap();
-                    let name = pack["name"].as_str().unwrap().to_owned();
+                crate::PageViewEnvironment::Theme { worn, revision } => {
+                    let name = worn.pack().name.clone();
                     self.4.lock().unwrap().push((revision, name));
                 }
                 _ => {}
@@ -8753,6 +8796,24 @@ mod manifest_reload_tests {
             PAGES_SHOWN.lock().unwrap().push(appid.to_owned());
         }
         fn contrast_changed(&self) {}
+        fn theme_changed(&self) {
+            THEMES_TOLD
+                .lock()
+                .unwrap()
+                .push(std::thread::current().id());
+        }
+    }
+
+    /// The threads the layer heard of a theme on, a test's own among them.
+    static THEMES_TOLD: Mutex<Vec<std::thread::ThreadId>> = Mutex::new(Vec::new());
+
+    #[test]
+    fn an_open_dialog_hears_of_its_lxapps_own_theme() {
+        crate::feedback::register_feedback_layer(Box::new(PagesShown));
+        let (_temp, app, _page) = gpu_factory_fixture();
+        let here = std::thread::current().id();
+        app.show_theme();
+        assert!(THEMES_TOLD.lock().unwrap().contains(&here));
     }
 
     #[test]
@@ -9039,6 +9100,15 @@ mod manifest_reload_tests {
     }
 
     #[cfg(feature = "js-appservice")]
+    fn named(name: &str) -> lingxia_theme::Worn {
+        let pack = lingxia_theme::Pack {
+            name: name.into(),
+            ..lingxia_theme::default_pack()
+        };
+        lingxia_theme::Worn::new(pack, Default::default())
+    }
+
+    #[cfg(feature = "js-appservice")]
     #[test]
     fn a_view_takes_the_last_theme_pushed_during_creation() {
         let _views = crate::headless_views();
@@ -9054,8 +9124,8 @@ mod manifest_reload_tests {
         app.set_status(LxAppSessionStatus::Opened);
         app.create_page_for_entry("pages/home/index.js");
         let page = app.get_page("pages/home/index.js").unwrap();
-        page.push_theme(r#"{"name":"first","version":1}"#, 1);
-        page.push_theme(r#"{"name":"second","version":1}"#, 2);
+        page.push_theme(named("first"), 1);
+        page.push_theme(named("second"), 2);
         let view = Arc::new(FactoryEndpoint::default());
         page.attach_gpu_view(view.clone()).unwrap();
         assert_eq!(*view.4.lock().unwrap(), vec![(2, "second".to_owned())]);
@@ -9067,11 +9137,11 @@ mod manifest_reload_tests {
         let _views = crate::headless_views();
         let (temp, _app, page) = gpu_factory_fixture();
         let next = r#"{"name":"second","version":1}"#;
-        page.push_theme(r#"{"name":"first","version":1}"#, 1);
+        page.push_theme(named("first"), 1);
         std::fs::write(temp.path().join("theme.json"), next).unwrap();
         let view = Arc::new(FactoryEndpoint::default());
         page.attach_gpu_view(view.clone()).unwrap();
-        page.push_theme(next, 2);
+        page.push_theme(named("second"), 2);
         assert_eq!(
             *view.4.lock().unwrap(),
             vec![(1, "first".to_owned()), (2, "second".to_owned())]

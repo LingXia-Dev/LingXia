@@ -146,7 +146,8 @@ pub fn apply_dev_theme(
     Ok(app.show_theme())
 }
 
-pub(super) fn show_host_theme() -> usize {
+/// The host's theme reaches what wears it, and with `fonts` also what only draws in its fonts.
+pub(super) fn show_host_theme(fonts: bool) -> usize {
     let apps: Vec<_> = super::get_lxapps_manager()
         .map(|manager| {
             manager
@@ -158,8 +159,8 @@ pub(super) fn show_host_theme() -> usize {
         .unwrap_or_default();
     let pages = apps
         .into_iter()
-        .filter(|app| app.read_theme_pack().is_none())
-        .map(|app| app.push_theme(true))
+        .filter(|app| fonts || app.read_theme_pack().is_none())
+        .map(|app| app.push_theme(fonts))
         .sum();
     if let Some(layer) = crate::feedback::feedback_layer() {
         layer.theme_changed();
@@ -176,12 +177,16 @@ const ROLE_STYLE_ID: &str = "lx-roles";
 impl super::LxApp {
     #[cfg(any(test, feature = "dev"))]
     pub(crate) fn show_theme(&self) -> usize {
-        let count = self.push_theme(false);
+        let count = self.push_theme(true);
+        if let Some(layer) = crate::feedback::feedback_layer() {
+            layer.theme_changed();
+        }
         self.ask_for_floors();
         count
     }
 
-    fn push_theme(&self, host: bool) -> usize {
+    /// `all`: also the pages of a plugin in a theme of its own.
+    fn push_theme(&self, all: bool) -> usize {
         use std::sync::atomic::{AtomicU64, Ordering};
         // Past every seeded pack (revision 0), and rising so a View drops an older push.
         static REVISION: AtomicU64 = AtomicU64::new(0);
@@ -193,8 +198,8 @@ impl super::LxApp {
             let own = page
                 .plugin_id()
                 .is_some_and(|id| self.read_own_plugin_theme_pack(&id).is_some());
-            if !host || !own {
-                page.push_theme(&page.theme_pack_or_default(), revision);
+            if all || !own {
+                page.push_theme(page.theme_or_default(), revision);
             }
             if !own {
                 pages += 1;

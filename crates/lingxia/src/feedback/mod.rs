@@ -18,6 +18,7 @@ pub(crate) mod overlay;
 mod tests;
 mod words;
 
+use lingxia_theme::Worn;
 use lingxia_view::platform::Task;
 use lingxia_view::session::logic::{BridgeError, ToLogic, ToView};
 use lingxia_view::session::state::StateWrite;
@@ -96,6 +97,7 @@ impl FeedbackLayer for Installed {
         self.0.contrast_changed()
     }
     fn theme_changed(&self) {
+        crate::preview::theme_changed();
         self.0.theme_changed()
     }
     #[cfg(feature = "automation")]
@@ -131,8 +133,8 @@ impl crate::gpu_page::automation::Automated for dyn OverlaySurface {
 
 pub(crate) struct Feedback {
     overlays: Arc<dyn WindowOverlays>,
-    /// An lxapp's bundled `theme.json`.
-    themes: fn(&str) -> Option<String>,
+    /// The theme an lxapp wears.
+    themes: fn(&str) -> Option<Worn>,
     windows: Mutex<HashMap<WindowId, Layer>>,
     /// A hidden layer discarded on background, unless pressure or window loss intervened.
     warm_on_return: Mutex<Option<WindowId>>,
@@ -170,7 +172,7 @@ impl Feedback {
 
     fn with_themes(
         overlays: Arc<dyn WindowOverlays>,
-        themes: fn(&str) -> Option<String>,
+        themes: fn(&str) -> Option<Worn>,
     ) -> Arc<Self> {
         Arc::new_cyclic(|me| Self {
             overlays,
@@ -395,10 +397,7 @@ impl Feedback {
             })
             .collect();
         for (surface, appid, revision) in layers {
-            let pack = accent_pack((self.themes)(&appid).as_deref());
-            surface.update_environment(serde_json::json!({
-                "kind": "theme", "revision": revision, "pack": pack,
-            }));
+            surface.update_environment(accented((self.themes)(&appid)).push(revision));
         }
     }
 
@@ -533,10 +532,7 @@ impl Feedback {
         }
         // The theme file is read outside the lock, and pushed before the state that shows it.
         if let (Some((appid, revision)), Some(surface)) = (accent, &surface) {
-            let pack = accent_pack((self.themes)(&appid).as_deref());
-            surface.update_environment(serde_json::json!({
-                "kind": "theme", "revision": revision, "pack": pack,
-            }));
+            surface.update_environment(accented((self.themes)(&appid)).push(revision));
         }
         run(surface, calls);
         Ok(Some(value))
@@ -628,8 +624,18 @@ impl Feedback {
                 .is_some_and(|surface| surface.keep_hidden());
         if kept {
             layer.hidden = true;
-            if let Some(surface) = &layer.surface {
+            let surface = layer.surface.clone();
+            // The fonts of an lxapp stay open no longer than it is asked for; the next item
+            // brings its theme as it is then.
+            let undress = layer.accent.take().is_some();
+            layer.theme_revision += u64::from(undress);
+            let revision = layer.theme_revision;
+            drop(windows);
+            if let Some(surface) = surface {
                 surface.set_beneath(None);
+                if undress {
+                    surface.update_environment(accented(None).push(revision));
+                }
             }
             return;
         }
@@ -709,14 +715,13 @@ fn run(surface: Option<Arc<dyn OverlaySurface>>, calls: Vec<Call>) {
     }
 }
 
-/// The default theme with `app`'s accent family and glass mode: feedback keeps the host's surfaces
-/// and words but its buttons, focus and selection match the lxapp that asked, and an lxapp that
-/// turned glass off gets none here either.
-fn accent_pack(app: Option<&str>) -> lingxia_theme::Pack {
+/// The default theme with `app`'s accent family, fonts and glass mode: feedback keeps the host's
+/// surfaces and words but its buttons, focus and selection match the lxapp that asked, and an lxapp
+/// that turned glass off gets none here either.
+fn accented(app: Option<Worn>) -> Worn {
     let mut pack = lingxia_theme::default_pack();
-    let Some(app) = app.and_then(|app| serde_json::from_str::<lingxia_theme::Pack>(app).ok())
-    else {
-        return pack;
+    let Some((app, fonts)) = app.map(Worn::into_parts) else {
+        return Worn::new(pack, Default::default());
     };
     pack.glass = app.glass;
     let family = |role: &str| role.contains("accent") || role == "focus" || role == "selection";
@@ -741,7 +746,7 @@ fn accent_pack(app: Option<&str>) -> lingxia_theme::Pack {
     };
     pack.appearance.high_contrast_light = contrast(&app.appearance.high_contrast_light);
     pack.appearance.high_contrast_dark = contrast(&app.appearance.high_contrast_dark);
-    pack
+    Worn::new(pack, fonts)
 }
 
 /// The product's contrast preference as a View environment push.

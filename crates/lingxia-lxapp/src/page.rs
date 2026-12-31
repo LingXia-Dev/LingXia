@@ -484,9 +484,9 @@ pub(crate) struct PageInstanceInner {
     /// The attached GPU View holds a module instance no connection has used yet.
     gpu_module_fresh: AtomicBool,
     /// A push may arrive between the factory reading its seed and attaching the View.
-    pending_theme: Mutex<Option<(String, u64)>>,
+    pending_theme: Mutex<Option<(lingxia_theme::Worn, u64)>>,
     #[cfg(any(test, feature = "dev"))]
-    drawn_theme: Mutex<Option<serde_json::Value>>,
+    drawn_theme: Mutex<Option<lingxia_theme::Worn>>,
     webview_create_in_flight: AtomicBool,
     initial_setup_succeeded: AtomicBool,
     /// Installed as the start page or by `lx.nav.reset`; Back leaves the app instead of going home.
@@ -732,6 +732,10 @@ impl std::fmt::Display for PageInstanceId {
 /// What a GPU page's paste or drop hands over: the clipboard's bytes, a file on disk, or an
 /// open descriptor (an Android content URI's).
 pub type GpuFileSource<'a> = lingxia_service::storage::TempFileSource<'a>;
+
+fn default_theme() -> lingxia_theme::Worn {
+    lingxia_theme::Worn::new(lingxia_theme::default_pack(), Default::default())
+}
 
 impl PageInstance {
     /// Reconstruct a PageInstance from a shared inner (used by scheme handler closures).
@@ -2160,24 +2164,22 @@ impl PageInstance {
         }
     }
 
-    pub(crate) fn push_theme(&self, pack: &str, revision: u64) {
+    pub(crate) fn push_theme(&self, worn: lingxia_theme::Worn, revision: u64) {
         if self.renderer() == PageRenderer::Gpu {
             let mut pending = self.inner.pending_theme.lock().unwrap();
             if self.page_view().is_none() {
-                *pending = Some((pack.to_owned(), revision));
+                *pending = Some((worn, revision));
                 return;
             }
+            // A save of the same file would draw the whole page again.
             #[cfg(any(test, feature = "dev"))]
-            if let Ok(new) = serde_json::from_str::<serde_json::Value>(pack) {
-                // A save of the same file would draw the whole page again.
-                let old = self.inner.drawn_theme.lock().unwrap().replace(new.clone());
-                if old == Some(new) {
-                    return;
-                }
+            if (self.inner.drawn_theme.lock().unwrap()).replace(worn.clone()) == Some(worn.clone())
+            {
+                return;
             }
         }
         self.push_view_environment(PageViewEnvironment::Theme {
-            pack: pack.to_owned(),
+            worn: Box::new(worn),
             revision,
         });
         #[cfg(feature = "webview")]
@@ -2495,12 +2497,15 @@ impl PageInstance {
         let update = pending.take();
         // A later disk or host snapshot says nothing about the seed this View received.
         #[cfg(any(test, feature = "dev"))]
-        if let Some((pack, _)) = &update {
-            *self.inner.drawn_theme.lock().unwrap() = serde_json::from_str(pack).ok();
+        if let Some((worn, _)) = &update {
+            *self.inner.drawn_theme.lock().unwrap() = Some(worn.clone());
         }
         drop(pending);
-        if let Some((pack, revision)) = update {
-            self.push_view_environment(PageViewEnvironment::Theme { pack, revision });
+        if let Some((worn, revision)) = update {
+            self.push_view_environment(PageViewEnvironment::Theme {
+                worn: Box::new(worn),
+                revision,
+            });
         }
         self.push_text_scale_limit();
         // A new View starts unpinned and floats over nothing.
@@ -2939,31 +2944,32 @@ impl PageInstance {
         plugin::parse_plugin_page_path(&self.inner.path).map(|(id, _)| id)
     }
 
+    /// Waits for the fonts of [`Self::gpu_theme`], so the first frame is drawn in them.
+    pub async fn gpu_fonts_ready(&self) {
+        let plugin = self.plugin_id();
+        self.owning_lxapp().fonts_ready(plugin.as_deref()).await;
+    }
+
     /// Read the worker seed once, before attaching its View.
-    pub fn gpu_theme_pack(&self) -> Option<String> {
-        let pack = self.read_theme_pack();
+    pub fn gpu_theme(&self) -> Option<lingxia_theme::Worn> {
+        let worn = self.worn();
         #[cfg(any(test, feature = "dev"))]
         {
-            let drawn = match &pack {
-                Some(text) => serde_json::from_str(text).ok(),
-                None => serde_json::to_value(lingxia_theme::default_pack()).ok(),
-            };
-            *self.inner.drawn_theme.lock().unwrap() = drawn;
+            *self.inner.drawn_theme.lock().unwrap() =
+                Some(worn.clone().unwrap_or_else(default_theme));
         }
-        pack
+        worn
     }
 
-    fn read_theme_pack(&self) -> Option<String> {
+    fn worn(&self) -> Option<lingxia_theme::Worn> {
         match self.plugin_id() {
-            Some(plugin_id) => self.owning_lxapp().read_plugin_theme_pack(&plugin_id),
-            None => self.owning_lxapp().theme_pack(),
+            Some(plugin_id) => self.owning_lxapp().worn_by_plugin(&plugin_id),
+            None => self.owning_lxapp().worn(),
         }
     }
 
-    pub(crate) fn theme_pack_or_default(&self) -> String {
-        self.read_theme_pack().unwrap_or_else(|| {
-            serde_json::to_string(&lingxia_theme::default_pack()).unwrap_or_default()
-        })
+    pub(crate) fn theme_or_default(&self) -> lingxia_theme::Worn {
+        self.worn().unwrap_or_else(default_theme)
     }
 
     /// Returns a reader for this page's shared View chunks (`_view/<id>.js`, `_view/<id>/<lang>.js`).

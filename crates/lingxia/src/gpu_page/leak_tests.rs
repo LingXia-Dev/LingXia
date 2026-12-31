@@ -7,7 +7,7 @@ fn a_thousand_page_lifetimes_leave_no_registry_or_pack_state() {
     const CYCLES: usize = 1000;
     let factory = Arc::new(Factory::default());
     let shared: Arc<dyn NativeFactory> = factory.clone();
-    let pack = || bundled_pack(r##"{"name":"leak","version":1}"##);
+    let theme = || Some(named("leak"));
     let mut tokens = Vec::with_capacity(CYCLES);
     let mut workers = std::collections::HashSet::new();
     for cycle in 0..CYCLES {
@@ -19,7 +19,7 @@ fn a_thousand_page_lifetimes_leave_no_registry_or_pack_state() {
             token,
             page,
             worker.clone(),
-            pack,
+            theme,
             no_chunks(),
             "lx://lxapp/test/".into(),
             shared.clone(),
@@ -68,10 +68,10 @@ fn a_thousand_page_lifetimes_leave_no_registry_or_pack_state() {
         );
     }
     drop(registry);
-    let holders = PACK_HOLDERS.lock().unwrap();
+    let holders = THEME_HOLDERS.lock().unwrap();
     for worker in &workers {
         assert!(!holders.contains_key(worker), "holder {worker}");
-        assert!(lingxia_theme::app_theme(worker).is_none(), "pack {worker}");
+        assert!(lingxia_theme::app_theme(worker).is_none(), "theme {worker}");
     }
     drop(holders);
     let mut disposed = factory.0.lock().unwrap().clone();

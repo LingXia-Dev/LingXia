@@ -375,6 +375,13 @@ pub trait NativeHost: Send + Sync + 'static {
     /// Reads an asset file as a streaming reader.
     fn read_asset<'a>(&'a self, path: &str) -> Result<Box<dyn Read + 'a>, Error>;
 
+    /// The asset as a file of its own, where the platform unpacks the app package; `None` where it
+    /// does not, or without the asset.
+    fn asset_file(&self, path: &str) -> Option<PathBuf> {
+        let _ = path;
+        None
+    }
+
     /// Iterates over files in an asset directory.
     fn asset_dir_iter<'a>(
         &'a self,

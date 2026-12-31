@@ -155,6 +155,11 @@ fn base() -> Arc<Base> {
         .clone()
 }
 
+/// The theme as the product has it, whatever the person chose over it.
+pub(super) fn product_pack() -> Option<Arc<str>> {
+    base().pack.clone()
+}
+
 pub fn check(mut value: Value) -> Check {
     let base = base();
     reader::prune(&mut value);
@@ -208,7 +213,17 @@ pub(super) fn replace_base(pack: Option<&str>, written: Option<Value>) -> Result
     Ok(publish(state.update.preference, pack, Some(state.base)))
 }
 
+/// Every page takes its theme again: fonts it was drawn without are there now.
+pub(super) fn show_again() -> usize {
+    let _writer = WRITER.lock().unwrap_or_else(|error| error.into_inner());
+    super::theme::show_host_theme(true)
+}
+
 fn publish(preference: Value, pack: Option<Arc<str>>, base: Option<Arc<Base>>) -> usize {
+    let fonts = super::theme_fonts::differ(
+        lingxia_host_config::host_theme_pack().as_deref(),
+        pack.as_deref(),
+    );
     let changed = {
         let mut state = STATE.write().unwrap_or_else(|error| error.into_inner());
         if let Some(base) = base {
@@ -222,7 +237,7 @@ fn publish(preference: Value, pack: Option<Arc<str>>, base: Option<Arc<Base>>) -
         }
         changed
     };
-    let pages = super::theme::show_host_theme();
+    let pages = super::theme::show_host_theme(fonts);
     if changed && let Some(manager) = get_lxapps_manager() {
         let payload = serde_json::json!(current()).to_string();
         let appids: Vec<_> = manager
