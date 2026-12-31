@@ -36,6 +36,9 @@ lingxia gen i18n --no-rust --no-android --no-ios --no-harmony --no-view
 # the gallery in the desktop Runner, then drive it
 cd packages/liuli/gallery && lingxia dev -p macos
 lxdev test zz-tests/gallery.test.ts
+
+# typesetting with and without each of its parts, side by side; --blind hides which is which
+node packages/liuli/scripts/typesetting.mjs
 ```
 
 A component lives in one folder: `X.tsx`, the recipe (`X.recipe.ts`, every class it draws), the doc

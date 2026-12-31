@@ -110,6 +110,12 @@ fn session(job: &Job, source: &str) -> Result<lingxia_view::ViewSession, String>
         animation_scale: 1.0,
         // `__pointer: "fine"` renders the desktop look (popovers, hover).
         fine_pointer: job.state.as_ref().and_then(|s| s["__pointer"].as_str()) == Some("fine"),
+        // `__textScale: 2` renders at twice the text size.
+        text_scale: job
+            .state
+            .as_ref()
+            .and_then(|s| s["__textScale"].as_f64())
+            .map(|scale| vec![[0.0, 0.0], [16384.0, 16384.0 * scale as f32]]),
         ..Default::default()
     };
     let mut env = facts.environment().ok_or("environment")?.value;
