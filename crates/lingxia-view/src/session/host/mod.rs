@@ -121,6 +121,8 @@ pub struct FrameSnapshot {
     /// How many platform focus, blur and edit requests the frame was built after.
     pub input_serial: u64,
     pub feedback: crate::interaction::chrome::FeedbackStyle,
+    /// Whether this frame would paint a caret in the blink's on phase.
+    caret_paints: bool,
     /// The presenter's own counters, reported with the metrics.
     counters: serde_json::Map<String, serde_json::Value>,
     /// Where `page frame` finds the page's WebGPU stats, which change between frames.
@@ -709,6 +711,12 @@ struct Main<F> {
 }
 
 impl<F> Main<F> {
+    fn caret_paints(&self) -> bool {
+        self.snapshot
+            .as_ref()
+            .is_some_and(|frame| frame.caret_paints)
+    }
+
     /// A frame is in flight, prepared or on its way to the screen.
     fn busy(&self) -> bool {
         self.in_flight.is_some()
@@ -3531,14 +3539,14 @@ impl<A: PlatformAdapter> Inner<A> {
         if let Some(timer) = timer {
             self.blink(timer);
         }
-        if repaint {
+        if repaint && self.main().caret_paints() {
             self.schedule();
         }
     }
 
     fn blink(self: &Arc<Self>, timer: u64) {
         self.after(CARET_BLINK, move |inner| {
-            {
+            let repaint = {
                 let mut main = inner.main();
                 if main.caret.timer != timer || !main.caret.running {
                     return;
@@ -3549,8 +3557,11 @@ impl<A: PlatformAdapter> Inner<A> {
                     return;
                 }
                 main.caret.hidden = !main.caret.hidden;
+                main.caret_paints()
+            };
+            if repaint {
+                inner.schedule();
             }
-            inner.schedule();
             inner.blink(timer);
         });
     }

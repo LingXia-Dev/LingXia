@@ -2436,6 +2436,63 @@ fn the_caret_blinks_on_a_host_timer_and_text_changes_restart_its_phase() {
 }
 
 #[test]
+fn only_a_caret_that_can_paint_costs_frames() {
+    use crate::interaction::view::{Wheel, WheelPhase};
+    let worker = ViewWorker::spawn("test-caret-paint").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let page = source(
+        r#"function render(){
+            const mode=useLocal(0),v=useLocal('');
+            return h('page',{},
+              h('scroll',{style:{height:80}},
+                h('view',{style:{overflow:'hidden',opacity:mode.value===1?0:1}},
+                  h('input',{autoFocus:true,bind:v,'aria-label':'Text',style:{width:80,height:32,
+                    marginLeft:mode.value===3?-36:0,color:mode.value===2?'transparent':'black'}})),
+                h('view',{style:{height:200}})),
+              h('button',{'data-testid':'next',keepFocus:true,onClick:()=>mode.set(mode.value+1)},'Next'));
+        }"#,
+    );
+    let host = platform.host(&worker, &page, false);
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    host.caret(
+        true,
+        Some(CaretState {
+            composition: (-1, -1),
+            ..Default::default()
+        }),
+    );
+    let blinks = || {
+        let before = presents(&host);
+        for _ in 0..2 {
+            platform.advance_clocked(&[&host], Duration::from_millis(500));
+            platform.settle(&[&host]);
+        }
+        presents(&host) - before
+    };
+    assert_eq!(blinks(), 2);
+    for (mode, expected) in [("opacity", 0), ("ink", 0), ("clip", 0), ("visible", 2)] {
+        host.automation_request(&serde_json::json!({"op":"act","css":"[data-testid=\"next\"]","action":{"kind":"click"}})).unwrap();
+        platform.settle(&[&host]);
+        assert_eq!(blinks(), expected, "{mode}");
+    }
+    for (dy, expected) in [(-120.0, 0), (120.0, 2)] {
+        host.wheel(Wheel {
+            x: 100.0,
+            y: 110.0,
+            dx: 0.0,
+            dy,
+            precise: true,
+            phase: WheelPhase::Changed,
+            modifiers: Default::default(),
+            touchpad_pinch: false,
+        });
+        platform.settle(&[&host]);
+        assert_eq!(blinks(), expected, "scroll {dy}");
+    }
+}
+
+#[test]
 fn connections_report_connected_and_an_overdue_bootstrap() {
     let worker = ViewWorker::spawn("test-view").unwrap();
     let platform = Platform::new(&[&worker]);

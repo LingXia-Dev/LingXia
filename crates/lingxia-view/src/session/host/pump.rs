@@ -888,6 +888,7 @@ impl<A: PlatformAdapter> Inner<A> {
         );
         let generation = CommitTicket::new(session.generation().get() + 1);
         let caret = request.caret;
+        let mut caret_paints = false;
         let surface = request.surface;
         // A tab bar floating over the page takes the page theme's material, under an open dialog
         // and the HUD.
@@ -1013,6 +1014,7 @@ impl<A: PlatformAdapter> Inner<A> {
             sample,
             ahead,
             |mut display| {
+                caret_paints = display.caret_paint.is_some();
                 if !caret {
                     display.hide_caret();
                 }
@@ -1174,6 +1176,7 @@ impl<A: PlatformAdapter> Inner<A> {
             images,
             image_buckets,
             feedback,
+            caret_paints,
             counters,
             #[cfg(feature = "gpu")]
             gpu_scope: session.renderer.videos.scope(),
