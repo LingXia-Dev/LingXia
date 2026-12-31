@@ -1,6 +1,8 @@
 ---
 import SectionHeading from './SectionHeading.astro';
 import Icon from './Icon.astro';
+import Phone from './Phone.astro';
+import { frame } from '~/lib/frames';
 import { guideUrl } from '~/lib/url';
 import type { Lang, T } from '~/i18n/ui';
 
@@ -9,24 +11,161 @@ interface Props {
   lang: Lang;
 }
 const { t, lang } = Astro.props;
+const guests = [
+  { src: frame(`records-light-${lang}`), bar: 'dark' },
+  { src: frame(`game-planet-${lang}`), bar: 'light' },
+  { src: frame(`week-light-${lang}`), bar: 'dark' },
+] as const;
 ---
 
 <section id="build" class="section bg-paper-2">
   <div class="wrap">
-    <SectionHeading title={t.build.title} />
-    <ol class="reveal mt-12 grid gap-x-12 gap-y-12 lg:grid-cols-3">
-      {
-        t.build.shapes.map((s) => (
-          <li class="flex flex-col border-t-2 border-fg pt-6">
-            <h3 class="text-[1.6rem]">{s.tag}</h3>
-            <p class="mt-3 leading-relaxed text-fg-muted">{s.desc}</p>
-            <code class="no-scrollbar mt-6 block overflow-x-auto whitespace-nowrap font-mono text-[0.82rem] text-jade-600 lg:mt-auto lg:pt-6">{s.cmd}</code>
-          </li>
-        ))
-      }
-    </ol>
-    <p class="reveal mt-14 max-w-[52rem] text-[1.05rem] leading-relaxed text-fg-muted"><strong class="font-semibold text-fg">{t.build.hostLabel}</strong></p>
-    <ul class="reveal mt-4 flex flex-wrap gap-2 text-sm">{t.build.host.map((h) => <li class="rounded-full bg-white px-3.5 py-1.5">{h}</li>)}</ul>
-    <a href={guideUrl(lang, 'architecture')} class="text-link mt-6">{t.build.cta}<Icon name="arrow" size={15} /></a>
+    <SectionHeading title={t.build.title} subtitle={t.build.subtitle} />
+
+    <figure class="host reveal" aria-label={t.build.figureAlt}>
+      <p class="host-name"><strong>{t.build.host.name}</strong><span>{t.build.host.desc}</span></p>
+      <div class="inside">
+        <div class="own">
+          <Phone src={frame(`trip-${lang}`)} alt="" bar="light" sizes="(min-width: 48rem) 17rem, 56vw" />
+          <p class="name"><strong>{t.build.own.name}</strong><span>{t.build.own.desc}</span></p>
+        </div>
+        <div class="call" translate="no"><pre>{"lx.nav.go({\n  app: 'record-shop',\n})"}</pre><Icon name="arrow" size={20} /></div>
+        <div class="guests">
+          {guests.map((g, i) => (
+            <div>
+              <Phone src={g.src} alt="" bar={g.bar} sizes="(min-width: 48rem) 11rem, 28vw" />
+              <p class="name"><strong>{t.build.guests[i].name}</strong><span>{t.build.guests[i].desc}</span></p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </figure>
+    <p class="mt-4 text-sm text-fg-dim">{t.build.figureNote}</p>
+
+    <dl class="reveal mt-12 grid gap-x-10 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
+      {t.build.facts.map((fact) => (
+        <div>
+          <dt class="font-display text-[1.2rem] font-semibold tracking-[-0.02em]">{fact.title}</dt>
+          <dd class="mt-1.5 leading-relaxed text-fg-muted">{fact.desc}</dd>
+        </div>
+      ))}
+    </dl>
+
+    <dl class="shapes reveal">
+      {t.build.shapes.map((s) => (
+        <div>
+          <dt>{s.tag}</dt>
+          <dd class="text-fg-muted">{s.desc}</dd>
+          <dd><code class="font-mono text-[0.82rem] text-jade-600">{s.cmd}</code></dd>
+        </div>
+      ))}
+    </dl>
+    <a href={guideUrl(lang, 'what-you-build')} class="text-link mt-8">{t.build.cta}<Icon name="arrow" size={15} /></a>
   </div>
 </section>
+
+<style>
+  .host {
+    margin-top: 3rem;
+    padding: 1.75rem 2.25rem 2.25rem;
+    border: 1px solid var(--color-line);
+    border-radius: 2rem;
+    background: linear-gradient(160deg, #fff 30%, #e3f3ee);
+  }
+  .host-name {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.2rem 0.8rem;
+    color: var(--color-fg-muted);
+  }
+  .host-name strong {
+    font-family: var(--font-display);
+    font-size: 1.2rem;
+    letter-spacing: -0.02em;
+    color: var(--color-fg);
+  }
+  .inside {
+    display: grid;
+    grid-template-columns: minmax(0, 15.5rem) auto minmax(0, 36rem);
+    align-items: center;
+    justify-content: space-between;
+    gap: clamp(1rem, 2vw, 2rem);
+    margin-top: 1.75rem;
+  }
+  .guests {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: clamp(0.6rem, 1.8vw, 1.5rem);
+  }
+  .name {
+    margin-top: 1rem;
+    text-align: center;
+    font-size: 0.875rem;
+    line-height: 1.45;
+    color: var(--color-fg-muted);
+  }
+  .name strong {
+    display: block;
+    color: var(--color-fg);
+  }
+  .call {
+    display: grid;
+    justify-items: center;
+    gap: 0.6rem;
+    color: var(--color-jade-600);
+  }
+  .call pre {
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    line-height: 1.6;
+  }
+  .shapes {
+    display: grid;
+    gap: 1.75rem 3rem;
+    margin-top: 3.5rem;
+    padding-top: 2.25rem;
+    border-top: 1px solid var(--color-line);
+  }
+  .shapes > div {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    line-height: 1.6;
+  }
+  .shapes dt {
+    font-weight: 600;
+  }
+  @media (min-width: 64rem) {
+    .shapes {
+      grid-template-columns: repeat(3, 1fr);
+    }
+  }
+  @media (max-width: 63.99rem) {
+    .inside {
+      grid-template-columns: minmax(0, 1fr);
+      justify-items: center;
+    }
+    .own {
+      width: min(15rem, 62%);
+    }
+    .call :global(svg) {
+      rotate: 90deg;
+    }
+    .guests {
+      width: min(100%, 34rem);
+    }
+  }
+  @media (max-width: 47.99rem) {
+    .host {
+      padding: 1.25rem 1rem 1.5rem;
+      border-radius: 1.5rem;
+    }
+    .guests :global(.phone) {
+      border-width: 3px;
+    }
+    .name {
+      font-size: 0.8rem;
+    }
+  }
+</style>
