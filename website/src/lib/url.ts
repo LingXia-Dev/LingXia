@@ -15,6 +15,7 @@ export const GITHUB_URL = 'https://github.com/LingXia-Dev/LingXia';
 export const GITHUB_RAW =
   'https://raw.githubusercontent.com/LingXia-Dev/LingXia/main';
 export const RELEASES_URL = `${GITHUB_URL}/releases`;
+export const RONG_URL = 'https://lingxia-dev.github.io/Rong/';
 /** The site serves the repository's install scripts itself (src/pages/install.*.ts). */
 export const PUBLIC_URL = `${import.meta.env.SITE}${withBase('/')}`.replace(/(?<!:)\/+/g, '/');
 export const INSTALL_CMD = `curl -fsSL ${PUBLIC_URL}install.sh | sh`;

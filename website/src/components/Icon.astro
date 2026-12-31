@@ -8,6 +8,7 @@ interface Props {
 const { name, size = 24, class: cls = '' } = Astro.props;
 
 const paths: Record<string, string> = {
+  download: `<path d="M12 4v11M7.5 10.8 12 15.3l4.5-4.5M5 19.5h14"/>`,
   // four platforms / surfaces
   platforms: `
     <rect x="3" y="3" width="7.5" height="7.5" rx="2"/>
