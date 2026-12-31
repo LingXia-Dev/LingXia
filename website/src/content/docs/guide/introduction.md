@@ -14,7 +14,7 @@ Every page is split in two:
 - The **Logic** owns state, network and the `lx.*` platform API — in a JavaScript runtime, or in Rust for native work.
 - A **bridge** carries state from Logic to the View and actions back.
 
-A page gets the same layout, the same renderer and the same accessibility tree on all five platforms; text uses each system's fonts, and the host keeps native chrome, text input and screen readers.
+A page gets the same layout, the same renderer and the same accessibility tree on all five platforms; text uses each system's fonts unless you bundle your own and name it in the theme, and the host keeps native chrome, text input and screen readers.
 
 ## Who it's for
 
