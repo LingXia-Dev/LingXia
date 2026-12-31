@@ -16,13 +16,13 @@ mkdirSync(loops, { recursive: true });
 /** `<page>-<device>-<light|dark>-<language>` as shoot.sh names it; pages with one look drop it. */
 const named = file => {
   const [, page, device, look, lang] = file.match(/^(\w+)-(iphone-15-pro|ipad|desktop-1440)-(light|dark)-(en|zh)\.png$/) ?? [];
-  if (!page) return file.match(/^((?:theme-\w+-(?:light|dark)|save-(?:before|after))-(?:en|zh)|inspector)\.png$/)?.[1];
+  if (!page) return file.match(/^((?:theme-\w+-(?:light|dark)|save-(?:before|after)|game-\w+)-(?:en|zh)|inspector)\.png$/)?.[1];
   if (/^(trip|journal)$/.test(page)) return `${page}-${lang}`;
   return `${page}${{ 'desktop-1440': '-wide', ipad: '-ipad' }[device] ?? ''}-${look}-${lang}`;
 };
 await Promise.all(readdirSync(from).filter(named).map(file => {
   const name = named(file);
-  return sharp(join(from, file)).resize({ width: /^wall/.test(name) ? 2400 : /-wide-/.test(name) ? 1800 : /-ipad-/.test(name) ? 1300 : 900, withoutEnlargement: true }).webp({ quality: 86, smartSubsample: true }).toFile(`${frames}${name}.webp`);
+  return sharp(join(from, file)).resize({ width: /^(wall|game-coaster)/.test(name) ? 2432 : /-wide-/.test(name) ? 1800 : /-ipad-/.test(name) ? 1300 : 900, withoutEnlargement: true }).webp({ quality: 86, smartSubsample: true }).toFile(`${frames}${name}.webp`);
 }));
 
 // `--pictures` leaves the films as they are.

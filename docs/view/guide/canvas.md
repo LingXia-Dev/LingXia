@@ -241,6 +241,61 @@ picture and reports the limit once, which fails a test. A frame's drawings past 
 for the next frame. An exception from your own code stops `paintFrame` until a render passes a new
 one.
 
+## WebGPU
+
+`context="webgpu"` hands the canvas to your own engine. It takes no `paint` or `paintFrame`:
+`onContext` receives the canvas and its size, and returns what ends the engine.
+
+```jsx
+import * as THREE from 'three/webgpu';
+
+export function render() {
+  return (
+    <page title="three.js">
+      <canvas context="webgpu" className="grow" aria-label="A turning knot"
+        onContext={async ({ canvas, width, height, scale, signal }) => {
+          const renderer = new THREE.WebGPURenderer({ canvas, antialias: true });
+          renderer.setDrawingBufferSize(width, height, scale);
+
+          const scene = new THREE.Scene();
+          const camera = new THREE.PerspectiveCamera(45, width / height);
+          camera.position.z = 8;
+          const knot = new THREE.Mesh(
+            new THREE.TorusKnotGeometry(),
+            new THREE.MeshNormalMaterial(),
+          );
+          scene.add(knot);
+          await renderer.init();
+
+          let frame = 0;
+          const draw = () => {
+            if (signal.aborted) return;
+            knot.rotation.y = performance.now() / 1000;
+            renderer.render(scene, camera);
+            frame = requestAnimationFrame(draw);
+          };
+          draw();
+          return () => { cancelAnimationFrame(frame); renderer.dispose(); };
+        }}
+      />
+    </page>
+  );
+}
+```
+
+- **three.js**: import `three/webgpu`. Size it with `setDrawingBufferSize`, since the canvas has no `style`.
+  For a large scene, `await renderer.compileAsync(scene, camera)` before the first frame.
+- **PixiJS**: import `pixi.js/unsafe-eval` and create a `WebGPURenderer` with a small `DOMAdapter`;
+  `components/pond/view.ts` in `examples/lingxia-game` is a complete one.
+- `onResize` tells the engine its new `width`, `height` and `scale`. `maxScale` caps the scale, for a
+  scene too heavy to draw at every device pixel.
+- After a lost device, `onContext` runs again with a new canvas: build GPU objects there and keep the
+  game's state outside it.
+- `onPointer` hears the input, and elements laid over the canvas are ordinary View elements.
+
+WebGPU needs Metal, Vulkan or Direct3D 12. Without one, `navigator.gpu?.requestAdapter()` resolves
+null, also where the CPU draws the page: show a message and a way back.
+
 ## Accessibility
 
 `aria-label` is required: a screen reader and a test see the canvas as one labeled image. For a
