@@ -2,7 +2,7 @@
 // Astro does NOT auto-prepend `base` to plain href/src strings, so every internal
 // link and local asset goes through this. Change `base` in astro.config.mjs (e.g.
 // to '/' for a custom domain) and all links follow automatically.
-const BASE = import.meta.env.BASE_URL; // e.g. "/LingXia/" or "/"
+const BASE = import.meta.env.BASE_URL; // "/" unless BASE_PATH is set
 
 /** Prefix an absolute-from-root path with the configured base path. */
 export function withBase(path = '/'): string {
