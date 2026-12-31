@@ -10,7 +10,7 @@ Change a page's layout by the room it has. Never infer a device from the user ag
 | `compact` | less than 600 |
 | `regular` | 600 and above |
 
-- Near 600 the class holds until the width is 24 px past it, so a width breakpoint
+- Once `regular`, a page stays so until it is below 576, so a width breakpoint
   (`min-[600px]:`) and a `sizeClass` branch disagree there: choose one, `sizeClass`.
 - It comes from the lxapp's content area, not the window: an lxapp in a narrow region of a wide
   window is `compact`. Every page of the lxapp shares it, so a page in its own window

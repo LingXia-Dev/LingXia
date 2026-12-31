@@ -1394,8 +1394,12 @@ mod tests {
         // drop to phone width → flips to compact.
         assert!(m.set_width(390.0));
         assert_eq!(m.size_class(), SizeClass::Compact);
-        // hovering just under the 600 boundary keeps compact (hysteresis).
-        assert!(!m.set_width(590.0));
+        assert!(!m.set_width(599.0));
+        assert!(m.set_width(600.0));
+        assert_eq!(m.size_class(), SizeClass::Regular);
+        // Regular holds just under the boundary.
+        assert!(!m.set_width(576.0));
+        assert!(m.set_width(575.0));
         assert_eq!(m.size_class(), SizeClass::Compact);
     }
 

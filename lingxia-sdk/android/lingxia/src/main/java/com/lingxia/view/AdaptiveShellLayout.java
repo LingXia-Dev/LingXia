@@ -17,7 +17,7 @@ import org.json.JSONObject;
  * Responsive host shell container for Android phones, foldables, tri-folds, and tablets.
  *
  * Uses zero device-class branching: switches between `compact` (< 600 dp) and `regular`
- * (>= 600 dp, ±24 dp hysteresis) via {@link GpuFoldAdapter}, expands the left sidebar
+ * (>= 600 dp, held until below 576 dp) via {@link GpuFoldAdapter}, expands the left sidebar
  * only when `freeWidth >= 820 dp` (otherwise collapses to the 56 dp icon rail), snaps the
  * docked multi-tab aside slot to vertical hinges when present, and collapses hidden asides
  * to the right-edge `‹ N` ear. Mobile hosts omit host-level sidebar Pins.

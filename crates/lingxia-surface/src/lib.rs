@@ -250,18 +250,16 @@ mod tests {
     }
 
     #[test]
-    fn hysteresis_holds_class_near_600dp_boundary() {
-        // sitting just under the 600 boundary, within margin, keeps Regular.
-        let held = SizeClass::resolve(Some(SizeClass::Regular), 590.0, DEFAULT_HYSTERESIS);
-        assert_eq!(held, SizeClass::Regular);
-        // clearly past the boundary switches.
-        let switched = SizeClass::resolve(Some(SizeClass::Regular), 500.0, DEFAULT_HYSTERESIS);
-        assert_eq!(switched, SizeClass::Compact);
-        // crossing 840 never flips size class.
-        assert_eq!(
-            SizeClass::resolve(Some(SizeClass::Regular), 900.0, DEFAULT_HYSTERESIS),
-            SizeClass::Regular
-        );
+    fn regular_holds_until_24dp_below_the_boundary_and_returns_at_it() {
+        let first = |width| SizeClass::resolve(None, width, DEFAULT_HYSTERESIS);
+        assert_eq!(first(599.9), SizeClass::Compact);
+        assert_eq!(first(600.0), SizeClass::Regular);
+        let resolve = |prev, width| SizeClass::resolve(Some(prev), width, DEFAULT_HYSTERESIS);
+        assert_eq!(resolve(SizeClass::Regular, 576.0), SizeClass::Regular);
+        assert_eq!(resolve(SizeClass::Regular, 575.9), SizeClass::Compact);
+        assert_eq!(resolve(SizeClass::Compact, 599.9), SizeClass::Compact);
+        // A 600 dp tablet back from split view.
+        assert_eq!(resolve(SizeClass::Compact, 600.0), SizeClass::Regular);
     }
 
     #[test]

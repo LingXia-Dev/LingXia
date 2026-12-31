@@ -9,7 +9,7 @@ import org.json.JSONObject;
  * Adaptive layout geometry & foldable hinge adapter for Android hosts.
  *
  * Uses zero device-class branching: phones, foldables, tri-folds, and tablets
- * share one 600 dp threshold (`compact` | `regular` with ±24 dp hysteresis)
+ * share one 600 dp threshold (`compact` | `regular`, which holds until below 576 dp)
  * and one physical sidebar width budget (`freeWidth >= 820 dp`).
  */
 public final class GpuFoldAdapter {
@@ -21,13 +21,10 @@ public final class GpuFoldAdapter {
 
     private GpuFoldAdapter() {}
 
-    /** Resolve unified size class (`"compact"` or `"regular"`) with ±24 dp hysteresis. */
+    /** Resolve unified size class (`"compact"` or `"regular"`); regular holds until below 576 dp. */
     public static String resolveSizeClass(String previous, float widthDp) {
-        String raw = widthDp < COMPACT_MAX_DP ? "compact" : "regular";
-        if (previous == null || previous.equals(raw)) {
-            return raw;
-        }
-        return Math.abs(widthDp - COMPACT_MAX_DP) < HYSTERESIS_DP ? previous : raw;
+        float edge = "regular".equals(previous) ? COMPACT_MAX_DP - HYSTERESIS_DP : COMPACT_MAX_DP;
+        return widthDp < edge ? "compact" : "regular";
     }
 
     /**

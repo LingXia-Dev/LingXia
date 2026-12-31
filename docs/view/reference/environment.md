@@ -14,7 +14,7 @@ _Generated from the View schema (`schema.json`) and the compiler; do not edit._
 | `keyboard` | `Readonly<{ height: number }>` | The on-screen keyboard's height over the page, px; 0 while it is hidden. `<page>` already pads by it. |
 | `capsule` | `Rect \| null` | The host's capsule (the ··· and close control) where it floats over the page, in page px; `null` when the host shows none or it sits in a nav bar. The same box Web pages read as `--lx-page-chrome-capsule-*`. |
 | `pointer` | `"fine" \| "coarse"` | `fine` pointers (mouse, trackpad) hover; `coarse` ones (touch) do not. |
-| `sizeClass` | `"compact" \| "regular"` | `compact` below 600 px of page width, else `regular`, with 24 px of hysteresis: compact holds until 624, regular until below 576. Near the edge it can disagree with `min-[600px]:`; use `sizeClass` for structure and `min-[…]:` for spacing and type. |
+| `sizeClass` | `"compact" \| "regular"` | `compact` below 600 px of page width, else `regular`; once `regular`, it holds until below 576. There it can disagree with `min-[600px]:`; use `sizeClass` for structure and `min-[…]:` for spacing and type. |
 | `language` | `string` | The language the page's text is in: the host's display language narrowed to the `languages` its lxapp.json lists. `t`, built-in words, direction and glyph forms follow it. |
 | `reducedMotion` | `boolean` | The system asks for reduced motion; `motion-reduce:`/`motion-safe:` follow it. |
 | `highContrast` | `boolean` | The system asks for increased contrast; the palette resolves its high-contrast variant. |

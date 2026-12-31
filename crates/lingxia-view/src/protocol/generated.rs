@@ -893,7 +893,7 @@ pub mod env {
         pub pointer: Pointer,
         /// The host OS, for the platform's touch target; the page never sees it. Logic reads it as `lx.host.info.os`, and the machine as `lx.host.info.formFactor`.
         pub os: Os,
-        /// `compact` below 600 px of page width, else `regular`, with 24 px of hysteresis: compact holds until 624, regular until below 576. Near the edge it can disagree with `min-[600px]:`; use `sizeClass` for structure and `min-[…]:` for spacing and type.
+        /// `compact` below 600 px of page width, else `regular`; once `regular`, it holds until below 576. There it can disagree with `min-[600px]:`; use `sizeClass` for structure and `min-[…]:` for spacing and type.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub size_class: Option<SizeClass>,
         /// The language the page's text is in: the host's display language narrowed to the `languages` its lxapp.json lists. `t`, built-in words, direction and glyph forms follow it.
