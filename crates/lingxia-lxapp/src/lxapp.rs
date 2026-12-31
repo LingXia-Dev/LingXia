@@ -4035,6 +4035,13 @@ impl LxApp {
         }
     }
 
+    /// Copies this lxapp's fonts now, so a pushed theme is drawn in them at once.
+    #[cfg(feature = "dev")]
+    fn copy_fonts(&self) {
+        let (_, missing) = self.worn_theme(None);
+        theme_fonts::copy(&self.platform, &missing);
+    }
+
     /// The theme the lxapp bundles (`theme.json`, completed by `lingxia build`), or a live dev push.
     fn read_theme_pack(&self) -> Option<String> {
         #[cfg(feature = "dev")]

@@ -423,3 +423,34 @@ fn a_start_drops_the_copies_nothing_needs_any_more() {
     assert!(!gone.iter().any(|file| file.exists()));
     assert!(!gone[2].parent().unwrap().exists());
 }
+
+#[cfg(feature = "dev")]
+#[test]
+fn a_pushed_host_theme_draws_in_the_system_font_until_its_own_is_here() {
+    let root = tempfile::tempdir().unwrap();
+    let platform = platform(root.path());
+    package(&platform, "packaged");
+    let pushed = host(json!({ "sans": ["pushed"], "mono": ["packaged"] }));
+    let absent = dev::absent(&platform, pushed.as_deref().unwrap());
+    assert_eq!(absent, [packed("pushed")]);
+
+    let (_, missing) = wear_over(&platform, pushed.clone(), None);
+    copy(&platform, &missing);
+    let (worn, missing) = wear_over(&platform, pushed.clone(), None);
+    assert_eq!(drawn(&worn), keys("system", "", "packaged"));
+    assert!(missing.is_empty(), "it is in no package to look for");
+
+    let other = Ok("another font".as_bytes());
+    assert!(!dev::receive(&platform, &packed("pushed"), other));
+    assert!(!dev::receive(
+        &platform,
+        &packed("pushed"),
+        Err::<&[u8], _>("offline".to_owned())
+    ));
+    let worn = || wear_over(&platform, pushed.clone(), None).0;
+    assert_eq!(drawn(&worn()), keys("system", "", "packaged"));
+
+    let own = Ok("pushed".as_bytes());
+    assert!(dev::receive(&platform, &packed("pushed"), own));
+    assert_eq!(drawn(&worn()), keys("pushed", "", "packaged"));
+}

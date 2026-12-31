@@ -10,6 +10,8 @@ use std::time::{Duration, Instant};
 const LINGXIA_DIR: &str = "lingxia";
 const DEV_LXAPPS_DIR: &str = "dev-lxapps";
 const LOCAL_MANIFEST_FILE: &str = ".lingxia-dev-manifest.json";
+/// A Chinese font over a slow link.
+const FONT_DEADLINE: Duration = Duration::from_secs(60);
 const HTTP_TIMEOUT: Duration = Duration::from_secs(3);
 /// The largest response a sync reads: a bundle well past any dev lxapp, short of exhausting
 /// the phone.
@@ -249,6 +251,30 @@ pub(crate) fn sync_from(
         manifest.dist_hash
     );
     Ok(DevBundleSync::Ready { root: current_dir })
+}
+
+/// The font `name` of the host theme the dev server pushed last.
+pub(crate) fn fetch_host_font(name: &str) -> Result<Vec<u8>, String> {
+    let endpoint = super::active_bundle_endpoint();
+    let (base, auth) = match endpoint {
+        Some(endpoint) => (Some(endpoint.base_url), endpoint.auth),
+        None => {
+            let config = lingxia_host_config::app_config();
+            let of_app = config.and_then(|config| config.dev_bundle_base_url.clone());
+            // A Runner is told only where the dev session is.
+            let of_session = || {
+                let url = std::env::var("LINGXIA_DEV_WS_URL").ok()?;
+                lingxia_control_protocol::dev_session::bundle_base_url(&url)
+            };
+            (of_app.or_else(of_session), None)
+        }
+    };
+    let base = base.ok_or("no dev server to fetch it from")?;
+    let url = dev_bundle_url(&base, &format!("host-font/{}", encode_path_component(name)));
+    match http_get(&url, auth.as_ref(), Instant::now() + FONT_DEADLINE)? {
+        (200, body) => Ok(body),
+        (status, _) => Err(format!("the dev server answered HTTP {status}")),
+    }
 }
 
 /// Write the zstd tar's copies of `wanted` into `staging_dir`. Every wanted file

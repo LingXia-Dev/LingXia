@@ -393,6 +393,11 @@ const OPEN_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
 
 pub(crate) fn prepare_bundle_sources(runtime: &std::sync::Arc<lingxia_platform::Platform>) {
     lxapp::set_dev_bundle_preparer(prepare_dev_bundle_for_open);
+    if let Some(theme) = std::env::var_os("LINGXIA_RUNNER_THEME")
+        && let Some(beside) = std::path::Path::new(&theme).parent()
+    {
+        lxapp::theme::take_host_fonts(runtime, beside);
+    }
     let home_id = lingxia_host_config::app_config()
         .map(|config| config.home_app_id.trim().to_string())
         .unwrap_or_default();
@@ -615,7 +620,32 @@ pub fn apply_dev_theme(
     if let Some(appid) = appid {
         sync_dev_bundle(appid)?;
     }
-    lxapp::theme::apply_dev_theme(appid, pack, written)
+    let absent = match (appid, pack) {
+        (None, Some(pack)) => lxapp::theme::absent_host_fonts(pack),
+        _ => Vec::new(),
+    };
+    let pages = lxapp::theme::apply_dev_theme(appid, pack, written)?;
+    if !absent.is_empty() {
+        fetch_host_fonts(absent);
+    }
+    Ok(pages)
+}
+
+/// Pages stay in the system's font until the fonts are here, then take them all at once.
+fn fetch_host_fonts(names: Vec<lingxia_theme::PackedFont>) {
+    let spawned = std::thread::Builder::new()
+        .name("lingxia-dev-fonts".into())
+        .spawn(move || {
+            let mut arrived = false;
+            for name in names {
+                let font = sync::fetch_host_font(name.as_str());
+                arrived |= lxapp::theme::receive_host_font(&name, font);
+            }
+            lxapp::theme::show_host_fonts(arrived);
+        });
+    if let Err(error) = spawned {
+        log::warn!("Failed to fetch the fonts of the host theme: {error}");
+    }
 }
 
 /// Dev sessions: the project type-check's report for `appid` (`None`: clean), shown over its

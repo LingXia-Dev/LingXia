@@ -219,6 +219,10 @@ fn find(platform: &Platform, shelf: &Shelf, name: &PackedFont) -> Found {
     if copy.is_file() {
         return Found::Here(copy);
     }
+    #[cfg(feature = "dev")]
+    if let Some(file) = dev::received(platform, shelf, name) {
+        return Found::Here(file);
+    }
     if lock(&REFUSED).contains(&copy) {
         Found::Nowhere
     } else if let Some(file) = file {
@@ -410,7 +414,7 @@ fn leave(platform: &Platform, host: &HashSet<PackedFont>) {
 }
 
 fn of_host(directory: &str) -> bool {
-    directory == HOST
+    directory == HOST || (cfg!(feature = "dev") && directory == "host-dev")
 }
 
 /// The fonts of the lxapp `appid` in the app package.
@@ -441,6 +445,86 @@ fn host_names() -> HashSet<PackedFont> {
         .filter_map(|text| read(text, HOST))
         .flat_map(|pack| names(&pack.font))
         .collect()
+}
+
+/// The fonts of a host theme a dev session pushed, which are in no package.
+#[cfg(feature = "dev")]
+pub(super) mod dev {
+    use super::*;
+
+    fn directory(platform: &Platform) -> PathBuf {
+        copies_of(platform).join("host-dev")
+    }
+
+    pub(super) fn received(
+        platform: &Platform,
+        shelf: &Shelf,
+        name: &PackedFont,
+    ) -> Option<PathBuf> {
+        (shelf.id == HOST)
+            .then(|| directory(platform).join(name.as_str()))
+            .filter(|file| file.is_file())
+    }
+
+    /// The fonts of the host theme `pack` that have to be fetched. Pages draw without them, and
+    /// without a word about it, until [`receive`].
+    pub fn absent(platform: &Platform, pack: &str) -> Vec<PackedFont> {
+        let shelf = Shelf::host();
+        let copies = shelf.copies(platform);
+        let names = read(pack, HOST).map(|pack| names(&pack.font));
+        (names.into_iter().flatten())
+            .filter(|name| match find(platform, &shelf, name) {
+                Found::Here(_) => false,
+                Found::Nowhere => true,
+                Found::ToCopy => {
+                    let packaged = platform.read_asset(&format!("{FONTS_DIR}/{name}")).is_ok();
+                    if !packaged {
+                        lock(&REFUSED).insert(copies.join(name.as_str()));
+                    }
+                    !packaged
+                }
+            })
+            .collect()
+    }
+
+    /// Keeps the font `name` from the dev session, or reports why it is not one. [`settle`]
+    /// follows the last one.
+    pub fn receive(
+        platform: &Platform,
+        name: &PackedFont,
+        contents: Result<impl Read, String>,
+    ) -> bool {
+        let dir = directory(platform);
+        let one = copying(&dir.join(name.as_str()));
+        let _copying = lock(&one);
+        let kept = contents
+            .and_then(|contents| store(contents, name, &dir).map_err(|error| error.to_string()));
+        // Once a later save took its place, that one's fonts are what counts.
+        if let Err(error) = &kept
+            && host_names().contains(name)
+        {
+            crate::error!("theme font of host: {name}: {error}; the system's font is used");
+        }
+        kept.is_ok()
+    }
+
+    /// Drops what the product's theme named before, once all its fonts are here.
+    pub fn settle(platform: &Platform) {
+        sweep(&directory(platform), &host_names());
+    }
+
+    /// The fonts beside the theme a Runner starts with.
+    pub fn take_all(platform: &Platform, from: &Path) {
+        let dir = directory(platform);
+        for name in host_names() {
+            if dir.join(name.as_str()).is_file() {
+                continue;
+            }
+            let file = fs::File::open(from.join(FONTS_DIR).join(name.as_str()));
+            receive(platform, &name, file.map_err(|error| error.to_string()));
+        }
+        settle(platform);
+    }
 }
 
 #[cfg(test)]

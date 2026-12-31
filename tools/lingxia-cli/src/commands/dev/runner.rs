@@ -245,6 +245,7 @@ pub(super) fn execute_runner_dev(
             let theme = runner_theme(path)?;
             if let Some(theme) = theme {
                 std::fs::create_dir_all(&runner_slot.dir)?;
+                crate::theme::place_fonts(&runner_slot.dir, &theme.fonts)?;
                 let path = runner_slot.dir.join("host-theme.json");
                 std::fs::write(&path, serde_json::to_vec(&theme)?)?;
                 launch_env.push((

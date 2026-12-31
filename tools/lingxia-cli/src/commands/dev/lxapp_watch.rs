@@ -1731,13 +1731,20 @@ fn regenerate_native(app_id: &str, dir: &Path, type_checks: &mut TypeChecks) {
     }
 }
 
-/// The lxapp's own `theme.json`, at its root, or a file it extends, wherever that lies.
+/// The lxapp's own `theme.json`, at its root, or a file it extends or draws in, wherever that lies.
 pub(super) fn is_lxapp_theme(root: &Path, path: &Path) -> bool {
-    is_json(path) && theme_files(&root.join(crate::theme::THEME_PATH)).contains(path)
+    may_be_of_theme(path) && theme_files(&root.join(crate::theme::THEME_PATH)).contains(path)
 }
 
 fn is_json(path: &Path) -> bool {
     path.extension().is_some_and(|ext| ext == "json")
+}
+
+/// By its name alone, before any theme is read.
+fn may_be_of_theme(path: &Path) -> bool {
+    let font =
+        |ext: &std::ffi::OsStr| ext.eq_ignore_ascii_case("ttf") || ext.eq_ignore_ascii_case("otf");
+    is_json(path) || path.extension().is_some_and(font)
 }
 
 /// The files of the theme at `path`, as events name them: with their folders resolved.
@@ -1815,8 +1822,8 @@ impl HostThemes {
     }
 
     fn holds(&self, path: &Path) -> bool {
-        is_json(path)
-            && (matches!(self, Self::Dir(dir) if path.parent() == Some(dir))
+        may_be_of_theme(path)
+            && ((is_json(path) && matches!(self, Self::Dir(dir) if path.parent() == Some(dir)))
                 || self
                     .themes()
                     .iter()
@@ -2071,6 +2078,27 @@ mod tests {
         assert!(themes.holds(&shared.join("other.json")));
         assert!(!themes.holds(&shared.join("brand.json")));
         assert_eq!(themes.folders(), BTreeSet::from([folder, shared]));
+    }
+
+    #[test]
+    fn a_font_a_theme_names_is_saved_as_the_theme_is() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = dunce::canonicalize(dir.path()).unwrap();
+        let (app, fonts) = (project.join("app"), project.join("fonts"));
+        write(
+            &app.join("theme.json"),
+            r#"{ "font": { "sans": "../fonts/brand.otf" } }"#,
+        );
+        write(&fonts.join("brand.otf"), "");
+        write(&fonts.join("other.otf"), "");
+        assert!(is_lxapp_theme(&app, &fonts.join("brand.otf")));
+        assert!(!is_lxapp_theme(&app, &fonts.join("other.otf")));
+        let themes = HostThemes::File(app.join("theme.json"));
+        assert!(themes.holds(&fonts.join("brand.otf")));
+        assert_eq!(themes.folders(), BTreeSet::from([app.clone(), fonts]));
+        // A font beside the product's themes is of none of them until one names it.
+        let themes = HostThemes::Dir(app.clone());
+        assert!(!themes.holds(&app.join("spare.ttf")));
     }
 
     #[test]

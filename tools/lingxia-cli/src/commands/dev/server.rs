@@ -91,6 +91,7 @@ const RUNTIME_UNAVAILABLE: &str = "runtime_unavailable";
 /// Error code of a call whose app went away before it answered.
 const RUNTIME_DISCONNECTED: &str = "runtime_disconnected";
 const DEV_LXAPP_HTTP_PREFIX: &str = "/__lingxia/dev/lxapp/";
+const DEV_HOST_FONT_HTTP_PREFIX: &str = "/__lingxia/dev/host-font/";
 /// zstd window of the dev bundle archive (16 MiB); the client allows the same.
 const DEV_BUNDLE_WINDOW_LOG: u32 = 24;
 /// Mirrors the Runner's automation controller lease: a test run nobody has
@@ -492,6 +493,8 @@ pub(crate) struct DevServerState {
     theme_faults: Mutex<BTreeMap<String, String>>,
     /// The host's theme was saved in this session: an app that connects later was built before.
     host_theme_saved: AtomicBool,
+    /// The fonts of the host's theme as it was last pushed, which the app asks for by name.
+    host_fonts: Mutex<Vec<crate::theme::FontFile>>,
     /// The app did not take the last host theme.
     host_theme_owed: AtomicBool,
     /// `--installed`: the app was not built by this session, so a View that cannot render
@@ -789,6 +792,7 @@ impl DevServerState {
             synced: Mutex::new(BTreeMap::new()),
             theme_faults: Mutex::new(BTreeMap::new()),
             host_theme_saved: AtomicBool::new(false),
+            host_fonts: Mutex::new(Vec::new()),
             host_theme_owed: AtomicBool::new(false),
             installed_host: AtomicBool::new(false),
             installed_refusal: Mutex::new(None),
@@ -1421,10 +1425,11 @@ impl DevServerState {
         let file = root.join(crate::theme::THEME_PATH);
         let loaded = file
             .is_file()
-            .then(|| crate::theme::load_lxapp(Some(&file)))
+            .then(|| crate::theme::load_lxapp_whole(&file))
             .transpose();
-        let pack = match loaded {
-            Ok(pack) => pack,
+        let (pack, fonts) = match loaded {
+            Ok(Some(theme)) => (Some(theme.pack), theme.fonts),
+            Ok(None) => (None, Vec::new()),
             Err(error) => {
                 let fault = self.theme_fault(app_id, format!("{error:#}"));
                 eprintln!("  ✗ theme of {app_id}: {fault}\n  the last good theme stays");
@@ -1453,18 +1458,20 @@ impl DevServerState {
                 .as_ref()
                 .zip(pack.as_ref())
                 .is_some_and(|(prev, pack)| prev.colors.keys().ne(pack.colors.keys()));
-        let shipped = match &pack {
-            Some(pack) => serde_json::to_string(pack)
-                .map_err(anyhow::Error::from)
-                .and_then(|text| {
-                    std::fs::write(&output, text)
-                        .with_context(|| format!("write {}", output.display()))
-                }),
-            None if output.exists() => std::fs::remove_file(&output)
-                .with_context(|| format!("remove {}", output.display())),
-            None => Ok(()),
-        }
-        .and_then(|()| self.refresh_manifests(app_id));
+        // Fonts first: a page never reads a theme whose fonts are not beside it.
+        let shipped = crate::theme::place_fonts(&build_dir, &fonts)
+            .and_then(|()| match &pack {
+                Some(pack) => serde_json::to_string(pack)
+                    .map_err(anyhow::Error::from)
+                    .and_then(|text| {
+                        std::fs::write(&output, text)
+                            .with_context(|| format!("write {}", output.display()))
+                    }),
+                None if output.exists() => std::fs::remove_file(&output)
+                    .with_context(|| format!("remove {}", output.display())),
+                None => Ok(()),
+            })
+            .and_then(|()| self.refresh_manifests(app_id));
         if let Err(error) = shipped {
             eprintln!("  ✗ theme of {app_id} not shipped: {error:#}");
             return;
@@ -1491,6 +1498,20 @@ impl DevServerState {
                 Err(error) => eprintln!("  ✗ WebView theme rebuild of {app_id}: {error:#}"),
             }
         }
+    }
+
+    fn lock_host_fonts(&self) -> std::sync::MutexGuard<'_, Vec<crate::theme::FontFile>> {
+        self.host_fonts
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// The font `name` of the host's theme, as long as its file is still the one that was pushed.
+    fn host_font(&self, name: &str) -> Option<Vec<u8>> {
+        let font = (self.lock_host_fonts().iter())
+            .find(|font| font.name.as_str() == name)?
+            .clone();
+        font.read().ok()
     }
 
     fn lock_theme_faults(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, String>> {
@@ -1601,6 +1622,7 @@ impl DevServerState {
     }
 
     fn push_host(&self, theme: Option<&crate::theme::LoadedTheme>, what: &str) {
+        *self.lock_host_fonts() = theme.map(|theme| theme.fonts.clone()).unwrap_or_default();
         self.push_theme(
             None,
             theme.map(|theme| &theme.pack),
@@ -4291,6 +4313,11 @@ fn handle_dev_lxapp_http_request(
     state: &DevServerState,
     target: &str,
 ) -> Result<Option<(&'static str, Vec<u8>)>> {
+    if let Some(name) = target.strip_prefix(DEV_HOST_FONT_HTTP_PREFIX) {
+        return Ok(state
+            .host_font(name)
+            .map(|body| ("application/octet-stream", body)));
+    }
     let Some(rest) = target.strip_prefix(DEV_LXAPP_HTTP_PREFIX) else {
         return Ok(None);
     };
@@ -7194,6 +7221,55 @@ mod tests {
             let pack: serde_json::Value = serde_json::from_slice(&text).unwrap();
             pack["accent"]["seed"].as_str().unwrap().to_owned()
         })
+    }
+
+    #[test]
+    fn a_saved_font_is_served_by_what_is_in_it() {
+        use crate::theme::test_font::TestFont;
+        let project = host_project();
+        let (state, root) = themed(project.path());
+        let font = |family: &str| TestFont::new(family, "abc", 600).bytes();
+        let own = root.path.join("own.ttf");
+        std::fs::write(&own, font("One")).unwrap();
+        save_theme(&root, r#"{ "font": { "sans": "./own.ttf" } }"#);
+        // The fonts of the bundle, each as its manifest lists it and as the server hands it out.
+        let shipped = || -> Vec<Vec<u8>> {
+            (manifest(&state, "demo").files.iter())
+                .filter(|file| file.path.starts_with(lingxia_theme::FONTS_DIR))
+                .map(|file| {
+                    get(
+                        &state,
+                        &format!("/__lingxia/dev/lxapp/demo/files/{}", file.path),
+                    )
+                })
+                .collect()
+        };
+        state.reload_theme("demo", &root.path);
+        assert_eq!(shipped(), [font("One")]);
+        std::fs::write(&own, font("Two")).unwrap();
+        state.reload_theme("demo", &root.path);
+        assert_eq!(shipped(), [font("Two")]);
+        save_theme(&root, "{}");
+        state.reload_theme("demo", &root.path);
+        assert_eq!(shipped(), Vec::<Vec<u8>>::new());
+
+        // The host's go one by one, by the names its pack has them under.
+        let host = project.path().join("themes/ocean.json");
+        std::fs::create_dir_all(host.parent().unwrap()).unwrap();
+        std::fs::write(project.path().join("themes/brand.ttf"), font("Host")).unwrap();
+        std::fs::write(&host, r#"{ "font": { "mono": "./brand.ttf" } }"#).unwrap();
+        state.reload_host_theme();
+        let name = crate::theme::load_host(&host).unwrap().fonts[0]
+            .name
+            .clone();
+        let path = format!("/__lingxia/dev/host-font/{name}");
+        assert_eq!(get(&state, &path), font("Host"));
+        // Saved again since: not under the name of what it was.
+        std::fs::write(project.path().join("themes/brand.ttf"), font("Later")).unwrap();
+        for gone in [&*path, "/__lingxia/dev/host-font/../ocean.json"] {
+            let served = super::handle_dev_lxapp_http_request(&state, gone).unwrap();
+            assert!(served.is_none(), "{gone}");
+        }
     }
 
     #[test]
