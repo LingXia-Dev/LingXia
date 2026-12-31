@@ -1,15 +1,98 @@
 # Diagnostics
 
+When something is wrong, the message begins with a code such as `VIEW_PROP` and says where. This chapter
+shows where messages appear, what the common ones mean, and how to measure a page that feels slow. Every code
+is in [errors](../reference/errors.md).
+
+## When the build fails
+
+`lingxia check` and `lingxia build` list every problem of a page at once, each with its place:
+
+```text
+pages/profile/index.tsx: 5 authoring problems
+pages/profile/index.tsx:4:7: VIEW_TAG: unsupported tag <div>; use <view>
+pages/profile/index.tsx:5:39: VIEW_PROP: onClick is not a property of <text>
+pages/profile/index.tsx:4:22: VIEW_CLASS_UNKNOWN: flex-center is not a Tailwind utility
+pages/profile/index.tsx:5:23: VIEW_CLASS_ELEMENT: gap-2 does not apply to <text>; layout classes go on the element that holds it
+pages/profile/index.tsx:6:25: VIEW_CLASS_ELEMENT: active:p-2: active styles change paint only, not paddingTop, paddingRight, paddingBottom, paddingLeft
+```
+
+Most messages say what to use instead. The common codes:
+
+| Code | What to do |
+| --- | --- |
+| `VIEW_TAG` | Use an element of the language ([elements](../reference/elements.md)) |
+| `VIEW_PROP` | The element does not take that prop; the message names the nearest one. Your own component must declare it and pass it on |
+| `VIEW_STYLE` | The element does not draw that `style` key |
+| `VIEW_CLASS_UNKNOWN` | Not a Tailwind class; often a typing error |
+| `VIEW_CLASS_UNSUPPORTED` | A real Tailwind class that cannot be drawn; the message often names another |
+| `VIEW_CLASS_ELEMENT` | The class does nothing on this element, or a state such as `active:` would change the layout |
+| `VIEW_DOM` | `window`, `document`, `localStorage` or `HTMLElement` do not exist in a View |
+| `VIEW_GLOBAL` | A browser global the View lacks, such as `WebSocket` or `crypto`; the message says what to use |
+| `VIEW_LX` | Call `lx` in a Logic action, and call the action |
+| `VIEW_FRAGMENT` | Put what the page returns inside `<page>` |
+| `VIEW_CSS` | The stylesheet has more than tokens, or a page imports two |
+| `VIEW_ANIMATION` | An inline `style.animation`, or wrong `@keyframes` ([Motion](motion.md)) |
+| `VIEW_BUTTON` | A `<List>`, `<scroll>`, `<dialog>` or popover inside a `<button>`, `<checkbox>` or `<switch>`; put it beside the control ([Interaction](interaction.md)) |
+
+`VIEW_PERF` is a warning and the page still builds. It points out more than 50 rows it can count outside a `<List>`, a partly
+transparent or `backdrop-*` layer in every row, or a picture longer than 2048 px or larger than 8 MiB.
+
+## When a page fails while it runs
+
+If a render throws, the last good picture stays on screen. The log says what failed, and in which element and
+component, innermost first:
+
+```text
+VIEW_KEY: duplicate sibling
+  at <view> (pages/profile/index.tsx:3:5)
+  at Tags (pages/profile/index.tsx:10:16)
+  at <page> (pages/profile/index.tsx:10:10)
+```
+
+Read these with `lxdev logs --grep VIEW_`. If the very first render fails there is no picture to keep, so the page
+shows a panel with Retry.
+
+Common codes:
+
+| Code | Usual cause |
+| --- | --- |
+| `VIEW_KEY` | two siblings with one key, or a key that is not a string or number |
+| `VIEW_LOCAL` | a value that is not JSON |
+| `VIEW_RENDER` | `set` or an action called while rendering |
+| `VIEW_CLASS` | a class name put together at run time |
+| `VIEW_LIST` | keys, anchors or hooks of list rows |
+| `VIEW_INPUT`, `VIEW_CHECK`, `VIEW_SLIDER` | the value or binding of a control |
+
+## When a call to Logic fails
+
+That is a value, not a crash. `useRead`, `useAction`, `useChannel` and `useConfirmLeave` put it in `error`. Show
+`errorText(error)` and offer to try again:
+
 ```tsx
 import { errorText, useRead, type LxError } from '@lingxia/view';
 import type { View } from './$types';
 
-function ErrorBanner({ error, onRetry }: { error: LxError | null; onRetry: () => void }) {
+function ErrorBanner({
+  error,
+  onRetry,
+}: {
+  error: LxError | null;
+  onRetry: () => void;
+}) {
   if (!error) return null;
   return (
-    <view role="alert" className="flex-row items-center gap-3 p-3 rounded-lg bg-danger-soft">
+    <view
+      role="alert"
+      className="flex-row items-center gap-3 p-3 rounded-lg bg-danger-soft"
+    >
       <text className="grow text-sm text-danger">{errorText(error)}</text>
-      <button onClick={onRetry} className="rounded-lg bg-danger text-on-danger px-3 py-1">Retry</button>
+      <button
+        onClick={onRetry}
+        className="rounded-lg bg-danger text-on-danger px-3 py-1"
+      >
+        Retry
+      </button>
     </view>
   );
 }
@@ -30,8 +113,6 @@ export function render({ actions }: View) {
 }
 ```
 
-Its Logic, `index.ts`:
-
 ```ts
 import { definePage } from '@lingxia/logic';
 
@@ -42,126 +123,24 @@ export default definePage({
 });
 ```
 
-Problems surface in three places: the build, the View runtime, and the host. Each message starts with
-a code (`VIEW_…: detail`); the meaning of every code is in [errors](../reference/errors.md).
+More in [State and data](state-and-data.md#errors-and-stale-data).
 
-## Build errors
+## Accessibility warnings
 
-`lingxia build` and `lingxia check` check every GPU page; a build writes nothing until it passes. It reports all problems of a page at
-once, each with its source position, and writes no module for a page that has any:
-
-```text
-pages/profile/index.tsx: 5 authoring problems
-pages/profile/index.tsx:4:7: VIEW_TAG: unsupported tag <div>; use <view>
-pages/profile/index.tsx:5:39: VIEW_PROP: onClick is not a property of <text>
-pages/profile/index.tsx:4:22: VIEW_CLASS_UNKNOWN: flex-center is not a Tailwind utility
-pages/profile/index.tsx:5:23: VIEW_CLASS_ELEMENT: gap-2 does not apply to <text>; layout classes go on the element that holds it
-pages/profile/index.tsx:6:25: VIEW_CLASS_ELEMENT: active:p-2: active styles change paint only, not paddingTop, paddingRight, paddingBottom, paddingLeft
-```
-
-A problem in a file several pages share is listed once, under the first of them. Where TypeScript
-finds the same mistake, only this message is shown.
-
-| Code | Fix |
-| --- | --- |
-| `VIEW_TAG` | use an element of the language ([elements](../reference/elements.md)) |
-| `VIEW_PROP` | the element or component does not take that prop, and the message names the nearest it does; a component of your own has to declare it and hand it to an element; object spreads are checked too |
-| `VIEW_STYLE` | an inline `style` key the element does not render |
-| `VIEW_CLASS_UNKNOWN` | not a Tailwind utility; the message names the nearest supported one when it is close |
-| `VIEW_CLASS_UNSUPPORTED` | real Tailwind the renderer cannot draw; the message says what and often what to use instead |
-| `VIEW_CLASS_ELEMENT` | a utility on an element that ignores it, a state variant the element never enters, or a state style that changes layout |
-| `VIEW_DOM` | `window`, `document`, `localStorage` or `HTMLElement` in View code |
-| `VIEW_LX` | `lx` in View code; do the call in a Logic action and call the action |
-| `VIEW_FRAGMENT` | the page returns a fragment; put it inside `<page>` |
-| `VIEW_CSS` | the stylesheet holds more than tokens, or a page imports two |
-| `VIEW_ANIMATION` | an inline `style.animation` or invalid `@keyframes` ([Motion](motion.md)) |
-| `VIEW_BUTTON` | a `<List>`, `<scroll>`, `<dialog>` or popover written inside a `<button>`, `<checkbox>` or `<switch>`; put it beside the control ([Interaction](interaction.md)) |
-
-A class problem points at the string literal that holds the class, which may be in another module
-(a shared `const` or class map). Line and column are 1-based.
-
-`VIEW_PERF` lines are warnings: the page still builds. They flag more than 50 rows from a literal set
-outside `<List>`, a partial `opacity-*` or a `backdrop-*` layer repeated in every row, and a bundled image
-longer than 2048 px or larger than 8 MiB.
-
-## Runtime errors
-
-A render that throws fails its frame. The error keeps its code and gains the JSX path it was built from,
-innermost first:
-
-```text
-VIEW_KEY: duplicate sibling
-  at <view> (pages/profile/index.tsx:3:5)
-  at Tags (pages/profile/index.tsx:10:16)
-  at <page> (pages/profile/index.tsx:10:10)
-```
-
-`<tag>` lines are elements, bare names are components. The page keeps showing its last good frame;
-the host offers a Retry that renders again in the same session. Read these messages with
-`lxdev logs --grep VIEW_`. At debug level every executed tap also logs a
-`VIEW_INPUT: click page=… node=… commit=… current=… reresolved=…` line, and a tap whose handler is gone
-warns as a dropped activation.
-
-Under `lingxia dev` the running page also logs the accessibility problems the build cannot see, once
-each, naming the element and where it was written:
+While you develop, the page also logs what the build cannot see, once for each element:
 
 ```text
 VIEW_A11Y name: a focusable control needs an accessible name: <button> at kit/src/row.tsx:3:5 in Row (pages/home.tsx:9:3)
 ```
 
-It also warns once for each text that lays out past its box with nothing hiding it (`VIEW_TEXT_OVERFLOW`).
+It warns once, too, for text that runs out of its box with nothing to hide it (`VIEW_TEXT_OVERFLOW`).
 
-A page whose first render fails has no frame to keep: the host shows its recovery panel, with Retry, in
-the page's place as soon as the page is shown. A spec that looks for an element on it fails at once with
-that error (`E_PAGE_FAILED: the page failed before its first frame: VIEW_KEY: …`) instead of
-waiting for the page to become ready.
+## When a page feels slow
 
-Common runtime codes: `VIEW_KEY` (duplicate keys, or a key that is neither a string nor a number), `VIEW_LOCAL` (a value
-that is not JSON, or `focus` on an unmounted cell), `VIEW_RENDER` (state changed or an action called during render), `VIEW_CLASS`
-(a class name built at runtime), `VIEW_LIST` (keys, anchors, row hooks), `VIEW_INPUT`/`VIEW_CHECK`/
-`VIEW_SLIDER` (control values and bindings).
+Turn on the meter with `lxdev page hud on`. It shows the frame time, frames per second, skipped frames and a bar
+for each recent frame: green is in time, amber late, red more than two refreshes late. Then scroll or drag.
 
-## Resource errors are values
-
-Failed requests, streams, channels and leave guards never throw into render. They set `error` to an
-`LxError` (`{ name, code, message }`, with `reason` and `data` when Logic gave them) on the resource, as
-in the first example; show it with `errorText(error)`. Codes from Logic (your own, or the framework's)
-pass through unchanged.
-
-## Host errors
-
-The host validates every frame again before laying it out. A frame it refuses (`VIEW_STYLE` for a sticky
-box outside a scroll, `VIEW_LIMIT`, `VIEW_GRID`, …) is dropped and the previous frame stays on screen, with
-the message in the log. View code that runs too long is stopped with `VIEW_TIMEOUT`; the page then needs a
-reload, which resets its local state. The budget is CPU time on the View's thread, so a busy machine does
-not stop a page; the message gives the CPU and wall time it used.
-
-## Automation
-
-Locators read GPU pages through the same semantics assistive technology uses, with WebView selectors
-(`[data-testid="…"]`, `role`, `aria-label`, tags). What differs from a DOM:
-
-- A click on content inside a control (a checkbox's label) clicks the control, as a finger does.
-- Rows of a `<List>` that are not drawn still answer a `data-testid` query, as attached but not
-  visible; an action scrolls the list to them, and text assertions wait until they draw.
-- An action resolves once the page applied it. If its control or option disappeared first, it fails
-  with `E_ACT_DROPPED` and the locator retries within its timeout.
-
-## Frame statistics
-
-The renderer records every frame a page shows, the same way on every platform: when the frame was
-wanted, the display refresh it showed on, View worker time, and how long the input it shows had
-waited. A frame time is the gap between two frames shown back to back, so an idle page adds none.
-`dropped` counts skipped display refreshes; `jank` counts frame times over twice the refresh interval.
-
-- `lxdev page hud on` (or `t.app.hud(true)`) draws a HUD over the page: frame time p50/p95/p99,
-  FPS derived from them, dropped and jank, the last input-to-present time, the last reveal's
-  first present, and a bar per recent frame (green within one refresh, amber, red past two). While a
-  finger moves, red dots trail the finger and green dots the frames that showed it. The HUD is not
-  page content: no semantics, no hit testing, not seen by locators.
-- `lxdev page frame --window-ms 5000` and `t.app.metrics({ windowMs })` read the numbers as
-  `pacing`, next to the page's presentation counters.
-- In View code, `measureFrames(ms)` resolves after `ms` with the same numbers for that window:
+To measure from code:
 
 ```tsx
 import { measureFrames, useLocal } from '@lingxia/view';
@@ -171,11 +150,20 @@ export function render() {
   const measure = async () => {
     const stats = await measureFrames(5000);
     const p95 = stats.frameTimeMs?.p95;
-    result.set(p95 === undefined ? 'no frame times' : `p95 ${p95} ms, dropped ${stats.dropped}`);
+    result.set(
+      p95 === undefined
+        ? 'no frame times'
+        : `p95 ${p95} ms, dropped ${stats.dropped}`,
+    );
   };
   return (
     <page className="p-4 gap-3">
-      <button onClick={measure} className="rounded-lg bg-accent-solid text-on-accent-solid px-3 py-2">Measure 5 s</button>
+      <button
+        onClick={measure}
+        className="rounded-lg bg-accent-solid text-on-accent-solid px-3 py-2"
+      >
+        Measure 5 s
+      </button>
       <text className="text-sm">{result.value}</text>
     </page>
   );
@@ -188,7 +176,58 @@ export function render() {
 VIEW_COMPAT: this View bundle needs View contract <abi>/<hash>, but the native host has <abi>/<hash>; build the lxapp and the app with the same LingXia version
 ```
 
-The page was built by another LingXia version than the host app. It is refused before any of it runs;
-the user sees "update the app", and a dev build shows the message under it. Build both with the same
-LingXia version. See
+The page and the app that shows it come from different LingXia versions. Build both with the same one. See
 [Limits and compatibility](limits-and-compatibility.md).
+
+## Details
+
+### Build messages
+
+- A page with a problem produces no module, and a build writes nothing until every page passes.
+- A problem in a file that several pages share is listed once, under the first. If TypeScript finds the same
+  mistake, you see only this message.
+- Lines and columns start at 1. A class problem points at the text that holds the class, which may be in
+  another file. Props spread from an object are checked too.
+
+### Runtime messages
+
+- In the path of an error, `<tag>` is an element and a bare name is a component.
+- Retry renders again in the same session.
+- A test that looks for something on a page that never drew fails at once with
+  `E_PAGE_FAILED: the page failed before its first frame: VIEW_KEY: …`.
+- At debug level each tap logs `VIEW_INPUT: click page=… node=… commit=… current=… reresolved=…`. A tap whose
+  handler has gone is logged as a dropped activation.
+- `error` is an `LxError`: `{ name, code, message }`, with `reason` and `data` if Logic gave them. Codes from Logic
+  come through unchanged.
+
+### Host checks
+
+The host checks every frame again before it draws it. One that it refuses, such as a `sticky` box outside a
+scroll (`VIEW_STYLE`), `VIEW_LIMIT` or `VIEW_GRID`, is dropped: the previous frame stays, and the log has the
+message.
+
+Code that does not stop is ended with `VIEW_TIMEOUT`, and the page must reload, which clears its local state. Only
+processor time on the View's thread counts, so a busy device does not cause it. The message gives the processor
+time and the real time used.
+
+### Tests
+
+Tests find elements by the same roles and names a screen reader gets, and by `[data-testid="…"]`,
+`aria-label` and tags. Different from a web page:
+
+- A click on something inside a control, such as a checkbox's label, clicks the control.
+- A `<List>` row that is not drawn can still be found by its `data-testid`: it is attached but not visible. An
+  action scrolls to it. A check of its text waits until it is drawn.
+- An action finishes once the page has applied it. If its target disappeared first, it fails with
+  `E_ACT_DROPPED`, and the locator tries again until its timeout.
+
+### What is measured
+
+- For every frame: when it was wanted, which screen refresh showed it, the View's working time, and how long
+  the touch it answers had waited. It is measured the same way on every platform.
+- A frame time is the gap between two frames shown one right after the other, so a page at rest adds none.
+  `dropped` counts skipped refreshes, `jank` frame times longer than two.
+- The meter also shows p50, p95 and p99, the delay of the last touch, and how soon the last opened page first
+  showed. While a finger moves, red dots follow it and green dots mark the frames that showed it. It is not
+  part of the page: tests and screen readers do not see it. In a test, use `t.app.hud(true)`.
+- `lxdev page frame --window-ms 5000` and `t.app.metrics({ windowMs })` give the same numbers as `pacing`.

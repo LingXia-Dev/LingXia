@@ -1,14 +1,36 @@
 # Images and vectors
 
+Use `<image>` for photos and pictures, and `<vector>` for icons and other shapes.
+
 ```tsx
 import { useLocal, type VectorPath } from '@lingxia/view';
 
 const icons: Record<'chevron' | 'star', VectorPath[]> = {
-  chevron: [{ d: 'M9 6l6 6-6 6', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' }],
-  star: [{ d: 'M12 2l2.9 6.9 7.1.6-5.4 4.7 1.7 7-6.3-3.9-6.3 3.9 1.7-7L2 9.5l7.1-.6z', fill: 'currentColor' }],
+  chevron: [
+    {
+      d: 'M9 6l6 6-6 6',
+      fill: 'none',
+      stroke: 'currentColor',
+      strokeWidth: 2,
+      strokeLinecap: 'round',
+      strokeLinejoin: 'round',
+    },
+  ],
+  star: [
+    {
+      d: 'M12 2l2.9 6.9 7.1.6-5.4 4.7 1.7 7-6.3-3.9-6.3 3.9 1.7-7L2 9.5l7.1-.6z',
+      fill: 'currentColor',
+    },
+  ],
 };
 
-function Icon({ name, className }: { name: keyof typeof icons; className?: string }) {
+function Icon({
+  name,
+  className,
+}: {
+  name: keyof typeof icons;
+  className?: string;
+}) {
   return <vector aria-hidden paths={icons[name]} className={className} />;
 }
 
@@ -17,7 +39,8 @@ export function render() {
   const failed = useLocal(false);
   return (
     <page className="p-4 gap-4">
-      <view className="grid *:col-start-1 *:row-start-1 w-full aspect-video rounded-xl overflow-hidden bg-line">
+      <view className="grid *:col-start-1 *:row-start-1 w-full aspect-video
+        rounded-xl overflow-hidden bg-line">
         <image
           src="https://images.example.com/cover.jpg"
           retryKey={String(attempt.value)}
@@ -27,7 +50,11 @@ export function render() {
           onError={e => failed.set(e.error.code === 'E_NETWORK')}
         />
         {failed.value && (
-          <button onClick={() => attempt.set(attempt.value + 1)} className="self-center justify-self-center rounded-full bg-surface p-3 text-text">
+          <button
+            onClick={() => attempt.set(attempt.value + 1)}
+            className="self-center justify-self-center rounded-full bg-surface p-3
+              text-text"
+          >
             Retry
           </button>
         )}
@@ -43,66 +70,62 @@ export function render() {
 }
 ```
 
-## `<image>`
+## Show a picture
 
 `src` is one of:
 
-- a path inside the lxapp package, without a leading `/` (`images/avatar.png`);
-- an `lx://` URI the platform APIs hand you for managed files;
-- an `http://` or `https://` URL whose host the lxapp is allowed to reach.
+- a file in your lxapp, without a leading `/`: `images/avatar.png`
+- a web address, `https://…`, if the lxapp may reach that host
+- an `lx://` address that a platform API gave you
 
-PNG, JPEG, WebP, GIF (its first frame) and SVG decode; another format gets `onError` with `E_NOT_SUPPORTED` (`imageFormatUnsupported`).
-Draw icons and other vector art with `<vector>`.
-A resource may be up to 8 MiB encoded and its `src` up to 8 KiB.
-An SVG that takes too much memory or time to draw (large filters, masks, patterns) is drawn with fewer pixels in the same box, and the log says so.
-One that takes too much even then gets `onError` with `E_QUOTA` (`imageTooLarge`).
+Every picture needs an `alt` (`VIEW_A11Y` otherwise). Describe what it shows, or write `alt=""` if it is only
+decoration.
 
-Remote images go through the host's HTTP cache: they revalidate like any HTTP resource, and a cached
-copy keeps showing when the device is offline.
+## Set its size
 
-### Size and fit
+A picture without a size takes its own, one picture pixel to one px, and is empty until it has loaded. Give it
+a width and a height, or one of them and `aspect-*`, so that the page does not jump.
 
-An unsized image is 64 × 64. Give it a size, or one dimension plus `aspect-*`. `object-cover` (fill and
-crop, the default), `object-contain` (fit inside) and `object-fill` (stretch) set how the picture fills its box;
-`object-top`, `object-left-bottom` or `object-[25%_75%]` align a covered or contained picture. Round or clip it with `rounded-*` and `overflow-hidden` on the image
-or a parent. Images decode at the size they are painted, so a thumbnail of a large photo costs a
+| Class | How the picture fills its box |
+| --- | --- |
+| `object-cover` (default) | fills it and cuts off the rest |
+| `object-contain` | fits inside it |
+| `object-fill` | stretches |
+
+`object-top`, `object-left-bottom` or `object-[25%_75%]` choose which part stays visible. Round it with
+`rounded-*`.
+
+You can use a large photo as a thumbnail: it is decoded at the size you show, so it takes only a
 thumbnail's memory.
 
-### Loading and errors
+## When it does not load
 
-Loads are asynchronous. `onLoad` and `onError` fire once per `(src, retryKey)` pair, after the result
-is on screen. `onError` receives an `ImageErrorEvent` whose `error` is an `LxError`: `E_NOT_FOUND`, `E_NETWORK`, or a code with its
-`reason`: `E_INVALID_ARG` (`sourceInvalid`: refused or unresolvable), `E_QUOTA` (`imageTooLarge`), `E_NOT_SUPPORTED`
-(`imageFormatUnsupported`) or `E_INVALID_DATA` (`imageDecodeFailed`);
-`errorText(e.error)` words it for the person. A failed image stays failed until that pair changes: bump
-`retryKey` to try again.
-A thrown error inside these callbacks is reported without failing the frame.
+`onError` tells you; show something in its place. Trying again needs a change, so raise `retryKey`, as the
+first example does. `errorText(e.error)` is a sentence you can show.
 
-A page paints at most 64 MiB of decoded images at once; an image past that budget gets `onError`
-(`E_QUOTA`, `imageTooLarge`) and a
-placeholder. Long image lists should be virtual (`<List>`), which keeps only visible rows alive.
+`placeholder="images/blank.png"` shows another picture until then, and if loading fails.
 
-### Accessibility
+`onLoad` tells you when the picture is on screen. Each fires once for a given `src` and `retryKey`.
 
-`alt` names the image. `alt=""` marks it decorative and hides it from accessibility. `alt` is required:
-leaving it out fails the build with `VIEW_A11Y`.
+## Put text over a picture
 
-## `<vector>`
+`bg-[url(…)]` is not supported. Put the picture and the text in the same grid cell, as in the first example:
+`grid *:col-start-1 *:row-start-1`. They are drawn in order, so the text comes last.
 
-`<vector>` draws SVG path data natively. It is a leaf, 24 × 24 until sized.
+## Icons
 
-| Prop | Meaning |
-| --- | --- |
-| `paths` | 1–32 paths: `{ d, fill, stroke, strokeWidth, strokeDasharray, strokeDashoffset, strokeLinecap, strokeLinejoin, transform, vectorEffect }` |
-| `viewBox` | `[x, y, width, height]`, default `[0, 0, 24, 24]` |
-| `gradients` | up to 8 named SVG gradients (`linear`, `radial` or `conic`, up to 16 stops), used as `fill: 'url(#id)'` |
+An icon is SVG path data. Keep the paths in one component, like `Icon` above, and color it with `text-*`.
 
-`fill` and `stroke` take any CSS color, a role (`'line-strong/65'`), `currentColor`, `none` or `url(#id)`; gradient stops take any color but `currentColor`. `currentColor` is the
-vector's text color, so `text-*` utilities color an icon. `transform` is an SVG transform list
-(`translate`, `scale`, `rotate`, `skewX`, `skewY`, `matrix`). `vectorEffect: 'non-scaling-stroke'` keeps
-stroke widths constant when the vector is scaled. `object-contain` (default) and `object-fill` map the
-`viewBox` into the content box; drawing is clipped at the border box, so padding gives a stroke on an
-edge point room.
+- An icon beside a label takes `aria-hidden`.
+- A button with only an icon needs `aria-label` on the button.
+- An arrow that points along the reading direction needs `rtl:-scale-x-100`.
+
+There is no `<svg>` element, and you cannot import an SVG file as an icon. Copy its path data. (`<image>` does
+show SVG files.)
+
+## Draw a shape
+
+`<vector>` takes one or more paths, and gradients to fill them with:
 
 ```tsx
 export function render() {
@@ -110,31 +133,78 @@ export function render() {
     <page className="p-4">
       <vector
         className="w-16 h-16"
-        paths={[{ d: 'M12 2l2.9 6.9 7.1.6-5.4 4.7 1.7 7-6.3-3.9-6.3 3.9 1.7-7L2 9.5l7.1-.6z', fill: 'url(#gold)', stroke: '#b45309', strokeWidth: 0.75 }]}
-        gradients={{ gold: { type: 'radial', fx: 0.35, fy: 0.3, stops: [{ offset: 0, color: '#fff3b0' }, { offset: 1, color: '#f59e0b' }] } }}
+        paths={[
+          {
+            d: 'M12 2l2.9 6.9 7.1.6-5.4 4.7 1.7 7-6.3-3.9-6.3 3.9 1.7-7L2 9.5l7.1-.6z',
+            fill: 'url(#gold)',
+            stroke: '#b45309',
+            strokeWidth: 0.75,
+          },
+        ]}
+        gradients={{
+          gold: {
+            type: 'radial',
+            fx: 0.35,
+            fy: 0.3,
+            stops: [
+              { offset: 0, color: '#fff3b0' },
+              { offset: 1, color: '#f59e0b' },
+            ],
+          },
+        }}
       />
     </page>
   );
 }
 ```
 
-There is no `<svg>` element and no SVG file import; convert icons to path data at authoring time.
+| Prop | Meaning |
+| --- | --- |
+| `paths` | 1 to 32 paths: `{ d, fill, stroke, strokeWidth, strokeDasharray, strokeDashoffset, strokeLinecap, strokeLinejoin, transform, vectorEffect }` |
+| `viewBox` | `[x, y, width, height]`, `[0, 0, 24, 24]` if you leave it out |
+| `gradients` | up to 8 by name: `linear`, `radial` or `conic`, up to 16 stops each; use one as `fill: 'url(#id)'` |
+
+It is 24 × 24 until you size it.
 
 ## Charts
 
-View has no chart element: charts are shapes. `@liulidesign/charts` draws bar, line and pie charts with
-`<vector>`, with axes, legends, a readout, keyboard stepping and a spoken summary; draw a chart of your
-own the same way.
+There is no chart element, because a chart is shapes. `@liulidesign/charts` draws bars, lines and pies with
+`<vector>`, with axes, legends, a readout, keyboard steps and a spoken summary. You can draw your own the same
+way.
 
-## Icons
+## Details
 
-Keep icons as path data in a component, as in the first example:
+### Files and limits
 
-- Decorative icons, and icons inside a button that has text or a label, take `aria-hidden`.
-- An icon-only button needs `aria-label` on the button.
-- Icons that point along the reading direction (chevrons, arrows, send) mirror with `rtl:-scale-x-100`.
+- PNG, JPEG, WebP, GIF (first frame) and SVG. Another format fails with `E_NOT_SUPPORTED`.
+- A file may be up to 8 MiB, and a `src` up to 8 KiB.
+- A page draws at most 64 MiB of decoded pictures at once. One beyond that shows a placeholder and gets
+  `onError`. For many pictures use a `<List>`, which keeps only the rows in view.
+- An SVG that is too costly to draw (large filters, masks, patterns) is drawn with fewer pixels in the same
+  box, and the log says so. If that is still too much, it fails with `E_QUOTA`.
+- Web pictures use the host's HTTP cache. They are checked again like any HTTP resource, and a cached one
+  still shows offline.
 
-## Backgrounds
+### Error codes
 
-`bg-[url(…)]` is not supported. Put an `<image>` and the content in a `<view className="grid *:col-start-1 *:row-start-1">`:
-its children share one cell and paint in order, as in the first example.
+| `error.code` | `reason` | Why |
+| --- | --- | --- |
+| `E_NOT_FOUND` | | there is no such file |
+| `E_NETWORK` | | the network failed |
+| `E_INVALID_ARG` | `sourceInvalid` | the address is refused or means nothing |
+| `E_QUOTA` | `imageTooLarge` | too large, or over the page's budget |
+| `E_NOT_SUPPORTED` | `imageFormatUnsupported` | an unknown format |
+| `E_INVALID_DATA` | `imageDecodeFailed` | the file is damaged |
+
+`onLoad` and `onError` come after the result is on screen. If one of them throws, it is reported and the
+page stays.
+
+### Vector drawing
+
+- `fill` and `stroke` take any CSS color, a role (`'line-strong/65'`), `currentColor`, `none` or `url(#id)`.
+  `currentColor` is the text color of the vector; gradient stops do not take it.
+- `transform` is an SVG list of `translate`, `scale`, `rotate`, `skewX`, `skewY` and `matrix`.
+- `vectorEffect: 'non-scaling-stroke'` keeps a line's width when the vector is scaled.
+- `object-contain` (default) and `object-fill` fit the `viewBox` to the box inside the padding. Drawing is cut
+  off at the border, so padding gives a line at the edge some room.
+- A `<vector>` has no children.

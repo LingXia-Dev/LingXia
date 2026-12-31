@@ -1,5 +1,8 @@
 # Lists and scrolling
 
+Use `<scroll>` for content that is taller or wider than its place, and `<List>` for many rows. This page
+is a chat that loads older messages when you scroll up:
+
 ```tsx data={"messages":[{"id":"m1","text":"Hi"},{"id":"m2","text":"Hello there"}],"hasMore":true}
 import { List, useLocal } from '@lingxia/view';
 import type { View } from './$types';
@@ -13,7 +16,9 @@ export function render({ data, actions }: View) {
         getKey={message => message.id}
         renderItem={message => <Bubble text={message.text} />}
         anchor="end"
-        scrollEdgeAction={({ edge, at }) => { if (edge === 'start' && at && data.hasMore) actions.loadOlder(); }}
+        scrollEdgeAction={({ edge, at }) => {
+          if (edge === 'start' && at && data.hasMore) actions.loadOlder();
+        }}
         className="grow px-4 gap-2 overscroll-contain"
       />
     </page>
@@ -23,8 +28,13 @@ export function render({ data, actions }: View) {
 function Bubble({ text }: { text: string }) {
   const expanded = useLocal(false);
   return (
-    <button onClick={() => expanded.set(!expanded.value)} className="self-start rounded-2xl bg-surface-sunken text-text px-3 py-2">
-      <text className={expanded.value ? 'text-sm' : 'text-sm line-clamp-3'}>{text}</text>
+    <button
+      onClick={() => expanded.set(!expanded.value)}
+      className="self-start rounded-2xl bg-surface-sunken text-text px-3 py-2"
+    >
+      <text className={expanded.value ? 'text-sm' : 'text-sm line-clamp-3'}>
+        {text}
+      </text>
     </button>
   );
 }
@@ -41,17 +51,22 @@ export default definePage({
   data: { messages: [] as Message[], hasMore: true },
   actions: page => ({
     async loadOlder() {
-      const older: Message[] = [{ id: `m${page.data.messages.length}`, text: 'An older message' }];
-      page.update(d => { d.messages.unshift(...older); d.hasMore = false; });
+      const older: Message[] = [
+        { id: `m${page.data.messages.length}`, text: 'An older message' },
+      ];
+      page.update(d => {
+        d.messages.unshift(...older);
+        d.hasMore = false;
+      });
     },
   }),
 });
 ```
 
-## `<scroll>`
+## Scroll a page or a row
 
-`<scroll>` scrolls its content along one axis: vertically by default, horizontally with
-`overflow-x-auto`. Its children lay out as a column; put a `<view className="flex-row">` inside a horizontal scroll.
+`<scroll>` scrolls up and down. With `overflow-x-auto` it scrolls sideways; put the items in a `flex-row`
+inside:
 
 ```tsx
 export function render() {
@@ -60,12 +75,25 @@ export function render() {
     <page className="py-4 gap-3">
       <scroll className="overflow-x-auto">
         <view className="flex-row gap-2 px-4">
-          {chips.map(chip => <button key={chip} onClick={() => {}} className="rounded-full bg-accent-solid px-3 py-1 text-sm text-on-accent-solid">{chip}</button>)}
+          {chips.map(chip => (
+            <button
+              key={chip}
+              onClick={() => {}}
+              className="rounded-full bg-accent-solid px-3 py-1 text-sm
+                text-on-accent-solid"
+            >
+              {chip}
+            </button>
+          ))}
         </view>
       </scroll>
       <scroll className="grow">
         <view className="px-4 gap-2">
-          {Array.from({ length: 30 }, (_, i) => <text key={String(i)} className="text-sm">Row {i + 1}</text>)}
+          {Array.from({ length: 30 }, (_, i) => (
+            <text key={String(i)} className="text-sm">
+              Row {i + 1}
+            </text>
+          ))}
         </view>
       </scroll>
     </page>
@@ -73,102 +101,59 @@ export function render() {
 }
 ```
 
-- A `<scroll>` directly in `<page>` fills the remaining height. Elsewhere give it a height, `max-h-*` or `grow`.
-- The scroll position belongs to the scroll's identity and survives re-renders.
-- `scrollEdgeAction({ edge, at })` is an action, not an `on…` handler: the scroll waits on the Promise it may return. It reports edges as state: both edges once on mount, then an edge each
-  time the content reaches (`at: true`) or leaves it, on the frame that shows it.
-  Load more on `at: true` at the end; drive a header shadow or a "back to top" button from it.
-  A layout that changes the content's extent (rows added, removed or resized) reports `at: true`
-  again for an edge the scroll is still at, with `reason: 'layout'`, at most once a frame; a load that
-  changes nothing reports nothing, so it cannot loop. Return the load's Promise from the handler: while
-  it is pending its edge is not reported again, and when it settles the edge is reported once if the
-  content changed meanwhile and the scroll is still there, so a load that brought too few rows to
-  scroll asks again. `reason` is `'scroll'` only when the reader's scrolling made the change, including
-  a snap settling after it and a reveal of the focus they moved by key; the mount, content changes and
-  the page's own moves (`anchor`, `scrollToIndex`, `scrollToEnd`, a reveal it asked for) say `'layout'`, so a "follow
-  the newest message" state stops only when the reader scrolls away. A test's scroll counts as the
-  reader's.
-- `onVisibleChange({ items, current, timeStamp })` lists the children on screen in order: each element
-  with an `id` whose nearest scroll this is (a `<List>`'s rows by key, with `index`), with `ratio` (the
-  share shown) and `top` (its start from the viewport's, in px). `current` is the last child at or
-  past the top, else the first. While the scroll moves it fires only when the set, `current`, or a ratio
-  by a quarter step changes; once the scroll rests it fires again with exact values. Use it for a
-  table of contents, a reading position, or a "seen" mark.
-- In RTL a horizontal scroll starts at its inline start (the right edge) and advances leftward.
-- A gesture moves the innermost scroll under the finger on its axis; leftover distance passes to the next
-  ancestor on the same axis. `overscroll-contain` or `overscroll-none` keeps it in this scroll.
-- `sticky` children stick within the scroll ([Layout](layout.md)).
+Placed directly in `<page>`, a `<scroll>` fills the height that is left. Anywhere else, give it a height,
+`max-h-*` or `grow`. `sticky` keeps a heading at the top while its section scrolls; see
+[Layout](layout.md).
 
-`reveal(id)`, called in a handler, scrolls the element with that `id` into view inside its
-`<scroll>`s once the handler's render is on screen. It moves no further than needed and does
-nothing for an id no element has. A `useElement()` handle's `reveal()` does the same for the element
-it is attached to. A list moves with its `anchor`, or a `useList()` handle's `scrollToIndex`.
+## Show a long list
 
-### Snapping
-
-`snap-y` (or `snap-x`) on a `<scroll>` or `<List>` and `snap-start`, `snap-center` or `snap-end` on its
-children make it settle on a child: when a finger, wheel or fling stops, the region eases to the nearest
-point (at once under reduced motion). Every snap is mandatory; `snap-mandatory` is accepted and
-`snap-proximity` is refused.
-
-## Virtual lists
-
-`<List>` renders only the rows near the viewport, so it handles long and growing data. Rows are
-created by index as they approach the viewport and dropped when they leave it.
+A `<List>` builds only the rows near the screen, so it stays fast with thousands of them. Three props are
+required:
 
 | Prop | Meaning |
 | --- | --- |
 | `items` | the data, up to 100 000 items |
-| `getKey(item, index)` | a unique string per item, at most 256 bytes |
-| `renderItem(item, index)` | the row element |
-| `getItemHeight(item, index)` | optional fixed row height; rows are measured otherwise |
-| `anchor` | where the list opens and rests (below) |
-| `ref` | a `useList()` handle, to move it from a handler (below) |
-| `scrollEdgeAction` | edge arrivals and departures, as on `<scroll>` |
-| `onVisibleChange` | the rows on screen, by key, as on `<scroll>` |
+| `getKey(item, index)` | a unique string for each item, at most 256 bytes |
+| `renderItem(item, index)` | the row, one element |
 
-Give a list a bounded height, as a `<scroll>`: it fills `<page>`, or takes `flex-1` in a column of
-bounded height, `h-*` or `max-h-*`. A list that grows to fit its rows inside a `<scroll>` still renders
-only the rows near the screen, but never scrolls itself, so `anchor` and its scroll edges do nothing;
-the runtime warns once with `VIEW_LIST_UNBOUNDED`.
+- A list needs a height, as a `<scroll>` does: placed directly in `<page>`, or with `flex-1` in a column
+  of known height, `h-*` or `max-h-*`.
+- `gap-*` puts space between rows, and padding goes around the whole list.
+- The key keeps a row's state with its item, also while the row is off the screen or moves. Hooks may
+  stand directly in `renderItem`. Two of the same key fail with `VIEW_LIST`.
 
-`gap-*` separates rows; padding pads the whole list. Lists scroll vertically only. Rows are their
-item's sibling index for `first:`, `last:`, `odd:` and `even:`, counted over the whole list.
+## Load more at the end
 
-### Keys and row state
+`scrollEdgeAction` runs when the content reaches an edge or leaves it. Load when it reaches one, and
+return the promise:
 
-Keys let a row keep its local state and resources through inserts, removals and reorders, including
-while it is scrolled out of view. Removing an item from `items` releases its state. Duplicate keys fail
-(`VIEW_LIST`). All keys of a page together may take 256 KiB. The row with the focus stays rendered
-while it is scrolled away, so typing in it goes on.
+```jsx
+<List
+  items={items}
+  getKey={item => item.id}
+  renderItem={item => <Row item={item} />}
+  scrollEdgeAction={({ edge, at }) => {
+    if (edge === 'end' && at) return actions.loadMore();
+  }}
+/>
+```
 
-Hooks may sit directly in `renderItem`: their state follows the item's key.
+While the promise is pending, the same edge is not reported again. If the loaded rows were too few to
+scroll, you are asked once more. It works on a `<scroll>` too, for instance to show a shadow under a
+header or a "back to top" button.
 
-A long list costs nothing per row on a render that passes the same frozen `items` array: its keys are
-read once. `Object.freeze` an array the View builds; Logic data is frozen, but each data update brings new
-arrays. A mutable array is keyed again on every render.
+## Keep a chat at the newest message
 
-### Anchors
+Give the list `anchor="end"`, as in the first example. It opens at the last row and stays there as
+messages arrive. When someone scrolls up to read, it leaves them where they are. Back at the end, it
+follows again.
 
-`anchor` is where the list rests:
+It also stays at the end when its height changes: when the keyboard opens, the phone turns or the text
+field under it grows.
 
-- `anchor="end"` opens at the last row and, while at its end, stays there as rows arrive, grow or are
-  measured. Moved away from it, by the reader, a `scrollToIndex`, a glide to another row or a reveal of a
-  row above, it holds the row in view, and follows again once it is back at its end.
-- `anchor={{ index, align: 'start' | 'end' }}` brings row `index` to the top or bottom of the viewport,
-  and again each time the value changes.
+## Go to a row
 
-To keep a chat at its newest message, give the list `anchor="end"`, as in the first example. An index
-anchor moves the list every time its value changes, so it drags a reader further up down on each message.
-Jumping far away does not render the rows in between.
-
-To move the list from a handler, attach a `useList()` handle with `ref` and call
-`scrollToIndex(index, { align, durationMs })` or `scrollToEnd({ durationMs })`. Either moves once, with
-the frame of the render the handler causes, counting that render's rows: past the last row it goes to the
-last, an empty list stays, and the same row again moves it again. Neither changes where the list rests:
-after `scrollToEnd` an `anchor="end"` list follows again. With `durationMs` it glides there instead of
-jumping; the scroll runs natively, so rows render only as they come into view, a finger or wheel on the
-list, a later jump, a reveal or a snap stops it, and reduced motion jumps.
+Attach a `useList()` handle and call it from a handler:
 
 ```tsx
 import { List, useList } from '@lingxia/view';
@@ -179,30 +164,51 @@ export function render() {
   const list = useList();
   return (
     <page>
-      <button onClick={() => list.scrollToIndex(0, { durationMs: 300 })} className="px-4 py-2">
+      <button onClick={() => list.scrollToIndex(0, { durationMs: 300 })}
+        className="px-4 py-2">
         <text>Back to top</text>
       </button>
-      <List ref={list} items={rows} getKey={row => row} renderItem={row => <text className="px-4 py-2">{row}</text>} className="grow" />
+      <List ref={list} items={rows} getKey={row => row}
+        renderItem={row => <text className="px-4 py-2">{row}</text>}
+        className="grow" />
     </page>
   );
 }
 ```
 
-A list anchored to its end (`anchor="end"`, or its last row with `align: 'end'`) that is showing its end
-keeps showing it when its height changes: the keyboard opening, a rotation, a composer growing under it.
-One scrolled away from its end keeps its place.
+`scrollToIndex(index, { align, durationMs })` goes to a row and `scrollToEnd({ durationMs })` to the end.
+Without `durationMs` they jump.
 
-Automation reaches rows that are not drawn: a `data-testid` query finds an off-screen row of a `<List>` (the
-first 2000 rows) as attached and visible outside the viewport, as a WebView DOM does, and acting on it scrolls the list there from the rows'
-estimated heights. Its text and attributes are readable once it draws.
+In a `<scroll>`, use `reveal(id)`. It scrolls the element with that `id` into view, no further than
+needed.
+
+## Stop at each item
+
+Put `snap-x` or `snap-y` on the `<scroll>` or `<List>`, and `snap-start`, `snap-center` or `snap-end` on
+its children. Scrolling then always comes to rest on one of them. To know or set which one, use
+`snapBind`: see [Swipe between pages](interaction.md#swipe-between-pages).
+
+## Know what is on the screen
+
+For a table of contents or a "seen" mark, use `onVisibleChange({ items, current })` on
+a `<scroll>` or a `<List>`. `items` are the
+children on screen, in order. `current` is the last one at or past the top, or else the first. Give the
+children an `id`; a `<List>` uses its keys.
+
+Each item has `id`, `ratio` (the part that shows) and `top` (px from the top of the view), and in a
+`<List>` also `index`.
 
 ## Pull to refresh
 
-Pull to refresh belongs to the host. Enable it in the View's `config` and handle it in Logic:
+The host draws this and moves the page. Turn it on in the View's `config`:
 
 ```ts
+import type { PageConfig } from '@lingxia/view';
+
 export const config = { pullToRefresh: true } satisfies PageConfig;
 ```
+
+and load in Logic:
 
 ```ts
 export default definePage({
@@ -216,4 +222,75 @@ export default definePage({
 });
 ```
 
-The host draws the indicator and moves the page; the View only renders the new data.
+## Details
+
+### Scrolling
+
+- A `<scroll>` keeps its position when the page renders again.
+- In a right-to-left page, a sideways scroll starts at the right and moves to the left.
+- A gesture moves the innermost scroll under the finger on its axis. What is left over goes to the next
+  scroll around it on that axis, unless you add `overscroll-contain` or `overscroll-none`.
+- Every snap is mandatory. `snap-mandatory` is accepted and `snap-proximity` refused. The content eases
+  to its place after a finger, a wheel or a fling, and jumps with reduced motion.
+- `reveal(id)` is called in a handler and works once that handler's render is on screen. It does nothing
+  for an unknown `id`. The `reveal()` of a `useElement()` handle does the same for its element. A row
+  that a `<List>` has not built has no element: use `anchor` or `scrollToIndex`.
+
+### When `scrollEdgeAction` runs
+
+- Both edges are reported once when the scroll appears. Then each is reported when the content reaches it
+  (`at: true`) or leaves it (`at: false`), with the frame that shows it.
+- When rows are added, removed or resized and the scroll is still at an edge, that edge is reported
+  again, at most once a frame. A load that changes nothing reports nothing, so it cannot loop.
+- When a returned promise settles, the edge is reported once if the content changed meanwhile and the
+  scroll is still there.
+- `reason` is `'scroll'` only when the reader scrolled, which includes a snap after it and moving the
+  focus by key. For the first report, changed content and your own moves (`anchor`, `scrollToIndex`,
+  `scrollToEnd`, `reveal`) it is `'layout'`. So stop following the newest message only on `'scroll'`. A
+  test's scroll counts as the reader's.
+
+### When `onVisibleChange` runs
+
+While the scroll moves, it runs when the set or `current` changes, or a `ratio` passes a quarter. At rest
+it runs once more with exact values. It lists only elements whose nearest scroll is this one. The event
+also has a `timeStamp`.
+
+### `<List>`
+
+- `getItemHeight(item, index)` gives rows a fixed height. Otherwise they are measured.
+- A list scrolls only up and down.
+- A list that grows with its rows inside a `<scroll>` still builds only the rows near the screen, but
+  does not scroll itself. Its `anchor` and `scrollEdgeAction` then do nothing, and `VIEW_LIST_UNBOUNDED`
+  warns once.
+- `first:`, `last:`, `odd:` and `even:` count over the whole list.
+- Removing an item drops its row's state. The row with the focus stays built while it is scrolled away,
+  so typing in it goes on.
+- All keys of a page together may take 256 KiB.
+- The keys of a frozen array are read once, and a later render with the same array costs nothing per row.
+  Use `Object.freeze` on an array you make in the View. Data from Logic is frozen, but each update brings
+  new arrays. Other arrays are read again on every render.
+
+### Where a list rests
+
+- With `anchor="end"`, anything that moves the list from its end lets go: the reader, `scrollToIndex`, a
+  smooth scroll to another row, or a reveal of a row above. It then holds the row in view.
+- `anchor={{ index, align: 'start' | 'end' }}` brings a row to the top or the bottom, and again whenever
+  the value changes. Do not use it for a chat: each new message would pull the reader down.
+- A list anchored at its last row with `align: 'end'` also keeps its end in view when its height changes.
+  One that is scrolled away keeps its place.
+- Jumping far does not build the rows in between.
+
+### Moving a list
+
+- `scrollToIndex` and `scrollToEnd` move once, with the frame of the handler's render, and count that
+  render's rows. They do not change where the list rests, but after `scrollToEnd` a list with
+  `anchor="end"` follows again.
+- An index past the last row goes to the last. An empty list stays. The same row again moves it again.
+- With `durationMs` it scrolls smoothly, and rows are built as they come into view. A finger or a wheel,
+  a later jump, a reveal or a snap stops it. With reduced motion it jumps.
+
+### In tests
+
+A `data-testid` finds a row that is not on the screen, among the first 2000. It counts as attached and
+visible outside the viewport. Acting on it scrolls the list there. Its text and attributes can be read
+once it is drawn.

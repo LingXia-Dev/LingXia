@@ -1,26 +1,26 @@
 # Theme
 
-A theme is one file, `theme.json`, beside your `lxapp.json`. One line is a whole theme:
+A theme gives your lxapp its colors, corners and text sizes. It is one file, `theme.json`, beside your
+`lxapp.json`, and one line is enough:
 
 ```json
 { "accent": "#2563eb" }
 ```
 
-`accent` is the color of buttons, links and whatever is selected. LingXia makes the rest from it, in light and in
-dark: the text on a button, the ground of a selected row, the colors of charts. Where your color would be hard to
-read, it is made a little lighter or darker: `#2563eb` becomes `#2260e7` in light, `#0f766e` stays as it is.
-`lingxia theme check` says what became of it.
+`accent` is the color of buttons, links and whatever is selected. LingXia makes the rest from it, in
+light and in dark: the text on a button, the ground of a selected row, the colors of charts. Where your
+color would be hard to read, it is made a little lighter or darker: `#2563eb` becomes `#2260e7` in light,
+and `#0f766e` stays as it is.
 
-`lingxia theme new` writes the file. Its first line, `"$schema": "./.lingxia/theme.schema.json"`, gives your editor
-the names, a description of each and a swatch beside every color.
+Two commands help:
 
-## One color, or two
+- `lingxia theme new` writes the file. Its first line, `"$schema": "./.lingxia/theme.schema.json"`, lets
+  your editor suggest names, explain each and show the colors.
+- `lingxia theme check` says whether everything can be read, and what became of your colors.
 
-- **One color is enough**: LingXia makes it work in light and in dark.
-- **A look you name is used exactly as you wrote it**; a look you leave out, LingXia fills in.
-- **Grounds, lines and text name their look**, because what is right in light is wrong in dark.
+## Change more colors
 
-The other colors stand under `colors`. Write only the ones you want to change, and only the look you want to change:
+Put them under `colors`. Write only those you want to change:
 
 ```json
 {
@@ -32,77 +32,19 @@ The other colors stand under `colors`. Write only the ones you want to change, a
 }
 ```
 
-With two colors, each is used as it stands:
+A *look* is light or dark. How many colors you write decides what happens:
+
+- **One color**: LingXia makes it work in light and in dark.
+- **A look you name** is used exactly as you wrote it. A look you leave out is filled in.
+- **Grounds, lines and text always name their look**, because what is right in light is wrong in dark.
+
+The accent can name both looks too:
 
 ```json
 { "accent": { "light": "#0b5fff", "dark": "#6ea8ff" } }
 ```
 
-Leave a color out and it stays what the file you extend says, or LingXia's. Write `"auto"` and LingXia makes it, as if no
-file named the color in that look. The usual rules for a color named only in the other
-look apply, including for the accent. The six grounds (`canvas`, `surface`, `surface-raised`,
-`surface-sunken`, `surface-overlay`, `shell`) then take a light tint of the accent.
-The automatic shell follows the final canvas: a step darker in light, and lighter in dark, where its
-hue shows. You can also use `"auto"` for a chart or hue
-list, an entry, or a label. A color of your own needs a CSS color.
-
-Write `"*": "auto"` inside `colors` to apply that rule to every built-in color there in
-both looks. Only `"auto"` is allowed. A color beside `"*"` wins in each look you name.
-The top-level `accent`, your own colors and their labels stay. A file that extends this
-one starts with those resets in place.
-
-High contrast is made from light and dark. There one of your colors may get lighter or darker, so that everything
-reads; in light and dark it never moves.
-
-## Let a person choose the theme
-
-The Control app and control surfaces can edit the host theme. An accent alone keeps the
-grounds and charts the product wrote. To let the whole look follow one accent, use
-
-```ts
-import type { ThemeFile } from '@lingxia/logic';
-
-const theme = lx.control.preferences.theme;
-const choice: ThemeFile = { accent: '#0f766e', colors: { '*': 'auto' } };
-const sample = theme.check(choice);
-if (!sample.problems.length) await theme.set(choice);
-```
-
-`check` returns plain data you can pass to a page's `set` or `JSON.stringify`.
-`colors.light` and `colors.dark` show normal contrast even when the app uses high contrast.
-`settings` fills in every step. Read `text-size` as numbers without units, with a slash
-between size and line height. A problem names a color and look or a setting such as
-`radius.lg`. The `color` to change may be the ground, so describe the pair as
-“`canvas` and `text`” when explaining a problem. You can use the preview colors and
-`suggested` directly as View colors. Warnings about an accent resembling a status color
-never block saving.
-
-Use the same name throughout, such as `accent`, `chart-3`, `coral` or `on-coral`.
-`theme.withColor(choice, { color: 'chart-3', look: 'dark' }, '#6ea8ff')` returns a copy.
-Omit the look to edit both; one accent or status color is then fitted to each. Pass `null` to remove a change listed in `changed.light` or
-`changed.dark`. These lists cover only colors the choice writes itself, excluding colors
-computed from them or reset by `"*"` alone. Removing a color beside `"*"` gives it back
-to LingXia. Lists and the use and grounds of your own colors stay intact. For another
-setting, spread the choice: `{ ...(choice === 'auto' ? {} : choice), radius: 12 }`.
-
-`theme.repair(choice, { keep: { color: 'accent', look: 'light' } })` returns
-`{ theme, moved }` or `undefined` if a value is no color or the chosen color cannot be
-held exactly. Pass the repaired `theme` to `set`. Each entry in `moved` names a color
-or setting the repair changed or took out, as `{ color, look }` or `{ setting }`. Grounds come first, then texts,
-accent and the rest. A passing choice comes back unchanged with an empty list.
-
-`set` saves the changes as given (up to 64 KB) and updates open pages in call order.
-An lxapp with its own `theme.json` keeps it. `get()` returns what was set without a name
-or id. Keep those alongside the choice in app storage.
-After a product update, the saved choice from `get()` may fail `set`. The product theme
-then shows. Check the choice before offering undo and offer `set('auto')` instead if it
-has problems. An empty choice also restores the product and reads back as `'auto'`.
-
-## Colors to choose
-
-These thirteen are yours to choose. Whatever you leave out comes from LingXia's own theme and goes with the grounds,
-texts and lines you write: write only a `surface`, and its page, its lines and its text go with it. A state such as
-`danger`, a chart color or a color of your own never changes the page.
+These thirteen are yours to choose:
 
 ```json
 {
@@ -125,25 +67,17 @@ texts and lines you write: write only a `surface`, and its page, its lines and i
 }
 ```
 
-A page's floor is `canvas`, and what lies on it is a `surface`; a page shown as a sheet has `surface-overlay` in the
-place of both. The [color roles](../reference/styles.md#color-roles) say what each is for.
+`canvas` is the floor of a page, and what lies on it is a `surface`. On a page shown as a sheet, both are
+`surface-overlay`. The [color roles](../reference/styles.md#color-roles) say what each is for.
 
-**If your colors have other names**, these are the ones here:
+What you leave out comes from LingXia's own theme and goes with what you write. If you write only a
+`surface`, the page, its lines and its text go with it. A state such as `danger`, a chart color or a
+color of your own never changes the page.
 
-| Elsewhere | Here |
-| --- | --- |
-| `background` | `canvas` |
-| `foreground` | `text` |
-| `card` | `surface` |
-| `popover` | `surface-overlay` |
-| `border` | `line` |
-| `ring` | `focus` |
-| `destructive` | `danger` |
-| `primary` | `accent`, at the top of the file |
+## Keep a bright brand color on buttons
 
-**Computed colors.** The others are made from these. Some of them you may still write; your editor lists those
-after the thirteen and says what each is made from. The one people want most is the button: `accent` has to read as a
-link, so a bright brand color becomes darker in light. A button carries its own text and can keep it:
+The accent must be readable as a link, so a bright one becomes darker in light. A button has its own text
+and can keep the color. Write it as `accent-solid`:
 
 ```json
 {
@@ -152,9 +86,12 @@ link, so a bright brand color becomes darker in light. A button carries its own 
 }
 ```
 
-## Charts
+`accent-solid` is one of the colors that LingXia computes. You may write some of the others too. Your
+editor lists them after the thirteen and says what each is made from.
 
-A list, first series first, up to eight. Write as many as you have; the rest is computed.
+## Color your charts
+
+`chart` is a list of up to eight, the first series first. LingXia adds what is missing:
 
 ```json
 {
@@ -165,7 +102,7 @@ A list, first series first, up to eight. Write as many as you have; the rest is 
 }
 ```
 
-With two looks, each has a list of its own. `hue`, the colors of tags and avatars, is written the same way:
+`hue`, the colors of tags and avatars, is written the same way. With two looks, each has its own list:
 
 ```json
 {
@@ -176,10 +113,9 @@ With two looks, each has a list of its own. `hue`, the colors of tags and avatar
 }
 ```
 
-## Colors of your own
+## Add a color of your own
 
-Give it a name and say what it is for: a color of your own is always an object with `use`. It becomes a class like any
-other: `bg-brand-band`, `text-trend-up`, `border-route`, and `app.route` in a `style`.
+Give it a name and say what it is for with `use`:
 
 ```json
 {
@@ -187,10 +123,15 @@ other: `bg-brand-band`, `text-trend-up`, `border-route`, and `app.route` in a `s
   "colors": {
     "brand-band": { "light": "#1d4ed8", "use": "fill" },
     "trend-up":   { "light": "#0f7b3f", "dark": "#5bd28a", "use": "text" },
-    "route":      { "light": "#0f766e", "use": "graphic", "on": ["surface", "surface-sunken"] }
+    "route": {
+      "light": "#0f766e", "use": "graphic", "on": ["surface", "surface-sunken"]
+    }
   }
 }
 ```
+
+It is then a class like any other: `bg-brand-band`, `text-trend-up`, `border-route`. In a `style`, it is
+`app.route`.
 
 | `use` | For | The build checks |
 | --- | --- | --- |
@@ -198,14 +139,11 @@ other: `bg-brand-band`, `text-trend-up`, `border-route`, and `app.route` in a `s
 | `graphic` | a line, a dot, a bar | 3:1 on its grounds |
 | `fill` | a ground with text on it | that its text, `text-on-brand-band`, reads on it |
 
-`on` names the grounds it is drawn on; left out, they are `canvas` and `surface`. It takes those two, `surface-raised`,
-`surface-sunken`, `surface-overlay`, `media-canvas` and every color that ends in `-soft`. `canvas` or `surface` includes
-`surface-overlay`, since any page may open as a sheet. For something fainter than 3:1, such as the grid of a chart, use
-`line`.
+These numbers are the contrast between the color and what is behind it. `on` names the grounds you draw
+it on. Without it, they are `canvas` and `surface`.
 
-A color that lets its ground through, such as `#0f766ecc`, is used exactly as written, so it names both looks.
-
-The text on a fill is chosen so that it reads. To choose it yourself, write `on-` and the name as one more color:
+The text on a fill is chosen so that it can be read. To choose it yourself, add `on-` and the name as one
+more color:
 
 ```json
 {
@@ -216,13 +154,10 @@ The text on a fill is chosen so that it reads. To choose it yourself, write `on-
 }
 ```
 
-A theme has at most 32 colors of your own. A name is lowercase words with dashes. A name that begins with one of
-LingXia's words, such as `accent-` or `text-`, is LingXia's: write `warm-accent`, not `accent-warm`.
-
 ## Corners, text and space
 
-`radius` is the corner of buttons and fields, `rounded-lg`, from 0, which is square, to 24; the smaller and larger
-corners follow.
+`radius` is the corner of buttons and fields (`rounded-lg`), from 0, which is square, to 24. The smaller
+and larger corners follow it:
 
 ```json
 {
@@ -231,8 +166,7 @@ corners follow.
 }
 ```
 
-The other steps have the names of their classes. A text size is the size and the height of its line, or the size
-alone. A font is the family of an `@font-face` in `theme/index.css`, or `"system"`.
+The other sizes have the names of their classes:
 
 ```json
 {
@@ -255,9 +189,21 @@ alone. A font is the family of an `@font-face` in `theme/index.css`, or `"system
 | `ease` | `ease-standard`, `-enter`, `-exit` | |
 | `glass` | `glass-*`, and what is glass without asking | `"auto"`: the device decides; `"solid"` draws plain fills |
 
-## One theme for several lxapps
+A text size is the size and the height of its line, or the size alone. A font is the family of an
+`@font-face` in `theme/index.css`, or `"system"`.
 
-Put it in one file and start each theme from it:
+## Fix what cannot be read
+
+`lingxia dev`, `lingxia build` and `lingxia theme check` test whether everything can be read in light and
+dark. A problem comes with its line and what to write instead:
+
+```text
+theme.json:4: text-muted is 2.22:1 on surface-sunken in light and needs 4.5:1; #656f7c is the nearest that reads
+```
+
+## Share a theme between lxapps
+
+Put it in one file, and start each theme from it with `extends`:
 
 ```json
 {
@@ -266,19 +212,14 @@ Put it in one file and start each theme from it:
 }
 ```
 
-What a file writes wins, color by color and look by look. A new color takes along what is made from it: a new `accent`
-also makes `accent-solid`, `accent-soft`, `on-accent-soft` and `focus` anew, a new `danger` its `danger-solid` and
-`danger-soft`. A list and a color of your own are replaced whole.
+What a file writes wins, color by color and look by look. You may leave out `accent` when the shared file
+has it.
 
-`accent` may be left out where the shared file has it. The shared file may hold `shell`, for the app that starts from it
-too; an lxapp ignores it there.
+## Give a whole app its theme
 
-## The theme of an app
-
-An app that carries lxapps has a theme too, in `themes/` beside `lingxia.yaml`. Every lxapp without a `theme.json` of
-its own takes it. It is the same file with one color more, `shell`: what the app draws around its pages, such as the
-window and the sidebar. On macOS the system's material shows faintly through the sidebar, and `"glass": "solid"` here
-makes it plain `shell`; on Windows the sidebar of an app with a theme is always plain `shell`.
+An app that carries lxapps has a theme too, in `themes/` beside `lingxia.yaml`. Every lxapp without a
+`theme.json` of its own takes it. It has one color more, `shell`: what the app draws around its pages,
+such as the window and the sidebar.
 
 ```json
 {
@@ -288,24 +229,144 @@ makes it plain `shell`; on Windows the sidebar of an app with a theme is always 
 }
 ```
 
-The file's name is the theme's id. An app wears one theme, the one `lingxia.yaml` names, and ships only that; the others
-are checked and are there for you to try. One that others start from goes deeper, such as `themes/shared/brand.json`, whose
-`$schema` is `../../.lingxia/theme.schema.json`. `lingxia.yaml` names a theme, `ocean`; a theme file names a file,
-`./ocean.json`.
+The name of the file is the name of the theme. `lingxia.yaml` says which one the app wears:
 
 ```text
 themes/ocean.json      theme: ocean      # in lingxia.yaml: the one this app wears
-themes/forest.json     lingxia dev --host-theme themes/forest.json      # look at the other
+themes/forest.json     lingxia dev --host-theme themes/forest.json   # the other
 ```
 
-## What the check says
+## Let people choose the theme
 
-`lingxia build`, `lingxia dev` and `lingxia theme check` prove that everything reads in light and dark;
-`theme check` proves high contrast too. What does not read is named with its line and what to write:
+The [Control app](https://www.lingxia.app/guide/control-app/) can change the theme of the whole app. To let everything follow one color, set the
+accent and turn the rest to `"auto"`:
 
-```text
-theme.json:4: text-muted is 2.22:1 on surface-sunken in light and needs 4.5:1; #656f7c is the nearest that reads
+```ts
+import type { ThemeFile } from '@lingxia/logic';
+
+const theme = lx.control.preferences.theme;
+const choice: ThemeFile = { accent: '#0f766e', colors: { '*': 'auto' } };
+const sample = theme.check(choice);
+if (!sample.problems.length) await theme.set(choice);
 ```
 
-A build warns when two of your colors look alike, and says which color sets them apart. `lingxia theme check` also says
-what became of each color you wrote once, which of LingXia's own moved to go with yours, and what it notes about them.
+`check` says what the colors would be and whether they can be read, without changing anything. `set`
+saves the choice and updates the open pages. `set('auto')` goes back to the theme of the product. The
+details are [below](#the-theme-api).
+
+## Details
+
+### `"auto"`
+
+- A color you leave out stays what the file you extend says, or LingXia's. `"auto"` makes it anew, as if
+  no file named it in that look. The rules for a color that is named only in the other look still apply,
+  also for the accent.
+- With `"auto"`, the six grounds (`canvas`, `surface`, `surface-raised`, `surface-sunken`,
+  `surface-overlay` and `shell`) take a light tint of the accent. `shell` then follows the final canvas:
+  a step darker in light, and lighter in dark, where its hue shows.
+- It also works for a `chart` or `hue` list, one entry of it, or a label. A color of your own needs a
+  real color.
+- `"*": "auto"` inside `colors` does this for every built-in color there, in both looks. `"*"` takes
+  nothing else. A color beside it wins in each look you name. The `accent`, your own colors and their
+  labels stay. A file that extends this one starts from the result.
+
+### High contrast
+
+It is made from light and dark. There, one of your colors may get lighter or darker so that everything
+can be read. In light and dark, a look you named never moves. `lingxia theme check` tests high contrast
+too.
+
+### Names you may know
+
+| Elsewhere | Here |
+| --- | --- |
+| `background` | `canvas` |
+| `foreground` | `text` |
+| `card` | `surface` |
+| `popover` | `surface-overlay` |
+| `border` | `line` |
+| `ring` | `focus` |
+| `destructive` | `danger` |
+| `primary` | `accent`, at the top of the file |
+
+### Rules for your own colors
+
+- A theme has at most 32. A name is lowercase words with dashes. It cannot begin with one of LingXia's
+  words, such as `accent-` or `text-`: write `warm-accent`, not `accent-warm`.
+- `on` takes `canvas`, `surface`, `surface-raised`, `surface-sunken`, `surface-overlay`, `media-canvas`
+  and every color that ends in `-soft`. `canvas` and `surface` include `surface-overlay`, since any page
+  may open as a sheet.
+- For something fainter than 3:1, such as the grid of a chart, use `line`.
+- A color that lets its ground through, such as `#0f766ecc`, is used exactly as written, so it must name
+  both looks.
+
+### `extends`
+
+- A new color takes along what is made from it. A new `accent` also makes `accent-solid`, `accent-soft`,
+  `on-accent-soft` and `focus` anew. A new `danger` makes `danger-solid` and `danger-soft`.
+- A list and a color of your own are replaced whole.
+- A shared file may hold `shell` for an app that starts from it. An lxapp ignores it there.
+
+### Themes of an app
+
+- An app ships only the theme it wears. The others in `themes/` are checked, and you can try them with
+  `--host-theme`.
+- A theme that others start from goes one folder deeper, such as `themes/shared/brand.json`. Its
+  `$schema` is `../../.lingxia/theme.schema.json`.
+- `lingxia.yaml` names a theme, `ocean`. A theme file names a file, `./ocean.json`.
+- On macOS, the system's material shows faintly through the sidebar, and `"glass": "solid"` makes it plain
+  `shell`. On Windows, the sidebar of an app with a theme is always plain `shell`.
+
+### What the check also says
+
+A build warns when two of your colors look alike, and says which color sets them apart.
+`lingxia theme check` also says what became of each color you wrote once, which of LingXia's own moved to
+go with yours, and what it notes about them.
+
+### The theme API
+
+`lx.control.preferences.theme` works in the Control app and in control surfaces. An accent alone keeps
+the grounds and charts of the product; that is why the example adds `"*": "auto"`.
+
+**`check(choice)`** returns plain data, which you can pass to a page's `set` or to `JSON.stringify`:
+
+- `colors.light` and `colors.dark` show normal contrast, also when the app uses high contrast. You can
+  use them, and `suggested`, directly as colors in a View.
+- `settings` has every size. Read `text-size` as numbers without units, with a slash between size and
+  line height.
+- `problems` name a color and a look, or a setting such as `radius.lg`. The color to change may be the
+  ground, so tell people about the pair: "`canvas` and `text`".
+- A warning that the accent looks like a state color never stops you from saving.
+
+**`withColor(choice, { color, look }, value)`** returns a copy with one color changed:
+
+```ts
+theme.withColor(choice, { color: 'chart-3', look: 'dark' }, '#6ea8ff');
+```
+
+- Use the same names everywhere, such as `accent`, `chart-3`, `coral` or `on-coral`.
+- Without `look`, it changes both. One accent or state color is then fitted to each.
+- `null` removes a change. `changed.light` and `changed.dark` list what can be removed: the colors that
+  the choice itself writes, not those computed from them or reset by `"*"` alone. A color removed beside
+  `"*"` goes back to LingXia.
+- Lists, and the `use` and grounds of your own colors, stay as they are.
+- For another setting, spread the choice: `{ ...(choice === 'auto' ? {} : choice), radius: 12 }`.
+
+**`repair(choice, { keep })`** changes what cannot be read and keeps one color:
+
+```ts
+theme.repair(choice, { keep: { color: 'accent', look: 'light' } });
+```
+
+- It returns `{ theme, moved }`. Pass `theme` to `set`. It returns `undefined` if a value is no color or
+  the kept color cannot stay exactly as it is.
+- `moved` lists what it changed or took out, as `{ color, look }` or `{ setting }`: grounds first, then
+  texts, the accent and the rest. A choice without problems comes back unchanged, with an empty list.
+
+**`set(choice)`** takes up to 64 KB, saves it as given and updates open pages in the order of the calls.
+An lxapp with its own `theme.json` keeps that. An empty choice also goes back to the product's theme, and
+reads as `'auto'`.
+
+**`get()`** returns what was set, without a name or an id. Keep those yourself, in the app's storage.
+After an update of the product, a saved choice may no longer pass `set`, and the product's theme then
+shows. So check a choice before you offer to undo to it, and offer `set('auto')` if it has problems.

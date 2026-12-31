@@ -1,29 +1,61 @@
 # RTL and i18n
 
+Show your page in more than one language, also in those that are written from right to left. Texts live
+in one file for each language:
+
 ```json i18n/en-US.json
 {
-  "settings.title": { "defaultMessage": "Settings", "description": "Heading of the settings page." },
-  "settings.account": { "defaultMessage": "Account", "description": "Settings row." },
-  "settings.language": { "defaultMessage": "Language", "description": "Settings row." },
-  "feedback.email": { "defaultMessage": "Email", "description": "Label of the feedback form's email field." },
-  "terms.read": { "defaultMessage": "Read the <link>terms</link> before you <b>sign</b>, {name}.", "description": "Above the sign button." }
+  "settings.title": {
+    "defaultMessage": "Settings",
+    "description": "Heading of the settings page."
+  },
+  "settings.account": {
+    "defaultMessage": "Account",
+    "description": "Settings row."
+  },
+  "settings.language": {
+    "defaultMessage": "Language",
+    "description": "Settings row."
+  },
+  "feedback.email": {
+    "defaultMessage": "Email",
+    "description": "Label of the feedback form's email field."
+  },
+  "terms.read": {
+    "defaultMessage": "Read the <link>terms</link> before you <b>sign</b>, {name}.",
+    "description": "Above the sign button."
+  }
 }
 ```
+
+and the page asks for them by key:
 
 ```tsx
 import { t, type VectorPath } from '@lingxia/view';
 
-const chevron: VectorPath[] = [{ d: 'M9 6l6 6-6 6', fill: 'none', stroke: 'currentColor', strokeWidth: 2 }];
+const chevron: VectorPath[] = [
+  { d: 'M9 6l6 6-6 6', fill: 'none', stroke: 'currentColor', strokeWidth: 2 },
+];
 
 export function render() {
   return (
     <page className="p-4 gap-2">
-      <text role="heading" className="text-xl font-semibold text-start">{t('settings.title')}</text>
+      <text role="heading" className="text-xl font-semibold text-start">
+        {t('settings.title')}
+      </text>
       {[t('settings.account'), t('settings.language')].map(label => (
-        <button key={label} onClick={() => {}} className="rounded-xl bg-surface text-text ps-4 pe-2 py-3">
+        <button
+          key={label}
+          onClick={() => {}}
+          className="rounded-xl bg-surface text-text ps-4 pe-2 py-3"
+        >
           <view className="flex-row items-center gap-3">
             <text className="grow text-start text-sm">{label}</text>
-            <vector aria-hidden paths={chevron} className="w-5 h-5 text-faint rtl:-scale-x-100" />
+            <vector
+              aria-hidden
+              paths={chevron}
+              className="w-5 h-5 text-faint rtl:-scale-x-100"
+            />
           </view>
         </button>
       ))}
@@ -35,81 +67,26 @@ export function render() {
 }
 ```
 
-## Direction
+## Translate your text
 
-`env.direction` is `'rtl'` when the display language is written right to left (Arabic, Hebrew,
-Persian, Urdu, …), otherwise `'ltr'`. Every element inherits it. `dir="rtl"` or `dir="ltr"` on an element
-sets the direction of its subtree, for content whose direction does not follow the UI language (phone
-numbers, code, a quoted message). `dir="auto"` takes the direction of the first strong character of the
-element's content, as in HTML, for user text such as a chat message; an editor follows the text typed.
+List your languages in `lxapp.json` as `languages`, and put the texts of each in `i18n/<tag>.json`, such
+as `i18n/en-US.json`. In the View, `t('settings.title')` gives the text in the page's language. When
+someone switches the language, the page shows the new one.
 
-In a right-to-left subtree, rows run from right to left, grid columns are placed from the right, and
-`text-start` aligns right. Horizontal scrolls start at their right edge.
+Logic uses `lx.app.t` for text that it shows natively. The title of a page is
+`<page title={t('settings.title')}>`. For the title that shows before the page runs, name the key in its
+`config`:
 
-## Logical properties
+```ts
+import type { PageConfig } from '@lingxia/view';
 
-Use flow-relative utilities for anything that depends on reading direction:
-
-| Logical | Physical equivalent in LTR |
-| --- | --- |
-| `ps-*`, `pe-*` | `pl-*`, `pr-*` |
-| `ms-*`, `me-*` | `ml-*`, `mr-*` |
-| `start-*`, `end-*` | `left-*`, `right-*` |
-| `border-s-*`, `border-e-*` | `border-l-*`, `border-r-*` |
-| `rounded-s-*`, `rounded-e-*`, `rounded-ss-*`, `rounded-se-*`, `rounded-es-*`, `rounded-ee-*` | the matching corners |
-| `text-start`, `text-end` | `text-left`, `text-right` |
-
-They stay logical until the host lays out the frame and resolve against each node's own direction, so a
-language change mirrors the page without your code doing anything. Physical utilities (`pl-*`, `left-*`,
-`text-left`) stay physical. When an element sets both for the same side, the logical one wins.
-`space-x-*` and `divide-x` are logical already.
-
-`*-block` utilities (`pbs-*`, `mbe-*`) map to top and bottom; `inset-bs-*`/`inset-be-*` are not supported.
-
-## `rtl:` and `ltr:`
-
-`rtl:` and `ltr:` match an element's inherited direction, including a `dir` override, the way `dark:`
-matches the theme. Use them for what logical properties cannot express, chiefly mirroring icons that
-point along the reading direction:
-
-```tsx
-import { type VectorPath } from '@lingxia/view';
-
-const back: VectorPath[] = [{ d: 'M15 6l-6 6 6 6', fill: 'none', stroke: 'currentColor', strokeWidth: 2 }];
-
-export function render() {
-  return (
-    <page dir="rtl" className="p-4">
-      <button onClick={() => {}} aria-label="Back" className="self-start p-3 text-text">
-        <vector aria-hidden paths={back} className="w-6 h-6 rtl:-scale-x-100" />
-      </button>
-    </page>
-  );
-}
+export const config = { title: { message: 'settings.title' } } satisfies PageConfig;
 ```
 
-Do not mirror icons that show real-world things (a clock, a play button, a check mark).
+## Style or link words in a sentence
 
-## Display language
-
-`env.language` is the BCP 47 tag the page's text is in: the UI language narrowed to the `languages`
-your lxapp.json lists (`["en", "ar"]`: `ar-EG` gives `ar`, `ja-JP` gives `en`). The page re-renders
-when it changes.
-It is also the shaping locale and sets `env.direction`, so Han characters use the regional face the
-text's language expects.
-
-Put your text in `i18n/<tag>.json` catalogs, one per language in `languages`, and render it with
-`t('settings.title')` from `@lingxia/view`: `t` picks the catalog for `env.language` and
-re-renders on a switch. Logic shows text natively with `lx.app.t`. The navigation bar title names a
-key the same way:
-
-```json
-{ "navigationBar": { "title": { "message": "title.settings" } } }
-```
-
-A sentence with styled or pressable words stays one message, so each language can order it. Its
-tags (`terms.read` above) name the runs, and `t.rich` turns each tag into a `<span>` or `<link>`
-beside the message's arguments:
+Keep the sentence whole, so that each language can order its words. Mark the words with tags, as in
+`terms.read` above, and say with `t.rich` what each tag is:
 
 ```tsx
 import { t } from '@lingxia/view';
@@ -129,35 +106,11 @@ export function render() {
 }
 ```
 
-`t.plain` gives the same sentence without its tags, for `aria-label` and other props. `t` refuses a
-key with tags and `t.rich` a key without; every tag needs its function, and the runs fit only in a
-`<text>` or `<span>`. A translation may reorder and nest the tags but not add, drop or rename one.
-A tag always wraps words: `<br/>`, an empty tag, or a tag around the whole message fails the build.
-Each tag's runs keep their own direction, as an argument does.
-
-### Words of a component library
-
-A component library ships its own words: `messages/<language>.json` catalogs in the lxapp's format,
-`en` the source, every key under the library's `@namespace.`, with the source named in its
-`package.json` as `"lingxia": { "messages": "./messages/en.json" }`. `lingxia gen i18n --package <dir>`
-compiles them to `src/i18n/words.ts`, and the library reads a word with `packageText`:
-
-```ts
-import { packageText } from '@lingxia/view';
-import words from './words';
-
-export const acmeText = (key: `@acme.${string}`, args?: Readonly<Record<string, unknown>>) => packageText(words, key, args);
-```
-
-`packageText(words, '@acme.close')` gives the word in the page's language: the lxapp's own catalog
-entry for the key when it has one, else the library's, else the library's source language. In render
-or a handler, as `t`.
+For an `aria-label` and other props, `t.plain` gives the same sentence without the tags.
 
 ## Numbers, dates and lists
 
-`format` from `@lingxia/view` writes values the way the page's language does, in the device's time
-zone and hour cycle (`env.timeZone`, `env.hourCycle`), and a component that calls it in render
-re-renders when they change:
+`format` writes a value as the page's language does:
 
 ```tsx
 import { format, useNow } from '@lingxia/view';
@@ -176,21 +129,67 @@ export function render() {
 }
 ```
 
-`date` takes a named shape (`short`, `monthDay`, `time`, `dateTime`, …), not `Intl` options, so
-every language gets its own order; `duration`, `bitRate` and `in(language)` (a sample in another
-language) complete it. A number inside a sentence belongs in the message (`{count, number}`), so the
-translation places it. `Intl` exists too, but a bare `Intl` formatter follows the operating system's
-locale on some platforms, not the page's language. `dateParts` and `fromDateParts` convert between an
-instant and a wall-clock date in a time zone (`env.timeZone`, or one `isTimeZone` accepts).
+`format.date` takes the name of a shape, such as `short`, `monthDay`, `weekdayTime`, `time` or
+`dateTime`. Each language then has its own order.
 
-## Text that is not translated
+For a number inside a sentence, put it in the message as `{count, number}`. The translation then decides
+where it goes.
 
-When lxapp.json lists more than one language, the build refuses text written in one of them:
-JSX text, and `aria-label`, `aria-valuetext`, `placeholder`, `alt` or a page `title` given as a
-literal with letters (`VIEW_TEXT_LITERAL`; `lingxia dev` warns once instead). Symbols and numbers
-pass. Text that reads the same in every language, such as a product name, a code or a sample of
-one script, is marked `translate="no"`; the mark covers the element's subtree and its own labels,
-works on components too, and never reaches the page:
+## Make the page work from right to left
+
+In Arabic or Hebrew, the whole page is mirrored. This happens by itself if you write *start* and *end*
+instead of left and right:
+
+| Write | Instead of |
+| --- | --- |
+| `ps-*`, `pe-*` | `pl-*`, `pr-*` |
+| `ms-*`, `me-*` | `ml-*`, `mr-*` |
+| `start-*`, `end-*` | `left-*`, `right-*` |
+| `border-s-*`, `border-e-*` | `border-l-*`, `border-r-*` |
+| `rounded-s-*`, `rounded-e-*`, `rounded-ss-*`, `rounded-se-*`, `rounded-es-*`, `rounded-ee-*` | the matching corners |
+| `text-start`, `text-end` | `text-left`, `text-right` |
+
+Rows then run from right to left, grids fill from the right, and sideways scrolls start at the right.
+
+### Turn an arrow around
+
+An icon that points along the text, such as Back, must point the other way. Use `rtl:`, which applies
+only from right to left:
+
+```tsx
+import { type VectorPath } from '@lingxia/view';
+
+const back: VectorPath[] = [
+  { d: 'M15 6l-6 6 6 6', fill: 'none', stroke: 'currentColor', strokeWidth: 2 },
+];
+
+export function render() {
+  return (
+    <page dir="rtl" className="p-4">
+      <button
+        onClick={() => {}}
+        aria-label="Back"
+        className="self-start p-3 text-text"
+      >
+        <vector aria-hidden paths={back} className="w-6 h-6 rtl:-scale-x-100" />
+      </button>
+    </page>
+  );
+}
+```
+
+Leave icons of real things as they are: a clock, a play button, a check mark.
+
+### Text with its own direction
+
+A phone number or code is written from left to right in every language. Put `dir="ltr"` on it, as in the
+first example. For what people wrote, such as a chat message, use `dir="auto"`: it goes by the first
+letter that has a direction.
+
+## Mark text that stays the same
+
+With more than one language, the build refuses text that you wrote directly into the page. A product name
+or a code is the same everywhere, so mark it with `translate="no"`:
 
 ```tsx
 import { t } from '@lingxia/view';
@@ -199,8 +198,73 @@ export function render() {
   return (
     <page className="gap-3 p-4">
       <text translate="no">LingXia</text>
-      <input translate="no" aria-label={t('feedback.email')} placeholder="you@example.com" className="border border-line-strong" />
+      <input translate="no" aria-label={t('feedback.email')}
+        placeholder="you@example.com" className="border border-line-strong" />
     </page>
   );
 }
 ```
+
+## Details
+
+### Which language a page has
+
+`env.language` is the language of the page's text, as a BCP 47 tag. It is the language of the UI,
+narrowed to your `languages`. With `["en", "ar"]`, `ar-EG` gives `ar`, and `ja-JP` gives `en`. It also
+decides the direction, and which regional form of Chinese characters is drawn.
+
+### Direction
+
+- `env.direction` is `'rtl'` for languages such as Arabic, Hebrew, Persian and Urdu, else `'ltr'`. Every
+  element inherits it, and `dir` changes it for an element and all in it.
+- `dir="auto"` works as in HTML. On a text field, it follows what is typed.
+- `rtl:` and `ltr:` follow the inherited direction, `dir` included.
+- *Start* and *end* are settled when the page is laid out, for each element by its own direction. `pl-*`,
+  `left-*` and `text-left` stay where they are. When both are set for the same side, *start* or *end*
+  wins.
+- `space-x-*` and `divide-x` follow the direction already.
+- `pbs-*`, `mbe-*` and the like are top and bottom. `inset-bs-*` and `inset-be-*` are not supported.
+
+### Tags in a message
+
+- `t` refuses a key with tags, and `t.rich` a key without. Every tag needs its function, which returns a
+  `<span>` or a `<link>`. The result fits only in a `<text>` or `<span>`.
+- A translation may reorder and nest the tags, but not add, drop or rename one.
+- A tag must hold words. `<br/>`, an empty tag and a tag around the whole message fail the build.
+- The words of a tag keep their own direction, as an argument does.
+
+### More of `format`
+
+- It uses the device's time zone and clock (`env.timeZone`, `env.hourCycle`). A component that calls it
+  in render runs again when these change.
+- There are also `duration`, `bitRate`, and `in(language)` for a sample in another language.
+- `Intl` exists, but on some platforms it follows the operating system's language, not the page's.
+- `dateParts` and `fromDateParts` convert between a moment and a date on the calendar in a time zone:
+  `env.timeZone`, or another that `isTimeZone` accepts.
+
+### Which text is refused
+
+The rule covers text in JSX, and `aria-label`, `aria-valuetext`, `placeholder`, `alt` and a page's
+`title` when they are written out with letters (`VIEW_TEXT_LITERAL`). `lingxia dev` only warns, once.
+Symbols and numbers pass. `translate="no"` covers the element, all in it and its own labels. It works on
+components too, and never reaches the page.
+
+### Words of a component library
+
+A library brings its own words, in `messages/<language>.json` files in the same format. `en` is the
+source, and every key begins with the library's `@namespace.`. Its `package.json` names the source:
+`"lingxia": { "messages": "./messages/en.json" }`. `lingxia gen i18n --package <dir>` compiles them to
+`src/i18n/words.ts`, and the library reads a word with `packageText`, in render or in a handler:
+
+```ts
+import { packageText } from '@lingxia/view';
+import words from './words';
+
+export const acmeText = (
+  key: `@acme.${string}`,
+  args?: Readonly<Record<string, unknown>>,
+) => packageText(words, key, args);
+```
+
+`packageText(words, '@acme.close')` gives the word in the page's language. If the lxapp's own catalog has
+the key, that one wins. Then comes the library's word, and last the library's source language.
