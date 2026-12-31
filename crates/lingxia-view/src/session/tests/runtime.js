@@ -6719,6 +6719,7 @@ ${compose(hook, seen)}`;}
     if (repeating && !live3.has(repeating.identity)) endRepeat();
   }
   var waiting = /* @__PURE__ */ new Map();
+  var sliderValue = (identity2, value) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return waiting.get(identity2)?.value ?? value};
   function changeEnd(identity2, value, end4) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     if (waiting.has(identity2)) waiting.set(identity2, { value });
     else end4(value);
@@ -7143,7 +7144,7 @@ ${compose(hook, seen)}`;}
     if (JSON.stringify(source3).length > limits.vectorSourceBytes) throw Error("VIEW_VECTOR: source too large");
     return source3;
   }
-  function sliderValue({ min, max, step: step2 }, value) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+  function sliderValue2({ min, max, step: step2 }, value) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     value = Math.max(min, Math.min(max, value));
     const snapped = Math.max(min, Math.min(max, min + Math.floor((value - min) / step2 + 0.5) * step2));
     return Math.abs(max - value) < Math.abs(snapped - value) ? max : snapped;
@@ -7154,12 +7155,12 @@ ${compose(hook, seen)}`;}
     if (![min, max, step2, ...value === void 0 ? [] : [value]].every((v) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= 1e9}) || max <= min || step2 <= 0 || step2 > max - min || (max - min) / step2 > 1e6 || min + step2 === min || max - step2 === max)
       throw Error(`VIEW_SLIDER: range takes finite min < max within \xB11e9 and step > 0 (<= max - min, at most 1e6 steps); got min=${show4(min)}, max=${show4(max)}, step=${show4(step2)}${value === void 0 ? "" : `, value=${show4(value)}`}`);
     label(props.ariaLabel, "VIEW_SLIDER", true);
-    if (value !== void 0) props.value = sliderValue(props, value);
+    if (value !== void 0) props.value = sliderValue2(props, value);
   }
   function sliderDefault(props) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     const value = props.defaultValue;
     if (typeof value !== "number" || !Number.isFinite(value) || Math.abs(value) > 1e9) throw Error("VIEW_SLIDER: defaultValue must be a finite number");
-    return sliderValue(props, value);
+    return sliderValue2(props, value);
   }
   function sliderSecondary({ min, max, bufferedValue: value }) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     if (typeof value !== "number" || !Number.isFinite(value)) throw Error("VIEW_SLIDER: bufferedValue must be a finite number");
@@ -16775,8 +16776,8 @@ ${compose(hook, seen)}`;}
         const { onChange, onChangeEnd, onPressChange } = props;
         if (onChangeEnd !== void 0 && typeof onChangeEnd !== "function") throw Error("VIEW_SLIDER: onChangeEnd takes a function");
         if ((onChange || onChangeEnd || unbound) && !disabled) on("onSliderChange", (value) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-          const next2 = within2(sliderValue(props, value));
-          if (!unbound && next2 === props.value) return;
+          const next2 = within2(sliderValue2(props, value));
+          if (!unbound && next2 === sliderValue(identity2, props.value)) return;
           onChange?.(next2);
           if (onChangeEnd) changeEnd(identity2, next2, onChangeEnd);
         }, "number");

@@ -37,7 +37,7 @@ fn values(host: &ViewHost<Fake>) -> [u32; 2] {
 }
 
 /// A pointer event `share` of the way along the slider's box.
-fn pointer(platform: &Platform, host: &ViewHost<Fake>, phase: PointerPhase, share: f32) {
+fn send_pointer(host: &ViewHost<Fake>, phase: PointerPhase, share: f32) {
     let node = query(host, "price");
     let at = |key: &str| node["rect"][key].as_f64().unwrap() as f32;
     host.pointer(Pointer {
@@ -49,6 +49,10 @@ fn pointer(platform: &Platform, host: &ViewHost<Fake>, phase: PointerPhase, shar
         min_fling: 50.0,
         ..Default::default()
     });
+}
+
+fn pointer(platform: &Platform, host: &ViewHost<Fake>, phase: PointerPhase, share: f32) {
+    send_pointer(host, phase, share);
     run_frames(platform, host, 6);
 }
 
@@ -115,6 +119,65 @@ fn a_press_takes_the_nearer_thumb_and_a_drag_stops_at_the_other() {
     tap(&platform, &host, 0.3);
     let [lower, kept] = values(&host);
     assert!(lower < upper && kept == upper);
+}
+
+#[test]
+fn release_at_a_new_step_finishes_only_that_step() {
+    let worker = ViewWorker::spawn("test-range-release").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = page(&platform, &worker);
+    pointer(&platform, &host, PointerPhase::Down, 0.2);
+    // The move rendered new handlers, but the lift still targets the old frame.
+    send_pointer(&host, PointerPhase::Move, 0.5);
+    drain_without_frames(&platform);
+    let before = host.adapter().log.lock().unwrap().rect_history.len();
+    send_pointer(&host, PointerPhase::Up, 0.02);
+    drain_without_frames(&platform);
+    assert_eq!(values(&host), [20, 60]);
+    let palette = crate::theme::Palette::builtin(false);
+    let line = palette.role(lingxia_theme::Role::Line);
+    let accent = palette.role(lingxia_theme::Role::AccentSolid);
+    {
+        let log = host.adapter().log.lock().unwrap();
+        let frames = &log.rect_history[before..];
+        assert!(!frames.is_empty(), "the release prepared a frame");
+        for rects in frames {
+            let (_, track) = rects.iter().find(|(color, _)| *color == line).unwrap();
+            let (_, thumb) = rects
+                .iter()
+                .find(|(color, b)| *color == accent && b[2] == b[3])
+                .unwrap();
+            assert_eq!(thumb[0] + thumb[2] / 2.0, track[0], "lower thumb at min");
+        }
+    }
+    run_frames(&platform, &host, 6);
+    assert_eq!(values(&host), [0, 60]);
+    assert_eq!(text(&host, "log"), "0-60 ");
+
+    // Cancellation has no lift value. It closes the last change before the next press.
+    pointer(&platform, &host, PointerPhase::Down, 0.02);
+    pointer(&platform, &host, PointerPhase::Move, 0.5);
+    pointer(&platform, &host, PointerPhase::Cancel, 0.02);
+    tap(&platform, &host, 0.98);
+    assert_eq!(text(&host, "log"), "0-60 50-60 50-100 ");
+}
+
+#[test]
+fn a_failed_final_change_still_releases_the_press() {
+    log::set_max_level(log::LevelFilter::Trace);
+    let worker = ViewWorker::spawn("test-slider-release-error").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = platform.host(&worker, &source(
+        "function render(){return h('page',{},h('slider',{'data-testid':'price','aria-label':'Price',\
+          value:20,style:{width:96,height:40},onPressChange:e=>console.log(e.pressed?'down':'up'),\
+          onChange(){throw Error('change failed')}}))}",
+    ), false);
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    pointer(&platform, &host, PointerPhase::Down, 0.2);
+    pointer(&platform, &host, PointerPhase::Up, 0.98);
+    assert!(host.failure().unwrap().error.contains("change failed"));
+    assert_eq!(host.adapter().log.lock().unwrap().console, ["down", "up"]);
 }
 
 #[test]

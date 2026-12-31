@@ -40,6 +40,12 @@ impl ViewInteraction {
         }
     }
 
+    pub(crate) fn take_slider_release(&mut self, identity: &str) -> Option<(u64, f64)> {
+        self.slider_release
+            .take_if(|(id, ..)| id.as_str() == identity)
+            .map(|(_, handle, value)| (handle, value))
+    }
+
     /// The next slider value to send: commit, callback handle, value and page.
     pub fn take_number(&mut self) -> Option<(CommitTicket, u64, f64, Proposal)> {
         if self.pending_focus.is_some() {

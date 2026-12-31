@@ -56,6 +56,9 @@ export function refreshPresses(live) {
 // Sliders under a press, each with the last value it changed to: `onChangeEnd` waits for the release.
 let waiting = new Map();
 
+// A controlled value may still be the one from before the drag.
+export const sliderValue = (identity, value) => waiting.get(identity)?.value ?? value;
+
 /** A slider changed to `value`: its change ends now, or at the release of the press that holds it. */
 export function changeEnd(identity, value, end) {
   if (waiting.has(identity)) waiting.set(identity, { value });
