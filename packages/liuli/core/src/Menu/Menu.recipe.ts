@@ -57,9 +57,9 @@ export const menuRecipe = {
      * Docked, the menu is an edge sheet: full width, square at the foot, over a scrim that takes the
      * tap that closes it. It runs to the edge; the layer pads it by the home indicator's inset.
      */
-    docked: 'mt-auto mb-0 mx-0 w-full px-2 pt-2 pb-2 gap-1 rounded-t-dialog rounded-b-none border border-b-0 border-line bg-surface-overlay shadow-modal backdrop:bg-scrim motion-safe:starting:translate-y-4 motion-safe:exit:translate-y-4',
+    docked: 'mt-auto mb-0 mx-0 w-full max-h-[90vh] px-2 pt-2 pb-2 gap-1 rounded-t-dialog rounded-b-none border border-b-0 border-line bg-surface-overlay shadow-modal backdrop:bg-scrim motion-safe:starting:translate-y-4 motion-safe:exit:translate-y-4',
     /** Docked and of glass: the same sheet clear of every edge. */
-    inset: 'mt-auto mb-2 mx-auto px-2 pt-2 pb-2 gap-1 rounded-[calc(var(--radius-3xl)*1.4)] backdrop:bg-scrim motion-safe:starting:translate-y-4 motion-safe:exit:translate-y-4',
+    inset: 'mt-auto mb-2 mx-auto max-h-[90vh] px-2 pt-2 pb-2 gap-1 rounded-[calc(var(--radius-3xl)*1.4)] backdrop:bg-scrim motion-safe:starting:translate-y-4 motion-safe:exit:translate-y-4',
   },
   /** Docked, the menu says what it is for; at a point the thing under the pointer says it. */
   title: {
@@ -68,6 +68,8 @@ export const menuRecipe = {
   /** The items, at the menu's own rhythm. */
   items: {
     base: 'gap-0.5',
+    /** At a point or docked: the rows scroll when there are more than the page has room for. */
+    scroller: 'shrink min-h-0 overscroll-contain',
   },
   /** Above the rows, apart from them by a hairline. */
   header: {

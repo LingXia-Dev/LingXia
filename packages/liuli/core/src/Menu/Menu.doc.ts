@@ -100,7 +100,7 @@ export const doc: ComponentDoc = {
     },
   ],
   limits: [
-    'At a point the menu is placed from the size of the page; a very long menu can still reach past its edge.',
+    'A menu taller than the page scrolls inside itself; group what is asked for least in a submenu before it comes to that.',
   ],
   playground: { props: { open: false, label: 'Sort by' }, fixture: true },
   related: ['Button', 'ActionSheet', 'Item', 'Popover'],

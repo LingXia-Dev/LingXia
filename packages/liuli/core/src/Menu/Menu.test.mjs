@@ -733,3 +733,23 @@ test('on a phone a glass menu is as round as a sheet and its rows follow; wide, 
   assert.ok((await shape(phone, 'headed'))[0] < 20);
   assert.ok((await shape({ env: { sizeClass: 'regular', viewport: { width: 1024, height: 768 } } }, 'plain'))[0] < 20);
 });
+
+test('at a point the menu stays inside the page: it moves up from the point as far as its height asks for', async () => {
+  const screen = await renderExample('Menu/Menu', 'Context', { env: { viewport: { width: 1200, height: 900 } } });
+  const page = 900;
+  const askAt = async pageY => {
+    screen.fire(screen.getByTestId('note-coast'), 'onContextMenu', JSON.stringify({ pageX: 20, pageY, pointer: 'mouse' }));
+    await new Promise(resolve => setImmediate(resolve));
+    return screen.getByTestId('note-coast-panel');
+  };
+  let menu = await askAt(300);
+  screen.layout(menu, { width: 200, height: 120 });
+  menu = screen.getByTestId('note-coast-panel');
+  assert.equal(menu.props.insetTop, 300, 'where it was asked for, as there is room');
+  screen.layout(menu, { width: 200, height: page - 200 });
+  menu = screen.getByTestId('note-coast-panel');
+  assert.equal(menu.props.insetTop, 192, 'up, 8 clear of the foot');
+  screen.layout(menu, { width: 200, height: page - 16 });
+  menu = screen.getByTestId('note-coast-panel');
+  assert.deepEqual([menu.props.insetTop, menu.props.maxHeight], [8, page - 16], 'as tall as the page has room for');
+});
