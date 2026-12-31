@@ -539,7 +539,23 @@ impl ViewInteraction {
                     if let Some(node) = node
                         && let Some(value) = slider::value_at(&node, point)
                     {
-                        effects.extend(self.propose_number_node(&node, value, page));
+                        // The release must run behind any in-flight move, ahead of press(false).
+                        if self.slider_press.is_some()
+                            && let Some(handle) =
+                                node.range.as_ref().and_then(|range| range.on_change)
+                        {
+                            if self
+                                .slider
+                                .pending
+                                .as_ref()
+                                .is_some_and(|p| p.matches(&node))
+                            {
+                                self.slider.pending = None;
+                            }
+                            self.slider_release = Some((node.identity.to_string(), handle, value));
+                        } else {
+                            effects.extend(self.propose_number_node(&node, value, page));
+                        }
                     }
                     effects.push(Effect::Claim { exclusive: false });
                     return (true, effects);

@@ -168,6 +168,7 @@ pub struct ViewInteraction {
     reach: ReachTracker,
     ids: SemanticIds,
     slider: SliderInput,
+    slider_release: Option<(String, u64, f64)>,
     /// The slider whose `onPressChange` last heard true: identity, handle and its commit.
     slider_press: Option<(String, u64, CommitTicket)>,
     /// The `repeat` button held past the long-press time: identity, `onClick` handle and commit.

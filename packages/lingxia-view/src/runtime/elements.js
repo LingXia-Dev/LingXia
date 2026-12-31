@@ -1,4 +1,4 @@
-import { pressChange, changeEnd, pressEnd } from './press.js';
+import { pressChange, changeEnd, pressEnd, sliderValue } from './press.js';
 import { elements, kindOf, admission, limits, commonProps, authoringRules, contentsStyle } from '../generated/contract.js';
 import { foldInsets, clearOfFold } from './fold.js';
 import { resolveClasses, classGeneration, classesUseSizeClass, classEnvFields, classNodeReads, usesViewportUnits, VIEWPORT_FIELDS } from '../style/classes.js';
@@ -1132,7 +1132,7 @@ function resolveElement(tag, original, children, identity, depth, parent, locati
       // sends it only a changed, snapped value.
       if ((onChange || onChangeEnd || unbound) && !disabled) on('onSliderChange', value => {
         const next = within(check.sliderValue(props, value));
-        if (!unbound && next === props.value) return;
+        if (!unbound && next === sliderValue(identity, props.value)) return;
         onChange?.(next);
         if (onChangeEnd) changeEnd(identity, next, onChangeEnd);
       }, 'number');

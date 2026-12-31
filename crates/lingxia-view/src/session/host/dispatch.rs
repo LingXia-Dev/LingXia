@@ -614,13 +614,26 @@ impl<A: PlatformAdapter> Inner<A> {
                     handle,
                     identity,
                     pressed,
-                } => self.activate(
-                    page,
-                    false,
-                    Box::new(move |session| {
-                        session.slider_press(commit, handle, &identity, pressed)
-                    }),
-                ),
+                } => {
+                    let release = if pressed {
+                        None
+                    } else {
+                        self.main().interaction.take_slider_release(&identity)
+                    };
+                    self.activate(
+                        page,
+                        false,
+                        Box::new(move |session| {
+                            let changed = release.map_or(Ok(false), |(change, value)| {
+                                session.number_control(commit, change, &identity, value)
+                            });
+                            // A throwing change handler must still let go of the held press.
+                            let reported = session.slider_press(commit, handle, &identity, pressed);
+                            let changed = changed?;
+                            Ok(reported? || changed)
+                        }),
+                    );
+                }
                 Dispatch::RepeatPress {
                     commit,
                     handle,

@@ -90,6 +90,20 @@ test('onChangeEnd hears a change when its press lifts, and at once without a pre
   assert.throws(() => describe(() => h('slider', { 'aria-label': 'x', onChangeEnd: 1 }), {}), /VIEW_SLIDER: onChangeEnd/);
 });
 
+test('a refused drag returning to the controlled value ends there, independently of another slider', () => {
+  reset(); const ends = [];
+  const render = () => h('page', {}, ...['a', 'b'].map(id => h('slider', {
+    'data-testid': id, 'aria-label': id, value: 10, onChange() {}, onChangeEnd: v => ends.push([id, v]),
+  })));
+  const slider = id => byTestId(rendered(render), id).props;
+  dispatch(slider('a').onSliderPress);
+  dispatch(slider('a').onSliderChange, 40);
+  dispatch(slider('b').onSliderChange, 20);
+  dispatch(slider('a').onSliderChange, 10);
+  releasePress();
+  assert.deepEqual(ends, [['b', 20], ['a', 10]]);
+});
+
 test('two values make a named group of two sliders over one track that cannot cross', async () => {
   reset(); const calls = [];
   configureClasses(await compileUtilities(new Set(['w-64', 'mx-4', 'h-10', 'px-2', 'text-accent', 'thumb:bg-accent', 'bg-surface'])));
