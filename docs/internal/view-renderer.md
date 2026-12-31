@@ -397,8 +397,8 @@ with no text on it does not count). Transforms (`uppercase` etc.) are paint-only
   `pad.draw`/`append` from a handler and a `paintFrame` run therefore patch
   `Paint::Canvas` in the retained layout (`with_canvases`) with no View render and no
   layout. `paint` runs in the runtime on render and on the element's own layout event, so a
-  resize repaints without a render. An id not in those records
-  is dropped and logged; ids are never reused in an isolate.
+  resize repaints without a render. Drawings left in the queue when a canvas leaves are
+  dropped silently. An unknown id is logged. Ids are never reused in an isolate.
 - `Renderer.canvases` keeps each id's `Drawing`: a chain of decoded chunks behind
   `Arc`s with one colour table, so `append` decodes only its own stream. Limits
   (ops, values, marks, colours, text, pixels, flattened segments) bound the chain
