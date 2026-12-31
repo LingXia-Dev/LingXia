@@ -233,7 +233,7 @@ impl Devices {
             // With three buffers a HarmonyOS present at vsync waits for the compositor to free one.
             desired_maximum_frame_latency: if cfg!(target_env = "ohos") { 3 } else { 2 },
             alpha_mode: match transparent_alpha_mode {
-                Some(mode) if source.fixed_alpha() => mode,
+                Some(mode) if source.fixed_alpha() || source.initial_transparent() => mode,
                 _ => wgpu::CompositeAlphaMode::Auto,
             },
             view_formats: vec![],

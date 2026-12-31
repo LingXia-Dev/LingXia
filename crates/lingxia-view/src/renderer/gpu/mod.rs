@@ -710,7 +710,10 @@ impl Drop for LayerTransaction {
 /// What a presenter binds its wgpu surface to.
 #[derive(Clone)]
 pub enum SurfaceSource {
-    Window(Arc<dyn Fn() -> wgpu::SurfaceTarget<'static> + Send + Sync>),
+    Window {
+        target: Arc<dyn Fn() -> wgpu::SurfaceTarget<'static> + Send + Sync>,
+        transparent: bool,
+    },
     /// A CAMetalLayer taken from its view on the main thread: wgpu binds a view only there,
     /// a layer from any thread.
     #[cfg(target_vendor = "apple")]
@@ -767,7 +770,33 @@ impl SurfaceSource {
         Arc<W>: Into<wgpu::SurfaceTarget<'static>>,
         W: Send + Sync + 'static,
     {
-        Self::Window(Arc::new(move || window.clone().into()))
+        Self::Window {
+            target: Arc::new(move || window.clone().into()),
+            transparent: false,
+        }
+    }
+
+    /// Configures the initial swapchain for transparent composition so see-through surfaces
+    /// (such as window overlays) do not destroy and recreate their swapchain on the first frame.
+    pub fn with_transparent(self, transparent: bool) -> Self {
+        match self {
+            Self::Window { target, .. } => Self::Window {
+                target,
+                transparent,
+            },
+            #[allow(unreachable_patterns)]
+            other => other,
+        }
+    }
+
+    pub(crate) fn initial_transparent(&self) -> bool {
+        matches!(
+            self,
+            Self::Window {
+                transparent: true,
+                ..
+            }
+        )
     }
 
     /// The backends that can draw into it.
@@ -781,7 +810,7 @@ impl SurfaceSource {
 
     fn create(&self, instance: &wgpu::Instance) -> Result<wgpu::Surface<'static>, String> {
         match self {
-            Self::Window(target) => instance.create_surface(target()),
+            Self::Window { target, .. } => instance.create_surface(target()),
             // SAFETY: `MetalLayer` keeps the layer alive with the source; the surface retains it too.
             #[cfg(target_vendor = "apple")]
             Self::Layer(layer) => unsafe {
@@ -2052,7 +2081,10 @@ mod tests {
         let unused = || -> wgpu::SurfaceTarget<'static> { unreachable!("no surface expected") };
         let window = Arc::new(unused);
         let held = Arc::downgrade(&window);
-        presenter.target = Some(SurfaceSource::Window(window));
+        presenter.target = Some(SurfaceSource::Window {
+            target: window,
+            transparent: false,
+        });
         presenter.trim();
         assert!(held.upgrade().is_some(), "trim must keep the window");
         presenter.suspend();
@@ -2060,7 +2092,14 @@ mod tests {
 
         let invalid = Arc::new(unused);
         let refused = Arc::downgrade(&invalid);
-        let result = presenter.resume(SurfaceSource::Window(invalid), 0, 1);
+        let result = presenter.resume(
+            SurfaceSource::Window {
+                target: invalid,
+                transparent: false,
+            },
+            0,
+            1,
+        );
         assert!(result.is_err());
         assert!(refused.upgrade().is_none(), "failed bind kept its window");
     }

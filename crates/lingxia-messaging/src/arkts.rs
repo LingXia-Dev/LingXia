@@ -25,7 +25,7 @@ mod channel {
     use super::{ArkTsCallError, encode_string_callback};
     use napi_ohos::Status;
     use napi_ohos::bindgen_prelude::Function;
-    use napi_ohos::threadsafe_function::{ThreadsafeCallContext, ThreadsafeFunctionCallMode};
+    use napi_ohos::threadsafe_function::{ThreadsafeCallContext, ThreadsafeFunctionPriority};
     use std::sync::OnceLock;
 
     // Global ThreadSafe Function storage
@@ -91,7 +91,9 @@ mod channel {
             ArkTsCallError(format!("Failed to encode ArkTS callback payload: {err}"))
         })?;
 
-        match tsfn.call(data, ThreadsafeFunctionCallMode::NonBlocking) {
+        // Match `lingxia_view_harmony::post_main` (`napi_priority_immediate`) so ArkTS callbacks
+        // such as `overlayOpen` do not starve behind native main-thread tasks while staying FIFO.
+        match tsfn.call_with_priority(data, ThreadsafeFunctionPriority::Immediate) {
             Status::Ok => Ok(()),
             status => {
                 log::error!("TSFN call failed for {}: {:?}", name, status);

@@ -439,6 +439,7 @@ fn attach_after(
 ) {
     let adapter = host.adapter();
     let existing = adapter.gpu.load(Ordering::Acquire);
+    let transparent = adapter.wants_texture();
     *lock(&adapter.target) = Target::Waiting;
     let windows = adapter.windows.clone();
     let seen = windows.load(Ordering::Acquire);
@@ -450,7 +451,8 @@ fn attach_after(
             return;
         }
         let attached = surfaces::attach(
-            SurfaceSource::window(Arc::new(SharedWindow(window.clone()))),
+            SurfaceSource::window(Arc::new(SharedWindow(window.clone())))
+                .with_transparent(transparent),
             width,
             height,
             existing,

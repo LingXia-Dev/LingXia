@@ -301,12 +301,18 @@ export class GpuOverlays {
       return;
     }
     overlay.win = win;
-    await win.loadContentByName(ROUTE);
-    await GpuOverlays.fit(overlay);
-    await win.setWindowLayoutFullScreen(true);
+    // Overlap independent window setup with content loading; background color needs loaded content.
+    await Promise.all([
+      win.loadContentByName(ROUTE),
+      GpuOverlays.fit(overlay),
+      win.setWindowLayoutFullScreen(true),
+      win.setWindowFocusable(overlay.focused),
+      win.setWindowTouchable(overlay.blocking),
+    ]);
+    if (overlay.closed) {
+      return;
+    }
     await win.setWindowBackgroundColor('#00000000');
-    await win.setWindowFocusable(overlay.focused);
-    await win.setWindowTouchable(overlay.blocking);
     if (overlay.closed) {
       return;
     }
@@ -348,8 +354,10 @@ export class GpuOverlays {
       return;
     }
     overlay.size = [info.width, info.height];
-    await win.resize(info.width, info.height);
-    await win.moveWindowTo(0, 0);
+    await Promise.all([
+      win.resize(info.width, info.height),
+      win.moveWindowTo(0, 0),
+    ]);
   }
 
   /** Page `token` was laid out: an overlay's own, or one that overlays look at. */
