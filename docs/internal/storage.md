@@ -168,7 +168,9 @@ every ten minutes.
   cached store.
 - A restored handle is retained again before its first I/O in a process, once,
   retried after a failure (HarmonyOS activates persisted policies per process;
-  it persists only a policy activation reports as not persisted). A grant the
+  it persists only a policy activation reports as not persisted, and only in a host
+  AppGallery Connect granted `ohos.permission.FILE_ACCESS_PERSIST`; elsewhere handles
+  last this launch). A grant the
   platform re-mints on resolve (an iOS stale bookmark) replaces the stored one,
   unless a pick replaced it first.
 - Uninstall removes each channel's store, drops it from the registry and

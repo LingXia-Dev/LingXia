@@ -1,10 +1,9 @@
 use super::AgcConnectClient;
+use super::project::MANAGED_ACL_PERMISSIONS;
 use crate::permission_cache::{PermissionCache, PermissionPlatform};
 use anyhow::{Context, Result};
 use colored::Colorize;
 use std::collections::HashSet;
-
-const RESTRICTED_HARMONY_ACL_PERMISSIONS: &[&str] = &["ohos.permission.WRITE_IMAGEVIDEO"];
 
 #[derive(Debug, Clone)]
 pub struct AclPermissionResolution {
@@ -14,7 +13,7 @@ pub struct AclPermissionResolution {
 }
 
 pub fn controlled_harmony_acl_permissions() -> impl Iterator<Item = &'static str> {
-    RESTRICTED_HARMONY_ACL_PERMISSIONS.iter().copied()
+    MANAGED_ACL_PERMISSIONS.iter().copied()
 }
 
 pub fn resolve_effective_acl_permissions(package_name: &str) -> AclPermissionResolution {
@@ -32,14 +31,18 @@ pub fn resolve_effective_acl_permissions(package_name: &str) -> AclPermissionRes
     let mut granted_permissions = Vec::new();
     let mut can_sync_managed_permissions = true;
 
-    if let Some(cached_permissions) = load_cached_harmony_acl_permissions(package_name) {
-        // By default, trust local cache and avoid AGC lookups.
+    let known = load_cached_harmony_acl_permissions(package_name, Some(-1));
+    let recent = load_cached_harmony_acl_permissions(package_name, None);
+    if let Some(cached_permissions) = settled(recent, known.as_ref(), &required_permissions) {
         granted_permissions = cached_permissions;
     } else {
         match fetch_harmony_acl_permissions_from_agc(package_name) {
             Ok(Some(fetched)) => {
                 granted_permissions = fetched.clone();
                 persist_harmony_acl_permissions_cache(package_name, &fetched);
+            }
+            Ok(None) | Err(_) if known.is_some() => {
+                granted_permissions = known.unwrap_or_default();
             }
             Ok(None) => {
                 can_sync_managed_permissions = false;
@@ -82,12 +85,34 @@ pub fn resolve_effective_acl_permissions(package_name: &str) -> AclPermissionRes
     }
 }
 
-fn load_cached_harmony_acl_permissions(package_name: &str) -> Option<Vec<String>> {
+/// The approvals that need no question to AGC: a recent answer, or an older one that grants
+/// everything. An older one that lacks something is asked for again, since it may have been
+/// granted meanwhile.
+fn settled(
+    recent: Option<Vec<String>>,
+    known: Option<&Vec<String>>,
+    required: &[String],
+) -> Option<Vec<String>> {
+    recent.or_else(|| {
+        known
+            .filter(|granted| {
+                required
+                    .iter()
+                    .all(|permission| granted.contains(permission))
+            })
+            .cloned()
+    })
+}
+
+/// The cached approvals no older than `max_age` seconds: a day by default, any age below 0.
+fn load_cached_harmony_acl_permissions(
+    package_name: &str,
+    max_age: Option<i64>,
+) -> Option<Vec<String>> {
     let Ok(cache) = PermissionCache::load() else {
         return None;
     };
-    // Negative max age means "never expire" in PermissionCache::get.
-    cache.get(PermissionPlatform::Harmony, package_name, Some(-1))
+    cache.get(PermissionPlatform::Harmony, package_name, max_age)
 }
 
 fn persist_harmony_acl_permissions_cache(package_name: &str, permissions: &[String]) {
@@ -139,4 +164,23 @@ fn fetch_harmony_acl_permissions_from_agc(package_name: &str) -> Result<Option<V
     }
 
     Ok(Some(out))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::settled;
+
+    #[test]
+    fn an_old_answer_is_asked_again_only_while_an_approval_is_missing() {
+        let names = |list: &[&str]| list.iter().map(|name| name.to_string()).collect::<Vec<_>>();
+        let required = names(&["a", "b"]);
+        let (some, all) = (names(&["a"]), names(&["a", "b", "c"]));
+        assert_eq!(
+            settled(Some(some.clone()), Some(&some), &required),
+            Some(some.clone())
+        );
+        assert_eq!(settled(None, Some(&some), &required), None);
+        assert_eq!(settled(None, Some(&all), &required), Some(all.clone()));
+        assert_eq!(settled(None, None, &required), None);
+    }
 }

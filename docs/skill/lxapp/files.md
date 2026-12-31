@@ -145,7 +145,7 @@ const videos = r.files.filter(f => f.type.startsWith('video/'))
 ## Editing a file in place
 
 `lx.pick.file({ mode: 'readwrite' })` returns a `FileHandle`; `lx.pick.saveFile({ suggestedName, data | from })`
-creates one. `handle.id` survives restarts when `handle.persisted` is true (else the OS would not keep the grant: it lasts this launch, and picking the file again retries).
+creates one. `handle.id` survives restarts when `handle.persisted` is true (else the OS would not keep the grant: it lasts this launch, and picking the file again retries). On HarmonyOS that takes the restricted permission `ohos.permission.FILE_ACCESS_PERSIST`: apply for it in AppGallery Connect and put it in a provisioning profile of the app; `lingxia build` then declares it, and never without that.
 Get it back with `lx.fs.handle(id)`, which touches no file and rejects `E_NOT_FOUND` (`reason` `'handleForgotten'`) only for an unknown, forgotten or evicted id; `stat()` then says whether the file is still there.
 Picking a file already open returns the same handle (`id`) where the OS reports it as the same file; key documents by `id`.
 `lx.fs.handles()` lists kept handles, most recently used first (a recent-files list); `handle.forget()` drops one. An app keeps at most 64, evicting the least recently used.

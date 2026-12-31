@@ -7,7 +7,11 @@ use std::path::{Path, PathBuf};
 const MODULE_JSON5_REL_PATH: &str = "entry/src/main/module.json5";
 const DEFAULT_ABILITY_NAME: &str = "EntryAbility";
 const WRITE_IMAGEVIDEO_PERMISSION: &str = "ohos.permission.WRITE_IMAGEVIDEO";
-const MANAGED_ACL_PERMISSIONS: &[&str] = &[WRITE_IMAGEVIDEO_PERMISSION];
+const FILE_ACCESS_PERSIST_PERMISSION: &str = "ohos.permission.FILE_ACCESS_PERSIST";
+/// Permissions the SDK can use but AppGallery Connect grants per app: a build declares
+/// one only when the app's provisioning profile carries it.
+pub(super) const MANAGED_ACL_PERMISSIONS: &[&str] =
+    &[WRITE_IMAGEVIDEO_PERMISSION, FILE_ACCESS_PERSIST_PERMISSION];
 
 pub fn resolve_harmony_dir(
     project_root: &Path,
@@ -471,9 +475,38 @@ pub fn generate_icons(
 mod tests {
     use super::{
         apply_web_credentials, harmony_applink_skill, is_generated_harmony_applink_skill,
-        is_same_harmony_applink_skill,
+        is_same_harmony_applink_skill, sync_acl_permissions,
     };
     use serde_json::json;
+
+    #[test]
+    fn a_restricted_permission_is_declared_only_while_it_is_granted() {
+        let dir = tempfile::tempdir().unwrap();
+        let module = dir.path().join("entry/src/main/module.json5");
+        std::fs::create_dir_all(module.parent().unwrap()).unwrap();
+        std::fs::write(
+            &module,
+            r#"{ "module": { "requestPermissions": [{ "name": "ohos.permission.INTERNET" }] } }"#,
+        )
+        .unwrap();
+        let names = || {
+            let root: serde_json::Value =
+                json5::from_str(&std::fs::read_to_string(&module).unwrap()).unwrap();
+            root["module"]["requestPermissions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|entry| entry["name"].as_str().unwrap().to_owned())
+                .collect::<Vec<_>>()
+        };
+        let persist = "ohos.permission.FILE_ACCESS_PERSIST".to_string();
+
+        assert!(sync_acl_permissions(dir.path(), std::slice::from_ref(&persist)).unwrap());
+        assert_eq!(names(), ["ohos.permission.INTERNET", persist.as_str()]);
+        assert!(!sync_acl_permissions(dir.path(), &[persist]).unwrap());
+        assert!(sync_acl_permissions(dir.path(), &[]).unwrap());
+        assert_eq!(names(), ["ohos.permission.INTERNET"]);
+    }
 
     #[test]
     fn generated_harmony_applink_skill_is_exact_shape_only() {
