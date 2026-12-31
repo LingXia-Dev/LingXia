@@ -1,6 +1,7 @@
 //! Display refreshes for pages that asked for one: a single thread waits on DWM's next
 //! composition while any request is pending, then posts each page its vsync.
 use crate::dispatch::Dispatcher;
+use lingxia_view::platform::Task;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Condvar, Mutex, OnceLock};
@@ -46,8 +47,14 @@ fn sleep_fallback_vblank() {
 /// Called on the page's thread with the frame's time to screen and the refresh interval (µs).
 pub(crate) type Tick = Box<dyn FnOnce(i64, u64) + Send>;
 
+#[derive(Default)]
+struct Pending {
+    pages: HashMap<i64, (Dispatcher, Tick)>,
+    steps: Vec<(Dispatcher, Task)>,
+}
+
 struct Source {
-    pending: Mutex<HashMap<i64, (Dispatcher, Tick)>>,
+    pending: Mutex<Pending>,
     wake: Condvar,
 }
 
@@ -55,7 +62,7 @@ fn source() -> &'static Source {
     static SOURCE: OnceLock<&'static Source> = OnceLock::new();
     SOURCE.get_or_init(|| {
         let source: &'static Source = Box::leak(Box::new(Source {
-            pending: Mutex::new(HashMap::new()),
+            pending: Mutex::default(),
             wake: Condvar::new(),
         }));
         let _ = std::thread::Builder::new()
@@ -73,7 +80,20 @@ pub(crate) fn request(token: i64, dispatcher: Dispatcher, tick: Tick) {
         .pending
         .lock()
         .unwrap_or_else(|p| p.into_inner())
+        .pages
         .insert(token, (dispatcher, tick));
+    source.wake.notify_one();
+}
+
+/// The next refresh runs `task` on `dispatcher`'s thread, after the pages presented.
+pub(crate) fn step(dispatcher: Dispatcher, task: Task) {
+    let source = source();
+    source
+        .pending
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .steps
+        .push((dispatcher, task));
     source.wake.notify_one();
 }
 
@@ -82,6 +102,7 @@ pub(crate) fn cancel(token: i64) {
         .pending
         .lock()
         .unwrap_or_else(|p| p.into_inner())
+        .pages
         .remove(&token);
 }
 
@@ -90,7 +111,7 @@ impl Source {
         loop {
             {
                 let mut pending = self.pending.lock().unwrap_or_else(|p| p.into_inner());
-                while pending.is_empty() {
+                while pending.pages.is_empty() && pending.steps.is_empty() {
                     pending = self.wake.wait(pending).unwrap_or_else(|p| p.into_inner());
                 }
             }
@@ -103,8 +124,11 @@ impl Source {
             }
             let (present_in, interval) = timing();
             let due = std::mem::take(&mut *self.pending.lock().unwrap_or_else(|p| p.into_inner()));
-            for (_, (dispatcher, tick)) in due {
+            for (_, (dispatcher, tick)) in due.pages {
                 dispatcher.post(Box::new(move || tick(present_in, interval)));
+            }
+            for (dispatcher, task) in due.steps {
+                dispatcher.post(task);
             }
         }
     }
@@ -151,4 +175,31 @@ pub(crate) fn timing_with_vblank() -> (i64, u64, u64) {
     }
     let vblank = (next / period.max(1)).max(1) as u64;
     (micros(next - now), micros(period).max(1) as u64, vblank)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::mpsc::channel;
+
+    #[test]
+    fn a_refresh_runs_every_step_asked_for_once() {
+        let (ran, steps) = channel();
+        std::thread::spawn(move || {
+            let page = Dispatcher::current().unwrap();
+            for motion in ["list", "drag"] {
+                let ran = ran.clone();
+                step(page, Box::new(move || ran.send(motion).unwrap()));
+            }
+            page.post_after(
+                Duration::from_millis(300),
+                Box::new(crate::quit_message_loop),
+            );
+            drop(ran);
+            crate::run_message_loop();
+        })
+        .join()
+        .unwrap();
+        assert_eq!(steps.iter().collect::<Vec<_>>(), ["list", "drag"]);
+    }
 }

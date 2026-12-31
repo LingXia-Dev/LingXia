@@ -167,9 +167,7 @@ impl<A: PlatformAdapter> Inner<A> {
         }
         self.deliver(effects);
         if !done {
-            self.after(self.motion_step(), move |inner| {
-                inner.snap_step(serial, moves, started)
-            });
+            self.after_step(move |inner| inner.snap_step(serial, moves, started));
         }
     }
 }

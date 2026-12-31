@@ -29,7 +29,7 @@ impl<A: PlatformAdapter> Inner<A> {
             self.deliver(effects);
         }
         if more {
-            self.after(self.motion_step(), move |inner| inner.select_scroll_step());
+            self.after_step(move |inner| inner.select_scroll_step());
         }
     }
 }
