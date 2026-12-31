@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 
-fn package(id: &str) -> tempfile::TempDir {
+fn package(id: &str, renderer: &str) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let logic = r#"
         __registerApp({});
@@ -13,7 +13,7 @@ fn package(id: &str) -> tempfile::TempDir {
     std::fs::write(dir.path().join("logic.js"), logic).unwrap();
     let manifest = json!({
         "minRuntime": env!("CARGO_PKG_VERSION"),
-        "appId": id, "version": "1.0.0", "logic": true,
+        "appId": id, "version": "1.0.0", "logic": true, "renderer": renderer,
         "pages": [{"name":"home","path":"pages/home/index"}],
     });
     std::fs::write(dir.path().join("lxapp.json"), manifest.to_string()).unwrap();
@@ -35,6 +35,8 @@ async fn observed(app: &lingxia::testing::TestApp, expected: Value) {
 
 const HOME: &str = "com.example.control";
 const GUEST: &str = "com.example.guest";
+/// Has Views and no theme of its own; the guest has both.
+const PLAIN: &str = "com.example.plain";
 
 struct Product {
     store: lingxia::testing::TestStore,
@@ -45,8 +47,11 @@ struct Product {
 
 fn product() -> Product {
     let store = lingxia::testing::TestStore::__new(lxapp::host::register_builtin_routes).home(HOME);
-    let app = store.install(package(HOME).path()).unwrap();
-    let bundle = package(GUEST);
+    let app = store.install(package(HOME, "webview").path()).unwrap();
+    #[cfg(feature = "devtool")]
+    lxapp::register_gpu_page_view_factory(std::sync::Arc::new(Views)).unwrap();
+    store.install(package(PLAIN, "gpu").path()).unwrap();
+    let bundle = package(GUEST, "gpu");
     let own = serde_json::to_string(&lingxia_theme::default_pack()).unwrap();
     std::fs::write(bundle.path().join("theme.json"), &own).unwrap();
     let guest = store.install(bundle.path()).unwrap();
@@ -453,5 +458,243 @@ fn losing_a_products_fill_preserves_the_choice_for_explanation() {
                 .unwrap()
         );
         assert_eq!(home.theme_looks().pack(), initial.pack());
+    });
+}
+
+/// What a font file holds and the name it ships under; no side of this reads one as a font. `sans`
+/// and `mono`, other ones in each test, since a device keeps what it was sent.
+#[cfg(feature = "devtool")]
+type Fonts = [(&'static str, &'static str); 2];
+
+/// A dev session that hands out both fonts, each once and only after the sender says so.
+#[cfg(feature = "devtool")]
+fn serves(fonts: Fonts) -> (std::sync::mpsc::Sender<()>, std::thread::JoinHandle<()>) {
+    use std::io::{BufRead, BufReader, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let base_url = format!("http://{}/__lingxia/dev", listener.local_addr().unwrap());
+    lingxia::dev::set_active_bundle_endpoint(Some(lingxia::dev::DevBundleEndpoint {
+        base_url,
+        auth: None,
+    }));
+    let (send, ready) = std::sync::mpsc::channel();
+    let served = std::thread::spawn(move || {
+        ready.recv().unwrap();
+        for _ in 0..2 {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut lines = BufReader::new(stream.try_clone().unwrap()).lines();
+            let asked = lines.next().unwrap().unwrap();
+            while lines.next().is_some_and(|line| !line.unwrap().is_empty()) {}
+            let font = (fonts.into_iter())
+                .find(|(_, name)| asked.contains(&format!("/host-font/{name} ")));
+            let (contents, _) = font.unwrap_or_else(|| panic!("{asked}"));
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{contents}",
+                contents.len()
+            )
+            .unwrap();
+        }
+    });
+    (send, served)
+}
+
+/// The dev session pushes a product theme that draws `sans` and `mono` in files.
+#[cfg(feature = "devtool")]
+fn push(fonts: Fonts) {
+    use lingxia_theme::reader::{self, file};
+    use lingxia_theme::{Font, PackedFont};
+    let mut base = file::Theme::default();
+    for (slot, (_, name)) in [0, 2].into_iter().zip(fonts) {
+        let font = file::Source::Packed(PackedFont::parse(name).unwrap());
+        base.font[slot] = Some(Font::Files(vec![font]).into());
+    }
+    let (pack, _) = reader::preference(&base, "dev", &json!({}));
+    lingxia::dev::apply_dev_theme(None, Some(&json!(pack).to_string()), Some(json!(base))).unwrap();
+}
+
+/// What `sans` and `mono` are drawn in: what the file holds, or `system`.
+#[cfg(feature = "devtool")]
+fn drawn(worn: &lingxia_theme::Worn) -> [Option<String>; 2] {
+    let fonts = worn.fonts();
+    [&fonts.sans, &fonts.mono].map(|font| {
+        font.as_ref().map(|font| match font.files() {
+            [] => "system".to_owned(),
+            files => std::fs::read_to_string(&files[0]).unwrap(),
+        })
+    })
+}
+
+#[cfg(feature = "devtool")]
+fn keys(sans: &str, mono: &str) -> [Option<String>; 2] {
+    [sans, mono].map(|font| Some(font.to_owned()))
+}
+
+/// A View that keeps the themes it is given.
+#[cfg(feature = "devtool")]
+#[derive(Default)]
+struct View(std::sync::Mutex<Vec<lingxia_theme::Worn>>);
+
+#[cfg(feature = "devtool")]
+static VIEWS: std::sync::Mutex<Vec<(String, std::sync::Arc<View>)>> =
+    std::sync::Mutex::new(Vec::new());
+
+#[cfg(feature = "devtool")]
+struct Views;
+
+#[cfg(feature = "devtool")]
+impl lxapp::GpuPageViewFactory for Views {
+    fn create(&self, page: lxapp::PageInstance) -> lxapp::GpuViewCreation {
+        let view = std::sync::Arc::new(View::default());
+        VIEWS.lock().unwrap().push((page.appid(), view.clone()));
+        Box::pin(std::future::ready(Ok(view as _)))
+    }
+}
+
+/// The View of a page of `appid` that nobody shows, with nothing given to it yet.
+#[cfg(feature = "devtool")]
+async fn view_of(appid: &str) -> std::sync::Arc<View> {
+    let made = || {
+        let views = VIEWS.lock().unwrap();
+        views
+            .iter()
+            .find(|(of, _)| of == appid)
+            .map(|(_, view)| view.clone())
+    };
+    if made().is_none() {
+        let app = lxapp::try_get(appid).unwrap();
+        app.create_page_for_entry("pages/home/index");
+    }
+    until("the View is made", || made().is_some()).await;
+    let view = made().unwrap();
+    view.0.lock().unwrap().clear();
+    view
+}
+
+#[cfg(feature = "devtool")]
+impl View {
+    fn given(&self) -> Vec<[Option<String>; 2]> {
+        self.0.lock().unwrap().iter().map(drawn).collect()
+    }
+}
+
+#[cfg(feature = "devtool")]
+impl lxapp::GpuPageView for View {
+    fn update_environment(&self, update: lxapp::PageViewEnvironment) -> lingxia::Result<()> {
+        if let lxapp::PageViewEnvironment::Theme { worn, .. } = update {
+            self.0.lock().unwrap().push(*worn);
+        }
+        Ok(())
+    }
+    fn deliver(
+        &self,
+        _: lxapp::GpuViewGeneration,
+        _: lxapp::GpuViewMessage,
+    ) -> lingxia::Result<()> {
+        Ok(())
+    }
+    fn write_state(
+        &self,
+        _: lxapp::GpuViewGeneration,
+        _: lxapp::GpuStateWrite,
+    ) -> lingxia::Result<()> {
+        Ok(())
+    }
+    fn connect(&self, _: lxapp::GpuViewGeneration) -> lingxia::Result<()> {
+        Ok(())
+    }
+    fn request_leave(&self, _: lxapp::LeaveReason, _: bool) -> lingxia::Result<()> {
+        Ok(())
+    }
+    fn reload(&self) -> lingxia::Result<()> {
+        Ok(())
+    }
+    fn park(&self) -> lingxia::Result<()> {
+        Ok(())
+    }
+    fn retain_surface(&self, _: bool) -> lingxia::Result<()> {
+        Ok(())
+    }
+    fn dispose(&self) {}
+}
+
+#[cfg(feature = "devtool")]
+async fn until(what: &str, is: impl Fn() -> bool) {
+    for _ in 0..500 {
+        if is() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("never: {what}");
+}
+
+#[cfg(feature = "devtool")]
+#[test]
+fn pushed_fonts_reach_every_open_page_once_all_of_them_are_here() {
+    const FONTS: Fonts = [
+        (
+            "one sans",
+            "8c20a9d03ebf24b724c3152a85722622978a90d60099d7917a5b8a1a94768fcd.ttf",
+        ),
+        (
+            "one mono",
+            "8e7de4703f2b2432db4c2c39e2a21d8d6a21a638f1295795756070b998bf9548.ttf",
+        ),
+    ];
+    run(async |_| {
+        let views = [view_of(PLAIN).await, view_of(GUEST).await];
+        let (send, served) = serves(FONTS);
+        push(FONTS);
+        let first = keys("system", "system");
+        until("the pages are drawn without them", || {
+            views.iter().all(|view| view.given() == [first.clone()])
+        })
+        .await;
+        send.send(()).unwrap();
+        served.join().unwrap();
+        until("the pages take the fonts", || {
+            views.iter().all(|view| view.given().len() > 1)
+        })
+        .await;
+        lingxia::dev::set_active_bundle_endpoint(None);
+        for view in &views {
+            let expected = [first.clone(), keys(FONTS[0].0, FONTS[1].0)];
+            assert_eq!(view.given(), expected);
+        }
+    });
+}
+
+#[cfg(feature = "devtool")]
+#[test]
+fn a_pushed_font_the_person_left_out_is_there_when_they_want_it_back() {
+    const FONTS: Fonts = [
+        (
+            "two sans",
+            "143df594ff8899b57503d35e0f8d366643a0006cd6f4fee7447e63679154bb41.ttf",
+        ),
+        (
+            "two mono",
+            "97d12cc0a25544ab2b9f972f09f03c367ea09cb8b6e17ef434d33a6f74b551f5.ttf",
+        ),
+    ];
+    run(async |product| {
+        let app = &product.app;
+        let view = view_of(PLAIN).await;
+        app.eval::<Value>(r#"theme.set({font:{sans:"system"}}).then(() => null)"#)
+            .await
+            .unwrap();
+        let (send, served) = serves(FONTS);
+        push(FONTS);
+        send.send(()).unwrap();
+        served.join().unwrap();
+        // The pages are told once the device has dropped what it need not keep.
+        let kept = keys("system", FONTS[1].0);
+        until("the font they kept", || view.given().last() == Some(&kept)).await;
+        lingxia::dev::set_active_bundle_endpoint(None);
+        app.eval::<Value>(r#"theme.set("auto").then(() => null)"#)
+            .await
+            .unwrap();
+        let worn = lxapp::theme_for(PLAIN).unwrap();
+        assert_eq!(drawn(&worn), keys(FONTS[0].0, FONTS[1].0));
     });
 }

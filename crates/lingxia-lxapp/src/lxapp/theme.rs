@@ -143,7 +143,46 @@ pub fn apply_dev_theme(
     };
     app.state.lock().unwrap().dev_theme_pack =
         pack.map(|pack| lingxia_theme::lxapp_pack(pack.to_owned()));
+    app.copy_fonts();
     Ok(app.show_theme())
+}
+
+/// The fonts of the host theme `pack` this device does not have yet; pages draw in the system's
+/// until [`show_host_fonts`].
+#[cfg(feature = "dev")]
+pub fn absent_host_fonts(pack: &str) -> Vec<lingxia_theme::PackedFont> {
+    super::runtime_registry::get_platform()
+        .map(|platform| super::theme_fonts::dev::absent(&platform, pack))
+        .unwrap_or_default()
+}
+
+/// Keeps a font of [`absent_host_fonts`]; false when there is none to show.
+#[cfg(feature = "dev")]
+pub fn receive_host_font(
+    name: &lingxia_theme::PackedFont,
+    contents: Result<Vec<u8>, String>,
+) -> bool {
+    super::runtime_registry::get_platform().is_some_and(|platform| {
+        let contents = contents.map(std::io::Cursor::new);
+        super::theme_fonts::dev::receive(&platform, name, contents)
+    })
+}
+
+/// Every font that was to come has: pages take those that `arrived`.
+#[cfg(feature = "dev")]
+pub fn show_host_fonts(arrived: bool) {
+    if let Some(platform) = super::runtime_registry::get_platform() {
+        super::theme_fonts::dev::settle(&platform);
+    }
+    if arrived {
+        super::host_theme::show_again();
+    }
+}
+
+/// Keeps the fonts of the host's theme that lie in `beside`, before the first page.
+#[cfg(feature = "dev")]
+pub fn take_host_fonts(platform: &lingxia_platform::Platform, beside: &std::path::Path) {
+    super::theme_fonts::dev::take_all(platform, beside);
 }
 
 /// The host's theme reaches what wears it, and with `fonts` also what only draws in its fonts.

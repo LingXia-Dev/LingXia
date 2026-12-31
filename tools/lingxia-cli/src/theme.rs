@@ -10,7 +10,7 @@ mod preference_tests;
 mod preview;
 #[cfg(test)]
 #[path = "../../../crates/lingxia-view/tests/support/font.rs"]
-mod test_font;
+pub(crate) mod test_font;
 pub mod tokens;
 
 use anyhow::{Context, Result, bail};
