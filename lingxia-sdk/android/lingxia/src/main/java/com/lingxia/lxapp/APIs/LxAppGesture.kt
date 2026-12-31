@@ -327,6 +327,13 @@ internal object LxAppGesture {
         request.optJSONArray("paths")?.let { return pinch(appId, webtag, it, request.optString("end", "up")) }
         val points = request.getJSONArray("points")
         if (points.length() == 0) throw IllegalArgumentException("gesture has no points")
+        if (request.optBoolean("middle")) {
+            val origin = onMain { origin(appId, webtag) }
+            return synchronized(stream) {
+                check(active.isEmpty()) { "a touch stream already owns the window" }
+                middleDrag(points, origin, ::send)
+            }
+        }
         val end = request.optString("end", "up")
         val continued = request.optLong("finger", 0L)
         val resumed = if (continued != 0L) {
@@ -375,6 +382,36 @@ internal object LxAppGesture {
             .put("durationMs", (SystemClock.uptimeMillis() - startedAt).toDouble())
         if (id != 0L) result.put("finger", id)
         return result
+    }
+
+    internal fun middleDrag(points: JSONArray, origin: Triple<Float, Float, Float>, deliver: (MotionEvent) -> Unit): JSONObject {
+        val (left, top, scale) = origin
+        val start = SystemClock.uptimeMillis()
+        val properties = arrayOf(MotionEvent.PointerProperties().apply { id = 0; toolType = MotionEvent.TOOL_TYPE_MOUSE })
+        val point = MotionEvent.PointerCoords()
+        var stamp = start
+        fun emit(action: Int) {
+            val buttons = if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) 0 else MotionEvent.BUTTON_TERTIARY
+            deliver(MotionEvent.obtain(start, stamp, action, 1, properties, arrayOf(point), 0, buttons,
+                1f, 1f, 0, 0, InputDevice.SOURCE_MOUSE, 0))
+        }
+        try {
+            for (i in 0 until points.length()) {
+                val sample = points.getJSONArray(i)
+                stamp = start + sample.getDouble(2).toLong()
+                val wait = stamp - SystemClock.uptimeMillis()
+                if (wait > 0) SystemClock.sleep(wait)
+                point.x = left + sample.getDouble(0).toFloat() * scale
+                point.y = top + sample.getDouble(1).toFloat() * scale
+                emit(if (i == 0) MotionEvent.ACTION_DOWN else MotionEvent.ACTION_MOVE)
+            }
+            emit(MotionEvent.ACTION_UP)
+        } catch (error: Throwable) {
+            runCatching { emit(MotionEvent.ACTION_CANCEL) }
+            throw error
+        }
+        return JSONObject().put("delivered", "window").put("events", points.length() + 1)
+            .put("durationMs", (SystemClock.uptimeMillis() - start).toDouble())
     }
 
     /** Two fingers on paths of the same timing: down together, moved together, lifted together. */
