@@ -24,7 +24,7 @@ export const sectionRecipe = {
   },
   title: {
     base: 'font-semibold text-text break-words',
-    level: { 2: 'text-callout tracking-tight', 3: 'text-body', 4: 'text-footnote text-muted' } satisfies Record<2 | 3 | 4, string>,
+    level: { 2: 'text-callout', 3: 'text-body', 4: 'text-footnote text-muted' } satisfies Record<2 | 3 | 4, string>,
   },
   description: {
     base: 'text-footnote text-muted whitespace-pre-line break-words',

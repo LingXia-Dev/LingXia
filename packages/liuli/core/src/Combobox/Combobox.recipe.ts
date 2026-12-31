@@ -81,7 +81,7 @@ export const comboboxRecipe = {
     base: 'flex-row items-start gap-3 min-h-8 px-1',
   },
   title: {
-    base: 'grow basis-0 min-w-0 pt-1 text-title font-semibold tracking-tight text-text break-words',
+    base: 'grow basis-0 min-w-0 pt-1 text-title font-semibold text-text break-words',
   },
   close: {
     base: 'size-8 -me-1.5 items-center justify-center rounded-full text-muted hover:bg-text/5 active:bg-text/8 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2',

@@ -94,10 +94,13 @@ export const jinshuViewRecipe = {
     group: 'flex-row items-center gap-0.5',
   },
   docTitle: {
-    base: 'text-display font-semibold tracking-tight text-text mb-4',
+    base: 'text-display font-semibold text-text mb-4',
+    /** A title of Latin letters. */
+    tight: 'tracking-tight',
   },
   heading: {
-    base: 'font-semibold tracking-tight text-text',
+    base: 'font-semibold text-text',
+    tight: 'tracking-tight',
     level: {
       1: 'text-display',
       2: 'text-title',

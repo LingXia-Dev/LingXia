@@ -35,7 +35,7 @@ export const markdownRecipe = {
     selectable: 'select-text',
   },
   heading: {
-    base: 'text-text font-semibold tracking-tight',
+    base: 'text-text font-semibold',
     level: { 1: 'text-title pt-1', 2: 'text-callout pt-1', 3: 'text-body', 4: 'text-footnote text-muted' } satisfies Record<1 | 2 | 3 | 4, string>,
   },
   /** At its picture's size, never wider than the text; its height follows its width. */

@@ -5,6 +5,7 @@ import { Table, type TableColumn } from '../Table/Table';
 import { markdownRecipe as r } from './Markdown.recipe';
 import { parseMarkdown, plainText, type MarkdownBlock, type MarkdownRun } from './parse';
 import { dataOf } from '../internal/data';
+import { isTightTitle, titleRecipe } from '../internal/title';
 
 export type MarkdownSize = 'sm' | 'md';
 /** Whether the text can be selected. */
@@ -67,7 +68,7 @@ export function Markdown({
   const block = (each: MarkdownBlock, key: string): Child => {
     if (each.type === 'heading') {
       const level = Math.min(6, topHeadingLevel + each.level - 1) as 1 | 2 | 3 | 4 | 5 | 6;
-      return <text key={key} dir="auto" role="heading" aria-level={level} className={cx(r.heading.base, r.heading.level[Math.min(4, each.level) as 1 | 2 | 3 | 4])}>{inline(each.runs)}</text>;
+      return <text key={key} dir="auto" role="heading" aria-level={level} className={cx(r.heading.base, isTightTitle(plainText(each.runs)) && titleRecipe.tight, r.heading.level[Math.min(4, each.level) as 1 | 2 | 3 | 4])}>{inline(each.runs)}</text>;
     }
     // Each block reads in its own text's direction: an English agreement on a Hebrew
     // page keeps its full stops at the end, as the Web's `dir="auto"` does.

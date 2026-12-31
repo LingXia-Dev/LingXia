@@ -8,6 +8,7 @@ import { warnOnce } from '../internal/warn';
 import { ClusterContext } from '../internal/cluster';
 import { dialogRecipe as r } from './Dialog.recipe';
 import { dataOf } from '../internal/data';
+import { isTightTitle, titleRecipe } from '../internal/title';
 import { Footer, useBodyEdges, useOpenings } from '../internal/footer';
 import { AlertHostContext, type AlertDialogHost } from './alertHost';
 import { useFloatingSheet } from '../internal/floatingSheet';
@@ -220,7 +221,7 @@ function Panel({ props, isAlert }: { props: DialogProps; isAlert: boolean }) {
       )}
       {hasHeader && (
         <view className={cx(r.header.base, isSheet && r.header.sheet, isSheet && isDescribed && r.header.described, labelHidden && r.header.bare)}>
-          {!labelHidden && <text role="heading" aria-level={2} className={cx(r.title.base, isSheet && r.title.sheet)}>{label}</text>}
+          {!labelHidden && <text role="heading" aria-level={2} className={cx(r.title.base, isTightTitle(label) && titleRecipe.tight, isSheet && r.title.sheet)}>{label}</text>}
           {headerEnd !== undefined && <view className={cx(r.headerEnd.base, isSheet && r.headerEnd.sheet)}>{headerEnd}</view>}
           {hasCloseButton && !hasMedia && closeButton(cx(r.close.base, isSheet && r.close.sheet))}
         </view>

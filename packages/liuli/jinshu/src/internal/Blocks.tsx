@@ -48,6 +48,7 @@ import { lineOf, runPieces, textPieces } from './longText';
 import { isCut, nameOf, nameWith } from './names';
 import { mathWeight } from './mathParse';
 import { spokenMath } from './spokenMath';
+import { isTightTitle } from '@liulidesign/core/internal/title';
 import { jinshuText } from '../i18n/text';
 import { blockElementId } from '../nav';
 import { jinshuViewRecipe as r } from '../JinshuView/JinshuView.recipe';
@@ -826,12 +827,12 @@ export function renderTextLine(line: ParagraphBlock | HeadingBlock, ctx: BlockRe
   const lineRuns = level === undefined ? block.runs : headingInlines(block.runs);
   const pieces = runPieces(lineRuns);
   if (pieces.length > 1) {
-    return <LongText id={id} testId={testId} pieces={pieces} level={level} opts={opts} className={level === undefined ? r.paragraph.base : cx(r.heading.base, r.heading.level[level as HeadingLevel])} />;
+    return <LongText id={id} testId={testId} pieces={pieces} level={level} opts={opts} className={level === undefined ? r.paragraph.base : cx(r.heading.base, isTightTitle(plainText(block.runs)) && r.heading.tight, r.heading.level[level as HeadingLevel])} />;
   }
   if (level === undefined) {
     return <text id={id} data-testid={testId} className={r.paragraph.base}>{block.runs.length > 0 ? renderInlineRuns(block.runs, opts) : '\u200B'}</text>;
   }
-  return <text id={id} data-testid={testId} role="heading" aria-level={level} className={cx(r.heading.base, r.heading.level[level as HeadingLevel])}>{renderInlineRuns(lineRuns, opts)}</text>;
+  return <text id={id} data-testid={testId} role="heading" aria-level={level} className={cx(r.heading.base, isTightTitle(plainText(block.runs)) && r.heading.tight, r.heading.level[level as HeadingLevel])}>{renderInlineRuns(lineRuns, opts)}</text>;
 }
 
 /** A task's box; without `onToggle` it only shows its state. */

@@ -31,7 +31,8 @@ export const statRecipe = {
     base: 'flex-row flex-wrap items-baseline gap-x-1',
   },
   value: {
-    base: 'font-semibold tracking-tight text-text tabular-nums',
+    base: 'font-semibold text-text tabular-nums',
+    tight: 'tracking-tight',
     size: { sm: 'text-title', md: 'text-display' } satisfies Record<StatSize, string>,
   },
   unit: {

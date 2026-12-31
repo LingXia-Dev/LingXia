@@ -48,7 +48,7 @@ export const webViewRecipe = {
     base: 'flex-row items-center gap-3 ps-4 pe-2.5 py-2.5 border-b border-line',
   },
   title: {
-    base: 'grow basis-0 text-title font-semibold tracking-tight text-text line-clamp-1',
+    base: 'grow basis-0 text-title font-semibold text-text line-clamp-1',
   },
   close: {
     base: 'size-8 items-center justify-center rounded-full text-muted hover:bg-text/5 active:bg-text/8 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2',

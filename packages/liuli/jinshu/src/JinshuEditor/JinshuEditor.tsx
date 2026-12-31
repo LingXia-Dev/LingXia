@@ -187,6 +187,7 @@ import { ALL_SMALL, planRows, rowsFrom, type Plan, type SmallParts } from '../in
 import { openedIn, usePresses, type OpenedMemo } from '../internal/presses';
 import { landOn, landOnHit, type Drawn } from '../internal/landing';
 import { nearRows, Rows, useNearCell, type RowAim } from '../internal/Rows';
+import { isTightTitle } from '@liulidesign/core/internal/title';
 import { nameOf } from '../internal/names';
 import { sameIds, stableCallbacks } from '../internal/stable';
 import { shallowMemoObject, topLevelBlockId } from '../internal/topOwners';
@@ -6784,7 +6785,7 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
                       ArrowDown: event => { if (event.edge === 'end' && doc.blocks[0] && enterBlock(doc.blocks[0], 'start')) event.preventDefault(); },
                       Escape: event => { event.preventDefault(); leaveField(); titleButton.focus(); },
                     }}
-                    className={cx(e.title.input, r.docTitle.base)}
+                    className={cx(e.title.input, r.docTitle.base, isTightTitle(titleDraft.value || jinshuText('@jinshu.editor.title.untitled')) && r.docTitle.tight)}
                   />
                 ) : !readOnly ? (
                   <button
@@ -6793,13 +6794,13 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
                     onClick={openTitle}
                     className={e.title.button}
                   >
-                    <text role="heading" aria-level={1} className={cx(r.docTitle.base, !doc.title && e.title.empty)}>
+                    <text role="heading" aria-level={1} className={cx(r.docTitle.base, isTightTitle(doc.title || jinshuText('@jinshu.editor.title.untitled')) && r.docTitle.tight, !doc.title && e.title.empty)}>
                       {lineOf(doc.title ?? '') || jinshuText('@jinshu.editor.title.untitled')}
                     </text>
                   </button>
                 ) : (
                   doc.title && (
-                    <text role="heading" aria-level={1} className={r.docTitle.base}>
+                    <text role="heading" aria-level={1} className={cx(r.docTitle.base, isTightTitle(doc.title) && r.docTitle.tight)}>
                       {lineOf(doc.title)}
                     </text>
                   )

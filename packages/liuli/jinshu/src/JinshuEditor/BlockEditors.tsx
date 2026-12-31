@@ -52,6 +52,7 @@ import { captionField, cellPart, type FieldPart } from './fields';
 import { holdsItem, listRows } from './listTree';
 import { stableCallbacks } from '../internal/stable';
 import { holdsBlock, type PickedRun } from './places';
+import { isTightTitle } from '@liulidesign/core/internal/title';
 import { nameOf } from '../internal/names';
 import { spokenMath } from '../internal/spokenMath';
 import { headOf } from '../internal/wholeText';
@@ -312,11 +313,13 @@ export function SelectionPath({ levels }: { readonly levels: readonly SelectionL
 // ---------------------------------------------------------------------------
 
 /** The open text field, drawn in its own component: a keystroke renders it and what is around it, not its neighbors. */
-function OpenField({ ed, label, placeholder, className, maxRows = 24 }: {
+function OpenField({ ed, label, placeholder, className, isTitle = false, maxRows = 24 }: {
   readonly ed: EditorContext;
   readonly label: string;
   readonly placeholder?: string;
   readonly className: string;
+  /** Spaced as a title of what is typed. */
+  readonly isTitle?: boolean;
   readonly maxRows?: number;
 }) {
   const field = ed.openText();
@@ -343,7 +346,7 @@ function OpenField({ ed, label, placeholder, className, maxRows = 24 }: {
         onSelectionChange={field.onSelectionChange}
         onBlur={field.onBlur}
         keys={field.keys}
-        className={className}
+        className={cx(className, isTitle && isTightTitle(field.text.value || (placeholder ?? '')) && r.heading.tight)}
       >
         {field.runs}
       </textarea>
@@ -417,6 +420,7 @@ function TextBlock({ block, isOpen, hit, placeholder, ed }: {
       <view id={elemId(ed, block.id)} className={e.textEditor.base}>
         <OpenField
           ed={ed}
+          isTitle={block.type === 'heading'}
           label={jinshuText('@jinshu.editor.edit.source', { type: block.type })}
           placeholder={block.type === 'paragraph' ? jinshuText('@jinshu.editor.text.placeholder') : jinshuText('@jinshu.editor.heading.placeholder')}
           className={block.type === 'heading' ? cx(e.textEditor.field, r.heading.base, r.heading.level[block.level]) : cx(e.textEditor.field, r.paragraph.base)}
