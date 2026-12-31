@@ -15,6 +15,7 @@ mod dispatch;
 mod fonts;
 mod ime;
 pub mod imported;
+mod mouse;
 use lingxia_view::renderer::render_thread as render;
 mod surface;
 mod sys;

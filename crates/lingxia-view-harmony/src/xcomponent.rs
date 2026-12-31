@@ -2,7 +2,7 @@
 //! back on the main thread: surface lifetime, touch, keys, focus and display frames.
 use crate::{accessibility, pages, surface::NativeWindow, sys};
 use lingxia_view::interaction::view::{
-    Key, Magnify, Modifiers, Pointer, PointerKind, PointerPhase, Wheel, WheelPhase,
+    Key, Magnify, Modifiers, Pointer, PointerButton, PointerKind, PointerPhase, Wheel, WheelPhase,
 };
 use lingxia_view::platform::Clock;
 use lingxia_view::text::caret::CaretKey;
@@ -397,7 +397,12 @@ unsafe extern "C" fn on_event(event: *mut sys::ArkUI_NodeEvent) {
         sys::NODE_ON_KEY_EVENT if !input.is_null() => key(host, token, input),
         sys::NODE_ON_MOUSE if !input.is_null() => mouse(host, input),
         sys::NODE_ON_AXIS if !input.is_null() => axis(host, input),
-        sys::NODE_ON_HOVER if !hovering(event) => host.hover(None),
+        sys::NODE_ON_HOVER => {
+            let left = host.adapter().mouse().over(hovering(event));
+            if left {
+                host.hover(None)
+            }
+        }
         _ => {}
     });
 }
@@ -463,22 +468,74 @@ fn touch_intercept(host: &pages::Host, token: i64, input: *mut sys::ArkUI_UIInpu
     }
 }
 
-/// A mouse over the page drives `hover:`; presses still arrive as touches.
+/// Primary presses also arrive as touches. Only the mouse callback identifies middle.
 fn mouse(host: &pages::Host, input: *mut sys::ArkUI_UIInputEvent) {
+    use crate::mouse::Route;
     // SAFETY: the live mouse event of this callback.
-    let (action, x, y) = unsafe {
+    let (action, button, time, x, y) = unsafe {
         (
             sys::OH_ArkUI_MouseEvent_GetMouseAction(input),
+            sys::OH_ArkUI_MouseEvent_GetMouseButton(input),
+            sys::OH_ArkUI_UIInputEvent_GetEventTime(input),
             sys::OH_ArkUI_PointerEvent_GetX(input),
             sys::OH_ArkUI_PointerEvent_GetY(input),
         )
     };
-    if action == sys::UI_MOUSE_EVENT_ACTION_CANCEL {
-        host.hover(None);
-        return;
+    let adapter = host.adapter();
+    let scale = adapter.placement().0;
+    let (x, y) = (x * scale, y * scale);
+    let middle = |phase| {
+        let age = u64::try_from(monotonic_ns() - time).unwrap_or(0);
+        let taken = host.pointer(Pointer {
+            phase,
+            // ArkUI touch ids occupy the low 32 bits.
+            id: u64::MAX,
+            kind: PointerKind::Mouse,
+            button: PointerButton::Middle,
+            x,
+            y,
+            modifiers: modifiers(input),
+            slop: SLOP_VP * scale,
+            time: (time > 0).then(|| {
+                adapter
+                    .now()
+                    .saturating_sub(std::time::Duration::from_nanos(age))
+            }),
+            ..Pointer::default()
+        });
+        let outside = adapter.mouse().ended_outside();
+        if outside {
+            host.hover(None);
+        }
+        taken
+    };
+    let lost = pressed_buttons(input).is_some_and(|held| adapter.mouse().lost(action, &held));
+    if lost {
+        middle(PointerPhase::Cancel);
     }
-    let scale = host.adapter().placement().0;
-    host.hover(Some([x * scale, y * scale]));
+    let route = adapter.mouse().route(action, button);
+    match route {
+        Route::Hover => host.hover(Some([x, y])),
+        Route::Leave => host.hover(None),
+        Route::Ignore => {}
+        Route::Middle(phase) => {
+            if !middle(phase) && phase == PointerPhase::Down {
+                adapter.mouse().refused();
+                host.hover(Some([x, y]));
+            }
+        }
+    }
+}
+
+/// The mouse buttons down at this event, when ArkUI can say.
+fn pressed_buttons(input: *const sys::ArkUI_UIInputEvent) -> Option<Vec<i32>> {
+    let mut buttons = [0; 8];
+    let mut len = buttons.len() as i32;
+    // SAFETY: the live mouse event of this callback and the buffer of the supplied length.
+    let status = unsafe {
+        sys::OH_ArkUI_MouseEvent_GetPressedButtons(input, buttons.as_mut_ptr(), &mut len)
+    };
+    (status == 0).then(|| buttons.get(..len as usize).map(<[i32]>::to_vec))?
 }
 
 /// Whether a hover event says the pointer is over the node rather than leaving it.
@@ -488,6 +545,24 @@ fn hovering(event: *mut sys::ArkUI_NodeEvent) -> bool {
         let component = sys::OH_ArkUI_NodeEvent_GetNodeComponentEvent(event);
         !component.is_null() && (*component).data[0].i32 != 0
     }
+}
+
+// The modifier mask has no Meta bit. The pressed key codes include both Meta keys.
+fn space_meta(input: *const sys::ArkUI_UIInputEvent) -> Option<bool> {
+    let mut codes = [0; 32];
+    let mut len = codes.len() as i32;
+    // SAFETY: the live key callback and the buffer of the supplied length.
+    unsafe {
+        if sys::OH_ArkUI_UIInputEvent_GetPressedKeys(input, codes.as_mut_ptr(), &mut len) != 0 {
+            return None;
+        }
+    }
+    Some(codes.get(..len as usize)?.iter().any(|&code| {
+        matches!(
+            code,
+            sys::ARKUI_KEYCODE_META_LEFT | sys::ARKUI_KEYCODE_META_RIGHT
+        )
+    }))
 }
 
 /// A hardware key the View uses; an unmapped key, Back among them, stays with ArkUI.
@@ -503,10 +578,16 @@ fn key(host: &pages::Host, page: i64, input: *mut sys::ArkUI_UIInputEvent) {
             sys::OH_ArkUI_KeyEvent_GetKeyCode(input),
         )
     };
+    // SAFETY: the source of the same live event, on both down and up.
+    let hardware_space = code == crate::typing::SPACE
+        && unsafe { sys::OH_ArkUI_KeyEvent_GetKeySource(input) }
+            == sys::ARKUI_KEY_SOURCE_TYPE_KEYBOARD;
     let repeat = kind == sys::ARKUI_KEY_EVENT_LONG_PRESS;
     // A remote's OK waits for its release where holding it opens a context menu.
     if kind == sys::ARKUI_KEY_EVENT_UP {
-        crate::ime::key_up(page, code);
+        if code != crate::typing::SPACE || hardware_space {
+            crate::ime::key_up(page, code);
+        }
         if code == 2016 && host.key(Key::ConfirmUp, false, false) {
             // SAFETY: as above.
             unsafe { sys::OH_ArkUI_KeyEvent_SetConsumed(input, true) };
@@ -563,6 +644,11 @@ fn key(host: &pages::Host, page: i64, input: *mut sys::ArkUI_UIInputEvent) {
         ctrl,
         alt,
         repeat,
+        space_meta: if hardware_space {
+            space_meta(input)
+        } else {
+            None
+        },
     };
     if crate::ime::press(page, code, press) {
         // SAFETY: as above.
@@ -656,6 +742,9 @@ fn touch(host: &pages::Host, input: *mut sys::ArkUI_UIInputEvent) {
             changed,
         )
     };
+    if tool == sys::UI_INPUT_EVENT_TOOL_TYPE_MOUSE && adapter.mouse().middle() {
+        return;
+    }
     let kind = match tool {
         sys::UI_INPUT_EVENT_TOOL_TYPE_PEN => PointerKind::Pen,
         sys::UI_INPUT_EVENT_TOOL_TYPE_MOUSE | sys::UI_INPUT_EVENT_TOOL_TYPE_TOUCHPAD => {

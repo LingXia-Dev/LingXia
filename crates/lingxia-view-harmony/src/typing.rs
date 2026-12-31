@@ -1,7 +1,8 @@
 //! The platform-neutral half of the input method binding: what the input method sees of the
 //! focused editor, what it types as the session's edits, and how what waited is played back.
+use lingxia_view::interaction::held_input::HeldInput;
 use lingxia_view::interaction::ime::{Keyboard, ReturnKey};
-use lingxia_view::interaction::view::{DEVICE_BASE, Key};
+use lingxia_view::interaction::view::{DEVICE_BASE, HeldKey, Key, Modifiers};
 use lingxia_view::session::host::{CaretState, MenuAction, paste_request};
 use lingxia_view::text::caret::{CaretKey, motions};
 use serde_json::{Value, json};
@@ -220,6 +221,13 @@ impl Mirror {
     }
 }
 
+pub(crate) const SPACE: i32 = 2050;
+
+pub(crate) fn release_space(input: &mut HeldInput<Typed>, end: bool) {
+    let event = if end { HeldKey::End } else { HeldKey::SpaceUp };
+    input.key_up(SPACE as u32, Some(Typed::Held(event)));
+}
+
 /// A hardware key as the page got it, so that it can wait and still mean the same.
 #[derive(Clone, Copy)]
 pub(crate) struct Press {
@@ -231,11 +239,14 @@ pub(crate) struct Press {
     pub ctrl: bool,
     pub alt: bool,
     pub repeat: bool,
+    /// Only for a physical Space that reached the node after the input method.
+    pub space_meta: Option<bool>,
 }
 
 /// Keyboard input of a page.
 pub(crate) enum Typed {
     Key(Press),
+    Held(HeldKey),
     Insert(String),
     /// What a key the input method left alone types.
     Character(char),
@@ -266,6 +277,21 @@ pub(crate) enum Typed {
 }
 
 impl Press {
+    pub(crate) fn held_space(self, composing: bool) -> Option<HeldKey> {
+        if composing || self.key != Some(Key::Space) {
+            return None;
+        }
+        Some(HeldKey::SpaceDown {
+            repeat: self.repeat,
+            modifiers: Modifiers {
+                shift: self.shift,
+                alt: self.alt,
+                ctrl: self.ctrl,
+                meta: self.space_meta?,
+            },
+        })
+    }
+
     /// What the key does in an editor: a Ctrl key's command, or what it types.
     pub(crate) fn typed(&self, multiline: bool) -> Option<Typed> {
         Some(match self.key? {
@@ -333,7 +359,7 @@ pub(crate) fn view_key(code: i32, shift: bool, caps: bool) -> Option<Key> {
         2082 => Key::End,
         2016 => Key::Confirm,
         2054 | 2119 => Key::Activate,
-        2050 => Key::Space,
+        SPACE => Key::Space,
         2070 => Key::Escape,
         2068 => Key::PageUp,
         2069 => Key::PageDown,
@@ -479,7 +505,7 @@ pub(crate) fn go(m: &mut Mirror, key: CaretKey, shift: bool, ctrl: bool) -> Vec<
 /// `input` in the connected editor; a [`Typed::Key`] is the page's to act on.
 pub(crate) fn take(m: &mut Mirror, input: Typed) -> Asks {
     Asks::Edits(match input {
-        Typed::Key(_) => return Asks::Nothing,
+        Typed::Key(_) | Typed::Held(_) => return Asks::Nothing,
         Typed::Caret(key) => go(m, key, false, false),
         Typed::Enter => return_pressed(m),
         Typed::Insert(text) if text == "\n" => return_pressed(m),

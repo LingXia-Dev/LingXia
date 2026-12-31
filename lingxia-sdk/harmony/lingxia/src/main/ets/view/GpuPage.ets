@@ -25,6 +25,7 @@ import {
   gpuPageCover,
   gpuPageSetVisible,
   gpuPageWindowVisible,
+  gpuPageWindowFocus,
   gpuPageRetry,
   gpuPageBack,
   gpuPageWebHandoff,
@@ -462,6 +463,11 @@ export struct GpuPage {
   private win: window.Window | null = null;
   /** This page's own window listeners: `off` without them drops every page's on the window. */
   private onAvoidArea: ((options: window.AvoidAreaOptions) => void) | null = null;
+  private onWindowEvent: (event: window.WindowEventType) => void = (event: window.WindowEventType): void => {
+    if (event === window.WindowEventType.WINDOW_INACTIVE || event === window.WindowEventType.WINDOW_ACTIVE) {
+      gpuPageWindowFocus(this.page.token, event === window.WindowEventType.WINDOW_ACTIVE);
+    }
+  };
   private onWindowVisible: ((visible: boolean) => void) | null = null;
   private onKeyboardShown: ((info: window.KeyboardInfo) => void) | null = null;
   private onKeyboardHidden: ((info: window.KeyboardInfo) => void) | null = null;
@@ -646,6 +652,7 @@ export struct GpuPage {
       this.onKeyboardHidden = onKeyboardHidden;
       win.on('avoidAreaChange', onAvoidArea);
       win.on('windowVisibilityChange', onWindowVisible);
+      win.on('windowEvent', this.onWindowEvent);
       try {
         win.on('keyboardWillShow', onKeyboardShown);
         win.on('keyboardDidShow', onKeyboardShown);
@@ -710,6 +717,7 @@ export struct GpuPage {
     }
     if (win !== null && onWindowVisible !== null) {
       win.off('windowVisibilityChange', onWindowVisible);
+      win.off('windowEvent', this.onWindowEvent);
     }
     if (win !== null && this.onKeyboardShown !== null && this.onKeyboardHidden !== null) {
       try {

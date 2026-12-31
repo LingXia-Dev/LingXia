@@ -933,7 +933,11 @@ pub fn gpu_pages_cancel_touches() {
 #[napi]
 pub fn gpu_page_window_focus(token: i64, focused: bool) {
     with_page(token, |page| {
-        page.with_host(|host| host.window_focus(focused))
+        page.with_host(|host| {
+            if !focused {
+                host.adapter().keyboard_lost(host);
+            }
+        })
     });
 }
 
