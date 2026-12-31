@@ -305,8 +305,12 @@ the isolate booted with; `__lingxiaRequire` and the hardening are not touched.
 
 Computed text style inherits family, size, weight, style, line height (a CSS
 multiplier recomputes per node; pixels inherit), letter spacing, alignment,
-decoration, transform, white-space, word-break and overflow-wrap. Shaping
-caches key on every input that changes glyphs. `lineClamp` and
+decoration, transform, white-space, word-break, overflow-wrap, text-wrap and
+text-autospace. Shaping caches key on every input that changes glyphs, so on
+autospace; the wrap style changes only lines and keys the kept lines and the
+measure. parley counts a line's trailing gap in its width: `ShapedText` takes it off
+in the measured extent, alignment, caret, selection and paint (`text/autospace.rs`,
+`text/lines.rs`), so code that reads a line's width asks it, not parley. `lineClamp` and
 `textOverflow: ellipsis` truncate during shaping; semantics keep the authored
 string, and the element's `onLayout` report says `truncated` (a line past the limit
 with no text on it does not count). Transforms (`uppercase` etc.) are paint-only.

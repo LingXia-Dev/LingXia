@@ -91,6 +91,17 @@ time (see [view-authoring.md](view-authoring.md)) and again at runtime.
   intrinsic height under min/max constraints.
 - `whiteSpace` follows CSS: `normal`/`nowrap` collapse whitespace runs (newlines
   too), `pre-line` keeps newlines, `pre`/`pre-wrap` keep everything.
+- `textWrap` and `textAutospace` inherit. `balance` narrows the measure for texts of two to six lines, `pretty`
+  resets only the last lines of a paragraph; neither adds a line or splits an address or word that plain
+  wrapping keeps whole, and a text cut by `lineClamp` wraps plainly. An editor does not take `textWrap`
+  or `userSelect`: its own is a build error, an inherited one is ignored.
+- `textAutospace` puts an eighth of the font size between Han or kana and a letter or digit
+  of a left-to-right script. It is letter spacing on the character before the border, so copied text, semantics
+  and offsets do not change. Off between two monospace characters, at the edges
+  of what an input method composes, in a text with right-to-left letters, and in passwords, date and time fields,
+  select labels and canvas text. The runtime writes `normal` on a page's root; the native side reads a root without
+  it as a page from before there were gaps, and draws none.
+  The gap is the View's, not the fonts': it follows the size of the text, whichever fonts a [theme](theme.md) lists.
 - `tabular-nums`, `slashed-zero` and the other numeric variants compose across
   classes into inherited OpenType features (`tnum`, `zero`, …).
 - `truncate` and `line-clamp-N` lower to `overflow`, `whiteSpace`,

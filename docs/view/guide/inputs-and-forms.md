@@ -433,6 +433,8 @@ export function render() {
   `onSnapIndexChange(index)`.
 - `focus:` styles change a focused field's paint only. Focus stays with a field when the page moves it,
   and ends when it is disabled or removed.
+- `text-balance`, `text-pretty` and `text-wrap` are refused on a text field, and one around it has no effect: its
+  lines must not move while typing.
 - `select-*` classes (`userSelect`) are refused on a text field: its text can always be selected.
 - A `<textarea>` is 120 px high until you size it. It breaks a word longer than its line onto the next, unless
   `overflow-wrap` is `normal`.
