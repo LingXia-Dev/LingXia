@@ -238,10 +238,12 @@ export class LxAppFile {
       };
       // A persisted grant reaches the file only once activated in this process: activate first,
       // and persist only a grant not persisted yet (a fresh pick). A refusal leaves the handle
-      // launch-only.
+      // launch-only; in a host without FILE_ACCESS_PERSIST each call is refused, by a throw or a
+      // rejection.
       let step = op === 'retain' ? 'activate' : 'revoke';
+      const start: Promise<void> = Promise.resolve();
       const call: Promise<void> = op === 'retain'
-        ? fileShare.activatePermission([policy]).catch((rawError: Object): Promise<void> => {
+        ? start.then((): Promise<void> => fileShare.activatePermission([policy])).catch((rawError: Object): Promise<void> => {
           if (!isNotPersisted(rawError)) {
             throw rawError as Error;
           }
@@ -251,9 +253,9 @@ export class LxAppFile {
             return fileShare.activatePermission([policy]);
           });
         })
-        : fileShare.revokePermission([policy]).catch((rawError: Object): void => {
-          // A grant never persisted has nothing to revoke.
-          if (!isNotPersisted(rawError)) {
+        : start.then((): Promise<void> => fileShare.revokePermission([policy])).catch((rawError: Object): void => {
+          // A grant never persisted has nothing to revoke, nor has a host that may not persist.
+          if (!isNotPersisted(rawError) && (rawError as BusinessError)?.code !== 201) {
             throw rawError as Error;
           }
         });
