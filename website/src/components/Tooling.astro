@@ -6,7 +6,7 @@ import SectionHeading from './SectionHeading.astro';
 import Clauses from './Clauses.astro';
 import Icon from './Icon.astro';
 import PlatformIcon from './PlatformIcon.astro';
-import { DESKTOP_SHOWCASE, LINGXIA_VERSION, fill } from '~/lib/release';
+import { LINGXIA_VERSION, fill } from '~/lib/release';
 import { hanging } from '~/lib/code';
 import { SESSION, TEST } from '~/samples/session';
 import { Code } from 'astro:components';
@@ -95,7 +95,7 @@ const runnerIcons = [appearance, rotate, gear].map((svg) => svg.replaceAll('#666
           ))
         }
       </ul>
-      {DESKTOP_SHOWCASE && <p class="mt-7 max-w-[46rem] leading-relaxed text-fg-muted"><strong class="font-semibold text-fg">{t.dev.lookTitle}</strong> {t.dev.lookDesc}</p>}
+      <p class="mt-7 max-w-[46rem] leading-relaxed text-fg-muted"><strong class="font-semibold text-fg">{t.dev.lookTitle}</strong> {t.dev.lookDesc}</p>
       <a href={`${RELEASES_URL}/latest`} target="_blank" rel="noopener" class="text-link mt-7">{t.dev.getCta}<Icon name="external" size={14} /></a>
 
       <div class="mt-12 grid items-center gap-x-14 gap-y-6 border-t border-white/15 pt-10 lg:grid-cols-2">
