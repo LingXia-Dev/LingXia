@@ -49,6 +49,8 @@ public class GpuTextMenuTest {
         final GpuTextMenu menu=new GpuTextMenu(view,this);
         final java.util.ArrayList<String> calls=new java.util.ArrayList<>();
         boolean coreRuns, coreCloses;
+        int openings;
+        public void opening() { openings++; }
         public boolean coreAction(int code) {
             calls.add("core:"+GpuTextMenu.ACTIONS[code]);
             if (coreCloses) menu.show(null,1);
@@ -71,6 +73,7 @@ public class GpuTextMenuTest {
         assertSame("the same mode updates",mode,c.view.latest); assertEquals(0,mode.rectInvalidations);
         assertNull(mode.menu.findItem(android.R.id.copy));
         c.menu.show(Client.menu("text",30,"selectAll"),2); assertEquals(1,mode.rectInvalidations);
+        assertEquals("only opening the menu interrupts a hold",1,c.openings);
         c.coreRuns=true; assertTrue(mode.click(android.R.id.selectAll));
         assertEquals(java.util.Arrays.asList("core:selectAll"),c.calls);
         c.menu.show(null,2); assertTrue(mode.finished);

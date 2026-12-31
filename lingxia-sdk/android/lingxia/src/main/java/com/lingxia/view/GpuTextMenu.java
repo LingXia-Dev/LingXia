@@ -12,6 +12,7 @@ import org.json.JSONObject;
 /** Draws the floating text menu the core decides (`GpuPlatform.textMenu`); nothing here chooses. */
 final class GpuTextMenu {
     interface Host {
+        void opening();
         /** The core runs a static-text action; false leaves it to the editor. */
         boolean coreAction(int code);
         /** Run an editor action through its input connection. */
@@ -47,6 +48,7 @@ final class GpuTextMenu {
             return;
         }
         anchor.set(next);
+        host.opening();
         mode = view.startActionMode(new ActionMode.Callback2() {
             @Override public boolean onCreateActionMode(ActionMode actionMode, Menu items) { fill(items); return true; }
             @Override public boolean onPrepareActionMode(ActionMode actionMode, Menu items) { fill(items); return true; }

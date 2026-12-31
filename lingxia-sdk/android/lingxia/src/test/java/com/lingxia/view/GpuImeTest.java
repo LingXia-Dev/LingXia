@@ -21,6 +21,11 @@ public class GpuImeTest {
     static class Host implements GpuIme.Host {
         final ArrayList<JSONObject> requests=new ArrayList<>();
         final ArrayList<Consumer<JSONObject>> replies=new ArrayList<>();
+        final ArrayList<String> spaces=new ArrayList<>();
+        public boolean heldSpace(int phase,boolean repeat,int modifiers) {
+            spaces.add(phase == 0 ? "down:"+repeat+":"+modifiers : phase == 1 ? "up" : "end");
+            return true;
+        }
         boolean rebuild;
         int frames;
         public void request(JSONObject value,Consumer<JSONObject> reply) { requests.add(value); replies.add(reply); }
@@ -205,6 +210,36 @@ public class GpuImeTest {
         ime.hold(0); keyboard.commitText("z",1); ime.reset();
         ime.presented(frame("c",3,""),ime.capture());
         assertEquals(list(),edits(host));
+    }
+    @Test public void composingSpaceStaysWithTheKeyboard() throws Exception {
+        Host host=new Host(); GpuIme ime=ime(host);
+        ime.presented(frame("a",1,""),ime.capture());
+        assertTrue(ime.create(new EditorInfo()).setComposingText("ni",1));
+        assertFalse(ime.spaceDown(false,0));
+        assertTrue(host.spaces.isEmpty());
+    }
+    @Test public void spaceReleaseFollowsItsPressAndOtherKeysButDropsRepeats() throws Exception {
+        Host host=new Host(); GpuIme ime=ime(host);
+        ime.presented(frame("a",1,""),ime.capture());
+        int space=android.view.KeyEvent.KEYCODE_SPACE;
+        ime.hold(0);
+        ime.hold(space,false,() -> ime.spaceDown(false,1));
+        ime.hold(space,true,() -> ime.spaceDown(true,1));
+        ime.hold(54,false,() -> host.spaces.add("z"));
+        ime.spaceUp();
+        assertTrue(host.spaces.isEmpty());
+        ime.hold(1);
+        assertEquals(list("down:false:1","z","up"),host.spaces);
+    }
+    @Test public void anInterruptionEndsBothActiveAndWaitingSpace() throws Exception {
+        Host host=new Host(); GpuIme ime=ime(host);
+        ime.presented(frame("a",1,""),ime.capture());
+        ime.hold(0);
+        ime.hold(android.view.KeyEvent.KEYCODE_SPACE,false,() -> ime.spaceDown(false,0));
+        ime.endSpace(true);
+        assertEquals(list("end"),host.spaces);
+        ime.hold(1);
+        assertEquals(list("end","down:false:0","end"),host.spaces);
     }
     @Test public void aHeldKeyWaitsOnceAndLettingGoEndsIt() throws Exception {
         Host host=new Host(); GpuIme ime=ime(host); ArrayList<String> pressed=new ArrayList<>();

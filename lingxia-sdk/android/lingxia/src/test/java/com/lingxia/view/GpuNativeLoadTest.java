@@ -190,8 +190,10 @@ public class GpuNativeLoadTest {
         JSONObject node = new JSONObject(GpuView.nativeSemanticNode(host, button));
         assertEquals("button", node.getString("role"));
         assertEquals("Count 0", node.getString("name"));
-        assertTrue(GpuView.nativePointer(host, 0, 0, 0, 40, 40, -1, 0, 8, 0, 0, 50, -1));
-        GpuView.nativePointer(host, 2, 0, 0, 40, 40, -1, 0, 8, 0, 0, 50, -1);
+        assertFalse("a button does not request middle", GpuView.nativePointer(host, 0, -1, 2, true, 40, 40, -1, 0, 8, 0, 0, 50, -1));
+        assertFalse(GpuView.nativePointer(host, 2, -1, 2, true, 40, 40, -1, 0, 8, 0, 0, 50, -1));
+        assertTrue(GpuView.nativePointer(host, 0, 0, 0, false, 40, 40, -1, 0, 8, 0, 0, 50, -1));
+        GpuView.nativePointer(host, 2, 0, 0, false, 40, 40, -1, 0, 8, 0, 0, 50, -1);
         assertTrue(fake.events.contains("clicked"));
         fake.pump(host, () -> { try { return "Count 1".equals(text(last(fake), "add")); } catch (Exception e) { throw new AssertionError(e); } });
         assertTrue(fake.events.contains("announce-clicked"));

@@ -7,8 +7,8 @@ use jni::objects::{JByteBuffer, JCharArray, JClass, JObject, JString};
 use jni::sys::{jboolean, jdouble, jfloat, jint, jlong};
 use jni::{Env, EnvUnowned, JValue, jni_sig, jni_str};
 use lingxia_view::interaction::view::{
-    AccessibilityAction, Key, Magnify, Modifiers, Pointer, PointerKind, PointerPhase, Wheel,
-    WheelPhase,
+    AccessibilityAction, HeldKey, Key, Magnify, Modifiers, Pointer, PointerButton, PointerKind,
+    PointerPhase, Wheel, WheelPhase,
 };
 use lingxia_view::platform::{ClipboardDone, Clock, Task};
 use lingxia_view::session::host::{
@@ -214,11 +214,12 @@ pub fn register_natives(env: &mut Env, class: &JClass) -> jni::errors::Result<()
             "(JLjava/lang/String;)V",
             update_environment
         ),
-        method!("nativePointer", "(JIIIFFFIFFFFJ)Z", pointer),
+        method!("nativePointer", "(JIIIZFFFIFFFFJ)Z", pointer),
         method!("nativeWheel", "(JFFFFZII)Z", wheel),
         method!("nativeMagnify", "(JFFFI)Z", magnify),
         method!("nativeLongPress", "(J)V", long_press),
         method!("nativeKey", "(JIZZ)Z", key),
+        method!("nativeHeldSpace", "(JIZI)Z", held_space),
         method!("nativeEditorKey", "(JIZ)Z", editor_key),
         method!("nativeCaretMoves", "(IZZ)Ljava/lang/String;", caret_moves),
         method!("nativeCancel", "(J)V", cancel),
@@ -933,6 +934,7 @@ extern "system" fn pointer<'a>(
     phase: jint,
     id: jint,
     kind: jint,
+    middle: jboolean,
     x: jfloat,
     y: jfloat,
     pressure: jfloat,
@@ -959,7 +961,11 @@ extern "system" fn pointer<'a>(
         });
         Ok(host.pointer(Pointer {
             phase,
-            button: Default::default(),
+            button: if middle {
+                PointerButton::Middle
+            } else {
+                PointerButton::Primary
+            },
             id: id as u32 as u64,
             kind: PointerKind::from_code(kind as u8),
             x,
@@ -1049,6 +1055,27 @@ extern "system" fn key<'a>(
             return Ok(false);
         };
         Ok(host(handle)?.key(key, shift, repeat))
+    })
+}
+
+extern "system" fn held_space<'a>(
+    mut env: EnvUnowned<'a>,
+    _: JClass<'a>,
+    handle: jlong,
+    phase: jint,
+    repeat: jboolean,
+    modifiers: jint,
+) -> jboolean {
+    run(&mut env, |_| {
+        let event = match phase {
+            0 => HeldKey::SpaceDown {
+                repeat,
+                modifiers: Modifiers::from_bits(modifiers as u8),
+            },
+            1 => HeldKey::SpaceUp,
+            _ => HeldKey::End,
+        };
+        Ok(host(handle)?.held_key(event))
     })
 }
 

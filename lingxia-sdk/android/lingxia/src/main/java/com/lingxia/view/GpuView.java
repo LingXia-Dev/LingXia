@@ -83,7 +83,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     static native void nativeUpdateEnvironment(long host, String update);
     /** {@code kind}: 0 touch, 1 pen, 2 mouse; {@code pressure} negative when none; {@code modifiers}: 1 shift, 2 alt, 4 meta, 8 ctrl. */
     /** {@code ageUs}: how long ago the sample was taken, or -1 when unknown. */
-    static native boolean nativePointer(long host, int phase, int id, int kind, float x, float y, float pressure, int modifiers,
+    static native boolean nativePointer(long host, int phase, int id, int kind, boolean middle, float x, float y, float pressure, int modifiers,
         float slop, float vx, float vy, float minFling, long ageUs);
     /**
      * Mouse notches, or with {@code precise} a touchpad scroll in pixels; positive {@code dy} scrolls
@@ -94,6 +94,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     static native boolean nativeMagnify(long host, float x, float y, float scale, int phase);
     static native void nativeLongPress(long host);
     static native boolean nativeKey(long host, int key, boolean shift, boolean repeat);
+    static native boolean nativeHeldSpace(long host, int phase, boolean repeat, int modifiers);
     static native boolean nativeEditorKey(long host, int key, boolean repeat);
     /** The `move` edits of caret key {@code key}, a {@link GpuInputConnection} `CARET_*`, as a JSON array. */
     static native String nativeCaretMoves(int key, boolean shift, boolean ctrl);
@@ -403,6 +404,9 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
                 if (destroyed) return;
                 if (rebuild) nativeRequestFrame(host); else nativeRedraw(host);
             }
+            @Override public boolean heldSpace(int phase, boolean repeat, int modifiers) {
+                return !destroyed && nativeHeldSpace(host, phase, repeat, modifiers);
+            }
             @Override public void editorChanged(String identity) { autofillEntered(identity); }
             @Override public void editorText(String text) { autofillValue(text); }
             @Override public org.json.JSONArray caretMoves(int key, boolean shift, boolean ctrl) {
@@ -418,6 +422,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
             }
         });
         textMenu = new GpuTextMenu(surface, new GpuTextMenu.Host() {
+            public void opening() { ime.endSpace(false); }
             public boolean coreAction(int code) { return !destroyed && nativeTextMenuAction(host, code); }
             public boolean editorAction(int itemId) { return ime.menuAction(itemId); }
             public void dismissed() { if (!destroyed) nativeTextMenuDismissed(host); }
@@ -652,7 +657,11 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
         if (ime != null) {
-            if (!focused) surface.cancelRefreshGesture();
+            if (!focused) {
+                surface.cancelRefreshGesture();
+                if (surface.mouse.middle()) cancel();
+                ime.endSpace(true);
+            }
             if (!destroyed) nativeWindowFocus(host, focused);
             updateCaretActivity();
         }
@@ -661,6 +670,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         if (webviews != null) webviews.cancelTouch();
         // The core ended every pointer; later moves of those fingers are not the page's.
         surface.tracked.clear();
+        surface.mouse.cancelMiddle();
         if (!destroyed) nativeCancel(host);
     }
     /** Sample the environment and present; the core rebuilds the View only when it changed. */
@@ -1679,6 +1689,12 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
             | ((meta & KeyEvent.META_META_ON) != 0 ? 4 : 0) | ((meta & KeyEvent.META_CTRL_ON) != 0 ? 8 : 0);
     }
 
+    static boolean hardwareKeyboard(int device, int source, int flags) {
+        return device != android.view.KeyCharacterMap.VIRTUAL_KEYBOARD
+            && (source & android.view.InputDevice.SOURCE_KEYBOARD) == android.view.InputDevice.SOURCE_KEYBOARD
+            && (flags & KeyEvent.FLAG_SOFT_KEYBOARD) == 0;
+    }
+
     private static JSONObject json(String encoded) {
         try { return "null".equals(encoded) ? null : new JSONObject(encoded); }
         catch (org.json.JSONException error) { throw new IllegalStateException("Invalid native reply", error); }
@@ -1862,10 +1878,53 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
             }
             if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(hold);
         }
+        private final GpuMouse mouse = new GpuMouse();
+        private boolean middleWeb, middleCaptured;
+
+        private boolean middleMotion(MotionEvent event) {
+            if (!event.isFromSource(android.view.InputDevice.SOURCE_MOUSE)) return false;
+            int changed = android.os.Build.VERSION.SDK_INT >= 23 ? event.getActionButton() : 0;
+            GpuMouse.Route route = mouse.route(event.getActionMasked(), changed, event.getButtonState());
+            if (route == GpuMouse.Route.NORMAL) return false;
+            if (route == GpuMouse.Route.IGNORE) return true;
+            if (route == GpuMouse.Route.PRIMARY_UP) {
+                MotionEvent up = MotionEvent.obtain(event);
+                up.setAction(MotionEvent.ACTION_UP);
+                try { return touch(up); } finally { up.recycle(); }
+            }
+            int phase = route == GpuMouse.Route.DOWN ? 0 : route == GpuMouse.Route.MOVE ? 1
+                : route == GpuMouse.Route.UP ? 2 : 3;
+            String hit = phase == 0 && webviews != null ? nativeWebViewAt(host, event.getX(), event.getY()) : null;
+            if (phase == 0) middleWeb = hit != null && !hit.isEmpty();
+            if (middleWeb && webviews != null) {
+                MotionEvent web = MotionEvent.obtain(event);
+                web.setAction(phase == 0 ? MotionEvent.ACTION_DOWN : phase == 1 ? MotionEvent.ACTION_MOVE
+                    : phase == 2 ? MotionEvent.ACTION_UP : MotionEvent.ACTION_CANCEL);
+                try { webviews.dispatchPointer(web, hit, null); } finally { web.recycle(); }
+                return true;
+            }
+            // Mouse and touch devices can both use id zero at the same time.
+            int bits = modifiers(event.getMetaState());
+            if (phase == 1) {
+                for (int h = 0; h < event.getHistorySize(); h++) {
+                    long at = event.getHistoricalEventTime(h) * 1_000_000L;
+                    nativePointer(host, 1, -1, 2, true, event.getHistoricalX(h), event.getHistoricalY(h),
+                        -1, bits, slop, 0, 0, Float.MAX_VALUE, ageUs(at));
+                }
+            }
+            boolean taken = nativePointer(host, phase, -1, 2, true, event.getX(), event.getY(),
+                -1, bits, slop, 0, 0, Float.MAX_VALUE, inputAgeUs(event));
+            if (phase == 0) middleCaptured = taken;
+            if (middleCaptured && phase != 1) getParent().requestDisallowInterceptTouchEvent(phase == 0);
+            return true;
+        }
+
         @Override public boolean onTouchEvent(MotionEvent event) {
             String refused = destroyed ? "destroyed" : !active ? "inactive" : nativeInputBlocked(host) ? "session failed" : null;
             if (refused != null) { inputRefused(refused, event); return false; }
-            if (touchpad(event)) return true;
+            return touchpad(event) || middleMotion(event) || touch(event);
+        }
+        private boolean touch(MotionEvent event) {
             int action = event.getActionMasked();
             if (action == MotionEvent.ACTION_DOWN) penOverlap = false;
             if (penOverlap && refreshingGesture && pullingPen >= 0) {
@@ -2011,7 +2070,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
                     for (int i = 0; i < event.getPointerCount(); i++)
                         if (tracked.remove(event.getPointerId(i))) sendPointer(event, i, 3, 0, 0, minFling);
                     // A pointer this event no longer lists still ends.
-                    for (int id : tracked) nativePointer(host, 3, id, 0, 0, 0, -1, 0, slop, 0, 0, minFling, -1);
+                    for (int id : tracked) nativePointer(host, 3, id, 0, false, 0, 0, -1, 0, slop, 0, 0, minFling, -1);
                     tracked.clear();
                     break;
                 default: break;
@@ -2026,7 +2085,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
             int kind = pointerKind(event.getToolType(index));
             float pressure = kind == 1 ? Math.max(0f, Math.min(1f, event.getPressure(index))) : -1f;
             long at = android.os.Build.VERSION.SDK_INT >= 34 ? event.getEventTimeNanos() : event.getEventTime() * 1_000_000L;
-            return nativePointer(host, phase, event.getPointerId(index), kind, event.getX(index), event.getY(index),
+            return nativePointer(host, phase, event.getPointerId(index), kind, false, event.getX(index), event.getY(index),
                 pressure, modifiers(event.getMetaState()), slop, vx, vy, minFling, ageUs(at));
         }
         /** Batched sample {@code h} of pointer {@code index}, as a move with its own time and pressure. */
@@ -2035,7 +2094,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
             float pressure = kind == 1 ? Math.max(0f, Math.min(1f, event.getHistoricalPressure(index, h))) : -1f;
             long at = android.os.Build.VERSION.SDK_INT >= 34
                 ? event.getHistoricalEventTimeNanos(h) : event.getHistoricalEventTime(h) * 1_000_000L;
-            nativePointer(host, 1, event.getPointerId(index), kind, event.getHistoricalX(index, h), event.getHistoricalY(index, h),
+            nativePointer(host, 1, event.getPointerId(index), kind, false, event.getHistoricalX(index, h), event.getHistoricalY(index, h),
                 pressure, modifiers(event.getMetaState()), slop, 0, 0, minFling, ageUs(at));
         }
         // The touchpad gesture in progress: 0 none, 1 two-finger scroll, 2 pinch.
@@ -2084,6 +2143,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
             return true;
         }
         @Override public boolean onGenericMotionEvent(MotionEvent event) {
+            if (!destroyed && active && !nativeInputBlocked(host) && middleMotion(event)) return true;
             if (event.getActionMasked() != MotionEvent.ACTION_SCROLL
                 || !event.isFromSource(android.view.InputDevice.SOURCE_CLASS_POINTER)
                 || destroyed || !active || nativeInputBlocked(host)) return super.onGenericMotionEvent(event);
@@ -2158,6 +2218,24 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         @Override public android.view.inputmethod.InputConnection onCreateInputConnection(android.view.inputmethod.EditorInfo info) {
             return ime == null ? null : ime.create(info);
         }
+        private final GpuSpaceKey space = new GpuSpaceKey();
+        private long composingSpace = -1;
+
+        private boolean hardwareSpace(int code, KeyEvent event) {
+            return code == KeyEvent.KEYCODE_SPACE
+                && hardwareKeyboard(event.getDeviceId(), event.getSource(), event.getFlags());
+        }
+        @Override public boolean onKeyPreIme(int code, KeyEvent event) {
+            if (!destroyed && ime != null && hardwareSpace(code, event)) {
+                // Let the IME see down first, including a full-width Space outside composition.
+                if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                    composingSpace = ime.composing() ? event.getDownTime() : -1;
+                    space.pressed();
+                }
+                if (event.getAction() == KeyEvent.ACTION_UP && space.releasedEarly()) return onKeyUp(code, event);
+            }
+            return super.onKeyPreIme(code, event);
+        }
         @Override public boolean onKeyDown(int keyCode, KeyEvent event) {
             if (destroyed || nativeInputBlocked(host)) return super.onKeyDown(keyCode, event);
             // Ahead of the input method, which has no use for them; one not taken reaches the system's media session.
@@ -2166,6 +2244,24 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
                 boolean taken = nativeKey(host, device, false, event.getRepeatCount() > 0);
                 if (taken) takenDeviceKeys.add(keyCode); else takenDeviceKeys.remove(keyCode);
                 return taken || super.onKeyDown(keyCode, event);
+            }
+            if (hardwareSpace(keyCode, event)) {
+                boolean repeat = event.getRepeatCount() > 0;
+                if (repeat && space.late(event.getDownTime())) return true;
+                if (event.getDownTime() != composingSpace && !ime.composing()
+                        && event.getUnicodeChar(0) == ' ' && event.getUnicodeChar() != 0x3000) {
+                    int bits = modifiers(event.getMetaState());
+                    boolean taken;
+                    if (ime.waits()) {
+                        KeyEvent copy = new KeyEvent(event);
+                        taken = ime.hold(keyCode, repeat, () -> {
+                            if (!destroyed && isFocused() && !ime.spaceDown(repeat, bits))
+                                press(keyCode, copy, false);
+                        });
+                    } else taken = ime.spaceDown(repeat, bits);
+                    if (space.returned(taken, event.getDownTime())) ime.spaceUp();
+                    if (taken) return true;
+                } else if (!repeat) space.returned(false, event.getDownTime());
             }
             // System keys, a modifier alone and a remote's OK type nothing.
             boolean types = !event.isSystem() && !KeyEvent.isModifierKey(keyCode) && keyCode != KeyEvent.KEYCODE_DPAD_CENTER;
@@ -2203,6 +2299,14 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         }
         /** The release of a key the page took is the page's too, so the system never sees half a press. */
         @Override public boolean onKeyUp(int keyCode, KeyEvent event) {
+            if (ime != null && hardwareSpace(keyCode, event)) {
+                composingSpace = -1;
+                // A canceled up also releases the physical key.
+                if (space.released()) {
+                    ime.spaceUp();
+                    return true;
+                }
+            }
             if (ime != null) ime.keyUp(keyCode);
             if (!takenDeviceKeys.remove(keyCode)) return super.onKeyUp(keyCode, event);
             if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER && !destroyed) nativeKey(host, CONFIRM_UP, false, false);
@@ -2215,7 +2319,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         @Override protected void onFocusChanged(boolean focused, int direction, Rect previouslyFocusedRect) {
             super.onFocusChanged(focused, direction, previouslyFocusedRect);
             if (destroyed) return;
-            if (!focused) { nativeFocusLeft(host); if (ime != null) { ime.leave(); ime.keyUp(-1); } }
+            if (!focused) { nativeFocusLeft(host); if (ime != null) { ime.endSpace(true); ime.leave(); } }
             else if (!isInTouchMode() && (ime == null || !ime.isActive()))
                 nativeFocusEntered(host, direction == View.FOCUS_BACKWARD || direction == View.FOCUS_UP);
         }
@@ -2226,6 +2330,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
             requestFocus();
         }
         @Override public boolean dispatchHoverEvent(MotionEvent event) {
+            if (!destroyed && active && mouse.middle() && middleMotion(event)) return true;
             android.view.accessibility.AccessibilityManager manager = (android.view.accessibility.AccessibilityManager)getContext().getSystemService(Context.ACCESSIBILITY_SERVICE);
             if (!active || destroyed || manager == null || !manager.isEnabled() || !manager.isTouchExplorationEnabled()) {
                 if (!destroyed) { nativeExplore(host, false, 0, 0); hover(event); }
