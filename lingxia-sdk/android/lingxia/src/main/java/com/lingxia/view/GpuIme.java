@@ -2,6 +2,7 @@ package com.lingxia.view;
 
 import android.content.Context;
 import android.text.InputType;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.inputmethod.BaseInputConnection;
 import android.view.inputmethod.EditorInfo;
@@ -19,6 +20,7 @@ final class GpuIme {
     interface Host {
         void request(JSONObject request, Consumer<JSONObject> reply);
         void render(boolean rebuild);
+        default boolean heldSpace(int phase,boolean repeat,int modifiers) { return false; }
         default void editingChanged() { }
         /** The focused editor's text state for the host's caret blink; null text when none is connected. */
         default void caret(boolean eligible, String text, int anchor, int focus, int compositionStart, int compositionEnd) { }
@@ -118,7 +120,20 @@ final class GpuIme {
         });
         return true;
     }
-    void keyUp(int code) { held.keyUp(code); }
+    void keyUp(int code) { held.keyUp(code,null); }
+    boolean composing() { return connection != null && connection.composeStart() >= 0; }
+    boolean spaceDown(boolean repeat,int modifiers) {
+        return !composing() && host.heldSpace(0,repeat,modifiers);
+    }
+    void spaceUp() {
+        held.keyUp(KeyEvent.KEYCODE_SPACE,() -> host.heldSpace(1,false,0));
+        resume();
+    }
+    void endSpace(boolean allKeys) {
+        // End the current hold immediately and any press still waiting in its own turn.
+        host.heldSpace(2,false,0);
+        held.keyUp(allKeys ? -1 : KeyEvent.KEYCODE_SPACE,waits() ? () -> host.heldSpace(2,false,0) : null);
+    }
     /** The core's `Hold`: 0 begins, 1 ends and 2 drops what waits. */
     void hold(int state) {
         holding=state == 0;

@@ -37,11 +37,12 @@ final class GpuHeldInput {
         if (at > 0 && events.get(at-1).composing) events.set(at-1,text); else events.add(at,text);
     }
     /** The key was let go (-1: every key): a repeat of it that waits is not wanted any more. */
-    void keyUp(int code) {
+    void keyUp(int code,Runnable release) {
         for (int i=events.size()-1; i>=0; i--) {
             Event event=events.get(i);
             if (event.repeats && (code < 0 || event.key == code)) events.remove(i);
         }
+        if (release != null) command(size(),release);
     }
     void clear() { events.clear(); }
     /** Without an {@code editor} a repeat is dropped: a key held in the field must not press what has the focus now. */

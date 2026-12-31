@@ -6,6 +6,14 @@ import static org.junit.Assert.assertEquals;
 
 /** Hardware keys reach the core as its key codes; Back stays navigation. */
 public class GpuKeysTest {
+    @Test public void onlyHardwareKeyboardEventsCanHoldSpace() {
+        int keyboard = android.view.InputDevice.SOURCE_KEYBOARD;
+        org.junit.Assert.assertTrue(GpuView.hardwareKeyboard(5, keyboard, 0));
+        org.junit.Assert.assertFalse(GpuView.hardwareKeyboard(5, keyboard, KeyEvent.FLAG_SOFT_KEYBOARD));
+        org.junit.Assert.assertFalse(GpuView.hardwareKeyboard(android.view.KeyCharacterMap.VIRTUAL_KEYBOARD, keyboard, 0));
+        org.junit.Assert.assertFalse(GpuView.hardwareKeyboard(5, android.view.InputDevice.SOURCE_DPAD, 0));
+    }
+
     @Test public void escapeDismissesAndBackIsNotAViewKey() {
         assertEquals(0, GpuView.key(KeyEvent.KEYCODE_TAB, 0));
         assertEquals(7, GpuView.key(KeyEvent.KEYCODE_ENTER, '\n'));
