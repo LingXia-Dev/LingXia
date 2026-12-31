@@ -304,8 +304,10 @@ gesture and compositor sampling during video rotation. The native run adds
 keyboard, selection, focus, accessibility and floating-window checks. It
 also replaces the first guest page three times, taps through the OS to prove
 the new page receives input, and checks the host regains its original page. The
-graphics run replays the sequence around an observed GPU device loss, from
-a task restart through native dialogs and full-screen video to editor input.
+graphics run starts with the filtered Canvas grid that stressed command
+buffers on Nova, then replays the sequence around an observed GPU device
+loss, from a task restart through native dialogs and full-screen video to
+editor input.
 The summary retains unexpected host events even after recovery. Check the
 original report for the adapter and stack. A short replay cannot establish
 stability over a full session. The Logic run checks the six theme members through behavior and observed API

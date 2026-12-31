@@ -21,7 +21,7 @@ const smoke = [...gestures, 'VIEW-CONTROLS-001', 'VIEW-INPUT-001', 'LOGIC-003', 
   'LOGIC-STORAGE-ATOMIC', 'LOGIC-FS-BINARY', 'LOGIC-LIVE-001', 'TRANSFER-DOWNLOAD-001'];
 // Keep the original order around the Nova device loss. The next editor
 // exercises the presenter again even if the previous case already failed.
-const graphics = ['TODO-RESTART-001', 'TOP-LAYER-BARS-001', 'TOP-LAYER-BACK-001', 'TOP-LAYER-BARS-002',
+const graphics = ['CANVAS-MORE-002', 'TODO-RESTART-001', 'TOP-LAYER-BARS-001', 'TOP-LAYER-BACK-001', 'TOP-LAYER-BARS-002',
   'a-field-opens-its-suggestions-against-itself-on-focus-and-takes-a-tapped-one-without-blurring-first', 'VIEW-FOCUS-001'];
 const profiles = {
   graphics,

@@ -20,6 +20,7 @@ test('Harmony local selections keep device cases, theme behavior and argument de
   for (const id of timedCases) assert.ok(plan('perf').ids.includes(id));
   assert.ok(plan('logic').ids.includes('LOGIC-THEME-PREFERENCE-001'));
   assert.ok(plan('arguments').ids.includes('ARGS-CONTROL-PREFERENCES-THEME-REPAIR'));
+  assert.equal(plan('graphics').ids[0], 'CANVAS-MORE-002');
   assert.ok(plan('graphics').ids.includes('TOP-LAYER-BARS-002'));
   assert.ok(plan('native').ids.includes('IME-HARMONY-001'));
   assert.ok(plan('native').ids.includes('HARMONY-GUEST-RESET-001'));
