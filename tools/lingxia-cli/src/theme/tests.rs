@@ -1,3 +1,4 @@
+use super::test_font::TestFont;
 use super::*;
 use lingxia_theme::{Appearance, Prefs, ResolvedTheme, Rgba, Role, contrast};
 
@@ -8,6 +9,19 @@ fn scratch() -> tempfile::TempDir {
 fn write(path: &Path, text: &str) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, text).unwrap();
+}
+
+/// A font nothing is to be said of.
+fn write_font(path: &Path) {
+    write_bytes(
+        path,
+        TestFont::new("Brand Sans", "Hamburg0123456789", 600).bytes(),
+    );
+}
+
+fn write_bytes(path: &Path, bytes: Vec<u8>) {
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, bytes).unwrap();
 }
 
 /// What the theme `text` ships in an lxapp, or everything that is wrong with it.
@@ -356,6 +370,7 @@ fn what_is_equal_to_the_default_still_writes_over_the_brand() {
         r#"{ "glass": "solid", "spacing": 5, "font": { "sans": "./brand.ttf" }, "duration": { "fast": 90 } }"#,
         r#"{ "extends": "../shared/brand.json", "glass": "auto", "spacing": 4, "font": { "sans": "system" } }"#,
     );
+    write_font(&theme.with_file_name("../shared/brand.ttf"));
     let pack = load_lxapp(Some(&theme)).unwrap();
     assert_eq!(pack.space.unit, 4.0);
     assert_eq!(pack.font.sans, Some(lingxia_theme::Font::System));
@@ -981,7 +996,8 @@ fn every_theme_of_the_repository_passes() {
     .unwrap();
 }
 
-/// Each `json` block of the documents is a theme, or a part of one shown with its braces.
+/// Each `json` block of the documents is a theme, or a part of one shown with its braces; one is
+/// of a template.
 #[test]
 fn every_example_of_the_documents_passes() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -996,6 +1012,9 @@ fn every_example_of_the_documents_passes() {
             .replace("\r\n", "\n");
         for example in text.split("```json\n").skip(1) {
             let example = example.split("```").next().unwrap();
+            if example.contains("\"host\"") {
+                continue;
+            }
             let dir = scratch();
             write(&dir.path().join("lxapp.json"), r#"{ "appId": "app" }"#);
             write(
@@ -1006,6 +1025,23 @@ fn every_example_of_the_documents_passes() {
             let folder = if host { "themes" } else { "app" };
             let file = dir.path().join(folder).join("theme.json");
             write(&file, example);
+            let named = |end: &'static str| {
+                let names = example.split('"').filter(move |text| text.ends_with(end));
+                names.map(|name| file.with_file_name(name))
+            };
+            for path in named(".ttf") {
+                let name = path.file_stem().unwrap().to_string_lossy();
+                let weight = match name.rsplit('-').next() {
+                    Some("medium") => 500,
+                    Some("bold") => 700,
+                    _ => 400,
+                };
+                let font = TestFont::new("Brand", "Hamburg0123456789", 600);
+                write_bytes(&path, font.weight(weight).bytes());
+            }
+            for path in named(".otf") {
+                write_bytes(&path, TestFont::new("Chinese", "們们的", 1000).bytes());
+            }
             let made = if host {
                 load(Some(&file))
             } else {

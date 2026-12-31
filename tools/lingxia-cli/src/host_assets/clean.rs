@@ -20,6 +20,12 @@ pub(crate) fn clean_configured_host_assets(project_root: &Path) -> Result<Vec<Pa
         }
 
         remove_generated_dir(&target_root.join("hostassets"), &mut removed)?;
+        let fonts = target_root.join(lingxia_theme::FONTS_DIR);
+        let placed = fonts.is_dir();
+        crate::theme::place_fonts(&target_root, &[])?;
+        if placed && !fonts.exists() {
+            removed.push(fonts);
+        }
 
         for bundle_name in stamp.bundle_hashes.keys() {
             let path = target_root.join(bundle_name);

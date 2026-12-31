@@ -170,7 +170,7 @@ The other sizes have the names of their classes:
 
 ```json
 {
-  "font": { "sans": "Brand Sans", "mono": "system" },
+  "font": { "sans": "./fonts/brand.ttf", "mono": "system" },
   "text-size": { "sm": "14/20", "base": "16/24", "lg": 18 },
   "radius": { "lg": 12, "xl": 16 },
   "spacing": 4,

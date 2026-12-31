@@ -101,6 +101,17 @@ pub fn lxapp_min_runtime(manifest: &serde_json::Value) -> anyhow::Result<String>
     Ok(raw.to_string())
 }
 
+/// The first runtime that reads `font` in an lxapp's compiled theme; an earlier one refuses the
+/// whole theme.
+pub const THEME_FONTS_RUNTIME: &str = "0.42.0";
+
+/// Whether a host of the line of `min_runtime` reads [`THEME_FONTS_RUNTIME`]'s theme.
+pub fn carries_theme_fonts(min_runtime: &str) -> bool {
+    use lingxia_control_protocol::dev_session::compat::patch_line;
+    // What is no version is said where the manifest is read.
+    patch_line(min_runtime.trim()).is_none_or(|line| Some(line) >= patch_line(THEME_FONTS_RUNTIME))
+}
+
 /// Checks a built `lxapp.json`'s `nativeExtensions` as the runtime will. Every runtime the CLI
 /// builds for checks the field.
 pub fn check_native_extensions(manifest: &serde_json::Value) -> anyhow::Result<()> {

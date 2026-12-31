@@ -455,7 +455,7 @@ fn resolve_project_from(home: &Path, project_root: &Path) -> Result<Option<Insta
 /// `None` when the project names no template or its template no host theme.
 pub fn project_host_theme(
     project_root: &Path,
-) -> Result<Option<(PathBuf, crate::theme::HostTheme)>> {
+) -> Result<Option<(PathBuf, crate::theme::LoadedTheme)>> {
     match resolve_project(project_root)? {
         Some(template) => host_theme_of(&template),
         None => Ok(None),
@@ -464,7 +464,7 @@ pub fn project_host_theme(
 
 fn host_theme_of(
     template: &InstalledTemplate,
-) -> Result<Option<(PathBuf, crate::theme::HostTheme)>> {
+) -> Result<Option<(PathBuf, crate::theme::LoadedTheme)>> {
     let Some(theme) = &template.manifest.host.theme else {
         return Ok(None);
     };

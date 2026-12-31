@@ -2768,8 +2768,10 @@ fn validate_lxapp_bundle_id(
         ));
     }
     // Bundles land in the asset root as a directory named by appId, where
-    // `hostassets/` is the `assets:` namespace and `lxplugin/` holds bundled plugins.
-    if matches!(app_id, "hostassets" | "lxplugin") {
+    // `hostassets/` is the `assets:` namespace, `lxplugin/` holds bundled plugins and
+    // `theme-fonts/` the fonts of the theme. Most file systems do not tell case apart.
+    let reserved = ["hostassets", "lxplugin", lingxia_theme::FONTS_DIR];
+    if (reserved.iter()).any(|name| app_id.eq_ignore_ascii_case(name)) {
         return Err(anyhow!(
             "resources.bundles appId '{app_id}' collides with a reserved asset directory"
         ));

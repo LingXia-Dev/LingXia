@@ -559,7 +559,7 @@ fn manifest_string_field(
         .ok_or_else(|| anyhow!("Missing or empty \"{name}\" in {}", manifest_path.display()))
 }
 
-fn runner_theme(path: &Path) -> Result<Option<crate::theme::HostTheme>> {
+fn runner_theme(path: &Path) -> Result<Option<crate::theme::LoadedTheme>> {
     if let Some(file) = super::host_theme::file() {
         return crate::theme::load_host(file).map(Some);
     }

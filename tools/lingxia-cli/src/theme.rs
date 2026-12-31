@@ -3,8 +3,14 @@
 mod build;
 mod file;
 #[cfg(test)]
+mod font_tests;
+mod fonts;
+#[cfg(test)]
 mod preference_tests;
 mod preview;
+#[cfg(test)]
+#[path = "../../../crates/lingxia-view/tests/support/font.rs"]
+mod test_font;
 pub mod tokens;
 
 use anyhow::{Context, Result, bail};
@@ -16,6 +22,7 @@ use std::path::{Path, PathBuf};
 
 use build::Reading;
 use file::Owner;
+pub use fonts::{FontFile, added as fonts_added, place as place_fonts};
 
 /// Where an lxapp keeps its own theme; without one the host's applies, else the default.
 pub const THEME_PATH: &str = "theme.json";
@@ -252,6 +259,59 @@ fn read(path: &Path, owner: Owner) -> Reading {
     build::read(path, owner, &name_of(path, owner))
 }
 
+/// The languages of the app a theme at `path` is for.
+fn languages(path: &Path, owner: Owner) -> Vec<String> {
+    let dir = path.parent().unwrap_or(Path::new(""));
+    if owner == Owner::Lxapp {
+        return crate::lxapp::declared_languages(dir);
+    }
+    if !is_hosts(path) {
+        return Vec::new();
+    }
+    crate::config::LingXiaConfig::load(&dir.join(".."))
+        .ok()
+        .and_then(|config| config.app)
+        .map(|app| app.product_languages())
+        .unwrap_or_default()
+}
+
+/// What is wrong with a `font` in the theme of an lxapp that hosts without it are to open: they
+/// cannot read the theme.
+fn too_early(theme: &file::Theme, path: &Path, owner: Owner) -> Option<file::Fault> {
+    let face = theme.font.iter().flatten().next()?;
+    if owner != Owner::Lxapp {
+        return None;
+    }
+    let (name, manifest) = MANIFESTS.iter().find_map(|name| {
+        let text = fs::read_to_string(path.with_file_name(name)).ok()?;
+        Some((*name, serde_json::from_str::<Value>(&text).ok()?))
+    })?;
+    let floor = crate::versions::min_runtime_floor();
+    let least = match manifest.get("minRuntime").and_then(Value::as_str) {
+        Some(least) => least,
+        // A build writes its own line into a plugin that says none.
+        None if name == "lxplugin.json" => floor.as_str(),
+        None => return None,
+    };
+    if crate::versions::carries_theme_fonts(least) {
+        return None;
+    }
+    let needed = crate::versions::THEME_FONTS_RUNTIME;
+    let text = if crate::versions::carries_theme_fonts(&floor) {
+        format!(
+            "font needs \"minRuntime\": \"{needed}\" or later in {name}, which says {least}: an earlier host cannot read this theme"
+        )
+    } else {
+        format!(
+            "this CLI builds for hosts up to {floor}, which cannot read font; build with the CLI of {needed} or later, or leave font out"
+        )
+    };
+    Some(file::Fault {
+        at: face.at[0],
+        text,
+    })
+}
+
 /// The theme of a host at `path`, completed; or the default one. Fails with every problem of the
 /// file, each at its line.
 pub fn load(path: Option<&Path>) -> Result<Pack> {
@@ -263,6 +323,11 @@ pub fn load_lxapp(path: Option<&Path>) -> Result<Pack> {
     load_as(path, Owner::Lxapp)
 }
 
+/// [`load_lxapp`] with the font files that ship beside it.
+pub fn load_lxapp_whole(path: &Path) -> Result<LoadedTheme> {
+    checked(path, Owner::Lxapp)
+}
+
 fn load_as(path: Option<&Path>, owner: Owner) -> Result<Pack> {
     let Some(path) = path else {
         return Ok(lingxia_theme::default_pack());
@@ -271,23 +336,26 @@ fn load_as(path: Option<&Path>, owner: Owner) -> Result<Pack> {
 }
 
 #[derive(Debug, serde::Serialize)]
-pub struct HostTheme {
+pub struct LoadedTheme {
     pub pack: Pack,
     pub written: file::Theme,
+    /// What `pack` names, to be put beside it with [`place_fonts`].
+    #[serde(skip)]
+    pub fonts: Vec<FontFile>,
 }
 
-impl std::ops::Deref for HostTheme {
+impl std::ops::Deref for LoadedTheme {
     type Target = Pack;
     fn deref(&self) -> &Pack {
         &self.pack
     }
 }
 
-pub fn load_host(path: &Path) -> Result<HostTheme> {
+pub fn load_host(path: &Path) -> Result<LoadedTheme> {
     checked(path, Owner::Host)
 }
 
-fn checked(path: &Path, owner: Owner) -> Result<HostTheme> {
+fn checked(path: &Path, owner: Owner) -> Result<LoadedTheme> {
     let reading = read(path, owner);
     let faults = reading.faults();
     if !faults.is_empty() {
@@ -297,21 +365,23 @@ fn checked(path: &Path, owner: Owner) -> Result<HostTheme> {
     let pack = reading
         .pack
         .with_context(|| format!("{} cannot be read", path.display()))?;
-    Ok(HostTheme {
+    Ok(LoadedTheme {
         pack,
         written: reading.theme,
+        fonts: reading.fonts.files,
     })
 }
 
-/// Prints what is right but may not be meant, of the colors the author wrote. One build loads the theme for its tokens and again
-/// for its pages; each line is said once.
+/// Prints what is right but may not be meant, of what the author wrote. One build loads the theme
+/// for its tokens and again for its pages; each line is said once.
 fn advise(reading: &Reading, owner: Owner) {
     static ADVISED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
     let mut advised = ADVISED
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    for warning in reading.warnings(owner) {
-        let line = format!("warning: {warning}");
+    let warnings = reading.warnings(owner).into_iter();
+    let lines = warnings.map(|warning| format!("warning: {warning}"));
+    for line in lines.chain(reading.chain.notes.iter().cloned()) {
         if !advised.contains(&line) {
             eprintln!("{line}");
             advised.push(line);
@@ -319,10 +389,12 @@ fn advise(reading: &Reading, owner: Owner) {
     }
 }
 
-/// The files the theme at `path` is read from: its own and each it starts from, one that is
-/// missing included.
+/// The files the theme at `path` is made of: its own, each it starts from and their fonts, one
+/// that is missing included.
 pub(crate) fn files(path: &Path) -> Vec<PathBuf> {
-    file::chain(path, Owner::Host).paths
+    let mut chain = file::chain(path, Owner::Host);
+    chain.paths.append(&mut chain.fonts);
+    chain.paths
 }
 
 /// Every theme of the host at `root`.
@@ -340,7 +412,7 @@ fn host_files(root: &Path) -> Vec<PathBuf> {
 
 /// The host's theme, completed: `id` names one of `themes/<id>.json`; without one, the only file
 /// there. Every file there is checked, so a broken theme fails the build even when unused.
-pub fn host_theme(root: &Path, id: Option<&str>) -> Result<Option<HostTheme>> {
+pub fn host_theme(root: &Path, id: Option<&str>) -> Result<Option<LoadedTheme>> {
     let files = host_files(root);
     let mut packs = Vec::new();
     let mut faults: Vec<String> = Vec::new();

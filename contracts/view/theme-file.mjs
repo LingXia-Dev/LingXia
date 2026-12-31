@@ -103,11 +103,20 @@ export function themeFileSchema(contract, pack, host) {
   const grounds = groundRoles(contract).map(role => role.name);
   const { scale: sizes, leading: heights } = pack.type, radii = pack.shape.radius, times = pack.motion;
   const corners = { sm: 'checkboxes', md: 'segments', lg: 'buttons and fields', xl: 'cards', '2xl': 'dialogs', '3xl': 'the largest, such as a sheet' };
-  const family = host ? '"system", or a family that the lxapps wearing this theme declare with `@font-face`.' : 'A family of your `@font-face`, or "system".';
+  const file = '^\\.\\.?/.*\\.([tT][tT][fF]|[oO][tT][fF])$', FACE = 'A .ttf or .otf file such as "./fonts/brand.ttf", a list of them, or "system".';
+  const left = host ? 'Left out: the system\'s.' : 'Left out: that of the app the lxapp runs in.';
   const steps = (description, properties, errorMessage) => ({
     description, type: 'object', additionalProperties: false, properties: sorted(properties), ...(errorMessage ? { errorMessage } : {}),
   });
-  const face = description => ({ description, type: 'string', minLength: 1, maxLength: 64, pattern: '^[^,]+$', patternErrorMessage: 'One family, or "system".' });
+  const face = use => ({
+    description: `${use} ${left}`, errorMessage: FACE,
+    anyOf: [
+      { enum: ['system'] },
+      { type: 'string', pattern: file, patternErrorMessage: FACE },
+      { type: 'array', minItems: 1, uniqueItems: true, items: { type: 'string', pattern: file, patternErrorMessage: FACE } },
+    ],
+    defaultSnippets: [{ label: '"./…"', body: './$1' }, { label: '["./…"]', body: ['./$1'] }, { label: '"system"', body: 'system' }],
+  });
   const own = {
     light: ref('ownPaint', { description: made('light'), defaultSnippets: [single] }),
     dark: ref('ownPaint', { description: made('dark'), defaultSnippets: [single] }),
@@ -167,8 +176,8 @@ export function themeFileSchema(contract, pack, host) {
       },
       additionalProperties: refused('Not the name of a color: lowercase words with dashes, such as brand-band.'),
     },
-    font: steps('The faces of text. "system" is the platform\'s own.', {
-      sans: face(`Text; \`font-sans\`. ${family}`), serif: face(`\`font-serif\`. ${family}`), mono: face(`Code; \`font-mono\`. ${family}`),
+    font: steps('The fonts of text: files by their path from this one. A character is taken from the first file that has it, at last from the system\'s font. "system" is the platform\'s own.', {
+      sans: face('Text; `font-sans`.'), serif: face('`font-serif`.'), mono: face('Code; `font-mono`.'),
     }),
     'text-size': steps('The sizes of text, each with the height of its line: "16/24". The colors of text are in `colors`.', Object.fromEntries(Object.keys(sizes).map(step => [step, {
       description: `\`text-${step}\`. LingXia’s is ${sizes[step]}/${heights[step]}. A size alone keeps the proportion.`,
@@ -220,6 +229,12 @@ export function themeFileSchema(contract, pack, host) {
 export function themeFileTypes(contract, pack) {
   const { properties, definitions } = themeFileSchema(contract, pack, true);
   const fields = Object.fromEntries(Object.entries(properties).filter(([key]) => !['extends', '$schema'].includes(key)));
+  // Files are the product's to choose; a person may leave them.
+  fields.font = {
+    ...fields.font, description: 'The fonts of text. "system" leaves the product\'s font for the platform\'s.',
+    properties: Object.fromEntries(Object.entries({ mono: 'Code; `font-mono`.', sans: 'Text; `font-sans`.', serif: '`font-serif`.' })
+      .map(([slot, description]) => [slot, { description, enum: ['system'] }])),
+  };
   const quote = name => `'${name}'`;
   const union = values => values.map(quote).join(' | ');
   const members = props => Object.entries(props).map(([name, field]) =>
@@ -264,8 +279,8 @@ export type ThemeLooks<T> = {
 
 /** Complete settings in theme file units. Every text size includes its line height. */
 export interface ThemeSettings {
-  /** The family for each face. */
-  font: ${steps(fields.font, 'string')};
+  /** Whose font each face draws in. */
+  font: ${steps(fields.font, "'product' | 'system'")};
   /** Size and line height as numbers without units, such as '15/22', in pixels. */
   'text-size': ${steps(fields['text-size'], 'string')};
   /** Corner radii in pixels. */
