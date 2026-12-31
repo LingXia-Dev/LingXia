@@ -1296,6 +1296,13 @@ fn transpile_module(
         .build(&program);
 
     let mut code = ret.code;
+    // HarmonyOS's engine rejects `\p{…}`, and one such pattern fails the whole bundle.
+    let (lowered, _) = crate::regex_lowering::lower(&code, SourceType::mjs())
+        .with_context(|| format!("Failed to lower patterns in {}", path.display()))?;
+    // The map was made before: a pattern that would move the lines after it stays as written.
+    if lowered.matches('\n').count() == code.matches('\n').count() {
+        code = lowered;
+    }
     if !code.ends_with('\n') {
         code.push('\n');
     }
@@ -2066,6 +2073,44 @@ mod tests {
             "import { test } from '@lingxia/test';\ntest.configure({\n  tags: ['b'],\n});\n// right after configure\n\
              test('b1', () => {\n}); // same-line comment\n// comment\n",
         );
+    }
+
+    #[test]
+    fn property_escapes_are_spelled_out_and_lines_still_map() {
+        let dir = project();
+        write(
+            &dir,
+            "words.ts",
+            "await Promise.resolve();\nexport const OGHAM = /^\\p{Script=Ogham}+$/u;\n",
+        );
+        // Spelled out, this one would take a second line.
+        write(
+            &dir,
+            "lines.ts",
+            "export const LINES = new RegExp(`\\\\p{sc=Ogham}\\n`, 'u');\n",
+        );
+        let entry = write(
+            &dir,
+            "flow.ts",
+            "import { OGHAM } from './words';\nimport { LINES } from './lines';\nconst own: RegExp = new RegExp('[x\\\\p{sc=Ogham}]', 'u');\nthrow new Error('boom-' + own.test('y') + OGHAM.test('y') + LINES);\n",
+        );
+        let bundle = bundle_test_entry(&entry).expect("bundle");
+        let range = "\\u{1680}-\\u{169C}";
+        assert!(bundle.code.contains(&format!("/^[{range}]+$/u")));
+        assert!(
+            bundle
+                .code
+                .contains(&format!("[x{}]", range.replace('\\', "\\\\")))
+        );
+
+        let line = bundle
+            .code
+            .lines()
+            .position(|line| line.contains("boom-"))
+            .expect("throw line in bundle");
+        let (_, primary) = bundle.remap_stack(&format!("at {}:{}:1", bundle.bundle_name, line + 1));
+        let primary = primary.expect("mapped frame");
+        assert_eq!((primary.source.as_str(), primary.line), ("flow.ts", 4));
     }
 
     fn node_available() -> bool {
