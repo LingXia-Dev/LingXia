@@ -23,7 +23,7 @@ lxapp 是一个边界严格的页面式应用。**视图（View）** 负责绘�
 
 ### 逻辑 —— 掌管状态与 API
 
-JavaScript 逻辑（`index.ts`，`definePage`）在系统自带引擎上运行（iOS 和 macOS 为 JavaScriptCore，HarmonyOS 为 JSVM），其他平台使用 QuickJS。它掌管持久状态、网络、存储和可移植的 `lx.*` API，并提供 `fetch`、定时器、`URL` 等标准 Web API，但没有 DOM。原生宿主可以再加 **Rust**：以 `#[lingxia::native]` 路由暴露的宿主 API（逻辑通过生成的 `@lingxia/native` 客户端调用）、后台服务，或完全没有 JS 逻辑、由 Rust 控制的宿主。
+JavaScript 逻辑（`index.ts`，`definePage`）运行在 LingXia 自研的 Rust JavaScript 运行时 [Rong](https://github.com/LingXia-Dev/Rong) 上：有系统自带引擎的平台用系统的（iOS 和 macOS 为 JavaScriptCore，HarmonyOS 为 JSVM），其他平台使用 QuickJS。逻辑掌管持久状态、网络、存储和可移植的 `lx.*` API，并提供 `fetch`、定时器、`URL` 等标准 Web API，但没有 DOM。原生宿主可以再加 **Rust**：以 `#[lingxia::native]` 路由暴露的宿主 API（逻辑通过生成的 `@lingxia/native` 客户端调用）、后台服务，或完全没有 JS 逻辑、由 Rust 控制的宿主。
 
 | 视图 | 桥 | 逻辑 |
 |---|---|---|

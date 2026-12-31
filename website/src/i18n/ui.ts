@@ -56,6 +56,11 @@ export const ui = {
         { title: 'GPU, with a CPU fallback', desc: 'The default on every platform. Where no GPU is usable, LingXia’s own CPU renderer draws the same page.' },
         { title: 'CPU only', desc: 'Leave the GPU renderer out for a smaller library. Heavy animation runs slower. On Android today; the other platforms are planned for 0.42.', code: 'android:\n  gpu: false' },
       ],
+      js: {
+        title: 'JavaScript runs on Rong.',
+        desc: 'LingXia’s own open-source runtime, written in Rust. It uses the system’s engine where there is one and brings QuickJS where there is none, so your code meets one API.',
+        cta: 'Rong on GitHub',
+      },
       devicesAlt: 'One dashboard page in a desktop window, on a tablet and on a phone',
       devicesNote: 'One page, recorded in the LingXia Runner at desktop, tablet and phone sizes.',
       cta: 'Read the View guide',
@@ -363,6 +368,11 @@ export const ui = {
         { title: '仅用 CPU', desc: '不带 GPU 渲染器，库体积更小，复杂动画会慢一些。Android 现已支持，其他平台计划在 0.42 支持。', code: 'android:\n  gpu: false' },
       ],
       devicesAlt: '同一个看板页面，分别显示在桌面窗口、平板和手机上',
+      js: {
+        title: 'JavaScript 由 Rong 驱动。',
+        desc: 'Rong（融）是 LingXia 自研的开源运行时，用 Rust 编写。系统自带引擎就用系统的，没有就带上 QuickJS，你的代码面对的始终是同一套 API。',
+        cta: 'GitHub 上的 Rong',
+      },
       devicesNote: '同一个页面，在 LingXia Runner 中按桌面、平板和手机尺寸录制。',
       cta: '阅读 View 指南（英文）',
     },
