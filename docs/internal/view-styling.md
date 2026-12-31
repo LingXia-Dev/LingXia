@@ -110,7 +110,8 @@ time (see [view-authoring.md](view-authoring.md)) and again at runtime.
   matters; dashes are 3× the width (dots 1×) and divide each ring or edge evenly.
 - `rounded-full` lowers to the native 16,384 radius bound, clamped by paint.
 - `font-sans`, `font-serif` and `font-mono` (and system stacks ending in their generic) lower to
-  the platform family; a stack naming a bundled `@font-face` lowers to that face.
+  the generic, which draws in the theme's font for it, else the platform's; a stack naming a bundled `@font-face`
+  lowers to that face, and what it lacks comes from the generic.
 - `placeholder:text-*` lowers to `placeholderColor` (editors only).
 
 ## Direction
@@ -197,8 +198,8 @@ error is logged once per message (bounded), and dev rings the node. Release buil
 `src/style/font.js` parses the `font` shorthand and each longhand for classes, `style` and canvas
 `font` alike. `em`/`%` font sizes are the parent's (as CSS), resolved in `lowerStyle`; the `em`
 scale slot is for box lengths only. The wire family is `Face,Face2,generic`: only declared faces,
-then one generic. `sans`/`serif`/`mono` take the pack's `type.family` faces (pushed with the
-scales); `ui-sans`/`ui-serif`/`ui-mono`/`ui-rounded` (from `system-ui` and `ui-*`) never do.
+then one generic. `sans`/`serif`/`mono` take the theme's `font`, or in a 0.41 pack the face `type.family`
+names (pushed with the scales); `ui-sans`/`ui-serif`/`ui-mono`/`ui-rounded` (from `system-ui` and `ui-*`) never do.
 `fontStyle` is `normal`, `italic` or `oblique <deg>`; `lineHeight` 0 is `normal`.
 
 A component package's `tokens.css` names steps, never values: an alias is `var(--<step>)` and a

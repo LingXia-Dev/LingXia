@@ -208,13 +208,51 @@ no value in a pack: it stays a reference until layout knows the node's font size
 - **Change.** A push re-resolves every record, clears the text cache, drops the retained layout and invalidates list
   measurements, like a change of text scale. The device's text scale applies after the type step. A running
   transition keeps its timing.
-- **Fonts.** `type.family` is a face the lxapp declares with `@font-face`, or `system`. It is what `sans-serif`, `serif`
-  and `monospace` draw in; `system-ui` and `ui-*` stay the platform's.
+
+## Fonts
+
+- **What a pack says.** `font.sans`, `serif` and `mono` are what `sans-serif`, `serif` and `monospace` draw in: packed
+  files (`theme-fonts/<sha256>.ttf`), in the order a character is looked up in before the platform's fonts, or
+  `system`. `system-ui` and `ui-*` stay the platform's, and a stylesheet's `--font-sans` comes before the theme.
+- **Three kinds of file.** A theme file has a `Source`, a pack a `PackedFont`, a page a path of its device; the types do
+  not mix. A pack that names anything but a packed font does not parse: LingXia's theme is worn instead. `Worn` is a
+  pack with the files the host looked up beside it, and a View takes files from there alone.
+- **Which.** Each key by itself: the theme the page wears, then the host's, then the platform. Colours are not filled in
+  this way, since they only work as a set. `system` is an answer, so it opts out. A plugin without a theme wears its
+  caller's. The host fills its fonts in (`with_host_fonts`); a page never learns where they are or that they are the
+  host's.
+- **0.41 packs** write all three keys in `type.family`: `system` there counts as not written, a name is a face the lxapp
+  declares with `@font-face`. No build writes `type.family` any more, and an lxapp's `font` needs `minRuntime` 0.42,
+  because an earlier host cannot read such a pack.
+- **What ships.** The files of the chosen theme, each content once; the others in `themes/` are only checked. A file has
+  to lie in the project of its theme, links followed. An lxapp does not carry the files of a theme it extends outside
+  its folder: such a key counts as not written, and nothing looks for its files. Fonts have no part in the 8 MB of images.
+- **Whole or not at all.** A key with a file that is missing or no font draws wholly in the platform's, and one error
+  says so. A key whose file is on its way does too, and every page gets its theme again once it is here.
+- **Where a file is.** The host's are mapped from the package where it is a directory (Apple, Windows). Android and
+  HarmonyOS copy them once into the app cache, named by content: stored uncompressed, they would grow the download and
+  need a change in the host's Gradle files. In a dev session an lxapp's fonts and pushed ones are always copied, since a
+  file that is saved over while it is mapped crashes the process. `Page::gpu_fonts_ready` holds a page's session until
+  the copy is made, so the first frame has the font. A dialog or toast over a WebView page waits for nothing: on the
+  very first launch it may begin in the system's font.
+- **Memory.** Each content is mapped once for the whole process. The View keeps it weakly: the last page that draws in
+  it frees it. An overlay kept hidden goes back to the default theme, so it holds no font.
+- **Lines.** The first font sets the baseline of a line with a written height; without one a taller font makes its line
+  taller. Digits come from the first font that has them. `“ ” ‘ ’ … —` against a Chinese or Japanese character are drawn
+  in the first file that has that character, and both quotes of a pair when either is; an apostrophe is no quote. Every
+  shaping path takes its ranges from `text/marks.rs`, so a caret stands where the glyphs do. How wide an ellipsis is thus
+  depends on what it follows, and a longer cut can be the one that fits.
+- **What does not take them.** The terminal (`terminal.json` has its own), WebView pages, native bars and sidebars,
+  system dialogs and pickers, the camera, and an image preview the platform draws.
+- **Left out on purpose.** `.ttc`: it holds several fonts, and a path names one. woff2: it would have to be unpacked on
+  the device before it can be mapped. Downloads: the first frame would change, and offline there is none. Fonts a person
+  chooses: the font is the product's. `"auto"`, back to the host's over an inherited `system`: no one has needed it.
+  Fonts listed in `lingxia.yaml`: a font would be written in two places. Two fonts of one list are not matched in size.
 
 ## Delivery
 
 The environment carries two internal keys, taken out before the View sees it: `palette`, one resolved palette for the
-current look, and `scales`, `{ revision, values }`. The host keeps four palettes (each look, plain and high contrast),
+current look, and `scales`, `{ revision, values, families }`. The host keeps four palettes (each look, plain and high contrast),
 resolved once per pack (`installed_looks`).
 
 - Precedence: the platform's measured environment, then the latest host theme update, then the pack seeded at session

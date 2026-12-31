@@ -297,6 +297,9 @@ the isolate booted with; `__lingxiaRequire` and the hardening are not touched.
   discovers them (Android `fonts.xml`, CoreText, HarmonyOS font paths) and
   registers the result with the core. `language` is the
   shaping locale, so Han picks SC/TC/JP/KR faces.
+- A theme's font files are registered per page under private names (`text/theme_fonts.rs`), so none can meet an
+  `@font-face` or an installed font of its name, and over data the whole process shares. A push that changes them
+  shapes text again and repaints canvases without running the View.
 
 ## Text
 
@@ -413,7 +416,7 @@ with no text on it does not count). Transforms (`uppercase` etc.) are paint-only
   `canvas_deferred` (with every later one for that canvas) and lands once the frame's
   layout is retained. A refused drawing keeps the previous picture and is logged once
   per message, silently once 256 distinct messages are kept.
-- Each chunk keeps the stream it decoded from; when a font registers, drawings with
+- Each chunk keeps the stream it decoded from; when a font registers or the theme's change, drawings with
   text decode again from their streams (after any raster), so handle canvases
   reshape without the runtime.
   Build resolves `Inks` (colours and gradients, stops in sRGB) per appearance; text

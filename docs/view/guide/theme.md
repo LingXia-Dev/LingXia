@@ -181,7 +181,7 @@ The other sizes have the names of their classes:
 
 | Key | Classes | Default |
 | --- | --- | --- |
-| `font` | `font-sans`, `font-serif`, `font-mono` | the platform's own |
+| `font` | `font-sans`, `font-serif`, `font-mono` | the font of the app, then the system's |
 | `text-size` | `text-xs` … `text-4xl` | `xs` 12/16, `sm` 13/18, `base` 15/22, `lg` 17/24, `xl` 20/28, `2xl` 24/32, `3xl` 28/34, `4xl` 34/40 |
 | `radius` | `rounded-sm` … `rounded-3xl` | `sm` 6, `md` 8, `lg` 10, `xl` 14, `2xl` 20, `3xl` 28 |
 | `spacing` | `p-1`, `gap-1`, `h-1` … | 4 |
@@ -189,8 +189,67 @@ The other sizes have the names of their classes:
 | `ease` | `ease-standard`, `-enter`, `-exit` | |
 | `glass` | `glass-*`, and what is glass without asking | `"auto"`: the device decides; `"solid"` draws plain fills |
 
-A text size is the size and the height of its line, or the size alone. A font is the family of an
-`@font-face` in `theme/index.css`, or `"system"`.
+A text size is the size and the height of its line, or the size alone.
+
+`font` has a [part of its own](#use-your-own-font).
+
+## Use your own font
+
+Put the file into your project and name it in the theme:
+
+```json
+{ "font": { "sans": "./fonts/brand.ttf" } }
+```
+
+All text is now drawn in it, unless a class asks for another: `serif` is the font of `font-serif`, and `mono`
+that of `font-mono`. A font is a `.ttf` or `.otf` file. Its path starts from the theme file, with `./` or `../`.
+In the `theme.json` of an lxapp, `font` needs `minRuntime` 0.42.
+
+**Latin and Chinese together.** List both, the Latin font first:
+
+```json
+{ "font": { "sans": ["./fonts/brand.ttf", "./fonts/brand-chinese.otf"] } }
+```
+
+Each character is drawn in the first file that has it, and in the system's font when none does. Chinese fonts
+have Latin letters too: with the Chinese font first, the other one would never be used. Quotes, ellipses and
+dashes beside Chinese are drawn in the Chinese font all the same.
+
+**Weights.** Most files hold one weight. List one file for each weight you use, or a single variable font,
+which holds them all:
+
+```json
+{ "font": { "sans": ["./fonts/brand-regular.ttf", "./fonts/brand-medium.ttf", "./fonts/brand-bold.ttf"] } }
+```
+
+Give a Latin and a Chinese font the same weights. Otherwise half of a line looks bolder than the rest, and the
+build warns you.
+
+**The system's font.** A font you leave out is that of the app your lxapp runs in, when it has one. To keep
+the system's, say so:
+
+```json
+{ "font": { "sans": "system" } }
+```
+
+**Size.** The files are added to your app as they are, and the build says how much that is:
+
+```text
+theme fonts add 12.3 MB
+```
+
+A Chinese font is often over 10 MB, so keep only the characters you need. A font in the theme of an app is
+there once for all its lxapps.
+
+**License.** Putting a font into an app gives it to everyone who installs the app, so its license must allow
+that. The fonts of a system, such as PingFang or Microsoft YaHei, may not be packed. Many open fonts ask for
+their license text to come with them.
+
+**What stays the same.** Your pages change, and so do the dialogs and toasts over them. The terminal, WebView
+pages, the title and tab bars, and what the system shows, such as its photo picker, keep their fonts.
+
+**Widths.** The same text is wider in one app and narrower in another. Let it wrap or shorten, and do not set a
+width that fits only one font.
 
 ## Fix what cannot be read
 
@@ -225,9 +284,13 @@ such as the window and the sidebar.
 {
   "$schema": "../.lingxia/theme.schema.json",
   "accent": "#0f766e",
-  "colors": { "shell": { "light": "#e6f0ee", "dark": "#13211f" } }
+  "colors": { "shell": { "light": "#e6f0ee", "dark": "#13211f" } },
+  "font": { "sans": "../fonts/brand.ttf" }
 }
 ```
+
+The font here lies in `fonts/`, beside `themes/`. It reaches the lxapps with a `theme.json` too, unless they
+choose a font themselves.
 
 The name of the file is the name of the theme. `lingxia.yaml` says which one the app wears:
 
@@ -235,6 +298,26 @@ The name of the file is the name of the theme. `lingxia.yaml` says which one the
 themes/ocean.json      theme: ocean      # in lingxia.yaml: the one this app wears
 themes/forest.json     lingxia dev --host-theme themes/forest.json   # the other
 ```
+
+### See an lxapp in the theme of its app
+
+An lxapp made for one app needs no `theme.json`: delete the one that `lingxia new` wrote. It then takes the theme
+of the app, with its fonts.
+
+`lingxia dev` shows it that way without being told. It takes the first of these:
+
+1. the theme of the template that the lxapp was created from,
+2. the theme of the app project that the lxapp lies in,
+3. LingXia's own.
+
+A template names its theme in `lingxia-template.json`, and the font files lie beside that theme:
+
+```json
+{ "host": { "theme": "host/theme.json" } }
+```
+
+Only `lingxia dev` reads this. In the real app, the theme is the app's. To try another file for one session, use
+`lingxia dev --host-theme brand.json`. The terminal says when it uses the template's file or yours.
 
 ## Let people choose the theme
 

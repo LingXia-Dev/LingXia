@@ -96,17 +96,17 @@ For columns of numbers and counters, add `tabular-nums` so that digits line up.
 
 ## Fonts
 
-`font-sans`, `font-serif` and `font-mono` are the system's fonts, unless your [theme](theme.md) names
-others. To use a font of your own, put the file in a static folder such as `public/`, and declare it in the
-theme's stylesheet:
+`font-sans`, `font-serif` and `font-mono` are the system's fonts, unless your [theme](theme.md) or the app
+your lxapp runs in names others. The theme is the place for the font of every page: text has it from the first
+frame. For one more font, put the file in a static folder such as `public/`, and declare it in the theme's
+stylesheet:
 
 ```css
 @font-face { font-family: "Brand Serif"; src: url("../public/fonts/brand.ttf"); }
 @theme { --font-brand: "Brand Serif", serif; }
 ```
 
-Now `font-brand` uses it. To make it the default for every page, set `--font-sans: "Brand Sans", sans-serif;`
-instead.
+Now `font-brand` uses it.
 
 A file is `.ttf`, `.otf` or `.ttc`, up to 8 MiB. Chinese and Japanese fonts are often larger, so keep only
 the characters you need. Text first shows in the fallback font, until yours has loaded.
@@ -164,7 +164,7 @@ On a container it applies to every `<text>` inside, and a selection can run acro
   such as `condensed`), `fontSize`, `lineHeight` (`normal`, a multiple or a length) and `fontFamily`.
 - `em` and `%` sizes are relative to the parent, `rem` is 16 px. All grow with the system text size.
 - A theme changes the fonts of `font-sans`, `font-serif` and `font-mono` with `font`, for example
-  `{ "sans": "Brand Sans" }`: a declared font or `"system"`. `system-ui`, `ui-sans-serif`, `ui-serif`,
+  `{ "sans": "./fonts/brand.ttf" }`. `--font-sans` in your stylesheet comes before it. `system-ui`, `ui-sans-serif`, `ui-serif`,
   `ui-monospace` and `ui-rounded` are always the platform's.
 - A family list tries your declared fonts in order and ends at the first generic name.
 - A family you did not declare is a `VIEW_FONT` error, because installed fonts differ between devices. One
