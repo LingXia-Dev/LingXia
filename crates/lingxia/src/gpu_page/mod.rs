@@ -943,6 +943,13 @@ pub(crate) fn current_token(appid: &str) -> Option<Token> {
     live(token).map(|_| token)
 }
 
+/// A mount can reach ArkUI before creation completes or after disposal.
+#[cfg(target_env = "ohos")]
+pub(crate) fn can_mount(token: Token) -> bool {
+    let pending = registry().pending.contains_key(&token);
+    pending || live(token).is_some()
+}
+
 /// The page a live token belongs to.
 pub(crate) fn page_of(token: Token) -> Option<PageInstance> {
     live(token).and_then(|endpoint| lxapp::find_page_by_instance_id(&endpoint.lease.page))

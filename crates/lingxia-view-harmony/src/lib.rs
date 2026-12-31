@@ -745,9 +745,9 @@ impl Drop for Page {
         ime::reset(self.token);
         host.dispose();
         let surfaces = host.adapter().release_gpu();
-        if !surfaces.is_empty() {
-            // On the thread that owns GL, ahead of frames still queued for it: once this returns
-            // the platform may destroy the window, and a later swap would target a dead one.
+        if node.is_some() || !surfaces.is_empty() {
+            // Even with no presenter yet, a bind can be configuring this node's swapchain.
+            // Wait for it to see the released landing before destroying the window.
             crate::render::run_now(move || {
                 for surface in surfaces {
                     lingxia_view::renderer::surfaces::suspend(surface);

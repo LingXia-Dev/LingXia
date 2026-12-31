@@ -771,6 +771,10 @@ pub(super) fn token_of(page: &PageInstance) -> i64 {
 /// Mount the page's XComponent node into the ArkTS `NodeContent` its `GpuPage` built.
 #[napi]
 pub fn gpu_page_mount(env: Env, token: i64, content: Unknown<'_>) -> bool {
+    // Overlay tokens are negative and live outside the lxapp registry.
+    if token > 0 && !gpu_page::can_mount(token) {
+        return false;
+    }
     with_page(token, |page| {
         // SAFETY: NAPI calls arrive on the main thread with their live env and value.
         unsafe { page.mount(env.raw(), content.raw()) }
