@@ -114,6 +114,19 @@ fn a_held_press_pauses_the_count_and_release_resumes_the_remainder() {
 }
 
 #[test]
+fn a_late_touch_up_after_cancel_releases_the_toast() {
+    let worker = ViewWorker::spawn("test-autoclose-cancel").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = toast_page(&platform, &worker, "", "");
+    let at = centre(&host);
+    pointer(&host, PointerPhase::Down, at);
+    host.cancel();
+    pointer(&host, PointerPhase::Up, at);
+    run_frames(&platform, &host, frames(1200));
+    assert!(!shown(&host));
+}
+
+#[test]
 fn a_resting_pointer_and_keyboard_focus_each_pause_the_count() {
     let worker = ViewWorker::spawn("test-autoclose-hover").unwrap();
     let platform = Platform::new(&[&worker]);

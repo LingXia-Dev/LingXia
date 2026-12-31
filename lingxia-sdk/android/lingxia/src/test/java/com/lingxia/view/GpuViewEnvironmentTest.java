@@ -1,6 +1,7 @@
 package com.lingxia.view;
 
 import android.content.res.Configuration;
+import android.view.MotionEvent;
 import org.json.JSONObject;
 import org.junit.Before;
 import org.junit.Test;
@@ -72,6 +73,100 @@ public class GpuViewEnvironmentTest {
             view.onWindowFocusChanged(false);
             assertEquals(java.util.Arrays.asList(android.view.MotionEvent.ACTION_MOVE, android.view.MotionEvent.ACTION_CANCEL), events);
             view.dispose();
+        }
+    }
+
+    private java.util.List<Integer> pullSequence(int first, int second, int... actions) {
+        GpuView view = new GpuView(RuntimeEnvironment.getApplication(), "", "test:environment", null);
+        view.resume();
+        android.view.View surface = view.getChildAt(1);
+        java.util.ArrayList<Integer> events = new java.util.ArrayList<>();
+        view.setPullToRefresh(event -> {
+            events.add(event.getActionMasked());
+            return event.getActionMasked() == MotionEvent.ACTION_MOVE;
+        });
+        MotionEvent.PointerProperties one = new MotionEvent.PointerProperties();
+        one.id = 0;
+        one.toolType = first;
+        MotionEvent.PointerProperties two = new MotionEvent.PointerProperties();
+        two.id = 1;
+        two.toolType = second;
+        long time = 0;
+        try {
+            for (int action : actions) {
+                boolean pair = action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_POINTER_UP;
+                int indexed = pair ? action | (1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT) : action;
+                MotionEvent event = MotionEvent.obtain(0, ++time, indexed, pair ? 2 : 1,
+                        new MotionEvent.PointerProperties[]{one, two},
+                        new MotionEvent.PointerCoords[]{new MotionEvent.PointerCoords(), new MotionEvent.PointerCoords()},
+                        0, 0, 1, 1, 0, 0, android.view.InputDevice.SOURCE_TOUCHSCREEN, 0);
+                try { surface.onTouchEvent(event); } finally { event.recycle(); }
+            }
+            return events;
+        } finally { view.dispose(); }
+    }
+
+    @Test public void aLonePenOrEraserCanPullToRefresh() {
+        for (int tool : new int[]{MotionEvent.TOOL_TYPE_STYLUS, MotionEvent.TOOL_TYPE_ERASER}) {
+            assertEquals(java.util.Arrays.asList(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP),
+                    pullSequence(tool, MotionEvent.TOOL_TYPE_UNKNOWN,
+                            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP));
+        }
+    }
+
+    @Test public void aPenCancelsAFingerPullAndOverlapCannotStartANewPull() {
+        assertEquals(java.util.Arrays.asList(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE,
+                        MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_DOWN),
+                pullSequence(MotionEvent.TOOL_TYPE_FINGER, MotionEvent.TOOL_TYPE_ERASER,
+                        MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_POINTER_DOWN,
+                        MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP, MotionEvent.ACTION_DOWN));
+        for (int first : new int[]{MotionEvent.TOOL_TYPE_FINGER, MotionEvent.TOOL_TYPE_STYLUS}) {
+            int second = first == MotionEvent.TOOL_TYPE_FINGER ? MotionEvent.TOOL_TYPE_ERASER : MotionEvent.TOOL_TYPE_FINGER;
+            assertEquals(java.util.Collections.singletonList(MotionEvent.ACTION_DOWN),
+                    pullSequence(first, second, MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN,
+                            MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP));
+        }
+    }
+
+    @Test public void aPenPullFollowsItsIdThroughAPalmAndEndsOnlyOnPenUp() {
+        for (boolean penFirst : new boolean[]{true, false}) {
+            GpuView view = new GpuView(RuntimeEnvironment.getApplication(), "", "test:environment", null);
+            view.resume();
+            android.view.View surface = view.getChildAt(1);
+            java.util.ArrayList<String> events = new java.util.ArrayList<>();
+            view.setPullToRefresh(event -> {
+                assertEquals(1, event.getPointerCount());
+                assertEquals(7, event.getPointerId(0));
+                events.add(event.getActionMasked() + "@" + Math.round(event.getRawY()));
+                return event.getActionMasked() == MotionEvent.ACTION_MOVE;
+            });
+            MotionEvent.PointerProperties pen = new MotionEvent.PointerProperties();
+            pen.id = 7;
+            pen.toolType = MotionEvent.TOOL_TYPE_STYLUS;
+            MotionEvent.PointerProperties palm = new MotionEvent.PointerProperties();
+            palm.id = 3;
+            palm.toolType = MotionEvent.TOOL_TYPE_FINGER;
+            MotionEvent.PointerCoords tip = new MotionEvent.PointerCoords();
+            MotionEvent.PointerCoords hand = new MotionEvent.PointerCoords();
+            hand.y = 500;
+            int second = 1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT;
+            int[] actions = {MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_POINTER_DOWN | second,
+                    MotionEvent.ACTION_MOVE, MotionEvent.ACTION_POINTER_UP | (penFirst ? second : 0),
+                    MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP};
+            try {
+                for (int i = 0; i < actions.length; i++) {
+                    tip.y = 20 * i;
+                    boolean palmAtZero = i == 3 || i == 4 || (i > 4 && penFirst);
+                    MotionEvent event = MotionEvent.obtain(0, i, actions[i], i >= 2 && i <= 4 ? 2 : 1,
+                            new MotionEvent.PointerProperties[]{palmAtZero ? palm : pen, palmAtZero ? pen : palm},
+                            new MotionEvent.PointerCoords[]{palmAtZero ? hand : tip, palmAtZero ? tip : hand},
+                            0, 0, 1, 1, 0, 0, android.view.InputDevice.SOURCE_TOUCHSCREEN, 0);
+                    event.offsetLocation(0, -10);
+                    try { surface.onTouchEvent(event); } finally { event.recycle(); }
+                }
+                assertEquals(penFirst ? java.util.Arrays.asList("0@0", "2@20", "2@60", "1@80")
+                        : java.util.Arrays.asList("0@0", "2@20", "2@60", "2@100", "1@120"), events);
+            } finally { view.dispose(); }
         }
     }
 

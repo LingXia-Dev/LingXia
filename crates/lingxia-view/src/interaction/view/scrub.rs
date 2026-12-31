@@ -20,7 +20,7 @@ pub(super) struct Scrub {
     /// Past the slop on a kept axis: scrolls no longer take the gesture.
     pub(super) owned: bool,
     /// Past the slop at all: the `up` is a drag's, not a tap's.
-    moved: bool,
+    pub(super) moved: bool,
     /// `pointerHold`, and no menu element inside it under the pointer.
     hold: bool,
     /// The hold fired: the gesture is the element's.

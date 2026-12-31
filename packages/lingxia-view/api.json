@@ -9756,7 +9756,7 @@
           "name": "onPointer",
           "type": "(event: PointerInputEvent) => void",
           "required": false,
-          "doc": "Reports a pointer over the element: down, move, up, hold, hover, leave and cancel, with the pointer's `id`. One pointer at a time unless `multiPointer` is set."
+          "doc": "Reports down, move, up, hold, hover, leave and cancel with `pointerId` and `pointerType`; one pointer at a time unless `multiPointer` is set. A pen that lands cancels every touch on the page, and touches that land while it is down are ignored until they lift; a `multiPointer` element under the pen keeps hearing both."
         },
         {
           "name": "pointerAxis",
@@ -9768,7 +9768,7 @@
           "name": "multiPointer",
           "type": "boolean",
           "required": false,
-          "doc": "With `onPointer`: every finger on the element is reported, told apart by `id`. Cannot be combined with `onPinch`."
+          "doc": "Reports every pointer on this element through `onPointer`, including a pen and fingers together. Use `pointerId` and `pointerType` to tell them apart. Cannot be combined with `onPinch`."
         },
         {
           "name": "pointerHold",
@@ -9780,7 +9780,7 @@
           "name": "onPinch",
           "type": "(event: PinchEvent) => void",
           "required": false,
-          "doc": "Takes zoom gestures: two or more fingers, a trackpad pinch, Ctrl + wheel, the `+` and `-` keys and a screen reader's zoom actions, all as one `PinchEvent`. `scale` is the factor since the previous event. Needs `aria-label`."
+          "doc": "Takes zoom gestures: two or more fingers, a trackpad pinch, Ctrl + wheel, the `+` and `-` keys and a screen reader's zoom actions, all as one `PinchEvent`. A pen never joins a pinch. `scale` is the factor since the previous event. Needs `aria-label`."
         },
         {
           "name": "onWheel",
@@ -10036,7 +10036,7 @@
           "name": "onPointer",
           "type": "(event: PointerInputEvent) => void",
           "required": false,
-          "doc": "Reports a pointer over the element: down, move, up, hold, hover, leave and cancel, with the pointer's `id`. One pointer at a time unless `multiPointer` is set."
+          "doc": "Reports down, move, up, hold, hover, leave and cancel with `pointerId` and `pointerType`; one pointer at a time unless `multiPointer` is set. A pen that lands cancels every touch on the page, and touches that land while it is down are ignored until they lift; a `multiPointer` element under the pen keeps hearing both."
         },
         {
           "name": "pointerAxis",
@@ -10048,7 +10048,7 @@
           "name": "multiPointer",
           "type": "boolean",
           "required": false,
-          "doc": "With `onPointer`: every finger on the element is reported, told apart by `id`. Cannot be combined with `onPinch`."
+          "doc": "Reports every pointer on this element through `onPointer`, including a pen and fingers together. Use `pointerId` and `pointerType` to tell them apart. Cannot be combined with `onPinch`."
         },
         {
           "name": "pointerHold",
@@ -10276,7 +10276,7 @@
           "name": "onPointer",
           "type": "(event: PointerInputEvent) => void",
           "required": false,
-          "doc": "Reports a pointer over the element: down, move, up, hold, hover, leave and cancel, with the pointer's `id`. One pointer at a time unless `multiPointer` is set."
+          "doc": "Reports down, move, up, hold, hover, leave and cancel with `pointerId` and `pointerType`; one pointer at a time unless `multiPointer` is set. A pen that lands cancels every touch on the page, and touches that land while it is down are ignored until they lift; a `multiPointer` element under the pen keeps hearing both."
         },
         {
           "name": "pointerAxis",
@@ -10288,7 +10288,7 @@
           "name": "multiPointer",
           "type": "boolean",
           "required": false,
-          "doc": "With `onPointer`: every finger on the element is reported, told apart by `id`. Cannot be combined with `onPinch`."
+          "doc": "Reports every pointer on this element through `onPointer`, including a pen and fingers together. Use `pointerId` and `pointerType` to tell them apart. Cannot be combined with `onPinch`."
         },
         {
           "name": "pointerHold",
@@ -11553,7 +11553,7 @@
           "name": "onPointer",
           "type": "(event: PointerInputEvent) => void",
           "required": false,
-          "doc": "Reports a pointer over the element: down, move, up, hold, hover, leave and cancel, with the pointer's `id`. One pointer at a time unless `multiPointer` is set."
+          "doc": "Reports down, move, up, hold, hover, leave and cancel with `pointerId` and `pointerType`; one pointer at a time unless `multiPointer` is set. A pen that lands cancels every touch on the page, and touches that land while it is down are ignored until they lift; a `multiPointer` element under the pen keeps hearing both."
         },
         {
           "name": "pointerAxis",
@@ -11565,7 +11565,7 @@
           "name": "multiPointer",
           "type": "boolean",
           "required": false,
-          "doc": "With `onPointer`: every finger on the element is reported, told apart by `id`. Cannot be combined with `onPinch`."
+          "doc": "Reports every pointer on this element through `onPointer`, including a pen and fingers together. Use `pointerId` and `pointerType` to tell them apart. Cannot be combined with `onPinch`."
         },
         {
           "name": "pointerHold",
@@ -11577,7 +11577,7 @@
           "name": "onPinch",
           "type": "(event: PinchEvent) => void",
           "required": false,
-          "doc": "Takes zoom gestures: two or more fingers, a trackpad pinch, Ctrl + wheel, the `+` and `-` keys and a screen reader's zoom actions, all as one `PinchEvent`. `scale` is the factor since the previous event. Needs `aria-label`."
+          "doc": "Takes zoom gestures: two or more fingers, a trackpad pinch, Ctrl + wheel, the `+` and `-` keys and a screen reader's zoom actions, all as one `PinchEvent`. A pen never joins a pinch. `scale` is the factor since the previous event. Needs `aria-label`."
         },
         {
           "name": "onWheel",
@@ -12048,7 +12048,7 @@
           "name": "onPointer",
           "type": "(event: PointerInputEvent) => void",
           "required": false,
-          "doc": "Reports a pointer over the element: down, move, up, hold, hover, leave and cancel, with the pointer's `id`. One pointer at a time unless `multiPointer` is set."
+          "doc": "Reports down, move, up, hold, hover, leave and cancel with `pointerId` and `pointerType`; one pointer at a time unless `multiPointer` is set. A pen that lands cancels every touch on the page, and touches that land while it is down are ignored until they lift; a `multiPointer` element under the pen keeps hearing both."
         },
         {
           "name": "pointerAxis",
@@ -12060,7 +12060,7 @@
           "name": "multiPointer",
           "type": "boolean",
           "required": false,
-          "doc": "With `onPointer`: every finger on the element is reported, told apart by `id`. Cannot be combined with `onPinch`."
+          "doc": "Reports every pointer on this element through `onPointer`, including a pen and fingers together. Use `pointerId` and `pointerType` to tell them apart. Cannot be combined with `onPinch`."
         },
         {
           "name": "pointerHold",
@@ -12072,7 +12072,7 @@
           "name": "onPinch",
           "type": "(event: PinchEvent) => void",
           "required": false,
-          "doc": "Takes zoom gestures: two or more fingers, a trackpad pinch, Ctrl + wheel, the `+` and `-` keys and a screen reader's zoom actions, all as one `PinchEvent`. `scale` is the factor since the previous event. Needs `aria-label`."
+          "doc": "Takes zoom gestures: two or more fingers, a trackpad pinch, Ctrl + wheel, the `+` and `-` keys and a screen reader's zoom actions, all as one `PinchEvent`. A pen never joins a pinch. `scale` is the factor since the previous event. Needs `aria-label`."
         },
         {
           "name": "onWheel",
@@ -12545,7 +12545,7 @@
         {
           "type": "(event: PointerInputEvent) => void",
           "required": false,
-          "doc": "Reports a pointer over the element: down, move, up, hold, hover, leave and cancel, with the pointer's `id`. One pointer at a time unless `multiPointer` is set.",
+          "doc": "Reports down, move, up, hold, hover, leave and cancel with `pointerId` and `pointerType`; one pointer at a time unless `multiPointer` is set. A pen that lands cancels every touch on the page, and touches that land while it is down are ignored until they lift; a `multiPointer` element under the pen keeps hearing both.",
           "elements": [
             "view",
             "popover",
@@ -12581,7 +12581,7 @@
         {
           "type": "boolean",
           "required": false,
-          "doc": "With `onPointer`: every finger on the element is reported, told apart by `id`. Cannot be combined with `onPinch`.",
+          "doc": "Reports every pointer on this element through `onPointer`, including a pen and fingers together. Use `pointerId` and `pointerType` to tell them apart. Cannot be combined with `onPinch`.",
           "elements": [
             "view",
             "popover",
@@ -12617,7 +12617,7 @@
         {
           "type": "(event: PinchEvent) => void",
           "required": false,
-          "doc": "Takes zoom gestures: two or more fingers, a trackpad pinch, Ctrl + wheel, the `+` and `-` keys and a screen reader's zoom actions, all as one `PinchEvent`. `scale` is the factor since the previous event. Needs `aria-label`.",
+          "doc": "Takes zoom gestures: two or more fingers, a trackpad pinch, Ctrl + wheel, the `+` and `-` keys and a screen reader's zoom actions, all as one `PinchEvent`. A pen never joins a pinch. `scale` is the factor since the previous event. Needs `aria-label`.",
           "elements": [
             "view",
             "vector",

@@ -221,6 +221,8 @@ pub struct ViewInteraction {
     hovering: Option<(String, [f32; 2])>,
     /// Every pointer that is down, in the order they went down.
     pointers: Vec<pointers::Down>,
+    /// Platform ids in a pen and touch overlap, including touches with no page pointer.
+    pen_claim: std::collections::HashSet<u64>,
     pinch: Option<pinch::Pinch>,
     /// The input clock (`PlatformAdapter::now`) of the event being handled.
     clock: std::time::Duration,
@@ -635,6 +637,10 @@ impl ViewInteraction {
             effects.push(Effect::Redraw);
         }
         reported |= self.pinch_cancel();
+        if !self.pen_claim.is_empty() || self.pen_down() {
+            self.pen_claim.clear();
+            effects.push(Effect::Claim { exclusive: false });
+        }
         reported |= self.cancel_pointers();
         if reported {
             effects.push(Effect::Dispatch);

@@ -82,6 +82,8 @@ final class GpuPageView: UIView {
     }
     /// The touch now belongs to a pull; the core had it cancelled.
     private var pulling = false
+    // The core already cancelled the pulling finger, so it cannot hold the claim for it.
+    private var interruptedPull = false
     var menuChosen = false
     /// A drop whose copies are still being made: its target keeps the drag-over look meanwhile.
     var fileDropPending = false
@@ -292,6 +294,8 @@ final class GpuPageView: UIView {
         if !active {
             fingers = [:]
             primary = nil
+            interruptedPull = false
+            claimGesture(false)
         }
         gpuPageWindowFocus(token, active)
         ime.updateCaret()
@@ -379,8 +383,9 @@ final class GpuPageView: UIView {
         super.didMoveToWindow()
         if window != nil { GpuOverlays.pageMoved(self) }
         // A page that leaves mid-gesture must not keep the back swipe switched off.
-        if window == nil { claimGesture(false) }
         if window == nil {
+            interruptedPull = false
+            claimGesture(false)
             cancelFingers()
             stopGlide()
             cancelLongPress()
@@ -495,7 +500,7 @@ final class GpuPageView: UIView {
     /// Enclosing scroll views and the back swipe stand down meanwhile; a touch that began at
     /// a screen edge keeps the back swipe, which owns that edge.
     func claimGesture(_ exclusive: Bool) {
-        guard exclusive else {
+        guard exclusive || interruptedPull else {
             heldOff.forEach { $0.isEnabled = true }
             heldOff = []
             return
@@ -794,7 +799,7 @@ final class GpuPageView: UIView {
 
     /// A pointer the page hears: a finger, a pen, an iPad pointer's press, an automated finger
     /// or a drag handed over by a web view.
-    private enum TouchKey: Hashable {
+    enum TouchKey: Hashable {
         case touch(ObjectIdentifier)
         case automated(UInt64)
         case handoff
@@ -814,6 +819,7 @@ final class GpuPageView: UIView {
     private var fingers: [TouchKey: Finger] = [:]
     /// The pointer that went down alone: only it can pull to refresh or drag a selection handle.
     private var primary: TouchKey?
+    private var primaryKind: UInt8 = 0
     private var nextFingerId: UInt64 = 1
     private var longPress: Timer?
     private var flingLink: CADisplayLink?
@@ -900,18 +906,28 @@ final class GpuPageView: UIView {
 
     /// A pointer went down at view point `point` (`screen` in a frame that does not move with
     /// the page); true when the core hears it.
-    private func down(_ key: TouchKey, kind: UInt8, at point: CGPoint, screen: CGPoint, time: TimeInterval) -> Bool {
+    func down(_ key: TouchKey, kind: UInt8, at point: CGPoint, screen: CGPoint, time: TimeInterval) -> Bool {
         if let stale = fingers.removeValue(forKey: key) { send(3, stale) }
         if fingers.isEmpty, primary == nil {
             primary = key
+            primaryKind = kind
             touchStart = convert(point, to: nil)
             if handleTouch(0, at: point) { return false }
             stopFlingNow()
             pulling = false
             pullToRefresh?.began(screen)
+        } else if kind == 1, (primary != nil && primaryKind == 0) || fingers.values.contains(where: { $0.kind == 0 }) {
+            touchStart = nil
+            if endsPull(up: false) {
+                interruptedPull = true
+                claimGesture(true)
+            }
+            _ = handleTouch(3, at: .zero)
+            stopFlingNow()
         } else {
             // A pull or a handle drag keeps the page; later pointers are not heard meanwhile.
             if pulling || handleGrab != nil { return false }
+            if kind == 0, fingers.values.contains(where: { $0.kind == 1 }) { touchStart = nil }
             // A second pointer never pulls to refresh.
             _ = pullToRefresh?.ended(up: false)
         }
@@ -955,6 +971,12 @@ final class GpuPageView: UIView {
 
     /// A pointer lifted (`up`) or was cancelled; the finger to send it for, with its velocity.
     private func lifted(_ key: TouchKey, up: Bool, at point: CGPoint, time: TimeInterval) -> (Finger, (CGFloat, CGFloat))? {
+        defer {
+            if interruptedPull, primary == nil, fingers.isEmpty {
+                interruptedPull = false
+                claimGesture(false)
+            }
+        }
         if key == primary {
             primary = nil
             if handleTouch(up ? 2 : 3, at: point) { return nil }

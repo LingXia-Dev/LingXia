@@ -1557,3 +1557,314 @@ fn clicks_in_a_row_count_on_one_element_within_the_double_tap_time() {
     assert_eq!(click(1000, 20.0), ("mouse", true, 1));
     assert_eq!(click(1100, 140.0), ("mouse", true, 1));
 }
+
+mod pen {
+    use super::*;
+    use PointerKind::{Mouse, Pen, Touch};
+    use PointerPhase::{Cancel, Down, Move, Up};
+
+    fn contact(id: u64, kind: PointerKind, phase: PointerPhase, x: f32) -> Pointer {
+        Pointer {
+            id,
+            kind,
+            ..press(phase, x, 50.0)
+        }
+    }
+
+    fn pad() -> NodeSnapshot {
+        let mut pad = node("pad", "view", [0.0, 0.0, 100.0, 100.0]);
+        pad.on_pointer_event = Some((7, [true; 2]));
+        pad.on_pinch_event = Some(8);
+        pad
+    }
+
+    fn reports(view: &mut ViewInteraction) -> Vec<(&'static str, &'static str, u64)> {
+        view.take_dispatch()
+            .into_iter()
+            .map(|dispatch| match dispatch {
+                Dispatch::PointerEvent { event, .. } => {
+                    (event.pointer, event.phase, event.time_stamp)
+                }
+                Dispatch::PinchEvent { event, .. } => ("pinch", event.phase, event.time_stamp),
+                other => panic!("unexpected dispatch {other:?}"),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn palms_lifting_on_either_side_of_pen_up_never_take_the_stroke_or_block_a_new_press() {
+        let mut view = ViewInteraction::default();
+        let page = PageTicket::new(1);
+        let mut button = node("go", "button", [100.0, 0.0, 60.0, 60.0]);
+        button.on_click = Some(9);
+        let mut canvas = pad();
+        canvas.pointer_hold = true;
+        presented(&mut view, vec![canvas, button], 1);
+        view.pointer(contact(5, Pen, Down, 40.0), page);
+        assert!(view.can_scroll_horizontally_at(40.0, 50.0, -1));
+        assert!(!view.can_scroll_horizontally_at(250.0, 50.0, -1));
+        view.pointer(contact(7, Touch, Down, 120.0), page);
+        assert!(
+            view.pointer(contact(8, Touch, Down, 250.0), page)
+                .1
+                .is_empty()
+        );
+        view.long_press();
+        view.pointer(contact(7, Touch, Up, 120.0), page);
+        view.pointer(contact(5, Pen, Move, 100.0), page);
+        view.pointer(contact(5, Pen, Up, 100.0), page);
+        assert_eq!(
+            reports(&mut view),
+            [
+                ("pen", "down", 0),
+                ("pen", "hold", 0),
+                ("pen", "move", 0),
+                ("pen", "up", 0),
+            ]
+        );
+        assert!(!view.pointers_down());
+        assert!(view.can_scroll_horizontally_at(250.0, 50.0, -1));
+        assert!(view.can_scroll_vertically_at(250.0, 50.0, -1));
+        view.pointer(contact(7, Touch, Down, 250.0), page);
+        view.pointer(contact(8, Touch, Move, 20.0), page);
+        view.pointer(contact(8, Touch, Up, 20.0), page);
+        view.pointer(contact(7, Touch, Up, 250.0), page);
+        assert!(matches!(
+            view.take_dispatch().as_slice(),
+            [Dispatch::Click { handle: 9, .. }]
+        ));
+    }
+
+    #[test]
+    fn a_second_pen_does_not_take_a_press_or_form_a_pinch() {
+        let page = PageTicket::new(1);
+        let mut view = ViewInteraction::default();
+        let mut area = pad();
+        area.on_pointer_event = None;
+        let mut button = node("pad/go", "button", [0.0, 0.0, 40.0, 40.0]);
+        button.on_click = Some(3);
+        presented(&mut view, vec![area, button], 1);
+        for (id, phase, x) in [(1, Down, 40.0), (2, Down, 100.0), (2, Move, 160.0)] {
+            let (_, effects) = view.pointer(contact(id, Pen, phase, x), page);
+            assert!(!effects.contains(&Effect::Claim { exclusive: true }));
+        }
+        view.pointer(contact(1, Pen, Up, 40.0), page);
+        assert!(matches!(
+            view.take_dispatch().as_slice(),
+            [Dispatch::Click {
+                handle: 3,
+                click: ClickInfo { source: "pen", .. },
+                ..
+            }]
+        ));
+        view.pointer(contact(3, Touch, Down, 40.0), page);
+        view.pointer(contact(3, Touch, Up, 40.0), page);
+        let (_, end) = view.pointer(contact(2, Pen, Up, 160.0), page);
+        assert!(end.contains(&Effect::Claim { exclusive: false }));
+        assert!(view.take_dispatch().is_empty());
+    }
+
+    #[test]
+    fn the_last_palm_does_not_release_a_new_fingers_scroll() {
+        let page = PageTicket::new(1);
+        let mut view = ViewInteraction::default();
+        let mut scroll = node("s", "scroll", [0.0, 0.0, 100.0, 100.0]);
+        scroll.scroll = Some(region("s", None, 0.0, 100.0));
+        presented(&mut view, vec![scroll], 1);
+        view.pointer(contact(1, Pen, Down, 40.0), page);
+        view.pointer(contact(2, Touch, Down, 80.0), page);
+        view.pointer(contact(1, Pen, Up, 40.0), page);
+        let finger = |phase, y| Pointer {
+            y,
+            ..contact(3, Touch, phase, 40.0)
+        };
+        let (_, start) = view.pointer(finger(Down, 50.0), page);
+        assert!(start.contains(&Effect::Claim { exclusive: true }));
+        view.pointer(finger(Move, 10.0), page);
+        assert!(view.scroll().offset("s") > 0.0);
+        let (_, palm) = view.pointer(contact(2, Touch, Up, 80.0), page);
+        let (_, end) = view.pointer(finger(Up, 10.0), page);
+        let release = Effect::Claim { exclusive: false };
+        assert!(!palm.contains(&release));
+        assert!(end.contains(&release));
+    }
+
+    #[test]
+    fn a_lone_pen_scrolls_over_a_pinch_target_and_yields_at_the_boundary() {
+        let page = PageTicket::new(1);
+        let mut view = ViewInteraction::default();
+        let mut scroll = node("s", "scroll", [0.0, 0.0, 100.0, 100.0]);
+        scroll.scroll = Some(region("s", None, 0.0, 100.0));
+        let mut area = node("s/map", "view", [0.0, 0.0, 100.0, 100.0]);
+        area.on_pinch_event = Some(8);
+        area.scroll_parent = Some("s".into());
+        presented(&mut view, vec![scroll, area], 1);
+        let pen = contact(1, Pen, Down, 40.0);
+        let (_, start) = view.pointer(pen, page);
+        assert!(start.contains(&Effect::Claim { exclusive: true }));
+        let drag = |y| Pointer {
+            phase: Move,
+            y,
+            ..pen
+        };
+        view.pointer(drag(10.0), page);
+        assert_eq!(view.scroll().offset("s"), 16.0);
+        view.pointer(drag(60.0), page);
+        assert_eq!(view.scroll().offset("s"), 0.0);
+        let (_, boundary) = view.pointer(drag(90.0), page);
+        assert!(boundary.contains(&Effect::Claim { exclusive: false }));
+        assert!(view.take_dispatch().is_empty());
+    }
+
+    #[test]
+    fn pen_cancels_a_press_before_its_down_and_system_cancel_frees_the_pad() {
+        let mut view = ViewInteraction::default();
+        let page = PageTicket::new(1);
+        let mut button = node("pad/go", "button", [0.0, 0.0, 40.0, 40.0]);
+        button.on_click = Some(3);
+        presented(&mut view, vec![pad(), button], 1);
+        let (_, press) = view.pointer(contact(3, Touch, Down, 40.0), page);
+        assert!(press.iter().any(|e| matches!(e, Effect::Press { .. })));
+        view.set_clock(std::time::Duration::from_millis(12), 456);
+        let (_, effects) = view.pointer(contact(4, Pen, Down, 150.0), page);
+        assert!(
+            effects.contains(&Effect::ClearPress) && effects.contains(&Effect::CancelLongPress)
+        );
+        assert_eq!(
+            reports(&mut view),
+            [
+                ("touch", "down", 0),
+                ("touch", "cancel", 456),
+                ("pen", "down", 456),
+            ]
+        );
+        view.pointer(contact(3, Touch, Up, 40.0), page);
+        // An adapter may no longer have the tool type on cancellation.
+        view.pointer(contact(4, Touch, Cancel, 150.0), page);
+        view.pointer(contact(5, Touch, Down, 150.0), page);
+        assert_eq!(
+            reports(&mut view),
+            [("pen", "cancel", 456), ("touch", "down", 456)]
+        );
+    }
+
+    #[test]
+    fn a_held_touch_gives_up_both_axes_to_the_pen() {
+        let mut view = ViewInteraction::default();
+        let page = PageTicket::new(1);
+        let mut canvas = pad();
+        canvas.pointer_hold = true;
+        presented(&mut view, vec![canvas], 1);
+        view.pointer(contact(1, Touch, Down, 40.0), page);
+        view.long_press();
+        view.pointer(contact(2, Pen, Down, 80.0), page);
+        view.pointer(contact(1, Touch, Move, 100.0), page);
+        view.pointer(contact(2, Pen, Move, 120.0), page);
+        assert_eq!(
+            reports(&mut view),
+            [
+                ("touch", "down", 0),
+                ("touch", "hold", 0),
+                ("touch", "cancel", 0),
+                ("pen", "down", 0),
+                ("pen", "move", 0),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_pen_interrupts_a_running_pinch_without_handing_off_to_either_finger() {
+        let mut view = ViewInteraction::default();
+        let page = PageTicket::new(1);
+        presented(&mut view, vec![pad()], 1);
+        view.pointer(contact(1, Touch, Down, 20.0), page);
+        view.pointer(contact(2, Touch, Down, 110.0), page);
+        view.pointer(contact(2, Touch, Move, 160.0), page);
+        assert!(reports(&mut view).contains(&("pinch", "start", 0)));
+        view.set_clock(std::time::Duration::from_millis(80), 123);
+        view.pointer(contact(3, Pen, Down, 90.0), page);
+        view.pointer(contact(1, Touch, Up, 20.0), page);
+        view.pointer(contact(2, Touch, Move, 80.0), page);
+        view.pointer(contact(3, Pen, Move, 120.0), page);
+        assert_eq!(
+            reports(&mut view),
+            [
+                ("pinch", "cancel", 123),
+                ("pen", "down", 123),
+                ("pen", "move", 123),
+            ]
+        );
+    }
+
+    #[test]
+    fn only_the_same_multi_pointer_pad_keeps_both_reports_in_either_order() {
+        let page = PageTicket::new(1);
+        for (first, second) in [(Touch, Pen), (Pen, Touch)] {
+            let mut view = ViewInteraction::default();
+            let mut left = pad();
+            left.multi_pointer = true;
+            left.on_pinch_event = None;
+            let mut right = node("other", "view", [100.0, 0.0, 100.0, 100.0]);
+            right.multi_pointer = true;
+            right.on_pointer_event = Some((9, [true; 2]));
+            presented(&mut view, vec![left, right], 1);
+            view.pointer(contact(1, first, Down, 20.0), page);
+            view.pointer(contact(2, second, Down, 110.0), page);
+            view.pointer(contact(3, Touch, Down, 250.0), page);
+            view.pointer(contact(1, first, Move, 60.0), page);
+            view.pointer(contact(2, second, Up, 110.0), page);
+            view.pointer(contact(1, first, Up, 60.0), page);
+            let (a, b) = if first == Pen {
+                ("pen", "touch")
+            } else {
+                ("touch", "pen")
+            };
+            assert_eq!(
+                reports(&mut view),
+                [
+                    (a, "down", 0),
+                    (b, "down", 0),
+                    (a, "move", 0),
+                    (b, "up", 0),
+                    (a, "up", 0),
+                ]
+            );
+        }
+    }
+
+    #[test]
+    fn pen_cancels_the_slider_press_and_its_queued_value() {
+        let page = PageTicket::new(1);
+        let mut view = ViewInteraction::default();
+        let mut slider = slider_node();
+        slider.on_press = Some(11);
+        presented(&mut view, vec![slider], 1);
+        view.pointer(contact(1, Touch, Down, 80.0), page);
+        let (_, moved) = view.pointer(contact(1, Touch, Move, 360.0), page);
+        assert!(moved.contains(&Effect::Number));
+        view.pointer(contact(2, Pen, Down, 480.0), page);
+        view.pointer(contact(1, Touch, Up, 360.0), page);
+        assert!(view.take_number().is_none());
+        assert!(matches!(
+            view.take_dispatch().as_slice(),
+            [
+                Dispatch::SliderPress { pressed: true, .. },
+                Dispatch::SliderPress { pressed: false, .. }
+            ]
+        ));
+    }
+
+    #[test]
+    fn a_secondary_report_keeps_its_kind_when_the_page_loses_focus() {
+        let mut view = ViewInteraction::default();
+        let page = PageTicket::new(1);
+        presented(&mut view, vec![pad()], 1);
+        view.pointer(contact(1, Touch, Down, 250.0), page);
+        view.pointer(contact(2, Mouse, Down, 50.0), page);
+        view.cancel_all();
+        assert_eq!(
+            reports(&mut view),
+            [("mouse", "down", 0), ("mouse", "cancel", 0)]
+        );
+    }
+}

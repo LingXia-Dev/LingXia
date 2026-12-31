@@ -22,7 +22,16 @@ pub(super) struct Snaps {
     serial: u64,
     /// Bumped by every frame that leaves `onVisibleChange` unsettled; the same, for its report.
     visible_serial: u64,
+    interrupted: bool,
     pending: std::collections::BTreeSet<String>,
+}
+
+impl Snaps {
+    /// The pen stops both queued settles and a spring already moving the scroll.
+    pub(super) fn interrupt(&mut self) {
+        self.interrupted = true;
+        self.serial += 1;
+    }
 }
 
 impl<A: PlatformAdapter> Inner<A> {
@@ -31,10 +40,19 @@ impl<A: PlatformAdapter> Inner<A> {
         let serial = {
             let mut main = self.main();
             let moved = main.interaction.take_moved_snaps();
-            if moved.is_empty() {
+            if moved.is_empty() && !main.snaps.interrupted {
                 return;
             }
             main.snaps.pending.extend(moved);
+            if main.snaps.interrupted {
+                if main.interaction.pointers_down() || main.interaction.pen_overlap() {
+                    return;
+                }
+                main.snaps.interrupted = false;
+                if main.snaps.pending.is_empty() {
+                    return;
+                }
+            }
             main.snaps.serial += 1;
             main.snaps.serial
         };
@@ -88,7 +106,10 @@ impl<A: PlatformAdapter> Inner<A> {
                         resting.push(id);
                         return None;
                     };
-                    Some((id.clone(), main.interaction.scroll().offset(&id), to))
+                    // Keep the region queued until the last spring step, even across a takeover.
+                    main.snaps.pending.insert(id.clone());
+                    let from = main.interaction.scroll().offset(&id);
+                    Some((id, from, to))
                 })
                 .collect::<Vec<_>>();
             let effects: Vec<_> = resting
@@ -124,6 +145,9 @@ impl<A: PlatformAdapter> Inner<A> {
             let mut main = self.main();
             if main.snaps.serial != serial {
                 return;
+            }
+            if done {
+                main.snaps.pending.clear();
             }
             for (id, from, to) in &moves {
                 let at = if done {

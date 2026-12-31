@@ -93,6 +93,7 @@ style key or class family, ask `lingxia api` instead of guessing or reading `.d.
 Drag, swipe rows, sheet detents and scroll snap: [Drag and snap](./styling-motion.md#drag-and-snap).
 
 - Event `x`/`y` are px in the element's content box; `pageX`/`pageY` are on the page. `onWheel`'s `deltaX`/`deltaY` are the web's (a pan subtracts them); `onPinch`'s `panX`/`panY` are added.
+- A pen never pinches. Pen down cancels touch first and ignores new touches until they lift. The same `multiPointer` element reports both by `pointerType`. For pen drawing and two-finger pan and zoom, put `onPointer` and `onPinch` on one canvas without `multiPointer`.
 - `onPointer` observes (buttons inside still click) and keeps one finger per element (`multiPointer` for all). `pointerAxis="x"` leaves vertical movement to the page's scroll. There are no swipe handlers; drag between elements is only `onReorder`.
 - Give every gesture a non-gesture path: a hold also gets a click toggle, an `onPointer` surface `aria-actions` buttons, a custom slider `onAdjust` with `aria-value*`.
 - On phones a finger reaches a control smaller than 44 px (48 px on Android) within that size around it; layout and automation keep the real box. `touch-target-none` opts out.

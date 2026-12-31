@@ -1041,3 +1041,24 @@ fn a_refused_snap_springs_back_even_when_its_hold_frame_was_superseded() {
         .expect("springs back");
     assert_eq!((back.index, back.from, back.to), (2, 0.0, 180.0));
 }
+
+#[test]
+fn pen_takeover_cancels_a_sheet_drag_without_accepting_a_new_detent() {
+    let mut view = ViewInteraction::default();
+    let page = PageTicket::new(1);
+    present(&mut view, vec![panel(0)], 1);
+    view.pointer(pointer(PointerPhase::Down, 50.0, 0.0), page);
+    view.pointer(pointer(PointerPhase::Move, 160.0, 0.0), page);
+    assert!(offset(&view) > 90.0);
+    view.pointer(
+        Pointer {
+            id: 2,
+            kind: PointerKind::Pen,
+            ..pointer(PointerPhase::Down, 300.0, 0.0)
+        },
+        page,
+    );
+    view.pointer(pointer(PointerPhase::Up, 160.0, 900.0), page);
+    assert_eq!(events(&mut view)[1]["phase"], "end");
+    assert_eq!(settle(&mut view), [0]);
+}

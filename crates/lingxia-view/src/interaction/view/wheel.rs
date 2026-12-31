@@ -111,7 +111,7 @@ impl ViewInteraction {
     }
 
     /// A scroll that can move, an `onWheel` or `onPointer` element that keeps the axis, or a
-    /// pinch with its fingers down.
+    /// pinch or overlapping pen and touch contacts.
     fn keeps_at(&self, x: f32, y: f32, direction: i32, axis: ScrollAxis) -> bool {
         let Some(frame) = self.frame.as_ref() else {
             return false;
@@ -127,6 +127,7 @@ impl ViewInteraction {
                     .is_some_and(|(_, keeps)| keeps[usize::from(!horizontal)])
             })
             || self.touch_pinch()
+            || !self.pen_claim.is_empty()
     }
 
     /// Scrolls the region under the gesture's start, or reports to the `onWheel` element there;

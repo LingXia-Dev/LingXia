@@ -1,5 +1,5 @@
-//! `onReorder` input: a long press (touch) or a moved `reorderHandle` (any pointer) lifts a
-//! child; arrows on a focused handle and the reader's move actions move it one place.
+//! `onReorder` input: a finger or pen holds a child to lift it. Any pointer can drag its
+//! `reorderHandle`. Arrows on a focused handle and the reader's move actions move it one place.
 use super::*;
 use crate::interaction::reorder::Step;
 

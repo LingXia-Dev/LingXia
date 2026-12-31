@@ -233,6 +233,41 @@ fn a_long_press_lifts_a_row_the_others_make_room_and_the_drop_lands_before_the_p
 }
 
 #[test]
+fn a_pen_returns_the_fingers_lifted_row_then_lifts_its_own_by_holding() {
+    let mut rig = Rig::new(false);
+    rig.pointer(PointerPhase::Down, PointerKind::Touch, 20.0);
+    rig.interaction.long_press();
+    rig.pointer(PointerPhase::Move, PointerKind::Touch, 110.0);
+    rig.step(Duration::ZERO, Duration::from_millis(16), 30);
+    assert_eq!(rig.offset("row-a"), 90.0);
+    let pen = Pointer {
+        id: 2,
+        kind: PointerKind::Pen,
+        x: 30.0,
+        y: 60.0,
+        ..Pointer::default()
+    };
+    let (_, effects) = rig.interaction.pointer(pen, rig.page);
+    rig.pointer(PointerPhase::Up, PointerKind::Touch, 110.0);
+    let drops = rig.step(Duration::from_millis(480), Duration::from_millis(16), 60);
+    assert!(drops.is_empty() && rig.interaction.take_dispatch().is_empty());
+    assert!(!rig.interaction.reordering());
+    assert_eq!((rig.offset("row-a"), rig.offset("row-b")), (0.0, 0.0));
+
+    assert!(effects.contains(&Effect::ArmLongPress));
+    rig.interaction.long_press();
+    rig.interaction.pointer(
+        Pointer {
+            phase: PointerPhase::Move,
+            y: 20.0,
+            ..pen
+        },
+        rig.page,
+    );
+    assert_eq!(rig.offset("row-b"), -40.0);
+}
+
+#[test]
 fn a_mouse_lifts_only_by_the_handle_and_a_cancel_puts_the_row_back() {
     let mut rig = Rig::new(false);
     let effects = rig.pointer(PointerPhase::Down, PointerKind::Mouse, 20.0);

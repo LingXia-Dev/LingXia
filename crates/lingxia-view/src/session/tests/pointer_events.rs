@@ -660,6 +660,28 @@ fn a_held_repeat_button_presses_every_100_ms_until_it_lifts_slides_off_or_is_dis
 }
 
 #[test]
+fn a_pen_stops_a_repeating_button_before_the_finger_lifts() {
+    let worker = ViewWorker::spawn("test-pen-repeat").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = page(&platform, &worker, repeat_page(), false);
+    step(&platform, &host, PointerPhase::Down, 20.0, 15.0);
+    host.long_press();
+    platform.settle(&[&host]);
+    run_frames(&platform, &host, 21);
+    assert_eq!(text(&host, "n"), "4");
+    host.pointer(Pointer {
+        id: 2,
+        kind: crate::interaction::view::PointerKind::Pen,
+        x: 160.0,
+        y: 200.0,
+        ..Default::default()
+    });
+    run_frames(&platform, &host, 21);
+    step(&platform, &host, PointerPhase::Up, 20.0, 15.0);
+    assert_eq!(text(&host, "n"), "4");
+}
+
+#[test]
 fn a_repetition_ends_when_the_host_cancels_and_the_next_tap_still_presses() {
     let worker = ViewWorker::spawn("test-repeat-cancel").unwrap();
     let platform = Platform::new(&[&worker]);
@@ -713,4 +735,191 @@ fn a_handler_s_haptics_play_once_with_or_without_a_state_change() {
         "with the frame its change causes"
     );
     assert_eq!(text(&host, "n"), "1");
+}
+
+#[test]
+fn plain_content_claims_both_axes_only_from_overlap_until_the_last_lift() {
+    use crate::interaction::view::PointerKind;
+    let worker = ViewWorker::spawn("test-pen-claim").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = page(
+        &platform,
+        &worker,
+        "function render(){return h('view',{})}",
+        false,
+    );
+    let pen = Pointer {
+        id: 1,
+        kind: PointerKind::Pen,
+        ..Default::default()
+    };
+    let finger = Pointer {
+        id: 2,
+        ..Default::default()
+    };
+    let claim = Effect::Claim { exclusive: true };
+    let release = Effect::Claim { exclusive: false };
+    for (first, second) in [(pen, finger), (finger, pen)] {
+        effects(&host);
+        host.pointer(first);
+        assert!(!effects(&host).contains(&claim));
+        assert!(!host.can_scroll_horizontally_at([10.0, 10.0], -1));
+        assert!(!host.can_scroll_vertically_at([10.0, 10.0], -1));
+        host.pointer(second);
+        let overlap = effects(&host);
+        assert!(overlap.contains(&claim) && !overlap.contains(&release));
+        assert!(host.can_scroll_horizontally_at([10.0, 10.0], -1));
+        host.pointer(Pointer {
+            phase: PointerPhase::Up,
+            ..first
+        });
+        assert!(!effects(&host).contains(&release));
+        assert!(host.can_scroll_vertically_at([10.0, 10.0], -1));
+        host.pointer(Pointer {
+            phase: PointerPhase::Cancel,
+            ..second
+        });
+        assert!(effects(&host).contains(&release));
+        assert!(!host.can_scroll_horizontally_at([10.0, 10.0], -1));
+        assert!(!host.can_scroll_vertically_at([10.0, 10.0], -1));
+    }
+}
+
+#[test]
+fn a_pen_pauses_a_snap_only_when_taking_over_a_touch() {
+    use crate::interaction::view::PointerKind;
+    let worker = ViewWorker::spawn("test-pen-scroll").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = page(
+        &platform,
+        &worker,
+        "function render(){return h('scroll',{style:{height:100,scrollSnapType:'y'}},...Array.from({length:10},(_,i)=>h('view',{key:String(i),'data-testid':'r'+i,style:{height:40,scrollSnapAlign:'start'}})))}",
+        false,
+    );
+    let top = || {
+        host.automation_request(&serde_json::json!({"op":"query","css":"[data-testid=\"r1\"]"}))
+            .unwrap()["rect"]["top"]
+            .as_f64()
+            .unwrap()
+    };
+    let pen = Pointer {
+        id: 2,
+        kind: PointerKind::Pen,
+        x: 50.0,
+        y: 100.0,
+        ..Default::default()
+    };
+    let lift = Pointer {
+        phase: PointerPhase::Up,
+        ..pen
+    };
+    let drag = || {
+        let before = top();
+        send(&host, PointerPhase::Down, 30.0, 80.0);
+        send(&host, PointerPhase::Move, 30.0, 24.0);
+        platform.settle(&[&host]);
+        let held = top();
+        assert_eq!(held, before - 52.0);
+        held
+    };
+    for pen_first in [true, false] {
+        let held = drag();
+        effects(&host);
+        host.pointer(pen);
+        if pen_first {
+            host.pointer(lift);
+        }
+        send(&host, PointerPhase::Move, 30.0, 10.0);
+        run_frames(&platform, &host, 60);
+        assert_eq!(top(), held);
+        host.pointer(Pointer {
+            phase: PointerPhase::Up,
+            x: 60.0,
+            y: 20.0,
+            velocity: [0.0, -900.0],
+            ..Default::default()
+        });
+        if !pen_first {
+            run_frames(&platform, &host, 60);
+            assert_eq!(top(), held);
+            host.pointer(lift);
+        }
+        run_frames(&platform, &host, 60);
+        let sent = effects(&host);
+        assert!(sent.contains(&Effect::StopFling));
+        assert!(!sent.iter().any(|e| matches!(e, Effect::Fling { .. })));
+        assert_eq!(top(), held + 12.0);
+    }
+
+    for takeover in [false, true] {
+        let held = drag();
+        send(&host, PointerPhase::Up, 30.0, 24.0);
+        run_frames(&platform, &host, 11);
+        platform.settle(&[&host]);
+        let moving = top();
+        assert!(moving > held && moving < held + 12.0, "spring in progress");
+        if takeover {
+            send(&host, PointerPhase::Down, 30.0, 80.0);
+        }
+        host.pointer(pen);
+        if takeover {
+            send(&host, PointerPhase::Up, 30.0, 80.0);
+        }
+        run_frames(&platform, &host, 60);
+        assert_eq!(top(), if takeover { moving } else { held + 12.0 });
+        if takeover {
+            host.pointer(lift);
+        } else {
+            let moved = Pointer {
+                phase: PointerPhase::Move,
+                y: 60.0,
+                ..pen
+            };
+            host.pointer(moved);
+            platform.settle(&[&host]);
+            assert_eq!(top(), held + 12.0 - 16.0);
+            host.pointer(Pointer {
+                phase: PointerPhase::Cancel,
+                ..moved
+            });
+        }
+        run_frames(&platform, &host, 60);
+        assert_eq!(top(), held + 12.0);
+    }
+}
+
+#[test]
+fn a_touch_handle_cannot_move_the_selection_after_pen_takeover() {
+    use crate::interaction::view::PointerKind;
+    let worker = ViewWorker::spawn("test-pen-handle").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = page(
+        &platform,
+        &worker,
+        "function render(){return h('text',{style:{userSelect:'text'}},'hello world')}",
+        false,
+    );
+    let identity = host.snapshot().unwrap().frame.nodes[0].identity.to_string();
+    host.set_text_selection(identity.clone(), 0, 5);
+    platform.settle(&[&host]);
+    host.text_handle_drag(true);
+    let pen = Pointer {
+        id: 7,
+        kind: PointerKind::Pen,
+        x: 60.0,
+        y: 200.0,
+        ..Default::default()
+    };
+    host.pointer(pen);
+    host.move_text_selection(identity.clone(), 1, [2.0, 5.0]);
+    host.pointer(Pointer {
+        phase: PointerPhase::Cancel,
+        ..pen
+    });
+    host.move_text_selection(identity, 1, [2.0, 5.0]);
+    platform.settle(&[&host]);
+    assert_eq!(
+        host.snapshot().unwrap().frame.nodes[0].selection_range,
+        Some([0, 5])
+    );
 }

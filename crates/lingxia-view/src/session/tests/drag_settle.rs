@@ -60,6 +60,33 @@ fn while_building(host: &ViewHost<Fake>, ask: impl FnOnce(), meanwhile: impl FnO
 }
 
 #[test]
+fn a_pen_ends_the_fingers_drag_at_its_previous_point() {
+    let worker = ViewWorker::spawn("test-pen-drag").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = page(
+        &platform,
+        &worker,
+        "snapIndex:1,onSnapIndexChange(){at.set('changed')},onDragStart(){at.set('start')},onDragEnd(e){at.set(at.value+' '+e.index+' '+e.velocity)}",
+        false,
+    );
+    finger(&host, PointerPhase::Down, 120.0);
+    finger(&host, PointerPhase::Move, 20.0);
+    platform.settle(&[&host]);
+    assert_eq!(last(&host), ["at start"]);
+    host.pointer(Pointer {
+        id: 2,
+        kind: crate::interaction::view::PointerKind::Pen,
+        x: 160.0,
+        y: 200.0,
+        ..Default::default()
+    });
+    finger(&host, PointerPhase::Up, 20.0);
+    run_frames(&platform, &host, 90);
+    assert_eq!(last(&host), ["at start 1 0"]);
+    assert_eq!(edges(&host, 0).last(), Some(&50.0));
+}
+
+#[test]
 fn a_card_that_comes_to_rest_while_a_frame_builds_stays_there() {
     let mut moved = Vec::new();
     for still in [false, true] {

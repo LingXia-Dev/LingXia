@@ -162,8 +162,15 @@ renders nothing.
 
 ## Fingers and pens
 
-`onPointer` works on a canvas as elsewhere: see [Follow a finger](interaction.md#follow-a-finger). Add
-`multiPointer` to hear every finger. Keep the positions in a `useRef`, and read them in `paintFrame`:
+`onPointer` works on a canvas as elsewhere: see [Follow a finger](interaction.md#follow-a-finger).
+
+**To draw with a pen**, put `onPointer` and `onPinch` on the canvas. Draw while `pointerType` is `pen`,
+and let two fingers move and zoom the paper. A palm on the screen is ignored while the pen is down.
+
+**To hold a tool button with a finger while the pen draws**, wrap the canvas and the button in one
+element with `multiPointer` and `onPointer`, and leave `onPointer` off both.
+
+**For several fingers**, as in a game, add `multiPointer` to the canvas. Keep the positions in a `useRef`, and read them in `paintFrame`:
 
 ```tsx
 import { useRef, type CanvasContext, type CanvasFrame } from '@lingxia/view';

@@ -127,7 +127,7 @@ const EDGE_SWIPE_MAX_HOLD_MS: number = 3000;
 // Edge-swipe back gesture area (system gesture-back is disabled in LingxiaBaseAbility).
 // Exported: each lxapp container lays the same strip over its own Web.
 export const EDGE_BACK_SWIPE_ZONE_WIDTH_VP: number = 40;
-// Within the system's own edge zone back always wins; past it a page scroll under the finger does.
+// Within the system edge zone, defer the page check until the swipe would fire.
 const EDGE_BACK_SYSTEM_ZONE_VP: number = 16;
 const EDGE_BACK_SWIPE_TRIGGER_DISTANCE_VP: number = 18;
 const EDGE_BACK_SWIPE_MAX_VERTICAL_DRIFT_VP: number = 200;
@@ -514,6 +514,10 @@ export struct LxAppNavigation {
         Math.abs(deltaY) <= this.edgeBackSwipeMaxVerticalDriftPx &&
         deltaX > (Math.abs(deltaY) + this.edgeBackSwipeHorizontalTriggerBiasPx)
       ) {
+        if (this.gpuPageScrollsRightAt(trackingTouch)) {
+          this.resetEdgeBackSwipe();
+          return;
+        }
         this.edgeBackSwipeTriggered = true;
         event.stopPropagation();
         if (this.handleSystemBackPress()) {

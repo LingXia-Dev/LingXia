@@ -204,11 +204,11 @@ impl ViewInteraction {
                 let pressed = self.gesture.pressed;
                 self.slider
                     .begin(pressed.and_then(|index| frame.node(index)), point);
-                // On touch a held child lifts; a handle lifts once it moves, under any pointer.
+                // A mouse needs the handle. A pen or finger can also hold the child.
                 let reorder = self
                     .gesture
                     .reorder
-                    .filter(|press| press.handle || event.kind == PointerKind::Touch);
+                    .filter(|press| press.handle || event.kind != PointerKind::Mouse);
                 if let Some(press) = reorder {
                     effects.push(if press.handle {
                         Effect::Claim { exclusive: true }
@@ -728,10 +728,10 @@ impl ViewInteraction {
                     effects.push(Effect::Redraw);
                 }
                 self.end_repeat(&mut effects);
+                self.gesture.dragging = false;
                 if let Some(identity) = self.gesture.drag.clone() {
                     if self.gesture.holding {
                         self.gesture.holding = false;
-                        self.gesture.dragging = false;
                         if let Some(release) = self.drag.release(&identity, 0.0, f32::INFINITY) {
                             self.drag_event("end", release.index, 0.0);
                             effects.push(Effect::Dispatch);
