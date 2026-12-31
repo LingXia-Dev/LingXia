@@ -344,6 +344,63 @@ fn editor_clicks_test_the_release_once_in_logical_coordinates() {
 }
 
 #[test]
+fn the_third_mouse_press_selects_and_drags_whole_paragraphs() {
+    use PointerPhase::*;
+    for field in [
+        r"h('text',{style:{userSelect:'text',whiteSpace:'pre-line',fontSize:14,lineHeight:'20px'}},'ab\none two\nx😀')",
+        r"h('textarea',{value:'ab\none two\nx😀',style:{height:90,padding:0,fontSize:14,lineHeight:'20px'}})",
+    ] {
+        let bench = desktop(field);
+        let host = &bench.host;
+        let mouse = |phase, y| host.pointer(mouse_at(phase, 6.0, y));
+        let selection = || {
+            bench.settle();
+            let snapshot = host.snapshot().unwrap();
+            let node = &snapshot.frame.nodes[0];
+            match &node.input {
+                Some(input) => input.edit.as_ref().map(|edit| edit.selection),
+                None => node.selection_range,
+            }
+        };
+        mouse(Down, 30.0);
+        mouse(Up, 30.0);
+        mouse(Down, 30.0);
+        host.select_word_at([12.0, 60.0]);
+        mouse(Up, 30.0);
+        bench.settle();
+        mouse(Down, 30.0);
+        assert_eq!(selection(), Some([3, 10]), "{field}");
+        mouse(Move, 10.0);
+        assert_eq!(selection(), Some([10, 0]), "{field}");
+        mouse(Move, 50.0);
+        mouse(Up, 50.0);
+        assert_eq!(selection(), Some([3, 14]), "{field}");
+    }
+}
+
+#[test]
+fn the_fourth_mouse_click_clears_the_paragraph_even_if_reported_as_a_double() {
+    use PointerPhase::*;
+    let bench = desktop("h('text',{style:{userSelect:'text'}},'one two three four five')");
+    for (click, expected) in [None, Some([0, 3]), Some([0, 23]), None]
+        .into_iter()
+        .enumerate()
+    {
+        let host = &bench.host;
+        host.pointer(mouse_at(Down, 3.0, 8.0));
+        if click == 1 || click == 3 {
+            host.select_word_at([6.0, 16.0]);
+        }
+        host.pointer(mouse_at(Up, 3.0, 8.0));
+        bench.settle();
+        assert_eq!(
+            host.snapshot().unwrap().frame.nodes[0].selection_range,
+            expected
+        );
+    }
+}
+
+#[test]
 fn a_drag_keeps_its_press_across_lines_and_shift_keeps_the_backwards_anchor() {
     use PointerPhase::*;
     let bench = desktop(

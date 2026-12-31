@@ -190,6 +190,25 @@ impl ViewSession {
         Ok(true)
     }
 
+    pub(super) fn expand_paragraphs(&mut self) {
+        let Some(selection) = self.inputs.text_selection.as_ref() else {
+            return;
+        };
+        let (Some(a), Some(f)) = (
+            self.selectable_index(&selection.anchor.identity),
+            self.selectable_index(&selection.focus.identity),
+        ) else {
+            return;
+        };
+        let backwards = (a, selection.anchor.at) > (f, selection.focus.at);
+        let edge =
+            |end: &TextEnd, last| crate::text::words::paragraph_edge(&end.text, end.at, last);
+        self.set_selection(
+            (a, edge(&selection.anchor, backwards)),
+            (f, edge(&selection.focus, !backwards)),
+        );
+    }
+
     /// Move the anchor (0) or focus (1) end to the text under `point`.
     pub fn move_text_selection(
         &mut self,

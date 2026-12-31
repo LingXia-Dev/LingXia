@@ -92,6 +92,7 @@ impl ViewSession {
         identity: &str,
         from: Option<[f32; 2]>,
         to: [f32; 2],
+        paragraph: bool,
     ) -> Result<bool, String> {
         use crate::text::input::Edit;
         self.check_input_active()?;
@@ -138,20 +139,42 @@ impl ViewSession {
         else {
             return Ok(false);
         };
-        let (token, anchor) = if let Some(from) = from {
+        let input_secure = input.secure;
+        let (token, anchor, state) = if let Some(from) = from {
             let Some([anchor, _]) = hits.hit(identity, from, false) else {
                 return Ok(false);
             };
             let Some(focused) = self.focus_input(commit, identity)? else {
                 return Ok(false);
             };
-            (focused.token, anchor)
+            (focused.token, anchor, focused.state)
         } else {
             let Some((_, token, _)) = self.inputs.connection().filter(|(id, ..)| *id == identity)
             else {
                 return Ok(false);
             };
-            (token, self.inputs.reply(identity, false).state.selection[0])
+            let state = self.inputs.reply(identity, false).state;
+            (token, state.selection[0], state)
+        };
+        let (anchor, focus) = if paragraph {
+            let text = &state.text;
+            let edge = |offset, end| {
+                let byte = crate::text::input::byte_offset(text, offset).ok()?;
+                let at = crate::text::words::paragraph_edge(text, byte, end);
+                Some(text[..at].encode_utf16().count() as u32)
+            };
+            if input_secure {
+                (0, text.encode_utf16().count() as u32)
+            } else {
+                let (Some(a), Some(f)) =
+                    (edge(anchor, anchor > focus), edge(focus, anchor <= focus))
+                else {
+                    return Ok(false);
+                };
+                (a, f)
+            }
+        } else {
+            (anchor, focus)
         };
         self.typing = Default::default();
         let edits = [Edit::FinishComposition, Edit::Selection { anchor, focus }];

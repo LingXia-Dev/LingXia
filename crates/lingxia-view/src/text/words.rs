@@ -1,6 +1,18 @@
 //! Word selection that never lands on the space between words.
 use std::ops::Range;
 
+/// The hard line containing byte `at`, excluding its break.
+pub(crate) fn paragraph_edge(text: &str, at: usize, end: bool) -> usize {
+    let breaks = ['\r', '\n', '\u{2028}', '\u{2029}'];
+    if end {
+        at + text[at..].find(breaks).unwrap_or(text.len() - at)
+    } else {
+        text[..at]
+            .rsplit_once(breaks)
+            .map_or(0, |(_, tail)| at - tail.len())
+    }
+}
+
 /// `range` from a word hit, or the word nearest `at` when the hit is only whitespace.
 pub(crate) fn snap(text: &str, range: Range<usize>, at: usize) -> Range<usize> {
     let gap = text.get(range.clone()).unwrap_or("");
