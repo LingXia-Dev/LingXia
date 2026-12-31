@@ -251,3 +251,22 @@ test('a paragraph of 300 styled runs renders whole', async () => {
   assert.ok(textOf(paragraph).startsWith('b0 i0 b1') && textOf(paragraph).endsWith('b149 i149'), textOf(paragraph).slice(0, 40));
   assert.equal(paragraph.children.length, 599, 'the 300 marks and the 299 spaces between, each its own run');
 });
+
+test('a heading stands nearer the text it opens than the text above it, and starts its box flush', async () => {
+  const render = size => renderPage(`
+    import { Markdown } from '@liulidesign/core/Markdown';
+    export function render() {
+      return <page><Markdown size="${size}" source={'# One\\n\\nText\\n\\n## Two\\n\\nText\\n\\n### Three\\n\\nText\\n\\n> # Quoted\\n\\n# Last'} data-testid="md" /></page>;
+    }`);
+  const spaces = screen => {
+    const root = screen.getByTestId('md');
+    return screen.queryAll(node => node.props.role === 'heading' && node.parent === root)
+      .map(node => [root.props.rowGap ?? root.props.gap, node.props.marginTop ?? 0, node.props.marginBottom ?? 0])
+      .map(([gap, top, bottom]) => [gap + top, gap + bottom]);
+  };
+  const md = spaces(await render('md'));
+  assert.deepEqual(md, [[12, 8], [24, 8], [16, 8], [24, 12]], 'the first has nothing above it, the last nothing below');
+  const quoted = (await render('md')).getByText('Quoted');
+  assert.equal((quoted.props.marginTop ?? 0) + (quoted.props.marginBottom ?? 0), 0);
+  for (const [index, [above, below]] of spaces(await render('sm')).entries()) assert.ok(above <= md[index][0] && below <= md[index][1], `${index}`);
+});

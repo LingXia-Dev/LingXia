@@ -65,10 +65,12 @@ export function Markdown({
     return out;
   };
 
-  const block = (each: MarkdownBlock, key: string): Child => {
+  const column = (blocks: readonly MarkdownBlock[]) => blocks.map((each, index) => block(each, String(index), index === 0, index === blocks.length - 1));
+  const block = (each: MarkdownBlock, key: string, isFirst: boolean, isLast: boolean): Child => {
     if (each.type === 'heading') {
       const level = Math.min(6, topHeadingLevel + each.level - 1) as 1 | 2 | 3 | 4 | 5 | 6;
-      return <text key={key} dir="auto" role="heading" aria-level={level} className={cx(r.heading.base, isTightTitle(plainText(each.runs)) && titleRecipe.tight, r.heading.level[Math.min(4, each.level) as 1 | 2 | 3 | 4])}>{inline(each.runs)}</text>;
+      const step = Math.min(4, each.level) as 1 | 2 | 3 | 4;
+      return <text key={key} dir="auto" role="heading" aria-level={level} className={cx(r.heading.base, isTightTitle(plainText(each.runs)) && titleRecipe.tight, r.heading.level[step], !isFirst && r.heading.above[size][step], !isLast && r.heading.below[size])}>{inline(each.runs)}</text>;
     }
     // Each block reads in its own text's direction: an English agreement on a Hebrew
     // page keeps its full stops at the end, as the Web's `dir="auto"` does.
@@ -76,7 +78,7 @@ export function Markdown({
     if (each.type === 'image') return <MarkdownImage key={key} src={each.src} alt={each.alt} className={cx(r.paragraph.base, r.paragraph.size[size])} />;
     if (each.type === 'rule') return <view key={key} aria-hidden className={r.rule.base} />;
     // A quote's bar stands on the side its own text starts, like a list's markers.
-    if (each.type === 'quote') return <view key={key} dir="auto" className={r.quote.base}>{each.blocks.map((inner, index) => block(inner, String(index)))}</view>;
+    if (each.type === 'quote') return <view key={key} dir="auto" className={r.quote.base}>{column(each.blocks)}</view>;
     if (each.type === 'code') {
       const language = each.language || undefined;
       return (
@@ -109,7 +111,7 @@ export function Markdown({
                     </view>
                   </view>
                 )}
-              <view className={r.itemBody.base}>{item.blocks.map((inner, at) => block(inner, String(at)))}</view>
+              <view className={r.itemBody.base}>{column(item.blocks)}</view>
             </view>
           ))}
         </view>
@@ -128,7 +130,7 @@ export function Markdown({
 
   return (
     <view data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, r.root.size[size], userSelect === 'text' && r.root.selectable, className)}>
-      {blocks.map((each, index) => block(each, String(index)))}
+      {column(blocks)}
       {notes.length > 0 && (
         // The notes close the text, after a short hairline, numbered as their references are.
         <view role="list" aria-label={liuliText('@liuli.markdown.notes')} data-testid={testId && `${testId}-notes`} className={r.notes.base}>
