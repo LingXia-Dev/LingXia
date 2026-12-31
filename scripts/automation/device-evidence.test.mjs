@@ -115,8 +115,11 @@ test('GPU loss and panic stay visible even if the presenter recovers and all ass
     { ...error('VIEW_CANVAS: expected fixture'), expected: true },
   ] };
   const report = { cases: [{ id: 'TYPEAHEAD', status: 'passed', page_health: health }],
-    page_health: { outside: [{ after: 'last', event: error('VIEW_GPU_LOST: lost between tests') }] } };
+    page_health: { outside: [
+      { after: 'last', event: error('VIEW_GPU_LOST: lost between tests') },
+      { after: 'reset', event: error("Device with 'LingXia UI' label lost at /private/path. Out of memory. Adapter: Mali") },
+    ] } };
   const problems = deviceProblems({}, report, '0', 'a'.repeat(40), 'harmony');
   assert.deepEqual(problems.filter(p => /^(TYPEAHEAD|after )/.test(p)),
-    ['TYPEAHEAD gpu_lost', 'TYPEAHEAD native_panic', 'TYPEAHEAD frame_gap', 'after last gpu_lost']);
+    ['TYPEAHEAD gpu_lost', 'TYPEAHEAD native_panic', 'TYPEAHEAD frame_gap', 'after last gpu_lost', 'after reset gpu_lost']);
 });

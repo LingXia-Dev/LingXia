@@ -6,7 +6,7 @@ export function deviceHealth(report) {
     if (event.expected || event.opted_out || event.late) return;
     let kind = event.kind;
     if (kind === 'error_log' && event.source === 'Native') {
-      if (/^VIEW_GPU_LOST:|Device is lost\b/.test(event.message)) kind = 'gpu_lost';
+      if (/^VIEW_GPU_LOST:|^Device with .+ label lost at |Device is lost\b/.test(event.message)) kind = 'gpu_lost';
       else if (/^RUST PANIC/.test(event.message)) kind = 'native_panic';
     }
     incidents.push({ id, kind, runMs: event.run_ms, gapMs: event.gap_ms });
