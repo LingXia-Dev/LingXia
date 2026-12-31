@@ -449,7 +449,7 @@ return (
 - Check `state`: any frame of the document can reach the callback. The site must get
   there by a link, a redirect or a script. A form sent there ends the flow too; you get
   the address, not the form's fields.
-- The flow is not bound to `security.network.trustedDomains`, but every
+- The flow is not bound to the hosts granted to the lxapp, but every
   navigation is https (http too in a dev session). It has no camera, microphone, file picker
   (Windows, and iOS before 18.4, still show theirs), download or `window.opener`, and no location except on Apple's systems, which do
   not ask the host. Each tap or key in it lets one link open another app;

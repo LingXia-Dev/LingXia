@@ -5022,7 +5022,7 @@ impl LxApp {
             .unwrap_or_default()
     }
 
-    /// Network domains the host granted this lxapp (`security.network.trustedDomains`).
+    /// Hosts the registry or the product's `lingxia.yaml` granted this lxapp.
     pub fn trusted_network_domains(&self) -> Vec<String> {
         self.host_permissions.domains()
     }

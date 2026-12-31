@@ -17,14 +17,14 @@ Every Tailwind variant, tested against the native lowering. Supported variants m
 | `odd:` | any element |
 | `even:` | any element |
 | `indeterminate:` | any element |
-| `read-only:` | `<button>` `<input>` `<textarea>` `<checkbox>` `<switch>` with `readOnly`; replaces the whole class cascade, below `disabled:` |
+| `read-only:` | `<button>` `<input>` `<textarea>` `<checkbox>` `<switch>` with `readOnly`; any property, laid over the other classes, unless it is disabled; `active:` does not apply then |
 | `empty:` | any element |
 | `focus-within:` | any element; while it or a descendant has focus; paint only |
 | `hover:` | any element, while a mouse, stylus or trackpad is over it; paint only |
 | `focus:` | `<input>` `<textarea>` `<select>`; paint only |
 | `focus-visible:` | `<view>` `<popover>` `<text>` `<button>` `<scroll>` `<List>` `<image>` `<input>` `<textarea>` `<checkbox>` `<switch>` `<slider>` `<dialog>` `<vector>` `<link>` `<select>` `<video>` `<webview>`; while focused from a key, switch or assistive tool (editors on any focus); paint only |
 | `active:` | `<button>` `<checkbox>` `<switch>` `<slider>` `<link>`; paint only |
-| `disabled:` | `<button>` `<input>` `<textarea>` `<checkbox>` `<switch>` `<slider>` `<link>` `<select>`; also matches `aria-disabled`; replaces the whole class cascade |
+| `disabled:` | `<button>` `<input>` `<textarea>` `<checkbox>` `<switch>` `<slider>` `<link>` `<select>`; also matches `aria-disabled`; any property, laid over the other classes; `hover:` and `active:` do not apply then |
 | `has:` | any element, alone; `has-checked:` (a descendant checkbox or switch that reads checked, bound or not), `has-disabled:` (a disabled descendant) and `has-focus:`; paint only |
 | `data:` | any element; matches its own `data-*` prop (`data-active:`, `data-[state=open]:`), layout included |
 | `motion-safe:` | any element |

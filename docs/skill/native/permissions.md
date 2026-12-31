@@ -10,8 +10,8 @@ stay on platform flows. Session classes (Control app vs guest) are separate:
 
 ## Model
 
-- **Default allow.** Without a grant an lxapp has the public network and every
-  privilege class (`downloads`, `automation`, `host`, …). That
+- **Default allow.** Without a grant an lxapp has the public network, and the registry
+  refuses it no privilege class (`downloads`, `automation`, `host`, …). That
   covers no provider, an unknown app, an unreachable registry, and a record
   without `permissions`.
 - **A grant restricts.** Each half (`network`, `privileges`) is independent:
@@ -19,9 +19,10 @@ stay on platform flows. Session classes (Control app vs guest) are separate:
 - **The Control app** is never looked up; the host vouched for it by loading it.
   A package `appId` cannot claim Control app trust. The Runner's project is a guest,
   even in the Control app slot.
-- **Some privileges need more.** `lx.network.download(url, { to: "downloads" })` also needs the
-  native `AppResourceGrant::Downloads`
-  ([`issue_app_resource_grants`](./development.md#host-addon)); app-owned
+- **Three privileges need more.** `downloads`, `automation` and `host` also need the native
+  grant `AppResourceGrant::Downloads`, `Automation` or `AutomationHost`, which the product's
+  [`issue_app_resource_grants`](./development.md#host-addon) issues; without it the call is
+  refused. Downloads: only `lx.network.download(url, { to: "downloads" })`; app-owned
   downloads need only the network.
 - Non-public addresses stay blocked either way (local fixtures need an active
   dev session).

@@ -334,8 +334,8 @@ function variants(schema, system, rules) {
     thumb: '`<slider>` and `<switch>`; its thumb: `bg-*`, `size-*`, `rounded-*`, `border-*`, `shadow-*`, `ring-*` (with `ring-offset-*`, `inset-ring-*`), `scale-*`; after a state like the track' };
   const admission = {
     focus: `${on('focus')}; paint only`, 'focus-visible': `${on('focusVisible')}; while focused from a key, switch or assistive tool (editors on any focus); paint only`, active: `${on('pressed')}; paint only`,
-    hover: 'any element, while a mouse, stylus or trackpad is over it; paint only', disabled: `${disableable}; also matches \`aria-disabled\`; replaces the whole class cascade`,
-    'read-only': `${readOnly} with \`readOnly\`; replaces the whole class cascade, below \`disabled:\``,
+    hover: 'any element, while a mouse, stylus or trackpad is over it; paint only', disabled: `${disableable}; also matches \`aria-disabled\`; any property, laid over the other classes; \`hover:\` and \`active:\` do not apply then`,
+    'read-only': `${readOnly} with \`readOnly\`; any property, laid over the other classes, unless it is disabled; \`active:\` does not apply then`,
     placeholder: `editors; \`text-*\` color only`,
     dark: 'any element; not on colors, which follow appearance',
     backdrop: '`<dialog>`, a `mode="auto"` popover (clear unless styled) and a popover with `spotlight`; styles its scrim, which fades in and out with a dialog that has `starting:`/`exit:` styles, on its timing; `backdrop:starting:`/`backdrop:exit:` (paint only) and `backdrop:duration-*`/`ease-*`/`delay-*` change that',

@@ -326,7 +326,7 @@ fn build_content_security_policy() -> String {
         "default-src 'self' lx: lingxia:".to_string(),
         // View passive content (images, media) loads over any https origin;
         // active network (connect, script, worker, frame) stays closed and
-        // Logic network is gated by host trustedDomains.
+        // Logic network is gated by the hosts granted to the lxapp.
         "img-src 'self' lx: lingxia: data: blob: https:".to_string(),
         "media-src 'self' lx: lingxia: data: blob: https:".to_string(),
         build_connect_src_policy(),

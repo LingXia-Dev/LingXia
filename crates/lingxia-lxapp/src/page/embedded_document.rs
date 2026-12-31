@@ -510,7 +510,9 @@ impl LoadPolicy {
 }
 
 fn not_trusted(host: &str) -> String {
-    format!("{host} is not granted: add it to this lxapp's `security.network.trustedDomains`")
+    format!(
+        "{host} is not granted to this lxapp: its hosts come from the app registry, or for a bundled lxapp from `resources.bundles[].permissions.network` in lingxia.yaml"
+    )
 }
 
 pub(super) fn answered_with_download() -> EmbeddedSourceError {

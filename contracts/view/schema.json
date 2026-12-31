@@ -907,7 +907,7 @@
     "onFullscreenChange": "Called when it enters or leaves full screen.",
     "handlesDrags": "The web page handles its own drags (a map, a canvas); a drag starting on it never passes to the page.",
     "onMessage": "Called with what the web page posts through `window.lingxia.postMessage`.",
-    "onBlocked": "Called with a navigation the host canceled: outside trustedDomains, or not https.",
+    "onBlocked": "Called with a navigation the host canceled: outside the hosts granted to the lxapp, or not https.",
     "onAdjust": "Takes one step, up or down, from an arrow key on the element's axis or a screen reader's adjust; with `aria-valuenow`, the element is a keyboard stop.",
     "keepFocus": "A press leaves the focused editor editing: its caret, selection and keyboard stay, as a format bar above the keyboard needs.",
     "repeat": "Held, it presses again and again, as a held key repeats: once the press is held for the system's long-press time, then every 100 ms until it lifts or slides off, and that release presses nothing more. A held Enter or Space repeats at the keyboard's own rate. For a stepper's minus and plus.",
