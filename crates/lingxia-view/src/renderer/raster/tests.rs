@@ -249,6 +249,48 @@ fn text_draws_ink_and_bold_draws_more_of_it() {
     }
 }
 
+/// Turned, and in a font that only the platform outlines, a bold the face lacks is as bold.
+#[test]
+fn a_bold_the_face_lacks_is_bolder_however_its_outlines_are_drawn() {
+    crate::text::outlines::outline_squares();
+    let own = include_bytes!("../../session/tests/wide.ttf").to_vec();
+    // The same font with its outlines under a tag only a platform reads.
+    let mut outlined = own.clone();
+    let tables = usize::from(u16::from_be_bytes([own[4], own[5]]));
+    let (records, _) = outlined[12..12 + 16 * tables].as_chunks_mut::<16>();
+    let glyf = records.iter_mut().find(|r| r.starts_with(b"glyf")).unwrap();
+    glyf[..4].copy_from_slice(&crate::text::fonts::HIDDEN_HVGL);
+    records.sort();
+    for (font, platform) in [(own, false), (outlined, true)] {
+        let ink = |weight: u16, turned: u16| {
+            let mut page = ViewSession::new(&crate::session::tests::source(&format!(
+                "configureFonts([{{family:'Wide',src:'wide.ttf'}}]);\
+                 function render(){{return h('view',{{style:{{width:120,height:120,padding:30,alignItems:'flex-start',backgroundColor:'#ffffff'}}}},\
+                 h('text',{{style:{{fontFamily:'Wide',fontSize:36,fontWeight:{weight},color:'#000000',rotate:{turned}}}}},'m'))}}"
+            )))
+            .unwrap();
+            page.register_font("Wide", font.clone()).unwrap();
+            let frame = page.layout(120, 120, 1.0).unwrap();
+            assert!(frame.commands.iter().any(|paint| matches!(paint,
+                crate::scene::paint::Paint::Text { font: drawn, .. }
+                    if drawn.data.data() == &font[..]
+                        && crate::text::outlines::external(drawn) == platform)));
+            let pixels = frame.rasterize().unwrap().pixels;
+            let drawn = pixels.data_as_u8_slice().as_chunks::<4>().0;
+            drawn.iter().map(|p| f64::from(255 - p[0])).sum::<f64>()
+        };
+        let [regular, bold] = [400, 700].map(|weight| ink(weight, 0));
+        assert!(bold > regular * 1.04, "{platform}: {regular} {bold}");
+        for (weight, upright) in [(400, regular), (700, bold)] {
+            let turned = ink(weight, 30);
+            assert!(
+                (turned / upright - 1.0).abs() < 0.015,
+                "{platform} {weight}: {upright}, turned {turned}"
+            );
+        }
+    }
+}
+
 #[test]
 fn clipped_text_shows_the_gradient_only_through_its_glyphs() {
     for scale in SCALES {

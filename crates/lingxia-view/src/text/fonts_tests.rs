@@ -181,8 +181,8 @@ fn hide_hvgl_renames_the_record_in_every_face() {
 /// and draws through the platform's outlines.
 #[test]
 fn an_hvgl_face_shapes_and_draws_through_platform_outlines() {
-    use crate::text::outlines::{self, GlyphOutlines};
-    use kurbo::{BezPath, Rect, Shape};
+    use crate::text::outlines;
+    use kurbo::Shape;
     let path = Path::new(
         "/System/Library/PrivateFrameworks/FontServices.framework/Versions/A/Resources/Reserved/PingFangUI.ttc",
     );
@@ -193,20 +193,7 @@ fn an_hvgl_face_shapes_and_draws_through_platform_outlines() {
     assert!(postscript_name(&data, 0).is_some());
     // CoreText names an instance of the variable face, not the face the file lists.
     let postscript = "PingFangSC-Regular".to_owned();
-    struct Square;
-    impl GlyphOutlines for Square {
-        fn outline(
-            &self,
-            _: &outlines::FontData,
-            file: Option<&Path>,
-            _: u16,
-            _: &[i16],
-        ) -> Option<BezPath> {
-            file?;
-            Some(Rect::new(0.0, 0.0, 1000.0, 1000.0).to_path(0.1))
-        }
-    }
-    outlines::set_glyph_outlines(Box::new(Square));
+    outlines::outline_squares();
     let mut fonts = FontContext {
         collection: Collection::new(CollectionOptions {
             shared: false,
@@ -232,6 +219,10 @@ fn an_hvgl_face_shapes_and_draws_through_platform_outlines() {
                     outlines::external(&font),
                     "PingFang UI outlines through the platform"
                 );
+                assert!(
+                    outlines::files().contains_key(&font.data.id()),
+                    "the platform is told its file"
+                );
                 let glyphs: Vec<_> = run
                     .glyphs()
                     .map(|g| crate::text::Glyph {
@@ -241,7 +232,7 @@ fn an_hvgl_face_shapes_and_draws_through_platform_outlines() {
                     })
                     .collect();
                 assert!(glyphs.iter().all(|g| g.id != 0), "no notdef glyphs");
-                let path = outlines::run_path(&font, 16.0, &[], 0.0, &glyphs).unwrap();
+                let path = outlines::run_path(&font, 16.0, &[], 0.0, false, &glyphs).unwrap();
                 assert!(path.bounding_box().width() > 0.0);
                 drawn += glyphs.len();
             }
@@ -254,8 +245,7 @@ fn an_hvgl_face_shapes_and_draws_through_platform_outlines() {
 #[test]
 #[ignore = "measurement: cargo test -p lingxia-view --lib outlined_run -- --ignored --nocapture"]
 fn outlined_run_cost() {
-    use crate::text::outlines::{self, GlyphOutlines};
-    use kurbo::{BezPath, Rect, Shape};
+    use crate::text::outlines;
     let path = Path::new(
         "/System/Library/PrivateFrameworks/FontServices.framework/Versions/A/Resources/Reserved/PingFangUI.ttc",
     );
@@ -263,19 +253,7 @@ fn outlined_run_cost() {
         eprintln!("skipped: no PingFang UI on this host");
         return;
     }
-    struct Square;
-    impl GlyphOutlines for Square {
-        fn outline(
-            &self,
-            _: &outlines::FontData,
-            _: Option<&Path>,
-            _: u16,
-            _: &[i16],
-        ) -> Option<BezPath> {
-            Some(Rect::new(0.0, 0.0, 1000.0, 1000.0).to_path(0.1))
-        }
-    }
-    outlines::set_glyph_outlines(Box::new(Square));
+    outlines::outline_squares();
     let mut fonts = FontContext {
         collection: Collection::new(CollectionOptions {
             shared: false,
@@ -315,7 +293,7 @@ fn outlined_run_cost() {
         .collect();
     let encode = || {
         for (font, glyphs) in &runs {
-            outlines::run_path(font, 16.0, &[], 0.0, glyphs).unwrap();
+            outlines::run_path(font, 16.0, &[], 0.0, false, glyphs).unwrap();
         }
     };
     encode();

@@ -21,7 +21,7 @@ pub trait GlyphOutlines: Send + Sync {
     ) -> Option<BezPath>;
 }
 
-fn files() -> std::sync::MutexGuard<'static, HashMap<u64, std::path::PathBuf>> {
+pub(super) fn files() -> std::sync::MutexGuard<'static, HashMap<u64, std::path::PathBuf>> {
     static FILES: OnceLock<Mutex<HashMap<u64, std::path::PathBuf>>> = OnceLock::new();
     FILES
         .get_or_init(Default::default)
@@ -39,6 +39,24 @@ static PROVIDER: OnceLock<Box<dyn GlyphOutlines>> = OnceLock::new();
 /// Installs the platform's outlines; the first call wins.
 pub fn set_glyph_outlines(provider: Box<dyn GlyphOutlines>) {
     let _ = PROVIDER.set(provider);
+}
+
+/// A platform whose every glyph is a square of a thousand units.
+#[cfg(test)]
+pub(crate) fn outline_squares() {
+    struct Squares;
+    impl GlyphOutlines for Squares {
+        fn outline(
+            &self,
+            _: &FontData,
+            _: Option<&std::path::Path>,
+            _: u16,
+            _: &[i16],
+        ) -> Option<BezPath> {
+            Some(kurbo::Rect::new(0.0, 0.0, 1000.0, 1000.0).to_path(0.1))
+        }
+    }
+    set_glyph_outlines(Box::new(Squares));
 }
 
 /// Glyph paths kept per face; past it the least recently used quarter goes.
@@ -164,12 +182,19 @@ fn placement(glyph: &Glyph, size: f32, units_per_em: f64, skew: f64) -> Affine {
         * Affine::scale_non_uniform(scale, -scale)
 }
 
+/// A glyph's outline grown by `reach` on every side, as synthesized bold draws it.
+pub(crate) fn grown(path: &BezPath, reach: f64) -> BezPath {
+    let grow = kurbo::Diagonal2::new(reach, reach);
+    kurbo::expand_path(path, grow, kurbo::Join::Miter, 4.0, reach * 0.1)
+}
+
 /// The run's glyphs as one path in run coordinates; `None` without platform outlines.
 pub(crate) fn run_path(
     font: &parley::FontData,
     size: f32,
     coords: &[i16],
     skew: f64,
+    embolden: bool,
     glyphs: &[Glyph],
 ) -> Option<BezPath> {
     let provider = PROVIDER.get()?;
@@ -196,6 +221,15 @@ pub(crate) fn run_path(
         };
         let Some(path) = path.or_else(|| outline(provider.as_ref(), font, gid, coords)) else {
             continue;
+        };
+        let path = if embolden {
+            // The reach is of the size: the same share of an em in the font's own units.
+            Arc::new(grown(
+                &path,
+                f64::from(crate::scene::paint::embolden_reach(units as f32)),
+            ))
+        } else {
+            path
         };
         let placement = placement(glyph, size, units, skew);
         run.extend(path.elements().iter().map(|element| placement * *element));
@@ -237,11 +271,13 @@ impl skrifa::outline::OutlinePen for Pen {
 
 /// The run's glyph outlines as one path in run coordinates, from any face: the font's own
 /// outlines, else the platform's. Colour and bitmap glyphs give only what outline they have.
+/// `embolden` grows them as the renderers grow a text's.
 pub(crate) fn glyph_path(
     font: &parley::FontData,
     size: f32,
     coords: &[i16],
     skew: f64,
+    embolden: bool,
     glyphs: &[Glyph],
 ) -> Option<BezPath> {
     use skrifa::{
@@ -250,7 +286,7 @@ pub(crate) fn glyph_path(
         outline::DrawSettings,
     };
     if external(font) {
-        return run_path(font, size, coords, skew, glyphs);
+        return run_path(font, size, coords, skew, embolden, glyphs);
     }
     let face = FontRef::from_index(font.data.as_ref(), font.index).ok()?;
     let coords: Vec<NormalizedCoord> = coords
@@ -268,6 +304,10 @@ pub(crate) fn glyph_path(
         if outline.draw(settings, &mut pen).is_err() {
             continue;
         }
+        if embolden {
+            let reach = crate::scene::paint::embolden_reach(size);
+            pen.0 = grown(&pen.0, f64::from(reach));
+        }
         // Drawn in pixels already: one pixel per unit.
         let placed = placement(glyph, size, f64::from(size), skew) * pen.0;
         run.extend(placed.elements().iter().copied());
@@ -275,7 +315,7 @@ pub(crate) fn glyph_path(
     (!run.elements().is_empty()).then_some(run)
 }
 
-/// Ink bounds of the run, `[x0, y0, x1, y1]`, from the outlines.
+/// Ink bounds of the run, `[x0, y0, x1, y1]`, from the outlines before they are made bold.
 pub(crate) fn run_ink(
     font: &parley::FontData,
     size: f32,
@@ -283,7 +323,7 @@ pub(crate) fn run_ink(
     skew: f64,
     glyphs: &[Glyph],
 ) -> Option<[f32; 4]> {
-    let bounds = run_path(font, size, coords, skew, glyphs)?.bounding_box();
+    let bounds = run_path(font, size, coords, skew, false, glyphs)?.bounding_box();
     Some([
         bounds.x0 as f32,
         bounds.y0 as f32,

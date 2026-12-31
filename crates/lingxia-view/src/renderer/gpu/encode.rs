@@ -712,7 +712,7 @@ impl DisplayList {
                     ink,
                     gradient,
                 } => {
-                    let embolden = crate::renderer::paint_common::font_embolden(*size, *embolden);
+                    let grow = crate::renderer::paint_common::font_embolden(*size, *embolden);
                     // `bg-clip-text`: the glyphs are a coverage mask the gradient is drawn through.
                     let clipped = gradient.as_ref().zip(crate::scene::paint::clip_text_box(
                         *ink, glyphs, *size, *skew,
@@ -724,9 +724,14 @@ impl DisplayList {
                         context.set_paint(AlphaColor::<Srgb>::from_rgba8(*r, *g, *b, *a));
                     }
                     if crate::text::outlines::external(font) {
-                        if let Some(path) =
-                            crate::text::outlines::run_path(font, *size, coordinates, *skew, glyphs)
-                        {
+                        if let Some(path) = crate::text::outlines::run_path(
+                            font,
+                            *size,
+                            coordinates,
+                            *skew,
+                            *embolden,
+                            glyphs,
+                        ) {
                             context.fill_path(&path);
                         }
                     } else if let Some(resources) = cache.atlas.as_deref_mut() {
@@ -736,7 +741,7 @@ impl DisplayList {
                             // upright one's entry.
                             .atlas_cache(*skew == 0.0)
                             .font_size(*size)
-                            .font_embolden(embolden)
+                            .font_embolden(grow)
                             .glyph_transform(Affine::new([1.0, 0.0, -*skew, 1.0, 0.0, 0.0]))
                             .normalized_coords(coordinates)
                             .fill_glyphs(glyphs.iter().copied().map(glifo::Glyph::from))
@@ -755,7 +760,7 @@ impl DisplayList {
                             },
                         )
                         .font_size(*size)
-                        .font_embolden(embolden)
+                        .font_embolden(grow)
                         .glyph_transform(Affine::new([1.0, 0.0, -*skew, 1.0, 0.0, 0.0]))
                         .normalized_coords(coordinates)
                         .fill_glyphs(glyphs.iter().copied().map(glifo::Glyph::from))

@@ -290,6 +290,7 @@ pub(crate) fn shape_canvas(
                 run.font_size(),
                 &coords,
                 skew,
+                crate::text::outlines::emboldens(run),
                 &glyphs,
             ) {
                 outline.extend(path.elements().iter().copied());

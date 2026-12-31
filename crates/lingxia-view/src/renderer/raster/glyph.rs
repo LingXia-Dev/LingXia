@@ -224,20 +224,24 @@ impl Run<'_> {
 }
 
 /// `glyphs` (id and origin, in the run's space) of `font` at `size` as one path, for a
-/// transform that does not keep glyphs upright.
+/// transform that does not keep glyphs upright. Each grows by `embolden`.
 pub(crate) fn run_path(
     font: &parley::FontData,
     size: f32,
     coords: &[i16],
     skew: f64,
+    embolden: f32,
     glyphs: impl Iterator<Item = (u32, f32, f32)>,
 ) -> Option<BezPath> {
     let outlines = Outlines::new(font, coords)?;
     let mut run = BezPath::new();
     for (gid, x, y) in glyphs {
-        let Some(path) = outlines.path(gid, size) else {
+        let Some(mut path) = outlines.path(gid, size) else {
             continue;
         };
+        if embolden > 0.0 {
+            path = crate::text::outlines::grown(&path, f64::from(embolden));
+        }
         let place = Affine::translate((f64::from(x), f64::from(y)))
             * Affine::new([1.0, 0.0, -skew, 1.0, 0.0, 0.0])
             * Affine::FLIP_Y;

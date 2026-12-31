@@ -1066,13 +1066,14 @@ fn draw_text(painter: &mut Painter, transform: Affine, text: Text) {
         }
         _ => {
             let path = if external {
-                crate::text::outlines::run_path(font, size, coords, skew, glyphs)
+                crate::text::outlines::run_path(font, size, coords, skew, embolden, glyphs)
             } else {
                 glyph::run_path(
                     font,
                     size,
                     coords,
                     skew,
+                    if embolden { embolden_reach(size) } else { 0.0 },
                     glyphs.iter().map(|g| (g.id, g.x, g.y)),
                 )
             };
