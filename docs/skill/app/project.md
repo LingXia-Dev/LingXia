@@ -306,12 +306,11 @@ A campaign screen after launch: [Launch screen](../native/splash.md).
   smaller CPU-only build.
 
 With `gpu: false` on any platform (`macos`, `windows`, `ios`, `harmony`, or
-CPU-only `android` ABIs), glass is always solid, and WebGPU, `<video>` and a View
-page's `<webview>` are unavailable (`android` still shows `<webview>` and plays
-video files, not pushed streams); WebView pages work. The build warns about pages
-that use them. Handle it there: `requestAdapter()` resolves to null, and the
-elements report `E_NOT_SUPPORTED` to `onError`. On desktop `lx.media.preview`
-of videos only rejects with it too. With the GPU renderer built in, a device
+CPU-only `android` ABIs), glass is always solid, and WebGPU and `<video>` are
+unavailable (`android` still plays video files, not pushed streams); WebView pages
+and `<webview>` work. The build warns about pages that use either. Handle it
+there: `requestAdapter()` resolves to null, and the video reports `E_NOT_SUPPORTED`
+to `onError`. On desktop `lx.media.preview` of videos only rejects with it too. With the GPU renderer built in, a device
 whose GPU fails draws on the CPU by itself. For lightweight apps (such as tray
 apps), leaving `capabilities.webview` off is also recommended (the CLI does not
 auto-couple `gpu` with `webview`).

@@ -1205,18 +1205,6 @@ impl HostEvents for HarmonyAdapter {
         log::debug!(target: "lingxia_view", "{message}");
     }
     fn sync_webviews(&self, mounts: &[lingxia_view::scene::webview::WebViewMount]) {
-        #[cfg(feature = "gpu")]
-        let gpu_unavailable = *lock(&self.target) == Target::Unavailable;
-        #[cfg(not(feature = "gpu"))]
-        let gpu_unavailable = true;
-        if gpu_unavailable && let Some(host) = self.host.get().and_then(WeakViewHost::upgrade) {
-            host.refuse_webviews(
-                mounts,
-                lingxia_view::WebViewFailure::Unsupported,
-                lingxia_view::WebViewFailure::NO_COMPOSITION,
-            );
-            return;
-        }
         let want_texture = !mounts.is_empty();
         if self.texture.swap(want_texture, Ordering::AcqRel) != want_texture {
             let token = self.token;

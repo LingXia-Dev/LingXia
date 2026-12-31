@@ -295,6 +295,7 @@ fn clear(page: isize) {
         }
     }
     crate::composition::clip_above(page, None);
+    crate::cut_out::clip_above(page, None);
 }
 
 /// Whether `page` shows a panel over all of it: a failed page that presents no frames.
@@ -466,7 +467,9 @@ pub(crate) fn layout(page: isize) {
         let _ = InvalidateRect(Some(HWND(window as *mut _)), None, true);
     }
     // The page's frames compose above its child windows; they stop where the panel starts.
-    crate::composition::clip_above(page, Some((height - panel_height) as f32));
+    let panel_top = Some((height - panel_height) as f32);
+    crate::composition::clip_above(page, panel_top);
+    crate::cut_out::clip_above(page, panel_top);
 }
 
 fn page_of_panel(window: HWND) -> Option<isize> {

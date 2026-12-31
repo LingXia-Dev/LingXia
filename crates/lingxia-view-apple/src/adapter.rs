@@ -55,7 +55,7 @@ pub struct AppleAdapter {
 }
 
 impl AppleAdapter {
-    /// Whether the GPU draws the page: only then do web views and videos show in it.
+    /// Whether the GPU draws the page: only then do videos show in it.
     fn composes(&self) -> bool {
         #[cfg(feature = "gpu")]
         let composes = *self.target.lock().unwrap_or_else(|p| p.into_inner())
@@ -356,19 +356,19 @@ fn rasterize(host: &WeakViewHost<AppleAdapter>, display: DisplayList, generation
     let change = following.change(&frame.pixels, frame.damage);
     scratch.recycle(frame.pixels);
     strong.adapter().scratch.put(epoch, scratch);
-    drop(strong);
     let host = host.clone();
-    crate::dispatch::post_after(
-        Duration::ZERO,
+    // One main-thread turn shows the frame and moves its web views.
+    strong.deferred_drawn_then(
+        generation,
+        Default::default(),
         Box::new(move || {
             let Some(host) = host.upgrade() else {
-                return;
+                return Ok(false);
             };
             let adapter = host.adapter();
-            let shown = adapter.following.show(change, |change| {
+            Ok(adapter.following.show(change, |change| {
                 adapter.shell.present_pixels(adapter.token, &change)
-            });
-            host.deferred_presented(generation, shown);
+            }))
         }),
     );
 }
@@ -713,16 +713,6 @@ impl HostEvents for AppleAdapter {
         self.composes() || (cfg!(feature = "gpu") && !self.asked_gpu.load(Ordering::Acquire))
     }
     fn sync_webviews(&self, mounts: &[lingxia_view::scene::webview::WebViewMount]) {
-        if !self.composes() {
-            if let Some(host) = self.host.get().and_then(WeakViewHost::upgrade) {
-                host.refuse_webviews(
-                    mounts,
-                    lingxia_view::WebViewFailure::Unsupported,
-                    lingxia_view::WebViewFailure::NO_COMPOSITION,
-                );
-            }
-            return;
-        }
         self.shell.sync_webviews(self.token, mounts);
     }
     fn picture_webviews(&self, web_ids: &[String], scale: f32) {

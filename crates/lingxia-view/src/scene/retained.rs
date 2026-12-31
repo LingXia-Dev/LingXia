@@ -2754,6 +2754,11 @@ impl RetainedLayout {
                 }
             }
         }
+        let web_epoch = if (commands.iter()).any(|paint| matches!(paint, Paint::WebHole { .. })) {
+            crate::scene::webview::epoch()
+        } else {
+            0
+        };
         Ok(DisplayList {
             animated: spans,
             images: HashMap::new(),
@@ -2768,6 +2773,7 @@ impl RetainedLayout {
             scale: self.scale,
             device_raster: None,
             web_pictures: false,
+            web_epoch,
             see_through: false,
             #[cfg(feature = "gpu")]
             underlay: None,

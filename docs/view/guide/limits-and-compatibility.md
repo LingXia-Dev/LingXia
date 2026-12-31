@@ -86,9 +86,10 @@ Some graphics drivers crash. If two starts in a row crash while the first page i
 not used again until it or LingXia is updated (on Apple and Windows also until the app is). Pages are then drawn
 by another graphics card or by the processor.
 
-The processor draws the same picture, with three exceptions: a `<webview>` fails with `E_NOT_SUPPORTED`, so
-does a `<video>` except on Android, and WebGPU's `requestAdapter()` gives null. Glass is a solid fill.
+The processor draws the same picture, with glass as a solid fill and two exceptions: a `<video>` fails with
+`E_NOT_SUPPORTED` except on Android, and WebGPU's `requestAdapter()` gives null. On Android a `<webview>` fails
+too when the driver is what is missing.
 
 An app can also be built without the graphics part, with `gpu: false` under a platform in `lingxia.yaml`. The
-same exceptions hold for it on every device, but on Android a `<webview>` works. The build names the pages that
-use one of the three. Show `errorText(event.error)` from `onError`, or another way to the content.
+two exceptions hold for it on every device, and a `<webview>` works. The build names the pages that use either.
+Show `errorText(event.error)` from `onError`, or another way to the content.

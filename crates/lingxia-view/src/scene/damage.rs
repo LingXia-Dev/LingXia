@@ -249,6 +249,7 @@ impl DisplayList {
             && self.same_underlay(previous)
             && self.canvas == previous.canvas
             && self.web_pictures == previous.web_pictures
+            && self.web_epoch == previous.web_epoch
     }
 
     /// An image or web view picture whose pixels changed under the same key, and a player's

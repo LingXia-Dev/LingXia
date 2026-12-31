@@ -219,6 +219,7 @@ pub(crate) fn release_window(hwnd: HWND) {
     crate::scheme_fade::close(page);
     crate::recovery::forget(page);
     crate::composition::forget(page);
+    crate::cut_out::release(page);
     crate::layered::release(page);
     crate::uia::window_destroyed(hwnd);
     crate::file_drop::revoke(hwnd);

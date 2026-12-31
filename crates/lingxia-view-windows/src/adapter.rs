@@ -92,6 +92,8 @@ pub struct WindowsAdapter {
     feedback: Mutex<Option<lingxia_view::interaction::chrome::FeedbackStyle>>,
     /// A window overlay: frames leave clear what the page does not draw.
     pub(crate) see_through: AtomicBool,
+    /// The CPU frames go above the page's child windows, for its web views. Raster thread.
+    cut_out: AtomicBool,
     /// A scheme-change picture waits for this page's next frame in the new scheme.
     pub(crate) scheme_cover: AtomicBool,
     /// Last DWM refresh period that dispatched an immediate resize present.
@@ -160,6 +162,7 @@ impl WindowsAdapter {
             highlights: Mutex::new([None; 2]),
             feedback: Mutex::new(None),
             see_through: AtomicBool::new(false),
+            cut_out: AtomicBool::new(false),
             scheme_cover: AtomicBool::new(false),
             resize_vblank: AtomicU64::new(0),
             canvas: AtomicU32::new(u32::MAX),
@@ -470,6 +473,7 @@ fn rasterize(host: &WeakViewHost<WindowsAdapter>, display: DisplayList, generati
         return;
     };
     let (epoch, mut scratch) = strong.adapter().scratch.take();
+    let holds_webview = display.holds_webview();
     let frame = match display.rasterize_with(&mut scratch) {
         Ok(frame) => frame,
         Err(error) => {
@@ -478,31 +482,39 @@ fn rasterize(host: &WeakViewHost<WindowsAdapter>, display: DisplayList, generati
             return strong.fail(error);
         }
     };
+    // The place a page's frames move to with its first web view, and back from, holds none yet.
+    let moved = (strong.adapter().cut_out).swap(holds_webview, Ordering::AcqRel) != holds_webview;
     let following = &strong.adapter().following;
-    let change = following.change(&frame.pixels, frame.damage);
+    let change = following.change(&frame.pixels, frame.damage.filter(|_| !moved));
     scratch.recycle(frame.pixels);
     strong.adapter().scratch.put(epoch, scratch);
-    let dispatcher = strong.adapter().dispatcher;
-    drop(strong);
     let host = host.clone();
-    dispatcher.post(Box::new(move || {
+    // One main-thread turn shows the frame and moves its web views.
+    let present = move || {
         let Some(host) = host.upgrade() else {
-            return;
+            return Ok(false);
         };
         let adapter = host.adapter();
         let hwnd = adapter.hwnd.load(Ordering::Acquire);
         let shown = adapter.following.show(change, |change| {
             if adapter.see_through.load(Ordering::Relaxed) {
-                crate::layered::present(hwnd, &change)
-            } else {
-                adapter.present_opaque(hwnd, change)
+                return crate::layered::present(hwnd, &change);
             }
+            if holds_webview && let Some(shown) = crate::cut_out::present(hwnd, &change) {
+                // GDI has only the page's canvas to paint beneath.
+                *(adapter.cpu_frame.lock()).unwrap_or_else(|p| p.into_inner()) = None;
+                return shown;
+            }
+            let shown = adapter.present_opaque(hwnd, change);
+            crate::cut_out::release(hwnd);
+            shown
         });
-        host.deferred_presented(generation, shown);
         if let Some(page) = crate::view::page_for(hwnd) {
             page.release_hidden_frame();
         }
-    }));
+        Ok(shown)
+    };
+    strong.deferred_drawn_then(generation, Default::default(), Box::new(present));
 }
 
 impl FrameScheduler for WindowsAdapter {
@@ -967,17 +979,20 @@ impl HostEvents for WindowsAdapter {
     fn sync_webviews(&self, mounts: &[lingxia_view::scene::webview::WebViewMount]) {
         // A web view shows through the page's frames only where they compose over it.
         #[cfg(feature = "gpu")]
-        let unavailable = *self.target.lock().unwrap_or_else(|p| p.into_inner())
-            == Target::Unavailable
-            || crate::composition::existing(self.hwnd.load(Ordering::Acquire)).is_none();
+        let composed =
+            if *self.target.lock().unwrap_or_else(|p| p.into_inner()) == Target::Unavailable {
+                crate::cut_out::available()
+            } else {
+                crate::composition::existing(self.hwnd.load(Ordering::Acquire)).is_some()
+            };
         #[cfg(not(feature = "gpu"))]
-        let unavailable = true;
-        if unavailable {
+        let composed = crate::cut_out::available();
+        if !composed {
             if let Some(host) = self.host.get().and_then(WeakViewHost::upgrade) {
                 host.refuse_webviews(
                     mounts,
                     lingxia_view::WebViewFailure::Unsupported,
-                    lingxia_view::WebViewFailure::NO_COMPOSITION,
+                    "window composition is unavailable on this device",
                 );
             }
             return;

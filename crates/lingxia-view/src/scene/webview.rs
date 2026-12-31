@@ -132,20 +132,13 @@ pub enum WebViewFailure {
     Download,
     /// The address leads to another app.
     OpensApp,
-    /// No WebView in this build, or no GPU composition for one.
+    /// No WebView in this build, or no window composition for one.
     Unsupported,
     /// Past the queued-message limit; the oldest was dropped.
     MessageDropped,
 }
 
 impl WebViewFailure {
-    /// The message of an [`Unsupported`](Self::Unsupported) on a page the CPU draws.
-    pub const NO_COMPOSITION: &'static str = if cfg!(feature = "gpu") {
-        "GPU composition is unavailable on this device"
-    } else {
-        "this app was built without the GPU renderer, which shows a <webview>"
-    };
-
     pub fn code(self) -> &'static str {
         match self {
             Self::Source => "E_INVALID_ARG",

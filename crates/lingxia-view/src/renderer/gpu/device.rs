@@ -101,7 +101,7 @@ fn record(adapter: &wgpu::Adapter) -> String {
 fn refused(drivers: &str) -> String {
     static TOLD: std::sync::Once = std::sync::Once::new();
     TOLD.call_once(|| {
-        log::warn!(target: "lingxia_view", "refused {drivers}: its driver is known to crash; pages draw on the CPU, where a <webview> and, except on Android, a <video> fail with E_NOT_SUPPORTED");
+        log::warn!(target: "lingxia_view", "refused {drivers}: its driver is known to crash; pages draw on the CPU, where {} fails with E_NOT_SUPPORTED", if cfg!(target_os = "android") { "a <webview>" } else { "a <video>" });
     });
     crate::webgpu::adapter::publish_none("the graphics driver is known to crash");
     super::DRIVER_BLOCKED.into()

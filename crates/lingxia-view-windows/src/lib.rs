@@ -24,6 +24,7 @@ mod audio;
 mod clipboard;
 mod composition;
 mod cursors;
+mod cut_out;
 mod dispatch;
 mod environment;
 mod file_drop;
@@ -800,6 +801,7 @@ impl Page {
         let adapter = self.host.adapter();
         *adapter.cpu_frame.lock().unwrap_or_else(|p| p.into_inner()) = None;
         layered::release(self.hwnd);
+        cut_out::release(self.hwnd);
         adapter.following.lose();
         adapter.scratch.release();
     }

@@ -31,6 +31,9 @@ pub struct DisplayList {
     pub(crate) device_raster: Option<(u16, u16, f32)>,
     /// A capture: every `<webview>` draws its picture instead of a hole to the native view.
     pub(crate) web_pictures: bool,
+    /// Which web views were ready, by [`crate::scene::webview::epoch`]: the paints name a web
+    /// view, not whether its hole is cut. 0 without one.
+    pub(crate) web_epoch: u64,
     /// A window overlay: no frame fill, and the surface composites with alpha.
     pub(crate) see_through: bool,
     /// The page's frame under an overlay, for its glass alone.
@@ -483,6 +486,11 @@ impl DisplayList {
     /// Whether the surface must composite with alpha: a see-through page or a live web hole.
     pub fn composites_with_alpha(&self) -> bool {
         self.see_through || self.has_web_hole()
+    }
+
+    /// Whether the page holds a `<webview>` in this frame, live or as its picture.
+    pub fn holds_webview(&self) -> bool {
+        (self.commands.iter()).any(|paint| matches!(paint, Paint::WebHole { .. }))
     }
 
     pub fn has_web_hole(&self) -> bool {
