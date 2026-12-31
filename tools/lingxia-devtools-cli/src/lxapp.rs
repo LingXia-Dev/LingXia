@@ -609,7 +609,10 @@ pub enum PageCommand {
         #[arg(long)]
         json: bool,
     },
-    /// Scroll the page by a delta (finds the nearest scrollable container)
+    /// Scroll the nearest scrollable container by a delta (WebView only)
+    ///
+    /// On a GPU page, use `page scroll-to SELECTOR` or `page scroll-to --ref eN` to reveal a target.
+    /// To scroll by hand, use `host gesture swipe` over the scroll region.
     Scroll {
         /// Horizontal delta in CSS pixels (positive = right)
         #[arg(long, default_value_t = 0.0, allow_hyphen_values = true)]
@@ -1656,6 +1659,22 @@ mod tests {
         assert!(parse_page_cli(&["click", "x", "--feedback", "--page", "ui"]).is_err());
         // `--index` picks among a selector's matches, so it needs one.
         assert!(parse_page_cli(&["press", "Enter", "--index", "1"]).is_err());
+    }
+
+    #[test]
+    fn scroll_help_points_gpu_pages_to_target_and_gesture_commands() {
+        let Err(help) = parse_page_cli(&["scroll", "--help"]) else {
+            panic!("expected help");
+        };
+        let text = help.render().to_string();
+        for phrase in [
+            "WebView only",
+            "GPU",
+            "page scroll-to",
+            "host gesture swipe",
+        ] {
+            assert!(text.contains(phrase), "{text}");
+        }
     }
 
     #[test]
