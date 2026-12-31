@@ -169,6 +169,10 @@ export class FloatSurfaceWindowManager {
     return FloatSurfaceWindowManager.entries.has(key);
   }
 
+  public static isOpening(key: string): boolean {
+    return FloatSurfaceWindowManager.opening.has(key);
+  }
+
   /** Create (or re-present) the float's sub-window and show it. */
   public static async open(key: string, layout: SurfaceLayoutConfig): Promise<boolean> {
     const existing = FloatSurfaceWindowManager.entries.get(key);
@@ -225,6 +229,9 @@ export class FloatSurfaceWindowManager {
         return false;
       }
       await DevServiceMarkWindow.raise();
+      if (FloatSurfaceWindowManager.entries.get(key) !== entry) {
+        return false;
+      }
       hilog.info(DOMAIN, TAG, `float window shown key=${key}`);
       return true;
     } catch (error) {

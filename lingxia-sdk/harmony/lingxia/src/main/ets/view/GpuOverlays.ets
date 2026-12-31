@@ -281,7 +281,12 @@ export class GpuOverlays {
     const overlay = new Overlay(page);
     GpuOverlays.clearBar(overlay);
     GpuOverlays.overlays.set(page.token, overlay);
-    GpuOverlays.create(overlay).catch((error: Error) => LxLog.e(TAG, `open failed: ${error.message}`));
+    GpuOverlays.create(overlay).catch((error: Error) => {
+      if (overlay.closed) {
+        return;
+      }
+      LxLog.e(TAG, `open failed: ${error.message}`);
+    });
   }
 
   private static async create(overlay: Overlay): Promise<void> {

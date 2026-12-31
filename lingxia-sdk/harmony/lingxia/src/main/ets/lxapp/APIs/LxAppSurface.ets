@@ -370,7 +370,8 @@ export class LxAppSurface {
       AsideRegionModel.release(id);
     }
 	    const manager = LxAppSurface.managerRef;
-    if (layout && layout.role === ROLE_FLOAT && FloatSurfaceWindowManager.has(key)) {
+    if (layout && layout.role === ROLE_FLOAT
+        && (FloatSurfaceWindowManager.has(key) || FloatSurfaceWindowManager.isOpening(key))) {
       if (layout.content === CONTENT_PAGE) {
         notifyPageInstanceHidden(layout.pageInstanceId, normalizedReason);
       }

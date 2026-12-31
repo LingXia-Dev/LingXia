@@ -199,8 +199,15 @@ pub fn attach(
     if existing != 0
         && let Some(presenter) = presenter(existing)?
     {
-        lock(&presenter)?.resume(source, width, height)?;
-        return Ok(existing);
+        // Release the presenter lock before falling through to `rebuild()` on `LOST`.
+        let resumed = lock(&presenter)?.resume(source.clone(), width, height);
+        match resumed {
+            Ok(()) => return Ok(existing),
+            Err(error) if error.starts_with(LOST) => {
+                log::warn!(target: "lingxia_view", "{error}; rebuilding lost presenter {existing}");
+            }
+            Err(error) => return Err(error),
+        }
     }
     if let Some(wait) = lock_down().wait(Instant::now()) {
         return Err(format!(
