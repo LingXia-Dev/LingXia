@@ -46,6 +46,8 @@ extension GpuPageView: @preconcurrency UIEditMenuInteractionDelegate {
         menuShown += 1
         menuChosen = false
         let anchor = CGPoint(x: CGFloat(menu.anchor[0] + menu.anchor[2] / 2), y: CGFloat(menu.anchor[1]))
+        _ = heldSpace(2, false, 0)
+        endWaitingSpace()
         interaction.presentEditMenu(with: UIEditMenuConfiguration(identifier: menuShown, sourcePoint: anchor))
     }
 

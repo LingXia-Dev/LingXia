@@ -59,6 +59,13 @@ final class GpuPageView: UIView {
     lazy var credentials = GpuCredentialFields(page: self)
     /// The caret key held down on a hardware keyboard; UIKit reports its press once.
     var keyRepeat: KeyRepeat?
+    var spacePress: ObjectIdentifier?
+    /// UIKit types what the page leaves of a key press.
+    lazy var typing: () -> Bool = { [weak self] in
+        guard let self else { return false }
+        return self.textInput.isFirstResponder || self.credentials.focused != nil
+    }
+    lazy var heldSpace: (UInt8, Bool, UInt8) -> Bool = { [token] in gpuPageHeldSpace(token, $0, $1, $2) }
     struct KeyRepeat {
         let key: Int
         /// Pressed with a modifier.
@@ -151,6 +158,7 @@ final class GpuPageView: UIView {
         center.addObserver(self, selector: #selector(keyboardChanged(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         center.addObserver(self, selector: #selector(windowFocusChanged(_:)), name: UIApplication.didBecomeActiveNotification, object: nil)
         center.addObserver(self, selector: #selector(windowFocusChanged(_:)), name: UIApplication.willResignActiveNotification, object: nil)
+        center.addObserver(self, selector: #selector(windowKeyboardLost(_:)), name: UIWindow.didResignKeyNotification, object: nil)
         center.addObserver(self, selector: #selector(barChanged(_:)), name: GpuHostChrome.barChanged, object: nil)
         center.addObserver(self, selector: #selector(regionChanged(_:)), name: .NSSystemTimeZoneDidChange, object: nil)
         center.addObserver(self, selector: #selector(regionChanged(_:)), name: NSLocale.currentLocaleDidChangeNotification, object: nil)
@@ -292,6 +300,8 @@ final class GpuPageView: UIView {
     @objc private func windowFocusChanged(_ note: Notification) {
         let active = note.name == UIApplication.didBecomeActiveNotification
         if !active {
+            endWaitingSpace()
+            spacePress = nil
             fingers = [:]
             primary = nil
             interruptedPull = false
@@ -299,6 +309,22 @@ final class GpuPageView: UIView {
         }
         gpuPageWindowFocus(token, active)
         ime.updateCaret()
+    }
+
+    /// Another window took the keyboard (split screen), under fingers that may go on here: ends a
+    /// held Space and a mouse button's press.
+    @objc private func windowKeyboardLost(_ note: Notification) {
+        guard let owner = note.object as? UIWindow, owner === window else { return }
+        endWaitingSpace()
+        spacePress = nil
+        _ = heldSpace(2, false, 0)
+        var mouse = fingers.filter { $0.value.kind == 2 }.map(\.key)
+        // A pull has the mouse where the core no longer does.
+        if let primary, primaryKind == 2, fingers[primary] == nil { mouse.append(primary) }
+        for key in mouse {
+            let point = fingers[key]?.point ?? .zero
+            if let lift = lifted(key, up: false, at: point, time: CACurrentMediaTime()) { send(3, lift.0) }
+        }
     }
 
     @objc private func resume() {
@@ -808,6 +834,7 @@ final class GpuPageView: UIView {
     private struct Finger {
         let id: UInt64
         let kind: UInt8
+        let middle: Bool
         var point: CGPoint
         /// When the platform saw `point`, on the `CACurrentMediaTime` clock.
         var time: TimeInterval
@@ -844,7 +871,7 @@ final class GpuPageView: UIView {
         // A cancel is stamped on arrival: the finger's last time is not when it ended.
         let age = phase == 3 ? -1 : max(0, CACurrentMediaTime() - finger.time) * 1000
         return gpuPagePointer(
-            token, phase, finger.id, finger.kind, Float(x), Float(y), pressure.map { Float($0) } ?? -1,
+            token, phase, finger.id, finger.kind, finger.middle, Float(x), Float(y), pressure.map { Float($0) } ?? -1,
             modifiers, Float(Self.slopPoints * scale), Float(velocity.0), Float(velocity.1),
             Float(Self.minFlingPoints * scale), age)
     }
@@ -874,9 +901,9 @@ final class GpuPageView: UIView {
         return bits
     }
 
-    private func track(_ key: TouchKey, kind: UInt8, at point: CGPoint, time: TimeInterval) -> Finger {
+    private func track(_ key: TouchKey, kind: UInt8, middle: Bool = false, at point: CGPoint, time: TimeInterval) -> Finger {
         let (x, y) = pixels(point)
-        let finger = Finger(id: nextFingerId, kind: kind, point: point, time: time, samples: [(time, x, y)])
+        let finger = Finger(id: nextFingerId, kind: kind, middle: middle, point: point, time: time, samples: [(time, x, y)])
         nextFingerId &+= 1
         fingers[key] = finger
         return finger
@@ -999,14 +1026,27 @@ final class GpuPageView: UIView {
         held.forEach { send(3, $0) }
     }
 
+    static func middlePress(_ kind: UITouch.TouchType, buttons: UIEvent.ButtonMask) -> Bool {
+        kind == .indirectPointer && buttons.contains(.button(3))
+    }
+
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        stopGlide()
-        if gpuPageInputBlocked(token) { return }
-        // A hardware keyboard's keys reach the page once it is touched.
-        if Self.hardwareKeyboard, !holdsKeyboard { becomeFirstResponder() }
+        if gpuPageInputBlocked(token) { return stopGlide() }
         let modifiers = Self.modifierBits(event?.modifierFlags)
         for touch in touches {
             let key = TouchKey.touch(ObjectIdentifier(touch))
+            if touch.type == .indirectPointer {
+                if (primary != nil && primaryKind == 2) || fingers.values.contains(where: { $0.kind == 2 }) { continue }
+                if Self.middlePress(touch.type, buttons: event?.buttonMask ?? []) {
+                    let finger = track(key, kind: 2, middle: true, at: touch.location(in: self), time: touch.timestamp)
+                    gpuPageInputAge(token, gpuInputAge(touch.timestamp))
+                    if !send(0, finger, modifiers: modifiers) { fingers[key] = nil }
+                    continue
+                }
+            }
+            stopGlide()
+            // A hardware keyboard's keys reach the page once it is touched.
+            if Self.hardwareKeyboard, !holdsKeyboard { becomeFirstResponder() }
             guard down(key, kind: Self.kind(touch), at: touch.location(in: self),
                        screen: touch.location(in: nil), time: touch.timestamp),
                   let finger = fingers[key] else { continue }

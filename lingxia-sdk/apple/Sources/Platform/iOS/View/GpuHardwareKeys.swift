@@ -170,7 +170,13 @@ extension GpuPageView {
         pressed.modifierFlags.isDisjoint(with: [.command, .control]) && GpuKeyRules.types(pressed.characters)
     }
 
-    private var typing: Bool { textInput.isFirstResponder || credentials.focused != nil }
+    static func physicalSpace(_ code: UIKeyboardHIDUsage, characters: String, marked: Bool) -> Bool {
+        code == .keyboardSpacebar && characters == " " && !marked
+    }
+
+    private var composing: Bool {
+        ime.editor?.marked != nil || credentials.focused?.markedTextRange != nil
+    }
 
     /// Unhandled presses go on to UIKit (the editor, the responder chain).
     func pressesToPage(_ presses: Set<UIPress>) -> Set<UIPress> {
@@ -179,8 +185,18 @@ extension GpuPageView {
         for press in presses {
             guard let pressed = press.key else { continue }
             if !GpuKeyRules.modifies(pressed.keyCode.rawValue) { stopRepeat() }
+            if pressed.keyCode == .keyboardSpacebar {
+                guard Self.physicalSpace(pressed.keyCode, characters: pressed.characters, marked: composing)
+                else { continue }
+                let repeats = spacePress == ObjectIdentifier(press)
+                // Letters that wait compose nothing yet, so this Space may belong to their word.
+                if !repeats, typing(), ime.waits, !heldSpace(3, false, 0) { continue }
+                spacePress = ObjectIdentifier(press)
+                if pressKey(pressed, repeats: repeats) { rest.remove(press) }
+                continue
+            }
             // What UIKit types waits as text, so an input method still composes with it.
-            if Self.types(pressed), typing { continue }
+            if Self.types(pressed), typing() { continue }
             guard pressKey(pressed, repeats: false) else { continue }
             rest.remove(press)
             if ime.editor != nil, Self.caretMoves(pressed) != nil { repeatKey(pressed) }
@@ -200,6 +216,8 @@ extension GpuPageView {
     /// `ours`: UIKit no longer has the key, so what it does with it is done here. A key the page was
     /// `offered` before is not offered to it again.
     private func act(on pressed: UIKey, repeats: Bool, ours: Bool, offered: Bool = false) -> Bool {
+        if pressed.keyCode == .keyboardSpacebar, !composing,
+           heldSpace(0, repeats, Self.modifierBits(pressed.modifierFlags)) { return true }
         if let editor = ime.editor {
             // An editor keeps its keys unless its `keys` list them or the page binds the chord;
             // Tab otherwise leaves it for focus traversal.
@@ -279,8 +297,23 @@ extension GpuPageView {
         keyRepeat = nil
     }
 
+    func endWaitingSpace() {
+        guard spacePress != nil, ime.waits else { return }
+        ime.keyUp(UIKeyboardHIDUsage.keyboardSpacebar.rawValue) { [weak self] in
+            _ = self?.heldSpace(2, false, 0)
+        }
+    }
+
     func keysUp(_ presses: Set<UIPress>) {
         for press in presses {
+            if spacePress == ObjectIdentifier(press) || press.key?.keyCode == .keyboardSpacebar {
+                guard spacePress != nil else { continue }
+                spacePress = nil
+                ime.keyUp(UIKeyboardHIDUsage.keyboardSpacebar.rawValue) { [weak self] in
+                    _ = self?.heldSpace(1, false, 0)
+                }
+                continue
+            }
             guard let code = press.key?.keyCode.rawValue else { continue }
             ime.keyUp(code)
             if let held = keyRepeat, GpuKeyRules.ends(repeat: held.key, modified: held.modified, released: code) { stopRepeat() }
