@@ -468,7 +468,10 @@ final class GpuIme {
         return true
     }
 
-    func keyUp(_ code: Int?) { held.keyUp(code) }
+    func keyUp(_ code: Int?, release: (() -> Void)? = nil) {
+        held.keyUp(code, release: release)
+        if release != nil { resume() }
+    }
 
     /// Unlike a candidate, Return keeps the composition ahead of it in the queue.
     func returnKey(shift: Bool = false) {

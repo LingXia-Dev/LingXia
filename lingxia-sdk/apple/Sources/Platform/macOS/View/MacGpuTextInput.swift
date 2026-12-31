@@ -96,7 +96,7 @@ extension GpuPageView: GpuImeHost, @preconcurrency NSTextInputClient {
     /// offered to it again.
     func editorKeyDown(_ event: NSEvent, offered: Bool = false) -> Bool {
         guard let editor = ime.editor else { return false }
-        pressing = event
+        pressing = event.keyCode == 49 && hasMarkedText() ? nil : event
         defer { pressing = nil }
         let offer = { (code: Int64) in
             guard !offered, !self.hasMarkedText(), self.offerEditorKey(code, event.isARepeat) else { return false }
@@ -220,6 +220,13 @@ extension GpuPageView: GpuImeHost, @preconcurrency NSTextInputClient {
 
     func insertText(_ string: Any, replacementRange: NSRange) {
         let text = Self.string(string)
+        // Only a plain insertion synchronously returned by the input context is a physical Space.
+        if let event = pressing, event.keyCode == 49, text == " ", !hasMarkedText(),
+           replacementRange.location == NSNotFound,
+           heldSpace(0, event.isARepeat, Self.modifierBits(event.modifierFlags)) {
+            spaceTaken = true
+            return
+        }
         if text == "\n", replacementRange.location == NSNotFound {
             ime.returnKey()
             return

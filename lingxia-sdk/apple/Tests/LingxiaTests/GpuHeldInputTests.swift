@@ -1,4 +1,9 @@
 import XCTest
+#if os(iOS)
+import UIKit
+#elseif os(macOS)
+import AppKit
+#endif
 @testable import lingxia
 
 /// Typing behind a key that the page took, or that only the core can answer.
@@ -300,6 +305,40 @@ final class GpuHeldInputTests: XCTestCase {
         XCTAssertEqual(host.edits, ["a: r", "a: x"])
     }
 
+    func testReleaseFollowsTheFirstDownAndOtherInputEvenAfterBlur() throws {
+        let host = Host()
+        let ime = GpuIme(host: host)
+        ime.presented(try node("a", token: 1), ticket: ime.capture())
+        ime.hold(0)
+        var seen: [String] = []
+        XCTAssertTrue(ime.hold(key: 49, repeats: false) { seen.append("down") })
+        type(" ", ime, code: 49, repeats: true)
+        XCTAssertTrue(ime.hold { seen.append("other") })
+        ime.keyUp(49) { seen.append("up") }
+        XCTAssertTrue(seen.isEmpty)
+        ime.hold(1)
+        XCTAssertEqual(host.edits, [])
+        XCTAssertEqual(seen, ["down", "other", "up"])
+        ime.hold(0)
+        ime.keyUp(49) { seen.append("released after blur") }
+        ime.presented(nil, ticket: ime.capture())
+        ime.hold(1)
+        XCTAssertEqual(seen.last, "released after blur")
+    }
+
+    func testReleaseDuringReplayStaysBehindAlreadyQueuedInput() {
+        let ime = GpuIme(host: Host())
+        ime.hold(0)
+        var seen: [String] = []
+        XCTAssertTrue(ime.hold(key: 49, repeats: false) {
+            ime.keyUp(49) { seen.append("up") }
+            seen.append("down")
+        })
+        XCTAssertTrue(ime.hold { seen.append("other") })
+        ime.hold(1)
+        XCTAssertEqual(seen, ["down", "other", "up"])
+    }
+
     func testWithoutAnEditorARepeatIsDroppedAndAFreshPressGoesOn() throws {
         let ime = GpuIme(host: Host())
         ime.presented(try node("a", token: 1), ticket: ime.capture())
@@ -355,7 +394,107 @@ final class GpuHeldInputTests: XCTestCase {
         XCTAssertTrue(GpuKeyRules.ends(repeat: right, modified: true, released: shift), "it would go on selecting")
     }
 
+    #if os(iOS)
+    func testHardwareSpaceLeavesCompositionAndLayoutTextAlone() {
+        XCTAssertTrue(GpuPageView.physicalSpace(.keyboardSpacebar, characters: " ", marked: false))
+        XCTAssertFalse(GpuPageView.physicalSpace(.keyboardSpacebar, characters: " ", marked: true))
+        XCTAssertFalse(GpuPageView.physicalSpace(.keyboardSpacebar, characters: "　", marked: false))
+        XCTAssertFalse(GpuPageView.physicalSpace(.keyboardA, characters: " ", marked: false))
+    }
+
+    private final class SpaceKey: UIKey {
+        override var keyCode: UIKeyboardHIDUsage { .keyboardSpacebar }
+        override var characters: String { " " }
+        override var modifierFlags: UIKeyModifierFlags { [] }
+    }
+    private final class SpacePress: UIPress {
+        override var key: UIKey? { SpaceKey() }
+    }
+
+    func testASpaceBehindWaitingLettersStaysWithTheInputMethodUnlessTheEditorListsIt() throws {
+        for listed in [false, true] {
+            let page = GpuPageView(token: -1), press = SpacePress()
+            page.ime.presented(try node("a", token: 1), ticket: page.ime.capture())
+            page.typing = { true }
+            page.heldSpace = { _, _, _ in listed }
+            page.ime.hold(0)
+            compose("ni", page.ime)
+            XCTAssertEqual(page.pressesToPage([press]).isEmpty, listed)
+            XCTAssertEqual(page.spacePress != nil, listed, "only a press the page has is released to it")
+        }
+    }
+
+    func testCancellationWithoutAKeyStillReleasesTheSamePress() {
+        let page = GpuPageView(token: -1)
+        let space = UIPress()
+        var phases: [UInt8] = []
+        page.heldSpace = { phase, _, _ in phases.append(phase); return false }
+        page.spacePress = ObjectIdentifier(space)
+        page.ime.hold(0)
+        page.keysUp([UIPress()])
+        XCTAssertNotNil(page.spacePress)
+        page.keysUp([space])
+        XCTAssertTrue(phases.isEmpty)
+        page.ime.hold(1)
+        page.keysUp([space])
+        XCTAssertEqual(phases, [1])
+    }
+
+    func testOnlyTheMouseUsesTheThirdButtonOfTheEvent() {
+        let third = UIEvent.ButtonMask(rawValue: 4)
+        XCTAssertTrue(GpuPageView.middlePress(.indirectPointer, buttons: third))
+        XCTAssertFalse(GpuPageView.middlePress(.indirectPointer, buttons: [.primary, .secondary]))
+        XCTAssertFalse(GpuPageView.middlePress(.pencil, buttons: third))
+        XCTAssertFalse(GpuPageView.middlePress(.direct, buttons: third))
+    }
+    #endif
+
     #if os(macOS)
+    func testOnlyThePhysicalPlainSpaceIsOfferedBeforeEditing() throws {
+        let page = GpuPageView(token: -1)
+        page.ime.presented(try node("a", token: 1), ticket: page.ime.capture())
+        var offers: [UInt8] = []
+        page.heldSpace = { _, _, flags in offers.append(flags); return true }
+        let selection = NSRange(location: NSNotFound, length: 0)
+        page.pressing = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: .shift, timestamp: 0, windowNumber: 0, context: nil,
+            characters: " ", charactersIgnoringModifiers: " ", isARepeat: false, keyCode: 49))
+        page.insertText(" ", replacementRange: selection)
+        XCTAssertEqual(page.ime.editor?.text, "")
+        page.insertText("　", replacementRange: selection)
+        page.setMarkedText("x", selectedRange: NSRange(location: 1, length: 0), replacementRange: selection)
+        page.insertText(" ", replacementRange: selection)
+        page.pressing = nil
+        page.insertText(" ", replacementRange: selection)
+        XCTAssertEqual(offers, [1])
+        XCTAssertEqual(page.ime.editor?.text, "　  ")
+    }
+
+    func testTakenSpaceRepeatsWithNewModifiersAndReleasesOnceAfterBlur() throws {
+        let page = GpuPageView(token: -1)
+        page.ime.presented(try node("a", token: 1), ticket: page.ime.capture())
+        var events: [String] = []
+        page.heldSpace = { phase, repeats, flags in
+            events.append("\(phase) \(repeats) \(flags)")
+            return phase == 0
+        }
+        func event(_ type: NSEvent.EventType, repeatKey: Bool = false) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.keyEvent(
+                with: type, location: .zero, modifierFlags: repeatKey ? [.command, .control] : [],
+                timestamp: 0, windowNumber: 0, context: nil, characters: " ",
+                charactersIgnoringModifiers: " ", isARepeat: repeatKey, keyCode: 49))
+        }
+        page.pressing = try event(.keyDown)
+        page.insertText(" ", replacementRange: NSRange(location: NSNotFound, length: 0))
+        page.pressing = nil
+        page.keyDown(with: try event(.keyDown, repeatKey: true))
+        page.ime.presented(nil, ticket: page.ime.capture())
+        let up = try event(.keyUp)
+        page.keyUp(with: up)
+        page.keyUp(with: up)
+        XCTAssertEqual(events, ["0 false 0", "0 true 12", "1 false 0"])
+    }
+
     func testARangeThatWaitedIsNotTheNextEditors() throws {
         let page = GpuPageView(token: -1)
         page.ime.presented(try node("a", token: 1, text: "abc"), ticket: page.ime.capture())
@@ -374,7 +513,43 @@ final class GpuHeldInputTests: XCTestCase {
 
     private final class Next: NSResponder {
         var keys: [UInt16] = []
+        var buttons: [Int] = []
+        override func otherMouseDown(with event: NSEvent) { buttons.append(event.buttonNumber) }
+        override func otherMouseDragged(with event: NSEvent) { buttons.append(event.buttonNumber) }
+        override func otherMouseUp(with event: NSEvent) { buttons.append(event.buttonNumber) }
         override func keyDown(with event: NSEvent) { keys.append(event.keyCode) }
+    }
+
+    func testMouseButtonsThePageHasNoUseForGoOnToTheNextResponder() throws {
+        let page = GpuPageView(token: -1), next = Next()
+        page.nextResponder = next
+        for number: Int64 in [2, 3, 4] {
+            func event(_ type: CGEventType) throws -> NSEvent {
+                let mouse = try XCTUnwrap(CGEvent(mouseEventSource: nil, mouseType: type,
+                                                  mouseCursorPosition: .zero, mouseButton: .center))
+                mouse.setIntegerValueField(.mouseEventButtonNumber, value: number)
+                return try XCTUnwrap(NSEvent(cgEvent: mouse))
+            }
+            page.otherMouseDown(with: try event(.otherMouseDown))
+            page.otherMouseDragged(with: try event(.otherMouseDragged))
+            page.otherMouseUp(with: try event(.otherMouseUp))
+        }
+        XCTAssertEqual(next.buttons, [2, 2, 2, 3, 3, 3, 4, 4, 4])
+    }
+
+    func testAMiddlePressEndsWhenTheSystemNoLongerHoldsItAndAutomationsAtTheNextPress() {
+        var press = GpuMiddlePress()
+        press.began(injected: false)
+        XCTAssertFalse(press.lost(buttons: 0b101))
+        XCTAssertFalse(press.yielded(), "a person's drag keeps out the other button")
+        XCTAssertTrue(press.lost(buttons: 0b001), "the left button may drag again")
+        XCTAssertFalse(press.down)
+        XCTAssertFalse(press.lost(buttons: 0))
+        press.began(injected: true)
+        XCTAssertFalse(press.lost(buttons: 0))
+        XCTAssertTrue(press.yielded())
+        XCTAssertFalse(press.down)
+        XCTAssertFalse(press.yielded())
     }
 
     func testATabThePageLetPassLeavesThePageWhereNothingElseTakesIt() throws {

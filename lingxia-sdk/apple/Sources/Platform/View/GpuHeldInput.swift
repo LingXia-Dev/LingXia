@@ -55,9 +55,10 @@ struct GpuHeldInput {
         if at > 0, events[at - 1].composing { events[at - 1] = text } else { events.insert(text, at: at) }
     }
 
-    /// The key was let go (`nil`: every key): a repeat of it that waits is not wanted any more.
-    mutating func keyUp(_ code: Int?) {
+    /// A key closure includes its text. Standalone text belongs to the input method.
+    mutating func keyUp(_ code: Int?, release: (() -> Void)? = nil) {
         events.removeAll { $0.key?.repeats == true && (code == nil || $0.key?.code == code) }
+        if let release { command(release) }
     }
 
     mutating func clear() { events = [] }

@@ -5,6 +5,30 @@ import WebKit
 import QuartzCore
 import CLingXiaRustAPI
 
+/// The middle press a page took, until its release, which a drag to another window can keep from here.
+struct GpuMiddlePress {
+    private(set) var down = false
+    private var injected = false
+
+    mutating func began(injected: Bool) { (down, self.injected) = (true, injected) }
+    mutating func end() { down = false }
+
+    /// True once when `buttons`, the ones the system says are held, no longer has it. The system
+    /// never holds automation's button.
+    mutating func lost(buttons: Int) -> Bool {
+        guard down, !injected, buttons & 1 << 2 == 0 else { return false }
+        down = false
+        return true
+    }
+
+    /// True once when it was automation's, which may never release it: any new press ends it.
+    mutating func yielded() -> Bool {
+        guard down, injected else { return false }
+        down = false
+        return true
+    }
+}
+
 /// A GPU page's view. Rust owns the page; this view reports its measurements
 /// and shows the frames Rust presents.
 @MainActor
@@ -22,6 +46,10 @@ final class GpuPageView: NSView {
     lazy var ime = GpuIme(host: self)
     /// The key press being acted on: a held one is no longer the current event.
     var pressing: NSEvent?
+    var spaceTaken = false
+    private var spaceMonitor: Any?
+    private var spaceDown = false
+    lazy var heldSpace: (UInt8, Bool, UInt8) -> Bool = { [token] in gpuPageHeldSpace(token, $0, $1, $2) }
     var inputReplies: [UInt64: (GpuFrameInputReply?) -> Void] = [:]
     var nextInputReply: UInt64 = 0
     /// The colours the page asks its host to paint around it; nil before its first frame.
@@ -245,6 +273,7 @@ final class GpuPageView: NSView {
     // A panel mounts its page hidden and shows it later; AppKit reports that only here.
     override func viewDidHide() {
         super.viewDidHide()
+        middlePress.end()
         gpuPageSetVisible(token, false)
     }
 
@@ -256,6 +285,10 @@ final class GpuPageView: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         NotificationCenter.default.removeObserver(self)
+        if let spaceMonitor {
+            NSEvent.removeMonitor(spaceMonitor)
+            self.spaceMonitor = nil
+        }
         // A requested frame still comes, on the new window's display or none.
         var pending = false
         if #available(macOS 14.0, *), let link = vsyncLink as? CADisplayLink {
@@ -266,7 +299,10 @@ final class GpuPageView: NSView {
         if pending, !requestVsync() { gpuPageVsync(token) }
         // Left the window: keep the surface, trimmed, under a snapshot of the last frame. The
         // retention policy releases it if the page is not kept.
-        if window == nil { dropSchemeFade() }
+        if window == nil {
+            middlePress.end()
+            dropSchemeFade()
+        }
         if window == nil, attached {
             coverWithLastFrame()
             coverArmed = false
@@ -283,6 +319,16 @@ final class GpuPageView: NSView {
             let focus = #selector(windowFocusChanged)
             center.addObserver(self, selector: focus, name: NSWindow.didBecomeKeyNotification, object: window)
             center.addObserver(self, selector: focus, name: NSWindow.didResignKeyNotification, object: window)
+            let end = #selector(interruptSpace)
+            center.addObserver(self, selector: end, name: NSMenu.didBeginTrackingNotification, object: nil)
+            center.addObserver(self, selector: end, name: NSWindow.willBeginSheetNotification, object: window)
+            // Cmd can keep keyUp from the responder, and focus can move during the hold.
+            spaceMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyUp) { [weak self] event in
+                if event.keyCode == 49 {
+                    MainActor.assumeIsolated { self?.releaseSpace() }
+                }
+                return event
+            }
             let region = #selector(regionChanged(_:))
             center.addObserver(self, selector: region, name: .NSSystemTimeZoneDidChange, object: nil)
             center.addObserver(self, selector: region, name: NSLocale.currentLocaleDidChangeNotification, object: nil)
@@ -403,6 +449,10 @@ final class GpuPageView: NSView {
 
     @objc private func windowFocusChanged() {
         let focused = window?.isKeyWindow ?? false
+        if !focused {
+            endWaitingSpace()
+            middlePress.end()
+        }
         gpuPageWindowFocus(token, focused)
         ime.updateCaret()
         takeKeysIfUnclaimed()
@@ -566,18 +616,22 @@ final class GpuPageView: NSView {
     // MARK: Mouse
 
     private var longPress: Timer?
+    private var middlePress = GpuMiddlePress()
+    private var middleDown: Bool { middlePress.down }
+    /// The press in flight is a tablet's stylus: its later events may not say so.
+    private var penDown = false
     /// AppKit's drag threshold, in points.
     private static let slopPoints: CGFloat = 3
 
     @discardableResult
-    private func send(_ phase: UInt8, _ event: NSEvent) -> Bool {
+    private func send(_ phase: UInt8, _ event: NSEvent, middle: Bool = false) -> Bool {
         gpuPageInputAge(token, Self.inputAge(event))
         let point = convert(event.locationInWindow, from: nil)
         let scale = pixelScale
-        // The mouse is one pointer; a tablet's stylus moves it with pressure.
-        let pen = event.subtype == .tabletPoint
+        let pen = !middle && penDown
+        // The middle button has its own id, so a pen cannot replace its drag.
         return gpuPagePointer(
-            token, phase, 0, pen ? 1 : 2, Float(point.x * scale), Float(point.y * scale),
+            token, phase, middle ? 1 : 0, pen ? 1 : 2, middle, Float(point.x * scale), Float(point.y * scale),
             pen ? Float(event.pressure) : -1, Self.modifierBits(event.modifierFlags),
             Float(Self.slopPoints * zoomOut * scale), 0, 0, .greatestFiniteMagnitude,
             max(0, CACurrentMediaTime() - event.timestamp) * 1000)
@@ -644,7 +698,14 @@ final class GpuPageView: NSView {
         }
     }
 
+    private func endLostMiddle(_ event: NSEvent, press: Bool = false) {
+        if (press && middlePress.yielded()) || middlePress.lost(buttons: NSEvent.pressedMouseButtons) {
+            send(3, event, middle: true)
+        }
+    }
+
     override func mouseMoved(with event: NSEvent) {
+        endLostMiddle(event)
         let (x, y) = pixels(event)
         gpuPageHover(token, true, x, y)
     }
@@ -725,12 +786,15 @@ final class GpuPageView: NSView {
         event.isInjected || super.shouldDelayWindowOrdering(for: event)
     }
     override func mouseDown(with event: NSEvent) {
+        endLostMiddle(event, press: true)
+        if middleDown && event.subtype != .tabletPoint { return }
         if event.isInjected {
             // This holds back the key status that comes with the press as well.
             NSApp.preventWindowOrdering()
             if let window, window.canBecomeKey { window.makeKey() }
         }
         if gpuPageInputBlocked(token) { return super.mouseDown(with: event) }
+        penDown = event.subtype == .tabletPoint
         send(0, event)
     }
 
@@ -753,13 +817,35 @@ final class GpuPageView: NSView {
         return true
     }
 
+    @objc private func interruptSpace() {
+        _ = heldSpace(2, false, 0)
+        endWaitingSpace()
+    }
+
+    // A down still in the queue needs an end there too, even if the menu eats keyUp.
+    private func endWaitingSpace() {
+        guard spaceDown, ime.waits else { return }
+        ime.keyUp(49) { [weak self] in _ = self?.heldSpace(2, false, 0) }
+    }
+
+    private func releaseSpace() {
+        guard spaceDown else { return }
+        spaceDown = false
+        ime.keyUp(49) { [weak self] in
+            guard let self, self.spaceTaken else { return }
+            self.spaceTaken = false
+            _ = self.heldSpace(1, false, 0)
+        }
+    }
+
     override func keyUp(with event: NSEvent) {
-        ime.keyUp(Int(event.keyCode))
+        if event.keyCode == 49 { releaseSpace() } else { ime.keyUp(Int(event.keyCode)) }
         super.keyUp(with: event)
     }
 
     override func keyDown(with event: NSEvent) {
         if gpuPageInputBlocked(token) { return super.keyDown(with: event) }
+        if event.keyCode == 49 { spaceDown = true }
         let waits = ime.waits && ime.hold(key: Int(event.keyCode), repeats: event.isARepeat) { [weak self] in
             // Another view may have the keyboard by then.
             if let self, self.window?.firstResponder === self { self.press(event) }
@@ -785,6 +871,10 @@ final class GpuPageView: NSView {
 
     /// `offered`: the page heard the key in its editor and let it pass.
     func press(_ event: NSEvent, offered: Bool = false) {
+        if event.keyCode == 49 {
+            if !event.isARepeat { spaceTaken = false }
+            if spaceTaken, !hasMarkedText(), heldSpace(0, true, Self.modifierBits(event.modifierFlags)) { return }
+        }
         if editorKeyDown(event, offered: offered) { return }
         // A chord the page's `useKeyCommand` binds; menu key equivalents came first.
         if let chord = Self.chordCode(event) ?? Self.arrowChordCode(event) ?? Self.returnChordCode(event, editing: false) {
@@ -825,16 +915,50 @@ final class GpuPageView: NSView {
             return super.keyDown(with: event)
         }
     }
-    override func mouseDragged(with event: NSEvent) { send(1, event) }
+
+    override func otherMouseDown(with event: NSEvent) {
+        endLostMiddle(event, press: true)
+        if event.buttonNumber == 2 {
+            // One button cannot go down twice: the first press was let go unheard.
+            if middleDown {
+                middlePress.end()
+                send(3, event, middle: true)
+            }
+            if !gpuPageInputBlocked(token), send(0, event, middle: true) {
+                return middlePress.began(injected: event.isInjected)
+            }
+        }
+        if !middleDown { super.otherMouseDown(with: event) }
+    }
+
+    override func otherMouseDragged(with event: NSEvent) {
+        guard middleDown else { return super.otherMouseDragged(with: event) }
+        send(1, event, middle: true)
+    }
+
+    override func otherMouseUp(with event: NSEvent) {
+        guard event.buttonNumber == 2, middleDown else { return super.otherMouseUp(with: event) }
+        middlePress.end()
+        send(2, event, middle: true)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        // Both buttons down: AppKit may report the middle drag's moves as the left one's.
+        send(1, event, middle: middleDown && event.subtype != .tabletPoint)
+    }
     override func mouseUp(with event: NSEvent) {
+        if middleDown && !penDown { return }
         if event.clickCount == 2 {
             let (x, y) = pixels(event)
             gpuPageSelectWordAt(token, x, y)
         }
         send(2, event)
+        penDown = false
     }
 
     override func rightMouseDown(with event: NSEvent) {
+        endLostMiddle(event, press: true)
+        if middleDown { return }
         let (x, y) = pixels(event)
         if gpuPageInputBlocked(token) || !gpuPageContextMenu(token, x, y) { super.rightMouseDown(with: event) }
     }

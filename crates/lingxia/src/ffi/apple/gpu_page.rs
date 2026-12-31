@@ -125,6 +125,7 @@ mod bridge {
             phase: u8,
             id: u64,
             kind: u8,
+            middle: bool,
             x: f32,
             y: f32,
             pressure: f32,
@@ -160,6 +161,10 @@ mod bridge {
         // page).
         #[swift_bridge(swift_name = "gpuPageKey")]
         fn gpu_page_key(token: i64, key: i64, shift: bool, repeating: bool) -> bool;
+
+        // Physical Space: 0 down, 1 up, 2 interrupted; 3 asks whether the focused editor lists it.
+        #[swift_bridge(swift_name = "gpuPageHeldSpace")]
+        fn gpu_page_held_space(token: i64, phase: u8, repeating: bool, modifiers: u8) -> bool;
 
         // A hardware key while an editor has focus, offered before the editor and its input
         // method; true when the editor's `keys`, a page key command or an open overlay took it.
@@ -875,6 +880,7 @@ fn gpu_page_pointer(
     phase: u8,
     id: u64,
     kind: u8,
+    middle: bool,
     x: f32,
     y: f32,
     pressure: f32,
@@ -886,7 +892,7 @@ fn gpu_page_pointer(
     age_ms: f64,
 ) -> bool {
     use lingxia_view_apple::lingxia_view::interaction::view::{
-        Modifiers, Pointer, PointerKind, PointerPhase,
+        Modifiers, Pointer, PointerButton, PointerKind, PointerPhase,
     };
     use lingxia_view_apple::lingxia_view::platform::Clock;
     let phase = match phase {
@@ -899,7 +905,11 @@ fn gpu_page_pointer(
     with_page(token, |page| {
         handled = page.host().pointer(Pointer {
             phase,
-            button: Default::default(),
+            button: if middle {
+                PointerButton::Middle
+            } else {
+                PointerButton::Primary
+            },
             id,
             kind: PointerKind::from_code(kind),
             x,
@@ -1019,6 +1029,26 @@ fn gpu_page_key(token: i64, key: i64, shift: bool, repeating: bool) -> bool {
         handled = page.host().key(key, shift, repeating)
     });
     handled
+}
+
+fn gpu_page_held_space(token: i64, phase: u8, repeating: bool, modifiers: u8) -> bool {
+    use lingxia_view_apple::lingxia_view::interaction::view::{HeldKey, Modifiers};
+    if phase == 3 {
+        let mut listed = false;
+        with_page(token, |page| listed = page.host().lists_held_space());
+        return listed;
+    }
+    let event = match phase {
+        0 => HeldKey::SpaceDown {
+            repeat: repeating,
+            modifiers: Modifiers::from_bits(modifiers),
+        },
+        1 => HeldKey::SpaceUp,
+        _ => HeldKey::End,
+    };
+    let mut taken = false;
+    with_page(token, |page| taken = page.host().held_key(event));
+    taken
 }
 
 fn gpu_page_editor_key(token: i64, key: i64, repeating: bool) -> bool {
