@@ -77,6 +77,19 @@ class KeptPageGeometryTest {
     }
 
     @Test
+    fun keyboardOccludesTheFullGpuSurfaceEvenOnItsFirstMeasure() {
+        val bars = bars(0, 0)
+        val gpu = chrome.first().copy(gpu = true)
+        val web = KeptPageGeometry.margins(chrome.first(), bars, ime = 323)
+        val arriving = KeptPageGeometry.margins(gpu, bars, ime = 323)
+        val kept = KeptPageGeometry.frame(600, 1000, KeptPageGeometry.margins(gpu, bars), web)
+        assertEquals(677, 1000 - web.bottom)
+        assertEquals(1000, kept.height)
+        assertEquals(kept.height, 1000 - arriving.bottom)
+        assertEquals(arriving, KeptPageGeometry.margins(gpu, bars, ime = 0))
+    }
+
+    @Test
     fun everyPageRunsUnderAnImmersiveBarAndAnOpaqueOneIsReserved() {
         val immersive = bars(0, 230).copy(tabBarTransparent = true, systemBottom = 132)
         val tabPage = chrome[0]

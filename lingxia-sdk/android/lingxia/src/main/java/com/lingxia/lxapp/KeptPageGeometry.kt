@@ -46,7 +46,8 @@ internal object KeptPageGeometry {
     fun <T> framedPage(current: T?, incoming: T?): T? = incoming ?: current
 
     fun margins(chrome: Chrome, bars: Bars, ime: Int = 0): Margins {
-        if (chrome.gpu) return Margins(top = 0, bottom = ime, left = 0, right = 0)
+        // The GPU reports keyboard overlap separately. A new surface has no pre-IME size to restore.
+        if (chrome.gpu) return Margins(top = 0, bottom = 0, left = 0, right = 0)
         var bottom = 0
         var left = 0
         var right = 0
