@@ -744,7 +744,16 @@ impl DisplayList {
             };
             let mut foreground: Vec<_> =
                 composition.iter().map(|b| rect(*b, shaped.color)).collect();
-            if state.selection[0] == state.selection[1] {
+            let shown = crate::scene::node::intersect(
+                crate::scene::node::intersect(caret, content_bounds),
+                node.visible_bounds,
+            );
+            if state.selection[0] == state.selection[1]
+                && shaped.color[3] != 0
+                && shown[2] > 0.0
+                && shown[3] > 0.0
+                && node.clips.iter().all(|clip| clip.intersects(shown))
+            {
                 // The content clip and selection paints are inserted before this range.
                 self.caret_paint = Some(range.end + foreground.len() + 1 + selection.len());
                 foreground.push(rect(caret, shaped.color));
