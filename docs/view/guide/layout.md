@@ -1,5 +1,8 @@
 # Layout
 
+Layout works as flexbox and grid do in CSS. If you have used Tailwind, you know most of this chapter
+already.
+
 ```tsx
 const tiles = ['Calls', 'Data', 'SMS', 'Roaming', 'Top up', 'Bills'];
 
@@ -7,10 +10,16 @@ export function render() {
   return (
     <page className="bg-surface-sunken">
       <scroll className="grow">
-        <text className="sticky top-0 px-4 py-2 text-xs font-semibold bg-line">Services</text>
-        <view className="grid grid-cols-[repeat(auto-fit,minmax(6rem,1fr))] gap-2 p-4">
+        <text className="sticky top-0 px-4 py-2 text-xs font-semibold bg-line">
+          Services
+        </text>
+        <view className="grid grid-cols-[repeat(auto-fit,minmax(6rem,1fr))] gap-2
+          p-4">
           {tiles.map(tile => (
-            <view key={tile} className="h-16 items-center justify-center rounded-lg bg-surface">
+            <view
+              key={tile}
+              className="h-16 items-center justify-center rounded-lg bg-surface"
+            >
               <text className="text-sm">{tile}</text>
             </view>
           ))}
@@ -20,79 +29,35 @@ export function render() {
           <text className="text-sm font-semibold tabular-nums">12.40</text>
         </view>
       </scroll>
-      <button onClick={() => {}} className="fixed bottom-6 end-6 rounded-full bg-accent-solid text-on-accent-solid px-5 py-3">Top up</button>
+      <button
+        onClick={() => {}}
+        className="fixed bottom-6 end-6 rounded-full bg-accent-solid
+          text-on-accent-solid px-5 py-3"
+      >
+        Top up
+      </button>
     </page>
   );
 }
 ```
 
-Layout is CSS flexbox and CSS Grid, computed natively. There is no block or inline flow: every box is
-a flex container unless it is a grid.
+## Rows, columns and grids
 
-## Containers
+`<view>` is the only box you need. Its classes decide how it arranges what is inside:
 
-`<view>` is the one layout container; Tailwind classes choose how it lays out its children.
-
-| Classes | Lays out children |
+| Classes | Arranges children |
 | --- | --- |
-| none | flex column (also `<page>`) |
-| `flex-row`, or `flex`/`inline-flex` alone | flex row, as in CSS |
-| `grid` | CSS Grid |
-| `grid *:col-start-1 *:row-start-1` | every child in one cell, overlapping; place them with `self-*`, `place-self-*` and insets |
+| none | in a column (`<page>` too) |
+| `flex-row`, or `flex` / `inline-flex` | in a row |
+| `grid` | in a grid |
+| `grid *:col-start-1 *:row-start-1` | on top of each other, in one cell |
 
-`<scroll>` is a flex column that scrolls one axis (see [Lists and scrolling](lists-and-scrolling.md)). An
-empty `<view className="grow" />` is a spacer.
+`gap-*`, `items-*`, `justify-*`, `content-*` and `flex-wrap` do what they do in CSS. An empty
+`<view className="grow" />` pushes its neighbors apart.
 
-`*:` puts grid placement (`col-*`, `row-*`) on every child and nothing else; other classes go on each child.
+To make children equal in width, give each `flex-1`. `grow` alone shares out only what is left over.
 
-`justify-self-start` and `justify-self-end` are refused at the moment; use `place-self-*` or
-`style={{ justifySelf: 'end' }}`.
-
-`flex-row`/`flex-col` (and their `-reverse` forms) set the direction of a `<view>` or `<page>`.
-`flex-wrap`, `items-*`, `justify-*`, `content-*` and `gap-*` behave as in CSS.
-
-## Where native defaults differ from CSS
-
-- Flex items shrink as in CSS, never below their min-content width: a segmented control or a word keeps
-  its width and a line too narrow overflows. `min-w-0` lets an item shrink past its content (to truncate);
-  a fixed-size box beside long content needs `shrink-0`, as on the web. Images keep their set size.
-- `grow` also sets a zero minimum height, so a growing box in a column never pushes past its parent.
-  Directly in a vertical `<scroll>` it keeps its content height instead: it fills the viewport, and
-  content taller than that scrolls. `shrink min-h-0` bounds it to the viewport.
-  `grow` alone means `flex-grow: 1` with an `auto` basis; write `grow basis-0` (or `flex-1`) for equal columns.
-- A `<scroll>` or `<List>` directly in `<page>` fills the remaining height unless it has a height, `grow` or a basis.
-- A `<button>` is unstyled, as HTML's after Tailwind's preflight: no fill, padding or radius; its text
-  inherits the color around it. Editors and toggles carry intrinsic sizes: 12 px padding, a
-  44–48 px minimum height, `<textarea>` 120 px height, `<slider>` 120 × 48, `<image>` 64 × 64 and `<vector>`
-  24 × 24 until you size them; `self-stretch` makes an image or vector fill the cross axis instead.
-- `scale-*` paints only: the box keeps its layout size and scales around its center, so size a miniature
-  with `w-*`/`h-*`.
-- An item larger than its box, centered or end-aligned (`justify-center`, `items-end`, `self-center`, …),
-  overflows past its start edge as in CSS. Inside a `<scroll>` or `<List>` alignment is *safe* instead: content
-  that does not fit starts at the top, so it can be scrolled to. Elsewhere, add `-safe` (`justify-center-safe`,
-  `items-center-safe`, `self-end-safe`, `content-center-safe`, `place-items-center-safe`, …) where content of
-  unknown length must keep its start visible.
-
-## Display
-
-| Utility | Effect |
-| --- | --- |
-| `flex` | the default |
-| `grid` | CSS Grid on any container |
-| `hidden` | removed: no layout, paint, hit testing or accessibility |
-| `block` | children stack in a stretched column |
-| `inline-flex`, `inline-block` | as `flex`/`block`, but the box keeps its content width (`self-start`) |
-
-`inline`, `contents`, `table`, `flow-root` and `list-item` are not supported. `invisible` is not supported;
-use `hidden`, or `opacity-0` to keep the space: it draws nothing and costs no layer, but stays
-hit-testable and read by assistive technology.
-
-## Grid
-
-`grid-cols-N`, `grid-rows-N`, `col-span-*`, `row-span-*`, `col-start-*`, `grid-flow-*`, `auto-cols-*`,
-`auto-rows-*`, `justify-items-*` and `place-*` work as in CSS. Track lists take lengths, `%`, `fr`, `auto`,
-`min-content`, `max-content`, `minmax()`, `fit-content()` and `repeat(N | auto-fit | auto-fill, …)`, up to
-64 tracks. Named lines, `grid-template-areas`, `subgrid`, masonry and `calc()` in tracks are refused.
+### Grids
 
 ```tsx
 export function render() {
@@ -109,62 +74,54 @@ export function render() {
 }
 ```
 
-`flex-wrap` and `flex-direction` do nothing on a grid and are refused there; grid items wrap into rows on
-their own, and `grid-flow-col` fills columns first. `order` changes layout and paint order, not reading or
-focus order.
+Use `repeat(auto-fit, minmax(6rem, 1fr))`, as in the first example, to fit as many columns as there is
+room for. `grid-cols-N`, `grid-rows-N`, `col-span-*`, `row-span-*`, `col-start-*`, `auto-cols-*`,
+`auto-rows-*`, `justify-items-*` and `place-*` work as in CSS.
 
-## Positioning
+## When text does not fit
 
-- `relative` (default) offsets a box by its insets without moving its siblings.
-- `absolute` takes the box out of flow, positioned against its parent's padding box. Insets are `px` or `%`;
-  `inset-auto` and friends are refused. Positioned boxes paint in `z-*` order within their parent.
-- `fixed` positions against the root `<page>`: it ignores ancestor scrolling and clipping. Use it for floating
-  buttons and toasts.
-- `sticky` works only inside a `<scroll>`: the box scrolls normally until it reaches its inset, then holds
-  there while its parent is still in view, and paints above its in-flow siblings. Each axis binds to the nearest
-  scroll along it: `top` in a sideways table holds against the page's vertical scroll. A sticky box outside a scroll,
-  inside a list row, with `%` insets or with a transform fails when the host lays it out (`VIEW_STYLE`)
-  and the previous frame stays on screen.
-- `static` is not supported; it is the same as the default `relative` without insets.
+Text in a row wraps, but its box never gets narrower than its longest word. With `truncate` the whole line
+counts as one word, so it pushes past the edge. Two classes solve almost every case:
 
-`overflow-hidden` clips painting and hit testing to the box (and its rounded corners). `overflow-visible`
-is the default. `overflow-scroll` is not supported; use `<scroll>`.
+- `min-w-0` on the text lets it get narrower, so that it can be cut off.
+- `shrink-0` on the icon or picture beside it keeps that at its size.
+
+People can make their system text larger. Give a box with text `min-h-*`, not a fixed height.
+
+## Put something on top or in place
+
+| Class | Use it for |
+| --- | --- |
+| `absolute` | Something placed inside its parent, such as a badge on a picture |
+| `fixed` | Something that stays while the page scrolls, such as a floating button or a toast |
+| `sticky` | A heading that stops at the top while its section scrolls by; only inside a `<scroll>` |
+
+A `fixed` box already keeps clear of the bars and of the keyboard, so `fixed bottom-4` needs no extra
+padding. `overflow-hidden` cuts off what sticks out of the box, following its rounded corners.
 
 ## Insets and the keyboard
 
-`<page>` adds the safe-area insets to its padding, and uses the larger of the bottom inset and the
-keyboard height for the bottom. Content inside `<page>` therefore never sits under the status bar,
-the gesture area or the keyboard. When you need the numbers, `useEnv().insets` and
-`useEnv().keyboard.height` are in px, and the page re-renders when they change.
-The same holds for `env.viewport` and `env.sizeClass`: lay out from them in the View. Logic's
-`page.env.watch` is for Logic that acts on a size change itself; never subscribe there to
-pass the size on with `page.update`: the View already has it, and the copy arrives a round trip
-later and renders the page again.
+`<page>` adds padding for the status bar, the gesture area and the keyboard, so you rarely think about
+them. If you need the numbers, read `useEnv().insets` and `useEnv().keyboard.height`; the page follows
+when they change.
 
-`sizeClass` becomes `regular` at 600 and holds it until below 576, so between the two it can
-disagree with `min-[600px]:`. Use `sizeClass` for structure and
-`min-[…]:` for spacing and type.
-
-`<SizeClassScope value="compact">` gives its subtree another size class: `useEnv().sizeClass` and
-`regular:` classes inside it read `value`. A pane narrower than the window, such as the list beside a
-detail, lays out as the phone layout it is. A `<dialog>` covers the page, so it reads the page's size
-class, not a scope around its opener; a popover is anchored to its opener and keeps the opener's.
-`<SizeClassScope value="page">` ends any outer scope: a component that picks a `<dialog>`'s form from
-the size class wraps itself in it, since its own body still runs under the opener's scope.
+A `<scroll>` or `<List>` that is last on the page runs to the very bottom, so its content slides under
+a translucent tab bar. Its last row still scrolls clear of the bar.
 
 ### Bleeding to the screen edge
 
-`bleed` on a direct child of `<page>` runs it under the bars and cutouts to the screen edge: `bleed`
-(every side), `bleed="top"`, `"bottom"` or `"horizontal"`. Use it for a map, a cover picture or a video
-behind the status bar. Only the first in-flow child can reach the top and the last the bottom, and the
-bottom stops at an open keyboard. Its content draws under the bars too, so pad text inside it clear of
-`env.insets`. `bleed` deeper in the tree fails with `VIEW_BLEED_PARENT`.
+For a cover picture or a map behind the status bar, put `bleed` on a direct child of `<page>`:
 
 ```tsx
 export function render() {
   return (
     <page>
-      <image bleed="top" src="images/cover.jpg" alt="" className="w-full h-64 object-cover" />
+      <image
+        bleed="top"
+        src="images/cover.jpg"
+        alt=""
+        className="w-full h-64 object-cover"
+      />
       <view className="p-4 gap-2">
         <text className="text-xl font-semibold">Lisbon</text>
       </view>
@@ -173,52 +130,129 @@ export function render() {
 }
 ```
 
-The exception is a `<scroll>` or `<List>` that is the page's last child: it runs to the bottom edge,
-under the tab bar and the gesture area, so a translucent bar shows the content scrolling beneath it.
-The bottom inset becomes its own end padding instead, so its last row still scrolls clear, and a
-focused or revealed node stops above it. A keyboard taller than the inset still ends the scroll at
-the keyboard.
+`bleed` alone means every side; `bleed="top"`, `"bottom"` and `"horizontal"` choose. What is inside goes under the bars too,
+so keep text clear of them with `env.insets`.
 
-A `fixed` box measures its insets from the page's safe box, inside the system bars and above the
-keyboard: a `fixed bottom-4` box sits 16 px above the bottom inset, or above the keyboard while it is
-up, and `fixed inset-0` fills the safe box. Don't add `env.insets` to it. `bleed` on a `fixed` direct child of
-`<page>` extends the named edges to the screen.
+### The capsule
 
-An `absolute` box measures from its parent's padding box, as in CSS. Under `<page>` that is
-the whole page, bars included: `absolute inset-0` there runs under the status bar and the home
-indicator, so its top row sits behind the bars. Use `fixed` for a layer that must stay clear of them.
+A page without a navigation bar shares its top corner with the capsule, the small `···` and close
+control. `env.capsule` is its box on the page, `{ x, y, width, height }`, or `null`. Keep your own
+buttons out of it, or start your header below `capsule.y + capsule.height`.
 
-On a page without a nav bar, keep clear of the capsule (the host's ··· and close control):
-`env.capsule` is its box in page coordinates (`{ x, y, width, height }`), or `null` when none floats over
-the page. Pad a header's top by `capsule.y + capsule.height`, or keep the header's controls out of the box.
+## Phone and desktop
+
+`useEnv().sizeClass` is `compact` under 600 px and `regular` above, measured on the room your lxapp has,
+not on the screen. The class prefix `regular:` does the same in a class.
+
+Use the size class to change the structure, and `min-[…px]:` to adjust spacing and type.
 
 ## Sizes and units
 
-Every length is in `px`, as in CSS: a unit independent of screen density, drawn at the device's
-scale (a point on iOS, a dp on Android), so a 44 px button is the same size on every phone. Style
-numbers, `box`, `env` sizes and event coordinates are all px.
+Everything is in `px`, as in CSS. A 44 px button is about the same size on every phone.
 
 | Unit | Meaning |
 | --- | --- |
 | number, `px` | px (`w-12` = 48) |
-| `rem` | 16 px, resolved at build time |
+| `rem` | 16 px |
 | `%` | of the parent's content box |
-| `vw`, `vh` | of the page's safe box (inside the system bars, above the keyboard); `dvh`, `svh`, `lvh` (and `dvw`…) are the same as `vh` (`vw`) |
-| `ch` | only in `max-w-[Nch]`: N advances of "0" in the box's font |
-| `em` | only in `tracking-*` (letter spacing) |
+| `vw`, `vh` | of the page inside the bars and above the keyboard; `dvh`, `svh`, `lvh` are the same |
+| `ch` | widths only: N widths of "0" in the box's font |
+| `em` | of the element's own font size; in `text-*`, of the parent's |
 
-`w-fit`, `w-min`, `w-max` (and `h-*`, `min-w-*`, `min-h-*`, `max-w-*`, `max-h-*`) are the CSS sizing keywords; `h-auto` keeps an intrinsic height
-under `min-h-*`/`max-h-*`. `aspect-*` derives the free axis from the other. `calc()` is folded at build
-time when its operands share a unit; `w-[calc(100%-2rem)]` mixes units and is refused (use padding or
-`grow`).
-
-Text follows the system font size. Prefer `min-h-*` over fixed heights for boxes that hold text.
+`w-fit`, `w-min`, `w-max`, `h-auto` and `aspect-*` work as in CSS.
 
 ## Reading a laid-out size
 
-`const el = useElement()` and `<view ref={el}>` give the element's content size (inside its padding
-and border, in px) as `el.box`: `null` until the first layout, then `{ width, height }`. Read in
-render it subscribes, so the component re-renders one frame behind each change; read in a handler it
-is the latest size and renders nothing. `onLayout={({ width, height }) => …}` is the same report as a
-callback. Both work on every element with a box; in a Node test, `screen.layout(node, { width, height })`
-delivers a size.
+When code needs to know how large something came out, such as a chart that draws itself:
+
+- `const el = useElement()` and `<view ref={el}>`, then `el.box` is `{ width, height }`, or `null` before
+  the first layout. It is the size inside padding and border.
+- `onLayout={({ width, height }) => …}` tells you the same on every change.
+
+If `render` reads `el.box`, the component runs again one frame after each change. In a handler you get
+the latest size and nothing runs again. In a Node test, `screen.layout(node, { width, height })`
+supplies one.
+
+## Details
+
+### Different from CSS
+
+- There is no inline or block flow: every box is a flex container or a grid.
+- `grow` in a column also allows the box to become as small as needed, so it does not push past its
+  parent. Directly in a vertical `<scroll>` it fills the view and keeps the height of its content, which
+  then scrolls; `shrink min-h-0` limits it to the view.
+- A `<scroll>` or `<List>` directly in `<page>` fills the height that is left, unless it has a height,
+  `grow` or a basis.
+- A `<button>` has no look of its own: no fill, padding or corners, and its text takes the color
+  around it.
+- Some elements have a size until you give one: editors and toggles are 44–48 px high with 12 px of
+  padding, a `<textarea>` is 120 px high, a `<slider>` 120 × 48 and a `<vector>`
+  24 × 24. `self-stretch` lets an image or vector fill the other direction.
+- `scale-*` changes only the drawing. For a smaller box use `w-*` and `h-*`.
+- Content larger than its box, centered or aligned to the end, sticks out at the start, as in CSS.
+  Inside a `<scroll>` or `<List>` it begins at the top instead, so that people can reach it. Elsewhere,
+  add `-safe` for the same: `justify-center-safe`, `items-center-safe`, `self-end-safe`,
+  `content-center-safe`, `place-items-center-safe`.
+
+### Display
+
+| Class | Effect |
+| --- | --- |
+| `flex` | children in a row; without it, a column |
+| `grid` | a grid |
+| `hidden` | gone: not laid out, drawn, pressed or read |
+| `block` | children in a stretched column |
+| `inline-flex`, `inline-block` | like `flex` and `block`, as wide as the content |
+| `contents` | no box of its own, on a `<view>` that has only text styles |
+
+`opacity-0` keeps the space, but the box can still be pressed and is still read aloud.
+
+### Not supported
+
+| Instead of | Use |
+| --- | --- |
+| `invisible` | `hidden`, or `opacity-0` to keep the space |
+| `overflow-scroll` | `<scroll>` |
+| `static` | nothing: the default `relative` is the same |
+| `w-[calc(100%-2rem)]`, and other mixed units | padding or `grow`; `calc()` works when the units match |
+| `inset-auto` | leave the inset out |
+| `inline`, `table`, `flow-root`, `list-item` | a `<view>` with flex or grid |
+
+In a grid, named lines, `grid-template-areas`, `subgrid`, masonry and `calc()` are refused. Tracks take
+lengths, `%`, `fr`, `auto`, `min-content`, `max-content`, `minmax()`, `fit-content()` and `repeat()`, up
+to 64. `flex-wrap` and `flex-direction` are refused on a grid: items wrap by themselves, and
+`grid-flow-col` fills columns first.
+
+`*:` puts grid placement (`col-*`, `row-*`) on every child, and nothing else. `order` changes what is
+drawn where, not the order in which it is read or focused.
+
+### Positioning rules
+
+- `relative` insets move a box without moving its siblings.
+- `absolute` measures from the padding box of its parent, in `px` or `%`. Directly under `<page>` that
+  is the whole page, so `absolute inset-0` runs under the bars; use `fixed` to stay clear of them.
+- Placed boxes are drawn in `z-*` order within their parent.
+- `fixed` ignores the scrolling and clipping of what is around it. Do not add `env.insets` to it.
+  With `bleed`, a `fixed` direct child of `<page>` runs to the edges you name.
+- `sticky` holds while its parent is in view, above its siblings, and follows the nearest scroll in each
+  direction: `top` in a table that scrolls sideways holds against the page. Outside a scroll, in a list
+  row, with `%` insets or with a transform it fails with `VIEW_STYLE`, and the last good picture stays.
+
+### Bleed rules
+
+- Only the first child can reach the top and only the last the bottom. The bottom stops at an open
+  keyboard.
+- Deeper than a direct child of `<page>`, `bleed` fails with `VIEW_BLEED_PARENT`.
+- In the last `<scroll>` or `<List>`, something you focus or reveal stops above the bottom bar. A
+  keyboard that is taller than the bar ends the scroll at the keyboard.
+
+### Size class rules
+
+- The size changes 24 px past 600: up at 624, and back below 576. Near the edge it can therefore
+  disagree with `min-[600px]:`.
+- `<SizeClassScope value="compact">` gives everything inside it another size, for a pane narrower than
+  the window. A `<dialog>` covers the page and reads the page's size; a popover keeps that of its opener.
+  `<SizeClassScope value="page">` returns to the page's size, for a component that picks the form of its
+  dialog.
+- Read sizes in the View. Do not send them from Logic with `page.update`: that arrives late and renders
+  the page a second time. `page.env.watch` is for Logic that acts on a change itself.

@@ -13,7 +13,7 @@ const outDirs = ['view', 'reference/view'].map((d) => join(docsDir, d));
 
 // Sidebar order; a chapter added to or dropped from docs/view fails the build here.
 const CHAPTERS = [
-  'pages-and-components', 'layout', 'styling', 'theme', 'text', 'images-and-vectors', 'canvas', 'video-and-web',
+  'pages-and-components', 'layout', 'styling', 'glass', 'theme', 'text', 'images-and-vectors', 'canvas', 'video-and-web',
   'inputs-and-forms', 'lists-and-scrolling', 'state-and-data', 'interaction', 'overlays',
   'accessibility', 'rtl-and-i18n', 'motion', 'diagnostics', 'limits-and-compatibility',
   'coming-from-react',
@@ -51,12 +51,17 @@ function transform(from, markdown, order) {
   let title = '';
   let inFence = false;
   let inCode = false;
+  let refused = false;
   const body = [];
   for (const line of lines) {
     if (line.startsWith('```')) {
       inFence = !inFence;
-      // Keep the language only: fence metadata (`tsx error VIEW_…`, `data={…}`) is for the doc tests.
-      body.push(inFence ? line.split(/\s+/)[0] : line);
+      // Fence metadata is for the doc tests; a reader needs only the language, and to see that code is refused.
+      const code = inFence && line.match(/^```\w+ error (VIEW_\w+)/)?.[1];
+      if (code) body.push('<div class="refused">', '');
+      body.push(inFence ? line.split(/\s+/)[0] + (code ? ` title="Refused: ${code}"` : '') + (line === '```text' ? ' wrap' : '') : line);
+      if (code) refused = true;
+      else if (!inFence && refused) { body.push('', '</div>'); refused = false; }
       continue;
     }
     if (!inFence && !title && line.startsWith('# ')) {

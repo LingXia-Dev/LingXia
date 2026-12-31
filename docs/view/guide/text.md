@@ -1,5 +1,7 @@
 # Text
 
+How to show text: sizes, line breaks, links, fonts and selection.
+
 ```tsx
 import { useLocal } from '@lingxia/view';
 
@@ -11,112 +13,41 @@ export function render() {
       <text className="text-sm leading-relaxed">
         Plans renew <span className="font-semibold">monthly</span> unless you{' '}
         <span className="font-mono bg-surface-sunken">cancel</span> first. Read the{' '}
-        <link onClick={() => opened.set(opened.value + 1)} className="active:text-accent">terms</link>
-        {' '}before you continue.
+        <link
+          onClick={() => opened.set(opened.value + 1)}
+          className="active:text-accent"
+        >
+          terms
+        </link>{' '}
+        before you continue.
       </text>
       <view className="flex-row justify-between">
         <text className="text-sm text-muted">Total</text>
         <text className="text-sm font-semibold tabular-nums">1,204.50</text>
       </view>
-      <text className="text-xs text-muted whitespace-pre-line">{'Line one\nLine two'}</text>
-      <text className="text-sm line-clamp-2">A long description that stops after two lines and ends with an ellipsis when it would run longer than that.</text>
+      <text className="text-xs text-muted whitespace-pre-line">
+        {'Line one\nLine two'}
+      </text>
+      <text className="text-sm line-clamp-2">
+        A long description that stops after two lines and ends with an ellipsis when
+        it would run longer than that.
+      </text>
       <text className="font-mono text-sm select-all">LX-2024-88412</text>
     </page>
   );
 }
 ```
 
-All text is in a `<text>`. A bare string among element children becomes one. Containers pass text
-style down: `text-*`, `font-*`, `leading-*`, `tracking-*` and the other typography utilities set on a
-`<view>` apply to every `<text>` inside it unless overridden.
+All text is inside a `<text>`. A `<view>` passes its text classes on, so `text-sm` on a card applies to
+every `<text>` in it.
 
-## Defaults
+You start with 14 px, regular weight, the system's font and the theme's `text` color, which also has its
+dark value.
 
-Text is 14 px, weight 400, in the system sans font, colored with the `text` role. Buttons are unstyled,
-editors draw a `surface` without a line, and the page [its floor](styling.md). Roles follow the theme and
-appearance, so pages never set dark colors themselves.
+## Style part of a sentence
 
-## Whitespace
-
-Whitespace collapses as in CSS. Under `whitespace-normal` (the default) and `whitespace-nowrap`, every
-run of spaces, tabs and newlines becomes one space. `whitespace-pre-line` keeps newlines and collapses
-spaces; `whitespace-pre` and `whitespace-pre-wrap` keep everything.
-
-JSX trims text at line breaks before the View sees it: a space you need between a run and the next
-line must be written `{' '}`. A string with `\n` needs `whitespace-pre-line` to show the break.
-
-## Wrapping and truncation
-
-- `truncate` keeps one line and ends it with an ellipsis; `line-clamp-N` keeps N lines.
-  Accessibility still reads the full string.
-- `break-all`, `break-keep`, `wrap-break-word` and `wrap-anywhere` control where long words break.
-  `wrap-break-word` (or `break-words`) cuts a word only where its box is narrower than it, and a box in a row
-  stays as wide as its longest word: give it `min-w-0` there. `wrap-anywhere` lets the box shrink by itself,
-  down to one letter.
-- `text-start`, `text-end`, `text-left`, `text-center`, `text-right`, `text-justify` align lines; `start`/`end`
-  follow the text direction.
-- `uppercase`, `lowercase`, `capitalize` change only what is painted.
-- `max-w-[24ch]` limits a line to 24 advances of "0" in the node's font.
-
-A `<text>` in a row shrinks as in CSS: it wraps down to its longest word. To truncate on one line, give
-it `min-w-0 truncate` ([Layout](layout.md)).
-
-## Size, line height and spacing
-
-- `text-sm`, `text-[13px]`: font size in px; `text-[1.5em]` is 1.5 × the parent's size.
-- `leading-relaxed`, `leading-[1.4]`: a unitless line height is a multiplier of each node's own font size.
-  `leading-6`, `leading-[24px]` are absolute and inherit as px.
-- `tracking-wide`, `tracking-[0.05em]`: `em` resolves on the node that sets it; descendants inherit px.
-
-Text follows the system font size setting: font size, line height and letter spacing scale together.
-Fixed heights do not, so give text boxes `min-h-*`, not `h-*`.
-
-## Fonts
-
-One font model serves classes, `style` and a canvas `font`: the CSS `font` shorthand
-(`style={{ font: 'italic 600 15px/1.4 serif' }}`, which resets the longhands it covers) and its
-longhands `fontStyle` (`normal`, `italic`, `oblique 12deg`), `fontVariantCaps` (`small-caps`,
-`all-small-caps`), `fontWeight` (1–1000, `bold`, `bolder`, `lighter`), `fontStretch` (50%–200% or
-`condensed` …), `fontSize`, `lineHeight` (`normal`, a multiple, a length) and `fontFamily`.
-`em` and `%` sizes are the parent's, `rem` is 16 px; all scale with the system text size.
-
-`font-sans` (the default), `font-serif` and `font-mono` are `sans-serif`, `serif` and `monospace`,
-which take the faces the [theme](theme.md) names in `font` (`{ "sans": "Brand Sans" }`: a declared face or
-`"system"`), so a theme can re-font every page.
-`system-ui`, `ui-sans-serif`, `ui-serif`, `ui-monospace` and `ui-rounded` stay the platform's faces.
-A custom family is a face file bundled with the lxapp and declared in the page's theme stylesheet:
-
-```css
-@font-face { font-family: "Brand Serif"; src: url("../public/fonts/brand.ttf"); }
-@theme { --font-brand: "Brand Serif", serif; }
-```
-
-`font-brand` (or `fontFamily: '"Brand Serif", serif'`) then sets it: the declared faces in order,
-then the first generic, which ends the list. Redefining `--font-sans` (`--font-sans: "Brand Sans",
-sans-serif;`) makes the face the page's default: the root takes it, so every text without its own
-family does. Keep face files in a static directory such as `public/`; `src` is one `.ttf`, `.otf`
-or `.ttc` of at most 8 MiB, so subset large CJK faces. Faces load after the first frame: text shows
-in the fallback until its face arrives. A family the build sees that is not declared (an installed
-face differs between platforms) is a `VIEW_FONT` error; one computed at run time is skipped and
-reported, and a file that fails to load is a `VIEW_FONT` warning. Each file's own metadata picks it by
-weight, style and width. The
-display language is the shaping locale, so Han characters pick the Simplified, Traditional,
-Japanese or Korean face that language expects.
-
-## Numerals
-
-`tabular-nums`, `proportional-nums`, `lining-nums`, `oldstyle-nums`, `slashed-zero`, `ordinal`,
-`diagonal-fractions` and `stacked-fractions` combine across classes into OpenType features, as in CSS.
-Use `tabular-nums` for columns of numbers and counters.
-
-## Rich text
-
-A `<text>` may contain strings, `<span>` and `<link>`. Nested spans flatten into styled runs of one
-paragraph, so wrapping, alignment and selection treat the whole `<text>` as one block. Its runs together
-hold at most 64 KiB of text (`textBytes`); each run is a node of the page's `nodes` bound.
-
-Runs take text paint only: color, size, weight, family, italic, letter spacing, decoration, numeric variants and a
-background color. Layout, padding and borders on a run are refused.
+Put a `<span>` inside the `<text>`. It can change color, background color, size, weight, font, italic,
+letter spacing, line decoration and number style. It has no box, so padding on it fails:
 
 ```tsx error VIEW_CLASS_ELEMENT
 export function render() {
@@ -124,31 +55,129 @@ export function render() {
 }
 ```
 
-`<span>` is valid only inside `<text>` (`VIEW_TEXT` elsewhere); a block that navigates is `<button to>` ([Interaction](interaction.md#composed-controls)), and a `<link>` outside `<text>` is refused (`VIEW_PROP`).
-
-An underline or a strike takes a line style and its own color, on the element that draws the line:
-`underline decoration-dotted decoration-accent/50` (`decoration-dashed` too). Without a color the line
-follows the text. Thickness, offset and a wavy line are refused.
+A `<text>` with spans is still one paragraph. It wraps and is selected as a whole.
 
 ## Links
 
-`<link onClick>` is a pressable run: the `accent` role and underlined unless you style it, restyled by
-`active:` while pressed, and exposed to accessibility as a link named by its text (or
-`aria-label`). Only the link's own line pieces respond to taps. `disabled` removes its handler.
-A link may contain `<span>` runs (`<link>Read the <span className="font-semibold">terms</span></link>`); the
-whole link is one target and one accessible name. Links do not nest. Use `to={{ page, params }}` to navigate through Logic, `onClick` for an action, or `popoverTarget`/`interestFor` for an overlay; a `<link>` needs at least one of them (`VIEW_LINK`).
+A `<link>` goes inside a `<text>`. It has the accent color and an underline until you style it.
+
+```jsx
+<text>Read the <link to={{ page: 'terms' }}>terms</link> first.</text>
+```
+
+- `to={{ page, params }}` opens a page, `onClick` does something, and `popoverTarget` or `interestFor`
+  opens an overlay. A link needs at least one of them (`VIEW_LINK`).
+- `active:` styles it while it is pressed. `disabled` turns it off.
+- For a whole row or card that opens a page, use `<button to>`
+  ([Interaction](interaction.md#composed-controls)).
+
+## Spaces and line breaks
+
+JSX removes the space at the end of a line. When you need it, write `{' '}`, as the first example does.
+
+Spaces and line breaks in a string become one space, as in CSS. To keep a `\n`, use
+`whitespace-pre-line`. `whitespace-pre-wrap` and `whitespace-pre` keep every space too.
+
+## Long text
+
+- `truncate` cuts at one line with an ellipsis, `line-clamp-3` at three. A screen reader still reads it all.
+- In a row, `truncate` also needs `min-w-0`, or the text pushes its neighbors out ([Layout](layout.md)).
+- `max-w-[24ch]` limits a line to the width of 24 zeros in its font.
+- `text-center`, `text-end` and so on align lines. `start` and `end` follow the reading direction.
+
+## Size and line height
+
+Use `text-xs` to `text-4xl`; each brings its line height. `text-[13px]` sets a size of your own.
+
+People can enlarge text in their system settings, and yours grows with it: size, line height and letter
+spacing together. Give a box with text `min-h-*`, not `h-*`, so that it can grow too.
+
+For columns of numbers and counters, add `tabular-nums` so that digits line up.
+
+## Fonts
+
+`font-sans`, `font-serif` and `font-mono` are the system's fonts, unless your [theme](theme.md) names
+others. To use a font of your own, put the file in a static folder such as `public/`, and declare it in the
+theme's stylesheet:
+
+```css
+@font-face { font-family: "Brand Serif"; src: url("../public/fonts/brand.ttf"); }
+@theme { --font-brand: "Brand Serif", serif; }
+```
+
+Now `font-brand` uses it. To make it the default for every page, set `--font-sans: "Brand Sans", sans-serif;`
+instead.
+
+A file is `.ttf`, `.otf` or `.ttc`, up to 8 MiB. Chinese and Japanese fonts are often larger, so keep only
+the characters you need. Text first shows in the fallback font, until yours has loaded.
 
 ## Selection
 
-Static text is not selectable unless you opt in:
+Text cannot be selected until you allow it:
 
-| Utility | Effect |
+| Class | What a long press does |
 | --- | --- |
-| `select-text` | long-press selects a word; handles extend it; the system menu copies it |
-| `select-all` | long-press selects the whole text |
-| `select-none` | stops selection that an ancestor enabled |
+| `select-text` | selects a word; handles extend it and the system menu copies it |
+| `select-all` | selects the whole text, good for an order number |
+| `select-none` | nothing; turns off what a parent allowed |
 
-The setting inherits, so `select-text` on a container covers every `<text>` inside. One selection exists
-per page, and it runs across selectable texts in tree order. Every selectable text
-on the page selects, however long the page; truncated or clamped text is never selectable. Editors select their own text and
-refuse `select-*`.
+On a container it applies to every `<text>` inside, and a selection can run across them.
+
+## Details
+
+### Runs in a text
+
+- A bare string among elements becomes a `<text>`. `<span>` or `<link>` outside one is refused
+  (`VIEW_TEXT`, `VIEW_PROP`).
+- One `<text>` holds at most 64 KiB (`textBytes`). Each span counts as one of the page's nodes. Spans can be
+  nested.
+- Layout, padding and borders on a span are refused.
+- A link may contain spans; it stays one target with one name. Links do not nest. Only the link's own letters
+  respond to a tap. Its name is its text or its `aria-label`.
+- `underline decoration-dotted decoration-accent/50` (or `decoration-dashed`) styles an underline or a
+  strike, on the element that draws it. Without a color it follows the text. Thickness, offset and wavy
+  lines are refused.
+
+### Spaces and wrapping
+
+- `whitespace-normal` (the default) and `whitespace-nowrap` turn every run of spaces, tabs and line breaks
+  into one space. `whitespace-pre-line` keeps the line breaks.
+- `break-all`, `break-keep`, `wrap-break-word` and `wrap-anywhere` decide where a long word breaks.
+- `wrap-break-word` (or `break-words`) cuts a word only when its box is narrower. In a row the box stays as wide
+  as its longest word unless it has `min-w-0`. `wrap-anywhere` lets the box shrink by itself, down to one
+  letter.
+- `uppercase`, `lowercase` and `capitalize` change only what is drawn.
+
+### Units
+
+- `text-[1.5em]` is 1.5 times the parent's size.
+- `leading-relaxed` and `leading-[1.4]` multiply each element's own font size. `leading-6` and
+  `leading-[24px]` are fixed and passed on in px.
+- `tracking-[0.05em]` is worked out where you write it and passed on in px.
+
+### Font properties
+
+- `style={{ font: 'italic 600 15px/1.4 serif' }}` takes the CSS short form and resets everything it covers. A
+  canvas `font` takes the same.
+- One by one: `fontStyle` (`normal`, `italic`, `oblique 12deg`), `fontVariantCaps` (`small-caps`,
+  `all-small-caps`), `fontWeight` (1–1000, `bold`, `bolder`, `lighter`), `fontStretch` (50%–200%, or a name
+  such as `condensed`), `fontSize`, `lineHeight` (`normal`, a multiple or a length) and `fontFamily`.
+- `em` and `%` sizes are relative to the parent, `rem` is 16 px. All grow with the system text size.
+- A theme changes the fonts of `font-sans`, `font-serif` and `font-mono` with `font`, for example
+  `{ "sans": "Brand Sans" }`: a declared font or `"system"`. `system-ui`, `ui-sans-serif`, `ui-serif`,
+  `ui-monospace` and `ui-rounded` are always the platform's.
+- A family list tries your declared fonts in order and ends at the first generic name.
+- A family you did not declare is a `VIEW_FONT` error, because installed fonts differ between devices. One
+  chosen at run time is skipped and reported. A file that does not load is a `VIEW_FONT` warning.
+- With several files for one family, the weight, style and width stored in each decide which is used.
+- The display language decides the form of Han characters: Simplified, Traditional, Japanese or Korean.
+
+### Number styles
+
+`tabular-nums`, `proportional-nums`, `lining-nums`, `oldstyle-nums`, `slashed-zero`, `ordinal`,
+`diagonal-fractions` and `stacked-fractions` can be combined, as in CSS. The font must have them.
+
+### Selection rules
+
+There is one selection on a page, and it follows the order of the elements. Text that is cut off by `truncate`
+or `line-clamp` cannot be selected. Editors select their own text and refuse `select-*`.

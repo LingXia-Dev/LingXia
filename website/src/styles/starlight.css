@@ -125,3 +125,28 @@ nav.sidebar a[aria-current='page']:is(:hover, :focus) {
     display: none;
   }
 }
+
+/* An example that does not build must not look like a recipe */
+.refused .expressive-code .frame.has-title {
+  --code-background: color-mix(in srgb, #e5484d 5%, var(--sl-color-bg));
+}
+.refused .expressive-code .title {
+  color: #c62a2f;
+}
+:root[data-theme='dark'] .refused .expressive-code .title {
+  color: #ff8b8b;
+}
+/* What is typed is what is shown: no joined signs for === or => */
+.sl-markdown-content :is(code, pre) {
+  font-variant-ligatures: none;
+}
+@media (min-width: 50rem) {
+  .sl-markdown-content td:first-child code {
+    white-space: nowrap;
+  }
+}
+@media (max-width: 50rem) {
+  .sl-markdown-content td code {
+    overflow-wrap: break-word;
+  }
+}
