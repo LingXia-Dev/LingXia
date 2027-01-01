@@ -11257,6 +11257,128 @@ fn a_dev_glass_lock_holds_the_page_and_reports_itself() {
     assert_eq!(free["glass"]["page"], "glass");
 }
 
+#[cfg(feature = "dev")]
+#[test]
+fn a_page_takes_the_look_of_the_device_it_is_shown_in() {
+    let worker = ViewWorker::spawn("test-view").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = platform.host(
+        &worker,
+        &source("function render(){return h('view',{style:{width:60,height:40,glass:'regular'}})}"),
+        false,
+    );
+    host.set_visible(true);
+    let glass = |device: Option<&str>| {
+        host.simulate_device(device.map(|d| serde_json::from_str(d).unwrap()).as_ref());
+        platform.settle(&[&host]);
+        let frame: serde_json::Value =
+            serde_json::from_str(host.snapshot().unwrap().json()).unwrap();
+        let glass = &frame["metrics"]["glass"];
+        (glass["page"].clone(), glass["solidBy"].clone())
+    };
+    let shown = ("glass".into(), serde_json::Value::Null);
+    let solid = ("solid".into(), "device".into());
+    // From frame to frame, and back to the computer's own look.
+    assert_eq!(glass(Some(r#"{"machine": "iPhone16,1"}"#)), shown);
+    assert_eq!(glass(Some(r#"{"machine": "iPhone11,8"}"#)), solid);
+    assert_eq!(glass(Some(r#"{"machine": "iPad14,5"}"#)), shown);
+    assert_eq!(glass(Some("{}")), solid);
+    assert_eq!(glass(None), shown);
+    // A test's own pin is stronger, and is the only one its answer names.
+    let environment = |request: serde_json::Value| host.automation_request(&request).unwrap();
+    glass(Some("{}"));
+    let answer = environment(serde_json::json!({"op": "environment", "read": true}));
+    assert!(answer["glass"].is_null());
+    environment(serde_json::json!({"op": "environment", "glass": "glass"}));
+    assert_eq!(glass(Some("{}")), shown);
+    // The CPU draws none, whatever device it stands for.
+    environment(serde_json::json!({"op": "environment", "clear": true}));
+    let cpu = &host.adapter().cpu;
+    cpu.store(true, std::sync::atomic::Ordering::Relaxed);
+    host.request_frame();
+    assert_eq!(
+        glass(Some(r#"{"machine": "iPhone16,1"}"#)),
+        ("solid".into(), "cpu".into())
+    );
+}
+
+#[cfg(feature = "dev")]
+#[test]
+fn glass_drawn_for_a_simulated_device_says_nothing_of_the_computer() {
+    let page = source("function render(){return h('view',{style:{width:100,height:200}})}");
+    for (device, watched) in [(None, true), (Some(r#"{"machine": "iPhone16,1"}"#), false)] {
+        let worker = ViewWorker::spawn("test-simulated-glass").unwrap();
+        let platform = Platform::new(&[&worker]);
+        let host = platform.host(&worker, &page, false);
+        host.adapter()
+            .environment
+            .lock()
+            .unwrap()
+            .as_mut()
+            .unwrap()
+            .tab_bar = Some(ChromeShape {
+            rect: [10.0, 140.0, 80.0, 48.0],
+            radius: 24.0,
+            lens: None,
+            solid: false,
+        });
+        host.simulate_device(device.map(|d| serde_json::from_str(d).unwrap()).as_ref());
+        host.set_visible(true);
+        for _ in 0..3 {
+            host.request_frame();
+            platform.settle(&[&host]);
+        }
+        let frame = host
+            .automation_request(&serde_json::json!({"op": "frame"}))
+            .unwrap();
+        assert_eq!(frame["glass"]["bar"], "glass");
+        assert_eq!(host.glass_is_watched(), watched, "{device:?}");
+    }
+}
+
+/// The frame knows whose glass it drew, not the device shown by the time it is on screen.
+#[cfg(feature = "dev")]
+#[test]
+fn a_frame_shown_after_the_device_changed_counts_for_the_one_it_was_drawn_for() {
+    let page = source("function render(){return h('view',{style:{width:100,height:200}})}");
+    let phone: crate::renderer::glass_gate::SimulatedDevice =
+        serde_json::from_str(r#"{"machine": "iPhone16,1"}"#).unwrap();
+    for (drawn_for, shown_for, watched) in [(Some(&phone), None, false), (None, Some(&phone), true)]
+    {
+        let worker = ViewWorker::spawn("test-deferred-glass").unwrap();
+        let platform = Platform::new(&[&worker]);
+        let host = platform.host(&worker, &page, false);
+        host.adapter()
+            .environment
+            .lock()
+            .unwrap()
+            .as_mut()
+            .unwrap()
+            .tab_bar = Some(ChromeShape {
+            rect: [10.0, 140.0, 80.0, 48.0],
+            radius: 24.0,
+            lens: None,
+            solid: false,
+        });
+        host.simulate_device(Some(&phone));
+        host.set_visible(true);
+        platform.settle(&[&host]);
+        host.adapter()
+            .defer
+            .store(true, std::sync::atomic::Ordering::Release);
+        host.simulate_device(drawn_for);
+        host.request_frame();
+        platform.settle(&[&host]);
+        let generation = *host.adapter().log.lock().unwrap().handed.last().unwrap();
+        assert!(!host.glass_is_watched());
+        host.simulate_device(shown_for);
+        host.deferred_presented(generation, true);
+        platform.settle(&[&host]);
+        assert_eq!(host.snapshot().unwrap().generation, generation);
+        assert_eq!(host.glass_is_watched(), watched);
+    }
+}
+
 #[test]
 fn large_displays_only_turn_oversized_glass_solid_and_wait_to_restore_it() {
     let worker = ViewWorker::spawn("test-glass-size").unwrap();
@@ -11303,6 +11425,7 @@ fn large_displays_only_turn_oversized_glass_solid_and_wait_to_restore_it() {
             rect,
             radius,
             lens: None,
+            solid: false,
         });
         drop(env);
         host.surface_changed();

@@ -183,6 +183,25 @@ final class GpuPageView: NSView {
         }
     }
 
+    /// The simulated phone's floating tab bar over this page; nil when its bar is a strip.
+    struct TabCapsule: Equatable {
+        var layout: PhoneTabCapsule
+        /// The selection pill, in the capsule.
+        var pill: CGRect?
+    }
+    var tabCapsule: TabCapsule? {
+        didSet {
+            // Under a dialog the page draws none; it is measured again as the dialog closes.
+            guard tabCapsule != oldValue, !topLayerOpen else { return }
+            if let pill = tabCapsule?.pill, oldValue?.pill != nil, oldValue?.layout == tabCapsule?.layout {
+                gpuPageSelectionLens(
+                    token, Float(pill.minX), Float(pill.minY), Float(pill.width), Float(pill.height))
+            } else {
+                report()
+            }
+        }
+    }
+
     /// The view's coordinate system is the simulated viewport: AppKit scales it onto the frame,
     /// so the page, its input and every rect the core reports stay in the device's points.
     private func applyViewport() {
@@ -224,6 +243,15 @@ final class GpuPageView: NSView {
     }
     /// A host that draws phone bars over the page lifts it above them while a dialog is open.
     var topLayerChanged: (@MainActor (Bool) -> Void)?
+
+    /// Whether a dialog covers the page, and the phone bars with it.
+    fileprivate(set) var topLayerOpen = false {
+        didSet {
+            guard topLayerOpen != oldValue else { return }
+            if tabCapsule != nil { report() }
+            topLayerChanged?(topLayerOpen)
+        }
+    }
 
     override func isAccessibilityElement() -> Bool { false }
 
@@ -608,6 +636,7 @@ final class GpuPageView: NSView {
         let live = liveScale
         gpuPageRaster(token, live == scale ? 0 : Float(live))
         gpuPageSetSimulatedHinge(token, ignoresSimulation ? "" : localSimulatedHingeJSON(in: window))
+        gpuPageSetSimulatedDevice(token, ignoresSimulation ? "" : GpuPages.simulatedHardware ?? "")
         gpuPageSetReduceTransparency(NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency)
         gpuPageMeasured(
             token,
@@ -694,12 +723,20 @@ final class GpuPageView: NSView {
         layer.contentsScale = width / layer.bounds.width
     }
 
-    /// A simulated phone's bottom bar, as the strip it covers; empty without one.
+    /// A simulated phone's bottom bar: its capsule, or the strip it covers; empty without one.
     private func simulatedTabBar(scale: CGFloat) -> RustVec<Float> {
         let shape = RustVec<Float>()
         let bottom = simulation?.chromeBottom ?? 0
         guard bottom > 0 else { return shape }
-        for value in [0, bounds.height - bottom, bounds.width, bottom, 0] { shape.push(value: Float(value * scale)) }
+        var values = [0, bounds.height - bottom, bounds.width, bottom, 0]
+        if let tabCapsule {
+            let rects = [tabCapsule.layout.frame(in: bounds.size), tabCapsule.pill].compactMap { $0 }
+                .map { [$0.minX, $0.minY, $0.width, $0.height] }
+            values = rects[0] + [rects[0][3] / 2] + rects.dropFirst().joined()
+            // Under a dialog the bar is off the screen: without a shape the page draws a strip.
+            if topLayerOpen { values[1] = bounds.height * 2 }
+        }
+        for value in values { shape.push(value: Float(value * scale)) }
         return shape
     }
 
@@ -1241,6 +1278,15 @@ public enum GpuPages {
         }
     }
 
+    /// What the simulated device's hardware is, as JSON: pages show glass when it would. Nil
+    /// goes by the Mac's own.
+    @MainActor static var simulatedHardware: String? {
+        didSet {
+            guard simulatedHardware != oldValue else { return }
+            for view in views.values { view.report() }
+        }
+    }
+
     /// The simulated device's system text size, a factor of the default; nil is the Mac's.
     @MainActor static var simulatedTextScale: CGFloat? {
         didSet {
@@ -1371,7 +1417,7 @@ public enum GpuPages {
     /// A desktop window's sidebar and title bar are not page chrome: a dialog covers the page's
     /// own box. A simulated phone lifts its page above its bars.
     static func topLayer(token: Int64, modal: Bool) {
-        MainActor.assumeIsolated { views[token]?.topLayerChanged?(modal) }
+        MainActor.assumeIsolated { views[token]?.topLayerOpen = modal }
     }
 
     /// A desktop window has no system bars to hide; the full-screen layer covers the page's box.

@@ -83,7 +83,7 @@ pub struct WindowsAdapter {
     /// Bumped to disarm a pending long press.
     long_press: AtomicU64,
     /// A dialog of the top layer is open.
-    modal: AtomicBool,
+    pub(crate) modal: AtomicBool,
     /// Bumped for every text menu shown or closed: a popup returning for an older one is stale.
     pub(crate) menu: AtomicU64,
     pub(crate) ime: crate::ime::Ime,
@@ -881,6 +881,12 @@ impl HostEvents for WindowsAdapter {
         let modal = open || (self.modal.load(Ordering::Relaxed) && frame.metrics.ghosts > 0);
         if self.modal.swap(modal, Ordering::Relaxed) != modal {
             self.shell.top_layer(self.token, modal);
+            let page = self.hwnd.load(Ordering::Acquire);
+            self.dispatcher.post(Box::new(move || {
+                if let Some(page) = crate::view::page_for(page) {
+                    page.report();
+                }
+            }));
         }
         log::debug!(
             target: "lingxia_view",

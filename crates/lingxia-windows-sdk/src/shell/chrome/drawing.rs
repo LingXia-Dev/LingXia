@@ -66,23 +66,7 @@ pub(in crate::shell::chrome) fn measure_chrome_text_width(text: &str) -> i32 {
         return *width;
     }
 
-    let wide = text.encode_utf16().collect::<Vec<_>>();
-    let width = unsafe {
-        let hdc = GetDC(None);
-        if hdc.is_invalid() {
-            0
-        } else {
-            let font = chrome_text_font();
-            let old = SelectObject(hdc, HGDIOBJ(font.0));
-            let mut size = SIZE::default();
-            let _ = GetTextExtentPoint32W(hdc, &wide, &mut size);
-            if !old.is_invalid() {
-                let _ = SelectObject(hdc, old);
-            }
-            let _ = ReleaseDC(None, hdc);
-            size.cx
-        }
-    };
+    let width = text_width(text, chrome_text_font());
     if let Ok(mut widths) = widths.lock() {
         widths
             .entry(height)
@@ -92,15 +76,51 @@ pub(in crate::shell::chrome) fn measure_chrome_text_width(text: &str) -> i32 {
     width
 }
 
+fn text_width(text: &str, font: HFONT) -> i32 {
+    let wide = text.encode_utf16().collect::<Vec<_>>();
+    unsafe {
+        let hdc = GetDC(None);
+        if hdc.is_invalid() {
+            return 0;
+        }
+        let old = SelectObject(hdc, HGDIOBJ(font.0));
+        let mut size = SIZE::default();
+        let _ = GetTextExtentPoint32W(hdc, &wide, &mut size);
+        if !old.is_invalid() {
+            let _ = SelectObject(hdc, old);
+        }
+        let _ = ReleaseDC(None, hdc);
+        size.cx
+    }
+}
+
+/// How wide a layered label of this font height and weight is, measured at the size its mask is
+/// drawn at: hinting makes the small font's own width differ.
+pub(in crate::shell::chrome) fn label_width(text: &str, height: i32, weight: i32) -> i32 {
+    let scale = crate::layered_text::TEXT_MASK_SCALE;
+    let width = text_width(
+        text,
+        segoe_font(height * scale, weight, ANTIALIASED_QUALITY),
+    );
+    (width + scale - 1) / scale
+}
+
 fn chrome_text_font_with_quality(quality: FONT_QUALITY) -> HFONT {
-    let height = logical_font_height(SHELL_TEXT_POINT_SIZE);
-    cached_font_with("Segoe UI", height, SHELL_TEXT_WEIGHT, quality, || unsafe {
+    segoe_font(
+        logical_font_height(SHELL_TEXT_POINT_SIZE),
+        SHELL_TEXT_WEIGHT,
+        quality,
+    )
+}
+
+fn segoe_font(height: i32, weight: i32, quality: FONT_QUALITY) -> HFONT {
+    cached_font_with("Segoe UI", height, weight, quality, || unsafe {
         CreateFontW(
             -height,
             0,
             0,
             0,
-            SHELL_TEXT_WEIGHT,
+            weight,
             0,
             0,
             0,
@@ -228,9 +248,24 @@ pub(in crate::shell) fn draw_red_dot(hdc: HDC, item_rect: RECT) {
 
 /// A count at the upper right corner of a tab's icon, as phones show it.
 pub(in crate::shell) fn draw_icon_badge(hdc: HDC, icon_rect: RECT, badge: &str) {
-    let pill = icon_badge_rect(icon_rect, measure_chrome_text_width(badge));
+    draw_badge_pill(
+        hdc,
+        icon_badge_rect(icon_rect, measure_chrome_text_width(badge)),
+        badge,
+    );
+}
+
+pub(in crate::shell::chrome) fn draw_badge_pill(hdc: HDC, pill: RECT, badge: &str) {
     fill_round_rect_aa(hdc, pill, rect_height(&pill) / 2, SHELL_BADGE_RED);
     draw_text_antialiased(hdc, badge, pill, 0xffffff, DT_CENTER);
+}
+
+/// The size of a badge, or of the red dot without one.
+pub(in crate::shell::chrome) fn mark_size(badge: Option<&str>) -> (i32, i32) {
+    badge.map_or((px(8), px(8)), |badge| {
+        let pill = icon_badge_rect(RECT::default(), measure_chrome_text_width(badge));
+        (rect_width(&pill), rect_height(&pill))
+    })
 }
 
 /// It grows away from the icon, up to what a tab beside it leaves.
@@ -982,6 +1017,43 @@ mod tests {
             assert!(covered * 4 < 22 * 22, "{covered} of the icon is covered");
             assert!(pill.top >= 0 && pill.right <= icon.right + 26);
             assert!(rect_width(&pill) >= rect_height(&pill));
+        }
+    }
+
+    #[test]
+    fn a_label_as_wide_as_measured_is_drawn_whole() {
+        let drawn = |text: &str, width: i32, height: i32, weight: i32| {
+            crate::layered_text::with_test_surface(240, 40, |hdc, pixels| {
+                crate::layered_text::draw_supersampled_text_mask(
+                    hdc,
+                    pixels,
+                    240,
+                    40,
+                    text,
+                    RECT {
+                        left: 0,
+                        top: 0,
+                        right: width,
+                        bottom: 40,
+                    },
+                    0xffffff,
+                    height,
+                    weight,
+                    false,
+                );
+                pixels.to_vec()
+            })
+        };
+        for text in ["玻璃", "待办", "Settings"] {
+            for height in 10..=32 {
+                for weight in [400, 500, 600] {
+                    let measured = label_width(text, height, weight) + 1;
+                    assert!(
+                        drawn(text, measured, height, weight) == drawn(text, 240, height, weight),
+                        "{text} at {height} px, weight {weight}"
+                    );
+                }
+            }
         }
     }
 

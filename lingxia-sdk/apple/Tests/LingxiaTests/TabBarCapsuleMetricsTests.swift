@@ -48,6 +48,41 @@ final class TabBarCapsuleMetricsTests: XCTestCase {
         XCTAssertEqual(TabBarMetrics.capsuleBarHeight(safeBottom: 34), 85)
     }
 
+    func testASimulatedPhonesCapsuleSitsWhereThePhonesDoes() {
+        let screen = PhoneTabCapsule.Screen(width: 393, bottomGap: TabBarMetrics.capsuleBottomGap(safeBottom: 34))
+        let bar = PhoneTabCapsule(screen: screen, items: 4, overflowStart: -1)
+        XCTAssertEqual(bar.frame(in: CGSize(width: 393, height: 852)), CGRect(x: 16.5, y: 767, width: 360, height: 64))
+        XCTAssertEqual(bar.frame(ofSlot: 1), CGRect(x: 92, y: 4, width: 88, height: 56))
+        let mirrored = PhoneTabCapsule(screen: screen, items: 4, overflowStart: -1, rightToLeft: true)
+        XCTAssertEqual(mirrored.frame(ofSlot: 0), bar.frame(ofSlot: 3))
+    }
+
+    func testAPressPastACapsulesRoundEndsIsThePages() {
+        let bar = PhoneTabCapsule(screen: .init(width: 393, bottomGap: 21), items: 4, overflowStart: -1)
+        XCTAssertTrue(bar.contains(CGPoint(x: 180, y: 1)))
+        XCTAssertTrue(bar.contains(CGPoint(x: 1, y: 32)))
+        for corner in [CGPoint(x: 2, y: 2), CGPoint(x: 358, y: 2), CGPoint(x: 2, y: 62), CGPoint(x: 358, y: 62)] {
+            XCTAssertFalse(bar.contains(corner))
+        }
+        XCTAssertFalse(bar.contains(CGPoint(x: 180, y: 65)))
+    }
+
+    func testAListKeepsWithinTheRoomAboveItsBar() {
+        // Three rows over an upright phone; six over a small one held sideways.
+        XCTAssertEqual(PopoverMetrics.height(rows: 3, room: 767), 152)
+        XCTAssertEqual(PopoverMetrics.contentHeight(rows: 6), 296)
+        XCTAssertEqual(PopoverMetrics.height(rows: 6, room: 295), 279)
+    }
+
+    func testASimulatedPhonesFoldedItemsShareTheLastCell() {
+        let bar = PhoneTabCapsule(screen: .init(width: 360, bottomGap: 16), items: 7, overflowStart: 4)
+        XCTAssertEqual(bar.slots, 5)
+        XCTAssertEqual((0..<7).map(bar.slot(ofItem:)), [0, 1, 2, 3, 4, 4, 4])
+        // A narrower screen than the runtime folds for.
+        let narrow = PhoneTabCapsule(screen: .init(width: 296, bottomGap: 16), items: 5, overflowStart: -1)
+        XCTAssertEqual([narrow.fold, narrow.slots], [3, 4])
+    }
+
     func testSelectionPillLeavesAndLandsOnItsCells() {
         let slide = TabPillSlide(from: CGRect(x: 300, y: 4, width: 74, height: 56), to: CGRect(x: 4, y: 4, width: 74, height: 56))
         XCTAssertEqual(slide.frame(at: 0), slide.from)

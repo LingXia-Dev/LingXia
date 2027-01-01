@@ -41,24 +41,10 @@ fn toggle_tabbar_overflow_on_thread(owner: isize, tabbar: crate::shell::WindowsS
         }
     }
 
-    let mut client = RECT::default();
-    unsafe {
-        if WindowsAndMessaging::GetClientRect(owner_hwnd, &mut client).is_err() {
-            return;
-        }
-    }
-    let width = client.right - client.left;
-    let height = client.bottom - client.top;
-    let strip_top = active_webtag_key_for_window(owner_hwnd)
-        .and_then(|key| {
-            crate::shell::bottom_tabbar_rect(client, &current_window_layout(&key))
-                .map(|rect| rect.top)
-        })
-        .unwrap_or_else(|| height.saturating_sub(tabbar.dimension));
-    let Some(layout) = crate::shell::tabbar_overflow_layout(width, height, strip_top, tabbar)
-    else {
+    let Some(layout) = overflow_layout(owner_hwnd, tabbar) else {
         return;
     };
+    let (width, height) = (layout.width, layout.height);
 
     #[cfg(feature = "device-frame")]
     let screen_corner_radius = crate::device_frame::device_frame_screen_clip_style(owner)
@@ -115,8 +101,51 @@ fn toggle_tabbar_overflow_on_thread(owner: isize, tabbar: crate::shell::WindowsS
 
     upload_tabbar_overflow(window, &overlay, 0.0);
     pin_tabbar_overflow(window, owner_hwnd, Some((width, height)));
+    move_pill(&overlay);
     unsafe {
         let _ = WindowsAndMessaging::SetTimer(Some(window), TIMER_ID, TIMER_MS, None);
+    }
+}
+
+/// The list of `tabbar`'s folded items in `owner` as it is now.
+fn overflow_layout(
+    owner: HWND,
+    tabbar: crate::shell::WindowsShellTabBarLayout,
+) -> Option<crate::shell::TabbarOverflowLayout> {
+    let _scale = crate::dpi::enter_window_message(owner);
+    let mut client = RECT::default();
+    unsafe {
+        WindowsAndMessaging::GetClientRect(owner, &mut client).ok()?;
+    }
+    let width = client.right - client.left;
+    let height = client.bottom - client.top;
+    let strip = active_webtag_key_for_window(owner)
+        .and_then(|key| crate::shell::bottom_tabbar_rect(client, &current_window_layout(&key)))
+        .unwrap_or(RECT {
+            top: height.saturating_sub(tabbar.dimension),
+            ..client
+        });
+    if tabbar.capsule.is_some() {
+        crate::shell::tab_capsule_overflow_layout(width, height, strip, tabbar)
+    } else {
+        crate::shell::tabbar_overflow_layout(width, height, strip.top, tabbar)
+    }
+}
+
+/// Whether `owner` shows the list of `appid`'s folded tabs.
+pub(crate) fn tabbar_overflow_open(owner: isize, appid: &str) -> bool {
+    OVERLAYS
+        .get()
+        .and_then(|overlays| overlays.lock().ok())
+        .and_then(|overlays| Some(overlays.get(&owner)?.layout.tabbar.group_id == appid))
+        .unwrap_or(false)
+}
+
+/// The pill of a capsule goes to "more" as its list opens, and back as it closes.
+fn move_pill(overlay: &TabbarOverflowOverlay) {
+    let tabbar = &overlay.layout.tabbar;
+    if tabbar.capsule.is_some() {
+        crate::shell::request_related_shell_sync(&tabbar.group_id);
     }
 }
 
@@ -144,9 +173,11 @@ pub(super) fn destroy_tabbar_overflow(owner: HWND) {
         .get()
         .and_then(|overlays| overlays.lock().ok())
         .and_then(|mut overlays| overlays.remove(&hwnd_handle(owner)));
-    if let Some(overlay) = overlay
-        && is_window_handle_valid(overlay.window)
-    {
+    let Some(overlay) = overlay else {
+        return;
+    };
+    move_pill(&overlay);
+    if is_window_handle_valid(overlay.window) {
         unsafe {
             let _ =
                 WindowsAndMessaging::KillTimer(Some(hwnd_from_handle(overlay.window)), TIMER_ID);
@@ -173,7 +204,7 @@ pub(super) fn reposition_tabbar_overflow(owner: HWND) {
         return;
     }
     pin_tabbar_overflow(hwnd_from_handle(overlay.window), owner, None);
-    if refresh_colors(owner) {
+    if refresh(owner) {
         repaint(owner);
     }
 }
@@ -298,6 +329,22 @@ unsafe extern "system" fn tabbar_overflow_proc(
             }
             LRESULT(0)
         }
+        WindowsAndMessaging::WM_MOUSEWHEEL => {
+            let delta = ((wparam.0 >> 16) & 0xffff) as u16 as i16;
+            let scrolled = OVERLAYS
+                .get()
+                .and_then(|overlays| overlays.lock().ok())
+                .is_some_and(|mut overlays| {
+                    overlays
+                        .values_mut()
+                        .find(|overlay| overlay.window == hwnd_handle(hwnd))
+                        .is_some_and(|overlay| overlay.layout.wheel(delta))
+                });
+            if scrolled && let Some(overlay) = overlay_for_window(hwnd) {
+                upload_tabbar_overflow(hwnd, &overlay, enter_progress(&overlay));
+            }
+            LRESULT(0)
+        }
         WindowsAndMessaging::WM_LBUTTONUP => {
             if let Some(overlay) = overlay_for_window(hwnd) {
                 if enter_progress(&overlay) < 1.0 {
@@ -338,28 +385,36 @@ unsafe extern "system" fn tabbar_overflow_proc(
     }
 }
 
-// A page layout can follow the host palette in a later message.
-fn refresh_colors(owner: HWND) -> bool {
+/// Gives the open list the bar's ink as it is now, and closes it once the bar holds other items or
+/// lies elsewhere. Whether there is something to paint.
+fn refresh(owner: HWND) -> bool {
     let Some(key) = active_webtag_key_for_window(owner) else {
         return false;
     };
     let layout = current_window_layout(&key);
-    let Some(bar) = layout
+    let fresh = layout
         .downcast_ref::<crate::shell::WindowsShellWindowLayout>()
-        .and_then(|layout| layout.tab_bar.as_ref())
-    else {
-        return false;
-    };
-    OVERLAYS
+        .and_then(|layout| layout.tab_bar.clone())
+        .filter(|bar| bar.visible)
+        .and_then(|bar| overflow_layout(owner, bar));
+    let refreshed = OVERLAYS
         .get()
         .and_then(|overlays| overlays.lock().ok())
-        .and_then(|mut overlays| Some(overlays.get_mut(&hwnd_handle(owner))?.layout.restyle(bar)))
-        .unwrap_or(false)
+        .and_then(|mut overlays| {
+            overlays
+                .get_mut(&hwnd_handle(owner))?
+                .layout
+                .refresh(fresh?)
+        });
+    if refreshed.is_none() {
+        destroy_tabbar_overflow(owner);
+    }
+    refreshed.unwrap_or(false)
 }
 
 pub(super) fn restyle(owner: HWND) {
     if overlay_for_owner(owner).is_some() {
-        refresh_colors(owner);
+        refresh(owner);
         repaint(owner);
     }
 }
@@ -420,37 +475,14 @@ fn upload_tabbar_overflow(hwnd: HWND, overlay: &TabbarOverflowOverlay, progress:
             return;
         }
         let old_bitmap = SelectObject(dc, HGDIOBJ(bitmap.0));
-        let panel_height = overlay.layout.sheet.bottom - overlay.layout.sheet.top;
-        let eased = 1.0 - (1.0 - progress) * (1.0 - progress);
-        let panel_offset = ((1.0 - eased) * panel_height as f32).round() as i32;
-        let text_runs = crate::shell::paint_tabbar_overflow(dc, &overlay.layout, panel_offset);
         let pixels = std::slice::from_raw_parts_mut(bits.cast::<u32>(), (width * height) as usize);
-        apply_tabbar_overflow_alpha(
+        compose(
+            dc,
             pixels,
-            width,
-            height,
-            overlay.layout.sheet,
-            overlay.layout.strip_top,
-            panel_offset,
-            progress,
+            &overlay.layout,
             overlay.screen_corner_radius,
+            progress,
         );
-        // Geometric alpha already filled every pixel, so the transparent-only
-        // mask compositor would skip the labels. Blend them over the panel.
-        for text_run in text_runs {
-            crate::layered_text::blend_supersampled_text_mask(
-                dc,
-                pixels,
-                width,
-                height,
-                &text_run.text,
-                text_run.rect,
-                text_run.color,
-                text_run.font_height,
-                text_run.font_weight,
-                true,
-            );
-        }
         let size = SIZE {
             cx: width,
             cy: height,
@@ -482,6 +514,55 @@ fn upload_tabbar_overflow(hwnd: HWND, overlay: &TabbarOverflowOverlay, progress:
     }
 }
 
+/// Paints the list, `progress` of the way in, into `pixels`, the surface behind `dc`.
+fn compose(
+    dc: HDC,
+    pixels: &mut [u32],
+    layout: &crate::shell::TabbarOverflowLayout,
+    screen_corner_radius: i32,
+    progress: f32,
+) {
+    let (width, height, sheet) = (layout.width, layout.height, layout.sheet);
+    let eased = 1.0 - (1.0 - progress) * (1.0 - progress);
+    let panel_offset = ((1.0 - eased) * (sheet.bottom - sheet.top) as f32).round() as i32;
+    let text_runs = crate::shell::paint_tabbar_overflow(dc, layout, panel_offset);
+    apply_tabbar_overflow_alpha(
+        pixels,
+        width,
+        height,
+        sheet,
+        layout.strip_top,
+        panel_offset,
+        progress,
+        screen_corner_radius,
+        layout.panel_radius(),
+        layout.dim(),
+    );
+    // Geometric alpha already filled every pixel, so the transparent-only
+    // mask compositor would skip the labels. Blend them over the panel, in its rows only.
+    let bottom = sheet.bottom.clamp(0, height);
+    let top = (sheet.top + panel_offset).clamp(0, bottom);
+    let rows = &mut pixels[(top * width) as usize..(bottom * width) as usize];
+    for text_run in text_runs {
+        crate::layered_text::blend_supersampled_text_mask(
+            dc,
+            rows,
+            width,
+            bottom - top,
+            &text_run.text,
+            RECT {
+                top: text_run.rect.top - top,
+                bottom: text_run.rect.bottom - top,
+                ..text_run.rect
+            },
+            text_run.color,
+            text_run.font_height,
+            text_run.font_weight,
+            text_run.centered,
+        );
+    }
+}
+
 fn apply_tabbar_overflow_alpha(
     pixels: &mut [u32],
     width: i32,
@@ -491,15 +572,15 @@ fn apply_tabbar_overflow_alpha(
     panel_offset: i32,
     progress: f32,
     screen_corner_radius: i32,
+    panel_radius: i32,
+    dim: f32,
 ) {
-    const DIM: f32 = 0x59 as f32;
     let panel = RECT {
         left: sheet.left,
         top: sheet.top + panel_offset,
         right: sheet.right,
         bottom: sheet.bottom,
     };
-    let panel_radius = crate::shell::tabbar_overflow_panel_radius();
     let screen_radius = screen_corner_radius.clamp(0, width.min(height) / 2);
     let rounded_rect_coverage = |x: i32, y: i32| -> f32 {
         if x < panel.left || x >= panel.right || y < panel.top || y >= panel.bottom {
@@ -562,7 +643,7 @@ fn apply_tabbar_overflow_alpha(
                 0.0
             } else {
                 let coverage = rounded_rect_coverage(x, y);
-                DIM * progress + (255.0 - DIM * progress) * coverage
+                dim * progress + (255.0 - dim * progress) * coverage
             };
             let alpha = (alpha * screen_coverage(x, y)).round() as u32;
             let premultiply = |channel: u32| (channel * alpha + 127) / 255;
@@ -576,8 +657,32 @@ fn apply_tabbar_overflow_alpha(
 
 #[cfg(test)]
 mod tests {
-    use super::apply_tabbar_overflow_alpha;
+    use super::{apply_tabbar_overflow_alpha, compose};
     use windows::Win32::Foundation::RECT;
+
+    #[test]
+    fn a_label_sliding_in_shows_only_on_the_panel() {
+        let list = crate::shell::phone_list();
+        let row = list.width as usize;
+        // A phone's list dims nothing round it: what is opaque there is a label's.
+        let ink = |progress: f32, rows: std::ops::Range<i32>| {
+            crate::layered_text::with_test_surface(list.width, list.height, |dc, pixels| {
+                compose(dc, pixels, &list, 0, progress);
+                pixels[rows.start as usize * row..rows.end as usize * row]
+                    .iter()
+                    .filter(|pixel| **pixel >> 24 > 1)
+                    .count()
+            })
+        };
+        assert!(ink(1.0, list.sheet.top..list.sheet.bottom) > 0);
+        for progress in [0.0, 0.25, 0.75] {
+            assert_eq!(
+                ink(progress, list.sheet.bottom..list.height),
+                0,
+                "{progress}"
+            );
+        }
+    }
 
     #[test]
     fn alpha_keeps_the_sliding_panel_clipped_above_the_tabbar() {
@@ -596,6 +701,8 @@ mod tests {
             20,
             1.0,
             0,
+            16,
+            0x59 as f32,
         );
         assert_eq!(pixels[70 * 100 + 50] >> 24, 255);
         assert_eq!(pixels[70 * 100 + 4] >> 24, 0x59);

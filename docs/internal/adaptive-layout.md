@@ -299,7 +299,7 @@ indicators, navigation buttons and gesture zones. A phone's immersive
 capsule overlaps that area as described below. The soft keyboard hides a
 bottom capsule even with explicit visibility. Remove its shape and reservation
 together. On iOS the capsule sits inside a full-width strip. A simulated
-phone in the Runner still uses a strip for immersive tabs.
+phone in the Runner floats the same capsule for immersive tabs.
 
 | Host | Where the tabs go |
 |---|---|

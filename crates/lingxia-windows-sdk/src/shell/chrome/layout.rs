@@ -2,6 +2,8 @@
 
 use std::sync::Arc;
 
+use super::WindowsShellTabCapsule;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[allow(dead_code)]
 pub enum WindowsShellTabBarPosition {
@@ -62,6 +64,9 @@ impl WindowsShellTabBarLayout {
         if self.position != WindowsShellTabBarPosition::Bottom {
             return None;
         }
+        if let Some(capsule) = self.capsule {
+            return capsule.fold;
+        }
         usize::try_from(self.overflow_start_index)
             .ok()
             .filter(|start| *start < self.items.len())
@@ -112,6 +117,14 @@ impl WindowsShellTabBarLayout {
             Some(direct) if slot >= direct => direct,
             _ => slot,
         })
+    }
+
+    /// The cell that shows the selection: "more" while it lists the folded items.
+    pub fn bottom_selected_slot(&self) -> Option<usize> {
+        match self.capsule.filter(|capsule| capsule.more_open) {
+            Some(capsule) => capsule.fold,
+            None => self.bottom_slot_for_item(self.selected_index),
+        }
     }
 
     /// Folded badges still have to surface, so "more" aggregates them.
@@ -229,6 +242,8 @@ pub struct WindowsShellTabBarLayout {
     /// A touch tab bar as a pill floating at the main region's leading bottom
     /// corner, over a strip the page keeps clear.
     pub floating: bool,
+    /// A simulated phone's immersive bottom bar floats as this.
+    pub capsule: Option<WindowsShellTabCapsule>,
     /// The lxapp explicitly hid its tabbar. Desktop keeps the group and the
     /// surrounding sidebar visible, but removes the child rows and disables
     /// the chevron until `visibility: 'auto'` clears this state.
@@ -389,6 +404,7 @@ mod click_index_tests {
             rail_expand_disabled: false,
             tab_rail: false,
             floating: false,
+            capsule: None,
             items_api_hidden: false,
             items_collapsed: false,
             footer_action_height: 0,

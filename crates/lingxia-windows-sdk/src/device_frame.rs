@@ -150,6 +150,18 @@ pub enum WindowsDeviceFrameSheetIcon {
 pub struct WindowsDeviceFrameTabBar {
     pub height: i32,
     pub growth: i32,
+    pub capsule: WindowsDeviceFrameTabCapsule,
+}
+
+/// Where that host floats an immersive bar instead, in the device's points.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WindowsDeviceFrameTabCapsule {
+    /// From the bar to the screen's bottom edge.
+    pub bottom_gap: i32,
+    /// What the host keeps clear above it.
+    pub top_margin: i32,
+    /// The system's text size.
+    pub text_percent: i32,
 }
 
 /// Generic info displayed by a device-frame bottom sheet.
@@ -361,8 +373,16 @@ pub(crate) fn device_frame_screen(window: isize) -> Option<(isize, i32)> {
     native::framed_screen(window)
 }
 
-pub(crate) fn device_frame_tab_bar(window: isize) -> Option<WindowsDeviceFrameTabBar> {
+pub(crate) fn device_frame_tab_bar(window: isize) -> Option<(WindowsDeviceFrameTabBar, f64)> {
     native::tab_bar(window)
+}
+
+/// The simulated screen's width in points, its pixels per point, and where an immersive tab bar
+/// floats on it.
+pub(crate) fn device_frame_tab_capsule(
+    window: isize,
+) -> Option<(i32, f64, WindowsDeviceFrameTabCapsule)> {
+    native::tab_capsule(window)
 }
 
 /// Sets the simulated status bar's foreground + background colors for `window`

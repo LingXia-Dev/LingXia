@@ -33,6 +33,11 @@ pub(super) struct Watch {
 }
 
 impl Watch {
+    #[cfg(all(test, feature = "dev"))]
+    pub(super) fn watching(&self) -> bool {
+        self.last.is_some()
+    }
+
     /// After a window of consecutive glass frames: whether most of them were smooth.
     pub(super) fn record(
         &mut self,

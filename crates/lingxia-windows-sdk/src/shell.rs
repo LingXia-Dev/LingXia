@@ -99,8 +99,8 @@ pub(crate) use chrome::{
     sidebar_toggle_command,
 };
 pub(crate) use chrome::{
-    TabbarOverflowHit, TabbarOverflowLayout, paint_tabbar_overflow, tabbar_overflow_hit,
-    tabbar_overflow_layout, tabbar_overflow_panel_radius,
+    TabbarOverflowHit, TabbarOverflowLayout, paint_tab_capsule_overlay, paint_tabbar_overflow,
+    tab_capsule_overflow_layout, tabbar_overflow_hit, tabbar_overflow_layout,
 };
 pub(crate) use chrome::{
     aside_tab_drag_source, set_aside_tab_drop_targeted, sidebar_drop_rect, sidebar_material_rect,
@@ -123,9 +123,9 @@ pub(crate) use runtime::{
     promote_aside_tab, set_sidebar_drag_width, sidebar_main_drag_label, sidebar_main_drag_source,
 };
 
-#[cfg(test)]
-pub(crate) use chrome::bottom_tabbar;
 pub(crate) use chrome::painting;
+#[cfg(test)]
+pub(crate) use chrome::{bottom_tabbar, phone_list};
 pub(crate) use chrome::{draw_frame_button_glyphs, window_frame_button_rects};
 pub(crate) use chrome::{workspace_corner_radii, workspace_silhouette_rect};
 pub(crate) use runtime::{
@@ -187,6 +187,8 @@ pub(crate) use runtime::open_declared_browser;
 pub(crate) use runtime::open_declared_terminal;
 #[cfg(feature = "browser-shell")]
 pub(crate) use runtime::press_presented_address_action_key;
+#[cfg(feature = "device-frame")]
+pub(crate) use runtime::tab_capsule_cover;
 pub(crate) use runtime::{
     configure_static_settings_source, open_home_app_with_target, open_self_browser,
     prime_lxapp_shell_layout, set_shell_owner_app_id, uncover_lxapp_main, update_surface_portrait,

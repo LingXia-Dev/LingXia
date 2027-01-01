@@ -126,7 +126,6 @@ pub(crate) fn run() -> lingxia_windows_sdk::Result<()> {
     lingxia_windows_sdk::set_windows_default_shell_tabbar_position(tabbar_position_for_device(
         default_device,
         default_posture,
-        initial_landscape,
     ));
     lingxia_windows_sdk::set_initial_app_window_device_frame(initial_frame.clone());
     let mut app = lingxia_windows_sdk::WindowsApp::from_env()
@@ -349,9 +348,11 @@ impl lingxia::dev::DeviceController for RunnerDeviceController {
         if id.is_some() || posture.is_some() || landscape.is_some() {
             apply_device(index, posture_index, landscape_value)?;
         }
-        // GPU pages only: WebView pages take their text size and contrast from Windows.
+        // GPU pages and the tab bar: WebView pages take their text size and contrast from Windows.
         if let Some(scale) = change.text_scale {
             TEXT_SCALE.store(scale.to_bits(), Ordering::Release);
+            // The floating tab bar's cells follow it.
+            refresh_device_frame_toolbar();
         }
         if let Some(contrast) = change.contrast {
             HIGH_CONTRAST.store(contrast == lingxia::dev::Contrast::High, Ordering::Release);
@@ -375,7 +376,7 @@ fn device_state(index: usize, posture_index: usize, landscape: bool) -> lingxia:
         pixel_ratio: preset.pixel_ratio,
         landscape,
         appearance: simulated_appearance(),
-        text_scale: f64::from_bits(TEXT_SCALE.load(Ordering::Acquire)),
+        text_scale: text_scale(),
         contrast: if HIGH_CONTRAST.load(Ordering::Acquire) {
             lingxia::dev::Contrast::High
         } else {
@@ -385,13 +386,19 @@ fn device_state(index: usize, posture_index: usize, landscape: bool) -> lingxia:
     }
 }
 
+pub(crate) fn text_scale() -> f64 {
+    f64::from_bits(TEXT_SCALE.load(Ordering::Acquire))
+}
+
 /// GPU pages measure the current device as it is, whatever size its frame is shown at.
 fn simulate_gpu_pages() {
+    let device = CURRENT_DEVICE.load(Ordering::Acquire);
+    lingxia::windows::set_gpu_device(presets().get(device).and_then(|d| d.hardware.clone()));
     lingxia::windows::set_gpu_simulation(gpu_simulation(
-        CURRENT_DEVICE.load(Ordering::Acquire),
+        device,
         CURRENT_POSTURE.load(Ordering::Acquire),
         LANDSCAPE.load(Ordering::Acquire),
-        f64::from_bits(TEXT_SCALE.load(Ordering::Acquire)) as f32,
+        text_scale() as f32,
         HIGH_CONTRAST.load(Ordering::Acquire),
     ));
 }
@@ -466,7 +473,7 @@ fn refresh_device_frame_toolbar() {
     if let Some(host) = BROWSER_HOST.get() {
         if let Err(err) = host.set_primary_device_frame(
             browser_frame_spec(index, posture_index, landscape),
-            tabbar_position_for_device(index, posture_index, landscape),
+            tabbar_position_for_device(index, posture_index),
         ) {
             eprintln!("lingxia-runner: failed to refresh frame toolbar: {err}");
         }
@@ -499,7 +506,7 @@ fn apply_device(index: usize, posture_index: usize, landscape: bool) -> Result<(
     let previous_index = CURRENT_DEVICE.load(Ordering::Acquire);
     let profile_changed =
         presets()[previous_index].browser_profile() != presets()[index].browser_profile();
-    let tabbar_position = tabbar_position_for_device(index, posture_index, landscape);
+    let tabbar_position = tabbar_position_for_device(index, posture_index);
     apply_simulated_host_class(index);
     lingxia_windows_sdk::window_host::set_native_pages_span_screen(is_handheld(index));
     lingxia_windows_sdk::set_windows_default_shell_tabbar_position(tabbar_position);
@@ -547,7 +554,7 @@ fn apply_device_to_app(
     lingxia_windows_sdk::set_app_window_device_frame_and_tabbar_position(
         appid,
         frame_spec(index, posture_index, landscape, capsule_shown(appid)),
-        tabbar_position_for_device(index, posture_index, landscape),
+        tabbar_position_for_device(index, posture_index),
     )
 }
 
@@ -571,12 +578,11 @@ fn apply_simulated_host_class(index: usize) {
     lxapp::host_class::set_pad(is_tablet(index));
 }
 
-fn tabbar_position_for_device(
+pub(crate) fn tabbar_position_for_device(
     index: usize,
     posture_index: usize,
-    landscape: bool,
 ) -> WindowsShellTabBarPosition {
-    if is_handheld(index) && is_compact_screen(index, posture_index, landscape) {
+    if is_handheld(index) && is_compact_screen(index, posture_index) {
         WindowsShellTabBarPosition::Bottom
     } else {
         WindowsShellTabBarPosition::Left

@@ -37,6 +37,10 @@ public enum Lingxia {
         return getDisplayLanguage().toString()
     }
 
+    nonisolated static var displayRightToLeft: Bool {
+        Locale.characterDirection(forLanguage: displayLanguage) == .rightToLeft
+    }
+
     static func resolvedShellConfiguration(
         from configuration: LxAppShellConfiguration,
         capabilities: LxAppCapabilities,

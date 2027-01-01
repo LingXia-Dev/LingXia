@@ -173,9 +173,9 @@ impl NativeChrome for Platform {
         ))
     }
 
-    // The Windows shell draws no immersive tab bar; the caller's fallback applies.
-    async fn measure_page_chrome_tabbar_inset(&self, _appid: String) -> Result<Option<f64>, Error> {
-        Ok(None)
+    // Only a simulated phone floats its tab bar; elsewhere the caller's fallback applies.
+    async fn measure_page_chrome_tabbar_inset(&self, appid: String) -> Result<Option<f64>, Error> {
+        Ok(super::shell::shell().and_then(|shell| shell.floating_tab_bar_inset(&appid)))
     }
 }
 

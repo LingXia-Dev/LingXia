@@ -134,6 +134,9 @@ pub(crate) struct DevicePreset {
     #[serde(rename = "browserProfile")]
     browser_profile: BrowserProfile,
     pub(crate) name: String,
+    /// What the device's pages are judged by for glass; a desktop shape names none and shows
+    /// what this computer does.
+    pub(crate) hardware: Option<lingxia::windows::GpuDevice>,
     /// Points; an Android or HarmonyOS phone's are fractional (pixels over density). This
     /// Runner lays the screen out in whole points.
     pub(crate) width: f32,
@@ -315,12 +318,13 @@ pub(crate) fn is_handheld(index: usize) -> bool {
     is_phone(index) || is_fold(index)
 }
 
-pub(crate) fn is_compact_screen(index: usize, posture_index: usize, landscape: bool) -> bool {
+/// Judged by the short side: a phone turned on its side keeps a phone's chrome.
+pub(crate) fn is_compact_screen(index: usize, posture_index: usize) -> bool {
     let Some(preset) = presets().get(index) else {
         return true;
     };
-    let (w, _) = preset.effective_dimensions(posture_index, landscape);
-    w < 600.0
+    let (w, h) = preset.effective_dimensions(posture_index, false);
+    w.min(h) < 600.0
 }
 
 /// How far the host's tab bar reaches above the screen's bottom edge. The Android host stacks
@@ -340,6 +344,30 @@ fn tab_bar_reach(chrome: &DeviceChrome, landscape: bool) -> f32 {
         }
 }
 
+/// Where the host floats an immersive tab bar, as `TabBarMetrics` and `TabBar.ets`
+/// place it. The HarmonyOS host keeps 12 points clear above its own.
+fn tab_capsule_spec(
+    chrome: Option<&DeviceChrome>,
+    landscape: bool,
+) -> lingxia_windows_sdk::WindowsDeviceFrameTabCapsule {
+    let bottom = chrome.map_or(0.0, |chrome| {
+        if landscape {
+            chrome.safe_area.landscape[2]
+        } else {
+            chrome.safe_area.portrait[2]
+        }
+    });
+    let (bottom_gap, top_margin) = match chrome.map(|chrome| chrome.host.as_str()) {
+        Some("harmony") => ((bottom - 6.0).max(12.0), 12),
+        _ => ((bottom - 13.0).max(16.0), 0),
+    };
+    lingxia_windows_sdk::WindowsDeviceFrameTabCapsule {
+        bottom_gap: bottom_gap.round() as i32,
+        top_margin,
+        text_percent: (crate::runner::text_scale() * 100.0).round() as i32,
+    }
+}
+
 /// The host tab bar a phone/fold preset gives its pages: its items' band, and the reach past it
 /// that [`gpu_simulation`] reports to GPU pages.
 fn tab_bar_spec(
@@ -353,6 +381,7 @@ fn tab_bar_spec(
     lingxia_windows_sdk::WindowsDeviceFrameTabBar {
         height: band.round() as i32,
         growth: (reach - band).max(0.0).round() as i32,
+        capsule: tab_capsule_spec(preset.chrome.as_ref(), landscape),
     }
 }
 
@@ -438,7 +467,7 @@ pub(crate) fn frame_spec(
     let (screen_w, screen_h) = preset.effective_dimensions(posture_index, landscape);
     let (screen_width, screen_height) = (screen_w.round() as i32, screen_h.round() as i32);
     let handheld = is_handheld(index);
-    let compact = is_compact_screen(index, posture_index, landscape);
+    let compact = is_compact_screen(index, posture_index);
     let hinge = preset
         .effective_hinge(posture_index, landscape)
         .map(|h| WindowsDeviceFrameHinge {
@@ -542,6 +571,32 @@ mod tests {
     }
 
     #[test]
+    fn every_device_but_a_desktop_names_its_hardware() {
+        for preset in presets() {
+            assert_eq!(
+                preset.hardware.is_some(),
+                preset.group != "desktop",
+                "{}",
+                preset.id
+            );
+        }
+    }
+
+    #[test]
+    fn a_floating_tab_bar_sits_where_each_host_puts_it() {
+        for (id, expected) in [
+            ("iphone-15-pro", (21, 0)),
+            ("iphone-duo", (16, 0)),
+            ("huawei-nova-13", (22, 12)),
+        ] {
+            let preset = presets().iter().find(|preset| preset.id == id).unwrap();
+            let capsule = tab_capsule_spec(preset.chrome.as_ref(), false);
+            assert_eq!((capsule.bottom_gap, capsule.top_margin), expected, "{id}");
+        }
+        assert_eq!(tab_capsule_spec(None, false).bottom_gap, 16);
+    }
+
+    #[test]
     fn rotating_keeps_the_device_shell_and_swaps_the_screen() {
         let index = default_device_index();
         let preset = &presets()[index];
@@ -551,6 +606,32 @@ mod tests {
         assert_eq!(frame.screen_height, preset.width.round() as i32);
         assert_eq!(frame.bezel_width, preset.bezel_width.max(0));
         assert_eq!(frame.outer_corner_radius, preset.outer_radius);
+    }
+
+    #[test]
+    fn a_phone_keeps_its_bottom_bar_when_turned() {
+        for (id, posture, expected) in [
+            ("iphone-15-pro", None, true),
+            ("huawei-nova-13", None, true),
+            ("huawei-mate-x5", Some("outer"), true),
+            ("huawei-mate-x5", Some("open"), false),
+            ("iphone-duo", Some("open"), false),
+            ("ipad", None, false),
+            ("desktop-1280", None, false),
+        ] {
+            let index = presets().iter().position(|preset| preset.id == id).unwrap();
+            let posture = posture.map_or(0, |id| presets()[index].posture_index(id).unwrap());
+            for landscape in [false, true] {
+                let bar = frame_spec(index, posture, landscape, true).tab_bar;
+                assert_eq!(bar.is_some(), expected, "{id}, landscape: {landscape}");
+                assert_eq!(
+                    crate::runner::tabbar_position_for_device(index, posture)
+                        == lingxia_windows_sdk::WindowsShellTabBarPosition::Bottom,
+                    expected,
+                    "{id}"
+                );
+            }
+        }
     }
 
     #[test]

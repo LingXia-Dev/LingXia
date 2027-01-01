@@ -46,6 +46,16 @@ pub fn set_gpu_simulation(simulation: Option<GpuSimulation>) {
     lingxia_view_windows::set_simulation(simulation);
 }
 
+#[cfg(feature = "devtool")]
+pub use lingxia_view_windows::SimulatedDevice as GpuDevice;
+
+/// Judge whether GPU pages show glass by the hardware of `device` (the Runner), or (`None`) by
+/// this computer's.
+#[cfg(feature = "devtool")]
+pub fn set_gpu_device(device: Option<GpuDevice>) {
+    lingxia_view_windows::set_simulated_device(device);
+}
+
 /// A GPU page has come on screen and not yet shown its first frame.
 pub fn gpu_page_settling() -> bool {
     lingxia_view_windows::pages_settling()

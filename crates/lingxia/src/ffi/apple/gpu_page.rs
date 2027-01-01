@@ -56,6 +56,11 @@ mod bridge {
         #[swift_bridge(swift_name = "gpuPageSetSimulatedHinge")]
         fn gpu_page_set_simulated_hinge(token: i64, hinge_json: &str);
 
+        // The hardware of the device the Runner shows the page in, which its glass is judged by;
+        // empty for this computer. Only a dev build listens.
+        #[swift_bridge(swift_name = "gpuPageSetSimulatedDevice")]
+        fn gpu_page_set_simulated_device(token: i64, device_json: &str);
+
         #[swift_bridge(swift_name = "gpuPageSetReduceTransparency")]
         fn gpu_page_set_reduce_transparency(enabled: bool);
 
@@ -798,6 +803,22 @@ fn gpu_page_set_simulated_hinge(token: i64, hinge_json: &str) {
             }
         }
     }
+}
+
+fn gpu_page_set_simulated_device(token: i64, device_json: &str) {
+    #[cfg(feature = "devtool")]
+    {
+        let device = (!device_json.is_empty())
+            .then(|| serde_json::from_str(device_json))
+            .transpose()
+            .unwrap_or_else(|error| {
+                log::warn!(target: "lingxia_view", "simulated device {device_json}: {error}");
+                None
+            });
+        with_page(token, |page| page.host().simulate_device(device.as_ref()));
+    }
+    #[cfg(not(feature = "devtool"))]
+    let _ = (token, device_json);
 }
 
 fn gpu_page_raster(token: i64, scale: f32) {

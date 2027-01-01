@@ -1252,6 +1252,16 @@ impl<A: PlatformAdapter> ViewHost<A> {
         self.inner.schedule();
     }
 
+    /// Show what `device` would, in place of this computer; `None` goes back to the computer's.
+    #[cfg(feature = "dev")]
+    pub fn simulate_device(&self, device: Option<&crate::renderer::glass_gate::SimulatedDevice>) {
+        let look = device.map(crate::renderer::glass_gate::SimulatedDevice::look);
+        if self.inner.main().host_environment.simulate_glass(look) {
+            self.inner.revive();
+            self.environment_changed();
+        }
+    }
+
     /// Rebuild the View for the next frame.
     pub fn request_frame(&self) {
         self.inner.main().dirty = true;
@@ -1277,6 +1287,12 @@ impl<A: PlatformAdapter> ViewHost<A> {
     #[cfg(test)]
     pub(crate) fn disable_frames_ahead(&self) {
         self.inner.main().no_frames_ahead = true;
+    }
+
+    /// Whether the glass drawn so far counts towards this computer's judgement.
+    #[cfg(all(test, feature = "dev"))]
+    pub(crate) fn glass_is_watched(&self) -> bool {
+        self.inner.main().glass_watch.watching() || self.inner.worker.bar_glass().watching()
     }
 
     #[cfg(test)]

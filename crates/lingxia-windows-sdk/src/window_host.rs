@@ -21,7 +21,9 @@ mod sidebar_peek;
 mod tabbar_overflow;
 mod workspace;
 #[cfg(feature = "shell-chrome")]
-pub(crate) use tabbar_overflow::{dismiss_tabbar_overflow_on_owner, toggle_tabbar_overflow};
+pub(crate) use tabbar_overflow::{
+    dismiss_tabbar_overflow_on_owner, tabbar_overflow_open, toggle_tabbar_overflow,
+};
 
 /// Closes the shell window's sidebar peek; true when one was open. Call on the
 /// window's thread.
@@ -4666,6 +4668,11 @@ fn upload_transparent_tabbar_overlay(hwnd: HWND, layout: &WindowsWindowLayout) {
             pixel_count * std::mem::size_of::<u32>(),
         );
         let pixels = std::slice::from_raw_parts_mut(bits.cast::<u32>(), pixel_count);
+        let plated = transparent_tabbar_overlay_entry(hwnd)
+            .and_then(|(host, _)| active_webtag_key_for_window(host))
+            .is_none_or(|key| !spans_screen(&key));
+        let capsule =
+            crate::shell::paint_tab_capsule_overlay(dc, pixels, layout, width, height, plated);
         let floating_alpha = crate::shell::paint_floating_tabbar_overlay(dc, layout, width, height);
         let floating = floating_alpha.is_some();
         if let Some(alpha) = floating_alpha {
@@ -4693,7 +4700,7 @@ fn upload_transparent_tabbar_overlay(hwnd: HWND, layout: &WindowsWindowLayout) {
                 .unwrap_or(([0; 4], 0));
             clip_overlay_corners(pixels, width, height, radii, Some(edge));
         }
-        let text_runs = if opaque || floating {
+        let text_runs = if opaque || floating || capsule {
             Vec::new()
         } else {
             crate::shell::paint_transparent_tabbar_overlay(dc, layout, width, height)
@@ -4709,10 +4716,10 @@ fn upload_transparent_tabbar_overlay(hwnd: HWND, layout: &WindowsWindowLayout) {
                 text_run.color,
                 text_run.font_height,
                 text_run.font_weight,
-                true,
+                text_run.centered,
             );
         }
-        for pixel in pixels.iter_mut().filter(|_| !floating) {
+        for pixel in pixels.iter_mut().filter(|_| !floating && !capsule) {
             if (*pixel >> 24) == 0 && (*pixel & 0x00ff_ffff) != 0 {
                 let r = (*pixel >> 16) & 0xff;
                 let g = (*pixel >> 8) & 0xff;

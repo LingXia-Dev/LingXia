@@ -208,6 +208,12 @@ import WebKit
             LxAppCapsuleButtons.capsuleRectProvider = provider
         }
 
+        /// Register how far the host's floating tab bar covers the lxapp page from below, in CSS
+        /// pixels. Return nil when it has none.
+        public static func setTabBarInsetProvider(_ provider: @escaping (String) -> Double?) {
+            LxAppCapsuleButtons.immersiveTabBarInsetProvider = provider
+        }
+
         /// The current page's content view, WebView or GPU view: the space a capsule rect is in.
         public static func currentPageView() -> NSView? {
             LxAppCore.getCurrentPageView()
@@ -257,6 +263,22 @@ import WebKit
         /// and tablet shapes lay every item out.
         public static func setCompact(_ view: NSView?, compact: Bool) {
             RunnerBridge.setTabBarCompact(view, compact: compact)
+        }
+
+        /// Whether a phone floats this bar over the page as a capsule.
+        public static func floats(_ config: Config) -> Bool { config.floatsOnPhone }
+
+        public static let floatingHeight = TabBarMetrics.capsuleHeight
+
+        /// The iOS host's gap between a floating bar and the screen's bottom edge.
+        public static func floatingGap(safeBottom: CGFloat) -> CGFloat {
+            TabBarMetrics.capsuleBottomGap(safeBottom: safeBottom)
+        }
+
+        /// Float an immersive bar as a phone `screenWidth` wide does, `gap` above its bottom
+        /// edge; `page` is the GPU page under it, or nil. Lengths in the phone's points.
+        public static func setPhone(_ view: NSView?, screenWidth: CGFloat, gap: CGFloat, page: NSView?) {
+            RunnerBridge.setTabBarPhone(view, screenWidth: screenWidth, gap: gap, page: page)
         }
 
         /// Scale SDK-owned tabbar chrome with a device frame reduced to fit the
@@ -535,6 +557,12 @@ import WebKit
             GpuPages.simulatedPixelRatio = ratio
         }
 
+        /// The simulated device's hardware as JSON, by which its pages show glass or not. Nil
+        /// goes by the Mac's own.
+        public static func setHardware(_ json: String?) {
+            GpuPages.simulatedHardware = json
+        }
+
         /// The simulated foldable device's local hinge JSON (`{x,y,width,height,orientation,posture}`),
         /// or nil when no hinge intersects the screen.
         public static func setHinge(_ hingeJson: String?) {
@@ -551,13 +579,18 @@ import WebKit
         /// increased-contrast setting, which GPU pages read as their environment's. Nil
         /// follows the Mac.
         public static func setAccessibility(textScale: CGFloat?, highContrast: Bool?) {
+            let bars = GpuPages.simulatedTextScale != textScale
             GpuPages.simulatedTextScale = textScale
             GpuPages.simulatedHighContrast = highContrast
+            if bars { NotificationCenter.default.post(name: .tabBarStateChanged, object: nil) }
         }
 
         /// Called when a top-layer dialog opens or closes: lift the page above the phone's bars.
         public static func onTopLayer(_ view: NSView, _ handler: @escaping @MainActor (Bool) -> Void) {
-            (view as? GpuPageView)?.topLayerChanged = handler
+            guard let page = view as? GpuPageView else { return }
+            page.topLayerChanged = handler
+            // A page can come back with its dialog still open.
+            if page.topLayerOpen { handler(true) }
         }
 
         /// The colour the page asks its host to paint around it, once its first frame resolved it.

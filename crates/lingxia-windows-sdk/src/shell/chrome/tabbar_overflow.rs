@@ -52,24 +52,73 @@ pub(crate) struct TabbarOverflowLayout {
     /// bar stays visible and clickable, matching iOS/macOS.
     pub(crate) strip_top: i32,
     pub(crate) cells: Vec<TabbarOverflowCell>,
+    /// How far the cells are scrolled up, and how far they can be.
+    scroll: i32,
+    scroll_range: i32,
     pub(crate) tabbar: WindowsShellTabBarLayout,
 }
 
 impl TabbarOverflowLayout {
-    pub(crate) fn restyle(&mut self, bar: &WindowsShellTabBarLayout) -> bool {
-        if self.tabbar.group_id != bar.group_id {
-            return false;
+    /// Takes `fresh`, laid out from the bar as it is now, and answers whether it paints
+    /// differently; `None` when it lists other items or lies elsewhere.
+    pub(crate) fn refresh(&mut self, mut fresh: Self) -> Option<bool> {
+        fresh.scroll_by(self.scroll - fresh.scroll);
+        let (old, new) = (&self.tabbar, &fresh.tabbar);
+        let same_capsule = match (old.capsule, new.capsule) {
+            (Some(old), Some(new)) => old.same_shape(&new),
+            (old, new) => old.is_none() && new.is_none(),
+        };
+        let same = same_capsule
+            && old.group_id == new.group_id
+            && old.items == new.items
+            && old.selected_index == new.selected_index
+            && (self.width, self.height) == (fresh.width, fresh.height)
+            && (self.sheet, self.strip_top) == (fresh.sheet, fresh.strip_top)
+            && self.cells == fresh.cells;
+        if !same {
+            return None;
         }
-        let old = &mut self.tabbar;
-        let changed = old.color != bar.color
-            || old.selected_color != bar.selected_color
-            || old.background_color != bar.background_color
-            || old.border_color != bar.border_color;
-        old.color = bar.color;
-        old.selected_color = bar.selected_color;
-        old.background_color = bar.background_color;
-        old.border_color = bar.border_color;
-        changed
+        let changed = old != new;
+        *self = fresh;
+        Some(changed)
+    }
+
+    /// Scrolls the cells up by `delta`; whether they moved.
+    fn scroll_by(&mut self, delta: i32) -> bool {
+        let scroll = (self.scroll + delta).clamp(0, self.scroll_range);
+        let moved = scroll - self.scroll;
+        self.scroll = scroll;
+        for cell in &mut self.cells {
+            for rect in [&mut cell.rect, &mut cell.icon, &mut cell.label] {
+                rect.top -= moved;
+                rect.bottom -= moved;
+            }
+        }
+        moved != 0
+    }
+
+    /// A turn of the wheel, whose notch is 120 and moves one row.
+    pub(crate) fn wheel(&mut self, delta: i16) -> bool {
+        let row = self.cells.first().map_or(0, |cell| rect_height(&cell.rect));
+        self.scroll_by(-i32::from(delta) * row / 120)
+    }
+
+    pub(crate) fn panel_radius(&self) -> i32 {
+        if self.tabbar.capsule.is_some() {
+            crate::dpi::px(24)
+        } else {
+            overflow_panel_radius()
+        }
+    }
+
+    /// Opacity of the scrim round the panel. A phone's list has none; the least opacity a layered
+    /// window takes a press at still lets one dismiss it.
+    pub(crate) fn dim(&self) -> f32 {
+        if self.tabbar.capsule.is_some() {
+            1.0
+        } else {
+            0x59 as f32
+        }
     }
 }
 
@@ -78,10 +127,6 @@ pub(crate) enum TabbarOverflowHit {
     Item(usize),
     Sheet,
     Dismiss,
-}
-
-pub(crate) fn tabbar_overflow_panel_radius() -> i32 {
-    overflow_panel_radius()
 }
 
 /// Places the folded items in a five-column grid immediately above the compact
@@ -163,14 +208,105 @@ pub(crate) fn tabbar_overflow_layout(
         sheet,
         strip_top,
         cells,
+        scroll: 0,
+        scroll_range: 0,
         tabbar,
     })
+}
+
+/// Lists the folded items over the "more" cell of a capsule in `strip`, as a phone does: as tall
+/// as the room above the bar, scrolled to the selected one.
+pub(crate) fn tab_capsule_overflow_layout(
+    width: i32,
+    height: i32,
+    strip: RECT,
+    tabbar: WindowsShellTabBarLayout,
+) -> Option<TabbarOverflowLayout> {
+    let capsule = tabbar.capsule?;
+    let start = tabbar.bottom_overflow_start()?;
+    let bar = capsule.rect(strip);
+    let pixels = |points: i32| capsule.pixels(f64::from(points));
+    let folded = tabbar.items.len().saturating_sub(start) as i32;
+    let more = capsule.cell_rect(bar, start);
+    let sheet_width = rect_width(&bar).min(pixels(240));
+    let left =
+        ((more.left + more.right - sheet_width) / 2).clamp(bar.left, bar.right - sheet_width);
+    let bottom = bar.top - pixels(8);
+    let content = pixels(8 + folded * 48);
+    let sheet = RECT {
+        left,
+        top: (bottom - content).max(pixels(8)),
+        right: left + sheet_width,
+        bottom,
+    };
+    let cells = (start..tabbar.items.len())
+        .enumerate()
+        .map(|(row, index)| {
+            let row = row as i32 * 48;
+            let rect = RECT {
+                left: sheet.left + pixels(4),
+                top: sheet.top + pixels(4 + row),
+                right: sheet.right - pixels(4),
+                bottom: sheet.top + pixels(52 + row),
+            };
+            let side = pixels(24);
+            let icon = RECT {
+                left: rect.left + pixels(16),
+                top: (rect.top + rect.bottom - side) / 2,
+                right: rect.left + pixels(16) + side,
+                bottom: (rect.top + rect.bottom + side) / 2,
+            };
+            let label = RECT {
+                left: icon.right + pixels(12),
+                right: rect.right - pixels(16),
+                ..rect
+            };
+            let placed = |at: RECT| {
+                if !capsule.right_to_left {
+                    return at;
+                }
+                RECT {
+                    left: rect.left + rect.right - at.right,
+                    right: rect.left + rect.right - at.left,
+                    ..at
+                }
+            };
+            TabbarOverflowCell {
+                index,
+                rect,
+                icon: placed(icon),
+                label: placed(label),
+            }
+        })
+        .collect();
+    let mut list = TabbarOverflowLayout {
+        width,
+        height,
+        sheet,
+        strip_top: bar.top,
+        cells,
+        scroll: 0,
+        scroll_range: content - rect_height(&sheet),
+        tabbar,
+    };
+    let selected = list
+        .cells
+        .iter()
+        .find(|cell| list.tabbar.items[cell.index].index as i32 == list.tabbar.selected_index)
+        .map(|cell| cell.rect.bottom + pixels(4) - sheet.bottom);
+    if let Some(below) = selected {
+        list.scroll_by(below);
+    }
+    Some(list)
 }
 
 pub(crate) fn tabbar_overflow_hit(
     layout: &TabbarOverflowLayout,
     point: (i32, i32),
 ) -> TabbarOverflowHit {
+    if !rect_contains(&layout.sheet, point) {
+        return TabbarOverflowHit::Dismiss;
+    }
     if let Some(cell) = layout
         .cells
         .iter()
@@ -178,11 +314,7 @@ pub(crate) fn tabbar_overflow_hit(
     {
         return TabbarOverflowHit::Item(cell.index);
     }
-    if rect_contains(&layout.sheet, point) {
-        TabbarOverflowHit::Sheet
-    } else {
-        TabbarOverflowHit::Dismiss
-    }
+    TabbarOverflowHit::Sheet
 }
 
 /// Paints the sliding panel and icons. Labels are returned as runs so the host
@@ -212,12 +344,18 @@ pub(crate) fn paint_tabbar_overflow(
     };
     let sheet = translate(layout.sheet);
     let palette = shell_palette();
-    let surface = if layout.tabbar.background_transparent {
+    let capsule = layout.tabbar.capsule;
+    let surface = if layout.tabbar.background_transparent && capsule.is_none() {
         page_background(&layout.tabbar.group_id).unwrap_or(palette.panel_background)
     } else {
         layout.tabbar.background_color
     };
-    fill_round_rect_aa_corners(hdc, sheet, [overflow_panel_radius(); 4], surface);
+    fill_round_rect_aa_corners(hdc, sheet, [layout.panel_radius(); 4], surface);
+    let unclipped = unsafe {
+        let saved = SaveDC(hdc);
+        let _ = IntersectClipRect(hdc, sheet.left, sheet.top, sheet.right, layout.sheet.bottom);
+        saved
+    };
 
     let font_height = logical_font_height(OVERFLOW_LABEL_POINT_SIZE);
     let mut text_runs = Vec::with_capacity(layout.cells.len());
@@ -232,7 +370,21 @@ pub(crate) fn paint_tabbar_overflow(
         } else {
             layout.tabbar.color
         };
-        if selected {
+        if let Some(capsule) = capsule.filter(|_| selected) {
+            let row = translate(cell.rect);
+            let inset = crate::dpi::px(4);
+            let pill = RECT {
+                top: row.top + inset,
+                bottom: row.bottom - inset,
+                ..row
+            };
+            fill_round_rect_aa(
+                hdc,
+                pill,
+                rect_height(&pill) / 2,
+                capsule.pill_on(surface, layout.tabbar.color),
+            );
+        } else if selected {
             let center_x = (icon.left + icon.right) / 2;
             let center_y = (icon.top + icon.bottom) / 2;
             fill_round_rect_aa(
@@ -253,10 +405,21 @@ pub(crate) fn paint_tabbar_overflow(
         }
         let drew_icon = !item.icon_path.trim().is_empty()
             && draw_tinted_icon(hdc, &item.icon_path, icon, color);
-        if !drew_icon {
+        if !drew_icon && capsule.is_none() {
             fill_round_rect_aa(hdc, icon, overflow_icon_size() / 2, color);
         }
-        if let Some(badge) = item.badge.as_deref().filter(|badge| !badge.is_empty()) {
+        let badge = item.badge.as_deref().filter(|badge| !badge.is_empty());
+        if let Some(capsule) = capsule {
+            let row = PhoneRow {
+                label: translate(cell.label),
+                icon: drew_icon.then_some(icon),
+                selected,
+                color,
+            };
+            text_runs.push(row.paint(hdc, capsule, item, badge));
+            continue;
+        }
+        if let Some(badge) = badge {
             draw_icon_badge(hdc, icon, badge);
         } else if item.has_red_dot {
             draw_icon_red_dot(hdc, icon);
@@ -274,10 +437,121 @@ pub(crate) fn paint_tabbar_overflow(
                 text: label.to_string(),
                 font_height,
                 font_weight: OVERFLOW_LABEL_WEIGHT,
+                centered: true,
             });
         }
     }
+    unsafe {
+        let _ = RestoreDC(hdc, unclipped);
+    }
     text_runs
+}
+
+/// What follows the icon in a row of a phone's list: the label, then its badge or dot.
+struct PhoneRow {
+    /// The label's place beside an icon.
+    label: RECT,
+    icon: Option<RECT>,
+    selected: bool,
+    color: u32,
+}
+
+impl PhoneRow {
+    fn paint(
+        &self,
+        hdc: HDC,
+        capsule: WindowsShellTabCapsule,
+        item: &WindowsShellTabBarItemLayout,
+        badge: Option<&str>,
+    ) -> LayeredTextRun {
+        let text = if item.text.is_empty() {
+            monogram(item)
+        } else {
+            item.text.clone()
+        };
+        let font_height = capsule.label_font_height(15.0);
+        let font_weight = label_weight(self.selected);
+        let gap = capsule.pixels(12.0);
+        let without_icon = if self.icon.is_some() {
+            0
+        } else {
+            capsule.pixels(24.0) + gap
+        };
+        let marked = badge.is_some() || item.has_red_dot;
+        let (mark_width, mark_height) = mark_size(badge);
+        let room = rect_width(&self.label) + without_icon;
+        // A pixel more: a width cut to the text's own can still drop its end.
+        let width = (label_width(&text, font_height, font_weight) + 1).min(if marked {
+            room - gap - mark_width
+        } else {
+            room
+        });
+        let (label, mark_left) = if capsule.right_to_left {
+            let right = self.label.right + without_icon;
+            let left = right - width;
+            (
+                RECT {
+                    left,
+                    right,
+                    ..self.label
+                },
+                left - gap - mark_width,
+            )
+        } else {
+            let left = self.label.left - without_icon;
+            let right = left + width;
+            (
+                RECT {
+                    left,
+                    right,
+                    ..self.label
+                },
+                right + gap,
+            )
+        };
+        if marked {
+            let top = (label.top + label.bottom - mark_height) / 2;
+            draw_badge_pill(
+                hdc,
+                RECT {
+                    left: mark_left,
+                    top,
+                    right: mark_left + mark_width,
+                    bottom: top + mark_height,
+                },
+                badge.unwrap_or_default(),
+            );
+        }
+        LayeredTextRun {
+            rect: label,
+            color: self.color,
+            text,
+            font_height,
+            font_weight,
+            centered: false,
+        }
+    }
+}
+
+/// Ten tabs on a small phone held sideways, whose last one is selected.
+#[cfg(test)]
+pub(crate) fn phone_list() -> TabbarOverflowLayout {
+    let mut bar = tests::tabbar(10, 9);
+    let screen = TabCapsuleScreen {
+        width: 812,
+        bottom_gap: 16,
+        top_margin: 0,
+        text_percent: 100,
+        scale: 1.0,
+    };
+    bar.capsule = Some(WindowsShellTabCapsule::new(screen, 10, 4, false, false));
+    let strip = RECT {
+        left: 0,
+        top: 295,
+        right: 812,
+        bottom: 375,
+    };
+    tab_capsule_overflow_layout(812, 375, strip, bar).unwrap()
 }
 
 #[cfg(test)]
@@ -323,6 +597,7 @@ pub(super) mod tests {
             rail_expand_disabled: false,
             tab_rail: false,
             floating: false,
+            capsule: None,
             items_api_hidden: false,
             items_collapsed: false,
             footer_action_height: 0,
@@ -342,9 +617,127 @@ pub(super) mod tests {
         bar.selected_color = 0x336699;
         bar.background_color = 0x161616;
         bar.border_color = 0x494949;
-        assert!(open.restyle(&bar));
-        assert!(!open.restyle(&bar));
-        assert_eq!(open, tabbar_overflow_layout(390, 844, 780, bar).unwrap());
+        let fresh = tabbar_overflow_layout(390, 844, 780, bar).unwrap();
+        assert_eq!(open.refresh(fresh.clone()), Some(true));
+        assert_eq!(open.refresh(fresh.clone()), Some(false));
+        assert_eq!(open, fresh);
+    }
+
+    #[test]
+    fn an_open_list_closes_once_its_bar_holds_or_measures_something_else() {
+        type Change = fn(&mut WindowsShellTabBarLayout);
+        let changes: [(&str, Change, bool); 6] = [
+            (
+                "its items",
+                |bar| bar.items[6].badge = Some("3".into()),
+                false,
+            ),
+            ("the selection", |bar| bar.selected_index = 4, false),
+            ("its owner", |bar| bar.group_id = "other".into(), false),
+            (
+                "the text size",
+                |bar| bar.capsule = Some(phone(130, false)),
+                false,
+            ),
+            (
+                "the appearance",
+                |bar| bar.capsule = Some(phone(100, true)),
+                true,
+            ),
+            (
+                "more showing its list",
+                |bar| bar.capsule.as_mut().unwrap().more_open = true,
+                true,
+            ),
+        ];
+        fn phone(text_percent: i32, dark: bool) -> WindowsShellTabCapsule {
+            let screen = TabCapsuleScreen {
+                width: 812,
+                bottom_gap: 16,
+                top_margin: 0,
+                text_percent,
+                scale: 1.0,
+            };
+            WindowsShellTabCapsule::new(screen, 10, 4, false, dark)
+        }
+        let strip = RECT {
+            left: 0,
+            top: 295,
+            right: 812,
+            bottom: 375,
+        };
+        for (what, change, stays) in changes {
+            let mut open = phone_list();
+            let mut bar = open.tabbar.clone();
+            change(&mut bar);
+            let fresh = tab_capsule_overflow_layout(812, 375, strip, bar).unwrap();
+            assert_eq!(open.refresh(fresh).is_some(), stays, "{what}");
+        }
+    }
+
+    #[test]
+    fn a_list_taller_than_the_room_above_the_bar_scrolls_from_the_selected_row() {
+        let mut list = phone_list();
+        assert_eq!((list.sheet.top, list.sheet.bottom), (8, 287));
+        let last = list.cells.last().unwrap().rect;
+        assert_eq!(last.bottom, list.sheet.bottom - 4);
+        let under = ((last.left + last.right) / 2, list.sheet.top - 2);
+        assert_eq!(
+            tabbar_overflow_hit(&list, under),
+            TabbarOverflowHit::Dismiss
+        );
+        assert!(list.wheel(120));
+        assert_eq!(list.cells[0].rect.top, list.sheet.top + 4);
+        assert!(!list.wheel(120), "it stops at its first row");
+        let scrolled = list.clone();
+        assert_eq!(list.refresh(phone_list()), Some(false));
+        assert_eq!(list, scrolled, "a fresh bar keeps it where it was");
+    }
+
+    #[test]
+    fn a_mirrored_list_starts_its_rows_at_the_right() {
+        let mut bar = phone_list().tabbar;
+        bar.capsule.as_mut().unwrap().right_to_left = true;
+        let strip = RECT {
+            left: 0,
+            top: 295,
+            right: 812,
+            bottom: 375,
+        };
+        let list = tab_capsule_overflow_layout(812, 375, strip, bar).unwrap();
+        let cell = &list.cells[0];
+        assert_eq!(cell.icon.right, cell.rect.right - 16);
+        assert_eq!(cell.label.right, cell.icon.left - 12);
+        assert_eq!(cell.label.left, cell.rect.left + 16);
+    }
+
+    #[test]
+    fn a_capsules_folded_items_list_over_its_more_cell() {
+        let mut bar = tabbar(7, 5);
+        let screen = TabCapsuleScreen {
+            width: 360,
+            bottom_gap: 21,
+            top_margin: 0,
+            text_percent: 100,
+            scale: 1.0,
+        };
+        let capsule = WindowsShellTabCapsule::new(screen, 7, 4, false, false);
+        bar.capsule = Some(capsule);
+        let strip = RECT {
+            left: 0,
+            top: 715,
+            right: 360,
+            bottom: 800,
+        };
+        let list = tab_capsule_overflow_layout(360, 800, strip, bar).unwrap();
+        let pill = capsule.rect(strip);
+        assert_eq!((list.sheet.right, list.sheet.bottom), (pill.right, 707));
+        assert_eq!(list.sheet.bottom - list.sheet.top, 8 + 3 * 48);
+        assert_eq!(list.strip_top, pill.top);
+        assert_eq!(
+            list.cells.iter().map(|cell| cell.index).collect::<Vec<_>>(),
+            [4, 5, 6]
+        );
     }
 
     #[test]

@@ -979,6 +979,10 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
         ]
     }
     
+    func floatingTabBarInset(for requestedAppId: String) -> Double? {
+        viewController?.floatingTabBarInset(for: requestedAppId)
+    }
+
     private func makeButton(image: NSImage?, action: Selector) -> NSButton {
         let button = NSButton()
         button.image = image

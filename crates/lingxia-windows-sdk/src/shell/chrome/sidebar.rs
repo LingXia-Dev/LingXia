@@ -109,7 +109,7 @@ fn draw_tab_bar_inner(
         let Some(kind) = tabbar.bottom_slot(slot) else {
             continue;
         };
-        let item_rect = tab_item_rect(rect, tabbar.position, count, slot);
+        let item_rect = tabbar.bottom_slot_rect(rect, slot);
         let selected = match kind {
             BottomSlot::Tab(visible) => tabbar
                 .items
@@ -261,6 +261,7 @@ pub(super) fn draw_tab_cell(
                     text: label.clone(),
                     font_height: logical_font_height(SHELL_TEXT_POINT_SIZE),
                     font_weight: SHELL_TEXT_WEIGHT,
+                    centered: true,
                 });
             } else {
                 draw_text_antialiased(hdc, &label, label_rect, color, DT_CENTER);

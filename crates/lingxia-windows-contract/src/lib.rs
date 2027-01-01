@@ -945,6 +945,18 @@ pub enum WindowsChromeHit {
     Chrome,
 }
 
+/// A bottom tab bar floating over the page as a capsule, in points of the simulated screen.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WindowsTabCapsule {
+    pub size: [f32; 2],
+    /// From the capsule to the screen's bottom edge.
+    pub bottom_gap: f32,
+    /// What the page pads by to clear it.
+    pub reach: f32,
+    /// The selected cell in the capsule: left, top, width, height.
+    pub selected: Option<[f32; 4]>,
+}
+
 pub trait WindowsChromeRenderer: Send + Sync {
     fn content_rect(&self, client: RECT, layout: &WindowsWindowLayout) -> RECT;
 
@@ -953,6 +965,12 @@ pub trait WindowsChromeRenderer: Send + Sync {
     fn bottom_tab_bar(&self, layout: &WindowsWindowLayout) -> bool {
         let _ = layout;
         true
+    }
+
+    /// The capsule `layout` draws for that bar, whose material the page draws.
+    fn tab_capsule(&self, layout: &WindowsWindowLayout) -> Option<WindowsTabCapsule> {
+        let _ = layout;
+        None
     }
 
     fn attached_layout(

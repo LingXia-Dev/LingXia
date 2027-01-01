@@ -18,7 +18,7 @@ listed, and the page must handle it on every platform: a device's driver can fai
 - Liuli: `variant="glass"` or `"glass-prominent"` on `Button`, `IconButton`, `ButtonGroup`; `glass` on `TopBar`, `Dialog`,
   `Popover`, `SearchField`. In a glass `TopBar` leave out the buttons' `variant`.
 - `glass-merge` on a parent `<view>` without glass or a background of its own joins neighboring glass controls.
-- A device may draw any glass solid, and the CPU always does: check labels, focus and selection in both looks (`environment({ glass })` in a test).
+- A device may draw any glass solid, as may the Runner's frame of it, and the CPU always does: check labels, focus and selection in both looks (`environment({ glass })` in a test).
 
 ## WebGPU canvas
 

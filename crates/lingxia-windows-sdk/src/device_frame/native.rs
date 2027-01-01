@@ -233,6 +233,11 @@ fn scale_spec(spec: &mut WindowsDeviceFrame, fit: f64) {
     if let Some(status_bar) = spec.status_bar.as_mut() {
         status_bar.height = scaled(status_bar.height).max(1);
     }
+    // Its capsule stays in points: the shell lays that out and scales it.
+    if let Some(tab_bar) = spec.tab_bar.as_mut() {
+        tab_bar.height = scaled(tab_bar.height);
+        tab_bar.growth = scaled(tab_bar.growth);
+    }
 }
 
 /// Outer radius shared by the frame bitmap and the corner-mask overlay.
@@ -690,8 +695,25 @@ pub(super) fn status_bar_height(content: isize) -> i32 {
     .unwrap_or(0)
 }
 
-pub(super) fn tab_bar(content: isize) -> Option<super::WindowsDeviceFrameTabBar> {
-    frame_state(content, |state| state.spec.tab_bar).flatten()
+pub(super) fn tab_bar(content: isize) -> Option<(super::WindowsDeviceFrameTabBar, f64)> {
+    frame_state(content, |state| {
+        Some((state.spec.tab_bar?, state.fit_scale))
+    })
+    .flatten()
+}
+
+pub(super) fn tab_capsule(
+    content: isize,
+) -> Option<(i32, f64, super::WindowsDeviceFrameTabCapsule)> {
+    frame_state(content, |state| {
+        let bar = state.spec.tab_bar?;
+        Some((
+            state.logical_spec.screen_width,
+            state.fit_scale,
+            bar.capsule,
+        ))
+    })
+    .flatten()
 }
 
 pub(super) fn set_frame_overlays_visible(content: isize, visible: bool) {
@@ -938,6 +960,8 @@ fn apply_device_frame_inner(
     let toolbar_only = frame_state(handle, |state| {
         let mut probe = state.spec.clone();
         probe.toolbar = spec.toolbar.clone();
+        // The shell draws the tab bar: the frame has nothing of it to rebuild.
+        probe.tab_bar = spec.tab_bar;
         probe == spec
     })
     .unwrap_or(false);
@@ -1932,6 +1956,7 @@ mod scale_tests {
         FRAME_SHADOW_MARGIN, RECT, TOOLBAR_GAP, TOOLBAR_HEIGHT, WindowsDeviceFrame,
         WindowsDeviceFrameToolbar, compute_layout, fit_scale, fit_scale_in, scale_spec,
     };
+    use crate::device_frame::{WindowsDeviceFrameTabBar, WindowsDeviceFrameTabCapsule};
 
     fn pro_max_with_toolbar() -> WindowsDeviceFrame {
         WindowsDeviceFrame {
@@ -1985,6 +2010,25 @@ mod scale_tests {
             layout.bezel.right - layout.bezel.left,
             frame.screen_width + 2 * frame.bezel_width
         );
+    }
+
+    #[test]
+    fn the_tab_bar_follows_the_screen_and_its_capsule_stays_in_points() {
+        let capsule = WindowsDeviceFrameTabCapsule {
+            bottom_gap: 21,
+            top_margin: 0,
+            text_percent: 100,
+        };
+        let mut frame = pro_max_with_toolbar();
+        frame.tab_bar = Some(WindowsDeviceFrameTabBar {
+            height: 64,
+            growth: 21,
+            capsule,
+        });
+        scale_spec(&mut frame, 1.5);
+        let bar = frame.tab_bar.unwrap();
+        assert_eq!((bar.height, bar.growth), (96, 32));
+        assert_eq!(bar.capsule, capsule);
     }
 
     #[test]
