@@ -338,10 +338,12 @@ impl LxApp {
                     self.publish_current_page();
                 }
                 Some(page) => {
-                    if page.is_tabbar_page() {
+                    if tray || page.is_tabbar_page() {
                         self.with_tabbar_mut(|t| {
                             if let Some(index) = t.find_index_by_path(&resolved_path) {
                                 t.set_selected_index(index);
+                            } else if tray {
+                                t.clear_selected_index();
                             }
                         });
                     }
@@ -349,7 +351,8 @@ impl LxApp {
                     self.publish_current_page();
                     page.dispatch_lifecycle_event(PageLifecycleEvent::OnLoad);
                     // A burst of simultaneous view creations can kill the host process.
-                    if !cfg!(target_env = "ohos")
+                    if !tray
+                        && !cfg!(target_env = "ohos")
                         && let Some(tab_pages) = self.get_tabbar().map(|t| t.preload_page_paths())
                     {
                         for tab_path in tab_pages {
