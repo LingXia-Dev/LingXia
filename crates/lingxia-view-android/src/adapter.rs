@@ -1414,19 +1414,6 @@ impl HostEvents for AndroidAdapter {
     }
 
     fn sync_webviews(&self, mounts: &[lingxia_view::scene::webview::WebViewMount]) {
-        // A page on the CPU by design draws its web views from pictures Java captures; one
-        // whose GPU attach failed has no such capture.
-        if self.target() == Target::Unavailable
-            && super::gpu_enabled()
-            && let Some(host) = self.host.get().and_then(WeakViewHost::upgrade)
-        {
-            host.refuse_webviews(
-                mounts,
-                lingxia_view::WebViewFailure::Unsupported,
-                "GPU composition is unavailable on this device",
-            );
-            return;
-        }
         if let Some(listener) = STATE_LISTENER.get().filter(|_| self.owner != 0) {
             listener.sync_webviews(self.owner, mounts);
         }
@@ -1434,7 +1421,7 @@ impl HostEvents for AndroidAdapter {
 
     fn picture_webviews(&self, web_ids: &[String], scale: f32) {
         // A GPU page draws its web views from their capture textures instead.
-        if super::gpu_enabled() || web_ids.is_empty() {
+        if self.target() != Target::Unavailable || web_ids.is_empty() {
             return;
         }
         let ids = web_ids.join("\n");

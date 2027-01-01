@@ -143,7 +143,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         return gpuEnabled;
     }
     /** Pages draw on the CPU: a web view reaches the page as pictures, not a GPU texture. */
-    boolean drawsOnCpu() { return !gpuEnabled(); }
+    boolean drawsOnCpu() { return gpuUnavailable || !gpuEnabled(); }
     private static native void nativeAttach(long host, android.view.Surface surface, int width, int height);
 
     public interface PullToRefresh { boolean onTouch(MotionEvent event); }
@@ -284,6 +284,8 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     private final View feedback;
     // CPU frames are drawn from a raster thread, which reads these too.
     private volatile boolean active, destroyed, attaching, gpuAttached;
+    /** The last attach found no usable GPU: this page draws on the CPU until one succeeds. */
+    private boolean gpuUnavailable;
     /** A window overlay's page: its CPU frames clear the surface first. */
     private volatile boolean seeThrough;
     private boolean hasSurfaceFrame;
@@ -1465,6 +1467,11 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
                 return;
             }
             gpuAttached = attached;
+            boolean moved = gpuUnavailable == attached;
+            gpuUnavailable = !attached;
+            // Web views that waited for a GPU texture are captured as pictures now, or the reverse.
+            // A picture asked for while an attach was under way was refused.
+            if ((moved || !attached) && webviews != null) webviews.recapture();
             nativeRedraw(host);
         }); }
         @Override public void announce(int event, int id) { onMain(() -> { surface.announce(event, id); }); }

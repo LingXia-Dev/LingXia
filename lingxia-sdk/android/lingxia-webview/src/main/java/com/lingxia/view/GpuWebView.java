@@ -249,6 +249,11 @@ public final class GpuWebView extends FrameLayout implements GpuWebLayer {
         }
     }
 
+    @Override
+    public void recapture() {
+        for (Slot slot : slots.values()) slot.invalidateCapture();
+    }
+
     private void hold(Slot slot) {
         java.util.ArrayList<MotionEvent> touch = new java.util.ArrayList<>();
         held = touch;
