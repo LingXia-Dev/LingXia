@@ -131,6 +131,27 @@ test('lays out for compact and regular', async (t) => {
 - Switching between handheld and desktop restarts Logic: assert that state the
   app persists survived.
 
+## Sensors
+
+```ts
+test('the bubble rises to the raised edge', async (t) => {
+  await t.sensors.pose({ pitchDeg: 30 });
+  await expect(t.app.view.testId('tilt')).toHaveText('30°');
+});
+```
+
+- `t.sensors.pose({ pitchDeg, rollDeg, headingDeg })` turns the phone in 0.2 s and
+  resolves once it is there; an angle left out is 0. Pitch and roll are at most 90
+  together, so a phone lying face down cannot be posed. Motion, compass, acceleration
+  and turning rate all follow. Assert with `expect`, which retries: smoothing and
+  `intervalMs` come on top.
+- `t.sensors.shake()` is one shake, heard while the page's window has focus. It takes a
+  second, so two in a row count as two with the default `cooldownMs` of 800. Wait longer
+  between them for a longer one.
+- In the Runner the phone lies flat and faces north at first. On a real phone the pose
+  takes the place of its sensors for the test. A host without sensors fails with
+  `E_NOT_SUPPORTED`: `if (!(await t.app.logic.eval(({ lx }) => lx.supports('device.sensors.motion')))) t.skip('no sensors')`.
+
 ## Test clock
 
 ```ts

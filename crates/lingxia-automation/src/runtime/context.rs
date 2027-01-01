@@ -60,6 +60,8 @@ pub(crate) fn init_automation_context(
     crate::dialogs::attach_run_scope(ctx, shared.run_id.clone(), admission(shared), live(shared));
     crate::view_env::attach_run_scope(ctx, shared.run_id.clone(), admission(shared));
     #[cfg(feature = "system-answer")]
+    crate::sensors::attach_run_scope(ctx, shared.run_id.clone(), admission(shared));
+    #[cfg(feature = "system-answer")]
     {
         let events = Arc::downgrade(shared);
         crate::system::attach_run_scope(
@@ -339,6 +341,8 @@ struct Reclaimed {
     dialogs: f64,
     /// GPU pages whose environment the attempt pinned.
     environments: f64,
+    /// Whether the attempt posed the device, as 1 or 0.
+    sensors: f64,
     /// Problems with system dialog answers that `systemAnswersEnd` had not collected.
     #[js_name = "systemAnswers"]
     system_answers: f64,
@@ -375,6 +379,7 @@ async fn reclaim(
     reclaimed.environments = crate::view_env::reclaim_attempt(run_id, attempt).await as f64;
     #[cfg(feature = "system-answer")]
     {
+        reclaimed.sensors = f64::from(crate::sensors::reclaim_attempt(run_id, attempt));
         // A no-op once `systemAnswersEnd` ran; this covers a body that never got there.
         let end = crate::system::shown::finalize(run_id, attempt).await;
         reclaimed.system_answers =

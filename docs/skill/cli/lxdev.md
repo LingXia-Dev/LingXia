@@ -63,6 +63,21 @@ The simulated device and display language, Runner sessions only.
 - The capsule follows the host: none on its Control app, always on every other.
 - Folding devices are on the macOS and Windows Runners.
 
+## `lxdev sensors`
+
+Moves the phone for what an app reads with `page.sensors`, `useMotion` and `useCompass`. In the
+Runner it is the only phone there is: flat and facing north until posed. A real phone's own
+sensors are silent from the first `pose` or `shake` to `reset`. A test run resets it too.
+
+```bash
+lxdev sensors pose --pitch 30 --roll -10 --heading 90   # top edge raised, right edge raised, facing east
+lxdev sensors shake
+lxdev sensors reset
+```
+
+Refused while a test holds the phone, and on a host without sensors, as most desktops.
+A shake reaches a page only while its window has focus: `lxdev host focus && lxdev sensors shake`.
+
 ## `lxdev host`
 
 The session's native host windows, chrome, feedback overlay (toasts and

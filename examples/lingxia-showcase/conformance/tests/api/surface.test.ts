@@ -36,6 +36,7 @@ function automationSurface(name: string): unknown {
       case 'ClockDriver': return automation.lxapp(SHOWCASE_APP_ID).clock;
       case 'LxAppManager': return automation.lxapps;
       case 'DeviceDriver': return automation.device;
+      case 'SensorDriver': return automation.sensors;
       case 'BrowserDriver': return automation.browser;
       case 'BrowserCookies': return automation.browser.cookies;
       case 'DesktopDriver': return automation.desktop;

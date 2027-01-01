@@ -102,6 +102,7 @@ everything once before pushing.
 | Logic time | `t.app.clock`: [Test clock](./testing-reference.md#test-clock) |
 | Appearance, text size, still motion | `t.app.view.environment({ appearance, still })`: [Page look](./testing-reference.md#page-look-and-frames) |
 | Runner device, posture | `t.device.set({ preset, posture, orientation })`: [Runner device](./testing-reference.md#runner-device) |
+| Tilt, heading, shake | `t.sensors.pose({ pitchDeg, rollDeg, headingDeg })`, `t.sensors.shake()`: [Sensors](./testing-reference.md#sensors) |
 | Screen baselines | `t.visual.shot(name)`: [Visual baselines](./testing-reference.md#visual-baselines) |
 | Frame pacing | `t.app.metrics()`, `t.app.hud(true)`: [Page look](./testing-reference.md#page-look-and-frames) |
 | Inputs | `t.arg('k')` from `--arg` / `--secret-arg`: [Secrets](./testing-reference.md#secrets) |
@@ -115,8 +116,8 @@ everything once before pushing.
 Trigger the behaviour under test through the UI; setup, eval and backend calls
 do not replace it. Element boxes are where the element is drawn, mid-transition
 included: read a box with `expect.poll` until it settles. Restore shell pins or
-device settings a test changes; routes, scenarios, clocks and dialog answers end
-with the test.
+device settings a test changes; routes, scenarios, clocks, sensor poses and dialog
+answers end with the test.
 
 ## Pages
 

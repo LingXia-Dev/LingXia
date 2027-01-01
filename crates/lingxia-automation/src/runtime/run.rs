@@ -393,6 +393,8 @@ impl RunShared {
         crate::view_env::clear_run(&self.run_id);
         crate::language::clear_run(&self.run_id);
         #[cfg(feature = "system-answer")]
+        crate::sensors::clear_run(&self.run_id);
+        #[cfg(feature = "system-answer")]
         crate::system::shown::clear_run(&self.run_id);
         if !self.companion_owner_touched.load(Ordering::SeqCst) {
             self.profile_finish().run(Ok(()));

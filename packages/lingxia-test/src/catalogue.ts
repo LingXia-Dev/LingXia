@@ -150,6 +150,7 @@ export const AUTOMATION_API = [
   'lxapp',
   'lxapps',
   'plugin',
+  'sensors',
   'shell',
   'terminal',
 ] as const;
@@ -250,6 +251,7 @@ export const NAV_DRIVER_API = [
   'stack',
 ] as const;
 export const DEVICE_DRIVER_API = ['get', 'list', 'set'] as const;
+export const SENSOR_DRIVER_API = ['pose', 'shake'] as const;
 export const BROWSER_DRIVER_API = [
   'activate',
   'back',
@@ -592,7 +594,7 @@ export const LX_RUNTIME_SURFACES = [
     // portable shape contract honest while the desktop entry covers it on
     // Windows and macOS.
     optionalMembers: ['desktop'],
-    properties: ['browser', 'desktop', 'device', 'lxapps', 'plugin', 'shell', 'terminal'],
+    properties: ['browser', 'desktop', 'device', 'lxapps', 'plugin', 'sensors', 'shell', 'terminal'],
   },
   { name: 'PluginDriver', layer: 'automation', expression: 'lx.automation().plugin', members: PLUGIN_DRIVER_API },
   { name: 'ShellDriver', layer: 'automation', expression: 'lx.automation().shell', members: SHELL_DRIVER_API },
@@ -661,6 +663,7 @@ export const LX_RUNTIME_SURFACES = [
   },
   { name: 'LxAppManager', layer: 'automation', expression: 'lx.automation().lxapps', members: LXAPP_MANAGER_API },
   { name: 'DeviceDriver', layer: 'automation', expression: 'lx.automation().device', members: DEVICE_DRIVER_API },
+  { name: 'SensorDriver', layer: 'automation', expression: 'lx.automation().sensors', members: SENSOR_DRIVER_API },
   {
     name: 'BrowserDriver',
     layer: 'automation',

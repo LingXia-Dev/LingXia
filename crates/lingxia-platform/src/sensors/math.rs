@@ -56,6 +56,40 @@ pub(super) fn magnetic_enu([x, y, z, w]: Quaternion) -> Option<Quaternion> {
     unit([x - y, x + y, z + w, w - z])
 }
 
+/// North in the device's axes, for a rotation from them to east, north and up.
+#[cfg(any(test, feature = "dev", not(feature = "fake")))]
+pub(super) fn north([x, y, z, w]: Quaternion) -> Vector {
+    [
+        2. * (x * y + w * z),
+        1. - 2. * (x * x + z * z),
+        2. * (y * z - w * x),
+    ]
+}
+#[cfg(any(test, feature = "dev"))]
+pub(super) fn product([ax, ay, az, aw]: Quaternion, [bx, by, bz, bw]: Quaternion) -> Quaternion {
+    [
+        aw * bx + ax * bw + ay * bz - az * by,
+        aw * by - ax * bz + ay * bw + az * bx,
+        aw * bz + ax * by - ay * bx + az * bw,
+        aw * bw - ax * bx - ay * by - az * bz,
+    ]
+}
+/// The rotation to a world whose axes are these in the device's own.
+#[cfg(any(test, feature = "dev"))]
+pub(super) fn from_axes(e: Vector, n: Vector, u: Vector) -> Quaternion {
+    let (x, y, z) = (e[0], n[1], u[2]);
+    // Each row is the quaternion times one of its parts; the longest is the steadiest.
+    let rows = [
+        [1. + x - y - z, n[0] + e[1], u[0] + e[2], u[1] - n[2]],
+        [n[0] + e[1], 1. - x + y - z, u[1] + n[2], e[2] - u[0]],
+        [u[0] + e[2], u[1] + n[2], 1. - x - y + z, n[0] - e[1]],
+        [u[1] - n[2], e[2] - u[0], n[0] - e[1], 1. + x + y + z],
+    ];
+    let longest = rows
+        .into_iter()
+        .max_by(|a, b| dot(*a, *a).total_cmp(&dot(*b, *b)));
+    longest.and_then(unit).unwrap_or([0., 0., 0., 1.])
+}
 pub(super) fn down([x, y, z, w]: Quaternion) -> Vector {
     [
         2. * (w * y - x * z),

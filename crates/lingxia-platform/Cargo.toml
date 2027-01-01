@@ -25,7 +25,7 @@ testing = []
 # Replaces `Platform` with `fake::FakePlatform`, which records calls. Only from
 # `[dev-dependencies]`; a release build refuses it.
 fake = []
-# Dev/test-only hooks (e.g. system dialog answer booking and native request recording).
+# Dev/test-only hooks (e.g. system dialog answer booking and native request recording, simulated sensors).
 # Enabled only by development/test hosts (`lingxia-control-runtime/test-runtime`, `lingxia-automation/system-answer`).
 dev = []
 

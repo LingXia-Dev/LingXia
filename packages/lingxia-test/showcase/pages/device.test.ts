@@ -108,6 +108,30 @@ test("keep network query and listener behavior equivalent across renderers", { i
   );
 });
 
+test('the level, the compass and the shake follow the phone', { id: 'DEVICE-003', covers: ['page.sensors', 'SensorDriver.pose', 'SensorDriver.shake'], app: SHOWCASE_APP_ID }, async (t) => {
+  const { app } = bindFixture(t, 'DEVICE-003');
+  const supported = await app.logic.eval(({ lx }) => lx.supports('device.sensors.compass') && lx.supports('device.sensors.shake'));
+  if (!supported) t.skip('this host has no compass or cannot tell a shake');
+
+  await app.nav.reset({ page: 'device', params: { type: 'sensors' } });
+  const page = (await app.page({ name: 'device' }, { timeout: 30_000 })).view;
+  const degrees = async (list: string) => {
+    const text = (await page.testId(list).textContent()) ?? '';
+    return [...text.matchAll(/(-?[\d.]+)°/g)].map(([, value]) => Math.round(Number(value)) + 0);
+  };
+  for (const [pitchDeg, rollDeg] of [[30, 0], [-30, 0], [0, 20], [10, -20]] as const) {
+    await t.sensors.pose({ pitchDeg, rollDeg });
+    await expect.poll(() => degrees('sensor-motion'), { timeout: 5_000 }).toEqual([pitchDeg, rollDeg]);
+  }
+
+  await page.testId('sensor-mode-compass').click();
+  await t.sensors.pose({ pitchDeg: 20, headingDeg: 90 });
+  await expect.poll(() => degrees('sensor-heading'), { timeout: 5_000 }).toEqual([90]);
+
+  await t.sensors.shake();
+  await expect(page.testId('sensor-vectors')).toContainText('#1 ', { timeout: 5_000 });
+});
+
 test('publishes every device mode in the rendered API menu', {
   timeout: 60_000,
   app: SHOWCASE_APP_ID,

@@ -65,6 +65,7 @@ struct RunnerDevtoolAddon;
 impl lingxia::HostAddon for RunnerDevtoolAddon {
     fn before_init(&self) {
         lingxia::register_runner_host();
+        lingxia_control_runtime::stand_for_phone();
         lingxia_control_runtime::start_runner_inspector();
     }
 

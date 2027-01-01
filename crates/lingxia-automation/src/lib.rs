@@ -55,8 +55,11 @@ mod profile;
 mod resolve;
 #[cfg(feature = "runtime")]
 pub mod runtime;
+mod sensors;
 mod shell;
 pub(crate) mod system;
+#[cfg(feature = "system-answer")]
+pub use sensors::{Act as SensorAct, act_dev as act_on_sensors, reset_dev as reset_sensors};
 #[cfg(feature = "system-answer")]
 pub use system::book_dev;
 mod terminal;
@@ -313,6 +316,12 @@ impl JSAutomation {
         Ok(Class::lookup::<host::JSDeviceDriver>(&ctx)?.instance(host::JSDeviceDriver::new()))
     }
 
+    /// Pose and shake the device for its sensors, in a host run only.
+    #[js_method(getter, enumerable)]
+    fn sensors(&self, ctx: JSContext) -> JSResult<JSObject> {
+        Ok(Class::lookup::<sensors::JSSensorDriver>(&ctx)?.instance(sensors::JSSensorDriver {}))
+    }
+
     /// Native plugin pages. The owner's Logic needs `automation`, any other lxapp `host`.
     #[js_method(getter, enumerable)]
     fn plugin(&self, ctx: JSContext) -> JSResult<JSObject> {
@@ -381,6 +390,7 @@ pub fn init_automation_context(ctx: &JSContext) -> JSResult<()> {
     ctx.register_hidden_class::<info::JSLxAppDriver>()?;
     ctx.register_hidden_class::<host::JSLxAppManager>()?;
     ctx.register_hidden_class::<host::JSDeviceDriver>()?;
+    ctx.register_hidden_class::<sensors::JSSensorDriver>()?;
     #[cfg(feature = "webview")]
     {
         ctx.register_hidden_class::<browser_driver::JSBrowserDriver>()?;

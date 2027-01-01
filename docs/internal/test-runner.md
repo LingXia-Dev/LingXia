@@ -114,6 +114,9 @@ the run. Only the hang watchdog, which waits on events and not on any single pol
   scenarios, test-clock leases, and opt-in dialog watches. After user `afterEach` and LIFO
   `t.defer`, framework reclamation and the attempt's end strip all attempt-owned resources whether
   or not the body settled; any teardown error stops the run.
+- **A sensor pose ends with the attempt**: the pose is the process's, held by one run at a time. A
+  run starts by dropping what `lxdev` left. The attempt's end, or the run's, gives the phone its own
+  sensors back and lays the Runner flat. `session.sensors.*` from `lxdev` is refused meanwhile.
 - **System dialog answers end with the attempt**: `systemAnswersEnd(attempt)` runs right after the
   dialog watches end, also for a stuck body, and `endAttempt` runs it again as a no-op fallback.
   It classifies every answer, cancels and settles open drives, emits one `system_dialog`
