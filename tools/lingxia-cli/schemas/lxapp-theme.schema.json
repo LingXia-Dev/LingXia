@@ -503,7 +503,7 @@
           "suggestSortText": "15"
         },
         "accent-solid": {
-          "description": "Computed from `accent`. A main button; in dark it is deeper than `accent`.",
+          "description": "Computed from `accent`. A button fill with white or near-black text that reads at rest, on hover and when pressed.",
           "defaultSnippets": [
             {
               "label": "\"#…\"",

@@ -18,12 +18,7 @@ export const sliderParts = {
   bubbleText: 'text',
 } as const;
 
-/**
- * Label row, slider, help text. The thumb is a white capsule with a hairline, as the system's
- * is, and grows a little under a finger; of glass, it swells into a clear lens. The
- * range uses `accent-solid`, which holds 3:1 against both the surface and the knob. The primitive sets
- * the track ends in by half the thumb; the control's negative margin lines them up with the label.
- */
+// Negative margins offset the half-thumb inset so the track ends line up with the label.
 export const sliderRecipe = {
   root: {
     base: 'gap-1',

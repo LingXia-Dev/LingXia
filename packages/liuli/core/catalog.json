@@ -3625,14 +3625,6 @@
             "minimum": "3:1"
           },
           {
-            "what": "check, on",
-            "pair": [
-              "accent-solid",
-              "surface"
-            ],
-            "minimum": "3:1"
-          },
-          {
             "what": "check ring, off",
             "pair": [
               "line-strong",
@@ -3642,6 +3634,7 @@
           }
         ],
         "notes": [
+          "In high contrast, the check on a selected card uses `accent-solid` at least 3:1 against both `surface` and `canvas`.",
           "Card is not a control; its content is read in order. The button pattern applies to ClickableCard.",
           "ClickableCard is read as its `label` only, so the label summarizes what the card shows.",
           "Selection is a thicker accent border as well as a color, so it does not rest on color alone.",
@@ -4274,14 +4267,6 @@
             "minimum": "3:1"
           },
           {
-            "what": "box fill, checked",
-            "pair": [
-              "accent-solid",
-              "surface"
-            ],
-            "minimum": "3:1"
-          },
-          {
             "what": "check mark",
             "pair": [
               "on-accent-solid",
@@ -4299,6 +4284,7 @@
           }
         ],
         "notes": [
+          "In high contrast, the enabled checked box uses `accent-solid` at least 3:1 against both `surface` and `canvas`.",
           "The help text sits inside the control so a tap on it toggles, but it is read as the description, not the name.",
           "The status message sits outside the control in a polite live region and is also read as the description.",
           "The box is 16 to 24 px, but the press target is the whole row, label and help text included."
@@ -19213,14 +19199,6 @@
             "minimum": "3:1"
           },
           {
-            "what": "circle fill, chosen",
-            "pair": [
-              "accent-solid",
-              "surface"
-            ],
-            "minimum": "3:1"
-          },
-          {
             "what": "chosen card edge",
             "pair": [
               "accent",
@@ -19230,6 +19208,7 @@
           }
         ],
         "notes": [
+          "In high contrast, the chosen circle uses `accent-solid` at least 3:1 against both `surface` and `canvas`.",
           "A card shows the choice twice, in its edge and in the circle, so it never rests on color alone.",
           "With nothing chosen, Tab lands on the first option without choosing it."
         ]
@@ -21589,14 +21568,6 @@
         },
         "contrast": [
           {
-            "what": "filled range against the surface",
-            "pair": [
-              "surface",
-              "accent-solid"
-            ],
-            "minimum": "3:1"
-          },
-          {
             "what": "thumb against the range",
             "pair": [
               "knob",
@@ -21619,7 +21590,8 @@
           "Vertical, Up raises and Down lowers; a range's bottom thumb is its first Tab stop and is read first.",
           "The press area is the whole control, 40 px tall (32 at `sm`), whatever the thumb's drawn size.",
           "The empty track and the secondary range are decorative and have no contrast minimum: the value is carried by the range and the thumb.",
-          "The thumb is a `knob` capsule, white in both appearances, with a hairline that strengthens in high contrast; where the range ends says the value too. The range uses `accent-solid`.",
+          "The thumb uses `knob` and marks the value even when the filled range is close to the page color.",
+          "In high contrast, the enabled range uses `accent-solid` at least 3:1 against both `surface` and `canvas`.",
           "Disabled, the range keeps its accent at reduced strength, so the value still shows as the filled part; the thumb takes the surface, so it does not look pressable in dark either."
         ]
       },
@@ -22845,14 +22817,6 @@
         },
         "contrast": [
           {
-            "what": "track, on, against the surface",
-            "pair": [
-              "surface",
-              "accent-solid"
-            ],
-            "minimum": "3:1"
-          },
-          {
             "what": "thumb against the track, on",
             "pair": [
               "knob",
@@ -22882,7 +22846,8 @@
           "The standalone switch is 32 px tall at both sizes; the row variant gives it a 48 px row.",
           "The off track is decorative and has no contrast minimum: off is carried by the thumb at the start and the missing accent.",
           "Disabled and on, the track keeps its accent at reduced strength, so the state still reads.",
-          "The thumb is the `knob` role, white in both appearances; the on track is `accent-solid`, the fill made to carry white.",
+          "The thumb uses `knob` so it stands out against the on track, even with a pale accent.",
+          "In high contrast, the enabled track when on uses `accent-solid` at least 3:1 against both `surface` and `canvas`.",
           "Keyboard focus rings a standalone switch; on a row it rings the row and its help text, except with an info button, when the thumb is ringed.",
           "A failed `changeAction` with the label hidden is announced as an alert and describes the switch until the next change; it is marked before the track, or, in an Item, drawn under the row's words."
         ]

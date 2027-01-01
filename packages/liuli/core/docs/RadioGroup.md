@@ -207,13 +207,13 @@ export function Inline() {
 - Tab: Into the group, on the chosen option or else the first..
 - Up / Left, Down / Right: The previous or next option, chosen on arrival; wraps at the ends..
 - Press target: sm 32 px, md 40 px, lg 48 px.
+- In high contrast, the chosen circle uses `accent-solid` at least 3:1 against both `surface` and `canvas`.
 - A card shows the choice twice, in its edge and in the circle, so it never rests on color alone.
 - With nothing chosen, Tab lands on the first option without choosing it.
 
 | Contrast | Pair | Minimum | Light | Dark |
 | --- | --- | --- | --- | --- |
 | circle boundary, not chosen | `line-strong` on `surface` | 3:1 | 3.47:1 | 3.53:1 |
-| circle fill, chosen | `accent-solid` on `surface` | 3:1 | 5.62:1 | 3.50:1 |
 | chosen card edge | `accent` on `surface` | 3:1 | 5.62:1 | 6.19:1 |
 
 Ratios are computed from @lingxia/view/theme and rounded down.

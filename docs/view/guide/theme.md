@@ -75,10 +75,10 @@ What you leave out comes from LingXia's own theme and goes with what you write. 
 `surface`, the page, its lines and its text go with it. A state such as `danger`, a chart color or a
 color of your own never changes the page.
 
-## Keep a bright brand color on buttons
+## Use a bright color on buttons
 
-The accent must be readable as a link, so a bright one becomes darker in light. A button has its own text
-and can keep the color. Write it as `accent-solid`:
+A bright accent darkens in light so links stay readable. To keep buttons closer to the color you chose,
+set `accent-solid` too.
 
 ```json
 {
@@ -87,8 +87,11 @@ and can keep the color. Write it as `accent-solid`:
 }
 ```
 
-`accent-solid` is one of the colors that LingXia computes. You may write some of the others too. Your
-editor lists them after the thirteen and says what each is made from.
+With one `accent-solid`, buttons use the same text color in light and dark. The fill may darken slightly
+so white text reads even when you hover or press. When near-black text needs at most half as much change,
+the buttons use it instead. Here the fill stays `#ff6a00` with near-black text in both looks.
+
+The same rule applies to `danger-solid`. Your editor lists the other computed colors you can set.
 
 ## Color your charts
 

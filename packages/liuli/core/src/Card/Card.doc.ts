@@ -32,10 +32,10 @@ export const doc: ComponentDoc = {
     ],
     contrast: [
       { what: 'selected border', pair: ['accent', 'surface'], minimum: '3:1' },
-      { what: 'check, on', pair: ['accent-solid', 'surface'], minimum: '3:1' },
       { what: 'check ring, off', pair: ['line-strong', 'surface'], minimum: '3:1' },
     ],
     notes: [
+      'In high contrast, the check on a selected card uses `accent-solid` at least 3:1 against both `surface` and `canvas`.',
       'Card is not a control; its content is read in order. The button pattern applies to ClickableCard.',
       'ClickableCard is read as its `label` only, so the label summarizes what the card shows.',
       'Selection is a thicker accent border as well as a color, so it does not rest on color alone.',

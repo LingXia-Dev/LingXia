@@ -289,12 +289,12 @@ export function Sizes() {
 - Vertical, Up raises and Down lowers; a range's bottom thumb is its first Tab stop and is read first.
 - The press area is the whole control, 40 px tall (32 at `sm`), whatever the thumb's drawn size.
 - The empty track and the secondary range are decorative and have no contrast minimum: the value is carried by the range and the thumb.
-- The thumb is a `knob` capsule, white in both appearances, with a hairline that strengthens in high contrast; where the range ends says the value too. The range uses `accent-solid`.
+- The thumb uses `knob` and marks the value even when the filled range is close to the page color.
+- In high contrast, the enabled range uses `accent-solid` at least 3:1 against both `surface` and `canvas`.
 - Disabled, the range keeps its accent at reduced strength, so the value still shows as the filled part; the thumb takes the surface, so it does not look pressable in dark either.
 
 | Contrast | Pair | Minimum | Light | Dark |
 | --- | --- | --- | --- | --- |
-| filled range against the surface | `surface` on `accent-solid` | 3:1 | 5.62:1 | 3.50:1 |
 | thumb against the range | `knob` on `accent-solid` | 3:1 | 5.62:1 | 4.80:1 |
 | keyboard focus ring | `focus` on `surface` | 3:1 | 5.62:1 | 6.19:1 |
 

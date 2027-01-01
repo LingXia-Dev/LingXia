@@ -36,9 +36,11 @@ stay. A file extending this one starts from that result.
   exactly; a look left out is filled in; high contrast is made from both and may move it.
 - Grounds, lines and text always name their look: `canvas`, `surface`, `surface-raised`, `surface-sunken`, `line`,
   `line-strong`, `text`, `text-muted`, `text-faint`. States take one color: `danger`, `success`, `warning`, `info`.
-- Computed, and may still be written: `accent-solid` (buttons; write it to keep a bright brand color there),
-  `accent-soft`, `on-accent-soft`, `focus`, `surface-overlay`, `danger-solid`, `danger-soft`, `success-soft`,
-  `warning-soft`, `info-soft`, `shadow`, `scrim`. Everything else is computed and refused.
+- Buttons use `accent-solid`. In light, the accent darkens only enough for white text. Pale accents keep dark text.
+- A single `accent-solid` or `danger-solid` gets one label in both looks. White wins unless the largest fill
+  adjustment for near-black is at most half the largest for white. `lingxia theme check` shows `accent-solid` and its text.
+- You may also set `accent-soft`, `on-accent-soft`, `focus`, `surface-overlay`, `danger-soft`, `success-soft`,
+  `warning-soft`, `info-soft`, `shadow` and `scrim`. Other computed roles are refused.
 - `chart` and `hue` are lists of up to 8, in order, or one list for each look:
   `"chart": { "light": ["#1d4ed8", "#b45309"], "dark": ["#8ab4ff", "#fbbf24"] }`. Chart colors are for marks; a `<text>`
   in one is moved until it reads.

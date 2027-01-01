@@ -347,72 +347,84 @@ pub fn ship(theme: &Theme, owner: Owner, name: &str) -> Pack {
         }
     }
     accent(theme, &mut pack);
-    let ones: BTreeMap<&str, Looks> = theme
+    let mut ones: BTreeMap<&str, Looks> = theme
         .colors
         .iter()
         .filter(|(name, _)| kind_of(name) == Some(Kind::One))
         .map(|(name, looks)| (name.as_str(), filled(theme, name, looks)))
         .collect();
-    let host = owner == Owner::Host;
-    // A solid's text and its pressed state follow the states, so the solids come after them.
-    let solids = ["accent-solid", "danger-solid"];
-    for solid in [false, true] {
-        for appearance in APPEARANCES {
-            let look = look_of(appearance);
-            let of_step = |name: &str| solids.contains(&name) == solid;
-            if !ones.keys().any(|name| of_step(name)) {
-                continue;
+    let solids = [
+        (Role::AccentSolid, Role::OnAccentSolid),
+        (Role::DangerSolid, Role::OnDangerSolid),
+    ]
+    .map(|(fill, ink)| (fill, ink, ones.remove(fill.name())));
+    for appearance in APPEARANCES {
+        let look = look_of(appearance);
+        // The overlay gives way to a written color, so read it before setting colors that can move.
+        let needs_fit = ones
+            .values()
+            .any(|looks| looks[look].is_some_and(|paint| !paint.named));
+        let overlay = needs_fit
+            .then(|| color_of(&pack, "surface-overlay", look, false))
+            .flatten();
+        for (name, looks) in &ones {
+            if let Some(paint) = looks[look] {
+                set(&mut pack, look, name, paint.color);
             }
-            // The overlay gives way to a written color, so it is read before one to be moved is set.
-            let needs_fit = ones.iter().any(|(name, looks)| {
-                of_step(name) && looks[look].is_some_and(|paint| !paint.named)
-            });
-            let overlay = needs_fit
-                .then(|| color_of(&pack, "surface-overlay", look, false))
-                .flatten();
-            for (name, looks) in ones.iter().filter(|(name, _)| of_step(name)) {
-                if let Some(paint) = looks[look] {
-                    set(&mut pack, look, name, paint.color);
-                }
-            }
-            let Some(overlay) = overlay else { continue };
-            let Some(at) = resolved(&pack, appearance, false) else {
+        }
+        let Some(overlay) = overlay else { continue };
+        let Some(at) = resolved(&pack, appearance, false) else {
+            continue;
+        };
+        let [surface, canvas] = [Role::Surface, Role::Canvas].map(|role| at.color(role));
+        for (name, looks) in &ones {
+            let Some(paint) = looks[look].filter(|paint| !paint.named) else {
                 continue;
             };
-            let [surface, canvas] = [Role::Surface, Role::Canvas].map(|role| at.color(role));
-            for (name, looks) in ones.iter().filter(|(name, _)| of_step(name)) {
-                let Some(paint) = looks[look].filter(|paint| !paint.named) else {
-                    continue;
-                };
-                let color = paint.color;
-                let fitted = match *name {
-                    "accent-solid" => {
-                        let label = at.color(Role::OnAccentSolid);
-                        crate::fit_solid(color, label, &[surface, canvas])
-                    }
-                    "danger-solid" => {
-                        let label = at.color(Role::OnDangerSolid);
-                        crate::fit_solid(color, label, &[surface, canvas])
-                    }
-                    "focus" => {
-                        let mut grounds = vec![surface, canvas, overlay];
-                        if host {
-                            grounds.push(at.color(Role::Shell));
-                        }
-                        crate::fit(color, &grounds, 3.0)
-                    }
-                    _ => {
-                        let dark = appearance == Appearance::Dark;
-                        let status = crate::fit_status(color, surface, canvas, dark);
-                        // On an overlay `danger` gives way to a role of its own.
-                        if *name == "danger" {
-                            status
-                        } else {
-                            crate::fit(status, &[overlay], 3.0)
-                        }
-                    }
-                };
-                set(&mut pack, look, name, fitted);
+            let fitted = if *name == "focus" {
+                let mut grounds = vec![surface, canvas, overlay];
+                if owner == Owner::Host {
+                    grounds.push(at.color(Role::Shell));
+                }
+                crate::fit(paint.color, &grounds, 3.0)
+            } else {
+                let dark = appearance == Appearance::Dark;
+                let status = crate::fit_status(paint.color, surface, canvas, dark);
+                // On an overlay `danger` gives way to a role of its own.
+                if *name == "danger" {
+                    status
+                } else {
+                    crate::fit(status, &[overlay], 3.0)
+                }
+            };
+            set(&mut pack, look, name, fitted);
+        }
+    }
+    let mut pack = crate::complete(pack);
+    let grounds = [&pack.appearance.light, &pack.appearance.dark]
+        .map(|colors| [colors["surface"], colors["canvas"]]);
+    for (fill, label, looks) in solids {
+        let Some(looks) = looks else { continue };
+        if let [Some(light), Some(dark)] = looks
+            && !light.named
+            && !dark.named
+            && light.color == dark.color
+        {
+            let (fills, ink) = crate::fit::fit_button(light.color, grounds);
+            for (look, color) in fills.into_iter().enumerate() {
+                set(&mut pack, look, fill.name(), color);
+                set(&mut pack, look, label.name(), ink);
+            }
+            continue;
+        }
+        for (look, paint) in looks.into_iter().enumerate() {
+            let Some(paint) = paint else { continue };
+            if paint.named {
+                set(&mut pack, look, fill.name(), paint.color);
+            } else {
+                let ([color], ink) = crate::fit::fit_button(paint.color, [grounds[look]]);
+                set(&mut pack, look, fill.name(), color);
+                set(&mut pack, look, label.name(), ink);
             }
         }
     }
@@ -464,7 +476,7 @@ pub fn ship(theme: &Theme, owner: Owner, name: &str) -> Pack {
         }
     }
     if theme.own.is_empty() {
-        return crate::complete(pack);
+        return pack;
     }
     let palettes = APPEARANCES.map(|appearance| resolved(&pack, appearance, false));
     for (name, own) in &theme.own {
@@ -473,7 +485,7 @@ pub fn ship(theme: &Theme, owner: Owner, name: &str) -> Pack {
             pack.colors.insert(name.clone(), color);
         }
     }
-    crate::complete(pack)
+    pack
 }
 
 fn set(pack: &mut Pack, look: usize, name: &str, color: Rgba) {

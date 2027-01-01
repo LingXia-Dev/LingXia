@@ -1151,7 +1151,7 @@ fn every_shipped_chart_color_is_a_color_apart_from_the_other_seven() {
 }
 
 #[test]
-fn solid_fills_are_the_plain_roles_in_light_and_high_contrast_and_deeper_under_white_in_dark() {
+fn shipped_solids_keep_their_hue_and_carry_white_in_dark() {
     let pairs = [
         (
             Role::Accent,
@@ -1172,7 +1172,13 @@ fn solid_fills_are_the_plain_roles_in_light_and_high_contrast_and_deeper_under_w
             let theme = resolve(&pack, &prefs).unwrap();
             for (plain, on_plain, solid, on_solid) in pairs {
                 let label = format!("{} {label} {}", pack.name, solid.name());
-                // Light, and dark high contrast, keep the plain role and its text.
+                if prefs.appearance == Appearance::Light
+                    && !prefs.high_contrast
+                    && solid == Role::AccentSolid
+                {
+                    assert_eq!(theme.color(solid), pack.accent.unwrap().seed, "{label}");
+                    continue;
+                }
                 if prefs.appearance == Appearance::Light || prefs.high_contrast {
                     assert_eq!(theme.color(solid), theme.color(plain), "{label}");
                     assert_eq!(theme.color(on_solid), theme.color(on_plain), "{label}");
@@ -1720,6 +1726,106 @@ fn states_lighten_where_deepening_would_lose_their_label() {
 }
 
 #[test]
+fn light_buttons_keep_a_passing_seed_and_need_less_change_than_links() {
+    for color in [
+        "#007aff", "#1677ff", "#ff2442", "#eb2f96", "#b848c4", "#ff6a00", "#e2231a",
+    ] {
+        let seed = hex(color);
+        let prefs = Prefs {
+            accent: Some(seed),
+            ..Prefs::default()
+        };
+        let theme = resolve_draft(&default_pack(), &prefs).unwrap();
+        let fill = theme.color(Role::AccentSolid);
+        let white = hex("#ffffff");
+        assert_eq!(theme.color(Role::OnAccentSolid), white, "{color}");
+        if contrast(seed, white) >= 4.5 {
+            assert_eq!(fill, seed, "{color}");
+        } else {
+            assert!(fill.oklch().l < seed.oklch().l, "{color}");
+            assert!(
+                distance(seed, fill) < distance(seed, theme.color(Role::Accent)),
+                "{color}"
+            );
+        }
+    }
+}
+
+#[test]
+fn buttons_read_in_every_state_and_gain_contrast_on_both_grounds() {
+    let samples = [
+        "#007aff", "#1677ff", "#ff2442", "#eb2f96", "#b848c4", "#ff6a00", "#1659cf", "#ffe66d",
+        "#e2231a", "#ff5000", "#1890ff", "#000000", "#ffffff",
+    ];
+    let generated = seeded_packs()
+        .into_iter()
+        .map(|(_, pack)| pack.accent.unwrap().seed);
+    for seed in samples.map(hex).into_iter().chain(generated) {
+        let color = seed.hex();
+        for written in [false, true] {
+            let mut file = serde_json::json!({"accent": color});
+            if written {
+                file["colors"] = serde_json::json!({"accent-solid": color});
+            }
+            let (pack, check) = reader::preference(&reader::file::Theme::default(), "", &file);
+            assert!(check.problems.is_empty(), "{file}: {:?}", check.problems);
+            for appearance in reader::build::APPEARANCES {
+                let label = format!("{file} {appearance:?}");
+                let [normal, strong] = [false, true].map(|high_contrast| {
+                    let prefs = Prefs {
+                        appearance,
+                        high_contrast,
+                        ..Prefs::default()
+                    };
+                    let theme = resolve_draft(&pack, &prefs).unwrap();
+                    for &(ink, ground, minimum) in CONTRAST {
+                        if minimum >= 4.5 {
+                            let need = if high_contrast && !keeps_base_ratio(ink, ground) {
+                                7.0
+                            } else {
+                                4.5
+                            };
+                            let ratio = pair_contrast(&theme, ink, ground);
+                            assert!(
+                                ratio >= need,
+                                "{label} high={high_contrast} {ink:?} on {ground:?}: {ratio}"
+                            );
+                        }
+                    }
+                    let knob = pair_contrast(&theme, Role::Knob, Role::AccentSolid);
+                    assert!(knob >= if high_contrast { 4.5 } else { 3.0 }, "{label}");
+                    theme
+                });
+                for ground in [Role::Surface, Role::Canvas] {
+                    let before = pair_contrast(&normal, Role::AccentSolid, ground);
+                    let after = pair_contrast(&strong, Role::AccentSolid, ground);
+                    assert!(
+                        after >= before.max(3.0),
+                        "{label} {ground:?}: {before} to {after}"
+                    );
+                }
+                let fill = normal.color(Role::AccentSolid);
+                if written && fill != seed {
+                    let mut exact = pack.clone();
+                    let colors = match appearance {
+                        Appearance::Light => &mut exact.appearance.light,
+                        Appearance::Dark => &mut exact.appearance.dark,
+                    };
+                    colors.insert("accent-solid".into(), seed);
+                    let ink = normal.color(Role::OnAccentSolid);
+                    colors.insert("on-accent-solid".into(), ink);
+                    assert!(
+                        !check_look(&exact, appearance).is_empty(),
+                        "{label} already passed with {}",
+                        ink.hex()
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn a_light_seed_keeps_its_fill_on_the_accent_solid_under_a_dark_ink() {
     let seed = hex("#f2d14b");
     let pack: Pack = serde_json::from_str(
@@ -1736,9 +1842,13 @@ fn a_light_seed_keeps_its_fill_on_the_accent_solid_under_a_dark_ink() {
             4.5
         };
         let ink = theme.color(Role::OnAccentSolid);
-        assert_eq!(theme.color(Role::AccentSolid), seed, "{label}");
-        assert!(ink.oklch().l < 0.3, "{label}: {}", ink.hex());
-        assert_eq!(theme.color(Role::Knob), ink, "{label}");
+        if prefs.high_contrast && prefs.appearance == Appearance::Light {
+            assert_eq!(theme.color(Role::AccentSolid), theme.color(Role::Accent));
+        } else {
+            assert_eq!(theme.color(Role::AccentSolid), seed, "{label}");
+            assert!(ink.oklch().l < 0.3, "{label}: {}", ink.hex());
+            assert_eq!(theme.color(Role::Knob), ink, "{label}");
+        }
         for role in [
             Role::AccentSolid,
             Role::AccentSolidHover,
@@ -1765,6 +1875,27 @@ fn a_light_seed_keeps_its_fill_on_the_accent_solid_under_a_dark_ink() {
         };
         let theme = resolve(&default_pack(), &prefs).unwrap();
         assert_eq!(theme.color(Role::OnAccentSolid), hex("#ffffff"), "{mid}");
+    }
+}
+
+#[test]
+fn a_pressed_fill_with_automatic_text_suggests_a_fill_that_passes() {
+    for role in ["accent-solid", "danger-solid"] {
+        for color in ["#b848c4", "#1696c3"] {
+            let mut pack = default_pack();
+            pack.appearance.light.insert(role.into(), hex(color));
+            let problems = check(&pack);
+            assert_eq!(problems.len(), 1, "{problems:?}");
+            let problem = &problems[0];
+            assert_eq!(problem.places, [format!("light.{role}")]);
+            let prefix = format!("{role} {color} cannot keep its text at 4.5:1 when pressed. Try ");
+            let suggested = problem
+                .message
+                .strip_prefix(&prefix)
+                .expect(&problem.message);
+            pack.appearance.light.insert(role.into(), hex(suggested));
+            assert_eq!(check(&pack), vec![], "{role} {color} to {suggested}");
+        }
     }
 }
 
@@ -3121,8 +3252,12 @@ fn a_written_color_moves_in_high_contrast_alone_until_every_pair_holds() {
     for (role, color) in written {
         assert_eq!(light.color(role), hex(color));
         assert_ne!(strong.color(role), hex(color), "{}", role.name());
-        let [was, now] = [light.color(role), strong.color(role)].map(Rgba::oklch);
-        assert!((was.h - now.h).abs() < 2.0, "{}", role.name());
+        if role == Role::AccentSolid {
+            assert_eq!(strong.color(role), strong.color(Role::Accent));
+        } else {
+            let [was, now] = [light.color(role), strong.color(role)].map(Rgba::oklch);
+            assert!((was.h - now.h).abs() < 2.0, "{}", role.name());
+        }
     }
     assert_eq!(check_high_contrast(&pack), vec![]);
     // One written for that look is its author's, and `check` proves it.

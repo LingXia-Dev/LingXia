@@ -233,6 +233,7 @@ export function ToPage() {
 - Description: description (ClickableCard).
 - States: pressed (from selected (ClickableCard alone), or the group's value or bind with selection multiple); checked (from the group's value or bind (ClickableCard in a single-choice ClickableCardGroup)); disabled (from disabled (ClickableCard)).
 - Up / Left, Down / Right: In a ClickableCardGroup: the previous or next card, chosen on arrival..
+- In high contrast, the check on a selected card uses `accent-solid` at least 3:1 against both `surface` and `canvas`.
 - Card is not a control; its content is read in order. The button pattern applies to ClickableCard.
 - ClickableCard is read as its `label` only, so the label summarizes what the card shows.
 - Selection is a thicker accent border as well as a color, so it does not rest on color alone.
@@ -241,7 +242,6 @@ export function ToPage() {
 | Contrast | Pair | Minimum | Light | Dark |
 | --- | --- | --- | --- | --- |
 | selected border | `accent` on `surface` | 3:1 | 5.62:1 | 6.19:1 |
-| check, on | `accent-solid` on `surface` | 3:1 | 5.62:1 | 3.50:1 |
 | check ring, off | `line-strong` on `surface` | 3:1 | 3.47:1 | 3.53:1 |
 
 Ratios are computed from @lingxia/view/theme and rounded down.

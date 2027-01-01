@@ -115,8 +115,7 @@ written color and a ground nothing fits, do not go together. `extends` counts as
    moves them. The sunken ground and the lines take the tint of a changed `surface`.
 2. **Lines, texts and states** are fitted to the grounds, in lightness only, the three texts a visible step apart.
 3. **One color for both looks** (`fit`) keeps its value where it passes and moves in OKLCH lightness where it does not.
-   `accent-solid` is fitted as a fill, so a brand color survives on a button. A hue is fitted to its own tint too.
-   A translucent color cannot be fitted and names both looks.
+   A hue is fitted to its own tint too. A translucent color cannot be fitted and names both looks.
 
 Automatic grounds take the accent's hue. In light they keep their lightness. In dark, where a near-black shows no hue,
 they are lifted (`DARK_LIFT`), and the shell stands over the final canvas (`DARK_SHELL`) instead of a step under it.
@@ -137,6 +136,16 @@ ships as, so that a change shows in a diff (`LINGXIA_BLESS=1` on the CLI's theme
 as written and held to the same pairs. Add a role only when a component needs a color that no role with a passing pair
 carries.
 
+- **`accent-solid`** starts from the accent seed. In light, darken it only until white reads at 4.5:1.
+  In dark, use the lightest tone that carries white at 4.8:1. A pale seed keeps its color under near-black text.
+- **One `accent-solid` or `danger-solid` for both looks** gets one label. For white and for near-black, find the
+  nearest fill in each look that keeps the label at 4.5:1 at rest, on hover and when pressed. A passing fill costs
+  zero. Compare each label's larger OKLab distance from the written fill. Choose white unless near-black needs at
+  most half the move. A fill named for a look stays exact and gets its own readable label. Refuse it if neither
+  direction for the press works. A label written in a pack takes precedence.
+- **High contrast** keeps button text at 7:1 in all three states. The fill must stand at least 3:1 off each of
+  `surface` and `canvas`, and at least as far as in the normal look. Fall back to the high-contrast `accent`,
+  increasing its contrast on the button if needed. Choose the knob against the final fill.
 - **Hues** avoid the chart colors and yield to a status color they would read as.
 - **`selection`** is 3:1 off `surface` and `canvas`, or as far as `text` still reads on it at 4.5:1; on
   `surface-overlay` 1.5:1 is enough. Under 1.5:1 the check blames `text` or the ground, never the accent. A written

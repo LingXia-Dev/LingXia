@@ -32,11 +32,11 @@ export const doc: ComponentDoc = {
     keyboard: [],
     contrast: [
       { what: 'box boundary, unchecked', pair: ['line-strong', 'surface'], minimum: '3:1' },
-      { what: 'box fill, checked', pair: ['accent-solid', 'surface'], minimum: '3:1' },
       { what: 'check mark', pair: ['on-accent-solid', 'accent-solid'], minimum: '3:1' },
       { what: 'label', pair: ['text', 'surface'], minimum: '4.5:1' },
     ],
     notes: [
+      'In high contrast, the enabled checked box uses `accent-solid` at least 3:1 against both `surface` and `canvas`.',
       'The help text sits inside the control so a tap on it toggles, but it is read as the description, not the name.',
       'The status message sits outside the control in a polite live region and is also read as the description.',
       'The box is 16 to 24 px, but the press target is the whole row, label and help text included.',
