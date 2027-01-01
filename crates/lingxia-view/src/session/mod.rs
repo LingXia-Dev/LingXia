@@ -9,6 +9,7 @@ pub mod lifecycle;
 pub mod logic;
 pub mod metrics;
 pub(crate) mod probe;
+pub mod sensors;
 pub mod state;
 
 use crate::engine::Hook as _;

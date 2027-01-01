@@ -27,11 +27,11 @@ plant violations of each rule and require every one caught.
    plural `actions` is a slot of buttons, not the suffix.
 4. **Quantities**: a limit is `min<X>`/`max<X>`, never `<x>Min`; a duration in milliseconds ends in
    `Ms` (media time in seconds and `timeStamp` keep the web's names, and an epoch instant is not a
-   duration); a length is in px; an event's number naming a place in a list ends in `Index`
+   duration); an angle in degrees ends in `Deg`; a length is in px; an event's number naming a place in a list ends in `Index`
    (`ReorderEvent.fromIndex`); how many is `count` or `<noun>Count`.
 5. **String values** are kebab-case. Values copied from a standard (HTML, ARIA, CSS, SVG, Canvas, key
    names) and the types of a file format (`formatTypes`) stay as written; an error reason is the camelCase id of the lx error registry; a code is
-   UPPER_SNAKE. A resource's `status` (a load, a stream, a connection) takes the shared status words;
+   UPPER_SNAKE. A resource's `status` (a load, a stream, a connection, a sensor) takes the shared status words;
    a domain's own states (presence, delivery) are listed exceptions.
 6. **Vocabularies**: sizes `xs`–`xl` and `full`; tones and widths from the shared lists; `kind` names
    only a data discriminant, never a prop or a parameter. Directions are `start`/`end`; a sequence

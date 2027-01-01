@@ -2,6 +2,7 @@ import { applyPatch, immutable, shared } from './data.js';
 import { render, page, outsideRender } from './state.js';
 import { actionInfo, callParams, currentActions, leaveGuards, report } from './actions.js';
 import { actionResource, readResource } from './resources.js';
+import { sensorDefinition, sensorResource } from './sensors.js';
 import { channelResource } from './channel-resource.js';
 import { noteRead, noteView, noteContext, noteEnv } from './memo.js';
 import { classesReadTheme, classesReadSizeClass, classesReadViewport } from '../style/classes.js';
@@ -339,7 +340,7 @@ function build(resource, fields, methods) {
   const out = {};
   for (const field of fields) Object.defineProperty(out, field, { enumerable: true, get: () => readResourceState(resource)[field] });
   Object.defineProperty(out, 'pending', { enumerable: true, get: () => inFlight(readResourceState(resource).status) });
-  return Object.freeze(Object.assign(out, methods));
+  return Object.freeze(Object.defineProperties(out, Object.getOwnPropertyDescriptors(methods)));
 }
 
 /** Loads a Logic action after commit, and again when `params` (as JSON) change; a stream's `value` is its latest item. */
@@ -598,3 +599,14 @@ export const envReads = () => ((hostContextRead || classesReadSizeClass()) ? 1 :
   | ((viewportRead || classesReadViewport()) ? 16 : 0)
   | (capsuleRead ? 64 : 0);
 export function resetEnvReads() { hostContextRead = false; appearanceRead = false; viewportRead = false; capsuleRead = false; }
+
+function useSensor(kind, name, options) {
+  const definition = sensorDefinition(kind, name, options);
+  const resource = own(hookKey(name), null, name, sensorResource, definition);
+  if (resource.render(definition)) markResourceDirty(resource);
+  return view(resource, definition.mode === 'frame' ? ['status', 'error'] : ['status', 'error', 'value'],
+    () => definition.mode === 'frame' ? { get current() { return resource.current; } } : {});
+}
+
+export function useMotion(options = {}) { return useSensor('motion', 'useMotion', options); }
+export function useCompass(options = {}) { return useSensor('compass', 'useCompass', options); }

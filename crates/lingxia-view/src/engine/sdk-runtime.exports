@@ -75,6 +75,7 @@ useAction
 useBackHandler
 useCanvas
 useChannel
+useCompass
 useConfirmLeave
 useContext
 useEditor
@@ -85,6 +86,7 @@ useId
 useKeyCommand
 useList
 useLocal
+useMotion
 useNow
 useRead
 useRef

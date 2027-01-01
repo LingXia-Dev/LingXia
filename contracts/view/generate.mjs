@@ -1691,6 +1691,9 @@ ${[...roles, 'line-on-overlay'].map(role => `  --color-${role.replace(/^text-/, 
 export async function generate(schema) {
   validate(schema);
   validateAuthor(schema);
+  const sensorSource = (await readFile(join(repositoryRoot, 'packages/lingxia-logic/src/sensors.ts'), 'utf8')).replace(/\r\n/g, '\n');
+  const sensors = sensorSource.split('// BEGIN shared sensor samples\n')[1]?.split('// END shared sensor samples')[0];
+  if (!sensors?.includes('export interface CompassSample') || sensors.includes('import ')) throw Error('Missing shared sensor declarations');
   const api = (await readFile(join(contractsRoot, 'api.d.ts'), 'utf8')).replace(/\r\n/g, '\n');
   const pack = JSON.parse(await readFile(join(repositoryRoot, 'crates/lingxia-theme/packs/default.json'), 'utf8'));
   const themeFile = host => `${JSON.stringify(themeFileSchema(schema, pack, host), null, 2)}\n`;
@@ -1703,7 +1706,7 @@ export async function generate(schema) {
     'packages/lingxia-view/src/generated/wire.js': wire(schema),
     'packages/lingxia-view/src/generated/testing.js': testingFields(schema),
     'packages/lingxia-view/src/generated/contract.js': contract(schema, commonProps(api)),
-    'packages/lingxia-view/src/generated/authoring.d.ts': authoring(schema, api),
+    'packages/lingxia-view/src/generated/authoring.d.ts': authoring(schema, api.replace('// Shared sensor declarations', sensors)),
     'lingxia-sdk/android/lingxia/src/main/java/com/lingxia/view/generated/GpuSemantics.java': androidSemantics(schema),
     'lingxia-sdk/android/lingxia/src/main/java/com/lingxia/view/generated/GpuInput.java': androidInput(schema),
     'lingxia-sdk/android/lingxia/src/main/java/com/lingxia/view/generated/GpuFrame.java': frameJava(schema),

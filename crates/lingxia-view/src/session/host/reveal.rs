@@ -179,6 +179,9 @@ impl<A: PlatformAdapter> Inner<A> {
     /// waits for the platform's frame requests; it redraws when it shows again.
     pub(super) fn window_visible(self: &Arc<Self>, visible: bool) {
         self.set_window(!visible, false);
+        if !visible {
+            self.pause_sensors();
+        }
     }
 
     /// A window other windows cover still has a live surface: its frames tick at the refresh

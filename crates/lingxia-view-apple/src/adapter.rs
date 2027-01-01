@@ -591,6 +591,10 @@ impl Feedback for AppleAdapter {
 }
 
 impl HostEvents for AppleAdapter {
+    fn sensor_owner(&self) -> Option<i64> {
+        Some(self.token)
+    }
+
     fn loaded(&self) {
         self.shell.loaded(self.token);
     }

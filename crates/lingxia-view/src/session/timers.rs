@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 /// One isolate's link; a hot swap gives the new isolate its own.
 #[derive(Default)]
 pub(crate) struct TimerLink {
+    pub(super) sensors: Arc<Mutex<super::sensors::Link>>,
     /// The page's shown time for the turn now running, in ms (`f64` bits).
     time: AtomicU64,
     /// The earliest due shown time the View reported since the host took it; `Some(None)`: none.
@@ -15,6 +16,7 @@ pub(crate) struct TimerLink {
 }
 
 pub(super) fn install(context: &JSContext, link: &Arc<TimerLink>) -> Result<(), String> {
+    super::sensors::install(context, link.sensors.clone())?;
     let time = Arc::clone(link);
     let shown = crate::engine::JSFunc::new(context, move || {
         f64::from_bits(time.time.load(Ordering::Acquire))
