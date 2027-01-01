@@ -9,7 +9,10 @@
     "directory": "packages/lingxia-view"
   },
   "types": "./src/index.d.ts",
-  "private": true,
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org",
+    "access": "public"
+  },
   "files": [
     "src/",
     "compiler/",

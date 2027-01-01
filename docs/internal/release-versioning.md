@@ -15,8 +15,7 @@ version so it can ship hotfixes against an unchanged base.
 | Rust crates and `lxdev` | crates.io / GitHub Release | workspace version |
 | SDK (Apple/Android/Harmony) | GitHub Release | workspace version |
 | CLI and Runner | GitHub Release | CLI package version |
-| View development package | SDK GitHub Release | SDK version |
-| Other npm packages | npm registry | see npm compatibility below |
+| npm packages | npm registry | see npm compatibility below |
 
 ## npm compatibility
 
@@ -28,12 +27,14 @@ major.minor line. Patches may differ.
 
 - The CLI embeds the bridge runtime built from `@lingxia/webview`. Its build rejects
   a package version that differs from `package.metadata.lingxia.bridge-version`.
-- From 0.41, the SDK release attaches `lingxia-view-X.Y.Z.tgz` for the compiler,
-  TS declarations and Node tests. Scaffolds and upgrades use its URL, pinned to
-  the base SDK even on a CLI hotfix. Keep the package name for Liuli peers.
-  Projects installing Liuli need the View tarball as a direct dependency.
-  When upgrading a peer-only library, keep the peer range and install
-  the tarball as a devDependency so npm can resolve the peer locally.
+- `@lingxia/view` is the compiler, the TS declarations and the Node tests. The SDK
+  run publishes it, as the last step of the job that fills the GitHub Release, and
+  attaches the same file there as `lingxia-view-X.Y.Z.tgz` for a registry that lacks
+  it. npm has no 0.41 of it: that line installs the file of its SDK release.
+- The project's View follows `minRuntime`, not the CLI. A version between the two is
+  no risk to a host: a release build takes the host's runtime, the contract and
+  exports of a line are frozen (`verify-view-contract.mjs`), and a host refuses
+  every other contract.
 - The View compiler is not embedded either: the CLI runs the engine the
   project's `@lingxia/view` ships, and serves the `ENGINE_ABI` of every line in
   its build window ([view-authoring.md](view-authoring.md#compiler-hosts)).
@@ -44,6 +45,18 @@ Published internal `@lingxia/*` dependencies use `~M.m.P`, floored at the
 published patch. Scaffolds use `~M.m.0`, allowing packages ahead of or behind
 the base patch to resolve on the same minor line. The release scripts
 version all npm packages together; there is no `npm:<package>` component.
+
+`latest` is the highest stable version. A patch of an older line is published
+under `release-M.m`, a prerelease under its first identifier
+(`scripts/release/npm-archive.mjs`). A 0.41 patch first takes the commit "ci(release): publish
+@lingxia/view to npm with the SDK from 0.42", before its version PR: the executors run the tag's scripts.
+
+npm accepts a package only from the workflow named as its trusted publisher:
+`sdk-release.yml` for View, `liuli-release.yml` for Liuli, `npm-release.yml` for the
+others. A new package needs one before its first release.
+
+If the SDK run fails at npm, use "Re-run failed jobs" on it. A new run of a version
+that npm has attaches npm's file, and stops if the tag packs other contents.
 
 ### Liuli
 
@@ -56,11 +69,12 @@ that check.
 Liuli is released by hand, and no workspace release waits for it. The release PR of a new
 minor also moves Liuli's version and peer ranges: `version.sh` leaves them, the CLI bakes in
 the Liuli line of its own tree, and a CLI test fails on that PR until the ranges admit the new
-minor. Move them there, not before: on the old line the same test refuses the new range. For a new line,
+minor. Move them there, not before: on the old line the same test refuses the new range.
+For a new line,
 publish the crates, npm dependencies and SDK, then Liuli, then the CLI. The
 `all` workflow leaves Liuli to its independent release. Before the CLI tag,
-the workflow installs the View asset and the scaffold's Liuli range in a
-clean project. If Liuli is pending, publish it and retry `component=cli`.
+the workflow installs the scaffold's View and Liuli in a clean project. The Liuli
+release waits for the first View and Logic its peer ranges name. If Liuli is pending, publish it and retry `component=cli`.
 
 ## `minRuntime` is a build target
 

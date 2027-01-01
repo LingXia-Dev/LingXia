@@ -37,7 +37,8 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
-  cancel-in-progress: true
+  # What npm took cannot be published again.
+  cancel-in-progress: false
 
 env:
   RUST_TOOLCHAIN: "1.100.1"
@@ -127,6 +128,15 @@ jobs:
           echo "Version verified: $workspace_version"
           echo "version=$workspace_version" >> "$GITHUB_OUTPUT"
 
+      # @lingxia/view names them.
+      - name: Verify @lingxia/logic and @lingxia/test are on npm
+        if: github.event_name != 'workflow_dispatch' || !inputs.dry_run
+        env:
+          VERSION: ${{ steps.verify.outputs.version }}
+          # Inside this job's limit, so the reason is shown.
+          NPM_WAIT_SECONDS: 300
+        run: node scripts/release/npm-archive.mjs wait "@lingxia/logic@$VERSION" "@lingxia/test@$VERSION"
+
   view:
     name: SDK / View compiler and types
     needs: pre-check
@@ -154,6 +164,11 @@ jobs:
           for file in engine/manifest.json engine/engine.js src/index.d.ts src/testing/index.js; do
             grep -Fx "package/$file" "$RUNNER_TEMP/view-files"
           done
+      # Another run may have published this version: both places keep one file.
+      - name: Take npm's copy of a published version
+        env:
+          VERSION: ${{ needs.pre-check.outputs.version }}
+        run: node scripts/release/npm-archive.mjs take-npm-copy "packages/lingxia-view-$VERSION.tgz"
       - uses: actions/upload-artifact@v6
         with:
           name: sdk-view
@@ -357,7 +372,10 @@ jobs:
     needs: [pre-check, view, android, apple, harmony, harmony-watch]
     if: always() && needs.pre-check.result == 'success' && needs.view.result == 'success' && (github.event_name != 'workflow_dispatch' || !inputs.dry_run)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      id-token: write
     steps:
       - name: Verify selected SDK builds succeeded
         env:
@@ -423,3 +441,21 @@ jobs:
           files: dist/sdk-release/*
           fail_on_unmatched_files: true
           overwrite_files: true
+
+      # Last: a version on npm cannot be taken back. "Re-run failed jobs" continues here.
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+          path: source
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+      - name: Publish @lingxia/view to npm
+        env:
+          VERSION: ${{ needs.pre-check.outputs.version }}
+        run: |
+          set -euo pipefail
+          # Trusted publishing needs npm >= 11.5.1.
+          npm install -g npm@11
+          node source/scripts/release/npm-archive.mjs publish "dist/sdk-release/lingxia-view-$VERSION.tgz"

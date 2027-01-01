@@ -15,8 +15,9 @@ Options:
   --package <name>  Package set to process (default: all). `liuli` is Liuli's
                     published parts (core, charts, jinshu, huaping, huaping-font), released on their own
                     version line (the Liuli release workflow), after their View SDK; `all` never includes them.
-                    A prerelease version publishes under its first identifier
-                    as the dist-tag (0.31.0-preview.1 -> `preview`), never `latest`.
+                    @lingxia/view is published by the SDK release.
+                    `latest` is the highest stable version: a patch of an older line
+                    goes under `release-M.m`, a prerelease under its first identifier.
   --publish         Publish to npm registry.
   --dry-run         Build, pack and install in a clean project without publishing.
   -h, --help        Show help.
@@ -66,6 +67,7 @@ pkg_dir() {
     webview) echo "$ROOT_DIR/packages/lingxia-webview" ;;
     logic) echo "$ROOT_DIR/packages/lingxia-logic" ;;
     test) echo "$ROOT_DIR/packages/lingxia-test" ;;
+    view) echo "$ROOT_DIR/packages/lingxia-view" ;;
     liuli-core) echo "$ROOT_DIR/packages/liuli/core" ;;
     liuli-charts) echo "$ROOT_DIR/packages/liuli/charts" ;;
     liuli-jinshu) echo "$ROOT_DIR/packages/liuli/jinshu" ;;
@@ -81,7 +83,7 @@ verify_package_inventory() {
   for dir in "$ROOT_DIR"/packages/lingxia-*/; do
     [[ -f "${dir}package.json" ]] || continue
     name="$(node -p "require('${dir}package.json').name")"
-    # View is distributed as the SDK release's development tarball.
+    # The SDK release publishes the file it attaches (sdk-release.yml).
     [[ "$name" == "@lingxia/view" ]] && continue
     if ! target="$(pkg_target_for_name "$name")"; then
       unmapped+=("$name")
@@ -186,7 +188,7 @@ npm_package_published() {
 # publish: a dry run passes without one.
 verify_repository() {
   local target dir url
-  for target in "${ALL_TARGETS[@]}" "${LIULI_TARGETS[@]}"; do
+  for target in "${ALL_TARGETS[@]}" "${LIULI_TARGETS[@]}" view; do
     dir="$(pkg_dir "$target")"
     url="$(node -p "require('$dir/package.json').repository?.url ?? ''")"
     if [[ "$url" != "https://github.com/LingXia-Dev/LingXia.git" ]]; then
@@ -261,6 +263,7 @@ NODE
 verify_package_inventory
 verify_workflow_inventory
 verify_repository
+verify_internal_lingxia_versions "$(pkg_dir view)"
 
 if [[ "$PACKAGE_SET" == "all" ]]; then
   verify_publish_order
@@ -324,15 +327,7 @@ for target in "${targets[@]}"; do
   archive=$(node "$ROOT_DIR/scripts/automation/pack-consumer.mjs" "$dir" "$packed_dir")
   if [[ "$DRY_RUN" -eq 1 ]]; then continue; fi
 
-  publish_args=(--access public)
-  dist_tag=""
-  if [[ "$version" == *-* ]]; then
-    dist_tag="${version#*-}"
-    dist_tag="${dist_tag%%.*}"
-    publish_args+=(--tag "$dist_tag")
-  fi
-  (cd "$dir" && npm publish "$archive" "${publish_args[@]}")
-  echo "✓ Published $name@$version ${dist_tag:+(dist-tag $dist_tag)}"
+  node "$SCRIPT_DIR/npm-archive.mjs" publish "$archive"
 done
 
 echo ""

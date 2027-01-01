@@ -376,8 +376,19 @@ jobs:
                 echo "Publish the View package with SDK $sdk before releasing the CLI" >&2
                 exit 1
               }
+            # What `lingxia new` writes for the View. npm has no line 0.41 of it.
+            local view
+            if [[ "$sdk" == 0.41.* ]]; then
+              view="https://github.com/$GITHUB_REPOSITORY/releases/download/lingxia-sdk-v$sdk/lingxia-view-$sdk.tgz"
+            else
+              node scripts/release/npm-archive.mjs wait "@lingxia/view@$sdk" || {
+                echo "Rerun the failed jobs of the SDK $sdk run, which publishes it, then retry component=cli." >&2
+                exit 1
+              }
+              view="@lingxia/view@~${sdk%.*}.0"
+            fi
             # Liuli publishes separately. Confirm npm can resolve the scaffold's
-            # peers from the public SDK asset before making the CLI available.
+            # packages together before making the CLI available.
             local liuli smoke
             liuli="$(node -p "require('./packages/liuli/core/package.json').version")"
             smoke="$(mktemp -d)"
@@ -385,11 +396,10 @@ jobs:
               cd "$smoke"
               echo '{"private":true}' > package.json
               npm install --ignore-scripts --strict-peer-deps --no-audit --no-fund \
-                "https://github.com/$GITHUB_REPOSITORY/releases/download/lingxia-sdk-v$sdk/lingxia-view-$sdk.tgz" \
-                "@liulidesign/core@~${liuli%.*}.0" || exit 1
+                "$view" "@liulidesign/core@~${liuli%.*}.0" || exit 1
               npm ls @lingxia/view @liulidesign/core
             ) || {
-              echo "Check the SDK asset and publish compatible Liuli packages, then retry component=cli." >&2
+              echo "Publish the Liuli packages made for View ${sdk%.*}, then retry component=cli." >&2
               exit 1
             }
             local tag="lingxia-cli-v$VERSION"
