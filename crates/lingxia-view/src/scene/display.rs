@@ -32,8 +32,8 @@ pub struct DisplayList {
     /// A capture: every `<webview>` draws its picture instead of a hole to the native view.
     pub(crate) web_pictures: bool,
     /// Which web views were ready, by [`crate::scene::webview::epoch`]: the paints name a web
-    /// view, not whether its hole is cut. 0 without one.
-    pub(crate) web_epoch: u64,
+    /// view, not whether its hole is cut. `None` without one.
+    pub(crate) web_epoch: Option<u64>,
     /// A window overlay: no frame fill, and the surface composites with alpha.
     pub(crate) see_through: bool,
     /// The page's frame under an overlay, for its glass alone.
@@ -444,12 +444,6 @@ impl DisplayList {
             .any(|p| matches!(p, Paint::Backdrop { .. }))
     }
 
-    pub fn draws_webview(&self) -> bool {
-        self.commands
-            .iter()
-            .any(|p| matches!(p, Paint::WebHole { .. }))
-    }
-
     /// Draw no frame fill: what the page leaves clear shows the window beneath.
     /// Its glass looks at `underlay`; without one it would see only the scrim, near black, so it
     /// is solid.
@@ -489,8 +483,8 @@ impl DisplayList {
     }
 
     /// Whether the page holds a `<webview>` in this frame, live or as its picture.
-    pub fn holds_webview(&self) -> bool {
-        (self.commands.iter()).any(|paint| matches!(paint, Paint::WebHole { .. }))
+    pub fn draws_webview(&self) -> bool {
+        self.web_epoch.is_some()
     }
 
     pub fn has_web_hole(&self) -> bool {

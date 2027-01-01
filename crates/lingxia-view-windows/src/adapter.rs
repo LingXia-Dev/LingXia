@@ -485,7 +485,7 @@ fn rasterize(host: &WeakViewHost<WindowsAdapter>, display: DisplayList, generati
         return;
     };
     let (epoch, mut scratch) = strong.adapter().scratch.take();
-    let holds_webview = display.holds_webview();
+    let holds_webview = display.draws_webview();
     let frame = match display.rasterize_with(&mut scratch) {
         Ok(frame) => frame,
         Err(error) => {

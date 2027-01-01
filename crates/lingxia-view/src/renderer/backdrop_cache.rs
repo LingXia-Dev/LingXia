@@ -28,6 +28,9 @@ pub(crate) struct BackdropKey {
     pub layers: Vec<Option<[u16; 2]>>,
     /// The frames each player beneath has bound: a live canvas or video changes every one.
     pub frames: Vec<u64>,
+    /// With a web view beneath, which ones were ready and whether their pictures stand in: a hole
+    /// is cut only for a ready one, which its command does not say.
+    web: Option<(Option<u64>, bool)>,
     pub clip: ClipSnapshot,
     pub blur: f32,
     pub saturation: f32,
@@ -64,6 +67,7 @@ impl PartialEq for BackdropKey {
             && self.glow == other.glow
             && self.layers == other.layers
             && self.frames == other.frames
+            && self.web == other.web
             && self.images == other.images
             && self.beneath == other.beneath
     }
@@ -169,6 +173,9 @@ pub(crate) fn keys(
             }
             let beneath = page.beneath(paint);
             let media = page.media(&beneath);
+            let web = (display.draws_webview()
+                && (media.clone()).any(|paint| matches!(paint, Paint::WebHole { .. })))
+            .then_some((display.web_epoch, display.web_pictures));
             Some(BackdropKey {
                 size: [width, height],
                 scale: display.scale,
@@ -182,6 +189,7 @@ pub(crate) fn keys(
                     images.extend(display.underlay.as_ref().map(|under| under.key()));
                     images
                 },
+                web,
                 layers: media
                     .clone()
                     .filter_map(|paint| match paint {
@@ -454,6 +462,7 @@ pub(crate) fn test_key(index: u16) -> BackdropKey {
         beneath: Beneath::default(),
         layers: Vec::new(),
         frames: Vec::new(),
+        web: None,
         clip: ClipSnapshot {
             bounds: [0.0; 4],
             radius: 0.0,
@@ -498,6 +507,21 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_web_view_getting_ready_makes_the_glass_over_it_anew() {
+        let module = crate::session::tests::source(
+            "function render(){return h('view',{style:{width:200,height:200}},h('webview',{id:'w','aria-label':'W',src:'https://example.com/',style:{width:200,height:100}}),h('view',{style:{position:'absolute',width:60,height:40,backdropFilter:'blur(12px)'}}))}",
+        );
+        let mut page = crate::ViewSession::new(&module).unwrap();
+        let mut list = page.layout(200, 200, 1.0).unwrap();
+        let plan = list.composition_plan().unwrap();
+        let before = keys(&plan, &list, false);
+        assert_eq!(before.len(), 1);
+        assert!(before == keys(&plan, &list, false));
+        list.web_epoch = list.web_epoch.map(|epoch| epoch + 1);
+        assert!(before != keys(&plan, &list, false));
+    }
+
     fn key() -> BackdropKey {
         BackdropKey {
             size: [1084, 2412],
@@ -509,6 +533,7 @@ mod tests {
             beneath: whole(vec![Paint::PopClip]),
             layers: vec![None],
             frames: vec![3],
+            web: Some((Some(1), false)),
             clip: ClipSnapshot {
                 bounds: [40.0, 400.0, 1000.0, 1500.0],
                 radius: 48.0,
@@ -527,7 +552,7 @@ mod tests {
         let mut cache = BackdropCache::default();
         cache.insert(key(), 1, 10, 100);
         assert_eq!(cache.get(&key()), Some(1), "an unchanged backdrop hits");
-        let changes: [fn(&mut BackdropKey); 12] = [
+        let changes: [fn(&mut BackdropKey); 14] = [
             |k| k.canvas = [0, 0, 0, 255],
             |k| k.light = Some([10.0, 10.0]),
             |k| k.glow = Some([10.0, 10.0, 12.0, 0.2]),
@@ -542,6 +567,10 @@ mod tests {
             |k| k.layers[0] = Some([1280, 720]),
             // A player beneath binds its next frame.
             |k| k.frames[0] = 4,
+            // A web view beneath is ready: its hole opens.
+            |k| k.web = Some((Some(2), false)),
+            // A capture draws its picture there.
+            |k| k.web = Some((Some(1), true)),
         ];
         for change in changes {
             let mut changed = key();
