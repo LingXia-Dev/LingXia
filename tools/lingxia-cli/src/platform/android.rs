@@ -811,7 +811,21 @@ impl Platform for AndroidPlatform {
             args.extend(["--es", "lxDevBootstrap", token]);
         }
 
-        run_adb_shell_checked(Some(device_id.as_str()), &args, "adb shell am start")?;
+        let output = adb_command(Some(&device_id))
+            .arg("shell")
+            .args(args)
+            .output()
+            .with_context(|| {
+                format!(
+                    "Failed to run adb shell am start for {activity}. Check the device connection."
+                )
+            })?;
+        check_am_start(
+            &activity,
+            output.status.success(),
+            &String::from_utf8_lossy(&output.stdout),
+            &String::from_utf8_lossy(&output.stderr),
+        )?;
 
         println!("{}", "✓ App launched".green());
 
@@ -1580,19 +1594,21 @@ fn pick_installed_app_id(packages: &str, base_id: &str, preferred: Option<&str>)
     (!matches.is_empty()).then(|| matches.remove(0))
 }
 
-fn run_adb_shell_checked(device_id: Option<&str>, args: &[&str], label: &str) -> Result<()> {
-    let output = adb_command(device_id)
-        .arg("shell")
-        .args(args)
-        .output()
-        .with_context(|| format!("Failed to execute {label}"))?;
-    if output.status.success() {
+fn check_am_start(activity: &str, success: bool, stdout: &str, stderr: &str) -> Result<()> {
+    // am start can report a missing activity on either stream and still exit zero.
+    let failed = stdout.lines().chain(stderr.lines()).any(|line| {
+        let line = line.trim_start();
+        line.starts_with("Error:")
+            || line.starts_with("Error type ")
+            || line.starts_with("Security exception:")
+            || line.starts_with("Exception occurred while executing")
+    });
+    if success && !failed {
         return Ok(());
     }
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let stderr = String::from_utf8_lossy(&output.stderr);
     Err(anyhow!(
-        "{label} failed\nstdout: {}\nstderr: {}",
+        "adb shell am start failed for {activity}. Check the launcher activity in AndroidManifest.xml \
+         and reinstall the app.\nstdout: {}\nstderr: {}",
         stdout.trim(),
         stderr.trim()
     ))
@@ -2130,6 +2146,31 @@ mod tests {
             ],
         );
         super::verify_packaged_assets(&assets, &aab).unwrap();
+    }
+
+    #[test]
+    fn launch_rejects_activity_errors_on_either_stream_even_with_exit_zero() {
+        let activity = "com.example.app.dev/com.example.app.MainActivity";
+        let start = format!("Starting: Intent {{ cmp={activity} }}");
+        let missing = format!("Error: Activity class {{{activity}}} does not exist.");
+        let output = format!("{start}\r\n  {missing}\r\n");
+        for (stdout, stderr) in [
+            (output.as_str(), ""),
+            (start.as_str(), missing.as_str()),
+            ("Error type 3", ""),
+        ] {
+            let error = super::check_am_start(activity, true, stdout, stderr)
+                .unwrap_err()
+                .to_string();
+            assert!(error.contains(activity), "{error}");
+            assert!(error.contains("reinstall"), "{error}");
+            assert!(error.contains("Error"), "{error}");
+        }
+        assert!(super::check_am_start(activity, false, &start, "device offline").is_err());
+        super::check_am_start(activity, true, &start, "").unwrap();
+        let warning =
+            "Warning: Activity not started, its current task has been brought to the front";
+        super::check_am_start(activity, true, &start, warning).unwrap();
     }
 
     #[test]
