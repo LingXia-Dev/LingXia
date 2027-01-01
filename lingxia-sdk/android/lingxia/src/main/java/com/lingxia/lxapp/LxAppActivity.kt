@@ -459,6 +459,7 @@ class LxAppActivity : AppCompatActivity() {
 
         // Configure transparent system bars for edge-to-edge experience
         configureTransparentSystemBars(this)
+        hearKeyboard()
         forceHostImmersive = isHostImmersiveEnabled()
 
         val entry = activityEntry(intent, savedInstanceState != null, NativeApi.getCurrentLxApp(),
@@ -526,8 +527,8 @@ class LxAppActivity : AppCompatActivity() {
             systemEdges = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             imeBottom = if (keyboardUp) insets.getInsets(WindowInsetsCompat.Type.ime()).bottom else 0
-            systemBottomInset = resolveContentBottomInset(insets)
-            tappableBottomInset = insets.getInsets(WindowInsetsCompat.Type.tappableElement()).bottom
+            systemBottomInset = TabBarInsets.contentBottomPx(insets)
+            tappableBottomInset = TabBarInsets.tappableBottomPx(insets)
             view.requestLayout()
             if (isMediaFullscreen || isPageFullscreen) {
                 imeContentBottomInset = 0
@@ -757,20 +758,6 @@ class LxAppActivity : AppCompatActivity() {
      */
     fun getContentBottomInset(): Int = systemBottomInset
 
-
-    private fun resolveContentBottomInset(insets: WindowInsetsCompat): Int {
-        return TabBarInsets.contentBottomPx(
-            navVisible = insets.isVisible(WindowInsetsCompat.Type.navigationBars()),
-            navBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom,
-            systemBarsBottom = insets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom,
-            mandatoryGesturesBottom = insets.getInsets(
-                WindowInsetsCompat.Type.mandatorySystemGestures()
-            ).bottom,
-            systemGesturesBottom = insets.getInsets(
-                WindowInsetsCompat.Type.systemGestures()
-            ).bottom,
-        )
-    }
     override fun onResume() {
         super.onResume()
         if (!presenterReady) return
@@ -1384,6 +1371,15 @@ class LxAppActivity : AppCompatActivity() {
         clearLegacyImmersiveFlags()
         // Trigger layout update
         rootContainer.requestApplyInsets()
+    }
+
+    /** Before Android 11 a window hears of the keyboard only if it asks to make room for it. */
+    @Suppress("DEPRECATION")
+    private fun hearKeyboard() {
+        val mode = window.attributes.softInputMode
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ||
+            mode and android.view.WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST != 0) return
+        window.setSoftInputMode(mode or android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
     }
 
     private fun isTelevisionDevice(): Boolean {

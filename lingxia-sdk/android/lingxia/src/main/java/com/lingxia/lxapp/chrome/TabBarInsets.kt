@@ -1,5 +1,8 @@
 package com.lingxia.lxapp.chrome
 
+import android.os.Build
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsCompat.Type
 import com.lingxia.view.GpuFoldAdapter
 import kotlin.math.roundToInt
 
@@ -8,6 +11,22 @@ internal object TabBarInsets {
     const val GESTURE_ZONE_OVERLAP_DP = 6
     /** Cap for the systemGestures fallback so a swipe-edge inset cannot grow the strip by half a screen. */
     const val MAX_GESTURE_EXTRA_DP = 48
+
+    /** [contentBottomPx] of a window's insets. */
+    fun contentBottomPx(insets: WindowInsetsCompat): Int = contentBottomPx(
+        navVisible = insets.isVisible(Type.navigationBars()),
+        navBottom = insets.getInsets(Type.navigationBars()).bottom,
+        systemBarsBottom = insets.getInsets(Type.systemBars()).bottom,
+        mandatoryGesturesBottom = if (knowsGestures) insets.getInsets(Type.mandatorySystemGestures()).bottom else 0,
+        systemGesturesBottom = if (knowsGestures) insets.getInsets(Type.systemGestures()).bottom else 0,
+    )
+
+    /** What is tapped at the bottom edge: the three buttons, not the gesture handle. */
+    fun tappableBottomPx(insets: WindowInsetsCompat): Int =
+        insets.getInsets(if (knowsGestures) Type.tappableElement() else Type.navigationBars()).bottom
+
+    /** Before Android 10 the gesture and tappable insets are the whole bottom inset, keyboard included. */
+    private val knowsGestures get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
 
     /**
      * How far above the physical bottom chrome and sheets should sit.
