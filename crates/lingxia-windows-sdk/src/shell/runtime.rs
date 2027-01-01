@@ -3521,6 +3521,18 @@ fn close_main_area_rows(appid: &str, menu_id: &str, below: bool) {
     if targets.is_empty() {
         return;
     }
+    let surfaces: Vec<String> = rows
+        .iter()
+        .filter(|row| targets.iter().any(|target| target == row.menu_id()))
+        .filter_map(|row| auxiliary_surface_id(&row.row_id).map(str::to_string))
+        .collect();
+    let (appid, menu_id) = (appid.to_string(), menu_id.to_string());
+    super::terminal_panel::ask_to_close_surfaces(&surfaces, move || {
+        close_rows(&appid, &menu_id, &rows, &targets);
+    });
+}
+
+fn close_rows(appid: &str, menu_id: &str, rows: &[MainAreaRow], targets: &[String]) {
     let row_id = |menu_id: &str| {
         rows.iter()
             .find(|row| row.menu_id() == menu_id)
@@ -3529,7 +3541,7 @@ fn close_main_area_rows(appid: &str, menu_id: &str, below: bool) {
     let shown = presented_browser_tab().or_else(|| {
         lxapp::try_get(appid).and_then(|owner| owner.surface_switcher_snapshot().active_surface_id)
     });
-    for target in &targets {
+    for target in targets {
         if let Some(target_row) = row_id(target) {
             close_main_area_row(appid, &target_row);
         }
@@ -4191,6 +4203,38 @@ pub(crate) fn apply_windows_layout_plan(plan: &LayoutPresentationPlan) {
     }
 }
 
+fn active_main_lxapp(plan: &LayoutPresentationPlan) -> Option<&str> {
+    let active_id = plan.active_main_id.as_deref()?;
+    let item = plan
+        .main_switcher
+        .items
+        .iter()
+        .find(|item| item.surface_id == active_id)?;
+    match &item.content {
+        SwitcherContentKind::Lxapp { app_id } => Some(app_id),
+        SwitcherContentKind::Page { .. }
+        | SwitcherContentKind::Browser
+        | SwitcherContentKind::Native { .. } => None,
+    }
+}
+
+/// Hides a native main still covering a page that was just presented. A first open commits its
+/// layout before the page exists, and none follows once it does.
+pub(crate) fn uncover_lxapp_main(webtag: &WebTag) {
+    let Some(plan) = shell_owner_appid()
+        .and_then(|appid| lxapp::try_get(&appid))
+        .and_then(|owner| owner.surface_derived_layout())
+    else {
+        return;
+    };
+    // A page of an app behind the terminal may navigate; that covers nothing.
+    if let Some(active_id) = plan.active_main_id.as_deref()
+        && active_main_lxapp(&plan) == Some(webtag.extract_appid().as_str())
+    {
+        hide_native_main_panels_except(&plan.main_switcher, active_id);
+    }
+}
+
 /// Lxapp mains are runtime-owned, so the generic Windows surface presenter
 /// cannot look them up in its page/native provider registry. Reconcile them
 /// from the same authoritative plan here, just as native asides are reconciled
@@ -4211,18 +4255,7 @@ fn reconcile_lxapp_main_from_layout(plan: &LayoutPresentationPlan) {
         }
         return;
     }
-    let Some(app_id) = plan
-        .main_switcher
-        .items
-        .iter()
-        .find_map(|item| (item.surface_id == active_id).then_some(&item.content))
-        .and_then(|content| match content {
-            SwitcherContentKind::Lxapp { app_id } => Some(app_id.as_str()),
-            SwitcherContentKind::Page { .. }
-            | SwitcherContentKind::Browser
-            | SwitcherContentKind::Native { .. } => None,
-        })
-    else {
+    let Some(app_id) = active_main_lxapp(plan) else {
         return;
     };
     drop_lxapp_main_activation_unless(Some(app_id));
@@ -4257,6 +4290,7 @@ fn reconcile_lxapp_main_from_layout(plan: &LayoutPresentationPlan) {
     let LxappMainFocus::Focus { present } =
         lxapp_main_focus_action(physical_matches, explicitly_requested, browser_covering)
     else {
+        hide_native_main_panels_except(&plan.main_switcher, active_id);
         return;
     };
     // Every main browser tab has a main of its own: with an lxapp main active,
@@ -4269,6 +4303,8 @@ fn reconcile_lxapp_main_from_layout(plan: &LayoutPresentationPlan) {
         log::warn!("failed to reconcile Windows lxapp main from layout: {app_id}");
         return;
     }
+    // A native main draws over the page, which may have been the right one all along.
+    hide_native_main_panels_except(&plan.main_switcher, active_id);
     if let Some(raises) = requested {
         answer_lxapp_main_activation(app_id, raises);
     }
@@ -5070,10 +5106,19 @@ fn demote_lxapp_main_at(appid: &str, edge: &str) -> bool {
     if let Some(owner_appid) = shell_owner_appid()
         && let Some(owner) = lxapp::try_get(&owner_appid)
     {
-        if let Some(active) = owner.surface_switcher_snapshot().active_surface_id
-            && let Err(error) = present_successor_main(&owner, &active)
-        {
-            log::warn!("failed to present successor main surface {active}: {error}");
+        if let Some(active) = owner.surface_switcher_snapshot().active_surface_id {
+            crate::window_host::with_host_layout_batch(|| {
+                let covered = matches!(
+                    owner.main_surface_content(&active),
+                    Some(lingxia_surface::SurfaceContent::Native { .. })
+                );
+                if covered && let Ok(under) = owner.current_page() {
+                    crate::window_host::replace_covered_main(&page.webtag(), &under.webtag());
+                }
+                if let Err(error) = present_successor_main(&owner, &active) {
+                    log::warn!("failed to present successor main surface {active}: {error}");
+                }
+            });
         }
         sync_shell_layout(&owner_appid);
     }
@@ -5294,7 +5339,7 @@ fn handle_chrome_event(appid: &str, event: WindowsChromeCommand) {
                 return;
             };
             if let Some(surface_id) = auxiliary_surface_id(&tab_id) {
-                handle_main_surface_close(appid, surface_id);
+                ask_to_close_main_surface(appid, surface_id);
                 return;
             }
             if let Some(target_appid) = auxiliary_lxapp_id(&tab_id) {
@@ -6405,6 +6450,13 @@ fn handle_main_surface_click(owner_appid: &str, surface_id: &str) {
     }
 }
 
+fn ask_to_close_main_surface(owner_appid: &str, surface_id: &str) {
+    let (appid, surface) = (owner_appid.to_string(), surface_id.to_string());
+    super::terminal_panel::ask_to_close_surfaces(&[surface_id.to_string()], move || {
+        handle_main_surface_close(&appid, &surface);
+    });
+}
+
 fn handle_main_surface_close(owner_appid: &str, surface_id: &str) {
     let Some(owner) = lxapp::try_get(owner_appid) else {
         return;
@@ -6682,6 +6734,12 @@ fn handle_main_surface_menu_action(
             surface_id,
             action == SurfaceMenuBuiltinAction::CloseAfter,
         ),
+        // The menu's revision may be past by the time the user has answered.
+        SurfaceMenuAction::Switcher {
+            action: SurfaceMenuBuiltinAction::Close | SurfaceMenuBuiltinAction::CloseApp,
+        } if is_terminal_main(owner_appid, surface_id) => {
+            ask_to_close_main_surface(owner_appid, surface_id);
+        }
         // Pin runs here so a full Pin grid can say so.
         SurfaceMenuAction::Lxapp {
             action:
@@ -6730,6 +6788,18 @@ fn handle_main_surface_menu_action(
             },
         ),
     }
+}
+
+fn is_terminal_main(owner_appid: &str, surface_id: &str) -> bool {
+    lxapp::try_get(owner_appid)
+        .and_then(|owner| owner.main_surface_content(surface_id))
+        .is_some_and(|content| {
+            matches!(
+                content,
+                lingxia_surface::SurfaceContent::Native { capability, .. }
+                    if capability == "terminal"
+            )
+        })
 }
 
 fn perform_main_surface_menu_intent(owner_appid: &str, intent: lingxia_shell::SurfaceMenuIntent) {
@@ -6931,7 +7001,14 @@ fn present_aside_terminal_as_main(
 }
 
 fn hide_inactive_native_main_panels(owner: &LxApp, active_surface_id: &str) {
-    for item in owner.surface_switcher_snapshot().items {
+    hide_native_main_panels_except(&owner.surface_switcher_snapshot(), active_surface_id);
+}
+
+fn hide_native_main_panels_except(
+    switcher: &lingxia_surface::SurfaceSwitcherSnapshot,
+    active_surface_id: &str,
+) {
+    for item in &switcher.items {
         if item.surface_id == active_surface_id
             || !matches!(item.content, SwitcherContentKind::Native { .. })
         {

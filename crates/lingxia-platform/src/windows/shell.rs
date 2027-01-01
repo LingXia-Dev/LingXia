@@ -63,6 +63,10 @@ pub trait WindowsShell: Send + Sync + 'static {
     /// The home page's first frame is ready: reveal the window.
     fn lift_launch_face(&self);
     fn exit(&self);
+    /// Exit as the user or the app asks to; the shell may ask the user first about what that ends.
+    fn request_exit(&self) {
+        self.exit();
+    }
 
     fn tray(&self) -> Option<&dyn WindowsTray>;
     fn switcher(&self) -> Option<&dyn WindowsSwitcher>;

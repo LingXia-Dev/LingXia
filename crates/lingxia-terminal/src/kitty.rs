@@ -4,14 +4,19 @@
 //! every host observes identical terminal semantics. Renderers consume a
 //! generation-based snapshot separately from the character-cell frame.
 
+use std::sync::Arc;
+
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use flate2::read::ZlibDecoder;
-use image::codecs::png::PngEncoder;
+use image::codecs::png::{CompressionType, FilterType, PngEncoder};
 use image::{ColorType, GenericImageView, ImageEncoder, ImageFormat, ImageReader, Limits};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::io::{Cursor, Read};
+
+use crate::inline_file::InlineFile;
+use crate::sixel;
 
 const MAX_TRANSFER_BYTES: usize = 64 * 1024 * 1024;
 const MAX_IMAGE_BYTES: usize = 128 * 1024 * 1024;
@@ -141,11 +146,39 @@ pub struct TerminalImage {
     pub id: u32,
     pub width: u32,
     pub height: u32,
-    pub png_base64: String,
-    /// Original PNG bytes for in-process renderers. FFI/JSON hosts keep using
-    /// `pngBase64`, so this never expands the serialized contract.
-    #[serde(skip)]
-    pub png: Vec<u8>,
+    /// The snapshot generation that brought these pixels. A renderer that has them from then keeps
+    /// them; another image under the same id has another.
+    pub revision: u64,
+    /// `pngBase64` in JSON, and absent there when the host has it already.
+    #[serde(
+        rename = "pngBase64",
+        serialize_with = "serialize_base64",
+        skip_serializing_if = "is_empty"
+    )]
+    pub png: Arc<Vec<u8>>,
+}
+
+fn serialize_base64<S: serde::Serializer>(
+    png: &Arc<Vec<u8>>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    serializer.serialize_str(&BASE64.encode(png.as_slice()))
+}
+
+fn is_empty(png: &Arc<Vec<u8>>) -> bool {
+    png.is_empty()
+}
+
+impl TerminalImageSnapshot {
+    /// Leaves out the pixels that came with the snapshot of `generation` or before.
+    pub fn without_pixels_since(mut self, generation: u64) -> Self {
+        for image in &mut self.images {
+            if image.revision <= generation {
+                image.png = Arc::default();
+            }
+        }
+        self
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -153,7 +186,8 @@ pub struct TerminalImage {
 pub struct TerminalImagePlacement {
     pub image_id: u32,
     pub placement_id: u32,
-    /// Absolute terminal line (oldest retained scrollback line = 0).
+    /// The row, numbered from the start of the session, or on the alternate screen from its top.
+    /// `TerminalFrame::first_line` is the number of the oldest scrollback line.
     pub line: i64,
     pub col: u16,
     pub columns: u16,
@@ -174,8 +208,11 @@ pub struct TerminalImagePlacement {
 struct StoredImage {
     width: u32,
     height: u32,
-    png: Vec<u8>,
+    png: Arc<Vec<u8>>,
+    revision: u64,
     byte_cost: usize,
+    /// When it was stored or last placed; the oldest go first when room is needed.
+    used: u64,
 }
 
 #[derive(Debug, Clone)]
@@ -193,6 +230,8 @@ struct Command {
     more: bool,
     quiet: u8,
     image_id: u32,
+    /// The program's own number for an image whose id it leaves to the terminal.
+    image_number: u32,
     placement_id: u32,
     width: u32,
     height: u32,
@@ -220,6 +259,7 @@ impl Default for Command {
             more: false,
             quiet: 0,
             image_id: 0,
+            image_number: 0,
             placement_id: 0,
             width: 0,
             height: 0,
@@ -254,9 +294,65 @@ pub struct KittyGraphics {
     placements: Vec<TerminalImagePlacement>,
     pending: Option<PendingTransfer>,
     total_bytes: usize,
+    uses: u64,
+    /// Images that no command can name, and that are of no use once nothing shows them.
+    shown: Vec<u32>,
 }
 
 impl KittyGraphics {
+    /// Forgets everything, as a terminal reset does.
+    pub fn clear(&mut self) {
+        if !self.images.is_empty() || !self.placements.is_empty() {
+            self.images.clear();
+            self.shown.clear();
+            self.placements.clear();
+            self.total_bytes = 0;
+            self.bump_generation();
+        }
+        self.pending = None;
+    }
+
+    /// Drops the placements whose last row left the scrollback, which now starts at `line`.
+    pub fn forget_above(&mut self, line: i64) {
+        let before = self.placements.len();
+        self.placements.retain(|placement| {
+            placement.virtual_placement
+                || placement.alternate_screen
+                || placement.line + i64::from(placement.rows) > line
+        });
+        if self.placements.len() != before {
+            self.bump_generation();
+        }
+    }
+
+    /// Drops the longest unused images, those nothing shows first, until `id` may cost `cost`.
+    fn make_room(&mut self, id: u32, cost: usize) {
+        loop {
+            let replaced = self.images.get(&id).map_or(0, |image| image.byte_cost);
+            let count = self.images.len() + usize::from(!self.images.contains_key(&id));
+            if count <= MAX_IMAGES && self.total_bytes - replaced + cost <= MAX_IMAGE_BYTES {
+                return;
+            }
+            let oldest = self
+                .images
+                .iter()
+                .filter(|(other, _)| **other != id)
+                .min_by_key(|(other, image)| {
+                    let shown = self.placements.iter().any(|at| at.image_id == **other);
+                    (shown, image.used)
+                })
+                .map(|(other, _)| *other);
+            let Some(oldest) = oldest else { return };
+            self.remove_image(oldest);
+            self.placements.retain(|at| at.image_id != oldest);
+        }
+    }
+
+    fn next_use(&mut self) -> u64 {
+        self.uses += 1;
+        self.uses
+    }
+
     pub fn generation(&self) -> u64 {
         self.generation
     }
@@ -279,8 +375,8 @@ impl KittyGraphics {
                     id,
                     width: image.width,
                     height: image.height,
-                    png_base64: BASE64.encode(&image.png),
-                    png: image.png.clone(),
+                    revision: image.revision,
+                    png: Arc::clone(&image.png),
                 })
                 .collect(),
             placements: self.placements.clone(),
@@ -315,7 +411,32 @@ impl KittyGraphics {
         }
     }
 
-    /// Drop pixel-positioned placements when the character grid reflows.
+    /// Drop what a full-screen program placed: it draws anew at another size.
+    pub fn clear_alternate_screen(&mut self) {
+        let before = self.placements.len();
+        self.placements
+            .retain(|placement| placement.virtual_placement || !placement.alternate_screen);
+        if self.placements.len() != before {
+            self.bump_generation();
+        }
+    }
+
+    /// Moves the main screen's images to where `row` says their first row is now.
+    pub fn renumber(&mut self, mut row: impl FnMut(i64) -> i64) {
+        let mut moved = false;
+        for placement in &mut self.placements {
+            if !placement.virtual_placement && !placement.alternate_screen {
+                let line = row(placement.line);
+                moved |= line != placement.line;
+                placement.line = line;
+            }
+        }
+        if moved {
+            self.bump_generation();
+        }
+    }
+
+    /// Drop pixel-positioned placements.
     /// Their stored image data remains available for a fresh placement.
     pub fn clear_physical_placements(&mut self) {
         let before = self.placements.len();
@@ -337,7 +458,8 @@ impl KittyGraphics {
         let (control, payload) = split_once_byte(body, b';').unwrap_or((body, &[]));
         let command = match parse_command(control) {
             Ok(command) => command,
-            Err(error) => return GraphicsResult::reply(0, 0, 0, Err(error)),
+            // Which image it was about is unknown, and so nobody waits for an answer.
+            Err(_) => return GraphicsResult::default(),
         };
 
         if command.action == b'd' {
@@ -354,9 +476,13 @@ impl KittyGraphics {
         }
 
         let continuing = self.pending.is_some()
-            && control
-                .split(|byte| *byte == b',')
-                .all(|field| field.is_empty() || field.starts_with(b"m="));
+            && control.split(|byte| *byte == b',').all(|field| {
+                field.is_empty() || field.starts_with(b"m=") || field.starts_with(b"q=")
+            });
+        if !continuing {
+            // The upload before this one was abandoned.
+            self.pending = None;
+        }
         if command.more || continuing {
             if continuing {
                 let Some(pending) = self.pending.as_mut() else {
@@ -417,7 +543,7 @@ impl KittyGraphics {
             },
             Some(_) => return GraphicsResult::reply_for(&command, Err("ENOTSUP:compression")),
         };
-        let image = match decode_image(&command, decoded) {
+        let mut image = match decode_image(&command, decoded) {
             Ok(image) => image,
             Err(error) => return GraphicsResult::reply_for(&command, Err(error)),
         };
@@ -426,23 +552,21 @@ impl KittyGraphics {
         }
 
         if command.image_id == 0 {
+            if command.image_number == 0 {
+                // It named no image, so the answer would be typed into the shell.
+                command.quiet = 2;
+            }
             command.image_id = self.allocate_image_id();
         }
-        if self.images.len() >= MAX_IMAGES && !self.images.contains_key(&command.image_id) {
-            return GraphicsResult::reply_for(&command, Err("ENOSPC:image count limit"));
-        }
-        let previous = self
-            .images
-            .get(&command.image_id)
-            .map_or(0, |item| item.byte_cost);
-        let next_total = self
-            .total_bytes
-            .saturating_sub(previous)
-            .saturating_add(image.byte_cost);
-        if next_total > MAX_IMAGE_BYTES {
+        if image.byte_cost > MAX_IMAGE_BYTES {
             return GraphicsResult::reply_for(&command, Err("ENOSPC:image quota"));
         }
-        self.total_bytes = next_total;
+        self.make_room(command.image_id, image.byte_cost);
+        self.remove_image(command.image_id);
+        self.total_bytes += image.byte_cost;
+        image.used = self.next_use();
+        // The one `bump_generation` gives below.
+        image.revision = self.generation.wrapping_add(1);
         self.images.insert(command.image_id, image);
         self.placements
             .retain(|placement| placement.image_id != command.image_id);
@@ -459,6 +583,114 @@ impl KittyGraphics {
         let mut result = GraphicsResult::reply_for(&command, Ok(()));
         result.cursor_move = cursor_move;
         result
+    }
+
+    /// Shows a picture that came another way than Kitty's, `columns` wide and `rows` high, 0 for
+    /// what its pixels ask. Returns the cells it takes. Those below it that it covers go, since
+    /// nothing else would ever delete them.
+    fn show(
+        &mut self,
+        mut image: StoredImage,
+        (columns, rows): (u16, u16),
+        anchor: GraphicsAnchor,
+        cell: (u16, u16),
+    ) -> Option<(u16, u16)> {
+        if image.byte_cost > MAX_IMAGE_BYTES {
+            return None;
+        }
+        let id = self.allocate_image_id();
+        self.make_room(id, image.byte_cost);
+        self.total_bytes += image.byte_cost;
+        image.used = self.next_use();
+        image.revision = self.generation.wrapping_add(1);
+        self.images.insert(id, image);
+        let command = Command {
+            image_id: id,
+            columns,
+            rows,
+            ..Command::default()
+        };
+        let covered = self.place_inner(&command, anchor, cell.0, cell.1).ok()??;
+        let (right, bottom) = (
+            anchor.col.saturating_add(covered.0),
+            anchor.line + i64::from(covered.1),
+        );
+        self.placements.retain(|other| {
+            other.image_id == id
+                || other.virtual_placement
+                || other.placement_id != 0
+                || other.alternate_screen != anchor.alternate_screen
+                || other.line < anchor.line
+                || other.col < anchor.col
+                || other.line + i64::from(other.rows) > bottom
+                || other.col.saturating_add(other.columns) > right
+        });
+        self.remove_unreferenced(id);
+        Some(covered)
+    }
+
+    pub fn show_sixel(
+        &mut self,
+        body: &[u8],
+        anchor: GraphicsAnchor,
+        cell: (u16, u16),
+    ) -> Option<(u16, u16)> {
+        let picture = sixel::decode(body, MAX_IMAGE_DIMENSION, MAX_TRANSFER_BYTES / 4)?;
+        let command = Command {
+            width: picture.width,
+            height: picture.height,
+            ..Command::default()
+        };
+        let image = decode_image(&command, picture.pixels).ok()?;
+        self.show(image, (0, 0), anchor, cell)
+    }
+
+    /// `screen` is its size in cells.
+    pub fn show_file(
+        &mut self,
+        file: &InlineFile,
+        anchor: GraphicsAnchor,
+        cell: (u16, u16),
+        screen: (u16, u16),
+    ) -> Option<(u16, u16)> {
+        let bytes = file.bytes()?;
+        let format = image::guess_format(&bytes).ok()?;
+        let command = Command {
+            format: 100,
+            ..Command::default()
+        };
+        let bytes = if format == ImageFormat::Png {
+            bytes
+        } else {
+            as_png(&bytes, format)?
+        };
+        let image = decode_image(&command, bytes).ok()?;
+        let mut columns = file.width.cells(cell.0, screen.0);
+        let mut rows = file.height.cells(cell.1, screen.1);
+        let room = screen.0.saturating_sub(anchor.col).max(1);
+        let size = |columns, rows| {
+            placement_cells(
+                columns,
+                rows,
+                image.width,
+                image.height,
+                cell.0.max(1),
+                cell.1.max(1),
+            )
+        };
+        if columns == 0 && rows == 0 {
+            if size(0, 0).0 > room {
+                columns = room;
+            }
+        } else if columns != 0 && rows != 0 && !file.stretch {
+            // The side that is the tighter fit decides.
+            if size(columns, 0).1 > rows {
+                columns = 0;
+            } else {
+                rows = 0;
+            }
+        }
+        self.show(image, (columns, rows), anchor, cell)
     }
 
     fn place(
@@ -484,11 +716,13 @@ impl KittyGraphics {
         cell_width: u16,
         cell_height: u16,
     ) -> Result<Option<(u16, u16)>, &'static str> {
-        let Some(image) = self.images.get(&command.image_id) else {
+        let used = self.next_use();
+        let Some(image) = self.images.get_mut(&command.image_id) else {
             return Err("ENOENT:image not found");
         };
+        image.used = used;
         if self.placements.len() >= MAX_PLACEMENTS {
-            return Err("ENOSPC:placement count limit");
+            self.placements.remove(0);
         }
         let source_x = command.source_x.min(image.width.saturating_sub(1));
         let source_y = command.source_y.min(image.height.saturating_sub(1));
@@ -599,6 +833,21 @@ impl KittyGraphics {
         }
     }
 
+    /// Without what only [`Self::show`] knew, which numbers its images above those.
+    fn remove_unreferenced(&mut self, newest: u32) {
+        let unshown: Vec<u32> = self
+            .shown
+            .iter()
+            .copied()
+            .filter(|id| !self.placements.iter().any(|at| at.image_id == *id))
+            .collect();
+        for id in unshown {
+            self.remove_image(id);
+        }
+        self.shown.push(newest);
+        self.shown.retain(|id| self.images.contains_key(id));
+    }
+
     fn remove_unreferenced_images(&mut self) {
         let referenced: std::collections::BTreeSet<_> = self
             .placements
@@ -631,31 +880,25 @@ impl KittyGraphics {
 
 impl GraphicsResult {
     fn reply_for(command: &Command, result: Result<(), &'static str>) -> Self {
-        Self::reply(
-            command.image_id,
-            command.placement_id,
-            command.quiet,
-            result,
-        )
-    }
-
-    fn reply(
-        image_id: u32,
-        placement_id: u32,
-        quiet: u8,
-        result: Result<(), &'static str>,
-    ) -> Self {
         let message = match result {
-            Ok(()) if quiet >= 1 => return Self::default(),
-            Err(_) if quiet >= 2 => return Self::default(),
+            // An answer to a command that named no image would be typed into the shell.
+            _ if command.image_id == 0 && command.image_number == 0 => return Self::default(),
+            Ok(()) if command.quiet >= 1 => return Self::default(),
+            Err(_) if command.quiet >= 2 => return Self::default(),
             Ok(()) => "OK",
             Err(error) => error,
         };
-        let placement = (placement_id != 0).then(|| format!(",p={placement_id}"));
-        let response = format!(
-            "\x1b_Gi={image_id}{};{message}\x1b\\",
-            placement.as_deref().unwrap_or("")
-        );
+        let mut names = Vec::new();
+        for (key, value) in [
+            ('i', command.image_id),
+            ('I', command.image_number),
+            ('p', command.placement_id),
+        ] {
+            if value != 0 {
+                names.push(format!("{key}={value}"));
+            }
+        }
+        let response = format!("\x1b_G{};{message}\x1b\\", names.join(","));
         Self {
             response: Some(response.into_bytes()),
             cursor_move: None,
@@ -701,9 +944,10 @@ fn parse_command(control: &[u8]) -> Result<Command, &'static str> {
             b"C" => command.no_cursor_move = value_number()? == 1,
             b"U" => command.unicode_placeholder = value_number()? == 1,
             b"d" => command.delete = value.first().copied(),
-            // Image number, byte size/offset and usage hints are accepted but
-            // not needed by the direct static-image subset.
-            b"I" | b"S" | b"O" | b"N" => {}
+            b"I" => command.image_number = value_number()?,
+            // Byte size/offset and usage hints are accepted but not needed by
+            // the direct static-image subset.
+            b"S" | b"O" | b"N" => {}
             _ => {}
         }
     }
@@ -746,45 +990,60 @@ fn decode_image(command: &Command, bytes: Vec<u8>) -> Result<StoredImage, &'stat
             Ok(StoredImage {
                 width,
                 height,
-                png: bytes,
-                byte_cost: decoded_byte_cost(width, height),
+                // A PNG may carry any amount of data besides its pixels.
+                byte_cost: decoded_byte_cost(width, height).max(bytes.len()),
+                png: Arc::new(bytes),
+                revision: 0,
+                used: 0,
             })
         }
         24 | 32 => {
             validate_dimensions(command.width, command.height)?;
-            let channels = if command.format == 24 { 3 } else { 4 };
+            let (channels, color) = if command.format == 24 {
+                (3, ColorType::Rgb8)
+            } else {
+                (4, ColorType::Rgba8)
+            };
             let expected = command.width as usize * command.height as usize * channels;
             if bytes.len() != expected {
                 return Err("EINVAL:pixel payload size");
             }
-            let rgba = if channels == 4 {
-                bytes
-            } else {
-                bytes
-                    .as_chunks::<3>()
-                    .0
-                    .iter()
-                    .flat_map(|rgb| [rgb[0], rgb[1], rgb[2], 0xff])
-                    .collect()
-            };
             let mut png = Vec::new();
-            PngEncoder::new(&mut png)
-                .write_image(
-                    &rgba,
-                    command.width,
-                    command.height,
-                    ColorType::Rgba8.into(),
-                )
+            // The terminal waits for this. Choosing a filter for each row takes most of the time.
+            PngEncoder::new_with_quality(&mut png, CompressionType::Fast, FilterType::Sub)
+                .write_image(&bytes, command.width, command.height, color.into())
                 .map_err(|_| "EINVAL:PNG encode")?;
             Ok(StoredImage {
                 width: command.width,
                 height: command.height,
-                png,
+                png: Arc::new(png),
+                revision: 0,
                 byte_cost: decoded_byte_cost(command.width, command.height),
+                used: 0,
             })
         }
         _ => Err("ENOTSUP:image format"),
     }
+}
+
+fn as_png(bytes: &[u8], format: ImageFormat) -> Option<Vec<u8>> {
+    let mut reader = ImageReader::with_format(Cursor::new(bytes), format);
+    let mut limits = Limits::default();
+    limits.max_image_width = Some(MAX_IMAGE_DIMENSION);
+    limits.max_image_height = Some(MAX_IMAGE_DIMENSION);
+    limits.max_alloc = Some(MAX_TRANSFER_BYTES as u64);
+    reader.limits(limits);
+    let picture = reader.decode().ok()?.to_rgba8();
+    let mut png = Vec::new();
+    PngEncoder::new_with_quality(&mut png, CompressionType::Fast, FilterType::Sub)
+        .write_image(
+            &picture,
+            picture.width(),
+            picture.height(),
+            ColorType::Rgba8.into(),
+        )
+        .ok()?;
+    Some(png)
 }
 
 fn validate_dimensions(width: u32, height: u32) -> Result<(), &'static str> {
@@ -976,6 +1235,27 @@ mod tests {
     }
 
     #[test]
+    fn pixels_are_sent_once() {
+        let mut graphics = KittyGraphics::default();
+        let _ = graphics.handle(b"a=t,f=32,s=1,v=1,i=9;/wAA/w==", anchor(), 8, 16);
+        let first = graphics.snapshot(0).without_pixels_since(0);
+        assert!(!first.images[0].png.is_empty());
+        let _ = graphics.handle(b"a=t,f=32,s=1,v=1,i=10;/wAA/w==", anchor(), 8, 16);
+        let _ = graphics.handle(b"a=p,i=9;", anchor(), 8, 16);
+        let second = graphics.snapshot(first.generation);
+        assert_eq!(second.images[0].revision, first.images[0].revision);
+        let second = second.without_pixels_since(first.generation);
+        let sent: Vec<_> = second.images.iter().map(|it| !it.png.is_empty()).collect();
+        assert_eq!(sent, [false, true]);
+        // The same id again, with another picture.
+        let _ = graphics.handle(b"a=t,f=32,s=1,v=1,i=9;AAD//w==", anchor(), 8, 16);
+        let third = graphics
+            .snapshot(second.generation)
+            .without_pixels_since(second.generation);
+        assert!(!third.images[0].png.is_empty());
+    }
+
+    #[test]
     fn image_delete_honors_virtual_placement_id() {
         let mut graphics = KittyGraphics::default();
         for placement_id in [7, 8] {
@@ -1028,11 +1308,8 @@ mod tests {
         assert!(graphics.pending.is_none());
 
         let result = graphics.handle(b"m=0;AA/w==", anchor(), 8, 16);
-        assert!(result.response.as_deref().is_some_and(|response| {
-            response
-                .windows(b"EINVAL".len())
-                .any(|part| part == b"EINVAL")
-        }));
+        assert!(result.response.is_none());
+        assert!(graphics.images.is_empty());
         assert!(graphics.snapshot(0).images.is_empty());
     }
 
@@ -1080,5 +1357,98 @@ mod tests {
         assert_eq!(graphics.snapshot(0).placements[0].line, 1);
         graphics.scroll_alternate_screen(3);
         assert!(graphics.snapshot(0).placements.is_empty());
+    }
+
+    fn rgba(control: &str) -> Vec<u8> {
+        format!("{control},f=32,s=1,v=1;/wAA/w==").into_bytes()
+    }
+
+    #[test]
+    fn only_a_named_image_is_answered() {
+        let mut graphics = KittyGraphics::default();
+        let mut answer = |control: &str| {
+            graphics
+                .handle(&rgba(control), anchor(), 8, 16)
+                .response
+                .map(|response| String::from_utf8(response).unwrap())
+        };
+        assert_eq!(answer("a=T,q=0"), None);
+        assert_eq!(answer("a=T,i=4").as_deref(), Some("\x1b_Gi=4;OK\x1b\\"));
+        let numbered = answer("a=T,I=7").expect("an answer names the id given");
+        assert!(
+            numbered.contains("I=7") && numbered.contains("i="),
+            "{numbered}"
+        );
+    }
+
+    #[test]
+    fn pictures_shown_over_one_another_leave_only_the_last() {
+        let mut graphics = KittyGraphics::default();
+        let frame = b"q\"1;1;20;20#1;2;100;0;0~";
+        for _ in 0..3 {
+            assert_eq!(graphics.show_sixel(frame, anchor(), (10, 20)), Some((2, 1)));
+        }
+        assert_eq!(graphics.placements.len(), 1);
+        assert_eq!(graphics.images.len(), 1);
+        let beside = GraphicsAnchor {
+            col: anchor().col + 2,
+            ..anchor()
+        };
+        graphics.show_sixel(frame, beside, (10, 20));
+        assert_eq!(graphics.placements.len(), 2);
+        assert_eq!(graphics.images.len(), 2);
+    }
+
+    #[test]
+    fn a_file_keeps_its_proportions_in_the_room_it_is_given() {
+        let mut pixels = Vec::new();
+        PngEncoder::new(&mut pixels)
+            .write_image(&[0; 40 * 20 * 4], 40, 20, ColorType::Rgba8.into())
+            .unwrap();
+        let encoded = BASE64.encode(&pixels);
+        let mut files = crate::inline_file::InlineFiles::default();
+        let mut cells = |arguments: &str| {
+            let body = format!("1337;File=inline=1;{arguments}:{encoded}");
+            let file = files.take(body.as_bytes()).unwrap();
+            let at = GraphicsAnchor {
+                line: 0,
+                col: 0,
+                alternate_screen: false,
+            };
+            KittyGraphics::default().show_file(&file, at, (10, 10), (30, 30))
+        };
+        assert_eq!(cells(""), Some((4, 2)));
+        assert_eq!(cells("width=10"), Some((10, 5)));
+        assert_eq!(cells("width=10;height=2"), Some((4, 2)));
+        assert_eq!(
+            cells("width=10;height=2;preserveAspectRatio=0"),
+            Some((10, 2))
+        );
+    }
+
+    #[test]
+    fn a_full_store_drops_the_oldest_image_not_shown() {
+        let mut graphics = KittyGraphics::default();
+        let _ = graphics.handle(&rgba("a=T,i=1"), anchor(), 8, 16);
+        for id in 2..=MAX_IMAGES as u32 + 1 {
+            let _ = graphics.handle(&rgba(&format!("a=t,i={id}")), anchor(), 8, 16);
+        }
+        assert_eq!(graphics.images.len(), MAX_IMAGES);
+        assert!(graphics.images.contains_key(&1), "shown");
+        assert!(!graphics.images.contains_key(&2));
+        assert!(graphics.images.contains_key(&(MAX_IMAGES as u32 + 1)));
+    }
+
+    #[test]
+    fn placements_go_with_their_rows_and_with_a_reset() {
+        let mut graphics = KittyGraphics::default();
+        let _ = graphics.handle(&rgba("a=T,i=1,c=1,r=2"), anchor(), 8, 16);
+        graphics.forget_above(8);
+        assert_eq!(graphics.placements.len(), 1);
+        graphics.forget_above(9);
+        assert!(graphics.placements.is_empty());
+        graphics.clear();
+        assert!(graphics.images.is_empty());
+        assert_eq!(graphics.total_bytes, 0);
     }
 }

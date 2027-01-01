@@ -24,6 +24,8 @@ rewrite it. Keep:
   (Universal Links) and `application(_:open:)`; without them inbound links never arrive.
 - `!Lingxia.handleAppActivation()` from `applicationShouldHandleReopen`, and
   `false` from `applicationShouldTerminateAfterLastWindowClosed`.
+- `Lingxia.handleAppTermination()` from `applicationShouldTerminate`; without it quitting
+  ends programs still running in the terminal without asking.
 
 `quickStart()` loads the bundled `app.json` and `ui.json`, starts the runtime,
 creates the shell, and opens the launch `main` surface.
@@ -74,7 +76,7 @@ The contract is these symbols plus their request/event/id types:
 
 | Symbol | Role |
 |---|---|
-| `Lingxia` | `runProductCommandIfInvoked()`, `quickStart()`, `handleAppActivation()`, `initializeRuntime()`, `activate(controller:)`, `enableWebViewDebugging()`, `handleAppLink(url:)`, `installNotificationDelegate()`, `displayLanguage`; `LingxiaAppDelegate` (iOS) |
+| `Lingxia` | `runProductCommandIfInvoked()`, `quickStart()`, `handleAppActivation()`, `handleAppTermination()`, `initializeRuntime()`, `activate(controller:)`, `enableWebViewDebugging()`, `handleAppLink(url:)`, `installNotificationDelegate()`, `displayLanguage`; `LingxiaAppDelegate` (iOS) |
 | `LxAppController` | Sessions for advanced embedding: `open` / `openHomeApp` / `navigate` / `close`, `events` stream, interceptors |
 | `LxAppHostView` | Embeddable view: `mount` / `unmount` / `dispatch`, `events` stream (`LxAppHostViewRepresentable` for SwiftUI) |
 | `L10n` | SDK strings for host-owned native chrome: `L10n.AppMenu.*`, `L10n.Browser.*` |

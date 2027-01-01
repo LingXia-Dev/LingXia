@@ -90,6 +90,9 @@ function Settings({ data, actions }: View) {
         ) : null}
         <Appearance snapshot={snapshot} schemes={data.schemes} actions={actions} />
         <Type snapshot={snapshot} fonts={data.fonts} actions={actions} />
+        <Behavior snapshot={snapshot} actions={actions} />
+        <Notifications snapshot={snapshot} actions={actions} />
+        {data.optionKey ? <Keyboard snapshot={snapshot} actions={actions} /> : null}
         {data.inlineImages ? <InlineImages data={data} actions={actions} /> : null}
         <Reset actions={actions} />
       </view>
@@ -116,6 +119,7 @@ function Appearance({ snapshot, schemes, actions }: { snapshot: Snapshot; scheme
   const chosen = useLocal<string | null>(null);
   const setScheme = useAction(actions.setScheme);
   const importScheme = useAction(actions.importScheme);
+  const setReadable = useAction(actions.setReadable);
   const toast = useToast();
 
   const choose = async (name: string) => {
@@ -181,7 +185,17 @@ function Appearance({ snapshot, schemes, actions }: { snapshot: Snapshot; scheme
           </view>
         </ClickableCardGroup>
       )}
-      {setScheme.error ? <text role="alert" className="text-footnote text-danger">{t('app.saveFailed')}</text> : null}
+      <ItemList label={t('appearance.title')}>
+        <Switch
+          label={t('appearance.readable')}
+          description={t('appearance.readableHint')}
+          value={snapshot.value.theme.minimumContrast > 1}
+          onChange={(enabled) => { void setReadable.run({ enabled }); }}
+          variant="row"
+          data-testid="readable-colors"
+        />
+      </ItemList>
+      {setScheme.error || setReadable.error ? <text role="alert" className="text-footnote text-danger">{t('app.saveFailed')}</text> : null}
       {importError ? <text role="alert" className="text-footnote text-danger" data-testid="scheme-import-error">{importError}</text> : null}
     </Section>
   );
@@ -334,6 +348,151 @@ function InlineImages({ data, actions }: { data: Data; actions: View['actions'] 
         />
       ) : null}
       {setInlineImages.error ? <text role="alert" className="text-footnote text-danger">{t('windows.failed')}</text> : null}
+    </Section>
+  );
+}
+
+const SCROLLBACK_MAX = 100_000;
+
+function Behavior({ snapshot, actions }: { snapshot: Snapshot; actions: View['actions'] }) {
+  const setCursor = useAction(actions.setCursor);
+  const setScrollback = useAction(actions.setScrollback);
+  const setCopyOnSelect = useAction(actions.setCopyOnSelect);
+  const setRestoreTabs = useAction(actions.setRestoreTabs);
+  // What is typed, until it is saved; a number out of range stays here.
+  const typed = useLocal<{ value: number | null } | null>(null);
+  const lines = typed.value ? typed.value.value : snapshot.value.scrollback.lines;
+  const isValid = lines !== null && lines >= 0 && lines <= SCROLLBACK_MAX;
+  const commitLines = async (next: number | null) => {
+    typed.set({ value: next });
+    if (next === null || next < 0 || next > SCROLLBACK_MAX) return;
+    const result = await setScrollback.run({ lines: next });
+    if (result.ok && typed.value?.value === next) typed.set(null);
+  };
+  const failed = setCursor.error || setScrollback.error || setCopyOnSelect.error || setRestoreTabs.error;
+  return (
+    <Section title={t('behavior.title')} data-testid="settings-behavior">
+      <ItemList label={t('behavior.title')}>
+        <Item
+          label={t('behavior.cursor')}
+          description={t('behavior.cursorHint')}
+          endContent={(
+            <Select
+              label={t('behavior.cursor')}
+              labelHidden
+              size="sm"
+              value={snapshot.value.cursor.shape}
+              items={[
+                { value: 'block', label: t('behavior.cursorBlock') },
+                { value: 'bar', label: t('behavior.cursorBar') },
+                { value: 'underline', label: t('behavior.cursorUnderline') },
+              ]}
+              onChange={(shape) => { if (shape) void setCursor.run({ shape }); }}
+              className="w-36"
+              data-testid="cursor-shape"
+            />
+          )}
+        />
+        <Switch
+          label={t('behavior.cursorBlinking')}
+          value={snapshot.value.cursor.blinking}
+          onChange={(blinking) => { void setCursor.run({ blinking }); }}
+          variant="row"
+          data-testid="cursor-blinking"
+        />
+        <Item
+          label={t('behavior.scrollback')}
+          description={t('behavior.scrollbackHint')}
+          endContent={(
+            <NumberInput
+              label={t('behavior.scrollback')}
+              labelHidden
+              size="sm"
+              value={lines}
+              min={0}
+              max={SCROLLBACK_MAX}
+              step={1000}
+              decrementLabel={t('behavior.scrollbackFewer')}
+              incrementLabel={t('behavior.scrollbackMore')}
+              status={isValid ? undefined : { type: 'error', message: t('behavior.scrollbackRange') }}
+              onChange={(next) => { void commitLines(next); }}
+              className="w-36"
+              data-testid="scrollback"
+            />
+          )}
+        />
+        <Switch
+          label={t('behavior.copyOnSelect')}
+          description={t('behavior.copyOnSelectHint')}
+          value={snapshot.value.selection.copyOnSelect}
+          onChange={(enabled) => { void setCopyOnSelect.run({ enabled }); }}
+          variant="row"
+          data-testid="copy-on-select"
+        />
+        <Switch
+          label={t('behavior.restoreTabs')}
+          description={t('behavior.restoreTabsHint')}
+          value={snapshot.value.startup.restoreTabs}
+          onChange={(enabled) => { void setRestoreTabs.run({ enabled }); }}
+          variant="row"
+          data-testid="restore-tabs"
+        />
+      </ItemList>
+      {failed ? <text role="alert" className="text-footnote text-danger">{t('app.saveFailed')}</text> : null}
+    </Section>
+  );
+}
+
+function Notifications({ snapshot, actions }: { snapshot: Snapshot; actions: View['actions'] }) {
+  const set = useAction(actions.setNotifications);
+  const value = snapshot.value.notifications;
+  return (
+    <Section title={t('notifications.title')} data-testid="settings-notifications">
+      <ItemList label={t('notifications.title')}>
+        <Switch
+          label={t('notifications.programs')}
+          description={t('notifications.programsHint')}
+          value={value.programs}
+          onChange={(programs) => { void set.run({ programs }); }}
+          variant="row"
+          data-testid="notify-programs"
+        />
+        <Switch
+          label={t('notifications.longCommands')}
+          description={t('notifications.longCommandsHint')}
+          value={value.longCommands}
+          onChange={(longCommands) => { void set.run({ longCommands }); }}
+          variant="row"
+          data-testid="notify-long-commands"
+        />
+        <Switch
+          label={t('notifications.bellSound')}
+          value={value.bellSound}
+          onChange={(bellSound) => { void set.run({ bellSound }); }}
+          variant="row"
+          data-testid="bell-sound"
+        />
+      </ItemList>
+      {set.error ? <text role="alert" className="text-footnote text-danger">{t('app.saveFailed')}</text> : null}
+    </Section>
+  );
+}
+
+function Keyboard({ snapshot, actions }: { snapshot: Snapshot; actions: View['actions'] }) {
+  const setOptionAsAlt = useAction(actions.setOptionAsAlt);
+  return (
+    <Section title={t('keyboard.title')} data-testid="settings-keyboard">
+      <ItemList label={t('keyboard.title')}>
+        <Switch
+          label={t('keyboard.optionAsAlt')}
+          description={t('keyboard.optionAsAltHint')}
+          value={snapshot.value.keyboard.optionAsAlt}
+          onChange={(enabled) => { void setOptionAsAlt.run({ enabled }); }}
+          variant="row"
+          data-testid="option-as-alt"
+        />
+      </ItemList>
+      {setOptionAsAlt.error ? <text role="alert" className="text-footnote text-danger">{t('app.saveFailed')}</text> : null}
     </Section>
   );
 }

@@ -35,12 +35,15 @@ enum LingXiaTerminalFontCatalog {
     /// Installed families, monospace first and alphabetical within each group.
     static func installed(includeProportional: Bool = false) -> [Entry] {
         // CoreText's list, not NSFontManager's: this runs off the main thread too.
-        let families = ((CTFontManagerCopyAvailableFontFamilyNames() as? [String]) ?? [])
+        var families = ((CTFontManagerCopyAvailableFontFamilyNames() as? [String]) ?? [])
             .filter { !$0.hasPrefix(".") }
+        if !families.contains(LingXiaTerminalFont.systemMonoFamily) {
+            families.append(LingXiaTerminalFont.systemMonoFamily)
+        }
         var entries: [Entry] = []
         entries.reserveCapacity(families.count)
         for family in families {
-            guard let font = NSFont(name: family, size: 13) else { continue }
+            guard let font = LingXiaTerminalFont.named(family, size: 13) else { continue }
             let monospace = isMonospace(font)
             if !monospace, !includeProportional { continue }
             entries.append(Entry(

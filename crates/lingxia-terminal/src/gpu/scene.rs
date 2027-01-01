@@ -5,9 +5,9 @@
 use std::ops::Range;
 
 use crate::{
-    ATTR_BOLD, ATTR_DIM, ATTR_HIDDEN, ATTR_INVERSE, ATTR_ITALIC, ATTR_STRIKE, FrameCell,
-    TerminalFrame, TerminalImageSnapshot, TerminalScrollbar, UnicodePlaceholder,
-    decode_unicode_placeholder,
+    ATTR_BOLD, ATTR_DIM, ATTR_HIDDEN, ATTR_INVERSE, ATTR_ITALIC, ATTR_STRIKE, CursorVisualStyle,
+    FrameCell, TerminalFrame, TerminalImageSnapshot, TerminalScrollbar, UnicodePlaceholder,
+    contrast, decode_unicode_placeholder,
 };
 
 use super::atlas::{GlyphAtlas, SPRITE_STYLE, sprite_atlas_key};
@@ -53,6 +53,34 @@ pub struct GridPoint {
     pub col: u16,
 }
 
+/// From one cell up to another, which is not part of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Selection {
+    pub start: GridPoint,
+    pub end: GridPoint,
+    /// The columns between the two in every row, instead of all that is read between them.
+    pub block: bool,
+}
+
+impl Selection {
+    fn columns(self, row: u16, cols: u16) -> Option<(u16, u16)> {
+        if !(self.start.row..=self.end.row).contains(&row) {
+            return None;
+        }
+        let first = if self.block || row == self.start.row {
+            self.start.col
+        } else {
+            0
+        };
+        let last = if self.block || row == self.end.row {
+            self.end.col
+        } else {
+            cols
+        };
+        (first < last).then_some((first, last))
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SearchHighlight {
     pub row: u16,
@@ -61,10 +89,34 @@ pub struct SearchHighlight {
     pub active: bool,
 }
 
+impl SearchHighlight {
+    /// The color drawn over the cells, and how much of them it covers.
+    fn fill(self) -> (u32, f32) {
+        if self.active {
+            (0xd99000, 0.52)
+        } else {
+            (0xc9a000, 0.25)
+        }
+    }
+}
+
+/// Part of the link under the pointer, on one visible row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LinkUnderline {
+    pub row: u16,
+    pub start_col: u16,
+    /// Exclusive.
+    pub end_col: u16,
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct PaneView {
     pub scrollbar: Option<TerminalScrollbar>,
     pub exited: bool,
+    /// The user types here; elsewhere the cursor is an outline.
+    pub focused: bool,
+    /// The cursor blinks and does not show now.
+    pub cursor_off: bool,
 }
 
 /// Visual chrome parameters supplied by the host shell for a pane.
@@ -118,7 +170,7 @@ impl<F: FontRasterizer + ?Sized> PaneBuilder<'_, F> {
         &mut self,
         frame: &TerminalFrame,
         view: PaneView,
-        selection: Option<(GridPoint, GridPoint)>,
+        selection: Option<Selection>,
         search: &[SearchHighlight],
         rect: Rect,
         dim: bool,
@@ -157,13 +209,11 @@ impl<F: FontRasterizer + ?Sized> PaneBuilder<'_, F> {
             );
         }
 
-        if let Some((start, end)) = selection {
-            for row in start.row..=end.row {
-                let first = if row == start.row { start.col } else { 0 };
-                let last = if row == end.row { end.col } else { frame.cols };
-                if last <= first {
+        if let Some(selection) = selection {
+            for row in selection.start.row..=selection.end.row {
+                let Some((first, last)) = selection.columns(row, frame.cols) else {
                     continue;
-                }
+                };
                 self.solid(
                     origin.0 + f32::from(first) * self.metrics.cell_width,
                     origin.1 + f32::from(row) * self.metrics.line_height,
@@ -175,40 +225,41 @@ impl<F: FontRasterizer + ?Sized> PaneBuilder<'_, F> {
         }
 
         for highlight in search {
-            let color = if highlight.active { 0xd99000 } else { 0xc9a000 };
+            let (color, alpha) = highlight.fill();
             self.solid_alpha(
                 origin.0 + f32::from(highlight.start_col) * self.metrics.cell_width,
                 origin.1 + f32::from(highlight.row) * self.metrics.line_height,
                 f32::from(highlight.end_col - highlight.start_col) * self.metrics.cell_width,
                 self.metrics.line_height,
                 color,
-                if highlight.active { 0.52 } else { 0.25 },
+                alpha,
             );
         }
 
         let foreground_start = self.quads.len();
-        self.text(frame, origin, background, foreground, selection, dim);
+        self.text(
+            frame,
+            origin,
+            (background, foreground),
+            selection,
+            search,
+            dim,
+        );
 
-        if !dim && !view.exited && frame.cursor.visible {
-            let style = frame.cursor.style.as_str();
-            let (width, height) = match style {
-                "bar" => (2.0, self.metrics.line_height),
-                "underline" => (self.metrics.cell_width, 2.0),
-                _ => (self.metrics.cell_width, self.metrics.line_height),
-            };
-            let top = origin.1
-                + f32::from(frame.cursor.row) * self.metrics.line_height
-                + if style == "underline" {
-                    self.metrics.line_height - height
-                } else {
-                    0.0
-                };
+        if !view.exited && !view.cursor_off && frame.cursor.visible {
+            self.cursor(frame, origin, background, foreground, view.focused);
+        }
+
+        for mark in &frame.marks {
+            const WIDTH: f32 = 3.0;
+            let height = (self.metrics.line_height * 0.6).round();
+            let row = origin.1 + f32::from(mark.row) * self.metrics.line_height;
             self.solid(
-                origin.0 + f32::from(frame.cursor.col) * self.metrics.cell_width,
-                top,
-                width,
+                rect.left as f32 + ((self.chrome.padding as f32 - WIDTH) / 2.0).floor(),
+                row + ((self.metrics.line_height - height) / 2.0).floor(),
+                WIDTH,
                 height,
-                self.chrome.cursor,
+                mark.color >> 8,
             );
         }
 
@@ -218,15 +269,85 @@ impl<F: FontRasterizer + ?Sized> PaneBuilder<'_, F> {
         foreground_start
     }
 
-    fn text(
+    fn cursor(
         &mut self,
         frame: &TerminalFrame,
         origin: (f32, f32),
         background: u32,
         foreground: u32,
-        selection: Option<(GridPoint, GridPoint)>,
+        focused: bool,
+    ) {
+        const THICKNESS: f32 = 2.0;
+        let cursor = frame.cursor;
+        let color = match cursor.color {
+            0 => self.chrome.cursor,
+            color => color >> 8,
+        };
+        let cell = frame
+            .cells
+            .get(usize::from(cursor.row) * usize::from(frame.cols) + usize::from(cursor.col));
+        let columns = cell.map_or(1, |cell| cell.columns.max(1));
+        let x = origin.0 + f32::from(cursor.col) * self.metrics.cell_width;
+        let y = origin.1 + f32::from(cursor.row) * self.metrics.line_height;
+        let width = self.metrics.cell_width * f32::from(columns);
+        let height = self.metrics.line_height;
+        match cursor.style {
+            _ if !focused => self.frame_of(x, y, width, height, 1.0, color),
+            CursorVisualStyle::BlockHollow => self.frame_of(x, y, width, height, 1.0, color),
+            CursorVisualStyle::Bar => self.solid(x, y, THICKNESS, height, color),
+            CursorVisualStyle::Underline => {
+                self.solid(x, y + height - THICKNESS, width, THICKNESS, color)
+            }
+            CursorVisualStyle::Block => {
+                self.solid(x, y, width, height, color);
+                let Some(cell) = cell.filter(|cell| cell.attrs & ATTR_HIDDEN == 0) else {
+                    return;
+                };
+                let cluster = frame.cell_text(cell);
+                if is_image_placeholder(cluster) {
+                    return;
+                }
+                let style = RunStyle {
+                    color: background,
+                    underline: "none",
+                    strike: false,
+                    ..self.style_of(cell, background, foreground, false, false)
+                };
+                let cell_of = vec![0; cluster.encode_utf16().count()];
+                let at = (cursor.row, cursor.col);
+                self.flush(cluster, &cell_of, at, u16::from(columns), style, origin);
+            }
+        }
+    }
+
+    fn frame_of(&mut self, x: f32, y: f32, width: f32, height: f32, thickness: f32, color: u32) {
+        self.solid(x, y, width, thickness, color);
+        self.solid(x, y + height - thickness, width, thickness, color);
+        self.solid(x, y, thickness, height, color);
+        self.solid(x + width - thickness, y, thickness, height, color);
+    }
+
+    fn text(
+        &mut self,
+        frame: &TerminalFrame,
+        origin: (f32, f32),
+        (background, foreground): (u32, u32),
+        selection: Option<Selection>,
+        search: &[SearchHighlight],
         dim: bool,
     ) {
+        let mut found: Vec<Option<(u32, f32)>> = Vec::new();
+        if !search.is_empty() {
+            found.resize(frame.cells.len(), None);
+            for highlight in search {
+                let row = usize::from(highlight.row) * usize::from(frame.cols);
+                let cells =
+                    row + usize::from(highlight.start_col)..row + usize::from(highlight.end_col);
+                if let Some(cells) = found.get_mut(cells) {
+                    cells.fill(Some(highlight.fill()));
+                }
+            }
+        }
         let mut run = String::new();
         let mut cell_of: Vec<u16> = Vec::new();
         let mut columns = 0u16;
@@ -245,7 +366,19 @@ impl<F: FontRasterizer + ?Sized> PaneBuilder<'_, F> {
             }
             let (row, col) = frame.position(index);
             let selected = is_selected(row, col, cell.columns.max(1), selection, frame.cols);
-            let cell_style = self.style_of(cell, background, foreground, selected, dim);
+            let mut cell_style = self.style_of(cell, background, foreground, selected, dim);
+            if let Some(&Some(fill)) = found.get(index) {
+                let behind = if selected {
+                    self.chrome.selection_background
+                } else {
+                    resolve_colors(cell, background, foreground).1
+                };
+                let shown = readable_on_highlight(cell_style.color, behind, fill);
+                if cell_style.underline_color == cell_style.color {
+                    cell_style.underline_color = shown;
+                }
+                cell_style.color = shown;
+            }
             let contiguous =
                 !run.is_empty() && row == at.0 && col == at.1 + columns && cell_style == style;
             if !contiguous {
@@ -440,6 +573,22 @@ impl<F: FontRasterizer + ?Sized> PaneBuilder<'_, F> {
         );
     }
 
+    /// Underlines the link under the pointer, over the text of [`Self::pane`].
+    pub fn link(&mut self, spans: &[LinkUnderline], rect: Rect, color: u32) {
+        for span in spans {
+            let left = (rect.left + self.chrome.padding) as f32;
+            let top = (rect.top + self.chrome.padding) as f32
+                + f32::from(span.row) * self.metrics.line_height;
+            self.solid(
+                left + f32::from(span.start_col) * self.metrics.cell_width,
+                top + self.metrics.baseline + self.metrics.underline_offset,
+                f32::from(span.end_col.saturating_sub(span.start_col)) * self.metrics.cell_width,
+                self.metrics.underline_thickness,
+                color,
+            );
+        }
+    }
+
     /// A rectangle drawn as its four edges (e.g. pane drop target).
     pub fn outline(&mut self, rect: Rect, thickness: f32, color: u32) {
         let (x, y) = (rect.left as f32, rect.top as f32);
@@ -447,10 +596,7 @@ impl<F: FontRasterizer + ?Sized> PaneBuilder<'_, F> {
             (rect.right - rect.left) as f32,
             (rect.bottom - rect.top) as f32,
         );
-        self.solid(x, y, width, thickness, color);
-        self.solid(x, y + height - thickness, width, thickness, color);
-        self.solid(x, y, thickness, height, color);
-        self.solid(x + width - thickness, y, thickness, height, color);
+        self.frame_of(x, y, width, height, thickness, color);
     }
 
     pub fn solid(&mut self, x: f32, y: f32, width: f32, height: f32, color: u32) {
@@ -512,9 +658,10 @@ pub fn image_draws(
         (rect.right - padding) as f32,
         (rect.bottom - padding) as f32,
     ];
-    let viewport_top = view
-        .scrollbar
-        .map_or(0, |scrollbar| scrollbar.offset as i64);
+    let viewport_top = frame.first_line
+        + view
+            .scrollbar
+            .map_or(0, |scrollbar| scrollbar.offset as i64);
     let mut draws = Vec::new();
 
     for placement in images.placements.iter().filter(|placement| {
@@ -738,22 +885,19 @@ fn is_image_placeholder(cluster: &str) -> bool {
     cluster.starts_with('\u{10EEEE}')
 }
 
-fn is_selected(
-    row: u16,
-    col: u16,
-    span: u8,
-    selection: Option<(GridPoint, GridPoint)>,
-    cols: u16,
-) -> bool {
-    let Some((start, end)) = selection else {
-        return false;
-    };
-    if row < start.row || row > end.row {
-        return false;
-    }
-    let first = if row == start.row { start.col } else { 0 };
-    let last = if row == end.row { end.col } else { cols };
-    col < last && col.saturating_add(u16::from(span)) > first
+fn is_selected(row: u16, col: u16, span: u8, selection: Option<Selection>, cols: u16) -> bool {
+    selection
+        .and_then(|selection| selection.columns(row, cols))
+        .is_some_and(|(first, last)| col < last && col.saturating_add(u16::from(span)) > first)
+}
+
+/// `text`, or the color nearest to it that can be read where a highlight covers `behind`.
+fn readable_on_highlight(text: u32, behind: u32, (color, alpha): (u32, f32)) -> u32 {
+    const MINIMUM: f32 = 4.5;
+    let split = |color: u32| [16, 8, 0].map(|shift| (color >> shift) as u8);
+    let behind = contrast::covered(split(behind), split(color), alpha);
+    let [r, g, b] = contrast::readable(split(text), behind, MINIMUM);
+    u32::from_be_bytes([0, r, g, b])
 }
 
 fn resolve_colors(cell: &FrameCell, background: u32, foreground: u32) -> (u32, u32) {
@@ -789,6 +933,32 @@ fn underline_name(index: u8) -> &'static str {
 mod tests {
     use super::*;
     use crate::TerminalImagePlacement;
+
+    #[test]
+    fn a_search_hit_keeps_its_color_where_it_can_be_read() {
+        let hit = |active| {
+            let highlight = SearchHighlight {
+                row: 0,
+                start_col: 0,
+                end_col: 1,
+                active,
+            };
+            highlight.fill()
+        };
+        // Solarized's gray on the highlight of the current hit, between dark and light.
+        assert_ne!(
+            readable_on_highlight(0x839496, 0x002b36, hit(true)),
+            0x839496
+        );
+        assert_eq!(
+            readable_on_highlight(0xffffff, 0x000000, hit(false)),
+            0xffffff
+        );
+        assert_eq!(
+            readable_on_highlight(0x000000, 0xffffff, hit(true)),
+            0x000000
+        );
+    }
 
     #[test]
     fn image_clipping_crops_destination_and_source_together() {

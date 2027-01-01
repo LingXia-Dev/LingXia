@@ -55,20 +55,36 @@ impl Drop for MessageScale {
 /// A simulated device uses its display scale and never becomes the fallback shell scale, so a
 /// floating window beside it still lays out at its own monitor DPI.
 pub(crate) fn enter_window_message(root: HWND) -> MessageScale {
-    let previous = MESSAGE_SCALE_MILLI.with(Cell::get);
+    let (milli, simulated) = scale_milli(root);
+    if !simulated {
+        SHELL_SCALE_MILLI.store(milli, Ordering::Relaxed);
+    }
+    pin_scale(milli)
+}
+
+/// Makes `root`'s DPI this thread's chrome scale, for layout computed away from its messages.
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+pub(crate) fn enter_window_scale(root: HWND) -> MessageScale {
+    pin_scale(scale_milli(root).0)
+}
+
+fn pin_scale(milli: u32) -> MessageScale {
+    MessageScale(MESSAGE_SCALE_MILLI.with(|scale| scale.replace(Some(milli))))
+}
+
+/// The scale to lay `root` out at, and whether a simulated device sets it.
+fn scale_milli(root: HWND) -> (u32, bool) {
     #[cfg(feature = "device-frame")]
     let frame_scale = crate::device_frame::device_frame_fit_scale(root.0 as isize);
     #[cfg(not(feature = "device-frame"))]
     let frame_scale: Option<f64> = None;
-    let milli = if let Some(scale) = frame_scale {
-        (scale * 1000.0).round().max(1.0) as u32
-    } else {
-        let milli = (window_scale(root) * 1000.0).round().max(1000.0) as u32;
-        SHELL_SCALE_MILLI.store(milli, Ordering::Relaxed);
-        milli
-    };
-    MESSAGE_SCALE_MILLI.with(|scale| scale.set(Some(milli)));
-    MessageScale(previous)
+    match frame_scale {
+        Some(scale) => ((scale * 1000.0).round().max(1.0) as u32, true),
+        None => (
+            (window_scale(root) * 1000.0).round().max(1000.0) as u32,
+            false,
+        ),
+    }
 }
 
 /// Pins the current thread's chrome scale until the guard drops.

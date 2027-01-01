@@ -20,6 +20,8 @@ interface SettingsData {
   /** Null off Windows, where there is no console runtime to choose. */
   inlineImages: InlineImages | null;
   inlineImagesProgress: TransferProgress | null;
+  /** The keyboard has an Option key: only on macOS. */
+  optionKey: boolean;
 }
 
 /** The console runtime's state as the page shows it; its package URL stays in Logic. */
@@ -43,6 +45,7 @@ const initialData: SettingsData = {
   fonts: [],
   inlineImages: null,
   inlineImagesProgress: null,
+  optionKey: false,
 };
 
 // This lxapp's runtime mounts the settings members the public `lx` type leaves out.
@@ -64,6 +67,9 @@ function fontFamilies(fonts: readonly { family: string; monospace: boolean }[], 
   }
   return capped;
 }
+
+/** What WCAG asks of text. */
+const READABLE_CONTRAST = 4.5;
 
 export default definePage({
   data: initialData,
@@ -128,6 +134,8 @@ export default definePage({
             d.schemes = mergeSchemes(schemes);
             d.fonts = fontFamilies(fonts, snapshot.effective.font.family);
             d.inlineImages = inlineImages && inlineImagesOf(inlineImages);
+            // The terminal has two hosts, and this app's runtime has no `lx.device` to ask.
+            d.optionKey = !onWindows;
             d.status = 'ready';
           });
         } catch (error) {
@@ -154,9 +162,30 @@ export default definePage({
           }
           await write((baseRevision) => terminal().settings.update({ theme: { [slot]: name }, baseRevision }));
         },
+        async setReadable({ enabled }: { enabled: boolean }): Promise<void> {
+          await patch({ theme: { minimumContrast: enabled ? READABLE_CONTRAST : 1 } });
+        },
         async setFont(font: Partial<Omit<TerminalFontSettings, 'family'>> & { family?: string }): Promise<void> {
           const { family, ...rest } = font;
           await patch({ font: family === undefined ? rest : { ...rest, family: [family] } });
+        },
+        async setOptionAsAlt({ enabled }: { enabled: boolean }): Promise<void> {
+          await patch({ keyboard: { optionAsAlt: enabled } });
+        },
+        async setCursor(cursor: NonNullable<TerminalSettingsPatch['cursor']>): Promise<void> {
+          await patch({ cursor });
+        },
+        async setScrollback({ lines }: { lines: number }): Promise<void> {
+          await patch({ scrollback: { lines } });
+        },
+        async setCopyOnSelect({ enabled }: { enabled: boolean }): Promise<void> {
+          await patch({ selection: { copyOnSelect: enabled } });
+        },
+        async setRestoreTabs({ enabled }: { enabled: boolean }): Promise<void> {
+          await patch({ startup: { restoreTabs: enabled } });
+        },
+        async setNotifications(notifications: NonNullable<TerminalSettingsPatch['notifications']>): Promise<void> {
+          await patch({ notifications });
         },
         async resetAll(): Promise<void> {
           await write((baseRevision) => terminal().settings.reset({ baseRevision }));

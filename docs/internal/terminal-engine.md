@@ -40,10 +40,49 @@ flowchart LR
     processes.
 - **Shell integration**: injected only when the caller supplies no explicit shell args; scripts
   are staged in a per-process temp directory and never mutate user rc files.
+  - The user's startup files run as they would without it. zsh restores `ZDOTDIR` in the staged
+    `.zshenv`, before any other file; bash ignores `--rcfile` in a login shell, so the script runs
+    the login files itself.
+  - The user's prompt commands still see the last command's `$?`.
+- **Login shell**: macOS opens one by default, because an app started from the Finder has only the
+  system `PATH`.
+- **Rows**: selections, images and command blocks are numbered from the session's start. A frame's
+  `first_line` converts them to grid rows; it is 0 on the alternate screen.
+- **Program requests**: only the focused pane of the frontmost window may set the clipboard (OSC
+  52), unless the host's `allow_clipboard_write` hook decides otherwise. Any pane may ask for
+  attention with a bell or a notification.
+- **Keyboard**: `keyboard.rs` keeps the Kitty keyboard modes and encodes by them. The emulator's own
+  support stays off: `alacritty_terminal` 0.26 panics once its mode stack is full. Each screen has
+  its own modes, and the end of a command restores those from before it, so a crashed program
+  leaves none to the shell.
+- **Program status** (OSC 7501): a finished status lasts until the user looks at the pane or types
+  in it; a new prompt ends what was still running.
+- **Command text** comes from the shell's own `cmdline_url`, never from the screen. Bash leaves out
+  a command its history does not keep, which is how users hide secrets.
+- **Host hooks**: sessions are opened and closed through `lingxia::terminal::open_session` and
+  `close_session`, not the engine's functions, or the host's hooks do not see them. The surfaces
+  take events through `take_requests` only, which hands them to the hooks first.
+- **Links**: the engine finds the link in a cell and says what it is (`Url` by scheme, `File` by
+  extension, `Directory`); what opens it is not its business. `terminal_find_link` reads the
+  filesystem on its own thread: never resolve one on a UI thread or under the session lock.
+  - A bare name counts only if it exists in the directory its row was printed from. `PlaceLog`
+    keeps that per row, from OSC 7 or else the shell process's directory. A row that may belong to
+    two directories links only a name one of them has; rows from a remote shell link no paths.
+  - Rows are numbered from the session's start (`evicted` + grid line), so the emulator must not
+    drop history by itself: `trim_history` enforces the limit within `HISTORY_SLACK`.
+  - On Windows only drive paths are touched. A UNC path from terminal output would sign in to the
+    server it names.
+  - The host decides what is a link: `lingxia::terminal::Links`, sealed at bootstrap. The macOS and
+    Windows surfaces show and open only what `is_link` accepts and have no default of their own.
+    They look only while Cmd/Ctrl is held, show the target's `label()` before the click, and look
+    again when the text under a resting pointer changes.
+- **Copy mode** lives in the session (`copy_mode.rs`). The surfaces give it each pressed key before
+  anything else would type it, and show what it returns as their own selection.
 - **Process inspection & title polling**:
   - Unix inspects foreground process group and cwd via OS process APIs; Windows reads the child
     PEB `CurrentDirectory` via `NtQueryInformationProcess` + `ReadProcessMemory` (assuming matching
-    architecture).
+    architecture), and finds the foreground program among the shell's descendants in a Toolhelp
+    process snapshot, cached for 500 ms.
   - Foreground title lookup is debounced and deliberately excluded from the render-rate frame poll
     so OS process inspection never runs at 60/120 Hz.
 - **Windows ConPTY redistributable**: pinned by version with SHA-256 verification for both the
@@ -73,7 +112,8 @@ flowchart LR
 - **Symbolic colors**: the grid stores symbolic colors and resolves them at frame time against OSC
   overrides and the active theme, making theme switches cheap full-damage repaints with no reflow.
 - **Sideband OSC tap**: raw PTY bytes are tapped alongside VT parsing for OSC 7 (cwd), OSC
-  9/99/777 (notifications), OSC 9;4 (progress), OSC 133 (command blocks), and Kitty APC `G`.
+  9/99/777 (notifications), OSC 9;4 (progress), OSC 133 (command blocks), Kitty APC `G`, Sixel (DCS `q`) and iTerm2 files (OSC 1337). Only bodies of
+  the last three may be long.
 
 ---
 
@@ -82,17 +122,25 @@ flowchart LR
 ### Kitty graphics and Unicode placeholders
 - Supports the static-image subset (direct/chunked transmit, place, query, delete; zlib,
   RGBA/RGB/PNG) with hard byte, dimension, image, and placement caps.
-- Image snapshots advance on the same DEC 2026 boundary as cell frames. Resize or full
-  clear-screen clears physical placements while preserving virtual placements and stored images.
+- Image snapshots advance on the same DEC 2026 boundary as cell frames. A full
+  clear-screen clears physical placements while preserving virtual placements and stored images. A
+  resize keeps the main screen's placements by their text and clears the alternate screen's.
 - **Unicode placeholder gotcha (`U+10EEEE`)**: placeholder cells encode `image_id` and
   `placement_id` in `fg`/`underline_color` rather than display colors, so frame conversion must
   preserve those raw IDs instead of resolving them through the theme palette.
+- **Sixel and iTerm2** pictures become images and placements of the same store, under ids no
+  command can name. One goes once later pictures cover it, as frames of a video do, or it would
+  stay forever.
 
 ### Restore snapshots
 - Stores plain-text scrollback only (clipped from the oldest side; no VT modes or alt-screen) and
   replays it into a fresh shell with a `Restored` boundary event.
 - **Strict version gate**: `version != 1` is rejected rather than best-effort parsed. Crash-safe
-  disk persistence and pane layout belong to the host, not `lingxia-terminal`.
+  disk persistence and pane layout belong to `crates/lingxia/src/terminal_sessions.rs`, not
+  `lingxia-terminal`. The files hold terminal text, so only the user can read them, and they are
+  deleted while the setting is off.
+- ConPTY draws from the top of a screen it takes for empty, so on Windows restored text is pushed
+  into the history before the shell starts to draw.
 
 ---
 

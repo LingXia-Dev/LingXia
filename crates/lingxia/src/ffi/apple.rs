@@ -200,12 +200,17 @@ mod bridge {
         pub cursor_visible: bool,
         // 0 block, 1 bar, 2 underline, 3 hollow block.
         pub cursor_style: u8,
+        pub cursor_blinking: bool,
+        // RGBA, 0 for the theme's.
+        pub cursor_color: u32,
         pub application_cursor: bool,
         pub bracketed_paste: bool,
         pub alternate_screen: bool,
         pub scrollbar_total: u64,
         pub scrollbar_offset: u64,
         pub scrollbar_len: u64,
+        // Lines that left the top of the scrollback: with the offset, numbers a row for good.
+        pub first_line: i64,
         pub exited: bool,
     }
 
@@ -891,13 +896,41 @@ mod bridge {
         fn get_terminal_backend_status_json() -> String;
 
         #[swift_bridge(swift_name = "terminalSessionCreate")]
-        fn terminal_session_create(cols: u16, rows: u16, cwd: &str) -> u64;
+        fn terminal_session_create(
+            surface: &str,
+            cols: u16,
+            rows: u16,
+            cwd: &str,
+            shell: &str,
+            restored: u64,
+        ) -> u64;
+
+        #[swift_bridge(swift_name = "terminalShells")]
+        fn terminal_shells() -> String;
+
+        #[swift_bridge(swift_name = "terminalSessionShell")]
+        fn terminal_session_shell(id: u64) -> String;
+
+        #[swift_bridge(swift_name = "terminalRestoreLayout")]
+        fn terminal_restore_layout(surface: &str) -> String;
+
+        #[swift_bridge(swift_name = "terminalSetLayout")]
+        fn terminal_set_layout(surface: &str, layout: &str);
+
+        #[swift_bridge(swift_name = "terminalSaveLayouts")]
+        fn terminal_save_layouts();
 
         #[swift_bridge(swift_name = "terminalSessionCurrentDirectory")]
         fn terminal_session_current_directory(id: u64) -> String;
 
         #[swift_bridge(swift_name = "terminalSessionWrite")]
         fn terminal_session_write(id: u64, input: &str) -> bool;
+
+        #[swift_bridge(swift_name = "terminalSessionRequests")]
+        fn terminal_session_requests(id: u64) -> String;
+
+        #[swift_bridge(swift_name = "terminalSessionPaste")]
+        fn terminal_session_paste(id: u64, text: &str, confirmed: bool) -> u8;
 
         #[swift_bridge(swift_name = "terminalSessionRead")]
         fn terminal_session_read(id: u64) -> String;
@@ -965,25 +998,145 @@ mod bridge {
         #[swift_bridge(swift_name = "terminalSessionImageSnapshot")]
         fn terminal_session_image_snapshot(id: u64, since_generation: u64) -> String;
 
+        #[swift_bridge(swift_name = "terminalSessionSearchCancel")]
+        fn terminal_session_search_cancel(id: u64);
+
         #[swift_bridge(swift_name = "terminalSessionSearch")]
         fn terminal_session_search(
             id: u64,
             query: &str,
             case_sensitive: bool,
             whole_word: bool,
+            regex: bool,
         ) -> String;
+
+        #[swift_bridge(swift_name = "terminalHasLinks")]
+        fn terminal_has_links() -> bool;
+
+        #[swift_bridge(swift_name = "terminalSessionLinkAt")]
+        fn terminal_session_link_at(id: u64, line: i64, col: u16) -> String;
+
+        #[swift_bridge(swift_name = "terminalOpenLink")]
+        fn terminal_open_link(target: &str) -> bool;
 
         #[swift_bridge(swift_name = "terminalSessionScrollToLine")]
         fn terminal_session_scroll_to_line(id: u64, line: i64) -> bool;
+
+        #[swift_bridge(swift_name = "terminalSessionToggleCopyMode")]
+        fn terminal_session_toggle_copy_mode(id: u64) -> Vec<i64>;
+
+        #[swift_bridge(swift_name = "terminalSessionCopyModeKey")]
+        fn terminal_session_copy_mode_key(id: u64, vk: u32, typed: &str, ctrl: bool) -> Vec<i64>;
+
+        #[swift_bridge(swift_name = "terminalSessionEndCopyMode")]
+        fn terminal_session_end_copy_mode(id: u64);
+
+        #[swift_bridge(swift_name = "terminalSessionReadsPassword")]
+        fn terminal_session_reads_password(id: u64) -> bool;
+
+        #[swift_bridge(swift_name = "terminalSessionMarks")]
+        fn terminal_session_marks(id: u64) -> Vec<u64>;
+
+        #[swift_bridge(swift_name = "terminalSessionTextInBlock")]
+        fn terminal_session_text_in_block(
+            id: u64,
+            start_line: i64,
+            start_col: u16,
+            end_line: i64,
+            end_col: u16,
+        ) -> String;
+
+        #[swift_bridge(swift_name = "terminalSessionTextInRange")]
+        fn terminal_session_text_in_range(
+            id: u64,
+            start_line: i64,
+            start_col: u16,
+            end_line: i64,
+            end_col: u16,
+        ) -> String;
+
+        #[swift_bridge(swift_name = "terminalSessionMouse")]
+        fn terminal_session_mouse(
+            id: u64,
+            action: u8,
+            button: u8,
+            col: u16,
+            row: u16,
+            shift: bool,
+            alt: bool,
+            ctrl: bool,
+        ) -> bool;
+
+        #[swift_bridge(swift_name = "terminalSessionKey")]
+        fn terminal_session_key(
+            id: u64,
+            vk: u32,
+            character: u32,
+            base: u32,
+            us: u32,
+            shift: bool,
+            alt: bool,
+            ctrl: bool,
+            command: bool,
+            kind: u8,
+        ) -> bool;
+
+        #[swift_bridge(swift_name = "terminalSessionKeyboardFlags")]
+        fn terminal_session_keyboard_flags(id: u64) -> u8;
+
+        #[swift_bridge(swift_name = "terminalSessionRunningProgram")]
+        fn terminal_session_running_program(id: u64) -> String;
+
+        #[swift_bridge(swift_name = "terminalSessionUnitAt")]
+        fn terminal_session_unit_at(id: u64, line: i64, col: u16, whole_line: bool) -> Vec<i64>;
+
+        #[swift_bridge(swift_name = "terminalCursorBlink")]
+        fn terminal_cursor_blink(since_ms: u64) -> i64;
+
+        #[swift_bridge(swift_name = "terminalQuotedPath")]
+        fn terminal_quoted_path(path: &str) -> String;
+
+        #[swift_bridge(swift_name = "terminalSessionPerform")]
+        fn terminal_session_perform(id: u64, action: &str) -> bool;
+
+        #[swift_bridge(swift_name = "terminalActionRepeats")]
+        fn terminal_action_repeats(action: &str) -> bool;
+
+        #[swift_bridge(swift_name = "terminalShortcutKeys")]
+        fn terminal_shortcut_keys(action: &str) -> String;
+
+        #[swift_bridge(swift_name = "terminalSessionCommandOutput")]
+        fn terminal_session_command_output(id: u64) -> String;
+
+        #[swift_bridge(swift_name = "terminalSessionTextView")]
+        fn terminal_session_text_view(id: u64) -> String;
+
+        #[swift_bridge(swift_name = "terminalShortcut")]
+        fn terminal_shortcut(
+            vk: u32,
+            base: &str,
+            shift: bool,
+            alt: bool,
+            ctrl: bool,
+            command: bool,
+        ) -> String;
+
+        #[swift_bridge(swift_name = "terminalSessionWatchOutput")]
+        fn terminal_session_watch_output(id: u64);
 
         #[swift_bridge(swift_name = "terminalSessionScroll")]
         fn terminal_session_scroll(
             id: u64,
             delta_rows: i32,
+            delta_columns: i32,
+            modifiers: u8,
             col: u16,
             row: u16,
             allow_application_input: bool,
         ) -> bool;
+
+        #[swift_bridge(swift_name = "terminalSessionSetFocused")]
+        fn terminal_session_set_focused(id: u64, focused: bool);
 
         #[swift_bridge(swift_name = "terminalSessionClose")]
         fn terminal_session_close(id: u64);
@@ -1096,6 +1249,10 @@ mod bridge {
         // tab). Reconcile native chrome with the authoritative tab registry.
         #[swift_bridge(swift_name = "LxApp.browserTabsChanged")]
         fn browser_tabs_changed();
+
+        // A watched terminal session has output to read. Called on the thread that reads its PTY.
+        #[swift_bridge(swift_name = "LxApp.terminalOutputReady")]
+        fn terminal_output_ready(session: u64);
 
         // Display language changed — host-owned native chrome re-localizes.
         #[swift_bridge(swift_name = "LxApp.displayLanguageChanged")]
@@ -3259,25 +3416,92 @@ pub fn get_terminal_backend_status_json() -> String {
     }
 }
 
-pub fn terminal_session_create(cols: u16, rows: u16, cwd: &str) -> u64 {
+pub fn terminal_session_create(
+    surface: &str,
+    cols: u16,
+    rows: u16,
+    cwd: &str,
+    shell: &str,
+    restored: u64,
+) -> u64 {
     #[cfg(feature = "terminal-runtime")]
     {
-        let cwd = (!cwd.is_empty()).then(|| std::path::Path::new(cwd));
-        crate::terminal::terminal_create_with_spec(
-            cols,
-            rows,
-            crate::terminal::TerminalSessionSpec {
-                cwd: cwd.map(std::path::Path::to_path_buf),
-                ..crate::terminal::TerminalSessionSpec::default()
-            },
-        )
+        let opening = crate::terminal::Opening {
+            cwd: (!cwd.is_empty()).then(|| std::path::PathBuf::from(cwd)),
+            shell: (!shell.is_empty()).then(|| shell.to_string()),
+            restored: (restored != 0).then_some(restored),
+        };
+        crate::terminal::open_session(surface, cols, rows, opening)
     }
 
     #[cfg(not(feature = "terminal-runtime"))]
     {
-        let _ = (cols, rows, cwd);
+        let _ = (surface, cols, rows, cwd, shell, restored);
         0
     }
+}
+
+/// The names of the shells a tab can open with, as a JSON array.
+pub fn terminal_shells() -> String {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        let names: Vec<String> = lingxia_terminal::shells()
+            .into_iter()
+            .map(|shell| shell.name)
+            .collect();
+        serde_json::to_string(&names).unwrap_or_default()
+    }
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    String::new()
+}
+
+/// The shell the user picked for a session, or nothing.
+pub fn terminal_session_shell(id: u64) -> String {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        crate::terminal::session_shell(id).unwrap_or_default()
+    }
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = id;
+        String::new()
+    }
+}
+
+/// The layout to open a surface with, as JSON, or nothing.
+pub fn terminal_restore_layout(surface: &str) -> String {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        crate::terminal::restore(surface)
+            .and_then(|layout| serde_json::to_string(&layout).ok())
+            .unwrap_or_default()
+    }
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = surface;
+        String::new()
+    }
+}
+
+/// Says which tabs and panes a surface has; nothing once the user closed it.
+pub fn terminal_set_layout(surface: &str, layout: &str) {
+    #[cfg(feature = "terminal-runtime")]
+    match serde_json::from_str(layout) {
+        Ok(layout) => crate::terminal::set_layout(surface, layout),
+        Err(_) => crate::terminal::forget(surface),
+    }
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    let _ = (surface, layout);
+}
+
+/// Saves the layouts: the app is about to quit.
+pub fn terminal_save_layouts() {
+    #[cfg(feature = "terminal-runtime")]
+    crate::terminal::quit();
 }
 
 pub fn terminal_session_current_directory(id: u64) -> String {
@@ -3305,6 +3529,47 @@ pub fn terminal_session_write(id: u64, input: &str) -> bool {
     {
         let _ = (id, input);
         false
+    }
+}
+
+/// What is left for the desktop to do after the session's new events, or empty.
+pub fn terminal_session_requests(id: u64) -> String {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        let requests = crate::terminal::take_requests(id);
+        if requests == Default::default() {
+            return String::new();
+        }
+        serde_json::to_string(&requests).unwrap_or_default()
+    }
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = id;
+        String::new()
+    }
+}
+
+/// 0 if it was pasted, 1 if the user must confirm it first, 2 if the program takes no more input.
+pub fn terminal_session_paste(id: u64, text: &str, confirmed: bool) -> u8 {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        let bracketed = lingxia_terminal::terminal_bracketed_paste(id);
+        if !confirmed && !bracketed && lingxia_terminal::classify_paste(text).is_dangerous() {
+            return 1;
+        }
+        let payload = lingxia_terminal::paste_payload(text, bracketed);
+        if crate::terminal::terminal_write(id, &payload) {
+            0
+        } else {
+            2
+        }
+    }
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = (id, text, confirmed);
+        0
     }
 }
 
@@ -3344,12 +3609,15 @@ pub fn terminal_session_frame(id: u64, since_generation: u64) -> bridge::Termina
                 cursor_row: view.cursor_row,
                 cursor_visible: view.cursor_visible,
                 cursor_style: view.cursor_style,
+                cursor_blinking: view.cursor_blinking,
+                cursor_color: view.cursor_color,
                 application_cursor: view.application_cursor,
                 bracketed_paste: view.bracketed_paste,
                 alternate_screen: view.alternate_screen,
                 scrollbar_total: view.scrollbar_total,
                 scrollbar_offset: view.scrollbar_offset,
                 scrollbar_len: view.scrollbar_len,
+                first_line: view.first_line,
                 exited: view.exited,
             };
         }
@@ -3379,12 +3647,15 @@ pub fn terminal_session_frame(id: u64, since_generation: u64) -> bridge::Termina
         cursor_row: 0,
         cursor_visible: false,
         cursor_style: 0,
+        cursor_blinking: false,
+        cursor_color: 0,
         application_cursor: false,
         bracketed_paste: false,
         alternate_screen: false,
         scrollbar_total: 0,
         scrollbar_offset: 0,
         scrollbar_len: 0,
+        first_line: 0,
         exited: true,
     }
 }
@@ -3591,22 +3862,86 @@ pub fn terminal_session_search(
     query: &str,
     case_sensitive: bool,
     whole_word: bool,
+    regex: bool,
 ) -> String {
     #[cfg(feature = "terminal-runtime")]
     {
-        let mode = match (case_sensitive, whole_word) {
-            (false, false) => "plain",
-            (true, false) => "case",
-            (false, true) => "word",
-            (true, true) => "case-word",
+        let options = lingxia_terminal::TerminalSearchOptions {
+            case_sensitive,
+            whole_word,
+            regex,
         };
-        crate::terminal::terminal_search(id, query, mode, 10_000)
+        lingxia_terminal::terminal_search_with(id, query, options, 10_000)
+            .and_then(|results| serde_json::to_string(&results).ok())
+            .unwrap_or_else(|| "{}".to_string())
     }
 
     #[cfg(not(feature = "terminal-runtime"))]
     {
-        let _ = (id, query, case_sensitive, whole_word);
+        let _ = (id, query, case_sensitive, whole_word, regex);
         "{}".to_string()
+    }
+}
+
+pub fn terminal_session_search_cancel(id: u64) {
+    #[cfg(feature = "terminal-runtime")]
+    crate::terminal::terminal_search_cancel(id);
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    let _ = id;
+}
+
+pub fn terminal_has_links() -> bool {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        crate::terminal::has_links()
+    }
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        false
+    }
+}
+
+/// The link in a cell that the host opens: its `label` and `spans`, and the `target` to hand to
+/// [`terminal_open_link`]. Empty without one. Reads the filesystem: never call it on the main
+/// thread.
+pub fn terminal_session_link_at(id: u64, line: i64, col: u16) -> String {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        lingxia_terminal::terminal_link_at(id, line, col)
+            .filter(|link| crate::terminal::is_link(&link.target))
+            .and_then(|link| {
+                let target = serde_json::to_string(&link.target).ok()?;
+                Some(
+                    serde_json::json!({
+                        "target": target,
+                        "label": link.target.label(),
+                        "spans": link.spans,
+                    })
+                    .to_string(),
+                )
+            })
+            .unwrap_or_default()
+    }
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = (id, line, col);
+        String::new()
+    }
+}
+
+pub fn terminal_open_link(target: &str) -> bool {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        serde_json::from_str(target).is_ok_and(|target| crate::terminal::open_link(&target))
+    }
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = target;
+        false
     }
 }
 
@@ -3623,29 +3958,472 @@ pub fn terminal_session_scroll_to_line(id: u64, line: i64) -> bool {
     }
 }
 
+/// Text between two cells, by absolute line; the end column is exclusive.
+pub fn terminal_session_text_in_range(
+    id: u64,
+    start_line: i64,
+    start_col: u16,
+    end_line: i64,
+    end_col: u16,
+) -> String {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        lingxia_terminal::terminal_text_in_range(id, (start_line, start_col), (end_line, end_col))
+            .map(|text| text.replace("\r\n", "\n"))
+            .unwrap_or_default()
+    }
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = (id, start_line, start_col, end_line, end_col);
+        String::new()
+    }
+}
+
+/// The start line and column, the end line and column, 1 for a block, and 1 if the text is to be
+/// copied or 2 if not once the mode has ended.
+#[cfg(feature = "terminal-runtime")]
+fn copy_mode_view(view: Option<lingxia_terminal::CopyModeView>) -> Vec<i64> {
+    let Some(view) = view else {
+        return Vec::new();
+    };
+    let selected = view.selected;
+    vec![
+        selected.start.0,
+        i64::from(selected.start.1),
+        selected.end.0,
+        i64::from(selected.end.1),
+        i64::from(selected.block),
+        match view.leave {
+            None => 0,
+            Some(lingxia_terminal::CopyModeLeave::Copy) => 1,
+            Some(lingxia_terminal::CopyModeLeave::Cancel) => 2,
+        },
+    ]
+}
+
+/// Starts or ends the mode in which keys select text. Empty without the session.
+pub fn terminal_session_toggle_copy_mode(id: u64) -> Vec<i64> {
+    #[cfg(feature = "terminal-runtime")]
+    return copy_mode_view(lingxia_terminal::terminal_toggle_copy_mode(id));
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = id;
+        Vec::new()
+    }
+}
+
+/// Empty outside of the copy mode.
+pub fn terminal_session_copy_mode_key(id: u64, vk: u32, typed: &str, ctrl: bool) -> Vec<i64> {
+    #[cfg(feature = "terminal-runtime")]
+    return copy_mode_view(lingxia_terminal::terminal_copy_mode_key(
+        id,
+        vk,
+        typed.chars().next(),
+        ctrl,
+    ));
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = (id, vk, typed, ctrl);
+        Vec::new()
+    }
+}
+
+pub fn terminal_session_end_copy_mode(id: u64) {
+    #[cfg(feature = "terminal-runtime")]
+    lingxia_terminal::terminal_end_copy_mode(id);
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    let _ = id;
+}
+
+/// Whether the program asks for something it does not show, such as a password.
+pub fn terminal_session_reads_password(id: u64) -> bool {
+    #[cfg(feature = "terminal-runtime")]
+    return lingxia_terminal::terminal_reads_password(id);
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = id;
+        false
+    }
+}
+
+/// The rows of the last frame to mark as commands that have ended, each with its color as RGBA in
+/// the lower half.
+pub fn terminal_session_marks(id: u64) -> Vec<u64> {
+    #[cfg(feature = "terminal-runtime")]
+    return lingxia_terminal::terminal_frame_marks(id)
+        .into_iter()
+        .map(|mark| u64::from(mark.row) << 32 | u64::from(mark.color))
+        .collect();
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = id;
+        Vec::new()
+    }
+}
+
+/// Text in the columns from `start_col` up to `end_col` of the lines, a line each.
+pub fn terminal_session_text_in_block(
+    id: u64,
+    start_line: i64,
+    start_col: u16,
+    end_line: i64,
+    end_col: u16,
+) -> String {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        lingxia_terminal::terminal_text_in_block(id, (start_line, end_line), (start_col, end_col))
+            .filter(|text| !text.trim().is_empty())
+            .map(|text| text.replace("\r\n", "\n"))
+            .unwrap_or_default()
+    }
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = (id, start_line, start_col, end_line, end_col);
+        String::new()
+    }
+}
+
+/// Reports a mouse event at a viewport cell to a program that tracks the mouse, and returns
+/// whether one does. `action`: 0 press, 1 release, 2 move; `button`: 0 none, 1 left, 2 middle,
+/// 3 right.
+#[allow(clippy::too_many_arguments)]
+pub fn terminal_session_mouse(
+    id: u64,
+    action: u8,
+    button: u8,
+    col: u16,
+    row: u16,
+    shift: bool,
+    alt: bool,
+    ctrl: bool,
+) -> bool {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        use lingxia_terminal::{TerminalMouseAction, TerminalMouseButton, TerminalMouseEvent};
+        let button = match button {
+            1 => Some(TerminalMouseButton::Left),
+            2 => Some(TerminalMouseButton::Middle),
+            3 => Some(TerminalMouseButton::Right),
+            _ => None,
+        };
+        let action = match (action, button) {
+            (0, Some(button)) => TerminalMouseAction::Press(button),
+            (1, Some(button)) => TerminalMouseAction::Release(button),
+            (2, button) => TerminalMouseAction::Move(button),
+            _ => return false,
+        };
+        lingxia_terminal::terminal_mouse_event(
+            id,
+            TerminalMouseEvent {
+                action,
+                col,
+                row,
+                shift,
+                alt,
+                ctrl,
+            },
+        )
+    }
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = (id, action, button, col, row, shift, alt, ctrl);
+        false
+    }
+}
+
+/// Sends a key: `vk`, a Windows virtual-key code, or else the `character` it types, with `base`,
+/// the one it types without modifiers. `kind`: 0 press, 1 repeat, 2 release.
+#[allow(clippy::too_many_arguments)]
+pub fn terminal_session_key(
+    id: u64,
+    vk: u32,
+    character: u32,
+    base: u32,
+    us: u32,
+    shift: bool,
+    alt: bool,
+    ctrl: bool,
+    command: bool,
+    kind: u8,
+) -> bool {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        use lingxia_terminal::TerminalKeyKind;
+
+        let typed = |character| char::from_u32(character).filter(|character| *character != '\0');
+        let event = lingxia_terminal::TerminalKeyEvent {
+            vk,
+            ctrl,
+            shift,
+            alt,
+            // Control-Space types a NUL, which `base` tells from no character at all.
+            character: typed(character).or((vk == 0 && base != 0).then_some('\0')),
+            base: typed(base).filter(|_| vk == 0),
+            us: typed(us),
+            super_key: command,
+            kind: match kind {
+                1 => TerminalKeyKind::Repeat,
+                2 => TerminalKeyKind::Release,
+                _ => TerminalKeyKind::Press,
+            },
+        };
+        lingxia_terminal::terminal_encode_key(id, event)
+            .is_some_and(|input| crate::terminal::terminal_write(id, &input))
+    }
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = (id, vk, character, base, us, shift, alt, ctrl, command, kind);
+        false
+    }
+}
+
+/// The exact-key modes the program turned on, 0 for none.
+pub fn terminal_session_keyboard_flags(id: u64) -> u8 {
+    #[cfg(feature = "terminal-runtime")]
+    return lingxia_terminal::terminal_keyboard_flags(id);
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = id;
+        0
+    }
+}
+
+/// The program running in front of the shell, or empty.
+/// How many milliseconds a blinking cursor stays as it is, negative while it does not show, and 0
+/// once it stays lit.
+pub fn terminal_cursor_blink(since_ms: u64) -> i64 {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        let (lit, left) =
+            lingxia_terminal::cursor_blink(std::time::Duration::from_millis(since_ms));
+        let left = left.map_or(0, |left| left.as_millis() as i64);
+        if lit { left } else { -left }
+    }
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = since_ms;
+        0
+    }
+}
+
+/// The path of a dropped file as a shell reads it, and a space.
+pub fn terminal_quoted_path(path: &str) -> String {
+    #[cfg(feature = "terminal-runtime")]
+    return lingxia_terminal::quoted_paths(&[path.to_string()], None);
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = path;
+        String::new()
+    }
+}
+
+/// First line, first column, last line and end column of the word or line at a cell, or empty.
+pub fn terminal_session_unit_at(id: u64, line: i64, col: u16, whole_line: bool) -> Vec<i64> {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        use lingxia_terminal::TerminalSelectionUnit::{Line, Word};
+
+        let unit = if whole_line { Line } else { Word };
+        lingxia_terminal::terminal_unit_at(id, line, col, unit)
+            .map(|(start, end)| vec![start.0, start.1.into(), end.0, end.1.into()])
+            .unwrap_or_default()
+    }
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = (id, line, col, whole_line);
+        Vec::new()
+    }
+}
+
+/// Does what needs no window. Returns false if the window has to act.
+pub fn terminal_session_perform(id: u64, action: &str) -> bool {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        crate::terminal::TerminalAction::named(action)
+            .is_some_and(|action| crate::terminal::perform(id, action))
+    }
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = (id, action);
+        false
+    }
+}
+
+/// Whether a held key does it again.
+pub fn terminal_action_repeats(action: &str) -> bool {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        crate::terminal::TerminalAction::named(action).is_some_and(|action| action.repeats())
+    }
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = action;
+        false
+    }
+}
+
+/// The keys to show for an action, such as `Cmd+Shift+C`, or empty.
+pub fn terminal_shortcut_keys(action: &str) -> String {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        crate::terminal::TerminalAction::named(action)
+            .and_then(crate::terminal::shortcut_keys)
+            .unwrap_or_default()
+    }
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = action;
+        String::new()
+    }
+}
+
+/// What the last command to finish printed.
+pub fn terminal_session_command_output(id: u64) -> String {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        lingxia_terminal::terminal_command_output(id, None).unwrap_or_default()
+    }
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = id;
+        String::new()
+    }
+}
+
+/// The rows on screen as text, for VoiceOver.
+pub fn terminal_session_text_view(id: u64) -> String {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        lingxia_terminal::terminal_screen_text(id)
+            .and_then(|screen| serde_json::to_string(&screen).ok())
+            .unwrap_or_default()
+    }
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = id;
+        String::new()
+    }
+}
+
+/// The name of what this key does to the terminal itself, or empty.
+pub fn terminal_shortcut(
+    vk: u32,
+    base: &str,
+    shift: bool,
+    alt: bool,
+    ctrl: bool,
+    command: bool,
+) -> String {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        crate::terminal::shortcut(vk, base.chars().next(), command, ctrl, alt, shift)
+            .map(|action| action.name().to_string())
+            .unwrap_or_default()
+    }
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = (vk, base, shift, alt, ctrl, command);
+        String::new()
+    }
+}
+
+pub fn terminal_session_running_program(id: u64) -> String {
+    #[cfg(feature = "terminal-runtime")]
+    return lingxia_terminal::terminal_running_program(id).unwrap_or_default();
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = id;
+        String::new()
+    }
+}
+
+/// Has `LxApp.terminalOutputReady` called whenever the session has output to read.
+pub fn terminal_session_watch_output(id: u64) {
+    #[cfg(feature = "terminal-runtime")]
+    lingxia_terminal::terminal_set_output_waker(
+        id,
+        std::sync::Arc::new(move || self::bridge::terminal_output_ready(id)),
+    );
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    let _ = id;
+}
+
+/// `modifiers`: 1 Shift, 2 Alt, 4 Control, added up.
 pub fn terminal_session_scroll(
     id: u64,
     delta_rows: i32,
+    delta_columns: i32,
+    modifiers: u8,
     col: u16,
     row: u16,
     allow_application_input: bool,
 ) -> bool {
     #[cfg(feature = "terminal-runtime")]
     {
-        crate::terminal::terminal_scroll(id, delta_rows, col, row, allow_application_input)
+        lingxia_terminal::terminal_wheel(
+            id,
+            lingxia_terminal::TerminalWheel {
+                rows: delta_rows,
+                columns: delta_columns,
+                col,
+                row,
+                shift: modifiers & 1 != 0,
+                alt: modifiers & 2 != 0,
+                ctrl: modifiers & 4 != 0,
+                to_program: allow_application_input,
+            },
+        )
     }
 
     #[cfg(not(feature = "terminal-runtime"))]
     {
-        let _ = (id, delta_rows, col, row, allow_application_input);
+        let _ = (
+            id,
+            delta_rows,
+            delta_columns,
+            modifiers,
+            col,
+            row,
+            allow_application_input,
+        );
         false
     }
+}
+
+/// Says whether the user is in this terminal; a program that asked is told of changes.
+pub fn terminal_session_set_focused(id: u64, focused: bool) {
+    #[cfg(feature = "terminal-runtime")]
+    lingxia_terminal::terminal_set_focused(id, focused);
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    let _ = (id, focused);
 }
 
 pub fn terminal_session_close(id: u64) {
     #[cfg(feature = "terminal-runtime")]
     {
-        crate::terminal::terminal_close(id);
+        crate::terminal::close_session(id);
     }
 
     #[cfg(not(feature = "terminal-runtime"))]

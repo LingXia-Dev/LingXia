@@ -597,6 +597,23 @@ pub fn set_control_session_stop_handler(handler: impl Fn() + Send + Sync + 'stat
     lingxia_platform::set_control_session_stop_handler(std::sync::Arc::new(handler));
 }
 
+/// Opens a URL in the app the system picks for its scheme: `https` in the user's browser,
+/// `mailto` in their mail app. Settles once the system has answered; business code 1006 when no
+/// app opens it.
+pub async fn open_url(url: impl Into<String>) -> crate::Result<()> {
+    use lingxia_platform::traits::links::{Links, OpenUrlRequest, OpenUrlTarget};
+
+    crate::runtime::platform()?
+        .open_url(OpenUrlRequest {
+            owner_appid: String::new(),
+            owner_session_id: 0,
+            url: url.into(),
+            target: OpenUrlTarget::External,
+        })
+        .await
+        .map(drop)
+}
+
 /// Requests host app termination through the active platform runtime.
 pub fn exit() -> crate::Result<()> {
     crate::bootstrap::teardown_runner_display_language_session();

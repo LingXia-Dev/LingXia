@@ -37,6 +37,8 @@ use windows::Win32::Graphics::Gdi::{BeginPaint, DT_CENTER, EndPaint, PAINTSTRUCT
 use windows::Win32::Graphics::Gdi::{ExcludeClipRect, HDC, InvalidateRect};
 #[cfg(feature = "terminal-runtime")]
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+#[cfg(feature = "terminal-runtime")]
+use windows::Win32::UI::Input::KeyboardAndMouse::GetFocus;
 use windows::Win32::UI::Input::KeyboardAndMouse::{SetFocus, VK_ESCAPE, VK_RETURN};
 use windows::Win32::UI::WindowsAndMessaging::{
     self, ES_AUTOHSCROLL, WINDOW_EX_STYLE, WINDOW_STYLE, WNDPROC,
@@ -50,14 +52,23 @@ use windows::Win32::{
 };
 use windows::core::{PCWSTR, w};
 
+use crate::dpi::px;
+
 /// Commit callback of an inline edit; receives the final text on Enter or
 /// focus loss. Runs on the host window's UI thread.
 pub type InlineEditCommit = Arc<dyn Fn(String) + Send + Sync>;
 
+/// How the find field searches.
+#[cfg(feature = "terminal-runtime")]
+type SearchOptions = lingxia_terminal::TerminalSearchOptions;
+#[cfg(not(feature = "terminal-runtime"))]
+#[derive(Clone, Copy, Default)]
+pub struct SearchOptions;
+
 /// Callbacks for the terminal's persistent find field. Text changes search
 /// immediately, Enter/Shift+Enter move between results, and Escape closes it.
 pub struct SearchEditCallbacks {
-    pub on_change: Arc<dyn Fn(String, bool, bool) + Send + Sync>,
+    pub on_change: Arc<dyn Fn(String, SearchOptions) + Send + Sync>,
     pub on_navigate: Arc<dyn Fn(i32) + Send + Sync>,
     pub on_close: Arc<dyn Fn() + Send + Sync>,
 }
@@ -74,14 +85,6 @@ const EC_RIGHTMARGIN: usize = 0x0002;
 #[cfg(feature = "terminal-runtime")]
 const SEARCH_OVERLAY_CLASS: PCWSTR = w!("LingXiaTerminalSearchOverlay");
 #[cfg(feature = "terminal-runtime")]
-const SEARCH_FIELD: RECT = RECT {
-    left: 12,
-    top: 9,
-    right: 157,
-    bottom: 37,
-};
-
-#[cfg(feature = "terminal-runtime")]
 struct SearchEditAppearance {
     background: COLORREF,
     foreground: COLORREF,
@@ -94,11 +97,11 @@ struct InlineEditState {
     original_proc: isize,
     /// Raw handle of the host (parent) window.
     host: isize,
+    slot: EditSlot,
     on_commit: Option<InlineEditCommit>,
     search: Option<SearchEditCallbacks>,
     search_overlay: isize,
-    search_case_sensitive: bool,
-    search_whole_word: bool,
+    search_options: SearchOptions,
     #[cfg(feature = "terminal-runtime")]
     search_active: Option<usize>,
     #[cfg(feature = "terminal-runtime")]
@@ -111,12 +114,21 @@ struct InlineEditState {
     finished: bool,
 }
 
-/// Active inline edits: host window handle -> (edit handle, rect in host
-/// client coordinates). One edit per host; starting a new one replaces the
-/// previous control.
-static ACTIVE_EDITS: OnceLock<Mutex<HashMap<isize, (isize, RECT)>>> = OnceLock::new();
+/// The two editors a host can show at once. A search stays open while a title is renamed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum EditSlot {
+    Inline,
+    #[cfg_attr(not(feature = "terminal-runtime"), allow(dead_code))]
+    Search,
+}
 
-fn active_edits() -> std::sync::MutexGuard<'static, HashMap<isize, (isize, RECT)>> {
+/// Active edits: (host window handle, slot) -> (edit handle, rect in host
+/// client coordinates). Starting a new edit replaces the one in its slot.
+type ActiveEdits = HashMap<(isize, EditSlot), (isize, RECT)>;
+
+static ACTIVE_EDITS: OnceLock<Mutex<ActiveEdits>> = OnceLock::new();
+
+fn active_edits() -> std::sync::MutexGuard<'static, ActiveEdits> {
     ACTIVE_EDITS
         .get_or_init(|| Mutex::new(HashMap::new()))
         .lock()
@@ -124,18 +136,23 @@ fn active_edits() -> std::sync::MutexGuard<'static, HashMap<isize, (isize, RECT)
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// Clips the host's active inline-edit rect out of `hdc` so chrome
-/// repaints leave the EDIT child's pixels alone. No-op when no edit is
-/// active on `host`.
+#[cfg(feature = "terminal-runtime")]
+fn active_search(host: HWND) -> Option<HWND> {
+    active_edits()
+        .get(&(host.0 as isize, EditSlot::Search))
+        .map(|(edit, _)| HWND(*edit as *mut _))
+}
+
+/// Clips the host's active edit rects out of `hdc` so chrome repaints leave
+/// the EDIT children's pixels alone. No-op when no edit is active on `host`.
 pub(super) fn exclude_active_inline_edit(hdc: HDC, host: HWND) {
-    let rect = active_edits()
-        .get(&(host.0 as isize))
-        .map(|(_, rect)| *rect);
-    let Some(rect) = rect else {
-        return;
-    };
-    unsafe {
-        let _ = ExcludeClipRect(hdc, rect.left, rect.top, rect.right, rect.bottom);
+    let edits = active_edits();
+    for slot in [EditSlot::Inline, EditSlot::Search] {
+        if let Some((_, rect)) = edits.get(&(host.0 as isize, slot)) {
+            unsafe {
+                let _ = ExcludeClipRect(hdc, rect.left, rect.top, rect.right, rect.bottom);
+            }
+        }
     }
 }
 
@@ -148,7 +165,7 @@ pub fn begin_inline_edit(
     initial_text: &str,
     on_commit: InlineEditCommit,
 ) -> bool {
-    begin_inline_edit_impl(host_hwnd, rect, initial_text, on_commit, true)
+    begin_inline_edit_impl(host_hwnd, rect, initial_text, on_commit, EditSlot::Inline)
 }
 
 fn begin_inline_edit_impl(
@@ -156,21 +173,18 @@ fn begin_inline_edit_impl(
     rect: RECT,
     initial_text: &str,
     on_commit: InlineEditCommit,
-    focus_immediately: bool,
+    slot: EditSlot,
 ) -> bool {
-    // Replace any previous edit on this host; destroying it commits it
-    // through its own kill-focus path before the new control appears.
-    let previous = active_edits()
-        .get(&(host_hwnd.0 as isize))
-        .map(|(edit, _)| *edit);
+    // Replace any previous edit in this slot, committing it before the new
+    // control appears.
+    let key = (host_hwnd.0 as isize, slot);
+    let previous = active_edits().get(&key).map(|(edit, _)| *edit);
     if let Some(previous) = previous {
-        unsafe {
-            let _ = WindowsAndMessaging::DestroyWindow(HWND(previous as *mut _));
-        }
+        finish_inline_edit(HWND(previous as *mut _), true, false);
     }
 
-    let width = (rect.right - rect.left).max(48);
-    let height = (rect.bottom - rect.top).max(16);
+    let width = (rect.right - rect.left).max(px(48));
+    let height = (rect.bottom - rect.top).max(px(16));
     let text: Vec<u16> = initial_text
         .encode_utf16()
         .chain(std::iter::once(0))
@@ -226,11 +240,11 @@ fn begin_inline_edit_impl(
     let state = Box::new(InlineEditState {
         original_proc,
         host: host_hwnd.0 as isize,
+        slot,
         on_commit: Some(on_commit),
         search: None,
         search_overlay: 0,
-        search_case_sensitive: false,
-        search_whole_word: false,
+        search_options: Default::default(),
         #[cfg(feature = "terminal-runtime")]
         search_active: None,
         #[cfg(feature = "terminal-runtime")]
@@ -249,7 +263,7 @@ fn begin_inline_edit_impl(
     }
 
     active_edits().insert(
-        host_hwnd.0 as isize,
+        key,
         (
             edit.0 as isize,
             RECT {
@@ -277,7 +291,7 @@ fn begin_inline_edit_impl(
                 | WindowsAndMessaging::SWP_NOACTIVATE
                 | WindowsAndMessaging::SWP_SHOWWINDOW,
         );
-        if focus_immediately {
+        if slot == EditSlot::Inline {
             let _ = SetFocus(Some(edit));
             // Select-all so typing replaces the previous title outright.
             let _ = WindowsAndMessaging::SendMessageW(
@@ -302,17 +316,20 @@ pub fn begin_search_edit(
 ) -> bool {
     // Create the native editor without focusing it until the self-painted card
     // is above it; otherwise its focus transition can race the first frame.
-    let started = begin_inline_edit_impl(host_hwnd, rect, initial_text, Arc::new(|_| {}), false);
+    let started = begin_inline_edit_impl(
+        host_hwnd,
+        rect,
+        initial_text,
+        Arc::new(|_| {}),
+        EditSlot::Search,
+    );
     if !started {
         return false;
     }
-    let edit = active_edits()
-        .get(&(host_hwnd.0 as isize))
-        .map(|(edit, _)| *edit);
-    let Some(edit) = edit else {
+    let Some(edit) = active_search(host_hwnd) else {
         return false;
     };
-    let state = inline_edit_state(HWND(edit as *mut _));
+    let state = inline_edit_state(edit);
     if state.is_null() {
         return false;
     }
@@ -336,18 +353,11 @@ pub fn begin_search_edit(
             });
         }
 
-        let margin = 10isize | (10isize << 16);
-        let _ = WindowsAndMessaging::SendMessageW(
-            HWND(edit as *mut _),
-            EM_SETMARGINS,
-            Some(WPARAM(EC_LEFTMARGIN | EC_RIGHTMARGIN)),
-            Some(LPARAM(margin)),
-        );
-        let (_, rect) = active_edits()
-            .get(&(host_hwnd.0 as isize))
-            .copied()
-            .unwrap_or((edit, RECT::default()));
-        if let Some(overlay) = create_search_overlay(host_hwnd, HWND(edit as *mut _), rect) {
+        set_search_margins(edit);
+        let rect = active_edits()
+            .get(&(host_hwnd.0 as isize, EditSlot::Search))
+            .map_or(rect, |(_, rect)| *rect);
+        if let Some(overlay) = create_search_overlay(host_hwnd, edit, rect) {
             (*state).search_overlay = overlay.0 as isize;
             // Keep EDIT as a host sibling behind the self-painted card. It
             // retains native keyboard, selection, clipboard and IME behavior;
@@ -362,10 +372,88 @@ pub fn begin_search_edit(
                 rect.bottom - rect.top,
                 WindowsAndMessaging::SWP_NOACTIVATE | WindowsAndMessaging::SWP_SHOWWINDOW,
             );
-            let _ = SetFocus(Some(HWND(edit as *mut _)));
+            let _ = SetFocus(Some(edit));
         }
     }
     true
+}
+
+#[cfg(feature = "terminal-runtime")]
+fn set_search_margins(edit: HWND) {
+    let margin = px(10) as isize;
+    unsafe {
+        let _ = WindowsAndMessaging::SendMessageW(
+            edit,
+            EM_SETMARGINS,
+            Some(WPARAM(EC_LEFTMARGIN | EC_RIGHTMARGIN)),
+            Some(LPARAM(margin | (margin << 16))),
+        );
+    }
+}
+
+/// Keeps an open search over `rect` as the terminal under it moves or changes scale.
+#[cfg(feature = "terminal-runtime")]
+pub(crate) fn move_search_edit(host: HWND, rect: RECT) {
+    let edit = {
+        let mut edits = active_edits();
+        let Some((edit, current)) = edits.get_mut(&(host.0 as isize, EditSlot::Search)) else {
+            return;
+        };
+        if *current == rect {
+            return;
+        }
+        *current = rect;
+        HWND(*edit as *mut _)
+    };
+    let state = inline_edit_state(edit);
+    let overlay = unsafe { state.as_ref() }.map_or(0, |state| state.search_overlay);
+    let font = super::chrome::chrome_text_font();
+    unsafe {
+        if !font.is_invalid() {
+            let _ = WindowsAndMessaging::SendMessageW(
+                edit,
+                WindowsAndMessaging::WM_SETFONT,
+                Some(WPARAM(font.0 as usize)),
+                Some(LPARAM(0)),
+            );
+        }
+        for window in [edit, HWND(overlay as *mut _)] {
+            if window.0.is_null() {
+                continue;
+            }
+            let _ = WindowsAndMessaging::SetWindowPos(
+                window,
+                None,
+                rect.left,
+                rect.top,
+                rect.right - rect.left,
+                rect.bottom - rect.top,
+                WindowsAndMessaging::SWP_NOACTIVATE | WindowsAndMessaging::SWP_NOZORDER,
+            );
+            let _ = InvalidateRect(Some(window), None, false);
+        }
+    }
+    set_search_margins(edit);
+}
+
+/// Returns to an open search with its query selected. `false` when none is open.
+#[cfg(feature = "terminal-runtime")]
+pub(crate) fn focus_search_edit(host: HWND) -> bool {
+    let Some(edit) = active_search(host) else {
+        return false;
+    };
+    unsafe {
+        let _ = SetFocus(Some(edit));
+    }
+    select_all(edit);
+    true
+}
+
+fn select_all(edit: HWND) {
+    unsafe {
+        let _ =
+            WindowsAndMessaging::SendMessageW(edit, EM_SETSEL, Some(WPARAM(0)), Some(LPARAM(-1)));
+    }
 }
 
 #[cfg(feature = "terminal-runtime")]
@@ -414,10 +502,11 @@ fn search_control_word(index: usize) -> Option<lingxia_logic::I18nKey> {
     Some(match index {
         1 => I18nKey::TerminalSearchCase,
         2 => I18nKey::TerminalSearchWord,
-        4 => I18nKey::TerminalSearchPrevious,
-        5 => I18nKey::TerminalSearchNext,
-        6 => I18nKey::TerminalSearchClear,
-        7 => I18nKey::TerminalSearchClose,
+        3 => I18nKey::TerminalMatchRegex,
+        5 => I18nKey::TerminalSearchPrevious,
+        6 => I18nKey::TerminalSearchNext,
+        7 => I18nKey::TerminalSearchClear,
+        8 => I18nKey::TerminalSearchClose,
         _ => return None,
     })
 }
@@ -432,7 +521,7 @@ const SEARCH_TOOLTIPS: PCWSTR = w!("LingXiaSearchTooltips");
 fn add_search_tooltips(overlay: HWND) {
     use windows::Win32::UI::Controls::{
         ICC_BAR_CLASSES, INITCOMMONCONTROLSEX, InitCommonControlsEx, TOOLTIPS_CLASSW, TTF_SUBCLASS,
-        TTM_ADDTOOLW, TTS_ALWAYSTIP, TTS_NOPREFIX, TTTOOLINFOW,
+        TTM_ADDTOOLW, TTS_ALWAYSTIP, TTS_NOPREFIX,
     };
     unsafe {
         let _ = InitCommonControlsEx(&INITCOMMONCONTROLSEX {
@@ -460,21 +549,52 @@ fn add_search_tooltips(overlay: HWND) {
             SEARCH_TOOLTIPS,
             Some(windows::Win32::Foundation::HANDLE(tooltips.0)),
         );
-        for index in (1..8).filter(|index| search_control_word(*index).is_some()) {
-            let tool = TTTOOLINFOW {
-                // Without the last field, which the older library refuses.
-                cbSize: std::mem::offset_of!(TTTOOLINFOW, lpReserved) as u32,
-                uFlags: TTF_SUBCLASS,
-                hwnd: overlay,
-                uId: index,
-                rect: search_control_rect(index),
-                // Asked for each time, so it is in the language of the moment.
-                lpszText: windows::core::PWSTR(-1isize as *mut u16),
-                ..Default::default()
-            };
+        for mut tool in search_tools(overlay) {
+            tool.uFlags = TTF_SUBCLASS;
+            // Asked for each time, so it is in the language of the moment.
+            tool.lpszText = windows::core::PWSTR(-1isize as *mut u16);
             WindowsAndMessaging::SendMessageW(
                 tooltips,
                 TTM_ADDTOOLW,
+                None,
+                Some(LPARAM(&raw const tool as isize)),
+            );
+        }
+    }
+}
+
+/// The signs of the bar that have a hint, where they are at its present width.
+#[cfg(feature = "terminal-runtime")]
+fn search_tools(overlay: HWND) -> impl Iterator<Item = windows::Win32::UI::Controls::TTTOOLINFOW> {
+    use windows::Win32::UI::Controls::TTTOOLINFOW;
+    let mut client = RECT::default();
+    unsafe {
+        let _ = WindowsAndMessaging::GetClientRect(overlay, &mut client);
+    }
+    (1..9)
+        .filter(|index| search_control_word(*index).is_some())
+        .map(move |index| TTTOOLINFOW {
+            // Without the last field, which the older library refuses.
+            cbSize: std::mem::offset_of!(TTTOOLINFOW, lpReserved) as u32,
+            hwnd: overlay,
+            uId: index,
+            rect: search_control_rect(client.right, index),
+            ..Default::default()
+        })
+}
+
+/// The signs keep to the right end of the bar, so their hints move as its width changes.
+#[cfg(feature = "terminal-runtime")]
+fn move_search_tooltips(overlay: HWND) {
+    unsafe {
+        let tooltips = WindowsAndMessaging::GetPropW(overlay, SEARCH_TOOLTIPS);
+        if tooltips.is_invalid() {
+            return;
+        }
+        for tool in search_tools(overlay) {
+            WindowsAndMessaging::SendMessageW(
+                HWND(tooltips.0),
+                windows::Win32::UI::Controls::TTM_NEWTOOLRECTW,
                 None,
                 Some(LPARAM(&raw const tool as isize)),
             );
@@ -527,6 +647,8 @@ unsafe extern "system" fn search_overlay_proc(
     let edit = HWND(unsafe {
         WindowsAndMessaging::GetWindowLongPtrW(hwnd, WindowsAndMessaging::GWLP_USERDATA)
     } as *mut _);
+    let root = unsafe { WindowsAndMessaging::GetAncestor(hwnd, WindowsAndMessaging::GA_ROOT) };
+    let _scale = crate::dpi::enter_window_message(if root.0.is_null() { hwnd } else { root });
     match msg {
         WindowsAndMessaging::WM_ERASEBKGND => LRESULT(1),
         WindowsAndMessaging::WM_CTLCOLOREDIT => {
@@ -538,6 +660,10 @@ unsafe extern "system" fn search_overlay_proc(
         }
         WindowsAndMessaging::WM_NOTIFY => {
             answer_search_tooltip(lparam);
+            LRESULT(0)
+        }
+        WindowsAndMessaging::WM_SIZE => {
+            move_search_tooltips(hwnd);
             LRESULT(0)
         }
         WindowsAndMessaging::WM_DESTROY => {
@@ -557,54 +683,37 @@ unsafe extern "system" fn search_overlay_proc(
     }
 }
 
+/// The query field.
 #[cfg(feature = "terminal-runtime")]
-fn search_control_rect(index: usize) -> RECT {
-    const RECTS: [RECT; 8] = [
-        SEARCH_FIELD,
-        RECT {
-            left: 163,
-            top: 9,
-            right: 195,
-            bottom: 37,
-        },
-        RECT {
-            left: 199,
-            top: 9,
-            right: 231,
-            bottom: 37,
-        },
-        RECT {
-            left: 235,
-            top: 9,
-            right: 275,
-            bottom: 37,
-        },
-        RECT {
-            left: 279,
-            top: 9,
-            right: 305,
-            bottom: 37,
-        },
-        RECT {
-            left: 307,
-            top: 9,
-            right: 333,
-            bottom: 37,
-        },
-        RECT {
-            left: 339,
-            top: 9,
-            right: 365,
-            bottom: 37,
-        },
-        RECT {
-            left: 371,
-            top: 9,
-            right: 399,
-            bottom: 37,
-        },
+const SEARCH_FIELD: usize = 0;
+
+/// One part of the search card: the field, then its buttons left to right.
+#[cfg(feature = "terminal-runtime")]
+fn search_control_rect(width: i32, index: usize) -> RECT {
+    /// From the right end of the bar; the field has the rest.
+    const SPANS: [(i32, i32); 8] = [
+        (283, 251),
+        (247, 215),
+        (211, 179),
+        (175, 135),
+        (131, 105),
+        (103, 77),
+        (71, 45),
+        (39, 11),
     ];
-    RECTS[index]
+    let (left, right) = match index.checked_sub(1) {
+        Some(control) => {
+            let (left, right) = SPANS[control];
+            (width - px(left), width - px(right))
+        }
+        None => (px(12), width - px(289)),
+    };
+    RECT {
+        left,
+        top: px(9),
+        right,
+        bottom: px(37),
+    }
 }
 
 #[cfg(feature = "terminal-runtime")]
@@ -616,31 +725,31 @@ fn paint_search_overlay(hwnd: HWND, edit: HWND) {
         let _ = WindowsAndMessaging::GetClientRect(hwnd, &mut client);
     }
     let chrome = super::terminal_grid::surface_chrome();
+    let field = search_control_rect(client.right, SEARCH_FIELD);
     super::chrome::fill_round_rect_aa(
         hdc,
         client,
-        11,
+        px(11),
         blend_rgb(chrome.header, chrome.surface, 70),
     );
     super::chrome::stroke_round_rect_aa(
         hdc,
         client,
-        11,
+        px(11),
         blend_rgb(chrome.separator, chrome.text, 80),
     );
     super::chrome::fill_round_rect_aa(
         hdc,
-        SEARCH_FIELD,
-        8,
+        field,
+        px(8),
         blend_rgb(chrome.surface, chrome.header, 76),
     );
     let state = inline_edit_state(edit);
     if let Some(state) = unsafe { state.as_ref() } {
         let query_rect = RECT {
-            left: SEARCH_FIELD.left + 10,
-            top: SEARCH_FIELD.top,
-            right: SEARCH_FIELD.right - 6,
-            bottom: SEARCH_FIELD.bottom,
+            left: field.left + px(10),
+            right: field.right - px(6),
+            ..field
         };
         super::chrome::draw_text_antialiased(
             hdc,
@@ -649,19 +758,24 @@ fn paint_search_overlay(hwnd: HWND, edit: HWND) {
             chrome.text,
             windows::Win32::Graphics::Gdi::DT_LEFT,
         );
-        for (index, label) in ["Aa", "ab", "", "↑", "↓", "⌫", "×"].into_iter().enumerate() {
-            let rect = search_control_rect(index + 1);
-            let selected = (index == 0 && state.search_case_sensitive)
-                || (index == 1 && state.search_whole_word);
+        for (index, label) in ["Aa", "ab", ".*", "", "↑", "↓", "⌫", "×"]
+            .into_iter()
+            .enumerate()
+        {
+            let rect = search_control_rect(client.right, index + 1);
+            let options = state.search_options;
+            let selected = [options.case_sensitive, options.whole_word, options.regex]
+                .get(index)
+                .is_some_and(|on| *on);
             if selected {
                 super::chrome::fill_round_rect_aa(
                     hdc,
                     rect,
-                    7,
+                    px(7),
                     blend_rgb(chrome.text, chrome.surface, 22),
                 );
             }
-            let text = if index == 2 {
+            let text = if index == 3 {
                 match (state.search_active, state.search_total) {
                     (Some(active), total) if total > 0 => format!("{}/{}", active + 1, total),
                     (_, 0) => "0/0".to_string(),
@@ -690,8 +804,12 @@ fn paint_search_overlay(hwnd: HWND, edit: HWND) {
 
 #[cfg(feature = "terminal-runtime")]
 fn handle_search_overlay_click(hwnd: HWND, edit: HWND, point: (i32, i32)) {
-    let hit = (1..8).find(|index| {
-        let rect = search_control_rect(*index);
+    let mut client = RECT::default();
+    unsafe {
+        let _ = WindowsAndMessaging::GetClientRect(hwnd, &mut client);
+    }
+    let hit = (1..9).find(|index| {
+        let rect = search_control_rect(client.right, *index);
         point.0 >= rect.left && point.0 < rect.right && point.1 >= rect.top && point.1 < rect.bottom
     });
     let state = inline_edit_state(edit);
@@ -699,29 +817,31 @@ fn handle_search_overlay_click(hwnd: HWND, edit: HWND, point: (i32, i32)) {
         return;
     };
     match hit {
-        Some(1) => {
-            state.search_case_sensitive = !state.search_case_sensitive;
+        Some(option @ 1..=3) => {
+            let options = &mut state.search_options;
+            let option = match option {
+                1 => &mut options.case_sensitive,
+                2 => &mut options.whole_word,
+                _ => &mut options.regex,
+            };
+            *option = !*option;
             notify_search_changed_force(edit, state);
         }
-        Some(2) => {
-            state.search_whole_word = !state.search_whole_word;
-            notify_search_changed_force(edit, state);
-        }
-        Some(4) => {
+        Some(5) => {
             if let Some(search) = state.search.as_ref() {
                 (search.on_navigate)(-1);
             }
         }
-        Some(5) => {
+        Some(6) => {
             if let Some(search) = state.search.as_ref() {
                 (search.on_navigate)(1);
             }
         }
-        Some(6) => unsafe {
+        Some(7) => unsafe {
             let _ = WindowsAndMessaging::SetWindowTextW(edit, w!(""));
             notify_search_changed_force(edit, state);
         },
-        Some(7) => {
+        Some(8) => {
             finish_inline_edit(edit, false, true);
             return;
         }
@@ -739,11 +859,10 @@ pub(crate) fn update_search_status(host: HWND, status: (Option<usize>, u64)) {
     lingxia_windows_contract::post_to_window_thread(
         host,
         Box::new(move || {
-            let edit = active_edits().get(&host).map(|entry| entry.0);
-            let Some(edit) = edit else {
+            let Some(edit) = active_search(HWND(host as *mut _)) else {
                 return;
             };
-            let state = inline_edit_state(HWND(edit as *mut _));
+            let state = inline_edit_state(edit);
             if let Some(state) = unsafe { state.as_mut() } {
                 state.search_active = status.0;
                 state.search_total = status.1;
@@ -761,17 +880,13 @@ pub(crate) fn update_search_status(host: HWND, status: (Option<usize>, u64)) {
 /// Close the persistent search popover owned by `host`. Returns whether an
 /// active search was handled, so the terminal does not also receive Escape.
 #[cfg(feature = "terminal-runtime")]
-pub(crate) fn close_search_edit(host: HWND) -> bool {
-    let edit = active_edits().get(&(host.0 as isize)).map(|entry| entry.0);
-    let Some(edit) = edit else {
+pub(crate) fn close_search_edit(host: HWND, refocus_host: bool) -> bool {
+    let Some(edit) = active_search(host) else {
         return false;
     };
-    let edit = HWND(edit as *mut _);
-    let state = inline_edit_state(edit);
-    if unsafe { state.as_ref() }.is_none_or(|state| state.search.is_none()) {
-        return false;
-    }
-    finish_inline_edit(edit, false, true);
+    // Destroying the focused edit would leave the window without keyboard focus.
+    let focused = unsafe { GetFocus() } == edit;
+    finish_inline_edit(edit, false, refocus_host || focused);
     true
 }
 
@@ -835,9 +950,7 @@ fn notify_search_changed(hwnd: HWND, state: *mut InlineEditState) {
         }
     }
     if let Some(search) = unsafe { (*state).search.as_ref() } {
-        (search.on_change)(text, unsafe { (*state).search_case_sensitive }, unsafe {
-            (*state).search_whole_word
-        });
+        (search.on_change)(text, unsafe { (*state).search_options });
     }
 }
 
@@ -846,7 +959,7 @@ fn notify_search_changed_force(hwnd: HWND, state: &mut InlineEditState) {
     let text = inline_edit_text(hwnd);
     state.last_search_text = Some(text.clone());
     if let Some(search) = state.search.as_ref() {
-        (search.on_change)(text, state.search_case_sensitive, state.search_whole_word);
+        (search.on_change)(text, state.search_options);
     }
     if state.search_overlay != 0 {
         unsafe {
@@ -928,6 +1041,20 @@ unsafe extern "system" fn inline_edit_proc(
             finish_inline_edit(hwnd, false, true);
             return LRESULT(0);
         }
+        // Ctrl+F in the field selects the query, as it does from the terminal.
+        WindowsAndMessaging::WM_KEYDOWN
+            if wparam.0 == 0x46
+                && unsafe { (*state).search.is_some() }
+                && unsafe {
+                    windows::Win32::UI::Input::KeyboardAndMouse::GetKeyState(
+                        windows::Win32::UI::Input::KeyboardAndMouse::VK_CONTROL.0 as i32,
+                    ) < 0
+                } =>
+        {
+            select_all(hwnd);
+            return LRESULT(0);
+        }
+        WindowsAndMessaging::WM_CHAR if wparam.0 == 0x06 => return LRESULT(0),
         // Swallow the translated Enter/Esc characters (message beep).
         WindowsAndMessaging::WM_CHAR if wparam.0 == 0x0d || wparam.0 == 0x1b => {
             return LRESULT(0);
@@ -963,11 +1090,12 @@ unsafe extern "system" fn inline_edit_proc(
             let host = HWND(state.host as *mut _);
             {
                 let mut edits = active_edits();
+                let key = (state.host, state.slot);
                 if edits
-                    .get(&state.host)
+                    .get(&key)
                     .is_some_and(|(edit, _)| *edit == hwnd.0 as isize)
                 {
-                    edits.remove(&state.host);
+                    edits.remove(&key);
                 }
             }
             unsafe {
@@ -1036,9 +1164,8 @@ mod tests {
         found
     }
 
-    #[test]
-    fn a_closed_search_leaves_no_tooltip_window_behind() {
-        let host = unsafe {
+    fn host_window() -> HWND {
+        unsafe {
             WindowsAndMessaging::CreateWindowExW(
                 WINDOW_EX_STYLE::default(),
                 w!("STATIC"),
@@ -1054,7 +1181,12 @@ mod tests {
                 None,
             )
         }
-        .unwrap();
+        .unwrap()
+    }
+
+    #[test]
+    fn a_closed_search_leaves_no_tooltip_window_behind() {
+        let host = host_window();
         let rect = RECT {
             right: 408,
             bottom: 46,
@@ -1066,6 +1198,52 @@ mod tests {
             unsafe { WindowsAndMessaging::DestroyWindow(overlay) }.unwrap();
             assert_eq!(tooltip_windows(), 0);
         }
+        unsafe { WindowsAndMessaging::DestroyWindow(host) }.unwrap();
+    }
+
+    #[test]
+    fn the_hints_of_the_search_bar_stay_on_their_buttons() {
+        let host = host_window();
+        let _scale = crate::dpi::enter_window_message(host);
+        let rect = RECT {
+            right: 408,
+            bottom: 46,
+            ..Default::default()
+        };
+        let overlay = create_search_overlay(host, HWND::default(), rect).unwrap();
+        let hints = || {
+            let tooltips = unsafe { WindowsAndMessaging::GetPropW(overlay, SEARCH_TOOLTIPS) };
+            search_tools(overlay)
+                .map(|mut tool| {
+                    tool.rect = RECT::default();
+                    unsafe {
+                        WindowsAndMessaging::SendMessageW(
+                            HWND(tooltips.0),
+                            windows::Win32::UI::Controls::TTM_GETTOOLINFOW,
+                            None,
+                            Some(LPARAM(&raw mut tool as isize)),
+                        );
+                    }
+                    (tool.uId, tool.rect)
+                })
+                .collect::<Vec<_>>()
+        };
+        let buttons =
+            |width| [1, 2, 3, 5, 6, 7, 8].map(|index| (index, search_control_rect(width, index)));
+        assert_eq!(hints(), buttons(408));
+        unsafe {
+            WindowsAndMessaging::SetWindowPos(
+                overlay,
+                None,
+                0,
+                0,
+                330,
+                46,
+                WindowsAndMessaging::SWP_NOACTIVATE | WindowsAndMessaging::SWP_NOZORDER,
+            )
+        }
+        .unwrap();
+        assert_eq!(hints(), buttons(330));
         unsafe { WindowsAndMessaging::DestroyWindow(host) }.unwrap();
     }
 }

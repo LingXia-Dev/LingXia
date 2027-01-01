@@ -14,6 +14,10 @@ use super::RasterizedGlyph;
 /// Atlas texture side in texels (2048x2048 holds Retina 2x/3x CJK + Nerd Font sets).
 pub const ATLAS_SIDE: u32 = 2048;
 
+/// Texel rows a new atlas holds. A full atlas is 16 MB twice over (here and on the GPU) for
+/// every terminal, and most show a few hundred glyphs.
+const INITIAL_ROWS: u32 = 256;
+
 /// Atlas style namespace reserved for procedurally drawn sprites, chosen past
 /// the four font face slots (`0..4`) so sprite keys never collide with glyphs.
 pub const SPRITE_STYLE: usize = 4;
@@ -57,8 +61,8 @@ impl Default for GlyphAtlas {
 impl GlyphAtlas {
     pub fn new() -> Self {
         let mut atlas = Self {
-            pixels: vec![0; (ATLAS_SIDE * ATLAS_SIDE * 4) as usize],
-            dirty_rows: Some((0, ATLAS_SIDE)),
+            pixels: vec![0; (ATLAS_SIDE * INITIAL_ROWS * 4) as usize],
+            dirty_rows: Some((0, INITIAL_ROWS)),
             overflowed: false,
             shelf_x: 0,
             shelf_y: 0,
@@ -76,7 +80,13 @@ impl GlyphAtlas {
         self.solid_uv
     }
 
-    /// Premultiplied BGRA8 texel buffer (`ATLAS_SIDE * ATLAS_SIDE * 4` bytes).
+    /// Texel rows the atlas holds now, at most [`ATLAS_SIDE`]. UVs stay relative to
+    /// `ATLAS_SIDE`, so quads built before it grows remain right.
+    pub fn rows(&self) -> u32 {
+        (self.pixels.len() / (ATLAS_SIDE * 4) as usize) as u32
+    }
+
+    /// Premultiplied BGRA8 texel buffer (`ATLAS_SIDE * rows() * 4` bytes).
     pub fn pixels(&self) -> &[u8] {
         &self.pixels
     }
@@ -112,13 +122,13 @@ impl GlyphAtlas {
     /// Drop every cached sprite — called when font metrics/family change or on
     /// frame-boundary overflow recovery.
     pub fn reset(&mut self) {
-        self.pixels.fill(0);
+        self.pixels = vec![0; (ATLAS_SIDE * INITIAL_ROWS * 4) as usize];
         self.sprites.clear();
         self.shelf_x = 0;
         self.shelf_y = 0;
         self.shelf_height = 0;
         self.overflowed = false;
-        self.dirty_rows = Some((0, ATLAS_SIDE));
+        self.dirty_rows = Some((0, INITIAL_ROWS));
         self.reserve_solid();
     }
 
@@ -167,6 +177,13 @@ impl GlyphAtlas {
             self.overflowed = true;
             return None;
         }
+        let bottom = next_y + raster.height;
+        if bottom > self.rows() {
+            let rows = bottom.next_power_of_two().min(ATLAS_SIDE);
+            self.pixels.resize((ATLAS_SIDE * rows * 4) as usize, 0);
+            // The larger texture starts out empty.
+            self.dirty_rows = Some((0, rows));
+        }
         self.shelf_x = next_x + raster.width + 1;
         self.shelf_y = next_y;
         self.shelf_height = next_height.max(raster.height + 1);
@@ -212,7 +229,7 @@ mod tests {
     #[test]
     fn reserves_opaque_solid_texel_at_origin() {
         let mut atlas = GlyphAtlas::new();
-        assert_eq!(atlas.take_dirty_rows(), Some(0..ATLAS_SIDE));
+        assert_eq!(atlas.take_dirty_rows(), Some(0..INITIAL_ROWS));
         assert_eq!(atlas.take_dirty_rows(), None);
         assert_eq!(&atlas.pixels()[..4], &[0xff, 0xff, 0xff, 0xff]);
         let uv = atlas.solid_uv();
@@ -238,6 +255,31 @@ mod tests {
         assert_eq!(atlas.sprite(42, 0), Some(Some(sprite)));
         assert_eq!(atlas.sprite(42, 1), None);
         assert_eq!(atlas.take_dirty_rows(), Some(0..12));
+    }
+
+    #[test]
+    fn grows_when_the_glyphs_need_it_and_keeps_those_it_has() {
+        let mut atlas = GlyphAtlas::new();
+        let raster = RasterizedGlyph {
+            width: 1000,
+            height: 200,
+            left: 0,
+            top: 0,
+            colored: false,
+            pixels: vec![0xaa; 1000 * 200 * 4],
+        };
+        let first = atlas.insert_sprite(1, 0, Some(&raster)).expect("fits");
+        assert_eq!(atlas.rows(), INITIAL_ROWS);
+        let _ = atlas.take_dirty_rows();
+        for glyph in 2..=3 {
+            atlas.insert_sprite(glyph, 0, Some(&raster)).expect("fits");
+        }
+        assert_eq!(atlas.rows(), 512);
+        assert_eq!(atlas.take_dirty_rows(), Some(0..512));
+        assert_eq!(atlas.sprite(1, 0), Some(Some(first)));
+        assert_eq!(atlas.pixels()[(2 * 4) + 3], 0xaa);
+        atlas.reset();
+        assert_eq!(atlas.rows(), INITIAL_ROWS);
     }
 
     #[test]

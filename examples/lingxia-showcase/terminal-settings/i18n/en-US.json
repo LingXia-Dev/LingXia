@@ -95,6 +95,14 @@
     "defaultMessage": "{name}, {source}",
     "description": "Accessible name of a scheme card. name = scheme name, source = Built in, Imported or its author."
   },
+  "appearance.readable": {
+    "defaultMessage": "Adjust colors that are hard to read",
+    "description": "Switch label."
+  },
+  "appearance.readableHint": {
+    "defaultMessage": "Makes text lighter or darker where a program chose a color too close to the background.",
+    "description": "Under Adjust colors that are hard to read."
+  },
   "type.title": {
     "defaultMessage": "Type",
     "description": "Heading of the font section."
@@ -155,6 +163,106 @@
     "defaultMessage": "Shape sequences such as != and =>.",
     "description": "Under Ligatures."
   },
+  "behavior.title": {
+    "defaultMessage": "Behavior",
+    "description": "Section title."
+  },
+  "behavior.cursor": {
+    "defaultMessage": "Cursor",
+    "description": "Label of the cursor shape choice."
+  },
+  "behavior.cursorHint": {
+    "defaultMessage": "Programs that set their own keep it.",
+    "description": "Under Cursor."
+  },
+  "behavior.cursorBlock": {
+    "defaultMessage": "Block",
+    "description": "Cursor shape that fills the cell."
+  },
+  "behavior.cursorBar": {
+    "defaultMessage": "Bar",
+    "description": "Cursor shape: a vertical line."
+  },
+  "behavior.cursorUnderline": {
+    "defaultMessage": "Underline",
+    "description": "Cursor shape: a line under the character."
+  },
+  "behavior.cursorBlinking": {
+    "defaultMessage": "Blinking cursor",
+    "description": "Switch label."
+  },
+  "behavior.scrollback": {
+    "defaultMessage": "Scrollback lines",
+    "description": "How many lines above the screen are kept."
+  },
+  "behavior.scrollbackHint": {
+    "defaultMessage": "For terminals opened from now on.",
+    "description": "Under Scrollback lines."
+  },
+  "behavior.scrollbackFewer": {
+    "defaultMessage": "Fewer lines",
+    "description": "Accessible name of the button that lowers the number."
+  },
+  "behavior.scrollbackMore": {
+    "defaultMessage": "More lines",
+    "description": "Accessible name of the button that raises the number."
+  },
+  "behavior.scrollbackRange": {
+    "defaultMessage": "Enter 0 to 100,000.",
+    "description": "Error under an invalid number of lines."
+  },
+  "behavior.copyOnSelect": {
+    "defaultMessage": "Copy on select",
+    "description": "Switch label."
+  },
+  "behavior.copyOnSelectHint": {
+    "defaultMessage": "Selecting text copies it at once.",
+    "description": "Under Copy on select."
+  },
+  "behavior.restoreTabs": {
+    "defaultMessage": "Restore tabs",
+    "description": "Switch label."
+  },
+  "behavior.restoreTabsHint": {
+    "defaultMessage": "After a restart the tabs, panes and their text come back. They are stored on this device; programs do not go on running.",
+    "description": "Under Restore tabs."
+  },
+  "notifications.title": {
+    "defaultMessage": "Notifications",
+    "description": "Section title."
+  },
+  "notifications.programs": {
+    "defaultMessage": "Notifications from programs",
+    "description": "Switch label."
+  },
+  "notifications.programsHint": {
+    "defaultMessage": "Shown while you are not in that terminal.",
+    "description": "Under Notifications from programs."
+  },
+  "notifications.longCommands": {
+    "defaultMessage": "When a long command ends",
+    "description": "Switch label."
+  },
+  "notifications.longCommandsHint": {
+    "defaultMessage": "For commands that took ten seconds or more.",
+    "description": "Under When a long command ends."
+  },
+  "notifications.bellSound": {
+    "defaultMessage": "Bell sound",
+    "description": "Switch label: the terminal bell is heard."
+  },
+  "keyboard.title": {
+    "defaultMessage": "Keyboard",
+    "description": "Heading of the keyboard section."
+  },
+  "keyboard.optionAsAlt": {
+    "defaultMessage": "Use Option as Alt",
+    "description": "Label of the Option key switch."
+  },
+  "keyboard.optionAsAltHint": {
+    "defaultMessage": "Shells and editors get their Alt shortcuts. Option no longer types characters such as ø and ∑.",
+    "description": "Under Use Option as Alt."
+  },
   "windows.title": {
     "defaultMessage": "Windows",
     "description": "Heading of the Windows-only section."
@@ -200,7 +308,7 @@
     "description": "Title of the reset confirmation dialog."
   },
   "reset.confirmMessage": {
-    "defaultMessage": "Your font, size, line height, ligatures and color schemes go back to what this product ships. Imported schemes stay installed.",
+    "defaultMessage": "Every terminal setting goes back to what this product ships. Imported schemes stay installed.",
     "description": "Body of the reset confirmation dialog."
   },
   "reset.confirm": {

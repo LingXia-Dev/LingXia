@@ -33,6 +33,9 @@ use lingxia_terminal::gpu::{
 /// Slots `0..STYLES` are the terminal font's own weights.
 const STYLES: usize = 4;
 
+/// Runs kept shaped: several screens of distinct text.
+const MAX_SHAPED_RUNS: usize = 4096;
+
 pub(super) struct Fonts {
     factory: IDWriteFactory,
     collection: IDWriteFontCollection,
@@ -179,6 +182,10 @@ impl Fonts {
             let mut glyphs = to_cells(&placed, cell_of, style);
             for (glyph, placed) in glyphs.iter_mut().zip(&placed) {
                 glyph.slot = self.slot_for(placed.face.as_ref(), style);
+            }
+            // Logs never repeat themselves, so without a bound every line would be kept.
+            if self.shaped.len() >= MAX_SHAPED_RUNS {
+                self.shaped.clear();
             }
             self.shaped.insert(key.clone(), glyphs);
         }

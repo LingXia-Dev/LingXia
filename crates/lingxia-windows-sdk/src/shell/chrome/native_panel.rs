@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::dpi::px;
+use lingxia_windows_contract::WindowsHostPanelTabStatus;
 use windows::Win32::Graphics::Gdi::{RestoreDC, SaveDC};
 
 /// Restores the DC's saved state (clip region included) on drop, so the
@@ -177,6 +178,16 @@ pub(super) fn terminal_header_rects(
     }
 }
 
+/// The panel and tab a press on `command` lands on.
+pub(crate) fn terminal_tab_drag_source(command: &WindowsChromeCommand) -> Option<(String, u64)> {
+    if command.id != command_id::NATIVE_PANEL_TAB_CLICK {
+        return None;
+    }
+    let panel_id = command.payload.get("panel_id")?.as_str()?;
+    let tab_id = command.payload.get("tab_id")?.as_u64()?;
+    crate::shell::is_terminal_panel(panel_id).then(|| (panel_id.to_string(), tab_id))
+}
+
 /// Maps a point inside a terminal panel's header to its interactive
 /// elements; `None` for the header background and the terminal body.
 pub(super) fn terminal_header_hit_test(
@@ -199,9 +210,10 @@ pub(super) fn terminal_header_hit_test(
     if let Some(new_tab) = rects.new_tab
         && rect_contains(&new_tab, point)
     {
-        return Some(chrome_command(
-            command_id::NATIVE_PANEL_NEW_TAB,
-            serde_json::json!({ "panel_id": panel.panel_id.clone() }),
+        return Some(WindowsChromeHit::Command(
+            WindowsChromeCommand::new(command_id::NATIVE_PANEL_NEW_TAB)
+                .with_payload(serde_json::json!({ "panel_id": panel.panel_id.clone() }))
+                .with_focus(panel.panel_id.clone()),
         ));
     }
     for tab in &rects.tabs {
@@ -351,12 +363,24 @@ pub(super) fn draw_terminal_panel_content(
                 blend_rgb(chrome.text, chrome.header, 8),
             );
         }
-        let title = native
-            .tabs
-            .iter()
-            .find(|item| item.id == tab.tab_id)
-            .map(|item| item.title.as_str())
-            .unwrap_or_default();
+        let item = native.tabs.iter().find(|item| item.id == tab.tab_id);
+        let title = item.map(|item| item.title.as_str()).unwrap_or_default();
+        let mut title_rect = tab.title;
+        if let Some(progress) = item.and_then(|item| item.progress) {
+            let text = format!("{progress}%");
+            draw_text_antialiased(hdc, &text, title_rect, chrome.text_muted, DT_LEFT);
+            title_rect.left = (title_rect.left + px(36)).min(title_rect.right);
+        } else if let Some(status) = item.and_then(|item| item.status) {
+            let (glyph, color) = match status {
+                WindowsHostPanelTabStatus::Working => ("\u{2026}", chrome.text_muted),
+                WindowsHostPanelTabStatus::Attention => ("\u{25cf}", 0x3b82f6),
+                WindowsHostPanelTabStatus::Done => ("\u{2713}", 0x22a55a),
+                WindowsHostPanelTabStatus::Error => ("\u{2715}", 0xd93f3f),
+                WindowsHostPanelTabStatus::Blocked => ("!", 0xe08600),
+            };
+            draw_text_antialiased(hdc, glyph, title_rect, color, DT_LEFT);
+            title_rect.left = (title_rect.left + px(16)).min(title_rect.right);
+        }
         let color = if tab.active {
             chrome.text
         } else {
@@ -364,7 +388,7 @@ pub(super) fn draw_terminal_panel_content(
         };
         // Grayscale AA throughout the header: ClearType subpixel rendering
         // fringes text against a chrome color it knows nothing about.
-        draw_text_antialiased(hdc, title, tab.title, color, DT_LEFT);
+        draw_text_antialiased(hdc, title, title_rect, color, DT_LEFT);
         if let Some(close) = tab.close {
             let close_color = if tab.active {
                 chrome.text_muted

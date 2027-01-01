@@ -2,24 +2,27 @@
 
 use serde::Serialize;
 use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::SystemTime;
 
 static NEXT_TEMPORARY: AtomicU64 = AtomicU64::new(0);
 
-pub const CONPTY_VERSION: &str = "1.24.260710001";
-pub const CONPTY_DOWNLOAD_URL: &str = "https://api.nuget.org/v3-flatcontainer/microsoft.windows.console.conpty/1.24.260710001/microsoft.windows.console.conpty.1.24.260710001.nupkg";
+pub const CONPTY_VERSION: &str = "1.25.261218001";
+pub const CONPTY_DOWNLOAD_URL: &str = "https://api.nuget.org/v3-flatcontainer/microsoft.windows.console.conpty/1.25.261218001/microsoft.windows.console.conpty.1.25.261218001.nupkg";
 pub const CONPTY_PACKAGE_SHA256: &str =
-    "175640566a3b59c4b132070ee96c2c77e5ab7edd2e92732a5eb3610bbf63d90e";
-pub const CONPTY_PACKAGE_BYTES: u64 = 1_732_296;
+    "86e2d70f26646b6d717471d31d3c66651de9c2d96fd3e893a798e1682c9054ed";
+pub const CONPTY_PACKAGE_BYTES: u64 = 1_758_854;
 
 const STATE_FILE: &str = "conpty.json";
 const NOTICE: &str = "Microsoft Windows Console ConPTY redistributable\n\
-Version: 1.24.260710001\n\
-Source: https://www.nuget.org/packages/Microsoft.Windows.Console.ConPTY/1.24.260710001\n\
+Version: 1.25.261218001\n\
+Source: https://www.nuget.org/packages/Microsoft.Windows.Console.ConPTY/1.25.261218001\n\
 License: MIT\n\n\
 Copyright (c) Microsoft Corporation\n\n\
 Permission is hereby granted, free of charge, to any person obtaining a copy\n\
@@ -114,8 +117,8 @@ fn architecture() -> Result<Architecture, ConptyInstallError> {
         name: "x64",
         dll_entry: "runtimes/win-x64/native/conpty.dll",
         host_entry: "build/native/runtimes/x64/OpenConsole.exe",
-        dll_sha256: "39fba2713e2495117b1591ae8c32a3b904bea7aa66069cf7815e2844c76d75d8",
-        host_sha256: "b7fd936c2668b87b9ecf7b3366dc6568afc1c6f981874cba3e955a1c35cf8160",
+        dll_sha256: "0942fb3251d93a0da10fdb14a67addd841ed884fa2e3198edebcf11a226d6a12",
+        host_sha256: "df8593637a0609b291633c5652bdf887b3d7375c2e68194f56a6593525744980",
         dll_max_bytes: 256 * 1024,
         host_max_bytes: 2 * 1024 * 1024,
     });
@@ -124,8 +127,8 @@ fn architecture() -> Result<Architecture, ConptyInstallError> {
         name: "x86",
         dll_entry: "runtimes/win-x86/native/conpty.dll",
         host_entry: "build/native/runtimes/x86/OpenConsole.exe",
-        dll_sha256: "11c4d8b3015e593f9f9f6872500bd37a076517cb33092422571c0a28bbd25347",
-        host_sha256: "7c199ea9db18c2f99e2ec2dc339a0fd4d8441adedf4589a0c7508bb492066c65",
+        dll_sha256: "388804c16cfacf1404f18098bf7757a00df79ccb6d9215b3d04fd5b7dbd58b61",
+        host_sha256: "21f879471b2b1f31ebb8759bb1e6f866edefb7394e160e92ab00bf22b73161f9",
         dll_max_bytes: 256 * 1024,
         host_max_bytes: 2 * 1024 * 1024,
     });
@@ -134,8 +137,8 @@ fn architecture() -> Result<Architecture, ConptyInstallError> {
         name: "arm64",
         dll_entry: "runtimes/win-arm64/native/conpty.dll",
         host_entry: "build/native/runtimes/arm64/OpenConsole.exe",
-        dll_sha256: "db3d173640b172bafd42d5b541b638a9aeec1c7d0e40dd636bf02822a32c912c",
-        host_sha256: "ed7622fd0d3bedc9ab9f122f5e58edf0def9e7999224f52dd395ba9f54edbe09",
+        dll_sha256: "d062c80c15ac6ddf588e87ea0a1c7932b2105d59645c3b7459a24ea8d7236eba",
+        host_sha256: "21188193fb0927959b3d52dcb0cf9d45a2ed02a86dab88c8bd807dd9a3f39cad",
         dll_max_bytes: 256 * 1024,
         host_max_bytes: 2 * 1024 * 1024,
     });
@@ -258,12 +261,32 @@ fn sha256(path: &Path) -> Result<String, std::io::Error> {
     Ok(output)
 }
 
+/// `sha256` remembered per file identity: status is asked for often and the runtime is large.
+fn cached_sha256(path: &Path) -> Result<String, std::io::Error> {
+    type Entry = (u64, SystemTime, String);
+    static CACHE: Mutex<BTreeMap<PathBuf, Entry>> = Mutex::new(BTreeMap::new());
+
+    let metadata = fs::metadata(path)?;
+    let (length, modified) = (metadata.len(), metadata.modified()?);
+    let mut cache = CACHE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some((known_length, known_modified, hash)) = cache.get(path)
+        && (*known_length, *known_modified) == (length, modified)
+    {
+        return Ok(hash.clone());
+    }
+    let hash = sha256(path)?;
+    cache.insert(path.to_path_buf(), (length, modified, hash.clone()));
+    Ok(hash)
+}
+
 fn installed(app_data_dir: &Path, architecture: &Architecture) -> bool {
     let directory = install_dir(app_data_dir, architecture);
     let dll = directory.join("conpty.dll");
     let host = directory.join("OpenConsole.exe");
-    sha256(&dll).is_ok_and(|value| value == architecture.dll_sha256)
-        && sha256(&host).is_ok_and(|value| value == architecture.host_sha256)
+    cached_sha256(&dll).is_ok_and(|value| value == architecture.dll_sha256)
+        && cached_sha256(&host).is_ok_and(|value| value == architecture.host_sha256)
 }
 
 pub fn status(app_data_dir: &Path) -> WindowsInlineImageStatus {
@@ -330,6 +353,10 @@ pub fn install(
     }
 
     let architecture = architecture()?;
+    // This version is already in place; Windows locks the files while a terminal uses them.
+    if installed(app_data_dir, &architecture) {
+        return set_enabled(app_data_dir, true);
+    }
     let mut archive = zip::ZipArchive::new(File::open(package_path)?)?;
     let dll = read_archive_entry(
         &mut archive,
@@ -394,6 +421,7 @@ pub fn install(
         let _ = fs::remove_dir_all(staging);
     }
     result?;
+    remove_other_versions(app_data_dir);
     Ok(status(app_data_dir))
 }
 
@@ -420,6 +448,19 @@ pub fn set_enabled(
     Ok(status(app_data_dir))
 }
 
+/// Files a terminal still uses stay until the next install.
+fn remove_other_versions(app_data_dir: &Path) {
+    let Ok(entries) = fs::read_dir(root(app_data_dir)) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if entry.file_name() != CONPTY_VERSION && entry.file_type().is_ok_and(|kind| kind.is_dir())
+        {
+            let _ = fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
 fn select_installed_runtime(
     app_data_dir: &Path,
     architecture: &Architecture,
@@ -432,9 +473,15 @@ fn select_installed_runtime(
 
 pub fn activate(app_data_dir: &Path) -> Result<(), ConptyInstallError> {
     let architecture = architecture()?;
-    if read_state(app_data_dir).enabled && installed(app_data_dir, &architecture) {
+    let enabled = read_state(app_data_dir).enabled;
+    if enabled && installed(app_data_dir, &architecture) {
         select_installed_runtime(app_data_dir, &architecture)
     } else {
+        if enabled {
+            log::warn!(
+                "inline images are off: ConPTY {CONPTY_VERSION} is needed and not installed"
+            );
+        }
         lingxia_terminal::terminal_clear_conpty_path();
         Ok(())
     }
@@ -458,6 +505,19 @@ mod tests {
         let directory = tempfile::tempdir().expect("temp directory");
         let error = set_enabled(directory.path(), true).expect_err("missing install");
         assert!(matches!(error, ConptyInstallError::InvalidPackage(_)));
+    }
+
+    #[test]
+    fn an_install_removes_only_other_versions() {
+        let directory = tempfile::tempdir().expect("temp directory");
+        let root = root(directory.path());
+        fs::create_dir_all(root.join("1.0.0").join("x64")).expect("old version");
+        fs::create_dir_all(root.join(CONPTY_VERSION)).expect("this version");
+        write_state(directory.path(), &ConptyState { enabled: true }).expect("state");
+        remove_other_versions(directory.path());
+        assert!(!root.join("1.0.0").exists());
+        assert!(root.join(CONPTY_VERSION).exists());
+        assert!(read_state(directory.path()).enabled);
     }
 
     #[test]

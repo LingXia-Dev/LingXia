@@ -703,7 +703,7 @@ fn install_change_pump(ctx: &JSContext) -> JSResult<()> {
     let listeners = service.listeners.clone();
     let ctx_for_pump = ctx.clone();
     let pump = Promise::from_future(&ctx.clone(), None, async move {
-        let mut seen_revision = lingxia_terminal_config::runtime::generation();
+        let mut seen_revision = lingxia_terminal_config::runtime::revision();
         let mut seen_fonts = lingxia_terminal_config::runtime::font_generation();
         let mut seen_dark = lxapp::host_appearance_dark();
         while active.get() {
@@ -711,7 +711,7 @@ fn install_change_pump(ctx: &JSContext) -> JSResult<()> {
             if !active.get() || listeners.borrow().iter().all(Option::is_none) {
                 continue;
             }
-            let revision = lingxia_terminal_config::runtime::generation();
+            let revision = lingxia_terminal_config::runtime::revision();
             let fonts = lingxia_terminal_config::runtime::font_generation();
             let system_is_dark = lxapp::host_appearance_dark();
             if (revision, fonts, system_is_dark) == (seen_revision, seen_fonts, seen_dark) {

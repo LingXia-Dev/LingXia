@@ -10,54 +10,61 @@ use windows::Win32::System::Memory::{GlobalLock, GlobalUnlock};
 /// unrelated feature, and the value is contractual.
 const CF_UNICODETEXT: u32 = 13;
 
+/// The open clipboard. Held open, it locks out every other process.
+struct OpenedClipboard;
+
+impl OpenedClipboard {
+    fn open() -> Option<Self> {
+        // Retried once: another process may hold the clipboard briefly.
+        if unsafe { OpenClipboard(None) }.is_err() {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            unsafe { OpenClipboard(None) }.ok()?;
+        }
+        Some(Self)
+    }
+}
+
+impl Drop for OpenedClipboard {
+    fn drop(&mut self) {
+        let _ = unsafe { CloseClipboard() };
+    }
+}
+
 /// Returns the clipboard's current Unicode text, or `None` when the
 /// clipboard is unavailable, empty, or holds no text.
 pub fn clipboard_text() -> Option<String> {
-    unsafe {
-        // Retried once: another process may hold the clipboard briefly.
-        if OpenClipboard(None).is_err() {
-            std::thread::sleep(std::time::Duration::from_millis(10));
-            OpenClipboard(None).ok()?;
-        }
-        let text = GetClipboardData(CF_UNICODETEXT)
-            .ok()
-            .and_then(|handle| read_global_wide(handle));
-        let _ = CloseClipboard();
-        text
-    }
+    let _clipboard = OpenedClipboard::open()?;
+    let handle = unsafe { GetClipboardData(CF_UNICODETEXT) }.ok()?;
+    unsafe { read_global_wide(handle) }
 }
 
 /// Replaces the clipboard content with `text` (CF_UNICODETEXT). Returns
 /// `false` when the clipboard is unavailable or the allocation fails.
 pub fn set_clipboard_text(text: &str) -> bool {
+    use windows::Win32::Foundation::GlobalFree;
     use windows::Win32::System::DataExchange::{EmptyClipboard, SetClipboardData};
     use windows::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc};
 
     let mut wide: Vec<u16> = text.encode_utf16().collect();
     wide.push(0);
+    let Some(_clipboard) = OpenedClipboard::open() else {
+        return false;
+    };
     unsafe {
-        if OpenClipboard(None).is_err() {
-            std::thread::sleep(std::time::Duration::from_millis(10));
-            if OpenClipboard(None).is_err() {
-                return false;
-            }
-        }
-        let _ = EmptyClipboard();
-        let bytes = wide.len() * size_of::<u16>();
-        let Ok(global) = GlobalAlloc(GMEM_MOVEABLE, bytes) else {
-            let _ = CloseClipboard();
+        let Ok(global) = GlobalAlloc(GMEM_MOVEABLE, wide.len() * size_of::<u16>()) else {
             return false;
         };
         let data = GlobalLock(global) as *mut u16;
-        if data.is_null() {
-            let _ = CloseClipboard();
-            return false;
+        let stored = !data.is_null() && {
+            std::ptr::copy_nonoverlapping(wide.as_ptr(), data, wide.len());
+            let _ = GlobalUnlock(global);
+            let _ = EmptyClipboard();
+            SetClipboardData(CF_UNICODETEXT, Some(HANDLE(global.0))).is_ok()
+        };
+        // Only on success does the clipboard own the allocation.
+        if !stored {
+            let _ = GlobalFree(Some(global));
         }
-        std::ptr::copy_nonoverlapping(wide.as_ptr(), data, wide.len());
-        let _ = GlobalUnlock(global);
-        // On success the clipboard owns the allocation.
-        let stored = SetClipboardData(CF_UNICODETEXT, Some(HANDLE(global.0))).is_ok();
-        let _ = CloseClipboard();
         stored
     }
 }

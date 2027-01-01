@@ -19,9 +19,10 @@ pub mod sprites;
 pub use atlas::{ATLAS_SIDE, AtlasSprite, GlyphAtlas, SPRITE_STYLE, sprite_atlas_key};
 pub use pipeline::{GpuContext, GpuSurface, TerminalPipeline};
 pub use scene::{
-    DrawBatch, GridPoint, ImageDraw, PaneBuilder, PaneChrome, PaneView, Quad, Rect,
-    SearchHighlight, TextureId, blend_rgb, clip_image, decode_png_premultiplied_bgra_srgb,
-    image_draws, image_id_at, solid_quad, srgb_to_linear, srgb_to_linear_alpha,
+    DrawBatch, GridPoint, ImageDraw, LinkUnderline, PaneBuilder, PaneChrome, PaneView, Quad, Rect,
+    SearchHighlight, Selection, TextureId, blend_rgb, clip_image,
+    decode_png_premultiplied_bgra_srgb, image_draws, image_id_at, solid_quad, srgb_to_linear,
+    srgb_to_linear_alpha,
 };
 
 /// Style variants a cell can ask for, as an index into the host's face table.

@@ -37,6 +37,36 @@ pub enum SearchMode {
     Regex,
 }
 
+/// What a search bar lets the user choose.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SearchOptions {
+    pub case_sensitive: bool,
+    pub whole_word: bool,
+    pub regex: bool,
+}
+
+impl SearchOptions {
+    pub(crate) fn pattern(self, query: &str) -> (String, SearchMode) {
+        let mode = match (self.case_sensitive, self.whole_word) {
+            _ if self.regex => SearchMode::Regex,
+            (true, true) => SearchMode::CaseSensitiveWholeWord,
+            (true, false) => SearchMode::CaseSensitive,
+            (false, true) => SearchMode::WholeWord,
+            (false, false) => SearchMode::Plain,
+        };
+        if !self.regex || query.is_empty() {
+            return (query.to_string(), mode);
+        }
+        let case = if self.case_sensitive { "" } else { "(?i)" };
+        let pattern = if self.whole_word {
+            format!(r"{case}\b(?:{query})\b")
+        } else {
+            format!("{case}{query}")
+        };
+        (pattern, mode)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SearchMatch {
@@ -71,6 +101,8 @@ struct LogicalLine {
 
 fn build_logical_lines(rows: &[SearchRow]) -> Vec<LogicalLine> {
     let mut lines: Vec<LogicalLine> = Vec::new();
+    // Characters in the last line, which may be made of very many rows.
+    let mut length = 0;
     let mut previous_wraps = false;
     for row in rows {
         // A row continues the logical line when the previous physical
@@ -82,11 +114,12 @@ fn build_logical_lines(rows: &[SearchRow]) -> Vec<LogicalLine> {
         }
         let char_count = row.text.chars().count();
         if continues && let Some(last) = lines.last_mut() {
-            let offset = last.text.chars().count();
             last.text.push_str(&row.text);
-            last.segments.push((row.line, offset, char_count));
+            last.segments.push((row.line, length, char_count));
+            length += char_count;
             continue;
         }
+        length = char_count;
         lines.push(LogicalLine {
             text: row.text.clone(),
             segments: vec![(row.line, 0, char_count)],
@@ -168,20 +201,20 @@ pub fn search_rows(
 }
 
 enum Matcher {
-    Plain(String),
-    PlainCase(String),
-    WholeWord(String),
-    WholeWordCase(String),
+    Plain(Vec<char>),
+    PlainCase(Vec<char>),
+    WholeWord(Vec<char>),
+    WholeWordCase(Vec<char>),
     Regex(regex::Regex),
 }
 
 impl Matcher {
     fn new(pattern: &str, mode: SearchMode) -> Option<Self> {
         match mode {
-            SearchMode::Plain => Some(Self::Plain(pattern.to_lowercase())),
-            SearchMode::CaseSensitive => Some(Self::PlainCase(pattern.to_string())),
-            SearchMode::WholeWord => Some(Self::WholeWord(pattern.to_lowercase())),
-            SearchMode::CaseSensitiveWholeWord => Some(Self::WholeWordCase(pattern.to_string())),
+            SearchMode::Plain => Some(Self::Plain(folded(pattern))),
+            SearchMode::CaseSensitive => Some(Self::PlainCase(characters(pattern))),
+            SearchMode::WholeWord => Some(Self::WholeWord(folded(pattern))),
+            SearchMode::CaseSensitiveWholeWord => Some(Self::WholeWordCase(characters(pattern))),
             SearchMode::Regex => regex::Regex::new(pattern).ok().map(Self::Regex),
         }
     }
@@ -199,58 +232,62 @@ impl Matcher {
                     .collect();
                 regex
                     .find_iter(&line.text)
+                    // Such as `x*` finds everywhere.
+                    .filter(|found| !found.is_empty())
                     .map(|m| {
                         (
-                            byte_to_char
-                                .iter()
-                                .position(|&b| b == m.start())
-                                .unwrap_or(0),
-                            byte_to_char
-                                .iter()
-                                .position(|&b| b == m.end())
-                                .unwrap_or(byte_to_char.len() - 1),
+                            byte_to_char.partition_point(|&byte| byte < m.start()),
+                            byte_to_char.partition_point(|&byte| byte < m.end()),
                         )
                     })
                     .collect()
             }
-            Matcher::Plain(needle) => find_plain(&line.text.to_lowercase(), needle),
-            Matcher::PlainCase(needle) => find_plain(&line.text, needle),
-            Matcher::WholeWord(needle) => find_plain(&line.text.to_lowercase(), needle)
-                .into_iter()
-                .filter(|&(start, end)| has_word_boundaries(&line.text, start, end))
-                .collect(),
-            Matcher::WholeWordCase(needle) => find_plain(&line.text, needle)
-                .into_iter()
-                .filter(|&(start, end)| has_word_boundaries(&line.text, start, end))
-                .collect(),
+            Matcher::Plain(needle) => find_plain(&folded(&line.text), needle),
+            Matcher::PlainCase(needle) => find_plain(&characters(&line.text), needle),
+            Matcher::WholeWord(needle) => {
+                let text = folded(&line.text);
+                words(&text, find_plain(&text, needle))
+            }
+            Matcher::WholeWordCase(needle) => {
+                let text = characters(&line.text);
+                words(&text, find_plain(&text, needle))
+            }
         }
     }
 }
 
-fn has_word_boundaries(text: &str, start: usize, end: usize) -> bool {
-    let chars: Vec<char> = text.chars().collect();
-    let is_word = |character: char| character.is_alphanumeric() || character == '_';
-    chars
-        .get(start.wrapping_sub(1))
-        .is_none_or(|character| !is_word(*character))
-        && chars.get(end).is_none_or(|character| !is_word(*character))
+fn characters(text: &str) -> Vec<char> {
+    text.chars().collect()
+}
+
+/// Lower case, one character for each, so that offsets stay those of `text`.
+fn folded(text: &str) -> Vec<char> {
+    text.chars()
+        .map(|character| character.to_lowercase().next().unwrap_or(character))
+        .collect()
+}
+
+fn words(text: &[char], mut matches: Vec<(usize, usize)>) -> Vec<(usize, usize)> {
+    let in_word = |index: usize| {
+        text.get(index)
+            .is_some_and(|character| character.is_alphanumeric() || *character == '_')
+    };
+    matches.retain(|&(start, end)| !in_word(start.wrapping_sub(1)) && !in_word(end));
+    matches
 }
 
 /// Character-offset matches of `needle` in `haystack` (both already
 /// case-folded by the caller as needed).
-fn find_plain(haystack: &str, needle: &str) -> Vec<(usize, usize)> {
+fn find_plain(haystack: &[char], needle: &[char]) -> Vec<(usize, usize)> {
     let mut matches = Vec::new();
-    let needle_chars = needle.chars().count();
-    if needle_chars == 0 {
+    if needle.is_empty() {
         return matches;
     }
-    let hay: Vec<char> = haystack.chars().collect();
-    let needle_chars_vec: Vec<char> = needle.chars().collect();
     let mut index = 0;
-    while index + needle_chars <= hay.len() {
-        if hay[index..index + needle_chars] == needle_chars_vec[..] {
-            matches.push((index, index + needle_chars));
-            index += needle_chars;
+    while index + needle.len() <= haystack.len() {
+        if haystack[index..index + needle.len()] == *needle {
+            matches.push((index, index + needle.len()));
+            index += needle.len();
         } else {
             index += 1;
         }
@@ -319,6 +356,25 @@ mod tests {
     }
 
     #[test]
+    fn options_apply_to_regular_expressions() {
+        let rows = vec![row(0, "Cat cat catalog", false)];
+        let total = |case_sensitive, whole_word| {
+            let options = SearchOptions {
+                case_sensitive,
+                whole_word,
+                regex: true,
+            };
+            let (pattern, mode) = options.pattern("ca.|dog");
+            search(&rows, &pattern, mode).total
+        };
+        assert_eq!(total(false, false), 3);
+        assert_eq!(total(true, false), 2);
+        assert_eq!(total(false, true), 2);
+        assert_eq!(total(true, true), 1);
+        assert_eq!(search(&rows, "x*", SearchMode::Regex).total, 0);
+    }
+
+    #[test]
     fn matches_spanning_wrapped_rows_report_both_lines() {
         let rows = vec![
             row(0, "a very long tok", true),
@@ -359,5 +415,17 @@ mod tests {
         let results = search(&rows, "y", SearchMode::Plain);
         assert_eq!(results.matches[0].start_col, 3);
         assert_eq!(results.matches[0].end_col, 4);
+    }
+
+    #[test]
+    fn folding_keeps_the_place_of_characters_that_grow() {
+        // The lower case of the first letter is two characters.
+        let rows = vec![row(0, "\u{130}x needle", false)];
+        let results = search(&rows, "NEEDLE", SearchMode::Plain);
+        assert_eq!(results.total, 1);
+        assert_eq!(results.matches[0].start_col, 3);
+        assert_eq!(results.matches[0].end_col, 9);
+        let words = vec![row(0, "cat concat \u{e9}cat cat", false)];
+        assert_eq!(search(&words, "cat", SearchMode::WholeWord).total, 2);
     }
 }

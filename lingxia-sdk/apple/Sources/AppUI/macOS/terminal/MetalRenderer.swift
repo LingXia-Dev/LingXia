@@ -50,13 +50,18 @@ struct LingXiaTerminalGPUFrame {
     var cursorCol = 0
     var cursorRow = 0
     var cursorVisible = false
+    var cursorBlinking = false
+    /// RGBA, 0 for the theme's.
+    var cursorColor: UInt32 = 0
     var cursorStyle: UInt8 = 0
-    var applicationCursor = false
-    var bracketedPaste = false
     var alternateScreen = false
     var scrollbarTotal: UInt64 = 0
     var scrollbarOffset: UInt64 = 0
+    /// Lines that left the top of the scrollback.
+    var firstLine: Int64 = 0
     var scrollbarLen: UInt64 = 0
+    /// Rows of prompts whose command has ended, with RGBA colors.
+    var marks: [(row: Int, color: UInt32)] = []
     var exited = false
 
     func cell(row: Int, col: Int) -> LingXiaTerminalFrameCell? {
@@ -123,12 +128,16 @@ enum LingXiaTerminalFrameSource {
         frame.cursorRow = Int(handle.cursor_row)
         frame.cursorVisible = handle.cursor_visible
         frame.cursorStyle = handle.cursor_style
-        frame.applicationCursor = handle.application_cursor
-        frame.bracketedPaste = handle.bracketed_paste
+        frame.cursorBlinking = handle.cursor_blinking
+        frame.cursorColor = handle.cursor_color
         frame.alternateScreen = handle.alternate_screen
         frame.scrollbarTotal = handle.scrollbar_total
         frame.scrollbarOffset = handle.scrollbar_offset
+        frame.firstLine = handle.first_line
         frame.scrollbarLen = handle.scrollbar_len
+        frame.marks = terminalSessionMarks(sessionID).map {
+            (row: Int($0 >> 32), color: UInt32(truncatingIfNeeded: $0))
+        }
         frame.exited = handle.exited
         return frame
     }
@@ -138,12 +147,49 @@ enum LingXiaTerminalFrameSource {
     }
 }
 
+// MARK: - Composition width
+
+/// Columns a composed character takes before the engine has seen it.
+enum LingXiaTerminalCellWidth {
+    /// East Asian Wide and Fullwidth blocks.
+    private static let wide: [ClosedRange<UInt32>] = [
+        0x1100...0x115F, 0x2E80...0x303E, 0x3041...0x33FF, 0x3400...0x4DBF, 0x4E00...0x9FFF,
+        0xA000...0xA4CF, 0xA960...0xA97F, 0xAC00...0xD7A3, 0xF900...0xFAFF, 0xFE10...0xFE19,
+        0xFE30...0xFE6F, 0xFF00...0xFF60, 0xFFE0...0xFFE6, 0x17000...0x18DFF, 0x1B000...0x1B2FF,
+        0x20000...0x3FFFD,
+    ]
+
+    static func columns(of character: Character) -> Int {
+        character.unicodeScalars.contains { scalar in
+            scalar.properties.isEmojiPresentation
+                || scalar.value == 0xFE0F
+                || wide.contains { $0.contains(scalar.value) }
+        } ? 2 : 1
+    }
+
+    static func columns(of text: String) -> Int {
+        text.reduce(0) { $0 + columns(of: $1) }
+    }
+}
+
 // MARK: - CoreText shaper
 
 private struct LingXiaTerminalShapedGlyph {
     let glyph: CGGlyph
     let font: CTFont
     let column: Int
+    /// Points from the column's pen position, y up: where CoreText put a combining mark.
+    let offset: CGPoint
+    /// Advance of the column's first glyph, in points.
+    let advance: CGFloat
+    /// From the configured face rather than a fallback.
+    let primary: Bool
+
+    /// A fallback's wide glyph is narrower than its two cells; center it in them.
+    func centering(in cell: CGRect, span: Int) -> CGFloat {
+        guard span > 1, advance > 0 else { return 0 }
+        return max(0, (cell.width - advance) / 2)
+    }
 }
 
 private final class LingXiaTerminalShaper {
@@ -184,23 +230,36 @@ private final class LingXiaTerminalShaper {
         let line = CTLineCreateWithAttributedString(
             NSAttributedString(string: text, attributes: attributes)
         )
+        let primaryName = CTFontCopyPostScriptName(font as CTFont) as String
         var shaped: [LingXiaTerminalShapedGlyph] = []
+        var columnOrigins: [Int: (x: CGFloat, advance: CGFloat)] = [:]
         for run in (CTLineGetGlyphRuns(line) as? [CTRun]) ?? [] {
             let count = CTRunGetGlyphCount(run)
             guard count > 0 else { continue }
             var glyphs = [CGGlyph](repeating: 0, count: count)
             var indices = [CFIndex](repeating: 0, count: count)
+            var positions = [CGPoint](repeating: .zero, count: count)
+            var advances = [CGSize](repeating: .zero, count: count)
+            CTRunGetPositions(run, CFRangeMake(0, count), &positions)
+            CTRunGetAdvances(run, CFRangeMake(0, count), &advances)
             CTRunGetGlyphs(run, CFRangeMake(0, count), &glyphs)
             CTRunGetStringIndices(run, CFRangeMake(0, count), &indices)
             let attributes = CTRunGetAttributes(run) as NSDictionary
             guard let runFont = attributes[kCTFontAttributeName as String] as? NSFont else { continue }
+            let primary = CTFontCopyPostScriptName(runFont as CTFont) as String == primaryName
             for index in 0..<count {
                 let offset = indices[index]
                 let column = offset >= 0 && offset < zeroed.count ? zeroed[offset] : 0
+                let position = positions[index]
+                let origin = columnOrigins[column] ?? (position.x, advances[index].width)
+                columnOrigins[column] = origin
                 shaped.append(LingXiaTerminalShapedGlyph(
                     glyph: glyphs[index],
                     font: runFont as CTFont,
-                    column: column
+                    column: column,
+                    offset: CGPoint(x: position.x - origin.x, y: position.y),
+                    advance: origin.advance,
+                    primary: primary
                 ))
             }
         }
@@ -217,10 +276,20 @@ private final class LingXiaTerminalShaper {
     ) -> [LingXiaTerminalShapedGlyph] {
         guard let origin = columns.first, origin != 0 else { return shaped }
         return shaped.map {
-            LingXiaTerminalShapedGlyph(glyph: $0.glyph, font: $0.font, column: $0.column + origin)
+            LingXiaTerminalShapedGlyph(
+                glyph: $0.glyph,
+                font: $0.font,
+                column: $0.column + origin,
+                offset: $0.offset,
+                advance: $0.advance,
+                primary: $0.primary
+            )
         }
     }
 }
+
+/// The pipeline decodes atlas and image texels as sRGB, so everything is drawn into sRGB.
+private let lxTerminalSRGB = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
 
 // MARK: - Shared GPU ABI records
 
@@ -245,6 +314,7 @@ private struct LingXiaTerminalDrawBatch {
 
 private struct UploadedImage {
     let textureId: UInt64
+    let source: CGImage
     let width: Int
     let height: Int
 }
@@ -281,17 +351,21 @@ struct LingXiaTerminalRenderContext {
     var inset: CGFloat = 0
     var selection: [(row: Int, startCol: Int, endCol: Int)] = []
     var searchHighlights: [(row: Int, startCol: Int, endCol: Int, active: Bool)] = []
+    /// Rows of the link under the pointer, underlined.
+    var linkSpans: [(row: Int, startCol: Int, endCol: Int)] = []
     var selectionColor: NSColor = .selectedTextBackgroundColor
     var selectionForegroundColor: NSColor = .selectedTextColor
     var cursorColor: NSColor = .white
     var drawCursor = true
+    /// The user types here; elsewhere the cursor is an outline.
+    var focused = true
     var dimOpacity: CGFloat = 0.58
     var ligatures = true
     var scrollbarColor: NSColor = NSColor.lxTerminalForeground.withAlphaComponent(0.25)
     var markedText: String?
     var markedTextOrigin = LingXiaTerminalGridPoint(row: 0, col: 0)
     var markedTextColor: NSColor = .lxTerminalForeground
-    var markedTextBackground: NSColor = NSColor.black.withAlphaComponent(0.85)
+    var markedTextBackground: NSColor = .lxTerminalBackground
     var images: [LingXiaTerminalRenderImagePlacement] = []
 }
 
@@ -305,6 +379,8 @@ final class LingXiaTerminalMetalRenderer {
     private var glyphCache: [GlyphCacheKey: CachedGlyph] = [:]
     private var spriteCache: [SpriteCacheKey: TerminalGpuSpriteInfo] = [:]
     private var atlasKey: String = ""
+    /// The atlas was full, so the last frame lacks glyphs that the next one can have.
+    private(set) var missedGlyphs = false
     private var solidUV = SIMD4<Float>(0, 0, 0, 0)
     private var pendingImages: [UInt32: CGImage] = [:]
     private var uploadedImages: [UInt32: UploadedImage] = [:]
@@ -359,6 +435,12 @@ final class LingXiaTerminalMetalRenderer {
         }
     }
 
+    /// Gives back the layer's window-sized buffers. The next `render` makes them again.
+    func releaseBuffers() {
+        guard gpuHandle != 0, !isHeadlessHandle else { return }
+        _ = terminalGpuResize(gpuHandle, 1, 1)
+    }
+
     func image(frame: LingXiaTerminalGPUFrame, context: LingXiaTerminalRenderContext) -> CGImage? {
         let pixelWidth = UInt32(max(1, Int((context.viewSize.width * context.scale).rounded())))
         let pixelHeight = UInt32(max(1, Int((context.viewSize.height * context.scale).rounded())))
@@ -393,7 +475,7 @@ final class LingXiaTerminalMetalRenderer {
             bitsPerComponent: 8,
             bitsPerPixel: 32,
             bytesPerRow: Int(capture.width) * 4,
-            space: CGColorSpaceCreateDeviceRGB(),
+            space: lxTerminalSRGB,
             bitmapInfo: CGBitmapInfo(
                 rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue
                     | CGBitmapInfo.byteOrder32Little.rawValue
@@ -470,11 +552,12 @@ final class LingXiaTerminalMetalRenderer {
     }
 
     private func syncImages() {
-        for (_, old) in uploadedImages {
+        // Most changes only move images, or add one to many.
+        for (id, old) in uploadedImages where pendingImages[id] !== old.source {
             terminalGpuRemoveTexture(gpuHandle, old.textureId)
+            uploadedImages.removeValue(forKey: id)
         }
-        uploadedImages.removeAll(keepingCapacity: true)
-        for (id, cgImage) in pendingImages {
+        for (id, cgImage) in pendingImages where uploadedImages[id] == nil {
             let width = cgImage.width
             let height = cgImage.height
             guard width > 0, height > 0 else { continue }
@@ -487,7 +570,7 @@ final class LingXiaTerminalMetalRenderer {
                     height: height,
                     bitsPerComponent: 8,
                     bytesPerRow: bytesPerRow,
-                    space: CGColorSpaceCreateDeviceRGB(),
+                    space: lxTerminalSRGB,
                     bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
                         | CGBitmapInfo.byteOrder32Little.rawValue
                 ) else { return false }
@@ -499,7 +582,9 @@ final class LingXiaTerminalMetalRenderer {
                 terminalGpuUploadTexture(gpuHandle, UInt32(width), UInt32(height), buf, true)
             }
             if textureId != 0 {
-                uploadedImages[id] = UploadedImage(textureId: textureId, width: width, height: height)
+                uploadedImages[id] = UploadedImage(
+                    textureId: textureId, source: cgImage, width: width, height: height
+                )
             }
         }
     }
@@ -511,6 +596,7 @@ final class LingXiaTerminalMetalRenderer {
         context: LingXiaTerminalRenderContext
     ) -> UInt32 {
         ensureAtlas(context: context)
+        missedGlyphs = false
         quads.removeAll(keepingCapacity: true)
         batches.removeAll(keepingCapacity: true)
 
@@ -539,8 +625,10 @@ final class LingXiaTerminalMetalRenderer {
             defaultForeground: defaultFgLinear,
             defaultBackground: defaultBgLinear
         )
+        appendLink(context: context, color: defaultFgLinear)
         appendCursor(frame: frame, context: context, defaultBackground: defaultBgLinear)
         appendMarkedText(context: context)
+        appendMarks(frame: frame, context: context)
         let scrollbar = quads.count
         appendScrollbar(frame: frame, context: context)
         let scrollbarEnd = quads.count
@@ -631,13 +719,44 @@ final class LingXiaTerminalMetalRenderer {
         guard !context.selection.isEmpty else { return }
         let color = Self.linearColor(context.selectionColor)
         for span in context.selection where span.endCol > span.startCol {
-            let rect = CGRect(
-                x: CGFloat(span.startCol) * context.cellSize.width,
-                y: CGFloat(span.row) * context.cellSize.height,
-                width: CGFloat(span.endCol - span.startCol) * context.cellSize.width,
-                height: context.cellSize.height
+            let rect = Self.cellRect(
+                row: span.row,
+                col: span.startCol,
+                span: span.endCol - span.startCol,
+                context: context
             )
             quads.append(solid(rect: rect, color: color, scale: context.scale))
+        }
+    }
+
+    /// In the margin, beside the prompts.
+    private func appendMarks(frame: LingXiaTerminalGPUFrame, context: LingXiaTerminalRenderContext) {
+        let width: CGFloat = 3
+        for mark in frame.marks {
+            let row = Self.cellRect(row: mark.row, col: 0, span: 1, context: context)
+            let height = (row.height * 0.6).rounded()
+            quads.append(solid(
+                rect: CGRect(
+                    x: -((context.inset + width) / 2).rounded(),
+                    y: row.minY + ((row.height - height) / 2).rounded(.down),
+                    width: width,
+                    height: height
+                ),
+                color: Self.linearRGBA(mark.color, fallbackAlpha: 1),
+                scale: context.scale
+            ))
+        }
+    }
+
+    private func appendLink(context: LingXiaTerminalRenderContext, color: SIMD4<Float>) {
+        for span in context.linkSpans where span.endCol > span.startCol {
+            let rect = Self.cellRect(
+                row: span.row,
+                col: span.startCol,
+                span: span.endCol - span.startCol,
+                context: context
+            )
+            quads.append(contentsOf: underlineQuads(style: 1, rect: rect, context: context, color: color))
         }
     }
 
@@ -645,11 +764,11 @@ final class LingXiaTerminalMetalRenderer {
         for span in context.searchHighlights where span.endCol > span.startCol {
             let base = span.active ? NSColor.systemOrange : NSColor.systemYellow
             let color = Self.linearColor(base.withAlphaComponent(span.active ? 0.52 : 0.25))
-            let rect = CGRect(
-                x: CGFloat(span.startCol) * context.cellSize.width,
-                y: CGFloat(span.row) * context.cellSize.height,
-                width: CGFloat(span.endCol - span.startCol) * context.cellSize.width,
-                height: context.cellSize.height
+            let rect = Self.cellRect(
+                row: span.row,
+                col: span.startCol,
+                span: span.endCol - span.startCol,
+                context: context
             )
             quads.append(solid(rect: rect, color: color, scale: context.scale))
         }
@@ -683,16 +802,17 @@ final class LingXiaTerminalMetalRenderer {
                 ligatures: context.ligatures
             ) {
                 guard let sprite = lookupOrRasterizeGlyph(
-                    shaped.glyph,
-                    font: shaped.font,
+                    shaped,
                     context: context
                 ) else { continue }
-                let cell = Self.cellRect(row: row, col: shaped.column, span: 1, context: context)
+                let span = max(Int(frame.cell(row: row, col: shaped.column)?.columns ?? 1), 1)
+                let cell = Self.cellRect(row: row, col: shaped.column, span: span, context: context)
+                let inset = shaped.centering(in: cell, span: span)
                 appendSprite(
                     sprite,
                     penPx: CGPoint(
-                        x: (cell.minX * context.scale).rounded(),
-                        y: ((cell.minY + context.baselineFromTop) * context.scale).rounded()
+                        x: ((cell.minX + inset + shaped.offset.x) * context.scale).rounded(),
+                        y: ((cell.minY + context.baselineFromTop - shaped.offset.y) * context.scale).rounded()
                     ),
                     color: runColor,
                     exponent: exponent
@@ -732,47 +852,15 @@ final class LingXiaTerminalMetalRenderer {
                 }
 
                 let cluster = frame.clusterString(cell)
-                if cluster.unicodeScalars.count == 1,
-                   let scalar = cluster.unicodeScalars.first?.value,
-                   terminalGpuSpriteHandles(scalar) {
+                if Self.proceduralScalar(cluster) != nil {
                     flushRun(row: row)
-                    let cols = UInt8(min(max(span, 1), 8))
-                    let spriteKey = SpriteCacheKey(scalar: scalar, columns: cols)
-                    let sprite: TerminalGpuSpriteInfo
-                    if let cached = spriteCache[spriteKey] {
-                        sprite = cached
-                    } else {
-                        let drawn = terminalGpuSprite(
-                            gpuHandle,
-                            scalar,
-                            cols,
-                            Float(context.cellSize.width * context.scale),
-                            Float(context.cellSize.height * context.scale),
-                            Float(context.baselineFromTop * context.scale)
-                        )
-                        if drawn.status == 1 {
-                            spriteCache[spriteKey] = drawn
-                        }
-                        sprite = drawn
+                    let rect = Self.cellRect(row: row, col: col, span: span, context: context)
+                    if appendProcedural(cluster, at: rect, span: span, color: color, context: context) {
+                        continue
                     }
-                    if sprite.status == 1 {
-                        let rect = Self.cellRect(row: row, col: col, span: span, context: context)
-                        appendSprite(
-                            sprite,
-                            penPx: CGPoint(
-                                x: (rect.minX * context.scale).rounded(),
-                                y: ((rect.minY + context.baselineFromTop) * context.scale).rounded()
-                            ),
-                            color: color,
-                            exponent: 0
-                        )
-                    }
-                    continue
                 }
 
-                var style: UInt8 = 0
-                if cell.attrs & LingXiaTerminalAttr.bold != 0 { style |= 1 }
-                if cell.attrs & LingXiaTerminalAttr.italic != 0 { style |= 2 }
+                let style = Self.faceStyle(cell)
                 if runOpen, style != runStyle || color != runColor || background != runBackground {
                     flushRun(row: row)
                 }
@@ -796,12 +884,71 @@ final class LingXiaTerminalMetalRenderer {
         )
     }
 
+    private static func faceStyle(_ cell: LingXiaTerminalFrameCell) -> UInt8 {
+        var style: UInt8 = 0
+        if cell.attrs & LingXiaTerminalAttr.bold != 0 { style |= 1 }
+        if cell.attrs & LingXiaTerminalAttr.italic != 0 { style |= 2 }
+        return style
+    }
+
+    /// The scalar of a cluster the shared pipeline draws from the cell's geometry.
+    private static func proceduralScalar(_ cluster: String) -> UInt32? {
+        guard let scalar = cluster.unicodeScalars.first?.value,
+              cluster.unicodeScalars.count == 1,
+              terminalGpuSpriteHandles(scalar) else { return nil }
+        return scalar
+    }
+
+    /// Draw box, block and powerline characters to the cell; `false` leaves them to the font.
+    private func appendProcedural(
+        _ cluster: String,
+        at rect: CGRect,
+        span: Int,
+        color: SIMD4<Float>,
+        context: LingXiaTerminalRenderContext
+    ) -> Bool {
+        guard let scalar = Self.proceduralScalar(cluster) else { return false }
+        let cols = UInt8(min(max(span, 1), 8))
+        let key = SpriteCacheKey(scalar: scalar, columns: cols)
+        let sprite: TerminalGpuSpriteInfo
+        if let cached = spriteCache[key] {
+            sprite = cached
+        } else {
+            sprite = terminalGpuSprite(
+                gpuHandle,
+                scalar,
+                cols,
+                Float(context.cellSize.width * context.scale),
+                Float(context.cellSize.height * context.scale),
+                Float(context.baselineFromTop * context.scale)
+            )
+            guard sprite.status == 1 else {
+                missedGlyphs = missedGlyphs || sprite.status == 0
+                return false
+            }
+            spriteCache[key] = sprite
+        }
+        appendSprite(
+            sprite,
+            penPx: CGPoint(
+                x: (rect.minX * context.scale).rounded(),
+                y: ((rect.minY + context.baselineFromTop) * context.scale).rounded()
+            ),
+            color: color,
+            exponent: 0
+        )
+        return true
+    }
+
     private func lookupOrRasterizeGlyph(
-        _ glyph: CGGlyph,
-        font: CTFont,
+        _ shaped: LingXiaTerminalShapedGlyph,
         context: LingXiaTerminalRenderContext
     ) -> TerminalGpuSpriteInfo? {
-        let fontHash = UInt64(CFHash(font))
+        let glyph = shaped.glyph
+        let font = shaped.font
+        // The slant of a synthesized italic is not reliably part of the font's hash.
+        let slant = Double(CTFontGetMatrix(font).c).bitPattern
+        let fontHash = UInt64(CFHash(font)) ^ slant
         let cacheKey = GlyphCacheKey(fontHash: fontHash, glyph: glyph)
         if let local = glyphCache[cacheKey] {
             switch local {
@@ -820,15 +967,20 @@ final class LingXiaTerminalMetalRenderer {
 
         var factor: CGFloat = 1
         let box = CGSize(width: context.cellSize.width * 2, height: context.cellSize.height)
-        if ink.height > box.height || ink.width > box.width {
+        // Only fallbacks are fitted: a ligature in the configured face legitimately inks 3+ cells.
+        if !shaped.primary, ink.height > box.height || ink.width > box.width {
             factor = min(box.height / ink.height, box.width / ink.width)
         }
 
         let scale = context.scale
         let padPixels = (2.0 * scale).rounded()
-        let padPoints = padPixels / scale
-        let pixelWidth = Int((ink.width * factor * scale).rounded(.up) + padPixels * 2)
-        let pixelHeight = Int((ink.height * factor * scale).rounded(.up) + padPixels * 2)
+        let unit = factor * scale
+        // The pen sits on a whole pixel of the bitmap, so every glyph lands on the same baseline;
+        // hanging it from the ink's own edge would shift each one by its rounding remainder.
+        let penX = (padPixels - ink.minX * unit).rounded(.up)
+        let penY = (padPixels - ink.minY * unit).rounded(.up)
+        let pixelWidth = Int(penX + (ink.maxX * unit).rounded(.up) + padPixels)
+        let pixelHeight = Int(penY + (ink.maxY * unit).rounded(.up) + padPixels)
         guard pixelWidth > 0, pixelHeight > 0 else {
             glyphCache[cacheKey] = .empty
             return nil
@@ -843,13 +995,12 @@ final class LingXiaTerminalMetalRenderer {
                 height: pixelHeight,
                 bitsPerComponent: 8,
                 bytesPerRow: bytesPerRow,
-                space: CGColorSpaceCreateDeviceRGB(),
+                space: lxTerminalSRGB,
                 bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
                     | CGBitmapInfo.byteOrder32Little.rawValue
             ) else { return false }
-            cg.scaleBy(x: scale, y: scale)
-            cg.translateBy(x: padPoints, y: padPoints)
-            cg.scaleBy(x: factor, y: factor)
+            cg.translateBy(x: penX, y: penY)
+            cg.scaleBy(x: unit, y: unit)
             cg.setAllowsAntialiasing(true)
             cg.setShouldAntialias(true)
             cg.setShouldSmoothFonts(false)
@@ -857,15 +1008,21 @@ final class LingXiaTerminalMetalRenderer {
             cg.setShouldSubpixelPositionFonts(false)
             cg.setShouldSubpixelQuantizeFonts(true)
             cg.setFillColor(CGColor(gray: 1, alpha: 1))
-            var position = CGPoint(x: -ink.minX, y: -ink.minY)
+            var position = CGPoint.zero
             CTFontDrawGlyphs(font, &subject, &position, 1, cg)
             return true
         }
         guard drawn else { return nil }
 
-        let leftPx = Int32(((ink.minX * factor - padPoints) * scale).rounded())
-        let topPx = Int32((-(ink.maxY * factor + padPoints) * scale).rounded())
+        let leftPx = -Int32(penX)
+        let topPx = Int32(penY) - Int32(pixelHeight)
+        // Per glyph: a color font may also carry plain ones, which come out in the white fill
+        // and must still take the text color.
         let isColor = CTFontGetSymbolicTraits(font).contains(.traitColorGlyphs)
+            && stride(from: 0, to: pixels.count, by: 4).contains { index in
+                let alpha = pixels[index + 3]
+                return pixels[index] != alpha || pixels[index + 1] != alpha || pixels[index + 2] != alpha
+            }
         let inserted = pixels.withUnsafeBufferPointer { buf in
             terminalGpuInsertGlyph(
                 gpuHandle,
@@ -883,6 +1040,7 @@ final class LingXiaTerminalMetalRenderer {
             glyphCache[cacheKey] = .sprite(inserted)
             return inserted
         }
+        missedGlyphs = missedGlyphs || inserted.status == 0
         return nil
     }
 
@@ -944,7 +1102,7 @@ final class LingXiaTerminalMetalRenderer {
                     ))
                 }
                 if cell.attrs & LingXiaTerminalAttr.strike != 0 {
-                    let thickness = max(1 / context.scale, (context.cellSize.height / 14).rounded())
+                    let thickness = context.stroke(14)
                     quads.append(solid(
                         rect: CGRect(
                             x: rect.minX,
@@ -966,7 +1124,7 @@ final class LingXiaTerminalMetalRenderer {
         context: LingXiaTerminalRenderContext,
         color: SIMD4<Float>
     ) -> [LingXiaTerminalQuad] {
-        let thickness = max(1 / context.scale, (context.cellSize.height / 14).rounded())
+        let thickness = context.stroke(14)
         let y = rect.minY + context.baselineFromTop + thickness
         switch style {
         case 2:
@@ -975,7 +1133,17 @@ final class LingXiaTerminalMetalRenderer {
                 solid(rect: CGRect(x: rect.minX, y: y + thickness * 2, width: rect.width, height: thickness), color: color, scale: context.scale),
             ]
         case 3:
-            return [solid(rect: CGRect(x: rect.minX, y: y, width: rect.width, height: thickness * 2), color: color, scale: context.scale)]
+            // One wave per column, a quad per pixel column, so it joins up across cells.
+            let pixel = 1 / context.scale
+            let middle = min(y + thickness, rect.maxY - thickness * 2)
+            return stride(from: rect.minX, to: rect.maxX - pixel / 2, by: pixel).map { x in
+                let phase = (x + pixel / 2) / context.cellSize.width * 2 * .pi
+                return solid(
+                    rect: CGRect(x: x, y: middle + sin(phase) * thickness, width: pixel, height: thickness),
+                    color: color,
+                    scale: context.scale
+                )
+            }
         case 4, 5:
             let step = style == 4 ? thickness * 2 : thickness * 4
             var dashes: [LingXiaTerminalQuad] = []
@@ -999,9 +1167,10 @@ final class LingXiaTerminalMetalRenderer {
         guard context.drawCursor, frame.cursorVisible else { return }
         let span = max(Int(frame.cell(row: frame.cursorRow, col: frame.cursorCol)?.columns ?? 1), 1)
         let rect = Self.cellRect(row: frame.cursorRow, col: frame.cursorCol, span: span, context: context)
-        let color = Self.linearColor(context.cursorColor)
-        let thickness = max(1 / context.scale, (context.cellSize.height / 12).rounded())
-        switch frame.cursorStyle {
+        let color = frame.cursorColor == 0
+            ? Self.linearColor(context.cursorColor) : Self.linearRGBA(frame.cursorColor, fallbackAlpha: 1)
+        let thickness = context.stroke(12)
+        switch context.focused ? frame.cursorStyle : 3 {
         case 1:
             quads.append(solid(rect: CGRect(x: rect.minX, y: rect.minY, width: thickness, height: rect.height), color: color, scale: context.scale))
         case 2:
@@ -1013,8 +1182,19 @@ final class LingXiaTerminalMetalRenderer {
             quads.append(solid(rect: CGRect(x: rect.maxX - thickness, y: rect.minY, width: thickness, height: rect.height), color: color, scale: context.scale))
         default:
             quads.append(solid(rect: rect, color: color, scale: context.scale))
-            if let cell = frame.cell(row: frame.cursorRow, col: frame.cursorCol), cell.textLen > 0 {
-                appendText(frame.clusterString(cell), at: rect, color: defaultBackground, context: context)
+            if let cell = frame.cell(row: frame.cursorRow, col: frame.cursorCol), cell.textLen > 0,
+               cell.attrs & LingXiaTerminalAttr.hidden == 0, !frame.isImagePlaceholder(cell) {
+                let cluster = frame.clusterString(cell)
+                if !appendProcedural(cluster, at: rect, span: span, color: defaultBackground, context: context) {
+                    appendText(
+                        cluster,
+                        at: rect,
+                        color: defaultBackground,
+                        style: Self.faceStyle(cell),
+                        exponent: Self.coverageExponent(text: defaultBackground, background: color),
+                        context: context
+                    )
+                }
             }
         }
     }
@@ -1023,22 +1203,25 @@ final class LingXiaTerminalMetalRenderer {
         _ text: String,
         at rect: CGRect,
         color: SIMD4<Float>,
+        style: UInt8 = 0,
+        exponent: Float = 0,
         context: LingXiaTerminalRenderContext
     ) {
         guard !text.isEmpty else { return }
         let columns = Array(repeating: 0, count: text.utf16.count)
-        for shaped in shaper.shape(text: text, columns: columns, style: 0, ligatures: false) {
-            guard let sprite = lookupOrRasterizeGlyph(shaped.glyph, font: shaped.font, context: context) else {
+        for shaped in shaper.shape(text: text, columns: columns, style: style, ligatures: false) {
+            guard let sprite = lookupOrRasterizeGlyph(shaped, context: context) else {
                 continue
             }
+            let inset = shaped.centering(in: rect, span: Int((rect.width / context.cellSize.width).rounded()))
             appendSprite(
                 sprite,
                 penPx: CGPoint(
-                    x: (rect.minX * context.scale).rounded(),
-                    y: ((rect.minY + context.baselineFromTop) * context.scale).rounded()
+                    x: ((rect.minX + inset + shaped.offset.x) * context.scale).rounded(),
+                    y: ((rect.minY + context.baselineFromTop - shaped.offset.y) * context.scale).rounded()
                 ),
                 color: color,
-                exponent: 0
+                exponent: exponent
             )
         }
     }
@@ -1047,13 +1230,24 @@ final class LingXiaTerminalMetalRenderer {
         guard let marked = context.markedText, !marked.isEmpty else { return }
         let color = Self.linearColor(context.markedTextColor)
         let bg = Self.linearColor(context.markedTextBackground)
+        let cols = Int((context.viewSize.width - 2 * context.inset) / context.cellSize.width)
+        let rows = Int((context.viewSize.height - 2 * context.inset) / context.cellSize.height)
         var col = context.markedTextOrigin.col
-        let row = context.markedTextOrigin.row
-        let thickness = max(1 / context.scale, (context.cellSize.height / 14).rounded())
-        for character in marked {
-            let cluster = String(character)
-            let columns: UInt8 = cluster.unicodeScalars.contains { $0.value >= 0x1100 } ? 2 : 1
-            let rect = Self.cellRect(row: row, col: col, span: Int(columns), context: context)
+        var row = context.markedTextOrigin.row
+        let placed = marked.map { character in
+            let columns = LingXiaTerminalCellWidth.columns(of: character)
+            if col > 0, col + columns > cols {
+                col = 0
+                row += 1
+            }
+            defer { col += columns }
+            return (cluster: String(character), row: row, col: col, columns: columns)
+        }
+        // At the bottom of the screen the text grows upwards, so that its end stays in view.
+        let lift = max(0, row - max(0, rows - 1))
+        let thickness = context.stroke(14)
+        for (cluster, row, col, columns) in placed where row >= lift {
+            let rect = Self.cellRect(row: row - lift, col: col, span: columns, context: context)
             quads.append(solid(rect: rect, color: bg, scale: context.scale))
             appendText(cluster, at: rect, color: color, context: context)
             quads.append(solid(
@@ -1061,7 +1255,6 @@ final class LingXiaTerminalMetalRenderer {
                 color: color,
                 scale: context.scale
             ))
-            col += Int(columns)
         }
     }
 
@@ -1132,10 +1325,16 @@ final class LingXiaTerminalMetalRenderer {
         (value * scale).rounded() / scale
     }
 
+    /// The target blends in linear light, which already fattens light-on-dark edges and thins
+    /// dark-on-light ones; the exponent leans the other way (> 1 thins).
     private static func coverageExponent(text: SIMD4<Float>, background: SIMD4<Float>) -> Float {
-        let textLuminance = 0.2126 * text.x + 0.7152 * text.y + 0.0722 * text.z
-        let backgroundLuminance = 0.2126 * background.x + 0.7152 * background.y + 0.0722 * background.z
-        return textLuminance >= backgroundLuminance ? 1 / 1.35 : 1.35
+        luminance(text) >= luminance(background) ? 1.15 : 1 / 1.15
+    }
+
+    /// Of the straight color: dimming scales the premultiplied channels, not the hue's lightness.
+    private static func luminance(_ color: SIMD4<Float>) -> Float {
+        guard color.w > 0 else { return 0 }
+        return (0.2126 * color.x + 0.7152 * color.y + 0.0722 * color.z) / color.w
     }
 
     private static func srgbChannelToLinear(_ v: Float) -> Float {
@@ -1167,5 +1366,10 @@ final class LingXiaTerminalMetalRenderer {
 
 extension LingXiaTerminalRenderContext {
     var baselineFromTop: CGFloat { cellSize.height - baseline }
+
+    /// A line `1/divisor` of the cell high, in whole device pixels.
+    func stroke(_ divisor: CGFloat) -> CGFloat {
+        max(1, (cellSize.height * scale / divisor).rounded()) / scale
+    }
 }
 #endif

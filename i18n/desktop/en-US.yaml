@@ -34,7 +34,11 @@ terminal:
   title: "Terminal"
   copy: "Copy"
   paste: "Paste"
+  # Asked before pasting text a shell would run at once. {text} is a short preview.
+  paste_confirm: "This text contains line breaks or control characters, so pasting it can run commands immediately. Paste it?\n\n{text}"
+  paste_failed: "The program in the terminal is not reading its input, so nothing was pasted."
   search: "Search…"
+  match_regex: "Use Regular Expression"
   search_case: "Match Case"
   search_word: "Match Whole Word"
   search_previous: "Previous Match"
@@ -46,13 +50,45 @@ terminal:
   split_down: "Split Down"
   split_up: "Split Up"
   new_tab: "New Tab"
+  # Opens a list of shells, such as bash and PowerShell.
+  new_tab_with: "New Tab With…"
   close_pane: "Close Pane"
+  close: "Close"
+  # Asked before closing a pane or tab whose program is still running. {program} is its name.
+  close_running_title: "Close and stop the running program?"
+  close_running: "{program} is still running. Closing stops it, and unsaved work may be lost."
+  quit_running_title: "Quit and stop the running program?"
+  quit_running: "{program} is still running in the terminal. Quitting stops it, and unsaved work may be lost."
+  quit: "Quit"
+  label: "Terminal"
+  copy_output: "Copy Command Output"
+  select_all: "Select All"
+  # Clears the history and all above the prompt.
+  clear: "Clear"
+  # Printed in a new terminal. {program} is the shell set in terminal.json.
+  shell_failed: "Could not start {program}. This is your default shell."
+  # A notification about a command; {time} is such as "2m 5s".
+  command_finished: "Finished after {time}."
+  command_failed: "Failed with code {code} after {time}."
+  # What a tab says of the programs in it.
+  status_working: "Working"
+  status_attention: "Wants attention"
+  status_done: "Finished"
+  status_error: "Failed"
+  status_blocked: "Waiting for you"
   change_title: "Change Tab Title…"
+  # Clears the screen and what programs changed about it; the running program goes on.
   reset: "Reset Terminal"
+  # Ends the shell and starts a new one in its place.
+  restart: "Restart Shell"
+  restart_running_title: "Restart and stop the running program?"
+  restart_running: "{program} is still running. Restarting the shell stops it, and unsaved work may be lost."
   read_only: "Terminal Read-only"
   rename_hint: "Double-click to rename"
   zoom: "Zoom Terminal to Full Window"
   restore_size: "Restore Terminal Size"
+  zoom_pane: "Zoom Pane"
+  show_all_panes: "Show All Panes"
 
 sidebar:
   expand: "Expand sidebar"

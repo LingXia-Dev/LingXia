@@ -82,13 +82,15 @@ use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 use windows::Win32::System::Threading::GetCurrentProcessId;
 #[cfg(all(feature = "shell-chrome", feature = "terminal-runtime"))]
 use windows::Win32::UI::Input::Ime::{
-    CANDIDATEFORM, CFS_EXCLUDE, CFS_POINT, COMPOSITIONFORM, ImmGetContext, ImmReleaseContext,
+    CANDIDATEFORM, CFS_EXCLUDE, CFS_POINT, COMPOSITIONFORM, GCS_COMPSTR, GCS_CURSORPOS,
+    GCS_RESULTSTR, ImmGetCompositionStringW, ImmGetContext, ImmReleaseContext,
     ImmSetCandidateWindow, ImmSetCompositionWindow,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    EnableWindow, GetAsyncKeyState, GetKeyState, IsWindowEnabled, ReleaseCapture, SetCapture,
-    SetFocus, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, TrackMouseEvent, VK_CONTROL, VK_ESCAPE,
-    VK_LBUTTON, VK_MBUTTON, VK_MENU, VK_RBUTTON, VK_SHIFT,
+    EnableWindow, GetAsyncKeyState, GetKeyState, IsWindowEnabled, MAPVK_VK_TO_CHAR,
+    MAPVK_VSC_TO_VK_EX, MapVirtualKeyW, ReleaseCapture, SetCapture, SetFocus, TME_LEAVE,
+    TME_NONCLIENT, TRACKMOUSEEVENT, TrackMouseEvent, VK_CONTROL, VK_ESCAPE, VK_F4, VK_F10,
+    VK_LBUTTON, VK_LWIN, VK_MBUTTON, VK_MENU, VK_RBUTTON, VK_RWIN, VK_SHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     self, WINDOW_EX_STYLE, WINDOW_STYLE, WNDCLASSW, WS_MAXIMIZEBOX, WS_MINIMIZEBOX,
@@ -336,6 +338,8 @@ const MAIN_WINDOW_MIN_HEIGHT: i32 = lingxia_shell::MIN_MAIN_WINDOW_SIZE.1 as i32
 #[derive(Clone)]
 struct TerminalSelectionDrag {
     panel_id: String,
+    /// Pressed with Ctrl: releasing in the same cell opens its link.
+    link_cell: Option<(u64, i64, u16)>,
     #[cfg(feature = "terminal-runtime")]
     start: (i32, i32),
     #[cfg(feature = "terminal-runtime")]
@@ -3361,6 +3365,11 @@ pub(crate) fn give_keyboard_to_host_panel(panel_id: &str) {
 pub fn hide_host_panel(panel_id: &str) -> StdResult<()> {
     mark_panel_visible(panel_id, false);
     clear_focused_host_panel(panel_id);
+    #[cfg(all(feature = "shell-chrome", feature = "terminal-runtime"))]
+    {
+        crate::shell::hide_terminal_surface(panel_id);
+        crate::shell::close_terminal_search(panel_id);
+    }
     sync_active_host_layout();
     Ok(())
 }
@@ -3572,9 +3581,7 @@ fn content_rect_for_window(hwnd: HWND, webtag_key: &str) -> RECT {
     if let Some(active_key) = active_webtag_key_for_window(hwnd)
         && let Some(attached) = attached_layout_for_window(hwnd, &active_key, client)
     {
-        if webtag_key == active_key {
-            return normalize_rect(attached.main);
-        }
+        // Before the main: a page moved to an aside may still be the window's active one.
         if let Some(panel) = attached
             .panels
             .iter()
@@ -3585,6 +3592,9 @@ fn content_rect_for_window(hwnd: HWND, webtag_key: &str) -> RECT {
             let mut rect = panel.rect;
             rect.top = panel_webview_top(&panel.panel_id, panel.rect, panel.header_rect);
             return normalize_rect(rect);
+        }
+        if webtag_key == active_key {
+            return normalize_rect(attached.main);
         }
     }
     let content = normalize_rect(renderer.content_rect(client, &current_window_layout(webtag_key)));
@@ -3632,15 +3642,12 @@ fn surface_clip_style(hwnd: HWND, webtag_key: &str, rect: RECT) -> ([i32; 4], Co
     // header), so the band above it owns the top arcs and the webview the
     // bottom ones.
     if let Some(attached) = attached_layout_for_window(hwnd, &active_key, client) {
-        let card = if webtag_key == active_key {
-            Some(attached.main_region)
-        } else {
-            attached
-                .panels
-                .iter()
-                .find(|panel| panel.webtag_key == webtag_key)
-                .map(|panel| panel.rect)
-        };
+        let card = attached
+            .panels
+            .iter()
+            .find(|panel| panel.webtag_key == webtag_key)
+            .map(|panel| panel.rect)
+            .or_else(|| (webtag_key == active_key).then_some(attached.main_region));
         if let Some(card) = card {
             return (
                 crate::shell::workspace_corner_radii(
@@ -3861,7 +3868,7 @@ fn sync_window_layout(hwnd: HWND) {
     unsafe {
         let _ = WindowsAndMessaging::GetClientRect(hwnd, &mut client);
     }
-    let mut native_panel_takes_focus = focused_input_host_panel().is_some();
+    let mut native_panel_takes_focus = focused_input_host_panel(hwnd).is_some();
     let mut overlay_webtags = Vec::new();
     // WebViews a maximized docked slot covers. They keep their frame and stay
     // visible to the lifecycle (nothing fires for the main or the covered
@@ -8210,7 +8217,7 @@ fn mark_panel_visible(panel_id: &str, visible: bool) {
     }
 }
 
-fn focus_host_panel(panel_id: &str) {
+pub(crate) fn focus_host_panel(panel_id: &str) {
     #[cfg(feature = "shell-chrome")]
     SIDEBAR_PRESSED_LAST.store(false, Ordering::Relaxed);
     let focused = FOCUSED_HOST_PANEL.get_or_init(|| Mutex::new(None));
@@ -8219,7 +8226,7 @@ fn focus_host_panel(panel_id: &str) {
     }
 }
 
-fn focus_active_host_window() {
+pub(crate) fn focus_active_host_window() {
     let deferred = HOST_LAYOUT_BATCH_DEPTH.with(|depth| {
         if depth.get() == 0 {
             false
@@ -8339,14 +8346,15 @@ pub fn host_window_is_visible(window: isize) -> bool {
     }
 }
 
-fn focus_host_window(hwnd: HWND) {
+/// Gives the keyboard to the host window's own panels, also when a page's field has it.
+pub(crate) fn focus_host_window(hwnd: HWND) {
     let window = hwnd_handle(hwnd);
     let _ = post_to_window_thread(
         window,
         Box::new(move || unsafe {
             let hwnd = hwnd_from_handle(window);
             let _ = WindowsAndMessaging::SetForegroundWindow(hwnd);
-            focus_host_unless_inside(hwnd);
+            let _ = SetFocus(Some(hwnd));
         }),
     );
 }
@@ -9892,6 +9900,56 @@ fn finish_aside_tab_drag(hwnd: HWND, point: Option<(i32, i32)>) -> Option<bool> 
     Some(true)
 }
 
+/// A pressed terminal tab, which may be dragged to another place in its strip.
+#[cfg(feature = "shell-chrome")]
+struct TerminalTabDrag {
+    window: isize,
+    panel_id: String,
+    tab_id: u64,
+    start: (i32, i32),
+    dragging: bool,
+}
+
+/// There is one pointer.
+#[cfg(feature = "shell-chrome")]
+fn terminal_tab_drag() -> std::sync::MutexGuard<'static, Option<TerminalTabDrag>> {
+    static DRAG: Mutex<Option<TerminalTabDrag>> = Mutex::new(None);
+    DRAG.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+#[cfg(feature = "shell-chrome")]
+fn update_terminal_tab_drag(hwnd: HWND, point: (i32, i32)) -> bool {
+    let dragged = {
+        let mut drag = terminal_tab_drag();
+        let Some(drag) = drag
+            .as_mut()
+            .filter(|drag| drag.window == hwnd_handle(hwnd))
+        else {
+            return false;
+        };
+        drag.dragging |= (point.0 - drag.start.0).abs() >= PANE_DRAG_THRESHOLD;
+        drag.dragging.then(|| (drag.panel_id.clone(), drag.tab_id))
+    };
+    if let Some((panel_id, tab_id)) = dragged {
+        crate::shell::drag_terminal_tab(&panel_id, tab_id, point.0);
+    }
+    true
+}
+
+/// `true` when the tab was dragged, and the press is no click.
+#[cfg(feature = "shell-chrome")]
+fn finish_terminal_tab_drag(hwnd: HWND) -> bool {
+    let drag = terminal_tab_drag().take_if(|drag| drag.window == hwnd_handle(hwnd));
+    if !drag.is_some_and(|drag| drag.dragging) {
+        return false;
+    }
+    unsafe {
+        let _ = ReleaseCapture();
+    }
+    true
+}
+
 /// A pressed sidebar group header, which may become a drag toward the
 /// main's edge that moves the lxapp into the side panel.
 #[cfg(feature = "shell-chrome")]
@@ -10024,6 +10082,123 @@ fn set_divider_cursor(vertical: bool) {
     }
 }
 
+/// Whether Ctrl is held over this window in front. Read from the keyboard itself: while a page has
+/// the focus, this thread's key state does not follow.
+#[cfg(feature = "shell-chrome")]
+fn link_key_is_down(hwnd: HWND) -> bool {
+    unsafe {
+        GetAsyncKeyState(i32::from(VK_CONTROL.0)) < 0
+            && WindowsAndMessaging::GetForegroundWindow()
+                == WindowsAndMessaging::GetAncestor(hwnd, WindowsAndMessaging::GA_ROOT)
+    }
+}
+
+/// While Ctrl is held, marks the terminal link under `point` and shows where it goes. Returns
+/// whether there is one.
+#[cfg(feature = "shell-chrome")]
+fn sync_terminal_link(hwnd: HWND, hit: Option<&WindowsChromeHit>, point: (i32, i32)) -> bool {
+    // A captured mouse is dragging something.
+    let dragging =
+        !unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetCapture() }.is_invalid();
+    let link = match hit {
+        Some(WindowsChromeHit::Focusable { id, .. })
+            if !dragging
+                && link_key_is_down(hwnd)
+                && crate::shell::is_terminal_panel(id)
+                && !crate::shell::pane_drag_handle_at(id, point.0, point.1)
+                && crate::shell::divider_orientation_at(id, point.0, point.1).is_none() =>
+        {
+            let handle = hwnd_handle(hwnd);
+            let changed = move || post_terminal_link_refresh(handle);
+            crate::shell::hover_terminal_link(id, point.0, point.1, changed)
+        }
+        _ => {
+            forget_terminal_link(hwnd);
+            return false;
+        }
+    };
+    let Some(link) = link else {
+        maybe_destroy_sidebar_tabbar_popup(hwnd);
+        return false;
+    };
+    set_link_cursor();
+    let mut track = TRACKMOUSEEVENT {
+        cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
+        dwFlags: TME_LEAVE,
+        hwndTrack: hwnd,
+        dwHoverTime: 0,
+    };
+    unsafe {
+        let _ = TrackMouseEvent(&mut track);
+    }
+    let mut client = RECT::default();
+    if unsafe { WindowsAndMessaging::GetClientRect(hwnd, &mut client) }.is_ok() {
+        let tooltip = crate::shell::terminal_link_tooltip(link.row, link.label, client);
+        cancel_sidebar_tooltip(hwnd);
+        if let (Some(popup), Some(anchor)) = (
+            client_rect_to_screen(hwnd, tooltip.popup),
+            client_rect_to_screen(hwnd, tooltip.anchor),
+        ) {
+            let content = SidebarPopupContent::Tooltip(tooltip.text);
+            show_sidebar_popup(hwnd, popup, anchor, content, false);
+        }
+    }
+    true
+}
+
+#[cfg(feature = "shell-chrome")]
+fn forget_terminal_link(hwnd: HWND) {
+    if crate::shell::clear_terminal_link() {
+        destroy_sidebar_tabbar_popup(hwnd);
+    }
+}
+
+/// Handles the link under a pointer at rest again: Ctrl went down or up, a search ended, or the
+/// text changed.
+#[cfg(feature = "shell-chrome")]
+fn refresh_terminal_link(hwnd: HWND) {
+    let mut point = POINT::default();
+    let over_this_window = unsafe {
+        let root = |window| WindowsAndMessaging::GetAncestor(window, WindowsAndMessaging::GA_ROOT);
+        WindowsAndMessaging::GetCursorPos(&mut point).is_ok()
+            && root(WindowsAndMessaging::WindowFromPoint(point)) == root(hwnd)
+            && ScreenToClient(hwnd, &mut point).as_bool()
+    };
+    if !over_this_window {
+        forget_terminal_link(hwnd);
+        return;
+    }
+    let point = (point.x, point.y);
+    let hit = chrome_hit_for_window(hwnd, point);
+    if !sync_terminal_link(hwnd, hit.as_ref(), point)
+        && let Some(WindowsChromeHit::Focusable { id, .. }) = &hit
+        && crate::shell::is_terminal_panel(id)
+    {
+        set_shell_drop_cursor(false);
+    }
+}
+
+#[cfg(feature = "shell-chrome")]
+pub(crate) fn post_terminal_link_refresh(hwnd: isize) {
+    lingxia_windows_contract::post_to_window_thread(
+        hwnd,
+        Box::new(move || {
+            let hwnd = hwnd_from_handle(hwnd);
+            let _scale = crate::dpi::enter_window_message(hwnd);
+            refresh_terminal_link(hwnd);
+        }),
+    );
+}
+
+#[cfg(feature = "shell-chrome")]
+fn set_link_cursor() {
+    unsafe {
+        if let Ok(cursor) = WindowsAndMessaging::LoadCursorW(None, WindowsAndMessaging::IDC_HAND) {
+            let _ = WindowsAndMessaging::SetCursor(Some(cursor));
+        }
+    }
+}
+
 #[cfg(feature = "shell-chrome")]
 fn set_pane_drag_cursor() {
     unsafe {
@@ -10117,9 +10292,15 @@ fn handle_chrome_mouse_move(hwnd: HWND, point: (i32, i32), from_host: bool) -> b
         _ => None,
     };
     #[cfg(feature = "shell-chrome")]
+    let over_link = sync_terminal_link(hwnd, hit.as_ref(), point);
+    #[cfg(feature = "shell-chrome")]
     if PANE_DRAG.load(Ordering::Acquire) {
         crate::shell::update_pane_drag(point.0, point.1);
         set_pane_drag_cursor();
+        return true;
+    }
+    #[cfg(feature = "shell-chrome")]
+    if update_terminal_tab_drag(hwnd, point) {
         return true;
     }
     #[cfg(feature = "shell-chrome")]
@@ -10148,6 +10329,10 @@ fn handle_chrome_mouse_move(hwnd: HWND, point: (i32, i32), from_host: bool) -> b
         } else {
             set_pane_handle_cursor();
         }
+        return true;
+    }
+    #[cfg(feature = "shell-chrome")]
+    if crate::shell::update_terminal_mouse(point.0, point.1) {
         return true;
     }
     #[cfg(feature = "shell-chrome")]
@@ -10224,6 +10409,14 @@ fn handle_chrome_mouse_move(hwnd: HWND, point: (i32, i32), from_host: bool) -> b
             set_divider_cursor(vertical);
             return true;
         }
+        if let Some(WindowsChromeHit::Focusable { id, .. }) = &hit
+            && crate::shell::is_terminal_panel(id)
+        {
+            crate::shell::hover_terminal_mouse(id, point.0, point.1);
+        }
+        if over_link {
+            return true;
+        }
     }
     #[cfg(feature = "shell-chrome")]
     {
@@ -10295,6 +10488,22 @@ fn non_client_lparam_client_point(hwnd: HWND, lparam: LPARAM) -> (i32, i32) {
     (point.x, point.y)
 }
 
+/// The wheel turned sideways, which only a terminal's program has a use for.
+#[cfg(feature = "shell-chrome")]
+fn handle_terminal_mouse_wheel(hwnd: HWND, wparam: WPARAM, lparam: LPARAM) -> bool {
+    let mut point = lparam_screen_point(lparam);
+    if unsafe { !ScreenToClient(hwnd, &mut point).as_bool() } {
+        return false;
+    }
+    let delta = i32::from((wparam.0 >> 16) as u16 as i16);
+    match chrome_hit_for_window(hwnd, (point.x, point.y)) {
+        Some(WindowsChromeHit::Focusable { id, .. }) if crate::shell::is_terminal_panel(&id) => {
+            crate::shell::scroll_pane_at(&id, point.x, point.y, delta, true)
+        }
+        _ => false,
+    }
+}
+
 fn handle_chrome_mouse_wheel(hwnd: HWND, wparam: WPARAM, lparam: LPARAM) -> bool {
     let mut point = lparam_screen_point(lparam);
     if unsafe { !ScreenToClient(hwnd, &mut point).as_bool() } {
@@ -10305,7 +10514,7 @@ fn handle_chrome_mouse_wheel(hwnd: HWND, wparam: WPARAM, lparam: LPARAM) -> bool
     let wheel_delta = ((wparam.0 >> 16) & 0xffff) as u16 as i16;
     #[cfg(feature = "shell-chrome")]
     if let Some(WindowsChromeHit::Focusable { id, .. }) = chrome_hit_for_window(hwnd, client_point)
-        && id == "terminal"
+        && crate::shell::is_terminal_panel(&id)
     {
         if wheel_delta != 0 {
             let _ = crate::shell::scroll_pane_at(
@@ -10313,6 +10522,7 @@ fn handle_chrome_mouse_wheel(hwnd: HWND, wparam: WPARAM, lparam: LPARAM) -> bool
                 client_point.0,
                 client_point.1,
                 i32::from(wheel_delta),
+                false,
             );
         }
         return true;
@@ -10334,6 +10544,47 @@ fn handle_chrome_mouse_wheel(hwnd: HWND, wparam: WPARAM, lparam: LPARAM) -> bool
     true
 }
 
+/// The terminal under a point of a host window.
+#[cfg(all(feature = "shell-chrome", feature = "terminal-runtime"))]
+pub(crate) fn terminal_panel_at(hwnd: HWND, point: (i32, i32)) -> Option<String> {
+    match chrome_hit_for_window(hwnd, point) {
+        Some(WindowsChromeHit::Focusable { id, .. }) => {
+            crate::shell::is_terminal_panel(&id).then_some(id)
+        }
+        _ => None,
+    }
+}
+
+/// Follows the pointer until the button is up. `link_cell` is where a press may open a link.
+#[cfg(feature = "shell-chrome")]
+fn begin_terminal_selection_drag(
+    hwnd: HWND,
+    panel_id: &str,
+    point: (i32, i32),
+    link_cell: Option<(u64, i64, u16)>,
+) {
+    #[cfg(not(feature = "terminal-runtime"))]
+    let _ = point;
+    TERMINAL_SELECTION_DRAGS
+        .get_or_init(|| Mutex::new(HashMap::new()))
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert(
+            hwnd_handle(hwnd),
+            TerminalSelectionDrag {
+                panel_id: panel_id.to_string(),
+                link_cell,
+                #[cfg(feature = "terminal-runtime")]
+                start: point,
+                #[cfg(feature = "terminal-runtime")]
+                pressed_image: crate::shell::terminal_image_hit_at(panel_id, point.0, point.1),
+            },
+        );
+    unsafe {
+        let _ = SetCapture(hwnd);
+    }
+}
+
 #[cfg(feature = "shell-chrome")]
 fn finish_terminal_selection_drag(hwnd: HWND, point: Option<(i32, i32)>) -> bool {
     let drag = TERMINAL_SELECTION_DRAGS
@@ -10348,6 +10599,14 @@ fn finish_terminal_selection_drag(hwnd: HWND, point: Option<(i32, i32)>) -> bool
         crate::shell::update_terminal_selection(&drag.panel_id, point.0, point.1);
     }
     crate::shell::end_terminal_selection(&drag.panel_id);
+    if let (Some(point), Some(cell)) = (point, drag.link_cell)
+        && crate::shell::terminal_cell_at(&drag.panel_id, point.0, point.1) == Some(cell)
+        && crate::shell::open_terminal_link_in(cell)
+    {
+        // What opens may take the keyboard, and with it the release of Ctrl.
+        forget_terminal_link(hwnd);
+        return true;
+    }
     #[cfg(feature = "terminal-runtime")]
     if let (Some(point), Some(pressed)) = (point, drag.pressed_image)
         && crate::shell::terminal_image_hit_at(&drag.panel_id, point.0, point.1) == Some(pressed)
@@ -10447,27 +10706,45 @@ fn handle_chrome_left_down(hwnd: HWND, point: (i32, i32)) -> bool {
                 set_divider_cursor(vertical);
                 return true;
             }
+            // A link shown takes the click from a program that asked for the mouse.
+            // A quick press may have released Ctrl by now, which only the message's own state shows.
             #[cfg(feature = "shell-chrome")]
-            if id == "terminal" && crate::shell::begin_terminal_selection(&id, point.0, point.1) {
-                #[cfg(feature = "terminal-runtime")]
-                let pressed_image = crate::shell::terminal_image_hit_at(&id, point.0, point.1);
-                TERMINAL_SELECTION_DRAGS
-                    .get_or_init(|| Mutex::new(HashMap::new()))
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .insert(
-                        hwnd_handle(hwnd),
-                        TerminalSelectionDrag {
-                            panel_id: id.clone(),
-                            #[cfg(feature = "terminal-runtime")]
-                            start: point,
-                            #[cfg(feature = "terminal-runtime")]
-                            pressed_image,
-                        },
-                    );
+            let ctrl = key_is_down(VK_CONTROL.0 as i32) || link_key_is_down(hwnd);
+            #[cfg(feature = "shell-chrome")]
+            let on_link = ctrl
+                && crate::shell::is_terminal_panel(&id)
+                && crate::shell::shows_terminal_link_at(&id, point.0, point.1);
+            #[cfg(feature = "shell-chrome")]
+            if !on_link
+                && crate::shell::is_terminal_panel(&id)
+                && crate::shell::begin_terminal_mouse(
+                    &id,
+                    point.0,
+                    point.1,
+                    crate::shell::MouseButton::Left,
+                )
+            {
                 unsafe {
                     let _ = SetCapture(hwnd);
                 }
+            } else if !on_link
+                && crate::shell::is_terminal_panel(&id)
+                && crate::shell::select_terminal_row_on_triple_click(&id, point.0, point.1)
+            {
+                begin_terminal_selection_drag(hwnd, &id, point, None);
+            } else if crate::shell::is_terminal_panel(&id)
+                && crate::shell::begin_terminal_selection(
+                    &id,
+                    point.0,
+                    point.1,
+                    key_is_down(VK_SHIFT.0 as i32),
+                    key_is_down(VK_MENU.0 as i32),
+                )
+            {
+                let link_cell = ctrl
+                    .then(|| crate::shell::terminal_cell_at(&id, point.0, point.1))
+                    .flatten();
+                begin_terminal_selection_drag(hwnd, &id, point, link_cell);
             }
             focus_host_panel(&id);
             focus_host_window(hwnd);
@@ -10480,6 +10757,23 @@ fn handle_chrome_left_down(hwnd: HWND, point: (i32, i32)) -> bool {
         }
         WindowsChromeHit::Command(command)
         | WindowsChromeHit::CommandWithContext { command, .. } => {
+            if let Some(panel_id) = &command.focus {
+                focus_host_panel(panel_id);
+                focus_host_window(hwnd);
+            }
+            #[cfg(feature = "shell-chrome")]
+            if let Some((panel_id, tab_id)) = crate::shell::terminal_tab_drag_source(&command) {
+                *terminal_tab_drag() = Some(TerminalTabDrag {
+                    window: hwnd_handle(hwnd),
+                    panel_id,
+                    tab_id,
+                    start: point,
+                    dragging: false,
+                });
+                unsafe {
+                    let _ = SetCapture(hwnd);
+                }
+            }
             #[cfg(feature = "shell-chrome")]
             if let Some((panel_id, surface_id)) = crate::shell::aside_tab_drag_source(&command) {
                 aside_tab_drags().insert(
@@ -10509,8 +10803,6 @@ fn handle_chrome_left_down(hwnd: HWND, point: (i32, i32)) -> bool {
                     let _ = SetCapture(hwnd);
                 }
             }
-            #[cfg(not(feature = "shell-chrome"))]
-            let _ = command;
             true
         }
         WindowsChromeHit::Chrome => true,
@@ -10518,6 +10810,10 @@ fn handle_chrome_left_down(hwnd: HWND, point: (i32, i32)) -> bool {
 }
 
 fn handle_chrome_left_up(hwnd: HWND, point: (i32, i32)) -> bool {
+    #[cfg(feature = "shell-chrome")]
+    if finish_terminal_tab_drag(hwnd) {
+        return true;
+    }
     #[cfg(feature = "shell-chrome")]
     if finish_aside_tab_drag(hwnd, Some(point)) == Some(true) {
         return true;
@@ -10540,6 +10836,10 @@ fn handle_chrome_left_up(hwnd: HWND, point: (i32, i32)) -> bool {
         unsafe {
             let _ = ReleaseCapture();
         }
+        return true;
+    }
+    #[cfg(feature = "shell-chrome")]
+    if handle_terminal_button_up(crate::shell::MouseButton::Left) {
         return true;
     }
     #[cfg(feature = "shell-chrome")]
@@ -10616,6 +10916,29 @@ fn handle_chrome_left_up(hwnd: HWND, point: (i32, i32)) -> bool {
 }
 
 fn handle_chrome_left_double_click(hwnd: HWND, point: (i32, i32)) -> bool {
+    // Windows sends the second press of a pair as a double click; a program counts its own.
+    #[cfg(feature = "shell-chrome")]
+    if let Some(WindowsChromeHit::Focusable { id, .. }) = chrome_hit_for_window(hwnd, point)
+        && crate::shell::is_terminal_panel(&id)
+    {
+        if crate::shell::close_pane_at(&id, point.0, point.1) {
+            focus_host_panel(&id);
+            focus_host_window(hwnd);
+            return true;
+        }
+        if crate::shell::pane_drag_handle_at(&id, point.0, point.1)
+            || crate::shell::divider_orientation_at(&id, point.0, point.1).is_some()
+        {
+            return handle_chrome_left_down(hwnd, point);
+        }
+        if handle_terminal_button_down(hwnd, point, crate::shell::MouseButton::Left) {
+            return true;
+        }
+        if crate::shell::select_terminal_word(&id, point.0, point.1) {
+            begin_terminal_selection_drag(hwnd, &id, point, None);
+            return true;
+        }
+    }
     let Some(webtag_key) = active_webtag_key_for_window(hwnd) else {
         return false;
     };
@@ -10645,6 +10968,49 @@ fn handle_chrome_left_double_click(hwnd: HWND, point: (i32, i32)) -> bool {
         ) => true,
         None => false,
     }
+}
+
+/// A middle or right press, which only a terminal program can want.
+#[cfg(feature = "shell-chrome")]
+fn handle_terminal_button_down(
+    hwnd: HWND,
+    point: (i32, i32),
+    button: crate::shell::MouseButton,
+) -> bool {
+    let Some(WindowsChromeHit::Focusable {
+        id, click_command, ..
+    }) = chrome_hit_for_window(hwnd, point)
+    else {
+        return false;
+    };
+    if !crate::shell::is_terminal_panel(&id)
+        || !crate::shell::begin_terminal_mouse(&id, point.0, point.1, button)
+    {
+        return false;
+    }
+    unsafe {
+        let _ = SetCapture(hwnd);
+    }
+    focus_host_panel(&id);
+    focus_host_window(hwnd);
+    if let (Some(command), Some(webtag_key)) = (click_command, active_webtag_key_for_window(hwnd)) {
+        invoke_chrome_command(&webtag_key, hwnd, point, command);
+    }
+    true
+}
+
+#[cfg(feature = "shell-chrome")]
+fn handle_terminal_button_up(button: crate::shell::MouseButton) -> bool {
+    if !crate::shell::end_terminal_mouse(Some(button)) {
+        return false;
+    }
+    // Losing capture ends the gesture, so it is kept while another button is down.
+    if !crate::shell::terminal_mouse_held() {
+        unsafe {
+            let _ = ReleaseCapture();
+        }
+    }
+    true
 }
 
 fn handle_chrome_right_up(hwnd: HWND, point: (i32, i32)) -> bool {
@@ -11126,6 +11492,8 @@ fn show_webview_window_replacing(
         // page must still do both, and still converge stray duplicates.
         let _ = show_replaced_host(webtag, target, activate);
         hide_other_workspace_windows(target);
+        #[cfg(feature = "shell-chrome")]
+        crate::shell::uncover_lxapp_main(webtag);
         return Ok(());
     }
 
@@ -11172,6 +11540,8 @@ fn show_webview_window_replacing(
     // `onShow`.
     notify_webtag_visibility(webtag.key(), true);
     hide_other_workspace_windows(target);
+    #[cfg(feature = "shell-chrome")]
+    crate::shell::uncover_lxapp_main(webtag);
     Ok(())
 }
 
@@ -12150,7 +12520,28 @@ fn restore_previous_lxapp_after_hide(host: Option<HWND>, hidden: &WebTag) {
     else {
         return;
     };
-    let Some(restore_handler) = find_webview_handler(&restore) else {
+    give_host_main(host, &restore);
+}
+
+/// Puts `page` under the terminal that covers the main, in place of `moved`, which went to an
+/// aside: a terminal is never a window's active page, so `moved` would be laid out as the main.
+pub(crate) fn replace_covered_main(moved: &WebTag, page: &WebTag) {
+    let host = HOST_ACTIVE_WEBTAG
+        .get()
+        .and_then(|hosts| hosts.lock().ok())
+        .and_then(|hosts| {
+            hosts
+                .iter()
+                .find(|(_, key)| key.as_str() == moved.key())
+                .map(|(host, _)| *host)
+        });
+    if let Some(host) = host {
+        give_host_main(hwnd_from_handle(host), page);
+    }
+}
+
+fn give_host_main(host: HWND, restore: &WebTag) {
+    let Some(restore_handler) = find_webview_handler(restore) else {
         return;
     };
     if webtag_is_visible(restore.key()) {
@@ -12161,7 +12552,7 @@ fn restore_previous_lxapp_after_hide(host: Option<HWND>, hidden: &WebTag) {
     set_primary_host_window(host);
     sync_window_layout(host);
     if restore_handler.set_content_visible(true).is_ok() {
-        mark_active(&restore);
+        mark_active(restore);
         notify_webtag_visibility(restore.key(), true);
         invalidate_window_chrome(host);
     }
@@ -12487,6 +12878,14 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 {
                     return LRESULT(0);
                 }
+                // A lone Alt opens the window menu, which would take the next key from a terminal.
+                // Alt+Space comes with its character.
+                if wparam.0 as u32 & 0xfff0 == WindowsAndMessaging::SC_KEYMENU
+                    && lparam.0 == 0
+                    && focused_input_host_panel(hwnd).is_some()
+                {
+                    return LRESULT(0);
+                }
                 unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
             }
             WindowsAndMessaging::WM_CLOSE => {
@@ -12501,6 +12900,13 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                     hide_to_tray(hwnd);
                     return LRESULT(0);
                 }
+                let closes_primary_host = primary_host_window_except(None) == Some(hwnd);
+                let closes_last_top_level =
+                    is_top_level_window(hwnd) && !has_visible_top_level_host_window_except(hwnd);
+                #[cfg(all(feature = "shell-chrome", feature = "terminal-runtime"))]
+                if (closes_primary_host || closes_last_top_level) && asks_before_quit(hwnd) {
+                    return LRESULT(0);
+                }
                 if (is_native_framed_window(hwnd) || is_full_chrome_window(hwnd))
                     && invoke_window_close_handler(hwnd)
                 {
@@ -12510,14 +12916,15 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 // same HWND as the application window. Letting that handler
                 // consume the last top-level WM_CLOSE removes the page but
                 // leaves an empty host and its message loop alive.
-                let closes_primary_host = primary_host_window_except(None) == Some(hwnd);
-                let closes_last_top_level =
-                    is_top_level_window(hwnd) && !has_visible_top_level_host_window_except(hwnd);
                 if !closes_primary_host
                     && !closes_last_top_level
                     && invoke_window_close_handler(hwnd)
                 {
                     return LRESULT(0);
+                }
+                #[cfg(feature = "shell-chrome")]
+                if closes_primary_host || closes_last_top_level {
+                    crate::shell::terminal_panel::save_for_next_start();
                 }
                 unsafe {
                     let _ = WindowsAndMessaging::DestroyWindow(hwnd);
@@ -12847,8 +13254,10 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 let _ = end_window_resize_drag(hwnd, false);
                 #[cfg(feature = "shell-chrome")]
                 {
+                    let _ = crate::shell::end_terminal_mouse(None);
                     let _ = finish_terminal_selection_drag(hwnd, None);
                     let _ = cancel_pane_drag(hwnd, false);
+                    let _ = finish_terminal_tab_drag(hwnd);
                     let _ = finish_aside_tab_drag(hwnd, None);
                     let _ = finish_main_aside_drag(hwnd, None);
                     cancel_sidebar_resize_drag(hwnd);
@@ -12889,8 +13298,20 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 }
                 unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
             }
+            #[cfg(feature = "shell-chrome")]
+            WindowsAndMessaging::WM_MOUSEHWHEEL => {
+                if windows_chrome_renderer().is_some()
+                    && !is_native_framed_window(hwnd)
+                    && handle_terminal_mouse_wheel(hwnd, wparam, lparam)
+                {
+                    return LRESULT(0);
+                }
+                unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
+            }
             WM_MOUSELEAVE | WindowsAndMessaging::WM_NCMOUSELEAVE => {
                 clear_chrome_hover(hwnd);
+                #[cfg(feature = "shell-chrome")]
+                forget_terminal_link(hwnd);
                 #[cfg(feature = "shell-chrome")]
                 sidebar_peek::cancel_hover(hwnd);
                 if chrome_interaction(hwnd).frame_button_hover.is_some() {
@@ -12929,6 +13350,37 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 }
                 unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
             }
+            #[cfg(feature = "shell-chrome")]
+            WindowsAndMessaging::WM_RBUTTONDOWN
+            | WindowsAndMessaging::WM_RBUTTONDBLCLK
+            | WindowsAndMessaging::WM_MBUTTONDOWN
+            | WindowsAndMessaging::WM_MBUTTONDBLCLK => {
+                let button = match msg {
+                    WindowsAndMessaging::WM_RBUTTONDOWN | WindowsAndMessaging::WM_RBUTTONDBLCLK => {
+                        crate::shell::MouseButton::Right
+                    }
+                    _ => crate::shell::MouseButton::Middle,
+                };
+                if windows_chrome_renderer().is_some()
+                    && !is_native_framed_window(hwnd)
+                    && handle_terminal_button_down(hwnd, lparam_client_point(lparam), button)
+                {
+                    return LRESULT(0);
+                }
+                unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
+            }
+            #[cfg(feature = "shell-chrome")]
+            WindowsAndMessaging::WM_MBUTTONUP
+                if handle_terminal_button_up(crate::shell::MouseButton::Middle) =>
+            {
+                LRESULT(0)
+            }
+            #[cfg(feature = "shell-chrome")]
+            WindowsAndMessaging::WM_RBUTTONUP
+                if handle_terminal_button_up(crate::shell::MouseButton::Right) =>
+            {
+                LRESULT(0)
+            }
             WindowsAndMessaging::WM_RBUTTONUP => {
                 if chrome_renderer_for(hwnd).is_some()
                     && !is_native_framed_window(hwnd)
@@ -12948,10 +13400,21 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 }
                 unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
             }
+            #[cfg(all(feature = "shell-chrome", feature = "terminal-runtime"))]
+            WindowsAndMessaging::WM_GETOBJECT => {
+                crate::shell::terminal_uia::get_object(hwnd, wparam, lparam).unwrap_or_else(
+                    || unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) },
+                )
+            }
             WindowsAndMessaging::WM_DESTROY => {
                 hand_over_primary_window_frame(hwnd);
                 #[cfg(feature = "shell-chrome")]
                 unwatch_energy_saver(hwnd);
+                #[cfg(all(feature = "shell-chrome", feature = "terminal-runtime"))]
+                {
+                    crate::shell::terminal_uia::window_destroyed(hwnd);
+                    crate::shell::terminal_drop::window_destroyed(hwnd);
+                }
                 unsafe {
                     let _ = windows::Win32::System::RemoteDesktop::WTSUnRegisterSessionNotification(
                         hwnd,
@@ -13033,13 +13496,16 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
             }
             WindowsAndMessaging::WM_IME_STARTCOMPOSITION
-            | WindowsAndMessaging::WM_IME_COMPOSITION => {
+            | WindowsAndMessaging::WM_IME_COMPOSITION
+            | WindowsAndMessaging::WM_IME_ENDCOMPOSITION => {
                 #[cfg(all(feature = "shell-chrome", feature = "terminal-runtime"))]
-                let _ = sync_terminal_ime_position(hwnd);
+                if show_terminal_composition(hwnd, msg, lparam) {
+                    return LRESULT(0);
+                }
                 unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
             }
             WindowsAndMessaging::WM_GETDLGCODE
-                if !cover::has_cover_up(hwnd) && focused_input_host_panel().is_some() =>
+                if !cover::has_cover_up(hwnd) && focused_input_host_panel(hwnd).is_some() =>
             {
                 LRESULT(WindowsAndMessaging::DLGC_WANTCHARS as isize)
             }
@@ -13050,12 +13516,24 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 {
                     return LRESULT(0);
                 }
-                if handle_host_panel_key_message(msg, wparam) {
+                if handle_host_panel_key_message(hwnd, msg, wparam, lparam) {
                     return LRESULT(0);
                 }
                 unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
             }
+            WindowsAndMessaging::WM_KEYUP | WindowsAndMessaging::WM_SYSKEYUP => {
+                #[cfg(feature = "shell-chrome")]
+                if wparam.0 == usize::from(VK_CONTROL.0) {
+                    refresh_terminal_link(hwnd);
+                }
+                handle_host_panel_key_message(hwnd, msg, wparam, lparam);
+                unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
+            }
             WindowsAndMessaging::WM_KEYDOWN => {
+                #[cfg(feature = "shell-chrome")]
+                if wparam.0 == usize::from(VK_CONTROL.0) && lparam.0 & (1 << 30) == 0 {
+                    refresh_terminal_link(hwnd);
+                }
                 if is_tray_popover(hwnd) && wparam.0 == usize::from(VK_ESCAPE.0) {
                     hide_exclusive_tray_popover_hwnd(hwnd);
                     return LRESULT(0);
@@ -13069,7 +13547,7 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 }
                 #[cfg(all(feature = "shell-chrome", feature = "terminal-runtime"))]
                 if wparam.0 == usize::from(VK_ESCAPE.0)
-                    && crate::shell::text_input::close_search_edit(hwnd)
+                    && crate::shell::text_input::close_search_edit(hwnd, true)
                 {
                     suppress_next_escape_char(hwnd);
                     return LRESULT(0);
@@ -13080,7 +13558,8 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                     return LRESULT(0);
                 }
                 #[cfg(feature = "shell-chrome")]
-                if (wparam.0 == usize::from(VK_ESCAPE.0) || focused_input_host_panel().is_none())
+                if (wparam.0 == usize::from(VK_ESCAPE.0)
+                    || focused_input_host_panel(hwnd).is_none())
                     && sidebar_peek::handle_key(hwnd, wparam.0 as u32, lparam.0 & (1 << 30) != 0)
                 {
                     if wparam.0 == usize::from(VK_ESCAPE.0) {
@@ -13089,7 +13568,7 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                     return LRESULT(0);
                 }
                 if is_first_escape(msg, wparam, lparam)
-                    && focused_input_host_panel().is_none()
+                    && focused_input_host_panel(hwnd).is_none()
                     && cover::close_front_float(cover::host_of(hwnd))
                 {
                     #[cfg(feature = "shell-chrome")]
@@ -13113,12 +13592,12 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 // terminal keeps its control keys, and a held key counts once.
                 #[cfg(feature = "browser-runtime")]
                 if lparam.0 & (1 << 30) == 0
-                    && focused_input_host_panel().is_none()
+                    && focused_input_host_panel(hwnd).is_none()
                     && crate::browser_shortcut_key(wparam.0 as u32)
                 {
                     return LRESULT(0);
                 }
-                if handle_host_panel_key_message(msg, wparam) {
+                if handle_host_panel_key_message(hwnd, msg, wparam, lparam) {
                     return LRESULT(0);
                 }
                 unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
@@ -13133,7 +13612,20 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                     return LRESULT(0);
                 }
                 #[cfg(feature = "shell-chrome")]
-                if is_first_alt_left(wparam, lparam) && !host_panel_keeps_back() && go_back(hwnd) {
+                if is_first_alt_left(wparam, lparam)
+                    && !host_panel_keeps_back(hwnd)
+                    && go_back(hwnd)
+                {
+                    return LRESULT(0);
+                }
+                // Alt+F4 stays the system's. F10 alone opens the window menu, so a terminal that
+                // took it ends here; any other Alt chord still reaches DefWindowProc, which
+                // otherwise takes the release of Alt for a lone press and opens the menu.
+                let vk = wparam.0;
+                if vk != usize::from(VK_F4.0)
+                    && handle_host_panel_key_message(hwnd, msg, wparam, lparam)
+                    && vk == usize::from(VK_F10.0)
+                {
                     return LRESULT(0);
                 }
                 unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
@@ -13426,6 +13918,28 @@ fn should_hide_window_on_close(hwnd: HWND) -> bool {
         && (is_exclusive_tray_host() || primary_host_window_except(None) == Some(hwnd))
 }
 
+/// Whether closing `hwnd`, which ends the app, waits for the user's answer about the programs
+/// still running in terminals.
+#[cfg(all(feature = "shell-chrome", feature = "terminal-runtime"))]
+fn asks_before_quit(hwnd: HWND) -> bool {
+    static AGREED: AtomicBool = AtomicBool::new(false);
+    if AGREED.swap(false, Ordering::AcqRel) {
+        return false;
+    }
+    let window = hwnd_handle(hwnd);
+    crate::shell::terminal_panel::ask_to_quit(Some(window), move || {
+        AGREED.store(true, Ordering::Release);
+        unsafe {
+            let _ = WindowsAndMessaging::PostMessageW(
+                Some(hwnd_from_handle(window)),
+                WindowsAndMessaging::WM_CLOSE,
+                WPARAM(0),
+                LPARAM(0),
+            );
+        }
+    })
+}
+
 fn invoke_window_close_handler(hwnd: HWND) -> bool {
     let mut candidates = Vec::new();
     if let Some(main_key) = PRESENTED_GROUP_MAIN
@@ -13452,8 +13966,69 @@ fn invoke_window_close_handler(hwnd: HWND) -> bool {
         .any(|key| invoke_close_handler(&key))
 }
 
-fn handle_host_panel_key_message(msg: u32, wparam: WPARAM) -> bool {
-    let Some(panel_id) = focused_input_host_panel() else {
+enum Utf16Unit {
+    Character(char),
+    Pending,
+    Invalid,
+}
+
+/// Decodes one `WM_CHAR` unit. A character outside the BMP arrives as two messages.
+fn utf16_character(unit: u16) -> Utf16Unit {
+    thread_local! {
+        static HIGH_SURROGATE: std::cell::Cell<Option<u16>> = const { std::cell::Cell::new(None) };
+    }
+    let high = HIGH_SURROGATE.take();
+    if (0xD800..0xDC00).contains(&unit) {
+        HIGH_SURROGATE.set(Some(unit));
+        return Utf16Unit::Pending;
+    }
+    char::decode_utf16(
+        high.into_iter()
+            .filter(|_| (0xDC00..0xE000).contains(&unit))
+            .chain([unit]),
+    )
+    .next()
+    .and_then(Result::ok)
+    .map_or(Utf16Unit::Invalid, Utf16Unit::Character)
+}
+
+/// The key behind the next `WM_CHAR`, which only carries what it typed.
+#[derive(Clone, Copy, Default)]
+struct PressedKey {
+    base: Option<char>,
+    repeat: bool,
+}
+
+/// What a key types without modifiers.
+fn unmodified_character(vk: u32) -> Option<char> {
+    let code = unsafe { MapVirtualKeyW(vk, MAPVK_VK_TO_CHAR) };
+    // The top bit marks a dead key.
+    char::from_u32(code & 0x7fff_ffff)
+        .filter(|ch| *ch != '\0')
+        .and_then(|ch| ch.to_lowercase().next())
+}
+
+/// Shift, Control and Alt arrive without their side.
+fn sided_key(vk: u32, lparam: LPARAM) -> u32 {
+    let extended = lparam.0 & (1 << 24) != 0;
+    match vk {
+        0x10 => {
+            let scan_code = (lparam.0 >> 16) as u32 & 0xff;
+            unsafe { MapVirtualKeyW(scan_code, MAPVK_VSC_TO_VK_EX) }
+        }
+        0x11 => 0xa2 + u32::from(extended),
+        0x12 => 0xa4 + u32::from(extended),
+        _ => vk,
+    }
+}
+
+fn handle_host_panel_key_message(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> bool {
+    thread_local! {
+        static PRESSED: std::cell::Cell<PressedKey> = const {
+            std::cell::Cell::new(PressedKey { base: None, repeat: false })
+        };
+    }
+    let Some(panel_id) = focused_input_host_panel(hwnd) else {
         return false;
     };
     let Some(handler) = host_panel_input_handler(&panel_id) else {
@@ -13463,20 +14038,49 @@ fn handle_host_panel_key_message(msg: u32, wparam: WPARAM) -> bool {
         msg,
         WindowsAndMessaging::WM_CHAR | WindowsAndMessaging::WM_SYSCHAR
     ) {
-        char::from_u32(wparam.0 as u32)
+        match utf16_character(wparam.0 as u16) {
+            Utf16Unit::Character(character) => Some(character),
+            // The pair completes with the next message.
+            Utf16Unit::Pending => return true,
+            Utf16Unit::Invalid => None,
+        }
     } else {
         None
     };
+    let release = matches!(
+        msg,
+        WindowsAndMessaging::WM_KEYUP | WindowsAndMessaging::WM_SYSKEYUP
+    );
+    let pressed = matches!(
+        msg,
+        WindowsAndMessaging::WM_KEYDOWN | WindowsAndMessaging::WM_SYSKEYDOWN
+    );
+    let vk = if pressed || release {
+        sided_key(wparam.0 as u32, lparam)
+    } else {
+        0
+    };
+    let key = if pressed || release {
+        PressedKey {
+            base: unmodified_character(vk),
+            repeat: pressed && lparam.0 & (1 << 30) != 0,
+        }
+    } else {
+        PRESSED.get()
+    };
+    if pressed {
+        PRESSED.set(key);
+    }
     let event = WindowsHostPanelKeyEvent {
-        vk: if msg == WindowsAndMessaging::WM_KEYDOWN {
-            wparam.0 as u32
-        } else {
-            0
-        },
+        vk,
         ctrl: key_is_down(VK_CONTROL.0 as i32),
         shift: key_is_down(VK_SHIFT.0 as i32),
         alt: key_is_down(VK_MENU.0 as i32),
+        meta: key_is_down(VK_LWIN.0 as i32) || key_is_down(VK_RWIN.0 as i32),
         character,
+        base: key.base,
+        repeat: key.repeat,
+        release,
     };
     let used = handler(event);
     #[cfg(feature = "shell-chrome")]
@@ -13490,12 +14094,54 @@ fn key_is_down(vk: i32) -> bool {
     unsafe { GetKeyState(vk) < 0 }
 }
 
+/// Draws what an input method composes in the focused terminal, which then needs no window of the
+/// system for it. Returns whether the message has been dealt with.
+#[cfg(all(feature = "shell-chrome", feature = "terminal-runtime"))]
+fn show_terminal_composition(hwnd: HWND, msg: u32, lparam: LPARAM) -> bool {
+    let Some(panel_id) =
+        focused_input_host_panel(hwnd).filter(|panel_id| crate::shell::is_terminal_panel(panel_id))
+    else {
+        return false;
+    };
+    if msg == WindowsAndMessaging::WM_IME_ENDCOMPOSITION {
+        crate::shell::terminal_grid::set_composition(&panel_id, None);
+        return false;
+    }
+    let _ = sync_terminal_ime_position(hwnd);
+    if msg == WindowsAndMessaging::WM_IME_STARTCOMPOSITION {
+        return true;
+    }
+    let composed = unsafe {
+        let context = ImmGetContext(hwnd);
+        if context.is_invalid() {
+            return false;
+        }
+        let bytes = ImmGetCompositionStringW(context, GCS_COMPSTR, None, 0).max(0) as usize;
+        let mut text = vec![0u16; bytes / 2];
+        ImmGetCompositionStringW(
+            context,
+            GCS_COMPSTR,
+            Some(text.as_mut_ptr().cast()),
+            bytes as u32,
+        );
+        let caret = ImmGetCompositionStringW(context, GCS_CURSORPOS, None, 0).max(0) as usize;
+        let _ = ImmReleaseContext(hwnd, context);
+        let before = String::from_utf16_lossy(&text[..caret.min(text.len())]);
+        (String::from_utf16_lossy(&text), before.chars().count())
+    };
+    let composed = Some(composed).filter(|(text, _)| !text.is_empty());
+    crate::shell::terminal_grid::set_composition(&panel_id, composed);
+    // The system turns what was chosen into characters typed.
+    lparam.0 as u32 & GCS_RESULTSTR.0 == 0
+}
+
 /// Positions Windows IME UI at the focused terminal's painted cursor. The
 /// terminal is a custom-drawn host panel, so Windows has no native edit caret
 /// from which it could infer these coordinates.
 #[cfg(all(feature = "shell-chrome", feature = "terminal-runtime"))]
 fn sync_terminal_ime_position(hwnd: HWND) -> bool {
-    let Some(panel_id) = focused_input_host_panel().filter(|panel_id| panel_id == "terminal")
+    let Some(panel_id) =
+        focused_input_host_panel(hwnd).filter(|panel_id| crate::shell::is_terminal_panel(panel_id))
     else {
         return false;
     };
@@ -13530,23 +14176,39 @@ fn sync_terminal_ime_position(hwnd: HWND) -> bool {
     }
 }
 
-fn focused_input_host_panel() -> Option<String> {
+/// The native panel that gets what is typed into the host window `hwnd`.
+pub(crate) fn focused_input_host_panel(hwnd: HWND) -> Option<String> {
     if let Some(panel_id) = FOCUSED_HOST_PANEL
         .get()
         .and_then(|focused| focused.lock().ok())
         .and_then(|focused| focused.clone())
         && visible_host_panel_accepts_input(&panel_id)
+        && host_panel_is_in(&panel_id, hwnd)
     {
         return Some(panel_id);
     }
-    visible_input_host_panels().into_iter().next()
+    visible_input_host_panels()
+        .into_iter()
+        .find(|panel_id| host_panel_is_in(panel_id, hwnd))
+}
+
+/// Whether the panel is in the host window `hwnd`, or in none yet.
+fn host_panel_is_in(panel_id: &str, hwnd: HWND) -> bool {
+    #[cfg(all(feature = "shell-chrome", feature = "terminal-runtime"))]
+    return crate::shell::terminal_grid::panel_window(panel_id)
+        .is_none_or(|window| window == hwnd_handle(hwnd));
+    #[cfg(not(all(feature = "shell-chrome", feature = "terminal-runtime")))]
+    {
+        let _ = (panel_id, hwnd);
+        true
+    }
 }
 
 /// Typing reaches a visible terminal from anywhere in the window. Back does so only until the
 /// sidebar is pressed.
 #[cfg(feature = "shell-chrome")]
-fn host_panel_keeps_back() -> bool {
-    !SIDEBAR_PRESSED_LAST.load(Ordering::Relaxed) && focused_input_host_panel().is_some()
+fn host_panel_keeps_back(hwnd: HWND) -> bool {
+    !SIDEBAR_PRESSED_LAST.load(Ordering::Relaxed) && focused_input_host_panel(hwnd).is_some()
 }
 
 fn visible_input_host_panels() -> Vec<String> {
@@ -14572,18 +15234,24 @@ mod tests {
         );
         mark_panel_visible(panel, true);
         focus_host_panel(panel);
-        assert!(host_panel_keeps_back());
+        assert!(host_panel_keeps_back(HWND::default()));
         SIDEBAR_PRESSED_LAST.store(true, Ordering::Relaxed);
-        assert!(!host_panel_keeps_back());
-        let typed =
-            || handle_host_panel_key_message(WindowsAndMessaging::WM_CHAR, WPARAM('a' as usize));
+        assert!(!host_panel_keeps_back(HWND::default()));
+        let typed = || {
+            handle_host_panel_key_message(
+                HWND::default(),
+                WindowsAndMessaging::WM_CHAR,
+                WPARAM('a' as usize),
+                LPARAM(0),
+            )
+        };
         assert!(!typed());
-        assert!(!host_panel_keeps_back());
+        assert!(!host_panel_keeps_back(HWND::default()));
         taken.store(true, Ordering::Relaxed);
         assert!(typed());
-        assert!(host_panel_keeps_back());
+        assert!(host_panel_keeps_back(HWND::default()));
         mark_panel_visible(panel, false);
-        assert!(!host_panel_keeps_back());
+        assert!(!host_panel_keeps_back(HWND::default()));
         HOST_PANELS.get().unwrap().lock().unwrap().remove(panel);
         lingxia_windows_contract::clear_host_panel_input_handler(panel);
     }

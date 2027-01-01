@@ -15,12 +15,15 @@
 
 mod font;
 pub mod runtime;
+mod shortcuts;
 mod theme;
 #[cfg(target_os = "windows")]
 pub mod windows;
 
 pub use font::{FontConfig, InstalledFont, ResolvedFont, resolve as resolve_font};
+use lingxia_terminal::TerminalCursorStyle;
 use serde::{Deserialize, Serialize};
+pub use shortcuts::{KeyPress, Shortcuts, TerminalAction};
 use std::path::{Path, PathBuf};
 pub use theme::{SurfaceChrome, ThemeConfig, ThemeDetails, ThemeSource, ThemeStore, parse_scheme};
 
@@ -29,6 +32,9 @@ pub const SETTINGS_APP_ID: &str = "app.lingxia.terminal-settings";
 
 /// File name inside the app's state directory.
 const CONFIG_FILE: &str = "terminal.json";
+
+/// Rows are 24 bytes a cell; much more than this is gigabytes in a few tabs.
+const MAX_SCROLLBACK: u32 = 100_000;
 
 #[derive(Debug)]
 pub enum ConfigError {
@@ -69,6 +75,92 @@ impl From<std::io::Error> for ConfigError {
 pub struct TerminalConfig {
     pub font: FontConfig,
     pub theme: ThemeConfig,
+    pub keyboard: KeyboardConfig,
+    pub cursor: CursorConfig,
+    pub scrollback: ScrollbackConfig,
+    pub shell: ShellConfig,
+    pub selection: SelectionConfig,
+    pub notifications: NotificationsConfig,
+    pub startup: StartupConfig,
+}
+
+/// The cursor of a program that does not choose one.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct CursorConfig {
+    pub shape: TerminalCursorStyle,
+    pub blinking: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct ScrollbackConfig {
+    /// Rows kept above the screen, in terminals opened from now on.
+    pub lines: u32,
+}
+
+impl Default for ScrollbackConfig {
+    fn default() -> Self {
+        Self { lines: 10_000 }
+    }
+}
+
+/// What terminals opened from now on run.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct ShellConfig {
+    /// Empty for the user's own shell.
+    pub program: String,
+    pub args: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct SelectionConfig {
+    /// Selecting text copies it.
+    pub copy_on_select: bool,
+}
+
+/// What a terminal tells a user who is elsewhere. Its tab is marked regardless.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct NotificationsConfig {
+    /// The system shows what programs send, unless the host does.
+    pub programs: bool,
+    /// The system tells when a command that took a while has ended.
+    pub long_commands: bool,
+    /// The bell is heard.
+    pub bell_sound: bool,
+}
+
+impl Default for NotificationsConfig {
+    fn default() -> Self {
+        Self {
+            programs: true,
+            long_commands: false,
+            bell_sound: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct StartupConfig {
+    /// A terminal opens with the tabs, panes and text it had when the app quit. They are stored on
+    /// this device until then.
+    pub restore_tabs: bool,
+}
+
+/// How keys reach the program.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct KeyboardConfig {
+    /// On macOS, Option sends Alt, which shells and editors bind, instead of typing the character
+    /// on the key's Option level.
+    pub option_as_alt: bool,
+    /// Such as `"newTab": "ctrl+shift+t"`; an empty one turns the shortcut off.
+    #[serde(skip_serializing_if = "Shortcuts::is_empty")]
+    pub shortcuts: Shortcuts,
 }
 
 /// The persisted configuration layers, resolved without exposing their
@@ -208,6 +300,16 @@ impl TerminalConfig {
         if self.theme.light.trim().is_empty() || self.theme.dark.trim().is_empty() {
             return Err("theme.light and theme.dark must name a theme".to_string());
         }
+        if !(1.0..=21.0).contains(&self.theme.minimum_contrast) {
+            return Err("theme.minimumContrast must be between 1 and 21".to_string());
+        }
+        if self.scrollback.lines > MAX_SCROLLBACK {
+            return Err(format!("scrollback.lines must be at most {MAX_SCROLLBACK}"));
+        }
+        if self.shell.program.trim().is_empty() && !self.shell.args.is_empty() {
+            return Err("shell.args needs shell.program".to_string());
+        }
+        shortcuts::validate(&self.keyboard.shortcuts)?;
         Ok(())
     }
 
@@ -326,6 +428,14 @@ mod tests {
             "untouched keys keep the framework default"
         );
         assert_eq!(config.theme.dark, TerminalConfig::default().theme.dark);
+    }
+
+    #[test]
+    fn option_types_its_characters_until_the_user_says_otherwise() {
+        let config = TerminalConfig::default();
+        assert!(!config.keyboard.option_as_alt);
+        let patch = serde_json::json!({ "keyboard": { "optionAsAlt": true } });
+        assert!(config.with_overlay(&patch).unwrap().keyboard.option_as_alt);
     }
 
     #[test]

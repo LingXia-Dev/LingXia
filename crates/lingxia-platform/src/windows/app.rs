@@ -386,7 +386,10 @@ impl NativeHost for Platform {
     }
 
     fn exit(&self) -> Result<(), Error> {
-        request_windows_app_exit();
+        match super::shell::shell() {
+            Some(shell) => shell.request_exit(),
+            None => std::process::exit(0),
+        }
         Ok(())
     }
 

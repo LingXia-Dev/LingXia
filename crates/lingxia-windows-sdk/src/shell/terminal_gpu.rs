@@ -3,33 +3,37 @@
 
 mod text;
 
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 use std::ptr::NonNull;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use lingxia_terminal::gpu::{
     DrawBatch, FontMetrics, GpuContext, GpuSurface, GridPoint as GpuGridPoint, ImageDraw,
     PaneBuilder, PaneChrome, PaneView as GpuPaneView, Quad, Rect,
-    SearchHighlight as GpuSearchHighlight, TerminalPipeline, TextureId, image_draws, solid_quad,
-    srgb_to_linear, srgb_to_linear_alpha,
+    SearchHighlight as GpuSearchHighlight, Selection as GpuSelection, TerminalPipeline, TextureId,
+    image_draws, solid_quad, srgb_to_linear, srgb_to_linear_alpha,
 };
 use lingxia_terminal::{TerminalFrame, TerminalImageSnapshot};
 
+use crate::dpi::px;
+
 use super::terminal_grid::{
-    GRID_DEFAULT_BACKGROUND, GRID_DIM_FOREGROUND_PERCENT, GRID_PADDING, PANE_DROP_TARGET_COLOR,
-    PaneView, SCROLLBAR_MARGIN, SCROLLBAR_MAX_THUMB, SCROLLBAR_MIN_THUMB, SCROLLBAR_WIDTH,
+    GRID_DEFAULT_BACKGROUND, GRID_DIM_FOREGROUND_PERCENT, PANE_DROP_TARGET_COLOR, PaneView,
+    SCROLLBAR_MARGIN, SCROLLBAR_MAX_THUMB, SCROLLBAR_MIN_THUMB, SCROLLBAR_WIDTH, grid_padding,
 };
 use text::Fonts;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::DirectComposition::{
     DCompositionCreateDevice2, IDCompositionDesktopDevice, IDCompositionRectangleClip,
-    IDCompositionTarget, IDCompositionVisual2,
+    IDCompositionTarget, IDCompositionVisual, IDCompositionVisual2,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, HTTRANSPARENT, HWND_TOP, PostMessageW,
     RegisterClassW, SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOZORDER, SetParent,
     SetWindowPos, ShowWindow, WM_CLOSE, WM_ERASEBKGND, WM_NCHITTEST, WNDCLASSW, WS_CHILD,
-    WS_CLIPSIBLINGS, WS_EX_NOREDIRECTIONBITMAP, WS_VISIBLE,
+    WS_CLIPSIBLINGS, WS_EX_NOREDIRECTIONBITMAP,
 };
 use windows::core::{IUnknown, Interface, PCWSTR, Result, w};
 
@@ -47,8 +51,8 @@ pub(super) fn present(
         return;
     }
     let surface = match registry.surfaces.entry(panel_id.to_string()) {
-        std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
-        std::collections::hash_map::Entry::Vacant(entry) => match Surface::new(parent) {
+        Entry::Occupied(entry) => entry.into_mut(),
+        Entry::Vacant(entry) => match Surface::new(parent) {
             Ok(surface) => entry.insert(surface),
             Err(error) => {
                 log::error!("terminal GPU surface unavailable: {error}");
@@ -56,9 +60,19 @@ pub(super) fn present(
             }
         },
     };
+    super::terminal_grid::set_panel_body(panel_id, body);
+    super::terminal_panel::place_terminal_search(panel_id);
     if let Err(error) = surface.present(parent, panel_id, body, radii, cursor) {
         log::error!("terminal GPU present failed: {error}");
+        let worked = surface.presented;
         registry.surfaces.remove(panel_id);
+        drop(registry);
+        // Such as after a driver update: a new surface gets a new device.
+        if worked {
+            super::terminal_panel::invalidate_panel(panel_id);
+        }
+    } else {
+        surface.presented = true;
     }
 }
 
@@ -68,7 +82,7 @@ fn captures_for_window(window_id: usize) -> Vec<lingxia_windows_contract::Window
     registry
         .surfaces
         .values_mut()
-        .filter(|surface| surface.parent.0 as usize == window_id)
+        .filter(|surface| surface.visible && surface.parent.0 as usize == window_id)
         .filter_map(Surface::capture)
         .collect()
 }
@@ -85,15 +99,40 @@ pub(super) fn activate_panel(panel_id: &str) {
     surface_registry().activate(panel_id);
 }
 
+/// Take a hidden panel's surface off screen: a composited child covers whatever is laid out
+/// under it until its own window hides.
+pub(crate) fn hide_panel(panel_id: &str) {
+    let parent = surface_registry()
+        .surfaces
+        .get(panel_id)
+        .map(|surface| surface.parent.0 as isize);
+    let Some(parent) = parent else {
+        return;
+    };
+    let panel_id = panel_id.to_string();
+    lingxia_windows_contract::post_to_window_thread(
+        parent,
+        Box::new(move || {
+            // Shown again before this ran.
+            if crate::window_host::is_panel_visible(&panel_id) {
+                return;
+            }
+            if let Some(surface) = surface_registry().surfaces.get_mut(&panel_id) {
+                surface.hide();
+            }
+        }),
+    );
+}
+
 /// Tear down a panel's surface when the panel closes.
 pub(super) fn drop_panel(panel_id: &str) {
-    let surface = {
-        let mut registry = surface_registry();
-        registry.retire(panel_id)
-    };
+    let surface = surface_registry().retire(panel_id);
     if let Some(surface) = surface {
-        surface.hide();
-        drop(surface);
+        // A window is destroyed only by the thread that created it, and panels close from any.
+        lingxia_windows_contract::post_to_window_thread(
+            surface.parent.0 as isize,
+            Box::new(move || drop(surface)),
+        );
     }
 }
 
@@ -127,7 +166,7 @@ pub(super) fn cell_size_exact() -> Option<(f32, f32)> {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     let fonts = ensure_fonts(&mut slot).ok()?;
-    let metrics = fonts.0.metrics;
+    let metrics = fonts.fonts.metrics;
     Some((metrics.cell_width, metrics.line_height))
 }
 
@@ -145,7 +184,7 @@ pub(super) fn image_id_at(
         images,
         to_gpu_view(view),
         to_gpu_rect(rect),
-        GRID_PADDING,
+        grid_padding(),
         cell,
         point,
     )
@@ -180,46 +219,65 @@ fn surface_registry() -> MutexGuard<'static, SurfaceRegistry> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-struct SharedFonts(Fonts, u64);
+/// The configured font at one display scale.
+struct SharedFonts {
+    fonts: Fonts,
+    /// Configuration generation `fonts` was built from.
+    generation: u64,
+    /// Changes whenever `fonts` does: glyph slots mean nothing across two builds.
+    revision: u64,
+}
 
-fn shared_fonts() -> &'static Mutex<Option<SharedFonts>> {
-    static FONTS: OnceLock<Mutex<Option<SharedFonts>>> = OnceLock::new();
-    FONTS.get_or_init(|| Mutex::new(None))
+/// Fonts by chrome scale in thousandths. Windows on two monitors keep one each.
+type FontsByScale = HashMap<u32, SharedFonts>;
+
+fn shared_fonts() -> &'static Mutex<FontsByScale> {
+    static FONTS: OnceLock<Mutex<FontsByScale>> = OnceLock::new();
+    FONTS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
 struct CachedImage {
-    generation: u64,
+    revision: u64,
     width: u32,
     height: u32,
     texture: TextureId,
+}
+
+struct ControlTextures {
+    scale: f64,
+    close_icon: Option<TextureId>,
+    close_background: TextureId,
 }
 
 /// One panel's composited surface: child window, DirectComposition tree, and shared `wgpu` surface.
 struct Surface {
     hwnd: HWND,
     composition: IDCompositionDesktopDevice,
-    _target: IDCompositionTarget,
+    target: IDCompositionTarget,
     _visual: IDCompositionVisual2,
     clip: IDCompositionRectangleClip,
     gpu_surface: GpuSurface,
     pipeline: TerminalPipeline,
-    fonts_generation: u64,
+    fonts_revision: u64,
     parent: HWND,
+    presented: bool,
+    visible: bool,
     bounds: RECT,
     radii: [i32; 4],
     quads: Vec<Quad>,
     batches: Vec<DrawBatch>,
     images: HashMap<(u64, u32), CachedImage>,
     image_generations: HashMap<u64, u64>,
-    close_icon: Option<TextureId>,
-    close_background: Option<TextureId>,
+    /// Split-control textures and the scale they were drawn at.
+    controls: Option<ControlTextures>,
     background: u32,
 }
 
 unsafe impl Send for Surface {}
 
 impl Surface {
-    fn hide(&self) {
+    fn hide(&mut self) {
+        self.visible = false;
         unsafe {
             let _ = ShowWindow(self.hwnd, SW_HIDE);
         }
@@ -227,7 +285,8 @@ impl Surface {
 
     fn new(parent: HWND) -> std::result::Result<Self, String> {
         unsafe {
-            let hwnd = create_surface_window(parent).map_err(|e| e.to_string())?;
+            let window = NewWindow(create_surface_window(parent).map_err(|e| e.to_string())?);
+            let hwnd = window.0;
             let composition: IDCompositionDesktopDevice =
                 DCompositionCreateDevice2(None::<&IUnknown>).map_err(|e| e.to_string())?;
             let target = composition
@@ -247,25 +306,27 @@ impl Surface {
             composition.Commit().map_err(|e| e.to_string())?;
             let pipeline =
                 TerminalPipeline::new(&gpu_surface, lingxia_view::renderer::gpu::create_texture);
+            std::mem::forget(window);
 
             Ok(Self {
                 hwnd,
                 composition,
-                _target: target,
+                target,
                 _visual: visual,
                 clip,
                 gpu_surface,
                 pipeline,
-                fonts_generation: u64::MAX,
+                fonts_revision: u64::MAX,
                 parent,
+                presented: false,
+                visible: false,
                 bounds: RECT::default(),
                 radii: [0; 4],
                 quads: Vec::new(),
                 batches: Vec::new(),
                 images: HashMap::new(),
                 image_generations: HashMap::new(),
-                close_icon: None,
-                close_background: None,
+                controls: None,
                 background: GRID_DEFAULT_BACKGROUND,
             })
         }
@@ -287,27 +348,26 @@ impl Surface {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         let fonts = ensure_fonts(&mut slot).map_err(|e| e.to_string())?;
-        if fonts.1 != self.fonts_generation {
+        if fonts.revision != self.fonts_revision {
             self.pipeline.reset_glyphs();
-            self.fonts_generation = fonts.1;
+            self.fonts_revision = fonts.revision;
         } else {
             self.pipeline.prepare_frame();
         }
-        let metrics = fonts.0.metrics;
+        let metrics = fonts.fonts.metrics;
         let chrome_colors = lingxia_terminal_config::runtime::current_chrome();
         let pane_chrome = PaneChrome {
             cursor: chrome_colors.cursor,
             selection_background: chrome_colors.selection_background,
             selection_foreground: chrome_colors.selection_foreground,
-            padding: GRID_PADDING,
+            padding: grid_padding(),
             dim_percent: GRID_DIM_FOREGROUND_PERCENT,
-            scrollbar_width: SCROLLBAR_WIDTH,
-            scrollbar_margin: SCROLLBAR_MARGIN,
-            scrollbar_min_thumb: SCROLLBAR_MIN_THUMB,
-            scrollbar_max_thumb: SCROLLBAR_MAX_THUMB,
+            scrollbar_width: px(SCROLLBAR_WIDTH),
+            scrollbar_margin: px(SCROLLBAR_MARGIN),
+            scrollbar_min_thumb: px(SCROLLBAR_MIN_THUMB),
+            scrollbar_max_thumb: px(SCROLLBAR_MAX_THUMB),
         };
 
-        super::terminal_grid::set_panel_body(panel_id, body);
         self.quads.clear();
         self.batches.clear();
         let panes = super::terminal_panel::active_pane_frames(panel_id, body);
@@ -332,23 +392,22 @@ impl Surface {
                 pane.session_id,
                 win_rect,
                 (metrics.cell_width as i32, metrics.line_height as i32),
-                |frame, images, view, selection, search| {
+                |frame, images, view, selection, search, link| {
                     if pane.focused || !multi {
                         background = frame.default_bg >> 8;
                     }
                     self.sync_images(pane.session_id, images);
                     let mut pane_quads = Vec::new();
-                    let gpu_selection = selection.map(|(s, e)| {
-                        (
-                            GpuGridPoint {
-                                row: s.row,
-                                col: s.col,
-                            },
-                            GpuGridPoint {
-                                row: e.row,
-                                col: e.col,
-                            },
-                        )
+                    let gpu_selection = selection.map(|(s, e, block)| GpuSelection {
+                        start: GpuGridPoint {
+                            row: s.row,
+                            col: s.col,
+                        },
+                        end: GpuGridPoint {
+                            row: e.row,
+                            col: e.col,
+                        },
+                        block,
                     });
                     let gpu_search: Vec<GpuSearchHighlight> = search
                         .iter()
@@ -360,21 +419,16 @@ impl Surface {
                         })
                         .collect();
                     let gpu_view = to_gpu_view(view);
-                    let foreground_start = PaneBuilder {
+                    let mut builder = PaneBuilder {
                         quads: &mut pane_quads,
-                        fonts: &mut fonts.0,
+                        fonts: &mut fonts.fonts,
                         atlas: self.pipeline.atlas_mut(),
                         metrics,
                         chrome: pane_chrome,
-                    }
-                    .pane(
-                        frame,
-                        gpu_view,
-                        gpu_selection,
-                        &gpu_search,
-                        rect,
-                        dim,
-                    );
+                    };
+                    let foreground_start =
+                        builder.pane(frame, gpu_view, gpu_selection, &gpu_search, rect, dim);
+                    builder.link(link, rect, frame.default_fg >> 8);
                     self.append_pane(
                         pane.session_id,
                         frame,
@@ -403,12 +457,12 @@ impl Surface {
             let start = self.quads.len();
             let mut builder = PaneBuilder {
                 quads: &mut self.quads,
-                fonts: &mut fonts.0,
+                fonts: &mut fonts.fonts,
                 atlas: self.pipeline.atlas_mut(),
                 metrics,
                 chrome: pane_chrome,
             };
-            builder.outline(rect, 2.0, PANE_DROP_TARGET_COLOR);
+            builder.outline(rect, px(2) as f32, PANE_DROP_TARGET_COLOR);
             if self.quads.len() > start {
                 self.batches.push(DrawBatch {
                     range: start..self.quads.len(),
@@ -464,7 +518,10 @@ impl Surface {
                     self.radii = [i32::MIN; 4];
                     needs_commit = true;
                 }
+            }
+            if !self.visible {
                 let _ = ShowWindow(self.hwnd, SW_SHOWNOACTIVATE);
+                self.visible = true;
             }
             if radii != self.radii {
                 self.clip.SetLeft2(0.0).map_err(|e| e.to_string())?;
@@ -513,18 +570,33 @@ impl Surface {
         color: u32,
         cursor: Option<(i32, i32)>,
     ) {
-        if self.close_icon.is_none() {
-            self.close_icon = upload_design_icon_texture(
-                &mut self.pipeline,
-                crate::WindowsDesignIcon::CloseX,
-                16,
-            );
+        let scale = crate::dpi::chrome_scale();
+        if self
+            .controls
+            .as_ref()
+            .is_none_or(|controls| controls.scale != scale)
+        {
+            if let Some(stale) = self.controls.take() {
+                for texture in stale.close_icon.into_iter().chain([stale.close_background]) {
+                    self.pipeline.remove_texture(texture);
+                }
+            }
+            self.controls = Some(ControlTextures {
+                scale,
+                close_icon: upload_design_icon_texture(
+                    &mut self.pipeline,
+                    crate::WindowsDesignIcon::CloseX,
+                    px(16) as u32,
+                ),
+                close_background: upload_circle_texture(&mut self.pipeline, px(24) as u32),
+            });
         }
-        if self.close_background.is_none() {
-            self.close_background = Some(upload_circle_texture(&mut self.pipeline, 24));
-        }
-        let icon = self.close_icon;
-        let close_background = self.close_background;
+        let Some(controls) = self.controls.as_ref() else {
+            return;
+        };
+        let icon = controls.close_icon;
+        let close_background = controls.close_background;
+        let dot = px(3) as f32;
         let solid_uv = self.pipeline.solid_uv();
         for pane in panes
             .iter()
@@ -534,12 +606,12 @@ impl Surface {
             let center_x = (handle.left + handle.right) as f32 / 2.0 - body.left as f32;
             let y = (handle.top + handle.bottom) as f32 / 2.0 - body.top as f32;
             let start = self.quads.len();
-            for offset in [-7.0, 0.0, 7.0] {
+            for offset in [px(-7), 0, px(7)] {
                 self.quads.push(solid_quad(
-                    center_x + offset - 1.5,
-                    y - 1.5,
-                    3.0,
-                    3.0,
+                    center_x + offset as f32 - dot / 2.0,
+                    y - dot / 2.0,
+                    dot,
+                    dot,
                     color,
                     solid_uv,
                 ));
@@ -550,8 +622,8 @@ impl Surface {
                 linear: false,
             });
             let close = super::terminal_panel::pane_close_button_rect(pane.rect);
-            if let Some(texture) = close_background {
-                let size = 24.0;
+            {
+                let size = px(24) as f32;
                 let x = (close.left + close.right) as f32 / 2.0 - body.left as f32 - size / 2.0;
                 let y = (close.top + close.bottom) as f32 / 2.0 - body.top as f32 - size / 2.0;
                 let hovered = cursor.is_some_and(|(x, y)| {
@@ -566,12 +638,12 @@ impl Surface {
                 });
                 self.batches.push(DrawBatch {
                     range: start..start + 1,
-                    texture: Some(texture),
+                    texture: Some(close_background),
                     linear: true,
                 });
             }
             if let Some(texture) = icon {
-                let size = 14.0;
+                let size = px(14) as f32;
                 let x = (close.left + close.right) as f32 / 2.0 - body.left as f32 - size / 2.0;
                 let y = (close.top + close.bottom) as f32 / 2.0 - body.top as f32 - size / 2.0;
                 let start = self.quads.len();
@@ -594,22 +666,29 @@ impl Surface {
         if self.image_generations.get(&session_id) == Some(&snapshot.generation) {
             return;
         }
-        let stale: Vec<TextureId> = self
-            .images
-            .iter()
-            .filter_map(|((session, _), cached)| (*session == session_id).then_some(cached.texture))
-            .collect();
-        for id in stale {
-            self.pipeline.remove_texture(id);
-        }
-        self.images.retain(|(session, _), _| *session != session_id);
+        // Most changes only move images, or add one to many.
+        let pipeline = &mut self.pipeline;
+        self.images.retain(|(session, id), cached| {
+            let kept = *session != session_id
+                || snapshot
+                    .images
+                    .iter()
+                    .any(|image| image.id == *id && image.revision == cached.revision);
+            if !kept {
+                pipeline.remove_texture(cached.texture);
+            }
+            kept
+        });
         for image in &snapshot.images {
+            if self.images.contains_key(&(session_id, image.id)) {
+                continue;
+            }
             match self.pipeline.upload_png_texture(&image.png) {
                 Ok((texture, width, height)) => {
                     self.images.insert(
                         (session_id, image.id),
                         CachedImage {
-                            generation: snapshot.generation,
+                            revision: image.revision,
                             width,
                             height,
                             texture,
@@ -648,7 +727,7 @@ impl Surface {
             images,
             view,
             rect,
-            GRID_PADDING,
+            grid_padding(),
             (metrics.cell_width, metrics.line_height),
         );
         for placement in placements.iter().filter(|placement| placement.z_index < 0) {
@@ -678,7 +757,6 @@ impl Surface {
         let Some(image) = self.images.get(&(session_id, placement.image_id)) else {
             return;
         };
-        debug_assert_eq!(image.generation, self.image_generations[&session_id]);
         let start = self.quads.len();
         self.quads.push(Quad {
             rect: placement.destination,
@@ -725,10 +803,24 @@ impl Surface {
     }
 }
 
+/// A window that goes unless its surface gets made.
+struct NewWindow(HWND);
+
+impl Drop for NewWindow {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = DestroyWindow(self.0);
+        }
+    }
+}
+
 impl Drop for Surface {
     fn drop(&mut self) {
         self.hide();
         unsafe {
+            // Detached first: the tree must not outlive the window it is composed into.
+            let _ = self.target.SetRoot(None::<&IDCompositionVisual>);
+            let _ = self.composition.Commit();
             if DestroyWindow(self.hwnd).is_err() {
                 let _ = PostMessageW(Some(self.hwnd), WM_CLOSE, WPARAM(0), LPARAM(0));
             }
@@ -756,6 +848,8 @@ fn to_gpu_view(view: PaneView) -> GpuPaneView {
     GpuPaneView {
         scrollbar: view.scrollbar,
         exited: view.exited,
+        focused: view.focused,
+        cursor_off: view.cursor_off,
     }
 }
 
@@ -792,39 +886,63 @@ fn upload_circle_texture(pipeline: &mut TerminalPipeline, size: u32) -> TextureI
     pipeline.upload_bgra_texture(size, size, &bgra, false)
 }
 
-fn ensure_fonts(slot: &mut Option<SharedFonts>) -> Result<&mut SharedFonts> {
+/// The configured font at the current chrome scale. A point size is authored at 96 DPI, like
+/// the rest of the chrome, and the grid is laid out in physical pixels.
+fn ensure_fonts(cache: &mut FontsByScale) -> Result<&mut SharedFonts> {
+    /// A window dragged across monitors leaves its old scales behind.
+    const MAX_SCALES: usize = 4;
+    static REVISION: AtomicU64 = AtomicU64::new(0);
+
     let config = lingxia_terminal_config::runtime::current_config();
     let generation = lingxia_terminal_config::runtime::generation();
-    let size = if (4.0..=96.0).contains(&config.font.size) {
+    let points = if (4.0..=96.0).contains(&config.font.size) {
         config.font.size
     } else {
         13.0
     };
-    match slot {
-        Some(fonts) if fonts.1 == generation => {}
-        Some(fonts) => {
-            if fonts.0.reload(
-                &config.font.family,
-                size,
-                config.font.line_height,
-                config.font.ligatures,
-            )? {
-                log::info!("terminal font: {} {size}pt", fonts.0.family());
+    let scale = crate::dpi::chrome_scale();
+    let size = points * scale as f32;
+    let key = (scale * 1000.0).round() as u32;
+    let next_revision = || REVISION.fetch_add(1, Ordering::Relaxed);
+
+    if cache.len() >= MAX_SCALES && !cache.contains_key(&key) {
+        cache.clear();
+    }
+    match cache.entry(key) {
+        Entry::Occupied(entry) => {
+            let shared = entry.into_mut();
+            if shared.generation != generation {
+                if shared.fonts.reload(
+                    &config.font.family,
+                    size,
+                    config.font.line_height,
+                    config.font.ligatures,
+                )? {
+                    log::info!(
+                        "terminal font: {} {points}pt x{scale}",
+                        shared.fonts.family()
+                    );
+                }
+                shared.generation = generation;
+                shared.revision = next_revision();
             }
-            fonts.1 = generation;
+            Ok(shared)
         }
-        None => {
+        Entry::Vacant(entry) => {
             let fonts = Fonts::new(
                 &config.font.family,
                 size,
                 config.font.line_height,
                 config.font.ligatures,
             )?;
-            log::info!("terminal font: {} {size}pt", fonts.family());
-            *slot = Some(SharedFonts(fonts, generation));
+            log::info!("terminal font: {} {points}pt x{scale}", fonts.family());
+            Ok(entry.insert(SharedFonts {
+                fonts,
+                generation,
+                revision: next_revision(),
+            }))
         }
     }
-    Ok(slot.as_mut().expect("populated above"))
 }
 
 const SURFACE_CLASS: PCWSTR = w!("LingXiaTerminalSurface");
@@ -844,7 +962,7 @@ fn create_surface_window(parent: HWND) -> Result<HWND> {
             WS_EX_NOREDIRECTIONBITMAP,
             SURFACE_CLASS,
             PCWSTR::null(),
-            WS_CHILD | WS_CLIPSIBLINGS | WS_VISIBLE,
+            WS_CHILD | WS_CLIPSIBLINGS,
             0,
             0,
             1,

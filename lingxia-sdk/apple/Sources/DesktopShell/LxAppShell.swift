@@ -303,6 +303,8 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
     private var managedMainLxappBySurfaceId: [String: String] = [:]
     private var managedMainActivateHandler: ((String) -> Void)?
     private var managedMainCloseHandler: ((String) -> Void)?
+    /// Runs the closure if these mains may close, which the user may have to be asked.
+    var askBeforeClosingMains: (([String], @escaping @MainActor () -> Void) -> Void)?
     private var managedMainAddHandler: (() -> Bool)?
     private var managedMainContextMenuHandler: ((String, NSEvent, NSView) -> Bool)?
     private var managedMainRenameHandler: ((String, String) -> Void)?
@@ -2141,6 +2143,16 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
             .filter(\.closable)
             .map(\.id)
         guard !targets.isEmpty else { return }
+        guard let ask = askBeforeClosingMains else {
+            closeRows(targets, around: id)
+            return
+        }
+        ask(targets.filter(managedMainSurfaceIDs.contains)) { [weak self] in
+            self?.closeRows(targets, around: id)
+        }
+    }
+
+    private func closeRows(_ targets: [String], around id: String) {
         let shown = sidebarView?.selectedMainAreaRowId()
         let browserTabs = Set(browserCoordinator.tabIds)
         for target in targets {
@@ -2285,7 +2297,13 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
 
     private func closeTab(_ appId: String) {
         if managedMainSurfaceIDs.contains(appId) {
-            managedMainCloseHandler?(appId)
+            guard let ask = askBeforeClosingMains else {
+                managedMainCloseHandler?(appId)
+                return
+            }
+            ask([appId]) { [weak self] in
+                self?.managedMainCloseHandler?(appId)
+            }
             return
         }
         closeSession(appId: appId, notifyRuntime: true)

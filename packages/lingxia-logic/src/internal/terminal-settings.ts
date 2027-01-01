@@ -29,14 +29,123 @@ export type TerminalThemeSettings = {
   light: string;
   /** Color scheme name used in dark appearance. */
   dark: string;
+  /**
+   * The contrast ratio text has with its background at least, from 1 to 21, whatever colors a
+   * program chose. 1 changes no color; 4.5 is what WCAG asks of text.
+   * @default 1
+   */
+  minimumContrast: number;
 };
 
-/** A complete set of terminal settings: font and theme. */
+/** How keys reach the program. */
+export type TerminalKeyboardSettings = {
+  /**
+   * Option sends Alt instead of typing the character on its level.
+   * @default false
+   * @platform macOS: the only platform that has the key.
+   */
+  optionAsAlt: boolean;
+  /**
+   * Keys by action, over the defaults, each such as `"ctrl+shift+t"`. An empty string turns one
+   * off. The actions: `newTab`, `closePane`, `nextTab`, `previousTab`, `tab1` to `tab8`,
+   * `lastTab`, `moveTabLeft`, `moveTabRight`, `splitRight`, `splitDown`, `focusPaneLeft`,
+   * `focusPaneRight`, `focusPaneUp`, `focusPaneDown`, `resizePaneLeft`, `resizePaneRight`,
+   * `resizePaneUp`, `resizePaneDown`, `zoomPane`, `find`, `previousCommand`, `nextCommand`,
+   * `copyCommandOutput`, `selectAll`, `copyMode`, `openHistory`, `scrollPageUp`,
+   * `scrollPageDown`, `scrollToTop`, `scrollToBottom`, `clear`, `reset`, `restartShell`,
+   * `increaseFontSize`, `decreaseFontSize` and `resetFontSize`.
+   */
+  shortcuts?: Readonly<Record<string, string>>;
+};
+
+/** The cursor of programs that do not choose one. */
+export type TerminalCursorSettings = {
+  /**
+   * What it looks like.
+   * @default 'block'
+   */
+  shape: 'block' | 'bar' | 'underline';
+  /**
+   * The cursor blinks.
+   * @default false
+   */
+  blinking: boolean;
+};
+
+/** How much a terminal keeps above the screen. */
+export type TerminalScrollbackSettings = {
+  /**
+   * Rows, up to 100000, in terminals opened from now on.
+   * @default 10000
+   */
+  lines: number;
+};
+
+/** What terminals opened from now on run. */
+export type TerminalShellSettings = {
+  /** Path of the program; empty for the user's own shell. */
+  program: string;
+  /** Its arguments. */
+  args: readonly string[];
+};
+
+/** Selecting text. */
+export type TerminalSelectionSettings = {
+  /**
+   * Selecting text copies it.
+   * @default false
+   */
+  copyOnSelect: boolean;
+};
+
+/** What a terminal tells a user who is elsewhere. */
+export type TerminalNotificationSettings = {
+  /**
+   * The system shows the notifications programs send.
+   * @default true
+   */
+  programs: boolean;
+  /**
+   * The system tells when a command that took ten seconds or more has ended.
+   * @default false
+   */
+  longCommands: boolean;
+  /**
+   * The terminal bell makes a sound.
+   * @default false
+   */
+  bellSound: boolean;
+};
+
+/** How a terminal opens after the app has started. */
+export type TerminalStartupSettings = {
+  /**
+   * With the tabs, panes and text it had when the app quit, stored on the device until then.
+   * @default false
+   */
+  restoreTabs: boolean;
+};
+
+/** A complete set of terminal settings. */
 export type TerminalSettingsValue = {
   /** Font settings. */
   font: TerminalFontSettings;
   /** Color scheme per appearance. */
   theme: TerminalThemeSettings;
+  /** Keyboard settings. */
+  keyboard: TerminalKeyboardSettings;
+  /** Cursor settings. */
+  cursor: TerminalCursorSettings;
+  /** Scrollback settings. */
+  scrollback: TerminalScrollbackSettings;
+  /** What new terminals run. */
+  shell: TerminalShellSettings;
+  /** Selection settings. */
+  selection: TerminalSelectionSettings;
+  /** Notification settings. */
+  notifications: TerminalNotificationSettings;
+  /** Startup settings. */
+  startup: TerminalStartupSettings;
 };
 
 /** The terminal settings to change; fields left out keep their value. */
@@ -45,6 +154,20 @@ export type TerminalSettingsPatch = {
   font?: Partial<TerminalFontSettings>;
   /** Scheme names to change; others keep their value. */
   theme?: Partial<TerminalThemeSettings>;
+  /** Keyboard fields to change; others keep their value. */
+  keyboard?: Partial<TerminalKeyboardSettings>;
+  /** Cursor fields to change; others keep their value. */
+  cursor?: Partial<TerminalCursorSettings>;
+  /** Scrollback fields to change; others keep their value. */
+  scrollback?: Partial<TerminalScrollbackSettings>;
+  /** Shell fields to change; others keep their value. */
+  shell?: Partial<TerminalShellSettings>;
+  /** Selection fields to change; others keep their value. */
+  selection?: Partial<TerminalSelectionSettings>;
+  /** Notification fields to change; others keep their value. */
+  notifications?: Partial<TerminalNotificationSettings>;
+  /** Startup fields to change; others keep their value. */
+  startup?: Partial<TerminalStartupSettings>;
 };
 
 /** A problem with the user's saved terminal settings, reported instead of thrown. */

@@ -643,6 +643,11 @@ pub(crate) fn init_with_platform(
         },
     )?;
     let native_settings_actions = native_settings_actions.seal();
+    #[cfg(feature = "terminal-runtime")]
+    {
+        crate::terminal_links::install()?;
+        crate::terminal_hooks::install()?;
+    }
 
     // Global runtime state begins only after static validation succeeds.
     crate::runtime::set_platform(runtime.clone());

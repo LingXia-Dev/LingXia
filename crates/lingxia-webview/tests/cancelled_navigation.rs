@@ -1,12 +1,12 @@
 //! A navigation that is cancelled reaches no web server, whichever way the page set out. It needs a
 //! web view: on Windows the desktop of somebody signed in, on macOS nothing on the screen.
 
-#[cfg(any(target_os = "windows", target_os = "macos"))]
+#[cfg(any(all(target_os = "windows", feature = "webview2"), target_os = "macos"))]
 #[allow(dead_code)]
 #[path = "../examples/callback_site.rs"]
 mod callback_site;
 
-#[cfg(any(target_os = "windows", target_os = "macos"))]
+#[cfg(any(all(target_os = "windows", feature = "webview2"), target_os = "macos"))]
 fn main() {
     real::prepare();
     let test = std::thread::spawn(real::cancelled_navigations_stay_here);
@@ -18,10 +18,10 @@ fn main() {
     real::run_main_loop();
 }
 
-#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+#[cfg(not(any(all(target_os = "windows", feature = "webview2"), target_os = "macos")))]
 fn main() {}
 
-#[cfg(any(target_os = "windows", target_os = "macos"))]
+#[cfg(any(all(target_os = "windows", feature = "webview2"), target_os = "macos"))]
 mod real {
     use super::callback_site::{OWN, Site, WAYS};
     use lingxia_webview::events::NavigationEvent;

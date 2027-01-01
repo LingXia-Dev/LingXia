@@ -51,6 +51,7 @@ pub(crate) use floating_tab_bar::{floating_tabbar_overlay_rect, paint_floating_t
 pub(crate) use icons::painting;
 pub(super) use icons::svg_argb_premultiplied;
 pub use layout::*;
+pub(crate) use native_panel::terminal_tab_drag_source;
 use native_panel::*;
 pub(crate) use notice::paint_shell_notice;
 pub(crate) use phone_bar::*;
@@ -1897,6 +1898,35 @@ pub(super) fn tooltip_below(
     centered_tooltip(anchor, text, client, |_| {
         anchor.bottom + sidebar_rail_tooltip_gap()
     })
+}
+
+/// Where a terminal link goes, under its row or else over it, kept inside `client`.
+pub(crate) fn terminal_link_tooltip(
+    row: RECT,
+    text: String,
+    client: RECT,
+) -> CollapsedSidebarTooltip {
+    let (width, height) = sidebar_rail_tooltip_size(&text, client);
+    let left = row
+        .left
+        .clamp(client.left, (client.right - width).max(client.left));
+    let below = row.bottom + sidebar_rail_tooltip_gap();
+    let top = if below + height <= client.bottom {
+        below
+    } else {
+        (row.top - sidebar_rail_tooltip_gap() - height).max(client.top)
+    };
+    CollapsedSidebarTooltip {
+        anchor: row,
+        popup: RECT {
+            left,
+            top,
+            right: left + width,
+            bottom: top + height,
+        },
+        text,
+        delayed: false,
+    }
 }
 
 /// A hover label centered over a footer action, kept inside `client`.

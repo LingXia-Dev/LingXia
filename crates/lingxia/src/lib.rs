@@ -308,14 +308,42 @@ where
     task::spawn_or_defer(future);
 }
 
-/// Terminal backend status and integration helpers.
+mod terminal_hooks;
+mod terminal_links;
 #[cfg(feature = "terminal-runtime")]
+mod terminal_sessions;
+
+/// Terminal links, and backend status and integration helpers.
+///
+/// The link types are there in every build, so a host for several platforms registers its links
+/// without a `cfg`.
 pub mod terminal {
+    #[cfg(feature = "terminal-runtime")]
     pub use crate::terminal_config_impl::{
         app_data_dir, apply_theme, current_json as config_json, generation as config_generation,
         installed_fonts, load as load_config, load_for_app, refresh_appearance_for_app,
-        set_installed_fonts, visual_generation,
+        set_installed_fonts, shortcut, visual_generation,
     };
+    #[cfg(feature = "terminal-runtime")]
+    #[doc(hidden)]
+    pub use crate::terminal_config_impl::{perform, shortcut_keys};
+    pub use crate::terminal_hooks::{
+        ClipboardWrite, CommandFinished, Hooks, Launch, Notification, Program, ProgramState,
+        ProgramStatus, Session,
+    };
+    #[cfg(feature = "terminal-runtime")]
+    #[doc(hidden)]
+    pub use crate::terminal_hooks::{
+        Opening, Requests, close_session, open_session, session_shell, take_requests,
+    };
+    pub use crate::terminal_links::{DirectoryLink, FileLink, Links, UrlLink};
+    #[cfg(feature = "terminal-runtime")]
+    #[doc(hidden)]
+    pub use crate::terminal_links::{has_links, is_link, open_link};
+    #[cfg(feature = "terminal-runtime")]
+    #[doc(hidden)]
+    pub use crate::terminal_sessions::{Layout, Node, Tab, forget, quit, restore, set_layout};
+    #[cfg(feature = "terminal-runtime")]
     pub use lingxia_terminal::{
         BackendStatus, FrameCell, RowDamage, TerminalBackend, TerminalCell, TerminalFrame,
         TerminalFrameView, TerminalSessionSpec, TerminalSnapshot, TerminalTheme, backend_available,
@@ -323,12 +351,13 @@ pub mod terminal {
         terminal_create_with_spec, terminal_current_directory, terminal_exited,
         terminal_frame_view, terminal_image_snapshot, terminal_read, terminal_resize,
         terminal_resize_pixels, terminal_scroll, terminal_scroll_to_line, terminal_search,
-        terminal_set_theme, terminal_set_theme_all, terminal_snapshot, terminal_snapshot_data,
-        terminal_title_state_json, terminal_write,
+        terminal_search_cancel, terminal_set_theme, terminal_set_theme_all, terminal_snapshot,
+        terminal_snapshot_data, terminal_title_state_json, terminal_write,
     };
+    #[cfg(feature = "terminal-runtime")]
     pub use lingxia_terminal_config::{
-        FontConfig, InstalledFont, ResolvedFont, TerminalConfig, ThemeConfig, ThemeDetails,
-        ThemeStore, resolve_font,
+        FontConfig, InstalledFont, ResolvedFont, TerminalAction, TerminalConfig, ThemeConfig,
+        ThemeDetails, ThemeStore, resolve_font,
     };
 }
 /// A page of a plugin over every lxapp, opened by native code.

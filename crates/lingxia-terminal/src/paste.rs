@@ -49,6 +49,76 @@ pub fn classify_paste(text: &str) -> PasteRisk {
     }
 }
 
+/// The paths as `shell`, a program's name, reads them, for files dropped on a terminal. A space
+/// follows, so more can.
+pub fn quoted_paths(paths: &[String], shell: Option<&str>) -> String {
+    let quoting = Quoting::of(shell);
+    paths
+        .iter()
+        .map(|path| quoted_path(path, quoting) + " ")
+        .collect()
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Quoting {
+    Posix,
+    PowerShell,
+    Cmd,
+}
+
+impl Quoting {
+    fn of(shell: Option<&str>) -> Self {
+        let name = shell.map(str::to_ascii_lowercase);
+        match name.as_deref().map(|name| name.trim_end_matches(".exe")) {
+            Some("pwsh" | "powershell") => Self::PowerShell,
+            Some("cmd") => Self::Cmd,
+            None if cfg!(windows) => Self::Cmd,
+            _ => Self::Posix,
+        }
+    }
+}
+
+fn quoted_path(path: &str, quoting: Quoting) -> String {
+    let plain = |ch: char| {
+        ch.is_alphanumeric()
+            || "/._-+:@%".contains(ch)
+            || (quoting != Quoting::Posix && "\\~".contains(ch))
+    };
+    if path.chars().all(plain) {
+        return path.to_string();
+    }
+    match quoting {
+        // No file name has one.
+        Quoting::Cmd => format!("\"{path}\""),
+        // Double quotes would fill in variables. A typographic quote ends the text as well.
+        Quoting::PowerShell => {
+            let mut quoted = String::from("'");
+            for ch in path.chars() {
+                quoted.push(ch);
+                if matches!(ch, '\'' | '\u{2018}'..='\u{201b}') {
+                    quoted.push(ch);
+                }
+            }
+            quoted + "'"
+        }
+        Quoting::Posix => format!("'{}'", path.replace('\'', r"'\''")),
+    }
+}
+
+/// The bytes a paste sends: line breaks become the carriage return Enter sends. A bracketed
+/// paste is wrapped, and loses the control characters that could end the bracket early.
+pub fn paste_payload(text: &str, bracketed: bool) -> String {
+    let text = text.replace("\r\n", "\r").replace('\n', "\r");
+    if !bracketed {
+        return text;
+    }
+    let text: String = text
+        .chars()
+        .filter(|ch| !ch.is_control() || matches!(ch, '\t' | '\r'))
+        .collect();
+    format!("\x1b[200~{text}\x1b[201~")
+}
+
 /// JSON variant of [`classify_paste`] for FFI hosts.
 pub fn classify_paste_json(text: &str) -> String {
     serde_json::to_string(&classify_paste(text)).unwrap_or_else(|_| "{}".to_string())
@@ -57,6 +127,28 @@ pub fn classify_paste_json(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_dropped_path_is_one_word_to_the_shell() {
+        let unix = |path| quoted_path(path, Quoting::Posix);
+        assert_eq!(unix("/tmp/a-b_c.txt"), "/tmp/a-b_c.txt");
+        assert_eq!(unix("/tmp/文件"), "/tmp/文件");
+        assert_eq!(unix("/tmp/it's $x"), r"'/tmp/it'\''s $x'");
+        assert_eq!(unix("~x"), "'~x'");
+        assert_eq!(unix(r"C:\a\b.txt"), r"'C:\a\b.txt'");
+        let cmd = |path| quoted_path(path, Quoting::Cmd);
+        assert_eq!(cmd(r"C:\a\b.txt"), r"C:\a\b.txt");
+        assert_eq!(cmd(r"C:\$a b (1)"), "\"C:\\$a b (1)\"");
+        let power_shell = |path| quoted_path(path, Quoting::PowerShell);
+        assert_eq!(power_shell(r"C:\a\b.txt"), r"C:\a\b.txt");
+        assert_eq!(power_shell(r"C:\$PID.txt"), r"'C:\$PID.txt'");
+        assert_eq!(power_shell("C:\\it's ’x"), "'C:\\it''s ’’x'");
+        assert_eq!(quoted_paths(&["a".into(), "b".into()], None), "a b ");
+        let shell = |name| Quoting::of(Some(name));
+        assert_eq!(shell("pwsh.exe"), Quoting::PowerShell);
+        assert_eq!(shell("CMD.EXE"), Quoting::Cmd);
+        assert_eq!(shell("bash.exe"), Quoting::Posix);
+    }
 
     #[test]
     fn clean_single_line_is_safe() {
@@ -92,6 +184,15 @@ mod tests {
         assert!(classify_paste("a\u{7f}b").control_chars);
         assert!(classify_paste("a\u{85}b").control_chars);
         assert!(!classify_paste("ok").control_chars);
+    }
+
+    #[test]
+    fn a_bracketed_payload_cannot_close_its_own_bracket() {
+        assert_eq!(
+            paste_payload("a\x1b[201~\r\nrm\u{9b}\tb", true),
+            "\x1b[200~a[201~\rrm\tb\x1b[201~"
+        );
+        assert_eq!(paste_payload("a\nb", false), "a\rb");
     }
 
     #[test]

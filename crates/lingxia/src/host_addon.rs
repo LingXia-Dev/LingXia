@@ -36,6 +36,16 @@ pub trait HostAddon: Send + Sync {
     ) -> Result<(), String> {
         Ok(())
     }
+    /// Registers what a click on a link in the terminal opens. Nothing is a link until it is
+    /// registered here. A build without the terminal never calls it.
+    fn install_terminal_links(&self, _links: &mut crate::terminal::Links) -> Result<(), String> {
+        Ok(())
+    }
+    /// Decides what terminals run and what their programs may do, and hears what happens in them.
+    /// A build without the terminal never calls it.
+    fn install_terminal_hooks(&self, _hooks: &mut crate::terminal::Hooks) -> Result<(), String> {
+        Ok(())
+    }
     /// Registers JS logic extensions; a build without Logic never calls it.
     fn install_logic_extensions(&self) {}
     /// Hands the addon the launcher that starts an lxapp's Logic with no page, once, before
@@ -353,6 +363,22 @@ pub(crate) fn run_install_navigation_routes(
     let installed = snapshot_host_addons();
     for addon in installed.iter() {
         addon.install_navigation_routes(routes)?;
+    }
+    Ok(())
+}
+
+#[cfg(feature = "terminal-runtime")]
+pub(crate) fn run_install_terminal_links(links: &mut crate::terminal::Links) -> Result<(), String> {
+    for addon in snapshot_host_addons() {
+        addon.install_terminal_links(links)?;
+    }
+    Ok(())
+}
+
+#[cfg(feature = "terminal-runtime")]
+pub(crate) fn run_install_terminal_hooks(hooks: &mut crate::terminal::Hooks) -> Result<(), String> {
+    for addon in snapshot_host_addons() {
+        addon.install_terminal_hooks(hooks)?;
     }
     Ok(())
 }

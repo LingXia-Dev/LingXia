@@ -187,6 +187,52 @@ fn registry() -> &'static Mutex<Registry> {
     REGISTRY.get_or_init(|| Mutex::new(Registry::default()))
 }
 
+/// Reads or writes a session of the terminal engine, which this crate does not know: the session,
+/// what to do, and its parameters.
+pub type TerminalEngine = fn(u64, &str, &Value) -> Result<Value, String>;
+
+static ENGINE: OnceLock<TerminalEngine> = OnceLock::new();
+
+/// Set by the runtime crate, which links the engine.
+pub fn install_engine(engine: TerminalEngine) {
+    let _ = ENGINE.set(engine);
+}
+
+/// The panes of every tab, each with the id of its tab's focused pane.
+fn panes(snapshot: &Value) -> Vec<(&Value, &Value)> {
+    fn walk<'a>(tree: &'a Value, tab: &'a Value, found: &mut Vec<(&'a Value, &'a Value)>) {
+        if let Some(pane) = tree.get("pane") {
+            found.push((tab, pane));
+        }
+        for child in tree["children"].as_array().into_iter().flatten() {
+            walk(child, tab, found);
+        }
+    }
+    let mut found = Vec::new();
+    for tab in snapshot["tabs"].as_array().into_iter().flatten() {
+        walk(&tab["tree"], tab, &mut found);
+    }
+    found
+}
+
+/// The engine session of a pane, or of the focused one.
+fn session_in(snapshot: &Value, pane_id: Option<&str>) -> Result<u64, String> {
+    let pane = panes(snapshot)
+        .into_iter()
+        .find(|(tab, pane)| match pane_id {
+            Some(id) => pane["paneId"] == id,
+            None => tab["active"] == true && pane["paneId"] == tab["activePaneId"],
+        })
+        .ok_or_else(|| match pane_id {
+            Some(id) => format!("terminal pane '{id}' is not available"),
+            None => "terminal surface has no active pane".to_string(),
+        })?;
+    pane.1["session"]
+        .as_u64()
+        .filter(|session| *session != 0)
+        .ok_or_else(|| "the terminal pane has not started".to_string())
+}
+
 /// Publish the latest semantic state for one native terminal surface.
 pub fn publish_snapshot(
     authority: &TerminalAutomationAuthority,
@@ -279,6 +325,27 @@ impl TerminalSurfaceHandle {
             .get(&self.key)
             .cloned()
             .ok_or_else(|| format!("terminal surface '{}' is no longer available", self.key.id))
+    }
+
+    /// The engine session of a pane, or of the focused one.
+    pub fn session(&self, pane_id: Option<&str>) -> Result<u64, String> {
+        session_in(&self.snapshot()?, pane_id)
+    }
+
+    /// Whether a pane of this surface still shows `session`.
+    pub fn has_session(&self, session: u64) -> bool {
+        self.snapshot().is_ok_and(|snapshot| {
+            panes(&snapshot)
+                .iter()
+                .any(|(_, pane)| pane["session"] == session)
+        })
+    }
+
+    /// Asks the terminal engine about a session of this surface.
+    pub fn engine(&self, session: u64, action: &str, params: Value) -> Result<Value, String> {
+        self.authority.validate()?;
+        let engine = ENGINE.get().ok_or("this host has no terminal")?;
+        engine(session, action, &params)
     }
 
     /// Queue an operation for the bound workspace and await its result.
@@ -420,6 +487,22 @@ pub fn complete_command(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pane_is_found_by_its_id_or_by_focus() {
+        let pane = |id: &str, session: u64| serde_json::json!({ "kind": "leaf", "pane": { "paneId": id, "session": session } });
+        let snapshot = serde_json::json!({ "tabs": [
+            { "active": false, "activePaneId": "a", "tree": pane("a", 1) },
+            { "active": true, "activePaneId": "c", "tree": {
+                "kind": "split", "children": [pane("b", 2), pane("c", 3)],
+            } },
+            { "active": false, "activePaneId": "d", "tree": pane("d", 0) },
+        ] });
+        assert_eq!(session_in(&snapshot, None), Ok(3));
+        assert_eq!(session_in(&snapshot, Some("a")), Ok(1));
+        assert!(session_in(&snapshot, Some("d")).is_err());
+        assert!(session_in(&snapshot, Some("e")).is_err());
+    }
 
     #[tokio::test]
     async fn native_snapshot_and_command_share_one_surface_identity() {

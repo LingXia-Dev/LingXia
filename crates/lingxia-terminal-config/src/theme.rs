@@ -21,6 +21,9 @@ const THEME_DIR: &str = "themes";
 pub struct ThemeConfig {
     pub light: String,
     pub dark: String,
+    /// The contrast text has with its background at least, whatever colors a program chose. 1
+    /// changes none.
+    pub minimum_contrast: f32,
 }
 
 impl Default for ThemeConfig {
@@ -28,6 +31,7 @@ impl Default for ThemeConfig {
         Self {
             light: "lingxia-light".to_string(),
             dark: "lingxia-dark".to_string(),
+            minimum_contrast: 1.0,
         }
     }
 }

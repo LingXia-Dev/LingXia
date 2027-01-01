@@ -56,10 +56,14 @@ pub mod terminal_grid {
     ) {
     }
 }
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+pub(crate) mod terminal_drop;
 #[cfg(feature = "terminal-runtime")]
 mod terminal_gpu;
 #[cfg(feature = "terminal-runtime")]
 mod terminal_image_preview;
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+pub(crate) mod terminal_uia;
 /// Without the terminal runtime there is no grid to composite, so the panel
 /// painter's call compiles away to "GDI keeps it".
 #[cfg(not(feature = "terminal-runtime"))]
@@ -68,7 +72,7 @@ mod terminal_gpu {
 
     pub(super) fn present(_: HWND, _: &str, _: RECT, _: [i32; 4], _: Option<(i32, i32)>) {}
 }
-mod terminal_panel;
+pub(crate) mod terminal_panel;
 pub mod text_input;
 mod theme;
 
@@ -100,13 +104,15 @@ pub(crate) use chrome::{
 };
 pub(crate) use chrome::{
     aside_tab_drag_source, set_aside_tab_drop_targeted, sidebar_drop_rect, sidebar_material_rect,
+    terminal_tab_drag_source,
 };
 pub(crate) use chrome::{
     bottom_tabbar_rect, collapsed_sidebar_tabbar_click_command, collapsed_sidebar_tabbar_popup,
     collapsed_sidebar_tabbar_popup_hit, navigation_bar_rect, paint_collapsed_sidebar_tabbar_popup,
     paint_navigation_bar_overlay, paint_opaque_tabbar_overlay, paint_sidebar_tooltip,
     paint_transparent_tabbar_overlay, rail_expand_hit, sidebar_rail_tooltip_radius,
-    sidebar_tabbar_popup_radius, sidebar_tooltip, top_navbar_rect, transparent_tabbar_overlay_rect,
+    sidebar_tabbar_popup_radius, sidebar_tooltip, terminal_link_tooltip, top_navbar_rect,
+    transparent_tabbar_overlay_rect,
 };
 pub(crate) use chrome::{
     collapsed_aside_handle_hit, drag_ghost_colors, main_aside_drop_rect, sidebar_resize_edge,
@@ -183,7 +189,7 @@ pub(crate) use runtime::open_declared_terminal;
 pub(crate) use runtime::press_presented_address_action_key;
 pub(crate) use runtime::{
     configure_static_settings_source, open_home_app_with_target, open_self_browser,
-    prime_lxapp_shell_layout, set_shell_owner_app_id, update_surface_portrait,
+    prime_lxapp_shell_layout, set_shell_owner_app_id, uncover_lxapp_main, update_surface_portrait,
     update_surface_width,
 };
 pub(crate) use runtime::{
@@ -257,18 +263,25 @@ pub(crate) fn windows_shell_frame_colors() -> (u32, u32, bool) {
 #[cfg(feature = "terminal-runtime")]
 pub(crate) use terminal_panel::install_terminal_automation_authority;
 pub(crate) use terminal_panel::{
-    begin_divider_drag, begin_pane_drag, begin_terminal_selection, close_pane_at,
-    divider_orientation_at, end_divider_drag, end_pane_drag, end_terminal_selection,
-    pane_drag_handle_at, pane_hover_rect, scroll_pane_at, update_divider_drag, update_pane_drag,
-    update_terminal_selection,
+    MouseButton, begin_divider_drag, begin_pane_drag, begin_terminal_mouse,
+    begin_terminal_selection, close_pane_at, divider_orientation_at, drag_terminal_tab,
+    end_divider_drag, end_pane_drag, end_terminal_mouse, end_terminal_selection,
+    hover_terminal_mouse, is_terminal_panel, open_terminal_link_in, pane_drag_handle_at,
+    pane_hover_rect, scroll_pane_at, select_terminal_row_on_triple_click, select_terminal_word,
+    shows_terminal_link_at, terminal_cell_at, terminal_mouse_held, update_divider_drag,
+    update_pane_drag, update_terminal_mouse, update_terminal_selection,
 };
 
+#[cfg(all(feature = "shell-chrome", feature = "terminal-runtime"))]
+pub(crate) use terminal_gpu::hide_panel as hide_terminal_surface;
 #[cfg(feature = "terminal-runtime")]
 pub(crate) use terminal_grid::{TerminalImageHit, image_hit_at as terminal_image_hit_at};
 #[cfg(feature = "terminal-runtime")]
 pub(crate) use terminal_image_preview::{
     restyle as restyle_terminal_image_preview, show as show_terminal_image_preview,
 };
+#[cfg(all(feature = "shell-chrome", feature = "terminal-runtime"))]
+pub(crate) use terminal_panel::close_terminal_search;
 
 #[cfg(feature = "terminal-runtime")]
 pub(crate) fn terminal_preview_image(
@@ -276,6 +289,9 @@ pub(crate) fn terminal_preview_image(
 ) -> Option<terminal_grid::TerminalPreviewImage> {
     terminal_grid::preview_image(hit)
 }
+
+#[cfg(feature = "shell-chrome")]
+pub(crate) use terminal_panel::{clear_terminal_link, hover_terminal_link};
 
 /// Registers the Windows SDK default shell.
 ///

@@ -456,7 +456,11 @@ extension LxApp {
     nonisolated static func exitApp() -> Bool {
         return executeOnMain {
             #if os(macOS)
-            NSApp.terminate(nil)
+            // Not inside this block: quitting may ask the user, and the main queue would stand still
+            // until they answer.
+            RunLoop.main.perform {
+                MainActor.assumeIsolated { NSApp.terminate(nil) }
+            }
             return true
             #elseif os(iOS)
             DispatchQueue.main.async {
@@ -1336,6 +1340,12 @@ extension LxApp {
         #else
         _ = tabId
         return false
+        #endif
+    }
+
+    nonisolated static func terminalOutputReady(session: UInt64) {
+        #if os(macOS)
+        LingXiaTerminalOutputSignals.shared.raise(session)
         #endif
     }
 

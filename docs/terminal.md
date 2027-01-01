@@ -21,24 +21,47 @@ no selectable terminal backend in `lingxia.yaml`.
   IME, alternate-screen applications, and application-aware wheel input.
 - Supports multiple terminal workspaces. Each workspace has tabs and a
   four-direction split-pane tree; panes can be focused, resized, closed, and
-  tabs can be renamed. An aside terminal can expand to the full content area;
-  macOS can also temporarily zoom one split pane. When several panes are open,
+  tabs can be renamed and dragged to another place. An aside terminal can expand to the full content area;
+  one split pane can temporarily fill its tab. When several panes are open,
   the pane drag affordance includes a close action.
-- **Find...** in the terminal context menu (or Command-F on macOS and Ctrl-F on
-  Windows) searches retained scrollback. The search bar supports case matching,
-  whole-word matching, previous/next navigation, and visible match highlights.
-  Regular expressions remain an engine API and are not exposed in this UI.
-- Understands OSC 8 links and tracks terminal title, working directory,
-  notifications, progress, command boundaries, scrollback, and process exit as
-  structured engine state. Product UI for these signals is added separately;
-  an engine capability does not imply that every signal has visible chrome.
+- **Find...** in the terminal context menu (or Command-F on macOS and
+  Ctrl-Shift-F on Windows) searches retained scrollback. The search bar supports case matching,
+  whole-word matching, regular expressions, previous/next navigation, and visible
+  match highlights.
+- Speaks the Kitty keyboard protocol, so a program can tell Shift+Enter from
+  Enter, Ctrl+I from Tab, and a key press from its release.
+- Knows where each command starts and ends in bash, zsh, fish and PowerShell.
+  Shortcuts jump between commands, the context menu copies the last command's
+  output, and a mark beside the prompt is red for a command that failed.
+- Shows on a tab what its programs are doing: working, finished, failed or
+  waiting for the user. Programs say so with OSC 9;4, OSC 7501, a bell or a
+  notification.
+- Notifies through the system when a program asks for it and the user is
+  elsewhere, if the host has `capabilities.notifications` and does not show
+  notifications itself. A setting adds commands that ran ten seconds or more.
+- Opens a tab with any installed shell: those in `/etc/shells`, or on Windows
+  PowerShell, Command Prompt, Git Bash and the WSL distributions.
+- Can open with the tabs, panes, directories and plain text it had when the app
+  quit. Programs do not go on running. A terminal is recognized by the `key` it
+  was opened with; of those without one only the first comes back.
+- Selects text by cells, words or lines, and a block of columns when dragging
+  with Option or Alt; or with the keyboard, in the [copy mode](#shortcuts).
+- Inserts the quoted path of a file dropped on it, or dropped text.
+- On macOS, keeps other apps from reading the keys while a program asks for a
+  password.
+- Asks before closing a pane whose program is still running.
+- Exposes its text to screen readers.
+- Tells the host about notifications, finished commands and program states, and
+  lets it choose what a new terminal runs; see
+  [Terminal hooks](./skill/native/development.md#terminal-hooks).
 - Uses a generation-and-damage frame contract, so an unchanged terminal does
   not repaint and a changed frame identifies the rows that need updating.
 
 ## Inline images
 
-macOS and Windows support the first static-image subset of the Kitty graphics protocol.
-Terminal applications can transmit direct PNG, RGB, or RGBA payloads (including
+macOS and Windows show static images by the Kitty graphics protocol, Sixel and
+iTerm2's inline images (PNG, JPEG and the first frame of a GIF). By Kitty's,
+terminal applications can transmit direct PNG, RGB, or RGBA payloads (including
 chunked and zlib-compressed payloads), query support, create cell-anchored
 placements, and delete placements or image data. Placements follow the visible
 viewport and alternate-screen state. Clicking a displayed image opens a
@@ -59,12 +82,12 @@ with `lx.downloadFile`, displays transfer progress, and hands the temporary file
 to the restricted native terminal API. The native layer verifies the package
 and selected binaries by SHA-256 before installing them under the host's app
 state directory. Disabling stops selecting that cached runtime without deleting
-it; new tabs and panes pick up either change immediately.
+it; new tabs and panes pick up either change immediately. While it is off,
+terminals skip images: the ConPTY of Windows itself does not carry them.
 
 A pasted or uploaded image is only displayed when the terminal application
-emits Kitty graphics output; the clipboard action itself is not an inline-image
-protocol. Sixel, iTerm2 inline images, animation,
-file/shared-memory transport, negative-z compositing behind terminal text, and
+emits one of these; the clipboard action itself is not an inline-image
+protocol. Animation, file/shared-memory transport, negative-z compositing behind terminal text, and
 persistence into restored scrollback are also not supported in this milestone.
 
 Prompt and TUI icons such as Powerline and Nerd Font symbols do not need an
@@ -84,8 +107,8 @@ The cross-platform implementation path is:
 3. Windows composites the same snapshot through D3D11 without a second protocol
    parser or platform-specific image state; both desktop surfaces own their
    native click preview.
-4. Future iTerm2 and Sixel parsers should be input adapters onto the same image
-   store and placement model.
+4. Sixel and iTerm2 pictures are input adapters onto the same image store and
+   placement model.
 
 ## Settings
 
@@ -95,13 +118,60 @@ screen itself through `terminal.settings` in `lingxia.yaml`, an lxapp with appId
 (`examples/lingxia-showcase/terminal-settings`) controls:
 
 - the color scheme for the product's current light or dark appearance;
+- whether text too close in color to its background is made readable;
 - installed monospaced font family, font size, line height, and ligatures;
+- cursor shape and blinking, scrollback length, and whether selecting text
+  copies it;
+- which notifications the system shows, and whether the bell is heard;
+- whether tabs come back after a restart, which stores their text on the device
+  until then;
+- on macOS, whether Option sends Alt instead of typing its characters;
 - color-scheme file import and reset to framework defaults;
 - on Windows, the inline-image console runtime.
 
 The `terminal:` section of `lingxia.yaml` only names the settings lxapp;
 product-level YAML enables and places the surface, while user-facing settings
 live in app state.
+
+### Shortcuts
+
+| Action | macOS | Windows |
+| --- | --- | --- |
+| `newTab` | Cmd+T | Ctrl+Shift+T |
+| `closePane` | Cmd+W | Ctrl+Shift+W |
+| `nextTab` / `previousTab` | Cmd+Shift+] / Cmd+Shift+[ | Ctrl+Tab / Ctrl+Shift+Tab |
+| `tab1` … `tab8` / `lastTab` | Cmd+1 … Cmd+8 / Cmd+9 | Ctrl+Alt+1 … Ctrl+Alt+8 / Ctrl+Alt+9 |
+| `moveTabLeft` / `moveTabRight` | Cmd+Shift+Left / Cmd+Shift+Right | |
+| `splitRight` / `splitDown` | Cmd+D / Cmd+Shift+D | Alt+Shift+= / Alt+Shift+- |
+| `focusPaneLeft`, `…Right`, `…Up`, `…Down` | Cmd+Alt+arrow | Ctrl+Alt+arrow |
+| `resizePaneLeft`, `…Right`, `…Up`, `…Down` | Cmd+Ctrl+arrow | Alt+Shift+arrow |
+| `zoomPane` | Cmd+Shift+Enter | Ctrl+Shift+Enter |
+| `find` | Cmd+F | Ctrl+Shift+F |
+| `previousCommand` / `nextCommand` | Cmd+Up / Cmd+Down | Ctrl+Shift+Up / Ctrl+Shift+Down |
+| `copyCommandOutput` | Cmd+Shift+C | Ctrl+Shift+O |
+| `selectAll` | Cmd+A | Ctrl+Shift+A |
+| `copyMode` | Cmd+Shift+Space | Ctrl+Shift+Space |
+| `openHistory` | Cmd+Shift+S | Ctrl+Shift+S |
+| `scrollPageUp` / `scrollPageDown` | Cmd+PageUp / Cmd+PageDown | Ctrl+Shift+PageUp / Ctrl+Shift+PageDown |
+| `scrollToTop` / `scrollToBottom` | Cmd+Home / Cmd+End | Ctrl+Shift+Home / Ctrl+Shift+End |
+| `clear` | Cmd+K | Ctrl+Shift+K |
+| `increaseFontSize` / `decreaseFontSize` / `resetFontSize` | Cmd+= / Cmd+- / Cmd+0 | Ctrl+= / Ctrl+- / Ctrl+0 |
+| `reset`, `restartShell` | | |
+
+The size keys change the text of every terminal until the app quits; the
+configured size stays as it is. `clear` drops the history and all above the
+prompt. `reset` also undoes what a program left behind, such as colors or a
+hidden cursor, and lets the program go on; `restartShell` ends it.
+
+`copyMode` selects text with the keyboard. Arrows or `h` `j` `k` `l` move, as do
+`w` `b` `e` by words, `0` `^` `$` in the line, `g` `G` `H` `M` `L`, PageUp and
+PageDown, and Ctrl+`u` `d` `b` `f`. `v` or Space starts a selection, `V` one of
+lines, Ctrl+`v` a block, and `o` goes to its other end. `y` or Enter copies it and
+`q` or Escape leaves. `openHistory` opens all the text in the system's text editor.
+
+`keyboard.shortcuts` in the settings changes them, such as
+`{ "newTab": "ctrl+t" }`; an empty string turns one off. `shell.program` and
+`shell.args` replace the user's shell in new terminals.
 
 LingXia does not bundle a font. The default candidate order is JetBrains Mono,
 SF Mono, Cascadia Code, Menlo, and Consolas; the first installed monospaced

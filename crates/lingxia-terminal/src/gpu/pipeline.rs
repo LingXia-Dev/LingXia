@@ -12,6 +12,7 @@ use std::ffi::c_void;
 use std::mem::size_of;
 #[cfg(any(windows, target_vendor = "apple"))]
 use std::ptr::NonNull;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use super::atlas::{ATLAS_SIDE, GlyphAtlas};
@@ -22,7 +23,8 @@ use super::scene::{
 const SHADER: &str = r#"
 struct FrameUniform {
     viewport: vec2<f32>,
-    _pad: vec2<f32>,
+    // Atlas UVs are relative to its largest size; the texture may be shorter.
+    uv_scale: vec2<f32>,
 };
 
 @group(0) @binding(0) var<uniform> frame: FrameUniform;
@@ -56,7 +58,7 @@ fn vs_main(instance: Instance, @builtin(vertex_index) vertex: u32) -> Fragment {
         1.0,
     );
     out.color = instance.color;
-    out.uv = mix(instance.uv.xy, instance.uv.zw, corner);
+    out.uv = mix(instance.uv.xy, instance.uv.zw, corner) * frame.uv_scale;
     out.colored = instance.params.x;
     out.coverage_exponent = instance.params.y;
     return out;
@@ -97,6 +99,8 @@ const SURFACE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Bgra8Unorm;
 const INITIAL_INSTANCE_CAPACITY: usize = 4096;
 
 struct DeviceSlot {
+    /// The driver was updated or the adapter removed; nothing made from it works any more.
+    lost: Arc<AtomicBool>,
     adapter: wgpu::Adapter,
     device: wgpu::Device,
     queue: wgpu::Queue,
@@ -105,7 +109,7 @@ struct DeviceSlot {
 /// Process-wide (or caller-owned) `wgpu` instance and device domain shared across
 /// terminal panes and splits.
 pub struct GpuContext {
-    instance: wgpu::Instance,
+    instance: Mutex<wgpu::Instance>,
     device: Mutex<Option<Arc<DeviceSlot>>>,
 }
 
@@ -122,6 +126,13 @@ impl GpuContext {
     }
 
     pub fn new() -> Self {
+        Self {
+            instance: Mutex::new(Self::new_instance()),
+            device: Mutex::new(None),
+        }
+    }
+
+    fn new_instance() -> wgpu::Instance {
         let backends = wgpu::Backends::from_env().unwrap_or_else(|| {
             if cfg!(windows) {
                 wgpu::Backends::DX12
@@ -131,16 +142,30 @@ impl GpuContext {
                 wgpu::Backends::default()
             }
         });
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
+        wgpu::Instance::new(wgpu::InstanceDescriptor {
             backends,
             flags: wgpu::InstanceFlags::empty().with_env(),
             backend_options: wgpu::BackendOptions::from_env_or_default(),
             ..wgpu::InstanceDescriptor::new_without_display_handle()
-        });
-        Self {
-            instance,
-            device: Mutex::new(None),
+        })
+    }
+
+    /// The instance to create a surface with. A new one after the device was lost: the old one
+    /// still lists the adapters as they were.
+    fn instance(&self) -> wgpu::Instance {
+        let mut slot = self
+            .device
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut instance = self
+            .instance
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if slot.as_ref().is_some_and(|slot| slot.is_lost()) {
+            *slot = None;
+            *instance = Self::new_instance();
         }
+        instance.clone()
     }
 
     fn ensure_device(
@@ -152,12 +177,18 @@ impl GpuContext {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         if let Some(existing) = slot.as_ref()
+            && !existing.is_lost()
             && compatible_surface.is_none_or(|s| existing.adapter.is_surface_supported(s))
         {
             return Ok(existing.clone());
         }
 
-        let adapter = request_adapter(&self.instance, compatible_surface)?;
+        let instance = self
+            .instance
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone();
+        let adapter = request_adapter(&instance, compatible_surface)?;
         let available = adapter.limits();
         let required_limits = wgpu::Limits {
             // The default million views is a 61 MB D3D12 descriptor heap committed up front.
@@ -176,13 +207,38 @@ impl GpuContext {
         }))
         .map_err(|error| format!("terminal GPU device unavailable: {error}"))?;
 
+        let lost = Arc::new(AtomicBool::new(false));
+        let flag = Arc::clone(&lost);
+        device.set_device_lost_callback(move |reason, message| {
+            log::warn!("terminal GPU device lost ({reason:?}): {message}");
+            flag.store(true, Ordering::Release);
+        });
+        // By default an error ends the app, and a lost device brings several.
+        device.on_uncaptured_error(Arc::new(|error: wgpu::Error| {
+            log::error!("terminal GPU error: {error}");
+        }));
+
         let created = Arc::new(DeviceSlot {
+            lost,
             adapter,
             device,
             queue,
         });
         *slot = Some(created.clone());
         Ok(created)
+    }
+}
+
+impl DeviceSlot {
+    fn is_lost(&self) -> bool {
+        self.lost.load(Ordering::Acquire)
+    }
+
+    fn check(&self) -> Result<(), String> {
+        if self.is_lost() {
+            return Err("terminal GPU device lost".into());
+        }
+        Ok(())
     }
 }
 
@@ -223,6 +279,8 @@ pub struct TerminalPipeline {
     texture_bind_group_layout: wgpu::BindGroupLayout,
     frame_buffer: wgpu::Buffer,
     frame_bind_group: wgpu::BindGroup,
+    atlas_frame_buffer: wgpu::Buffer,
+    atlas_frame_bind_group: wgpu::BindGroup,
     instances: wgpu::Buffer,
     capacity: usize,
     nearest_sampler: wgpu::Sampler,
@@ -464,21 +522,9 @@ impl TerminalPipeline {
             cache: None,
         });
 
-        let frame_buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("terminal frame uniform"),
-            size: 16,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-
-        let frame_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("terminal frame bind group"),
-            layout: &frame_bind_group_layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: frame_buffer.as_entire_binding(),
-            }],
-        });
+        let (frame_buffer, frame_bind_group) = create_frame(&device, &frame_bind_group_layout);
+        let (atlas_frame_buffer, atlas_frame_bind_group) =
+            create_frame(&device, &frame_bind_group_layout);
 
         let instances = create_instance_buffer(&device, INITIAL_INSTANCE_CAPACITY);
 
@@ -505,39 +551,13 @@ impl TerminalPipeline {
         });
 
         let atlas = GlyphAtlas::new();
-        let atlas_texture = create_texture(
+        let (atlas_texture, atlas_bind_group) = create_atlas_texture(
+            create_texture,
             &device,
-            &wgpu::TextureDescriptor {
-                label: Some("terminal glyph atlas"),
-                size: wgpu::Extent3d {
-                    width: ATLAS_SIDE,
-                    height: ATLAS_SIDE,
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Bgra8Unorm,
-                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-                view_formats: &[],
-                texture_binding_view_dimension: None,
-            },
+            &texture_bind_group_layout,
+            &nearest_sampler,
+            atlas.rows(),
         );
-        let atlas_view = atlas_texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let atlas_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("terminal glyph atlas bind group"),
-            layout: &texture_bind_group_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(&atlas_view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::Sampler(&nearest_sampler),
-                },
-            ],
-        });
 
         Self {
             device,
@@ -547,6 +567,8 @@ impl TerminalPipeline {
             texture_bind_group_layout,
             frame_buffer,
             frame_bind_group,
+            atlas_frame_buffer,
+            atlas_frame_bind_group,
             instances,
             capacity: INITIAL_INSTANCE_CAPACITY,
             nearest_sampler,
@@ -683,6 +705,15 @@ impl TerminalPipeline {
         let Some(rows) = self.atlas.take_dirty_rows() else {
             return;
         };
+        if self.atlas_texture.height() != self.atlas.rows() {
+            (self.atlas_texture, self.atlas_bind_group) = create_atlas_texture(
+                self.create_texture,
+                &self.device,
+                &self.texture_bind_group_layout,
+                &self.nearest_sampler,
+                self.atlas.rows(),
+            );
+        }
         let row_count = rows.end - rows.start;
         self.queue.write_texture(
             wgpu::TexelCopyTextureInfo {
@@ -720,9 +751,14 @@ impl TerminalPipeline {
         batches: &[DrawBatch],
     ) {
         self.flush_atlas();
-        let viewport = [width, height, 0.0f32, 0.0f32];
-        self.queue
-            .write_buffer(&self.frame_buffer, 0, slice_as_bytes(&viewport));
+        let atlas_scale = ATLAS_SIDE as f32 / self.atlas.rows() as f32;
+        for (buffer, scale) in [
+            (&self.frame_buffer, 1.0),
+            (&self.atlas_frame_buffer, atlas_scale),
+        ] {
+            let frame = [width, height, 1.0f32, scale];
+            self.queue.write_buffer(buffer, 0, slice_as_bytes(&frame));
+        }
 
         if !quads.is_empty() {
             if quads.len() > self.capacity {
@@ -762,30 +798,95 @@ impl TerminalPipeline {
 
         pass.set_pipeline(&self.pipeline);
         pass.set_viewport(0.0, 0.0, width, height, 0.0, 1.0);
-        pass.set_bind_group(0, &self.frame_bind_group, &[]);
         pass.set_vertex_buffer(0, self.instances.slice(..));
 
         for batch in batches {
             if batch.range.is_empty() {
                 continue;
             }
-            let bind_group = match batch.texture {
+            let (frame, bind_group) = match batch.texture {
                 Some(id) => match self.textures.get(&id) {
                     Some(uploaded) => {
-                        if batch.linear {
+                        let texture = if batch.linear {
                             &uploaded.linear_bind_group
                         } else {
                             &uploaded.nearest_bind_group
-                        }
+                        };
+                        (&self.frame_bind_group, texture)
                     }
                     None => continue,
                 },
-                None => &self.atlas_bind_group,
+                None => (&self.atlas_frame_bind_group, &self.atlas_bind_group),
             };
+            pass.set_bind_group(0, frame, &[]);
             pass.set_bind_group(1, bind_group, &[]);
             pass.draw(0..4, batch.range.start as u32..batch.range.end as u32);
         }
     }
+}
+
+fn create_frame(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+) -> (wgpu::Buffer, wgpu::BindGroup) {
+    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("terminal frame uniform"),
+        size: 16,
+        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("terminal frame bind group"),
+        layout,
+        entries: &[wgpu::BindGroupEntry {
+            binding: 0,
+            resource: buffer.as_entire_binding(),
+        }],
+    });
+    (buffer, bind_group)
+}
+
+fn create_atlas_texture(
+    create_texture: CreateTexture,
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    sampler: &wgpu::Sampler,
+    rows: u32,
+) -> (wgpu::Texture, wgpu::BindGroup) {
+    let texture = create_texture(
+        device,
+        &wgpu::TextureDescriptor {
+            label: Some("terminal glyph atlas"),
+            size: wgpu::Extent3d {
+                width: ATLAS_SIDE,
+                height: rows,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Bgra8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        },
+    );
+    let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+    let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("terminal glyph atlas bind group"),
+        layout,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(&view),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::Sampler(sampler),
+            },
+        ],
+    });
+    (texture, bind_group)
 }
 
 struct ReadbackTarget {
@@ -819,7 +920,7 @@ impl GpuSurface {
         height: u32,
     ) -> Result<Self, String> {
         let surface = unsafe {
-            ctx.instance
+            ctx.instance()
                 .create_surface_unsafe(wgpu::SurfaceTargetUnsafe::CompositionVisual(
                     visual.as_ptr(),
                 ))
@@ -840,7 +941,7 @@ impl GpuSurface {
         height: u32,
     ) -> Result<Self, String> {
         let surface = unsafe {
-            ctx.instance
+            ctx.instance()
                 .create_surface_unsafe(wgpu::SurfaceTargetUnsafe::CoreAnimationLayer(
                     layer.as_ptr(),
                 ))
@@ -887,6 +988,7 @@ impl GpuSurface {
             alpha_mode,
             view_formats: vec![TARGET_FORMAT],
         };
+        slot.check()?;
         configure_checked(&surface, &slot.device, &config)?;
         Ok(Self {
             slot,
@@ -907,6 +1009,7 @@ impl GpuSurface {
         if self.config.width == width && self.config.height == height {
             return Ok(false);
         }
+        self.slot.check()?;
         self.config.width = width;
         self.config.height = height;
         // Avoid `push_error_scope` + `block_on` on live WM_SIZE resize steps so
@@ -925,11 +1028,13 @@ impl GpuSurface {
         quads: &[Quad],
         batches: &[DrawBatch],
     ) -> Result<bool, String> {
+        self.slot.check()?;
         let mut reconfigured = false;
         let frame = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(texture)
             | wgpu::CurrentSurfaceTexture::Suboptimal(texture) => texture,
             wgpu::CurrentSurfaceTexture::Outdated => {
+                self.slot.check()?;
                 self.surface.configure(&self.slot.device, &self.config);
                 reconfigured = true;
                 match self.surface.get_current_texture() {
@@ -965,6 +1070,7 @@ impl GpuSurface {
         );
         self.slot.queue.submit(Some(encoder.finish()));
         self.slot.queue.present(frame);
+        self.slot.check()?;
         Ok(reconfigured)
     }
 

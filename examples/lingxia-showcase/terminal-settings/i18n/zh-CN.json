@@ -71,6 +71,12 @@
   "appearance.card": {
     "defaultMessage": "{name}，{source}"
   },
+  "appearance.readable": {
+    "defaultMessage": "调整难以辨认的颜色"
+  },
+  "appearance.readableHint": {
+    "defaultMessage": "当程序选用的文字颜色与背景过于接近时，将文字调亮或调暗。"
+  },
   "type.title": {
     "defaultMessage": "字体"
   },
@@ -116,6 +122,81 @@
   "type.ligaturesHint": {
     "defaultMessage": "将 != 和 => 这类序列合并显示。"
   },
+  "behavior.title": {
+    "defaultMessage": "行为"
+  },
+  "behavior.cursor": {
+    "defaultMessage": "光标"
+  },
+  "behavior.cursorHint": {
+    "defaultMessage": "自行设置光标的程序不受影响。"
+  },
+  "behavior.cursorBlock": {
+    "defaultMessage": "方块"
+  },
+  "behavior.cursorBar": {
+    "defaultMessage": "竖线"
+  },
+  "behavior.cursorUnderline": {
+    "defaultMessage": "下划线"
+  },
+  "behavior.cursorBlinking": {
+    "defaultMessage": "光标闪烁"
+  },
+  "behavior.scrollback": {
+    "defaultMessage": "回滚行数"
+  },
+  "behavior.scrollbackHint": {
+    "defaultMessage": "对之后打开的终端生效。"
+  },
+  "behavior.scrollbackFewer": {
+    "defaultMessage": "减少行数"
+  },
+  "behavior.scrollbackMore": {
+    "defaultMessage": "增加行数"
+  },
+  "behavior.scrollbackRange": {
+    "defaultMessage": "请输入 0 到 100,000。"
+  },
+  "behavior.copyOnSelect": {
+    "defaultMessage": "选中即复制"
+  },
+  "behavior.copyOnSelectHint": {
+    "defaultMessage": "选中文字后立即复制。"
+  },
+  "behavior.restoreTabs": {
+    "defaultMessage": "恢复标签页"
+  },
+  "behavior.restoreTabsHint": {
+    "defaultMessage": "重新启动后，标签页、窗格及其文字会恢复。内容保存在本机；程序不会继续运行。"
+  },
+  "notifications.title": {
+    "defaultMessage": "通知"
+  },
+  "notifications.programs": {
+    "defaultMessage": "程序发出的通知"
+  },
+  "notifications.programsHint": {
+    "defaultMessage": "你不在该终端时显示。"
+  },
+  "notifications.longCommands": {
+    "defaultMessage": "长命令结束时"
+  },
+  "notifications.longCommandsHint": {
+    "defaultMessage": "适用于运行十秒以上的命令。"
+  },
+  "notifications.bellSound": {
+    "defaultMessage": "响铃声音"
+  },
+  "keyboard.title": {
+    "defaultMessage": "键盘"
+  },
+  "keyboard.optionAsAlt": {
+    "defaultMessage": "将 Option 用作 Alt"
+  },
+  "keyboard.optionAsAltHint": {
+    "defaultMessage": "命令行和编辑器可使用 Alt 快捷键，Option 不再输入 ø、∑ 等字符。"
+  },
   "windows.title": {
     "defaultMessage": "Windows"
   },
@@ -150,7 +231,7 @@
     "defaultMessage": "重置终端设置？"
   },
   "reset.confirmMessage": {
-    "defaultMessage": "字体、字号、行高、连字和配色方案将恢复为本产品出厂的设置。已导入的配色方案会保留。"
+    "defaultMessage": "所有终端设置将恢复为本产品出厂的设置。已导入的配色方案会保留。"
   },
   "reset.confirm": {
     "defaultMessage": "重置"

@@ -29,7 +29,44 @@ impl NativeAuthoritySlot {
 static AUTHORITY: NativeAuthoritySlot = NativeAuthoritySlot::new();
 
 pub(crate) fn install(authority: TerminalAutomationAuthority) -> bool {
+    #[cfg(feature = "terminal-runtime")]
+    lxapp::terminal_automation::install_engine(engine);
     AUTHORITY.install(authority)
+}
+
+#[cfg(feature = "terminal-runtime")]
+fn engine(
+    session: u64,
+    action: &str,
+    params: &serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let gone = || "the terminal pane is closed".to_string();
+    let json = |error: serde_json::Error| error.to_string();
+    match action {
+        "write" => {
+            let text = params["text"].as_str().unwrap_or_default();
+            lingxia_terminal::terminal_write(session, text)
+                .then_some(serde_json::Value::Null)
+                .ok_or_else(gone)
+        }
+        "read" => {
+            let scrollback = params["scrollback"] == true;
+            let state =
+                lingxia_terminal::terminal_read_text(session, scrollback).ok_or_else(gone)?;
+            serde_json::to_value(state).map_err(json)
+        }
+        "commands" => {
+            let blocks =
+                lingxia_terminal::terminal_command_blocks_data(session).ok_or_else(gone)?;
+            serde_json::to_value(blocks).map_err(json)
+        }
+        "output" => {
+            let output =
+                lingxia_terminal::terminal_command_output(session, params["line"].as_i64());
+            Ok(output.unwrap_or_default().into())
+        }
+        other => Err(format!("unknown terminal engine action '{other}'")),
+    }
 }
 
 #[cfg(any(target_os = "ios", target_os = "macos"))]

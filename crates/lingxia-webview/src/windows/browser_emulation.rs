@@ -1,6 +1,6 @@
 //! Browser identity emulation used by desktop device-preview hosts.
 
-#[cfg(feature = "webview2")]
+#[cfg(any(feature = "webview2", test))]
 use super::*;
 
 /// Browser form factor exposed by a Windows WebView2 preview.

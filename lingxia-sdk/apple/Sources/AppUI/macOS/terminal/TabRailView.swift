@@ -39,6 +39,11 @@ private final class LingXiaTerminalInlineTitleTextView: NSTextView {
     override var acceptsFirstResponder: Bool { true }
 
     override func keyDown(with event: NSEvent) {
+        // An input method composing text takes Return and Escape itself.
+        if hasMarkedText() {
+            super.keyDown(with: event)
+            return
+        }
         if event.keyCode == 36 || event.keyCode == 76 {
             onCommit?(string)
             return
@@ -70,6 +75,62 @@ private final class LingXiaTerminalInlineTitleTextView: NSTextView {
 
 }
 
+/// What a tab shows of its programs.
+struct LingXiaTerminalTabStatus: Equatable {
+    /// In the order they matter.
+    enum Kind: Int {
+        case working, attention, done, error, blocked
+    }
+
+    let kind: Kind
+    let progress: Int?
+    /// Untrusted, so never markup.
+    let text: String
+
+    init?(program: LingXiaTerminalProgramStatus?, attention: Bool) {
+        let shown: Kind? = switch program?.state {
+        case .blocked: .blocked
+        case .error: .error
+        case .done: .done
+        case .working: attention ? .attention : .working
+        case .idle, nil: attention ? .attention : nil
+        }
+        guard let shown else { return nil }
+        kind = shown
+        progress = program?.progress
+        let state = switch shown {
+        case .working: "lx_terminal_status_working"
+        case .attention: "lx_terminal_status_attention"
+        case .done: "lx_terminal_status_done"
+        case .error: "lx_terminal_status_error"
+        case .blocked: "lx_terminal_status_blocked"
+        }
+        text = [L10n.string(state), program?.title ?? program?.app, program?.message]
+            .compactMap { $0 }
+            .joined(separator: " · ")
+    }
+
+    var symbol: String {
+        switch kind {
+        case .working: "ellipsis.circle"
+        case .attention: "bell.fill"
+        case .done: "checkmark.circle.fill"
+        case .error: "xmark.circle.fill"
+        case .blocked: "exclamationmark.circle.fill"
+        }
+    }
+
+    var color: NSColor {
+        switch kind {
+        case .working: .secondaryLabelColor
+        case .attention: .systemBlue
+        case .done: .systemGreen
+        case .error: .systemRed
+        case .blocked: .systemOrange
+        }
+    }
+}
+
 @MainActor
 final class LingXiaTerminalTabRailView: NSView {
     struct Item: Equatable {
@@ -77,6 +138,11 @@ final class LingXiaTerminalTabRailView: NSView {
         let title: String
         let subtitle: String?
         let active: Bool
+        let status: LingXiaTerminalTabStatus?
+
+        func isSameTab(as other: Item) -> Bool {
+            id == other.id && title == other.title && subtitle == other.subtitle && active == other.active
+        }
     }
 
     var items: [Item] = [] {
@@ -84,6 +150,12 @@ final class LingXiaTerminalTabRailView: NSView {
             // Rebuilding tears down every tab view (and its hover state);
             // skip when nothing changed.
             guard items != oldValue else { return }
+            if items.count == oldValue.count, zip(items, oldValue).allSatisfy({ $0.isSameTab(as: $1) }) {
+                for item in items {
+                    tabViews[item.id]?.status = item.status
+                }
+                return
+            }
             if let editingID, !items.contains(where: { $0.id == editingID }) {
                 cancelEditing()
             }
@@ -102,6 +174,7 @@ final class LingXiaTerminalTabRailView: NSView {
 
     var onSelect: ((UUID) -> Void)?
     var onRenameRequest: ((UUID) -> Void)?
+    var onMove: ((UUID, Int) -> Void)?
     var onClose: ((UUID) -> Void)?
     var onNewTab: (() -> Void)?
     var onToggleSurfaceZoom: (() -> Void)?
@@ -124,6 +197,8 @@ final class LingXiaTerminalTabRailView: NSView {
     private let titleEditor = LingXiaTerminalInlineTitleTextView(frame: .zero)
     private var tabViews: [UUID: LingXiaTerminalTabChromeView] = [:]
     private var editingID: UUID?
+    /// The window that a drag cannot move now.
+    private weak var heldWindow: NSWindow?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -250,6 +325,56 @@ final class LingXiaTerminalTabRailView: NSView {
         editingID != nil
     }
 
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.filter { $0.owner === self }.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(
+            rect: bounds,
+            options: [.activeAlways, .mouseMoved, .mouseEnteredAndExited, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        ))
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        holdWindow(at: event.locationInWindow)
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        holdWindow(at: event.locationInWindow)
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        releaseWindow()
+    }
+
+    override func viewDidHide() {
+        super.viewDidHide()
+        releaseWindow()
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        releaseWindow()
+    }
+
+    /// The strip lies in the title bar, where the system moves the window with a drag whatever the
+    /// view does with the press. So the window is held from when the pointer comes over a tab.
+    private func holdWindow(at point: NSPoint) {
+        guard tabViews.values.contains(where: { $0.convert($0.bounds, to: nil).contains(point) }) else {
+            releaseWindow()
+            return
+        }
+        guard let window, heldWindow == nil, window.isMovable else { return }
+        window.isMovable = false
+        heldWindow = window
+    }
+
+    private func releaseWindow() {
+        heldWindow?.isMovable = true
+        heldWindow = nil
+    }
+
     private func rebuildTabs() {
         stackView.arrangedSubviews.forEach {
             stackView.removeArrangedSubview($0)
@@ -264,6 +389,9 @@ final class LingXiaTerminalTabRailView: NSView {
             }
             tabView.onRenameRequest = { [weak self] id in
                 self?.onRenameRequest?(id)
+            }
+            tabView.onPress = { [weak self] id, event in
+                self?.trackDrag(of: id, from: event)
             }
             tabView.onClose = { [weak self] id in
                 self?.onClose?(id)
@@ -291,6 +419,30 @@ final class LingXiaTerminalTabRailView: NSView {
             DispatchQueue.main.async { [weak self] in
                 self?.positionTitleEditor(for: editingID)
             }
+        }
+    }
+
+    /// Moves a pressed tab along with the pointer until the button is up. The views are made anew
+    /// for each order, so none of them could follow the drag itself.
+    private func trackDrag(of id: UUID, from press: NSEvent) {
+        let start = press.locationInWindow.x
+        var dragging = false
+        while let event = window?.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]),
+              event.type == .leftMouseDragged {
+            let x = event.locationInWindow.x
+            dragging = dragging || abs(x - start) > 4
+            guard dragging, let from = items.firstIndex(where: { $0.id == id }) else { continue }
+            stackView.layoutSubtreeIfNeeded()
+            // After those whose middle is to the left of the pointer.
+            let place = tabViews.filter { other, view in
+                other != id && view.convert(view.bounds, to: nil).midX < x
+            }.count
+            if place != from {
+                onMove?(id, place)
+            }
+        }
+        if let window {
+            holdWindow(at: window.mouseLocationOutsideOfEventStream)
         }
     }
 
@@ -347,6 +499,7 @@ final class LingXiaTerminalTabRailView: NSView {
 @MainActor
 private final class LingXiaTerminalTabChromeView: NSView {
     var onSelect: ((UUID) -> Void)?
+    var onPress: ((UUID, NSEvent) -> Void)?
     var onRenameRequest: ((UUID) -> Void)?
     var onClose: ((UUID) -> Void)?
 
@@ -356,6 +509,12 @@ private final class LingXiaTerminalTabChromeView: NSView {
     private let closeButton = LingXiaTerminalCloseTabButton()
     private var tracking: NSTrackingArea?
     private var editing = false
+    var status: LingXiaTerminalTabStatus? {
+        didSet {
+            guard oldValue != status else { return }
+            showStatus()
+        }
+    }
     private var isHovered = false {
         didSet {
             guard oldValue != isHovered else { return }
@@ -374,7 +533,8 @@ private final class LingXiaTerminalTabChromeView: NSView {
         layer?.masksToBounds = false
         setContentHuggingPriority(.defaultLow, for: .horizontal)
         setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        followLanguage { $0.toolTip = L10n.string("lx_terminal_rename_hint") }
+        status = item.status
+        followLanguage { $0.showStatus() }
 
         closeButton.target = self
         closeButton.action = #selector(closeTab)
@@ -391,6 +551,22 @@ private final class LingXiaTerminalTabChromeView: NSView {
 
     override var intrinsicContentSize: NSSize {
         NSSize(width: 188, height: 28)
+    }
+
+    private func showStatus() {
+        toolTip = status?.text ?? L10n.string("lx_terminal_rename_hint")
+        needsDisplay = true
+    }
+
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { .radioButton }
+    override func accessibilityLabel() -> String? { titleValue }
+    override func accessibilityValue() -> Any? { isActive }
+    override func accessibilityHelp() -> String? { status?.text }
+
+    override func accessibilityPerformPress() -> Bool {
+        onSelect?(itemID)
+        return true
     }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
@@ -421,6 +597,7 @@ private final class LingXiaTerminalTabChromeView: NSView {
             return
         }
         onSelect?(itemID)
+        onPress?(itemID, event)
     }
 
     override func rightMouseDown(with event: NSEvent) {
@@ -499,7 +676,8 @@ private final class LingXiaTerminalTabChromeView: NSView {
     }
 
     private func drawTabTitle() {
-        let titleRect = NSRect(x: 14, y: 7, width: max(0, closeButton.frame.minX - 22), height: 17)
+        let titleX = 14 + drawStatus()
+        let titleRect = NSRect(x: titleX, y: 7, width: max(0, closeButton.frame.minX - 8 - titleX), height: 17)
 
         guard !editing else { return }
         let paragraph = NSMutableParagraphStyle()
@@ -516,6 +694,41 @@ private final class LingXiaTerminalTabChromeView: NSView {
                 .paragraphStyle: paragraph
             ]
         )
+    }
+
+    /// Draws the status before the title and returns the width it takes.
+    private func drawStatus() -> CGFloat {
+        guard let status, !editing else { return 0 }
+        let box = NSRect(x: 12, y: 9, width: 13, height: 13)
+        if status.kind == .working, let progress = status.progress {
+            let center = NSPoint(x: box.midX, y: box.midY)
+            let ring = NSBezierPath(ovalIn: box.insetBy(dx: 1.5, dy: 1.5))
+            ring.lineWidth = 2
+            status.color.withAlphaComponent(0.3).setStroke()
+            ring.stroke()
+            let arc = NSBezierPath()
+            // This view is flipped, so clockwise is the way angles grow.
+            arc.appendArc(
+                withCenter: center, radius: box.width / 2 - 1.5,
+                startAngle: -90, endAngle: -90 + 3.6 * CGFloat(progress)
+            )
+            arc.lineWidth = 2
+            NSColor.controlAccentColor.setStroke()
+            arc.stroke()
+        } else {
+            let configuration = NSImage.SymbolConfiguration(pointSize: 11, weight: .semibold)
+                .applying(.init(paletteColors: [status.kind == .blocked || status.kind == .done || status.kind == .error ? .white : status.color, status.color]))
+            let image = NSImage(systemSymbolName: status.symbol, accessibilityDescription: nil)?
+                .withSymbolConfiguration(configuration)
+            if let image {
+                let size = image.size
+                image.draw(
+                    in: NSRect(x: box.midX - size.width / 2, y: box.midY - size.height / 2, width: size.width, height: size.height),
+                    from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil
+                )
+            }
+        }
+        return 17
     }
 
     private func topRoundedPath(in rect: NSRect, radius: CGFloat) -> NSBezierPath {

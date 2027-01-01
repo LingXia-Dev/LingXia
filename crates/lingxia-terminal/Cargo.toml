@@ -11,7 +11,7 @@ license = "MIT"
 alacritty_terminal = { version = "0.26", default-features = false }
 base64 = { workspace = true }
 flate2 = "1.1"
-image = { version = "0.25.10", default-features = false, features = ["png"] }
+image = { version = "0.25.10", default-features = false, features = ["gif", "jpeg", "png"] }
 log = { workspace = true }
 pollster = { workspace = true }
 portable-pty = "0.9"
@@ -19,6 +19,7 @@ serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 parking_lot = "0.12"
 regex = "1"
+unicode-width = "0.2"
 wgpu = { workspace = true, features = ["vulkan", "dx12", "metal", "wgsl"] }
 
 [target.'cfg(unix)'.dependencies]

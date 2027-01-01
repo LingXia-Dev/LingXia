@@ -11,10 +11,11 @@
 //! OSC 4/10/11 overrides tracked by the terminal still win.
 
 use std::collections::VecDeque;
+use std::ops::ControlFlow;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::time::Instant;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use alacritty_terminal::event::{Event, EventListener, WindowSize};
 use alacritty_terminal::grid::{Dimensions, Scroll};
@@ -22,14 +23,24 @@ use alacritty_terminal::index::{Column, Line};
 use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::term::{ClipboardType, Config, Term, TermDamage, TermMode};
 use alacritty_terminal::vte::ansi::{
-    Color as AnsiColor, CursorShape, NamedColor, Processor, Rgb as AnsiRgb, StdSyncHandler,
+    Color as AnsiColor, CursorShape, CursorStyle, NamedColor, Processor, Rgb as AnsiRgb,
+    StdSyncHandler,
 };
 use parking_lot::Mutex;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use unicode_width::UnicodeWidthChar;
 
+use crate::contrast;
+use crate::copy_mode::{self, CopyMode, is_in_word};
+use crate::inline_file::{self, InlineFile, InlineFiles};
+use crate::keyboard::{KeyboardModes, KeyboardRequest};
 use crate::kitty::{GraphicsAnchor, KittyGraphics, TerminalImageSnapshot};
-use crate::osc::{OscProgress, OscSemantic, OscTap, TappedControl, parse_osc};
+use crate::links::{LinkProbe, ProbeChar};
+use crate::osc::{OscProgress, OscSemantic, OscTap, PartialNotification, TappedControl, parse_osc};
+use crate::places::{Foreground, Place, PlaceLog};
+use crate::queries::{self, Request};
 use crate::search::SearchRow;
+use crate::status::{self, ProgramState, ProgramStatus, ProgramStatuses};
 
 // Attr bits packed into `Cell.attrs` (bit 0 = bold, 1 = italic, 2 =
 // underline, 3 = strike, 4 = inverse, 5 = dim/faint, 6 = hidden).
@@ -43,6 +54,28 @@ pub const ATTR_DIM: u8 = 1 << 5;
 pub const ATTR_HIDDEN: u8 = 1 << 6;
 
 const SCROLLBACK_LINES: usize = 10_000;
+
+/// Rows the grid may hold past its limit for a moment. The emulator drops the oldest row without
+/// a word, so the limit is enforced here, where the rows dropped can be counted.
+const HISTORY_SLACK: usize = 512;
+
+/// Bytes parsed between two such counts, too few to fill the slack with wrapped text.
+const HISTORY_CHECK_BYTES: usize = 4096;
+
+/// Makes the emulator abandon the sequence it is in.
+const CANCEL: &[u8] = b"\x18";
+
+/// How long part of a synchronized update may keep the screen as it was, as the emulator has it.
+const MAX_HOLD: Duration = Duration::from_millis(150);
+
+/// Rows an image may scroll the screen by. The program can claim any number for a tiny picture.
+const MAX_IMAGE_SCROLL: u16 = 1024;
+
+/// Combining characters a cell keeps, far more than any script stacks. `alacritty_terminal` sets
+/// no limit, so output repeating one would grow a cell without end.
+const MAX_COMBINING: usize = 32;
+/// Non-ASCII characters printed between two checks of that limit.
+const COMBINING_CHECK_CHARS: usize = 8192;
 
 /// Cursor shape names shared with the platform renderers.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -75,6 +108,7 @@ impl CursorVisualStyle {
 pub struct ThemeColors {
     pub fg: [u8; 3],
     pub bg: [u8; 3],
+    pub cursor: [u8; 3],
     pub palette: [[u8; 3]; 256],
 }
 
@@ -92,7 +126,12 @@ impl ThemeColors {
             let v = 8u8.saturating_add(((i - 232) as u8).saturating_mul(10));
             *color = [v, v, v];
         }
-        Self { fg, bg, palette }
+        Self {
+            fg,
+            bg,
+            cursor: fg,
+            palette,
+        }
     }
 }
 
@@ -192,6 +231,9 @@ pub struct Cursor {
     pub row: u16,
     pub visible: bool,
     pub style: CursorVisualStyle,
+    pub blinking: bool,
+    /// RGBA, 0 unless a program set one (OSC 12).
+    pub color: u32,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -216,6 +258,23 @@ pub struct LogicalLine {
     /// Grid rows it spans.
     pub rows: u16,
     pub text: String,
+}
+
+/// One row on screen.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct ScreenRow {
+    pub text: String,
+    /// The column of each UTF-16 unit of the text.
+    pub columns: Vec<u16>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScreenText {
+    pub rows: Vec<ScreenRow>,
+    /// Below the last row while the user looks at the scrollback.
+    pub cursor_row: i32,
+    pub cursor_column: u16,
 }
 
 /// Read-only text view of a session, the shape an accessibility tree
@@ -248,8 +307,8 @@ pub type PtyWriteCallback = Arc<dyn Fn(&[u8]) + Send + Sync + 'static>;
 /// Maximum queued semantic events per session; oldest are dropped and
 /// counted so hosts can detect the gap.
 const EVENT_QUEUE_CAPACITY: usize = 4096;
-/// Maximum clipboard text surfaced by an OSC 52 store event.
-const CLIPBOARD_EVENT_LIMIT: usize = 64 * 1024;
+/// A program's copy larger than this many bytes is refused: half of it would be worse than none.
+const CLIPBOARD_EVENT_LIMIT: usize = 4 * 1024 * 1024;
 
 /// Progress/task state carried by OSC 9;4, unified with command
 /// completion into one machine:
@@ -318,6 +377,10 @@ pub enum TerminalEventKind {
         title: Option<String>,
         body: String,
     },
+    /// OSC 7501: what every program in the session now says it is doing.
+    ProgramStatus {
+        programs: Vec<ProgramStatus>,
+    },
     /// OSC 52 clipboard write request, decoded and length-capped.
     ClipboardStore {
         clipboard: String,
@@ -337,6 +400,10 @@ pub enum TerminalEventKind {
     CommandFinished {
         line: i64,
         exit_code: Option<i32>,
+        /// What was typed, from a shell whose integration says so.
+        command: Option<String>,
+        cwd: Option<String>,
+        duration_ms: Option<u64>,
     },
     /// The session's child process exited.
     Exited {
@@ -387,44 +454,91 @@ const MAX_COMMAND_BLOCKS: usize = 512;
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CommandBlock {
+    /// Counts the blocks of a session, from 1.
+    pub number: u64,
     pub prompt_line: i64,
     pub input_line: Option<i64>,
     pub output_line: Option<i64>,
     pub end_line: Option<i64>,
     pub exit_code: Option<i32>,
+    /// What was typed, from a shell whose integration says so.
+    pub command: Option<String>,
+    /// Where the shell was when the command started.
+    pub cwd: Option<String>,
+    /// Milliseconds since 1970.
+    pub started_at: Option<u64>,
+    pub duration_ms: Option<u64>,
+    #[serde(skip)]
+    running_since: Option<Instant>,
+    /// Columns of output on the last row, which the next prompt may share.
+    #[serde(skip)]
+    end_col: u16,
 }
 
+impl CommandBlock {
+    fn for_each_line(&mut self, mut moved: impl FnMut(i64) -> i64) {
+        self.prompt_line = moved(self.prompt_line);
+        for line in [
+            &mut self.input_line,
+            &mut self.output_line,
+            &mut self.end_line,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            *line = moved(*line);
+        }
+    }
+}
+
+/// Command blocks, by rows numbered from the start of the session.
 #[derive(Default)]
 struct CommandBlockTracker {
     completed: VecDeque<CommandBlock>,
     current: Option<CommandBlock>,
+    started: u64,
 }
 
 impl CommandBlockTracker {
-    fn record(&mut self, kind: &TerminalEventKind) {
+    fn record(&mut self, kind: &TerminalEventKind, line: i64) {
         match *kind {
-            TerminalEventKind::PromptStart { line } => {
+            TerminalEventKind::PromptStart { .. } => {
+                let again = self.current.as_ref().is_some_and(|block| {
+                    block.prompt_line == line
+                        && block.input_line.is_none()
+                        && block.output_line.is_none()
+                });
+                if again {
+                    return;
+                }
                 if let Some(block) = self.current.take() {
                     self.push_completed(block);
                 }
+                self.started += 1;
                 self.current = Some(CommandBlock {
+                    number: self.started,
                     prompt_line: line,
                     ..CommandBlock::default()
                 });
             }
-            TerminalEventKind::InputStart { line } => {
+            TerminalEventKind::InputStart { .. } => {
                 self.block_at(line).input_line = Some(line);
             }
-            TerminalEventKind::OutputStart { line } => {
+            TerminalEventKind::OutputStart { .. } => {
                 self.block_at(line).output_line = Some(line);
             }
-            TerminalEventKind::CommandFinished { line, exit_code } => {
-                let mut block = self.current.take().unwrap_or_else(|| CommandBlock {
-                    prompt_line: line,
-                    ..CommandBlock::default()
-                });
+            TerminalEventKind::CommandFinished {
+                exit_code,
+                duration_ms,
+                ..
+            } => {
+                // Without an open block there was no command, as before the first prompt.
+                let Some(mut block) = self.current.take() else {
+                    return;
+                };
                 block.end_line = Some(line);
                 block.exit_code = exit_code;
+                block.duration_ms = duration_ms;
                 self.push_completed(block);
             }
             _ => {}
@@ -434,9 +548,13 @@ impl CommandBlockTracker {
     /// The open block, creating a loose one when a mark arrives without
     /// a preceding prompt start (e.g. partial integration).
     fn block_at(&mut self, line: i64) -> &mut CommandBlock {
-        self.current.get_or_insert_with(|| CommandBlock {
-            prompt_line: line,
-            ..CommandBlock::default()
+        self.current.get_or_insert_with(|| {
+            self.started += 1;
+            CommandBlock {
+                number: self.started,
+                prompt_line: line,
+                ..CommandBlock::default()
+            }
         })
     }
 
@@ -447,10 +565,55 @@ impl CommandBlockTracker {
         self.completed.push_back(block);
     }
 
-    fn blocks(&self) -> Vec<CommandBlock> {
-        let mut blocks: Vec<CommandBlock> = self.completed.iter().cloned().collect();
-        blocks.extend(self.current.iter().cloned());
-        blocks
+    /// The rows of prompts from `rows.start` on whose command has ended, and whether it failed.
+    fn ended(&self, rows: std::ops::Range<i64>) -> impl Iterator<Item = (i64, bool)> {
+        self.completed
+            .iter()
+            .rev()
+            .take_while(move |block| block.prompt_line >= rows.start)
+            .filter(move |block| block.prompt_line < rows.end && block.output_line.is_some())
+            .filter_map(|block| Some((block.prompt_line, block.exit_code? != 0)))
+    }
+
+    /// The blocks with something left of them, by lines counted from `first`, the oldest row.
+    fn blocks(&self, first: i64) -> Vec<CommandBlock> {
+        self.completed
+            .iter()
+            .chain(&self.current)
+            .filter(|block| {
+                // The end is where the next prompt goes.
+                block.prompt_line >= first || block.end_line.is_none_or(|end| end > first)
+            })
+            .map(|block| {
+                let mut block = block.clone();
+                block.for_each_line(|line| (line - first).max(0));
+                block
+            })
+            .collect()
+    }
+
+    /// Moves every line to where `moved` says it now is.
+    fn renumber(&mut self, mut moved: impl FnMut(i64) -> i64) {
+        for block in self.completed.iter_mut().chain(&mut self.current) {
+            block.for_each_line(&mut moved);
+        }
+    }
+
+    /// The rows from `row` on are gone.
+    fn erase_from(&mut self, row: i64) {
+        while self
+            .completed
+            .back()
+            .is_some_and(|block| block.prompt_line >= row)
+        {
+            self.completed.pop_back();
+        }
+    }
+
+    /// Forgets which rows are which; the open block starts again at `row`.
+    fn restart(&mut self, row: i64) {
+        self.completed.clear();
+        self.renumber(|_| row);
     }
 }
 
@@ -476,13 +639,18 @@ impl EventQueue {
 
 // ── Event listener ─────────────────────────────────────────────────────
 
-/// Requests the terminal raises mid-`advance` that need `Term` state to
-/// answer. They are queued and replied to after `advance` returns,
-/// when the `Term` borrow is released.
+/// Answers the terminal raises mid-`advance`. Some need `Term` state, which is readable only once
+/// `advance` returns; the others wait with them, since a program matches answers to its questions
+/// by their order.
 enum PendingReply {
+    Text(String),
     Color(usize, Arc<dyn Fn(AnsiRgb) -> String + Sync + Send>),
     TextAreaSize(Arc<dyn Fn(WindowSize) -> String + Sync + Send>),
 }
+
+/// A title is shown on one line; a program may send megabytes.
+const MAX_TITLE_BYTES: usize = 4096;
+const MAX_TITLE_STACK: usize = 64;
 
 struct Listener {
     write_pty: Option<PtyWriteCallback>,
@@ -508,37 +676,38 @@ impl std::ops::Deref for ListenerHandle {
     }
 }
 
+impl Listener {
+    fn set_title(&self, title: Option<String>) {
+        *self.title.lock() = title.clone();
+        self.events.lock().push(TerminalEventKind::Title { title });
+    }
+}
+
 impl EventListener for ListenerHandle {
     fn send_event(&self, event: Event) {
         match event {
             Event::PtyWrite(text) => {
-                if let Some(write_pty) = &self.write_pty {
-                    write_pty(text.as_bytes());
-                }
+                let _ = self.pending.send(PendingReply::Text(text));
             }
-            Event::Title(title) => {
-                *self.title.lock() = Some(title.clone());
-                self.events
-                    .lock()
-                    .push(TerminalEventKind::Title { title: Some(title) });
+            Event::Title(mut title) => {
+                title.truncate(title.floor_char_boundary(MAX_TITLE_BYTES));
+                self.set_title(Some(title));
             }
-            Event::ResetTitle => {
-                *self.title.lock() = None;
-                self.events
-                    .lock()
-                    .push(TerminalEventKind::Title { title: None });
-            }
+            Event::ResetTitle => self.set_title(None),
             Event::Bell => {
                 self.bells.fetch_add(1, Ordering::Relaxed);
                 self.events.lock().push(TerminalEventKind::Bell);
             }
             Event::ClipboardStore(clipboard, text) => {
+                if text.len() > CLIPBOARD_EVENT_LIMIT {
+                    log::warn!("a program's copy of {} bytes was refused", text.len());
+                    return;
+                }
                 let clipboard = match clipboard {
                     ClipboardType::Clipboard => "clipboard",
                     ClipboardType::Selection => "selection",
                 }
                 .to_string();
-                let text: String = text.chars().take(CLIPBOARD_EVENT_LIMIT).collect();
                 self.events
                     .lock()
                     .push(TerminalEventKind::ClipboardStore { clipboard, text });
@@ -560,11 +729,24 @@ pub struct VtScreen {
     inner: Mutex<VtInner>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum HiddenResize {
+    None,
+    /// Rows moved between screen and history, but kept their order and number.
+    Rows,
+    /// Text wrapped anew.
+    Reflow,
+}
+
 struct VtInner {
     term: Term<ListenerHandle>,
     parser: Processor<StdSyncHandler>,
     tap: OscTap,
     graphics: KittyGraphics,
+    /// The OSC 99 notification still arriving.
+    notification: PartialNotification,
+    /// The last command's end was marked, and nothing since.
+    command_ended: bool,
     listener: Arc<Listener>,
     replies: Receiver<PendingReply>,
     theme: ThemeColors,
@@ -580,6 +762,8 @@ struct VtInner {
     /// The running command reported OSC 9;4, so command boundaries must
     /// not overwrite its state mid-command.
     progress_reported: bool,
+    progress_at: Instant,
+    progress_changes: u64,
     /// Exit code from the most recent OSC 133 D mark.
     last_exit_code: Option<i32>,
     /// Rows touched since the last frame a renderer consumed.
@@ -590,6 +774,42 @@ struct VtInner {
     last_frame_generation: u64,
     /// Image generation safe to publish outside a DEC 2026 transaction.
     published_image_generation: u64,
+    /// Rows kept above the screen.
+    history_limit: usize,
+    /// Rows above the main screen when last counted.
+    history: usize,
+    /// Rows that have left the top of the history. Added to a grid line, it gives the row a number
+    /// that stays the same for as long as the row exists.
+    evicted: i64,
+    /// Non-ASCII characters since cells were last checked for `MAX_COMBINING`.
+    unchecked_chars: usize,
+    /// What a resize did to the main screen while the alternate one was up.
+    hidden_resize: HiddenResize,
+    places: PlaceLog,
+    place: Place,
+    foreground: Foreground,
+    /// The shell reports its own directory, which beats looking at its process.
+    reports_cwd: bool,
+    keyboard: KeyboardModes,
+    /// The program wants to know when the theme turns light or dark.
+    color_scheme_reports: bool,
+    /// The program wants each new size in the stream.
+    size_reports: bool,
+    files: InlineFiles,
+    pictures: bool,
+    /// Text and background have changed places (DECSCNM).
+    reversed: bool,
+    /// The three above as they were when the running command started.
+    modes_before_command: Option<(KeyboardModes, bool, bool)>,
+    statuses: ProgramStatuses,
+    /// They changed since events were last drained.
+    statuses_changed: bool,
+    /// Titles put aside with `CSI 22 t`.
+    titles: Vec<Option<String>>,
+    /// The grid holds part of a synchronized update, applied to place a control in it.
+    mid_update: bool,
+    /// When a renderer was first refused a frame because of that.
+    held_since: Option<Instant>,
 }
 
 // ── Renderer frame (damage-tracked, allocation-free cells) ─────────────
@@ -709,6 +929,18 @@ pub struct TerminalFrame {
     pub default_fg: u32,
     pub default_bg: u32,
     pub alternate_screen: bool,
+    /// Lines that have left the top of the scrollback. Added to an absolute line (oldest
+    /// scrollback line = 0), it numbers that line for good; 0 on the alternate screen.
+    pub first_line: i64,
+    pub marks: Vec<CommandMark>,
+}
+
+/// Goes beside the prompt of a command that has ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CommandMark {
+    pub row: u16,
+    /// RGBA: red if the command failed.
+    pub color: u32,
 }
 
 impl TerminalFrame {
@@ -717,6 +949,68 @@ impl TerminalFrame {
     pub fn position(&self, index: usize) -> (u16, u16) {
         let cols = usize::from(self.cols).max(1);
         ((index / cols) as u16, (index % cols) as u16)
+    }
+
+    /// This frame with what an input method composes in place of the text at the cursor, which goes
+    /// after the first `caret` characters. It starts further left if the row would end too soon.
+    pub fn composing(&self, text: &str, caret: usize) -> Self {
+        let mut frame = self.clone();
+        let mut clusters: Vec<(String, u8)> = Vec::new();
+        let mut before_caret = 0;
+        for (index, ch) in text.chars().filter(|ch| !ch.is_control()).enumerate() {
+            let width = ch.width().unwrap_or(0) as u8;
+            match clusters.last_mut() {
+                Some((cluster, _)) if width == 0 => cluster.push(ch),
+                _ => clusters.push((ch.to_string(), width.max(1))),
+            }
+            if index < caret {
+                before_caret += u16::from(width);
+            }
+        }
+        let cols = usize::from(self.cols);
+        let row = usize::from(self.cursor.row) * cols;
+        let width: usize = clusters.iter().map(|(_, width)| usize::from(*width)).sum();
+        // The caret needs a cell too.
+        let start = usize::from(self.cursor.col).min(cols.saturating_sub(width + 1));
+        if clusters.is_empty() || row + cols > frame.cells.len() {
+            return frame;
+        }
+        // The halves of wide characters that are written over in part.
+        let end = (start + width).min(cols);
+        if start > 0 && frame.cells[row + start].columns == 0 {
+            frame.cells[row + start - 1] = FrameCell {
+                columns: 1,
+                ..Default::default()
+            };
+        }
+        if end < cols && frame.cells[row + end].columns == 0 {
+            frame.cells[row + end] = FrameCell {
+                columns: 1,
+                ..Default::default()
+            };
+        }
+        let mut col = start;
+        for (cluster, width) in clusters {
+            if col + usize::from(width) > cols {
+                break;
+            }
+            for part in 0..width {
+                frame.cells[row + col + usize::from(part)] = FrameCell {
+                    fg: self.default_fg,
+                    text_offset: frame.text.len() as u32,
+                    text_len: if part == 0 { cluster.len() as u8 } else { 0 },
+                    attrs: ATTR_UNDERLINE,
+                    underline: UnderlineStyle::Single as u8,
+                    columns: if part == 0 { width } else { 0 },
+                    ..Default::default()
+                };
+            }
+            frame.text.push_str(&cluster);
+            col += usize::from(width);
+        }
+        frame.cursor.col = (start as u16 + before_caret).min(self.cols.saturating_sub(1));
+        frame.cursor.visible = true;
+        frame
     }
 
     /// Cluster text of a cell, empty for blanks and continuation cells.
@@ -736,6 +1030,9 @@ pub enum FrameUpdate {
     },
     Changed(Box<TerminalFrame>),
 }
+
+/// A wide character needs two; the emulator panics with less.
+pub const MIN_COLUMNS: u16 = 2;
 
 /// Viewport dimensions handed to `Term::new` / `Term::resize`.
 struct GridSize {
@@ -784,7 +1081,62 @@ fn default_theme() -> ThemeColors {
     )
 }
 
+/// The shape of the cursor when no program sets it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TerminalCursorStyle {
+    #[default]
+    Block,
+    Bar,
+    Underline,
+}
+
+/// Whether a blinking cursor shows, `since` it last moved, and how long it stays so. After some
+/// time without typing it stays lit, so that the machine can rest.
+pub fn cursor_blink(since: Duration) -> (bool, Option<Duration>) {
+    const PHASE: u64 = 530;
+    const PHASES: u64 = 28;
+    let since = since.as_millis().min(u128::from(u64::MAX)) as u64;
+    let phase = since / PHASE;
+    if phase >= PHASES {
+        return (true, None);
+    }
+    let left = Duration::from_millis(PHASE - since % PHASE);
+    (phase.is_multiple_of(2), Some(left))
+}
+
+/// What a double or a triple click selects.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TerminalSelectionUnit {
+    /// Or a stretch of punctuation. A path or address counts as one word.
+    Word,
+    Line,
+}
+
+fn term_config(history_limit: usize, cursor: TerminalCursorStyle, blinking: bool) -> Config {
+    Config {
+        scrolling_history: history_limit + HISTORY_SLACK,
+        default_cursor_style: CursorStyle {
+            shape: match cursor {
+                TerminalCursorStyle::Block => CursorShape::Block,
+                TerminalCursorStyle::Bar => CursorShape::Beam,
+                TerminalCursorStyle::Underline => CursorShape::Underline,
+            },
+            blinking,
+        },
+        ..Config::default()
+    }
+}
+
 impl VtScreen {
+    pub fn set_default_cursor(&self, cursor: TerminalCursorStyle, blinking: bool) {
+        let mut inner = self.inner.lock();
+        let config = term_config(inner.history_limit, cursor, blinking);
+        inner.term.set_options(config);
+        inner.damage.mark_full();
+        inner.generation = inner.generation.wrapping_add(1);
+    }
+
     pub fn new_with_options(
         cols: u16,
         rows: u16,
@@ -792,7 +1144,7 @@ impl VtScreen {
         write_pty: Option<PtyWriteCallback>,
         scrollback_limit: Option<usize>,
     ) -> Self {
-        let cols = cols.max(1);
+        let cols = cols.max(MIN_COLUMNS);
         let rows = rows.max(1);
         let (pending, replies) = channel();
         let listener = Arc::new(Listener {
@@ -803,10 +1155,8 @@ impl VtScreen {
             bells: AtomicU64::new(0),
             notifications: AtomicU64::new(0),
         });
-        let config = Config {
-            scrolling_history: scrollback_limit.unwrap_or(SCROLLBACK_LINES),
-            ..Config::default()
-        };
+        let history_limit = scrollback_limit.unwrap_or(SCROLLBACK_LINES);
+        let config = term_config(history_limit, TerminalCursorStyle::Block, false);
         let size = GridSize {
             columns: cols as usize,
             screen_lines: rows as usize,
@@ -818,6 +1168,8 @@ impl VtScreen {
                 parser: Processor::new(),
                 tap: OscTap::default(),
                 graphics: KittyGraphics::default(),
+                notification: PartialNotification::default(),
+                command_ended: false,
                 listener,
                 replies,
                 theme: theme.cloned().unwrap_or_else(default_theme),
@@ -828,6 +1180,8 @@ impl VtScreen {
                 cwd: None,
                 progress: TerminalProgress::default(),
                 progress_reported: false,
+                progress_at: Instant::now(),
+                progress_changes: 0,
                 last_exit_code: None,
                 // A renderer that has drawn nothing needs a full frame,
                 // even before any output arrives.
@@ -837,8 +1191,34 @@ impl VtScreen {
                 },
                 last_frame_generation: 0,
                 published_image_generation: 0,
+                history_limit,
+                history: 0,
+                evicted: 0,
+                unchecked_chars: 0,
+                hidden_resize: HiddenResize::None,
+                places: PlaceLog::default(),
+                place: Place::Unknown,
+                foreground: Foreground::Local,
+                reports_cwd: false,
+                keyboard: KeyboardModes::default(),
+                color_scheme_reports: false,
+                size_reports: false,
+                files: InlineFiles::default(),
+                pictures: true,
+                reversed: false,
+                modes_before_command: None,
+                statuses: ProgramStatuses::default(),
+                statuses_changed: false,
+                titles: Vec::new(),
+                mid_update: false,
+                held_since: None,
             }),
         }
+    }
+
+    /// Whether to show pictures or to skip them, which leaves the cursor where it is.
+    pub fn set_pictures(&self, pictures: bool) {
+        self.inner.lock().pictures = pictures;
     }
 
     /// Feed bytes from the PTY into the parser.
@@ -855,36 +1235,54 @@ impl VtScreen {
         let inner = &mut *inner;
         let tapped = inner.tap.feed_controls(bytes);
         let linefeeds = inner.tap.take_linefeeds();
-        let cell_size_queries = inner.tap.take_cell_size_queries();
-        inner.answer_cell_size_queries(cell_size_queries);
         let mut last = 0;
         for control in tapped {
-            let (start, end) = match &control {
-                TappedControl::Osc(osc) => (osc.start, osc.end),
-                TappedControl::KittyGraphics { start, end, .. } => (*start, *end),
-                TappedControl::ClearScreen { start, end, .. } => (*start, *end),
-            };
+            let (start, end) = control.span();
             if start < last {
                 // The sequence started in an earlier feed call and its
                 // bytes were already parsed; only record its semantics.
+                inner.answer_pending_replies();
                 inner.record_control(control);
                 continue;
             }
             inner.advance_grid(&bytes[last..start], &linefeeds, last);
-            let synchronized = inner.parser.sync_timeout().sync_timeout().is_some();
+            last = end;
+            if let TappedControl::Skipped { first, .. } = control {
+                if first {
+                    inner.parser.advance(&mut inner.term, CANCEL);
+                }
+                continue;
+            }
+            let synchronized = inner.synchronized();
             if synchronized {
                 inner.parser.stop_sync(&mut inner.term);
+                inner.settle_history();
+                inner.mid_update = true;
             }
-            inner.advance_grid(&bytes[start..end], &linefeeds, start);
+            if !matches!(&control, TappedControl::Request { request, .. } if request.is_ours_alone())
+            {
+                inner.advance_grid(&bytes[start..end], &linefeeds, start);
+            } else if bytes[start] != 0x1b {
+                // An earlier read brought its beginning, which the emulator has.
+                inner.parser.advance(&mut inner.term, CANCEL);
+            }
+            if matches!(control, TappedControl::SyncEnd { .. }) {
+                // Shown even if the next update starts in this same read.
+                inner.mid_update = false;
+                inner.publish_update();
+                continue;
+            }
+            // Before what recording it may answer.
+            inner.answer_pending_replies();
             inner.record_control(control);
             if synchronized {
                 inner.parser.advance(&mut inner.term, b"\x1b[?2026h");
             }
-            last = end;
         }
         inner.advance_grid(&bytes[last..], &linefeeds, last);
         inner.answer_pending_replies();
-        if inner.parser.sync_timeout().sync_timeout().is_none() {
+        if !inner.synchronized() {
+            inner.mid_update = false;
             inner.publish_update();
         }
     }
@@ -897,12 +1295,68 @@ impl VtScreen {
 
     /// Drain all pending semantic events.
     pub fn drain_events(&self) -> TerminalEventBatch {
-        self.inner.lock().listener.events.lock().drain()
+        let mut inner = self.inner.lock();
+        // Once per drain: a report is a few bytes, and what it makes the host hold may be megabytes.
+        if std::mem::take(&mut inner.statuses_changed) {
+            let programs = inner.statuses.records();
+            inner
+                .listener
+                .events
+                .lock()
+                .push(TerminalEventKind::ProgramStatus { programs });
+        }
+        inner.listener.events.lock().drain()
     }
 
     /// Completed command blocks plus the open one, oldest first.
     pub fn command_blocks(&self) -> Vec<CommandBlock> {
-        self.inner.lock().blocks.blocks()
+        let inner = self.inner.lock();
+        inner.blocks.blocks(inner.evicted)
+    }
+
+    /// The cursor's row on the screen, from zero.
+    pub fn cursor_row(&self) -> i32 {
+        self.inner.lock().term.grid().cursor.point.line.0
+    }
+
+    /// Whether the shell waits for a command. Needs shell integration.
+    pub fn at_prompt(&self) -> bool {
+        let inner = self.inner.lock();
+        let block = inner.blocks.current.as_ref();
+        !inner.term.mode().contains(TermMode::ALT_SCREEN)
+            && block.is_some_and(|block| block.output_line.is_none())
+    }
+
+    /// Puts the prompt of the command before or after the top of the viewport there.
+    pub fn scroll_to_command(&self, forward: bool) -> bool {
+        let Some(top) = self.scrollbar().map(|bar| bar.offset as i64) else {
+            return false;
+        };
+        let blocks = self.command_blocks();
+        let prompts = blocks.iter().map(|block| block.prompt_line);
+        let target = if forward {
+            prompts.filter(|line| *line > top).min()
+        } else {
+            prompts.filter(|line| *line < top).max()
+        };
+        target.is_some_and(|line| self.scroll_viewport_to_line(line))
+    }
+
+    /// What the command around `line` printed, or the last command to finish.
+    pub fn command_output(&self, line: Option<i64>) -> Option<String> {
+        let blocks = self.command_blocks();
+        let block = blocks.iter().rev().find(|block| match line {
+            Some(line) => block.prompt_line <= line,
+            None => block.end_line.is_some(),
+        })?;
+        let start = block.output_line?;
+        let end = match block.end_line {
+            Some(end) => (end, block.end_col),
+            None => (i64::MAX, u16::MAX),
+        };
+        let text = self.text_in_range((start, 0), end).replace("\r\n", "\n");
+        let text = text.trim_end_matches('\n');
+        (!text.is_empty()).then(|| text.to_string())
     }
 
     /// The title the application set via OSC 0/2, without building a
@@ -916,12 +1370,44 @@ impl VtScreen {
         self.inner.lock().cwd.clone()
     }
 
+    /// Notes what runs in the foreground, and the shell process's directory for a shell that does
+    /// not report its own.
+    pub fn note_foreground(
+        &self,
+        foreground: Foreground,
+        shell_cwd: impl FnOnce() -> Option<std::path::PathBuf>,
+    ) {
+        let mut inner = self.inner.lock();
+        let returned = std::mem::replace(&mut inner.foreground, foreground) != Foreground::Local;
+        let place = match foreground {
+            Foreground::Remote => Place::Elsewhere,
+            Foreground::Multiplexer => Place::Unknown,
+            // Back from a remote shell, whose reports were not about this machine.
+            Foreground::Local if returned || !inner.reports_cwd => {
+                shell_cwd().map_or(Place::Unknown, Place::Here)
+            }
+            Foreground::Local => return,
+        };
+        inner.observe_place(place, false);
+    }
+
+    /// Something all cells' colors depend on has changed.
+    pub fn repaint(&self) {
+        let mut inner = self.inner.lock();
+        inner.damage.mark_full();
+        inner.generation = inner.generation.wrapping_add(1);
+    }
+
     /// Replace the palette cell colors resolve against. Cheap by
     /// construction: the grid stores colors symbolically, so a theme
     /// change is a repaint and never a reflow.
     pub fn set_theme(&self, theme: ThemeColors) {
         let mut inner = self.inner.lock();
+        let turned = queries::is_dark(inner.theme.bg) != queries::is_dark(theme.bg);
         inner.theme = theme;
+        if turned && inner.color_scheme_reports {
+            inner.reply(&queries::color_scheme_report(inner.theme.bg));
+        }
         // Every resolved color changes, so nothing on screen is reusable.
         inner.damage.mark_full();
         inner.generation = inner.generation.wrapping_add(1);
@@ -938,46 +1424,100 @@ impl VtScreen {
         }
     }
 
-    /// Text of the live screen rows only (the tail of [`Self::grid_text`]).
-    pub fn screen_text(&self) -> Vec<SearchRow> {
-        let rows = self.grid_text();
-        let screen_lines = self.inner.lock().term.grid().screen_lines();
-        let skip = rows.len().saturating_sub(screen_lines);
-        rows.into_iter().skip(skip).collect()
-    }
+    /// The text around a cell, for finding a link there. `line` is absolute, wherever the viewport
+    /// is.
+    pub fn link_probe(&self, line: i64, col: u16) -> Option<LinkProbe> {
+        /// Rows followed either way: one line of a minified file can fill the scrollback.
+        const MAX_ROWS: i64 = 32;
 
-    /// OSC 8 hyperlink ranges on the live screen: (absolute line,
-    /// start column, end column exclusive, URI).
-    pub fn screen_hyperlinks(&self) -> Vec<(i64, u16, u16, String)> {
         let inner = self.inner.lock();
         let grid = inner.term.grid();
         let history = grid.history_size() as i64;
-        let screen_lines = grid.screen_lines() as i64;
-        let mut links = Vec::new();
-        for offset in 0..screen_lines {
-            let row = &grid[Line(offset as i32)];
-            let mut active: Option<(u16, String)> = None;
-            for col in 0..row.len() {
-                let cell = &row[Column(col)];
-                if cell.flags.contains(Flags::WIDE_CHAR_SPACER) {
+        let total_lines = history + grid.screen_lines() as i64;
+        if !(0..total_lines).contains(&line) || usize::from(col) >= grid.columns() {
+            return None;
+        }
+        let row_at = |line: i64| &grid[Line((line - history) as i32)];
+        let wraps = |line: i64| {
+            row_at(line)
+                .last()
+                .is_some_and(|cell| cell.flags.contains(Flags::WRAPLINE))
+        };
+        let mut first = line;
+        while first > 0 && line - first < MAX_ROWS && wraps(first - 1) {
+            first -= 1;
+        }
+        let mut last = line;
+        while last + 1 < total_lines && last - line < MAX_ROWS && wraps(last) {
+            last += 1;
+        }
+
+        let link = row_at(line)[Column(usize::from(col))].hyperlink();
+        let mut text: Vec<ProbeChar> = Vec::new();
+        let mut linked: Vec<bool> = Vec::new();
+        let mut at = None;
+        for row_line in first..=last {
+            let row = row_at(row_line);
+            let mut occupied = text.len();
+            for index in 0..row.len() {
+                let cell = &row[Column(index)];
+                if cell
+                    .flags
+                    .intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER)
+                {
                     continue;
                 }
-                let uri = cell.hyperlink().map(|link| link.uri().to_owned());
-                match (&active, uri) {
-                    (Some((_, active_uri)), Some(uri)) if uri == *active_uri => {}
-                    (Some(_), uri) => {
-                        let (start, active_uri) = active.take().expect("matched Some");
-                        links.push((history + offset, start, col as u16, active_uri));
-                        active = uri.map(|uri| (col as u16, uri));
-                    }
-                    (None, uri) => active = uri.map(|uri| (col as u16, uri)),
+                let width = if cell.flags.contains(Flags::WIDE_CHAR) {
+                    2
+                } else {
+                    1
+                };
+                let start = index as u16;
+                if row_line == line && (start..start + u16::from(width)).contains(&col) {
+                    at = Some(text.len());
+                }
+                let in_link = link.is_some() && cell.hyperlink() == link;
+                for ch in
+                    std::iter::once(cell.c).chain(cell.zerowidth().into_iter().flatten().copied())
+                {
+                    text.push(ProbeChar {
+                        ch,
+                        line: row_line,
+                        col: start,
+                        width,
+                    });
+                    linked.push(in_link);
+                }
+                if cell.c != ' ' || in_link {
+                    occupied = text.len();
                 }
             }
-            if let Some((start, uri)) = active {
-                links.push((history + offset, start, row.len() as u16, uri));
+            if row_line == last {
+                text.truncate(occupied);
+                linked.truncate(occupied);
             }
         }
-        links
+        let at = at.filter(|&at| at < text.len())?;
+        let declared = link.map(|link| {
+            let before = linked[..at]
+                .iter()
+                .rev()
+                .take_while(|linked| **linked)
+                .count();
+            let after = linked[at..].iter().take_while(|linked| **linked).count();
+            (link.uri().to_owned(), at - before..at + after)
+        });
+        let places = if inner.term.mode().contains(TermMode::ALT_SCREEN) {
+            vec![inner.place.clone()]
+        } else {
+            inner.places.at(inner.evicted + line)
+        };
+        Some(LinkProbe {
+            text,
+            at,
+            declared,
+            places,
+        })
     }
 
     /// Copy the full scrollback + screen text for searching/export.
@@ -986,18 +1526,206 @@ impl VtScreen {
     /// offsets map back to highlightable cell ranges; absolute lines
     /// count from the oldest scrollback line.
     pub fn grid_text(&self) -> Vec<SearchRow> {
+        self.inner.lock().grid_text()
+    }
+
+    /// The same of the main screen, also while a program has the alternate one.
+    pub fn main_screen_text(&self) -> Vec<SearchRow> {
+        let mut inner = self.inner.lock();
+        if !inner.term.mode().contains(TermMode::ALT_SCREEN) {
+            return inner.grid_text();
+        }
+        // The main grid cannot be reached behind the alternate one, which a switch back clears.
+        let (screen, selection) = (inner.term.grid().clone(), inner.term.selection.take());
+        inner.term.swap_alt();
+        let rows = inner.grid_text();
+        inner.term.swap_alt();
+        *inner.term.grid_mut() = screen;
+        inner.term.selection = selection;
+        rows
+    }
+
+    /// Text between two cells, by absolute line and with an exclusive end column. Rows end in
+    /// CRLF, except where one wraps into the next.
+    pub fn text_in_range(&self, start: (i64, u16), end: (i64, u16)) -> String {
         let inner = self.inner.lock();
         let grid = inner.term.grid();
         let history = grid.history_size() as i64;
-        let screen_lines = grid.screen_lines() as i64;
-        let mut rows = Vec::with_capacity((history + screen_lines).max(0) as usize);
-        for offset in -history..screen_lines {
-            rows.push(row_search_text(
-                &grid[Line(offset as i32)],
-                history + offset,
-            ));
+        let total_lines = history + grid.screen_lines() as i64;
+        let mut text = String::new();
+        for line in start.0.max(0)..=end.0.min(total_lines - 1) {
+            let row = row_search_text(&grid[Line((line - history) as i32)], line);
+            let from = if line == start.0 { start.1 } else { 0 };
+            let to = if line == end.0 { end.1 } else { u16::MAX };
+            let mut tab_end = 0;
+            for (ch, &(col, _)) in row.text.chars().zip(&row.cells) {
+                // A tab is kept in its first cell; the blanks up to its stop are not typed text.
+                if !(from..to).contains(&col) || (ch == ' ' && col < tab_end) {
+                    continue;
+                }
+                if ch == '\t' {
+                    tab_end = (col / 8 + 1) * 8;
+                }
+                text.push(ch);
+            }
+            if line != end.0 && !row.wraps {
+                text.push_str("\r\n");
+            }
         }
-        rows
+        text
+    }
+
+    /// The columns from `cols.0` up to `cols.1` of each line, without blanks at the end.
+    pub fn text_in_block(&self, lines: (i64, i64), cols: (u16, u16)) -> String {
+        let inner = self.inner.lock();
+        let grid = inner.term.grid();
+        let history = grid.history_size() as i64;
+        let last = (history + grid.screen_lines() as i64 - 1).min(lines.1);
+        let rows: Vec<String> = (lines.0.max(0)..=last)
+            .map(|line| {
+                let row = row_search_text(&grid[Line((line - history) as i32)], line);
+                let text: String = row
+                    .text
+                    .chars()
+                    .zip(&row.cells)
+                    .filter(|(_, (col, _))| (cols.0..cols.1).contains(col))
+                    // What follows a tab is blank up to its stop, as it looks.
+                    .map(|(ch, _)| if ch == '\t' { ' ' } else { ch })
+                    .collect();
+                text.trim_end().to_string()
+            })
+            .collect();
+        rows.join("\r\n")
+    }
+
+    /// Where the word or line at a cell starts and ends, across the rows it wraps over. Lines are
+    /// numbered from the start of the session; the end column is exclusive.
+    pub fn unit_at(
+        &self,
+        line: i64,
+        col: u16,
+        unit: TerminalSelectionUnit,
+    ) -> Option<((i64, u16), (i64, u16))> {
+        /// A file without line breaks is one line.
+        const MAX_ROWS: i64 = 1000;
+
+        let inner = self.inner.lock();
+        let grid = inner.term.grid();
+        let cols = grid.columns();
+        let first = inner.first_line();
+        let history = grid.history_size() as i64;
+        let total = history + grid.screen_lines() as i64;
+        let row = |index: i64| &grid[Line((index - history) as i32)];
+        let wraps = |index: i64| row(index)[Column(cols - 1)].flags.contains(Flags::WRAPLINE);
+        let at = line - first;
+        if !(0..total).contains(&at) {
+            return None;
+        }
+        let start = (0..at)
+            .rev()
+            .take(MAX_ROWS as usize)
+            .take_while(|&index| wraps(index))
+            .last()
+            .unwrap_or(at);
+        let end = (at..total - 1)
+            .take(MAX_ROWS as usize)
+            .find(|&index| !wraps(index))
+            .unwrap_or(total.min(at + MAX_ROWS) - 1);
+        if unit == TerminalSelectionUnit::Line {
+            return Some(((first + start, 0), (first + end, cols as u16)));
+        }
+        // What each cell holds: part of a word, punctuation, or nothing.
+        let mut kinds: Vec<Option<bool>> = Vec::with_capacity((end - start + 1) as usize * cols);
+        for index in start..=end {
+            let row = row(index);
+            for col in 0..cols {
+                let cell = &row[Column(col)];
+                kinds.push(if cell.flags.contains(Flags::WIDE_CHAR_SPACER) {
+                    kinds.last().copied().flatten()
+                } else if cell.flags.contains(Flags::LEADING_WIDE_CHAR_SPACER) {
+                    // The character went to the next row.
+                    Some(true)
+                } else {
+                    let ch = cell.c;
+                    let word = is_in_word(ch);
+                    (!ch.is_whitespace() && ch != '\0').then_some(word)
+                });
+            }
+        }
+        let at = (at - start) as usize * cols + usize::from(col).min(cols - 1);
+        let kind = kinds[at]?;
+        let same = |other: &&Option<bool>| **other == Some(kind);
+        let from = at - kinds[..at].iter().rev().take_while(same).count();
+        let to = at + kinds[at..].iter().take_while(same).count() - 1;
+        let place = |cell: usize| (first + start + (cell / cols) as i64, (cell % cols) as u16);
+        let (last_line, last_col) = place(to);
+        Some((place(from), (last_line, last_col + 1)))
+    }
+
+    /// Starts at the cursor, or at the bottom of what is in view without it.
+    pub fn copy_mode(&self) -> CopyMode {
+        let inner = self.inner.lock();
+        let grid = inner.term.grid();
+        let (top, rows) = copy_mode::Text::view(&*inner);
+        let cursor = grid.cursor.point;
+        let line = inner.first_line() + grid.history_size() as i64 + i64::from(cursor.line.0);
+        CopyMode::new(if line < top + rows {
+            (line, cursor.column.0 as u16)
+        } else {
+            (top + rows - 1, 0)
+        })
+    }
+
+    /// Gives a key to the copy mode and scrolls to where its cursor goes.
+    pub fn press_in_copy_mode(
+        &self,
+        mode: &mut CopyMode,
+        key: &str,
+    ) -> ControlFlow<copy_mode::Leave> {
+        let (flow, first, (top, rows)) = {
+            let inner = self.inner.lock();
+            let flow = mode.press(key, &*inner);
+            let view = copy_mode::Text::view(&*inner);
+            (flow, inner.first_line(), view)
+        };
+        let line = mode.line();
+        if line < top {
+            self.scroll_viewport_to_line(line - first);
+        } else if line >= top + rows {
+            self.scroll_viewport_to_line(line - rows + 1 - first);
+        }
+        flow
+    }
+
+    pub fn selected_in_copy_mode(&self, mode: &CopyMode) -> copy_mode::Selected {
+        mode.selected(&*self.inner.lock())
+    }
+
+    /// The rows on screen, for a screen reader.
+    pub fn screen_text(&self) -> ScreenText {
+        let inner = self.inner.lock();
+        let grid = inner.term.grid();
+        let offset = grid.display_offset() as i32;
+        let rows = (0..grid.screen_lines() as i32).map(|row| {
+            let line = row_search_text(&grid[Line(row - offset)], i64::from(row));
+            // The host counts text in UTF-16.
+            let columns = line
+                .text
+                .chars()
+                .zip(&line.cells)
+                .flat_map(|(ch, &(col, _))| std::iter::repeat_n(col, ch.len_utf16()))
+                .collect();
+            ScreenRow {
+                text: line.text,
+                columns,
+            }
+        });
+        let cursor = grid.cursor.point;
+        ScreenText {
+            rows: rows.collect(),
+            cursor_row: cursor.line.0 + offset,
+            cursor_column: cursor.column.0.min(u16::MAX as usize) as u16,
+        }
     }
 
     /// Logical lines around `start_line` for an accessibility tree,
@@ -1065,21 +1793,77 @@ impl VtScreen {
         cell_width_px: u32,
         cell_height_px: u32,
     ) -> Result<(), String> {
-        let cols = cols.max(1);
+        let cols = cols.max(MIN_COLUMNS);
         let rows = rows.max(1);
         let mut inner = self.inner.lock();
         let grid_changed =
             inner.term.columns() != cols as usize || inner.term.screen_lines() != rows as usize;
         if grid_changed {
-            inner.graphics.clear_physical_placements();
-            inner.published_image_generation = inner.graphics.generation();
+            inner.graphics.clear_alternate_screen();
         }
+        let pixels = (inner.cell_width_px, inner.cell_height_px);
+        let reflowed = inner.term.columns() != cols as usize;
+        let hidden = inner.term.mode().contains(TermMode::ALT_SCREEN);
+        let mut lines = std::collections::HashMap::new();
+        if reflowed && !hidden {
+            let (mut places, mut blocks) = inner.take_marks();
+            let mut rows = std::collections::HashSet::new();
+            let mut note = |row| {
+                rows.insert(row);
+                row
+            };
+            places.renumber(&mut note);
+            blocks.renumber(&mut note);
+            inner.graphics.renumber(&mut note);
+            (inner.places, inner.blocks) = (places, blocks);
+            lines = inner.lines_above_cursor(rows);
+        }
+        let cursor = inner.cursor_row_number();
         inner.term.resize(GridSize {
             columns: cols as usize,
             screen_lines: rows as usize,
         });
+        if hidden {
+            let change = if reflowed {
+                HiddenResize::Reflow
+            } else {
+                HiddenResize::Rows
+            };
+            inner.hidden_resize = inner.hidden_resize.max(change);
+        } else {
+            if reflowed {
+                let (mut places, mut blocks) = inner.take_marks();
+                let starts = inner.rows_above_cursor(lines.values().copied().max().unwrap_or(0));
+                let moved = |row| {
+                    lines
+                        .get(&row)
+                        .map_or(row, |&lines| starts[lines.min(starts.len() - 1)])
+                };
+                places.renumber(moved);
+                blocks.renumber(moved);
+                (inner.places, inner.blocks) = (places, blocks);
+                let below = inner.cursor_row_number() - cursor;
+                inner.graphics.renumber(|row| {
+                    if row > cursor {
+                        row + below
+                    } else {
+                        moved(row)
+                    }
+                });
+            }
+            // Rows were numbered again from the cursor, so none lost at the top matter.
+            inner.trim_history();
+        }
         inner.cell_width_px = cell_width_px.clamp(1, u16::MAX as u32) as u16;
         inner.cell_height_px = cell_height_px.clamp(1, u16::MAX as u32) as u16;
+        if inner.size_reports
+            && (grid_changed || pixels != (inner.cell_width_px, inner.cell_height_px))
+        {
+            inner.report_size();
+        }
+        if grid_changed {
+            inner.published_image_generation = inner.graphics.generation();
+        }
         inner.damage.mark_full();
         inner.generation = inner.generation.wrapping_add(1);
         Ok(())
@@ -1099,7 +1883,7 @@ impl VtScreen {
         let inner = &mut *inner;
         inner.flush_expired_sync();
 
-        if inner.parser.sync_timeout().sync_timeout().is_some() {
+        if inner.holds_frame() {
             return FrameUpdate::Unchanged {
                 generation: inner.generation,
             };
@@ -1129,6 +1913,11 @@ impl VtScreen {
         let default_bg = colors[NamedColor::Background]
             .map(|rgb| [rgb.r, rgb.g, rgb.b])
             .unwrap_or(theme.bg);
+        let (default_fg, default_bg) = if inner.reversed {
+            (default_bg, default_fg)
+        } else {
+            (default_fg, default_bg)
+        };
         let resolve = resolver(colors, theme);
 
         // The blob is filled in column order, which is what lets a
@@ -1148,14 +1937,59 @@ impl VtScreen {
             ordered.push((viewport_row as usize * cols as usize + col, indexed.cell));
         }
         ordered.sort_unstable_by_key(|(index, _)| *index);
+        let mut readable = contrast::minimum().map(contrast::Readable::new);
         for (index, cell) in ordered {
-            cells[index] = convert_frame_cell(cell, &resolve, default_fg, default_bg, &mut text);
+            let shown = &mut cells[index];
+            *shown = convert_frame_cell(cell, &resolve, default_fg, default_bg, &mut text);
+            if let Some(readable) = &mut readable
+                && shown.text_len > 0
+                && cell.c != '\u{10EEEE}'
+                && !contrast::is_drawing(cell.c)
+            {
+                let color = |packed: u32| [24, 16, 8].map(|shift| (packed >> shift) as u8);
+                if shown.attrs & ATTR_INVERSE == 0 {
+                    let answer = readable.on(color(shown.fg), color(shown.bg));
+                    shown.fg = pack_rgb(answer, 0xFF);
+                } else {
+                    // The background is what the text is drawn in.
+                    let (text, behind) = (color(shown.bg), color(shown.fg));
+                    let answer = readable.on(text, behind);
+                    if answer != text {
+                        shown.bg = pack_rgb(answer, 0xFF);
+                    }
+                }
+            }
         }
         for row in cells.chunks_mut(cols as usize) {
             join_zwj_frame_cells(row, &text);
         }
 
-        let cursor = frame_cursor(content.cursor, content.mode, display_offset, rows);
+        let cursor = frame_cursor(
+            content.cursor,
+            content.mode,
+            display_offset,
+            rows,
+            inner.term.cursor_style().blinking,
+            colors[NamedColor::Cursor],
+        );
+        let marks = if content.mode.contains(TermMode::ALT_SCREEN) {
+            Vec::new()
+        } else {
+            let grid = inner.term.grid();
+            let top = inner.evicted + (grid.history_size() - display_offset) as i64;
+            let done: [u8; 3] = std::array::from_fn(|index| {
+                ((u16::from(default_fg[index]) + 2 * u16::from(default_bg[index])) / 3) as u8
+            });
+            let failure = resolve(AnsiColor::Named(NamedColor::Red), default_fg);
+            inner
+                .blocks
+                .ended(top..top + i64::from(rows))
+                .map(|(line, failed)| CommandMark {
+                    row: (line - top) as u16,
+                    color: pack_rgb(if failed { failure } else { done }, 0xFF),
+                })
+                .collect()
+        };
         let (damage, full_damage) = inner.damage.take(rows, cols);
         inner.last_frame_generation = inner.generation;
 
@@ -1171,7 +2005,14 @@ impl VtScreen {
             default_fg: pack_rgb(default_fg, 0xFF),
             default_bg: pack_rgb(default_bg, 0xFF),
             alternate_screen: content.mode.contains(TermMode::ALT_SCREEN),
+            first_line: inner.first_line(),
+            marks,
         }))
+    }
+
+    /// The number of the oldest retained line, counted from the start of the session.
+    pub fn first_line(&self) -> i64 {
+        self.inner.lock().first_line()
     }
 
     pub fn snapshot(&self) -> ScreenSnapshot {
@@ -1194,6 +2035,11 @@ impl VtScreen {
         let default_bg = colors[NamedColor::Background]
             .map(|rgb| [rgb.r, rgb.g, rgb.b])
             .unwrap_or(theme.bg);
+        let (default_fg, default_bg) = if inner.reversed {
+            (default_bg, default_fg)
+        } else {
+            (default_fg, default_bg)
+        };
 
         let resolve = |color: AnsiColor, base: [u8; 3]| -> [u8; 3] {
             match color {
@@ -1224,30 +2070,23 @@ impl VtScreen {
             if col >= cols as usize {
                 continue;
             }
-            cells[viewport_row as usize * cols as usize + col] =
-                convert_cell(indexed.cell, &resolve, default_fg, default_bg);
+            cells[viewport_row as usize * cols as usize + col] = Cell {
+                hyperlink: indexed.cell.hyperlink().map(|link| link.uri().to_owned()),
+                ..convert_cell(indexed.cell, &resolve, default_fg, default_bg)
+            };
         }
         for row in cells.chunks_mut(cols as usize) {
             join_zwj_clusters(row);
         }
 
-        // Cursor in viewport coordinates; scrolled-back history must
-        // not show the live cursor.
-        let cursor_row = content.cursor.point.line.0 + display_offset as i32;
-        let cursor_visible = content.cursor.shape != CursorShape::Hidden
-            && content.mode.contains(TermMode::SHOW_CURSOR)
-            && (0..rows as i32).contains(&cursor_row);
-        let cursor = Cursor {
-            col: content.cursor.point.column.0.min(u16::MAX as usize) as u16,
-            row: cursor_row.clamp(0, rows.saturating_sub(1) as i32) as u16,
-            visible: cursor_visible,
-            style: match content.cursor.shape {
-                CursorShape::Beam => CursorVisualStyle::Bar,
-                CursorShape::Underline => CursorVisualStyle::Underline,
-                CursorShape::HollowBlock => CursorVisualStyle::BlockHollow,
-                CursorShape::Block | CursorShape::Hidden => CursorVisualStyle::Block,
-            },
-        };
+        let cursor = frame_cursor(
+            content.cursor,
+            content.mode,
+            display_offset,
+            rows,
+            inner.term.cursor_style().blinking,
+            colors[NamedColor::Cursor],
+        );
 
         ScreenSnapshot {
             cols,
@@ -1269,6 +2108,15 @@ impl VtScreen {
         self.mode_active(TermMode::MOUSE_MODE)
     }
 
+    /// Whether movement is reported: with a button held (1002, 1003), or without one (1003).
+    pub fn reports_mouse_motion(&self, button_held: bool) -> bool {
+        self.mode_active(if button_held {
+            TermMode::MOUSE_DRAG | TermMode::MOUSE_MOTION
+        } else {
+            TermMode::MOUSE_MOTION
+        })
+    }
+
     /// SGR (1006) mouse format is the extended coord encoding.
     pub fn is_sgr_mouse(&self) -> bool {
         self.mode_active(TermMode::SGR_MOUSE)
@@ -1278,6 +2126,47 @@ impl VtScreen {
     /// translated to arrow keys. Apps like less / vim opt in.
     pub fn is_alt_scroll(&self) -> bool {
         self.mode_active(TermMode::ALTERNATE_SCROLL)
+    }
+
+    /// Focus reporting (1004): the program is told when the user comes and goes.
+    pub fn is_focus_reporting(&self) -> bool {
+        self.mode_active(TermMode::FOCUS_IN_OUT)
+    }
+
+    /// The program status to show where there is room for one, and a number that changes with them.
+    pub fn program_status(&self) -> (Option<ProgramStatus>, u64) {
+        let inner = self.inner.lock();
+        let (progress, changes) = inner.reported_progress();
+        (
+            inner.statuses.most_urgent().or(progress),
+            inner.statuses.generation() + changes,
+        )
+    }
+
+    pub fn program_statuses(&self) -> Vec<ProgramStatus> {
+        self.inner.lock().statuses.records()
+    }
+
+    /// The user has seen the session: what is finished needs no showing any more.
+    pub fn acknowledge_statuses(&self) {
+        self.inner
+            .lock()
+            .update_statuses(ProgramStatuses::acknowledge);
+    }
+
+    /// Bells and notifications so far.
+    pub fn attention(&self) -> u64 {
+        let inner = self.inner.lock();
+        inner.listener.bells.load(Ordering::Relaxed)
+            + inner.listener.notifications.load(Ordering::Relaxed)
+    }
+
+    /// The kitty keyboard modes in use, 0 for none.
+    pub fn keyboard_flags(&self) -> u8 {
+        let inner = self.inner.lock();
+        inner
+            .keyboard
+            .in_use(inner.term.mode().contains(TermMode::ALT_SCREEN))
     }
 
     /// Bracketed-paste mode (2004): paste payloads should be wrapped
@@ -1357,12 +2246,12 @@ impl VtScreen {
 
     pub fn image_snapshot(&self, since_generation: u64) -> TerminalImageSnapshot {
         let inner = self.inner.lock();
-        if inner.parser.sync_timeout().sync_timeout().is_some()
-            || since_generation == inner.published_image_generation
+        if since_generation == inner.published_image_generation
+            || inner.graphics.generation() != inner.published_image_generation
         {
             TerminalImageSnapshot {
                 changed: false,
-                generation: inner.published_image_generation,
+                generation: since_generation,
                 ..TerminalImageSnapshot::default()
             }
         } else {
@@ -1377,47 +2266,247 @@ impl VtScreen {
     }
 }
 
+impl copy_mode::Text for VtInner {
+    fn lines(&self) -> (i64, i64) {
+        let first = self.first_line();
+        (first, first + self.term.grid().total_lines() as i64 - 1)
+    }
+
+    fn view(&self) -> (i64, i64) {
+        let grid = self.term.grid();
+        let above = grid.history_size().saturating_sub(grid.display_offset());
+        (self.first_line() + above as i64, grid.screen_lines() as i64)
+    }
+
+    fn cells(&self, line: i64) -> Vec<Option<char>> {
+        let grid = self.term.grid();
+        let line = line - self.first_line() - grid.history_size() as i64;
+        let row = &grid[Line(line as i32)];
+        (0..grid.columns())
+            .map(|column| {
+                let cell = &row[Column(column)];
+                (!cell.flags.contains(Flags::WIDE_CHAR_SPACER)).then_some(cell.c)
+            })
+            .collect()
+    }
+}
+
 impl VtInner {
-    fn answer_cell_size_queries(&mut self, count: usize) {
-        if count > 0
-            && let Some(write_pty) = &self.listener.write_pty
-        {
-            let response = format!(
-                "\x1b[6;{};{}t",
-                self.cell_height_px.max(1),
-                self.cell_width_px.max(1)
-            );
-            for _ in 0..count {
-                write_pty(response.as_bytes());
-            }
+    fn grid_text(&self) -> Vec<SearchRow> {
+        let grid = self.term.grid();
+        let history = grid.history_size() as i64;
+        let screen_lines = grid.screen_lines() as i64;
+        let mut rows = Vec::with_capacity((history + screen_lines).max(0) as usize);
+        for offset in -history..screen_lines {
+            rows.push(row_search_text(
+                &grid[Line(offset as i32)],
+                history + offset,
+            ));
         }
+        rows
     }
 
     fn advance_grid(&mut self, bytes: &[u8], linefeeds: &[usize], offset: usize) {
         let mut start = 0;
-        for index in linefeeds
-            .iter()
-            .copied()
-            .filter(|index| *index >= offset && *index < offset + bytes.len())
-            .map(|index| index - offset)
-        {
-            self.parser.advance(&mut self.term, &bytes[start..index]);
+        // In order, and looked up rather than walked: output may be a control and a line feed by turns.
+        let from = linefeeds.partition_point(|index| *index < offset);
+        let to = linefeeds.partition_point(|index| *index < offset + bytes.len());
+        for index in linefeeds[from..to].iter().map(|index| index - offset) {
+            self.advance_counted(&bytes[start..index]);
             let at_bottom = self.term.mode().intersects(TermMode::ALT_SCREEN)
                 && self.term.grid().cursor.point.line.0
                     >= self.term.screen_lines().saturating_sub(1) as i32;
-            self.parser.advance(&mut self.term, &bytes[index..=index]);
+            self.advance_counted(&bytes[index..=index]);
             if at_bottom {
                 self.graphics.scroll_alternate_screen(1);
             }
             start = index + 1;
         }
-        self.parser.advance(&mut self.term, &bytes[start..]);
+        self.advance_counted(&bytes[start..]);
+    }
+
+    fn advance_counted(&mut self, bytes: &[u8]) {
+        for piece in bytes.chunks(HISTORY_CHECK_BYTES) {
+            self.parser.advance(&mut self.term, piece);
+            self.settle_history();
+            self.unchecked_chars += piece.iter().filter(|byte| **byte >= 0xc0).count();
+            if self.unchecked_chars >= COMBINING_CHECK_CHARS {
+                self.unchecked_chars = 0;
+                self.trim_combining();
+            }
+        }
+    }
+
+    fn trim_combining(&mut self) {
+        let (rows, cols) = (self.term.screen_lines(), self.term.columns());
+        let grid = self.term.grid_mut();
+        for row in 0..rows {
+            for col in 0..cols {
+                let cell = &mut grid[Line(row as i32)][Column(col)];
+                let Some(marks) = cell
+                    .zerowidth()
+                    .filter(|marks| marks.len() > MAX_COMBINING)
+                    .map(|marks| marks[..MAX_COMBINING].to_vec())
+                else {
+                    continue;
+                };
+                let (underline, link) = (cell.underline_color(), cell.hyperlink());
+                cell.extra = None;
+                for mark in marks {
+                    cell.push_zerowidth(mark);
+                }
+                cell.set_underline_color(underline);
+                cell.set_hyperlink(link);
+            }
+        }
+    }
+
+    /// Enforces the history limit and accounts for the rows that left.
+    fn settle_history(&mut self) {
+        // The alternate screen has no history, and the main one is out of reach behind it.
+        if self.term.mode().contains(TermMode::ALT_SCREEN) {
+            return;
+        }
+        let size = self.term.grid().history_size();
+        match std::mem::replace(&mut self.hidden_resize, HiddenResize::None) {
+            HiddenResize::None => {
+                if size < self.history {
+                    // Erased (`clear`), which moves the rest up by as much.
+                    self.evicted += (self.history - size) as i64;
+                    self.places.forget_before(self.evicted);
+                }
+            }
+            HiddenResize::Rows => {}
+            HiddenResize::Reflow => self.restart_marks(),
+        }
+        if self.trim_history() {
+            self.restart_marks();
+        }
+    }
+
+    /// Cuts the main screen's history to its limit. Returns whether it was so far over that rows
+    /// may have left uncounted.
+    fn trim_history(&mut self) -> bool {
+        let size = self.term.grid().history_size();
+        let full = self.history_limit + HISTORY_SLACK;
+        if size > self.history_limit {
+            let grid = self.term.grid_mut();
+            grid.update_history(self.history_limit);
+            grid.update_history(full);
+            self.evicted += (size - self.history_limit) as i64;
+            self.places.forget_before(self.evicted);
+        }
+        self.history = size.min(self.history_limit);
+        size >= full
+    }
+
+    fn first_line(&self) -> i64 {
+        if self.term.mode().contains(TermMode::ALT_SCREEN) {
+            0
+        } else {
+            self.evicted
+        }
+    }
+
+    /// The number of the main-screen row the cursor is on.
+    fn cursor_row_number(&self) -> i64 {
+        let grid = self.term.grid();
+        self.evicted + grid.history_size() as i64 + i64::from(grid.cursor.point.line.0)
+    }
+
+    fn restart_marks(&mut self) {
+        // Nobody knows where they belong now.
+        self.graphics.clear_physical_placements();
+        let line = self.cursor_row_number();
+        self.places.restart(line);
+        self.blocks.restart(line);
+    }
+
+    fn take_marks(&mut self) -> (PlaceLog, CommandBlockTracker) {
+        (
+            std::mem::take(&mut self.places),
+            std::mem::take(&mut self.blocks),
+        )
+    }
+
+    fn erase_marks_from(&mut self, row: i64) {
+        self.places.erase_from(row);
+        self.blocks.erase_from(row);
+    }
+
+    fn observe_place(&mut self, place: Place, at_prompt: bool) {
+        self.place = place.clone();
+        if !self.term.mode().contains(TermMode::ALT_SCREEN) {
+            let line = self.cursor_row_number();
+            self.places.observe(line, place, at_prompt);
+        }
+    }
+
+    /// For each of `rows`, how many rows from it up to the cursor's end their text. Unlike the
+    /// number of rows, this survives a change of width. Rows already gone are left out: they stay
+    /// before everything else.
+    fn lines_above_cursor(
+        &self,
+        rows: std::collections::HashSet<i64>,
+    ) -> std::collections::HashMap<i64, usize> {
+        let mut lines = std::collections::HashMap::new();
+        let Some(first) = rows.iter().copied().filter(|&row| row > self.evicted).min() else {
+            return lines;
+        };
+        let cursor = self.cursor_row_number();
+        let mut count = 0;
+        for row in (first..cursor).rev() {
+            count += usize::from(!self.row_wraps(row));
+            if rows.contains(&row) {
+                lines.insert(row, count);
+            }
+        }
+        lines.extend(
+            rows.into_iter()
+                .filter(|&row| row >= cursor)
+                .map(|row| (row, 0)),
+        );
+        lines
+    }
+
+    /// The first row of the cursor's text, of the text before that, and so on up to `most` before.
+    fn rows_above_cursor(&self, most: usize) -> Vec<i64> {
+        let mut starts = Vec::new();
+        let mut row = self.cursor_row_number();
+        while row > self.evicted && starts.len() < most {
+            if !self.row_wraps(row - 1) {
+                starts.push(row);
+            }
+            row -= 1;
+        }
+        while row > self.evicted && self.row_wraps(row - 1) {
+            row -= 1;
+        }
+        starts.push(row);
+        starts
+    }
+
+    fn row_wraps(&self, row: i64) -> bool {
+        let grid = self.term.grid();
+        let line = row - self.evicted - grid.history_size() as i64;
+        grid[Line(line as i32)]
+            .last()
+            .is_some_and(|cell| cell.flags.contains(Flags::WRAPLINE))
     }
 
     fn record_control(&mut self, control: TappedControl) {
         match control {
             TappedControl::Osc(osc) => self.record_osc(&osc.body),
+            TappedControl::KittyGraphics { .. } | TappedControl::Sixel { .. } if !self.pictures => {
+            }
             TappedControl::KittyGraphics { body, .. } => self.record_kitty_graphics(&body),
+            TappedControl::Sixel { body, .. } => {
+                let (anchor, cell) = self.graphics_place();
+                if let Some((_, rows)) = self.graphics.show_sixel(&body, anchor, cell) {
+                    // As on a VT340: in the last row of the picture, below where it starts.
+                    self.move_past_picture(rows - 1, 0);
+                }
+            }
             TappedControl::ClearScreen {
                 mode, erased_lines, ..
             } => {
@@ -1428,48 +2517,299 @@ impl VtInner {
                 {
                     self.graphics.clear_physical_placements();
                 }
+                if !self.term.mode().contains(TermMode::ALT_SCREEN) {
+                    let line = self.cursor_row_number();
+                    match mode {
+                        0 => self.erase_marks_from(line + i64::from(cursor.column.0 > 0)),
+                        // What was on the screen is in the history now.
+                        2 => self.erase_marks_from(line - i64::from(cursor.line.0)),
+                        _ => {}
+                    }
+                }
+            }
+            TappedControl::Reset { .. } => {
+                self.graphics.clear();
+                self.titles.clear();
+                self.restart_marks();
+                self.keyboard = KeyboardModes::default();
+                self.color_scheme_reports = false;
+                self.size_reports = false;
+                self.reversed = false;
+                self.update_statuses(ProgramStatuses::clear);
+            }
+            TappedControl::Keyboard { request, .. } => {
+                let alternate = self.term.mode().contains(TermMode::ALT_SCREEN);
+                self.keyboard.apply(request, alternate);
+                if request == KeyboardRequest::Query {
+                    let flags = self.keyboard.flags(alternate);
+                    self.reply(&format!("\x1b[?{flags}u"));
+                }
+            }
+            TappedControl::Request { request, .. } => self.answer(request),
+            // `feed` deals with these.
+            TappedControl::SyncEnd { .. } | TappedControl::Skipped { .. } => {}
+        }
+    }
+
+    fn reply(&self, text: &str) {
+        if let Some(write_pty) = &self.listener.write_pty {
+            write_pty(text.as_bytes());
+        }
+    }
+
+    fn report_size(&self) {
+        let (rows, cols) = (self.term.screen_lines(), self.term.columns());
+        self.reply(&format!(
+            "\x1b[48;{rows};{cols};{};{}t",
+            rows * usize::from(self.cell_height_px),
+            cols * usize::from(self.cell_width_px),
+        ));
+    }
+
+    fn set_mode(&mut self, mode: u16, on: bool) {
+        match mode {
+            queries::COLOR_SCHEME_REPORTS => self.color_scheme_reports = on,
+            queries::SIZE_REPORTS => {
+                self.size_reports = on;
+                if on {
+                    self.report_size();
+                }
+            }
+            queries::REVERSE_SCREEN => {
+                if self.reversed != on {
+                    self.reversed = on;
+                    self.damage.mark_full();
+                    self.generation = self.generation.wrapping_add(1);
+                }
+            }
+            queries::SAVED_CURSOR => self.advance_counted(if on { b"\x1b7" } else { b"\x1b8" }),
+            _ => {
+                if self.term.mode().contains(TermMode::ALT_SCREEN) == on {
+                    return;
+                }
+                // Unlike 1049, these leave the cursor where it is.
+                let point = self.term.grid().cursor.point;
+                let switch = format!(
+                    "\x1b[?1049{}\x1b[{};{}H",
+                    if on { 'h' } else { 'l' },
+                    point.line.0 + 1,
+                    point.column.0 + 1
+                );
+                self.advance_counted(switch.as_bytes());
             }
         }
     }
 
-    fn record_kitty_graphics(&mut self, body: &[u8]) {
-        let grid = self.term.grid();
-        let anchor = GraphicsAnchor {
-            line: grid.history_size() as i64 + grid.cursor.point.line.0 as i64,
-            col: grid.cursor.point.column.0.min(u16::MAX as usize) as u16,
-            alternate_screen: self.term.mode().intersects(TermMode::ALT_SCREEN),
-        };
-        let result = self.graphics.handle(
-            body,
-            anchor,
-            self.cell_width_px.max(1),
-            self.cell_height_px.max(1),
+    fn answer(&mut self, request: Request) {
+        match request {
+            // A VT220 with Sixel pictures, colors and a clipboard to write to.
+            Request::Attributes => self.reply("\x1b[?62;4;22;52c"),
+            Request::PictureLimits(1) => self.reply("\x1b[?1;0;1024S"),
+            Request::PictureLimits(_) => self.reply(&format!(
+                "\x1b[?2;0;{};{}S",
+                self.term.columns() * usize::from(self.cell_width_px.max(1)),
+                self.term.screen_lines() * usize::from(self.cell_height_px.max(1)),
+            )),
+            Request::Version => self.reply(concat!(
+                "\x1bP>|LingXia ",
+                env!("CARGO_PKG_VERSION"),
+                "\x1b\\"
+            )),
+            Request::CellSize => self.reply(&format!(
+                "\x1b[6;{};{}t",
+                self.cell_height_px.max(1),
+                self.cell_width_px.max(1)
+            )),
+            Request::ColorScheme => self.reply(&queries::color_scheme_report(self.theme.bg)),
+            Request::SetModes { modes, on } => {
+                for mode in modes {
+                    self.set_mode(mode, on);
+                }
+            }
+            Request::ModeState(mode) => {
+                let state = match mode {
+                    queries::COLOR_SCHEME_REPORTS => self.color_scheme_reports,
+                    queries::SIZE_REPORTS => self.size_reports,
+                    queries::REVERSE_SCREEN => self.reversed,
+                    // Saving the cursor is an act and no state.
+                    queries::SAVED_CURSOR => false,
+                    _ => self.term.mode().contains(TermMode::ALT_SCREEN),
+                };
+                self.reply(&format!("\x1b[?{mode};{}$y", if state { 1 } else { 2 }));
+            }
+            Request::Capabilities(names) => {
+                for name in names {
+                    self.reply(&queries::capability(&name));
+                }
+            }
+            Request::Setting(name) => {
+                let template = &self.term.grid().cursor.template;
+                let pen = queries::Pen {
+                    flags: template.flags,
+                    fg: template.fg,
+                    bg: template.bg,
+                    underline: template.underline_color(),
+                };
+                self.reply(&queries::setting(&name, &pen, self.term.cursor_style()));
+            }
+            Request::PushTitle => {
+                if self.titles.len() == MAX_TITLE_STACK {
+                    self.titles.remove(0);
+                }
+                let title = self.listener.title.lock().clone();
+                self.titles.push(title);
+            }
+            Request::PopTitle => {
+                if let Some(title) = self.titles.pop() {
+                    self.listener.set_title(title);
+                }
+            }
+            Request::ModifyOtherKeys(level) => self.keyboard.modify_other_keys = level,
+            Request::ModifyOtherKeysState => {
+                let level = self.keyboard.modify_other_keys;
+                self.reply(&format!("\x1b[>4;{level}m"));
+            }
+            Request::Pen(params) => self.advance_counted(format!("\x1b[{params}m").as_bytes()),
+            Request::SoftReset => {
+                let point = self.term.grid().cursor.point;
+                // Setting the scroll region moves the cursor home, which is then what is saved.
+                let reset = format!(
+                    "\x1b[?25h\x1b[4l\x1b[?1l\x1b>\x1b[?6l\x1b[r\x1b[m\x1b(B\x1b)B\x0f\x1b7\x1b[{};{}H",
+                    point.line.0 + 1,
+                    point.column.0 + 1
+                );
+                self.advance_counted(reset.as_bytes());
+            }
+        }
+    }
+
+    fn show_file(&mut self, file: &InlineFile) {
+        let (anchor, cell) = self.graphics_place();
+        let screen = (
+            self.term.columns().min(u16::MAX as usize) as u16,
+            self.term.screen_lines().min(u16::MAX as usize) as u16,
         );
+        if let Some((columns, rows)) = self.graphics.show_file(file, anchor, cell, screen)
+            && !file.keep_cursor
+        {
+            self.move_past_picture(rows - 1, columns);
+        }
+    }
+
+    /// Where a picture goes that comes now, and the size of a cell.
+    fn graphics_place(&mut self) -> (GraphicsAnchor, (u16, u16)) {
+        let grid = self.term.grid();
+        let alternate_screen = self.term.mode().intersects(TermMode::ALT_SCREEN);
+        let anchor = GraphicsAnchor {
+            line: if alternate_screen {
+                i64::from(grid.cursor.point.line.0)
+            } else {
+                self.cursor_row_number()
+            },
+            col: grid.cursor.point.column.0.min(u16::MAX as usize) as u16,
+            alternate_screen,
+        };
+        self.graphics.forget_above(self.evicted);
+        let cell = (self.cell_width_px.max(1), self.cell_height_px.max(1));
+        (anchor, cell)
+    }
+
+    fn record_kitty_graphics(&mut self, body: &[u8]) {
+        let (anchor, cell) = self.graphics_place();
+        let result = self.graphics.handle(body, anchor, cell.0, cell.1);
         if let Some(response) = result.response
             && let Some(write_pty) = &self.listener.write_pty
         {
             write_pty(&response);
         }
         if let Some((columns, rows)) = result.cursor_move {
-            let movement = format!("\x1b[{columns}C\x1b[{rows}B");
-            self.parser.advance(&mut self.term, movement.as_bytes());
+            self.move_past_picture(rows, columns);
         }
+    }
+
+    fn move_past_picture(&mut self, rows: u16, columns: u16) {
+        if rows > 0 {
+            if self.term.mode().intersects(TermMode::ALT_SCREEN) {
+                self.advance_counted(format!("\x1b[{rows}B").as_bytes());
+            } else {
+                // Index, unlike a cursor movement, scrolls to make room for the image.
+                self.advance_counted(&b"\x1bD".repeat(usize::from(rows.min(MAX_IMAGE_SCROLL))));
+            }
+        }
+        if columns > 0 {
+            self.advance_counted(format!("\x1b[{columns}C").as_bytes());
+        }
+    }
+
+    /// Changes the statuses, and tells the host if that changed any.
+    fn update_statuses(&mut self, change: impl FnOnce(&mut ProgramStatuses)) {
+        let before = self.statuses.generation();
+        change(&mut self.statuses);
+        self.statuses_changed |= self.statuses.generation() != before;
     }
 
     /// Record the semantics of a tapped OSC sequence, positioned at the
     /// current grid state (the parser has already consumed all
     /// preceding bytes).
     fn record_osc(&mut self, body: &[u8]) {
+        if let Some(report) = body.strip_prefix(b"7501;") {
+            if report.trim_ascii() == b"?" {
+                self.reply(status::SUPPORT_REPLY);
+            } else if let Ok(report) = std::str::from_utf8(report) {
+                self.update_statuses(|statuses| statuses.report(report));
+            }
+            return;
+        }
+        if inline_file::PREFIXES
+            .iter()
+            .any(|prefix| body.starts_with(prefix))
+        {
+            if self.pictures
+                && let Some(file) = self.files.take(body)
+            {
+                self.show_file(&file);
+            }
+            return;
+        }
         let Some(semantic) = parse_osc(body) else {
             return;
         };
+        let semantic = match semantic {
+            OscSemantic::NotificationPart {
+                id,
+                title,
+                text,
+                last,
+            } => match self.notification.add(id, title, &text, last) {
+                Some((title, body)) => OscSemantic::Notification { title, body },
+                None => return,
+            },
+            // Newer versions of fish mark their commands themselves, as our script does.
+            OscSemantic::CommandFinished { .. } if self.command_ended => return,
+            semantic => semantic,
+        };
+        match semantic {
+            OscSemantic::CommandFinished { .. } => self.command_ended = true,
+            OscSemantic::PromptStart | OscSemantic::OutputStart { .. } => {
+                self.command_ended = false;
+            }
+            _ => {}
+        }
         let absolute_line = || {
             let grid = self.term.grid();
             grid.history_size() as i64 + i64::from(grid.cursor.point.line.0)
         };
         let kind = match semantic {
-            OscSemantic::Cwd(path) => {
-                self.cwd = Some(std::path::PathBuf::from(&path));
+            OscSemantic::NotificationPart { .. } => return,
+            OscSemantic::Cwd { path, here } => {
+                self.cwd = here.then(|| std::path::PathBuf::from(&path));
+                self.reports_cwd = true;
+                let place = match (&self.cwd, self.foreground) {
+                    (_, Foreground::Multiplexer) => Place::Unknown,
+                    (Some(cwd), Foreground::Local) => Place::Here(cwd.clone()),
+                    _ => Place::Elsewhere,
+                };
+                self.observe_place(place, true);
                 TerminalEventKind::Cwd { path }
             }
             OscSemantic::Progress(progress) => {
@@ -1487,33 +2827,61 @@ impl VtInner {
                 };
                 self.progress = TerminalProgress { state, percent };
                 self.progress_reported = state != TerminalProgressState::Idle;
+                self.progress_at = Instant::now();
+                self.progress_changes += 1;
                 TerminalEventKind::Progress { state, percent }
             }
             OscSemantic::Notification { title, body } => {
                 self.listener.notifications.fetch_add(1, Ordering::Relaxed);
                 TerminalEventKind::Notification { title, body }
             }
-            OscSemantic::PromptStart => TerminalEventKind::PromptStart {
-                line: absolute_line(),
-            },
+            OscSemantic::PromptStart => {
+                let line = absolute_line();
+                self.update_statuses(ProgramStatuses::end_running);
+                TerminalEventKind::PromptStart { line }
+            }
             OscSemantic::InputStart => TerminalEventKind::InputStart {
                 line: absolute_line(),
             },
-            OscSemantic::OutputStart => {
+            OscSemantic::OutputStart { command } => {
+                self.modes_before_command = Some((
+                    self.keyboard.clone(),
+                    self.color_scheme_reports,
+                    self.size_reports,
+                ));
                 // A command starts: indeterminate until it reports its
                 // own progress, and the previous command's OSC 9;4 state
                 // no longer applies.
+                self.progress_changes += u64::from(self.progress_reported);
                 self.progress_reported = false;
                 self.progress = TerminalProgress {
                     state: TerminalProgressState::Running,
                     percent: None,
                 };
-                TerminalEventKind::OutputStart {
+                let kind = TerminalEventKind::OutputStart {
                     line: absolute_line(),
+                };
+                self.record_block(&kind);
+                self.listener.events.lock().push(kind);
+                let cwd = self.cwd.as_ref().map(|cwd| cwd.display().to_string());
+                if let Some(block) = &mut self.blocks.current {
+                    block.command = command;
+                    block.cwd = cwd;
+                    block.running_since = Some(Instant::now());
+                    block.started_at = SystemTime::now()
+                        .duration_since(UNIX_EPOCH)
+                        .ok()
+                        .and_then(|since| since.as_millis().try_into().ok());
                 }
+                return;
             }
             OscSemantic::CommandFinished { exit_code } => {
+                // A program that crashed leaves them on, and a shell cannot read such input.
+                if let Some(modes) = self.modes_before_command.take() {
+                    (self.keyboard, self.color_scheme_reports, self.size_reports) = modes;
+                }
                 self.last_exit_code = exit_code;
+                self.progress_changes += u64::from(self.progress_reported);
                 self.progress_reported = false;
                 // Completion outranks any progress the command reported.
                 // An absent exit code says "finished, outcome unknown",
@@ -1526,24 +2894,99 @@ impl VtInner {
                     },
                     percent: None,
                 };
+                let line = absolute_line();
+                let end_col = self
+                    .term
+                    .grid()
+                    .cursor
+                    .point
+                    .column
+                    .0
+                    .min(u16::MAX as usize) as u16;
+                let block = self.blocks.current.as_mut();
+                let (command, cwd, duration_ms) = block.map_or((None, None, None), |block| {
+                    block.end_col = end_col;
+                    let duration = block
+                        .running_since
+                        .and_then(|since| since.elapsed().as_millis().try_into().ok());
+                    (block.command.clone(), block.cwd.clone(), duration)
+                });
                 TerminalEventKind::CommandFinished {
-                    line: absolute_line(),
+                    line,
                     exit_code,
+                    command,
+                    cwd,
+                    duration_ms,
                 }
             }
         };
-        self.blocks.record(&kind);
+        self.record_block(&kind);
         self.listener.events.lock().push(kind);
+    }
+
+    /// What OSC 9;4 says, as a program's status, and a number that grows with each change.
+    fn reported_progress(&self) -> (Option<ProgramStatus>, u64) {
+        /// Without shell integration nobody tells that the program ended.
+        const STALE: Duration = Duration::from_secs(15);
+        let stale = self.modes_before_command.is_none() && self.progress_at.elapsed() >= STALE;
+        let changes = self.progress_changes * 2 + u64::from(self.progress_reported && stale);
+        let state = match self.progress.state {
+            _ if !self.progress_reported || stale => return (None, changes),
+            TerminalProgressState::Idle => return (None, changes),
+            TerminalProgressState::Failed => ProgramState::Error,
+            _ => ProgramState::Working,
+        };
+        let status = ProgramStatus {
+            id: String::new(),
+            state,
+            blocked_on: None,
+            progress: self.progress.percent,
+            app: None,
+            title: None,
+            message: None,
+        };
+        (Some(status), changes)
+    }
+
+    fn record_block(&mut self, kind: &TerminalEventKind) {
+        // The alternate screen's rows are not the scrollback's.
+        if self.term.mode().contains(TermMode::ALT_SCREEN) {
+            return;
+        }
+        let row = self.cursor_row_number();
+        self.blocks.record(kind, row);
     }
 
     /// An application that enters synchronized output (DEC 2026) and
     /// never leaves keeps bytes buffered inside the parser. Flush once
     /// vte's own deadline passes so the screen can't freeze.
+    fn synchronized(&self) -> bool {
+        self.parser.sync_timeout().sync_timeout().is_some()
+    }
+
+    /// Whether the grid is not fit to be seen yet. Not for longer than an update may take: a program
+    /// that sends without pause would never be seen.
+    fn holds_frame(&mut self) -> bool {
+        if !(self.mid_update && self.synchronized()) {
+            self.held_since = None;
+            return false;
+        }
+        let since = *self.held_since.get_or_insert_with(Instant::now);
+        if since.elapsed() < MAX_HOLD {
+            return true;
+        }
+        self.held_since = None;
+        self.publish_update();
+        false
+    }
+
     fn flush_expired_sync(&mut self) {
         if let Some(deadline) = self.parser.sync_timeout().sync_timeout()
             && Instant::now() >= deadline
         {
             self.parser.stop_sync(&mut self.term);
+            self.mid_update = false;
+            self.settle_history();
             self.answer_pending_replies();
             self.publish_update();
         }
@@ -1590,11 +3033,13 @@ impl VtInner {
                 continue;
             };
             let response = match reply {
+                PendingReply::Text(text) => text,
                 PendingReply::Color(index, format) => {
                     let rgb = self.term.colors()[index].unwrap_or_else(|| {
                         let [r, g, b] = match index {
                             idx @ 0..=255 => self.theme.palette[idx],
                             idx if idx == NamedColor::Background as usize => self.theme.bg,
+                            idx if idx == NamedColor::Cursor as usize => self.theme.cursor,
                             _ => self.theme.fg,
                         };
                         AnsiRgb { r, g, b }
@@ -1645,6 +3090,8 @@ fn frame_cursor(
     mode: TermMode,
     display_offset: usize,
     rows: u16,
+    blinking: bool,
+    color: Option<AnsiRgb>,
 ) -> Cursor {
     let row = cursor.point.line.0 + display_offset as i32;
     Cursor {
@@ -1659,6 +3106,8 @@ fn frame_cursor(
             CursorShape::HollowBlock => CursorVisualStyle::BlockHollow,
             CursorShape::Block | CursorShape::Hidden => CursorVisualStyle::Block,
         },
+        blinking,
+        color: color.map_or(0, |rgb| pack_rgb([rgb.r, rgb.g, rgb.b], 0xFF)),
     }
 }
 
@@ -1774,6 +3223,7 @@ fn join_zwj_frame_cells(row: &mut [FrameCell], text: &str) {
     }
 }
 
+/// All but the link, which may be long and which frames do without.
 fn convert_cell(
     cell: &alacritty_terminal::term::cell::Cell,
     resolve: &ResolveColor<'_>,
@@ -1846,7 +3296,7 @@ fn convert_cell(
             1
         },
         wide: flags.contains(Flags::WIDE_CHAR),
-        hyperlink: cell.hyperlink().map(|link| link.uri().to_owned()),
+        hyperlink: None,
     }
 }
 
@@ -1919,7 +3369,8 @@ fn row_search_text(
         }
         let non_blank = cell.c != ' ' || cell.zerowidth().is_some_and(|extra| !extra.is_empty());
         if non_blank {
-            occupied = text.chars().count();
+            // One cell per character.
+            occupied = cells.len();
         }
     }
     let text: String = text.chars().take(occupied).collect();
@@ -1949,6 +3400,157 @@ mod tests {
     }
 
     #[test]
+    fn a_control_on_every_line_takes_linear_time() {
+        let screen = VtScreen::new_with_options(80, 24, None, None, None);
+        let bytes = "\x1b[J\n".repeat(256 * 1024);
+        let started = Instant::now();
+        screen.feed(bytes.as_bytes());
+        // Minutes when each control walks all the line feeds.
+        assert!(
+            started.elapsed() < Duration::from_secs(20),
+            "{:?}",
+            started.elapsed()
+        );
+    }
+
+    #[test]
+    fn answers_come_in_the_order_of_the_questions() {
+        let (screen, answers) = answering_screen();
+        screen.resize(80, 24, 8, 16).unwrap();
+        screen.feed(b"\x1b]11;?\x1b\\\x1b[c\x1b[14t\x1b[16t\x1b[5n\x1b[>0q\x1b[6n");
+        let answers = answers();
+        let places: Vec<_> = [
+            "\x1b]11;",
+            "\x1b[?62;4;22;52c",
+            "\x1b[4;",
+            "\x1b[6;16;8t",
+            "\x1b[0n",
+            "\x1bP>|",
+            "\x1b[1;1R",
+        ]
+        .iter()
+        .map(|answer| answers.find(answer))
+        .collect();
+        assert!(
+            places.iter().all(Option::is_some) && places.is_sorted(),
+            "{answers:?}"
+        );
+    }
+
+    #[test]
+    fn a_soft_reset_restores_the_modes_and_leaves_the_screen() {
+        let (screen, answers) = answering_screen();
+        screen.feed(b"kept\x1b[5;9r\x1b[?6h\x1b[?25l\x1b[?1h\x1b[4h\x1b[31m\x1b(0\x1b[2;3H\x1b7");
+        screen.feed(b"\x1b[!p\x1b[6n");
+        assert_eq!(answers(), "\x1b[6;3R", "the cursor stays where it was");
+        screen.feed(b"q\x1b[1;1H\x1b[6n");
+        assert_eq!(answers(), "\x1b[1;1R", "no origin mode");
+        screen.feed(b"\x1b[99;1H\x1b[6n\x1b8\x1b[6n");
+        assert_eq!(answers(), "\x1b[24;1R\x1b[1;1R", "no saved cursor");
+        let snapshot = screen.snapshot();
+        assert!(snapshot.cursor.visible);
+        let text: String = snapshot
+            .cells
+            .iter()
+            .map(|cell| cell.text.as_str())
+            .collect();
+        assert!(text.contains("kept") && text.contains('q'), "{text}");
+    }
+
+    #[test]
+    fn a_title_put_aside_comes_back_even_across_reads() {
+        let screen = VtScreen::new_with_options(20, 3, None, None, None);
+        screen.feed(b"\x1b]2;shell\x07\x1b[22;0;0");
+        screen.feed(b"t\x1b]2;vim\x07ok");
+        assert_eq!(screen.snapshot().title.as_deref(), Some("vim"));
+        screen.feed(b"\x1b[23;0;0t");
+        let snapshot = screen.snapshot();
+        assert_eq!(snapshot.title.as_deref(), Some("shell"));
+        assert!(snapshot_text(&snapshot).starts_with("ok"));
+
+        let long = "é".repeat(MAX_TITLE_BYTES);
+        screen.feed(format!("\x1b]2;{long}\x07").as_bytes());
+        for _ in 0..MAX_TITLE_STACK * 2 {
+            screen.feed(b"\x1b[22t");
+        }
+        let inner = screen.inner.lock();
+        assert_eq!(inner.titles.len(), MAX_TITLE_STACK);
+        assert!(
+            inner
+                .titles
+                .iter()
+                .flatten()
+                .all(|title| title.len() <= MAX_TITLE_BYTES)
+        );
+    }
+
+    #[test]
+    fn an_endless_osc_is_dropped_and_what_follows_is_read() {
+        let screen = VtScreen::new_with_options(20, 3, None, None, None);
+        screen.feed(b"\x1b]2;");
+        let part = vec![b'a'; 1024 * 1024];
+        for _ in 0..12 {
+            screen.feed(&part);
+        }
+        screen.feed(b"aaa\x07done");
+        assert!(snapshot_text(&screen.snapshot()).starts_with("done"));
+        for _ in 0..12 {
+            screen.feed(b"\x1b]2;");
+        }
+        for _ in 0..12 {
+            screen.feed(&part);
+        }
+        screen.feed(b"\x1b\\again");
+        assert!(snapshot_text(&screen.snapshot()).starts_with("doneagain"));
+    }
+
+    #[test]
+    fn updates_are_seen_though_the_next_one_always_began() {
+        let screen = VtScreen::new_with_options(20, 3, None, None, None);
+        let mut since = 0;
+        let mut frame = |screen: &VtScreen| match screen.frame(since) {
+            FrameUpdate::Changed(frame) => {
+                since = frame.generation;
+                true
+            }
+            FrameUpdate::Unchanged { .. } => false,
+        };
+        screen.feed(b"\x1b[?2026hone");
+        frame(&screen);
+        for text in ["two", "three", "four"] {
+            screen.feed(format!("\x1b[?2026l\x1b[?2026h{text}").as_bytes());
+            assert!(frame(&screen), "before {text}");
+            assert!(!snapshot_text(&screen.snapshot()).contains(text));
+        }
+        // Its beginning is on the grid because of the control in it, and is not shown...
+        screen.feed(b"\x1b[?2026l\x1b[?2026hpart\x1b]7;file:///tmp\x07");
+        assert!(!frame(&screen));
+        // ...unless the end does not come.
+        std::thread::sleep(MAX_HOLD);
+        screen.feed(b"\x1b]7;file:///usr\x07");
+        assert!(frame(&screen));
+    }
+
+    #[test]
+    fn a_flood_of_statuses_makes_one_event() {
+        let screen = VtScreen::new_with_options(20, 3, None, None, None);
+        for id in 0..1000 {
+            screen.feed(format!("\x1b]7501;state=working:id=p{id}\x07").as_bytes());
+        }
+        let events = screen.drain_events().events;
+        assert_eq!(events.len(), 1);
+        screen.feed(b"\x1b]7501;state=working:id=p999\x07");
+        assert!(screen.drain_events().events.is_empty());
+    }
+
+    #[test]
+    fn a_tiny_image_cannot_push_the_history_out() {
+        let screen = VtScreen::new_with_options(20, 3, None, None, None);
+        screen.feed(b"first\r\n\x1b_Ga=T,f=32,s=1,v=1,i=1,r=65535;/wAA/w==\x1b\\");
+        assert_eq!(screen.grid_text()[0].text, "first");
+    }
+
+    #[test]
     fn renders_fed_bytes() {
         let screen = VtScreen::new_with_options(20, 3, None, None, None);
         screen.feed(b"hello \x1b[1mworld\x1b[0m");
@@ -1962,6 +3564,148 @@ mod tests {
             .find(|cell| cell.text == "w")
             .expect("bold cell present");
         assert_ne!(bold.attrs & ATTR_BOLD, 0);
+    }
+
+    #[test]
+    fn text_in_range_copies_a_tab_as_one_character() {
+        let screen = VtScreen::new_with_options(40, 4, None, None, None);
+        screen.feed(b"\ta\tb  c");
+        assert_eq!(screen.text_in_range((0, 0), (0, 40)), "\ta\tb  c");
+        assert_eq!(screen.text_in_range((0, 4), (0, 9)), "    a");
+    }
+
+    #[test]
+    fn text_in_range_reaches_scrollback_and_joins_wrapped_rows() {
+        let screen = VtScreen::new_with_options(4, 2, None, None, None);
+        screen.feed(b"one\r\nabcdefg\r\nlast");
+        assert_eq!(screen.text_in_range((0, 1), (3, 2)), "ne\r\nabcdefg\r\nla");
+        assert_eq!(screen.text_in_range((3, 1), (3, 3)), "as");
+    }
+
+    fn places_of(screen: &VtScreen, text: &str) -> Vec<Place> {
+        let inner = screen.inner.lock();
+        let grid = inner.term.grid();
+        let history = grid.history_size() as i64;
+        let line = (0..history + grid.screen_lines() as i64)
+            .find(|line| {
+                row_search_text(&grid[Line((line - history) as i32)], *line)
+                    .text
+                    .contains(text)
+            })
+            .unwrap_or_else(|| panic!("{text} is on the grid"));
+        inner.places.at(inner.evicted + line)
+    }
+
+    fn report(path: &str) -> Vec<u8> {
+        let root = if cfg!(windows) { "/C:" } else { "" };
+        format!("\x1b]7;file://localhost{root}{path}\x07$ ").into_bytes()
+    }
+
+    fn here(path: &str) -> [Place; 1] {
+        let root = if cfg!(windows) { "C:" } else { "" };
+        [Place::Here(format!("{root}{path}").into())]
+    }
+
+    #[test]
+    fn rows_remember_their_directory_past_the_history_limit() {
+        let screen = VtScreen::new_with_options(20, 4, None, None, Some(30));
+        screen.feed(&report("/a"));
+        screen.feed(b"ls\r\nfrom-a\r\n");
+        screen.feed(&report("/a"));
+        screen.feed(b"cd b\r\n");
+        screen.feed(&report("/b"));
+        screen.feed(b"ls\r\n");
+        for row in 0..26 {
+            screen.feed(format!("b{row:02}\r\n").as_bytes());
+        }
+        assert_eq!(places_of(&screen, "from-a"), here("/a"));
+        assert_eq!(places_of(&screen, "b00"), here("/b"));
+
+        screen.feed(&report("/b"));
+        screen.feed(b"cd c\r\n");
+        screen.feed(&report("/c"));
+        screen.feed(b"ls\r\n");
+        for row in 0..12 {
+            screen.feed(format!("c{row:02}\r\n").as_bytes());
+        }
+        let history = screen.inner.lock().term.grid().history_size();
+        assert_eq!(history, 30, "the limit still holds");
+        assert_eq!(places_of(&screen, "b20"), here("/b"));
+        assert_eq!(places_of(&screen, "c00"), here("/c"));
+    }
+
+    #[test]
+    fn rows_remember_their_directory_through_clear_and_reflow() {
+        let screen = VtScreen::new_with_options(20, 6, None, None, Some(100));
+        for _ in 0..20 {
+            screen.feed(b"filler\r\n");
+        }
+        screen.feed(&report("/a"));
+        screen.feed(b"cd b\r\n");
+        screen.feed(b"\x1b[3J\x1b[H\x1b[2J");
+        screen.feed(&report("/b"));
+        screen.feed(b"a-line-longer-than-ten-columns\r\nfrom-b\r\n");
+        screen.feed(&report("/b"));
+        screen.feed(b"cd c\r\n");
+        screen.feed(&report("/c"));
+        screen.feed(b"from-c\r\n");
+        assert_eq!(places_of(&screen, "from-b"), here("/b"));
+        screen.resize(10, 6, 1, 1).unwrap();
+        assert_eq!(places_of(&screen, "from-b"), here("/b"));
+        assert_eq!(places_of(&screen, "from-c"), here("/c"));
+        screen.resize(40, 6, 1, 1).unwrap();
+        assert_eq!(places_of(&screen, "from-b"), here("/b"));
+        assert_eq!(places_of(&screen, "from-c"), here("/c"));
+    }
+
+    #[test]
+    fn clearing_the_terminal_keeps_rows_and_directories_together() {
+        // `clear` on macOS, Ctrl+L in zsh and bash, and `reset`, each in one piece.
+        for clear in [
+            "\x1b[3J\x1b[H\x1b[2J",
+            "\x1b[H\x1b[2J",
+            "\x1b[H\x1b[J",
+            "\x1bc",
+        ] {
+            let screen = VtScreen::new_with_options(20, 6, None, None, None);
+            let [Place::Here(a)] = here("/a") else {
+                unreachable!()
+            };
+            let [Place::Here(b)] = here("/b") else {
+                unreachable!()
+            };
+            // No reports: only the shell's process says where it is.
+            screen.note_foreground(Foreground::Local, || Some(a.clone()));
+            screen.feed("filler\r\n".repeat(20).as_bytes());
+            screen.note_foreground(Foreground::Local, || Some(a.clone()));
+            screen.feed(b"$ cd b\r\n$ ");
+            screen.note_foreground(Foreground::Local, || Some(b.clone()));
+            screen.feed(format!("ls\r\nold-b\r\n{clear}$ ls\r\nnew-b\r\n").as_bytes());
+            screen.note_foreground(Foreground::Local, || Some(b.clone()));
+            assert_eq!(places_of(&screen, "new-b"), here("/b"), "{clear:?}");
+            if clear.contains("2J") {
+                assert_eq!(places_of(&screen, "old-b"), here("/b"), "{clear:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_remote_shell_is_elsewhere_until_it_ends() {
+        let screen = VtScreen::new_with_options(40, 10, None, None, None);
+        screen.feed(&report("/a"));
+        screen.feed(b"ssh host\r\n");
+        screen.note_foreground(Foreground::Remote, || None);
+        screen.feed(b"motd\r\n");
+        // The far shell may claim to be local too.
+        screen.feed(&report("/far"));
+        screen.feed(b"from-far\r\n");
+        assert_eq!(places_of(&screen, "from-far"), [Place::Elsewhere]);
+        let [Place::Here(home)] = here("/a") else {
+            unreachable!()
+        };
+        screen.note_foreground(Foreground::Local, || Some(home));
+        screen.feed(b"from-home\r\n");
+        assert_eq!(places_of(&screen, "from-home"), here("/a"));
     }
 
     #[test]
@@ -2015,6 +3759,319 @@ mod tests {
         assert_eq!(response, b"\x1b[1;1R");
     }
 
+    fn answering_screen() -> (VtScreen, impl Fn() -> String) {
+        let written: Arc<Mutex<Vec<u8>>> = Arc::default();
+        let sink = Arc::clone(&written);
+        let write_pty: PtyWriteCallback =
+            Arc::new(move |bytes: &[u8]| sink.lock().extend_from_slice(bytes));
+        let screen = VtScreen::new_with_options(80, 24, None, Some(write_pty), None);
+        let answers =
+            move || String::from_utf8(std::mem::take(&mut *written.lock())).expect("text");
+        (screen, answers)
+    }
+
+    #[test]
+    fn a_program_that_crashed_leaves_no_input_modes_to_the_shell() {
+        let (screen, _) = answering_screen();
+        // The shell's own, as fish has at its prompt.
+        screen.feed(b"\x1b]133;A\x07$ \x1b]133;B\x07\x1b[>1u");
+        screen.feed(b"\x1b]133;C\x07\x1b[>31u\x1b[?2048h");
+        assert_eq!(screen.keyboard_flags(), 31);
+        screen.feed(b"\x1b]133;D;139\x07");
+        assert_eq!(screen.keyboard_flags(), 1);
+        assert!(!screen.inner.lock().size_reports);
+    }
+
+    #[test]
+    fn the_main_screen_is_read_behind_the_alternate_one() {
+        let screen = VtScreen::new_with_options(20, 3, None, None, None);
+        screen.feed(b"one\r\ntwo\r\nthree\r\nfour\x1b[?1049h\x1b[2;3Heditor");
+        let text = |rows: Vec<SearchRow>| -> Vec<String> {
+            rows.iter()
+                .map(|row| row.text.trim_end().to_string())
+                .collect()
+        };
+        let before = text(screen.grid_text());
+        assert_eq!(
+            text(screen.main_screen_text()),
+            ["one", "two", "three", "four"]
+        );
+        assert_eq!(text(screen.grid_text()), before);
+        // The program goes on where it was, and the shell after it.
+        screen.feed(b"!");
+        assert!(text(screen.grid_text())[1].ends_with("editor!"));
+        screen.feed(b"\x1b[?1049l$");
+        assert_eq!(
+            text(screen.main_screen_text()),
+            ["one", "two", "three", "four$"]
+        );
+    }
+
+    #[test]
+    fn a_sixel_picture_is_shown_and_moves_the_cursor_to_its_last_row() {
+        let (screen, answers) = answering_screen();
+        screen.resize(80, 24, 10, 20).expect("a size");
+        screen.feed(b"\x1b[3;5H\x1bP0;1q\"1;1;30;60#1;2;100;0;0~");
+        screen.feed(b"-~\x1b\\\x1b[6n");
+        assert_eq!(answers(), "\x1b[5;5R");
+        let shown = screen.image_snapshot(0);
+        assert_eq!(shown.placements.len(), 1);
+        let at = &shown.placements[0];
+        assert_eq!((at.line, at.col, at.columns, at.rows), (2, 4, 3, 3));
+        assert_eq!(screen.screen_text().rows[2].text.trim_end(), "");
+    }
+
+    #[test]
+    fn pictures_that_do_not_get_through_leave_the_cursor_alone() {
+        let (screen, answers) = answering_screen();
+        screen.set_pictures(false);
+        screen.feed(b"\x1b[3;5H\x1bPq#1;2;100;0;0~-~\x1b\\");
+        screen.feed(
+            b"\x1b]1337;File=inline=1;height=3:R0lGODlhAQABAAAAACwAAAAAAQABAAACAkQBADs=\x07\x1b[6n",
+        );
+        assert_eq!(answers(), "\x1b[3;5R");
+        assert!(screen.image_snapshot(0).placements.is_empty());
+    }
+
+    #[test]
+    fn the_copy_mode_goes_up_into_the_history_and_scrolls_with_it() {
+        let screen = VtScreen::new_with_options(20, 3, None, None, None);
+        for number in 0..6 {
+            screen.feed(format!("line {number}\r\n").as_bytes());
+        }
+        let mut mode = screen.copy_mode();
+        assert_eq!(mode.line(), 6);
+        for key in ["k", "V", "k", "k", "k"] {
+            assert!(screen.press_in_copy_mode(&mut mode, key).is_continue());
+        }
+        let selected = screen.selected_in_copy_mode(&mode);
+        assert_eq!((selected.start, selected.end), ((2, 0), (5, 20)));
+        assert_eq!(screen.scrollbar().unwrap().offset, 2);
+        assert!(screen.press_in_copy_mode(&mut mode, "G").is_continue());
+        assert_eq!(mode.line(), 5);
+    }
+
+    #[test]
+    fn composed_text_stands_at_the_cursor_and_stays_in_its_row() {
+        let row = |frame: &TerminalFrame| -> String {
+            let cells = &frame.cells[..usize::from(frame.cols)];
+            cells
+                .iter()
+                .filter(|cell| cell.columns != 0)
+                .map(|cell| match frame.cell_text(cell) {
+                    "" => " ",
+                    text => text,
+                })
+                .collect()
+        };
+        let screen = VtScreen::new_with_options(10, 2, None, None, None);
+        screen.feed(b"$ ab\x1b[D");
+        let FrameUpdate::Changed(frame) = screen.frame(0) else {
+            panic!("no frame");
+        };
+        let composed = frame.composing("\u{4f60}\u{597d}", 1);
+        assert_eq!(row(&composed), "$ a\u{4f60}\u{597d}   ");
+        assert_eq!(composed.cursor.col, 5);
+        let long = frame.composing("abcdefgh", 8);
+        assert_eq!(row(&long), "$abcdefgh ");
+        assert_eq!(long.cursor.col, 9);
+        assert_eq!(row(&frame.composing("", 0)), row(&frame));
+    }
+
+    #[test]
+    fn prompts_are_marked_once_their_command_has_ended() {
+        let (screen, _) = answering_screen();
+        let marks = || match screen.frame(0) {
+            FrameUpdate::Changed(frame) => frame.marks,
+            FrameUpdate::Unchanged { .. } => panic!("a frame"),
+        };
+        let command = |code: &str| {
+            screen.feed(b"\x1b]133;A\x07$ \x1b]133;B\x07x\r\n\x1b]133;C\x07out\r\n");
+            screen.feed(format!("\x1b]133;D;{code}\x07").as_bytes());
+        };
+        command("0");
+        command("1");
+        // Return at an empty prompt runs nothing.
+        screen.feed(b"\x1b]133;A\x07$ \x1b]133;B\x07\r\n\x1b]133;D\x07\x1b]133;A\x07$ ");
+        let mut rows = marks();
+        rows.sort_by_key(|mark| mark.row);
+        assert_eq!(rows.iter().map(|mark| mark.row).collect::<Vec<_>>(), [0, 2]);
+        assert_ne!(rows[0].color, rows[1].color);
+        screen.feed(b"\x1b[?1049h");
+        assert!(marks().is_empty());
+    }
+
+    #[test]
+    fn a_block_has_the_same_columns_of_every_line() {
+        let (screen, _) = answering_screen();
+        screen.feed("one two three\r\n\r\n1\t2\r\nab\u{6f22}cd ef".as_bytes());
+        assert_eq!(screen.text_in_block((0, 3), (4, 7)), "two\r\n\r\n\r\ncd");
+        assert_eq!(
+            screen.text_in_block((2, 3), (0, 9)),
+            "1       2\r\nab\u{6f22}cd ef"
+        );
+    }
+
+    #[test]
+    fn the_older_ways_to_the_alternate_screen_work() {
+        for mode in ["47", "1047"] {
+            let (screen, answers) = answering_screen();
+            screen.feed(format!("main\x1b[?{mode}h").as_bytes());
+            assert!(screen.is_alternate_screen());
+            assert_eq!(screen.screen_text().rows[0].text.trim_end(), "");
+            screen.feed(format!("\x1b[5;7H\x1b[?{mode}$p\x1b[?{mode}l").as_bytes());
+            assert!(!screen.is_alternate_screen());
+            assert_eq!(screen.screen_text().rows[0].text.trim_end(), "main");
+            screen.feed(b"\x1b[6n");
+            assert_eq!(answers(), format!("\x1b[?{mode};1$y\x1b[5;7R"));
+        }
+        let (screen, answers) = answering_screen();
+        screen.feed(b"\x1b[3;4H\x1b[?1048h\x1b[H\x1b[?1048l\x1b[6n");
+        assert_eq!(answers(), "\x1b[3;4R");
+    }
+
+    #[test]
+    fn a_reversed_screen_swaps_the_default_colors() {
+        let (screen, _) = answering_screen();
+        let colors = || {
+            let shown = screen.snapshot();
+            (shown.default_fg, shown.default_bg)
+        };
+        let (fg, bg) = colors();
+        screen.feed(b"\x1b[?5h");
+        assert_eq!(colors(), (bg, fg));
+        screen.feed(b"\x1b[?5l");
+        assert_eq!(colors(), (fg, bg));
+    }
+
+    #[test]
+    fn twenty_one_underlines_twice() {
+        let (screen, _) = answering_screen();
+        screen.feed(b"\x1b[1;21mx\x1b[0;38;5;21my");
+        let inner = screen.inner.lock();
+        let row = &inner.term.grid()[Line(0)];
+        assert!(
+            row[Column(0)]
+                .flags
+                .contains(Flags::BOLD | Flags::DOUBLE_UNDERLINE)
+        );
+        assert!(!row[Column(1)].flags.intersects(Flags::ALL_UNDERLINES));
+    }
+
+    #[test]
+    fn keyboard_modes_are_answered_in_order_and_kept_per_screen() {
+        let (screen, answers) = answering_screen();
+        screen.feed(b"\x1b[?u\x1b[c");
+        assert_eq!(answers(), "\x1b[?0u\x1b[?62;4;22;52c");
+        screen.feed(b"\x1b[>1u\x1b[?");
+        screen.feed(b"u");
+        assert_eq!(answers(), "\x1b[?1u");
+        screen.feed(b"\x1b[?1049h");
+        assert_eq!(screen.keyboard_flags(), 0);
+        screen.feed(b"\x1b[>3u");
+        assert_eq!(screen.keyboard_flags(), 3);
+        screen.feed(b"\x1b[?1049l");
+        assert_eq!(screen.keyboard_flags(), 1);
+        screen.feed(b"\x1b[<u");
+        assert_eq!(screen.keyboard_flags(), 0);
+        // More than the emulator's own stack survives.
+        screen.feed(&b"\x1b[>1u".repeat(5000));
+        assert_eq!(screen.keyboard_flags(), 1);
+        screen.feed(b"\x1bc");
+        assert_eq!(screen.keyboard_flags(), 0);
+        // Restoring the cursor is another sequence.
+        screen.feed(b"\x1b[u");
+        assert_eq!(answers(), "");
+    }
+
+    #[test]
+    fn a_command_keeps_its_text_and_output() {
+        let screen = VtScreen::new_with_options(20, 4, None, None, None);
+        let (root, cwd) = if cfg!(windows) {
+            ("/C:", "C:/tmp")
+        } else {
+            ("", "/tmp")
+        };
+        for (command, output) in [("ls", "a\r\nb\r\n"), ("echo -n x", "x"), ("true", "")] {
+            screen
+                .feed(format!("\x1b]7;file://localhost{root}/tmp\x07\x1b]133;A\x07$ ").as_bytes());
+            screen.feed(format!("{command}\r\n").as_bytes());
+            screen.feed(format!("\x1b]133;C;cmdline_url={command}\x07{output}").as_bytes());
+            screen.feed(b"\x1b]133;D;0\x07");
+        }
+        let blocks = screen.command_blocks();
+        assert_eq!(blocks[1].command.as_deref(), Some("echo -n x"));
+        assert_eq!(blocks[1].cwd.as_deref(), Some(cwd));
+        assert!(blocks[1].started_at.is_some() && blocks[1].duration_ms.is_some());
+        assert_eq!(screen.command_output(Some(1)).as_deref(), Some("a\nb"));
+        // The next prompt is on the same row, and is not output.
+        assert_eq!(screen.command_output(Some(3)).as_deref(), Some("x"));
+        assert_eq!(screen.command_output(None), None);
+        assert!(screen.scroll_to_command(false));
+        assert!(screen.scroll_to_command(true) || screen.scrollbar().unwrap().offset > 0);
+    }
+
+    #[test]
+    fn program_statuses_follow_the_shell() {
+        let (screen, answers) = answering_screen();
+        screen.feed(b"\x1b]7501;?\x1b\\\x1b[c");
+        assert!(answers().starts_with("\x1b]7501;?:states=idle,working"));
+        screen.feed(b"\x1b]7501;state=blocked:kind=question:app=claude-code\x07");
+        let (status, _) = screen.program_status();
+        assert_eq!(status.unwrap().app.as_deref(), Some("claude-code"));
+        let events = screen.drain_events().events;
+        assert!(matches!(
+            events.last().map(|event| &event.kind),
+            Some(TerminalEventKind::ProgramStatus { programs }) if programs.len() == 1
+        ));
+        screen.feed(b"\x1b]133;A\x07");
+        assert_eq!(screen.program_status().0, None);
+        screen.feed(b"\x1b]7501;state=done\x07\x1b]133;A\x07");
+        assert!(screen.program_status().0.is_some());
+        screen.acknowledge_statuses();
+        assert_eq!(screen.program_status().0, None);
+    }
+
+    #[test]
+    fn capability_questions_are_answered_once() {
+        let (screen, answers) = answering_screen();
+        screen.feed(b"\x1b[>q");
+        assert_eq!(
+            answers(),
+            format!("\x1bP>|LingXia {}\x1b\\", env!("CARGO_PKG_VERSION"))
+        );
+        screen.feed(b"\x1b[?2031$p\x1b[?2031h\x1b[?2031$p");
+        assert_eq!(answers(), "\x1b[?2031;2$y\x1b[?2031;1$y");
+        screen.feed(b"\x1b[1;4:3;38;2;1;2;3;44;58;5;9m\x1bP$qm\x1b\\\x1b[4 q\x1bP$q q\x1b\\");
+        assert_eq!(
+            answers(),
+            "\x1bP1$r0;1;4:3;38:2::1:2:3;44;58:5:9m\x1b\\\x1bP1$r4 q\x1b\\"
+        );
+        screen.feed(b"\x1bP+q436F;7878\x1b\\");
+        assert_eq!(answers(), "\x1bP1+r436F=323536\x1b\\\x1bP0+r7878\x1b\\");
+    }
+
+    #[test]
+    fn a_program_that_asked_learns_of_sizes_and_the_color_scheme() {
+        let (screen, answers) = answering_screen();
+        screen.resize(80, 24, 10, 20).unwrap();
+        assert_eq!(answers(), "");
+        screen.feed(b"\x1b[?2048;2031h");
+        assert_eq!(answers(), "\x1b[48;24;80;480;800t");
+        screen.resize(100, 30, 10, 20).unwrap();
+        screen.resize(100, 30, 10, 20).unwrap();
+        assert_eq!(answers(), "\x1b[48;30;100;600;1000t");
+        let theme = |shade: u8| ThemeColors::from_ansi16([128; 3], [shade; 3], [[0; 3]; 16]);
+        screen.set_theme(theme(255));
+        answers();
+        screen.set_theme(theme(250));
+        assert_eq!(answers(), "");
+        screen.set_theme(theme(0));
+        assert_eq!(answers(), "\x1b[?997;1n");
+        screen.feed(b"\x1b[?996n");
+        assert_eq!(answers(), "\x1b[?997;1n");
+    }
+
     #[test]
     fn reports_cell_pixel_size_for_inline_image_clients() {
         let written: Arc<Mutex<Vec<u8>>> = Arc::new(Mutex::new(Vec::new()));
@@ -2038,7 +4095,7 @@ mod tests {
         });
         let screen = VtScreen::new_with_options(80, 24, None, Some(write_pty), None);
 
-        screen.feed(b"\x1bPignored\x1b[16t\x1b\\");
+        screen.feed(b"\x1bPignored[16t\x1b\\");
 
         assert!(written.lock().is_empty());
     }
@@ -2281,27 +4338,33 @@ HEADER\r\n\r\n[image]\r\n\r\n\x1b[2A\
             })
             .expect("image label row");
         let placement = screen.image_snapshot(0).placements.remove(0);
-        let viewport_top = screen.scrollbar().unwrap().offset as i64;
+        let viewport_top = first_row(&screen);
         assert_eq!(placement.line - viewport_top, image_row as i64);
     }
 
     #[test]
-    fn resize_does_not_render_a_physical_image_against_a_reflowed_grid() {
+    fn an_image_stays_with_the_text_around_it_when_the_width_changes() {
         let screen = VtScreen::new_with_options(20, 12, None, None, None);
         screen.resize(20, 12, 8, 16).unwrap();
-        screen.feed(
-            b"HEADER\r\n\r\n\r\n\x1b[2A\x1b_Ga=T,f=32,s=1,v=1,i=91,c=3,r=3,C=1,q=2;/wAA/w==\x1b\\\x1b[2B",
-        );
-        let before = screen.image_snapshot(0);
-        assert_eq!(before.placements.len(), 1);
+        screen.feed(b"thirty columns of text, wrapped\r\nimage:\r\n");
+        screen.feed(b"\x1b_Ga=T,f=32,s=1,v=1,i=91,c=3,r=2,q=2;/wAA/w==\x1b\\\r\nafter");
+        let line = |screen: &VtScreen| screen.image_snapshot(0).placements[0].line;
+        assert_eq!(line(&screen), 3);
 
-        // The application redraw follows SIGWINCH asynchronously. Until its
-        // fresh placement arrives, an old pixel rectangle must not be paired
-        // with the newly reflowed character grid.
-        screen.resize(32, 18, 8, 16).unwrap();
-        let resized = screen.image_snapshot(before.generation);
-        assert!(resized.changed);
-        assert!(resized.placements.is_empty());
+        let generation = screen.image_snapshot(0).generation;
+        screen.resize(40, 12, 8, 16).unwrap();
+        assert!(screen.image_snapshot(generation).changed);
+        assert_eq!(line(&screen), 2);
+        screen.resize(10, 12, 8, 16).unwrap();
+        assert_eq!(line(&screen), 5);
+        screen.resize(10, 5, 8, 16).unwrap();
+        assert_eq!(line(&screen), 5);
+
+        // A full-screen program draws anew.
+        screen.feed(b"\x1b[?1049h\x1b_Ga=T,f=32,s=1,v=1,i=92,c=3,r=2,q=2;/wAA/w==\x1b\\");
+        screen.resize(10, 6, 8, 16).unwrap();
+        let placements = screen.image_snapshot(0).placements;
+        assert!(placements.iter().all(|placement| placement.image_id == 91));
     }
 
     #[test]
@@ -2340,7 +4403,7 @@ HEADER\r\n\r\n[image]\r\n\r\n\x1b[2A\
             })
             .expect("image label row");
         let placement = screen.image_snapshot(0).placements.remove(0);
-        let viewport_top = screen.scrollbar().unwrap().offset as i64;
+        let viewport_top = first_row(&screen);
         assert_eq!(placement.line - viewport_top, label_row as i64 + 1);
     }
 
@@ -2378,7 +4441,7 @@ TITLE\r\n\r\n[image]\r\n{}\x1b[8A\
             })
             .expect("image label row");
         let placement = screen.image_snapshot(0).placements.remove(0);
-        let viewport_top = screen.scrollbar().unwrap().offset as i64;
+        let viewport_top = first_row(&screen);
         assert_eq!(placement.line - viewport_top, label_row as i64 + 1);
     }
 
@@ -2468,7 +4531,10 @@ TITLE\r\n\r\n[image]\r\n{}\x1b[8A\
         assert!(
             kinds.contains(&&TerminalEventKind::CommandFinished {
                 line: 0,
-                exit_code: Some(3)
+                exit_code: Some(3),
+                command: None,
+                cwd: None,
+                duration_ms: None,
             }),
             "command finished with grid line: {kinds:?}"
         );
@@ -2515,6 +4581,56 @@ TITLE\r\n\r\n[image]\r\n{}\x1b[8A\
     }
 
     #[test]
+    fn the_cursor_blinks_if_the_user_or_the_program_wants_it() {
+        let (screen, _) = answering_screen();
+        let blinks = || screen.snapshot().cursor.blinking;
+        assert!(!blinks());
+        screen.feed(b"\x1b[5 q");
+        assert!(blinks());
+        screen.feed(b"\x1b[6 q");
+        assert!(!blinks());
+        screen.feed(b"\x1b[0 q");
+        screen.set_default_cursor(TerminalCursorStyle::Bar, true);
+        assert!(blinks());
+
+        let blink = |ms| cursor_blink(Duration::from_millis(ms));
+        assert_eq!(blink(500), (true, Some(Duration::from_millis(30))));
+        assert_eq!(blink(530), (false, Some(Duration::from_millis(530))));
+        assert_eq!(blink(60_000), (true, None));
+    }
+
+    #[test]
+    fn a_program_can_color_the_cursor_and_ask_which_color_it_has() {
+        let (screen, answers) = answering_screen();
+        assert_eq!(screen.snapshot().cursor.color, 0);
+        screen.feed(b"\x1b]12;#123456\x07\x1b]12;?\x07");
+        assert_eq!(screen.snapshot().cursor.color, 0x123456ff);
+        assert_eq!(answers(), "\x1b]12;rgb:1212/3434/5656\x07");
+        screen.feed(b"\x1b]112\x07");
+        assert_eq!(screen.snapshot().cursor.color, 0);
+    }
+
+    #[test]
+    fn a_word_or_line_is_found_across_the_rows_it_wraps_over() {
+        use TerminalSelectionUnit::{Line, Word};
+        let screen = VtScreen::new_with_options(10, 4, None, None, Some(100));
+        screen.feed("ls src/long/a.rs (x)\r\n".as_bytes());
+        screen.feed("日本 ab\r\nend".as_bytes());
+        // "ls src/lon" and "g/a.rs (x)"
+        assert_eq!(screen.unit_at(0, 0, Word), Some(((0, 0), (0, 2))));
+        assert_eq!(screen.unit_at(0, 5, Word), Some(((0, 3), (1, 6))));
+        assert_eq!(screen.unit_at(1, 2, Word), Some(((0, 3), (1, 6))));
+        assert_eq!(screen.unit_at(1, 7, Word), Some(((1, 7), (1, 8))));
+        assert_eq!(screen.unit_at(0, 2, Word), None);
+        assert_eq!(screen.unit_at(1, 0, Line), Some(((0, 0), (1, 10))));
+        let line = screen.first_line() + 2;
+        assert_eq!(screen.unit_at(line, 1, Word), Some(((line, 0), (line, 4))));
+        assert_eq!(screen.unit_at(line, 5, Word), Some(((line, 5), (line, 7))));
+        assert_eq!(screen.unit_at(line, 0, Line), Some(((line, 0), (line, 10))));
+        assert_eq!(screen.unit_at(99, 0, Word), None);
+    }
+
+    #[test]
     fn command_blocks_follow_semantic_marks() {
         let screen = VtScreen::new_with_options(10, 3, None, None, None);
         screen.feed(b"\x1b]133;A\x07prompt$ \x1b]133;B\x07ls\r\n");
@@ -2544,6 +4660,116 @@ TITLE\r\n\r\n[image]\r\n{}\x1b[8A\
         );
     }
 
+    /// The first visible row, numbered from the start of the session.
+    fn first_row(screen: &VtScreen) -> i64 {
+        let evicted = screen.inner.lock().evicted;
+        evicted + screen.scrollbar().unwrap().offset as i64
+    }
+
+    /// The text on the row a block's prompt is on.
+    fn prompts(screen: &VtScreen) -> Vec<String> {
+        screen
+            .command_blocks()
+            .iter()
+            .map(|block| {
+                screen.text_in_range((block.prompt_line, 0), (block.prompt_line, u16::MAX))
+            })
+            .collect()
+    }
+
+    fn run_command(screen: &VtScreen, name: &str, rows: usize) {
+        screen.feed(format!("\x1b]133;A\x07$ {name}\r\n\x1b]133;C\x07").as_bytes());
+        for row in 0..rows {
+            screen.feed(format!("{name}-{row}\r\n").as_bytes());
+        }
+        screen.feed(b"\x1b]133;D;0\x07");
+    }
+
+    #[test]
+    fn command_blocks_keep_their_rows_past_the_history_limit() {
+        let screen = VtScreen::new_with_options(20, 4, None, None, Some(30));
+        run_command(&screen, "first", 3);
+        run_command(&screen, "second", 10);
+        run_command(&screen, "third", 21);
+        assert_eq!(prompts(&screen), ["$ second", "$ third"]);
+    }
+
+    #[test]
+    fn command_blocks_follow_a_change_of_width_and_an_erased_history() {
+        let screen = VtScreen::new_with_options(20, 4, None, None, None);
+        screen.feed(b"a line that wraps once the terminal is narrow\r\n");
+        run_command(&screen, "first", 3);
+        run_command(&screen, "second", 3);
+        screen.resize(8, 4, 8, 16).unwrap();
+        assert_eq!(prompts(&screen), ["$ first", "$ second"]);
+        screen.feed(b"\x1b[3J");
+        run_command(&screen, "third", 1);
+        assert_eq!(prompts(&screen).last().unwrap(), "$ third");
+    }
+
+    #[test]
+    fn an_image_keeps_its_row_past_the_history_limit() {
+        let screen = VtScreen::new_with_options(20, 4, None, None, Some(10));
+        for row in 0..30 {
+            screen.feed(format!("{row}\r\n").as_bytes());
+        }
+        screen.feed(b"\x1b_Ga=T,f=32,s=1,v=1,i=9,c=1,r=1,C=1;/wAA/w==\x1b\\image\r\nnext\r\nlast");
+        let FrameUpdate::Changed(frame) = screen.frame(0) else {
+            panic!("a first frame");
+        };
+        let placement = screen.image_snapshot(0).placements[0].clone();
+        let line = placement.line - frame.first_line;
+        assert_eq!(screen.text_in_range((line, 0), (line, 20)), "image");
+    }
+
+    #[test]
+    fn an_image_at_the_bottom_scrolls_and_leaves_the_cursor_after_it() {
+        let screen = VtScreen::new_with_options(20, 4, None, None, None);
+        screen.feed(b"1\r\n2\r\n3\r\n\x1b_Ga=T,f=32,s=1,v=1,i=9,c=2,r=3;/wAA/w==\x1b\\x");
+        let snapshot = screen.image_snapshot(0);
+        let first = screen.scrollbar().unwrap().offset as i64;
+        let placement = &snapshot.placements[0];
+        assert!(placement.line >= first, "the whole image is on the screen");
+        assert!(placement.line + i64::from(placement.rows) <= first + 4);
+        screen.feed(b"\x1bc");
+        assert!(screen.image_snapshot(0).placements.is_empty());
+    }
+
+    #[test]
+    fn a_command_ends_once() {
+        let screen = VtScreen::new_with_options(20, 4, None, None, None);
+        screen.feed(b"\x1b]133;A\x07$ \x1b]133;C\x07x\r\n");
+        // Fish's own mark, then the script's.
+        screen.feed(b"\x1b]133;D;3\x07\x1b]133;D;0\x07\x1b]133;A\x07\x1b]133;A\x07$ ");
+        let ended: Vec<_> = screen
+            .drain_events()
+            .events
+            .into_iter()
+            .filter_map(|event| match event.kind {
+                TerminalEventKind::CommandFinished { exit_code, .. } => Some(exit_code),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(ended, [Some(3)]);
+        let blocks = screen.command_blocks();
+        assert_eq!(blocks.first().unwrap().exit_code, Some(3));
+    }
+
+    #[test]
+    fn a_cell_keeps_a_bounded_number_of_combining_characters() {
+        let screen = VtScreen::new_with_options(10, 2, None, None, None);
+        screen.feed("e\u{301}\u{302} \x1b[4mx".as_bytes());
+        screen.feed("\u{301}".repeat(100_000).as_bytes());
+        let marks = |col| {
+            let inner = screen.inner.lock();
+            inner.term.grid()[Line(0)][Column(col)]
+                .zerowidth()
+                .map_or(0, <[char]>::len)
+        };
+        assert_eq!(marks(0), 2);
+        assert!(marks(2) < COMBINING_CHECK_CHARS + HISTORY_CHECK_BYTES);
+    }
+
     #[test]
     fn osc8_hyperlinks_reach_cells_and_ranges() {
         let screen = VtScreen::new_with_options(20, 2, None, None, None);
@@ -2557,11 +4783,40 @@ TITLE\r\n\r\n[image]\r\n{}\x1b[8A\
         assert_eq!(linked.len(), 9, "'link text' cells carry the URI");
         assert_eq!(linked[0].hyperlink.as_deref(), Some("https://example.com"));
 
-        let ranges = screen.screen_hyperlinks();
-        assert_eq!(ranges.len(), 1);
-        assert_eq!(ranges[0].0, 0, "screen row 0 as absolute line");
-        assert_eq!((ranges[0].1, ranges[0].2), (0, 9));
-        assert_eq!(ranges[0].3, "https://example.com");
+        let probe = screen.link_probe(0, 5).expect("a cell with text");
+        assert_eq!(
+            probe.declared,
+            Some(("https://example.com".to_string(), 0..9))
+        );
+        let probe = screen.link_probe(0, 12).expect("a cell with text");
+        assert_eq!(probe.declared, None);
+    }
+
+    #[test]
+    fn a_link_probe_joins_wrapped_rows_in_scrollback() {
+        let screen = VtScreen::new_with_options(10, 2, None, None, None);
+        screen.feed("中 https://example.com/long  \r\nnext\r\nlast".as_bytes());
+        // The URL runs over rows 0 to 2, two of them above the screen.
+        for (line, col) in [(0, 5), (1, 0), (2, 2)] {
+            let link = screen.link_probe(line, col).unwrap().resolve().unwrap();
+            assert_eq!(
+                link.target,
+                crate::TerminalLinkTarget::Url {
+                    scheme: "https".to_string(),
+                    url: "https://example.com/long".to_string(),
+                }
+            );
+            let spans: Vec<_> = link
+                .spans
+                .iter()
+                .map(|span| (span.line, span.start_col, span.end_col))
+                .collect();
+            assert_eq!(spans, [(0, 3, 10), (1, 0, 10), (2, 0, 7)]);
+        }
+        // Both halves of a wide character are that character; blanks past the text are nothing.
+        assert_eq!(screen.link_probe(0, 1).unwrap().at, 0);
+        assert!(screen.link_probe(3, 8).is_none());
+        assert!(screen.link_probe(9, 0).is_none());
     }
 
     #[test]
@@ -2652,6 +4907,32 @@ TITLE\r\n\r\n[image]\r\n{}\x1b[8A\
 
         screen.feed(b"\x1b]9;4;0;\x07");
         assert_eq!(screen.activity().progress, TerminalProgress::default());
+    }
+
+    #[test]
+    fn reported_progress_is_the_status_of_a_program_that_has_no_other() {
+        let (screen, _) = answering_screen();
+        let shown = || {
+            let status = screen.program_status().0;
+            status.map(|status| (status.state, status.progress))
+        };
+        screen.feed(b"\x1b]133;C\x07");
+        assert_eq!(shown(), None, "a command alone reports nothing");
+        let before = screen.program_status().1;
+        screen.feed(b"\x1b]9;4;1;40\x07");
+        assert_eq!(shown(), Some((ProgramState::Working, Some(40))));
+        assert!(screen.program_status().1 > before);
+        screen.feed(b"\x1b]9;4;2\x07");
+        assert_eq!(shown(), Some((ProgramState::Error, None)));
+        screen.feed(b"\x1b]133;D;1\x07");
+        assert_eq!(shown(), None);
+
+        // Without shell integration it does not stay for ever.
+        screen.feed(b"\x1b]9;4;1;40\x07");
+        let before = screen.program_status().1;
+        screen.inner.lock().progress_at = Instant::now() - Duration::from_secs(20);
+        assert_eq!(shown(), None);
+        assert!(screen.program_status().1 > before);
     }
 
     #[test]

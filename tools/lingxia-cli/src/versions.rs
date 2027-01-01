@@ -213,8 +213,11 @@ mod tests {
             assert_eq!(manifest["version"], LIULI_VERSION, "@liulidesign/{package}");
         }
         let readme = std::fs::read_to_string(packages.join("core/README.md")).unwrap();
-        let install = format!("npm install @liulidesign/core@{}\n", liuli_range());
-        assert!(readme.contains(&install), "core/README.md: {install}");
+        let install = format!("npm install @liulidesign/core@{}", liuli_range());
+        assert!(
+            readme.lines().any(|line| line == install),
+            "core/README.md: {install}"
+        );
         assert_eq!(liuli_range(), minor_tilde_range(LIULI_VERSION));
     }
 

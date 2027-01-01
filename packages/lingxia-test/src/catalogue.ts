@@ -155,7 +155,7 @@ export const AUTOMATION_API = [
 ] as const;
 export const PLUGIN_DRIVER_API = ['closeAllNative', 'closeNative', 'embedWebFlow', 'openNative'] as const;
 export const SHELL_DRIVER_API = ['pins', 'setPin', 'reorderPins'] as const;
-export const TERMINAL_DRIVER_API = ['input', 'newTab', 'setMaximized', 'snapshot', 'split'] as const;
+export const TERMINAL_DRIVER_API = ['closePane', 'input', 'newTab', 'read', 'run', 'setMaximized', 'snapshot', 'split', 'waitForCommand'] as const;
 export const LXAPP_DRIVER_API = ['clock', 'dialogs', 'eval', 'feedback', 'info', 'mock', 'nav', 'network', 'page', 'pages', 'profile', 'setAsideCollapsed', 'surfaceLayout', 'system'] as const;
 export const MOCK_DRIVER_API = ['reset', 'use'] as const;
 export const CLOCK_DRIVER_API = ['install', 'runAll', 'setSystemTime', 'tick', 'uninstall'] as const;

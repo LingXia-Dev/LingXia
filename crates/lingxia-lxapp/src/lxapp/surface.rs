@@ -46,6 +46,8 @@ pub(crate) struct WindowSurfaceController {
     /// The page the host configuration declares for the lxapp of a main, by its appid.
     declared_starts: std::sync::Mutex<HashMap<String, String>>,
     managed_surface_serializers: ManagedSurfaceSerializers,
+    /// The keys of native surfaces the platform is making, which join the graph once it has.
+    keys_being_opened: std::sync::Mutex<HashMap<String, String>>,
     platform: std::sync::Arc<Platform>,
     next_native_surface_id: AtomicU64,
     last_published_active_main: std::sync::Mutex<Option<String>>,
@@ -330,6 +332,7 @@ pub(crate) fn window_controller(
                 native_declarations: std::sync::Mutex::new(HashMap::new()),
                 declared_starts: Default::default(),
                 managed_surface_serializers: ManagedSurfaceSerializers::default(),
+                keys_being_opened: Default::default(),
                 platform: runtime.clone(),
                 next_native_surface_id: AtomicU64::new(1),
                 last_published_active_main: std::sync::Mutex::new(None),
@@ -449,6 +452,7 @@ impl WindowSurfaceController {
             }
         };
         let edge = surface.placement.edge.map(surface_edge_name);
+        let _key = instance_key.map(|key| KeyBeingOpened::new(self, &surface.id, key));
         self.platform
             .ensure_managed_surface_provider(ManagedSurfaceProviderRequest {
                 surface_id: surface.id.clone(),
@@ -2213,6 +2217,45 @@ impl SurfaceRecord {
     pub(crate) fn keeps_drag_strip(&self, host: host_class::HostClass) -> bool {
         self.chrome == WindowChrome::Full
             && (self.kind == SurfaceKind::Window || host == host_class::HostClass::Desktop)
+    }
+}
+
+/// Keeps the key of a native surface until it is dropped.
+struct KeyBeingOpened<'a> {
+    controller: &'a WindowSurfaceController,
+    surface_id: String,
+}
+
+impl<'a> KeyBeingOpened<'a> {
+    fn new(controller: &'a WindowSurfaceController, surface_id: &str, key: &str) -> Self {
+        let mut keys = controller.keys_being_opened.lock().unwrap();
+        keys.insert(surface_id.to_string(), key.to_string());
+        drop(keys);
+        Self {
+            controller,
+            surface_id: surface_id.to_string(),
+        }
+    }
+}
+
+impl Drop for KeyBeingOpened<'_> {
+    fn drop(&mut self) {
+        let mut keys = self.controller.keys_being_opened.lock().unwrap();
+        keys.remove(&self.surface_id);
+    }
+}
+
+/// The `key` a native surface is opened with, also while the platform still makes it.
+pub fn shell_surface_key(surface_id: &str) -> Option<String> {
+    let platform = super::get_platform()?;
+    let controller = window_controller(PRIMARY_WINDOW, &platform);
+    match controller.surface_content(surface_id) {
+        Some(lingxia_surface::SurfaceContent::Native { instance_key, .. }) => instance_key,
+        Some(_) => None,
+        None => {
+            let keys = controller.keys_being_opened.lock().unwrap();
+            keys.get(surface_id).cloned()
+        }
     }
 }
 

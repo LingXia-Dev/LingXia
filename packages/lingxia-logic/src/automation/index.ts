@@ -279,10 +279,18 @@ export interface TerminalSurfaceRef {
   surface: string;
 }
 
+/** Names a pane of a terminal surface. */
+export interface TerminalPaneRef extends TerminalSurfaceRef {
+  /** The pane, from `snapshot`; the focused one when absent. */
+  paneId?: string;
+}
+
 /** One terminal pane as the native host laid it out. */
 export interface TerminalPaneSnapshot {
   /** Stable id of the pane. */
   paneId: string;
+  /** The terminal session behind it; 0 until it starts. */
+  session: number;
   /** Whether the pane has focus within its tab. */
   active: boolean;
   /** Whether the pane is on screen. */
@@ -421,7 +429,7 @@ export interface TerminalDriver {
    */
   snapshot(options: TerminalSurfaceRef): Promise<TerminalWorkspaceSnapshot>;
   /**
-   * Send text to the focused pane, as if typed into its PTY.
+   * Send text to a pane, as if typed into its PTY.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
    * @throws {E_NOT_SUPPORTED} The host has no native terminal.
    * @throws {E_NOT_FOUND} No terminal is on `surface`.
@@ -448,10 +456,116 @@ export interface TerminalDriver {
    * @throws {E_NOT_FOUND} No terminal is on `surface`.
    */
   setMaximized(options: TerminalMaximizeOptions): Promise<TerminalWorkspaceSnapshot>;
+  /**
+   * Read a pane's text, and what runs in it.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_NOT_SUPPORTED} The host has no native terminal.
+   * @throws {E_NOT_FOUND} No terminal is on `surface`, or it has no such pane.
+   */
+  read(options: TerminalReadOptions): Promise<TerminalText>;
+  /**
+   * Type a command at a pane's prompt and wait for it to end. A command that fails still
+   * resolves: check `exitCode`. Needs a shell with integration: bash, zsh, fish or PowerShell.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_NOT_SUPPORTED} The host has no native terminal.
+   * @throws {E_NOT_FOUND} No terminal is on `surface`, or it has no such pane.
+   * @throws {E_INVALID_STATE} Another command is still running.
+   * @throws {E_TIMEOUT} No prompt appeared, or the command did not end, within `timeoutMs`.
+   */
+  run(options: TerminalRunOptions): Promise<TerminalCommandResult>;
+  /**
+   * Wait for the command a pane is running; the last one is reported when none is.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_NOT_SUPPORTED} The host has no native terminal.
+   * @throws {E_NOT_FOUND} No terminal is on `surface`, or it has no such pane.
+   * @throws {E_INVALID_STATE} No command has run in the pane.
+   * @throws {E_TIMEOUT} The command did not end within `timeoutMs`.
+   */
+  waitForCommand(options: TerminalWaitOptions): Promise<TerminalCommandResult>;
+  /**
+   * Close a pane without asking, and its tab with the last pane. What runs in it ends.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_NOT_SUPPORTED} The host has no native terminal.
+   * @throws {E_NOT_FOUND} No terminal is on `surface`, or it has no such pane.
+   */
+  closePane(options: TerminalPaneRef): Promise<void>;
+}
+
+/** Options of `read`. */
+export interface TerminalReadOptions extends TerminalPaneRef {
+  /**
+   * Read everything the pane keeps, not only what is on screen.
+   * @default false
+   */
+  scrollback?: boolean;
+}
+
+/** What a program in a terminal says it is doing (OSC 7501). */
+export interface TerminalProgramStatus {
+  /** A path such as `build/test`; empty for the program itself. */
+  id: string;
+  /** What it is doing; `blocked` waits for the user. */
+  state: 'idle' | 'working' | 'done' | 'blocked' | 'error';
+  /** What a blocked program waits for. */
+  blockedOn?: 'permission' | 'question' | 'auth';
+  /** Percent done. */
+  progress?: number;
+  /** Stable name of the program, such as `cargo`. */
+  app?: string;
+  /** Label of this part of its work. */
+  title?: string;
+  /** What it does, waits for or finished. */
+  message?: string;
+}
+
+/** A pane's text. */
+export interface TerminalText {
+  /** Its rows joined with `\n`, without trailing blank ones. */
+  text: string;
+  /** The shell's directory, or `null` when it is not known. */
+  cwd: string | null;
+  /** The program in front of the shell, or `null` at a prompt. */
+  running: string | null;
+  /** What its programs say they are doing. */
+  programs: readonly TerminalProgramStatus[];
+}
+
+/** Options of `run`. */
+export interface TerminalRunOptions extends TerminalPaneRef {
+  /** One line, without the Enter. */
+  command: string;
+  /**
+   * Longest wait for the command to end.
+   * @default 30000
+   */
+  timeoutMs?: number;
+}
+
+/** Options of `waitForCommand`. */
+export interface TerminalWaitOptions extends TerminalPaneRef {
+  /**
+   * Longest wait for the command to end.
+   * @default 30000
+   */
+  timeoutMs?: number;
+}
+
+/** A command that ended. */
+export interface TerminalCommandResult {
+  /** What it printed. */
+  output: string;
+  /** What was typed, when the shell says so. */
+  command?: string;
+  /** The directory it ran in. */
+  cwd?: string;
+  /** Its exit code, when the shell says so. */
+  exitCode?: number;
+  /** How long it ran. */
+  durationMs?: number;
 }
 
 /** Options of `input`. */
-export interface TerminalInputOptions extends TerminalSurfaceRef {
+export interface TerminalInputOptions extends TerminalPaneRef {
   /** Text to send; `\r` is Enter. */
   text: string;
 }
