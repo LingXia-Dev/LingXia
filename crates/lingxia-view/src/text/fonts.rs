@@ -11,6 +11,7 @@ use std::sync::OnceLock;
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SystemFonts {
     fallbacks: Vec<(String, String)>,
+    ui_sans: Vec<String>,
     monospace: Option<String>,
     /// Face files the system collection may not expose, registered before the fallbacks.
     files: Vec<std::path::PathBuf>,
@@ -143,6 +144,12 @@ impl SystemFonts {
         }
     }
 
+    /// Prefer the first installed family for system UI and unthemed sans text.
+    pub fn with_ui_sans(mut self, names: &[&str]) -> Self {
+        self.ui_sans = names.iter().map(|name| (*name).to_owned()).collect();
+        self
+    }
+
     fn apply(&self, collection: &mut Collection) {
         let mut by_postscript: std::collections::HashMap<String, parley::fontique::FamilyId> =
             Default::default();
@@ -191,6 +198,19 @@ impl SystemFonts {
         });
         let chain: Vec<_> = faces.chain(named).map(|(l, id)| (l.clone(), id)).collect();
         let mut generics: Vec<(GenericFamily, Vec<parley::fontique::FamilyId>)> = Vec::new();
+        if let Some(face) = self
+            .ui_sans
+            .iter()
+            .find_map(|name| collection.family_by_name(name))
+        {
+            for family in [
+                GenericFamily::SansSerif,
+                GenericFamily::SystemUi,
+                GenericFamily::UiSansSerif,
+            ] {
+                generics.push((family, vec![face.id()]));
+            }
+        }
         for (family, face) in &self.generics {
             let Some(id) = by_postscript.get(face).copied() else {
                 log::warn!(target: "lingxia_view", "VIEW_FONT: no face {face} for {family:?}");

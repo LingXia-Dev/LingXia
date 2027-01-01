@@ -307,6 +307,33 @@ fn outlined_run_cost() {
     );
 }
 
+#[test]
+fn ui_sans_prefers_the_first_installed_family_and_keeps_the_old_fallback() {
+    let mut collection = Collection::new(CollectionOptions {
+        shared: false,
+        system_fonts: false,
+    });
+    let [first, second] = [
+        include_bytes!("../session/tests/wide.ttf").to_vec(),
+        include_bytes!("../session/tests/star.ttf").to_vec(),
+    ]
+    .map(|data| collection.register_fonts(Blob::new(std::sync::Arc::new(data)), None)[0].0);
+    let preferred = collection.family_name(first).unwrap().to_owned();
+    let fallback = collection.family_name(second).unwrap().to_owned();
+    let sans = GenericFamily::SansSerif;
+    collection.set_generic_families(sans, std::iter::once(second));
+    SystemFonts::default()
+        .with_ui_sans(&["Missing", &preferred, &fallback])
+        .apply(&mut collection);
+    assert_eq!(
+        collection.generic_families(sans).collect::<Vec<_>>(),
+        [first, second]
+    );
+    for family in [GenericFamily::SystemUi, GenericFamily::UiSansSerif] {
+        assert_eq!(collection.generic_families(family).next(), Some(first));
+    }
+}
+
 /// A generic family named by file is the default face where no system collection has one.
 #[test]
 fn a_generic_family_by_file_is_the_default_face() {
