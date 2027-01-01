@@ -12,7 +12,7 @@ categories = ["gui", "os::windows-apis"]
 
 [features]
 # Batteries-included by default so `cargo add lingxia-windows-sdk` just works.
-default = ["standard", "webview"]
+default = ["standard", "webview", "gpu"]
 
 # Tier 0 — implement your own `WindowsHostBackend` against the contracts.
 # No view components, no runtime facade, no default shell.
@@ -35,6 +35,10 @@ webview = [
     "lxapp?/webview",
     "lingxia?/webview",
 ]
+
+# The GPU renderer for View pages; without it the CPU draws them. `lingxia-cli` names the
+# runtime's own `lingxia/windows-gpu`, from `windows.gpu` in `lingxia.yaml`.
+gpu = ["lingxia?/windows-gpu"]
 
 # Tier 1 (advanced mode) — embeddable view components + native capabilities,
 # mounted into a caller-provided `WindowsHostBackend`. Deliberately does NOT
@@ -92,7 +96,7 @@ terminal-runtime = [
     "shell-chrome",
     "dep:lingxia-terminal",
     "dep:lingxia-terminal-config",
-    "lingxia-view/gpu",
+    "gpu",
     "lingxia/terminal-runtime",
 ]
 webview-input = ["webview", "lingxia?/webview-input"]
