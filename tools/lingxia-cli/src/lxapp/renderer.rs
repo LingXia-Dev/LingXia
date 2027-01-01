@@ -69,12 +69,11 @@ fn page_paths(manifest: &Value) -> Vec<&str> {
         .unwrap_or_default()
 }
 
-/// The View modules (`.tsx`/`.jsx`) of the source manifest's pages, in page order.
+/// The View modules (`.tsx`/`.jsx`) of the manifest's pages, listed or discovered, in page order.
 pub(crate) fn page_views(root: &Path) -> Vec<PathBuf> {
-    let Some(manifest) = fs::read_to_string(root.join("lxapp.json"))
-        .or_else(|_| fs::read_to_string(root.join("lxplugin.json")))
-        .ok()
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+    let Some(manifest) = ["lxapp.json", "lxplugin.json"]
+        .into_iter()
+        .find_map(|name| super::project::read_manifest(root, name).ok())
     else {
         return Vec::new();
     };

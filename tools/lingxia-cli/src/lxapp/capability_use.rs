@@ -281,7 +281,14 @@ impl<'a> Visit<'a> for Finder {
 
     fn visit_import_declaration(&mut self, it: &ImportDeclaration<'a>) {
         if let Some(from) = it.source.value.as_str() {
-            if !it.import_kind.is_type() {
+            // `import { type Props }` is gone from the built page, and what it names with it.
+            let mut names = it.specifiers.iter().flatten().peekable();
+            let only_types = names.peek().is_some()
+                && names.all(|name| {
+                    matches!(name, ImportDeclarationSpecifier::ImportSpecifier(name)
+                        if name.import_kind.is_type())
+                });
+            if !it.import_kind.is_type() && !only_types {
                 self.import(from);
             }
             let bare = !from.starts_with('.') && !from.starts_with('/');
@@ -392,6 +399,41 @@ mod tests {
             ("card.tsx", "export const Card = () => <webview/>;"),
         ]);
         assert!(webview_use(dir.path()).unwrap().is_some());
+    }
+
+    #[test]
+    fn the_pages_of_a_source_lxapp_are_discovered() {
+        let dir = lxapp(&[
+            ("lxapp.json", r#"{"appId":"demo"}"#),
+            (
+                "pages/home/index.tsx",
+                "export function render() {\n  return <page><canvas context=\"webgpu\"/></page>;\n}",
+            ),
+        ]);
+        let used = gpu_use(dir.path());
+        assert_eq!(used.webgpu.as_deref(), Some("pages/home/index.tsx:2"));
+    }
+
+    #[test]
+    fn a_page_shows_nothing_of_a_module_it_takes_only_types_from() {
+        let uses = |import: &str| {
+            let page = format!("{import}\nexport function render() {{ return <page/>; }}");
+            let dir = lxapp(&[
+                ("lxapp.json", r#"{"appId":"demo"}"#),
+                ("pages/home/index.tsx", &page),
+                (
+                    "shared/card.tsx",
+                    "export type Props = {};\nexport function Card() { return <webview src=\"https://a.example\"/>; }",
+                ),
+            ]);
+            webview_use(dir.path()).unwrap().is_some()
+        };
+        assert!(!uses("import { type Props } from '../../shared/card';"));
+        assert!(!uses("import type { Props } from '../../shared/card';"));
+        assert!(uses(
+            "import { Card, type Props } from '../../shared/card';"
+        ));
+        assert!(uses("import '../../shared/card';"));
     }
 
     #[test]
