@@ -84,9 +84,9 @@ fn app_id(dist: &Path) -> String {
         .unwrap_or_else(|| dist.display().to_string())
 }
 
-/// The View contract of each `lingxia-view` the host crate's build resolves, with its source: the
-/// pinned checkout, a local override or the registry, as cargo itself would build it.
-fn host_contracts(native_dir: &Path, crates: HostCrates) -> Result<Vec<(ViewWire, PathBuf)>> {
+/// `cargo metadata` of the host crate: the pinned checkout, a local override or the registry, as
+/// cargo itself would build it.
+pub(crate) fn host_metadata(native_dir: &Path, crates: HostCrates) -> Result<serde_json::Value> {
     let mut command = Command::new("cargo");
     command.args(["metadata", "--color", "never", "--format-version", "1"]);
     if crates == HostCrates::AsLocked {
@@ -103,13 +103,17 @@ fn host_contracts(native_dir: &Path, crates: HostCrates) -> Result<Vec<(ViewWire
     }
     if !output.status.success() {
         bail!(
-            "cargo metadata for {} failed, so its View contract is unknown: {}",
+            "cargo metadata for {} failed, so what it builds with is unknown: {}",
             native_dir.display(),
             String::from_utf8_lossy(&output.stderr).trim()
         );
     }
-    let metadata: serde_json::Value =
-        serde_json::from_slice(&output.stdout).context("parse cargo metadata")?;
+    serde_json::from_slice(&output.stdout).context("parse cargo metadata")
+}
+
+/// The View contract of each `lingxia-view` the host crate's build resolves, with its source.
+fn host_contracts(native_dir: &Path, crates: HostCrates) -> Result<Vec<(ViewWire, PathBuf)>> {
+    let metadata = host_metadata(native_dir, crates)?;
     let mut contracts = Vec::new();
     for package in metadata["packages"].as_array().into_iter().flatten() {
         if package["name"] != "lingxia-view" {

@@ -898,12 +898,15 @@ fn library_route_crates(
 ) -> Result<MetadataScan> {
     let manifest = crate_dir.join("Cargo.toml");
     let declared = declared_features(&manifest)?;
-    // The Windows SDK's features belong to the Windows executable, not this crate.
+    // The Windows SDK's features belong to the Windows executable, not this crate; a GPU switch
+    // adds no route, and an older crate does not have it.
     let features: Vec<&str> = features
         .iter()
         .map(String::as_str)
         .filter(|feature| match feature.split_once('/') {
-            Some((krate, _)) => krate != "lingxia-windows-sdk",
+            Some((krate, _)) => {
+                krate != "lingxia-windows-sdk" && !crate::native_features::is_gpu_switch(feature)
+            }
             None => declared.contains(*feature),
         })
         .collect();

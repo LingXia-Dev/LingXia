@@ -47,7 +47,7 @@ mod sync;
 mod tests;
 mod ui;
 mod view_contract;
-pub(crate) use view_contract::HostCrates;
+pub(crate) use view_contract::{HostCrates, host_metadata};
 
 /// The folder a `path` of `lingxia.yaml` names. Its real path: builds count and compare the parts of
 /// file names under it, and a `..` left in the middle puts both off.

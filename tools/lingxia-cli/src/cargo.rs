@@ -2,6 +2,8 @@
 //! feature set, pinned source and build-graph check for all platforms. A platform adds only
 //! its toolchain environment.
 
+use crate::host_assets::{HostCrates, host_metadata};
+use crate::native_features;
 use crate::platform::doctor::command_version_line;
 use crate::platform::{BuildConfig, BuildProfile, resolve_cargo_target_dir};
 use anyhow::{Context, Result, anyhow};
@@ -274,7 +276,27 @@ impl<'a> HostBuild<'a> {
         self.manifest.parent().unwrap_or(Path::new("."))
     }
 
-    fn command(&self) -> Command {
+    /// The `--features` list, fitted to the crates the project resolves.
+    fn fitted_features(&self) -> Result<Vec<String>> {
+        let features = self.cargo_features();
+        let without_gpu = self.tuning.cpu_raster && self.platform != "android";
+        if !native_features::needs_crates(&features, without_gpu) {
+            return Ok(features);
+        }
+        // Unreadable crates fail the build itself, with cargo's own words.
+        match host_metadata(self.working_dir(), HostCrates::Resolve) {
+            Ok(crates) => {
+                native_features::fit_to_crates(features, &crates, self.platform, without_gpu)
+            }
+            Err(_) => Ok(features),
+        }
+    }
+
+    fn cargo_features(&self) -> Vec<String> {
+        native_features::cargo_features(&self.features, self.platform)
+    }
+
+    fn command(&self, features: &[String]) -> Command {
         let mut cmd = Command::new("cargo");
         match self.artifact {
             Artifact::Lib { crate_type, .. } => {
@@ -309,7 +331,6 @@ impl<'a> HostBuild<'a> {
         for config in profile_overrides(self.profile, self.tuning, &app_tuned) {
             cmd.arg("--config").arg(config);
         }
-        let features = crate::native_features::cargo_features(&self.features, self.platform);
         if !features.is_empty() {
             cmd.arg("--features").arg(features.join(","));
         }
@@ -318,7 +339,7 @@ impl<'a> HostBuild<'a> {
 
     /// Runs the build; `toolchain` sets the platform's compiler environment.
     pub fn run(self, toolchain: impl FnOnce(&mut Command)) -> Result<()> {
-        let mut cmd = self.command();
+        let mut cmd = self.command(&self.fitted_features()?);
         crate::pin::overrides::apply(&mut cmd, self.working_dir())?;
         toolchain(&mut cmd);
         if let Artifact::Lib {
@@ -714,7 +735,7 @@ mod tests {
             package: None,
         };
         let args = command_args(
-            &host_build(BuildProfile::Debug, Some("aarch64-linux-android"), lib).command(),
+            &host_build(BuildProfile::Debug, Some("aarch64-linux-android"), lib).command(&[]),
         );
         assert_eq!(
             args[..7],
@@ -747,7 +768,7 @@ mod tests {
                 Some("aarch64-unknown-linux-ohos"),
                 lib,
             )
-            .command(),
+            .command(&[]),
         );
         assert!(args.windows(2).any(|w| w == ["-p", "native"]));
         assert!(args.iter().any(|a| a == "--release"));
@@ -755,7 +776,7 @@ mod tests {
 
     #[test]
     fn an_executable_build_is_a_cargo_build_for_this_machine() {
-        let args = command_args(&host_build(BuildProfile::Debug, None, Artifact::Bin).command());
+        let args = command_args(&host_build(BuildProfile::Debug, None, Artifact::Bin).command(&[]));
         assert_eq!(args[..3], ["build", "--manifest-path", "native/Cargo.toml"]);
         assert!(!args.iter().any(|a| a == "--target" || a == "rustc"));
     }
@@ -806,7 +827,7 @@ mod tests {
                 cpu_build.tuning.cpu_raster,
                 "{platform} pure-CPU build must enable cpu_raster"
             );
-            let args = command_args(&cpu_build.command());
+            let args = command_args(&cpu_build.command(&[]));
             assert!(
                 args.iter()
                     .any(|a| a == "profile.release.package.vello_cpu.opt-level=3")
