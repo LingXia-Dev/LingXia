@@ -377,6 +377,10 @@ mod bridge {
         #[swift_bridge(swift_name = "gpuOverlayWindowClosed")]
         fn gpu_overlay_window_closed(window: u64);
 
+        // Window number `window` left the screen for another one; its overlay stays with it.
+        #[swift_bridge(swift_name = "gpuOverlayWindowReplaced")]
+        fn gpu_overlay_window_replaced(window: u64);
+
         // The page under overlay `token` covers this box of it, each a share of its size.
         #[swift_bridge(swift_name = "gpuOverlayPlace")]
         fn gpu_overlay_place(token: i64, x: f32, y: f32, width: f32, height: f32);
@@ -615,6 +619,13 @@ fn gpu_overlay_presents(app_id: &str, window: u64, touched: bool) {
 fn gpu_overlay_window_closed(window: u64) {
     #[cfg(feature = "standard")]
     overlay::window_closed(window);
+    #[cfg(not(feature = "standard"))]
+    let _ = window;
+}
+
+fn gpu_overlay_window_replaced(window: u64) {
+    #[cfg(feature = "standard")]
+    overlay::window_replaced(window);
     #[cfg(not(feature = "standard"))]
     let _ = window;
 }

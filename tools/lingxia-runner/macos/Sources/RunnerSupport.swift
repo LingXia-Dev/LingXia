@@ -342,6 +342,7 @@ enum RunnerFront {
 
     static func show(_ window: NSWindow?) {
         guard let window else { return }
+        defer { LingxiaRunnerSPI.GpuPage.shown(window) }
         let launching = !launched
         launched = true
         if NSApp.isActive || (launching && !launchInactive) {

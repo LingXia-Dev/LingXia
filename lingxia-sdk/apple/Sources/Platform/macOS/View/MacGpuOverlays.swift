@@ -34,6 +34,9 @@ public enum GpuOverlays {
     /// `window` went for good without `close()`, which posts no notification.
     @MainActor static func closed(_ window: NSWindow) { tracker.closed(window) }
 
+    /// `window` went off screen and another shows its lxapp: toasts and dialogs go there.
+    @MainActor static func replaced(_ window: NSWindow) { tracker.replaced(window) }
+
     /// The shell window, or with none (a custom host) the window showing the host's pages.
     @MainActor private static func isShell(_ window: NSWindow) -> Bool {
         if let shell = macOSLxApp.activeShell() { return shell.window === window }
@@ -127,6 +130,12 @@ final class GpuPresentationTracker: NSObject {
     func closed(_ window: NSWindow) {
         seen.remove(window.windowNumber)
         gpuOverlayWindowClosed(UInt64(max(window.windowNumber, 0)))
+    }
+
+    /// Shown again, it is seen as a new window.
+    func replaced(_ window: NSWindow) {
+        seen.remove(window.windowNumber)
+        gpuOverlayWindowReplaced(UInt64(max(window.windowNumber, 0)))
     }
 }
 

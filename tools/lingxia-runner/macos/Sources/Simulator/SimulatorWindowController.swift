@@ -1705,7 +1705,7 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
     func suspend() {
         guard let window else { return }
         RunnerWindowPlacement.remember(window)
-        window.orderOut(nil)
+        LingxiaRunnerSPI.GpuPage.hideForAnotherWindow(window)
     }
 
     /// Stand where the window this one replaces stood. Lxapp windows take turns in
