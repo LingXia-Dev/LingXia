@@ -3,6 +3,9 @@ use super::*;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::Duration;
 
+#[cfg(target_os = "windows")]
+#[path = "windows.rs"]
+mod os;
 #[cfg(target_os = "android")]
 #[path = "android.rs"]
 mod os;
@@ -12,7 +15,12 @@ mod os;
 #[cfg(target_env = "ohos")]
 #[path = "harmony.rs"]
 mod os;
-#[cfg(not(any(target_os = "android", target_os = "ios", target_env = "ohos")))]
+#[cfg(not(any(
+    target_os = "windows",
+    target_os = "android",
+    target_os = "ios",
+    target_env = "ohos"
+)))]
 #[path = "none.rs"]
 mod os;
 
@@ -54,11 +62,19 @@ pub(super) fn start(
     let _ = std::thread::Builder::new()
         .name("lx-sensors".into())
         .spawn(move || {
+            #[cfg(target_os = "windows")]
+            let Ok(_apartment) = os::Apartment::enter() else {
+                return;
+            };
+            #[cfg(target_os = "windows")]
+            let (device, available, fast) = os::Device::probe();
+            #[cfg(not(target_os = "windows"))]
             let (available, fast) = os::available();
             let kinds = capabilities(available, fast);
             if kinds.is_empty() {
                 return;
             }
+            #[cfg(not(target_os = "windows"))]
             let device = os::Device::new();
             let (hub, commands) = SensorHub::with_sources(&kinds);
             hub.set_tracks(available[3]);
@@ -201,6 +217,13 @@ fn run(hub: SensorHub, commands: Receiver<Demand>, rotation: bool, mut device: o
         }
         if active.is_empty() {
             break;
+        }
+        #[cfg(target_os = "windows")]
+        if let Some((input, code)) = device.failure.take() {
+            for d in active.values().filter(|d| needs(d.source, input, rotation)) {
+                hub.fail(d.source, d.generation, code);
+            }
+            continue;
         }
         device.pump(|event| {
             fusion.accept(event, |time, reading| {
