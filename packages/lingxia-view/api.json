@@ -9993,6 +9993,7 @@
         "gap",
         "glassMerge",
         "text",
+        "staticText",
         "grid"
       ]
     },
@@ -10193,6 +10194,7 @@
         "direction",
         "gap",
         "text",
+        "staticText",
         "grid"
       ]
     },
@@ -10224,6 +10226,7 @@
         "direction",
         "gap",
         "text",
+        "staticText",
         "grid"
       ]
     },
@@ -10281,6 +10284,7 @@
         "box",
         "padding",
         "text",
+        "staticText",
         "textBlock"
       ]
     },
@@ -10529,6 +10533,7 @@
         "direction",
         "gap",
         "text",
+        "staticText",
         "grid"
       ]
     },
@@ -10595,6 +10600,7 @@
         "align",
         "gap",
         "text",
+        "staticText",
         "scroll",
         "overscroll"
       ]
@@ -10684,6 +10690,7 @@
         "padding",
         "gap",
         "text",
+        "staticText",
         "overscroll"
       ]
     },
@@ -11328,7 +11335,8 @@
         "flex",
         "align",
         "gap",
-        "text"
+        "text",
+        "staticText"
       ]
     },
     {
@@ -11397,6 +11405,7 @@
         "box",
         "padding",
         "text",
+        "staticText",
         "parts"
       ]
     },
@@ -11618,6 +11627,7 @@
         "direction",
         "gap",
         "text",
+        "staticText",
         "grid"
       ]
     },
@@ -11888,6 +11898,7 @@
         "box",
         "padding",
         "text",
+        "staticText",
         "textBlock",
         "editor"
       ]
@@ -19515,8 +19526,6 @@
         "button",
         "scroll",
         "List",
-        "input",
-        "textarea",
         "checkbox",
         "switch",
         "dialog",

@@ -634,7 +634,7 @@ pub const PART_FIELDS: &[usize] = &[${wireFields(schema.styleGroups.part).map(fi
 /// What a \`display: contents\` view refuses: every style's wire fields but its inherited text and
 /// \`display\`, and the box fields lowering derives from them.
 pub const CONTENTS_REFUSED: &[usize] = &[${[...new Set([
-    ...wireFields(Object.keys(schema.style).filter(name => schema.style[name].group !== 'text' && name !== 'display')),
+    ...wireFields(Object.keys(schema.style).filter(name => !inheritedText.has(schema.style[name].group) && name !== 'display')),
     ...schema.fields.filter(field => ['dimension-percent', 'dimension-auto', 'sizing-keyword', 'dimension-ch'].includes(field.kind)
       || ['padding', 'borderWidth', 'bleed'].includes(field.key)).map(field => field.key),
   ])].sort((a, b) => id.get(a) - id.get(b)).map(fieldConst).join(', ')}];
@@ -777,6 +777,8 @@ function rolesOn(schema, table, tag) {
 }
 
 // One line per style group, shown on hover over `StyleGroup.<Name>`.
+/** The groups whose every property children inherit. */
+const inheritedText = new Set(['text', 'staticText']);
 const styleGroupDocs = {
   box: 'Size, margin, position, placement as an item, opacity, background, border, shadow, filters and transforms.',
   padding: 'Padding, physical and flow-relative.',
@@ -785,7 +787,8 @@ const styleGroupDocs = {
   flex: 'Whether a flex container wraps.',
   gap: 'Space between children.',
   grid: 'Grid tracks and auto placement.',
-  text: 'Text color, font, line height, spacing, alignment, decoration, wrapping and selection; inherited.',
+  text: 'Text color, font, line height, spacing, alignment, decoration and wrapping; inherited.',
+  staticText: 'How text that is not typed in is selected; inherited.',
   textBlock: 'Line clamping, overflow and clipping a background to the text.',
   scroll: 'Which axes scroll.',
   glass: 'Glass behind a container or a button, and its tint.',
@@ -1012,7 +1015,7 @@ export const elements = ${JSON.stringify(elements)};
 export const kindOf = name => Object.hasOwn(elements, name) ? elements[name] : undefined;
 export const style = ${JSON.stringify(style)};
 /** What a \`display: contents\` view may carry: its inherited text styles and \`display\`. */
-export const contentsStyle = ${JSON.stringify(Object.keys(schema.style).filter(name => schema.style[name].group === 'text' || name === 'display'))};
+export const contentsStyle = ${JSON.stringify(Object.keys(schema.style).filter(name => inheritedText.has(schema.style[name].group) || name === 'display'))};
 /** Page-wide bounds native decode enforces too. */
 export const limits = ${JSON.stringify(schema.limits)};
 /** Wire-tag nesting and the tags each restricted field applies to. */
