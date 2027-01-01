@@ -3,6 +3,10 @@ use super::*;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::Duration;
 
+#[cfg(target_os = "android")]
+#[path = "android.rs"]
+mod os;
+#[cfg(not(target_os = "android"))]
 #[path = "none.rs"]
 mod os;
 

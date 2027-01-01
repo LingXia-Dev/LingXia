@@ -26,6 +26,14 @@ internal object LxAppDevice {
     private const val TAG = "LingXia.Device"
 
     @JvmStatic
+    @Suppress("DEPRECATION")
+    fun sensorDisplayRotation(): Int {
+        val activity = LxApp.getCurrentActivity() ?: return -1
+        return if (Build.VERSION.SDK_INT >= 30) activity.display?.rotation ?: -1
+        else activity.windowManager.defaultDisplay.rotation
+    }
+
+    @JvmStatic
     fun getScreenInfo(callbackId: Long) {
         val activity = LxApp.getCurrentActivity()
         if (activity == null) {
