@@ -764,7 +764,7 @@ fn a_theme_check_says_what_became_of_a_single_color() {
         fates,
         [
             "accent #ff6a00: #b54900 in light (darker, to read as a link), #ff7428 in dark (lighter, to read as a link)",
-            r##"  buttons: #b54900 in light, #c14e00 in dark; for buttons in #ff6a00 write "colors": { "accent-solid": "#ff6a00" }"##,
+            r##"  buttons: #c85200 in light (darker), #c14e00 in dark (darker), with white text; for buttons in #ff6a00 write "colors": { "accent-solid": "#ff6a00" }, with near-black text"##,
             "danger #be2440: as written in light, #fd6372 in dark (lighter, to show there)",
         ]
     );
@@ -774,6 +774,38 @@ fn a_theme_check_says_what_became_of_a_single_color() {
     );
     let pack = load_lxapp(Some(&file)).unwrap();
     assert_eq!(both(&pack, Role::AccentSolid), ["#ff6a00", "#ff6a00"]);
+
+    assert!(
+        build::fates(&read(&file, Owner::Lxapp), Owner::Lxapp)
+            .iter()
+            .any(|line| line
+                == "accent-solid #ff6a00: as written in light and dark, with near-black text")
+    );
+
+    write(&file, r##"{ "accent": "#1659cf" }"##);
+    assert!(
+        build::fates(&read(&file, Owner::Lxapp), Owner::Lxapp)
+            .iter()
+            .any(|line| line.ends_with(r##"for buttons in #1659cf write "colors": { "accent-solid": "#1659cf" }, with white text"##))
+    );
+
+    write(&file, r##"{ "colors": { "accent-solid": "#007aff" } }"##);
+    let fates = build::fates(&read(&file, Owner::Lxapp), Owner::Lxapp);
+    assert_eq!(
+        fates,
+        ["accent-solid #007aff: #0072f0 in light and dark (darker), with white text"]
+    );
+
+    write(
+        &file,
+        r##"{ "colors": { "accent-solid": { "light": "#1659cf", "dark": "#ff6a00" } } }"##,
+    );
+    assert_eq!(
+        build::fates(&read(&file, Owner::Lxapp), Owner::Lxapp),
+        [
+            "accent-solid: as written in light with white text, as written in dark with near-black text"
+        ]
+    );
 
     // One look of the accent: it stays as written, and the line says what fills the other.
     write(&file, r##"{ "accent": { "light": "#0b5fff" } }"##);
@@ -1312,7 +1344,10 @@ fn a_check_says_which_of_its_colors_moved_and_what_for() {
         format!("surface-sunken: {sunken} in light (lighter, so that your text-muted reads)");
     assert!(fates.contains(&line), "{fates:?}");
     let (fates, _) = said(r##"{ "accent": { "light": "#1d4ed8", "dark": "#8ab4ff" } }"##);
-    assert_eq!(fates, Vec::<String>::new());
+    assert_eq!(
+        fates,
+        ["buttons: as written in light, #3267f3 in dark (darker), with white text"]
+    );
     // A state written once has its own line, whatever the ground asks of it.
     let (fates, _) =
         said(r##"{ "colors": { "surface": { "dark": "#3b4252" }, "danger": "#be2440" } }"##);

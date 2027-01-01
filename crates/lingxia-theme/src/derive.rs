@@ -23,7 +23,7 @@ const SOFT_FILLS: [Role; 13] = [
     Role::Hue8Soft,
 ];
 
-const WHITE: Rgba = Rgba([255, 255, 255, 255]);
+pub(crate) const WHITE: Rgba = Rgba([255, 255, 255, 255]);
 
 /// A categorical color, light then dark: hue angle, chroma, and contrast with the surface.
 /// Only lightness is solved per pack, so the set keeps its character on any surface.
@@ -221,6 +221,10 @@ pub(crate) fn shade_states(
     })
 }
 
+pub(crate) fn solid_reads(fill: Rgba, ink: Rgba, grounds: &[Rgba], need: f64) -> bool {
+    contrast(ink, fill) >= need && shade_states(fill, ink, grounds, need).is_ok()
+}
+
 /// Why neither direction holds a fill's states: the label's contrast on the pressed state each
 /// way, and the lighter pressed state's contrast against its nearest ground.
 #[derive(Clone, Copy, Debug)]
@@ -250,9 +254,7 @@ pub(crate) fn nearest_passing(
                 h: start.h,
             }
             .rgba(fill.0[3]);
-            (contrast(label, candidate) >= need
-                && shade_states(candidate, label, grounds, need).is_ok())
-            .then_some(candidate)
+            solid_reads(candidate, label, grounds, need).then_some(candidate)
         })
     })
 }
@@ -533,7 +535,7 @@ pub(crate) fn shell(canvas: Rgba, dark: bool, holds: impl Fn(Rgba) -> bool) -> R
 }
 
 /// The near-black text of `fill`'s hue that reads on it where white does not.
-fn ink_of(fill: Rgba) -> Rgba {
+pub(crate) fn ink_of(fill: Rgba) -> Rgba {
     let tone = fill.oklch();
     Oklch {
         l: 0.16,
@@ -543,19 +545,29 @@ fn ink_of(fill: Rgba) -> Rgba {
     .rgba(255)
 }
 
-/// The lightest tone of `source`'s hue and chroma that white stands `ratio` off.
-fn carrying_white(source: Rgba, ratio: f64) -> Rgba {
+pub(crate) fn carrying_white(source: Rgba, ratio: f64) -> Rgba {
     let Oklch { c, h, .. } = source.oklch();
-    let (mut low, mut high) = (0.0, 1.0);
-    for _ in 0..40 {
-        let mid = (low + high) / 2.0;
-        if contrast(WHITE, Oklch { l: mid, c, h }.rgba(255)) >= ratio {
-            low = mid;
-        } else {
-            high = mid;
-        }
+    at_contrast(h, c, ratio, WHITE, false)
+}
+
+pub(crate) fn seed_solid(seed: Rgba, dark: bool) -> Rgba {
+    if seed.oklch().l >= LIGHT_SEED {
+        seed
+    } else if dark {
+        carrying_white(seed, SOLID_WHITE)
+    } else if contrast(WHITE, seed) >= 4.5 {
+        seed
+    } else {
+        carrying_white(seed, 4.5)
     }
-    Oklch { l: low, c, h }.rgba(255)
+}
+
+pub(crate) fn solid_ink(fill: Rgba, need: f64) -> Rgba {
+    if contrast(WHITE, fill) >= need {
+        WHITE
+    } else {
+        ensure_contrast(ink_of(fill), fill, need)
+    }
 }
 
 /// The tone of this hue and chroma that stands `ratio` off `surface`, by bisection in lightness.
@@ -607,6 +619,7 @@ pub(crate) struct Build<'a> {
     pub written: [bool; ROLE_COUNT],
     pub locked: [bool; ROLE_COUNT],
     pub dark: bool,
+    pub normal_solid: Rgba,
     pub strong: bool,
     pub movable: bool,
     /// Whether the series are parted for color-blind readers, which is most of the work.
@@ -671,21 +684,7 @@ impl Build<'_> {
         }
         // Before the solids, info and the knob are taken from the colors it moves.
         self.text_on_tints();
-        match self.light_seed(seed) {
-            Some(ink) => {
-                self.put(Role::AccentSolid, seed);
-                self.put(Role::OnAccentSolid, ink);
-            }
-            None => self.solid(
-                [Role::Accent, Role::OnAccent],
-                [Role::AccentSolid, Role::OnAccentSolid],
-                seed,
-            ),
-        }
-        // A light seed's accent-solid sits under a dark ink, where a white knob would vanish.
-        if contrast(self.get(Role::Knob), self.get(Role::AccentSolid)) < self.need(3.0) {
-            self.put(Role::Knob, self.get(Role::OnAccentSolid));
-        }
+        self.accent_solid(sides);
         let danger = self.get(Role::Danger);
         self.solid(
             [Role::Danger, Role::OnDanger],
@@ -696,6 +695,12 @@ impl Build<'_> {
             let [over, down] = self.shade(solid);
             self.palette[hover as usize] = over;
             self.palette[pressed as usize] = down;
+        }
+        // The thumb must stand off the final track, including any move for the pressed state.
+        if !self.stays(Role::Knob)
+            && contrast(self.get(Role::Knob), self.get(Role::AccentSolid)) < self.need(3.0)
+        {
+            self.palette[Role::Knob as usize] = self.get(Role::OnAccentSolid);
         }
         self.info(seed);
         self.categorical(seed, sides);
@@ -1067,19 +1072,45 @@ impl Build<'_> {
             .unwrap_or(tries[0])
     }
 
-    /// The dark ink for an accent solid that keeps a light `seed` as its fill, rather than
-    /// deepening it until white reads. `None` for a seed under [`LIGHT_SEED`], when the pack
-    /// wrote either solid, or when no ink reads on it.
-    fn light_seed(&self, seed: Rgba) -> Option<Rgba> {
-        if self.has(Role::AccentSolid)
-            || self.has(Role::OnAccentSolid)
-            || seed.oklch().l < LIGHT_SEED
-        {
-            return None;
-        }
+    fn accent_solid(&mut self, sides: &Sides) {
         let need = self.need(4.5);
-        let ink = ensure_contrast(ink_of(seed), seed, need);
-        (contrast(ink, seed) >= need).then_some(ink)
+        self.put(Role::AccentSolid, self.normal_solid);
+        let fill = self.get(Role::AccentSolid);
+        self.put(Role::OnAccentSolid, solid_ink(fill, need));
+        if !self.strong || self.is_locked(Role::AccentSolid) || self.is_locked(Role::OnAccentSolid)
+        {
+            return;
+        }
+
+        let look = usize::from(self.dark);
+        let grounds = [self.get(Role::Surface), self.get(Role::Canvas)];
+        let minimum = [sides.surface[look], sides.canvas[look]]
+            .map(|ground| contrast(self.normal_solid, ground).max(3.0));
+        let shows = |color| {
+            grounds
+                .into_iter()
+                .zip(minimum)
+                .all(|(ground, floor)| contrast(color, ground) >= floor)
+        };
+        let ink = self.get(Role::OnAccentSolid);
+        if shows(fill) && solid_reads(fill, ink, &grounds, need) {
+            return;
+        }
+
+        // A very dark or pale control can stand out even more than the boosted link.
+        let accent = self.get(Role::Accent);
+        let fill = if shows(accent) {
+            accent
+        } else {
+            away(accent, self.pick([0.0, 1.0]), shows)
+        };
+        let ink = self.get(Role::OnAccent);
+        self.palette[Role::AccentSolid as usize] = fill;
+        self.palette[Role::OnAccentSolid as usize] = if contrast(ink, fill) >= need {
+            ink
+        } else {
+            solid_ink(fill, need)
+        };
     }
 
     /// Hover and pressed fills of `solid`: deeper, or lighter where deeper would leave its label
@@ -1127,11 +1158,6 @@ impl Build<'_> {
             && let Ok(shades) = shade_states(adjusted, label, &grounds, need)
         {
             self.palette[solid as usize] = adjusted;
-            if solid == Role::AccentSolid
-                && contrast(self.get(Role::Knob), adjusted) < self.need(3.0)
-            {
-                self.put(Role::Knob, label);
-            }
             return shades;
         }
         deeper
@@ -1154,9 +1180,8 @@ impl Build<'_> {
         } else {
             self.get(plain)
         };
-        let (fill, text) = self.pair(fill, on_solid, &[], false);
         self.put(solid, fill);
-        self.put(on_solid, text);
+        self.put(on_solid, solid_ink(fill, self.need(4.5)));
     }
 
     /// A tint `step` off the surface in lightness, moved back toward it until text reads on it.

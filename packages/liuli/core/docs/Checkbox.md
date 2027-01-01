@@ -195,6 +195,7 @@ export function Saved() {
 - Name: label.
 - Description: description, or disabledMessage while disabled, then the status message.
 - States: checked (from value or bind); disabled (from disabled); invalid (from status.type === 'error'); required (from required).
+- In high contrast, the enabled checked box uses `accent-solid` at least 3:1 against both `surface` and `canvas`.
 - The help text sits inside the control so a tap on it toggles, but it is read as the description, not the name.
 - The status message sits outside the control in a polite live region and is also read as the description.
 - The box is 16 to 24 px, but the press target is the whole row, label and help text included.
@@ -202,7 +203,6 @@ export function Saved() {
 | Contrast | Pair | Minimum | Light | Dark |
 | --- | --- | --- | --- | --- |
 | box boundary, unchecked | `line-strong` on `surface` | 3:1 | 3.47:1 | 3.53:1 |
-| box fill, checked | `accent-solid` on `surface` | 3:1 | 5.62:1 | 3.50:1 |
 | check mark | `on-accent-solid` on `accent-solid` | 3:1 | 5.62:1 | 4.80:1 |
 | label | `text` on `surface` | 4.5:1 | 16.26:1 | 13.87:1 |
 

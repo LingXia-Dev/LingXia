@@ -46,7 +46,7 @@ const shell = ['ground', 'Computed from `canvas`. What the app draws around its 
 const computed = {
   chart: ['list', 'Computed from `accent`. The colors of charts, up to 8 in order.'],
   hue: ['list', 'Computed to stand apart from each other. The colors of tags and avatars, up to 8 in order.'],
-  'accent-solid': ['one', 'Computed from `accent`. A main button; in dark it is deeper than `accent`.'],
+  'accent-solid': ['one', 'Computed from `accent`. A button fill with white or near-black text that reads at rest, on hover and when pressed.'],
   'accent-soft': ['ground', 'Computed from `accent`. The ground of a selected row or a tag.'],
   'on-accent-soft': ['ink', 'Computed to read. Text on `accent-soft`.'],
   focus: ['one', 'Computed from `accent`. The ring around what the keyboard is on.'],

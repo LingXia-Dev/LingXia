@@ -489,6 +489,12 @@ fn resolve_as(pack: &Pack, prefs: &Prefs, parted: bool) -> Result<ResolvedTheme,
             placed[role as usize] = true;
         }
     }
+    // The boost can move a written fill before its label and states are resolved.
+    let normal_solid = if written[Role::AccentSolid as usize] {
+        palette[Role::AccentSolid as usize]
+    } else {
+        derive::seed_solid(seed, dark)
+    };
     if prefs.high_contrast {
         for _ in 0..2 {
             for &(foreground, background, ratio) in CONTRAST {
@@ -522,6 +528,7 @@ fn resolve_as(pack: &Pack, prefs: &Prefs, parted: bool) -> Result<ResolvedTheme,
         written,
         locked,
         dark,
+        normal_solid,
         strong: prefs.high_contrast,
         movable: prefs.high_contrast,
         parted,
@@ -1244,6 +1251,31 @@ fn check_as(
                 continue;
             };
             refused.extend([hover, pressed]);
+            if !high_contrast && !colors.contains_key(label.name()) {
+                let ([replacement], _) = fit::fit_button(fill, [grounds]);
+                // A named replacement gets its near-black tint from the rounded fill.
+                let reads = |color| {
+                    derive::solid_reads(color, derive::solid_ink(color, need), &grounds, need)
+                };
+                let replacement = if reads(replacement) {
+                    replacement
+                } else {
+                    derive::away(replacement, 1.0, reads)
+                };
+                problem(
+                    Flaw,
+                    About::Pressed { fill: solid },
+                    name,
+                    vec![place(solid)],
+                    format!(
+                        "{} {} cannot keep its text at {need:.1}:1 when pressed. Try {}",
+                        solid.name(),
+                        fill.hex(),
+                        replacement.hex(),
+                    ),
+                );
+                continue;
+            }
             let lighter = match why.ground {
                 Some(ground) if why.lighter >= need => {
                     format!(

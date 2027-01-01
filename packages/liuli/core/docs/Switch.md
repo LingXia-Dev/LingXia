@@ -215,13 +215,13 @@ export function SavedLabelHidden() {
 - The standalone switch is 32 px tall at both sizes; the row variant gives it a 48 px row.
 - The off track is decorative and has no contrast minimum: off is carried by the thumb at the start and the missing accent.
 - Disabled and on, the track keeps its accent at reduced strength, so the state still reads.
-- The thumb is the `knob` role, white in both appearances; the on track is `accent-solid`, the fill made to carry white.
+- The thumb uses `knob` so it stands out against the on track, even with a pale accent.
+- In high contrast, the enabled track when on uses `accent-solid` at least 3:1 against both `surface` and `canvas`.
 - Keyboard focus rings a standalone switch; on a row it rings the row and its help text, except with an info button, when the thumb is ringed.
 - A failed `changeAction` with the label hidden is announced as an alert and describes the switch until the next change; it is marked before the track, or, in an Item, drawn under the row's words.
 
 | Contrast | Pair | Minimum | Light | Dark |
 | --- | --- | --- | --- | --- |
-| track, on, against the surface | `surface` on `accent-solid` | 3:1 | 5.62:1 | 3.50:1 |
 | thumb against the track, on | `knob` on `accent-solid` | 3:1 | 5.62:1 | 4.80:1 |
 | keyboard focus ring | `focus` on `surface` | 3:1 | 5.62:1 | 6.19:1 |
 | label | `text` on `surface` | 4.5:1 | 16.26:1 | 13.87:1 |

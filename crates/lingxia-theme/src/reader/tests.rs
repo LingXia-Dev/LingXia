@@ -42,6 +42,91 @@ fn accents_fit_both_looks_and_high_contrast() {
 }
 
 #[test]
+fn one_button_color_uses_one_readable_label_across_both_looks() {
+    let white = [
+        "#ff2366", "#0a84ff", "#fe2c55", "#007aff", "#1677ff", "#ff2442", "#eb2f96", "#b848c4",
+        "#ff3b30",
+    ];
+    let near_black = [
+        "#ff6a00", "#1890ff", "#ff5000", "#ffe66d", "#008aff", "#6691c3",
+    ];
+    for color in white.into_iter().chain(near_black) {
+        let (_, check) = accepted(
+            &Theme::default(),
+            json!({"colors":{"accent-solid":color, "danger-solid":color}}),
+        );
+        let seed = crate::Rgba::parse(color).unwrap();
+        let label = &check.colors["light"]["on-accent-solid"];
+        let ink = crate::Rgba::parse(label).unwrap();
+        if white.contains(&color) {
+            assert_eq!(label, "#ffffff", "{color}");
+        } else {
+            assert!(ink.luminance() < 0.02, "{color} under {label}");
+        }
+        for look in LOOKS {
+            let colors = &check.colors[look];
+            for role in ["accent-solid", "danger-solid"] {
+                assert_eq!(
+                    &colors[&format!("on-{role}")],
+                    label,
+                    "{role} {color} {look}"
+                );
+                for suffix in ["", "-hover", "-pressed"] {
+                    let fill = crate::Rgba::parse(&colors[&format!("{role}{suffix}")]).unwrap();
+                    assert!(
+                        crate::contrast(fill, ink) >= 4.5,
+                        "{role}{suffix} {color} {look}"
+                    );
+                }
+                let fill = crate::Rgba::parse(&colors[role]).unwrap();
+                if white.contains(&color) {
+                    assert!(fill.oklch().l < seed.oklch().l, "{role} {color} {look}");
+                } else if look == "dark" || matches!(color, "#ff6a00" | "#ffe66d") {
+                    assert_eq!(fill, seed, "{role} {color} {look}");
+                } else {
+                    assert!(fill.oklch().l > seed.oklch().l, "{role} {color} {look}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_named_button_fill_chooses_its_own_label() {
+    for role in ["accent-solid", "danger-solid"] {
+        let (_, check) = accepted(
+            &Theme::default(),
+            json!({"colors":{(role):{"light":"#1659cf","dark":"#ff2366"}}}),
+        );
+        let label = format!("on-{role}");
+        assert_eq!(check.colors["light"][role], "#1659cf");
+        assert_eq!(check.colors["light"][&label], "#ffffff");
+        assert_eq!(check.colors["dark"][role], "#ff2366");
+        let ink = crate::Rgba::parse(&check.colors["dark"][&label]).unwrap();
+        assert!(ink.luminance() < 0.02);
+    }
+}
+
+#[test]
+fn a_named_button_fill_stays_exact_and_its_suggested_replacement_reads() {
+    let base = Theme::default();
+    let mut file = json!({"colors":{"accent-solid":{"light":"#b848c4","dark":"#ff6a00"}}});
+    let (_, check) = preference(&base, "base", &file);
+    assert_eq!(check.colors["light"]["accent-solid"], "#b848c4");
+    assert_eq!(check.colors["dark"]["accent-solid"], "#ff6a00");
+    assert_eq!(check.problems.len(), 1);
+    let issue = &check.problems[0];
+    assert_eq!(issue.color, "accent-solid");
+    assert_eq!(issue.look, Some("light"));
+    assert_eq!(issue.reason, "pressed");
+    let suggested = issue.suggested.as_deref().unwrap();
+    assert!(issue.message.contains("#b848c4") && issue.message.contains(suggested));
+    assert_eq!(issue.message.matches('#').count(), 2);
+    file["colors"]["accent-solid"]["light"] = json!(suggested);
+    accepted(&base, file);
+}
+
+#[test]
 fn a_new_accent_replaces_the_written_family_and_keeps_the_rest() {
     let base = written(json!({"accent":"#b6461c","colors":{
         "accent-soft":{"light":"#ffe0d2"}, "on-accent-soft":{"light":"#180805"},

@@ -37,10 +37,10 @@ export const doc: ComponentDoc = {
     target: { sm: 32, md: 40, lg: 48 },
     contrast: [
       { what: 'circle boundary, not chosen', pair: ['line-strong', 'surface'], minimum: '3:1' },
-      { what: 'circle fill, chosen', pair: ['accent-solid', 'surface'], minimum: '3:1' },
       { what: 'chosen card edge', pair: ['accent', 'surface'], minimum: '3:1' },
     ],
     notes: [
+      'In high contrast, the chosen circle uses `accent-solid` at least 3:1 against both `surface` and `canvas`.',
       'A card shows the choice twice, in its edge and in the circle, so it never rests on color alone.',
       'With nothing chosen, Tab lands on the first option without choosing it.',
     ],

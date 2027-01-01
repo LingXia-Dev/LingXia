@@ -284,10 +284,28 @@ pub fn fates(reading: &Reading, owner: Owner) -> Vec<String> {
         let [Some(light), Some(dark)] = filled(theme, name, looks) else {
             continue;
         };
-        if light.named && dark.named {
+        let single = light.color == dark.color;
+        let head = if single {
+            format!("{name} {}", light.color.hex())
+        } else {
+            name.clone()
+        };
+        let separate = light.named && dark.named;
+        if name == "accent-solid"
+            || (name == "accent" && separate && !theme.colors.contains_key("accent-solid"))
+        {
+            let head = if name == "accent" { "buttons" } else { &head };
+            if let Some((description, _)) = button_colors(pack, [light.color, dark.color]) {
+                lines.push((
+                    light.at.min(dark.at),
+                    vec![format!("{head}: {description}")],
+                ));
+            }
             continue;
         }
-        let single = light.color == dark.color;
+        if separate {
+            continue;
+        }
         let parts: Vec<Option<String>> = [light, dark]
             .iter()
             .enumerate()
@@ -297,13 +315,13 @@ pub fn fates(reading: &Reading, owner: Owner) -> Vec<String> {
                     return Some(String::new());
                 }
                 let lighter = made.oklch().l > paint.color.oklch().l;
-                let why = match (name.as_str(), lighter) {
-                    ("accent", false) => " (darker, to read as a link)",
-                    ("accent", true) => " (lighter, to read as a link)",
-                    (_, false) => " (darker, to show there)",
-                    (_, true) => " (lighter, to show there)",
+                let way = if lighter { "lighter" } else { "darker" };
+                let why = if name == "accent" {
+                    "to read as a link"
+                } else {
+                    "to show there"
                 };
-                Some(format!("{}{why}", made.hex()))
+                Some(format!("{} ({way}, {why})", made.hex()))
             })
             .collect();
         let [Some(in_light), Some(in_dark)] = &parts[..] else {
@@ -318,11 +336,6 @@ pub fn fates(reading: &Reading, owner: Owner) -> Vec<String> {
                     None => format!("{part} in {look}"),
                 })
                 .join(", "),
-        };
-        let head = if single {
-            format!("{name} {}", light.color.hex())
-        } else {
-            name.clone()
         };
         let mut said = vec![format!("{head}: {said}")];
         if name == "accent" && single {
@@ -424,17 +437,57 @@ fn moved(theme: &Theme, owner: Owner) -> Vec<(At, Vec<String>)> {
         .collect()
 }
 
-/// How a full accent, as under a button, came out, and how to have it in the very color.
+fn button_text(ink: Rgba) -> &'static str {
+    if ink == Rgba([255; 4]) {
+        "white"
+    } else {
+        "near-black"
+    }
+}
+
+/// The fill and the text of buttons in each look, and whether both fills are as `written`.
+fn button_colors(pack: &Pack, written: [Rgba; 2]) -> Option<(String, bool)> {
+    let look = |index: usize| {
+        let theme = resolved(pack, APPEARANCES[index], false)?;
+        let fill = theme.color(Role::AccentSolid);
+        let way = match fill.oklch().l > written[index].oklch().l {
+            true => "lighter",
+            false => "darker",
+        };
+        let made = (fill != written[index]).then(|| (fill.hex(), way));
+        Some((made, button_text(theme.color(Role::OnAccentSolid))))
+    };
+    let ((light, light_ink), (dark, dark_ink)) = (look(0)?, look(1)?);
+    let unchanged = light.is_none() && dark.is_none();
+    let fill = |made: &Option<(String, &str)>, at: &str| match made {
+        Some((hex, way)) => format!("{hex} in {at} ({way})"),
+        None => format!("as written in {at}"),
+    };
+    let description = if light_ink != dark_ink {
+        format!(
+            "{} with {light_ink} text, {} with {dark_ink} text",
+            fill(&light, "light"),
+            fill(&dark, "dark")
+        )
+    } else if light == dark {
+        format!("{}, with {light_ink} text", fill(&light, "light and dark"))
+    } else {
+        format!(
+            "{}, {}, with {light_ink} text",
+            fill(&light, "light"),
+            fill(&dark, "dark")
+        )
+    };
+    Some((description, unchanged))
+}
+
 fn buttons(theme: &Theme, owner: Owner, pack: &Pack, accent: Rgba) -> Option<String> {
     if theme.colors.contains_key("accent-solid") {
         return None;
     }
-    let made: Vec<Rgba> = (0..2)
-        .filter_map(|look| color_of(pack, "accent-solid", look, false))
-        .collect();
-    let [light, dark] = made[..] else { return None };
-    if [light, dark] == [accent; 2] {
-        return None;
+    let (shown, unchanged) = button_colors(pack, [accent; 2])?;
+    if unchanged {
+        return Some(format!("  buttons: {shown}"));
     }
     let mut exact = theme.clone();
     let paint = Paint {
@@ -449,14 +502,12 @@ fn buttons(theme: &Theme, owner: Owner, pack: &Pack, accent: Rgba) -> Option<Str
     let kept = (0..2).all(|look| color_of(&shipped, "accent-solid", look, false) == Some(accent));
     let way = if kept && lingxia_theme::check(&shipped).is_empty() {
         let hex = accent.hex();
-        format!(r#"; for buttons in {hex} write "colors": {{ "accent-solid": "{hex}" }}"#)
+        let ink = button_text(color_of(&shipped, "on-accent-solid", 0, false)?);
+        format!(
+            r#"; for buttons in {hex} write "colors": {{ "accent-solid": "{hex}" }}, with {ink} text"#
+        )
     } else {
         String::new()
-    };
-    let shown = if light == dark {
-        light.hex()
-    } else {
-        format!("{} in light, {} in dark", light.hex(), dark.hex())
     };
     Some(format!("  buttons: {shown}{way}"))
 }

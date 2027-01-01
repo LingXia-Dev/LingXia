@@ -30,7 +30,6 @@ export const doc: ComponentDoc = {
     ],
     target: { sm: 32, md: 40 },
     contrast: [
-      { what: 'filled range against the surface', pair: ['surface', 'accent-solid'], minimum: '3:1' },
       { what: 'thumb against the range', pair: ['knob', 'accent-solid'], minimum: '3:1' },
       { what: 'keyboard focus ring', pair: ['focus', 'surface'], minimum: '3:1' },
     ],
@@ -40,7 +39,8 @@ export const doc: ComponentDoc = {
       'Vertical, Up raises and Down lowers; a range\'s bottom thumb is its first Tab stop and is read first.',
       'The press area is the whole control, 40 px tall (32 at `sm`), whatever the thumb\'s drawn size.',
       'The empty track and the secondary range are decorative and have no contrast minimum: the value is carried by the range and the thumb.',
-      'The thumb is a `knob` capsule, white in both appearances, with a hairline that strengthens in high contrast; where the range ends says the value too. The range uses `accent-solid`.',
+      'The thumb uses `knob` and marks the value even when the filled range is close to the page color.',
+      'In high contrast, the enabled range uses `accent-solid` at least 3:1 against both `surface` and `canvas`.',
       'Disabled, the range keeps its accent at reduced strength, so the value still shows as the filled part; the thumb takes the surface, so it does not look pressable in dark either.',
     ],
   },

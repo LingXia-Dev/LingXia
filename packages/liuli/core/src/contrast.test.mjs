@@ -36,6 +36,12 @@ test('the default theme reaches every computable pair, except the listed theme g
   assert.deepEqual(failing.map(f => f.key).sort(), [...themeGaps].sort(), report);
 });
 
+test('a pale button fill meets the contrast promises in the catalog in ordinary light', () => {
+  const roles = { ...theme.roles.light, 'accent-solid': '#ffe66d', 'on-accent-solid': '#110d01', knob: '#110d01' };
+  const misses = pairs.filter(pair => pair.pair.includes('accent-solid') && ratio(roles, pair).value < needed(pair));
+  assert.deepEqual(misses.map(pair => key(pair, 'light')), []);
+});
+
 test('pairs on roles the engine derives wait for the resolved palette', t => {
   const waiting = pairs.flatMap(pair => appearances.flatMap(appearance => {
     const result = ratio(theme.roles[appearance], pair);

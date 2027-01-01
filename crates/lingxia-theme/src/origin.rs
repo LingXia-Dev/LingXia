@@ -17,13 +17,13 @@ pub(crate) fn of_role(pack: &Pack, look: &str, role: Role) -> String {
     let from = match role {
         Accent => return "accent.seed".to_owned(),
         // These start from the seed itself; without `derive` a written accent is the seed.
-        AccentSoft | OnAccentSoft | Hue1 | Hue1Soft | Chart1 => {
+        AccentSolid | AccentSoft | OnAccentSoft | Hue1 | Hue1Soft | Chart1 => {
             if pack.accent.is_some_and(|accent| accent.derive) {
                 return "accent.seed".to_owned();
             }
             Accent
         }
-        OnAccent | Focus | AccentSolid => Accent,
+        OnAccent | Focus => Accent,
         OnAccentSolid | AccentSolidHover | AccentSolidPressed | Knob => AccentSolid,
         Selection => AccentSoft,
         OnDanger | DangerMark | DangerSolid | DangerOnRaised | DangerOnOverlay => Danger,

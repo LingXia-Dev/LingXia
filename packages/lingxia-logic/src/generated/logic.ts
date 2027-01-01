@@ -5383,7 +5383,7 @@ export type ThemeFileRoles = {
   'chart'?: ThemePaintList | ThemeLooks<ThemePaintList>;
   /** Computed to stand apart from each other. The colors of tags and avatars, up to 8 in order. */
   'hue'?: ThemePaintList | ThemeLooks<ThemePaintList>;
-  /** Computed from `accent`. A main button; in dark it is deeper than `accent`. */
+  /** Computed from `accent`. A button fill with white or near-black text that reads at rest, on hover and when pressed. */
   'accent-solid'?: ThemePaint | ThemeLooks<ThemePaint>;
   /** Computed from `accent`. The ground of a selected row or a tag. */
   'accent-soft'?: 'auto' | ThemeLooks<ThemePaint>;

@@ -12,11 +12,7 @@ export const switchParts = {
   alert: 'view',
 } as const;
 
-/**
- * The switch primitive holds the label and help text as its content and draws the track and thumb
- * at its end, so the whole block is the press target. The thumb is one white knob in every state;
- * on, the track is accent-solid, the fill a primary Button has.
- */
+// Keeping the label and help inside the switch makes the whole row a press target.
 export const switchRecipe = {
   root: {
     base: '',
