@@ -52,10 +52,14 @@ fn taps(from: usize, to: usize) -> Vec<Taps> {
                 .map(|part| (part / sum * f64::from(WHOLE)).round() as u32)
                 .collect();
             // Rounding leaves the whole a little off: the heaviest makes up for it, so an
-            // even colour stays what it is.
-            let given: u32 = weights.iter().sum();
-            if let Some(heaviest) = weights.iter_mut().max() {
-                *heaviest = heaviest.wrapping_add(WHOLE.wrapping_sub(given));
+            // even colour stays what it is, or the heaviest few of very many.
+            let mut off = i64::from(WHOLE) - weights.iter().copied().map(i64::from).sum::<i64>();
+            while off != 0
+                && let Some(heaviest) = weights.iter_mut().max()
+            {
+                let given = (i64::from(*heaviest) + off).max(0);
+                off -= given - i64::from(*heaviest);
+                *heaviest = given as u32;
             }
             Taps { first, weights }
         })
@@ -141,6 +145,15 @@ mod tests {
                 assert_eq!(got.dimensions(), to);
                 let off = got.iter().zip(want.iter()).map(|(a, b)| a.abs_diff(*b));
                 assert!(off.max() <= Some(1), "{color:?} {from:?} to {to:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_weights_of_one_pixel_make_a_whole() {
+        for from in 1..4096 {
+            for taps in taps(from, 1) {
+                assert_eq!(taps.weights.iter().sum::<u32>(), WHOLE, "{from} to 1");
             }
         }
     }
