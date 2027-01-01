@@ -23,8 +23,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     self, AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu,
     DestroyWindow, GetCursorPos, HICON, MF_CHECKED, MF_GRAYED, MF_SEPARATOR, MF_STRING,
     PostMessageW, RegisterWindowMessageW, SetForegroundWindow, TPM_NONOTIFY, TPM_RETURNCMD,
-    TPM_TOPALIGN, TrackPopupMenu, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_CONTEXTMENU,
-    WM_LBUTTONDBLCLK, WM_LBUTTONUP, WM_NULL, WM_RBUTTONUP, WNDCLASSW,
+    TPM_TOPALIGN, TrackPopupMenu, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_CONTEXTMENU, WM_NULL,
+    WNDCLASSW,
 };
 use windows::core::{PCWSTR, w};
 
@@ -840,23 +840,38 @@ unsafe extern "system" fn tray_window_proc(
     }
     if message == TRAY_CALLBACK_MESSAGE {
         let notification = (lparam.0 as u32) & 0xffff;
-        match notification {
-            NIN_SELECT | NIN_KEYSELECT | WM_LBUTTONUP | WM_LBUTTONDBLCLK => {
-                activate_tray_item();
-                return LRESULT(0);
-            }
-            NIN_BALLOONUSERCLICK => {
-                open_pending_update_card();
-                return LRESULT(0);
-            }
-            WM_CONTEXTMENU | WM_RBUTTONUP => {
-                show_tray_menu(hwnd);
-                return LRESULT(0);
-            }
-            _ => {}
+        let now = unsafe { WindowsAndMessaging::GetMessageTime() } as u32;
+        if let Some(act) = tray_act(notification, now, &LAST_KEY) {
+            act(hwnd);
+            return LRESULT(0);
         }
     }
     unsafe { DefWindowProcW(hwnd, message, wparam, lparam) }
+}
+
+/// When Enter or Space last chose the icon, in message time.
+static LAST_KEY: Mutex<Option<u32>> = Mutex::new(None);
+
+/// Enter reports its choice twice. Counted from the last report, so a held key acts once.
+const KEY_REPEAT_MS: u32 = 200;
+
+/// Version 4 reports a click twice: the raw mouse message, then the selection or menu request
+/// it means. Only the second counts.
+fn tray_act(notification: u32, now: u32, last_key: &Mutex<Option<u32>>) -> Option<fn(HWND)> {
+    match notification {
+        NIN_SELECT => Some(|_| activate_tray_item()),
+        NIN_KEYSELECT => {
+            let last = last_key
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .replace(now);
+            let repeats = last.is_some_and(|last| now.wrapping_sub(last) < KEY_REPEAT_MS);
+            (!repeats).then_some(|_| activate_tray_item())
+        }
+        NIN_BALLOONUSERCLICK => Some(|_| open_pending_update_card()),
+        WM_CONTEXTMENU => Some(show_tray_menu),
+        _ => None,
+    }
 }
 
 fn activate_tray_item() {
@@ -1488,6 +1503,25 @@ mod tests {
         assert_eq!(item.popover_size_for("guest"), None);
         item.tray_root = false;
         assert_eq!(item.popover_size_for("owner"), None);
+    }
+
+    #[test]
+    fn one_press_on_the_icon_acts_once() {
+        use super::{NIN_KEYSELECT, NIN_SELECT, WM_CONTEXTMENU, WindowsAndMessaging as wm};
+        let last = std::sync::Mutex::new(None);
+        let acts = |sent: &[u32], now: u32| {
+            let act = |&n: &u32| super::tray_act(n, now, &last).is_some();
+            sent.iter().filter(|n| act(n)).count()
+        };
+        let left = [wm::WM_LBUTTONDOWN, wm::WM_LBUTTONUP, NIN_SELECT];
+        let right = [wm::WM_RBUTTONDOWN, wm::WM_RBUTTONUP, WM_CONTEXTMENU];
+        let enter = [NIN_KEYSELECT, NIN_KEYSELECT];
+        assert_eq!(acts(&left, 0), 1);
+        assert_eq!(acts(&left, 1), 1, "a second click is the user's");
+        assert_eq!(acts(&right, 2), 1);
+        assert_eq!(acts(&enter, u32::MAX - 10), 1);
+        assert_eq!(acts(&enter, 100), 0, "the key is still held");
+        assert_eq!(acts(&enter, 400), 1);
     }
 
     #[test]
