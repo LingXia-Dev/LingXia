@@ -255,6 +255,20 @@ pub(crate) fn source_at(dest: &Path, commit: &str) -> bool {
     fs::read_to_string(dest.join(SOURCE_READY)).is_ok_and(|ready| ready.trim() == commit)
 }
 
+/// Moving the checkout drops its `origin`, fetches shallowly and discards changes. In a linked
+/// worktree or behind a symlink that would hit a repository the CLI does not own.
+fn refuse_shared_checkout(dest: &Path) -> Result<()> {
+    if dest.is_symlink() || dest.join(".git").is_file() {
+        bail!(
+            "{} belongs to another git repository, which moving it to the pinned commit would damage. \
+             Remove it there (`git worktree remove`, or delete the link) and run this again; \
+             to build a local LingXia checkout, use `lingxia pin <path>`",
+            dest.display()
+        );
+    }
+    Ok(())
+}
+
 /// `reference` (the lock's tag or branch) is the fallback for servers that
 /// will not serve an unadvertised commit by sha.
 pub fn ensure_source(
@@ -267,6 +281,7 @@ pub fn ensure_source(
     if source_at(&dest, commit) {
         return Ok(dest);
     }
+    refuse_shared_checkout(&dest)?;
     fs::create_dir_all(&dest).with_context(|| format!("create {}", dest.display()))?;
     let _lock = lock_source(&dest)?;
     if source_at(&dest, commit) {
@@ -657,6 +672,26 @@ mod tests {
     }
 
     const NATIVE: &str = "[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2024\"\n";
+
+    #[test]
+    fn a_checkout_of_another_repository_is_left_alone() {
+        let project = tempfile::tempdir().unwrap();
+        let dest = source_dir(project.path());
+        fs::create_dir_all(&dest).unwrap();
+        fs::write(dest.join(".git"), "gitdir: /elsewhere/.git/worktrees/src\n").unwrap();
+        fs::write(dest.join("work.txt"), "mine").unwrap();
+        let commit = "0123456789abcdef0123456789abcdef01234567";
+        let error = ensure_source(project.path(), "/nowhere", commit, None)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("another git repository"), "{error}");
+        let mut names: Vec<_> = fs::read_dir(&dest)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        names.sort();
+        assert_eq!(names, [".git", "work.txt"]);
+    }
 
     #[test]
     fn only_a_native_crate_in_a_root_workspace_takes_a_pin() {
