@@ -607,6 +607,14 @@ fn rasterize(host: &WeakViewHost<AndroidAdapter>, display: DisplayList, generati
     let (width, height) = (frame.pixels.width(), frame.pixels.height());
     let damage = frame.damage;
     let mut pixels = frame.pixels;
+    // Nothing changed, and the window shows the frame before.
+    if damage.is_some_and(|[x0, y0, x1, y1]| x0 >= x1 || y0 >= y1)
+        && host.adapter().window_current.load(Ordering::Acquire)
+    {
+        scratch.recycle(pixels);
+        host.adapter().scratch.put(epoch, scratch);
+        return finish(&host, generation, true, boxes);
+    }
     let bytes = pixels.data_as_u8_slice_mut();
     let presented = host.adapter().java(|env, platform| {
         #[cfg(target_os = "android")]
@@ -626,11 +634,6 @@ fn rasterize(host: &WeakViewHost<AndroidAdapter>, display: DisplayList, generati
                 return Ok(false);
             }
             let change = damage.filter(|_| shown_before);
-            // Nothing changed: the window already shows this frame.
-            if change.is_some_and(|[x0, y0, x1, y1]| x0 >= x1 || y0 >= y1) {
-                host.adapter().window_current.store(true, Ordering::Release);
-                return Ok(true);
-            }
             let mut kept = host
                 .adapter()
                 .kept
