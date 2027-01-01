@@ -1,5 +1,49 @@
 //! Choices about the one workspace window, made without a window.
 
+use std::time::Duration;
+
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum PagePlacement {
+    Open(Option<i32>, Option<i32>),
+    Keep,
+    Recover,
+}
+
+pub(super) fn page_placement(
+    presented: bool,
+    on_screen: bool,
+    width: Option<i32>,
+    height: Option<i32>,
+) -> PagePlacement {
+    match (presented, on_screen) {
+        (false, _) => PagePlacement::Open(width, height),
+        (true, true) => PagePlacement::Keep,
+        (true, false) => PagePlacement::Recover,
+    }
+}
+
+/// Only the requested client extent is logical. The measured frame and work area are physical.
+pub(super) fn outer_extent(requested: Option<i32>, scale: f64, outer: i32, content: u32) -> i32 {
+    let Some(requested) = requested else {
+        return outer.max(1);
+    };
+    let pixels = (f64::from(requested) * scale).round() as i32;
+    pixels
+        .max(1)
+        .saturating_add((outer - content as i32).max(0))
+}
+
+pub(super) fn fit_window(size: (i32, i32), work: (i32, i32)) -> (i32, i32) {
+    (
+        size.0.clamp(1, work.0.max(1)),
+        size.1.clamp(1, work.1.max(1)),
+    )
+}
+
+pub(super) fn reveal_page(drawn: bool, elapsed: Duration) -> bool {
+    drawn || elapsed >= Duration::from_millis(300)
+}
+
 /// A window a main could be shown in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Host<W> {
@@ -76,6 +120,40 @@ pub(super) fn is_fresh(since: std::time::Duration) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_first_present_uses_the_page_size_hint() {
+        let place =
+            |presented, on_screen| page_placement(presented, on_screen, Some(1000), Some(620));
+        assert_eq!(
+            place(false, true),
+            PagePlacement::Open(Some(1000), Some(620))
+        );
+        assert_eq!(place(true, true), PagePlacement::Keep);
+        assert_eq!(place(true, false), PagePlacement::Recover);
+        assert_eq!(page_placement(true, true, None, None), PagePlacement::Keep);
+    }
+
+    #[test]
+    fn a_page_window_fits_its_frame_inside_the_work_area_on_every_open() {
+        let work = (2560, 1040);
+        for (width, height) in [(480, 630), (1632, 857), (1702, 1106), (1702, 1040)] {
+            let size = (
+                outer_extent(Some(1120), 1.5, width, (width - 22) as u32),
+                outer_extent(Some(760), 1.5, height, (height - 58) as u32),
+            );
+            assert_eq!(fit_window(size, work), (1702, 1040));
+        }
+        assert_eq!(outer_extent(None, 1.5, 857, 799), 857);
+        assert_eq!(outer_extent(Some(1120), 1.5, 480, 480), 1680);
+    }
+
+    #[test]
+    fn a_page_window_waits_for_a_frame_only_until_its_deadline() {
+        assert!(reveal_page(true, Duration::ZERO));
+        assert!(!reveal_page(false, Duration::from_millis(299)));
+        assert!(reveal_page(false, Duration::from_millis(300)));
+    }
 
     fn host(window: &str, shown: bool) -> Option<Host<&str>> {
         Some(Host {
