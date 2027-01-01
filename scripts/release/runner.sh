@@ -9,7 +9,6 @@ RUNNER_PACKAGE_DIR="$ROOT_DIR/tools/lingxia-runner/macos"
 source "$ROOT_DIR/scripts/lib/cargo-target-dir.sh"
 RUNNER_RAW_APP_DIR=""
 RUNNER_RAW_DIST_DIR="$ROOT_DIR/tools/lingxia-runner/macos/dist/macos"
-RUNNER_RELEASE_APP_NAME="LingXia Runner.app"
 RUNNER_WINDOWS_DIR="$ROOT_DIR/tools/lingxia-runner/windows"
 RUNNER_WINDOWS_ASSET_NAME="lingxia-runner-windows-x64.zip"
 GH_REPO="${LINGXIA_RELEASE_REPO:-LingXia-Dev/LingXia}"
@@ -322,6 +321,8 @@ if [[ "$BUILD_MACOS" -eq 1 ]]; then
     resolve_cargo_target_dir "$RUNNER_PACKAGE_DIR" "$ROOT_DIR/Cargo.toml"
   )"
   RUNNER_RAW_APP_DIR="$RUNNER_TARGET_DIR/lingxia/macos"
+  # Every macOS project builds into that directory, so only the Runner's own bundles go.
+  RUNNER_BUNDLES=("LingXia Runner.app" "LingXiaRunner.app")
 fi
 
 CLI_BIN=""
@@ -357,7 +358,8 @@ for arch in "${ARCHES[@]}"; do
     # Also wipe the raw dist dir: $RAW_ZIP_SRC lives there, and a stale zip from
     # the previous arch would otherwise be copied into this arch's output,
     # silently shipping the wrong architecture under the right name.
-    rm -rf "$RUNNER_PACKAGE_DIR/.build" "$RUNNER_PACKAGE_DIR/.lingxia" "$RUNNER_RAW_APP_DIR" "$RUNNER_RAW_DIST_DIR"
+    rm -rf "$RUNNER_PACKAGE_DIR/.build" "$RUNNER_PACKAGE_DIR/.lingxia" "$RUNNER_RAW_DIST_DIR"
+    for bundle in "${RUNNER_BUNDLES[@]}"; do rm -rf "${RUNNER_RAW_APP_DIR:?}/$bundle"; done
 
     # Sources/Resources/bridge-runtime.js is gitignored and the build-tool plugin
     # writes it too late for SwiftPM's plan-time `.copy("Resources")` on a clean
@@ -380,11 +382,12 @@ for arch in "${ARCHES[@]}"; do
     )
   fi
 
-  # Named by the CLI, not by us. `lingxia package` names its artifacts from the
-  # project, so hard-coding the display name here broke the moment that landed
-  # ("LingXia Runner.app" became "LingXiaRunner.app"). Both directories hold one
-  # bundle and one zip for this build, so ask for what is there.
-  RAW_APP_SRC="$(find "$RUNNER_RAW_APP_DIR" -maxdepth 1 -name '*.app' 2>/dev/null | head -n1)"
+  # The CLI names both from the project: the bundle is either of the two names, the zip is the
+  # only one of this version.
+  RAW_APP_SRC=""
+  for bundle in "${RUNNER_BUNDLES[@]}"; do
+    if [[ -d "$RUNNER_RAW_APP_DIR/$bundle" ]]; then RAW_APP_SRC="$RUNNER_RAW_APP_DIR/$bundle"; break; fi
+  done
   RAW_ZIP_SRC="$(find "$RUNNER_RAW_DIST_DIR" -maxdepth 1 -name "*-$VERSION-macos.zip" 2>/dev/null | head -n1)"
 
   [[ -n "$RAW_APP_SRC" && -d "$RAW_APP_SRC" ]] || {
