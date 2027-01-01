@@ -111,7 +111,7 @@ impl IosPlatform {
             .env("LINGXIA_NATIVE_FEATURES", native_features.join(","))
             .env(
                 "LINGXIA_WEBVIEW",
-                super::apple::swift_webview(native_features),
+                super::apple::swift_webview(true, native_features),
             )
             // Clear any existing SDKROOT to ensure manifest compiles correctly
             .env_remove("SDKROOT")

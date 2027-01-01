@@ -185,7 +185,10 @@ let package = Package(
             .env("LINGXIA_CARGO_TARGET_DIR", &cargo_target_dir)
             .env("LINGXIA_BUILD_CONFIG", build_config)
             .env("LINGXIA_NATIVE_FEATURES", native_features.join(","))
-            .env("LINGXIA_WEBVIEW", super::swift_webview(native_features))
+            .env(
+                "LINGXIA_WEBVIEW",
+                super::swift_webview(true, native_features),
+            )
             .env_remove("SDKROOT")
             .args([
                 "build",

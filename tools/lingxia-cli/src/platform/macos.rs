@@ -147,6 +147,7 @@ impl MacosPlatform {
     }
 
     /// Build Swift Package for macOS
+    #[allow(clippy::too_many_arguments)]
     fn swift_build_and_get_bin_dir(
         &self,
         macos_dir: &Path,
@@ -155,6 +156,7 @@ impl MacosPlatform {
         arch: &str,
         deployment_target: &str,
         native_features: &[String],
+        webview: &str,
     ) -> Result<PathBuf> {
         println!("{}", "Building Swift Package for macOS...".cyan());
 
@@ -171,10 +173,7 @@ impl MacosPlatform {
             .env("LINGXIA_CARGO_TARGET_DIR", &cargo_target_dir)
             .env("LINGXIA_BUILD_CONFIG", build_config)
             .env("LINGXIA_NATIVE_FEATURES", native_features.join(","))
-            .env(
-                "LINGXIA_WEBVIEW",
-                super::apple::swift_webview(native_features),
-            )
+            .env("LINGXIA_WEBVIEW", webview)
             .env("RUNNER_TARGET_TRIPLE", &triple)
             .args(["build", "--disable-sandbox", "--triple", &triple])
             .args(super::apple::SWIFT_BUILD_SYSTEM)
@@ -198,10 +197,7 @@ impl MacosPlatform {
             .env("LINGXIA_CARGO_TARGET_DIR", &cargo_target_dir)
             .env("LINGXIA_BUILD_CONFIG", build_config)
             .env("LINGXIA_NATIVE_FEATURES", native_features.join(","))
-            .env(
-                "LINGXIA_WEBVIEW",
-                super::apple::swift_webview(native_features),
-            )
+            .env("LINGXIA_WEBVIEW", webview)
             .env("RUNNER_TARGET_TRIPLE", &triple)
             .args(["build", "--disable-sandbox", "--show-bin-path"])
             .args(super::apple::SWIFT_BUILD_SYSTEM);
@@ -261,6 +257,7 @@ impl MacosPlatform {
                 arch,
                 deployment_target,
                 &config.native_features,
+                apple::swift_webview(config.lingxia_config.is_some(), &config.native_features),
             )?;
             let executable =
                 self.find_executable_in_bin_dir(&bin_dir, preferred, explicit_executable)?;
@@ -1824,6 +1821,7 @@ let package = Package(name: "CacheProbe", platforms: [.macOS(.v12)], targets: [
                     arch,
                     "12.0",
                     &[],
+                    "1",
                 )
                 .unwrap();
             let output = Command::new("lipo")
