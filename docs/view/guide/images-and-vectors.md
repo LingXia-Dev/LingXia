@@ -181,8 +181,7 @@ way.
 - A file may be up to 8 MiB, and a `src` up to 8 KiB.
 - A page draws at most 64 MiB of decoded pictures at once. One beyond that shows a placeholder and gets
   `onError`. For many pictures use a `<List>`, which keeps only the rows in view.
-- An SVG's text and embedded images are not drawn. Its filters are, except those with lighting, `feTurbulence`,
-  `feDisplacementMap` or `feConvolveMatrix`: that content shows unfiltered, and the log says so.
+- An SVG's text and embedded images are not drawn. Its filters are.
 - An SVG that is too costly to draw (large filters, masks, patterns) is drawn with fewer pixels in the same
   box, and the log says so. If that is still too much, it fails with `E_QUOTA`.
 - Web pictures use the host's HTTP cache. They are checked again like any HTTP resource, and a cached one

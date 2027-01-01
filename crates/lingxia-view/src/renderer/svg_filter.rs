@@ -2,23 +2,25 @@
 //!
 //! vello_cpu's own layer filters are single chains; an SVG filter names its results and reads them
 //! in any order (a shadow blended under its source). Blending and Porter-Duff go through vello_cpu,
-//! the per-pixel primitives are here. Light sources, `feTurbulence`, `feDisplacementMap` and
-//! `feConvolveMatrix` are not drawn: a filter using one leaves its group unfiltered and says so.
+//! the per-pixel primitives are here and in [`svg_effects`].
 
 use super::raster::blur::blur_axes;
-use super::raster::canvas::{Px, scale};
-use super::svg_raster::{self, Budget, Target, device_box, scales};
+use super::raster::canvas::{Px, blend_colors, scale};
+use super::svg_effects;
+use super::svg_raster::{self, Target, device_box};
 use crate::pixmap::Pixmap;
 use kurbo::{Affine, Rect};
 use peniko::{BlendMode, Compose, Mix};
+use std::borrow::Cow;
+use std::collections::HashMap;
 use std::rc::Rc;
 use usvg::filter::{
-    ColorInterpolation, ColorMatrixKind, CompositeOperator, Filter, Input, Kind,
+    ColorInterpolation, ColorMatrixKind, CompositeOperator, EdgeMode, Filter, Input, Kind,
     MorphologyOperator, TransferFunction,
 };
 use vello_cpu::RenderContext;
 
-/// The most a filter draws past the canvas: filters within filters would each double its size.
+/// The most a filter draws past the canvas: each filter within filters would be larger again.
 const MOST_PIXELS: f64 = (4 * crate::scene::image::MAX_PIXELS) as f64;
 
 /// `group`'s children drawn and filtered, and the canvas point the pixels' corner lies at; `None`
@@ -28,88 +30,101 @@ pub(super) fn filtered(
     transform: Affine,
     target: Target<'_>,
 ) -> Option<(Pixmap, [f64; 2])> {
-    let canvas = target.size;
-    let filters: Vec<&Filter> = group
-        .filters()
-        .iter()
-        .map(|filter| filter.as_ref())
-        .filter(|filter| supported(filter))
-        .collect();
     // What lies off the canvas matters as far as the filters carry it back in.
-    let side = canvas[0].max(canvas[1]);
-    let far = f64::from(side.min(svg_raster::LONGEST.saturating_sub(side)) / 2);
-    let reach: f64 = filters.iter().map(|filter| reach(filter, transform)).sum();
-    let within = |reach: f64| {
-        device_box(group.layer_bounding_box(), transform).intersect(Rect::new(
-            -reach,
-            -reach,
-            f64::from(canvas[0]) + reach,
-            f64::from(canvas[1]) + reach,
-        ))
+    let sides = target.size.map(f64::from);
+    let around = [target.extent.width(), target.extent.height()];
+    let reach = (group.filters().iter())
+        .map(|filter| reach(filter, transform))
+        .fold([0.0; 2], |[x, y], [dx, dy]| [x + dx, y + dy]);
+    let within = |far: f64| {
+        let [x, y] = std::array::from_fn(|axis| {
+            let room = ((f64::from(svg_raster::LONGEST) - sides[axis]) / 2.0).max(0.0);
+            reach[axis].min(far * around[axis]).min(room).floor()
+        });
+        device_box(group.layer_bounding_box(), transform)
+            .intersect(Rect::new(-x, -y, sides[0] + x, sides[1] + y))
+            .intersect(target.extent)
     };
-    let mut bounds = within(reach.min(far).ceil());
-    if bounds.width() * bounds.height() > MOST_PIXELS {
-        bounds = within(0.0);
-    }
+    let bounds = [1.0, 0.1, 0.0]
+        .map(within)
+        .into_iter()
+        .find(|bounds| bounds.area() <= MOST_PIXELS)?;
     if !(bounds.width() >= 1.0 && bounds.height() >= 1.0) {
         return None;
     }
-    let size = [bounds.width() as usize, bounds.height() as usize];
-    let target = Target {
-        size: size.map(|side| side as u16),
-        ..target
-    };
+    let target = target.part(bounds);
+    let size = target.size.map(usize::from);
     if !(target.budget.keep(size) && target.budget.passes(2, size)) {
         return None;
     }
     let transform = Affine::translate((-bounds.x0, -bounds.y0)) * transform;
     let mut px = pixels(&svg_raster::render_children(group, transform, target));
-    for filter in filters {
-        px = run(filter, transform, px, size, target.budget)?;
+    for filter in group.filters() {
+        px = run(filter, transform, px, target)?;
     }
     Some((to_pixmap(&px, size), [bounds.x0, bounds.y0]))
 }
 
-fn supported(filter: &Filter) -> bool {
-    let missing = filter
-        .primitives()
-        .iter()
-        .find_map(|primitive| match primitive.kind() {
-            Kind::ConvolveMatrix(_) => Some("feConvolveMatrix"),
-            Kind::DiffuseLighting(_) => Some("feDiffuseLighting"),
-            Kind::DisplacementMap(_) => Some("feDisplacementMap"),
-            Kind::SpecularLighting(_) => Some("feSpecularLighting"),
-            Kind::Turbulence(_) => Some("feTurbulence"),
-            _ => None,
-        });
-    if let Some(name) = missing {
-        log::warn!(
-            target: "lingxia_view",
-            "VIEW_IMAGE: an SVG filter uses {name}, which is not drawn; its content shows unfiltered"
-        );
-    }
-    missing.is_none()
+/// What a unit of user space is across and down the canvas, whatever it is turned to.
+fn scales(transform: Affine) -> [f64; 2] {
+    let [a, b, c, d, ..] = transform.as_coeffs();
+    [a.hypot(c), b.hypot(d)]
 }
 
-/// How far the filter can move ink, in device pixels.
-fn reach(filter: &Filter, transform: Affine) -> f64 {
-    let [sx, sy] = scales(transform);
-    let user: f32 = filter
-        .primitives()
-        .iter()
+/// A vector of user space in device pixels: it turns with the content.
+fn vector(transform: Affine, dx: f32, dy: f32) -> [f64; 2] {
+    let [a, b, c, d, ..] = transform.as_coeffs();
+    let (dx, dy) = (f64::from(dx), f64::from(dy));
+    [a * dx + c * dy, b * dx + d * dy]
+}
+
+/// How far the filter can move ink, in device pixels across and down.
+fn reach(filter: &Filter, transform: Affine) -> [f64; 2] {
+    let scales = scales(transform);
+    let spread = |x: f32, y: f32| [f64::from(x) * scales[0], f64::from(y) * scales[1]];
+    (filter.primitives().iter())
         .map(|primitive| match primitive.kind() {
-            Kind::GaussianBlur(fe) => 3.0 * fe.std_dev_x().get().max(fe.std_dev_y().get()),
-            Kind::DropShadow(fe) => {
-                3.0 * fe.std_dev_x().get().max(fe.std_dev_y().get()) + fe.dx().hypot(fe.dy())
+            Kind::GaussianBlur(fe) => {
+                spread(3.0 * fe.std_dev_x().get(), 3.0 * fe.std_dev_y().get())
             }
-            Kind::Offset(fe) => fe.dx().hypot(fe.dy()),
-            Kind::Morphology(fe) => fe.radius_x().get().max(fe.radius_y().get()),
-            // It repeats a box that may lie off the canvas.
-            Kind::Tile(_) => f32::INFINITY,
-            _ => 0.0,
+            Kind::DropShadow(fe) => {
+                let blur = spread(3.0 * fe.std_dev_x().get(), 3.0 * fe.std_dev_y().get());
+                let by = vector(transform, fe.dx(), fe.dy());
+                [
+                    blur[0].ceil() + by[0].round().abs(),
+                    blur[1].ceil() + by[1].round().abs(),
+                ]
+            }
+            Kind::Offset(fe) => vector(transform, fe.dx(), fe.dy()).map(|by| by.round().abs()),
+            Kind::Morphology(fe) => {
+                spread(fe.radius_x().get(), fe.radius_y().get()).map(f64::round)
+            }
+            Kind::DisplacementMap(fe) => spread(fe.scale().abs(), fe.scale().abs()),
+            // These go by a box that may lie off the canvas.
+            Kind::Tile(_) => [f64::INFINITY; 2],
+            Kind::Turbulence(fe) if fe.stitch_tiles() => [f64::INFINITY; 2],
+            Kind::ConvolveMatrix(fe) if fe.edge_mode() == EdgeMode::Wrap => [f64::INFINITY; 2],
+            // These look at pixels around each, whatever the scale.
+            Kind::ConvolveMatrix(fe) => [fe.matrix().columns(), fe.matrix().rows()].map(f64::from),
+            // Light needs three rows and columns to fall on.
+            Kind::DiffuseLighting(_) | Kind::SpecularLighting(_) => [2.0; 2],
+            _ => [0.0; 2],
         })
-        .sum();
-    f64::from(user) * sx.max(sy)
+        // Each goes by whole pixels, as they are drawn.
+        .map(|reach| reach.map(f64::ceil))
+        .fold([0.0; 2], |[x, y], [dx, dy]| [x + dx, y + dy])
+}
+
+/// How many images the size of the whole `kind` has at once, its inputs' copies and its result.
+fn images(kind: &Kind) -> usize {
+    match kind {
+        Kind::Blend(_)
+        | Kind::Composite(_)
+        | Kind::DropShadow(_)
+        | Kind::Morphology(_)
+        | Kind::DisplacementMap(_) => 3,
+        _ => 2,
+    }
 }
 
 /// A box of whole pixels inside the image.
@@ -131,6 +146,59 @@ impl Area {
             x1: (b.x1 as usize).min(w),
             y1: (b.y1 as usize).min(h),
         }
+    }
+
+    /// What of it lies in `other`.
+    fn within(self, other: Self) -> Self {
+        Self {
+            x0: self.x0.max(other.x0),
+            y0: self.y0.max(other.y0),
+            x1: self.x1.min(other.x1),
+            y1: self.y1.min(other.y1),
+        }
+    }
+
+    fn size(&self) -> [usize; 2] {
+        [
+            self.x1.saturating_sub(self.x0),
+            self.y1.saturating_sub(self.y0),
+        ]
+    }
+
+    /// Its own pixels of an image of `w` × `h`.
+    fn piece<'a>(&self, px: &'a [Px], [w, h]: [usize; 2]) -> Cow<'a, [Px]> {
+        let [width, height] = self.size();
+        if [width, height] == [w, h] {
+            return px.into();
+        }
+        let rows = px.chunks_exact(w).skip(self.y0).take(height);
+        rows.flat_map(|row| &row[self.x0..][..width])
+            .copied()
+            .collect()
+    }
+
+    /// [`Self::piece`] of an image that goes.
+    fn cut(&self, px: Vec<Px>, size: [usize; 2]) -> Vec<Px> {
+        if self.size() == size {
+            return px;
+        }
+        self.piece(&px, size).into_owned()
+    }
+
+    /// An image of `w` × `h` with only its own pixels drawn.
+    fn placed(&self, px: Vec<Px>, [w, h]: [usize; 2]) -> Vec<Px> {
+        if self.size() == [w, h] {
+            return px;
+        }
+        let mut out = vec![[0; 4]; w * h];
+        let width = self.size()[0];
+        if width > 0 {
+            let rows = out.chunks_exact_mut(w).skip(self.y0);
+            for (row, px) in rows.zip(px.chunks_exact(width)) {
+                row[self.x0..][..width].copy_from_slice(px);
+            }
+        }
+        out
     }
 
     fn crop(&self, px: &mut [Px], w: usize) {
@@ -156,7 +224,7 @@ struct Image {
 
 struct Graph<'a> {
     source: Image,
-    results: Vec<(&'a str, Image)>,
+    results: HashMap<&'a str, Image>,
 }
 
 impl Graph<'_> {
@@ -167,12 +235,9 @@ impl Graph<'_> {
                 px: Rc::new(self.source.px.iter().map(|p| [0, 0, 0, p[3]]).collect()),
                 ..self.source.clone()
             },
-            Input::Reference(name) => self
-                .results
-                .iter()
-                .rev()
-                .find(|(result, _)| *result == name.as_str())
-                .map_or_else(|| self.source.clone(), |(_, image)| image.clone()),
+            Input::Reference(name) => (self.results.get(name.as_str()))
+                .unwrap_or(&self.source)
+                .clone(),
         }
     }
 
@@ -182,6 +247,14 @@ impl Graph<'_> {
         let mut px = Rc::unwrap_or_clone(image.px);
         convert(&mut px, image.space, space);
         px
+    }
+
+    /// An input's pixels for their alpha alone.
+    fn alpha(&self, input: &Input) -> Rc<Vec<Px>> {
+        match input {
+            Input::SourceAlpha => self.source.px.clone(),
+            _ => self.input(input).px,
+        }
     }
 }
 
@@ -198,7 +271,11 @@ fn reads(kind: &Kind) -> Vec<&Input> {
         Kind::Morphology(fe) => vec![fe.input()],
         Kind::Offset(fe) => vec![fe.input()],
         Kind::Tile(fe) => vec![fe.input()],
-        _ => Vec::new(),
+        Kind::ConvolveMatrix(fe) => vec![fe.input()],
+        Kind::DiffuseLighting(fe) => vec![fe.input()],
+        Kind::DisplacementMap(fe) => vec![fe.input1(), fe.input2()],
+        Kind::SpecularLighting(fe) => vec![fe.input()],
+        Kind::Flood(_) | Kind::Image(_) | Kind::Turbulence(_) => Vec::new(),
     }
 }
 
@@ -208,22 +285,20 @@ fn run(
     filter: &Filter,
     transform: Affine,
     mut source: Vec<Px>,
-    size: [usize; 2],
-    budget: &Budget,
+    target: Target<'_>,
 ) -> Option<Vec<Px>> {
+    let Target { extent, budget, .. } = target;
+    let size = target.size.map(usize::from);
     let [w, h] = size;
     let region = Area::of(filter.rect(), transform, size);
     region.crop(&mut source, w);
     let [sx, sy] = scales(transform);
-    // An offset is a vector in user space: it turns with the content.
     let moved = |dx: f32, dy: f32| {
-        let [a, b, c, d, ..] = transform.as_coeffs();
-        let (dx, dy) = (f64::from(dx), f64::from(dy));
-        [
-            (a * dx + c * dy).round() as i64,
-            (b * dx + d * dy).round() as i64,
-        ]
+        // Farther than any image is wide, it is gone.
+        vector(transform, dx, dy).map(|by| by.round().clamp(-1e6, 1e6) as i64)
     };
+    // Pixels of the filter's region alone, which is all its edges and waves go by.
+    let within = Affine::translate((-(region.x0 as f64), -(region.y0 as f64))) * transform;
     let sigma = |x: f32, y: f32| [x * sx as f32, y * sy as f32];
     let mut graph = Graph {
         source: Image {
@@ -231,19 +306,35 @@ fn run(
             area: region,
             space: ColorInterpolation::SRGB,
         },
-        results: Vec::new(),
+        results: HashMap::new(),
     };
-    for (done, primitive) in filter.primitives().iter().enumerate() {
-        let inputs = reads(primitive.kind()).len();
+    let mut last_read: HashMap<&str, usize> = HashMap::new();
+    for (at, primitive) in filter.primitives().iter().enumerate() {
+        for input in reads(primitive.kind()) {
+            if let Input::Reference(name) = input {
+                last_read.insert(name, at);
+            }
+        }
+    }
+    let mut last = None;
+    for (at, primitive) in filter.primitives().iter().enumerate() {
+        let inputs = reads(primitive.kind());
         let passes = match primitive.kind() {
             Kind::GaussianBlur(_) | Kind::DropShadow(_) | Kind::Morphology(_) => 12,
-            _ => 2 + inputs,
+            Kind::DiffuseLighting(_) | Kind::SpecularLighting(_) => 16,
+            Kind::ConvolveMatrix(fe) => fe.matrix().data().len().saturating_mul(2).max(4),
+            Kind::Turbulence(fe) => {
+                // Without an octave it is still made, and every pixel gone over.
+                12 * fe.num_octaves().clamp(1, svg_effects::OCTAVES) as usize
+            }
+            _ => 2 + inputs.len(),
         };
-        if !(budget.passes(passes, size) && budget.holds(graph.results.len() + inputs, size)) {
+        let held = graph.results.len() + images(primitive.kind());
+        if !(budget.passes(passes, size) && budget.holds(held, size)) {
             return None;
         }
         let mut space = primitive.color_interpolation();
-        let mut area = Area::of(primitive.rect(), transform, size);
+        let mut area = Area::of(primitive.rect(), transform, size).within(region);
         let mut px = match primitive.kind() {
             Kind::Flood(fe) => {
                 space = ColorInterpolation::SRGB;
@@ -267,39 +358,40 @@ fn run(
                 let mut shadow: Vec<Px> = input.iter().map(|p| scale(color[0], p[3])).collect();
                 let sigma = sigma(fe.std_dev_x().get(), fe.std_dev_y().get());
                 blurred(&mut shadow, size, sigma);
-                let shadow = shifted(&shadow, size, moved(fe.dx(), fe.dy()));
-                stacked(&[&shadow, &input], size)
+                let mut shadow = shifted(&shadow, size, moved(fe.dx(), fe.dy()));
+                blend_colors(&mut shadow, &input, None);
+                shadow
             }
             Kind::Blend(fe) => blended(
-                &graph.pixels(fe.input2(), space),
-                &graph.pixels(fe.input1(), space),
+                graph.pixels(fe.input2(), space),
+                graph.pixels(fe.input1(), space),
                 BlendMode::new(svg_raster::map_blend_mode(fe.mode()), Compose::SrcOver),
                 size,
             ),
-            Kind::Composite(fe) => {
+            Kind::Composite(fe) => 'made: {
                 let above = graph.pixels(fe.input1(), space);
                 let below = graph.pixels(fe.input2(), space);
-                let porter_duff =
-                    |compose| blended(&below, &above, BlendMode::new(Mix::Normal, compose), size);
-                match fe.operator() {
-                    CompositeOperator::Over => porter_duff(Compose::SrcOver),
-                    CompositeOperator::In => porter_duff(Compose::SrcIn),
-                    CompositeOperator::Out => porter_duff(Compose::SrcOut),
-                    CompositeOperator::Atop => porter_duff(Compose::SrcAtop),
-                    CompositeOperator::Xor => porter_duff(Compose::Xor),
+                let mode = |compose| BlendMode::new(Mix::Normal, compose);
+                let compose = match fe.operator() {
+                    CompositeOperator::Over => mode(Compose::SrcOver),
+                    CompositeOperator::In => mode(Compose::SrcIn),
+                    CompositeOperator::Out => mode(Compose::SrcOut),
+                    CompositeOperator::Atop => mode(Compose::SrcAtop),
+                    CompositeOperator::Xor => mode(Compose::Xor),
                     CompositeOperator::Arithmetic { k1, k2, k3, k4 } => {
-                        arithmetic(&above, &below, [k1, k2, k3, k4])
+                        break 'made arithmetic(&above, &below, [k1, k2, k3, k4]);
                     }
-                }
+                };
+                blended(below, above, compose, size)
             }
             Kind::Merge(fe) => {
-                let layers: Vec<Vec<Px>> = fe
-                    .inputs()
-                    .iter()
-                    .map(|input| graph.pixels(input, space))
-                    .collect();
-                let layers: Vec<&[Px]> = layers.iter().map(Vec::as_slice).collect();
-                stacked(&layers, size)
+                let mut inputs = fe.inputs().iter();
+                let mut px = (inputs.next())
+                    .map_or_else(|| vec![[0; 4]; w * h], |input| graph.pixels(input, space));
+                for input in inputs {
+                    blend_colors(&mut px, &graph.pixels(input, space), None);
+                }
+                px
             }
             Kind::Tile(fe) => {
                 let input = graph.input(fe.input());
@@ -308,19 +400,20 @@ fn run(
             }
             Kind::Image(fe) => {
                 // What it draws may run filters of its own while these results wait.
-                let waiting = [w * graph.results.len(), h];
-                if !budget.keep(waiting) {
+                let waiting = graph.results.len();
+                if !budget.keep_all(waiting, size) {
                     return None;
                 }
                 space = ColorInterpolation::SRGB;
-                let corner = device_box(primitive.rect(), transform).origin();
-                let place = Affine::translate(corner.to_vec2()) * Affine::scale_non_uniform(sx, sy);
+                let image = device_box(primitive.rect(), transform);
+                let place =
+                    Affine::translate(image.origin().to_vec2()) * Affine::scale_non_uniform(sx, sy);
                 let target = Target {
-                    size: size.map(|side| side as u16),
-                    budget,
+                    extent: svg_raster::around(image).intersect(extent),
+                    ..target
                 };
                 let drawn = svg_raster::render_children(fe.root(), place, target);
-                budget.release(waiting);
+                budget.release_all(waiting, size);
                 pixels(&drawn)
             }
             Kind::ColorMatrix(fe) => {
@@ -344,40 +437,70 @@ fn run(
                 let px = grown(&px, h, w, rx.min(w), erode, |row, x| row * w + x);
                 grown(&px, w, h, ry.min(h), erode, |column, y| y * w + column)
             }
-            // `supported` turned these away.
-            Kind::ConvolveMatrix(_)
-            | Kind::DiffuseLighting(_)
-            | Kind::DisplacementMap(_)
-            | Kind::SpecularLighting(_)
-            | Kind::Turbulence(_) => graph.pixels(&Input::SourceGraphic, space),
+            Kind::Turbulence(fe) => {
+                let [x, y] = [within.translation().x, within.translation().y];
+                let px = svg_effects::turbulence(fe, region.size(), [-x, -y], [sx, sy]);
+                region.placed(px, size)
+            }
+            Kind::DisplacementMap(fe) => {
+                let px = region.cut(graph.pixels(fe.input1(), space), size);
+                let map = region.cut(graph.pixels(fe.input2(), space), size);
+                let moved = svg_effects::displaced(fe, &px, &map, region.size(), [sx, sy]);
+                drop((px, map));
+                region.placed(moved, size)
+            }
+            Kind::ConvolveMatrix(fe) => {
+                let px = region.cut(graph.pixels(fe.input(), space), size);
+                let px = svg_effects::convolved(fe, px, region.size());
+                region.placed(px, size)
+            }
+            Kind::DiffuseLighting(fe) => {
+                let px = graph.alpha(fe.input());
+                let px = region.piece(&px, size);
+                let lit = svg_effects::diffuse(fe, &px, region.size(), within);
+                drop(px);
+                region.placed(lit, size)
+            }
+            Kind::SpecularLighting(fe) => {
+                let px = graph.alpha(fe.input());
+                let px = region.piece(&px, size);
+                let lit = svg_effects::specular(fe, &px, region.size(), within);
+                drop(px);
+                region.placed(lit, size)
+            }
         };
         // An offset keeps its input's box, which its moved pixels have left.
-        if !matches!(primitive.kind(), Kind::Offset(_)) {
-            area.crop(&mut px, w);
+        match primitive.kind() {
+            Kind::Offset(_) => region.crop(&mut px, w),
+            _ => area.crop(&mut px, w),
         }
         let image = Image {
             px: Rc::new(px),
             area,
             space,
         };
-        let rest = &filter.primitives()[done + 1..];
-        if rest.is_empty() {
-            graph.results.clear();
+        for input in inputs {
+            if let Input::Reference(name) = input
+                && last_read.get(name.as_str()) == Some(&at)
+            {
+                graph.results.remove(name.as_str());
+            }
         }
-        graph.results.push((primitive.result(), image));
-        // The last result is the filter's own; the others go once nothing reads them.
-        if !rest.is_empty() {
-            graph.results.retain(|(name, _)| {
-                rest.iter()
-                    .flat_map(|later| reads(later.kind()))
-                    .any(|input| matches!(input, Input::Reference(read) if read == name))
-            });
+        // The last result is the filter's own; of the others only those still to be read stay.
+        if at + 1 == filter.primitives().len() {
+            last = Some(image);
+        } else if last_read
+            .get(primitive.result())
+            .is_some_and(|&read| read > at)
+        {
+            graph.results.insert(primitive.result(), image);
         }
     }
-    let Some((_, last)) = graph.results.pop() else {
+    let Some(last) = last else {
         // A filter without primitives draws nothing.
         return Some(vec![[0; 4]; w * h]);
     };
+    drop(graph);
     let mut px = Rc::unwrap_or_clone(last.px);
     convert(&mut px, last.space, ColorInterpolation::SRGB);
     region.crop(&mut px, w);
@@ -439,22 +562,15 @@ fn to_pixmap(px: &[Px], [w, h]: [usize; 2]) -> Pixmap {
     pixmap
 }
 
-/// `layers` over each other, the first at the bottom.
-fn stacked(layers: &[&[Px]], size: [usize; 2]) -> Vec<Px> {
+/// `above` over `below` by `mode`. Each goes once it is copied for the renderer.
+fn blended(below: Vec<Px>, above: Vec<Px>, mode: BlendMode, size: [usize; 2]) -> Vec<Px> {
     let mut context = RenderContext::new(size[0] as u16, size[1] as u16);
-    for layer in layers {
-        svg_raster::draw_pixmap(&mut context, to_pixmap(layer, size), [0.0, 0.0]);
-    }
-    pixels(&svg_raster::finish(context, size.map(|side| side as u16)))
-}
-
-/// `above` over `below` by `mode`.
-fn blended(below: &[Px], above: &[Px], mode: BlendMode, size: [usize; 2]) -> Vec<Px> {
-    let mut context = RenderContext::new(size[0] as u16, size[1] as u16);
-    svg_raster::draw_pixmap(&mut context, to_pixmap(below, size), [0.0, 0.0]);
+    svg_raster::draw_pixmap(&mut context, to_pixmap(&below, size), [0.0, 0.0]);
+    drop(below);
     context.set_transform(Affine::IDENTITY);
     context.push_layer(None, Some(mode), None, None, None);
-    svg_raster::draw_pixmap(&mut context, to_pixmap(above, size), [0.0, 0.0]);
+    svg_raster::draw_pixmap(&mut context, to_pixmap(&above, size), [0.0, 0.0]);
+    drop(above);
     context.pop_layer();
     pixels(&svg_raster::finish(context, size.map(|side| side as u16)))
 }

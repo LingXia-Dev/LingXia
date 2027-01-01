@@ -15,6 +15,7 @@ pub mod render_thread;
 pub mod sentinel;
 #[cfg(feature = "gpu")]
 pub mod surfaces;
+mod svg_effects;
 mod svg_filter;
 pub(crate) mod svg_raster;
 pub mod video;

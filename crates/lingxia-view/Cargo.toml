@@ -115,6 +115,8 @@ windows = { workspace = true, features = ["Win32_Foundation", "Win32_Storage_Fil
 libc = { workspace = true }
 
 [dev-dependencies]
+# What the SVG filters are measured against.
+resvg = { workspace = true, default-features = false }
 # The examples write their frames as PNG files.
 vello_cpu = { workspace = true, features = ["png"] }
 

@@ -4633,6 +4633,7 @@ dependencies = [
  "parley",
  "peniko",
  "pollster",
+ "resvg 0.48.1",
  "rong",
  "rong_buffer",
  "rong_core",

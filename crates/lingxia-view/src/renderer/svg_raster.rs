@@ -70,8 +70,10 @@ impl Budget {
 
     /// `passes` over `width` × `height` pixels, on a surface of their own.
     pub(super) fn passes(&self, passes: usize, [width, height]: [usize; 2]) -> bool {
-        let pixels = (width * height * passes) as u64;
-        self.take(&self.time, (pixels * 4).max(1 << 15))
+        let cost = area([width, height])
+            .saturating_mul(passes as u64)
+            .saturating_mul(4);
+        self.take(&self.time, cost.max(1 << 15))
     }
 
     /// A layer over `bounds`: cleared and laid over what is beneath it, with some 128 bytes kept
@@ -104,8 +106,13 @@ impl Budget {
     }
 
     /// `width` × `height` pixels kept.
-    pub(super) fn keep(&self, [width, height]: [usize; 2]) -> bool {
-        self.take(&self.pixels, (width * height) as u64)
+    pub(super) fn keep(&self, size: [usize; 2]) -> bool {
+        self.keep_all(1, size)
+    }
+
+    /// `count` images of `size` pixels kept.
+    pub(super) fn keep_all(&self, count: usize, size: [usize; 2]) -> bool {
+        self.take(&self.pixels, area(size).saturating_mul(count as u64))
     }
 
     /// Whether a tile of `size` is drawn already, or can be kept.
@@ -116,14 +123,15 @@ impl Budget {
                 || (self.tiles.borrow()).contains_key(&(pattern, width as u16, height as u16)))
     }
 
-    /// Gives back what [`Budget::keep`] took.
-    pub(super) fn release(&self, [width, height]: [usize; 2]) {
-        self.pixels.set(self.pixels.get() + (width * height) as u64);
+    /// Gives back what [`Budget::keep_all`] took.
+    pub(super) fn release_all(&self, count: usize, size: [usize; 2]) {
+        self.pixels
+            .set(self.pixels.get() + area(size) * count as u64);
     }
 
     /// `count` surfaces of `width` × `height` pixels at once, on top of what is kept.
-    pub(super) fn holds(&self, count: usize, [width, height]: [usize; 2]) -> bool {
-        if (width * height * count) as u64 > self.pixels.get() {
+    pub(super) fn holds(&self, count: usize, size: [usize; 2]) -> bool {
+        if area(size).saturating_mul(count as u64) > self.pixels.get() {
             self.exhausted.set(true);
         }
         !self.exhausted.get()
@@ -208,6 +216,11 @@ impl Budget {
     }
 }
 
+/// In 64 bits: what an SVG asks for can be more than a 32-bit device can count.
+fn area([width, height]: [usize; 2]) -> u64 {
+    (width as u64).saturating_mul(height as u64)
+}
+
 /// A stroke, `width` pixels wide, in `dashes` pieces.
 struct Outline {
     width: f64,
@@ -222,7 +235,35 @@ struct Outline {
 #[derive(Clone, Copy)]
 pub(super) struct Target<'a> {
     pub size: [u16; 2],
+    /// Where filters may look for what they bring in: two widths and heights around the whole
+    /// picture, as `svg::budget` counts it, from this surface's corner.
+    pub extent: Rect,
     pub budget: &'a Budget,
+}
+
+impl<'a> Target<'a> {
+    pub(super) fn new(size: [u16; 2], budget: &'a Budget) -> Self {
+        let [w, h] = size.map(f64::from);
+        Self {
+            size,
+            extent: around(Rect::new(0.0, 0.0, w, h)),
+            budget,
+        }
+    }
+
+    /// The surface for `bounds`, whole pixels, of what this one is for.
+    pub(super) fn part(self, bounds: Rect) -> Self {
+        Self {
+            size: [bounds.width() as u16, bounds.height() as u16],
+            extent: self.extent - bounds.origin().to_vec2(),
+            ..self
+        }
+    }
+}
+
+/// `picture` with two of its widths and heights on each side.
+pub(super) fn around(picture: Rect) -> Rect {
+    picture.inflate(2.0 * picture.width(), 2.0 * picture.height())
 }
 
 /// Rasterizes `tree` under `transform` into a premultiplied RGBA8 `Pixmap` of `width` × `height`.
@@ -238,10 +279,7 @@ pub(crate) fn render(
     let mut pixmap = None;
     if width.max(height) <= LONGEST && budget.keep(size.map(usize::from)) {
         let mut context = RenderContext::new(width, height);
-        let target = Target {
-            size,
-            budget: &budget,
-        };
+        let target = Target::new(size, &budget);
         render_group(&mut context, tree.root(), transform, target);
         if !budget.exhausted.get() {
             pixmap = Some(finish(context, size));
@@ -745,7 +783,7 @@ fn apply_pattern_paint(
                 &mut tile_ctx,
                 pattern.root(),
                 tile_base,
-                Target { size, budget },
+                Target::new(size, budget),
             );
             let tile = Arc::new(finish(tile_ctx, size));
             budget.tiles.borrow_mut().insert(key, tile.clone());
@@ -927,13 +965,13 @@ fn masked(
     if !(bounds.width() >= 1.0 && bounds.height() >= 1.0) {
         return None;
     }
-    let size = [bounds.width() as u16, bounds.height() as u16];
+    let target = target.part(bounds);
+    let size = target.size;
     let pixels = size.map(usize::from);
     if !(target.budget.keep(pixels) && target.budget.passes(2, pixels)) {
         return None;
     }
     let transform = Affine::translate((-bounds.x0, -bounds.y0)) * transform;
-    let target = Target { size, ..target };
     let mut context = RenderContext::new(size[0], size[1]);
     render_content(&mut context, group, transform, target);
     let mut pixmap = finish(context, size);
@@ -1374,12 +1412,209 @@ mod tests {
     }
 
     #[test]
-    fn content_under_a_filter_that_is_not_drawn_still_shows() {
+    fn a_filter_brings_in_what_lies_a_canvas_away() {
         let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10">
-            <defs><filter id="f"><feTurbulence baseFrequency="0.1"/></filter></defs>
-            <rect width="20" height="10" fill="#ff0000" filter="url(#f)"/>
+            <defs>
+                <filter id="f" x="-20" y="0" width="40" height="10" filterUnits="userSpaceOnUse">
+                    <feOffset dx="16"/>
+                </filter>
+            </defs>
+            <rect x="-15" width="3" height="10" fill="#ff0000" filter="url(#f)"/>
         </svg>"##;
-        assert_eq!(pixel_at(&rasterize(svg, 20, 10), 10, 5), [255, 0, 0, 255]);
+        let pixmap = rasterize(svg, 20, 10);
+        for (x, alpha) in [(0, 0), (1, 255), (3, 255), (4, 0)] {
+            assert_eq!(pixel_at(&pixmap, x, 5)[3], alpha, "at {x}");
+        }
+    }
+
+    #[test]
+    fn what_an_offset_takes_out_of_the_filter_s_region_is_gone() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10">
+            <filter id="f" filterUnits="userSpaceOnUse" x="0" y="0" width="20" height="10"><feOffset dx="16"/><feOffset dx="-16"/></filter>
+            <filter id="g" filterUnits="userSpaceOnUse" x="0" y="0" width="40" height="10"><feOffset dx="0"/></filter>
+            <path fill="#f00" filter="url(#f) url(#g)" d="M15 2h3v6h-3z"/></svg>"##;
+        let pixmap = try_rasterize(svg, 20, 10).unwrap();
+        assert!(pixmap.data_as_u8_slice().iter().all(|&byte| byte == 0));
+    }
+
+    #[test]
+    fn an_offset_in_slanted_space_brings_in_what_lies_off_the_canvas() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20">
+            <filter id="f" filterUnits="userSpaceOnUse" x="-20" y="0" width="60" height="40"><feOffset dx="10" dy="10"/></filter>
+            <g transform="matrix(1 0 1 .5 0 0)" filter="url(#f)"><path fill="#f00" d="M-20 0h2v2h-2z"/></g></svg>"##;
+        let pixmap = try_rasterize(svg, 40, 20).unwrap();
+        // A slanted edge crosses the pixel.
+        assert!(pixel_at(&pixmap, 1, 5)[3] > 127);
+    }
+
+    #[test]
+    fn offsets_one_after_another_bring_in_what_each_moves_by_whole_pixels() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="12">
+            <filter id="f" filterUnits="userSpaceOnUse" x="-10" y="0" width="30" height="12"><feOffset dx="2" dy="1"/><feOffset dx="2" dy="1"/><feOffset dx="2" dy="1"/></filter>
+            <g transform="matrix(1 0 -.5 1 0 0)" filter="url(#f)"><path fill="#f00" d="M-6 0h1v2h-1z"/></g></svg>"##;
+        let pixmap = try_rasterize(svg, 20, 12).unwrap();
+        assert!(pixel_at(&pixmap, 0, 3)[3] > 0);
+    }
+
+    #[test]
+    fn a_filter_within_a_low_one_still_brings_in_what_lies_above() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64">
+            <filter id="o" filterUnits="userSpaceOnUse" x="0" y="0" width="64" height="4"><feOffset dx="0"/></filter>
+            <filter id="i" filterUnits="userSpaceOnUse" x="0" y="-12" width="64" height="16"><feOffset dy="12"/></filter>
+            <g filter="url(#o)"><path fill="#f00" filter="url(#i)" d="M4 -12h8v4h-8z"/></g></svg>"##;
+        let pixmap = try_rasterize(svg, 64, 64).unwrap();
+        assert_eq!(pixel_at(&pixmap, 6, 1), [255, 0, 0, 255]);
+    }
+
+    #[test]
+    fn a_filter_within_a_moved_one_repeats_a_box_two_canvases_away() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10">
+            <filter id="o" filterUnits="userSpaceOnUse" x="-20" y="0" width="30" height="10"><feOffset dx="20"/></filter>
+            <filter id="i" filterUnits="userSpaceOnUse" x="-20" y="0" width="80" height="10"><feFlood x="52" y="0" width="4" height="10" flood-color="red"/><feTile/></filter>
+            <g filter="url(#o)"><path filter="url(#i)" d="M0 0h20v10h-20z"/></g></svg>"##;
+        let pixmap = try_rasterize(svg, 20, 10).unwrap();
+        assert_eq!(pixel_at(&pixmap, 5, 5), [255, 0, 0, 255]);
+    }
+
+    #[test]
+    fn a_filter_in_a_small_picture_of_a_large_one_keeps_to_its_size() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="2048"><defs>
+            <filter id="i" filterUnits="userSpaceOnUse" x="0" y="0" width="4096" height="4096"><feFlood x="0" y="0" width="8" height="8" flood-color="red"/><feTile/></filter>
+            <path id="r" filter="url(#i)" d="M0 0h16v16h-16z"/>
+            <filter id="o" filterUnits="userSpaceOnUse" x="0" y="0" width="16" height="16"><feImage href="#r"/></filter></defs>
+            <path filter="url(#o)" d="M0 0h16v16h-16z"/></svg>"##;
+        let pixmap = try_rasterize(svg, 2048, 2048).unwrap();
+        assert_eq!(pixel_at(&pixmap, 8, 8), [255, 0, 0, 255]);
+    }
+
+    #[test]
+    fn steps_that_each_round_up_bring_in_what_all_of_them_reach() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="12">
+            <filter id="f" filterUnits="userSpaceOnUse" x="-10" y="0" width="30" height="12"><feOffset dx="1.4"/><feMorphology operator="dilate" radius=".6"/><feMorphology operator="dilate" radius=".6"/><feMorphology operator="dilate" radius=".6"/></filter>
+            <path fill="#f00" filter="url(#f)" d="M-4 0h1v12h-1z"/></svg>"##;
+        let pixmap = try_rasterize(svg, 20, 12).unwrap();
+        assert_eq!(pixel_at(&pixmap, 0, 6), [255, 0, 0, 255]);
+    }
+
+    #[test]
+    fn a_surface_as_long_as_one_can_be_takes_no_margin() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8">
+            <filter id="f" filterUnits="userSpaceOnUse" x="-1" y="0" width="65409" height="8"><feOffset dx="1"/></filter>
+            <pattern id="p" patternUnits="userSpaceOnUse" width="65407" height="8"><path fill="#f00" filter="url(#f)" d="M0 0h8v8h-8z"/></pattern>
+            <path fill="url(#p)" d="M0 0h8v8h-8z"/></svg>"##;
+        let pixmap = try_rasterize(svg, 8, 8).unwrap();
+        assert_eq!(pixel_at(&pixmap, 4, 4), [255, 0, 0, 255]);
+    }
+
+    #[test]
+    fn a_picture_a_filter_draws_under_a_narrow_mask_keeps_what_moves_in() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="64" height="8"><defs>
+            <filter id="i" filterUnits="userSpaceOnUse" x="-12" y="0" width="76" height="8"><feOffset dx="12"/></filter>
+            <path id="r" fill="#f00" filter="url(#i)" d="M-12 0h4v8h-4z"/>
+            <filter id="o" filterUnits="userSpaceOnUse" x="0" y="0" width="64" height="8"><feImage href="#r"/></filter>
+            <mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="4" height="8"><path fill="#fff" d="M0 0h4v8h-4z"/></mask></defs>
+            <path mask="url(#m)" filter="url(#o)" d="M0 0h64v8h-64z"/></svg>"##;
+        let pixmap = try_rasterize(svg, 64, 8).unwrap();
+        assert_eq!(pixel_at(&pixmap, 2, 4), [255, 0, 0, 255]);
+    }
+
+    #[test]
+    fn a_picture_a_wide_filter_draws_stays_near_the_image() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><defs>
+            <filter id="i" filterUnits="userSpaceOnUse" x="-2048" y="-2048" width="4096" height="4096"><feFlood x="0" y="0" width="8" height="8" flood-color="red"/><feTile/></filter>
+            <path id="r" filter="url(#i)" d="M0 0h8v8h-8z"/>
+            <filter id="o" filterUnits="userSpaceOnUse" x="-256" y="-256" width="1024" height="1024"><feImage href="#r"/><feTile/></filter></defs>
+            <path filter="url(#o)" d="M0 0h256v256h-256z"/></svg>"##;
+        let pixmap = try_rasterize(svg, 256, 256).unwrap();
+        assert_eq!(pixel_at(&pixmap, 128, 128), [255, 0, 0, 255]);
+    }
+
+    #[test]
+    fn a_filter_too_large_within_another_looks_half_a_picture_away() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16">
+            <filter id="i" filterUnits="userSpaceOnUse" x="-2048" y="-2048" width="5120" height="5120"><feFlood x="100" y="0" width="8" height="8" flood-color="red"/><feTile/></filter>
+            <filter id="o" filterUnits="userSpaceOnUse" x="0" y="0" width="16" height="16"><feOffset/></filter>
+            <pattern id="p" patternUnits="userSpaceOnUse" width="1024" height="1024"><g filter="url(#o)"><path filter="url(#i)" d="M0 0h16v16h-16z"/></g></pattern>
+            <path fill="url(#p)" d="M0 0h16v16h-16z"/></svg>"##;
+        let pixmap = try_rasterize(svg, 16, 16).unwrap();
+        assert_eq!(pixel_at(&pixmap, 8, 8), [255, 0, 0, 255]);
+    }
+
+    #[test]
+    fn light_falls_on_a_canvas_of_one_row() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="1">
+            <filter id="f" filterUnits="userSpaceOnUse" x="0" y="0" width="20" height="3"><feDiffuseLighting><feDistantLight elevation="90"/></feDiffuseLighting></filter>
+            <path filter="url(#f)" d="M0 0h20v3h-20z"/></svg>"##;
+        let pixmap = try_rasterize(svg, 20, 1).unwrap();
+        assert_eq!(pixel_at(&pixmap, 10, 0), [255; 4]);
+    }
+
+    #[test]
+    fn a_convolution_is_drawn_while_its_two_pictures_fit() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32">
+            <filter id="f" filterUnits="userSpaceOnUse" x="0" y="0" width="32" height="32"><feConvolveMatrix order="1" kernelMatrix="1"/></filter>
+            <path fill="#f00" filter="url(#f)" d="M0 0h32v32h-32z"/></svg>"##;
+        let tree = usvg::Tree::from_str(svg, &usvg::Options::default()).unwrap();
+        let usvg::Node::Group(group) = &tree.root().children()[0] else {
+            panic!("the filter's group");
+        };
+        let budget = Budget::new();
+        assert!(budget.keep_all(65532, [32, 32]));
+        let target = Target::new([32, 32], &budget);
+        assert!(svg_filter::filtered(group, Affine::IDENTITY, target).is_some());
+    }
+
+    #[test]
+    fn a_filter_beside_a_thin_canvas_keeps_to_rows_near_it() {
+        // At the height the filter names, it would be 64 MB for each picture it makes.
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="4096" height="1">
+            <filter id="f" filterUnits="userSpaceOnUse" x="0" y="0" width="4096" height="4096"><feDisplacementMap in="SourceGraphic" in2="SourceGraphic" scale="4096"/></filter>
+            <path filter="url(#f)" d="M0 0h4096v4096h-4096z"/></svg>"##;
+        let tree = usvg::Tree::from_str(svg, &usvg::Options::default()).unwrap();
+        let usvg::Node::Group(group) = &tree.root().children()[0] else {
+            panic!("the filter's group");
+        };
+        let budget = Budget::new();
+        let target = Target::new([4096, 1], &budget);
+        let (pixmap, _) = svg_filter::filtered(group, Affine::IDENTITY, target).unwrap();
+        assert!(pixmap.height() <= 3, "{} rows", pixmap.height());
+    }
+
+    #[test]
+    fn a_filter_of_many_primitives_is_drawn_in_their_number() {
+        let offsets: String = (0..4000)
+            .map(|i| format!(r#"<feOffset in="SourceGraphic" result="r{i}"/>"#))
+            .collect();
+        let merged: String = (0..4000)
+            .map(|i| format!(r#"<feMergeNode in="r{i}"/>"#))
+            .collect();
+        let svg = format!(
+            r##"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><defs><filter id="f">{offsets}<feMerge>{merged}</feMerge></filter></defs><rect width="8" height="8" fill="#ff0000" filter="url(#f)"/></svg>"##
+        );
+        let start = std::time::Instant::now();
+        assert_eq!(pixel_at(&rasterize(&svg, 8, 8), 4, 4), [255, 0, 0, 255]);
+        // The cube of their number took minutes.
+        assert!(start.elapsed().as_secs() < 5, "{:?}", start.elapsed());
+    }
+
+    #[test]
+    fn what_an_image_costs_is_counted_in_64_bits() {
+        let budget = Budget::new();
+        // 2^32 pixels: nothing to a 32-bit device that counts in its own words.
+        assert!(!budget.holds(512, [4096, 2048]));
+        assert!(!Budget::new().keep_all(512, [4096, 2048]));
+        assert!(!Budget::new().passes(512, [4096, 2048]));
+        assert!(!Budget::new().passes(usize::MAX, [usize::MAX, usize::MAX]));
+    }
+
+    #[test]
+    fn an_offset_too_large_to_count_moves_everything_away() {
+        for by in ["-1e20", "1e20"] {
+            let svg = format!(
+                r##"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><filter id="f"><feOffset dx="{by}" dy="{by}"/></filter><rect width="8" height="8" filter="url(#f)"/></svg>"##
+            );
+            assert_eq!(pixel_at(&rasterize(&svg, 8, 8), 4, 4), [0; 4]);
+        }
     }
 
     #[test]
@@ -1627,8 +1862,8 @@ mod tests {
             );
             try_rasterize(&svg, 1024, 1024).is_ok()
         };
-        assert!(drawn(1, 25) && drawn(25, 1));
-        assert!(!drawn(25, 25), "one holds its results while the other runs");
+        assert!(drawn(1, 40) && drawn(40, 1));
+        assert!(!drawn(40, 40), "one holds its results while the other runs");
         assert!(!drawn(1, 100));
     }
 
@@ -1651,10 +1886,7 @@ mod tests {
         );
         let tree = usvg::Tree::from_str(&svg, &usvg::Options::default()).unwrap();
         let budget = Budget::new();
-        let target = Target {
-            size: [10, 10],
-            budget: &budget,
-        };
+        let target = Target::new([10, 10], &budget);
         let drawn = render_children(tree.root(), Affine::IDENTITY, target);
         assert_eq!(pixel_at(&drawn, 5, 5), [255, 0, 0, 255]);
         // Three tiles, and what each of the 1 + 3 × 10 boxes takes to fill.
