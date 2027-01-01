@@ -1996,7 +1996,7 @@ jobs:
       # The example draws on the GPU with WebView in; `ios.gpu: false` and a host without WebView do not.
       - name: Check iOS without the GPU renderer and without WebView
         run: |
-          cargo check --target aarch64-apple-ios -p lingxia --lib
+          cargo check --target aarch64-apple-ios -p lingxia --lib --no-default-features --features standard,webview
           cargo check --target aarch64-apple-ios -p lingxia --lib --no-default-features --features standard
           LINGXIA_WEBVIEW=0 swift build --package-path lingxia-sdk/apple --target lingxia \
             --scratch-path target/ios-no-webview --triple arm64-apple-ios17.0 --sdk "$(xcrun --sdk iphoneos --show-sdk-path)"
@@ -2358,7 +2358,13 @@ jobs:
       # The example draws on the GPU; `harmony.gpu: false` does not.
       - name: Check HarmonyOS without the GPU renderer and without WebView
         run: |
-          cargo check --target aarch64-unknown-linux-ohos -p lingxia --lib
+          # The toolchain `lingxia build` gives the crates that compile C and assembly.
+          export LLVM="$OHOS_NDK_HOME/native/llvm/bin" SYSROOT="$OHOS_NDK_HOME/native/sysroot"
+          export CC_aarch64_unknown_linux_ohos="$LLVM/aarch64-unknown-linux-ohos-clang"
+          export CXX_aarch64_unknown_linux_ohos="$LLVM/aarch64-unknown-linux-ohos-clang++"
+          export AR_aarch64_unknown_linux_ohos="$LLVM/llvm-ar"
+          export CPATH="$SYSROOT/usr/include:$SYSROOT/usr/include/aarch64-linux-ohos"
+          cargo check --target aarch64-unknown-linux-ohos -p lingxia --lib --no-default-features --features standard,webview
           cargo check --target aarch64-unknown-linux-ohos -p lingxia --lib --no-default-features --features standard
 
       - name: Upload native library

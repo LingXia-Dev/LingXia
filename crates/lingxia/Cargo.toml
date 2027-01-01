@@ -13,7 +13,9 @@ categories = ["web-programming", "api-bindings"]
 links = "lingxia"
 
 [features]
-default = ["standard", "webview"]
+default = ["standard", "webview", "gpu"]
+# The GPU renderer where it is not chosen per ABI; the CLI names each platform's own feature.
+gpu = ["ios-gpu", "macos-gpu", "harmony-gpu", "windows-gpu"]
 # WebView pages, URL surfaces, the View `<webview>` element and their platform entry points.
 # Without it a WebView page or `<webview>` reports not-supported, and no WebView backend
 # (including `webview2-com` on Windows) is linked; on Windows `lingxia-webview` retains only
