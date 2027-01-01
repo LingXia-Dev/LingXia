@@ -471,6 +471,14 @@
     "defaultMessage": "Stop dictation",
     "description": "The same button while it listens: it stops."
   },
+  "@liuli.composer.recognizing": {
+    "defaultMessage": "Recognizing speech",
+    "description": "Announced when the microphone stops and the Composer waits for the last words. Also names the button when there is no way to cancel."
+  },
+  "@liuli.composer.cancelDictation": {
+    "defaultMessage": "Cancel dictation",
+    "description": "The Composer button that discards the speech still being recognized."
+  },
   "@liuli.message.addReaction": {
     "defaultMessage": "Add a reaction",
     "description": "A message's button that opens a row of emoji to react with."

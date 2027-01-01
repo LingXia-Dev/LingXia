@@ -8,7 +8,7 @@ Where a message is written and sent. Status: preview.
 import { Composer } from '@liulidesign/core/Composer';
 ```
 
-Composer is one surface holding the text and its buttons. While the draft fits on one line it is a single row: attach, text, send. Past one line the text takes the full width, growing to five lines and then scrolling, and the buttons sit under it. The send button wakes when there is something to send. The keyboard's send key sends too; with a hardware keyboard Shift and Return add a line. The app sends the text and empties the draft. It sits at the bottom of a conversation, where the page keeps it above the keyboard. `endContent` puts the app's buttons before send, a model picker or a mode. `dictation` adds the standard microphone there, its name and look following `listening`; the app's speech recognition writes into the draft. `triggers` open a list at the caret when a word starts with their character, `/` for commands or `@` for people: what follows narrows it, the arrow keys move through it and Return or a press puts the suggestion in the draft.
+Composer is one surface holding the text and its buttons. While the draft fits on one line it is a single row: attach, text, send. Past one line the text takes the full width, growing to five lines and then scrolling, and the buttons sit under it. The send button wakes when there is something to send and dictation is idle. The keyboard's send key sends too; with a hardware keyboard Shift and Return add a line. The app sends the text and empties the draft. It sits at the bottom of a conversation, where the page keeps it above the keyboard. `endContent` puts the app's buttons before send, a model picker or a mode. `dictation` adds a microphone there. It lights while listening and becomes a spinner while the app recognizes speech. You can still type. The send button and key wait for the last words to reach the draft. `triggers` open a list at the caret when a word starts with their character, `/` for commands or `@` for people: what follows narrows it, the arrow keys move through it and Return or a press puts the suggestion in the draft.
 
 ## Examples
 
@@ -147,17 +147,46 @@ export function Stoppable() {
 }
 ```
 
+### Dictate a message and wait for the last words
+
+```tsx
+import { useEditor, useLocal, useTimer } from '@lingxia/view';
+import { Composer, type ComposerDictationStatus } from '@liulidesign/core/Composer';
+
+/** The wait stands in for the last words arriving after the microphone stops. */
+export function Dictation() {
+  const draft = useLocal('');
+  const field = useEditor();
+  const status = useLocal<ComposerDictationStatus>('idle');
+  const wait = useTimer();
+  const finish = () => {
+    field.replaceRange(draft.value.length, draft.value.length, 'See you at eight.');
+    status.set('idle');
+  };
+  return (
+    <Composer ref={field} bind={draft} label="Message" onSubmit={() => draft.set('')}
+      dictation={{
+        status: status.value,
+        onStart: () => status.set('listening'),
+        onStop: () => { status.set('recognizing'); wait.after(1200, finish); },
+        onCancel: () => { wait.cancel(); status.set('idle'); },
+      }}
+      data-testid="dictation" />
+  );
+}
+```
+
 ### Commands and people at the caret, and a voice button
 
 ```tsx
 import { useLocal } from '@lingxia/view';
-import { Composer } from '@liulidesign/core/Composer';
+import { Composer, type ComposerDictationStatus } from '@liulidesign/core/Composer';
 
 /** An assistant's composer: `/` lists commands and `@` people at the caret, and a voice button sits before send. */
 export function Triggers() {
   const draft = useLocal('');
   const said = useLocal('');
-  const listening = useLocal(false);
+  const status = useLocal<ComposerDictationStatus>('idle');
   return (
     <view className="gap-2">
       <Composer
@@ -165,7 +194,11 @@ export function Triggers() {
         label="Message the assistant"
         placeholder="Ask anything, / for commands, @ for people"
         onSubmit={({ text }) => { said.set(`Sent “${text}”`); draft.set(''); }}
-        dictation={{ listening: listening.value, onListeningChange: next => { listening.set(next); said.set(next ? 'Listening' : 'Stopped listening'); } }}
+        dictation={{
+          status: status.value,
+          onStart: () => { status.set('listening'); said.set('Listening'); },
+          onStop: () => { status.set('idle'); said.set('Stopped listening'); },
+        }}
         triggers={[
           {
             char: '/',
@@ -214,15 +247,24 @@ export function Triggers() {
 | `sending` | `boolean` | `false` | The send button shows a spinner and takes no press, or becomes the stop button with `onStop`; the draft stays editable. |
 | `startContent` | `Child` |  | Before the text, or under it at the start once the draft takes more than a line: an IconButton that attaches a file or a picture. |
 | `endContent` | `Child` |  | Before the send button: IconButtons for a model or the mode to send in. |
-| `dictation` | `ComposerDictation` |  | The standard dictation button, after `endContent`: a microphone that the app's speech recognition turns on and off. |
+| `dictation` | `ComposerDictation` |  | A microphone after `endContent`. Typing stays open, but the send button and key wait for dictation to be idle. |
 | `attachments` | `Child` |  | What is attached, shown inside the composer over the text: Tokens or Thumbnails, each with its own way to remove it. |
 | `onAttach` | `((event: AttachEvent) => void)` |  | A pasted picture or copied files, and files dragged onto the composer from the desktop, as copies in the app's temp storage (`lx://temp/…`): the app attaches them. The surface lights while a drag is over it; a paste that brings files inserts no text. |
-| `disabled` | `boolean` | `false` |  |
+| `disabled` | `boolean` | `false` | A live microphone can still be stopped and recognition canceled. |
 | `disabledMessage` | `string` |  | Why it is disabled, shown under the field: "Only members can reply." |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the field; the send button gets `<testid>-send`, a trigger's list `<testid>-panel`, a suggestion `<testid>-suggestion-<value>`. |
 
 - `bind` | `value`: props from one side only.
+
+## ComposerDictation props
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `status` (required) | `ComposerDictationStatus` |  | `listening` while the microphone is on, then `recognizing` until the last words are in the draft. Return to `idle` however it ends, failure included. |
+| `onStart` (required) | `() => void` |  | A press while idle. Runs again on another press until `status` changes. |
+| `onStop` (required) | `() => void` |  | A press while listening. The person has finished speaking. |
+| `onCancel` | `(() => void)` |  | A press while recognizing. Discard the pending text and return to `idle`. Without this the button ignores presses then. |
 
 ## ComposerTrigger props
 
@@ -252,8 +294,9 @@ export function Triggers() {
 | start | `<view>` | no | A button that attaches: before the text, or under it at the start. |
 | field | `<view>` | yes | The text's place: between the buttons, or the full width over them. |
 | editor | `<textarea>` | yes | The text, named by `label`, one to five lines. |
-| dictate | `<IconButton>` | no | With `dictation`: a microphone IconButton before send, named "Dictate" or "Stop dictation", lit in the accent while it listens. |
-| send | `<IconButton>` | yes | An IconButton named by `sendLabel`; disabled while the draft is empty, loading while sending. |
+| dictate | `<IconButton>` | no | The microphone before send, named "Dictate" or "Stop dictation". The spinner in its place is named "Recognizing speech" or, with `onCancel`, "Cancel dictation". |
+| status | `<text>` | yes | A hidden line that announces "Recognizing speech" once when recognition starts. |
+| send | `<IconButton>` | yes | An IconButton named by `sendLabel`, disabled while the draft is empty or dictation is active. While sending it shows a spinner or becomes Stop. |
 | end | `<view>` | no | The app's `endContent` and the send button, together in its place. |
 | suggestions | `<view>` | no | A trigger's list at the caret, a menu's panel; the active suggestion is marked as a hovered item is. |
 
@@ -268,8 +311,8 @@ export function Triggers() {
 - Pattern: none.
 - Name: label.
 - Description: none.
-- States: disabled (from disabled; the send button also while the draft is empty); busy (from sending, on the send button, unless `onStop` makes it the stop button).
-- Return: Sends, with a hardware keyboard.
+- States: disabled (from `disabled` except for stopping or canceling dictation. Send is also disabled with an empty draft or active dictation.); busy (from `recognizing` on the dictation button and `sending` on the send button unless it becomes Stop).
+- Return: Sends from a hardware keyboard when dictation is idle.
 - Shift and Return: Adds a line.
 - Tab: From the field to the end actions and the send button.
 - Up and Down arrows: With a trigger's list open, move through it.
@@ -277,7 +320,7 @@ export function Triggers() {
 - Escape: Closes a trigger's list until the caret leaves the word.
 - Press target: md 40 px.
 - The field is named by `label` and the button by `sendLabel`; neither name is drawn.
-- The send button is unavailable while there is nothing to send, and reports busy while sending.
+- The dictation button keeps its place in the Tab order while busy, even without `onCancel`. Focus stays where it was when recognition starts.
 - A draft of only spaces is not sent.
 
 | Contrast | Pair | Minimum | Light | Dark |
@@ -290,6 +333,9 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Empty the draft when the message has been taken, and keep it when sending fails.
 - Do: Say in `placeholder` who or what it goes to: "Message Kai".
 - Do: Give `onStop` when what is sent can be stopped, such as a reply being written.
+- Do: Set `dictation.status` to `listening` while recording, even when words arrive live. Use `recognizing` while processing a recording or waiting for the last words. Go straight to `idle` if all the words are in.
+- Do: Insert words with `replaceRange` on the `useEditor()` handle passed as `ref`. Setting the cell while focused restarts undo and moves the caret to the end.
+- Do: Give `dictation.onCancel` or set a time limit so a stalled recognizer cannot block sending. The button ignores presses for the first 500 ms of `recognizing` so a double tap on Stop cannot discard the words. On failure return to `idle` and show a Toast.
 - Do: To move focus to this field from code — after a failed submit, say — give it a `useEditor()` handle as `ref` and call its `focus()`: `const ok = await actions.send(); if (!ok) field.focus();`.
 - Don't: Use it for a long text with a title; that is a form with a TextArea.
 - Don't: Disable it without saying why; give `disabledMessage`.

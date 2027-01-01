@@ -1,9 +1,9 @@
-import { useLocal } from '@lingxia/view';
+import { useEditor, useLocal, useTimer } from '@lingxia/view';
 import { unused } from '../example';
 import { IconButton } from '../IconButton/IconButton';
 import { MessageBubble } from '../MessageBubble/MessageBubble';
 import { Token } from '../Token/Token';
-import { Composer, type ComposerProps } from './Composer';
+import { Composer, type ComposerDictationStatus, type ComposerProps } from './Composer';
 
 /** Write and send: the button wakes when there is something to send, and the draft empties once it is sent. */
 export function Reply() {
@@ -118,11 +118,33 @@ export function playground() {
   return { onSubmit: unused } satisfies Partial<ComposerProps>;
 }
 
+/** The wait stands in for the last words arriving after the microphone stops. */
+export function Dictation() {
+  const draft = useLocal('');
+  const field = useEditor();
+  const status = useLocal<ComposerDictationStatus>('idle');
+  const wait = useTimer();
+  const finish = () => {
+    field.replaceRange(draft.value.length, draft.value.length, 'See you at eight.');
+    status.set('idle');
+  };
+  return (
+    <Composer ref={field} bind={draft} label="Message" onSubmit={() => draft.set('')}
+      dictation={{
+        status: status.value,
+        onStart: () => status.set('listening'),
+        onStop: () => { status.set('recognizing'); wait.after(1200, finish); },
+        onCancel: () => { wait.cancel(); status.set('idle'); },
+      }}
+      data-testid="dictation" />
+  );
+}
+
 /** An assistant's composer: `/` lists commands and `@` people at the caret, and a voice button sits before send. */
 export function Triggers() {
   const draft = useLocal('');
   const said = useLocal('');
-  const listening = useLocal(false);
+  const status = useLocal<ComposerDictationStatus>('idle');
   return (
     <view className="gap-2">
       <Composer
@@ -130,7 +152,11 @@ export function Triggers() {
         label="Message the assistant"
         placeholder="Ask anything, / for commands, @ for people"
         onSubmit={({ text }) => { said.set(`Sent “${text}”`); draft.set(''); }}
-        dictation={{ listening: listening.value, onListeningChange: next => { listening.set(next); said.set(next ? 'Listening' : 'Stopped listening'); } }}
+        dictation={{
+          status: status.value,
+          onStart: () => { status.set('listening'); said.set('Listening'); },
+          onStop: () => { status.set('idle'); said.set('Stopped listening'); },
+        }}
         triggers={[
           {
             char: '/',

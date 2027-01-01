@@ -1,4 +1,4 @@
-import { cx, useEditor, useElement, useId, useLocal, type Child, type DropEvent, type Editor, type Local, type PasteEvent, type EditorKeys } from '@lingxia/view';
+import { cx, useEditor, useElement, useEvery, useId, useLocal, type Child, type DropEvent, type Editor, type Local, type PasteEvent, type EditorKeys } from '@lingxia/view';
 import { attachOf, type AttachEvent } from '../attach';
 
 export type { AttachEvent };
@@ -55,12 +55,18 @@ export interface ComposerTrigger {
   onSelect?: (suggestion: ComposerSuggestion) => void;
 }
 
-/** Dictation the app runs: the composer draws its button and names it for its state. */
+export type ComposerDictationStatus = 'idle' | 'listening' | 'recognizing';
+
+/** The app runs dictation. The composer draws its button and sends nothing until it is idle. */
 export interface ComposerDictation {
-  /** While true the button is lit and named "Stop dictation"; the app writes what it hears into the draft. */
-  listening: boolean;
-  /** Runs with `true` to start listening, `false` to stop. */
-  onListeningChange: (listening: boolean) => void;
+  /** `listening` while the microphone is on, then `recognizing` until the last words are in the draft. Return to `idle` however it ends, failure included. */
+  status: ComposerDictationStatus;
+  /** A press while idle. Runs again on another press until `status` changes. */
+  onStart: () => void;
+  /** A press while listening. The person has finished speaking. */
+  onStop: () => void;
+  /** A press while recognizing. Discard the pending text and return to `idle`. Without this the button ignores presses then. */
+  onCancel?: () => void;
 }
 
 /** What a Composer sends: the draft, trimmed, and the long pastes held beside it. */
@@ -93,13 +99,13 @@ export type ComposerProps = ComposerBinding & ComposerStop & {
   startContent?: Child;
   /** Before the send button: IconButtons for a model or the mode to send in. */
   endContent?: Child;
-  /** The standard dictation button, after `endContent`: a microphone that the app's speech recognition turns on and off. */
+  /** A microphone after `endContent`. Typing stays open, but the send button and key wait for dictation to be idle. */
   dictation?: ComposerDictation;
   /** What is attached, shown inside the composer over the text: Tokens or Thumbnails, each with its own way to remove it. */
   attachments?: Child;
   /** A pasted picture or copied files, and files dragged onto the composer from the desktop, as copies in the app's temp storage (`lx://temp/…`): the app attaches them. The surface lights while a drag is over it; a paste that brings files inserts no text. */
   onAttach?: (event: AttachEvent) => void;
-  /** @default false */
+  /** A live microphone can still be stopped and recognition canceled. @default false */
   disabled?: boolean;
   /** Why it is disabled, shown under the field: "Only members can reply." */
   disabledMessage?: string;
@@ -147,9 +153,14 @@ export function Composer(props: ComposerProps) {
   const text = draft.trim();
   const pasted = useLocal<readonly string[]>([]);
   const previewed = useLocal<number | null>(null);
-  const empty = text === '' && pasted.value.length === 0;
+  const status = dictation?.status ?? 'idle';
+  const recognizing = status === 'recognizing';
+  // A second tap on Stop must not discard the speech. Skipping the hook resets it for the next recording.
+  const guarded = recognizing ? useLocal(true) : null;
+  if (guarded?.value) useEvery(500, () => guarded.set(false));
+  const canSend = !disabled && !sending && status === 'idle' && (text !== '' || pasted.value.length > 0);
   const send = () => {
-    if (empty || sending || disabled) return;
+    if (!canSend) return;
     onSubmit({ text, pasted: pasted.value });
     pasted.set([]);
   };
@@ -237,7 +248,7 @@ export function Composer(props: ComposerProps) {
       label={isStoppable ? stopLabel : sendLabel}
       icon={isStoppable ? 'stop' : 'send'}
       variant="primary"
-      disabled={disabled || (empty && !sending)}
+      disabled={sending ? disabled : !canSend}
       loading={sending && !isStoppable}
       onClick={isStoppable ? onStop : send}
       className={classes}
@@ -246,14 +257,15 @@ export function Composer(props: ComposerProps) {
   );
   return (
     <view className={cx(r.root.base, className)}>
-      <view ref={surface} {...drops} className={cx(r.surface.base, disabled && r.surface.disabled, over.value && onAttach !== undefined && !disabled && r.surface.over)}>
+      <view ref={surface} {...drops} className={cx(r.surface.base, disabled ? r.surface.disabled : r.surface.focus, over.value && onAttach !== undefined && !disabled && r.surface.over)}>
         {hasAttachments && (
-          <view className={r.attachments.base}>
+          <view inert={disabled} className={cx(r.attachments.base, disabled && r.off)}>
             {pasted.value.map((block, index) => (
               <Token
                 key={`pasted-${index}`}
                 label={liuliText('@liuli.composer.pasted', { count: block.replace(/\n+$/, '').split('\n').length })}
                 startIcon="document"
+                disabled={disabled}
                 onClick={() => previewed.set(index)}
                 onRemove={() => pasted.set(pasted.value.filter((_, at) => at !== index))}
                 data-testid={testId && `${testId}-pasted-${index}`}
@@ -262,21 +274,30 @@ export function Composer(props: ComposerProps) {
             {attachments}
           </view>
         )}
-        {startContent !== undefined && <view ref={start} className={cx(r.start.base, isStacked && r.start.stacked)}>{startContent}</view>}
+        {startContent !== undefined && <view ref={start} inert={disabled} className={cx(r.start.base, isStacked && r.start.stacked, disabled && r.off)}>{startContent}</view>}
         <view className={cx(r.field.base, isStacked ? r.field.stacked : startContent !== undefined ? r.field.row : r.field.rowAlone)}>
           {props.bind ? <textarea {...editor} bind={props.bind} onChange={props.onChange} /> : <textarea {...editor} value={props.value} onChange={props.onChange} />}
         </view>
         {!hasEnd ? sendButton(cx(r.send.base, r.send.alone, isStacked && r.send.stacked)) : (
           <view ref={end} className={cx(r.end.base, isStacked && r.end.stacked)}>
-            {endContent}
+            {endContent !== undefined && <view inert={disabled} className={cx(r.end.actions, disabled && r.off)}>{endContent}</view>}
             {dictation && (
               <IconButton
-                label={liuliText(dictation.listening ? '@liuli.composer.stopDictation' : '@liuli.composer.dictate')}
+                label={liuliText(recognizing
+                  ? dictation.onCancel ? '@liuli.composer.cancelDictation' : '@liuli.composer.recognizing'
+                  : status === 'listening' ? '@liuli.composer.stopDictation' : '@liuli.composer.dictate')}
                 icon="microphone"
                 variant="ghost"
-                disabled={disabled}
-                onClick={() => dictation.onListeningChange(!dictation.listening)}
-                className={cx(r.dictate.base, dictation.listening && r.dictate.listening)}
+                keepFocus
+                disabled={disabled && status === 'idle'}
+                loading={recognizing}
+                {...{ lxPressWhileLoading: recognizing && !!dictation.onCancel && !guarded?.value }}
+                onClick={() => {
+                  if (status === 'idle') dictation.onStart();
+                  else if (status === 'listening') dictation.onStop();
+                  else dictation.onCancel?.();
+                }}
+                className={cx(r.dictate.base, r.dictate.status[status])}
                 data-testid={testId && `${testId}-dictate`}
               />
             )}
@@ -288,6 +309,7 @@ export function Composer(props: ComposerProps) {
           <text ref={line} className={r.measure.line}>{draft.split('\n', 1)[0].slice(0, longest)}</text>
         </view>
       </view>
+      <text role="status" className={r.status.base}>{recognizing ? liuliText('@liuli.composer.recognizing') : ''}</text>
       {disabled && disabledMessage !== undefined && <text className={r.reason.base}>{disabledMessage}</text>}
       <Dialog
         open={previewed.value !== null && pasted.value[previewed.value] !== undefined}

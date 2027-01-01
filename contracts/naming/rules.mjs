@@ -101,6 +101,7 @@ export const statuses = new Set(['idle', 'pending', 'streaming', 'done', 'failed
 // A `status` that is not a resource lifecycle, by `Owner.status`: a domain's own states.
 export const statusDomains = new Map([
   ['AvatarProps.status', "a person's presence (online, away, busy, offline)"],
+  ['ComposerDictation.status', 'whether dictation is idle, listening or recognizing speech'],
   ['MessageBubbleProps.status', "a sent message's delivery (sending, sent, failed)"],
   ['MessageToolCallState.status', "an agent tool call's approval and run (waiting for approval, running, denied)"],
   ['JinshuToolResult.status', 'the result an agent tool returns to the model (ok, pending-review, error)'],

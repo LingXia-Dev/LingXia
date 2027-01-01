@@ -727,6 +727,10 @@ export const docWords: Readonly<Record<string, Readonly<Record<string, readonly 
       "附件位于输入栏内、文字上方",
       "8e00c5c0"
     ],
+    "Composer.examples.Dictation": [
+      "关闭麦克风后，点按转圈的按钮可取消识别",
+      "5a00fb0e"
+    ],
     "Composer.examples.RowWithAttach": [
       "带附件入口：附件、文字与发送在同一行",
       "0faa1997"

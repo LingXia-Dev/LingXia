@@ -1,3 +1,5 @@
+import type { ComposerDictationStatus } from './Composer';
+
 export const composerParts = {
   root: 'view',
   surface: 'view',
@@ -8,6 +10,7 @@ export const composerParts = {
   editor: 'textarea',
   end: 'view',
   dictate: 'IconButton',
+  status: 'text',
   send: 'IconButton',
   measure: 'view',
   line: 'text',
@@ -26,11 +29,14 @@ export const composerParts = {
  * by the grid, so the editor keeps its caret through the change.
  */
 export const composerRecipe = {
+  /** What the app put in, while the composer is disabled: it cannot be pressed either. */
+  off: 'opacity-40',
   root: {
     base: 'self-stretch gap-1.5',
   },
   surface: {
-    base: 'grid grid-cols-[auto_1fr_auto] items-center gap-x-1 gap-y-1 p-1.5 rounded-container border border-line-strong bg-surface transition-size duration-base ease-standard focus-within:border-accent focus-within:inset-ring-1 focus-within:inset-ring-accent',
+    base: 'grid grid-cols-[auto_1fr_auto] items-center gap-x-1 gap-y-1 p-1.5 rounded-container border border-line-strong bg-surface transition-size duration-base ease-standard',
+    focus: 'focus-within:border-accent focus-within:inset-ring-1 focus-within:inset-ring-accent',
     disabled: 'bg-text/5 border-text/8',
     /** A file drag is over it. */
     over: 'border-accent bg-accent-soft',
@@ -61,12 +67,20 @@ export const composerRecipe = {
   /** The app's end actions and the send button, together in the send button's place. */
   end: {
     base: 'col-start-3 flex-row items-center gap-1',
+    actions: 'flex-row items-center gap-1',
     stacked: 'order-3',
   },
-  /** Dictation: lit in the accent while it listens, so the user sees the microphone is on. */
+  /** Only a live microphone has a fill. */
   dictate: {
     base: 'rounded-[calc(var(--radius-container)-6px)]',
-    listening: 'bg-accent-soft text-accent',
+    status: {
+      idle: '',
+      listening: 'bg-accent-soft text-accent',
+      recognizing: 'text-accent',
+    } satisfies Record<ComposerDictationStatus, string>,
+  },
+  status: {
+    base: 'absolute size-px overflow-hidden opacity-0 pointer-events-none',
   },
   send: {
     // Concentric with the box: the pack's container corner less the 6 px padding.
