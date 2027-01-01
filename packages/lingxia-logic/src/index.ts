@@ -23,3 +23,5 @@ export * from './error.js';
 import './generated/logic.js';
 
 export {};
+
+export type * from './sensors.js';

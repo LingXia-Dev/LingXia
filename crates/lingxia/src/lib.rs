@@ -30,8 +30,10 @@ pub use lingxia_native_macros::framework_native;
 pub use lingxia_native_macros::native;
 pub use lingxia_native_macros::route_defaults;
 pub use lingxia_native_macros::routes;
+pub use lingxia_platform::sensors::Kind as SensorKind;
 pub use lxapp::host::NativeDevtoolsAuthority;
 pub use lxapp::host::NativeHostRuntimeAuthority;
+pub use lxapp::{SensorCaller, SensorOrigin, restrict_sensors};
 
 // The framework routes the facade serves every host (`serviceEnv.*`).
 lingxia::routes!();

@@ -36,6 +36,8 @@ pub(crate) mod plugin;
 pub mod plugin_install_error;
 pub mod provider;
 mod route;
+mod sensors;
+pub use sensors::{SensorCaller, SensorOrigin, restrict_sensors};
 pub mod startup;
 /// Host-published terminal workspace state for trusted automation drivers.
 pub mod terminal_automation;

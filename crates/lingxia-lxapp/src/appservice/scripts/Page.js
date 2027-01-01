@@ -11,6 +11,266 @@
     },
     configurable: true,
   });
+  function createSensors(service, clock, report) {
+    const streams = new Set();
+    let visible = false, focused = false, retired = false;
+    const kinds = ["motion", "compass", "accelerometer", "gyroscope", "shake"];
+    const backlog = 256;
+    function failure(code) {
+      const error = new globalThis[Symbol.for("lingxia.LxError")]("Sensor operation failed: " + code);
+      error.code = code;
+      if (code === "E_ABORT") error.name = "AbortError";
+      if (code === "E_TIMEOUT") error.name = "TimeoutError";
+      return error;
+    }
+    const range = (min, max) => [v => Number.isInteger(v) && v >= min && v <= max, `a whole number from ${min} to ${max}`];
+    const takes = {
+      signal: [v => v instanceof AbortSignal, "an AbortSignal"],
+      axes: [v => v === "screen" || v === "device", "'screen' or 'device'"],
+      intervalMs: range(10, 1000),
+      buffered: [v => typeof v === "boolean", "a boolean"],
+      smoothingMs: range(0, 2000),
+      cooldownMs: range(0, 60000),
+    };
+    function check(call, kind, options) {
+      const offered = call === "read" ? kinds.filter(k => k !== "shake") : kinds;
+      if (!offered.includes(kind)) {
+        throw new TypeError(`page.sensors.${call} takes ${offered.map(k => `'${k}'`).join(", ")}; got ${typeof kind === "string" ? `'${kind}'` : typeof kind}`);
+      }
+      const where = `page.sensors.${call}('${kind}')`;
+      if (!options || typeof options !== "object" || Array.isArray(options)) throw new TypeError(`${where}: options must be an object`);
+      const names = ["signal"];
+      if (kind === "shake") names.push("cooldownMs");
+      else names.push("axes");
+      if (call === "open" && kind !== "shake") names.push("intervalMs", "buffered");
+      if (call === "open" && (kind === "motion" || kind === "compass")) names.push("smoothingMs");
+      for (const name of Object.keys(options)) {
+        if (!names.includes(name)) throw new TypeError(`${where} has no option '${name}'; it takes ${names.join(", ")}`);
+        const [valid, wanted] = takes[name];
+        if (options[name] !== undefined && !valid(options[name])) throw new TypeError(`${where}: ${name} must be ${wanted}`);
+      }
+    }
+    function freeze(value) {
+      if (value && typeof value === "object") {
+        for (const child of Object.values(value)) freeze(child);
+        Object.freeze(value);
+      }
+      return value;
+    }
+    function notify(listeners, value) {
+      for (const entry of [...listeners]) {
+        if (!listeners.has(entry)) continue;
+        try { Promise.resolve(entry.fn(value)).catch(report); } catch (error) { report(error); }
+      }
+    }
+    function start(kind, options, once) {
+      const listeners = new Set(), watchers = new Set(), failures = new Set(), queue = [];
+      const { signal, ...params } = options;
+      const request = JSON.stringify({ kind, ...params, ...(once ? { once } : {}) });
+      const keepsAll = params.buffered || kind === "shake";
+      const interval = once ? 20 : keepsAll ? Math.max(params.intervalMs ?? 0, 50) : params.intervalMs ?? 100;
+      let key = 0, suspended = 0, retry = 100, settle = 20, timer, timeout, terminal = false, iterated = false, watched = false, waiter, rejected;
+      let state = Object.freeze({ status: "pending", error: null });
+      function change(status, error = null) {
+        if (state.status === status) return;
+        state = Object.freeze({ status, error });
+        notify(watchers, state);
+      }
+      function listen(name, set, fn, opts) {
+        if (typeof fn !== "function") throw new TypeError(`page.sensors: ${name} takes a function`);
+        const abort = opts?.signal;
+        if (abort?.aborted) return () => {};
+        const entry = { fn, stop() {
+          set.delete(entry);
+          abort?.removeEventListener("abort", entry.stop);
+        } };
+        if (set !== listeners) watched = true;
+        set.add(entry);
+        abort?.addEventListener("abort", entry.stop, { once: true });
+        if (set === watchers) notify(new Set([entry]), state);
+        if (set === failures && state.error) Promise.resolve().then(tell);
+        else if (terminal) entry.stop();
+        return entry.stop;
+      }
+      // Each listener hears of the failure once, those that come too late included.
+      function tell() {
+        for (const entry of [...failures]) {
+          if (!failures.has(entry)) continue;
+          entry.stop();
+          notify(new Set([entry]), state.error);
+        }
+      }
+      function native(op) {
+        const svc = service();
+        if (!svc?._sensor) return { error: "E_NOT_SUPPORTED" };
+        try { return JSON.parse(svc._sensor(op, key || suspended, request)); }
+        catch { return { error: "E_IO" }; }
+      }
+      function release() {
+        clock().clearTimeout(timer);
+        if (!terminal && kind === "shake" && key) {
+          native("suspend");
+          suspended = key;
+        } else if (key || (terminal && suspended)) {
+          native("close");
+          suspended = 0;
+        }
+        key = 0;
+        settle = 20;
+        if (!params.buffered) queue.length = 0;
+      }
+      function finish(code) {
+        if (terminal) return;
+        terminal = true;
+        streams.delete(sync);
+        release();
+        queue.length = 0;
+        clock().clearTimeout(timeout);
+        signal?.removeEventListener("abort", abort);
+        if (code) rejected = failure(code);
+        change(code ? "failed" : "closed", code ? Object.freeze({ code, message: rejected.message }) : null);
+        if (code && !once) {
+          // Whoever opened it may still be attaching its listeners.
+          Promise.resolve().then(() => {
+            if (!watched && !iterated) {
+              console.warn(`page.sensors.open('${kind}') failed with ${code} and nobody listens; use onError`);
+            }
+            tell();
+          });
+        }
+        if (waiter) {
+          if (rejected) waiter.reject(rejected);
+          else waiter.resolve({ done: true });
+          rejected = waiter = null;
+        }
+        for (const entry of [...listeners, ...watchers, ...(code ? [] : failures)]) entry.stop();
+      }
+      function abort() {
+        if (!once) return finish();
+        finish(signal.reason?.name === "TimeoutError" || signal.reason?.code === "E_TIMEOUT" ? "E_TIMEOUT" : "E_ABORT");
+      }
+      // Native refuses until the page and its app are on screen. A JS show or focus
+      // change retries at once. The timer covers a native show that sends neither.
+      function wait() {
+        release();
+        if (terminal || !visible) return;
+        timer = clock().setTimeout(sync, retry);
+        if (!once) retry = Math.min(retry * 2, 1000);
+      }
+      function pause() {
+        release();
+        retry = 100;
+        change("paused");
+        wait();
+      }
+      // The page left before its JS teardown ran.
+      function leave() { finish(once ? "E_ABORT" : undefined); }
+      function deliver(sample) {
+        if (waiter) {
+          waiter.resolve({ done: false, value: sample });
+          waiter = null;
+        } else if (iterated) {
+          if (!keepsAll) queue.length = 0;
+          else if (queue.length === backlog) queue.shift();
+          queue.push(sample);
+        }
+        notify(listeners, sample);
+      }
+      function poll() {
+        if (terminal || !key) return;
+        const result = native("poll");
+        if (result.error === "E_ABORT" && !once) return pause();
+        if (result.error === "E_INVALID_STATE") return leave();
+        if (result.error) return finish(result.error);
+        // A value nobody has taken yet is no longer true once the source went silent.
+        if (result.pending && !keepsAll) queue.length = 0;
+        change(result.pending ? "pending" : "active");
+        for (const sample of result.samples ?? []) {
+          if (terminal || !key) return;
+          deliver(freeze(sample));
+          if (once) return finish();
+        }
+        if (terminal || !key) return;
+        // Look often for the first value, then ever less: a silent sensor may stay silent.
+        timer = clock().setTimeout(poll, result.pending ? Math.min(settle, interval) : interval);
+        settle = result.pending ? settle * 2 : 20;
+      }
+      function sync() {
+        if (terminal) return;
+        if (retired) return leave();
+        if (!visible || (kind === "shake" && !focused)) {
+          if (once) return finish("E_ABORT");
+          release();
+          return change("paused");
+        }
+        if (!service() || key) return;
+        clock().clearTimeout(timer);
+        const result = native("open");
+        if (result.error === "E_ABORT") return wait();
+        if (result.error === "E_INVALID_STATE") return leave();
+        if (result.error) return finish(result.error);
+        suspended = 0;
+        retry = 100;
+        key = result.key;
+        change("pending");
+        if (key) timer = clock().setTimeout(poll, 0);
+      }
+      const stream = Object.freeze({
+        state: Object.freeze({ get: () => state, watch: (fn, opts) => listen("state.watch", watchers, fn, opts) }),
+        onSample: (fn, opts) => listen("onSample", listeners, fn, opts),
+        onError: (fn, opts) => listen("onError", failures, fn, opts),
+        close() { finish(); },
+        [Symbol.asyncIterator]() {
+          if (iterated) throw failure("E_INVALID_STATE");
+          iterated = true;
+          return {
+            next() {
+              if (waiter) return Promise.reject(failure("E_INVALID_STATE"));
+              if (rejected) { const error = rejected; rejected = null; return Promise.reject(error); }
+              if (terminal) return Promise.resolve({ done: true });
+              if (queue.length) return Promise.resolve({ done: false, value: queue.shift() });
+              return new Promise((resolve, reject) => { waiter = { resolve, reject }; });
+            },
+            async return() { finish(); return { done: true }; },
+          };
+        },
+      });
+
+      if (retired || (once && !visible)) finish("E_INVALID_STATE");
+      else if (signal?.aborted) abort();
+      // setup may run before PageSvc exists. The frozen host snapshot is already available.
+      else if (globalThis.lx?.supports?.("device.sensors." + kind) === false) finish("E_NOT_SUPPORTED");
+      else if (streams.size >= 32) finish("E_QUOTA");
+      else {
+        streams.add(sync);
+        signal?.addEventListener("abort", abort, { once: true });
+        if (once) timeout = clock().setTimeout(() => finish("E_TIMEOUT"), 5000);
+        sync();
+      }
+      return stream;
+    }
+    return {
+      update(show, focus, end = false) {
+        visible = show;
+        focused = focus;
+        retired = retired || end;
+        for (const sync of [...streams]) sync();
+      },
+      api: Object.freeze({
+        open(kind, options = {}) {
+          check("open", kind, options);
+          return start(kind, options, false);
+        },
+        async read(kind, options = {}) {
+          check("read", kind, options);
+          const stream = start(kind, options, true);
+          try { return (await stream[Symbol.asyncIterator]().next()).value; }
+          finally { stream.close(); }
+        },
+      }),
+    };
+  }
+
   // A page used at the wrong time fails as any `lx` call does: an LxError a caller branches on.
   function invalidState(message, reason) {
     const LxError = globalThis[Symbol.for("lingxia.LxError")];
@@ -420,6 +680,8 @@
     // `page.visible`: on screen as setup runs when a navigation is bringing the page in.
     let shown = identity.visible !== false;
     let isFocused = shown && hostWindowFocused;
+    const sensors = createSensors(() => svc, clock, error => reportHookFailure("sensors", error));
+    sensors.update(shown, isFocused);
     const resumers = new Set();
     const visibleWatchers = new Set();
     const focusedWatchers = new Set();
@@ -427,6 +689,7 @@
       const next = shown && hostWindowFocused;
       if (isFocused === next) return;
       isFocused = next;
+      sensors.update(shown, isFocused);
       for (const watcher of [...focusedWatchers]) watcher(next);
     }
     const onHostFocus = () => syncFocused();
@@ -437,6 +700,7 @@
     function setShown(value) {
       if (shown === value) return;
       shown = value;
+      sensors.update(shown, shown && hostWindowFocused);
       for (const watcher of [...visibleWatchers]) watcher(value);
       syncFocused();
     }
@@ -722,6 +986,7 @@
       env,
       visible,
       focused,
+      sensors: sensors.api,
       after: timers.after,
       every: timers.every,
       get native() {
@@ -830,6 +1095,8 @@
     const userOnShow = config.onShow;
     config.onShow = function () {
       setShown(true);
+      // A page that opened as visible changes nothing above, yet native admits it only now.
+      sensors.update(shown, isFocused);
       for (const resume of [...resumers]) resume();
       return userOnShow ? userOnShow() : undefined;
     };
@@ -876,6 +1143,12 @@
       gpu,
       lifetime,
     );
+    const abortLifetime = svc._abortLifetime;
+    svc._abortLifetime = () => {
+      sensors.update(false, false, true);
+      abortLifetime();
+    };
+    sensors.update(shown, isFocused);
     // What a test's getPage(id) reaches the page-scoped members through.
     Object.defineProperty(svc, "page", { value: page, enumerable: false });
     // A View event handler of this page threw or rejected; the host hands it over to report.

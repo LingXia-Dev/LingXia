@@ -101,6 +101,8 @@ pub struct PageSvc {
     lifecycle_queue: LifecycleQueue,
     lifecycle_pump_running: Rc<Cell<bool>>,
 
+    sensors: std::sync::Arc<std::sync::Mutex<lingxia_platform::sensors::PageSensors>>,
+
     /// Set when TerminatePage retires this service. Queued and in-flight
     /// lifecycle handlers may resume afterwards; they must not reach the
     /// (possibly rebuilt) document through the shared PageInstance.
@@ -1312,8 +1314,9 @@ impl PageSvc {
                 })
             })?;
 
-        // Cache capabilities
+        let sensors = page.logic_sensor_leases();
         let mut page_svc = PageSvc {
+            sensors,
             hooks: HashMap::new(),
             actions: HashMap::new(),
             this: PageObject::new(config.clone()),
@@ -1376,6 +1379,29 @@ impl PageSvc {
             .owning_lxapp()
             .leave_page_instance(&id)
             .map_err(|err| HostError::new(rong::error::E_INVALID_STATE, err.to_string()).into())
+    }
+
+    #[js_method(rename = "_sensor")]
+    fn sensor(&self, op: String, key: f64, options: String) -> JSResult<String> {
+        if self.page.plugin_id().is_some() {
+            return Ok(r#"{"error":"E_PERMISSION_DENIED"}"#.into());
+        }
+        // This takes app locks, which a hiding thread may hold while it pauses the leases.
+        let live = !self.terminated.get() && self.page.is_registered_for_view_setup();
+        let mut leases = self.lock_sensors();
+        if !live {
+            leases.pause();
+            return Ok(r#"{"error":"E_INVALID_STATE"}"#.into());
+        }
+        if op == "close" || op == "suspend" {
+            return Ok(leases.dispatch(&op, key as u64, &options).to_string());
+        }
+        // Read under the lease lock: a hide marks the page first, then waits here to pause.
+        if !self.page.is_visible() || !self.page.owning_lxapp().is_shown() {
+            leases.pause();
+            return Ok(r#"{"error":"E_ABORT"}"#.into());
+        }
+        Ok(leases.dispatch(&op, key as u64, &options).to_string())
     }
 
     #[js_method(rename = "_setData")]
@@ -1819,8 +1845,15 @@ impl PageSvc {
         }
     }
 
+    fn lock_sensors(&self) -> std::sync::MutexGuard<'_, lingxia_platform::sensors::PageSensors> {
+        self.sensors
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
     pub(crate) fn mark_terminated(&self) {
         self.terminated.set(true);
+        self.lock_sensors().pause();
         retain_owed_unload(&mut self.lifecycle_queue.borrow_mut());
         let Some(this) = self.this.get() else {
             return;
@@ -1847,6 +1880,7 @@ impl PageSvc {
     /// Idempotent; the service does nothing afterwards.
     pub(crate) fn release_js(&self) {
         self.terminated.set(true);
+        self.lock_sensors().pause();
         self.lifecycle_queue.borrow_mut().clear();
         if let Ok(mut state) = self.state.try_lock() {
             state.callback.clear();
@@ -1878,6 +1912,12 @@ impl PageSvc {
     ) {
         if self.terminated.get() {
             return;
+        }
+        if matches!(
+            event,
+            PageLifecycleEvent::OnHide | PageLifecycleEvent::OnUnload
+        ) {
+            self.lock_sensors().pause();
         }
         // The result belongs to the navigation that closed the page: it settles here, before the
         // page revealed under it is shown, never after this page's teardown.

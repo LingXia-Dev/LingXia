@@ -36,6 +36,11 @@ enum Predicate {
     FullChrome,
     Tray,
     Badge,
+    SensorAccelerometer,
+    SensorGyroscope,
+    SensorCompass,
+    SensorMotion,
+    SensorShake,
     Haptics,
     PermissionLocation,
     PermissionCamera,
@@ -130,6 +135,7 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
     let focused = crate::terminal::owns_context(ctx)?;
     #[cfg(not(feature = "terminal"))]
     let focused = false;
+    use lingxia_platform::sensors::Sensors;
     use lingxia_platform::traits::capabilities::{HostCapabilities, Os};
     use lingxia_platform::traits::prelude::*;
     let caps = app.platform.capabilities();
@@ -173,6 +179,26 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
             Predicate::FullChrome => desktop.is_some_and(|d| d.full_chrome),
             Predicate::Tray => desktop.is_some_and(|d| d.tray),
             Predicate::Badge => caps.badge.app_icon || caps.badge.tray,
+            Predicate::SensorAccelerometer => app
+                .platform
+                .sensors()
+                .supports(lingxia_platform::sensors::Kind::Accelerometer),
+            Predicate::SensorGyroscope => app
+                .platform
+                .sensors()
+                .supports(lingxia_platform::sensors::Kind::Gyroscope),
+            Predicate::SensorCompass => app
+                .platform
+                .sensors()
+                .supports(lingxia_platform::sensors::Kind::Compass),
+            Predicate::SensorMotion => app
+                .platform
+                .sensors()
+                .supports(lingxia_platform::sensors::Kind::Motion),
+            Predicate::SensorShake => app
+                .platform
+                .sensors()
+                .supports(lingxia_platform::sensors::Kind::Shake),
             Predicate::Haptics => handheld.is_some_and(|h| h.haptics),
             Predicate::PermissionLocation => caps.permissions.location,
             Predicate::PermissionCamera => caps.permissions.camera,

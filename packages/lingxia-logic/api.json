@@ -75,6 +75,7 @@
       "ClipboardReadResult",
       "ClipboardTextResult",
       "CloseReason",
+      "CompassSample",
       "CompressImageOptions",
       "CompressImageResult",
       "CompressVideoOptions",
@@ -186,6 +187,7 @@
       "Mocks",
       "MoreAction",
       "MoreActionsApi",
+      "MotionSample",
       "NativeMock",
       "NativeMockContext",
       "NativeMockRegistry",
@@ -230,6 +232,7 @@
       "PageParams",
       "PageParamsOf",
       "PageResult",
+      "PageSensors",
       "PageSetup",
       "PageSurface",
       "PageTarget",
@@ -281,6 +284,17 @@
       "ScreenInfo",
       "ScreenshotOptions",
       "ScreenshotResult",
+      "SensorAccuracy",
+      "SensorAxes",
+      "SensorKind",
+      "SensorReadOptions",
+      "SensorSample",
+      "SensorSampleMap",
+      "SensorState",
+      "SensorStream",
+      "SensorStreamOptions",
+      "SensorVector",
+      "ShakeStreamOptions",
       "ShareFilesOptions",
       "ShareOptions",
       "SharePage",
@@ -294,6 +308,7 @@
       "SidebarActionUpdate",
       "SidebarActionsApi",
       "SignalOptions",
+      "SmoothedStreamOptions",
       "Sound",
       "SoundPlayOptions",
       "SoundVoice",
@@ -404,12 +419,14 @@
     ],
     "@lingxia/logic/page": [
       "ActionContext",
+      "CompassSample",
       "DateParts",
       "Declared",
       "ErrorOf",
       "JsonData",
       "JsonValue",
       "MessagesOf",
+      "MotionSample",
       "PageApi",
       "PageChannel",
       "PageDefinition",
@@ -419,6 +436,7 @@
       "PageLike",
       "PageNative",
       "PageNativeRegistry",
+      "PageSensors",
       "PageSetup",
       "PageTimer",
       "ParamsOf",
@@ -435,6 +453,18 @@
       "PluginOpenOptions",
       "ResolvedPlugin",
       "ResultOf",
+      "SensorAccuracy",
+      "SensorAxes",
+      "SensorKind",
+      "SensorReadOptions",
+      "SensorSample",
+      "SensorSampleMap",
+      "SensorState",
+      "SensorStream",
+      "SensorStreamOptions",
+      "SensorVector",
+      "ShakeStreamOptions",
+      "SmoothedStreamOptions",
       "Store",
       "StoreOptions",
       "StorePersist",
@@ -1017,7 +1047,7 @@
       "examples": [
         "import { defineApp } from '@lingxia/logic';\n\nexport default defineApp({\n  onLaunch() {},\n  onOpen({ page }) {\n    return page === 'checkout' && !session.get().userId ? { page: 'sign-in' } : undefined;\n  },\n});"
       ],
-      "source": "src/page.ts:528"
+      "source": "src/page.ts:530"
     },
     {
       "path": "definePage",
@@ -1056,6 +1086,7 @@
         "PageError",
         "PageEveryOptions",
         "PageHookName",
+        "PageSensors",
         "PageSetup",
         "PageSurface",
         "PageTimer",
@@ -1068,7 +1099,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/page.ts:472"
+      "source": "src/page.ts:474"
     },
     {
       "path": "definePlugin",
@@ -8312,7 +8343,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/page.ts:244"
+      "source": "src/page.ts:246"
     },
     {
       "path": "page.close",
@@ -8466,7 +8497,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/page.ts:250"
+      "source": "src/page.ts:252"
     },
     {
       "path": "page.flush",
@@ -8505,7 +8536,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/page.ts:239"
+      "source": "src/page.ts:241"
     },
     {
       "path": "page.focused.get",
@@ -8816,6 +8847,180 @@
       },
       "examples": [],
       "source": "src/page.ts:204"
+    },
+    {
+      "path": "page.sensors",
+      "kind": "namespace",
+      "entry": "@lingxia/logic",
+      "audience": "any",
+      "summary": "Read sensors while this page is visible.",
+      "description": "Read sensors while this page is visible.",
+      "signatures": [],
+      "types": [],
+      "tags": {},
+      "examples": [],
+      "source": "src/page.ts:231"
+    },
+    {
+      "path": "page.sensors.open",
+      "kind": "function",
+      "entry": "@lingxia/logic",
+      "audience": "any",
+      "summary": "A stream that pauses while the page is hidden.",
+      "description": "A stream that pauses while the page is hidden. A missing, refused or broken\nsensor fails it, as does the page's 33rd; `onError`, `state` and the loop over it tell. An aborted\n`signal` closes it without a failure.\nA stream of raw acceleration or turning rate, without smoothing.\nShakes, one sample each, while the page also has focus.",
+      "signatures": [
+        {
+          "text": "open<K extends 'motion' | 'compass'>(kind: K, options?: SmoothedStreamOptions): SensorStream<SensorSampleMap[K]>",
+          "doc": "A stream that pauses while the page is hidden. A missing, refused or broken\nsensor fails it, as does the page's 33rd; `onError`, `state` and the loop over it tell. An aborted\n`signal` closes it without a failure.",
+          "parameters": [
+            {
+              "name": "kind",
+              "type": "K",
+              "required": true
+            },
+            {
+              "name": "options",
+              "type": "SmoothedStreamOptions",
+              "required": false
+            }
+          ],
+          "returns": "SensorStream<SensorSampleMap[K]>"
+        },
+        {
+          "text": "open<K extends 'accelerometer' | 'gyroscope'>(kind: K, options?: SensorStreamOptions): SensorStream<SensorSampleMap[K]>",
+          "doc": "A stream of raw acceleration or turning rate, without smoothing.",
+          "parameters": [
+            {
+              "name": "kind",
+              "type": "K",
+              "required": true
+            },
+            {
+              "name": "options",
+              "type": "SensorStreamOptions",
+              "required": false
+            }
+          ],
+          "returns": "SensorStream<SensorSampleMap[K]>"
+        },
+        {
+          "text": "open(kind: 'shake', options?: ShakeStreamOptions): SensorStream<SensorSampleMap['shake']>",
+          "doc": "Shakes, one sample each, while the page also has focus.",
+          "parameters": [
+            {
+              "name": "kind",
+              "type": "'shake'",
+              "required": true
+            },
+            {
+              "name": "options",
+              "type": "ShakeStreamOptions",
+              "required": false
+            }
+          ],
+          "returns": "SensorStream<SensorSample & { readonly peakAcceleration: number; }>"
+        }
+      ],
+      "types": [
+        "CompassSample",
+        "Live",
+        "LxFailure",
+        "MotionSample",
+        "SensorAxes",
+        "SensorSample",
+        "SensorSampleMap",
+        "SensorState",
+        "SensorStream",
+        "SensorStreamOptions",
+        "ShakeStreamOptions",
+        "SignalOptions",
+        "SmoothedStreamOptions"
+      ],
+      "tags": {
+        "supports": [
+          "device.sensors.motion",
+          "device.sensors.compass",
+          "device.sensors.accelerometer",
+          "device.sensors.gyroscope",
+          "device.sensors.shake"
+        ]
+      },
+      "examples": [],
+      "source": "src/sensors.ts:152"
+    },
+    {
+      "path": "page.sensors.read",
+      "kind": "function",
+      "entry": "@lingxia/logic",
+      "audience": "any",
+      "summary": "One sample, within five seconds.",
+      "description": "One sample, within five seconds. For a reliable heading or an attitude it waits one second at most.",
+      "signatures": [
+        {
+          "text": "read<K extends ContinuousKind>(kind: K, options?: SensorReadOptions): Promise<SensorSampleMap[K]>",
+          "parameters": [
+            {
+              "name": "kind",
+              "type": "K",
+              "required": true
+            },
+            {
+              "name": "options",
+              "type": "SensorReadOptions",
+              "required": false
+            }
+          ],
+          "returns": "Promise<SensorSampleMap[K]>"
+        }
+      ],
+      "types": [
+        "CompassSample",
+        "MotionSample",
+        "SensorAxes",
+        "SensorReadOptions",
+        "SensorSample",
+        "SensorSampleMap"
+      ],
+      "tags": {
+        "supports": [
+          "device.sensors.motion",
+          "device.sensors.compass",
+          "device.sensors.accelerometer",
+          "device.sensors.gyroscope"
+        ],
+        "throws": [
+          {
+            "code": "E_TIMEOUT",
+            "when": "No sample arrived in time."
+          },
+          {
+            "code": "E_ABORT",
+            "when": "The page was hidden or the signal aborted."
+          },
+          {
+            "code": "E_INVALID_STATE",
+            "when": "The page is not on screen."
+          },
+          {
+            "code": "E_NOT_SUPPORTED",
+            "when": "The device has no such sensor."
+          },
+          {
+            "code": "E_PERMISSION_DENIED",
+            "when": "The host keeps this page from it, or it is a plugin's page."
+          },
+          {
+            "code": "E_IO",
+            "when": "The sensor stopped working."
+          },
+          {
+            "code": "E_QUOTA",
+            "when": "The page has 32 reads and streams already."
+          }
+        ]
+      },
+      "examples": [],
+      "source": "src/sensors.ts:144"
     },
     {
       "path": "page.set",
@@ -9202,7 +9407,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/page.ts:234"
+      "source": "src/page.ts:236"
     },
     {
       "path": "page.visible.get",
@@ -9291,7 +9496,7 @@
           "description": "Aborts when the View cancels the call; the View's call has already rejected by then."
         }
       ],
-      "source": "src/page.ts:301"
+      "source": "src/page.ts:303"
     },
     {
       "name": "ActionSheetOptions",
@@ -11827,6 +12032,35 @@
       "source": "src/generated/logic.ts:1812"
     },
     {
+      "name": "CompassSample",
+      "summary": "Where the top edge points.",
+      "description": "Where the top edge points.",
+      "fields": [
+        {
+          "name": "headingDeg",
+          "type": "number",
+          "required": true,
+          "summary": "Degrees clockwise from magnetic north, 0 to below 360.",
+          "description": "Degrees clockwise from magnetic north, 0 to below 360."
+        },
+        {
+          "name": "accuracy",
+          "type": "SensorAccuracy",
+          "required": true,
+          "summary": "How far to trust it; show no direction while `unreliable`.",
+          "description": "How far to trust it; show no direction while `unreliable`."
+        },
+        {
+          "name": "timeStamp",
+          "type": "number",
+          "required": true,
+          "summary": "When the sensor measured it, in epoch ms (the base of `Date.now()`).",
+          "description": "When the sensor measured it, in epoch ms (the base of `Date.now()`)."
+        }
+      ],
+      "source": "src/sensors.ts:44"
+    },
+    {
       "name": "CompressImageOptions",
       "summary": "How `lx.media.compressImage` re-encodes the image.",
       "description": "How `lx.media.compressImage` re-encodes the image.",
@@ -13022,7 +13256,7 @@
       "description": "The page's error map, as a type error when a key is not an app code.",
       "text": "[ NotAppCode<Errors> ] extends [ never ] ? unknown : { 'LingXia type error': `'${NotAppCode<Errors> & string}' is not an app error code: write upper snake case without E_, BRIDGE_ or VIEW_`; }",
       "fields": [],
-      "source": "src/page.ts:362"
+      "source": "src/page.ts:364"
     },
     {
       "name": "ErrorOf",
@@ -13030,7 +13264,7 @@
       "description": "What a page definition's actions fail with: its `PageError`.",
       "text": "P extends { readonly __lxPage: { readonly errors: infer T; }; } ? T : never",
       "fields": [],
-      "source": "src/page.ts:407"
+      "source": "src/page.ts:409"
     },
     {
       "name": "ExactApp",
@@ -13080,7 +13314,7 @@
           "description": "Sees each failure nothing handled, one call at a time and never inside the failing stack;\nit observes only (the return is ignored). Development builds still fail loudly. Its own\nthrow is logged, not reported again."
         }
       ],
-      "source": "src/page.ts:502"
+      "source": "src/page.ts:504"
     },
     {
       "name": "ExternalPageName",
@@ -13712,7 +13946,7 @@
       "summary": "A followed key that is also in `data`, as a type error.",
       "description": "A followed key that is also in `data`, as a type error.",
       "fields": [],
-      "source": "src/page.ts:437"
+      "source": "src/page.ts:439"
     },
     {
       "name": "ForbidSetupAndActions",
@@ -13720,7 +13954,7 @@
       "description": "Rejects passing both `setup` and top-level `actions`.",
       "text": "unknown extends S ? unknown : unknown extends A ? unknown : { setup?: { 'LingXia type error': 'give setup or actions, not both; with setup, return actions from it'; }; }",
       "fields": [],
-      "source": "src/page.ts:559"
+      "source": "src/page.ts:561"
     },
     {
       "name": "FsCopyOptions",
@@ -14704,7 +14938,7 @@
       "description": "A key `lx.supports` answers.",
       "text": "keyof LxFeatureMap",
       "fields": [],
-      "source": "src/generated/logic.ts:5565"
+      "source": "src/generated/logic.ts:5575"
     },
     {
       "name": "LxFeatureMap",
@@ -14808,6 +15042,41 @@
           "required": true,
           "summary": "`lx.device.permission` can ask for the photo library.",
           "description": "`lx.device.permission` can ask for the photo library."
+        },
+        {
+          "name": "device.sensors.accelerometer",
+          "type": "true",
+          "required": true,
+          "summary": "The host can sample accelerometer data for a page.",
+          "description": "The host can sample accelerometer data for a page."
+        },
+        {
+          "name": "device.sensors.compass",
+          "type": "true",
+          "required": true,
+          "summary": "The host can sample compass data for a page.",
+          "description": "The host can sample compass data for a page."
+        },
+        {
+          "name": "device.sensors.gyroscope",
+          "type": "true",
+          "required": true,
+          "summary": "The host can sample gyroscope data for a page.",
+          "description": "The host can sample gyroscope data for a page."
+        },
+        {
+          "name": "device.sensors.motion",
+          "type": "true",
+          "required": true,
+          "summary": "The host can sample motion data for a page.",
+          "description": "The host can sample motion data for a page."
+        },
+        {
+          "name": "device.sensors.shake",
+          "type": "true",
+          "required": true,
+          "summary": "The host can sample shake data for a page.",
+          "description": "The host can sample shake data for a page."
         },
         {
           "name": "host.appUse",
@@ -15396,7 +15665,7 @@
       "description": "The messages a page definition declares.",
       "text": "P extends { readonly __lxPage: { readonly messages: infer T; }; } ? T : never",
       "fields": [],
-      "source": "src/page.ts:405"
+      "source": "src/page.ts:407"
     },
     {
       "name": "MoreAction",
@@ -15449,6 +15718,49 @@
         }
       ],
       "source": "src/generated/logic.ts:595"
+    },
+    {
+      "name": "MotionSample",
+      "summary": "How the device is held and moved.",
+      "description": "How the device is held and moved.",
+      "fields": [
+        {
+          "name": "tilt",
+          "type": "Readonly<{ pitchDeg: number; rollDeg: number; }>",
+          "required": true,
+          "summary": "Degrees from lying flat, -90 to 90.",
+          "description": "Degrees from lying flat, -90 to 90. Positive: `pitchDeg` with the top edge raised, `rollDeg` with the\nright edge lowered. Face down reads 0 too; `gravity.z` is positive then."
+        },
+        {
+          "name": "gravity",
+          "type": "Readonly<{ x: number; y: number; z: number; }>",
+          "required": true,
+          "summary": "The pull toward Earth, in m/s²: z is about -9.8 lying face up.",
+          "description": "The pull toward Earth, in m/s²: z is about -9.8 lying face up."
+        },
+        {
+          "name": "linearAcceleration",
+          "type": "Readonly<{ x: number; y: number; z: number; }>",
+          "required": true,
+          "summary": "Acceleration without gravity, in m/s².",
+          "description": "Acceleration without gravity, in m/s²."
+        },
+        {
+          "name": "attitude",
+          "type": "(Readonly<{ x: number; y: number; z: number; }> & Readonly<{ w: number; referenceId: number; }>) | null",
+          "required": true,
+          "summary": "The rotation from these axes to a world with z up, as a unit quaternion; `null` without three-axis tracking.",
+          "description": "The rotation from these axes to a world with z up, as a unit quaternion; `null` without\nthree-axis tracking. Which way the world's x points is arbitrary and changes with `referenceId`."
+        },
+        {
+          "name": "timeStamp",
+          "type": "number",
+          "required": true,
+          "summary": "When the sensor measured it, in epoch ms (the base of `Date.now()`).",
+          "description": "When the sensor measured it, in epoch ms (the base of `Date.now()`)."
+        }
+      ],
+      "source": "src/sensors.ts:26"
     },
     {
       "name": "NavApi",
@@ -16673,6 +16985,13 @@
           "description": "The size class this page lays out for. `watch` delivers it at once, then\nwhen `sizeClass` or `canDock` changes (not on every resize), and stops\nwhen the page unloads."
         },
         {
+          "name": "sensors",
+          "type": "PageSensors",
+          "required": true,
+          "summary": "Read sensors while this page is visible.",
+          "description": "Read sensors while this page is visible."
+        },
+        {
           "name": "visible",
           "type": "Live<boolean>",
           "required": true,
@@ -16745,7 +17064,7 @@
           "description": "Settles once, when either side ends the channel. Never rejects."
         }
       ],
-      "source": "src/page.ts:371"
+      "source": "src/page.ts:373"
     },
     {
       "name": "PageChannel.closed",
@@ -16760,7 +17079,7 @@
           "description": "The failure it ended in; absent when it ended cleanly."
         }
       ],
-      "source": "src/page.ts:385"
+      "source": "src/page.ts:387"
     },
     {
       "name": "PageDeclarations",
@@ -16810,7 +17129,7 @@
           "description": "Data keys that show a `Live` (a store, `store.pick(…)`, a host `Live`), current from the first\nframe until the page unloads: `follow: { plan: session.pick(s => s.plan) }`. Read-only in\n`update` and `set`; change the source instead."
         }
       ],
-      "source": "src/page.ts:410"
+      "source": "src/page.ts:412"
     },
     {
       "name": "PageDefinition",
@@ -16839,7 +17158,7 @@
           "description": "What the page declares, for the type system only."
         }
       ],
-      "source": "src/page.ts:318"
+      "source": "src/page.ts:320"
     },
     {
       "name": "PageDefinition.__lxPage",
@@ -16896,7 +17215,7 @@
           "description": "Its `follow` map."
         }
       ],
-      "source": "src/page.ts:324"
+      "source": "src/page.ts:326"
     },
     {
       "name": "PageEnvContext",
@@ -16926,7 +17245,7 @@
       "description": "A failure a page's action can reject with, as the View receives it: each code `errors` declares\nwith its `data`, and every framework code. Narrow it with `isLxError(error, code)`.",
       "text": "{ [C in keyof Errors & string]: Received<DeclaredFailure<C, Errors[C]>>; }[keyof Errors & string] | { [C in LxErrorCode]: Received<LxFailure<C>>; }[LxErrorCode]",
       "fields": [],
-      "source": "src/page.ts:346"
+      "source": "src/page.ts:348"
     },
     {
       "name": "PageEveryOptions",
@@ -16942,7 +17261,7 @@
           "default": "'pause'"
         }
       ],
-      "source": "src/page.ts:260"
+      "source": "src/page.ts:262"
     },
     {
       "name": "PageHandle",
@@ -17130,6 +17449,75 @@
       "text": "{ status: 'ok'; value: JsonValue; } | { status: 'canceled'; reason: Extract<CloseReason, 'user' | 'api' | 'opener' | 'reclaimed' | 'appClosed'>; }",
       "fields": [],
       "source": "src/generated/logic.ts:2802"
+    },
+    {
+      "name": "PageSensors",
+      "summary": "The device's sensors, for as long as this page is on screen.",
+      "description": "The device's sensors, for as long as this page is on screen.",
+      "fields": [
+        {
+          "name": "read",
+          "type": "<K extends \"motion\" | \"compass\" | \"accelerometer\" | \"gyroscope\">(kind: K, options?: SensorReadOptions) => Promise<SensorSampleMap[K]>",
+          "required": true,
+          "summary": "One sample, within five seconds.",
+          "description": "One sample, within five seconds. For a reliable heading or an attitude it waits one second at most.",
+          "tags": {
+            "supports": [
+              "device.sensors.motion",
+              "device.sensors.compass",
+              "device.sensors.accelerometer",
+              "device.sensors.gyroscope"
+            ],
+            "throws": [
+              {
+                "code": "E_TIMEOUT",
+                "when": "No sample arrived in time."
+              },
+              {
+                "code": "E_ABORT",
+                "when": "The page was hidden or the signal aborted."
+              },
+              {
+                "code": "E_INVALID_STATE",
+                "when": "The page is not on screen."
+              },
+              {
+                "code": "E_NOT_SUPPORTED",
+                "when": "The device has no such sensor."
+              },
+              {
+                "code": "E_PERMISSION_DENIED",
+                "when": "The host keeps this page from it, or it is a plugin's page."
+              },
+              {
+                "code": "E_IO",
+                "when": "The sensor stopped working."
+              },
+              {
+                "code": "E_QUOTA",
+                "when": "The page has 32 reads and streams already."
+              }
+            ]
+          }
+        },
+        {
+          "name": "open",
+          "type": "{ <K extends \"motion\" | \"compass\">(kind: K, options?: SmoothedStreamOptions): SensorStream<SensorSampleMap[K]>; <K extends \"accelerometer\" | \"gyroscope\">(kind: K, options?: SensorStreamOptions): SensorStream<SensorSampleMap[K]>; (kind: \"shake\", options?: ShakeStreamOptions): SensorStream<SensorSampleMap[\"shake\"]>; }",
+          "required": true,
+          "summary": "A stream that pauses while the page is hidden.",
+          "description": "A stream that pauses while the page is hidden. A missing, refused or broken\nsensor fails it, as does the page's 33rd; `onError`, `state` and the loop over it tell. An aborted\n`signal` closes it without a failure.\nA stream of raw acceleration or turning rate, without smoothing.\nShakes, one sample each, while the page also has focus.",
+          "tags": {
+            "supports": [
+              "device.sensors.motion",
+              "device.sensors.compass",
+              "device.sensors.accelerometer",
+              "device.sensors.gyroscope",
+              "device.sensors.shake"
+            ]
+          }
+        }
+      ],
+      "source": "src/sensors.ts:129"
     },
     {
       "name": "PageSetup",
@@ -17426,7 +17814,7 @@
           "description": "Stops it; a run in progress finishes. Calling it again does nothing."
         }
       ],
-      "source": "src/page.ts:254"
+      "source": "src/page.ts:256"
     },
     {
       "name": "ParamsOf",
@@ -17434,7 +17822,7 @@
       "description": "The params a page definition declares.",
       "text": "P extends { readonly __lxPage: { readonly params: infer T; }; } ? T : never",
       "fields": [],
-      "source": "src/page.ts:401"
+      "source": "src/page.ts:403"
     },
     {
       "name": "PermissionApi",
@@ -18768,7 +19156,7 @@
       "description": "Picks `actions` when given directly, else the `actions` returned from `setup`.",
       "text": "unknown extends A ? SetupActions : A extends (...args: never[]) => unknown ? DirectActions : A",
       "fields": [],
-      "source": "src/page.ts:547"
+      "source": "src/page.ts:549"
     },
     {
       "name": "ResolvedPlugin",
@@ -18784,7 +19172,7 @@
       "description": "The result a page definition declares.",
       "text": "P extends { readonly __lxPage: { readonly result: infer T; }; } ? T : never",
       "fields": [],
-      "source": "src/page.ts:403"
+      "source": "src/page.ts:405"
     },
     {
       "name": "RouteTarget",
@@ -18976,11 +19364,245 @@
       "source": "src/generated/logic.ts:3146"
     },
     {
+      "name": "SensorAccuracy",
+      "summary": "How far a heading can be trusted; `unreliable` also near metal and with the phone upright.",
+      "description": "How far a heading can be trusted; `unreliable` also near metal and with the phone upright. On Windows the driver alone decides.",
+      "text": "\"unknown\" | \"low\" | \"medium\" | \"high\" | \"unreliable\"",
+      "fields": [],
+      "source": "src/sensors.ts:17"
+    },
+    {
+      "name": "SensorAxes",
+      "summary": "x and y of the page as it is shown now, or of the device as it is normally held.",
+      "description": "x and y of the page as it is shown now, or of the device as it is normally held.",
+      "text": "\"device\" | \"screen\"",
+      "fields": [],
+      "source": "src/sensors.ts:6"
+    },
+    {
+      "name": "SensorKind",
+      "summary": "A sensor a page can read.",
+      "description": "A sensor a page can read.",
+      "text": "keyof SensorSampleMap",
+      "fields": [],
+      "source": "src/sensors.ts:68"
+    },
+    {
+      "name": "SensorReadOptions",
+      "summary": "How to read one sample.",
+      "description": "How to read one sample.",
+      "fields": [
+        {
+          "name": "axes",
+          "type": "SensorAxes | undefined",
+          "required": false,
+          "summary": "Which x and y the values use.",
+          "description": "Which x and y the values use.",
+          "default": "'screen'"
+        },
+        {
+          "name": "signal",
+          "type": "AbortSignal | undefined",
+          "required": false,
+          "summary": "Aborting it ends the call or subscription.",
+          "description": "Aborting it ends the call or subscription."
+        }
+      ],
+      "source": "src/sensors.ts:79"
+    },
+    {
+      "name": "SensorSample",
+      "summary": "What every sample carries.",
+      "description": "What every sample carries.",
+      "fields": [
+        {
+          "name": "timeStamp",
+          "type": "number",
+          "required": true,
+          "summary": "When the sensor measured it, in epoch ms (the base of `Date.now()`).",
+          "description": "When the sensor measured it, in epoch ms (the base of `Date.now()`)."
+        }
+      ],
+      "source": "src/sensors.ts:20"
+    },
+    {
+      "name": "SensorSampleMap",
+      "summary": "The sample each sensor gives.",
+      "description": "The sample each sensor gives.",
+      "fields": [
+        {
+          "name": "motion",
+          "type": "MotionSample",
+          "required": true,
+          "summary": "Tilt, gravity and movement.",
+          "description": "Tilt, gravity and movement."
+        },
+        {
+          "name": "compass",
+          "type": "CompassSample",
+          "required": true,
+          "summary": "Magnetic heading.",
+          "description": "Magnetic heading."
+        },
+        {
+          "name": "accelerometer",
+          "type": "SensorSample & Readonly<{ x: number; y: number; z: number; }>",
+          "required": true,
+          "summary": "Acceleration with gravity in m/s²: z is about +9.8 at rest, face up.",
+          "description": "Acceleration with gravity in m/s²: z is about +9.8 at rest, face up."
+        },
+        {
+          "name": "gyroscope",
+          "type": "SensorSample & Readonly<{ x: number; y: number; z: number; }>",
+          "required": true,
+          "summary": "Turning rate in rad/s, counterclockwise seen from the end of each axis.",
+          "description": "Turning rate in rad/s, counterclockwise seen from the end of each axis."
+        },
+        {
+          "name": "shake",
+          "type": "SensorSample & { readonly peakAcceleration: number; }",
+          "required": true,
+          "summary": "One shake.",
+          "description": "One shake."
+        }
+      ],
+      "source": "src/sensors.ts:52"
+    },
+    {
+      "name": "SensorSampleMap.shake",
+      "summary": "",
+      "description": "",
+      "fields": [
+        {
+          "name": "peakAcceleration",
+          "type": "number",
+          "required": true,
+          "summary": "The strongest acceleration of the shake, without gravity, in m/s².",
+          "description": "The strongest acceleration of the shake, without gravity, in m/s²."
+        }
+      ],
+      "source": "src/sensors.ts:62"
+    },
+    {
+      "name": "SensorState",
+      "summary": "`active`: samples arrive.",
+      "description": "`active`: samples arrive. `pending`: none yet, or none for a while. `paused`: the page is hidden, or for shakes has no focus.",
+      "text": "{ readonly status: 'pending' | 'active' | 'paused' | 'closed'; readonly error: null; } | { readonly status: 'failed'; readonly error: LxFailure; }",
+      "fields": [],
+      "source": "src/sensors.ts:74"
+    },
+    {
+      "name": "SensorStream",
+      "summary": "Samples of one sensor while the page is on screen; breaking out of a loop over it closes it.",
+      "description": "Samples of one sensor while the page is on screen; breaking out of a loop over it closes it.",
+      "fields": [
+        {
+          "name": "state",
+          "type": "Live<SensorState>",
+          "required": true,
+          "summary": "What the stream does now, and why it failed.",
+          "description": "What the stream does now, and why it failed."
+        },
+        {
+          "name": "onSample",
+          "type": "(callback: (sample: SensorSampleMap[K]) => unknown, options?: SignalOptions) => () => void",
+          "required": true,
+          "summary": "Runs for each sample; returns a function that stops it.",
+          "description": "Runs for each sample; returns a function that stops it."
+        },
+        {
+          "name": "onError",
+          "type": "(callback: (failure: LxFailure) => unknown, options?: SignalOptions) => () => void",
+          "required": true,
+          "summary": "Runs once when the stream fails, also when it already has; returns a function that stops it.",
+          "description": "Runs once when the stream fails, also when it already has; returns a function that stops it."
+        },
+        {
+          "name": "close",
+          "type": "() => void",
+          "required": true,
+          "summary": "Ends the stream and lets go of the sensor.",
+          "description": "Ends the stream and lets go of the sensor."
+        }
+      ],
+      "source": "src/sensors.ts:117"
+    },
+    {
+      "name": "SensorStreamOptions",
+      "summary": "How often a stream gives a sample, and which.",
+      "description": "How often a stream gives a sample, and which.",
+      "fields": [
+        {
+          "name": "intervalMs",
+          "type": "number | undefined",
+          "required": false,
+          "summary": "The shortest time between two samples in ms, 10 to 1000; the device may be slower.",
+          "description": "The shortest time between two samples in ms, 10 to 1000; the device may be slower.",
+          "default": "100"
+        },
+        {
+          "name": "buffered",
+          "type": "boolean | undefined",
+          "required": false,
+          "summary": "Give every sample in order, not just the newest.",
+          "description": "Give every sample in order, not just the newest. Who falls 256 behind loses the oldest.",
+          "default": "false"
+        },
+        {
+          "name": "axes",
+          "type": "SensorAxes | undefined",
+          "required": false,
+          "summary": "Which x and y the values use.",
+          "description": "Which x and y the values use.",
+          "default": "'screen'"
+        },
+        {
+          "name": "signal",
+          "type": "AbortSignal | undefined",
+          "required": false,
+          "summary": "Aborting it ends the call or subscription.",
+          "description": "Aborting it ends the call or subscription."
+        }
+      ],
+      "source": "src/sensors.ts:87"
+    },
+    {
+      "name": "SensorVector",
+      "summary": "Three right-handed axes.",
+      "description": "Three right-handed axes.",
+      "text": "Readonly<{ x: number; y: number; z: number; }>",
+      "fields": [],
+      "source": "src/sensors.ts:8"
+    },
+    {
       "name": "SetPatch",
       "summary": "A page.set patch can omit keys, but every supplied key must have a defined value.",
       "description": "A page.set patch can omit keys, but every supplied key must have a defined value.",
       "fields": [],
       "source": "src/page.ts:110"
+    },
+    {
+      "name": "ShakeStreamOptions",
+      "summary": "How often a shake counts.",
+      "description": "How often a shake counts.",
+      "fields": [
+        {
+          "name": "cooldownMs",
+          "type": "number | undefined",
+          "required": false,
+          "summary": "The shortest time between two shakes in ms, 0 to 60000.",
+          "description": "The shortest time between two shakes in ms, 0 to 60000.",
+          "default": "800"
+        },
+        {
+          "name": "signal",
+          "type": "AbortSignal | undefined",
+          "required": false,
+          "summary": "Aborting it ends the call or subscription.",
+          "description": "Aborting it ends the call or subscription."
+        }
+      ],
+      "source": "src/sensors.ts:108"
     },
     {
       "name": "ShareFilesOptions",
@@ -19338,6 +19960,53 @@
         }
       ],
       "source": "src/generated/logic.ts:3334"
+    },
+    {
+      "name": "SmoothedStreamOptions",
+      "summary": "A stream's options with smoothing.",
+      "description": "A stream's options with smoothing.",
+      "fields": [
+        {
+          "name": "smoothingMs",
+          "type": "number | undefined",
+          "required": false,
+          "summary": "Evens out jitter: the time in ms in which the value makes about two thirds of a change, 0 (off) to 2000.",
+          "description": "Evens out jitter: the time in ms in which the value makes about two thirds of a change, 0 (off) to 2000.",
+          "default": "0"
+        },
+        {
+          "name": "intervalMs",
+          "type": "number | undefined",
+          "required": false,
+          "summary": "The shortest time between two samples in ms, 10 to 1000; the device may be slower.",
+          "description": "The shortest time between two samples in ms, 10 to 1000; the device may be slower.",
+          "default": "100"
+        },
+        {
+          "name": "buffered",
+          "type": "boolean | undefined",
+          "required": false,
+          "summary": "Give every sample in order, not just the newest.",
+          "description": "Give every sample in order, not just the newest. Who falls 256 behind loses the oldest.",
+          "default": "false"
+        },
+        {
+          "name": "axes",
+          "type": "SensorAxes | undefined",
+          "required": false,
+          "summary": "Which x and y the values use.",
+          "description": "Which x and y the values use.",
+          "default": "'screen'"
+        },
+        {
+          "name": "signal",
+          "type": "AbortSignal | undefined",
+          "required": false,
+          "summary": "Aborting it ends the call or subscription.",
+          "description": "Aborting it ends the call or subscription."
+        }
+      ],
+      "source": "src/sensors.ts:100"
     },
     {
       "name": "Sound",
@@ -22365,7 +23034,7 @@
       "summary": "Page actions as the View calls them: each resolves to its result.",
       "description": "Page actions as the View calls them: each resolves to its result.",
       "fields": [],
-      "source": "src/page.ts:269"
+      "source": "src/page.ts:271"
     },
     {
       "name": "VisibilityPreference",
@@ -22636,7 +23305,7 @@
       "description": "A page's data with its followed keys.",
       "text": "[ keyof Follow ] extends [ never ] ? Data : Data & FollowedData<Follow>",
       "fields": [],
-      "source": "src/page.ts:445"
+      "source": "src/page.ts:447"
     },
     {
       "name": "WorkspaceApi",
@@ -22835,7 +23504,7 @@
           "description": "Builds the actions once per instance (`page => ({ … })`), or gives a plain object of action functions when they need no `page`. Not with `setup`."
         }
       ],
-      "source": "src/page.ts:484"
+      "source": "src/page.ts:486"
     },
     {
       "name": "definePage(definition).actions",
@@ -22850,7 +23519,7 @@
           "description": ""
         }
       ],
-      "source": "src/page.ts:544"
+      "source": "src/page.ts:546"
     },
     {
       "name": "lx.clipboard.read()",

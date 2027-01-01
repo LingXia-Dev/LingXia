@@ -1861,6 +1861,8 @@ impl LxApp {
                 self.mark_hidden();
                 // One that never heard a show, because nobody saw it yet, hears no hide.
                 if !told {
+                    drop(turn);
+                    self.pause_logic_sensors();
                     return Ok(());
                 }
             }
@@ -1901,8 +1903,10 @@ impl LxApp {
                 .call_app_service_event(self.clone_arc(), event, payload_json)
         };
         drop(turn);
-        if matches!(event, AppServiceEvent::OnShow) {
-            self.recover_terminated_renderers();
+        match event {
+            AppServiceEvent::OnShow => self.recover_terminated_renderers(),
+            AppServiceEvent::OnHide => self.pause_logic_sensors(),
+            _ => {}
         }
         // Its page stayed mounted behind the other main, so the host has no show of it to report.
         if returns {
@@ -1911,6 +1915,12 @@ impl LxApp {
             self.tell_due_page_show();
         }
         told
+    }
+
+    fn pause_logic_sensors(&self) {
+        for page in self.live_page_instances() {
+            page.pause_logic_sensors();
+        }
     }
 
     fn tell_due_page_show(&self) {
