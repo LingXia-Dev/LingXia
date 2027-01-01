@@ -2,23 +2,30 @@ package com.lingxia.lxapp
 
 import android.content.Intent
 import android.content.res.Configuration
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
 import com.lingxia.app.CurrentLxApp
+import com.lingxia.app.NativeApi
 import com.lingxia.lxapp.chrome.NavigationBar
 import com.lingxia.lxapp.chrome.TabBar
 import com.lingxia.lxapp.chrome.TabBarItem
 import com.lingxia.lxapp.chrome.TabBarState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.util.ReflectionHelpers
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -32,6 +39,48 @@ class LxAppActivityConfigurationTest {
         assertEquals(front, activityEntry(launch, true, front) { error("launch session is irrelevant") })
         assertEquals(CurrentLxApp("first", "index", 5L), activityEntry(launch, false, front) { 5L })
         assertNull(activityEntry(launch, true, null) { 0L })
+    }
+
+    @Implements(NativeApi::class)
+    class Viewport {
+        companion object {
+            val widths = mutableListOf<Double>()
+
+            @JvmStatic
+            @Implementation
+            fun setSurfaceViewport(appId: String, width: Double, height: Double): Boolean = widths.add(width)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "mdpi", shadows = [Viewport::class], instrumentedPackages = ["com.lingxia.app"])
+    fun aWebViewAndItsDetailReportTheSameMainWidth() {
+        val activity = Robolectric.buildActivity(LxAppActivity::class.java).get()
+        val root = FrameLayout(activity)
+        ReflectionHelpers.setField(activity, "rootContainer", FrameLayout(activity))
+        val pane = LxAppPane(activity, root)
+        pane.appId = "main"
+        pane.webViewContainer = FrameLayout(activity)
+        root.layout(0, 0, 640, 480)
+        for (left in listOf(88, 0)) {
+            pane.webViewContainer.layout(left, 0, 640, 480)
+            pane.reportSurfaceWidthIfNeeded()
+        }
+        assertEquals(listOf(640.0), Viewport.widths)
+    }
+
+    @Test
+    fun aRaisedPageHoldsTouchesWithoutBecomingAButton() {
+        val activity = Robolectric.buildActivity(LxAppActivity::class.java).get()
+        val pane = LxAppPane(activity, FrameLayout(activity))
+        pane.webViewContainer = FrameLayout(activity)
+        val down = MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 1f, 1f, 0)
+        for (up in listOf(true, false)) {
+            pane.raiseGpuPage(up)
+            assertEquals(up, pane.webViewContainer.dispatchTouchEvent(down))
+            assertFalse(pane.webViewContainer.isClickable)
+        }
+        down.recycle()
     }
 
     @Test

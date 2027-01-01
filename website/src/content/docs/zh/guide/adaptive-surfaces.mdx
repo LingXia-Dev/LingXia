@@ -57,6 +57,12 @@ export function render({ data }: View) {
 
 列表加详情非常常见，Liuli 已经做好了。`ListDetail` 在空间够时左右并排；不够时，详情盖在列表上打开，并带有返回。`Split` 适合带附属内容的主区域，比如评论：空间够就放在旁边，不够就放到下面，或从底部弹出。见[设计系统](../design-system/)。
 
+## 标签栏在哪里
+
+手机上的标签始终在底部。在安卓平板和展开的折叠屏上，`regular` 窗口竖长或呈正方形时，标签栏悬浮在页面底部中央。窗口宽大于高时，标签栏移到左侧。使用从右向左书写的语言时，它在右侧。在 HarmonyOS 平板上，以及 iPad 使用 `standard` 标签栏时，标签仍在底部；iPad 的 `immersive` 标签栏在大窗口中位于顶部。
+
+打开侧边面板不会让标签栏换边。`<page>` 会自动为标签栏留出空间。Runner 暂时还不能显示这种布局，请在真机上查看。
+
 ## 在页面旁边打开内容
 
 有空余的空间时，可以在页面旁边打开内容，或者放进单独的窗口：
@@ -73,7 +79,7 @@ lx.nav.open({ page: 'player' }, { placement: ['window', 'float'], key: 'player' 
 
 ## 还有几点
 
-- 在 600 附近不会来回跳：变宽到 624 才切换，变窄到 576 以下才切回。
+- 宽度达到 600 时切换到 `regular`，缩到 576 以下才切回 `compact`。
 - `useEnv().pointer` 在用鼠标时是 `fine`，用手指时是 `coarse`，可以用来决定悬停效果和行距。
 - 想试不同尺寸，在 Runner 里换设备、折叠，或者拖动窗口。
 - React 或 HTML 页面照常用 CSS。React 也有 `useEnv`，HTML 用 `getEnv` 和 `subscribeEnv`。

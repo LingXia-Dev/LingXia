@@ -63,7 +63,7 @@ pub(crate) fn bar_glass(
 
 /// Paints for the tab bar over a `width` x `height` page (logical pixels), or none. A host that
 /// reports the bar's `shape` gets the material in it (a floating pill gets a pill); otherwise
-/// the band the bottom inset covers past the system area, full width.
+/// the band the bottom inset covers past the system area, full width. None under a solid bar.
 #[cfg(test)]
 pub(crate) fn paints(
     ink: BarInk,
@@ -95,6 +95,7 @@ pub(crate) fn paints_with_glass(
     pill_glass: Option<(crate::scene::glass::ResolvedGlassMaterial, f32)>,
 ) -> Vec<Paint> {
     let (bounds, radius) = match shape {
+        Some(ChromeShape { solid: true, .. }) => return Vec::new(),
         Some(ChromeShape {
             rect: [x, y, w, h],
             radius,
@@ -265,6 +266,10 @@ fn fade(
     owner: Option<usize>,
     edge: Edge,
 ) -> Option<((usize, bool), Fade)> {
+    // A standing capsule can cover a full-bleed scroll without covering either scroll end.
+    if edge == Edge::Host && height >= width {
+        return None;
+    }
     let layer = |i: usize| {
         std::iter::successors(Some(i), |&p| display.retained.parents[p])
             .find(|&p| display.retained.top_layer[p])
@@ -430,7 +435,12 @@ fn ground(display: &crate::DisplayList, scroll: usize) -> [u8; 4] {
         .unwrap_or(display.canvas)
 }
 
-pub(crate) fn page_edges(display: &mut crate::DisplayList, host: &mut Vec<Paint>) {
+/// `plate`: a solid host bar's box, which `host` has no material for.
+pub(crate) fn page_edges(
+    display: &mut crate::DisplayList,
+    host: &mut Vec<Paint>,
+    plate: Option<[f32; 4]>,
+) {
     let mut effects = std::collections::HashMap::<_, (usize, Fade, Affine)>::new();
     let mut owners = std::collections::HashSet::new();
     let mut matrix = Affine::IDENTITY;
@@ -493,12 +503,19 @@ pub(crate) fn page_edges(display: &mut crate::DisplayList, host: &mut Vec<Paint>
             }
         }
     }
-    if let Some(Paint::Backdrop { clip, .. }) = host.get(1)
-        && let Some((key, effect)) = fade(clip.bounds, display, None, Edge::Host)
+    let bar = match host.get(1) {
+        Some(Paint::Backdrop { clip, .. }) => Some(clip.bounds),
+        _ => plate,
+    };
+    if let Some(bounds) = bar
+        && let Some((key, effect)) = fade(bounds, display, None, Edge::Host)
     {
         if let Some((_, first, _)) = effects.get_mut(&key) {
             first.merge(effect);
         } else {
+            if host.is_empty() {
+                host.push(Paint::Transform(Affine::IDENTITY));
+            }
             host.insert(1, effect.paint(ground(display, key.0), key.1));
         }
     }
@@ -588,7 +605,7 @@ mod tests {
         let mut moved = page
             .prepare_native(240, 100, 1.0, false, Some(&offsets), Ok)
             .unwrap();
-        page_edges(&mut moved, &mut Vec::new());
+        page_edges(&mut moved, &mut Vec::new(), None);
         assert!(
             moved.commands.iter().any(
                 |p| matches!(p,Paint::Gradient{bounds,..} if bounds[2]<80.0 && bounds[3]==100.0)
@@ -613,13 +630,68 @@ mod tests {
         let mut moved = page
             .prepare_native(160, 240, 1.0, false, Some(&offsets), Ok)
             .unwrap();
-        page_edges(&mut moved, &mut Vec::new());
+        page_edges(&mut moved, &mut Vec::new(), None);
         assert!(
             moved
                 .commands
                 .iter()
                 .any(|p| matches!(p, Paint::Gradient { .. }))
         );
+    }
+
+    #[test]
+    fn standing_capsule_leaves_both_scroll_ends_clear() {
+        let module = crate::session::tests::source(
+            "function render(){return h('scroll',{style:{width:400,height:240}},h('view',{style:{height:500}}))}",
+        );
+        let mut page = crate::ViewSession::new(&module).unwrap();
+        let mut display = page.layout(400, 240, 1.0).unwrap();
+        // With just More, the capsule is square. A lying bar has at least two cells.
+        for height in [136., 72.] {
+            let shape = ChromeShape {
+                rect: [8., 120. - height / 2., 72., height],
+                radius: 36.,
+                lens: Some([4., 4., 64., 64.]),
+                solid: false,
+            };
+            let mut host = paints(INK, false, [400., 240.], Some(shape), 0., 0.);
+            page_edges(&mut display, &mut host, None);
+            assert!(matches!(host.get(1), Some(Paint::Backdrop { .. })));
+            let mut solid = Vec::new();
+            page_edges(&mut display, &mut solid, Some(shape.rect));
+            assert!(solid.is_empty());
+        }
+    }
+
+    #[test]
+    fn a_solid_capsule_draws_only_the_fade_its_glass_would() {
+        let module = crate::session::tests::source(
+            "function render(){return h('scroll',{style:{width:400,height:240}},h('view',{style:{height:500}}))}",
+        );
+        let mut page = crate::ViewSession::new(&module).unwrap();
+        let mut display = page.layout(400, 240, 1.0).unwrap();
+        let mut drawn = |shape: Option<ChromeShape>| {
+            let mut host = paints(INK, false, [400., 240.], shape, 92., 28.);
+            let plate = shape.filter(|bar| bar.solid).map(|bar| bar.rect);
+            page_edges(&mut display, &mut host, plate);
+            let Some(Paint::Gradient { bounds, .. }) = host.get(1) else {
+                panic!("the scroll fades under the bar");
+            };
+            (*bounds, host.len())
+        };
+        let glass = ChromeShape {
+            rect: [100., 148., 200., 64.],
+            radius: 32.,
+            ..Default::default()
+        };
+        let solid = ChromeShape {
+            solid: true,
+            ..glass
+        };
+        let fade = [0., 120., 400., 120.];
+        assert_eq!(drawn(Some(glass)), (fade, 5));
+        assert_eq!(drawn(Some(solid)), (fade, 2), "no material");
+        assert_eq!(drawn(None), (fade, 5), "a strip keeps its band");
     }
 
     #[test]
@@ -640,6 +712,7 @@ mod tests {
             rect: [16., 24., 128., 48.],
             radius: 24.,
             lens: None,
+            solid: false,
         };
         let mut host = paints(INK, false, [160., 240.], Some(shape), 0., 0.);
         assert!(fade(shape.rect, &first, None, Edge::Host).is_none());
@@ -647,7 +720,7 @@ mod tests {
         let mut moved = page
             .prepare_native(160, 240, 1., false, Some(&offsets), Ok)
             .unwrap();
-        page_edges(&mut moved, &mut host);
+        page_edges(&mut moved, &mut host, None);
         assert!(
             matches!(host.get(1), Some(Paint::Gradient { bounds, .. }) if bounds[1] == 0. && bounds[3] > 72.)
         );
@@ -667,7 +740,7 @@ mod tests {
             .unwrap()
             .id
             .clone();
-        page_edges(&mut first, &mut Vec::new());
+        page_edges(&mut first, &mut Vec::new(), None);
         assert!(
             !first
                 .commands
@@ -678,7 +751,7 @@ mod tests {
         let mut moved = page
             .prepare_native(160, 240, 1.0, false, Some(&offsets), Ok)
             .unwrap();
-        page_edges(&mut moved, &mut Vec::new());
+        page_edges(&mut moved, &mut Vec::new(), None);
         assert!(moved.commands.windows(2).any(|pair| matches!(pair,
             [Paint::Gradient { bounds, .. }, Paint::Backdrop { glass: Some(_), .. }]
                 if bounds[1] == 0.0 && bounds[3] > 64.0
@@ -717,7 +790,7 @@ mod tests {
             let mut moved = page
                 .prepare_native(160, 240, 1.0, false, Some(&offsets), Ok)
                 .unwrap();
-            page_edges(&mut moved, &mut Vec::new());
+            page_edges(&mut moved, &mut Vec::new(), None);
             let color = moved
                 .commands
                 .iter()
@@ -753,7 +826,7 @@ mod tests {
             let mut moved = page
                 .prepare_native(160, 240, 1.0, false, Some(&offsets), Ok)
                 .unwrap();
-            page_edges(&mut moved, &mut Vec::new());
+            page_edges(&mut moved, &mut Vec::new(), None);
             let faded = moved
                 .commands
                 .iter()
@@ -817,6 +890,7 @@ mod tests {
             rect: [60.0, 720.0, 280.0, 56.0],
             radius: 28.0,
             lens: None,
+            solid: false,
         };
         let rect = pill.rect;
         assert_eq!(
@@ -828,6 +902,7 @@ mod tests {
             rect: [-10.0, 780.0, 420.0, 40.0],
             radius: 0.0,
             lens: None,
+            solid: false,
         };
         assert_eq!(
             drawn(&paints(INK, false, PAGE, Some(past_the_edge), 20.0, 0.0)),
@@ -843,6 +918,7 @@ mod tests {
             rect: [0.0, 900.0, 400.0, 40.0],
             radius: 0.0,
             lens: None,
+            solid: false,
         };
         assert!(paints(INK, false, PAGE, Some(off_page), 40.0, 0.0).is_empty());
     }
@@ -881,6 +957,7 @@ mod tests {
                 rect: [60., 720., 280., 56.],
                 radius: 28.,
                 lens,
+                solid: false,
             };
             let drawn = |cell_lens: f32| {
                 let glass = Some((glass, cell_lens));

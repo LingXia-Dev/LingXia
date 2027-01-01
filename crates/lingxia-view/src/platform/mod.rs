@@ -45,6 +45,8 @@ pub struct ChromeShape {
     pub radius: f32,
     /// Selected cell [left, top, width, height] relative to the bar, in the same units.
     pub lens: Option<[f32; 4]>,
+    /// The host draws an opaque plate here, so the page draws no material under it.
+    pub solid: bool,
 }
 
 /// Encodes frames on the View worker and puts them on screen on the main thread.

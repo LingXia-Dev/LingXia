@@ -428,7 +428,7 @@ impl HostEnvironment {
         }
         // A moving selection still schedules the next paint via same(). Allow the frame
         // in flight to land or a slide faster than the GPU can starve presentation.
-        let plate = |bar: crate::platform::ChromeShape| (bar.rect, bar.radius);
+        let plate = |bar: crate::platform::ChromeShape| (bar.rect, bar.radius, bar.solid);
         if a.tab_bar.map(plate) != b.tab_bar.map(plate) || a.floats != b.floats {
             return false;
         }
@@ -758,6 +758,7 @@ mod tests {
                 rect: [100., 720., 200., 64.],
                 radius: 32.,
                 lens: Some([4., 4., 64., 56.]),
+                solid: false,
             }),
         };
         let mut next = first.clone();

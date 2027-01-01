@@ -337,6 +337,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     private final android.graphics.Rect chromeInsets = new android.graphics.Rect();
     /** A tab bar over the page, device px from its top left: x, y, width, height, corner radius. */
     private float[] tabBarShape;
+    private boolean tabBarSolid;
     private GpuTextMenu textMenu;
     private GpuSelectionHandles selectionHandles;
     private GpuStaticSelection staticSelection;
@@ -1097,10 +1098,11 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
 
     /**
      * The shape of the tab bar over the page (device px from its top left, and its corner
-     * radius), or null: the page draws the bar's material in it.
+     * radius), or null: the page draws the bar's material in it, unless the bar is solid.
      */
-    public void setTabBarShape(float[] shape) {
-        if (destroyed || java.util.Arrays.equals(tabBarShape, shape)) return;
+    public void setTabBarShape(float[] shape, boolean solid) {
+        if (destroyed || (tabBarSolid == solid && java.util.Arrays.equals(tabBarShape, shape))) return;
+        tabBarSolid = solid;
         tabBarShape = shape == null ? null : shape.clone();
         factsStale();
         requestFrame();
@@ -1175,6 +1177,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
                 .put("system_insets", new JSONArray().put(top - y).put(right - trailingX).put(bottom - trailingY).put(left - x))
                 .put("chrome_insets", new JSONArray().put(chromeInsets.top).put(chromeInsets.right).put(chromeInsets.bottom).put(chromeInsets.left))
                 .put("tab_bar", tabBarShape == null ? JSONObject.NULL : new JSONArray(tabBarShape))
+                .put("tab_bar_solid", tabBarSolid)
                 .put("keyboard", keyboard - trailingY)
                 .put("locale", locale.toLanguageTag())
                 .put("fine_pointer", false)

@@ -193,7 +193,7 @@ Pointer input is the page's own (`onPointerDown` …); `toImage` does not exist 
 
 ## Page chrome CSS
 
-A `standard` tab bar shortens the View. For an `immersive` one, and for the
+A `standard` tab bar shortens or narrows the View. For an `immersive` one, and for the
 capsule, use the CSS variables; never hard-code platform heights:
 
 ```css

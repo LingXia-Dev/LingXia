@@ -1049,7 +1049,11 @@ impl<A: PlatformAdapter> Inner<A> {
                 let band = crate::scene::chrome_material::cap_band(&mut material, cap);
                 let host = super::glass::apply(&mut material, cap, opaque);
                 if cap != solid {
-                    crate::scene::chrome_material::page_edges(&mut display, &mut material);
+                    crate::scene::chrome_material::page_edges(
+                        &mut display,
+                        &mut material,
+                        tab_bar.filter(|bar| bar.solid).map(|bar| bar.rect),
+                    );
                 }
                 let applied = super::glass::apply(&mut display.commands, cap, opaque);
                 if on_cpu {

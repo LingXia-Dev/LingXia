@@ -1,20 +1,9 @@
 package com.lingxia.lxapp.chrome
 
+import com.lingxia.view.GpuFoldAdapter
 import kotlin.math.roundToInt
 
-/**
- * Bottom inset math shared by [com.lingxia.lxapp.LxAppActivity] and overlays.
- *
- * A 3-button navigation bar is a reserved strip (`systemBars.bottom`). Gesture
- * navigation reports that strip as 0 and instead carves a tap-eating zone
- * (`mandatorySystemGestures`). The TabBar must grow or lift into that zone —
- * returning 0 (the old "keep content flush" path) parked the strip under the
- * home indicator, and `FLAG_LAYOUT_NO_LIMITS` then clipped it.
- *
- * Matches Harmony `tabBarBottomPadding` / `tabBarExtraBottomHeight`: the
- * gesture zone only eats taps in its lower part, so a small overlap keeps the
- * bar visually snug to the screen bottom.
- */
+// Gesture navigation may reserve a tap zone even when the navigation bar has zero height.
 internal object TabBarInsets {
     const val GESTURE_ZONE_OVERLAP_DP = 6
     /** Cap for the systemGestures fallback so a swipe-edge inset cannot grow the strip by half a screen. */
@@ -82,21 +71,67 @@ internal object TabBarInsets {
         return maxOf(marginPx, handleTop + clearance)
     }
 
-    /**
-     * Cell width and first folded item of a floating bar in a window [windowDp] wide: cells
-     * share the room between the side margins, within [MIN_CAPSULE_CELL_DP]..[MAX_CAPSULE_CELL_DP];
-     * below the minimum fewer show and "more" takes the rest. [overflowStart] is the runtime's
-     * fold, -1 for none.
-     */
-    fun capsuleCells(windowDp: Int, items: Int, overflowStart: Int, fontScale: Float = 1f): Pair<Int, Int> {
-        val room = windowDp - 2 * TabBar.CAPSULE_SIDE_MARGIN_DP - 2 * TabBar.CAPSULE_PADDING_DP
-        val slots = if (overflowStart in 0 until items) overflowStart + 1 else items
-        val minCell = (MIN_CAPSULE_CELL_DP * fontScale.coerceAtLeast(1f)).coerceAtMost(MAX_CAPSULE_CELL_DP.toFloat())
-        val fits = (room / minCell).toInt().coerceAtLeast(2)
+    /** Top and bottom padding that centres a standing capsule on the window, clear of both ends. */
+    fun standingEndsPx(window: Int, capsule: Int, top: Int, bottom: Int): Pair<Int, Int> {
+        if (window - top - bottom < capsule) return top to bottom
+        val at = ((window - capsule) / 2).coerceIn(top, window - bottom - capsule)
+        return at to window - capsule - at
+    }
+
+    const val STANDING_WIDTH_DP = 72
+    const val STANDING_GAP_DP = 8
+    const val STANDING_STRIP_DP = STANDING_WIDTH_DP + 2 * STANDING_GAP_DP
+    private const val MIN_PITCH_DP = 52
+    private const val PITCH_DP = 64
+
+    data class Fit(
+        val shape: TabBarShape,
+        val position: TabBarState.Position,
+        val cellDp: Int,
+        val overflowStart: Int,
+        val regularWindow: Boolean,
+    )
+
+    /** Only the window chooses the axis. The available span limits how many cells it can hold. */
+    fun fit(
+        windowWidthDp: Float,
+        windowHeightDp: Float,
+        smallestWidthDp: Int,
+        previousRegular: Boolean,
+        items: Int,
+        fontScale: Float,
+        rtl: Boolean,
+        mainWidthDp: Int = windowWidthDp.toInt(),
+        freeHeightDp: Int = windowHeightDp.toInt(),
+        immersive: Boolean = false,
+        overflowStart: Int = -1,
+    ): Fit {
+        val regular = GpuFoldAdapter.resolveSizeClass(
+            if (previousRegular) "regular" else "compact", windowWidthDp,
+        ) == "regular"
+        val adaptive = regular && smallestWidthDp >= GpuFoldAdapter.COMPACT_MAX_DP
+        if (!adaptive && !immersive) {
+            return Fit(TabBarShape.STRIP, TabBarState.Position.BOTTOM, MAX_CAPSULE_CELL_DP, overflowStart, regular)
+        }
+        val standing = adaptive && windowWidthDp > windowHeightDp
+        val edge = when {
+            !standing -> TabBarState.Position.BOTTOM
+            rtl -> TabBarState.Position.RIGHT
+            else -> TabBarState.Position.LEFT
+        }
+        val span = if (standing) freeHeightDp - 2 * STANDING_GAP_DP else mainWidthDp - 2 * TabBar.CAPSULE_SIDE_MARGIN_DP
+        val room = span - 2 * TabBar.CAPSULE_PADDING_DP
+        val minCell = if (standing) MIN_PITCH_DP else MIN_CAPSULE_CELL_DP
+        val maxCell = if (standing) PITCH_DP else MAX_CAPSULE_CELL_DP
+        val target = if (standing) minCell.toFloat() else
+            (minCell * fontScale.coerceAtLeast(1f)).coerceAtMost(maxCell.toFloat())
+        val slots = if (!adaptive && overflowStart in 0 until items) overflowStart + 1 else items
+        val fits = (room / target).toInt().coerceAtLeast(if (standing) 1 else 2)
         val shown = minOf(slots, fits).coerceAtLeast(1)
-        val cell = (room / shown).coerceIn(MIN_CAPSULE_CELL_DP, MAX_CAPSULE_CELL_DP)
-        val fold = if (slots > fits) fits - 1 else if (slots < items) overflowStart else -1
-        return cell to fold
+        return Fit(
+            TabBarShape.FLOATING, edge, (room / shown).coerceIn(minCell, maxCell),
+            if (shown < items) shown - 1 else -1, regular,
+        )
     }
 
     const val MIN_CAPSULE_CELL_DP = 56

@@ -151,6 +151,7 @@ impl DeviceFacts {
                                 && left + width <= w + 0.5
                                 && top + height <= h + 0.5
                         }),
+                    solid: shape.solid,
                 },
             )
         });
@@ -324,6 +325,7 @@ mod tests {
             rect: [100.0, 1600.0, 628.0, 120.0],
             radius: 200.0,
             lens: Some([8., 8., 120., 104.]),
+            solid: true,
         });
         assert_eq!(
             facts.environment().unwrap().tab_bar,
@@ -331,6 +333,7 @@ mod tests {
                 rect: [50.0, 800.0, 314.0, 60.0],
                 radius: 30.0,
                 lens: Some([4., 4., 60., 52.]),
+                solid: true,
             }),
             "a radius past half the height is a pill"
         );
@@ -346,6 +349,7 @@ mod tests {
             rect: [0.0, 0.0, f32::NAN, 10.0],
             radius: 0.0,
             lens: None,
+            solid: false,
         });
         assert_eq!(facts.environment().unwrap().tab_bar, None);
     }

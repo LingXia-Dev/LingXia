@@ -197,6 +197,21 @@ fn a_popover_placed_by_its_classes_stays_clear_of_the_bars() {
 }
 
 #[test]
+fn a_toast_clears_the_side_bar_while_a_dialog_can_cover_it() {
+    for (overlay, id, expected_x) in [("popover", "toast", 119.0), ("dialog", "sheet", 0.0)] {
+        let mut page = page(overlay);
+        let mut env = environment();
+        env["insets"]["left"] = 88.into();
+        page.set_environment(env).unwrap();
+        let shot = run(&mut page, 0).pop().unwrap();
+        click(&mut page, &shot, "toggle");
+        let shot = run(&mut page, 100).pop().unwrap();
+        assert_eq!(shot.node(id).bounds[0], expected_x, "{overlay}");
+        assert_eq!(shot.open, overlay == "dialog");
+    }
+}
+
+#[test]
 fn a_popover_leaves_the_chrome_over_the_page() {
     let (_, shot) = opened("popover");
     assert!(

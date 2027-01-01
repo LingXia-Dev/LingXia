@@ -50,11 +50,10 @@ Rust: page chrome layout for this page instance
  lxpagechromechange
 ```
 
-The public tab bar layout vocabulary is `presentation`:
-
-- `"standard"` reserves adjacent space outside the page.
-- `"immersive"` allows the bar to overlap the page as specified in
-  [adaptive layout §3.2 and §4.3](adaptive-layout.md).
+The tab bar's `presentation` selects a solid `"standard"` bar or an
+`"immersive"` bar with a view of the page beneath it where supported.
+On Android a GPU page spans its pane under both. For WebView bounds, see
+[adaptive layout §3.2 and §4.3](adaptive-layout.md).
 
 Colours control appearance only and MUST NOT select the layout.
 
@@ -99,8 +98,8 @@ This specification does not define:
 | **View** | The React or HTML document rendered by a page WebView, or a GPU View page. |
 | **host chrome** | Native host UI sharing the page surface, such as a capsule, tab bar, or navigation bar. |
 | **layout viewport** | The page coordinate space used by CSS layout and `getBoundingClientRect()`. |
-| **standard presentation** | A layout where visible tab bar space is removed from the page bounds. |
-| **immersive presentation** | A layout where the page continues beneath the tab bar and the tab bar is rendered above it. |
+| **standard presentation** | A solid bar. WebViews reserve its space outside their bounds. |
+| **immersive presentation** | A bar drawn over the page where the host supports overlap. |
 | **occlusion** | A host-owned rectangle intersecting the page layout viewport and rendered above the View. |
 | **system inset** | An edge reservation caused by platform UI such as a status area, cutout, system gesture area, or home indicator. |
 | **page chrome layout** | The per-page snapshot of host-chrome geometry the host publishes to a View (§5.1). |
@@ -134,15 +133,15 @@ The layers have distinct responsibilities:
    only by appId.
 6. All numeric values MUST be finite. Negative sizes and empty intersections
    MUST be clamped or omitted before publication.
-7. A visible `standard` tab bar is outside the page viewport and therefore
-   contributes no inset.
-8. A visible `immersive` tab bar intersecting the page sets the inset on that edge.
+7. A bar outside the page viewport contributes no inset.
+8. An overlapping tab bar sets the inset on that edge, including a `standard`
+   bar over a GPU page.
 9. A capsule is a local occlusion. It MUST NOT force a full-width top inset
    merely because it touches the top edge.
 10. Insets MUST be computed from the current measured layout, not from a
     configured size.
-11. Hiding host chrome MUST remove its inset and occlusion in the same
-    committed update.
+11. Removing host chrome MUST clear its geometry in the same update.
+    For temporary keyboard avoidance see [adaptive layout §4.3](adaptive-layout.md).
 12. A Logic promise for a geometry-affecting chrome mutation MUST NOT resolve
     before the host has applied the matching page chrome revision.
 
@@ -169,34 +168,10 @@ only one any tool or host has to read.
 
 ### 4.2 Why `standard` and `immersive`
 
-The two presentations describe what happens to app content:
-
-```text
-standard
-
-+--------------------+
-|                    |
-|        Page        |
-|                    |
-+--------------------+
-|       TabBar       |
-+--------------------+
-```
-
-```text
-immersive
-
-+--------------------+
-|                    |
-|        Page        |
-|                    |
-|  +--------------+  |
-|  |    TabBar    |  |  native layer above the page
-+--+--------------+--+
-```
-
-The presentation alone selects the layout. A `standard` bar paints an opaque
-background; an `immersive` bar has no background colour of its own.
+A `standard` bar paints a solid background. An `immersive` bar lets a GPU
+page draw the material beneath its items. The GPU page keeps its full
+bounds in both cases so a dialog can cover the bar (§8.4). WebViews
+reserve native space wherever the bar sits outside the document.
 
 No `auto` presentation is defined. An automatic mode would re-couple layout to
 style, make runtime colour changes move the viewport, and recreate platform
@@ -225,9 +200,8 @@ The update MUST be validated and committed atomically. One call produces at
 most one page chrome revision and one platform layout transaction.
 `visibility: "auto"` lets navigation derive effective visibility;
 `visibility: "visible"` explicitly reveals the bar on any route, and
-`visibility: "hidden"` explicitly suppresses it. The soft keyboard still hides
-a bottom capsule while it is up, `visible` included, and its shape and
-reservation go in the same update.
+`visibility: "hidden"` explicitly suppresses it. For keyboard visibility and reservations
+see [adaptive layout](adaptive-layout.md) §3.2 and §4.3.
 
 Navigation is a separate concern. `lx.nav.go({ tab })` selects and navigates
 to a tab item; `tabBar.update` does not navigate.
@@ -241,7 +215,7 @@ values.
 
 ### 5.1 Data model
 
-A page chrome layout has these fields, all always present:
+The WebView page chrome layout has these fields, all always present:
 
 | Field | Meaning |
 |---|---|
@@ -288,15 +262,15 @@ to `topInset`.
 
 ### 5.4 Presentation examples
 
-For a visible bottom tab bar:
+A WebView with a visible bottom tab bar follows these rules.
 
 | Presentation | Page bounds | Bottom inset |
 |---|---|---|
 | `standard` | ends at tab bar top | `0` |
 | `immersive` | extends to host content bottom | viewport bottom to measured tab bar top |
 
-For a hidden tab bar, both presentations produce no bottom inset. A
-`standard` page expands in the same native layout commit that hides the bar.
+For a hidden bottom bar, both presentations produce no bottom inset. A
+`standard` WebView expands in the same native layout commit that hides the bar.
 
 ---
 
@@ -498,8 +472,8 @@ host-managed surface; ordinary WebView z-index cannot provide that guarantee.
 
 ### 8.4 GPU View pages
 
-A GPU page spans the window under the navigation bar and tab bar, which reach
-it as `env.insets`. One rule on every page and platform:
+A GPU page fills its pane under the navigation and tab bars. In both
+presentations `env.insets` includes the overlap on each edge.
 
 - Below the bars: page content. A `scroll` or `list` that is the page's last
   in-flow child runs to the bottom edge; the bottom inset becomes its end
@@ -584,16 +558,17 @@ Android MUST use the actual tab bar and capsule `View` frames after layout. It
 must account for the page container origin, display density, system bar
 insets, gesture navigation, and any transparent navigation-bar placement.
 
-`standard` is implemented with page container margins or constraints.
-`immersive` keeps the page container at the full content bounds and places the
-tab bar later in native z-order. The bar hands each GPU page the capsule's
-frame and radius as the shape its material fills.
+A GPU page has zero container margins. Measure the entire tab strip as
+an overlap in both presentations. A capsule always
+supplies its shape and says whether its native plate is solid; the page then
+draws the scroll fade but no material. A `standard` phone strip supplies none.
+WebViews use native margins for a standing bar or a `standard` bottom bar.
 
 ### 9.2 iOS
 
 iOS MUST maintain explicit mutable constraints for all four page edges.
-`standard` changes the bottom constraint to the tab bar edge. `immersive` pins
-the page to the host content edge and brings the tab bar above it. Pass
+A WebView ends above a `standard` bottom bar and extends under an
+`immersive` bottom bar to the host content edge. Pass
 the capsule's frame and radius to the GPU page as its material shape.
 See [adaptive layout §3.2 and §4.3](adaptive-layout.md) for placement.
 
@@ -604,9 +579,9 @@ must not be emitted again.
 ### 9.3 HarmonyOS
 
 HarmonyOS MUST make `presentation` authoritative in its ArkUI composition.
-`standard` reserves sibling space. `immersive` uses a Stack with the tab bar
-above the page; a GPU page receives the capsule's frame and radius as its
-material shape.
+For WebViews, `standard` reserves sibling space. `immersive` uses a Stack
+with the tab bar above the page. A GPU page receives the capsule's frame
+and radius as its material shape.
 
 The measured component areas, bottom navigation-indicator inset, px/vp
 conversion, and Web component origin must all be included when generating CSS
@@ -615,9 +590,9 @@ viewport geometry.
 ### 9.4 macOS, Windows, and Runner
 
 For desktop and simulated projections see [adaptive layout §3.2](adaptive-layout.md).
-Chrome outside a page is not an occlusion. A Runner device frame projecting
-a mobile tab bar over the simulated page MUST publish the same geometry the
-real mobile host would expose.
+Chrome outside a page is not an occlusion. The Runner publishes the measured
+overlap of the bar it draws. Device frames still use the placements described
+in [adaptive layout §4.3](adaptive-layout.md).
 
 This common contract keeps View code independent from the host projection.
 
@@ -644,9 +619,8 @@ beneath a see-through or floating tab bar.
 
 ### 10.3 Always extend and make every page add padding
 
-Rejected because ordinary opaque tab bars should have native adjacent layout,
-first-paint correctness would depend on page CSS, and every application would
-need to reproduce framework behavior.
+Rejected for WebViews because first-paint correctness would depend on page
+CSS. GPU pages get this padding from the framework.
 
 ### 10.4 Add `lx.getViewportMetrics()`
 

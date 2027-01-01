@@ -8419,16 +8419,29 @@ fn a_dragged_slider_keeps_its_active_parts_until_release() {
 }
 
 #[test]
-fn the_frame_reply_reports_the_bar_snapshot_the_presented_frame_draws() {
+fn a_dialog_covers_a_standard_android_tab_bar_and_takes_taps_in_its_strip() {
     let worker = ViewWorker::spawn("test-chrome-snapshot").unwrap();
     let platform = Platform::new(&[&worker]);
     let host = platform.host(
         &worker,
         &source(
-            "function render(){return h('page',{},h('text',{},'behind'),h('dialog',{open:true,'aria-label':'Confirm'},h('text',{},'sure?')))}",
+            "function render(){const open=useLocal(true);return h('page',{},h('text',{},'behind'),h('dialog',{open:open.value,closedBy:'any',onOpenChange(){open.set(false)},'aria-label':'Confirm',style:{width:100,height:60}},h('text',{},'sure?')))}",
         ),
         false,
     );
+    {
+        let mut environment = host.adapter().environment.lock().unwrap();
+        let env = environment.as_mut().unwrap();
+        (env.width, env.height) = (800, 480);
+        env.value.os = crate::protocol::env::Os::Android;
+        env.value.insets.left = 88.0;
+        env.tab_bar = Some(ChromeShape {
+            rect: [8.0, 40.0, 72.0, 160.0],
+            radius: 36.0,
+            solid: true,
+            ..Default::default()
+        });
+    }
     host.set_visible(true);
     platform.settle(&[&host]);
     let reported = || {
@@ -8446,6 +8459,52 @@ fn the_frame_reply_reports_the_bar_snapshot_the_presented_frame_draws() {
     );
     run_frames(&platform, &host, 4);
     assert_eq!(reported(), Some(generation));
+    // Android uses the bottom snapshot slot for tabs on either axis.
+    let tabs = host.set_chrome_snapshot(
+        crate::scene::display::ChromeEdge::Bottom,
+        vec![255; 4 * 4 * 2],
+        4,
+        2,
+        [0.0, 0.0, 176.0, 480.0],
+    );
+    run_frames(&platform, &host, 4);
+    assert_eq!(reported(), Some(tabs));
+    tap(&host, 88.0, 240.0);
+    platform.settle(&[&host]);
+    assert_eq!(reported(), Some(0), "the tap hit the backdrop");
+    assert_eq!(last(&host), ["behind"]);
+
+    // The same native plate at the bottom needs no full-width material behind it.
+    {
+        let mut environment = host.adapter().environment.lock().unwrap();
+        let env = environment.as_mut().unwrap();
+        env.value.insets.left = 0.0;
+        env.value.insets.bottom = 92.0;
+        env.tab_bar.as_mut().unwrap().rect = [116.0, 160.0, 168.0, 64.0];
+    }
+    host.environment_changed();
+    platform.settle(&[&host]);
+    let log = host.adapter().log.lock().unwrap();
+    assert!(!log.rects.iter().any(|(_, r)| *r == [0., 148., 400., 92.]));
+}
+
+#[test]
+fn an_android_phone_strip_without_a_shape_keeps_its_band() {
+    let worker = ViewWorker::spawn("test-strip-band").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let page = source("function render(){return h('view',{style:{width:100,height:200}})}");
+    let host = platform.host(&worker, &page, false);
+    {
+        let mut environment = host.adapter().environment.lock().unwrap();
+        let env = environment.as_mut().unwrap();
+        env.value.os = crate::protocol::env::Os::Android;
+        env.value.insets.bottom = 64.0;
+    }
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    let log = host.adapter().log.lock().unwrap();
+    let band = [0., 136., 100., 64.];
+    assert!(log.rects.iter().any(|(_, r)| *r == band), "{:?}", log.rects);
 }
 
 #[test]
@@ -11233,6 +11292,7 @@ fn a_hidden_page_draws_nothing_for_a_tab_switch_and_returns_at_once() {
             rect: [10.0, top, 80.0, 48.0],
             radius: 24.0,
             lens: cell.map(|x| [x, 4.0, 24.0, 40.0]),
+            solid: false,
         };
         let mut environment = host.adapter().environment.lock().unwrap();
         environment.as_mut().unwrap().tab_bar = Some(shape);
@@ -11278,6 +11338,7 @@ fn glass_that_misses_the_refresh_keeps_its_look_for_the_run() {
             rect: [10.0, 140.0, 80.0, 48.0],
             radius: 24.0,
             lens: None,
+            solid: false,
         });
         host.adapter()
             .defer

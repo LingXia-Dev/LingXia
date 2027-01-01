@@ -90,7 +90,7 @@ class KeptPageGeometryTest {
     }
 
     @Test
-    fun everyPageRunsUnderAnImmersiveBarAndAnOpaqueOneIsReserved() {
+    fun aWebViewReservesOnlyAnOpaqueBottomBar() {
         val immersive = bars(0, 230).copy(tabBarTransparent = true, systemBottom = 132)
         val tabPage = chrome[0]
         assertEquals(0, KeptPageGeometry.margins(tabPage, immersive).bottom)
@@ -109,8 +109,34 @@ class KeptPageGeometryTest {
             KeptPageGeometry.overlap(page, bar, tabPage, TabBarState.Position.BOTTOM))
         assertEquals(KeptPageGeometry.Overlap(0, 0, 0),
             KeptPageGeometry.overlap(page, bar, tabPage.copy(tabBar = false), TabBarState.Position.BOTTOM))
-        // An opaque bar's margins keep it off the page.
+        // WebView margins keep an opaque bar off the page.
         assertEquals(KeptPageGeometry.Overlap(0, 0, 0),
             KeptPageGeometry.overlap(KeptPageGeometry.Box(0, 0, 1080, 1676), bar, tabPage, TabBarState.Position.BOTTOM))
+    }
+
+    @Test
+    fun bothPresentationsInsetTheFullGpuPaneWithoutResizingIt() {
+        val gpu = chrome[1].copy(gpu = true)
+        val detail = gpu.copy(tabBar = false)
+        val page = KeptPageGeometry.Box(0, 0, 1000, 600)
+        val zero = KeptPageGeometry.Margins(0, 0, 0, 0)
+        for (immersive in listOf(false, true)) {
+            val bottom = bars(74, 96).copy(tabBarTransparent = immersive, systemBottom = 18)
+            val left = bottom.copy(position = TabBarState.Position.LEFT, tabBarWidth = 108)
+            val right = left.copy(position = TabBarState.Position.RIGHT)
+            for (bar in listOf(bottom, left, right)) {
+                assertEquals(zero, KeptPageGeometry.margins(gpu, bar))
+                assertEquals(zero, KeptPageGeometry.margins(gpu, bar, ime = 320))
+                assertEquals(zero, KeptPageGeometry.margins(detail, bar))
+            }
+            assertEquals(KeptPageGeometry.Overlap(108, 0, 0),
+                KeptPageGeometry.overlap(page, page.copy(right = 108), gpu, left.position))
+            assertEquals(KeptPageGeometry.Overlap(0, 108, 0),
+                KeptPageGeometry.overlap(page, page.copy(left = 892), gpu, right.position))
+            assertEquals(KeptPageGeometry.Overlap(0, 0, 96),
+                KeptPageGeometry.overlap(page, page.copy(top = 504), gpu, bottom.position))
+            assertEquals(KeptPageGeometry.Margins(74, 18, 108, 0), KeptPageGeometry.margins(chrome[1], left))
+            assertEquals(KeptPageGeometry.Margins(74, 320, 0, 108), KeptPageGeometry.margins(chrome[1], right, ime = 320))
+        }
     }
 }
