@@ -153,3 +153,10 @@ host_stub!(share());
 host_stub!(show_surface());
 host_stub!(start_wifi());
 host_stub!(update_orientation_ui());
+
+#[repr(C)]
+struct SensorReading([f64; 6]);
+host_stub!(sensor_turns() -> u8);
+host_stub!(sensor_available(input: u8) -> bool);
+host_stub!(sensor_set(input: u8, interval: u16) -> bool);
+host_stub!(sensor_read(input: u8) -> SensorReading);

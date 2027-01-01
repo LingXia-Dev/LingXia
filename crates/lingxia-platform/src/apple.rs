@@ -13,6 +13,8 @@ mod device;
 #[cfg(not(any(test, feature = "fake")))]
 mod extension;
 mod ffi;
+#[cfg(all(target_os = "ios", not(feature = "fake")))]
+pub(crate) use ffi::{sensor_available, sensor_read, sensor_set, sensor_turns};
 
 /// True when the shell can use SMAppService (macOS 13+). Capability discovery
 /// must not query live login-item state: that first ServiceManagement call can

@@ -54,7 +54,25 @@ mod bridge {
     }
 
     #[swift_bridge(swift_repr = "struct")]
+    pub struct SwiftSensorReading {
+        pub timestamp: f64,
+        pub uptime: f64,
+        pub x: f64,
+        pub y: f64,
+        pub z: f64,
+        pub w: f64,
+    }
+
     extern "Swift" {
+        #[swift_bridge(swift_name = "LxSensors.turns")]
+        fn sensor_turns() -> u8;
+        #[swift_bridge(swift_name = "LxSensors.available")]
+        fn sensor_available(input: u8) -> bool;
+        #[swift_bridge(swift_name = "LxSensors.set")]
+        fn sensor_set(input: u8, interval: u16) -> bool;
+        #[swift_bridge(swift_name = "LxSensors.read")]
+        fn sensor_read(input: u8) -> SwiftSensorReading;
+
         // LxApp navigation functions
         #[swift_bridge(swift_name = "LxApp.openLxApp")]
         fn open_lxapp(
@@ -536,3 +554,6 @@ pub use bridge::{
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 #[allow(unused_imports)]
 pub use bridge::{add_network_change_listener, get_network_info, remove_network_change_listener};
+
+#[cfg(all(target_os = "ios", not(feature = "fake")))]
+pub(crate) use bridge::{sensor_available, sensor_read, sensor_set, sensor_turns};

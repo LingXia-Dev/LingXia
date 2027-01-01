@@ -6,7 +6,10 @@ use std::time::Duration;
 #[cfg(target_os = "android")]
 #[path = "android.rs"]
 mod os;
-#[cfg(not(target_os = "android"))]
+#[cfg(target_os = "ios")]
+#[path = "ios.rs"]
+mod os;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 #[path = "none.rs"]
 mod os;
 
