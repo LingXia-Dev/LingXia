@@ -185,6 +185,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
 
     public override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        if let scene = view.window?.windowScene { LxSensors.update(scene) }
 
         // Apply transparency and styling for current app
         if let currentAppId = chromeAppId, currentAppId == LxAppCore.currentAppId {
@@ -198,6 +199,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
 
     public override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        if let scene = view.window?.windowScene { LxSensors.update(scene) }
         if !isSheetHosted {
             LxAppCapsuleButtons.syncCapsuleTop()
         }

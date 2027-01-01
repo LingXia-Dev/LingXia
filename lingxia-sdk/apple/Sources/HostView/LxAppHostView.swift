@@ -543,6 +543,8 @@ public final class LxAppHostView: LxAppPlatformView {
     #else
     public override func layoutSubviews() {
         super.layoutSubviews()
+        // An embedded host has no LxAppViewController to report the display rotation.
+        if let scene = window?.windowScene { LxSensors.update(scene) }
         webView?.frame = bounds
     }
     #endif
