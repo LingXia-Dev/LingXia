@@ -8,7 +8,7 @@ use kurbo::{Affine, PathEl, Point};
 const TOLERANCE: f64 = 0.2;
 
 /// Most pixels one mask may hold: a larger shape is cut to its visible part.
-const MAX_PIXELS: usize = 4096 * 4096;
+const MAX_PIXELS: usize = (crate::viewport::MAX_SIDE as usize).pow(2);
 
 /// `path`, filled under `transform`, as the coverage of the pixels it reaches inside `limit`.
 /// `pad` widens the mask on every side, for filters that grow it.
@@ -69,9 +69,37 @@ pub(crate) fn fill(
 /// The lines (device pixels) as a coverage mask over `region`.
 pub(crate) fn rasterize(lines: &[[f32; 4]], region: IRect) -> Mask {
     let (w, h) = (region.width(), region.height());
+    let mut data = vec![0u8; w * h];
+    // Band the float accumulator so a full-frame mask only needs one byte per pixel plus scratch.
+    let rows = (1024 * 1024 / w.max(1)).max(1).min(h.max(1));
+    let mut acc = vec![0f32; (w + 2) * rows];
+    for (index, band) in data.chunks_mut(w.max(1) * rows).enumerate() {
+        let first = region.y0 + (index * rows) as i32;
+        let scratch = &mut acc[..(w + 2) * (band.len() / w)];
+        if index > 0 {
+            scratch.fill(0.0);
+        }
+        rasterize_rows(lines, region.x0, first, w, scratch, band);
+    }
+    Mask {
+        x: region.x0,
+        y: region.y0,
+        w,
+        h,
+        data,
+    }
+}
+
+fn rasterize_rows(
+    lines: &[[f32; 4]],
+    x: i32,
+    first: i32,
+    w: usize,
+    acc: &mut [f32],
+    data: &mut [u8],
+) {
     let stride = w + 2;
-    let mut acc = vec![0f32; stride * h];
-    let ox = region.x0 as f32;
+    let ox = x as f32;
     let right = w as f32;
     for &[ax, ay, bx, by] in lines {
         let (ax, bx) = (ax - ox, bx - ox);
@@ -99,10 +127,9 @@ pub(crate) fn rasterize(lines: &[[f32; 4]], region: IRect) -> Mask {
             let (mut p, mut q) = (at(t0), at(t1));
             p.0 = p.0.clamp(0.0, right);
             q.0 = q.0.clamp(0.0, right);
-            line(&mut acc, stride, region.y0, p, q);
+            line(acc, stride, first, p, q);
         }
     }
-    let mut data = vec![0u8; w * h];
     for (row, out) in acc
         .chunks_exact(stride)
         .zip(data.chunks_exact_mut(w.max(1)))
@@ -112,13 +139,6 @@ pub(crate) fn rasterize(lines: &[[f32; 4]], region: IRect) -> Mask {
             sum += a;
             *o = (sum.abs().min(1.0) * 255.0 + 0.5) as u8;
         }
-    }
-    Mask {
-        x: region.x0,
-        y: region.y0,
-        w,
-        h,
-        data,
     }
 }
 
@@ -189,6 +209,29 @@ mod tests {
 
     fn total(mask: &Mask) -> f64 {
         mask.data.iter().map(|c| f64::from(*c) / 255.0).sum()
+    }
+
+    #[test]
+    fn large_displays_keep_coverage_across_mask_bands() {
+        let region = IRect::new(7, 11, 1031, 1150);
+        let lines = [
+            [7.5, 11.25, 1029.75, 1149.5],
+            [1029.75, 1149.5, 7.5, 1149.5],
+            [7.5, 1149.5, 7.5, 11.25],
+        ];
+        let mask = rasterize(&lines, region);
+        let mut whole = vec![0; region.area()];
+        let mut acc = vec![0.0; (mask.w + 2) * mask.h];
+        rasterize_rows(&lines, region.x0, region.y0, mask.w, &mut acc, &mut whole);
+        assert!(
+            whole
+                .chunks_exact(mask.w)
+                .nth(1024)
+                .unwrap()
+                .iter()
+                .any(|&a| a > 0 && a < 255)
+        );
+        assert!(mask.data == whole);
     }
 
     #[test]

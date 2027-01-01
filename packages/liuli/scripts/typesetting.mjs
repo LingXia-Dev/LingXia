@@ -97,7 +97,7 @@ for (const [item, { samples, pictures, widths = [360, 600, 960], locales = ['zh-
       const files = (isMoving ? frames : [{}]).map((frame, step) => {
         const id = `${row.name}.${name}.${step}`;
         const png = join(work, `${id}.png`);
-        // A frame is 4096 pixels at most; a dialog has come in after two seconds.
+        // A dialog has come in after two seconds.
         jobs.push({ id, module: modules.get(from), width, height: isMoving ? 240 : textScale > 1 ? 2040 : 900, scale: 2, dark, locale, png,
           state: { sample, isSpaced: false, __textScale: textScale, __time: 2000, ...state, ...frame } });
         return png;

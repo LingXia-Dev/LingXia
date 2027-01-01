@@ -5,36 +5,9 @@
 
 use wgpu::util::DeviceExt;
 
-/// Maximum pyramid depth (1/2 -> 1/4 -> 1/8 -> 1/16).
-pub const MAX_KAWASE_ITERATIONS: usize = 4;
-
-/// Choose `(iterations, offset)` for a desired blur radius in device pixels.
-pub fn schedule(blur_radius: f32) -> (usize, f32) {
-    let r = blur_radius.clamp(0.0, 256.0);
-    if r <= 1.5 {
-        (1, 0.5)
-    } else if r <= 8.0 {
-        (2, (r / 6.0).clamp(0.6, 1.5))
-    } else if r <= 24.0 {
-        (3, (r / 14.0).clamp(0.85, 1.8))
-    } else {
-        (4, (r / 28.0).clamp(1.0, 2.2))
-    }
-}
-
-/// Compute the mip pyramid sizes `[(w/2, h/2), (w/4, h/4), ...]` for `iterations` levels.
-pub fn mip_sizes(width: u16, height: u16, iterations: usize) -> Vec<(u16, u16)> {
-    let levels = iterations.clamp(1, MAX_KAWASE_ITERATIONS);
-    let mut out = Vec::with_capacity(levels);
-    let mut w = width;
-    let mut h = height;
-    for _ in 0..levels {
-        w = (w / 2).max(1);
-        h = (h / 2).max(1);
-        out.push((w, h));
-    }
-    out
-}
+use crate::scene::backdrop_region::MAX_KAWASE_ITERATIONS;
+#[cfg(test)]
+use crate::scene::backdrop_region::{mip_sizes, schedule};
 
 pub struct KawaseBlurPass {
     layout: wgpu::BindGroupLayout,

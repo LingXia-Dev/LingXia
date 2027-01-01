@@ -104,6 +104,7 @@ public enum GpuFrameGlassSolidBy: String, Sendable {
     case theme = "theme"
     case test = "test"
     case device = "device"
+    case size = "size"
 }
 
 /// `FrameSnapshot` in the frame contract.

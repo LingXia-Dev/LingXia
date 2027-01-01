@@ -999,7 +999,8 @@ mod tests {
             });
             let view = texture.create_view(&Default::default());
             let mut bindings = crate::renderer::gpu::images::ImageTextures::default()
-                .bindings(device, queue, images);
+                .bindings(device, queue, images)
+                .unwrap();
             if let Some(base) = underlay {
                 bindings.insert(UNDERLAY, base.clone());
             }
@@ -1147,11 +1148,13 @@ mod tests {
                 texture_binding_view_dimension: None,
             });
             let view = texture.create_view(&Default::default());
-            let bindings = crate::renderer::gpu::images::ImageTextures::default().bindings(
-                device,
-                queue,
-                entry.glyph_images.values().cloned().collect::<Vec<_>>(),
-            );
+            let bindings = crate::renderer::gpu::images::ImageTextures::default()
+                .bindings(
+                    device,
+                    queue,
+                    entry.glyph_images.values().cloned().collect::<Vec<_>>(),
+                )
+                .unwrap();
             renderer
                 .draw(
                     device,
@@ -1344,7 +1347,8 @@ mod tests {
                         clear: bool| {
             let view = onto.create_view(&Default::default());
             let mut bindings = crate::renderer::gpu::images::ImageTextures::default()
-                .bindings(device, queue, images);
+                .bindings(device, queue, images)
+                .unwrap();
             if let Some(base) = underlay {
                 bindings.insert(UNDERLAY, base.clone());
             }
@@ -1485,7 +1489,7 @@ mod tests {
             crate::session::tests::source("function render(){return h('text',{},'Hello')}");
         let mut page = crate::ViewSession::new(&module).unwrap();
         let small = page.layout(200, 100, 1.0).unwrap();
-        let large = page.layout(4096, 2048, 1.0).unwrap();
+        let large = page.layout(7680, 4320, 1.0).unwrap();
         let mut cache = SceneCache::default();
         let mut prep = glifo::GlyphPrepCache::default();
         let mut glyphs = crate::renderer::gpu::text::Glyphs {

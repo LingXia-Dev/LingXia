@@ -49,3 +49,18 @@ fn a_list_rasterizes_at_the_shown_scale_and_keeps_the_devices_for_a_capture() {
         (1179, 2556, 3.0)
     );
 }
+
+#[test]
+fn large_displays_do_not_resize_the_simulated_viewport() {
+    let mut display = laid_out();
+    let nodes = display.nodes.clone();
+    display.raster_at(8.0);
+    assert_eq!((display.width, display.height), (3144, 6816));
+    assert_eq!(display.device_raster(), Some((1179, 2556, 3.0)));
+    assert!(std::sync::Arc::ptr_eq(&display.nodes, &nodes));
+    display.swap_raster();
+    assert_eq!(
+        (display.width, display.height, display.scale),
+        (1179, 2556, 3.0)
+    );
+}

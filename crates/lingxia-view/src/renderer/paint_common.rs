@@ -1,6 +1,8 @@
 //! Geometry snapping and paint helpers shared by the CPU and GPU renderers.
 use crate::scene::node::ClipSnapshot;
 use kurbo::{Affine, Rect as PaintRect, RoundedRect, Shape};
+use vello_common::filter::FilterData;
+use vello_common::filter_effects::Filter;
 
 /// The glyph run's outline growth: none unless the run synthesizes bold.
 #[cfg(feature = "gpu")]
@@ -98,19 +100,104 @@ pub(crate) fn text_clip_blend() -> peniko::BlendMode {
 }
 
 /// A Gaussian blur whose standard deviation is `radius` in the layer's own units.
-pub(crate) fn blur_filter(radius: f32) -> vello_common::filter_effects::Filter {
-    vello_common::filter_effects::Filter::from_function(
-        vello_common::filter_effects::FilterFunction::Blur { radius },
+pub(crate) fn blur_filter(radius: f32) -> Filter {
+    Filter::from_function(vello_common::filter_effects::FilterFunction::Blur { radius })
+}
+
+/// The transparent border vello_gpu keeps around a filter layer in its texture, both sides.
+const FILTER_BORDER: u16 = 2 * (vello_common::filter::gaussian_blur::MAX_KERNEL_SIZE as u16 / 2);
+
+fn to_tiles(rect: PaintRect) -> PaintRect {
+    let tile = f64::from(vello_common::tile::Tile::WIDTH);
+    rect.scale_from_origin(1.0 / tile)
+        .expand()
+        .scale_from_origin(tile)
+}
+
+/// What vello records of a scene this large.
+pub(crate) fn scene_viewport([width, height]: [u16; 2]) -> PaintRect {
+    to_tiles(PaintRect::new(0.0, 0.0, width.into(), height.into()))
+}
+
+/// What vello records inside a filter layer pushed where it records `parent`.
+pub(crate) fn filter_viewport(filter: &FilterData, parent: PaintRect) -> PaintRect {
+    let pad = filter.source_padding;
+    PaintRect::new(
+        parent.x0 - f64::from(pad.left),
+        parent.y0 - f64::from(pad.top),
+        parent.x1 + f64::from(pad.right),
+        parent.y1 + f64::from(pad.bottom),
     )
+}
+
+/// Whether a filter layer covering `covered` fits a texture of `limit` a side.
+pub(crate) fn layer_fits(covered: PaintRect, limit: u16) -> bool {
+    covered.width().max(covered.height()) + f64::from(FILTER_BORDER) <= f64::from(limit)
+}
+
+/// What a filter layer over `content` covers, in device pixels; `None` when its texture would
+/// pass `limit` a side, for which vello refuses the whole scene.
+pub(crate) fn filter_layer(
+    filter: &FilterData,
+    content: PaintRect,
+    viewport: PaintRect,
+    limit: u16,
+) -> Option<PaintRect> {
+    let content = to_tiles(content.intersect(viewport));
+    let pad = filter.filter_padding;
+    let covered = PaintRect::new(
+        content.x0 - f64::from(pad.left),
+        content.y0 - f64::from(pad.top),
+        content.x1 + f64::from(pad.right),
+        content.y1 + f64::from(pad.bottom),
+    )
+    .intersect(viewport);
+    layer_fits(covered, limit).then_some(covered)
+}
+
+/// A canvas run's layers, outermost first, without the filters that [`filter_layer`] refuses.
+/// `content` is what the run draws, and `viewport` what vello records around the run.
+pub(crate) fn fitting_layers(
+    layers: Vec<(Option<Filter>, Option<f32>)>,
+    transform: Affine,
+    mut content: PaintRect,
+    mut viewport: PaintRect,
+    limit: u16,
+) -> Vec<(Option<Filter>, Option<f32>)> {
+    let placed: Vec<_> = layers
+        .iter()
+        .map(|(filter, _)| {
+            filter.as_ref().map(|filter| {
+                let filter = FilterData::new(filter.clone(), transform);
+                viewport = filter_viewport(&filter, viewport);
+                (filter, viewport)
+            })
+        })
+        .collect();
+    let mut kept: Vec<_> = layers
+        .into_iter()
+        .zip(placed)
+        .rev()
+        .filter_map(|(layer, placed)| {
+            if let Some((filter, viewport)) = placed {
+                content = filter_layer(&filter, content, viewport, limit)?;
+            }
+            Some(layer)
+        })
+        .collect();
+    kept.reverse();
+    kept
 }
 
 /// Paints a `<canvas>` drawing's items under `base`, the content-box origin's transform. Both
 /// rasterizers offer the same calls, so one walk serves them; `image` finds a source's bound
 /// pixels and `bitmap` a carried bitmap's, as the rasterizer's image paint, their size and the
-/// source's own size; `area` is the canvas in device pixels. The context must be isolated in its
-/// own layer when the drawing isolates: a clear or a composite works on what that layer holds.
+/// source's own size; `area` is the canvas in device pixels; `room` is what vello records
+/// around the canvas and the largest texture a filter may take, if there is a limit. The
+/// context must be isolated in its own layer when the drawing isolates: a clear or a composite
+/// works on what that layer holds.
 macro_rules! paint_canvas {
-    ($context:expr, $drawing:expr, $inks:expr, $base:expr, $area:expr, $image:expr, $bitmap:expr) => {{
+    ($context:expr, $drawing:expr, $inks:expr, $base:expr, $area:expr, $image:expr, $bitmap:expr, $room:expr) => {{
         use crate::scene::canvas::{Item, Paint as CanvasPaint, Step};
         use kurbo::{Affine, BezPath, Rect, Shape};
         use peniko::color::{AlphaColor, Srgb};
@@ -121,6 +208,7 @@ macro_rules! paint_canvas {
         let inks: &crate::scene::canvas::Inks = &$inks;
         let base: Affine = $base;
         let area: Rect = $area;
+        let room: Option<(Rect, u16)> = $room;
         let kept_stroke = context.stroke().clone();
         let items: Vec<&Item> = drawing.items().collect();
         let mut index = 0;
@@ -236,6 +324,32 @@ macro_rules! paint_canvas {
                                 None => continue,
                             },
                         });
+                    }
+                    if let Some((viewport, side)) = room {
+                        let drawn = match (bounds, items[index]) {
+                            (Some(bounds), _) => bounds.inflate(-reach, -reach),
+                            (
+                                None,
+                                Item::Image {
+                                    at: [x, y],
+                                    size: Some([w, h]),
+                                    transform,
+                                    ..
+                                },
+                            ) => {
+                                transform.transform_rect_bbox(Rect::new(*x, *y, x + w, y + h).abs())
+                            }
+                            // Anywhere: the viewport bounds it.
+                            _ => Rect::new(-1e7, -1e7, 1e7, 1e7),
+                        };
+                        let mut drawn = base.transform_rect_bbox(drawn);
+                        // Only a clip path cuts what a filter reads; a clip layer does not.
+                        if !drawing.isolates() {
+                            drawn = drawn.intersect(area);
+                        }
+                        filters = crate::renderer::paint_common::fitting_layers(
+                            filters, base, drawn, viewport, side,
+                        );
                     }
                     context.set_transform(base);
                     let local = base.inverse().transform_rect_bbox(rect);
@@ -489,3 +603,88 @@ macro_rules! paint_canvas {
     }};
 }
 pub(crate) use paint_canvas;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use vello_common::filter_effects::{EdgeMode, FilterPrimitive};
+
+    #[test]
+    fn a_filter_fits_up_to_its_padding_and_border() {
+        let blur = |sigma| FilterData::new(blur_filter(sigma), Affine::IDENTITY);
+        let side = |filter: &FilterData, content: PaintRect, width| {
+            let viewport = filter_viewport(filter, scene_viewport([width, 64]));
+            (1..=u16::MAX)
+                .collect::<Vec<_>>()
+                .partition_point(|&limit| filter_layer(filter, content, viewport, limit).is_none())
+                + 1
+        };
+        let full = PaintRect::new(0.0, 0.0, 8192.0, 48.0);
+        // Three deviations a side, up to whole tiles, and vello_gpu's border.
+        assert_eq!(side(&blur(2.0), full, 8192), 8192 + 2 * 8 + 12);
+        assert_eq!(side(&blur(20.0), full, 8192), 8192 + 2 * 60 + 12);
+        // Content past the scene counts only as far as the filter reads it.
+        let wide = PaintRect::new(-9000.0, 0.0, 20000.0, 48.0);
+        assert_eq!(side(&blur(20.0), wide, 8190), 8192 + 2 * 60 + 12);
+        let small = PaintRect::new(101.0, 0.0, 199.0, 48.0);
+        assert_eq!(side(&blur(20.0), small, 8192), 100 + 2 * 60 + 12);
+        // The deviation follows the transform.
+        let doubled = FilterData::new(blur_filter(10.0), Affine::scale(2.0));
+        assert_eq!(side(&doubled, full, 8192), 8192 + 2 * 60 + 12);
+    }
+
+    #[test]
+    fn a_canvas_filter_counts_the_blur_around_it() {
+        let blur = || blur_filter(2.0);
+        let outer = FilterData::new(blur(), Affine::IDENTITY);
+        let viewport = filter_viewport(&outer, scene_viewport([8160, 64]));
+        // The canvas reaches 8 px past the page, where only the outer blur reads.
+        let content = PaintRect::new(0.0, 0.0, 8168.0, 48.0);
+        let kept = |limit| {
+            let layers = vec![(Some(blur()), None)];
+            fitting_layers(layers, Affine::IDENTITY, content, viewport, limit).len()
+        };
+        assert_eq!(kept(8196), 1);
+        assert_eq!(kept(8195), 0);
+    }
+
+    #[test]
+    fn a_canvas_drops_only_the_filters_that_do_not_fit() {
+        let shadow = |dx| {
+            Filter::from_primitive(FilterPrimitive::DropShadow {
+                dx,
+                dy: 0.0,
+                std_deviation: 0.0,
+                color: peniko::color::AlphaColor::from_rgba8(0, 0, 0, 255),
+                edge_mode: EdgeMode::None,
+            })
+        };
+        let kept = |layers: Vec<(Option<Filter>, Option<f32>)>, limit| -> Vec<usize> {
+            let content = PaintRect::new(0.0, 0.0, 100.0, 40.0);
+            let viewport = scene_viewport([1000, 64]);
+            fitting_layers(layers, Affine::IDENTITY, content, viewport, limit)
+                .into_iter()
+                .map(|(filter, _)| {
+                    filter.map_or(0, |filter| {
+                        FilterData::new(filter, Affine::IDENTITY)
+                            .filter_padding
+                            .right
+                            .into()
+                    })
+                })
+                .collect()
+        };
+        let layers = || {
+            vec![
+                (Some(shadow(500.0)), None),
+                (None, Some(0.5)),
+                (Some(blur_filter(4.0)), None),
+            ]
+        };
+        // The blur leaves 124 px, which the shadow's 500 then widen.
+        assert_eq!(kept(layers(), 124 + 500 + 12), [500, 0, 12]);
+        assert_eq!(kept(layers(), 124 + 500 + 11), [0, 12]);
+        assert_eq!(kept(layers(), 124 + 12), [0, 12]);
+        assert_eq!(kept(layers(), 124 + 11), [0]);
+    }
+}

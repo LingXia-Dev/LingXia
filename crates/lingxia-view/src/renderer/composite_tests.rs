@@ -179,7 +179,7 @@ fn display_plan_preserves_gpu_text_images_clipping_opacity_and_retained_scroll()
                                 .bitmaps()
                                 .map(|bitmap| bitmap.pixels().clone())
                                 .chain(glyph_images.values().cloned()),
-                        );
+                        )?;
                         Ok(())
                     })
                     .unwrap();

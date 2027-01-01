@@ -717,7 +717,7 @@ fn render(
         .map(|bitmap| bitmap.pixels().clone())
         .chain(draw.page_glyphs.iter().cloned())
         .chain(glyph_images.values().cloned());
-    let mut bindings = draw.images.bindings(draw.device, draw.queue, pixels);
+    let mut bindings = draw.images.bindings(draw.device, draw.queue, pixels)?;
     super::video::bind(display, draw.device, &mut bindings);
     let texture = draw.device.create_texture(&wgpu::TextureDescriptor {
         label: Some("LingXia video layers"),

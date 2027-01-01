@@ -59,6 +59,23 @@ Android, iOS, macOS, HarmonyOS and Windows. The differences:
 
 ## Details
 
+### Page size
+
+Each side of a page can be 1 to 8192 device pixels. A 2560 × 1440 window at 2× uses
+5120 × 2880 device pixels. For a size outside that range, `VIEW_VIEWPORT` gives the size and the limit.
+A graphics device may have a lower limit. The page then shows nothing and reports `VIEW_SURFACE`.
+
+The GPU reserves room for two frames. A small effect can still fit on a large page.
+If a glass panel runs out of room, it keeps its solid fill. Glass returns when there is
+1 MiB to spare. The frame report gives `size` as the reason when this turns all glass of the page,
+or of the host's bar, solid.
+Other groups can lose their opacity, mask or blur. If two frames cannot fit, the page
+draws without backdrop filters.
+
+A large backdrop may blur at lower resolution. A saturation-only filter runs at full
+resolution or is skipped. A blur or a canvas shadow is also skipped if the picture with its spread is much
+larger than the page or larger than the device allows, and the content draws without it.
+
 ### Render time
 
 - One render or handler may use a fixed amount of processor time on the View's thread. The first render has
@@ -86,8 +103,13 @@ Some graphics drivers crash. If two starts in a row crash while the first page i
 not used again until it or LingXia is updated (on Apple and Windows also until the app is). Pages are then drawn
 by another graphics card or by the processor.
 
-The processor draws the same picture, with glass as a solid fill and two exceptions: a `<video>` fails with
-`E_NOT_SUPPORTED` except on Android, and WebGPU's `requestAdapter()` gives null.
+The processor draws the same picture, with these exceptions:
+
+- Glass is a solid fill.
+- On a page with a backdrop filter, nested groups can lose their opacity, mask or blur sooner than on the GPU,
+  because each group takes room for a whole frame.
+- A `<video>` fails with `E_NOT_SUPPORTED` except on Android.
+- WebGPU's `requestAdapter()` gives null.
 
 An app can also be built without the graphics part, with `gpu: false` under a platform in `lingxia.yaml`. The
 same exceptions hold for it on every device; Android plays a video file, but not a stream the app pushes. On

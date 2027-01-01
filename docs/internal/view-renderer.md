@@ -321,8 +321,12 @@ with no text on it does not count). Transforms (`uppercase` etc.) are paint-only
   retained recipes intact: an accessibility change applies to the next frame. Count the
   rectangular tab bar's plain blur too. Only presented frames contribute timing samples. When
   separate renderer timings exist, exclude JS rebuild work and retain main-thread and render costs.
-- A device shows glass or it does not, for the whole app and the whole run
-  (`renderer/glass_gate.rs`): nothing learned while running shows before the next launch. Macs
+- Device eligibility for glass stays fixed for the run (`renderer/glass_gate.rs`).
+  Timing samples affect only later launches. A glass capture that cannot fit beside the
+  two outputs and its open groups uses its opaque theme fill. It returns with 1 MiB to spare.
+  Charge each capture at its full size including margins, capped by the frame on each axis.
+  Only the visible portion is allocated. Glass on a solid surface takes its solid look too.
+  This decision changes frame paints and leaves the retained layout alone. Macs
   with Apple silicon show it, as do iPhones from the 11 (A13) and iPads from the A14. Any other
   computer must draw on a discrete GPU; an integrated one shows none. Any other phone must have
   shipped with Android 13 or run HarmonyOS, offer Vulkan 1.3, and have a large GPU: ten Mali
@@ -349,9 +353,9 @@ with no text on it does not count). Transforms (`uppercase` etc.) are paint-only
   undrawn lies beneath it, so separate cards share one.
 - The frame report (`lxdev page frame`) says under `glass` what is drawn: `page` and `bar` are the
   highest tier in each, or `null` without glass, as for a rectangular bar's plain blur; `solidBy`
-  says why both are solid (`cpu`, `accessibility`, `theme`, `test` or `device`), `null` while glass is drawn.
-  The session decides the tier once a frame and writes it into each material's `mode`; the
-  compositor draws that and decides nothing. GPU stats count what it drew in `glassModeCounts`
+  gives the reason (`cpu`, `accessibility`, `theme`, `test`, `device` or `size`). It reports `size` when fitting turns
+  either tier solid, even if the other stays glass. The session fits them together. The compositor
+  keeps the solid fill even when a lease failure forces a whole-frame retry. GPU stats count what it drew in `glassModeCounts`
   (solid, liquid). `glassPassUs` measures CPU time
   encoding the liquid shader pass. Its command buffer precedes the next draw
   or copy in the same submit. Settle pending content before a backdrop reads it.
@@ -527,7 +531,12 @@ of two frames, least recently used first out.
 On the GPU each target slot keeps the list it last drew, into its target or its
 composited output, and the next frame in that slot diffs against it: each box is
 filled with the page background and drawn clipped, paints outside every box are not
-encoded, and a backdrop no box touches is skipped. An unchanged list draws nothing.
+encoded, and a backdrop no box touches is skipped. Each output also records which groups
+were flattened or drawn solid, including on a retry. A different set forces a whole redraw,
+even with an unchanged list. Composition reserves a full output for the other slot from
+the first frame. GPU groups use their final bounds, including reads by nested backdrops.
+An opaque backdrop without a nested backdrop can filter in place at a backdrop root.
+The CPU raster keeps whole frames for isolated groups.
 See-through frames, captures and direct-path frames that animate (the kept bottom
 segment covers those) draw whole.
 While a page animates over a static bottom segment, the presenter keeps that segment

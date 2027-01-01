@@ -16389,8 +16389,8 @@
         "native"
       ],
       "severity": "error",
-      "when": "The host reported an invalid viewport size.",
-      "fix": "Check the host surface viewport dimensions."
+      "when": "A page must be 1 to 8192 device pixels on each side and have a positive, finite scale.",
+      "fix": "Check the host surface size and scale."
     },
     {
       "name": "VIEW_WEBVIEW",

@@ -1,20 +1,17 @@
 use std::sync::{Arc, Mutex, Weak};
 
-/// Live texture bytes allowed for a `width`×`height` frame: `leaseFrames` frames, at least
-/// 64 MiB, under the absolute `compositeBytes` ceiling.
-pub(crate) fn lease_budget(width: u16, height: u16) -> u64 {
-    let frame = u64::from(width) * u64::from(height) * 4;
-    (crate::protocol::limits::LEASE_FRAMES as u64 * frame)
-        .max(64 * 1024 * 1024)
-        .min(crate::protocol::limits::COMPOSITE_BYTES as u64)
-}
+pub(super) const LEASE_LIMIT: &str = "VIEW_COMPOSITE: live texture leases exceed budget";
+
+pub(crate) use crate::scene::composite::lease_budget;
 
 /// Whether one composition texture may be `width`×`height`: a frame-sized layer always fits
 /// (an unfolded or tablet screen is past 16 MiB), within the device's texture limit.
-fn leasable(width: u16, height: u16, budget: u64, max_side: u32) -> bool {
+fn leasable(width: u16, height: u16, frame_bytes: u64, max_side: u32) -> bool {
     let bytes = u64::from(width) * u64::from(height) * 4;
-    let cap = (budget / crate::protocol::limits::LEASE_FRAMES as u64).max(16 * 1024 * 1024);
-    width > 0 && height > 0 && u32::from(width.max(height)) <= max_side && bytes <= cap
+    width > 0
+        && height > 0
+        && u32::from(width.max(height)) <= max_side
+        && bytes <= frame_bytes.max(16 * 1024 * 1024)
 }
 
 #[derive(Clone)]
@@ -39,6 +36,7 @@ struct State {
     frame: u64,
     bytes: u64,
     budget: u64,
+    frame_bytes: u64,
     generation: u64,
     allocations: u64,
     reuses: u64,
@@ -51,6 +49,7 @@ impl Default for State {
             frame: 0,
             bytes: 0,
             budget: lease_budget(0, 0),
+            frame_bytes: 0,
             generation: 0,
             allocations: 0,
             reuses: 0,
@@ -96,6 +95,9 @@ impl Drop for Lease {
 #[derive(Clone)]
 pub struct Surface {
     lease: Arc<Lease>,
+    pub(super) flattened: crate::scene::composite::Flattened,
+    /// Temporary lease pressure forced more flattening than the frame budget.
+    pub(super) refit: bool,
 }
 
 impl Surface {
@@ -151,6 +153,8 @@ impl Pool {
     pub(crate) fn start_frame(&mut self, width: u16, height: u16) {
         let mut state = self.state.lock().unwrap();
         state.budget = lease_budget(width, height);
+        // The absolute budget can hold fewer than leaseFrames full-size outputs.
+        state.frame_bytes = u64::from(width) * u64::from(height) * 4;
         state.frame += 1;
         let oldest = state.frame.saturating_sub(IDLE_FRAMES);
         state.drop_idle(oldest);
@@ -162,6 +166,13 @@ impl Pool {
         state
             .budget
             .saturating_sub(state.bytes - state.idle_bytes())
+    }
+
+    #[cfg(test)]
+    pub(super) fn hold_outputs(&mut self, bytes: u64) {
+        let mut state = self.state.lock().unwrap();
+        assert!(state.free.is_empty());
+        state.bytes = bytes;
     }
 
     pub(crate) fn stats(&self) -> TextureStats {
@@ -186,7 +197,7 @@ impl Pool {
         let bytes = u64::from(width) * u64::from(height) * 4;
         let mut state = self.state.lock().unwrap();
         let max_side = device.limits().max_texture_dimension_2d;
-        if !leasable(width, height, state.budget, max_side) {
+        if !leasable(width, height, state.frame_bytes, max_side) {
             return Err(format!(
                 "VIEW_COMPOSITE: a {width}x{height} layer is past what this frame and device allow \
                  ({max_side} px a side)"
@@ -200,7 +211,7 @@ impl Pool {
         } else {
             while state.bytes + bytes > state.budget {
                 if state.free.is_empty() {
-                    return Err("VIEW_COMPOSITE: live texture leases exceed budget".into());
+                    return Err(LEASE_LIMIT.into());
                 }
                 // `Lease::drop` appends to `free`, so index 0 is the oldest unused texture
                 // (e.g. a stale root surface from an earlier resize step), keeping active
@@ -235,6 +246,8 @@ impl Pool {
             Texture { texture, view }
         };
         Ok(Surface {
+            flattened: Default::default(),
+            refit: false,
             lease: Arc::new(Lease {
                 resource,
                 pool: Arc::downgrade(&self.state),
@@ -263,18 +276,30 @@ mod tests {
 
     #[test]
     fn a_frame_sized_layer_is_leasable_on_large_screens() {
-        // An unfolded Mate X5 and a 12.9-inch iPad: both past 16 MiB a frame.
-        for (width, height) in [(2224, 2496), (2732, 2048), RETINA, (1080, 2504)] {
-            let budget = lease_budget(width, height);
-            assert!(leasable(width, height, budget, 8192), "{width}x{height}");
+        let max = crate::viewport::MAX_SIDE;
+        let limit = u32::from(max);
+        for (width, height) in [
+            (2224, 2496),
+            (2732, 2048),
+            RETINA,
+            (1080, 2504),
+            (5120, 2880),
+            (6016, 3384),
+            (7680, 4320),
+            (max, max),
+        ] {
+            let mut pool = Pool::default();
+            pool.start_frame(width, height);
+            let state = pool.state.lock().unwrap();
+            assert!(
+                leasable(width, height, state.frame_bytes, limit),
+                "{width}x{height}"
+            );
+            assert!(state.frame_bytes <= state.budget);
         }
-        assert!(!leasable(0, 10, lease_budget(10, 10), 8192));
-        assert!(
-            !leasable(2224, 2496, lease_budget(2224, 2496), 2048),
-            "past the device limit"
-        );
-        // A layer is never larger than its frame, so the cap follows the frame's budget.
-        assert!(!leasable(4096, 4096, lease_budget(1080, 2504), 8192));
+        assert!(!leasable(0, 10, 0, limit));
+        assert!(!leasable(2224, 2496, 2224 * 2496 * 4, 2048));
+        assert!(!leasable(4096, 4096, 1080 * 2504 * 4, limit));
     }
 
     #[test]
@@ -292,17 +317,20 @@ mod tests {
             steps.extend(vec![Step::Pop; depth]);
             steps
         };
-        let (plan, _) = Plan::flattened(RETINA.0, RETINA.1, 1, nested(8)).unwrap();
-        let (plan, flattened) = compositor.fit(plan);
-        assert_eq!(flattened, 0);
+        let (plan, _) = Plan::flattened(RETINA.0, RETINA.1, 1, nested(4)).unwrap();
+        let (plan, pressure) = compositor.fit(plan, false);
+        assert!(!pressure);
+        assert_eq!(plan.flattened_layers().len(), 0);
         let held: Vec<_> = (0..5)
             .map(|_| compositor.lease(device, RETINA.0, RETINA.1).unwrap())
             .collect();
         assert!(!compositor.budget_warned(), "the first frame fit");
         // With five frames held, the next plan flattens to the room left, warning once.
-        let (refit, flattened) =
-            compositor.fit(Plan::flattened(RETINA.0, RETINA.1, 1, nested(8)).unwrap().0);
-        assert!(flattened > 0);
+        let (refit, pressure) = compositor.fit(
+            Plan::flattened(RETINA.0, RETINA.1, 1, nested(4)).unwrap().0,
+            false,
+        );
+        assert!(pressure && refit.flattened_layers().len() > 0);
         assert!(refit.working_bytes() < plan.working_bytes());
         assert!(compositor.budget_warned());
         drop(held);
@@ -311,9 +339,12 @@ mod tests {
             .map(|_| compositor.lease(device, RETINA.0, RETINA.1).unwrap())
             .collect();
         compositor.cache_backdrops(cached);
-        let (_, flattened) =
-            compositor.fit(Plan::flattened(RETINA.0, RETINA.1, 1, nested(8)).unwrap().0);
-        assert_eq!(flattened, 0);
+        let (restored, pressure) = compositor.fit(
+            Plan::flattened(RETINA.0, RETINA.1, 1, nested(4)).unwrap().0,
+            false,
+        );
+        assert!(!pressure);
+        assert_eq!(restored.flattened_layers().len(), 0);
         assert!(compositor.cached_backdrops().0 < 5);
     }
 

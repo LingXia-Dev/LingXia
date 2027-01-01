@@ -19,9 +19,10 @@ pub(crate) fn rasterize_canvas(
 ) -> Result<Pixmap, String> {
     let pixels = |points: f64| (points * scale).ceil();
     let (w, h) = (pixels(size[0]), pixels(size[1]));
-    if !(w >= 1.0 && h >= 1.0 && w <= 8192.0 && h <= 8192.0) {
+    let limit = f64::from(crate::viewport::MAX_SIDE);
+    if !(w >= 1.0 && h >= 1.0 && w <= limit && h <= limit) {
         return Err(format!(
-            "VIEW_CANVAS: a picture is 1 to 8192 pixels a side, not {w}×{h}"
+            "VIEW_CANVAS: a picture is 1 to {limit} pixels a side, not {w}x{h}"
         ));
     }
     let (w, h) = (w as u16, h as u16);
@@ -57,7 +58,8 @@ pub(crate) fn region(
         base,
         area,
         image,
-        bitmap_paint
+        bitmap_paint,
+        None
     );
     context.pop_layer();
     context.flush();

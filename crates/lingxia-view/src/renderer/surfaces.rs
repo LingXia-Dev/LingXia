@@ -548,11 +548,7 @@ pub fn prepare(
         "renderer": "sparse-strips",
         "loadedImages": display.loaded_image_count(),
         "prepare": {"sceneUs": scene, "imagesUs": images, "encodeUs": encode, "submitUs": submit},
-        "passes": if display.requires_composition() {
-            serde_json::json!(presenter.composite_draws())
-        } else {
-            serde_json::json!(presenter.pass_timings_us())
-        },
+        "passes": presenter.passes(),
         "sceneCacheHit": presenter.scene_cache_hit(),
         "videoQuads": presenter.drew_quads(),
         "gpuDevices": presenter.context().device_count()?,

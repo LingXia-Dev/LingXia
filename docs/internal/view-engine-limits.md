@@ -17,8 +17,8 @@ decodable and its GPU memory bounded, and page code cannot act on them.
 | `clipboardItems` | 128 | Clipboard items one paste reads. |
 | `wireValues` | 100000 | Values in one encoded frame, counting every element of a nested array and every key of a nested object. |
 | `shadowMaskBytes` | 16777216 (16 MiB) | Blurred shadow masks one frame rasterizes; a mask past what is left is drawn at a coarser scale, never refused. |
-| `compositeFrames` | 6 | Frame-sized working surfaces nested opacity, clip and backdrop layers may hold at once (at least 64 MiB); past it the deepest groups flatten. |
-| `leaseFrames` | 6 | Frame-sized GPU textures a page may hold at once across prepared frames and kept animation layers (at least 64 MiB, under `compositeBytes`); past it the frame draws without the kept layer. |
+| `compositeFrames` | 6 | Working surface budget in frames (at least 64 MiB). GPU groups use their painted bounds. CPU groups use whole frames. |
+| `leaseFrames` | 6 | GPU texture budget in frames (at least 64 MiB, under `compositeBytes`). Composition reserves two outputs before fitting effects. |
 | `compositeBytes` | 268435456 (256 MiB) | Absolute ceiling on those working surfaces, for very large windows. |
 | `outlineGlyphs` | 4096 | Glyphs the platform outlines (Apple's PingFang UI faces) in one frame, each filled as a path; past it frames slow down. |
 | `ghosts` | 64 | Removed elements still drawing their exit at once; past it further removals vanish at once. |

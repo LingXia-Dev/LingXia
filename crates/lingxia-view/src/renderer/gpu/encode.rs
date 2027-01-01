@@ -40,7 +40,16 @@ impl DisplayList {
         span: Range<usize>,
         origin: (u16, u16),
     ) -> Result<(), String> {
-        self.sparse_span_within(cache, context, image_ids, glyph_images, span, origin, None)
+        self.sparse_span_within(
+            cache,
+            context,
+            image_ids,
+            glyph_images,
+            span,
+            origin,
+            None,
+            &[],
+        )
     }
 
     /// [`Self::sparse_span`], skipping paints that reach nothing inside `cull`, a box in frame
@@ -56,6 +65,7 @@ impl DisplayList {
         span: Range<usize>,
         origin: (u16, u16),
         cull: Option<PaintRect>,
+        washes: &[(usize, [Paint; 2])],
     ) -> Result<(), String> {
         let (background, paints) = self.composition_span(span)?;
         let shift = (-f64::from(origin.0), -f64::from(origin.1));
@@ -68,6 +78,14 @@ impl DisplayList {
                 self.height as f64,
             ));
         }
+        // A lease retry can turn glass solid after the plan fixed its spans.
+        let mut commands = std::borrow::Cow::Borrowed(&self.commands[paints.clone()]);
+        for (at, pair) in washes.iter().rev() {
+            if paints.contains(at) {
+                let slot = at - paints.start;
+                commands.to_mut().splice(slot..=slot, pair.iter().cloned());
+            }
+        }
         self.sparse_paints(
             cache,
             context,
@@ -75,7 +93,7 @@ impl DisplayList {
             glyph_images,
             Affine::translate(shift) * Affine::scale(self.scale as f64),
             self.transform_before(paints.start),
-            &self.commands[paints],
+            &commands,
             cull.map(|area| area + kurbo::Vec2::from(shift)),
         )
     }
@@ -309,6 +327,11 @@ impl DisplayList {
         let mut logical = checked_paint_transform(initial_transform)?;
         let mut transform = device * logical;
         context.set_transform(transform);
+        // What vello records in the scene, then inside each open blur.
+        let mut viewports = vec![crate::renderer::paint_common::scene_viewport([
+            context.width(),
+            context.height(),
+        ])];
         let early = self.early_holes(initial_transform, commands);
         for (index, command) in commands.iter().enumerate() {
             for (_, at, shape) in early.iter().filter(|(outer, ..)| *outer == index) {
@@ -409,7 +432,16 @@ impl DisplayList {
                     let image = |src: &str, sampler| bitmap(self.images.get(src)?, sampler);
                     let device = transform.transform_rect_bbox(area);
                     crate::renderer::paint_common::paint_canvas!(
-                        context, &drawing.0, inks, base, device, image, bitmap
+                        context,
+                        &drawing.0,
+                        inks,
+                        base,
+                        device,
+                        image,
+                        bitmap,
+                        viewports
+                            .last()
+                            .map(|viewport| (*viewport, super::pass::recording_side()))
                     );
                     context.set_transform(transform);
                     if clears {
@@ -473,14 +505,20 @@ impl DisplayList {
                 Paint::PopClip => context.pop_clip(),
                 Paint::PopOpacity => context.pop_layer(),
                 Paint::Mask { .. } => context.push_layer(None, None, None, None, None),
-                Paint::Blur { radius, .. } => context.push_layer(
-                    None,
-                    None,
-                    None,
-                    None,
-                    Some(crate::renderer::paint_common::blur_filter(*radius)),
-                ),
-                Paint::PopBlur => context.pop_layer(),
+                Paint::Blur { radius, .. } => {
+                    let filter = crate::renderer::paint_common::blur_filter(*radius);
+                    if let Some(parent) = viewports.last() {
+                        viewports.push(crate::renderer::paint_common::filter_viewport(
+                            &vello_common::filter::FilterData::new(filter.clone(), transform),
+                            *parent,
+                        ));
+                    }
+                    context.push_layer(None, None, None, None, Some(filter));
+                }
+                Paint::PopBlur => {
+                    viewports.pop();
+                    context.pop_layer();
+                }
                 Paint::PopMask(mask) => {
                     transform = device * checked_paint_transform(mask.transform)?;
                     context.set_transform(transform);

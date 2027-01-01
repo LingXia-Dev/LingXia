@@ -108,6 +108,6 @@ Every message starts with its code: `CODE: detail`. **build** codes stop `lingxi
 | `VIEW_TRANSITION` | native | error | An invalid transition definition reached the renderer. | Use transition-* utilities with supported painted properties and durations <= 10 s. |
 | `VIEW_VECTOR` | build, runtime, native | error | A <vector> has invalid paths, viewBox, gradients, stroke or transform props. | Pass 1..32 valid path objects with SVG d strings, a 4-number viewBox, and <= 8 gradients. |
 | `VIEW_VIDEO` | runtime, native | error | A <video> source, sources list, poster or control prop is invalid. | Pass a valid src or sources array (not both), valid poster URL, and boolean/number control props in range. |
-| `VIEW_VIEWPORT` | native | error | The host reported an invalid viewport size. | Check the host surface viewport dimensions. |
+| `VIEW_VIEWPORT` | native | error | A page must be 1 to 8192 device pixels on each side and have a positive, finite scale. | Check the host surface size and scale. |
 | `VIEW_WEBVIEW` | runtime, native | error | A <webview> source, session handle, label or callback is invalid. | Pass a valid src or useWebView() handle, an aria-label, and function callbacks. |
 | `VIEW_WORKER` | native | recovery | The View worker thread failed to start. | Restart the app or check host OS thread limits. |

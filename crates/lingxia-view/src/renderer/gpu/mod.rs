@@ -249,6 +249,158 @@ fn settle_video(
     }
 }
 
+/// The commands that open and close the blurs vello could not draw with textures up to `limit`.
+fn unfit_blurs(display: &crate::DisplayList, limit: u16) -> Result<Vec<usize>, String> {
+    use crate::renderer::paint_common::{
+        blur_filter, filter_layer, filter_viewport, layer_fits, scene_viewport,
+    };
+    use crate::scene::paint::{Paint, checked_paint_transform, transformed_clip};
+    use kurbo::{Affine, Rect};
+    use vello_common::filter::FilterData;
+    struct Blur {
+        at: usize,
+        filter: FilterData,
+        viewport: Rect,
+        content: Option<Rect>,
+    }
+    let scale = Affine::scale(f64::from(display.scale));
+    let scene = scene_viewport([display.width, display.height]);
+    let mut transform = Affine::IDENTITY;
+    // No layer passes the scene widened by every blur: where that fits, measure nothing.
+    let mut widest = None;
+    for paint in &display.commands {
+        match paint {
+            Paint::Transform(matrix) => transform = *matrix,
+            Paint::Blur { radius, .. } => {
+                let device = scale * checked_paint_transform(transform)?;
+                let filter = FilterData::new(blur_filter(*radius), device);
+                widest = Some(filter_viewport(&filter, widest.unwrap_or(scene)));
+            }
+            _ => {}
+        }
+    }
+    let mut unfit = Vec::new();
+    if widest.is_none_or(|widest| layer_fits(widest, limit)) {
+        return Ok(unfit);
+    }
+    let rect = |[x, y, w, h]: [f32; 4]| {
+        let [x, y, w, h] = [x, y, w, h].map(f64::from);
+        Rect::new(x, y, x + w, y + h)
+    };
+    let everywhere = Rect::new(-1e7, -1e7, 1e7, 1e7);
+    transform = Affine::IDENTITY;
+    let mut clips: Vec<Rect> = Vec::new();
+    let mut open: Vec<Blur> = Vec::new();
+    for (at, paint) in display.commands.iter().enumerate() {
+        let clip = clips.last().copied().unwrap_or(everywhere);
+        let drawn = match paint {
+            Paint::Transform(matrix) => {
+                transform = checked_paint_transform(*matrix)?;
+                continue;
+            }
+            Paint::Clip(shape) => {
+                let shape = transformed_clip(*shape, transform)?.scaled(display.scale);
+                clips.push(clip.intersect(rect(shape.extent())));
+                continue;
+            }
+            Paint::PopClip => {
+                clips.pop();
+                continue;
+            }
+            Paint::Blur { radius, .. } => {
+                let filter = FilterData::new(blur_filter(*radius), scale * transform);
+                let parent = open.last().map_or(scene, |blur| blur.viewport);
+                let viewport = filter_viewport(&filter, parent);
+                open.push(Blur {
+                    at,
+                    filter,
+                    viewport,
+                    content: None,
+                });
+                continue;
+            }
+            Paint::PopBlur => {
+                let blur = open.pop().ok_or("VIEW_SURFACE: mismatched blur")?;
+                let Some(content) = blur.content else {
+                    continue;
+                };
+                filter_layer(&blur.filter, content, blur.viewport, limit).unwrap_or_else(|| {
+                    unfit.extend([blur.at, at]);
+                    content
+                })
+            }
+            Paint::Opacity { .. }
+            | Paint::PopOpacity
+            | Paint::Backdrop { .. }
+            | Paint::PopBackdrop
+            | Paint::Mask { .. } => continue,
+            // A mask's fades fill its whole box.
+            Paint::PopMask(mask) => (scale * mask.transform)
+                .transform_rect_bbox(rect(mask.bounds))
+                .intersect(clip),
+            _ if open.is_empty() => continue,
+            _ => match display.paint_box(paint, transform)? {
+                // Antialiasing and hinted glyphs reach past the box.
+                Some(Some(b)) => scale
+                    .transform_rect_bbox(rect(b))
+                    .inflate(2.0, 2.0)
+                    .intersect(clip),
+                Some(None) => continue,
+                None => clip,
+            },
+        };
+        if let Some(blur) = open.last_mut().filter(|_| !drawn.is_zero_area()) {
+            blur.content = Some(blur.content.map_or(drawn, |held| held.union(drawn)));
+        }
+    }
+    Ok(unfit)
+}
+
+fn direct_display(
+    display: &crate::DisplayList,
+    limit: u16,
+) -> std::borrow::Cow<'_, crate::DisplayList> {
+    use crate::scene::paint::Paint;
+    let no_backdrop = display.requires_composition()
+        && !crate::scene::composite::fits_frames(display.width, display.height, 2);
+    // A list that cannot be measured fails as it is encoded, with its own error.
+    let mut unfit = unfit_blurs(display, limit).unwrap_or_default();
+    if unfit.is_empty() && !no_backdrop {
+        return std::borrow::Cow::Borrowed(display);
+    }
+    let mut flat = display.clone();
+    if no_backdrop {
+        for paint in &mut flat.commands {
+            if let Paint::Backdrop {
+                glass: Some(material),
+                ..
+            } = paint
+            {
+                material.mode = crate::scene::glass::GlassTier::Solid;
+                material.fallback_fill[3] = 1.0;
+            }
+        }
+        crate::session::host::glass::flatten(&mut flat);
+        // Flattening moved the commands.
+        unfit = unfit_blurs(&flat, limit).unwrap_or_default();
+    }
+    // Preserve command indices for damage and animation spans when a layer cannot fit.
+    let mut transform = kurbo::Affine::IDENTITY;
+    for (at, paint) in flat.commands.iter_mut().enumerate() {
+        match paint {
+            Paint::Transform(matrix) => transform = *matrix,
+            Paint::Blur { .. } | Paint::PopBlur if unfit.contains(&at) => {
+                *paint = Paint::Transform(transform)
+            }
+            Paint::Backdrop { .. } | Paint::PopBackdrop if no_backdrop => {
+                *paint = Paint::Transform(transform)
+            }
+            _ => {}
+        }
+    }
+    std::borrow::Cow::Owned(flat)
+}
+
 impl PrepareJob {
     /// Draws `display`; holds no presenter or context lock.
     pub(crate) fn run(&mut self, display: &crate::DisplayList) -> Result<(), String> {
@@ -276,21 +428,27 @@ impl PrepareJob {
                 list: Arc::new(display.for_damage()),
                 composed: true,
             });
+            let mut unchanged = false;
             let kept = match (held, recycled) {
                 (Some(held), Some(surface)) if held.composed && in_place => display
-                    .damage_since(&held.list, false)
-                    .map(|boxes| crate::renderer::gpu::composite::Kept {
-                        surface,
-                        boxes,
-                        canvas: display.canvas,
+                    .damage(&held.list, false, false)
+                    .map(|(boxes, same)| {
+                        unchanged = same;
+                        crate::renderer::gpu::composite::Kept {
+                            surface,
+                            boxes,
+                            canvas: display.canvas,
+                        }
                     }),
                 _ => None,
             };
-            let output = match kept {
-                Some(kept) if kept.boxes.is_empty() => kept.surface,
+            self.output = Some(match kept {
+                // A slot flattened under lease pressure may now recover.
+                Some(kept) if unchanged && !kept.surface.refit => {
+                    compositor.unchanged(kept.surface)
+                }
                 kept => compositor.render_display_over(display, &self.device, &self.queue, kept)?,
-            };
-            self.output = Some(output);
+            });
             self.base = None;
             self.pass_us.clear();
             self.scenes.clear();
@@ -303,6 +461,11 @@ impl PrepareJob {
             compositor.drew_direct();
         }
 
+        let direct = direct_display(
+            display,
+            pass::filter_side(&self.device, display.width, display.height),
+        );
+        let display = direct.as_ref();
         let target = self.target.as_ref().ok_or("VIEW_SURFACE: no target")?;
 
         let size = vello_gpu::RenderSize {
@@ -434,7 +597,7 @@ impl PrepareJob {
             .bitmaps()
             .map(|bitmap| bitmap.pixels().clone())
             .chain(self.scenes.glyph_images().cloned());
-        let mut bindings = self.images.bindings(&self.device, &self.queue, pixels);
+        let mut bindings = self.images.bindings(&self.device, &self.queue, pixels)?;
         if has_video {
             video::bind(display, &self.device, &mut bindings);
         }
@@ -744,15 +907,12 @@ pub unsafe trait CompositionVisual: Send + Sync {
 
 /// Refuses a surface no page can draw: empty, or past the largest texture side.
 fn surface_size(width: u32, height: u32) -> Result<(), String> {
-    if width == 0 || height == 0 {
-        return Err(format!("VIEW_SURFACE: empty size {width}x{height}"));
-    }
-    if width > 4096 || height > 4096 {
-        return Err(format!(
-            "VIEW_SURFACE: {width}x{height} is larger than 4096 on a side"
-        ));
-    }
-    Ok(())
+    crate::viewport::dimensions("VIEW_SURFACE", width, height)
+}
+
+fn texture_size(width: u32, height: u32, limit: u32) -> Result<(), String> {
+    surface_size(width, height)?;
+    crate::viewport::within("VIEW_SURFACE: device texture", width, height, limit)
 }
 
 /// Keeps a CAMetalLayer retained for as long as it lives.
@@ -1126,7 +1286,7 @@ impl Presenter {
 
     /// Whether `begin_prepare` needs to call `surface.configure()` (unpark, resize, or alpha toggle).
     pub(crate) fn needs_configure(&self, width: u32, height: u32, transparent: bool) -> bool {
-        if width == 0 || height == 0 || width > 4096 || height > 4096 {
+        if surface_size(width, height).is_err() {
             return false;
         }
         let Some(surface) = &self.surface else {
@@ -1146,9 +1306,10 @@ impl Presenter {
         height: u32,
         transparent: bool,
     ) -> Result<(), String> {
-        if width == 0 || height == 0 || width > 4096 || height > 4096 {
+        if width == 0 || height == 0 {
             return Ok(());
         }
+        surface_size(width, height)?;
         self.renderer.loss.check()?;
         if let Some(surface) = &mut self.surface
             && surface.parked() == Some((width, height))
@@ -1165,12 +1326,8 @@ impl Presenter {
             if let Some(target) = &self.target {
                 target.configured();
             }
-            self.depth = None;
-            self.prepared = [None; 2];
-            self.drawn = [None; 2];
-            self.lists = Default::default();
-            self.video_plan = None;
-            self.placed = None;
+            drop(context);
+            self.resized();
         } else {
             context.set_surface_transparent(surface, transparent)?;
         }
@@ -1187,9 +1344,10 @@ impl Presenter {
         revision: u64,
         composed: bool,
     ) -> Result<Option<PrepareJob>, String> {
-        if width == 0 || height == 0 || width > 4096 || height > 4096 {
+        if width == 0 || height == 0 {
             return Ok(None);
         }
+        surface_size(width, height)?;
         if u32::from(display.width) != width || u32::from(display.height) != height {
             return Err("VIEW_SURFACE: display dimensions mismatch".into());
         }
@@ -1213,6 +1371,9 @@ impl Presenter {
         }
         let slot = slot_for(self.prepared, revision);
         let device = &context.devices[surface.dev_id];
+        // The next frame must leave the presented slot intact even when two leases cannot fit.
+        let composed =
+            composed && crate::scene::composite::fits_frames(display.width, display.height, 2);
         let (target, depth) = if composed {
             (None, None)
         } else {
@@ -1309,18 +1470,25 @@ impl Presenter {
         self.drew_quads
     }
 
-    /// The last composited frame's work, `None` when the frame drew without composition.
+    /// Whether the newest frame prepared went through the compositor.
+    fn drew_composed(&self) -> bool {
+        shown_slot(self.prepared, None).is_some_and(|slot| self.composed[slot].is_some())
+    }
+
+    /// The newest frame's passes: its scene draws when composited, else their CPU times.
+    pub fn passes(&self) -> serde_json::Value {
+        match &self.compositor {
+            Some(compositor) if self.drew_composed() => serde_json::json!(compositor.draws()),
+            _ => serde_json::json!(self.pass_us),
+        }
+    }
+
+    /// The newest frame's compositor work, `None` when it drew without composition.
     pub fn composite_stats(&self) -> Option<crate::renderer::gpu::composite::CompositeStats> {
         self.compositor
             .as_ref()
+            .filter(|_| self.drew_composed())
             .map(|compositor| compositor.stats())
-    }
-
-    /// The last composited frame's scene draws; empty when the frame drew without composition.
-    pub fn composite_draws(&self) -> &[crate::renderer::gpu::composite::DrawRecord] {
-        self.compositor
-            .as_ref()
-            .map_or(&[], |compositor| compositor.draws())
     }
 
     /// Backdrops captured and filtered so far, and the filtered images held for later frames:
@@ -1402,11 +1570,6 @@ impl Presenter {
             let size = view.texture().size();
             u64::from(size.width) * u64::from(size.height) * 4
         })
-    }
-
-    /// Per scene pass of the last direct preparation: CPU encode and submit time.
-    pub fn pass_timings_us(&self) -> &[[u64; 2]] {
-        &self.pass_us
     }
 
     pub fn scene_cache_hit(&self) -> bool {
@@ -1523,6 +1686,11 @@ impl Presenter {
             return Ok(None);
         };
         let (device, queue) = self.device_queue()?;
+        // The target does not hold a blur that gave way.
+        let side = pass::filter_side(&device, display.width, display.height);
+        if !unfit_blurs(display, side).is_ok_and(|unfit| unfit.is_empty()) {
+            return Ok(None);
+        }
         let format = target.texture().format();
         let Some(pipelines) = self.video_pipelines.get().filter(|p| p.format() == format) else {
             self.warm_video_pipelines(format);
@@ -1625,6 +1793,7 @@ impl Presenter {
         let drawn = self.redraw_video(revision, display, &damage);
         if matches!(drawn, Ok(Some(_))) {
             self.drew_quads = true;
+            self.pass_us.clear();
             if slot != from {
                 self.lists[slot] = self.lists[from].clone();
                 self.drawn[slot] = None;
@@ -1706,6 +1875,12 @@ impl Presenter {
         if let Some(target) = &self.target {
             target.configured();
         }
+        drop(context);
+        self.resized();
+        Ok(())
+    }
+
+    fn resized(&mut self) {
         self.depth = None;
         // The resize allocated blank targets: nothing held is drawn in them any more.
         self.prepared = [None; 2];
@@ -1714,7 +1889,6 @@ impl Presenter {
         self.video_plan = None;
         self.placed = None;
         self.composed = [None, None];
-        Ok(())
     }
 
     pub(crate) fn try_present(&mut self, revision: u64) -> Result<PresentOutcome, String> {
@@ -1850,11 +2024,10 @@ impl Presenter {
         display: &crate::DisplayList,
     ) -> Result<PrepareJob, String> {
         let (width, height) = (u32::from(display.width), u32::from(display.height));
-        if width == 0 || height == 0 || width > 4096 || height > 4096 {
-            return Err(format!("VIEW_SURFACE: no capture at {width}x{height}"));
-        }
         let (device, queue) = self.device_queue()?;
-        let composed = display.requires_composition();
+        texture_size(width, height, device.limits().max_texture_dimension_2d)?;
+        let composed = display.requires_composition()
+            && crate::scene::composite::fits_frames(display.width, display.height, 2);
         let (target, depth) = if composed {
             (None, None)
         } else {
@@ -1972,9 +2145,17 @@ fn read_texture(
     let row = size.width * 4;
     let stride =
         row.div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+    let bytes = u64::from(stride) * u64::from(size.height);
+    let limit = device.limits().max_buffer_size;
+    if bytes > limit {
+        return Err(format!(
+            "VIEW_SURFACE: {}x{} readback needs {bytes} bytes, device limit {limit}",
+            size.width, size.height
+        ));
+    }
     let buffer = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("LingXia UI readback"),
-        size: u64::from(stride) * u64::from(size.height),
+        size: bytes,
         usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
         mapped_at_creation: false,
     });
@@ -2074,6 +2255,319 @@ fn depth_view(surface: &RenderSurface<'_>, device: &wgpu::Device) -> wgpu::Textu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn wide_blur(width: u16, blur: u16) -> crate::DisplayList {
+        let module = crate::session::tests::source(&format!(
+            "function render(){{return h('view',{{style:{{width:'100%',height:48,backgroundColor:'#ff0000',filter:'blur({blur}px)'}}}})}}",
+        ));
+        crate::ViewSession::new(&module)
+            .unwrap()
+            .layout(width, 64, 1.0)
+            .unwrap()
+    }
+
+    #[test]
+    fn large_displays_leave_room_for_filter_padding() {
+        let width = crate::viewport::MAX_SIDE;
+        // Three deviations a side in whole tiles, and vello's border.
+        for (blur, room) in [(2, 2 * 8 + 12), (20, 2 * 60 + 12)] {
+            let display = wide_blur(width, blur);
+            let padded = direct_display(&display, width + room);
+            assert!(matches!(padded, std::borrow::Cow::Borrowed(_)));
+            let flat = direct_display(&display, width + room - 1);
+            assert!(!flat.has_blur(&flat.commands));
+            assert_eq!(flat.commands.len(), display.commands.len());
+            assert_eq!(flat.width, width);
+        }
+    }
+
+    #[test]
+    fn only_the_blurs_that_cannot_fit_give_way() {
+        use crate::scene::paint::Paint;
+        let width = crate::viewport::MAX_SIDE;
+        let blur = |node, radius| Paint::Blur { node, radius };
+        let rect = |w| Paint::Rect {
+            bounds: [0.0, 0.0, w, 48.0],
+            color: [255, 0, 0, 255],
+            radius: 0.0,
+            corners: None,
+        };
+        let mut display = wide_blur(width, 2);
+        display.animated.clear();
+        let kept = |display: &crate::DisplayList, limit| -> Vec<usize> {
+            let direct = direct_display(display, limit);
+            let blurs = direct.commands.iter().filter_map(|paint| match paint {
+                Paint::Blur { node, .. } => Some(*node),
+                _ => None,
+            });
+            blurs.collect()
+        };
+        let full = f32::from(width);
+        display.commands = vec![
+            blur(1, 20.0),
+            rect(100.0),
+            Paint::PopBlur,
+            blur(2, 20.0),
+            rect(full),
+            Paint::PopBlur,
+        ];
+        assert_eq!(kept(&display, width), [1]);
+        // The outer blur is the larger: it alone gives way.
+        display.commands = vec![
+            blur(1, 20.0),
+            blur(2, 2.0),
+            rect(full),
+            Paint::PopBlur,
+            Paint::PopBlur,
+        ];
+        let outer = width + 2 * 60 + 12;
+        assert_eq!(kept(&display, outer), [1, 2]);
+        assert_eq!(kept(&display, outer - 1), [2]);
+        // A clip cuts what the blur reads.
+        display.commands = vec![
+            Paint::Clip(crate::scene::node::ClipSnapshot {
+                bounds: [0.0, 0.0, 100.0, 48.0],
+                radius: 0.0,
+                radii: None,
+                transform: None,
+            }),
+            blur(1, 20.0),
+            rect(full),
+            Paint::PopBlur,
+            Paint::PopClip,
+        ];
+        assert_eq!(kept(&display, width), [1]);
+    }
+
+    #[test]
+    fn a_blur_off_the_tile_grid_takes_one_tile_more() {
+        use crate::scene::paint::Paint;
+        let mut display = wide_blur(8192, 2);
+        let mut unfit = |x, limit| {
+            display.commands = vec![
+                Paint::Clip(crate::scene::node::ClipSnapshot {
+                    bounds: [x, 0.0, 8164.0, 48.0],
+                    radius: 0.0,
+                    radii: None,
+                    transform: None,
+                }),
+                Paint::Blur {
+                    node: 1,
+                    radius: 2.0,
+                },
+                Paint::Rect {
+                    bounds: [0.0, 0.0, 8192.0, 48.0],
+                    color: [255, 0, 0, 255],
+                    radius: 0.0,
+                    corners: None,
+                },
+                Paint::PopBlur,
+                Paint::PopClip,
+            ];
+            unfit_blurs(&display, limit).unwrap()
+        };
+        assert!(unfit(4.0, 8192).is_empty());
+        // As a video at x = 1 records it.
+        assert_eq!(unfit(3.0, 8192), [1, 3]);
+        assert!(unfit(3.0, 8196).is_empty());
+        // The page's measure foresees that with a tile held back.
+        assert_eq!(unfit(4.0, 8192 - 4), [1, 3]);
+    }
+
+    #[test]
+    fn a_page_with_room_for_all_its_blurs_is_not_measured() {
+        use crate::scene::paint::Paint;
+        let mut display = wide_blur(4096, 2);
+        let blur = |radius| Paint::Blur { node: 1, radius };
+        let rect = Paint::Rect {
+            bounds: [0.0, 0.0, 4096.0, 48.0],
+            color: [255, 0, 0, 255],
+            radius: 0.0,
+            corners: None,
+        };
+        // Measuring these fails: one blur closes twice.
+        display.commands = vec![blur(2.0), rect.clone(), Paint::PopBlur, Paint::PopBlur];
+        let room = 4096 + 2 * 8 + 12;
+        assert!(unfit_blurs(&display, room).unwrap().is_empty());
+        assert!(unfit_blurs(&display, room - 1).is_err());
+        // No radius slips past the check.
+        display.commands = vec![blur(1e6), rect, Paint::PopBlur];
+        assert_eq!(unfit_blurs(&display, u16::MAX).unwrap(), [0, 2]);
+    }
+
+    #[test]
+    fn a_direct_frame_reports_no_earlier_compositor_work() {
+        let mut presenter = Presenter::headless(Context::default()).expect("GPU adapter required");
+        let display = crate::session::tests::large_display(256, 256);
+        let mut job = presenter.offscreen(0, &display).unwrap();
+        job.run(&display).unwrap();
+        presenter.compositor = job.compositor.take();
+        presenter.composed[0] = job.output.take();
+        presenter.prepared = [Some(0), None];
+        assert!(presenter.composite_stats().is_some());
+        assert!(presenter.passes()[0].is_object());
+        presenter.prepared[1] = Some(1);
+        presenter.pass_us = vec![[1, 2]];
+        assert!(presenter.composite_stats().is_none());
+        assert_eq!(presenter.passes(), serde_json::json!([[1, 2]]));
+    }
+
+    #[test]
+    fn large_displays_preserve_content_when_only_one_root_fits() {
+        let side = crate::viewport::MAX_SIDE;
+        let display = crate::session::tests::large_display(side, side);
+        let direct = direct_display(&display, side);
+        assert!(!direct.requires_composition());
+        assert_eq!(direct.commands.len(), display.commands.len());
+        assert_eq!(direct.cost().glyphs, display.cost().glyphs);
+        assert_eq!(direct.loaded_image_count(), 1);
+    }
+
+    #[test]
+    fn large_displays_check_the_device_before_allocating() {
+        assert!(texture_size(5120, 2880, 8192).is_ok());
+        assert!(texture_size(7680, 4320, 8192).is_ok());
+        let error = texture_size(5120, 2880, 4096).unwrap_err();
+        assert!(error.contains("5120x2880") && error.contains("4096"));
+        let error = texture_size(1, 8193, 16384).unwrap_err();
+        assert!(error.contains("1x8193") && error.contains("8192"));
+    }
+
+    #[test]
+    #[ignore = "requires a GPU with large textures"]
+    fn large_displays_keep_group_pixels_across_three_frames() {
+        use crate::scene::paint::Paint;
+        let mut presenter = Presenter::headless(Context::default()).unwrap();
+        for (w, h) in [(5120, 2880), (6016, 3384)] {
+            for depth in [1, 2] {
+                let mut display = crate::session::tests::large_display(w, h);
+                // A tiny backdrop inside forces the opacity groups onto the compositor.
+                let mut paints = vec![
+                    Paint::Opacity {
+                        node: 0,
+                        alpha: 0.5
+                    };
+                    depth
+                ];
+                let rect = |bounds, color| Paint::Rect {
+                    bounds,
+                    color,
+                    radius: 0.0,
+                    corners: None,
+                };
+                paints.push(rect(
+                    [0.0, 0.0, f32::from(w), f32::from(h)],
+                    [255, 0, 0, 255],
+                ));
+                let mut filter = display
+                    .commands
+                    .iter()
+                    .find(|p| matches!(p, Paint::Backdrop { .. }))
+                    .unwrap()
+                    .clone();
+                if let Paint::Backdrop { clip, .. } = &mut filter {
+                    clip.bounds = [0.0, 0.0, 32.0, 32.0];
+                }
+                paints.extend([filter, Paint::PopBackdrop]);
+                paints.extend(vec![Paint::PopOpacity; depth]);
+                paints.push(rect([64.0, 64.0, 32.0, 32.0], [0, 0, 255, 255]));
+                display.commands = paints;
+                display.animated.clear();
+                display.scale = 1.0;
+                display.canvas = [255; 4];
+                let mut slots = [None, None];
+                let mut lists = [None, None];
+                let mut compositor = None;
+                let mut first = None;
+                for revision in 0..3 {
+                    let slot = revision % 2;
+                    let mut job = presenter.offscreen(revision as u64, &display).unwrap();
+                    job.capture = false;
+                    job.compositor = compositor.take();
+                    job.recycled = slots[slot].take();
+                    job.list = lists[slot].take();
+                    if revision == 2 {
+                        let Some(Paint::Rect { color, .. }) = display.commands.last_mut() else {
+                            unreachable!()
+                        };
+                        *color = [0, 255, 0, 255];
+                        let boxes = display
+                            .damage_since(&job.list.as_ref().unwrap().list, false)
+                            .unwrap();
+                        assert!(!boxes.is_empty());
+                    }
+                    let old = job.recycled.clone();
+                    job.run(&display).unwrap();
+                    if revision == 2 {
+                        use crate::scene::composite::PLANS;
+                        let before = PLANS.with(std::cell::Cell::get);
+                        job.recycled = job.output.take();
+                        job.run(&display).unwrap();
+                        assert_eq!(PLANS.with(std::cell::Cell::get), before);
+                    }
+                    let output = job.output.unwrap();
+                    if let Some(old) = old {
+                        assert!(old.same(&output), "redraw should reuse its slot");
+                    }
+                    assert_eq!(output.flattened.len(), usize::from(w == 6016 && depth == 2));
+                    let pixels = read_texture(&job.device, &job.queue, output.texture()).unwrap();
+                    let at = (80 * usize::from(w) + 80) * 4;
+                    assert_eq!(
+                        &pixels[at..at + 4],
+                        if revision == 2 {
+                            &[0, 255, 0, 255]
+                        } else {
+                            &[0, 0, 255, 255]
+                        }
+                    );
+                    let green = pixels[pixels.len() / 2 + 401];
+                    assert_eq!(*first.get_or_insert(green), green);
+                    assert!(green.abs_diff(if depth == 2 && w == 5120 { 191 } else { 127 }) <= 2);
+                    slots[slot] = Some(output);
+                    lists[slot] = job.list;
+                    compositor = job.compositor;
+                }
+                // Simulate the last slot having needed the lease-limit retry. An
+                // identical list still needs a whole draw to restore its groups.
+                let mut surface = slots[0].take().unwrap();
+                let frame = u64::from(w) * u64::from(h) * 4;
+                let (retry, _) = display.composition_plan().unwrap().within(frame);
+                surface.flattened = retry.flattened_layers().clone();
+                let (device, queue) = presenter.device_queue().unwrap();
+                let kept = composite::Kept {
+                    surface,
+                    boxes: vec![],
+                    canvas: display.canvas,
+                };
+                let compositor = compositor.as_mut().unwrap();
+                compositor
+                    .render_display_over(&display, &device, &queue, Some(kept))
+                    .unwrap();
+                assert!(compositor.stats().draws > 0);
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "requires a GPU with large textures"]
+    fn large_displays_capture_the_full_device_frame() {
+        use crate::session::tests::{check_large_pixels, large_display};
+        let mut presenter = Presenter::headless(Context::default()).unwrap();
+        let (_, _, pixels) = presenter.draw_offscreen(0, &wide_blur(7680, 2)).unwrap();
+        let at = (24 * 7680 + 7600) * 4;
+        assert_eq!(&pixels[at..at + 4], &[255, 0, 0, 255]);
+        // Blurred or, on a device without the room, sharp: the frame draws either way.
+        let side = crate::viewport::MAX_SIDE;
+        let (_, _, pixels) = presenter.draw_offscreen(0, &wide_blur(side, 20)).unwrap();
+        let at = (24 * usize::from(side) + 4096) * 4;
+        assert!(pixels[at] > 180 && pixels[at + 1] < 100);
+        for (width, height) in [(5120, 2880), (7680, 4320)] {
+            let display = large_display(width, height);
+            let (w, h, pixels) = presenter.draw_offscreen(1, &display).unwrap();
+            assert_eq!((w, h), (u32::from(width), u32::from(height)));
+            check_large_pixels(width, height, &pixels);
+        }
+    }
 
     #[test]
     fn suspend_releases_the_window_even_when_the_presenter_stays_alive() {

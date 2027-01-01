@@ -57,7 +57,7 @@ pub(super) fn pixels(
         || y.fract() != 0.0
         || extent
             .iter()
-            .any(|v| v.fract() != 0.0 || !(1.0..=4096.0).contains(v))
+            .any(|v| v.fract() != 0.0 || !(1.0..=f64::from(crate::viewport::MAX_SIDE)).contains(v))
     {
         return None;
     }

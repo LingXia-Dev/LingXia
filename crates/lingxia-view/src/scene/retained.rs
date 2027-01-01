@@ -1116,6 +1116,7 @@ impl RetainedLayout {
         let mut clips = vec![[0.0f32; 4]; count];
         let mut commands = Vec::new();
         let mut inks = HashMap::<usize, crate::scene::glass::Foreground>::new();
+        let mut washes = Vec::new();
         let mut rounded: Vec<Vec<ClipSnapshot>> = vec![Vec::new(); count];
         let mut snapshot_clips: Vec<Vec<ClipSnapshot>> = if animated {
             vec![Vec::new(); count]
@@ -2531,6 +2532,7 @@ impl RetainedLayout {
             {
                 continue;
             }
+            let mut wash = None;
             if let Some((owner, merged)) = desired.iter().rev().find_map(|layer| match layer {
                 Paint::Backdrop {
                     node,
@@ -2546,6 +2548,9 @@ impl RetainedLayout {
                 if let Some(glass) = self.glass_on_glass(index, owner, merged) {
                     let bounds = sized.unwrap_or(node.bounds);
                     let (fill, line) = glass.on_glass(self.shows_glass);
+                    if fill[3] < 255 && line.is_none() {
+                        wash = Some(owner);
+                    }
                     let at = painted
                         .iter()
                         .take_while(|p| {
@@ -2632,6 +2637,7 @@ impl RetainedLayout {
                     transform: None,
                 })));
             }
+            let start = commands.len();
             if let Some(inner) = inner_clip {
                 let background = painted
                     .iter()
@@ -2655,6 +2661,11 @@ impl RetainedLayout {
                 selectable_paints.push((index, commands.len()));
             }
             commands.append(&mut painted);
+            if let Some(owner) = wash {
+                // The wash follows shadows and, sometimes, the content clip.
+                let at = start + usize::from(matches!(commands[start], Paint::Clip(_)));
+                washes.push((at, owner, index));
+            }
             if inner_clip.is_some() {
                 commands.push(Paint::PopClip);
             }
@@ -2761,6 +2772,7 @@ impl RetainedLayout {
             animated: spans,
             images: HashMap::new(),
             commands,
+            washes,
             input_paints,
             selectable_paints,
             unseen_media,

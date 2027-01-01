@@ -75,6 +75,59 @@ fn plan_validates_liquid_glass_invariants() {
 }
 
 #[test]
+fn large_displays_flatten_glass_to_the_theme_fill_in_both_appearances() {
+    use crate::renderer::raster::{Buffers, backend::RasterBackend};
+    let module = crate::session::tests::source("function render(){return h('view',{})}");
+    let list = crate::ViewSession::new(&module)
+        .unwrap()
+        .layout(96, 96, 1.0)
+        .unwrap();
+    for dark in [false, true] {
+        let material = ResolvedGlassMaterial::shipped("regular", dark);
+        let plan = Plan::new(
+            96,
+            96,
+            0,
+            vec![
+                Step::Push(Layer::LiquidGlass {
+                    shapes: vec![GlassShape::new([16.0, 16.0, 64.0, 64.0], 8.0)],
+                    merge_k: 0.0,
+                    material,
+                    opacity: 0.5,
+                    paint: 0,
+                }),
+                Step::Pop,
+            ],
+        )
+        .unwrap();
+        let (flat, lost) = plan.within(96 * 96 * 4);
+        assert_eq!(lost, 1);
+        assert!(matches!(
+            flat.steps(),
+            [Step::Push(Layer::LiquidGlass { material, .. }), Step::Pop]
+                if material.mode == GlassTier::Solid
+        ));
+        let mut buffers = Buffers::default();
+        let mut workers = Vec::new();
+        let mut raster = RasterBackend::new(
+            &list,
+            &mut buffers,
+            &mut workers,
+            None,
+            Default::default(),
+            None,
+            None,
+        );
+        let pixels = flat.render(&mut raster).unwrap();
+        let at = (48 * 96 + 48) * 4;
+        let fill = material.fallback_fill.map(|c| (c * 255.0).round() as u8);
+        assert_eq!(&pixels.data_as_u8_slice()[at..at + 4], &fill);
+        assert_eq!(fill[3], 255);
+        assert_eq!(fill[0] < 128, dark);
+    }
+}
+
+#[test]
 fn cpu_raster_renders_liquid_glass_as_solid_tier_zero() {
     use crate::renderer::raster::{Buffers, backend::RasterBackend};
 

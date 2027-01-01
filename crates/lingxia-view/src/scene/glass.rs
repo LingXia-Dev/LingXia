@@ -343,7 +343,6 @@ impl ResolvedGlassMaterial {
     }
 
     /// Whether nothing of the page shows through its tint.
-    #[cfg(feature = "gpu")]
     pub(crate) fn hides_page(&self) -> bool {
         self.tint_color[3] >= 1.0 && !self.lens && self.chrome_lens.is_none()
     }

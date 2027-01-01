@@ -29,7 +29,7 @@ mod environment;
 mod fetch;
 mod fonts;
 mod frame_stats;
-mod glass;
+pub(crate) mod glass;
 mod glide;
 mod held;
 #[cfg(feature = "hot-swap")]
@@ -656,6 +656,7 @@ struct Main<F> {
     /// The press that lights the glass it is on.
     glass_press: Option<glass::Press>,
     glass_cell: glass::Cell,
+    solid_by_size: Vec<usize>,
     glass_watch: glass::Watch,
     /// Whether the last frame responds to pointer light.
     has_liquid_glass: bool,
@@ -993,6 +994,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     glass_pointer: None,
                     glass_press: None,
                     glass_cell: glass::Cell::default(),
+                    solid_by_size: Vec::new(),
                     glass_watch: Default::default(),
                     has_liquid_glass: false,
                     hover_point: None,
@@ -3205,6 +3207,7 @@ impl<A: PlatformAdapter> Inner<A> {
             main.glass_pointer = None;
             main.glass_press = None;
             main.glass_cell = glass::Cell::default();
+            main.solid_by_size.clear();
             main.snapshot = None;
             // The surface still holds the previous instance's frame; it is not this page's.
             main.presented_environment = None;

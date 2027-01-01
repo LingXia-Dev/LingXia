@@ -16,6 +16,20 @@ pub struct SlotDesc {
     pub view_formats: Vec<wgpu::TextureFormat>,
 }
 
+impl SlotDesc {
+    fn check_size(&self, device: &wgpu::Device) -> Result<(), RingError> {
+        // The canvas and the compositor may have requested different device limits.
+        let [width, height] = self.size;
+        crate::viewport::within(
+            "canvas texture",
+            width,
+            height,
+            device.limits().max_texture_dimension_2d,
+        )
+        .map_err(RingError::Failed)
+    }
+}
+
 #[derive(Debug)]
 pub enum RingError {
     /// The device cannot import this memory (extension missing, format refused): the canvas
@@ -408,12 +422,7 @@ impl Ring {
             .clone()
             .ok_or_else(|| RingError::Failed("the canvas is not configured".into()))?;
         desc.size = size;
-        if size.contains(&0) {
-            return Err(RingError::Failed(format!(
-                "the canvas is {}x{} px; a canvas texture is at least 1x1",
-                size[0], size[1]
-            )));
-        }
+        desc.check_size(device)?;
         // A free slot; else the oldest frame finished and never shown (dropped: a newer one
         // waits), never the newest; else a new one; else, as a swap chain's acquire blocks, wait
         // for the GPU to finish a frame in flight.
@@ -650,6 +659,7 @@ impl Ring {
             At::Kept => {
                 let kept = inner.kept.as_mut().ok_or(RingError::Lost)?;
                 if kept.ui.as_ref().is_none_or(|(on, _)| on != device) {
+                    kept.desc.check_size(device)?;
                     let texture = self.memory.wrap_ui(&kept.slot, device, &kept.desc)?;
                     kept.ui = Some((device.clone(), texture));
                 }
@@ -664,6 +674,7 @@ impl Ring {
             .is_none_or(|(on, _)| on != device)
         {
             let slot = Arc::clone(&inner.slots[index].slot);
+            desc.check_size(device)?;
             let texture = self.memory.wrap_ui(&slot, device, &desc)?;
             inner.slots[index].ui = Some((device.clone(), texture));
         }

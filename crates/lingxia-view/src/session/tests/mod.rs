@@ -2416,14 +2416,14 @@ fn a_page_near_a_limit_is_warned_once() {
         "function render(){return h('view',{},h('image',{src:'big.png',alt:'',style:{width:4000,height:3355}}))}",
     );
     let mut page = ViewSession::new(&module).unwrap();
-    page.layout(4096, 4096, 1.0).unwrap();
+    page.layout(7680, 4320, 1.0).unwrap();
     let warnings = page.take_budget_warnings();
     assert_eq!(warnings.len(), 1, "{warnings:?}");
     assert!(
         warnings[0].starts_with("VIEW_BUDGET: this page uses 80% of `visibleImageBytes`"),
         "{warnings:?}"
     );
-    page.layout(4096, 4096, 1.0).unwrap();
+    page.layout(7680, 4320, 1.0).unwrap();
     assert!(page.take_budget_warnings().is_empty(), "once per page");
     assert_eq!(page.frame_metrics().cost.images, 1);
 }
@@ -3364,4 +3364,85 @@ fn a_runtime_chunk_built_for_another_contract_refuses() {
         error.starts_with("VIEW_COMPAT:") && error.contains("0000000000000000"),
         "{error}"
     );
+}
+
+pub(crate) fn large_display(width: u16, height: u16) -> DisplayList {
+    use crate::interaction::frame::PresentedFrame;
+    use crate::scene::image::Bitmap;
+
+    let module = source(
+        r##"function render() {
+            const corner = {position:'absolute', bottom:0, width:40, height:40};
+            return h('page',{style:{backgroundColor:'#ffffff'}},
+                h('text',{},'Large display'),
+                h('image',{src:'photo',alt:'',style:{...corner,right:48}}),
+                h('view',{style:{position:'absolute',top:0,left:0,right:0,height:48,backdropFilter:'blur(1px)'}}),
+                h('button',{'data-testid':'corner',onClick(){},style:{...corner,right:96}},'Hit'),
+                h('canvas',{'aria-label':'Pad',style:{...corner,right:0},paint:c=>{
+                    c.fillStyle='#ff0000';
+                    c.fillRect(0,0,40,40);
+                }}));
+        }"##,
+    );
+    let mut page = ViewSession::new(&module).unwrap();
+    let mut display = painted(&mut page, width, height).unwrap();
+    assert_eq!((display.width, display.height), (width, height));
+    assert!(display.cost().glyphs > 0);
+    assert!(display.requires_composition());
+    display
+        .bind_images(&std::collections::HashMap::from([(
+            "photo".into(),
+            Bitmap::from_rgba(8, 8, &[0, 0, 255, 255].repeat(64)),
+        )]))
+        .unwrap();
+    assert_eq!(display.loaded_image_count(), 1);
+    let frame = PresentedFrame::new(page.generation(), display.scale, display.nodes.clone());
+    let hit = frame
+        .hit([f32::from(width) - 116.0, f32::from(height) - 20.0])
+        .unwrap();
+    assert_eq!(display.nodes[hit].test_id, "corner");
+    display
+}
+
+pub(crate) fn check_large_pixels(width: u16, height: u16, pixels: &[u8]) {
+    let (w, h) = (usize::from(width), usize::from(height));
+    assert_eq!(pixels.len(), w * h * 4);
+    for (right, expected) in [(20, [255u8, 0, 0, 255]), (68, [0, 0, 255, 255])] {
+        let at = ((h - 20) * w + w - right) * 4;
+        assert_eq!(&pixels[at..at + 4], &expected);
+    }
+}
+
+#[test]
+fn large_displays_draw_to_the_far_corner() {
+    for (width, height) in [(5120, 2880), (7680, 4320)] {
+        let display = large_display(width, height);
+        let (plan, flattened) = display.composition_with_count().unwrap();
+        assert_eq!(flattened, 0, "the 48 px bar filters in place");
+        let (plan, removed) = plan.within(crate::scene::composite::plan_budget(width, height));
+        assert_eq!(removed, 0);
+        assert_eq!(plan.dimensions(), (width, height));
+        assert!(plan.working_bytes() <= crate::protocol::limits::COMPOSITE_BYTES as u64);
+        let frame = display.rasterize().unwrap();
+        check_large_pixels(width, height, frame.pixels.data_as_u8_slice());
+    }
+}
+
+#[test]
+fn large_displays_check_each_device_pixel_dimension_before_layout() {
+    let module = source("function render(){return h('page',{},h('text',{},'Edge'))}");
+    let mut page = ViewSession::new(&module).unwrap();
+    for (w, h) in [(6016, 3384), (4320, 7680), (8192, 8192)] {
+        let display = page.layout(w, h, 2.0).unwrap();
+        assert_eq!((display.width, display.height), (w, h));
+        assert!(display.composition_plan().is_ok());
+    }
+    for (w, h) in [(8193, 4320), (40, 8193), (0, 40), (40, 0)] {
+        let error = page.layout(w, h, 2.0).err().unwrap();
+        assert_eq!(page.renderer.layout(&[], w, h, 2.0).err().unwrap(), error);
+        assert_eq!(
+            error,
+            format!("VIEW_VIEWPORT: a page is 1 to 8192 pixels a side, not {w}x{h}")
+        );
+    }
 }

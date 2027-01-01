@@ -301,21 +301,24 @@ impl DisplayList {
         kept_backdrops: bool,
     ) -> Option<Vec<[u16; 4]>> {
         self.damage(previous, kept_backdrops, false)
+            .map(|(boxes, _)| boxes)
     }
 
     /// [`Self::damage_since`] with the players' frames kept: what a renderer that draws them
     /// on its own redraws.
     #[cfg(feature = "gpu")]
     pub(crate) fn damage_but_frames(&self, previous: &DisplayList) -> Option<Vec<[u16; 4]>> {
-        self.damage(previous, false, true)
+        self.damage(previous, false, true).map(|(boxes, _)| boxes)
     }
 
-    fn damage(
+    /// Also report an unchanged sequence of placed paints. Empty damage alone can
+    /// hide an offscreen group that changes the composition budget.
+    pub(crate) fn damage(
         &self,
         previous: &DisplayList,
         kept_backdrops: bool,
         frames_kept: bool,
-    ) -> Option<Vec<[u16; 4]>> {
+    ) -> Option<(Vec<[u16; 4]>, bool)> {
         if !self.same_frame(previous) {
             return None;
         }
@@ -328,6 +331,9 @@ impl DisplayList {
             .zip(&old)
             .take_while(|(a, b)| unchanged(a, b))
             .count();
+        if prefix == new.len() && prefix == old.len() {
+            return Some((Vec::new(), true));
+        }
         let suffix = new[prefix..]
             .iter()
             .rev()
@@ -391,6 +397,9 @@ impl DisplayList {
         if area > PARTIAL_LIMIT * frame[2] * frame[3] {
             return None;
         }
-        Some(boxes.into_iter().map(|b| b.map(|v| v as u16)).collect())
+        Some((
+            boxes.into_iter().map(|b| b.map(|v| v as u16)).collect(),
+            false,
+        ))
     }
 }

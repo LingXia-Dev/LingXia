@@ -103,6 +103,7 @@ public final class GpuFrame {
     public static final String GLASS_SOLID_BY_THEME = "theme";
     public static final String GLASS_SOLID_BY_TEST = "test";
     public static final String GLASS_SOLID_BY_DEVICE = "device";
+    public static final String GLASS_SOLID_BY_SIZE = "size";
 
     public static final class FrameSnapshot {
         public final JSONObject json;

@@ -1,6 +1,30 @@
 //! Shared ordered composition of isolated groups and backdrop captures.
+use crate::scene::{
+    backdrop_region::{self, Region},
+    glass::GlassTier,
+};
 use crate::{scene::color_filter::Saturation, scene::node::ClipSnapshot};
 use std::ops::Range;
+
+fn bytes(w: u16, h: u16) -> u64 {
+    u64::from(w) * u64::from(h) * 4
+}
+
+fn budget(frame: u64, frames: usize) -> u64 {
+    (frame * frames as u64).clamp(
+        64 * 1024 * 1024,
+        crate::protocol::limits::COMPOSITE_BYTES as u64,
+    )
+}
+
+pub(crate) fn lease_budget(width: u16, height: u16) -> u64 {
+    budget(bytes(width, height), crate::protocol::limits::LEASE_FRAMES)
+}
+
+/// Reserve the other slot even before it has drawn its first frame.
+pub(crate) fn plan_budget(width: u16, height: u16) -> u64 {
+    lease_budget(width, height).saturating_sub(bytes(width, height))
+}
 
 #[derive(Clone, Debug)]
 pub enum Layer {
@@ -60,6 +84,72 @@ impl Layer {
 
     pub(crate) fn is_backdrop_like(&self) -> bool {
         matches!(self, Self::Backdrop { .. } | Self::LiquidGlass { .. })
+    }
+
+    /// The actual read, peak scratch and image still live during placement.
+    fn capture(
+        &self,
+        width: u16,
+        height: u16,
+        cpu: bool,
+    ) -> Result<(Option<Region>, u64, u64), String> {
+        use backdrop_region::capture_size;
+        match self {
+            Self::Backdrop {
+                clip,
+                blur,
+                saturation,
+                ..
+            } if clip.bounds[2] > 0.0 && clip.bounds[3] > 0.0 => {
+                let read = Region::new(*clip, width, height, *blur)?;
+                let (w, h) = capture_size(clip.bounds, width, height, 0);
+                let (pixels, padded) = backdrop_region::filter_pixels(w, h, *blur);
+                let filtered = 4 * pixels;
+                let scratch = if cpu {
+                    filtered + padded * if *blur > 0.0 { 8 } else { 4 }
+                } else {
+                    filtered * if saturation.is_identity() { 2 } else { 3 }
+                };
+                Ok((read, scratch, filtered))
+            }
+            Self::LiquidGlass {
+                shapes, material, ..
+            } if !cpu && material.mode == GlassTier::Liquid => {
+                let Some(bounds) = crate::scene::glass::union_bounds(shapes) else {
+                    return Ok((None, 0, 0));
+                };
+                let margin = material.refraction_margin();
+                let read = Region::new_with_margin(
+                    ClipSnapshot {
+                        bounds,
+                        radius: 0.0,
+                        radii: None,
+                        transform: None,
+                    },
+                    width,
+                    height,
+                    material.blur_radius,
+                    margin,
+                )?;
+                // Avoid cancellation in (x + w) - x as a single card scrolls.
+                let size = if let [shape] = shapes.as_slice() {
+                    shape.bounds
+                } else {
+                    bounds
+                };
+                let (w, h) = capture_size(size, width, height, margin);
+                let output = bytes(w, h);
+                let scratch = if material.hides_page() {
+                    output + 4
+                } else {
+                    let (levels, _) = backdrop_region::schedule(material.blur_radius);
+                    let mips = backdrop_region::mip_levels(w, h, levels);
+                    2 * output + mips.map(|(w, h)| bytes(w, h)).sum::<u64>()
+                };
+                Ok((read, scratch, output))
+            }
+            _ => Ok((None, 0, 0)),
+        }
     }
 
     fn validate(&self) -> Result<(), String> {
@@ -144,16 +234,38 @@ pub struct Plan {
     extents: Vec<Extent>,
     width: u16,
     height: u16,
-    draw_count: usize,
-    /// Peak bytes of the frame-sized surfaces this plan holds at once.
     working_bytes: u64,
+    inline: Vec<bool>,
+    flattened: Flattened,
 }
 
-const OVER_BUDGET: &str = "VIEW_COMPOSITE: working surfaces exceed limit";
+/// Original push ordinals removed and glass paint indices drawn solid instead.
+#[derive(Clone, Default, PartialEq, Eq, Debug)]
+pub(crate) struct Flattened {
+    removed: Vec<usize>,
+    pub(crate) solid: Vec<usize>,
+}
+
+impl Flattened {
+    pub(crate) fn len(&self) -> usize {
+        self.removed.len() + self.solid.len()
+    }
+}
+
+pub(crate) fn fits_frames(width: u16, height: u16, count: u64) -> bool {
+    u64::from(width) * u64::from(height) * 4 * count
+        <= crate::protocol::limits::COMPOSITE_BYTES as u64
+}
+
+pub(super) const OVER_BUDGET: &str = "VIEW_COMPOSITE: working surfaces exceed limit";
+
+#[cfg(test)]
+thread_local! {
+    pub(crate) static PLANS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
 
 impl Plan {
-    /// [`Plan::new`], flattening the deepest groups until the working surfaces fit: a frame
-    /// loses its innermost opacity or blur before it fails. Returns how many were flattened.
+    /// Like [`Plan::new`], flattening groups that do not fit beside their ancestors.
     pub fn flattened(
         width: u16,
         height: u16,
@@ -169,35 +281,32 @@ impl Plan {
         width: u16,
         height: u16,
         draw_count: usize,
-        mut steps: Vec<Step>,
-        mut extents: Vec<Extent>,
+        steps: Vec<Step>,
+        extents: Vec<Extent>,
     ) -> Result<(Self, usize), String> {
-        let mut flattened = 0;
-        loop {
-            let mut trial = extents.clone();
-            match Self::validate_bounded(width, height, draw_count, &steps, &mut trial) {
-                Ok(working_bytes) => {
-                    return Ok((
-                        Self {
-                            steps,
-                            extents: trial,
-                            width,
-                            height,
-                            draw_count,
-                            working_bytes,
-                        },
-                        flattened,
-                    ));
-                }
-                Err(error) if error == OVER_BUDGET => {
-                    if !flatten_deepest(&mut steps, &mut extents) {
-                        return Err(error);
-                    }
-                    flattened += 1;
-                }
-                Err(error) => return Err(error),
-            }
-        }
+        Self::for_backend(width, height, draw_count, steps, extents, false)
+    }
+
+    pub(crate) fn for_backend(
+        width: u16,
+        height: u16,
+        draw_count: usize,
+        steps: Vec<Step>,
+        extents: Vec<Extent>,
+        cpu: bool,
+    ) -> Result<(Self, usize), String> {
+        #[cfg(test)]
+        PLANS.with(|plans| plans.set(plans.get() + 1));
+        let mut plan = Self::checked(width, height, draw_count, steps, extents)?;
+        plan.fit_to(
+            budget(
+                bytes(width, height),
+                crate::protocol::limits::COMPOSITE_FRAMES,
+            ),
+            cpu,
+        );
+        let count = plan.flattened.len();
+        Ok((plan, count))
     }
 
     pub fn steps(&self) -> &[Step] {
@@ -225,183 +334,248 @@ impl Plan {
         height: u16,
         draw_count: usize,
         steps: Vec<Step>,
-        mut extents: Vec<Extent>,
+        extents: Vec<Extent>,
     ) -> Result<Self, String> {
-        let working_bytes =
-            Self::validate_bounded(width, height, draw_count, &steps, &mut extents)?;
-        Ok(Self {
-            steps,
-            extents,
-            width,
-            height,
-            draw_count,
-            working_bytes,
-        })
+        let (plan, count) = Self::flattened_within(width, height, draw_count, steps, extents)?;
+        if count != 0 {
+            return Err(OVER_BUDGET.into());
+        }
+        Ok(plan)
     }
 
-    fn validate_bounded(
+    fn checked(
         width: u16,
         height: u16,
         draw_count: usize,
-        steps: &[Step],
-        extents: &mut [Extent],
-    ) -> Result<u64, String> {
-        if extents.len() != pushes(steps) {
+        steps: Vec<Step>,
+        mut extents: Vec<Extent>,
+    ) -> Result<Self, String> {
+        crate::viewport::dimensions("VIEW_COMPOSITE", width.into(), height.into())?;
+        if steps.len() > 4096 {
+            return Err("VIEW_COMPOSITE: program limit exceeded".into());
+        }
+        if extents.len() != pushes(&steps) {
             return Err("VIEW_COMPOSITE: extent count".into());
         }
-        for extent in extents.iter_mut() {
+        for extent in &mut extents {
             *extent = within_frame(*extent, width, height);
         }
-        let pixels = u64::from(width) * u64::from(height);
-        if width == 0 || height == 0 || width > 4096 || height > 4096 || steps.len() > 4096 {
-            return Err("VIEW_COMPOSITE: frame or program limit exceeded".into());
-        }
-        let mut depth = 1u64;
-        let mut peak = depth;
-        let mut layers: Vec<(&Layer, usize)> = Vec::new();
-        let mut ordinal = 0;
-        let frame_bytes = pixels * 4;
-        let mut working_bytes = frame_bytes;
+        let mut depth = 0;
         let mut drawn = 0;
-        for step in steps {
+        for step in &steps {
             match step {
                 Step::Draw(range)
                     if range.start < drawn || range.start > range.end || range.end > draw_count =>
                 {
                     return Err("VIEW_COMPOSITE: invalid draw span".into());
                 }
-                Step::Draw(range) => {
-                    drawn = range.end;
-                    if !range.is_empty() {
-                        working_bytes = working_bytes.max((depth + 1) * frame_bytes);
-                    }
-                }
+                Step::Draw(range) => drawn = range.end,
                 Step::Push(layer) => {
                     layer.validate()?;
-                    match layer {
-                        Layer::Backdrop { .. } | Layer::LiquidGlass { .. } => {
-                            let region = match layer {
-                                Layer::Backdrop { clip, blur, .. } => {
-                                    crate::scene::backdrop_region::Region::new(
-                                        *clip, width, height, *blur,
-                                    )?
-                                }
-                                Layer::LiquidGlass {
-                                    shapes, material, ..
-                                } => match crate::scene::glass::union_bounds(shapes) {
-                                    Some(bounds) => {
-                                        let clip = ClipSnapshot {
-                                            bounds,
-                                            radius: 0.0,
-                                            radii: None,
-                                            transform: None,
-                                        };
-                                        crate::scene::backdrop_region::Region::new_with_margin(
-                                            clip,
-                                            width,
-                                            height,
-                                            material.blur_radius,
-                                            material.refraction_margin(),
-                                        )?
-                                    }
-                                    None => None,
-                                },
-                                _ => unreachable!(),
-                            };
-                            let region_bytes = region.as_ref().map_or(0, |region| {
-                                u64::from(region.width) * u64::from(region.height) * 4
-                            });
-                            let merges = layers
-                                .iter()
-                                .rev()
-                                .take_while(|(layer, _)| !layer.is_root())
-                                .filter(|(layer, _)| !matches!(layer, Layer::Clip(_)))
-                                .count() as u64;
-                            // The capture reads the region from every surface back to the
-                            // backdrop root.
-                            let reads = layers
-                                .iter()
-                                .rposition(|(layer, _)| layer.is_root())
-                                .unwrap_or(0);
-                            if let Some(region) = &region {
-                                let read = [
-                                    region.x,
-                                    region.y,
-                                    region.x + region.width,
-                                    region.y + region.height,
-                                ];
-                                for (_, open) in &layers[reads..] {
-                                    extents[*open] = union(extents[*open], read);
-                                }
-                            }
-                            working_bytes =
-                                working_bytes.max((depth + 1) * frame_bytes + region_bytes);
-                            if merges > 0 {
-                                working_bytes = working_bytes.max((depth + 2) * frame_bytes);
-                            }
-                        }
-                        // A clip draws as a clip path into the surface it sits in.
-                        Layer::Clip(_) => {}
-                        _ => working_bytes = working_bytes.max((depth + 1) * frame_bytes),
-                    }
-                    layers.push((layer, ordinal));
-                    ordinal += 1;
-                    if !matches!(layer, Layer::Clip(_)) {
-                        depth += 1;
-                        peak = peak.max(depth);
-                    }
+                    depth += 1;
                 }
-                Step::Pop if layers.is_empty() => {
-                    return Err("VIEW_COMPOSITE: unmatched pop".into());
-                }
-                Step::Pop => {
-                    if !matches!(layers.pop(), Some((Layer::Clip(_), _))) {
-                        working_bytes = working_bytes.max((depth + 1) * frame_bytes);
-                        depth -= 1;
-                    }
-                }
+                Step::Pop if depth == 0 => return Err("VIEW_COMPOSITE: unmatched pop".into()),
+                Step::Pop => depth -= 1,
             }
         }
-        if !layers.is_empty() {
+        if depth != 0 {
             return Err("VIEW_COMPOSITE: unclosed layer".into());
         }
-        // GPU surfaces return to a bounded pool after their last use is submitted;
-        // later writes are ordered behind those reads. CPU writes finish before
-        // old pixels are released. Filter padding and depth-cache pixels have
-        // separate bounds; these figures do not describe total driver memory.
-        // Working surfaces are frame-sized, so the bound scales with the frame: a tablet or a
-        // 3x phone nests as deep as a small phone, under one absolute ceiling for huge windows.
-        let budget = (crate::protocol::limits::COMPOSITE_FRAMES as u64 * frame_bytes)
-            .max(64 * 1024 * 1024)
-            .min(crate::protocol::limits::COMPOSITE_BYTES as u64);
-        if peak > 32 || working_bytes > budget {
-            return Err(OVER_BUDGET.into());
-        }
-        Ok(working_bytes)
+        Ok(Self {
+            steps,
+            extents,
+            width,
+            height,
+            working_bytes: 0,
+            inline: Vec::new(),
+            flattened: Default::default(),
+        })
     }
 
     pub fn working_bytes(&self) -> u64 {
         self.working_bytes
     }
 
-    /// Flatten the deepest groups until the working surfaces fit in `bytes`, or no group is
-    /// left. Returns how many were flattened.
-    pub fn within(self, bytes: u64) -> (Self, usize) {
-        let mut plan = self;
-        let mut flattened = 0;
-        while plan.working_bytes > bytes {
-            let mut steps = plan.steps.clone();
-            let mut extents = plan.extents.clone();
-            if !flatten_deepest(&mut steps, &mut extents) {
+    pub(crate) fn flattened_layers(&self) -> &Flattened {
+        &self.flattened
+    }
+
+    /// Fit to a tighter budget. The root and solid fills always remain.
+    pub fn within(mut self, bytes: u64) -> (Self, usize) {
+        let before = self.flattened.len();
+        if self.working_bytes > bytes {
+            self.fit_to(bytes, false);
+        }
+        let removed = self.flattened.len() - before;
+        (self, removed)
+    }
+
+    fn fit_to(&mut self, limit: u64, cpu: bool) {
+        loop {
+            let mut extents = self.extents.clone();
+            self.inline = self.backdrops_in_place();
+            match self.measure(&mut extents, limit, cpu) {
+                Ok(peak) => {
+                    self.extents = extents;
+                    self.working_bytes = peak;
+                    break;
+                }
+                Err(push) => self.flatten(push),
+            }
+        }
+    }
+
+    /// Return the first push that cannot fit. Widen all sources before charging them:
+    /// a later capture can enlarge a surface already live at an earlier peak.
+    fn measure(&self, extents: &mut [Extent], limit: u64, cpu: bool) -> Result<u64, usize> {
+        let inline = &self.inline;
+        let mut open: Vec<Option<(&Layer, usize)>> = Vec::new();
+        let mut filters = Vec::with_capacity(extents.len());
+        for (index, step) in self.steps.iter().enumerate() {
+            match step {
+                Step::Push(layer) => {
+                    let (region, scratch, placed) = layer
+                        .capture(self.width, self.height, cpu)
+                        .map_err(|_| index)?;
+                    if let Some(region) = region {
+                        let read = [
+                            region.x,
+                            region.y,
+                            region.x + region.width,
+                            region.y + region.height,
+                        ];
+                        for (layer, at) in open.iter().rev().flatten() {
+                            extents[*at] = union(extents[*at], read);
+                            if layer.is_root() {
+                                break;
+                            }
+                        }
+                    }
+                    open.push(
+                        (!inline[index] && !matches!(layer, Layer::Clip(_)))
+                            .then_some((layer, filters.len())),
+                    );
+                    filters.push((scratch, placed));
+                }
+                Step::Pop => {
+                    open.pop();
+                }
+                _ => {}
+            }
+        }
+        let frame = bytes(self.width, self.height);
+        let mut live = frame;
+        let mut peak = frame;
+        // Each stack entry holds the surface bytes and whether it starts a backdrop root.
+        let mut surfaces = vec![(frame, true)];
+        let mut owned = Vec::new();
+        let mut ordinal = 0;
+        for (index, step) in self.steps.iter().enumerate() {
+            match step {
+                Step::Push(layer) => {
+                    let [x, y, right, bottom] = extents[ordinal];
+                    let (mut scratch, placed) = filters[ordinal];
+                    ordinal += 1;
+                    let mut merge = 0;
+                    if layer.is_backdrop_like() && !inline[index] {
+                        // snapshot(top), then a pair of adjacent snapshots per merge.
+                        let mut capture = 0;
+                        for &(size, root) in surfaces.iter().rev() {
+                            if root && capture == 0 {
+                                break;
+                            }
+                            merge = merge.max(capture + size);
+                            capture = size;
+                            if root {
+                                break;
+                            }
+                        }
+                        // A filter's scratch can return before its image is placed on the owner.
+                        peak = peak.max(live + capture + scratch);
+                        scratch = capture + placed;
+                    }
+                    let owns = !inline[index] && !matches!(layer, Layer::Clip(_));
+                    owned.push(owns);
+                    peak = peak.max(live + merge);
+                    if owns {
+                        let size = if cpu {
+                            frame
+                        } else {
+                            bytes(right - x, bottom - y)
+                        };
+                        live += size;
+                        surfaces.push((size, layer.is_root()));
+                        match layer {
+                            Layer::Mask(_) if cpu => scratch += frame,
+                            // The raster blurs a copy, using another pixel buffer for the passes.
+                            // Smaller frames have room for both outside the budget.
+                            Layer::Blur(_) if cpu => {
+                                if self.width.max(self.height) > 4096 {
+                                    scratch += 2 * frame;
+                                }
+                            }
+                            Layer::Blur(radius) if *radius > 0.0 => {
+                                let (w, h, _) =
+                                    backdrop_region::blur_size(right - x, bottom - y, *radius);
+                                scratch += 2 * bytes(w, h);
+                            }
+                            _ => {}
+                        }
+                    }
+                    peak = peak.max(live + scratch);
+                    if surfaces.len() > 32 || peak > limit.max(frame) {
+                        return Err(index);
+                    }
+                }
+                Step::Pop => {
+                    if owned.pop().unwrap() {
+                        live -= surfaces.pop().unwrap().0;
+                    }
+                }
+                Step::Draw(_) => {}
+            }
+        }
+        Ok(peak)
+    }
+
+    fn flatten(&mut self, push: usize) {
+        if let Step::Push(Layer::LiquidGlass {
+            material,
+            opacity,
+            paint,
+            ..
+        }) = &mut self.steps[push]
+        {
+            material.mode = GlassTier::Solid;
+            material.fallback_fill[3] = 1.0;
+            *opacity = 1.0;
+            self.flattened.solid.push(*paint);
+            return;
+        }
+        let ordinal = pushes(&self.steps[..push]);
+        self.extents.remove(ordinal);
+        let mut original = ordinal;
+        for &removed in &self.flattened.removed {
+            if removed > original {
                 break;
             }
-            match Self::bounded(plan.width, plan.height, plan.draw_count, steps, extents) {
-                Ok(next) => plan = next,
-                Err(_) => break,
-            }
-            flattened += 1;
+            original += 1;
         }
-        (plan, flattened)
+        let at = self.flattened.removed.partition_point(|&p| p < original);
+        self.flattened.removed.insert(at, original);
+        let mut depth = 0;
+        for pop in push + 1..self.steps.len() {
+            match self.steps[pop] {
+                Step::Push(_) => depth += 1,
+                Step::Pop if depth == 0 => {
+                    self.steps.remove(pop);
+                    self.steps.remove(push);
+                    return;
+                }
+                Step::Pop => depth -= 1,
+                _ => {}
+            }
+        }
     }
 
     pub fn render<B: Backend>(&self, backend: &mut B) -> Result<B::Surface, String> {
@@ -415,11 +589,6 @@ impl Plan {
             clips: Vec::new(),
         }];
         let mut opened: Vec<Opened> = Vec::new();
-        let in_place = if B::INLINE_BACKDROPS {
-            self.backdrops_in_place()
-        } else {
-            vec![false; self.steps.len()]
-        };
         for (index, step) in self.steps.iter().enumerate() {
             match step {
                 Step::Draw(range) => {
@@ -436,15 +605,7 @@ impl Plan {
                     stack.last_mut().unwrap().clips.push(*clip);
                     opened.push(Opened::Clip);
                 }
-                Step::Push(layer)
-                    if in_place[index]
-                        && stack
-                            .iter()
-                            .rposition(|level| level.layer.as_ref().is_some_and(Layer::is_root))
-                            .unwrap_or(0)
-                            + 1
-                            >= stack.len() =>
-                {
+                Step::Push(layer) if B::INLINE_BACKDROPS && self.inline[index] => {
                     extents.next();
                     let live = stack.last_mut().unwrap();
                     backend.backdrop_into(
@@ -555,31 +716,47 @@ impl Plan {
     /// and content can draw straight into the surface it sits in.
     fn backdrops_in_place(&self) -> Vec<bool> {
         let mut result = vec![false; self.steps.len()];
+        let mut open = Vec::new();
+        let mut root = true;
         for (index, step) in self.steps.iter().enumerate() {
-            let opacity = match step {
-                Step::Push(
-                    Layer::Backdrop { opacity, .. } | Layer::LiquidGlass { opacity, .. },
-                ) => *opacity,
-                _ => continue,
+            let layer = match step {
+                Step::Draw(_) => continue,
+                Step::Pop => {
+                    root = open.pop().unwrap();
+                    continue;
+                }
+                Step::Push(layer) => layer,
             };
-            if opacity < 1.0 {
+            open.push(root);
+            if matches!(layer, Layer::Clip(_)) {
                 continue;
             }
-            let mut depth = 0usize;
-            let mut nested = false;
+            if let Layer::LiquidGlass { paint, .. } = layer
+                && self.flattened.solid.contains(paint)
+            {
+                result[index] = true;
+                continue;
+            }
+            let parent = root;
+            root = layer.is_root();
+            if !parent
+                || !matches!(layer, Layer::Backdrop { opacity, .. } | Layer::LiquidGlass { opacity, .. } if *opacity == 1.0)
+            {
+                continue;
+            }
+            let mut depth = 0;
             for inner in &self.steps[index + 1..] {
                 match inner {
-                    Step::Push(layer) if layer.is_backdrop_like() => {
-                        nested = true;
+                    Step::Push(layer) if layer.is_backdrop_like() => break,
+                    Step::Push(_) => depth += 1,
+                    Step::Pop if depth == 0 => {
+                        result[index] = true;
                         break;
                     }
-                    Step::Push(_) => depth += 1,
-                    Step::Pop if depth == 0 => break,
                     Step::Pop => depth -= 1,
                     Step::Draw(_) => {}
                 }
             }
-            result[index] = !nested;
         }
         result
     }
@@ -674,47 +851,140 @@ pub trait Backend {
     }
 }
 
-/// Removes the deepest group, preferring opacity and backdrop groups over clips, which keep
-/// content inside its box. False when no group is left.
-fn flatten_deepest(steps: &mut Vec<Step>, extents: &mut Vec<Extent>) -> bool {
-    let mut depth = 0usize;
-    let mut best: Option<(bool, usize, usize)> = None;
-    for (index, step) in steps.iter().enumerate() {
-        match step {
-            Step::Push(layer) => {
-                depth += 1;
-                let effect = !matches!(layer, Layer::Clip(_));
-                if best.is_none_or(|(e, d, _)| (effect, depth) > (e, d)) {
-                    best = Some((effect, depth, index));
-                }
-            }
-            Step::Pop => depth = depth.saturating_sub(1),
-            Step::Draw(_) => {}
-        }
-    }
-    let Some((_, _, push)) = best else {
-        return false;
-    };
-    let mut open = 0usize;
-    let Some(pop) = steps[push..].iter().position(|step| {
-        match step {
-            Step::Push(_) => open += 1,
-            Step::Pop => open -= 1,
-            Step::Draw(_) => {}
-        }
-        open == 0
-    }) else {
-        return false;
-    };
-    steps.remove(push + pop);
-    extents.remove(pushes(&steps[..push]));
-    steps.remove(push);
-    true
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn large_displays_charge_the_card_and_its_two_blur_textures() {
+        for (w, h) in [(5120, 2880), (6016, 3384), (7680, 4320)] {
+            let steps = vec![Step::Push(Layer::Blur(2.0)), Step::Draw(0..1), Step::Pop];
+            let extents = vec![[8, 16, 264, 176]];
+            let plan = Plan::bounded(w, h, 1, steps.clone(), extents.clone()).unwrap();
+            let (plan, lost) = plan.within(plan_budget(w, h));
+            assert_eq!(lost, 0);
+            assert_eq!(plan.working_bytes(), bytes(w, h) + 3 * bytes(256, 160));
+            let (cpu, lost) = Plan::for_backend(w, h, 1, steps, extents, true).unwrap();
+            assert_eq!(lost, usize::from(w != 5120));
+            assert_eq!(
+                cpu.working_bytes(),
+                bytes(w, h) * if lost == 0 { 4 } else { 1 }
+            );
+        }
+    }
+
+    #[test]
+    fn a_cpu_page_of_ordinary_size_keeps_a_blur_inside_three_groups() {
+        let (w, h) = (2880, 1800);
+        let mut steps = vec![Step::Push(Layer::Opacity(0.5)); 3];
+        steps.extend([Step::Push(Layer::Blur(2.0)), Step::Draw(0..1)]);
+        steps.extend(vec![Step::Pop; 4]);
+        let (_, lost) = Plan::for_backend(w, h, 1, steps, vec![[0, 0, w, h]; 4], true).unwrap();
+        assert_eq!(lost, 0);
+    }
+
+    #[test]
+    fn large_displays_charge_widened_sources_and_in_place_filters() {
+        let clip = ClipSnapshot {
+            bounds: [32.5, 64.0, 255.5, 160.0],
+            radius: 0.0,
+            radii: None,
+            transform: None,
+        };
+        let filter = Layer::Backdrop {
+            clip,
+            blur: 4.0,
+            saturation: Saturation::new(0.5).unwrap(),
+            opacity: 1.0,
+            paint: 0,
+        };
+        let (w, h) = (7680, 4320);
+        let steps = vec![
+            Step::Push(Layer::Opacity(0.5)),
+            Step::Push(filter),
+            Step::Pop,
+            Step::Pop,
+        ];
+        let plan = Plan::bounded(w, h, 0, steps, vec![[64, 64, 96, 96], [0, 0, w, h]]).unwrap();
+        assert_eq!(plan.extents()[0], [32, 64, 288, 224]);
+        assert_eq!(
+            plan.working_bytes(),
+            bytes(w, h) + bytes(256, 160) + 3 * bytes(129, 81)
+        );
+        assert_eq!(plan.within(plan_budget(w, h)).1, 0);
+    }
+
+    #[test]
+    fn scrolling_into_an_8k_frame_keeps_the_same_capture_budget() {
+        use crate::scene::glass::{GlassShape, ResolvedGlassMaterial};
+        let (w, h) = (7680, 4320);
+        for side in [256.0, 640.0] {
+            for x in [-800.0, -600.5, -310.0, -0.25, 128.0] {
+                let shape = GlassShape::new([x, 100.0, side, side], 16.0);
+                for layer in [
+                    Layer::LiquidGlass {
+                        shapes: vec![shape],
+                        merge_k: 0.0,
+                        material: ResolvedGlassMaterial::shipped("regular", false),
+                        opacity: 1.0,
+                        paint: 0,
+                    },
+                    Layer::Backdrop {
+                        clip: shape.to_clip(),
+                        blur: 1.0,
+                        saturation: Saturation::new(0.5).unwrap(),
+                        opacity: 1.0,
+                        paint: 0,
+                    },
+                ] {
+                    let plan = Plan::new(w, h, 0, vec![Step::Push(layer), Step::Pop]).unwrap();
+                    let (_, lost) = plan.within(plan_budget(w, h));
+                    assert_eq!(lost, usize::from(side == 640.0), "side {side} at {x}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn large_displays_track_which_group_was_flattened_even_on_retry() {
+        let steps = vec![
+            Step::Push(Layer::Opacity(0.5)),
+            Step::Draw(0..1),
+            Step::Pop,
+            Step::Push(Layer::Opacity(0.5)),
+            Step::Draw(1..2),
+            Step::Pop,
+        ];
+        let frame = [0, 0, 7680, 4320];
+        let card = [0, 0, 256, 160];
+        let fit = |extents| {
+            Plan::bounded(7680, 4320, 2, steps.clone(), extents)
+                .unwrap()
+                .within(plan_budget(7680, 4320))
+                .0
+        };
+        let a = fit(vec![frame, card]);
+        let b = fit(vec![card, frame]);
+        assert_ne!(a.flattened_layers(), b.flattened_layers());
+        let (retry, removed) = a.within(bytes(7680, 4320));
+        assert_eq!(removed, 1);
+        assert_ne!(b.flattened_layers(), retry.flattened_layers());
+        assert_eq!(retry.flattened_layers().removed, [0, 1]);
+    }
+
+    #[test]
+    fn large_displays_flatten_effects_before_losing_the_root() {
+        let max = crate::viewport::MAX_SIDE;
+        let steps = vec![Step::Push(Layer::Blur(2.0)), Step::Draw(0..1), Step::Pop];
+        for (w, h) in [(7680, 4320), (max, max)] {
+            let (plan, flattened) = Plan::flattened(w, h, 1, steps.clone()).unwrap();
+            assert_eq!(flattened, 1);
+            assert_eq!(plan.working_bytes(), u64::from(w) * u64::from(h) * 4);
+            assert!(matches!(plan.steps(), [Step::Draw(_)]));
+        }
+        assert!(fits_frames(7680, 4320, 2));
+        assert!(!fits_frames(max, max, 2));
+    }
+
     #[test]
     fn preflight_rejects_unbalanced_invalid_and_oversized_programs() {
         for steps in [
@@ -726,7 +996,7 @@ mod tests {
         ] {
             assert!(Plan::new(96, 96, 1, steps).is_err());
         }
-        assert!(Plan::new(4097, 2048, 0, vec![]).is_err());
+        assert!(Plan::new(crate::viewport::MAX_SIDE + 1, 2048, 0, vec![]).is_err());
         let nested = |depth| {
             let mut steps = vec![Step::Push(Layer::Opacity(0.5)); depth];
             steps.push(Step::Draw(0..1));

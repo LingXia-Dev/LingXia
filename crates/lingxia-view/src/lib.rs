@@ -21,6 +21,7 @@ pub mod svg;
 pub(crate) mod test_font;
 pub mod text;
 pub mod theme;
+mod viewport;
 pub mod webgpu;
 
 /// A JSON literal as the structured wire value it stands for.

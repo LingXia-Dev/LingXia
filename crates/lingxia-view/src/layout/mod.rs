@@ -380,15 +380,7 @@ impl Renderer {
         if offsets.values().any(|value| !value.is_finite()) {
             return Err("VIEW_SCROLL: non-finite offset".into());
         }
-        if width == 0
-            || height == 0
-            || width > 4096
-            || height > 4096
-            || !scale.is_finite()
-            || scale <= 0.0
-        {
-            return Err("VIEW_VIEWPORT: invalid dimensions".into());
-        }
+        crate::viewport::validate(width, height, scale)?;
         let groups = crate::semantics::groups::control_groups(records)?;
         let directions = style::directions(records, self.rtl);
         let styles = crate::text::style::computed(records, &directions);

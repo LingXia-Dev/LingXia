@@ -6,6 +6,32 @@ use std::{
     time::Instant,
 };
 
+thread_local! {
+    static SIDE: std::cell::Cell<u16> = const { std::cell::Cell::new(u16::MAX) };
+}
+
+/// The largest texture side `device` takes, as far as vello counts.
+fn max_side(device: &wgpu::Device) -> u16 {
+    u16::try_from(device.limits().max_texture_dimension_2d).unwrap_or(u16::MAX)
+}
+
+/// The largest filter layer measured to fit when a scene of `width` x `height` is drawn.
+pub(super) fn filter_side(device: &wgpu::Device, width: u16, height: u16) -> u16 {
+    filter_room(max_side(device), width.max(height))
+}
+
+/// A wide spread must not take textures far larger than the page. A layer can straddle one tile
+/// more on each edge than measured, by rounding or where a video's own scene starts.
+fn filter_room(device: u16, page: u16) -> u16 {
+    let slack = 2 * vello_common::tile::Tile::WIDTH;
+    device.min(page.saturating_add(1024).max(4096 + 2 * slack)) - slack
+}
+
+/// [`filter_side`] of the scene this thread records.
+pub(super) fn recording_side() -> u16 {
+    SIDE.get()
+}
+
 type State = Option<(vello_gpu::Renderer, vello_gpu::Resources)>;
 
 /// A render call and its staged resource uploads must reach the queue together.
@@ -69,7 +95,12 @@ fn created<'a>(
             },
             vello_gpu::RenderSettings::default().with_memory_settings(vello_gpu::MemorySettings {
                 glyph_atlas_config: ATLAS,
-                ..Default::default()
+                layers_config: vello_gpu::LayersConfig {
+                    // A filter layer is larger than the frame. Textures still start small
+                    // and grow only to the largest layer drawn.
+                    max_texture_size: vello_common::geometry::SizeU16::new(max_side(device)),
+                    ..Default::default()
+                },
             }),
         )
     })
@@ -104,6 +135,7 @@ impl SceneRenderer {
             .lock()
             .map_err(|_| "VIEW_SURFACE: poisoned scene renderer")?;
         self.loss.check()?;
+        SIDE.set(filter_side(device, width, height));
         Ok(record(
             &mut created(&mut state, device, queue, width, height).1,
         ))
@@ -203,5 +235,16 @@ impl SceneRenderer {
         // A failed submission can leave the staging belt unmapped for the next pass.
         self.loss.check()?;
         Ok([encode_us, crate::renderer::micros(started)])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_filter_layer_stays_near_the_size_of_its_page() {
+        // A phone keeps what 4096 always held, however much its device allows.
+        assert_eq!(super::filter_room(16384, 2796), 4096 + 8);
+        assert_eq!(super::filter_room(16384, 8192), 8192 + 1024 - 8);
+        assert_eq!(super::filter_room(8192, 8192), 8192 - 8);
     }
 }

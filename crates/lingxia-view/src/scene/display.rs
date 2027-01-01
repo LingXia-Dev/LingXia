@@ -14,6 +14,8 @@ pub struct DisplayList {
     pub(crate) animated: Vec<AnimatedSpan>,
     pub(crate) images: HashMap<String, crate::scene::image::Bitmap>,
     pub(crate) commands: Vec<Paint>,
+    /// Nested glass drawn as an ink wash: rectangle paint, outer node, inner node.
+    pub(crate) washes: Vec<(usize, usize, usize)>,
     /// An input's paint range; `None` when it is fully transparent and drew nothing.
     pub(crate) input_paints: Vec<(usize, Option<Range<usize>>)>,
     /// Where each selectable text's paints start, for the selection highlight.
@@ -306,10 +308,72 @@ impl DisplayList {
         });
     }
 
+    /// A nested wash samples nothing. When its owner gave up glass it needs
+    /// its own theme fill and hairline, just as on an all-solid page.
+    pub(crate) fn solid_washes(&self, solid: &[usize]) -> Vec<(usize, [Paint; 2])> {
+        if solid.is_empty() || self.washes.is_empty() {
+            return Vec::new();
+        }
+        let lost = |owner| {
+            solid.iter().any(|&i| {
+                matches!(
+                    &self.commands[i],
+                    Paint::Backdrop { node, glass: Some(m), .. } if !m.chrome && *node == owner
+                )
+            })
+        };
+        let mut paints = Vec::new();
+        for &(at, owner, child) in &self.washes {
+            if !lost(owner) {
+                continue;
+            }
+            let Paint::Rect {
+                bounds,
+                radius,
+                corners,
+                ..
+            } = self.commands[at]
+            else {
+                continue;
+            };
+            let Some(material) = self.retained.glasses[child] else {
+                continue;
+            };
+            let (color, Some(line)) = material.on_glass(false) else {
+                continue;
+            };
+            let fill = Paint::Rect {
+                color,
+                bounds,
+                radius,
+                corners,
+            };
+            let border = Paint::Border {
+                color: line,
+                bounds,
+                radius,
+                corners,
+                widths: [1.0 / self.scale; 4],
+                style: crate::scene::border::LineStyle::Solid,
+            };
+            paints.push((at, [fill, border]));
+        }
+        paints
+    }
+
+    fn shift_washes(washes: &mut [(usize, usize, usize)], at: usize, delta: isize) {
+        for (paint, ..) in washes {
+            if *paint >= at {
+                *paint = paint.checked_add_signed(delta).unwrap();
+            }
+        }
+    }
+
     /// Keep the inserted decoration in its owner's animation span.
     pub(crate) fn insert_before_paint(&mut self, at: usize, paints: Vec<Paint>) {
         let len = paints.len();
         self.commands.splice(at..at, paints);
+        Self::shift_washes(&mut self.washes, at, len as isize);
         for span in &mut self.animated {
             if span.commands.start > at {
                 span.commands.start += len;
@@ -364,6 +428,7 @@ impl DisplayList {
         }
         let len = paints.len();
         self.commands.splice(at..at, paints);
+        Self::shift_washes(&mut self.washes, at, len as isize);
         for span in &mut self.animated {
             if span.commands.start >= at {
                 span.commands = span.commands.start + len..span.commands.end + len;
@@ -573,6 +638,7 @@ impl DisplayList {
     pub(crate) fn hide_caret(&mut self) {
         if let Some(index) = self.caret_paint.take() {
             self.commands.remove(index);
+            Self::shift_washes(&mut self.washes, index, -1);
             for span in &mut self.animated {
                 let range = &mut span.commands;
                 if range.start <= index && index < range.end {
@@ -775,6 +841,12 @@ impl DisplayList {
                 range.end,
                 foreground.len(),
             );
+            Self::shift_washes(&mut self.washes, range.end, foreground.len() as isize);
+            Self::shift_washes(
+                &mut self.washes,
+                range.start,
+                (1 + selection.len()) as isize,
+            );
             self.commands.splice(range.end..range.end, foreground);
             let fill = self.retained.selection_fill;
             Self::spans_inserted(&mut self.animated, owner, range.start, 1 + selection.len());
@@ -970,6 +1042,7 @@ impl DisplayList {
         for (start, rects) in painted {
             let count = rects.len();
             Self::spans_inserted(&mut self.animated, start..start, start, count);
+            Self::shift_washes(&mut self.washes, start, count as isize);
             self.commands.splice(
                 start..start,
                 rects.into_iter().map(|bounds| Paint::Rect {
@@ -1091,6 +1164,19 @@ impl DisplayList {
     /// Lower retained paint order into shared group scopes. Index zero draws the
     /// surface background; remaining span indices address paints plus one.
     pub fn composition_plan(&self) -> Result<crate::scene::composite::Plan, String> {
+        self.composition_with_count().map(|(plan, _)| plan)
+    }
+
+    pub(crate) fn composition_with_count(
+        &self,
+    ) -> Result<(crate::scene::composite::Plan, usize), String> {
+        self.composition_for(false)
+    }
+
+    pub(crate) fn composition_for(
+        &self,
+        cpu: bool,
+    ) -> Result<(crate::scene::composite::Plan, usize), String> {
         use crate::scene::composite::{Layer, Plan, Step};
         let inline = self.inline_groups();
         let mut steps = Vec::new();
@@ -1240,14 +1326,14 @@ impl DisplayList {
             steps.push(Step::Draw(start..self.commands.len() + 1));
         }
         let extents = self.group_extents(&inline)?;
-        Plan::flattened_within(
+        Plan::for_backend(
             self.width,
             self.height,
             self.commands.len() + 1,
             steps,
             extents,
+            cpu,
         )
-        .map(|(plan, _)| plan)
     }
 
     /// The device box each group surface needs, in push order: what its commands and nested
