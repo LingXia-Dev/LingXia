@@ -25,7 +25,7 @@ Change a page's layout by the room it has. Never infer a device from the user ag
 - `canDock` is whether the window can dock a `placement: 'aside'` beside the main right now. Read it,
   never infer it from width.
 
-## GPU View
+## View pages
 
 One View adapts. Read `env.sizeClass` and `env.canDock` from `useEnv()` (in `render` or any
 component); they are there before the first frame, and a change re-renders
@@ -84,7 +84,7 @@ export function render({ data }: View) {
 ### Title, bleed and folds
 
 - `<page title={…}>` sets the page's navigation bar title and is its only writer: Logic changes it
-  through page data; `navigationBar.update({ title })` on a GPU page rejects.
+  through page data; `navigationBar.update({ title })` on a View page rejects.
 - `bleed` (`true`, `'top'`, `'bottom'`, `'horizontal'`) on a direct child of `<page>` runs it to
   the screen edge under bars and cutouts (a map, a video, a cover); elsewhere it throws
   `VIEW_BLEED_PARENT`. Only the first in-flow child reaches the top and the last the bottom.

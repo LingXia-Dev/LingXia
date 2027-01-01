@@ -100,7 +100,7 @@ Desktop Settings target; omitted means no Settings entry. Pick one `kind`:
 ## `theme`
 
 The product's theme is `themes/<id>.json` beside `lingxia.yaml`: the same format as an lxapp's
-`theme.json` ([format](../lxapp/gpu/theme.md)) with one color more, `shell`. Every
+`theme.json` ([format](../lxapp/view/theme.md)) with one color more, `shell`. Every
 lxapp without a `theme.json` of its own renders with it; an lxapp's own theme is completed from the
 LingXia default, never from the host's; only a `font` it leaves out is the host's.
 
@@ -176,7 +176,7 @@ stay with the build env. Read the build env with `lx.host.info.buildEnv` (JS) or
   rejects it. JS-Logic lxapps need it `true`.
 - `devtools` (default `false`) — devtools hooks; `lingxia dev` enables it
   transiently. A `lingxia build --release` refuses it.
-- `fastView` (default `false`) — release builds compile the GPU View's per-frame
+- `fastView` (default `false`) — release builds compile a View page's per-frame
   crates for speed: smoother pages for about 1.6 MB more library. Debug builds
   always optimise the View's hot crates. Don't hand-write `[profile.*.package.*]`
   lists; a crate the host manifest does tune keeps its setting.
@@ -215,7 +215,7 @@ project-relative `path:` (CLI-built) or an npm `package:` you publish with prebu
 `lxapp.json` + `dist/` (optional `version:`). LingXia ships none; without it the
 chrome hides those entries, and `settingsDestination: browserControlPage` is a
 config error.
-Its entry page, a GPU page, shows over a blank tab. Address-bar words open it
+Its entry page, a View page, shows over a blank tab. Address-bar words open it
 unpresented with the query `{ search, tabId }`: it opens the results with `tabs.open`.
 `platforms` limits the browser runtime to the listed targets; omit it or use an
 empty list for all targets. A mobile-only browser uses `[ios, android, harmony]`.
@@ -314,7 +314,7 @@ Microsoft Store identity mapping: [Distribution](../cli/distribution.md#microsof
 ### Without the GPU renderer
 
 `gpu: false` under any platform (`android` also takes the ABIs to keep the GPU for) makes a smaller app whose
-pages the CPU draws. Everything in a page works but [what needs a GPU](../lxapp/gpu/authoring.md#without-a-gpu):
+pages the CPU draws. Everything in a page works but [what needs a GPU](../lxapp/view/gpu.md):
 glass is solid, `requestAdapter()` resolves to null and `<video>` fails with `E_NOT_SUPPORTED` (Android plays
 files, not pushed streams). The build names the pages that use the last two in lxapps bundled by `path`. On desktop, `lx.media.preview` of
 videos alone rejects with the same code, and the [terminal](#terminal) is left out.

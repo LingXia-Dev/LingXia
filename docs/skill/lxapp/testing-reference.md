@@ -11,17 +11,17 @@ are on the `@lingxia/test` declarations.
   Enter/Space, Escape, PageUp/PageDown) and a select's type-ahead letter; a
   character key in a field is `E_NOT_SUPPORTED`, so type it. An Escape the page
   has no use for closes the float around it, as the real key does.
-- GPU pages: `dblclick()` selects the word at the centre of selectable text or
+- View pages: `dblclick()` selects the word at the centre of selectable text or
   an editor (a long press on touch); `blur()` takes focus only from an editor
   that holds it; `selection()` reads a focused editor's `[start, end]` or a selectable text's selected range.
-- `fill` on a GPU date or time input takes ISO text, and a value past
-  `min`/`max` fails naming the bound. `type` into a GPU number field fails at
+- `fill` on a View page's date or time input takes ISO text, and a value past
+  `min`/`max` fails naming the bound. `type` into its number field fails at
   once when its keyboard has no such key (`.` in `inputMode="numeric"`).
   Text the page takes back while you `type` fails at once with `E_EDIT_REFUSED`.
   `E_EDIT_FAILED` / `E_EDIT_REFUSED` are message prefixes, not codes:
   `t.reject(…, { message: /E_EDIT_REFUSED/ })`.
 - `locator.getByRole(...)` searches inside every match of an un-narrowed
-  locator. GPU `<List>` rows off screen are attached: actions scroll them in,
+  locator. A View page's `<List>` rows off screen are attached: actions scroll them in,
   text assertions wait until the row draws.
 - `.opacity()` is as drawn, ancestors included (`isVisible()` stays true at 0);
   `.touchTarget()` is the box a finger reaches. `scrollIntoView()` before a
@@ -66,7 +66,7 @@ test('pulling the list refreshes it once', { start: { page: 'feed' } }, async (t
   `E_NOT_SUPPORTED`.
 - Each gesture returns `{ input, delivered, … }`; `delivered: 'view'` means the
   host fell back past its input dispatcher. iOS and HarmonyOS take page
-  gestures on GPU pages only.
+  gestures on View pages only.
 - On an Android WebView page a locator `click()` or scroll goes to the WebView
   itself, so page chrome never sees it: drive pull to refresh and edge back
   with gestures.
@@ -106,7 +106,7 @@ is `page frame`'s entry: devices, `allocatedBytes`, `lostTotal`, each canvas's f
 resolve null or `requestDevice()` reject on every page, opened later too, until
 `null` or the attempt ends.
 
-- Runs leave the window where it is: a GPU lxapp keeps rendering when covered.
+- Runs leave the window where it is: a View lxapp keeps rendering when covered.
   With a WebView lxapp open, a run brings a minimized or covered window to the
   front at its start, without focus; keep it uncovered (`lxdev host focus`).
 - `holdFirstState: 'page-name'` (or a list) holds that page's first state for

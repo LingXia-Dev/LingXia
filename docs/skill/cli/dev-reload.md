@@ -31,7 +31,7 @@ until the theme passes. An app that was away takes the theme when it connects.
 
 ## What a save does
 
-An edit that touches only GPU page View code recompiles those pages and swaps
+An edit that touches only the View code of View pages recompiles those pages and swaps
 them into the running app, keeping page and Logic state; a page that fails to
 compile, load or render keeps running and shows why. Without `--release`, an edit that touches only WebView
 page View code rebuilds those pages and reloads just their documents: Logic

@@ -1,6 +1,6 @@
 # Mocks: who answers the app's calls
 
-The app calls `fetch` (Logic's, or a GPU page's of an http(s) URL), a native
+The app calls `fetch` (Logic's, or a View page's of an http(s) URL), a native
 route (`native.notes.list()`), or a Worker Function. In development, for each call:
 
 ```text
@@ -97,7 +97,7 @@ export default defineMocks({
   matching key fails the same way, naming the key to add; nothing falls
   through to real. A selected native route with no key fails `E_NOT_FOUND`.
 - **Never shipped.** Any build fails when product code imports `mocks/`.
-- A GPU lxapp's Logic project includes `mocks/`; a WebView one lists `"mocks/**/*.ts"` in `tsconfig.logic.json` (`lingxia new` does).
+- A View lxapp's Logic project includes `mocks/`; a WebView one lists `"mocks/**/*.ts"` in `tsconfig.logic.json` (`lingxia new` does).
 
 ## `mocks/config.json`: the project default
 

@@ -20,13 +20,13 @@ prints them for `--session` (or `LXDEV_SESSION`). Only sessions of the same user
 on the same machine are reachable. `lxdev status` lists sessions and always
 exits 0 (`--json`: `{ "sessions": [...] }`); `lxdev status --check [SESSION]`
 probes the session, host and lxapp runtime and exits nonzero unless all are
-ready. The host version ends with its View contract (`view 6/3f2a…`): GPU pages
+ready. The host version ends with its View contract (`view 6/3f2a…`): View pages
 run only on the identical contract.
 
 ## `lxdev app` and `lxdev page`
 
 `lxdev app` is lxapp lifecycle, Logic eval and navigation by page name;
-`lxdev page` inspects and drives a page, GPU View or WebView. Both default to
+`lxdev page` inspects and drives a View page or a WebView page. Both default to
 the current lxapp (`--app`), and `lxdev page` to the current page (`--page`
 takes a name or an `instance_id` from `page list`). A native-opened plugin page
 (cover, sheet, drawer) is in front of every page, so without `--page` it is the target.
@@ -38,18 +38,18 @@ takes a name or an `instance_id` from `page list`). A native-opened plugin page
   (`click`, `fill`, `type`, `press`, `scroll-to`, `select-option`, `hover`, `check`,
   `uncheck`, `drag`) takes `--ref eN` instead of a selector; `fill --ref e3 TEXT`.
 - A ref names a node of that page instance only: after a reload or navigation it answers
-  `E_STALE_REF`, take a new snapshot. On a GPU page a selector matches test ids, roles,
+  `E_STALE_REF`, take a new snapshot. On a View page a selector matches test ids, roles,
   labels and `data-*` props.
 - `page drag` presses with real pointer input and moves onto `--to-ref`/`--to-css` or
   `--by dx,dy`; `page hover` holds until the next hover.
 - `page scroll --dy 240` scrolls a WebView down 240 CSS pixels (`--dx` scrolls right).
-  On a GPU page use `page scroll-to SELECTOR` or `page scroll-to --ref eN` to reveal a
+  On a View page use `page scroll-to SELECTOR` or `page scroll-to --ref eN` to reveal a
   target, or `host gesture swipe` starting inside the scroll region.
-- A GPU page has no DOM: `page eval` is for WebView pages, Logic state is
-  `app eval`. `page frame` and `page hud` are GPU only.
+- A View page has no DOM: `page eval` is for WebView pages, Logic state is
+  `app eval`. `page frame` and `page hud` are for View pages only.
 - `page frame`'s `webgpu` is `null` until the page requests a device, then its live
   devices, `allocatedBytes`, `lostTotal` and each canvas's frames in the window.
-- On a Runner a GPU page's `page screenshot` is the simulated device's pixels,
+- On a Runner a View page's `page screenshot` is the simulated device's pixels,
   viewport × the preset's pixel ratio, on any Mac screen.
 
 ## `lxdev simulate`

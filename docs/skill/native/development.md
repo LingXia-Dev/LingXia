@@ -66,7 +66,7 @@ Type what a Logic extension adds to `lx` in a `.d.ts` that imports the package; 
 ## Native routes
 
 `#[lingxia::native("namespace.method")]` exposes a Rust function to Logic and to
-a WebView (React/HTML) View. A GPU View cannot call it (`E_PERMISSION_DENIED`);
+a WebView (React/HTML) View. A View page cannot call it (`E_PERMISSION_DENIED`);
 call it from a Logic action.
 
 ```rust
@@ -304,7 +304,7 @@ read from its `Cargo.lock` (a platform's missing crates are fetched once);
 a route name or DTO name two crates both define fails with both places. Routes
 whose audience excludes the lxapp's class are left out of its client.
 Lxapps configure no Rust paths.
-A GPU View (`.tsx`) cannot import `@lingxia/native`; call routes from a Logic
+A View page (`.tsx`) cannot import `@lingxia/native`; call routes from a Logic
 action or `setup(page)`.
 
 ```ts
@@ -371,10 +371,10 @@ import. Removing the page drops the state, cancels its in-flight calls
 
 ### Web flows
 
-For sign-in, payment or consent, call `web_flow::embed` with a GPU View page's
+For sign-in, payment or consent, call `web_flow::embed` with a View page's
 `PageVisit`. The page places its own `<webview>`. Keep the URLs and code in Rust.
 
-An lxapp uses one renderer. If its pages are WebView pages, open a plugin's GPU View
+An lxapp uses one renderer. If its pages are WebView pages, open a plugin's View page
 page with [`plugin_page::open`](#plugin-pages) and pass its `.page()` to `web_flow::embed`.
 
 ```rust
@@ -492,7 +492,7 @@ match sign_in.wait().await {
   shows its own "try again" and ends nothing.
 - Back on a phone, and the iPhone's edge swipe, go to the page's `useBackHandler` first. Not taken, they
   close a `Sheet` or `Drawer`; a `Cover` stays, and Back sends the app to the background.
-- For a plugin's GPU View page, `let web = web_flow::embed(&sign_in.page(), request)?;`
+- For a plugin's View page, `let web = web_flow::embed(&sign_in.page(), request)?;`
   starts a web flow. Send `web.source()` to that page for its `<webview>`, then await `web.wait()` in Rust.
 - Dropping `sign_in`, or `open` while it runs (a time limit), closes it, and the plugin sees a cancel, after a
   success too: let the page finish itself where it should know.

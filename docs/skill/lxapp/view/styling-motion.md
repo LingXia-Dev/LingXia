@@ -1,7 +1,8 @@
-# GPU View styling and motion
+# View page styling and motion
 
 Classes, style keys and what each refuses: `lingxia api class <family>` (`lingxia api class bg`),
-`lingxia api <style key>` (`lingxia api cursor`). This page holds what a lookup cannot show.
+`lingxia api <style key>` (`lingxia api cursor`). This page holds what a lookup cannot show, and
+it holds on the GPU and on the CPU. Glass: [gpu.md](./gpu.md#glass); what to avoid on slow devices: [cpu.md](./cpu.md#cost).
 
 ## Colours and steps
 
@@ -28,17 +29,6 @@ Classes, style keys and what each refuses: `lingxia api class <family>` (`lingxi
   `text-caption|footnote|body|callout|title|display`, `rounded-checkbox|segment|control|container|dialog`, `*-control-sm|md|lg`.
   Arbitrary values (`p-[13px]`) stay fixed and do not follow the theme.
 - `sans-serif`/`serif`/`monospace` take the theme's faces; `system-ui`/`ui-*` stay the platform's. Undeclared families fail (`VIEW_FONT`).
-
-## Glass
-
-- What the framework opens and fills is glass by itself: menus, pickers, action sheets, alerts. What you place, or fill
-  with your own content, is solid until you ask. Keep lists, forms and cards solid.
-- Your own element: `glass-regular text-text` on a floating control, `glass-clear` over media, `glass-prominent
-  text-on-accent` for the one primary action. Add no `bg-*`: it covers the glass (`VIEW_GLASS`).
-- Liuli: `variant="glass"` or `"glass-prominent"` on `Button`, `IconButton`, `ButtonGroup`; `glass` on `TopBar`, `Dialog`,
-  `Popover`, `SearchField`. In a glass `TopBar` leave out the buttons' `variant`.
-- `glass-merge` on a parent `<view>` without glass or a background of its own joins neighboring glass controls. The device may draw any glass solid, and a page drawn on the CPU always does: check labels,
-  focus and selection in both looks (`environment({ glass })` in a test).
 
 ## Theme
 
@@ -70,23 +60,6 @@ Classes, style keys and what each refuses: `lingxia api class <family>` (`lingxi
   position; `transition-[d]` morphs a `<vector>`'s paths between sources with the same commands (pair by `key`).
 - `ease-spring`/`ease-spring-bouncy` time a transition by a spring; `duration-*` stays the knob.
 - Utilities that would draw nothing (filters but `blur-*`, text shadows, outlines) fail naming what to use.
-
-## Low-end devices
-
-[Without a GPU](./authoring.md#without-a-gpu), as on TV boxes, old 32-bit phones and any `gpu: false` build, the CPU draws every pixel that changes: a frame at
-60 fps has 16 ms. Only what moves, or lies over or under it, is drawn again, so cost counts while scrolling
-and animating. Measured on a 1 GHz Cortex-A53 TV, ms a frame for a box covering most of a 1080p screen:
-
-| Use | ms |
-|---|---|
-| Freely: solid and translucent colours, rounded corners, `shadow-*`, upright photos, any linear gradient | 2–6 |
-| Sparingly: a screen of text; `opacity-*` on a box with children | 11; 17 |
-| Not under or in anything that moves: `mask-*`; `backdrop-blur-*` | 25; 27–34 |
-| Small or never: `blur-*`; a photo at an angle (`rotate-*`) | 60; 190 |
-
-- For glass over a photo, put a translucent colour (`bg-surface/80`) without the blur; for a dimmed box, give its
-  colours an alpha instead of `opacity-*`; for a faded scroll edge, lay a gradient of the page's colour over it.
-- Ship photos at the size they are shown: a 3840×2160 JPEG takes 1.4 s to decode there, whatever its box.
 
 ## Drag and snap
 

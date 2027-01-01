@@ -1005,7 +1005,7 @@ fn every_example_of_the_documents_passes() {
     for doc in [
         "docs/view/guide/theme.md",
         "docs/view/guide/glass.md",
-        "docs/skill/lxapp/gpu/theme.md",
+        "docs/skill/lxapp/view/theme.md",
     ] {
         let text = fs::read_to_string(root.join(doc))
             .unwrap()

@@ -1,4 +1,4 @@
-# GPU View sound
+# View page sound
 
 Game sound in page code. A player, a queue or music that outlives the page plays through
 `lx.audio` in Logic.

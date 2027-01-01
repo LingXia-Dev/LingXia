@@ -1,7 +1,7 @@
 # WebView pages
 
 The second path: a View written in React or HTML, rendered in a WebView. Logic, lifecycle,
-navigation and the tab bar are the same as for GPU pages: [Pages](../guide.md).
+navigation and the tab bar are the same as for View pages: [Pages](../guide.md).
 Pages run as ES2020 (on Android, WebView Chromium 80+); `lxapp.config.ts` `view.target: 'es5'` fails the build.
 A host app that bundles WebView pages sets `capabilities.webview: true` in `lingxia.yaml`.
 
@@ -25,7 +25,7 @@ a panel naming itself.
 | `useChannel(actions.x, { params?, onData? })` | a [channel](../bridge.md) | per message without `onData` |
 | `useConfirmLeave({ enabled? })` | a [leave guard](#leaving-a-page-with-unsaved-changes) | per request |
 
-Names and shapes are the GPU View's ([GPU authoring](../gpu/authoring.md)): narrow on `status`;
+Names and shapes are a View page's ([View authoring](../view/authoring.md)): narrow on `status`;
 on an `async *` action `useAction`/`useRead` stream ([Bridge](../bridge.md)). A page action takes
 `{ signal }` after its payload. Two differences: a resource here is this render's snapshot (in a handler
 use `run()`'s outcome, not `save.status`), and the resource hooks also take a native route.
@@ -91,7 +91,7 @@ Read `useView()` during render; pass its actions into helpers.
 const { sizeClass, canDock, language, appearance, keyboard, capsule } = useEnv();
 ```
 
-The GPU View's `env` fields where a WebView knows them (`hinge` is always `null`),
+A View page's `env` fields where a WebView knows them (`hinge` is always `null`),
 plus `runner`, `true` in the dev Runner. `getEnv()` / `subscribeEnv(cb)` in
 `@lingxia/webview`. A component re-renders only for fields it read, so one reading
 `sizeClass` does not re-render while a window is dragged. `<SizeClassScope value>`
@@ -147,7 +147,7 @@ const guard = useConfirmLeave({ enabled: dirty });
 ```
 
 `guard.request('back')` asks as the user's back would (a custom back button).
-`useBackHandler(onBack, { enabled? })` takes Back alone, as in a GPU View.
+`useBackHandler(onBack, { enabled? })` takes Back alone, as in a View page.
 
 Without a framework, hold while dirty and release when clean:
 
@@ -175,16 +175,16 @@ Always write the page's own background: `background: var(--lx-canvas); color: va
 for a float, sheet or drawer writes `var(--lx-surface-overlay)`, for itself and for the cards on it, and
 `var(--lx-line-on-overlay)` (`border-line-on-overlay`) for their borders.
 App colours are `--lx-app-<name>`. A variable the page declares itself wins over the runtime's.
-Tailwind: `@import '@lingxia/webview/tailwind.css';` after `tailwindcss` gives the GPU View's role
+Tailwind: `@import '@lingxia/webview/tailwind.css';` after `tailwindcss` gives a View page's role
 classes (`bg-surface`, `text-muted`, `border-line`, `bg-accent/12`); roles need no `dark:`.
 `@import './.lingxia/theme/tokens.css';` adds the theme's type, radius, spacing and motion steps, which
 the build writes from `theme.json`.
 
 ## Canvas
 
-`<Canvas>` from `@lingxia/webview/react` takes the GPU `<canvas>` props: `paint={(ctx, size) => …}`,
+`<Canvas>` from `@lingxia/webview/react` takes a View page's `<canvas>` props: `paint={(ctx, size) => …}`,
 `paintFrame={(ctx, frame) => …}`, `frameRate`, and a ref (`useRef<CanvasHandle>(null)`) with
-`draw`/`append`. `ctx` is the GPU `CanvasContext`, so a draw function shared with a GPU page runs
+`draw`/`append`. `ctx` is the View page's `CanvasContext`, so a draw function shared with a View page runs
 unchanged: points, roles (`'accent'`, `'chart-1/60'`, `app.*`), `currentColor` default,
 `drawImage(src)`, `points`/`rects`/`lines`. It fills its box (give it a height), scales for the
 pixel ratio, repaints on resize and appearance change, and pauses `paintFrame` off screen.
