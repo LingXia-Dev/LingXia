@@ -187,7 +187,10 @@ After the decision, moves wait for the first page.
 Anything shown over a page brings up the start page at once, as do other lxapps, declared surfaces and URLs.
 A late choice opens over it. A toast waits for the first page. `onLoad` still waits for `onLaunch`.
 
-On macOS a tray, a main with `launch: false` or a guest launch main can show its page before the choice.
+A desktop tray popover can run `onLoad` while hidden. App and page `onShow` wait
+for it to appear. The first `onShow` still precedes `onReady`.
+
+On macOS a main with `launch: false` or a guest launch main can show its page before the choice.
 
 Other tab pages may be preloaded but get no hook until first selected.
 

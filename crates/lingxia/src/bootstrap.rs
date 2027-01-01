@@ -54,9 +54,12 @@ pub(crate) fn load_bundled_app_config(
             let ui = load_ui_config(runtime);
             if let Some(ui) = ui.as_ref() {
                 config.guest_surfaces = guest_surfaces_from_ui_config(ui);
-                #[cfg(any(target_os = "android", target_os = "ios", target_env = "ohos"))]
-                if let Some(content) = home_main(ui, &config.home_app_id) {
-                    let _ = HOME_MAIN.set(content.clone());
+                if let Some(content) = launch_content(
+                    ui,
+                    &config.home_app_id,
+                    runtime.capabilities().desktop.is_some(),
+                ) {
+                    let _ = LAUNCH_CONTENT.set(content.clone());
                 }
             }
             if let Some(mut generated) = ui.as_ref().and_then(panels_from_ui_config) {
@@ -97,20 +100,27 @@ fn load_ui_config(
     serde_json::from_str::<serde_json::Value>(&content).ok()
 }
 
-// Desktop registers the declared start with the window graph. Phones have no such graph.
-#[cfg(any(target_os = "android", target_os = "ios", target_env = "ohos", test))]
-fn home_main<'a>(ui: &'a serde_json::Value, home: &str) -> Option<&'a serde_json::Value> {
+// Desktop mains register their starts with the graph. A tray root has no main.
+fn launch_content<'a>(
+    ui: &'a serde_json::Value,
+    home: &str,
+    desktop: bool,
+) -> Option<&'a serde_json::Value> {
     let id = ui["launch"]["initialSurface"].as_str()?;
-    let main = ui["surfaces"].as_array()?.iter().find(|s| s["id"] == id)?;
-    let content = &main["content"];
-    (main["role"] == "main" && content["kind"] == "lxapp" && content["appId"] == home)
-        .then_some(content)
+    let surface = ui["surfaces"].as_array()?.iter().find(|s| s["id"] == id)?;
+    let role = if desktop { "float" } else { "main" };
+    let content = &surface["content"];
+    let app = content["appId"].as_str()?;
+    (surface["role"] == role
+        && content["kind"] == "lxapp"
+        && !app.is_empty()
+        && (desktop
+            || app == home && (content.get("page").is_some() || content.get("query").is_some())))
+    .then_some(content)
 }
 
-#[cfg(any(target_os = "android", target_os = "ios", target_env = "ohos"))]
-static HOME_MAIN: std::sync::OnceLock<serde_json::Value> = std::sync::OnceLock::new();
+static LAUNCH_CONTENT: std::sync::OnceLock<serde_json::Value> = std::sync::OnceLock::new();
 
-#[cfg(any(target_os = "android", target_os = "ios", target_env = "ohos", test))]
 fn home_start(content: &serde_json::Value) -> Result<lxapp::LxAppStartupOptions, String> {
     let options =
         lxapp::LxAppStartupOptions::for_page(content["page"].as_str(), content.get("query"))?;
@@ -132,6 +142,12 @@ impl FirstOpen {
         }
         self.opening = true;
         true
+    }
+
+    #[cfg(any(target_os = "macos", test))]
+    fn take_tray(&mut self) -> bool {
+        self.requested = true;
+        !std::mem::replace(&mut self.opening, true)
     }
 
     fn home_finished(&mut self, opened: bool) {
@@ -296,6 +312,20 @@ fn request_home(first: &Mutex<FirstOpen>, start: fn(), wait_for_open: bool) -> b
     target_env = "ohos"
 ))]
 pub(crate) fn open_initial_home(wait_for_open: bool) -> bool {
+    // A link to a guest can take the main area, but never replaces the tray.
+    #[cfg(target_os = "macos")]
+    if !wait_for_open
+        && let Some(tray) = LAUNCH_CONTENT
+            .get()
+            .and_then(|content| content["appId"].as_str())
+    {
+        let mut first = FIRST_OPEN.lock().unwrap_or_else(|e| e.into_inner());
+        if first.take_tray() {
+            drop(first);
+            start_initial_app(Some(tray));
+        }
+        return true;
+    }
     request_home(&FIRST_OPEN, start_home, wait_for_open)
 }
 
@@ -328,22 +358,26 @@ impl Drop for HomeAttempt<'_> {
 }
 
 fn start_home() {
+    start_initial_app(lingxia_host_config::home_app_id());
+}
+
+fn start_initial_app(appid: Option<&'static str>) {
     let mut attempt = HomeAttempt {
         first: &FIRST_OPEN,
         opened: false,
     };
-    let Some(home) = lingxia_host_config::home_app_id() else {
+    let Some(appid) = appid else {
         return;
     };
     drop(crate::task::spawn_blocking_handle(move || {
         let options = lxapp::LxAppStartupOptions::new("")
             .start_only()
-            .set_release_type(lxapp::resolve_open_channel(home, None));
-        let result = lxapp::open_lxapp(home, options);
+            .set_release_type(lxapp::resolve_open_channel(appid, None));
+        let result = lxapp::open_lxapp(appid, options);
         attempt.opened = result.is_ok();
         drop(attempt);
         if let Err(error) = result {
-            log::error!("Failed to open home {home}: {error}");
+            log::error!("Failed to open initial app {appid}: {error}");
         }
     }));
 }
@@ -769,14 +803,12 @@ pub(crate) fn init_with_platform(
             ),
         )
     }?;
-    #[cfg(any(target_os = "android", target_os = "ios", target_env = "ohos"))]
-    if let Some(content) = HOME_MAIN.get()
-        && (content.get("page").is_some() || content.get("query").is_some())
-        && let Some(home) = home_app_id.as_deref().and_then(lxapp::try_get)
+    if let Some(content) = LAUNCH_CONTENT.get()
+        && let Some(appid) = content["appId"].as_str()
     {
         match home_start(content) {
-            Ok(options) => lxapp::__private::declare_home_start(&home, &options),
-            Err(error) => log::error!("Invalid home target: {error}"),
+            Ok(options) => lxapp::__private::declare_start(&runtime, appid, &options),
+            Err(error) => log::error!("Invalid launch target: {error}"),
         }
     }
     if let Err(error) = crate::shell::initialize(runtime.clone()) {
@@ -832,12 +864,90 @@ mod tests {
                 }}
             ]
         });
-        assert!(super::home_main(&ui, "guest").is_none());
-        let options = super::home_start(super::home_main(&ui, "home").unwrap()).unwrap();
+        assert!(super::launch_content(&ui, "guest", false).is_none());
+        let options =
+            super::home_start(super::launch_content(&ui, "home", false).unwrap()).unwrap();
         assert_eq!(options.page.as_deref(), Some("list"));
         assert_eq!(
             lxapp::startup::parse_query_string(&options.query).unwrap(),
             params
+        );
+    }
+
+    #[test]
+    fn a_missing_tray_guest_leaves_the_host_running() {
+        use lingxia_platform::traits::capabilities::HostCapabilities;
+        // Bootstrap installs process-wide registries.
+        const CHILD: &str = "LINGXIA_TEST_MISSING_TRAY";
+        if std::env::var_os(CHILD).is_none() {
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "bootstrap::tests::a_missing_tray_guest_leaves_the_host_running",
+                ])
+                .env(CHILD, "1")
+                .status()
+                .unwrap();
+            assert!(status.success());
+            return;
+        }
+        let root = tempfile::tempdir().unwrap();
+        let platform = lingxia_platform::Platform::new(
+            root.path().join("data"),
+            root.path().join("cache"),
+            "en-US",
+        )
+        .unwrap()
+        .with_capabilities(lingxia_platform::Platform::desktop().capabilities());
+        platform.put_asset(
+            "app.json",
+            r#"{"productName":"Test","productVersion":"1.0.0"}"#,
+        );
+        platform.put_asset("ui.json", r#"{"launch":{"initialSurface":"tray"},"surfaces":[
+            {"id":"tray","role":"float","content":{"kind":"lxapp","appId":"com.example.missing"}}]}"#);
+        super::init_with_platform(platform).unwrap();
+        assert_eq!(
+            super::LAUNCH_CONTENT.get().unwrap()["appId"],
+            "com.example.missing"
+        );
+        assert!(lxapp::try_get("com.example.missing").is_none());
+        lingxia_shell::manager().unwrap();
+    }
+
+    #[test]
+    fn a_guest_cannot_consume_the_tray_open() {
+        let mut first = super::FirstOpen {
+            external: 1,
+            ..Default::default()
+        };
+        assert!(first.take_tray());
+        assert!(!first.take_tray());
+        first.home_finished(false);
+        first.external = 0;
+        first.opened = true;
+        assert!(first.take_tray());
+        first.home_finished(true);
+        assert!(!first.take_home());
+    }
+
+    #[test]
+    fn a_tray_only_launch_declares_a_start_without_opening_a_main() {
+        let ui = serde_json::json!({
+            "launch": {"initialSurface":"flyout", "openOnLaunch":false, "hideDockIcon":true},
+            "surfaces":[{"id":"flyout","role":"float","anchor":"activator",
+                "content":{"kind":"lxapp","appId":"app","page":"tray","query":{"id":42}}}]
+        });
+        assert!(super::launch_content(&ui, "app", false).is_none());
+        assert_eq!(
+            super::launch_content(&ui, "other", true).unwrap()["appId"],
+            "app"
+        );
+        let content = super::launch_content(&ui, "app", true).unwrap();
+        let options = super::home_start(content).unwrap();
+        assert_eq!(options.page.as_deref(), Some("tray"));
+        assert_eq!(
+            lxapp::startup::parse_query_string(&options.query).unwrap()["id"],
+            42
         );
     }
 

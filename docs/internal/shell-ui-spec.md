@@ -179,8 +179,10 @@ Mains:
   (`rootSurfaceLocked`), so a main is always selected.
 - `close()` on the stable root fails with `E_INVALID_STATE` (`rootSurfaceLocked`).
 - Closing another main removes its switcher item and destroys its provider
-  instance; closing the selected one selects an adjacent main. A product host
-  never has zero mains.
+  instance; closing the selected one selects an adjacent main. A tray-only host starts
+  with zero mains. Measuring its hidden shell never opens one.
+- An overlay page with role `Main` joins the switcher when a root exists.
+  Without a root it gets its own window and window dismissal rules.
 - The window close button never closes the root. On macOS it hides the window
   and the Dock icon restores it. On Windows it hides the window when a tray
   item exists and quits otherwise.
@@ -211,6 +213,25 @@ the page then opens in the stack it has, in the role it has: never as a second
 instance. Its launch lifecycle does not run again. A declared start page asks
 nothing (`LxAppStartupOptions::start_only`). Other follow-up data goes by
 messaging.
+
+A tray-only host opens the float's lxapp at launch and prepares its page even when hidden.
+Each session resolves the float's declared start against the installed app,
+subject to `onLaunch`'s page choice. A hidden page can receive `onLoad`.
+App and page receive `onShow` only when the panel appears. A toggle restores
+the current page. Links, notification taps and explicit opens targeting it
+use that same stack and show the panel. The tray app is current when no other
+lxapp is on the stack. A switch between mains leaves the panel alone.
+If a main takes over the same lxapp, it keeps that stack and subsequent
+activations focus the main.
+
+On macOS a tray toggle keeps the page mounted while hidden. The panel can
+order in as soon as the View holds a frame for the current size and appearance.
+Waiting for an on-screen present here would depend on the window already being
+visible. A WebView reports document paint instead. A failure or a 2 s wait
+for the native view shows the recovery action. A late view replaces it automatically.
+Once mounted, wait up to 300 ms for a current frame. Keep the outgoing page
+until the swap. A redirect inherits a pending activation until the panel
+appears or the user dismisses it.
 
 ### 2.3 Open pipeline
 

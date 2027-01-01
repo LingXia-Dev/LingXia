@@ -31,6 +31,21 @@ pub(super) fn host_for<W: Copy>(
         .map(|host| host.window)
 }
 
+// The page's original parent can belong to the tray even after the page becomes a main.
+pub(super) fn main_window(
+    workspace: Option<isize>,
+    parent: isize,
+    popover: isize,
+) -> Option<isize> {
+    workspace
+        .filter(|window| *window != popover)
+        .or_else(|| (parent != popover).then_some(parent))
+}
+
+pub(super) fn outlives_page(window: isize, primary: Option<isize>, popover: isize) -> bool {
+    Some(window) == primary || popover != 0 && window == popover
+}
+
 /// Whether a window the user `put_away`, minimized or closed to the tray, stays there when
 /// something is shown in it: it comes back by itself only for the app the user is in.
 pub(super) fn stays_away(put_away: bool, app_in_front: bool) -> bool {
@@ -86,6 +101,28 @@ mod tests {
             let workspace = host("workspace", minimized_or_on_screen);
             assert_eq!(host_for(parent, workspace, None), Some("workspace"));
         }
+    }
+
+    #[test]
+    fn a_main_taking_over_a_tray_page_gets_a_workspace() {
+        let tray = 1;
+        let workspace = 2;
+        assert_eq!(main_window(None, tray, tray), None);
+        assert_eq!(main_window(Some(tray), tray, tray), None);
+        assert_eq!(main_window(Some(workspace), tray, tray), Some(workspace));
+        assert_eq!(main_window(Some(tray), 3, tray), Some(3));
+    }
+
+    #[test]
+    fn a_redirect_keeps_both_hosts_and_releases_the_spare_parent() {
+        let tray = 1;
+        let workspace = 2;
+        let parents = [tray, workspace, 3];
+        let remaining = parents
+            .into_iter()
+            .filter(|w| outlives_page(*w, Some(workspace), tray))
+            .collect::<Vec<_>>();
+        assert_eq!(remaining, [tray, workspace]);
     }
 
     #[test]

@@ -226,7 +226,7 @@ impl LxApp {
 
     /// The open of this session was told, or waits until somebody can see it.
     fn open_told(&self) -> bool {
-        self.open_shown.load(Ordering::SeqCst) || self.held_show().is_some()
+        self.open_shown.load(Ordering::SeqCst) || self.in_tray() || self.held_show().is_some()
     }
 
     /// Back to the page that shows `url` with the same params, wherever it is in the stack; else

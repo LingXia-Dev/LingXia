@@ -40,8 +40,7 @@ impl Fixture {
         ))
     }
 
-    /// The app is open on `PATH` and may open `OTHER` in a surface. It has no Logic, whose
-    /// source a synthetic app cannot give a surface's page.
+    /// A view-only app open on `PATH`.
     fn on_screen() -> Self {
         let f = Self::new();
         f.app.config().logic = Some(LxAppLogicEntry::Enabled(false));
@@ -61,6 +60,11 @@ impl Fixture {
     }
 
     fn start(script: String, throws: bool) -> Self {
+        Self::start_on(script, throws, lingxia_platform::Platform::phone())
+    }
+
+    fn start_on(script: String, throws: bool, host: lingxia_platform::Platform) -> Self {
+        use lingxia_platform::traits::prelude::*;
         let root = tempfile::tempdir().unwrap();
         let platform = Arc::new(
             lingxia_platform::Platform::new(
@@ -68,7 +72,8 @@ impl Fixture {
                 root.path().join("cache").display().to_string(),
                 "en-US".to_string(),
             )
-            .unwrap(),
+            .unwrap()
+            .with_capabilities(host.capabilities()),
         );
         let (workers, messages) = LxAppWorkers::manual_for_test(Duration::from_secs(3));
         let appid = format!("app.lingxia.page-startup.{}", uuid::Uuid::new_v4());
@@ -121,6 +126,8 @@ impl Fixture {
                         page_instance_id: Some(id), ..
                     } if id == PROBE);
                     match &message {
+                        // This worker already owns the fixture's evaluated context.
+                        ServiceMessage::CreateAppSvc { .. } => continue,
                         ServiceMessage::CreatePage {
                             page_instance_id, ..
                         } => {
@@ -181,8 +188,13 @@ impl Fixture {
 
     /// `hooks` are further ones of the app.
     fn with_app(hooks: &str) -> Self {
-        let f = Self::with_script(format!(
-            r#"
+        Self::with_app_on(hooks, lingxia_platform::Platform::phone())
+    }
+
+    fn with_app_on(hooks: &str, host: lingxia_platform::Platform) -> Self {
+        let f = Self::start_on(
+            format!(
+                r#"
             globalThis.__testLog = [];
             __registerApp({{ onOpen() {{ __testLog.push(["open"]); }}, {hooks} }});
             for (const [path, name] of [[{PATH:?}, "home"], [{OTHER:?}, "other"]]) {{
@@ -193,7 +205,10 @@ impl Fixture {
                 }});
             }}
         "#
-        ));
+            ),
+            false,
+            host,
+        );
         f.app.config().pages = [("home", PATH), ("other", OTHER)]
             .map(|(name, path)| LxAppPageEntry {
                 name: name.into(),
@@ -272,7 +287,7 @@ impl Fixture {
             self.app.appid.clone(),
             PATH.to_string(),
             &self.app,
-            isolated,
+            isolated.then_some(crate::lxapp::PageServiceCreator::Logic),
         );
         self.app
             .state
@@ -453,6 +468,237 @@ fn page_startup_disposed_before_native_failure_reports_gone() {
     ));
 }
 
+fn surface_request(app: &LxApp, kind: crate::SurfaceKind) -> crate::PageSurfaceRequest {
+    crate::PageSurfaceRequest::new(
+        format!("window-{}", app.appid),
+        crate::PageSurfaceTarget::Page(crate::PageTarget::Name("other".into())),
+    )
+    .kind(kind)
+    .role(crate::SurfaceRole::Main)
+    .query(crate::PageQueryInput::Raw("id=window".into()))
+}
+
+#[test]
+fn page_startup_rust_surface_has_one_service_before_load_and_stays_off_stack() {
+    use crate::lxapp::host_class::{HostClass, simulate};
+    let _window = simulate(HostClass::Desktop);
+    for kind in [crate::SurfaceKind::Window, crate::SurfaceKind::Overlay] {
+        let f = Fixture::with_script(format!(
+            r#"
+            globalThis.__testLog = [];
+            __registerPage({PATH:?}, {{ data: {{}} }});
+            __registerPage({OTHER:?}, {{
+                data: {{}},
+                onLoad(params) {{ __testLog.push(["load", params.id]); }},
+                onShow() {{ __testLog.push("show"); }},
+                onReady() {{ __testLog.push("ready"); }}
+            }});
+        "#
+        ));
+        f.app.config().pages = [("home", PATH), ("other", OTHER)]
+            .map(|(name, path)| LxAppPageEntry {
+                name: name.into(),
+                path: path.into(),
+            })
+            .into();
+        f.app.set_status(LxAppSessionStatus::Opened);
+        let home = f.app.get_or_create_page(PATH);
+        f.app.push_to_page_stack(&home).unwrap();
+        f.app.set_active_main();
+        let request = surface_request(&f.app, kind);
+        let opened = if kind == crate::SurfaceKind::Window {
+            f.app
+                .open_surface_with_chrome(request, crate::WindowChrome::Full)
+        } else {
+            f.app.open_surface(request)
+        }
+        .unwrap();
+        assert_eq!(
+            f.app
+                .surface_switcher_snapshot()
+                .items
+                .iter()
+                .any(|item| item.surface_id == opened.id),
+            kind == crate::SurfaceKind::Overlay
+        );
+        let id = opened.page_instance_id.as_deref().unwrap();
+        let page = f.app.get_page_by_instance_id_str(id).unwrap();
+        assert!(page.is_isolated());
+        assert!(f.app.get_page(OTHER).is_none());
+        assert_eq!(stack_paths(&f.app), [PATH]);
+        assert_eq!(f.creates.load(Ordering::SeqCst), 2);
+        assert!(f.snapshots().contains_key(id));
+        f.app
+            .notify_page_instance(&page.instance_id(), crate::PageInstanceEvent::Visible)
+            .unwrap();
+        page.complete_test_document_load();
+        assert_eq!(f.observe().1, json!([["load", "window"], "show", "ready"]));
+        f.app.close_surface(&opened.id, "programmatic").unwrap();
+    }
+}
+
+#[test]
+fn page_startup_rust_surface_without_logic_loads_without_queueing() {
+    let f = Fixture::on_screen();
+    let opened = f
+        .app
+        .open_surface(surface_request(&f.app, crate::SurfaceKind::Window))
+        .unwrap();
+    assert_eq!(f.host.html_loads.load(Ordering::SeqCst), 2);
+    assert_eq!(f.creates.load(Ordering::SeqCst), 0);
+    f.app.close_pages_opened_by_logic();
+    assert!(f.host.closed_surfaces.lock().unwrap().is_empty());
+    f.app.close_surface(&opened.id, "programmatic").unwrap();
+}
+
+#[test]
+fn page_startup_worker_failure_after_presentation_closes_the_window() {
+    use crate::lxapp::host_class::{HostClass, simulate};
+    let _window = simulate(HostClass::Desktop);
+    let f = Fixture::with_hooks();
+    f.app.replace_host_mains(vec![]).unwrap();
+    f.app.set_status(LxAppSessionStatus::Opened);
+    let logs = lingxia_log::LogManager::init(|_| {});
+    f.app.config().pages[1].path = "pages/missing.html".into();
+    let setup = f.host.defer_next_setup();
+    let opened = f
+        .app
+        .open_surface(surface_request(&f.app, crate::SurfaceKind::Overlay))
+        .unwrap();
+    assert!(f.app.surface_switcher_snapshot().items.is_empty());
+    let page = f.app.surface_page(&opened.id).unwrap();
+    let ready = ready_outcome(&page);
+    setup.try_recv().unwrap()();
+    let PageWebViewAwait::Failed(reason) = ready.recv_timeout(Duration::from_secs(5)).unwrap()
+    else {
+        panic!("missing page did not fail");
+    };
+    assert!(reason.contains("pages/missing.html"));
+    assert_eq!(f.host.html_loads.load(Ordering::SeqCst), 0);
+    assert_eq!(
+        *f.host.closed_surfaces.lock().unwrap(),
+        [(opened.id.clone(), "programmatic".into())]
+    );
+    assert!(logs.snapshot_recent(256).iter().any(|line| {
+        line.message.contains(&opened.id)
+            && line.message.contains(&f.app.appid)
+            && line.message.contains("page=pages/missing.html:")
+            && line.message.contains(&reason)
+    }));
+    f.app.close_surface(&opened.id, "programmatic").unwrap();
+}
+
+#[test]
+fn page_startup_closed_window_never_starts_its_service_or_document() {
+    let f = Fixture::with_hooks();
+    f.app.set_status(LxAppSessionStatus::Opened);
+    let setup = f.host.defer_next_setup();
+    let opened = f
+        .app
+        .open_surface(surface_request(&f.app, crate::SurfaceKind::Window))
+        .unwrap();
+    let page = f.app.surface_page(&opened.id).unwrap();
+    f.app
+        .dispose_page_instance(&page.instance_id(), crate::CloseReason::User)
+        .unwrap();
+    f.app.close_surface(&opened.id, "user").unwrap();
+    setup.try_recv().unwrap()();
+    assert_eq!(f.creates.load(Ordering::SeqCst), 0);
+    assert_eq!(f.host.html_loads.load(Ordering::SeqCst), 0);
+    assert!(f.snapshots().is_empty());
+}
+
+#[test]
+fn page_startup_missing_surface_logic_fails_before_presentation() {
+    let f = Fixture::with_hooks();
+    f.app.set_status(LxAppSessionStatus::Opened);
+    f.app.config().pages[1].path = "pages/missing.html".into();
+    let request = surface_request(&f.app, crate::SurfaceKind::Window);
+    let id = request.id.clone();
+    let error = f.app.open_surface(request).err().unwrap();
+    assert!(error.to_string().contains("pages/missing.html"), "{error}");
+    assert!(!f.app.has_surface(&id));
+    assert!(f.app.live_page_instances().is_empty());
+    assert_eq!(f.host.html_loads.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn page_startup_inline_service_never_queues_behind_its_opener() {
+    let f = Fixture::with_hooks();
+    f.app.set_status(LxAppSessionStatus::Opened);
+    let setup = f.host.defer_next_setup();
+    let opened = f
+        .app
+        .open_surface_from_logic(
+            surface_request(&f.app, crate::SurfaceKind::Window),
+            crate::WindowChrome::System,
+        )
+        .unwrap();
+    let page = f.app.surface_page(&opened.id).unwrap();
+    let app = f.app.clone();
+    let id = page.instance_id_string();
+    let instance = id.clone();
+    f.app
+        .executor
+        .run_in_logic(
+            f.app.clone(),
+            Box::new(move |ctx| {
+                tokio::task::spawn_local(async move {
+                    app.prepare_isolated_page_svc(&ctx, OTHER, &instance)
+                        .await
+                        .unwrap();
+                });
+            }),
+        )
+        .unwrap();
+    setup.try_recv().unwrap()();
+    assert_eq!(*f.host.outcomes.lock().unwrap(), [Ok(())]);
+    assert!(f.snapshots().contains_key(&id));
+    assert_eq!(f.creates.load(Ordering::SeqCst), 0);
+    f.app.close_pages_opened_by_logic();
+    assert_eq!(
+        *f.host.closed_surfaces.lock().unwrap(),
+        [(opened.id.clone(), "owner_closed".into())]
+    );
+    f.app.close_surface(&opened.id, "programmatic").unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn page_startup_slow_inline_service_still_has_a_deadline() {
+    let f = Fixture::new();
+    let page = f.pending_page(true);
+    let start = tokio::time::Instant::now();
+    let error = page.wait_page_svc_ready().await.unwrap_err();
+    assert!(error.contains("timed out"));
+    assert_eq!(start.elapsed(), Duration::from_secs(10));
+}
+
+#[tokio::test]
+async fn page_startup_isolated_wait_ends_on_disposal_or_session_close() {
+    for close_session in [false, true] {
+        let f = Fixture::new();
+        let page = f.pending_page(true);
+        let waiting = page.wait_page_svc_ready();
+        tokio::pin!(waiting);
+        assert!(futures::poll!(&mut waiting).is_pending());
+        if close_session {
+            f.app.session.cancel();
+            f.app.session.revive();
+        } else {
+            f.app
+                .dispose_page_instance(&page.instance_id(), crate::CloseReason::User)
+                .unwrap();
+        }
+        assert!(
+            tokio::time::timeout(Duration::from_secs(1), waiting)
+                .await
+                .unwrap()
+                .is_err()
+        );
+        assert_eq!(f.host.html_loads.load(Ordering::SeqCst), 0);
+    }
+}
+
 #[test]
 fn page_startup_isolated_failure_closes_its_hosting_surface() {
     use crate::lxapp::SurfaceRecord;
@@ -461,6 +707,7 @@ fn page_startup_isolated_failure_closes_its_hosting_surface() {
     let f = Fixture::new();
     let page = f.pending_page(true);
     let surface = SurfaceRecord {
+        opener: crate::lxapp::SurfaceOpener::Native(crate::lxapp::PageServiceCreator::Runtime),
         chrome: WindowChrome::default(),
         owner_page_instance_id: Some("owner".to_string()),
         content_page_instance_id: Some(page.instance_id_string()),
@@ -668,6 +915,236 @@ fn first_open_at_home_under(home_below: bool) -> Fixture {
         .expect("home did not open");
     f.app.current_page().unwrap().complete_test_document_load();
     f
+}
+
+#[test]
+fn page_startup_runtime_creates_the_tray_and_honours_the_launch_choice() {
+    use crate::lxapp::host_class::{HostClass, simulate};
+    use lingxia_platform::traits::prelude::*;
+    let _window = simulate(HostClass::Desktop);
+    let host = lingxia_platform::Platform::desktop();
+    let mut caps = host.capabilities();
+    caps.presentation.runtime_creates_first_page = true;
+    caps.presentation.runtime_activates_main =
+        lingxia_platform::traits::capabilities::MainActivation::Always;
+    let f = Fixture::start_on(
+        format!(
+            r#"
+        globalThis.__testLog = [];
+        __registerApp({{onLaunch() {{ return {{page: "other"}}; }} }});
+        __registerPage({PATH:?}, {{ data: {{}} }});
+        __registerPage({OTHER:?}, {{
+            data: {{}},
+            onLoad() {{ __testLog.push("load"); }},
+            onShow() {{ __testLog.push("show"); }},
+            onReady() {{ __testLog.push("ready"); }}
+        }});
+    "#
+        ),
+        false,
+        host.with_capabilities(caps),
+    );
+    let app = &f.app;
+    app.config().pages = [("home", PATH), ("other", OTHER)]
+        .map(|(name, path)| LxAppPageEntry {
+            name: name.into(),
+            path: path.into(),
+        })
+        .into();
+    crate::__private::declare_home_start(app, &crate::LxAppStartupOptions::new(PATH).start_only());
+    app.replace_host_mains(vec![]).unwrap();
+    assert!(!app.is_opened());
+    app.open(crate::LxAppStartupOptions::new("").start_only())
+        .unwrap();
+    assert!(app.is_opened());
+    assert!(app.surface_switcher_snapshot().items.is_empty());
+    let page = app.current_page().unwrap();
+    assert_eq!(page.path(), OTHER);
+    page.complete_test_document_load();
+    assert_eq!(f.observe().1, json!(["load"]));
+    app.notify_page_instance(&page.instance_id(), crate::PageInstanceEvent::Mounted)
+        .unwrap();
+    app.notify_page_instance(&page.instance_id(), crate::PageInstanceEvent::Visible)
+        .unwrap();
+    assert_eq!(f.observe().1, json!(["load", "show", "ready"]));
+}
+
+#[test]
+fn page_startup_tray_opens_before_the_first_click_and_only_shows_on_visibility() {
+    use crate::lxapp::host_class::{HostClass, simulate};
+    let _window = simulate(HostClass::Desktop);
+    let f = Fixture::with_app_on(
+        "onShow() { __testLog.push('app show'); }, onHide() { __testLog.push('app hide'); }",
+        lingxia_platform::Platform::desktop(),
+    );
+    let app = &f.app;
+    app.replace_host_mains(vec![]).unwrap();
+    let start = crate::LxAppStartupOptions::for_page(Some("other"), None)
+        .unwrap()
+        .start_only();
+    crate::__private::declare_home_start(app, &start);
+    app.ensure_app_service_running().unwrap();
+    app.ensure_app_launch_dispatched().unwrap();
+    assert!(!app.is_opened());
+    app.open(crate::LxAppStartupOptions::new("").start_only())
+        .unwrap();
+    let created = app
+        .create_page_instance(
+            crate::PageOwner::Scene(crate::SceneId("tray".into())),
+            crate::PageTarget::Path(OTHER.into()),
+            None,
+            crate::PresentationKind::Window,
+        )
+        .unwrap();
+    assert_eq!(created.resolved_path, OTHER);
+    let tray = app.current_page().unwrap();
+    tray.complete_test_document_load();
+    assert!(app.is_opened() && app.may_show());
+    assert_eq!(
+        futures::FutureExt::now_or_never(app.takes_pages()),
+        Some(true)
+    );
+    assert!(!app.is_shown() && !tray.is_visible());
+    assert_eq!(f.observe().1, json!([["other", "load", null]]));
+    assert!(
+        app.platform
+            .calls_to("request_lxapp_main_activation")
+            .is_empty()
+    );
+
+    let overlay = surface_request(app, crate::SurfaceKind::Overlay);
+    assert!(
+        app.open_surface(overlay.interaction(lingxia_surface::SurfaceInteraction::standard()))
+            .is_err()
+    );
+    let window = app
+        .open_surface(surface_request(app, crate::SurfaceKind::Overlay))
+        .unwrap();
+    app.close_surface(&window.id, "programmatic").unwrap();
+    let setup = f.host.defer_next_setup();
+    let window = app
+        .open_surface_from_logic(
+            surface_request(app, crate::SurfaceKind::Window),
+            crate::WindowChrome::System,
+        )
+        .unwrap();
+    app.close_pages_opened_by_logic();
+    assert_eq!(
+        *f.host.closed_surfaces.lock().unwrap(),
+        [(window.id.clone(), "owner_closed".into())]
+    );
+    let page = app.surface_page(&window.id).unwrap();
+    app.dispose_page_instance(&page.instance_id(), crate::CloseReason::OwnerClosed)
+        .unwrap();
+    app.close_surface(&window.id, "programmatic").unwrap();
+    setup.try_recv().unwrap()();
+    assert!(!app.is_shown());
+    let before = f.observe().1;
+    app.open(crate::LxAppStartupOptions::new("").set_link_url("https://example.com/".into()))
+        .unwrap();
+    assert_eq!(
+        app.platform.calls_to("request_lxapp_main_activation").len(),
+        1
+    );
+    assert!(app.surface_switcher_snapshot().items.is_empty());
+    assert!(!app.is_shown());
+    app.notify_page_instance(&tray.instance_id(), crate::PageInstanceEvent::Mounted)
+        .unwrap();
+    app.notify_page_instance(&tray.instance_id(), crate::PageInstanceEvent::Visible)
+        .unwrap();
+    assert!(app.is_shown() && tray.is_visible());
+    app.notify_page_instance(
+        &tray.instance_id(),
+        crate::PageInstanceEvent::Hidden {
+            reason: crate::CloseReason::Programmatic,
+        },
+    )
+    .unwrap();
+    assert!(!app.is_shown() && !tray.is_visible());
+    let after = f.observe().1;
+    assert_eq!(
+        &after.as_array().unwrap()[before.as_array().unwrap().len()..],
+        &[json!(["open"]), json!("app show"), json!("app hide")]
+    );
+}
+
+#[test]
+fn page_startup_tray_metrics_do_not_open_a_main_or_erase_the_declared_start() {
+    use crate::lxapp::host_class::{HostClass, simulate};
+    let _window = simulate(HostClass::Desktop);
+    for pick in [false, true] {
+        let f = Fixture::with_app_on("", lingxia_platform::Platform::desktop());
+        let app = &f.app;
+        let options =
+            crate::LxAppStartupOptions::for_page(Some("other"), Some(&json!({"id":"tray"})))
+                .unwrap()
+                .start_only();
+        crate::__private::declare_home_start(app, &options);
+        app.replace_host_mains(vec![]).unwrap();
+        app.set_surface_layout_metrics(1024., 0.);
+        app.set_surface_layout_metrics(360., 0.);
+        assert!(app.surface_switcher_snapshot().items.is_empty());
+        assert!(app.live_page_instances().is_empty());
+        assert_eq!(app.start_page().0, OTHER);
+        app.launch_gate
+            .launched(pick.then(|| r#"{"page":"home","params":{"id":"picked"}}"#.into()));
+        let show = || {
+            app.clone()
+                .opened_by_host(String::new(), app.session_id(), PageNamedBy::HostConfig)
+        };
+        let first = show();
+        assert_eq!(first, if pick { PATH } else { OTHER });
+        let page = app.current_page().unwrap();
+        page.complete_test_document_load();
+        let expected = if pick {
+            json!(["home", "load", "picked"])
+        } else {
+            json!(["other", "load", "tray"])
+        };
+        assert_eq!(f.observe().1, json!([expected]));
+        let next = app.create_page_for_entry(if pick { OTHER } else { PATH });
+        app.push_to_page_stack(&next).unwrap();
+        assert_eq!(show(), next.path());
+        assert_eq!(
+            app.current_page().unwrap().instance_id(),
+            next.instance_id()
+        );
+        assert_eq!(app.get_page_stack_size(), 2);
+        assert!(app.in_tray());
+        app.set_active_main();
+        assert!(!app.in_tray());
+        assert_eq!(app.surface_switcher_snapshot().items.len(), 1);
+        assert_eq!(show(), next.path());
+        assert_eq!(
+            app.current_page().unwrap().instance_id(),
+            next.instance_id()
+        );
+        assert_eq!(f.observe().1, json!([expected]));
+    }
+}
+
+#[test]
+fn page_startup_phone_width_still_seeds_the_main() {
+    use crate::lxapp::host_class::{HostClass, simulate};
+    let _window = simulate(HostClass::Mobile);
+    let f = Fixture::on_screen();
+    f.app.replace_host_mains(vec![]).unwrap();
+    f.app.set_surface_width(360.);
+    let snapshot = f.app.surface_switcher_snapshot();
+    assert_eq!(snapshot.items.len(), 1);
+    assert_eq!(snapshot.items[0].surface_id, f.app.appid);
+}
+
+#[test]
+fn page_startup_tray_start_resolves_the_name_again_after_a_manifest_change() {
+    let f = Fixture::with_hooks();
+    let options = crate::LxAppStartupOptions::for_page(Some("other"), None)
+        .unwrap()
+        .start_only();
+    crate::__private::declare_home_start(&f.app, &options);
+    assert_eq!(f.app.start_url(), OTHER);
+    f.app.config().pages[1].path = "pages/moved/index.html".into();
+    assert_eq!(f.app.start_url(), "pages/moved/index.html");
 }
 
 #[test]
@@ -1535,7 +2012,11 @@ impl Desktop {
 
     fn cover(&self) -> String {
         let (request, chrome) = (self.request("cover"), crate::WindowChrome::Full);
-        let opened = self.home.app.open_host_page_surface(request, chrome);
+        let opened = self.home.app.open_host_page_surface(
+            request,
+            chrome,
+            crate::lxapp::PageServiceCreator::Runtime,
+        );
         opened.unwrap().id
     }
 
@@ -1690,7 +2171,11 @@ fn page_startup_only_the_runtimes_own_float_covers_the_whole_window() {
 
     let cover = f
         .app
-        .open_host_page_surface(request("cover"), WindowChrome::Full)
+        .open_host_page_surface(
+            request("cover"),
+            WindowChrome::Full,
+            crate::lxapp::PageServiceCreator::Runtime,
+        )
         .unwrap();
     assert_eq!(cover.chrome, WindowChrome::Full);
     assert!(strip(&cover.id, HostClass::Desktop), "over the title bar");

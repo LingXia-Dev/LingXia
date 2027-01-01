@@ -1305,9 +1305,7 @@ async fn handle_service_message(
             ack_tx,
         } => {
             let result = if let Some(ctx) = current_ctx.as_ref() {
-                // A CreatePage for an older session can land on the recycled
-                // worker after its app context was replaced; like TerminatePage,
-                // drop it quietly instead of failing against the new context.
+                // A recycled worker cannot acknowledge setup for the old session.
                 let same_app = LxApp::from_ctx(ctx)
                     .map(|ctx_app| ctx_app.session.id == lxapp.session.id)
                     .unwrap_or(false);
@@ -1318,7 +1316,7 @@ async fn handle_service_message(
                     )
                     .with_appid(lxapp.appid.clone())
                     .with_path(path.clone());
-                    let _ = ack_tx.send(Ok(()));
+                    let _ = ack_tx.send(Err("page service belongs to a different session".into()));
                     return;
                 }
                 debug!(

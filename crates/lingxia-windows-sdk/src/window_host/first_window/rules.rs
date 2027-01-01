@@ -43,9 +43,29 @@ impl Awaited {
     }
 }
 
+#[cfg(any(feature = "runtime", test))]
+pub(super) fn launch_hosts(
+    mut held: Vec<isize>,
+    primary: impl FnOnce() -> Option<isize>,
+    popover: isize,
+) -> Vec<isize> {
+    if held.is_empty() {
+        held.extend(primary());
+    }
+    held.retain(|host| *host != popover);
+    held
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn launch_never_reveals_the_popover_even_as_primary() {
+        assert!(launch_hosts(vec![], || Some(7), 7).is_empty());
+        assert_eq!(launch_hosts(vec![7, 9], || None, 7), [9]);
+        assert_eq!(launch_hosts(vec![], || Some(9), 7), [9]);
+    }
 
     const BY_APP: u32 = 1;
     const BY_SHELL: u32 = 2;

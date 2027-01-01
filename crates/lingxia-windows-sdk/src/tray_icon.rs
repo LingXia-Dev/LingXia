@@ -67,8 +67,8 @@ struct TrayItem {
     action_kind: String,
     tooltip: String,
     icon_path: Option<PathBuf>,
-    #[cfg(not(feature = "browser-shell"))]
     window_size: Option<(i32, i32)>,
+    tray_root: bool,
 }
 
 #[derive(Debug)]
@@ -177,7 +177,11 @@ static EARLY_CHANGES: Mutex<Option<Vec<WindowsTrayChange>>> = Mutex::new(None);
 
 /// Whether this host declares a tray. From here on changes to it wait for the icon.
 pub(crate) fn await_install(asset_dir: &Path) -> bool {
-    let declared = matches!(tray_item_from_ui(asset_dir), Ok(Some(_)));
+    let item = tray_item_from_ui(asset_dir).ok().flatten();
+    let declared = item.is_some();
+    if let Some(item) = item.filter(|item| item.tray_root) {
+        let _ = POPOVER.set(item);
+    }
     if declared {
         *early_changes() = Some(Vec::new());
     }
@@ -622,7 +626,6 @@ fn tray_item_from_ui(asset_dir: &Path) -> Result<Option<TrayItem>, String> {
             .or(product_name_tooltip())
             .unwrap_or(surface_id)
             .to_string();
-        #[cfg(not(feature = "browser-shell"))]
         let window_size = surface_window_size(&ui, surface_id);
 
         return Ok(Some(TrayItem {
@@ -633,8 +636,8 @@ fn tray_item_from_ui(asset_dir: &Path) -> Result<Option<TrayItem>, String> {
             action_kind: action_kind.to_string(),
             tooltip,
             icon_path,
-            #[cfg(not(feature = "browser-shell"))]
             window_size,
+            tray_root: is_tray_root(&ui, surface_id),
         }));
     }
 
@@ -693,7 +696,15 @@ fn product_name_tooltip() -> Option<&'static str> {
     }
 }
 
-#[cfg(any(not(feature = "browser-shell"), test))]
+fn is_tray_root(ui: &serde_json::Value, id: &str) -> bool {
+    ui["launch"]["initialSurface"] == id
+        && ui["surfaces"].as_array().is_some_and(|surfaces| {
+            surfaces
+                .iter()
+                .any(|surface| surface["id"] == id && surface["role"] == "float")
+        })
+}
+
 fn surface_window_size(ui: &serde_json::Value, surface_id: &str) -> Option<(i32, i32)> {
     let size = ui
         .get("surfaces")
@@ -869,6 +880,9 @@ fn activate_tray_item() {
 }
 
 fn activate_tray_surface(item: &TrayItem) -> bool {
+    if item.tray_root {
+        return toggle_runtime_tray_window(item);
+    }
     #[cfg(feature = "browser-shell")]
     {
         crate::shell::handle_menu_bar_surface_action(
@@ -884,47 +898,160 @@ fn activate_tray_surface(item: &TrayItem) -> bool {
     }
 }
 
-#[cfg(not(feature = "browser-shell"))]
-fn toggle_runtime_tray_window(item: &TrayItem) -> bool {
-    let window = crate::window_host::tray_popover_window_handle()
-        .or_else(crate::window_host::primary_host_window_handle);
-    if let Some(window) = window {
-        if item.action_kind == "closeSurface" {
-            crate::window_host::hide_exclusive_tray_popover();
-            return crate::window_host::hide_host_window(window);
+static POPOVER: OnceLock<TrayItem> = OnceLock::new();
+
+pub(crate) fn popover_app_id() -> Option<&'static str> {
+    POPOVER.get().map(|item| item.app_id.as_str())
+}
+
+impl TrayItem {
+    fn popover_size_for(&self, appid: &str) -> Option<(i32, i32)> {
+        (self.tray_root && self.app_id == appid).then_some(self.window_size.unwrap_or((360, 420)))
+    }
+}
+
+fn has_main(app: &lxapp::LxApp) -> bool {
+    app.surface_switcher_snapshot().items.iter().any(|item| {
+        matches!(&item.content, lingxia_surface::SwitcherContentKind::Lxapp { app_id } if app_id == &app.appid)
+    })
+}
+
+pub(crate) fn owns_popover(appid: &str) -> bool {
+    POPOVER
+        .get()
+        .and_then(|item| item.popover_size_for(appid))
+        .is_some()
+        && !lxapp::try_get(appid).is_some_and(|app| has_main(&app))
+}
+
+#[derive(Default)]
+struct Popover {
+    pending: bool,
+    ready: Option<(isize, String)>,
+}
+
+impl Popover {
+    fn request(&mut self, action: &str, visible: bool) {
+        self.pending = match action {
+            "closeSurface" => false,
+            "toggleSurface" => !visible && !self.pending,
+            _ => true,
+        };
+    }
+
+    fn take_show(&mut self, window: isize, current: &str) -> bool {
+        self.ready
+            .as_ref()
+            .is_some_and(|(hwnd, page)| *hwnd == window && page == current)
+            && std::mem::take(&mut self.pending)
+    }
+}
+
+static PRESENTATION: std::sync::LazyLock<Mutex<Popover>> =
+    std::sync::LazyLock::new(Default::default);
+
+/// The native parent exists before the controller has been attached and laid out.
+pub(crate) fn popover_ready(window: isize, page: &str) {
+    PRESENTATION.lock().unwrap().ready = Some((window, page.into()));
+    show_if_ready();
+}
+
+fn show_if_ready() {
+    if !PRESENTATION.lock().unwrap().pending {
+        return;
+    }
+    if let Some(window) = crate::window_host::tray_popover_window_handle() {
+        crate::window_host::post_to_window_thread(
+            window,
+            Box::new(move || {
+                let Some(app) = POPOVER.get().and_then(|item| lxapp::try_get(&item.app_id)) else {
+                    return;
+                };
+                let Ok(page) = app.current_page() else { return };
+                if has_main(&app) {
+                    return;
+                }
+                let Some(frame) = popover_frame_at_icon() else {
+                    return;
+                };
+                let show = PRESENTATION
+                    .lock()
+                    .unwrap()
+                    .take_show(window, page.webtag().key());
+                if show {
+                    crate::window_host::show_popover_at_icon(window, frame);
+                }
+            }),
+        );
+    }
+}
+
+fn request_popover(action: &str) -> bool {
+    if let Some(app) = POPOVER.get().and_then(|item| lxapp::try_get(&item.app_id))
+        && has_main(&app)
+    {
+        *PRESENTATION.lock().unwrap() = Popover::default();
+        crate::window_host::hide_exclusive_tray_popover();
+        if action != "closeSurface" {
+            app.activate_main();
         }
-        if item.action_kind == "toggleSurface" && crate::window_host::host_window_is_visible(window)
+        return true;
+    }
+    // The open at launch may have failed, or the lxapp was closed since.
+    if action != "closeSurface"
+        && let Some(appid) = popover_app_id()
+        && !lxapp::try_get(appid).is_some_and(|app| app.is_opened())
+    {
+        request_panel("openSurface");
+        if let Err(error) = super::open_home_app_target(appid, None, None) {
+            *PRESENTATION.lock().unwrap() = Popover::default();
+            log::error!("Failed to open tray app {appid}: {error}");
+            return false;
+        }
+        return true;
+    }
+    request_panel(action)
+}
+
+// A restore can itself be answering the tray click that activated a main.
+pub(crate) fn restore_popover(appid: &str) -> bool {
+    owns_popover(appid) && request_panel("openSurface")
+}
+
+fn request_panel(action: &str) -> bool {
+    let visible = crate::window_host::tray_popover_window_handle()
+        .filter(|window| crate::window_host::host_window_is_visible(*window));
+    PRESENTATION
+        .lock()
+        .unwrap()
+        .request(action, visible.is_some());
+    if let Some(window) = visible
+        && matches!(action, "toggleSurface" | "closeSurface")
+    {
+        return crate::window_host::hide_host_window(window);
+    }
+    show_if_ready();
+    true
+}
+
+fn toggle_runtime_tray_window(item: &TrayItem) -> bool {
+    if item.tray_root {
+        return request_popover(&item.action_kind);
+    }
+    if let Some(window) = crate::window_host::primary_host_window_handle() {
+        if item.action_kind == "closeSurface"
+            || item.action_kind == "toggleSurface"
+                && crate::window_host::host_window_is_visible(window)
         {
             return crate::window_host::hide_host_window(window);
         }
-        if crate::window_host::tray_popover_window_handle() == Some(window) {
-            position_window_near_icon(window);
-        }
         return crate::window_host::restore_and_focus_host_window(window);
     }
-    if let Some((width, height)) = item.window_size {
-        lingxia::windows::set_default_window_size(width, height);
+    if item.action_kind == "closeSurface" {
+        return true;
     }
-    let options =
-        match lxapp::LxAppStartupOptions::for_page(item.page.as_deref(), item.query.as_ref()) {
-            Ok(options) => options.start_only(),
-            Err(error) => {
-                log::warn!("Windows tray could not build startup options: {error}");
-                return false;
-            }
-        };
-    match lxapp::open_lxapp(&item.app_id, options) {
-        Ok(_) => {
-            if let Some(window) = crate::window_host::tray_popover_window_handle()
-                .or_else(crate::window_host::primary_host_window_handle)
-            {
-                if crate::window_host::tray_popover_window_handle() == Some(window) {
-                    position_window_near_icon(window);
-                }
-                crate::window_host::restore_and_focus_host_window(window);
-            }
-            true
-        }
+    match super::open_home_app_target(&item.app_id, item.page.as_deref(), item.query.as_ref()) {
+        Ok(()) => true,
         Err(error) => {
             log::warn!("Windows tray could not open {}: {error}", item.app_id);
             false
@@ -1059,20 +1186,40 @@ fn show_tray_menu(hwnd: HWND) {
     }
 }
 
-fn position_window_near_icon(window: isize) {
-    let Some(icon) = icon_screen_rect().or_else(cursor_anchor_rect) else {
-        return;
-    };
-    crate::window_host::place_host_window_near_rect(window, icon);
+pub(crate) fn popover_frame_at_icon() -> Option<(i32, i32, i32, i32)> {
+    let anchor = icon_screen_rect().or_else(cursor_anchor_rect)?;
+    let item = POPOVER.get()?;
+    let size = item.popover_size_for(&item.app_id)?;
+    let monitor = unsafe { MonitorFromRect(&anchor, MONITOR_DEFAULTTONEAREST) };
+    let work = work_area_for_rect(anchor)?;
+    Some(frame_at_icon(
+        anchor,
+        work,
+        crate::window_host::monitor_dpi(monitor),
+        size,
+    ))
+}
+
+fn frame_at_icon(anchor: RECT, work: RECT, dpi: u32, size: (i32, i32)) -> (i32, i32, i32, i32) {
+    let pixels = |n| (f64::from(n) * f64::from(dpi) / 96.).round() as i32;
+    let (width, height) = fit_popover_size(work, pixels(size.0), pixels(size.1));
+    let (x, y) = popover_origin(anchor, work, width, height, pixels(8));
+    (x, y, width, height)
 }
 
 /// Place and show the exclusive-tray flyout next to the notify icon.
 pub(crate) fn show_tray_popover() -> bool {
-    let Some(window) = crate::window_host::tray_popover_window_handle() else {
+    if POPOVER.get().is_some() {
+        return request_popover("openSurface");
+    }
+    if !crate::window_host::is_exclusive_tray_host() {
+        return false;
+    }
+    let Some(mut item) = current_item() else {
         return false;
     };
-    position_window_near_icon(window);
-    crate::window_host::restore_and_focus_host_window(window)
+    item.action_kind = "openSurface".into();
+    toggle_runtime_tray_window(&item)
 }
 
 /// True when the cursor is on (or a few pixels around) the notify icon.
@@ -1242,8 +1389,8 @@ mod tests {
                     action_kind: "toggleSurface".into(),
                     tooltip: "App".into(),
                     icon_path: None,
-                    #[cfg(not(feature = "browser-shell"))]
                     window_size: None,
+                    tray_root: false,
                 },
             };
             *(super::TRAY_STATE.get_or_init(Default::default).lock()).unwrap() = Some(state);
@@ -1295,8 +1442,8 @@ mod tests {
                 action_kind: "toggleSurface".into(),
                 tooltip: "App".into(),
                 icon_path: Some(path.clone()),
-                #[cfg(not(feature = "browser-shell"))]
                 window_size: None,
+                tray_root: false,
             },
         };
         for size in [16, 24] {
@@ -1309,6 +1456,79 @@ mod tests {
         }
         super::destroy_icon(state.icon);
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn only_the_launch_float_owns_the_popover() {
+        let mut ui = json!({
+            "launch":{"initialSurface":"flyout", "openOnLaunch":false},
+            "surfaces":[{"id":"flyout","role":"float"},{"id":"other","role":"float"}]
+        });
+        assert!(super::is_tray_root(&ui, "flyout"));
+        assert!(!super::is_tray_root(&ui, "other"));
+        ui["surfaces"][0]["role"] = json!("main");
+        assert!(!super::is_tray_root(&ui, "flyout"));
+    }
+
+    #[test]
+    fn only_the_tray_app_gets_the_popover_size() {
+        let mut item = super::TrayItem {
+            surface_id: "float".into(),
+            app_id: "owner".into(),
+            page: None,
+            query: None,
+            action_kind: "toggleSurface".into(),
+            tooltip: String::new(),
+            icon_path: None,
+            window_size: Some((320, 420)),
+            tray_root: true,
+        };
+        assert_eq!(item.popover_size_for("guest"), None);
+        assert_eq!(item.popover_size_for("owner"), Some((320, 420)));
+        assert_eq!(item.popover_size_for("guest"), None);
+        item.tray_root = false;
+        assert_eq!(item.popover_size_for("owner"), None);
+    }
+
+    #[test]
+    fn clicks_wait_for_the_current_page_and_never_show_from_readiness_alone() {
+        let mut popover = super::Popover::default();
+        popover.request("toggleSurface", false);
+        assert!(!popover.take_show(5, "tray"));
+        popover.ready = Some((5, "tray".into()));
+        assert!(!popover.take_show(5, "redirect"));
+        popover.ready = Some((5, "redirect".into()));
+        assert!(popover.take_show(5, "redirect"));
+        assert!(!popover.take_show(5, "redirect"));
+        popover.request("toggleSurface", false);
+        assert!(popover.take_show(5, "redirect"));
+        popover.request("toggleSurface", false);
+        popover.request("toggleSurface", false);
+        assert!(!popover.take_show(5, "redirect"));
+    }
+
+    #[test]
+    fn a_popover_uses_the_icons_monitor_and_rescales_from_the_declaration() {
+        let work = RECT {
+            left: -1920,
+            top: 0,
+            right: 0,
+            bottom: 1040,
+        };
+        let icon = RECT {
+            left: -64,
+            top: 1040,
+            right: -32,
+            bottom: 1080,
+        };
+        assert_eq!(
+            super::frame_at_icon(icon, work, 144, (320, 420)),
+            (-480, 398, 480, 630)
+        );
+        assert_eq!(
+            super::frame_at_icon(icon, work, 96, (320, 420)),
+            (-320, 612, 320, 420)
+        );
     }
 
     #[test]

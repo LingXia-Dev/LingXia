@@ -311,6 +311,25 @@ async fn a_page_native_code_opened_goes_on_with_the_new_logic() {
     assert!(app.runtime_surface_info().is_empty());
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn restarting_with_two_flows_leaves_the_native_caller_its_result() {
+    let app = home().await;
+    let mut sign_in = opens_sign_in().await;
+    app.eval_logic("void requirePlugin('account').then(account => account.confirm())".into())
+        .await
+        .unwrap();
+    let confirm = until("the second flow opens", async || float(&app)).await;
+    assert_eq!(calls(&confirm, "greet").await, Ok(json!("hello")));
+
+    app.cold_restart_and_wait().await.unwrap();
+    assert!(lxapp::find_page_by_instance_id(&confirm).is_none());
+    calls(sign_in.page_instance_id(), "finish").await.unwrap();
+    assert_eq!(
+        ends(&mut sign_in).await,
+        PluginPageResult::Ok(json!({"signedIn": true}))
+    );
+}
+
 /// It hears of the restart by its flow, closes the page and opens it anew at once.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_opener_that_starts_over_at_once_is_served_by_the_new_logic() {

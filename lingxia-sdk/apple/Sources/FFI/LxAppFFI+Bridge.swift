@@ -271,6 +271,7 @@ extension LxApp {
         guard !appId.isEmpty else { return }
         dispatchOnMain {
             #if os(macOS)
+            if LxAppMacAppUIRuntime.active?.activateTray(for: appId) == true { return }
             LxAppLayoutReconciler.requestLxappMainActivation(
                 appId: appId, raiseHost: true, newlyShown: newly_shown)
             #endif

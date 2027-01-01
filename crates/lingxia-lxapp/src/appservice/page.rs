@@ -2272,16 +2272,9 @@ impl LxApp {
                     format!("PageInstance not found: {page_instance_id}"),
                 ))
             })?;
-        // A scene-owned surface reuses the canonical instance at that path,
-        // whose setup creates the service through the worker ack and waits for
-        // nothing. Creating it here too would register a second service for
-        // the same instance and orphan the bindings of the first.
-        if !page.is_isolated() {
-            return Ok(());
-        }
-        PageSvc::create_in_ctx(ctx, path, Some(page_instance_id)).await?;
-        page.mark_page_svc_ready();
-        Ok(())
+        let result = PageSvc::create_in_ctx(ctx, path, Some(page_instance_id)).await;
+        page.finish_isolated_service(result.as_ref().map(|_| ()).map_err(ToString::to_string));
+        result
     }
 
     pub async fn get_page_in_ctx_by_instance_id(

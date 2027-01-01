@@ -939,13 +939,20 @@ pub(crate) fn open_home_app_with_target(
     page: Option<&str>,
     query: Option<&serde_json::Value>,
 ) -> Result<(), String> {
+    let options = LxAppStartupOptions::for_page(page, query)?.start_only();
+    let previous = shell_owner_appid();
     set_shell_owner_appid(appid);
     #[cfg(feature = "terminal-runtime")]
     if lingxia_host_config::terminal_enabled() {
         super::terminal_panel::ensure_configuration_loaded();
     }
-    let options = LxAppStartupOptions::for_page(page, query)?.start_only();
-    let app = lxapp::open_lxapp(appid, options).map_err(|err| err.to_string())?;
+    let app = lxapp::open_lxapp(appid, options).map_err(|err| {
+        // The shell stays with the lxapp that runs.
+        if let Some(previous) = previous {
+            set_shell_owner_appid(&previous);
+        }
+        err.to_string()
+    })?;
     // A restarted lxapp cannot reuse browser WebViews attached to its previous
     // session. Persistent pins remain in the bookmark store and reopen cleanly.
     // If the presented tab is among the pruned, the tabs-changed handler drops
@@ -5153,19 +5160,20 @@ fn handle_chrome_event(appid: &str, event: WindowsChromeCommand) {
             // a strip tap that does not change the selected index.
             #[cfg(feature = "shell-chrome")]
             dismiss_owner_tabbar_overflow(appid);
-            // Clear browser presentation state without restoring the saved
-            // lxapp first. That restore target may be an older tab page; showing
-            // it before SwitchTab presents the requested page creates a very
-            // visible old-page -> target-page flicker.
-            let returning_from_browser = clear_browser_presentation();
-            let switching_main = active_main_lxapp_id().as_deref() != Some(appid);
-            if switching_main {
-                app.set_active_main();
+            let (returning_from_browser, switching_main) = if crate::tray_icon::owns_popover(appid)
+            {
+                (false, false)
             } else {
-                // A sidebar tab of the main already showing is still an intent
-                // to see main: a maximized aside goes back to its dock first.
-                app.restore_shell_maximized_slot();
-            }
+                // Restoring the saved browser page first would flash the previous tab.
+                let returning = clear_browser_presentation();
+                let switching = active_main_lxapp_id().as_deref() != Some(appid);
+                if switching {
+                    app.set_active_main();
+                } else {
+                    app.restore_shell_maximized_slot();
+                }
+                (returning, switching)
+            };
             prime_tabbar_selection(&app, index);
             let _ = app.on_lxapp_event(LxAppUiEventType::TabBarClick, index.to_string());
             if (returning_from_browser || switching_main) && !present_current_lxapp_main(&app) {

@@ -1985,6 +1985,7 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
     /// `openSync` completes.
     func mountLxAppMainProvider(appId: String) {
         guard appId != pendingInitialMain else { return }
+        LxAppMacAppUIRuntime.active?.detachIndependentPanel(for: appId)
         // Attach via the shared presentMain machinery. switchToTab created the VC
         // (and its page instance) before driving setActiveMain, so the common
         // case finds it ready; fall back to ensureViewController for any
@@ -2356,6 +2357,10 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
         } else {
             // Runtime-driven close (e.g. restart): ack so the close-wait completes.
             _ = onLxappClosed(appId, sessionId)
+        }
+
+        if !suppressAutoReopen {
+            LxAppMacAppUIRuntime.active?.detachIndependentPanel(for: appId)
         }
 
         // Clear the main ref too, else the rebuilt VC after a restart is treated

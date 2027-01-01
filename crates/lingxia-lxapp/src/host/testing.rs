@@ -231,7 +231,7 @@ impl TestStore {
         let app = crate::try_get(appid)
             .ok_or_else(|| lingxia_error::Error::not_found(appid.to_string()))?;
         let page = app.current_page()?;
-        Self::make_logic(&app, &page).await?;
+        Self::make_logic(&page).await?;
         page.complete_test_document_load();
         Ok(())
     }
@@ -247,23 +247,16 @@ impl TestStore {
         };
         for page in pages {
             if page.test_view_waits() {
-                Self::make_logic(&app, &page).await?;
+                Self::make_logic(&page).await?;
                 page.complete_test_view();
             }
         }
         Ok(())
     }
 
-    async fn make_logic(app: &Arc<LxApp>, page: &PageInstance) -> lingxia_error::Result<()> {
-        let (ack, made) = tokio::sync::oneshot::channel();
-        app.executor.create_page_svc_with_ack(
-            Arc::clone(app),
-            page.path(),
-            Some(page.instance_id_string()),
-            ack,
-        )?;
-        made.await
-            .unwrap_or_else(|gone| Err(gone.to_string()))
+    async fn make_logic(page: &PageInstance) -> lingxia_error::Result<()> {
+        page.wait_page_svc_ready()
+            .await
             .map_err(lingxia_error::Error::internal)
     }
 
@@ -278,8 +271,12 @@ impl TestStore {
             dismiss: crate::FloatDismiss::Manual,
             modal: true,
         });
-        app.open_host_page_surface(request, crate::WindowChrome::Full)
-            .map(|surface| surface.id)
+        app.open_host_page_surface(
+            request,
+            crate::WindowChrome::Full,
+            crate::lxapp::PageServiceCreator::Runtime,
+        )
+        .map(|surface| surface.id)
     }
 
     /// Moves `appid` to opening, as an open does once it holds the presentation lock.

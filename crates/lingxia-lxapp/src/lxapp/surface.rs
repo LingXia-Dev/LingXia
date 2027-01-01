@@ -45,6 +45,8 @@ pub(crate) struct WindowSurfaceController {
     native_declarations: std::sync::Mutex<HashMap<String, NativeSurfaceDeclaration>>,
     /// The page the host configuration declares for the lxapp of a main, by its appid.
     declared_starts: std::sync::Mutex<HashMap<String, String>>,
+    /// The launch surface can exist without a main. Resolve its name in each installed version.
+    home_starts: std::sync::Mutex<HashMap<String, crate::LxAppStartupOptions>>,
     managed_surface_serializers: ManagedSurfaceSerializers,
     platform: std::sync::Arc<Platform>,
     next_native_surface_id: AtomicU64,
@@ -316,6 +318,18 @@ fn shell_slot_kind(kind: &str) -> Option<lingxia_surface::SlotKind> {
     }
 }
 
+pub(crate) fn declare_start(
+    platform: &std::sync::Arc<Platform>,
+    appid: &str,
+    options: crate::LxAppStartupOptions,
+) {
+    window_controller(PRIMARY_WINDOW, platform)
+        .home_starts
+        .lock()
+        .unwrap()
+        .insert(appid.into(), options);
+}
+
 pub(crate) fn window_controller(
     window_id: &str,
     runtime: &std::sync::Arc<Platform>,
@@ -329,6 +343,7 @@ pub(crate) fn window_controller(
                 manager: std::sync::Mutex::new(lingxia_surface::SurfaceManager::unmeasured(700.0)),
                 native_declarations: std::sync::Mutex::new(HashMap::new()),
                 declared_starts: Default::default(),
+                home_starts: Default::default(),
                 managed_surface_serializers: ManagedSurfaceSerializers::default(),
                 platform: runtime.clone(),
                 next_native_surface_id: AtomicU64::new(1),
@@ -868,6 +883,15 @@ impl WindowSurfaceController {
 
     fn contains(&self, id: &str) -> bool {
         self.manager.lock().unwrap().graph().get(id).is_some()
+    }
+
+    fn has_root_main(&self) -> bool {
+        self.manager
+            .lock()
+            .unwrap()
+            .graph()
+            .root_main_id()
+            .is_some()
     }
 
     fn is_root_main(&self, id: &str) -> bool {
@@ -1604,20 +1628,23 @@ impl WindowSurfaceController {
     /// aside admission, seeding the root main if absent. Commits whenever the
     /// render plan changes; returns whether the adaptive size class flipped.
     fn set_width(&self, width: f64, root_main: lingxia_surface::Surface) -> bool {
-        self.set_layout_metrics(width, None, root_main)
+        self.set_layout_metrics(width, None, Some(root_main))
     }
 
     fn set_layout_metrics(
         &self,
         width: f64,
         sidebar_width: Option<f64>,
-        root_main: lingxia_surface::Surface,
+        root_main: Option<lingxia_surface::Surface>,
     ) -> bool {
         let (class_changed, plan_changed) = {
             let mut manager = self.manager.lock().unwrap();
             let before = manager.presentation_plan();
             let mut seeded = false;
-            if manager.graph().mains().is_empty() && !is_registered_owner(&root_main.id) {
+            if let Some(root_main) = root_main
+                && manager.graph().mains().is_empty()
+                && !is_registered_owner(&root_main.id)
+            {
                 manager.open(root_main);
                 seeded = true;
             }
@@ -2186,11 +2213,30 @@ pub struct LxAppRuntimeSurfaceInfo {
     pub role: &'static str,
 }
 
+// Native flows can mount on the worker and still outlive its context.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum SurfaceOpener {
+    Native(PageServiceCreator),
+    #[cfg(feature = "js-appservice")]
+    Logic,
+}
+
+impl SurfaceOpener {
+    fn creator(self) -> PageServiceCreator {
+        match self {
+            Self::Native(creator) => creator,
+            #[cfg(feature = "js-appservice")]
+            Self::Logic => PageServiceCreator::Logic,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct SurfaceRecord {
     /// Window decoration, so the page-chrome layout can publish the drag
     /// strip's height to the page hosted inside.
     pub chrome: WindowChrome,
+    pub opener: SurfaceOpener,
     pub owner_page_instance_id: Option<String>,
     /// The page instance hosted inside this surface (when content is a page).
     /// Used to close the surface when its inner page is disposed (e.g. SDK
@@ -2217,6 +2263,8 @@ impl SurfaceRecord {
 }
 
 impl LxApp {
+    /// An overlay page with role Main joins the switcher if it has a root, else gets its own window.
+    /// A page can still fail after success. Setup failures are logged and close the surface.
     pub fn open_surface(
         &self,
         request: PageSurfaceRequest,
@@ -2233,12 +2281,36 @@ impl LxApp {
         request: PageSurfaceRequest,
         chrome: WindowChrome,
     ) -> Result<PageSurface, lingxia_error::Error> {
+        self.open_page_surface(
+            request,
+            chrome,
+            SurfaceOpener::Native(PageServiceCreator::Runtime),
+        )
+    }
+
+    /// The opener will create the service inline on this app's Logic worker.
+    #[cfg(feature = "js-appservice")]
+    #[doc(hidden)]
+    pub fn open_surface_from_logic(
+        &self,
+        request: PageSurfaceRequest,
+        chrome: WindowChrome,
+    ) -> Result<PageSurface, lingxia_error::Error> {
+        self.open_page_surface(request, chrome, SurfaceOpener::Logic)
+    }
+
+    fn open_page_surface(
+        &self,
+        request: PageSurfaceRequest,
+        chrome: WindowChrome,
+        opener: SurfaceOpener,
+    ) -> Result<PageSurface, lingxia_error::Error> {
         // On a float `Full` is the runtime's own: it covers the host's window.
         let chrome = match request.kind {
             SurfaceKind::Window => chrome,
             SurfaceKind::Overlay => WindowChrome::default(),
         };
-        self.open_surface_with_web_content(request, chrome, None, self.owner_in_front())
+        self.open_surface_with_web_content(request, chrome, None, self.owner_in_front(), opener)
     }
 
     /// Show a live main-area browser tab in the side panel, at the panel's
@@ -2273,6 +2345,7 @@ impl LxApp {
             WindowChrome::default(),
             Some(tab_id.to_string()),
             self.owner_in_front(),
+            SurfaceOpener::Native(PageServiceCreator::Runtime),
         )
     }
 
@@ -2292,12 +2365,14 @@ impl LxApp {
         &self,
         request: PageSurfaceRequest,
         chrome: WindowChrome,
+        creator: PageServiceCreator,
     ) -> Result<PageSurface, lingxia_error::Error> {
         self.open_surface_with_web_content(
             request,
             chrome,
             None,
             lingxia_surface::SurfaceOwner::Host,
+            SurfaceOpener::Native(creator),
         )
     }
 
@@ -2320,6 +2395,47 @@ impl LxApp {
         chrome: WindowChrome,
         browser_tab_id: Option<String>,
         owner: lingxia_surface::SurfaceOwner,
+        opener: SurfaceOpener,
+    ) -> Result<PageSurface, lingxia_error::Error> {
+        let opened =
+            self.present_surface_content(request, chrome, browser_tab_id, owner, opener)?;
+        if let Some(id) = opened.page_instance_id.as_deref() {
+            let Some(page) = self.get_page_by_instance_id_str(id) else {
+                // Setup can fail while the platform is still creating the window.
+                let _ = self
+                    .platform
+                    .close_surface(&self.appid, &opened.id, "failed");
+                self.forget_surface(&opened.id);
+                return Err(lingxia_error::Error::internal(
+                    "surface page closed during presentation",
+                ));
+            };
+            if opener.creator() == PageServiceCreator::Runtime
+                && self
+                    .platform
+                    .capabilities()
+                    .presentation
+                    .runtime_reports_page_visible
+            {
+                page.on_webview_ready(|outcome| {
+                    if let crate::PageWebViewAwait::Ready(page) = outcome {
+                        let _ = page
+                            .owning_lxapp()
+                            .notify_page_instance(&page.instance_id(), PageInstanceEvent::Visible);
+                    }
+                });
+            }
+        }
+        Ok(opened)
+    }
+
+    fn present_surface_content(
+        &self,
+        request: PageSurfaceRequest,
+        chrome: WindowChrome,
+        browser_tab_id: Option<String>,
+        owner: lingxia_surface::SurfaceOwner,
+        opener: SurfaceOpener,
     ) -> Result<PageSurface, lingxia_error::Error> {
         if !self.may_show() {
             return Err(
@@ -2335,23 +2451,24 @@ impl LxApp {
             ));
         }
 
+        let own_window = request.kind == SurfaceKind::Window
+            || (request.role == lingxia_surface::Role::Main
+                && matches!(&request.target, PageSurfaceTarget::Page(_))
+                && !window_controller(PRIMARY_WINDOW, &self.platform).has_root_main());
         let interaction = request.interaction.unwrap_or_else(|| {
-            if request.kind == SurfaceKind::Window {
+            if own_window {
                 lingxia_surface::SurfaceInteraction::window()
             } else {
                 lingxia_surface::SurfaceInteraction::standard()
             }
         });
-        validate_surface_interaction(request.kind, interaction)?;
-
-        // A window-kind surface is a bare standalone window (no sidebar / shell
-        // chrome). It is NOT part of the main window's adaptive layout, so it
-        // must bypass the per-window surface graph / reconciler entirely.
-        if request.kind == SurfaceKind::Window {
+        if own_window {
+            validate_surface_interaction(SurfaceKind::Window, interaction)?;
             refuse_registered_owner(&self.appid)?;
-            return self.open_window_surface(id, request, interaction, chrome);
+            return self.open_window_surface(id, request, interaction, chrome, opener);
         }
 
+        validate_surface_interaction(request.kind, interaction)?;
         let owner_pid = match &owner {
             lingxia_surface::SurfaceOwner::Page {
                 page_instance_id, ..
@@ -2370,13 +2487,12 @@ impl LxApp {
                     .and_then(PageInstanceId::parse)
                     .map(PageOwner::Page)
                     .unwrap_or_else(|| PageOwner::Scene(SceneId("system".to_string())));
-                let isolated = !matches!(owner, lingxia_surface::SurfaceOwner::Lxapp { .. });
-                let created = self.create_page_instance_with_isolation(
+                let created = self.create_isolated_page_instance(
                     page_owner,
                     target,
                     request.query,
                     presentation_kind,
-                    isolated,
+                    opener.creator(),
                 )?;
                 (
                     created.resolved_path.clone(),
@@ -2458,6 +2574,7 @@ impl LxApp {
                 id.clone(),
                 SurfaceRecord {
                     chrome,
+                    opener,
                     owner_page_instance_id: owner_pid.clone(),
                     content_page_instance_id,
                     content,
@@ -2601,6 +2718,7 @@ impl LxApp {
         request: PageSurfaceRequest,
         interaction: lingxia_surface::SurfaceInteraction,
         chrome: WindowChrome,
+        opener: SurfaceOpener,
     ) -> Result<PageSurface, lingxia_error::Error> {
         let owner_page_instance_id = self.current_page().ok().map(|page| page.instance_id());
         let owner = owner_page_instance_id
@@ -2609,11 +2727,12 @@ impl LxApp {
             .unwrap_or_else(|| PageOwner::Scene(SceneId("system".to_string())));
         let (path, page_instance_id, content, page_path) = match request.target {
             PageSurfaceTarget::Page(target) => {
-                let created = self.create_page_instance(
+                let created = self.create_isolated_page_instance(
                     owner,
                     target,
                     request.query,
                     PresentationKind::Window,
+                    opener.creator(),
                 )?;
                 (
                     created.resolved_path.clone(),
@@ -2640,6 +2759,7 @@ impl LxApp {
                 id.clone(),
                 SurfaceRecord {
                     chrome,
+                    opener,
                     owner_page_instance_id: owner_pid,
                     content_page_instance_id,
                     content,
@@ -3125,8 +3245,7 @@ impl LxApp {
             && previous_appid != self.appid
             && let Some(previous) = try_get(&previous_appid)
         {
-            let args = crate::lifecycle::AppServiceEventReason::SwitchAway.to_args();
-            let _ = previous.appservice_notify(AppServiceEvent::OnHide, Some(args));
+            previous.switch_away();
             if let Some(manager) = get_lxapps_manager() {
                 manager.make_current(&self.appid);
             }
@@ -3148,7 +3267,9 @@ impl LxApp {
         }
         self.platform
             .request_lxapp_main_activation(&self.appid, newly_shown);
-        self.set_active_main_in_graph();
+        if !self.in_tray() {
+            self.set_active_main_in_graph();
+        }
     }
 
     /// Whether a desktop window's main area shows this lxapp.
@@ -3359,7 +3480,6 @@ impl LxApp {
 
         let previous_appid = get_current_lxapp().0;
         if let Some(manager) = get_lxapps_manager() {
-            manager.remove_from_stack(&self.appid);
             manager.push_lxapp_stack(self.appid.clone());
         }
 
@@ -3387,8 +3507,7 @@ impl LxApp {
             && previous_appid != self.appid
             && let Some(previous) = try_get(&previous_appid)
         {
-            let args = crate::lifecycle::AppServiceEventReason::SwitchAway.to_args();
-            let _ = previous.appservice_notify(AppServiceEvent::OnHide, Some(args));
+            previous.switch_away();
         }
         Ok(())
     }
@@ -3446,7 +3565,6 @@ impl LxApp {
         if let Some(manager) = get_lxapps_manager() {
             manager.remove_from_stack(&self.appid);
             if let Some(successor) = &successor {
-                manager.remove_from_stack(successor);
                 manager.push_lxapp_stack(successor.clone());
             }
         }
@@ -3483,17 +3601,29 @@ impl LxApp {
         window_controller(PRIMARY_WINDOW, &self.platform).replace_host_mains(registrations)
     }
 
-    pub(crate) fn set_declared_start(&self, url: String) {
-        let controller = window_controller(PRIMARY_WINDOW, &self.platform);
-        let mut starts = controller.declared_starts.lock().unwrap();
-        starts.insert(self.appid.clone(), url);
-    }
-
-    /// The page the host configuration declares this lxapp to start at as a main.
     pub(crate) fn declared_start(&self) -> Option<String> {
         let controller = window_controller(PRIMARY_WINDOW, &self.platform);
-        let starts = controller.declared_starts.lock().unwrap();
-        starts.get(&self.appid).cloned()
+        if let Some(url) = controller
+            .declared_starts
+            .lock()
+            .unwrap()
+            .get(&self.appid)
+            .cloned()
+        {
+            return Some(url);
+        }
+        let options = controller
+            .home_starts
+            .lock()
+            .unwrap()
+            .get(&self.appid)
+            .cloned()?;
+        options
+            .resolved_url(self)
+            .map_err(|error| {
+                crate::warn!("Invalid declared home page: {error}").with_appid(self.appid.clone());
+            })
+            .ok()
     }
 
     pub fn open_host_main(
@@ -3582,10 +3712,26 @@ impl LxApp {
         }
     }
 
+    /// On desktop the home start belongs to the root float. A main can take over its stack.
+    pub(crate) fn in_tray(&self) -> bool {
+        if !self.has_desktop_window() {
+            return false;
+        }
+        let window = window_controller(PRIMARY_WINDOW, &self.platform);
+        if !window.home_starts.lock().unwrap().contains_key(&self.appid) {
+            return false;
+        }
+        !window.manager.lock().unwrap().graph().surfaces().iter().any(|surface| {
+            surface.role == lingxia_surface::Role::Main
+                && matches!(&surface.content, lingxia_surface::SurfaceContent::Lxapp { app_id, .. } if app_id == &self.appid)
+        })
+    }
+
     /// Open as a main of a desktop window. The macOS host brings the mains it declares up itself,
     /// home among them, with no open that claims a region.
     pub(crate) fn is_desktop_main(&self) -> bool {
         self.has_desktop_window()
+            && !self.in_tray()
             && match self.current_open_region() {
                 Some(region) => region == LxAppOpenRegion::Main,
                 None => {
@@ -4214,12 +4360,13 @@ impl LxApp {
     }
 
     /// Atomically report window and sidebar widths so admission never
-    /// publishes a plan calculated with one stale metric.
+    /// publishes a plan calculated with one stale metric. A desktop can
+    /// measure its hidden shell before any main is opened.
     pub fn set_surface_layout_metrics(&self, width: f64, sidebar_width: f64) -> bool {
         window_controller(PRIMARY_WINDOW, &self.platform).set_layout_metrics(
             width,
             Some(sidebar_width),
-            self.root_main_node(),
+            None,
         )
     }
 
@@ -4439,7 +4586,8 @@ impl LxApp {
     /// and frees the slot of a plugin page still on its way. A page native code opened stays.
     pub(crate) fn close_pages_opened_by_logic(&self) {
         let ids = self.surface_ids(|record| {
-            record.owner_page_instance_id.is_some() && record.content_page_instance_id.is_some()
+            !matches!(record.opener, SurfaceOpener::Native(_))
+                && record.content_page_instance_id.is_some()
         });
         self.close_surfaces(ids, CloseReason::OwnerClosed);
         self.active_plugin_flow

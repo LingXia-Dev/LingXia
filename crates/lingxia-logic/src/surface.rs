@@ -2865,7 +2865,7 @@ async fn open_surface(
     let (closed_tx, closed_rx) = oneshot::channel::<JSSurfaceClosed>();
     register_closed_sender(requested_surface_id.clone(), closed_tx);
     let opened_surface = lxapp
-        .open_surface_with_chrome(request, chrome)
+        .open_surface_from_logic(request, chrome)
         .map_err(|err| {
             unregister_closed_sender(&requested_surface_id);
             let code = match surface_code_for(&err) {

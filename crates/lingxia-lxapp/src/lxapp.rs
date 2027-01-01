@@ -66,6 +66,7 @@ mod logic_lease;
 #[cfg(feature = "js-appservice")]
 pub use logic_lease::LogicLease;
 pub use page_instance_host::ModalPickerGuard;
+pub(crate) use page_instance_host::PageServiceCreator;
 #[cfg(not(feature = "js-appservice"))]
 mod logic_lease {
     #[derive(Default)]
@@ -189,8 +190,6 @@ pub use runtime_registry::{
     PageWebView, await_page_webview, await_page_webview_then, find_page_by_instance_id,
     find_page_by_webtag, get_platform, theme_for, try_get,
 };
-#[cfg(all(test, feature = "js-appservice"))]
-pub(crate) use surface::SurfaceRecord;
 #[cfg(feature = "webview")]
 pub(crate) use surface::view_surface_context_script_for;
 pub use surface::{
@@ -201,7 +200,9 @@ pub use surface::{
     register_surface_context_observer, register_surface_context_snapshot,
     register_surface_visibility_observer, someone_looks_on,
 };
-pub(crate) use surface::{SurfaceRecords, view_surface_context_snapshot};
+#[cfg(all(test, feature = "js-appservice"))]
+pub(crate) use surface::{SurfaceOpener, SurfaceRecord};
+pub(crate) use surface::{SurfaceRecords, declare_start, view_surface_context_snapshot};
 pub use surface_retention::release_retained_surfaces;
 use version::Version;
 
@@ -1486,17 +1487,23 @@ impl LxApps {
         }
     }
 
-    /// Pushes an app onto the back of the navigation stack.
-    /// This signifies that it is the most recently used app.
-    /// If the stack is already at full capacity, the operation is aborted and a warning is logged.
     pub(crate) fn push_lxapp_stack(&self, appid: String) {
+        self.place_on_stack(appid, false);
+    }
+
+    pub(crate) fn place_on_stack(&self, appid: String, tray: bool) {
         let max = get_num_workers();
         if is_registered_owner(&appid) {
             return;
         }
         if let Ok(mut stack) = self.lxapp_stack.lock() {
+            stack.retain(|id| id != &appid);
             if stack.len() < max {
-                stack.push_back(appid);
+                if tray {
+                    stack.push_front(appid);
+                } else {
+                    stack.push_back(appid);
+                }
             } else {
                 warn!(
                     "LxApp navigation stack is full (capacity: {}). Cannot push app: {}",
@@ -1520,7 +1527,6 @@ impl LxApps {
         if is_registered_owner(appid) || !self.lxapps.contains_key(appid) {
             return false;
         }
-        self.remove_from_stack(appid);
         self.push_lxapp_stack(appid.to_string());
         true
     }
@@ -2508,38 +2514,17 @@ impl LxApp {
             }
             self.set_status(LxAppSessionStatus::Opened);
         }
-        let created = self.create_page_instance_with_isolation(
+        let created = self.create_isolated_page_instance(
             PageOwner::Scene(SceneId(BROWSER_START_SCENE.to_string())),
             PageTarget::Path(entry),
             query.map(PageQueryInput::Params),
             PresentationKind::Overlay,
-            true,
+            PageServiceCreator::Runtime,
         )?;
         let page_instance_id = created.page_instance_id.to_string();
         let page = self
             .get_page_by_instance_id_str(&page_instance_id)
             .ok_or_else(|| lingxia_error::Error::internal("start page vanished as it was made"))?;
-        // No opener's Logic makes this page's service, as `lx.nav.go` does for a window; the
-        // worker makes it, and the page's setup waits for it.
-        let (ack_tx, ack_rx) = oneshot::channel::<Result<(), String>>();
-        self.executor.create_page_svc_with_ack(
-            self.clone_arc(),
-            page.path().to_string(),
-            Some(page_instance_id.clone()),
-            ack_tx,
-        )?;
-        let ready = page.clone();
-        let instance = created.page_instance_id.clone();
-        std::mem::drop(crate::executor::spawn(async move {
-            let failure = match ack_rx.await {
-                Ok(Ok(())) => return ready.mark_page_svc_ready(),
-                Ok(Err(error)) => error,
-                Err(_) => "dropped before it was made".to_string(),
-            };
-            // Gone at once, so the host falls back now rather than after its wait.
-            warn!("start page service failed, so the start page is disposed: {failure}");
-            let _ = runtime_ops::dispose_page_instance(&instance, crate::CloseReason::Programmatic);
-        }));
         page.dispatch_lifecycle_event(crate::lifecycle::PageLifecycleEvent::OnLoad);
         Ok(Some(BrowserStartInstance {
             webtag: page.webtag().key().to_string(),
@@ -5417,6 +5402,9 @@ impl LxApp {
         }
         self.ensure_app_launch_dispatched()?;
         if self.is_opened() && self.is_shown() {
+            if self.in_tray() {
+                return self.tell_app_service(AppServiceEvent::OnShow, None, false);
+            }
             self.appservice_notify(
                 AppServiceEvent::OnShow,
                 Some(crate::lifecycle::AppServiceEventReason::Open.to_args()),
@@ -5687,6 +5675,17 @@ impl LxApp {
             false
         };
 
+        if removed && page.is_isolated() {
+            let surface = self.surface_of_page(&id);
+            let surface = surface.as_deref().unwrap_or("pending");
+            error!(
+                "Surface setup failed surface={surface} app={} page={}: {error}",
+                self.appid,
+                page.path()
+            )
+            .with_appid(self.appid.clone())
+            .with_path(page.path());
+        }
         self.close_surfaces_hosting(&page.instance_id(), CloseReason::Programmatic);
         page.cancel_bridge_work();
         #[cfg(feature = "webview")]
@@ -5822,7 +5821,7 @@ impl LxApp {
         let names_page = !options.path.is_empty() || options.page.is_some();
         let open = self.is_opened() && self.current_page().is_ok();
         let opening = self.status() == LxAppSessionStatus::Opening;
-        if open || !claimed && (opening || !names_page) {
+        if open || !claimed && (opening || !names_page && !self.in_tray()) {
             self.expect_show();
             return self.reenter(options).inspect_err(|_| {
                 self.open_settled();
@@ -5892,6 +5891,14 @@ impl LxApp {
     }
 
     fn present_again(&self, options: LxAppStartupOptions) -> Result<(), lingxia_error::Error> {
+        if self.in_tray() {
+            self.tell_reopened();
+            if !options.start_only {
+                self.platform
+                    .request_lxapp_main_activation(&self.appid, true);
+            }
+            return Ok(());
+        }
         // A sheet opened again while it shows still goes to the host, which applies
         // the new call's presentation.
         let sheet_update =
@@ -6149,7 +6156,8 @@ impl LxApp {
             MainActivation::WhenAlreadyListed => self.main_surface_content(&self.appid).is_some(),
             MainActivation::Always => true,
         };
-        if !is_panel && activate {
+        let tray = self.in_tray();
+        if !is_panel && activate && !tray {
             self.switch_main_to_this(startup_options.open_mode);
         }
 
@@ -6206,6 +6214,10 @@ impl LxApp {
             let _ = release_active_sheet(&self.appid);
         }
         shown?;
+        if tray && !startup_options.start_only {
+            self.platform
+                .request_lxapp_main_activation(&self.appid, true);
+        }
 
         if contract.runtime_creates_first_page && !is_panel {
             self.sync_host_ui();
@@ -7310,12 +7322,12 @@ mod delayed_destroy_tests {
         app.clone()
             .on_lxapp_opened("pages/settings".into(), app.session_id());
         let start = app
-            .create_page_instance_with_isolation(
+            .create_isolated_page_instance(
                 PageOwner::Scene(SceneId(BROWSER_START_SCENE.to_string())),
                 PageTarget::Name("start".to_string()),
                 None,
                 PresentationKind::Overlay,
-                true,
+                PageServiceCreator::Runtime,
             )
             .unwrap();
 
@@ -8378,12 +8390,12 @@ mod manifest_reload_tests {
         // As a native plugin page opens: owned by the lxapp, in an instance of its own.
         let open = || {
             let created = app
-                .create_page_instance_with_isolation(
+                .create_isolated_page_instance(
                     PageOwner::Scene(SceneId("system".to_string())),
                     PageTarget::Path("lxplugin/com.example.account/pages/signin/index".into()),
                     None,
                     PresentationKind::Overlay,
-                    true,
+                    PageServiceCreator::Runtime,
                 )
                 .unwrap();
             app.get_page_by_instance_id(&created.page_instance_id)
@@ -9055,7 +9067,9 @@ mod manifest_reload_tests {
         ] {
             let chrome = plugin_page::native_chrome(placement);
             let request = app.native_surface_request(id(name), other.into(), None, placement);
-            let opened = app.open_host_page_surface(request, chrome).unwrap();
+            let opened = app
+                .open_host_page_surface(request, chrome, crate::lxapp::PageServiceCreator::Runtime)
+                .unwrap();
             assert_eq!(floats(&view(&opened)), over_others, "{name}");
             assert_eq!(floor(&opened), on(over_others), "{name}");
             close(opened);
