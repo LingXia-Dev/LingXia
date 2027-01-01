@@ -999,6 +999,8 @@ impl HostCapabilities for Platform {
                 location: true,
                 camera: false,
                 photos: false,
+                // No answer for an unpackaged app; recording reports the switch when it is off.
+                microphone: false,
             },
             pickers: PickerCapabilities {
                 directory: true,
@@ -1050,6 +1052,17 @@ impl Permissions for Platform {
         }
         let word = crate::rt::blocking(|| windows_location_permission(true)).await?;
         PermissionState::from_native(&word)
+    }
+
+    async fn open_permission_settings(&self, name: &'static str) -> Result<(), Error> {
+        let page = match name {
+            "microphone" => "ms-settings:privacy-microphone",
+            "camera" => "ms-settings:privacy-webcam",
+            "location" => "ms-settings:privacy-location",
+            "photos" => "ms-settings:privacy-pictures",
+            _ => "ms-settings:notifications",
+        };
+        crate::rt::blocking(move || super::file::open_url_with_shell(page)).await
     }
 }
 

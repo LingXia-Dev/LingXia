@@ -64,7 +64,7 @@ generates ([View pages](./view/authoring.md#types-and-build)).
 
 Logic runs in Rong, not a browser. `@lingxia/logic/globals` declares what
 exists: `fetch`, timers, `URL`, streams, abort signals, `console`. No DOM, no
-Node globals, no `WebSocket`. `fetch` follows the host
+Node globals; WebSockets are [`lx.network.webSocket`](#websockets). `fetch` follows the host
 [network grant](../native/permissions.md).
 
 Consume server-sent events with `lx.network.sse`, not `fetch` (Logic `fetch`
@@ -85,6 +85,26 @@ for await (const { event, data } of stream) {
 
 A GET reconnects by default (1 s doubling to 30 s, sending `Last-Event-ID`); any
 other method only with `reconnect: true`.
+
+## WebSockets
+
+`await lx.network.webSocket(url, { headers, signal })` resolves once it can
+send.
+
+```ts
+const socket = await lx.network.webSocket(url, { headers, signal: page.signal })
+await socket.send(JSON.stringify({ type: 'hello' }))
+for await (const message of socket.messages) page.set({ last: String(message) })
+```
+
+- Live speech recognition: [audio.md](./audio.md#live-recognition).
+- Keep reading `messages`: past 16 MiB unread the socket stops receiving.
+- A close other than 1000 or 1005 throws `E_NETWORK` `'connectionClosed'` with
+  the close info in `data`; a lost connection throws `'connectionFailed'` without
+  `data`, or `E_TIMEOUT` after `idleTimeoutMs` of silence. A refused handshake carries `data.status`, as `sse` does.
+- Leaving the `messages` loop closes the socket.
+- No automatic reconnect, and a suspended app loses its sockets though one may
+  still read `open`: in `onShow`, close the old one and connect again. `wss` under the host's network grant; `ws` only in dev.
 
 ## Product settings
 
@@ -127,17 +147,6 @@ No lxapp keeps its own copy or offers its own picker.
   image) rejects `E_INVALID_DATA`.
 - Control-app members are not features: ask `lx.app.info.role === 'control'`
   ([Control app](../app/control-app.md)).
-
-## Audio
-
-- Logic plays (`lx.audio`); a View page has no `<audio>`: it draws `player.state`
-  (`follow: { audio: player.state }`) and calls play/pause actions.
-- A player made in a shared module without `signal` serves every page; with
-  `signal: page.signal` it ends with the page.
-- Foreground only: it pauses when the lxapp hides (`onInterruption`), `play()`
-  while hidden rejects `E_INVALID_STATE`, and nothing resumes on its own.
-- A command replaced by a later one rejects `E_ABORT`; ignore it.
-- Members, sources, focus modes and errors: `lingxia api lx.audio`.
 
 ## Errors
 

@@ -24,6 +24,10 @@ stay on platform flows. Session classes (Control app vs guest) are separate:
   [`issue_app_resource_grants`](./development.md#host-addon) issues; without it the call is
   refused. Downloads: only `lx.network.download(url, { to: "downloads" })`; app-owned
   downloads need only the network.
+- **The microphone has no default.** With `capabilities.audioRecord`
+  ([project](../app/project.md#capabilities)) the Control app records; a guest needs a
+  grant that names the `microphone` privilege (or `*`), or its id in that list.
+  The same grant lets its `<webview>` pages take the microphone.
 - Non-public addresses stay blocked either way (local fixtures need an active
   dev session).
 - Whatever the grant, plain `http://` and `ws://` work only in a dev session; a

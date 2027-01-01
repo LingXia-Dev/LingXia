@@ -4,6 +4,7 @@ import Foundation
 /// The lx feature that needs a runtime permission.
 public enum PermissionFeature: String, Sendable {
     case camera
+    case microphone
     case scanCode
     case mediaLibrary
     case saveMedia

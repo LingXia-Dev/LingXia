@@ -8,25 +8,19 @@ import { PermissionFeature, PermissionGates, PermissionOutcome } from './Permiss
 const DOMAIN = 0x0000;
 const TAG = 'LingXia.Permission';
 
-// abilityInfo in Harmony UIAbilityContext can expose a tokenId used for
-// permission checks via AbilityAccessCtrl.
-interface AbilityInfoWithTokenId {
-  tokenId?: number;
-}
-
 // Harmony PermissionResult code for PERMISSION_GRANTED.
 function permissionGrantedCode(): number {
   return 0;
 }
 
 interface DevicePermissionSpec {
+  feature: PermissionFeature;
   perms: Permissions[];
   anyIsEnough: boolean;
 }
 
 export class PermissionManager {
   private static context: common.UIAbilityContext | null = null;
-  private static granted: Set<Permissions> = new Set();
 
   public static initialize(context: common.UIAbilityContext): void {
     PermissionManager.context = context;
@@ -81,7 +75,7 @@ export class PermissionManager {
       return false;
     }
 
-    if (await PermissionManager.hasAnyPermission(ctx, permissions)) {
+    if (PermissionManager.holdsAny(permissions)) {
       return true;
     }
 
@@ -90,7 +84,7 @@ export class PermissionManager {
       return true;
     }
 
-    const grantedAny = await PermissionManager.hasAnyPermission(ctx, permissions);
+    const grantedAny = PermissionManager.holdsAny(permissions);
     if (!grantedAny) {
       hilog.warn(DOMAIN, TAG, 'Location permission not granted');
     }
@@ -148,12 +142,8 @@ export class PermissionManager {
     return true;
   }
 
-  private static async hasAnyPermission(
-    context: common.UIAbilityContext,
-    permissions: Permissions[]
-  ): Promise<boolean> {
-    const missing = await PermissionManager.collectMissingPermissions(context, permissions);
-    return missing.length < permissions.length;
+  private static holdsAny(permissions: Permissions[]): boolean {
+    return permissions.some((permission: Permissions) => PermissionManager.holds(permission));
   }
 
   /** [anyIsEnough]: one granted permission satisfies the request (precise vs approximate location). */
@@ -171,14 +161,14 @@ export class PermissionManager {
       return false;
     }
 
-    const missing = await PermissionManager.collectMissingPermissions(ctx, permissions);
+    const missing = permissions.filter((permission: Permissions) => !PermissionManager.holds(permission));
     if (missing.length === 0) {
       return true;
     }
 
-    const blocked = missing.some((permission: Permissions) => PermissionGates.asked(ctx, permission));
+    const blocked = missing.some((permission: Permissions) =>
+      PermissionManager.statusOf(permission) === abilityAccessCtrl.PermissionStatus.DENIED);
     return PermissionGates.run(ctx, feature, missing, blocked, () => {
-      PermissionGates.markAsked(ctx, missing);
       // Harmony never re-shows a denied prompt; with a gate deciding to go
       // ahead, offer the system re-grant sheet instead of failing silently.
       return blocked && PermissionGates.isGated()
@@ -201,11 +191,21 @@ export class PermissionManager {
   }
 
   public static async isGranted(permission: Permissions): Promise<boolean> {
-    const ctx = PermissionManager.context;
-    if (!ctx) {
-      return false;
+    return PermissionManager.holds(permission);
+  }
+
+  /** Asked of the system each time: the person changes it in Settings while the app runs. */
+  private static statusOf(permission: Permissions): abilityAccessCtrl.PermissionStatus {
+    try {
+      return abilityAccessCtrl.createAtManager().getSelfPermissionStatus(permission);
+    } catch (error) {
+      LxLog.w(TAG, `status of ${permission} unknown: ${String(error)}`);
+      return abilityAccessCtrl.PermissionStatus.INVALID;
     }
-    return (await PermissionManager.collectMissingPermissions(ctx, [permission])).length === 0;
+  }
+
+  private static holds(permission: Permissions): boolean {
+    return PermissionManager.statusOf(permission) === abilityAccessCtrl.PermissionStatus.GRANTED;
   }
 
   private static outcomeOf(results: number[], count: number, anyIsEnough: boolean): PermissionOutcome {
@@ -229,63 +229,11 @@ export class PermissionManager {
       const atManager = abilityAccessCtrl.createAtManager();
       const results = await atManager.requestPermissionOnSetting(context, permissions);
       const outcome = PermissionManager.outcomeOf(results as number[], permissions.length, anyIsEnough);
-      if (outcome === PermissionOutcome.GRANTED) {
-        permissions.forEach((permission: Permissions) => PermissionManager.granted.add(permission));
-      }
       return outcome === PermissionOutcome.GRANTED ? outcome : PermissionOutcome.DENIED_PERMANENTLY;
     } catch (error) {
       LxLog.e(TAG, `requestPermissionOnSetting failed: ${String(error)}`);
       return PermissionOutcome.DENIED_PERMANENTLY;
     }
-  }
-
-  private static async collectMissingPermissions(
-    _context: common.UIAbilityContext,
-    permissions: Permissions[]
-  ): Promise<Permissions[]> {
-    const atManager = abilityAccessCtrl.createAtManager();
-
-    const ctx = PermissionManager.context;
-    let tokenId: number | undefined;
-    if (ctx) {
-      const uiCtx = ctx as common.UIAbilityContext;
-      if (uiCtx.applicationInfo && typeof uiCtx.applicationInfo.accessTokenId === 'number') {
-        tokenId = uiCtx.applicationInfo.accessTokenId;
-      } else if (uiCtx.abilityInfo) {
-        tokenId = (uiCtx.abilityInfo as AbilityInfoWithTokenId).tokenId;
-      }
-    }
-
-    const grantedCode = permissionGrantedCode();
-    const missing: Permissions[] = [];
-
-    for (const permission of permissions) {
-      if (PermissionManager.granted.has(permission)) {
-        continue;
-      }
-
-      let granted = false;
-      if (typeof tokenId === 'number') {
-        try {
-          const status = await atManager.checkAccessToken(tokenId, permission);
-          granted = (status === grantedCode);
-        } catch (error) {
-          hilog.warn(
-            DOMAIN,
-            TAG,
-            `checkAccessToken failed for ${permission}: ${String(error)}`
-          );
-        }
-      }
-
-      if (granted) {
-        PermissionManager.granted.add(permission);
-      } else {
-        missing.push(permission);
-      }
-    }
-
-    return missing;
   }
 
   private static async requestPermissions(
@@ -299,12 +247,6 @@ export class PermissionManager {
       if (!result || !Array.isArray(result.authResults)) {
         return PermissionOutcome.DENIED;
       }
-      const grantedCode = permissionGrantedCode();
-      permissions.forEach((permission: Permissions, index: number) => {
-        if (result.authResults[index] === grantedCode) {
-          PermissionManager.granted.add(permission);
-        }
-      });
       return PermissionManager.outcomeOf(result.authResults, permissions.length, anyIsEnough);
     } catch (error) {
       LxLog.e(TAG, `requestPermissionsFromUser failed: ${String(error)}`);
@@ -312,22 +254,38 @@ export class PermissionManager {
     }
   }
 
-  private static askedDeviceNames: Set<string> = new Set();
-
   private static devicePermissionSpec(name: string): DevicePermissionSpec | null {
     if (name === 'camera') {
-      return { perms: ['ohos.permission.CAMERA'], anyIsEnough: false };
+      return { feature: PermissionFeature.CAMERA, perms: ['ohos.permission.CAMERA'], anyIsEnough: false };
+    }
+    if (name === 'microphone') {
+      return { feature: PermissionFeature.MICROPHONE, perms: ['ohos.permission.MICROPHONE'], anyIsEnough: false };
     }
     if (name === 'location') {
       return {
+        feature: PermissionFeature.LOCATION,
         perms: ['ohos.permission.APPROXIMATELY_LOCATION', 'ohos.permission.LOCATION'],
         anyIsEnough: true
       };
     }
     if (name === 'photos') {
-      return { perms: ['ohos.permission.WRITE_IMAGEVIDEO'], anyIsEnough: false };
+      return { feature: PermissionFeature.SAVE_MEDIA, perms: ['ohos.permission.WRITE_IMAGEVIDEO'], anyIsEnough: false };
     }
     return null;
+  }
+
+  /** This app's page in Settings, where the person changes its permissions and notifications. */
+  public static async openSettings(): Promise<void> {
+    const ctx = PermissionManager.context as common.UIAbilityContext | null;
+    if (!ctx) {
+      throw new Error('no ability context');
+    }
+    await ctx.startAbility({
+      bundleName: 'com.huawei.hmos.settings',
+      abilityName: 'com.huawei.hmos.settings.MainAbility',
+      uri: 'application_info_entry',
+      parameters: { pushParams: ctx.abilityInfo.bundleName }
+    });
   }
 
   public static async getDevicePermissionState(name: string): Promise<string> {
@@ -335,59 +293,22 @@ export class PermissionManager {
     if (!spec) {
       return 'denied';
     }
-    const ctx = PermissionManager.context as common.UIAbilityContext | null;
-    if (!ctx) {
-      return 'denied';
-    }
-    const appInfo = ctx.applicationInfo;
-    const tokenId: number | undefined = appInfo && typeof appInfo.accessTokenId === 'number'
-      ? appInfo.accessTokenId
-      : ctx.abilityInfo
-        ? (ctx.abilityInfo as AbilityInfoWithTokenId).tokenId
-        : undefined;
-    const atManager = abilityAccessCtrl.createAtManager();
-    const grantedCode = permissionGrantedCode();
-    let grantedCount = 0;
-    if (typeof tokenId === 'number') {
-      for (const perm of spec.perms) {
-        try {
-          const status = await atManager.checkAccessToken(tokenId, perm);
-          if (status === grantedCode) {
-            grantedCount++;
-          } else {
-            PermissionManager.granted.delete(perm);
-          }
-        } catch {
-          PermissionManager.granted.delete(perm);
-        }
-      }
-    }
-    const granted = spec.anyIsEnough
-      ? grantedCount > 0
-      : grantedCount === spec.perms.length;
-    if (granted) {
+    const statuses = spec.perms.map((perm: Permissions) => PermissionManager.statusOf(perm));
+    const granted = (status: abilityAccessCtrl.PermissionStatus): boolean =>
+      status === abilityAccessCtrl.PermissionStatus.GRANTED;
+    if (spec.anyIsEnough ? statuses.some(granted) : statuses.every(granted)) {
       return 'granted';
     }
-    return PermissionManager.askedDeviceNames.has(name) ? 'denied' : 'default';
+    return statuses.some((status: abilityAccessCtrl.PermissionStatus) =>
+      status === abilityAccessCtrl.PermissionStatus.NOT_DETERMINED) ? 'default' : 'denied';
   }
 
-  public static async requestDevicePermissionState(
-    context: common.UIAbilityContext | null,
-    name: string
-  ): Promise<string> {
+  public static async requestDevicePermissionState(name: string): Promise<string> {
     const spec = PermissionManager.devicePermissionSpec(name);
     if (!spec) {
       return 'denied';
     }
-    const current = await PermissionManager.getDevicePermissionState(name);
-    if (current === 'granted') {
-      return 'granted';
-    }
-    if (!context) {
-      return 'denied';
-    }
-    const outcome = await PermissionManager.requestPermissions(context, spec.perms, spec.anyIsEnough);
-    PermissionManager.askedDeviceNames.add(name);
-    return outcome === PermissionOutcome.GRANTED ? 'granted' : 'denied';
+    await PermissionManager.ensurePermissions(spec.perms, spec.feature, spec.anyIsEnough);
+    return PermissionManager.getDevicePermissionState(name);
   }
 }

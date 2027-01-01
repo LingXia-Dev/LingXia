@@ -8,7 +8,7 @@ import AVFoundation
 /// `Setup` is what a claim asks of the session.
 final class AudioSessionOwner<Setup: Sendable>: @unchecked Sendable {
     enum Claimant: Hashable {
-        case audio, capture
+        case audio, capture, microphone
     }
 
     private struct Claim {
@@ -41,7 +41,9 @@ final class AudioSessionOwner<Setup: Sendable>: @unchecked Sendable {
     }
 
     /// Activates the session for `claimant` until it releases; without one, only until the
-    /// others' claims end. `done` runs on `queue`, after the session answered.
+    /// others' claims end. Playback that starts during a recording runs on the microphone's
+    /// setup, and gets its own when the recording ends. `done` runs on `queue`, after the
+    /// session answered.
     func claim(
         _ claimant: Claimant?, _ setup: Setup,
         done: @escaping @Sendable (Result<Void, Error>) -> Void
@@ -69,10 +71,14 @@ final class AudioSessionOwner<Setup: Sendable>: @unchecked Sendable {
     private func run(
         _ claimant: Claimant?, _ setup: Setup, _ ticket: UInt64, _ previous: Claim?
     ) -> Result<Void, Error> {
-        let result = Result { try activate(setup) }
+        // A playback category has no input and would end the recording. A microphone claimed
+        // after this one is still queued and applies its own setup.
+        let microphone = locked { claims[.microphone].flatMap { $0.ticket < ticket ? $0 : nil } }
+        let held = claimant == nil || claimant == .audio ? microphone : nil
+        let result = Result { try activate(held?.setup ?? setup) }
         switch result {
         case .success:
-            applied = ticket
+            applied = held?.ticket ?? ticket
         case .failure:
             // A refused claim leaves what the claimant held before it.
             locked {

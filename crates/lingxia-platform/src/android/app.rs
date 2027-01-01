@@ -904,6 +904,28 @@ fn device_permission_word_call(name: &str, prompt: bool) -> Result<String, Error
     .map_err(|e| Error::internal(format!("Failed to read device permission '{name}': {e}")))
 }
 
+fn open_permission_settings_call(name: &str) -> Result<(), Error> {
+    let opened = with_env(|env| -> Result<bool, Error> {
+        let class: &JClass = super::get_cached_class(super::CachedClass::LxAppNotification)
+            .map_err(|e| Error::internal(e.to_string()))?;
+        let name = env.new_string(name)?;
+        Ok(env
+            .call_static_method(
+                class,
+                jni_str!("openPermissionSettings"),
+                jni_sig!("(Ljava/lang/String;)Z"),
+                &[JValue::Object(&name)],
+            )?
+            .z()?)
+    })
+    .map_err(|e| Error::internal(format!("Failed to open settings for '{name}': {e}")))?;
+    if opened {
+        Ok(())
+    } else {
+        Err(Error::internal("the system settings did not open"))
+    }
+}
+
 fn notification_last_error(env: &mut Env, class: &JClass) -> String {
     env.call_static_method(
         class,
@@ -938,6 +960,7 @@ impl HostCapabilities for Platform {
                 location: true,
                 camera: true,
                 photos: true,
+                microphone: true,
             },
             // No system folder picker.
             pickers: PickerCapabilities {
@@ -1044,6 +1067,10 @@ impl Permissions for Platform {
         let word =
             crate::rt::blocking(move || device_permission_word_call(kind.as_str(), true)).await?;
         PermissionState::from_native(&word)
+    }
+
+    async fn open_permission_settings(&self, name: &'static str) -> Result<(), Error> {
+        crate::rt::blocking(move || open_permission_settings_call(name)).await
     }
 }
 

@@ -940,6 +940,7 @@ impl HostCapabilities for Platform {
                 location: true,
                 camera: true,
                 photos: true,
+                microphone: true,
             },
             // No system folder picker.
             pickers: PickerCapabilities {
@@ -982,5 +983,11 @@ impl Permissions for Platform {
         })
         .await?;
         PermissionState::from_native(&word)
+    }
+
+    async fn open_permission_settings(&self, name: &'static str) -> Result<(), Error> {
+        crate::rt::blocking(move || notification_call("openPermissionSettings", &[name]))
+            .await
+            .map(|_| ())
     }
 }

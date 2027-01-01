@@ -80,6 +80,13 @@ export default [
     reason: "ANDROID-WIFI-001 covers the rest on a real radio; joining opens the system NetworkRequestDialog and would change the device's network, so it needs a lab access point",
   },
   {
+    id: "PEND-PERMISSION-SETTINGS-001",
+    title: "openSettings shows the app's system settings",
+    mode: "external-ui",
+    covers: ["lx.device.permission.openSettings"],
+    reason: "it leaves the app for the system settings; checked by hand from Speech Lab's refused banner",
+  },
+  {
     id: "PEND-APPLINK-001",
     title: "inbound App Link opens the declared lxapp",
     mode: "external-fixture",

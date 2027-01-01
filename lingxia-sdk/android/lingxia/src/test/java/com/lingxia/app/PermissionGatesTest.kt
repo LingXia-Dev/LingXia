@@ -55,6 +55,21 @@ class PermissionGatesTest {
     }
 
     @Test
+    fun withoutAGateASecondPromptWaitsForTheFirst() {
+        var finish: (Boolean) -> Unit = {}
+        PermissionGates.run(activity, PermissionFeature.LOCATION, camera, declined = {}) {
+            events += "prompt:LOCATION"
+            finish = it
+        }
+        request(PermissionFeature.MICROPHONE, result = true)
+        idle()
+        assertEquals(listOf("prompt:LOCATION"), events)
+        finish(false)
+        idle()
+        assertEquals(listOf("prompt:LOCATION", "prompt:MICROPHONE"), events)
+    }
+
+    @Test
     fun denySkipsThePromptAndAfterPrompt() {
         Lingxia.setPermissionGate { prompt ->
             events += "before:${prompt.feature}"

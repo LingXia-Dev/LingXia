@@ -1,7 +1,8 @@
 //! Callbacks the framework calls: listeners, `onSelect` and the like.
 
 use lxapp::HandlerToken;
-use rong::{JSContext, JSFunc, JSResult};
+use rong::function::Optional;
+use rong::{JSContext, JSFunc, JSResult, JSValue};
 use std::cell::Cell;
 
 /// `callback`, wrapped so a throw or a rejected promise reaches `App.onError` as
@@ -12,6 +13,22 @@ pub(crate) fn reported(ctx: &JSContext, api: &str, callback: JSFunc) -> JSResult
         return Ok(callback);
     };
     wrap.call::<_, JSFunc>(None, (api.to_string(), callback))
+}
+
+/// `watch` for state a script module keeps: `(callback, options, follow)`, where `follow(tell)`
+/// delivers the current value, registers `tell` and returns its removal.
+pub(crate) fn watcher(ctx: &JSContext, api: &'static str) -> JSResult<JSFunc> {
+    JSFunc::new(
+        ctx,
+        move |ctx: JSContext,
+              callback: JSFunc,
+              options: Optional<JSValue>,
+              follow: JSFunc|
+              -> JSResult<JSFunc> {
+            let callback = reported(&ctx, api, callback)?;
+            lxapp::lx::subscribe(&ctx, options.0, move || follow.call(None, (callback,)))
+        },
+    )
 }
 
 /// The function a `watch` returns: removes the handler `token` registered for `event`, once.

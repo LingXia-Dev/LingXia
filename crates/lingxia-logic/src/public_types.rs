@@ -1278,6 +1278,7 @@ rong::js_api! {
         /// - `networkUnavailable` with `E_NETWORK`
         /// - `serverErrorStatus` with `E_NETWORK`
         /// - `connectionFailed` with `E_NETWORK`
+        /// - `connectionClosed` with `E_NETWORK`
         /// - `deviceUnsupported` with `E_NOT_SUPPORTED`
         /// - `hostUpgradeRequired` with `E_NOT_SUPPORTED`
         /// - `wifiSystemError` with `E_NETWORK`
@@ -1307,6 +1308,8 @@ rong::js_api! {
         /// - `audioDisposed` with `E_INVALID_STATE`
         /// - `audioInterrupted` with `E_INVALID_STATE`
         /// - `audioNotLoaded` with `E_INVALID_STATE`
+        /// - `microphoneInUse` with `E_INVALID_STATE`
+        /// - `appHidden` with `E_INVALID_STATE`
         /// - `sourceInvalid` with `E_INVALID_ARG`
         /// - `sourceNotGranted` with `E_PERMISSION_DENIED`
         /// - `sourceIsDownload` with `E_NOT_SUPPORTED`
@@ -1339,7 +1342,7 @@ rong::js_api! {
         /// - `fileTooLarge` with `E_QUOTA`
         /// - `handleForgotten` with `E_NOT_FOUND`
         /// - `pickerOpen` with `E_INVALID_STATE`
-        type LxErrorReason = r###"'noAppForUrl' | 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'locationServicesDisabled' | 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiSystemError' | 'wifiPasswordWrong' | 'wifiTimedOut' | 'wifiUnsupported' | 'wifiPermissionDenied' | 'wifiDisabled' | 'wifiNetworkNotFound' | 'placementUnsupported' | 'appOpenInOtherRole' | 'rootSurfaceLocked' | 'surfaceClosed' | 'appUnderMaintenance' | 'appSuspended' | 'notControlApp' | 'tabAlreadyOpen' | 'stackFull' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'appIncompatible' | 'appNotInstalled' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded' | 'sourceInvalid' | 'sourceNotGranted' | 'sourceIsDownload' | 'sourceOpensApp' | 'videoFormatUnsupported' | 'videoDecodeFailed' | 'videoDecoderMissing' | 'videoPlayerMissing' | 'videoSeekUnsupported' | 'videoSessionLimit' | 'imageTooLarge' | 'imageFormatUnsupported' | 'imageDecodeFailed' | 'webviewCrashed' | 'webviewUnsupported' | 'messageBacklogFull' | 'storageQuotaExceeded' | 'storageFull' | 'elementNotFound' | 'automationWaitTimedOut' | 'evalTimedOut' | 'webviewNotReady' | 'ambiguousTarget' | 'staleTarget' | 'desktopUnavailable' | 'pageNotFound' | 'hostRunRequired' | 'accessRevoked' | 'fileReadOnly' | 'fileTooLarge' | 'handleForgotten' | 'pickerOpen'"###;
+        type LxErrorReason = r###"'noAppForUrl' | 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'locationServicesDisabled' | 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'connectionClosed' | 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiSystemError' | 'wifiPasswordWrong' | 'wifiTimedOut' | 'wifiUnsupported' | 'wifiPermissionDenied' | 'wifiDisabled' | 'wifiNetworkNotFound' | 'placementUnsupported' | 'appOpenInOtherRole' | 'rootSurfaceLocked' | 'surfaceClosed' | 'appUnderMaintenance' | 'appSuspended' | 'notControlApp' | 'tabAlreadyOpen' | 'stackFull' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'appIncompatible' | 'appNotInstalled' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded' | 'microphoneInUse' | 'appHidden' | 'sourceInvalid' | 'sourceNotGranted' | 'sourceIsDownload' | 'sourceOpensApp' | 'videoFormatUnsupported' | 'videoDecodeFailed' | 'videoDecoderMissing' | 'videoPlayerMissing' | 'videoSeekUnsupported' | 'videoSessionLimit' | 'imageTooLarge' | 'imageFormatUnsupported' | 'imageDecodeFailed' | 'webviewCrashed' | 'webviewUnsupported' | 'messageBacklogFull' | 'storageQuotaExceeded' | 'storageFull' | 'elementNotFound' | 'automationWaitTimedOut' | 'evalTimedOut' | 'webviewNotReady' | 'ambiguousTarget' | 'staleTarget' | 'desktopUnavailable' | 'pageNotFound' | 'hostRunRequired' | 'accessRevoked' | 'fileReadOnly' | 'fileTooLarge' | 'handleForgotten' | 'pickerOpen'"###;
 
         /// The reasons each code may carry, for `LxReasonOf<C>`.
         type LxReasonByCode = r###"{
@@ -1354,11 +1357,11 @@ rong::js_api! {
     /** The reasons an error with this code may carry. */
     E_INVALID_DATA: 'videoDecodeFailed' | 'imageDecodeFailed';
     /** The reasons an error with this code may carry. */
-    E_INVALID_STATE: 'locationServicesDisabled' | 'wifiDisabled' | 'appOpenInOtherRole' | 'rootSurfaceLocked' | 'surfaceClosed' | 'tabAlreadyOpen' | 'stackFull' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded' | 'webviewCrashed' | 'webviewNotReady' | 'desktopUnavailable' | 'hostRunRequired' | 'pickerOpen';
+    E_INVALID_STATE: 'locationServicesDisabled' | 'wifiDisabled' | 'appOpenInOtherRole' | 'rootSurfaceLocked' | 'surfaceClosed' | 'tabAlreadyOpen' | 'stackFull' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded' | 'microphoneInUse' | 'appHidden' | 'webviewCrashed' | 'webviewNotReady' | 'desktopUnavailable' | 'hostRunRequired' | 'pickerOpen';
     /** The reasons an error with this code may carry. */
     E_IO: 'storageFull';
     /** The reasons an error with this code may carry. */
-    E_NETWORK: 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'wifiSystemError' | 'wifiPasswordWrong';
+    E_NETWORK: 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'connectionClosed' | 'wifiSystemError' | 'wifiPasswordWrong';
     /** The reasons an error with this code may carry. */
     E_NOT_FOUND: 'noAppForUrl' | 'wifiNetworkNotFound' | 'appNotInstalled' | 'elementNotFound' | 'staleTarget' | 'pageNotFound' | 'handleForgotten';
     /** The reasons an error with this code may carry. */
@@ -1390,9 +1393,9 @@ rong::js_api! {
 }"###;
 
         /// A permission `lx.device.permission.get` reads and `lx.device.permission.request` asks for.
-        type PermissionName = r###"'location' | 'camera' | 'photos' | 'notifications'"###;
+        type PermissionName = r###"'location' | 'camera' | 'photos' | 'microphone' | 'notifications'"###;
 
-        /// A permission's state: `prompt` means the person has not been asked yet.
+        /// A permission's state: `prompt` means asking would show the system's prompt; `denied`, that only the app's settings can change it.
         type PermissionState = r###"'granted' | 'denied' | 'prompt'"###;
 
         /// Where `lx.fs.copy` puts the copy.
@@ -2856,6 +2859,19 @@ true
         /// Audio playback owned by Logic: long-form players, short effects, and the output route.
         type AudioApi = r###"{
     /**
+     * Record the microphone while the lxapp is shown, asking for permission first. The app's players pause; those with `resumeAfterInterruption` resume after.
+     * @supports audio.record
+     * @example
+     * ```ts
+     * const recording = lx.audio.record({ signal: page.signal });
+     * stop = () => recording.stop(); // for your Stop button
+     * const { path } = await recording.result;
+     * ```
+     * @throws {E_INVALID_ARG} Malformed options.
+     * @throws {E_NOT_SUPPORTED} `capabilities.audioRecord` does not let this lxapp record, or the host has no audio backend.
+     */
+    record(options?: AudioRecordOptions): AudioRecording;
+    /**
      * Create a foreground long-form player. With `signal` it ends with the page; without one it
      * lives until the lxapp is destroyed, so a player created in a shared module serves every page.
      * @example
@@ -3063,8 +3079,8 @@ true
     startIndex?: number;
 }"###;
 
-        /// Cause of an audio interruption.
-        type AudioInterruptionReason = r###"'system' | 'call' | 'otherApp' | 'focusTaken' | 'appHidden'"###;
+        /// Cause of an audio interruption; `recording` is this app using the microphone.
+        type AudioInterruptionReason = r###"'system' | 'call' | 'otherApp' | 'focusTaken' | 'appHidden' | 'recording'"###;
 
         /// Audio interruption lifecycle event (`began` when paused, `ended` when the interruption clears).
         type AudioInterruption = r###"{
@@ -3110,7 +3126,7 @@ true
      * @supports audio.output.earpiece
      * @throws {E_NOT_SUPPORTED} Earpiece output requested on a device without a receiver (`reason: 'audioOutputUnsupported'`).
      * @throws {E_ABORT} A later `pause`, `stop` or `load` took over.
-     * @throws {E_INVALID_STATE} Nothing loaded (`'audioNotLoaded'`), the lxapp is hidden or another stream took focus (`'audioInterrupted'`), or disposed (`'audioDisposed'`).
+     * @throws {E_INVALID_STATE} Nothing loaded (`'audioNotLoaded'`), the lxapp is hidden (`'appHidden'`), another stream took focus (`'audioInterrupted'`), or disposed (`'audioDisposed'`).
      */
     play(): Promise<void>;
     /**

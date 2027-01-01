@@ -82,6 +82,55 @@ impl<P: NativeAudio> AudioBackend for P {
     }
 }
 
+/// What native says about the recording `record.start` named, as the id's callback value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecordStatus {
+    /// Permission is granted; the input is opening.
+    Opening,
+    /// No permission, or a privacy switch turned off, also while it records.
+    Denied,
+    /// The device has no microphone.
+    Missing,
+    /// The input did not open, or went away.
+    Failed,
+    /// A call or another app took the audio.
+    Interrupted,
+}
+
+impl RecordStatus {
+    pub fn from_native(word: &str) -> Self {
+        match word {
+            "opening" => Self::Opening,
+            "denied" => Self::Denied,
+            "missing" => Self::Missing,
+            "interrupted" => Self::Interrupted,
+            _ => Self::Failed,
+        }
+    }
+}
+
+// A single foreground recorder owns the input. A late packet must never reach its successor.
+type PcmSink = std::sync::Arc<dyn Fn(u32, usize, Vec<u8>) -> bool + Send + Sync>;
+static PCM: std::sync::Mutex<Option<(u64, PcmSink)>> = std::sync::Mutex::new(None);
+
+pub fn attach_pcm(id: u64, sink: PcmSink) {
+    *PCM.lock().unwrap() = Some((id, sink));
+}
+
+pub fn detach_pcm(id: u64) {
+    let mut current = PCM.lock().unwrap();
+    if current.as_ref().is_some_and(|(owner, _)| *owner == id) {
+        current.take();
+    }
+}
+
+pub fn deliver_pcm(id: u64, rate: u32, channels: u32, bytes: Vec<u8>) -> bool {
+    let Some((owner, sink)) = PCM.lock().unwrap().clone() else {
+        return false;
+    };
+    id == owner && sink(rate, channels as usize, bytes)
+}
+
 static EVENT_CALLBACK: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// Remember the coordinator's event callback for natives that live in Rust
@@ -274,6 +323,8 @@ pub enum InterruptionReason {
     OtherApp,
     FocusTaken,
     AppHidden,
+    /// This app is recording.
+    Recording,
 }
 
 impl InterruptionReason {
@@ -284,6 +335,7 @@ impl InterruptionReason {
             InterruptionReason::OtherApp => "otherApp",
             InterruptionReason::FocusTaken => "focusTaken",
             InterruptionReason::AppHidden => "appHidden",
+            InterruptionReason::Recording => "recording",
         }
     }
 }
@@ -300,6 +352,14 @@ pub enum SessionOutput {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "op", rename_all_fields = "camelCase")]
 pub enum AudioCommand {
+    /// Ask for the microphone and send its samples through `deliver_pcm`, a [`RecordStatus`]
+    /// word through the callback `id` names.
+    #[serde(rename = "record.start")]
+    RecordStart { id: u64 },
+    /// Nothing is recorded after it, a prompt still up included. The microphone is free before a
+    /// later `record.start` opens it.
+    #[serde(rename = "record.stop")]
+    RecordStop { id: u64 },
     /// `tickMs`: cadence of `player.progress` while playing.
     #[serde(rename = "player.create")]
     PlayerCreate { id: u64, tick_ms: u32 },
@@ -454,6 +514,14 @@ pub enum AudioEvent {
         #[serde(default)]
         should_resume: bool,
     },
+    /// The recorder silences playback while `active`. `shouldResume` is false when something
+    /// outside the app ended the recording and may still hold the audio.
+    #[serde(rename = "recording")]
+    Recording {
+        active: bool,
+        #[serde(default)]
+        should_resume: bool,
+    },
     #[serde(rename = "proximity")]
     Proximity { near: bool },
     /// A native video became audible (`playing`) or stopped being audible.
@@ -537,6 +605,16 @@ mod tests {
             AudioEvent::Interruption {
                 phase: InterruptionPhase::Ended,
                 reason: InterruptionReason::System,
+                should_resume: true,
+            }
+        );
+        let event: AudioEvent =
+            serde_json::from_str(r#"{"event":"recording","active":false,"shouldResume":true}"#)
+                .unwrap();
+        assert_eq!(
+            event,
+            AudioEvent::Recording {
+                active: false,
                 should_resume: true,
             }
         );

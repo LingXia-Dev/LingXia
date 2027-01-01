@@ -5,6 +5,8 @@
 //! `emit_audio_event` from the thread pool. Desktop has no audio focus,
 //! earpiece, or silent switch, so `session` commands are accepted and ignored.
 
+mod microphone;
+
 use super::app::Platform;
 use crate::traits::audio::{AudioDeviceCapabilities, NativeAudio, emit_audio_event};
 use lingxia_error::Error;
@@ -85,6 +87,10 @@ impl NativeAudio for Platform {
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all_fields = "camelCase")]
 enum Command {
+    #[serde(rename = "record.start")]
+    RecordStart { id: u64 },
+    #[serde(rename = "record.stop")]
+    RecordStop { id: u64 },
     #[serde(rename = "player.create")]
     PlayerCreate { id: u64, tick_ms: u32 },
     #[serde(rename = "player.load")]
@@ -504,6 +510,9 @@ impl IMMNotificationClient_Impl for EndpointWatcher_Impl {
         role: ERole,
         _: &PCWSTR,
     ) -> windows::core::Result<()> {
+        if flow == windows::Win32::Media::Audio::eCapture && role == eConsole {
+            microphone::route_changed();
+        }
         if flow == eRender
             && role == eConsole
             && let Ok(worker) = self.worker.lock()
@@ -677,6 +686,8 @@ impl Worker {
 
     fn apply(&mut self, command: Command) -> windows::core::Result<()> {
         match command {
+            Command::RecordStart { id } => microphone::start(id),
+            Command::RecordStop { id } => microphone::stop(id),
             Command::PlayerCreate { id, tick_ms } => {
                 let player = create_player(id, tick_ms)?;
                 if let Some(old) = self.players.insert(id, player) {

@@ -84,6 +84,7 @@ windows = { workspace = true, features = [
     "Win32_Globalization",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
+    "Devices_Enumeration",
     "Win32_Media_Audio",
     "Win32_Media_MediaFoundation",
     "Win32_NetworkManagement_Ndis",

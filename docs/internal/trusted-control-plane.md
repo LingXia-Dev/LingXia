@@ -245,9 +245,8 @@ two would put ingress and outbound in opposite lock orders.
 
 ## Attention routes
 
-`lx.host.notification.*`, `lx.host.banner.*`, `lx.device.permission.get` and
-`lx.device.permission.request` are the direct routes a guest reaches. They are `AppSessionOnly`, and the
-handler then scopes the effect by an attention scope derived from the session
+`lx.host.notification.*`, `lx.host.banner.*` and `lx.device.permission.*` are the
+direct routes a guest reaches. They are `AppSessionOnly`, and the handler then scopes the effect by an attention scope derived from the session
 class, never from a payload:
 
 - A guest's ids are a digest of its app id and its own id, so it cannot name
@@ -260,6 +259,8 @@ class, never from a payload:
 - A guest spends the product's notification permission at most once per
   session, only while open; a show the platform suppressed without asking
   returns the claim.
+- A guest opens the system settings (`lx.device.permission.openSettings`) only
+  while it is shown: open but hidden, it could pull the person out of another app.
 - A guest's banner carries its name and icon, so it cannot pass as the
   product's.
 

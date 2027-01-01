@@ -173,10 +173,7 @@ async fn open_granted_document(
     invocation: lingxia::host::HostInvocationContext,
     resource: String,
 ) -> lingxia::Result<String> {
-    let scope = invocation
-        .app_scope()
-        .ok_or_else(|| lingxia::Error::permission_denied("lxapp scope required"))?;
-    let path = scope.resolve_accessible_path(&resource)?;
+    let path = invocation.app_scope().resolve_accessible_path(&resource)?;
     Ok(path.to_string_lossy().into_owned())
 }
 ```

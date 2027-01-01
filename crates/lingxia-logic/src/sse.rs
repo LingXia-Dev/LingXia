@@ -113,7 +113,7 @@ fn ms_field(obj: &JSObject, field: &str, path: &str) -> JSResult<Option<f64>> {
 }
 
 /// An HTTP token: a method or a header name.
-fn is_token(text: &str) -> bool {
+pub(crate) fn is_token(text: &str) -> bool {
     !text.is_empty()
         && text
             .bytes()

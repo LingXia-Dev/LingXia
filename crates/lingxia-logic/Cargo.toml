@@ -16,6 +16,9 @@ terminal = ["dep:lingxia-terminal-config", "dep:lingxia-terminal"]
 dev = ["lingxia-platform/dev"]
 
 [dependencies]
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["tls12"] }
+webpki-roots = "1"
 lingxia-error = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -32,7 +35,7 @@ lingxia-messaging = { workspace = true }
 lingxia-terminal-config = { workspace = true, optional = true }
 lingxia-terminal = { workspace = true, optional = true }
 futures = { workspace = true }
-tokio = { workspace = true }
+tokio = { workspace = true, features = ["net"] }
 urlencoding = { workspace = true }
 url = { workspace = true }
 base64 = { workspace = true }
@@ -66,9 +69,11 @@ rong_modules = { workspace = true, default-features = false, features = ["quickj
 
 [target.'cfg(any(target_os = "android", target_os = "ios", all(target_os = "linux", target_env = "ohos")))'.dependencies]
 rong_modules = { workspace = true, default-features = false, features = ["tls-ring"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios", all(target_os = "linux", target_env = "ohos"))))'.dependencies]
 rong_modules = { workspace = true, default-features = false, features = ["tls-aws-lc"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 
 [dev-dependencies]
 # Tests run the runtime against the recording fake, on every host.

@@ -551,7 +551,7 @@ export interface DeviceApi {
   /** The device's maker, model and OS. */
   readonly info: Readonly<DeviceInfo>;
 
-  /** Device permissions: read one without prompting, or ask for it. */
+  /** Device permissions: read one without prompting, ask for it, or open its system settings. */
   readonly permission: PermissionApi;
 
   /** The device's IANA time zone (e.g. `'Asia/Shanghai'`), the one `Intl` uses when given none: read it and follow it. */
@@ -576,7 +576,7 @@ export interface PickApi {}
 /** `lx.app.tabBar`: this lxapp's tab bar: items, badges and visibility. */
 export interface TabBarApi {}
 
-/** `lx.device.permission`: read a device permission without prompting, or ask for it. */
+/** `lx.device.permission`: read a device permission without prompting, ask for it, or open its system settings. */
 export interface PermissionApi {}
 
 /** `lx.control.appDisplay`: the name and icon the host shows for the product. */
@@ -611,8 +611,164 @@ export interface FileSystemApi {
   readonly userCache: 'lx://usercache';
 }
 
+/** How `lx.audio.record` records. */
+export interface AudioRecordOptions {
+  /**
+   * Samples per second.
+   * @default 16000
+   */
+  sampleRate?: 16000 | 24000;
+  /**
+   * Finish by itself after this many milliseconds, at most 600000.
+   * @default 60000
+   */
+  maxDurationMs?: number;
+  /** Aborting it discards the recording. */
+  signal?: AbortSignal;
+}
+
+/** What a recording shows, updated every 50 ms while it records. */
+export interface AudioRecordingState {
+  /** `opening` covers the permission prompt; show "recording" only on `recording`. */
+  readonly phase: 'opening' | 'recording' | 'ended';
+  /** Milliseconds recorded. */
+  readonly durationMs: number;
+  /** Linear peak since the last update, `0` to `1`; `0` unless recording. */
+  readonly level: number;
+}
+
+/** A microphone recording: a WAV file, and the same samples as a stream. */
+export interface AudioRecording {
+  /** Samples per second. */
+  readonly sampleRate: 16000 | 24000;
+  /** Its phase, length and level, for a button and a meter. */
+  readonly state: Live<AudioRecordingState>;
+  /**
+   * The samples for one reader, from the first even when read late: mono signed 16-bit
+   * little-endian PCM, 100 ms each, the last shorter. Leaving the loop keeps recording;
+   * it throws what `result` rejects with.
+   * @throws {E_INVALID_STATE} A second reader.
+   */
+  readonly chunks: AsyncIterable<Uint8Array>;
+  /**
+   * The finished clip. Anything that ends a recording except `cancel()` or `signal` keeps what
+   * was recorded.
+   * @supports audio.record
+   * @throws {E_PERMISSION_DENIED} `reason` `'microphonePermissionDenied'`.
+   * @throws {E_INVALID_STATE} Another recording is live (`'microphoneInUse'`), the lxapp is hidden (`'appHidden'`), or a call or another app holds the microphone (`'audioInterrupted'`).
+   * @throws {E_NOT_SUPPORTED} No microphone: `'deviceUnsupported'`.
+   * @throws {E_QUOTA} No temp room to start: `'storageQuotaExceeded'`.
+   * @throws {E_IO} The device was full before anything was recorded (`'storageFull'`), or the microphone or the file failed.
+   * @throws {E_ABORT} `cancel()`, `signal`, or `stop()` before the first sample.
+   * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout`.
+   */
+  readonly result: Promise<AudioClip>;
+  /** Finish and keep the file. */
+  stop(): void;
+  /** Discard the file; `result` and `chunks` reject as aborted. */
+  cancel(): void;
+}
+
+/** A finished recording, in temp storage until the lxapp closes. Copy it to keep it. */
+export interface AudioClip {
+  /** The WAV file, an `lx://temp` path. */
+  readonly path: string;
+  /** Its MIME type. */
+  readonly type: 'audio/wav';
+  /** File size in bytes, the 44-byte header included. */
+  readonly size: number;
+  /** Milliseconds recorded. */
+  readonly durationMs: number;
+  /** Samples per second. */
+  readonly sampleRate: 16000 | 24000;
+  /**
+   * What ended it: `appHidden` is, on macOS, also other windows covering it entirely; `interrupted` is a call or another app taking the audio, `inputLost` the
+   * microphone unplugged or its permission turned off, `storageFull` no room to record more.
+   */
+  readonly endedBy: 'stop' | 'maxDuration' | 'appHidden' | 'interrupted' | 'inputLost' | 'storageFull';
+}
+
+/** Options for `lx.network.webSocket`. */
+export interface WebSocketOptions {
+  /** Subprotocols offered, in preference order. The handshake fails if the server picks none. */
+  protocols?: readonly string[];
+  /** Extra handshake headers, such as `Authorization`. */
+  headers?: Readonly<Record<string, string>>;
+  /**
+   * Milliseconds for the whole handshake: DNS, TLS and the upgrade.
+   * @default 15000
+   */
+  startTimeoutMs?: number;
+  /**
+   * Milliseconds without a byte from the server before `messages` times out and the
+   * connection is dropped. A ping goes out halfway, so a healthy idle one stays.
+   * @default 60000
+   */
+  idleTimeoutMs?: number;
+  /** Aborting it fails the handshake or drops the socket at once; the server gets a 1001 close. */
+  signal?: AbortSignal;
+}
+
+/** How a WebSocket ended. */
+export interface WebSocketCloseInfo {
+  /** The close code: 1005 when the peer gave none, 1006 when the connection was lost, 1009 when a message over 4 MiB came in. */
+  readonly code: number;
+  /** The reason in the close frame, empty when there was none. */
+  readonly reason: string;
+  /** Whether both sides exchanged close frames. */
+  readonly wasClean: boolean;
+}
+
+/** A connected socket. Read `messages`: past 16 MiB unread it stops receiving, pings included. */
+export interface WebSocketConnection {
+  /** The address it was opened with. */
+  readonly url: string;
+  /** The subprotocol the server picked, empty if none was offered. */
+  readonly protocol: string;
+  /** `closing` from your `close()` until the connection has ended. */
+  readonly state: Live<'open' | 'closing' | 'closed'>;
+  /** How it ended. Never rejects. */
+  readonly closed: Promise<WebSocketCloseInfo>;
+  /**
+   * Incoming messages, for one reader. Ends after your `close()` or a normal peer close (1000, 1005). Leaving the loop closes the socket.
+   * @throws {E_NETWORK} Closed with any other code, by the peer or over a message we cannot take (`reason` `'connectionClosed'`, `data` a `WebSocketCloseInfo`), or lost (`'connectionFailed'`).
+   * @throws {E_TIMEOUT} Lost to `idleTimeoutMs`.
+   * @throws {E_INVALID_STATE} A second reader.
+   * @throws {E_ABORT} `signal` was aborted.
+   */
+  readonly messages: AsyncIterable<string | Uint8Array>;
+  /**
+   * Send one message, in call order, at most 4 MiB. Resolves once handed to the network; await it for backpressure.
+   * @throws {E_INVALID_ARG} Over 4 MiB, or not text or bytes.
+   * @throws {E_QUOTA} Over 16 MiB is already waiting: `reason` `'messageBacklogFull'`.
+   * @throws {E_INVALID_STATE} After your `close()`.
+   * @throws {E_NETWORK} The connection ended; the same error `messages` throws.
+   * @throws {E_TIMEOUT} It was lost to `idleTimeoutMs`.
+   * @throws {E_ABORT} `signal` was aborted.
+   */
+  send(data: string | BinaryFileData): Promise<void>;
+  /** Close after the waiting sends. Code 1000 or 3000–4999, reason at most 123 bytes. */
+  close(code?: number, reason?: string): void;
+}
+
 /** `lx.network`: connectivity, transfers and Wi-Fi. */
 export interface NetworkApi {
+  /**
+   * Connect to a `wss` URL; a dev session also accepts `ws`. Resolves once the socket can send. Redirects are not followed.
+   * @example
+   * ```ts
+   * const socket = await lx.network.webSocket('wss://example.com/chat');
+   * await socket.send('hello');
+   * for await (const message of socket.messages) console.log(message);
+   * ```
+   * @throws {E_INVALID_ARG} A URL that is not absolute ws or wss, or bad options.
+   * @throws {E_PERMISSION_DENIED} The host does not let the lxapp reach the URL.
+   * @throws {E_TIMEOUT} No handshake within `startTimeoutMs`, or an `AbortSignal.timeout` fired.
+   * @throws {E_NETWORK} The server answered with another status (`reason` `'serverErrorStatus'`, `data: { status, headers, body }` with at most 64 KiB of body), or no connection: DNS, TLS, refused, no subprotocol picked (`'connectionFailed'`).
+   * @throws {E_ABORT} `signal` was aborted.
+   */
+  webSocket(url: string | URL, options?: WebSocketOptions): Promise<WebSocketConnection>;
+
   /** Wi-Fi: scan, connect and follow the connected network. */
   readonly wifi: WifiApi;
 

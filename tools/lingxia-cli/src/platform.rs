@@ -186,6 +186,23 @@ pub struct InstallConfig {
     pub quiet: bool,
 }
 
+impl BuildConfig {
+    /// Whether the host itself records, through a declared capability.
+    fn records(&self) -> bool {
+        self.capabilities()
+            .is_some_and(|caps| !caps.audio_record.is_off() || caps.media_capture.microphone)
+    }
+
+    /// Whether anything in the host reaches the microphone: a web page may ask for it too.
+    fn microphone(&self) -> bool {
+        self.records() || self.capabilities().is_some_and(|caps| caps.webview)
+    }
+
+    fn capabilities(&self) -> Option<&lingxia_host_config::CapabilitiesConfig> {
+        self.lingxia_config.as_ref()?.capabilities.as_ref()
+    }
+}
+
 /// Platform-specific run configuration
 #[derive(Debug, Clone)]
 pub struct RunConfig {

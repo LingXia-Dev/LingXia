@@ -83,7 +83,7 @@ extension LxAppMedia {
             let desiredFacingFront = cameraFacing.lowercased() == "front"
 
             if modeLowercased == "video" {
-                PermissionManager.ensureMicrophoneAccess { micGranted in
+                PermissionManager.ensureMicrophoneAccess(for: .camera) { micGranted in
                     guard micGranted else {
                         let _ = onCallback(callbackId, false, "3003")
                         return

@@ -174,7 +174,8 @@ const argumentShapeExceptions = new Set([
 const liveShapeExceptions = new Set(["WifiApi"]);
 // Calls that resolve a handle: the host says which kind it is, or the page's instance id
 // exists only once it is open; the flow's outcome is a field, so nothing races the open.
-const handleReturnExceptions = new Set(["lx.control.workspace.openDeclared", "automation().plugin.openNative"]);
+// The handshake must finish before the socket can send. Its signal covers opening.
+const handleReturnExceptions = new Set(["lx.network.webSocket", "lx.control.workspace.openDeclared", "automation().plugin.openNative"]);
 const settlesAsync = returns => /^Promise<|^\w*Task\b/.test(returns);
 // A request's or response's `body` keeps its Web name on a type that projects one; beside
 // `json` it is a mocked response's payload.

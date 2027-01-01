@@ -101,6 +101,7 @@ pub struct PermissionKinds {
     pub location: bool,
     pub camera: bool,
     pub photos: bool,
+    pub microphone: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

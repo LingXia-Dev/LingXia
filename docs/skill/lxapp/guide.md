@@ -451,5 +451,5 @@ UI works in only one scheme declares it in `lxapp.json`:
 
 - Mutating `data` in the View; it calls an action and Logic updates.
 - Pushing a tab page instead of `lx.nav.go({ tab })`.
-- Playing audio from the View instead of Logic: see [Audio](./core.md#audio).
+- Playing audio from the View instead of Logic: see [Audio](./audio.md).
 - Missing `@lingxia/logic`: see [Install typing](./core.md#install-typing).

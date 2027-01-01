@@ -115,6 +115,8 @@ pub enum AudioErrorCode {
     StorageFull,
     Disposed,
     Interrupted,
+    /// The lxapp is hidden: it plays again once shown.
+    Hidden,
     /// A later command on the same player replaced this one.
     Superseded,
     /// The player has no item to act on yet.
@@ -136,6 +138,7 @@ impl AudioErrorCode {
             AudioErrorCode::StorageFull => "storage_full",
             AudioErrorCode::Disposed => "disposed",
             AudioErrorCode::Interrupted => "interrupted",
+            AudioErrorCode::Hidden => "hidden",
             AudioErrorCode::Superseded => "superseded",
             AudioErrorCode::NotLoaded => "not_loaded",
         }

@@ -835,6 +835,9 @@ mod bridge {
         #[swift_bridge(swift_name = "onPushTokenReceived")]
         fn on_push_token_received(token: &str) -> i32;
 
+        #[swift_bridge(swift_name = "onAudioPcm")]
+        fn on_audio_pcm(id: u64, rate: u32, channels: u32, bytes: &[u8]) -> bool;
+
         #[swift_bridge(swift_name = "onCallback")]
         fn on_callback(id: u64, success: bool, data: &str) -> bool;
 
@@ -3302,6 +3305,10 @@ fn native_extension_resolve(call_id: u64, json: &str) -> bool {
 fn native_extension_reject(call_id: u64, code: &str, message: &str) -> bool {
     let failure = lingxia_platform::extension_channel::PlatformFailure::new(code, message);
     lingxia_platform::extension_channel::reject(call_id, failure)
+}
+
+pub fn on_audio_pcm(id: u64, rate: u32, channels: u32, bytes: &[u8]) -> bool {
+    lingxia_platform::traits::audio::deliver_pcm(id, rate, channels, bytes.to_vec())
 }
 
 /// Callback from platform (called from Swift/Objective-C)

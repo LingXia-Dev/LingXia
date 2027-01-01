@@ -203,6 +203,10 @@ permission when called and need no entry here.
   never registers the app.
 - `appUse`, `computerUse`, `browserUse` — agent control; see
   [Driving a shipped product](./agent-control.md).
+- `audioRecord: true` — `lx.audio.record` for the Control app, and for guests whose
+  [registry grant](../native/permissions.md) names `microphone`. A list of ids
+  (`[my-guest]`) lets those guests record without a grant. It adds Android's
+  microphone permission; the Runner always records.
 - `mediaCapture` — realtime capture tracks, each `true` or omitted:
   `{ visual, systemAudio, microphone }`; declare only the tracks you need.
 

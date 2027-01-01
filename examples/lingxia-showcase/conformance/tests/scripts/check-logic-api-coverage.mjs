@@ -76,8 +76,9 @@ function logicFiles() {
     path.join(showcase, 'lxapp.ts'),
     ...fs.readdirSync(pages, { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
-      .map((entry) => path.join(pages, entry.name, 'index.ts'))
-      .filter((file) => fs.existsSync(file)),
+      .flatMap(({ name }) => fs.readdirSync(path.join(pages, name))
+        .filter((file) => file.endsWith('.ts') && !file.endsWith('.d.ts'))
+        .map((file) => path.join(pages, name, file))),
   ];
 }
 

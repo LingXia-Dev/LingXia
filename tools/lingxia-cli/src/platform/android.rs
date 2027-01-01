@@ -635,6 +635,17 @@ impl Platform for AndroidPlatform {
         // Resolve Android project directory (handle multi-platform layout)
         let android_root = super::detector::resolve_android_dir(&config.project_root);
         let app_link_hosts = config.resolved_env.app_link_hosts.as_slice();
+        sync_android_manifest(&android_root, |manifest| {
+            const MIC: &str = "<uses-permission android:name=\"android.permission.RECORD_AUDIO\" /> <!-- LingXia microphone -->\n    ";
+            let clean = manifest.replace(MIC, "");
+            Ok(
+                if config.records() && !clean.contains("android.permission.RECORD_AUDIO") {
+                    clean.replacen("<application", &format!("{MIC}<application"), 1)
+                } else {
+                    clean
+                },
+            )
+        })?;
         if sync_android_app_links(&android_root, app_link_hosts)? {
             println!(
                 "{} Synced Android AppLinks to AndroidManifest.xml",

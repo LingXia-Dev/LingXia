@@ -560,6 +560,102 @@ fn external_interruption_resumes_only_when_asked_and_hinted() {
     assert!(h.take().contains(&Command::PlayerPlay { id: 1 }));
 }
 
+fn recording(active: bool, should_resume: bool) -> NativeEvent {
+    NativeEvent::Recording {
+        active,
+        should_resume,
+    }
+}
+
+fn resuming_player(h: &mut Harness) -> TestPlayer {
+    let mut player = h.player(
+        1,
+        7,
+        PlayerOptions {
+            resume_after_interruption: true,
+            ..PlayerOptions::default()
+        },
+    );
+    h.loaded(&mut player, vec![entry("a")]);
+    h.playing(&mut player);
+    h.take();
+    player
+}
+
+#[test]
+fn a_recording_gives_playback_back_when_it_ends() {
+    let mut h = Harness::new(phone());
+    let mut p = resuming_player(&mut h);
+    h.native(recording(true, false));
+    assert_eq!(p.status(), PlayerStatus::Paused);
+    let began = interruptions(&p.drain());
+    assert_eq!(began[0].reason, InterruptionReason::Recording);
+    h.native(recording(false, true));
+    let ended = interruptions(&p.drain());
+    assert!(ended[0].resumed);
+    assert_eq!(ended[0].reason, InterruptionReason::Recording);
+    assert!(h.take().contains(&Command::PlayerPlay { id: 1 }));
+}
+
+#[test]
+fn playback_waits_for_the_call_that_ended_a_recording() {
+    let mut h = Harness::new(phone());
+    let mut p = resuming_player(&mut h);
+    let call = |phase, should_resume| NativeEvent::Interruption {
+        phase,
+        reason: InterruptionReason::Call,
+        should_resume,
+    };
+    h.native(recording(true, false));
+    h.native(call(InterruptionPhase::Began, false));
+    p.drain();
+    h.take();
+    h.native(recording(false, true));
+    assert!(interruptions(&p.drain()).is_empty());
+    assert!(!h.take().contains(&Command::PlayerPlay { id: 1 }));
+    h.native(call(InterruptionPhase::Ended, true));
+    assert!(interruptions(&p.drain())[0].resumed);
+    assert!(h.take().contains(&Command::PlayerPlay { id: 1 }));
+}
+
+#[test]
+fn an_interruption_over_before_its_recording_waits_for_the_recording() {
+    let mut h = Harness::new(phone());
+    let mut p = resuming_player(&mut h);
+    h.native(recording(true, false));
+    for phase in [InterruptionPhase::Began, InterruptionPhase::Ended] {
+        h.native(NativeEvent::Interruption {
+            phase,
+            reason: InterruptionReason::Call,
+            should_resume: true,
+        });
+    }
+    assert_eq!(p.status(), PlayerStatus::Paused);
+    p.drain();
+    h.native(recording(false, true));
+    assert!(interruptions(&p.drain())[0].resumed);
+}
+
+#[test]
+fn an_interrupted_recording_leaves_playback_paused_but_playable() {
+    let mut h = Harness::new(phone());
+    let mut p = resuming_player(&mut h);
+    h.native(recording(true, false));
+    p.drain();
+    h.take();
+    h.native(recording(false, false));
+    let ended = interruptions(&p.drain());
+    assert_eq!(ended[0].phase, InterruptionPhase::Ended);
+    assert!(!ended[0].resumed);
+    assert!(!h.take().contains(&Command::PlayerPlay { id: 1 }));
+    h.playing(&mut p);
+    assert_eq!(p.status(), PlayerStatus::Playing);
+    h.native(recording(true, false));
+    p.drain();
+    h.native(recording(false, true));
+    assert!(interruptions(&p.drain())[0].resumed);
+}
+
 #[test]
 fn route_loss_pauses_focus_holders_but_not_mix() {
     let mut h = Harness::new(phone());
@@ -1005,10 +1101,7 @@ fn a_hidden_lxapp_cannot_start_a_player_until_it_shows_again() {
     p.drain();
     let play = h.command(&p, PlayerCommand::Play);
     let events = p.drain();
-    assert_eq!(
-        replies(&events),
-        vec![(play, Err(AudioErrorCode::Interrupted))]
-    );
+    assert_eq!(replies(&events), vec![(play, Err(AudioErrorCode::Hidden))]);
     assert_eq!(
         interruptions(&events)[0].reason,
         InterruptionReason::AppHidden
@@ -1506,7 +1599,7 @@ fn a_hidden_owner_cannot_start_voices_or_players() {
     let play = h.command(&p, PlayerCommand::Play);
     assert_eq!(
         replies(&p.drain()),
-        vec![(play, Err(AudioErrorCode::Interrupted))]
+        vec![(play, Err(AudioErrorCode::Hidden))]
     );
     assert!(!h.take().contains(&Command::PlayerPlay { id: 1 }));
 }

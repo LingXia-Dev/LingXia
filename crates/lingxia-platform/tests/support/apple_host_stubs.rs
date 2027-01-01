@@ -121,6 +121,7 @@ host_stub!(desktop_banner_show());
 host_stub!(destroy_managed_surface());
 host_stub!(device_permission());
 host_stub!(device_request_permission());
+host_stub!(open_permission_settings());
 host_stub!(dispatch_video_command());
 host_stub!(exit_app());
 host_stub!(extract_video_thumbnail());

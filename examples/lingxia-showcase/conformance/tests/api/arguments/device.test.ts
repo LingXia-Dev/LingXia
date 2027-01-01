@@ -24,7 +24,7 @@ argumentContracts({
   'device.permission.get': [
     ['no name', [], 'E_INVALID_ARG'],
     ['number name', [1], 'E_INVALID_ARG'],
-    ['unknown name', ['microphone'], 'E_INVALID_ARG'],
+    ['unknown name', ['bluetooth'], 'E_INVALID_ARG'],
   ],
   // A known name may prompt, so only refusals run.
   'device.permission.request': {
@@ -32,7 +32,15 @@ argumentContracts({
     rows: [
       ['no name', [], 'E_INVALID_ARG'],
       ['number name', [1], 'E_INVALID_ARG'],
-      ['unknown name', ['microphone'], 'E_INVALID_ARG'],
+      ['unknown name', ['bluetooth'], 'E_INVALID_ARG'],
+    ],
+  },
+  // A known name leaves the app for Settings, so only refusals run.
+  'device.permission.openSettings': {
+    refuseOnly: true,
+    rows: [
+      ['no name', [], 'E_INVALID_ARG'],
+      ['unknown name', ['bluetooth'], 'E_INVALID_ARG'],
     ],
   },
   'network.status.watch': subscriptionRows(),

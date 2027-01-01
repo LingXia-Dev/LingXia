@@ -1,5 +1,4 @@
 import common from '@ohos.app.ability.common';
-import { preferences } from '@kit.ArkData';
 import { getCurrentLxapp, type CurrentLxApp } from 'liblingxia.so';
 import { LxLog } from './LxLog';
 
@@ -11,7 +10,7 @@ export enum PermissionFeature {
   LOCATION = 'LOCATION',
   WIFI = 'WIFI',
   NOTIFICATION = 'NOTIFICATION',
-  /** A web page's microphone-only capture; one with a camera is CAMERA. */
+  /** Voice recording or a web page's microphone-only capture; one with a camera is CAMERA. */
   MICROPHONE = 'MICROPHONE',
 }
 
@@ -71,8 +70,6 @@ export interface PermissionGate {
   afterPrompt(prompt: PermissionPrompt, outcome: PermissionOutcome): void;
 }
 
-const ASKED_STORE = 'lingxia_permission_prompts';
-
 /** SDK side of [PermissionGate]. */
 export class PermissionGates {
   static gate: PermissionGate | null = null;
@@ -123,26 +120,6 @@ export class PermissionGates {
         });
       gate.beforePrompt(prompt);
     });
-  }
-
-  /** Permissions LingXia has prompted for before; Harmony never re-prompts a denial. */
-  static asked(context: common.UIAbilityContext, permission: string): boolean {
-    try {
-      const store = preferences.getPreferencesSync(context, { name: ASKED_STORE });
-      return store.getSync(permission, false) as boolean;
-    } catch (_error) {
-      return false;
-    }
-  }
-
-  static markAsked(context: common.UIAbilityContext, permissions: string[]): void {
-    try {
-      const store = preferences.getPreferencesSync(context, { name: ASKED_STORE });
-      permissions.forEach((permission: string) => store.putSync(permission, true));
-      store.flush();
-    } catch (error) {
-      LxLog.w('LingXia.PermissionGate', `markAsked failed: ${String(error)}`);
-    }
   }
 
   private static currentAppId(): string | undefined {

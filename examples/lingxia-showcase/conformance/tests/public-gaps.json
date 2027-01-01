@@ -19,6 +19,16 @@
       "harmony"
     ]
   },
+  "lx.device.permission.openSettings": {
+    "reason": "Leaves the app for its system settings; needs an outside observer and a return.",
+    "pendingOn": [
+      "macos",
+      "windows",
+      "android",
+      "ios",
+      "harmony"
+    ]
+  },
   "lx.pick.directory": {
     "reason": "Needs a directory grant from a platform picker and readback.",
     "pendingOn": [

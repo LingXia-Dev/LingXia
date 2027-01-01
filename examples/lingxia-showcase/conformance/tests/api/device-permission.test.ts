@@ -3,12 +3,12 @@ import { expect, test } from '@lingxia/test';
 const VALID_STATES = new Set(['granted', 'denied', 'prompt']);
 
 test(
-  'DEVICE-PERMISSION-001 | lx.device.permission.get reads location, camera, and photos state without prompting',
+  'DEVICE-PERMISSION-001 | lx.device.permission.get reads each device permission state without prompting',
   async (t) => {
     const result = await t.app.logic.eval(async ({ lx }) => {
       const check = async (
-        name: 'location' | 'camera' | 'photos',
-        key: 'device.permission.location' | 'device.permission.camera' | 'device.permission.photos',
+        name: 'location' | 'camera' | 'photos' | 'microphone',
+        key: 'device.permission.location' | 'device.permission.camera' | 'device.permission.photos' | 'device.permission.microphone',
       ) => {
         const supported = lx.supports(key);
         if (!supported) return { supported, state: null as string | null, requested: null as string | null };
@@ -20,6 +20,7 @@ test(
         location: await check('location', 'device.permission.location'),
         camera: await check('camera', 'device.permission.camera'),
         photos: await check('photos', 'device.permission.photos'),
+        microphone: await check('microphone', 'device.permission.microphone'),
       };
     });
 

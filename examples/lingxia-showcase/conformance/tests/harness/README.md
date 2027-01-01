@@ -16,6 +16,11 @@ It also serves `fixtures/browser/*.html` under `/browser/` for the host-browser
 page-driver tests (`platform/desktop/browser-page.test.ts`), and `/browser/files`
 writes two temp files and returns their absolute paths for `setInputFiles`.
 
+On the same port it answers WebSocket handshakes, for `api/web-socket.test.ts`: `/echo`
+(`?headers` first reports what the handshake carried, `?protocol=` picks a subprotocol), `/close?code=`,
+`/drop`, `/flood` (then 4001 if a ping was answered, 4002 if not), `/silent`, which neither reads nor
+answers, and `/pcm`, paced 20 ms audio frames. Any status as the path (`/401`) refuses with it.
+
 ## Reaching it from an lxapp
 
 `is_domain_allowed` and the rebinding guard in

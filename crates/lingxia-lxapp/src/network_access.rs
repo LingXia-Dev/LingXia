@@ -1,7 +1,7 @@
 use crate::{LxApp, is_public_network_address};
 use rong_rt::http::{HttpError, NetworkAccessGuard, Uri};
 use std::future::Future;
-use std::net::{IpAddr, ToSocketAddrs};
+use std::net::{IpAddr, Ipv4Addr, ToSocketAddrs};
 use std::sync::Arc;
 
 struct LxAppNetworkAccessGuard {
@@ -56,8 +56,20 @@ fn check_literal_target(uri: &Uri) -> Result<(), HttpError> {
     }
 }
 
+/// Whether `host` may be reached at `address`. VPNs that resolve names themselves answer with
+/// placeholders from 198.18.0.0/15, a range no network routes: such a name goes out through the
+/// VPN. The address written out stays refused.
+fn is_reachable(host: &str, address: IpAddr) -> bool {
+    let is_placeholder = || {
+        matches!(address, IpAddr::V4(v4)
+            if u32::from(v4) >> 17 == u32::from(Ipv4Addr::new(198, 18, 0, 0)) >> 17)
+            && host.trim_matches(['[', ']']).parse::<IpAddr>().is_err()
+    };
+    is_public_network_address(address) || is_placeholder()
+}
+
 fn check_resolved(host: &str, address: IpAddr) -> Result<(), HttpError> {
-    if is_public_network_address(address) || is_dev_fixture_target(host, crate::is_dev_session()) {
+    if is_reachable(host, address) || is_dev_fixture_target(host, crate::is_dev_session()) {
         return Ok(());
     }
     Err(HttpError::access_denied(format!(
@@ -132,6 +144,16 @@ pub fn check_url_policy(lxapp: &LxApp, url: &str) -> Result<(), UrlCheckError> {
 /// Full network-access check (syntax, domain allowlist, and public-IP DNS check)
 /// with distinct error kinds for invalid URLs, policy denials, and DNS failures.
 pub fn check_url_classified(lxapp: &LxApp, url: &str) -> Result<(), UrlCheckError> {
+    resolve_allowed(lxapp, url).map(drop)
+}
+
+/// End a long-lived transport with the session that opened it.
+pub async fn while_alive<F: std::future::Future>(app: &LxApp, future: F) -> Option<F::Output> {
+    app.session.while_alive(future).await
+}
+
+/// Dial these addresses directly to avoid a second DNS lookup after validation.
+pub fn resolve_allowed(lxapp: &LxApp, url: &str) -> Result<Vec<IpAddr>, UrlCheckError> {
     check_url_policy(lxapp, url)?;
     let uri: Uri = url
         .parse()
@@ -159,17 +181,18 @@ pub fn check_url_classified(lxapp: &LxApp, url: &str) -> Result<(), UrlCheckErro
         )));
     }
     if is_dev_fixture_target(host, crate::is_dev_session()) {
-        return Ok(());
+        return Ok(addresses);
     }
     if let Some(address) = addresses
-        .into_iter()
-        .find(|address| !is_public_network_address(*address))
+        .iter()
+        .copied()
+        .find(|address| !is_reachable(host, *address))
     {
         return Err(UrlCheckError::Denied(format!(
             "Network access denied: domain '{host}' resolves to non-public address {address}"
         )));
     }
-    Ok(())
+    Ok(addresses)
 }
 
 /// The guard's verdict for a URL fetched outside the host HTTP client, such as
@@ -249,7 +272,7 @@ fn ensure_public_target(host: &str, port: u16, allow_private: bool) -> Result<()
     }
     if let Some(address) = addresses
         .into_iter()
-        .find(|address| !is_public_network_address(*address))
+        .find(|address| !is_reachable(host, *address))
     {
         return Err(HttpError::access_denied(format!(
             "Network access denied: domain '{host}' resolves to non-public address {address}"
@@ -285,7 +308,7 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::{ensure_public_target, is_dev_fixture_target, plain_text_denied};
+    use super::{ensure_public_target, is_dev_fixture_target, is_reachable, plain_text_denied};
 
     #[test]
     fn plain_text_reaches_only_a_dev_session() {
@@ -307,6 +330,23 @@ mod tests {
     #[test]
     fn rejects_a_name_that_resolves_to_loopback() {
         assert!(ensure_public_target("localhost", 80, false).is_err());
+    }
+
+    #[test]
+    fn a_vpn_placeholder_is_reached_by_name_only() {
+        let ip = |address: &str| address.parse().unwrap();
+        assert!(is_reachable("api.example.com", ip("198.18.0.91")));
+        assert!(is_reachable("api.example.com", ip("198.19.255.255")));
+        assert!(!is_reachable("198.18.0.91", ip("198.18.0.91")));
+        for private in [
+            "192.168.1.1",
+            "10.0.0.1",
+            "127.0.0.1",
+            "169.254.169.254",
+            "::1",
+        ] {
+            assert!(!is_reachable("api.example.com", ip(private)), "{private}");
+        }
     }
 
     #[test]

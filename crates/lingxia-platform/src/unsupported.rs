@@ -812,4 +812,8 @@ impl Permissions for Platform {
     async fn request_permission(&self, kind: PermissionKind) -> Result<PermissionState, Error> {
         not_supported(&format!("permission.{}", kind.as_str()))
     }
+
+    async fn open_permission_settings(&self, _name: &'static str) -> Result<(), Error> {
+        not_supported("permission settings")
+    }
 }

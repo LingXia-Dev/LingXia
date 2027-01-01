@@ -491,6 +491,9 @@ declare module 'liblingxia.so' {
    */
   export function getPageOrientation(appid: string, path: string): number;
 
+  /** Recorded 48 kHz mono 16-bit samples; false once nothing records. */
+  export function onAudioPcm(id: string, bytes: Uint8Array): boolean;
+
   /**
    * Callback function for async operations (modal, etc.)
    * @param id - Callback ID as string for correlating with pending operation

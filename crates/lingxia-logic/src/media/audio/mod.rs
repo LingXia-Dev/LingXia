@@ -1,6 +1,7 @@
 //! `lx.audio`: Logic-owned playback over the host audio coordinator.
 
 mod player;
+mod record;
 mod sound;
 mod source;
 
@@ -32,6 +33,7 @@ struct AudioContextService {
     handles: AudioHandles,
     route_listeners: Listeners,
     host_pump: RefCell<Option<Promise>>,
+    recording: RefCell<Weak<record::Control>>,
     owned: RefCell<Vec<Weak<dyn OwnedAudio>>>,
 }
 
@@ -97,6 +99,9 @@ pub(crate) fn device_capabilities(app: &Arc<LxApp>) -> Option<AudioDeviceCapabil
 /// The lxapp's onShow/onHide: foreground players pause with it.
 pub(crate) fn on_visibility(ctx: &JSContext, visible: bool) {
     if let Some(service) = ctx.get_service::<AudioContextService>() {
+        if !visible {
+            record::hide(service);
+        }
         service
             .handles
             .runtime
@@ -124,6 +129,7 @@ pub(super) fn audio_error_meta(error: &AudioError) -> (&'static str, Option<&'st
         }
         AudioErrorCode::Disposed => (rong::error::E_INVALID_STATE, Some("audioDisposed")),
         AudioErrorCode::Interrupted => (rong::error::E_INVALID_STATE, Some("audioInterrupted")),
+        AudioErrorCode::Hidden => (rong::error::E_INVALID_STATE, Some("appHidden")),
         AudioErrorCode::NotLoaded => (rong::error::E_INVALID_STATE, Some("audioNotLoaded")),
         AudioErrorCode::Superseded => (rong::error::E_ABORT, None),
     }
@@ -176,6 +182,7 @@ pub(super) fn audio_js_error(error: &AudioError) -> RongJSError {
         AudioErrorCode::Interrupted => {
             crate::i18n::js_state_error("audioInterrupted", &error.message)
         }
+        AudioErrorCode::Hidden => crate::i18n::js_state_error("appHidden", &error.message),
         AudioErrorCode::NotLoaded => crate::i18n::js_state_error("audioNotLoaded", &error.message),
         // A later command took over; the caller has nothing to handle.
         AudioErrorCode::Superseded => crate::task_object::abort_error(),
@@ -355,6 +362,7 @@ fn register_api(ctx: &JSContext) -> JSResult<()> {
         "loadSound",
         JSFunc::new(ctx, load_sound)?.name("loadSound")?,
     )?;
+    record::install(ctx, &audio)?;
     let route = route_namespace(ctx)?;
     route.set("get", JSFunc::new(ctx, route_get)?.name("get")?)?;
     route.set("watch", JSFunc::new(ctx, route_watch)?.name("watch")?)?;
@@ -391,6 +399,7 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
         },
         route_listeners,
         host_pump: RefCell::new(Some(host_pump)),
+        recording: RefCell::default(),
         owned: RefCell::new(Vec::new()),
     });
     Ok(())

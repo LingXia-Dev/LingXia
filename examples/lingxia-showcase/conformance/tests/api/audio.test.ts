@@ -346,3 +346,130 @@ test('exclusive focus, mix participants, and polyphonic sounds', {
   expect(r.exclusiveSound).toEqual(['E_INVALID_ARG', null]);
   expect(r.abortedSound).toEqual(['E_ABORT', null]);
 });
+
+test('a pre-aborted lx.audio.record never opens a resource', {
+  id: 'LOGIC-RECORD-ABORT-001',
+  covers: ['lx.audio.record'],
+  app: SHOWCASE_APP_ID,
+}, async t => {
+  const { app } = bindFixture(t, 'LOGIC-RECORD-ABORT-001');
+  const result = await app.logic.eval(async ({ lx }) => {
+    if (!lx.supports('audio.record')) return null;
+    const controller = new AbortController();
+    controller.abort();
+    const recording = lx.audio.record({ signal: controller.signal });
+    const phase = recording.state.get().phase;
+    const code = await recording.result.then(
+      () => 'unexpected success',
+      (error: unknown) => (error as { code: string }).code,
+    );
+    return { phase, code };
+  });
+  if (!result) return t.skip("lx.supports('audio.record') is false on this host");
+  expect(result).toEqual({ phase: 'ended', code: 'E_ABORT' });
+});
+
+test('a recording is a WAV file of the samples its chunks carried', {
+  id: 'LOGIC-RECORD-CLIP-001',
+  covers: ['lx.audio.record'],
+  app: SHOWCASE_APP_ID,
+}, async t => {
+  const { app } = bindFixture(t, 'LOGIC-RECORD-CLIP-001');
+  const result = await app.logic.eval(async ({ lx }) => {
+    if (!lx.supports('audio.record') || !lx.supports('device.permission.microphone')
+      || await lx.device.permission.get('microphone') !== 'granted') return null;
+    const clips = [];
+    for (const sampleRate of [16000, 24000] as const) {
+      const recording = lx.audio.record({ sampleRate, maxDurationMs: 10_000 });
+      const states: { phase: string; durationMs: number; level: number }[] = [];
+      recording.state.watch(state => {
+        states.push({ ...state });
+        if (state.durationMs >= 1000) recording.stop();
+      });
+      const clip = await recording.result;
+      // Read late, and still from the first sample.
+      const sizes: number[] = [];
+      const samples = new Uint8Array(clip.size - 44);
+      let offset = 0;
+      for await (const chunk of recording.chunks) {
+        sizes.push(chunk.length);
+        samples.set(chunk, offset);
+        offset += chunk.length;
+      }
+      const file = await lx.fs.file(clip.path).bytes();
+      const view = new DataView(file.buffer, file.byteOffset);
+      const ascii = (at: number) => String.fromCharCode(...file.subarray(at, at + 4));
+      clips.push({
+        clip, states, sizes, offset,
+        fileSize: file.length,
+        tags: [ascii(0), ascii(8), ascii(12), ascii(36)],
+        riffSize: view.getUint32(4, true),
+        format: [view.getUint16(20, true), view.getUint16(22, true), view.getUint32(24, true), view.getUint16(34, true)],
+        dataSize: view.getUint32(40, true),
+        same: samples.every((byte, index) => byte === file[44 + index]),
+      });
+    }
+    return clips;
+  });
+  if (!result) return t.skip('the microphone permission is not granted on this host');
+  for (const { clip, states, sizes, ...file } of result) {
+    expect(clip.endedBy).toBe('stop');
+    expect(clip.type).toBe('audio/wav');
+    expect(file.tags).toEqual(['RIFF', 'WAVE', 'fmt ', 'data']);
+    expect(file.format).toEqual([1, 1, clip.sampleRate, 16]);
+    expect(file.fileSize).toBe(clip.size);
+    expect(file.riffSize).toBe(clip.size - 8);
+    expect(file.dataSize).toBe(clip.size - 44);
+    expect(file.offset).toBe(clip.size - 44);
+    expect(file.same).toBe(true);
+    expect(clip.durationMs).toBeGreaterThan(999);
+    const hundredMs = clip.sampleRate / 5;
+    expect(sizes.slice(0, -1).every(size => size === hundredMs)).toBe(true);
+    expect(sizes[sizes.length - 1]).toBeLessThanOrEqual(hundredMs);
+
+    expect(states[0]).toEqual({ phase: 'opening', durationMs: 0, level: 0 });
+    expect(states[states.length - 1]).toEqual({ phase: 'ended', durationMs: clip.durationMs, level: 0 });
+    // One every 50 ms of sound, a few merged on a busy device.
+    expect(states.filter(state => state.phase === 'recording').length).toBeGreaterThan(12);
+    expect(states.every(state => state.level >= 0 && state.level <= 1)).toBe(true);
+  }
+});
+
+test('a live recording refuses another, an ending one hands over the microphone', {
+  id: 'LOGIC-RECORD-TURN-001',
+  covers: ['lx.audio.record'],
+  app: SHOWCASE_APP_ID,
+}, async t => {
+  const { app } = bindFixture(t, 'LOGIC-RECORD-TURN-001');
+  const result = await app.logic.eval(async ({ lx }) => {
+    if (!lx.supports('audio.record') || !lx.supports('device.permission.microphone')
+      || await lx.device.permission.get('microphone') !== 'granted') return null;
+    type Recording = ReturnType<typeof lx.audio.record>;
+    const heard = (recording: Recording) => new Promise<void>((resolve, reject) => {
+      recording.result.catch(reject);
+      recording.state.watch(state => { if (state.durationMs > 0) resolve(); });
+    });
+    const outcome = (recording: Recording) => recording.result.then(
+      clip => clip.endedBy as string,
+      (error: unknown) => {
+        const { code, reason } = error as { code: string; reason?: string };
+        return reason ? `${code}:${reason}` : code;
+      },
+    );
+    const first = lx.audio.record();
+    await heard(first);
+    const refused = await outcome(lx.audio.record());
+    first.cancel();
+    const second = lx.audio.record();
+    await heard(second);
+    second.stop();
+    const third = lx.audio.record({ maxDurationMs: 200 });
+    const ended = await Promise.all([outcome(first), outcome(second), outcome(third)]);
+    // Given up before it opens.
+    const fourth = lx.audio.record();
+    fourth.stop();
+    return [refused, ...ended, await outcome(fourth)];
+  });
+  if (!result) return t.skip('the microphone permission is not granted on this host');
+  expect(result).toEqual(['E_INVALID_STATE:microphoneInUse', 'E_ABORT', 'stop', 'maxDuration', 'E_ABORT']);
+});

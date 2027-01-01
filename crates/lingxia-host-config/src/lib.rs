@@ -479,6 +479,34 @@ impl LingxiaServers {
     }
 }
 
+/// `capabilities.audioRecord`: `true`, or a list of lxapp ids.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(untagged)]
+pub enum AudioRecordConfig {
+    Declared(bool),
+    Lxapps(Vec<String>),
+}
+
+impl Default for AudioRecordConfig {
+    fn default() -> Self {
+        Self::Declared(false)
+    }
+}
+
+impl AudioRecordConfig {
+    pub fn is_off(&self) -> bool {
+        match self {
+            Self::Declared(on) => !on,
+            Self::Lxapps(ids) => ids.is_empty(),
+        }
+    }
+
+    pub fn lists(&self, appid: &str) -> bool {
+        matches!(self, Self::Lxapps(ids) if ids.iter().any(|id| id == appid))
+    }
+}
+
 /// The `capabilities:` section, shared verbatim between the CLI (parsing
 /// `lingxia.yaml`, writing `app.json`) and the runtime (reading `app.json`) —
 /// one definition so a capability can never exist on one side only.
@@ -489,6 +517,10 @@ impl LingxiaServers {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CapabilitiesConfig {
+    /// Voice recording, `lx.audio.record`: `true` for the Control app and the lxapps whose registry
+    /// grant names the `microphone` privilege, or the ids of other lxapps that may record too.
+    #[serde(default, skip_serializing_if = "AudioRecordConfig::is_off")]
+    pub audio_record: AudioRecordConfig,
     #[serde(default)]
     pub notifications: bool,
     /// WebView pages and the View `<webview>` element. Off, the build links no WebView code.
@@ -1234,6 +1266,15 @@ pub mod capability {
                 .unwrap_or(false)
     }
 
+    /// Whether `appid` may record; `granted` is whether it is home or holds the `microphone`
+    /// privilege by name.
+    pub fn audio_record(appid: &str, granted: bool) -> bool {
+        super::is_registered_runner()
+            || super::capabilities_config().is_some_and(|caps| {
+                !caps.audio_record.is_off() && (granted || caps.audio_record.lists(appid))
+            })
+    }
+
     /// Realtime capture tracks declared by the host.
     pub fn media_capture() -> bool {
         super::capabilities_config()
@@ -1347,9 +1388,26 @@ mod runner_identity_tests {
 #[cfg(test)]
 mod tests {
     use super::{
-        AppConfig, AppContextError, CampaignHandoff, PanelEdge, PanelPosition, SettingsDestination,
-        ThemeConfig, set_app_config,
+        AppConfig, AppContextError, AudioRecordConfig, CampaignHandoff, CapabilitiesConfig,
+        PanelEdge, PanelPosition, SettingsDestination, ThemeConfig, set_app_config,
     };
+
+    #[test]
+    fn audio_record_is_a_switch_or_the_guests_it_lists() {
+        let read = |json: &str| serde_json::from_str::<CapabilitiesConfig>(json).unwrap();
+        for off in ["{}", r#"{"audioRecord":false}"#, r#"{"audioRecord":[]}"#] {
+            assert!(read(off).audio_record.is_off(), "{off}");
+        }
+        let on = read(r#"{"audioRecord":true}"#);
+        assert!(!on.audio_record.is_off() && !on.audio_record.lists("guest"));
+        let listed = read(r#"{"audioRecord":["guest"]}"#);
+        assert!(listed.audio_record.lists("guest") && !listed.audio_record.lists("other"));
+        assert_eq!(
+            AudioRecordConfig::default(),
+            AudioRecordConfig::Declared(false)
+        );
+        assert!(serde_json::from_str::<CapabilitiesConfig>(r#"{"audioRecord":"guest"}"#).is_err());
+    }
 
     #[test]
     fn panel_start_and_end_follow_the_display_direction() {
