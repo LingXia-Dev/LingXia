@@ -49,7 +49,7 @@ test('another app writing over a paragraph being edited: neither text is lost, a
 
 test('the Markdown of the whole document is edited, and one undo takes that back', async t => {
   const doc = await openFile(t, '# 甲\n\n一段字\n');
-  await doc.press(/以 Markdown 编辑/);
+  await doc.press(/以Markdown编辑/);
   await doc.field.fill('# 甲\n\n一段**新**字\n\n- 项\n');
   await doc.press(/返回块编辑/);
   await doc.is('# 甲\n\n一段**新**字\n\n- 项\n');

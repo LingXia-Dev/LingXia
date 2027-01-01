@@ -678,7 +678,7 @@ test('Markdown says in Chinese which file or how many files it kept by name', as
     await t.open('a');
     const files = [first, { ...first, name: 'two.pdf', path: 'lx://temp/two' }].slice(0, count);
     await t.paste({ text: '', files });
-    assert.ok(t.shown().includes(count === 1 ? '此文档只能保留“one.pdf”的文件名' : '此文档只能保留这 2 个文件的文件名'), t.shown().join(' '));
+    assert.ok(t.shown().includes(count === 1 ? '此文档只能保留“one.pdf”的文件名' : '此文档只能保留这2个文件的文件名'), t.shown().join(' '));
     assert.deepEqual((await t.save()).blocks.slice(1).map(b => plainText(b.runs)), files.map(file => file.name));
   }
 });

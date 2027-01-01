@@ -560,7 +560,7 @@ describe('format problems as words a person reads', () => {
       [{ op: 'delete', id: 'b' }, '这里不能修改。', "This can't be changed here."],
       [{ op: 'delete', id: 'c' }, '这里不能修改。', "This can't be changed here."],
       [{ op: 'delete', id: 'gone' }, '文档里已经没有这部分内容。', 'This is no longer in the document.'],
-      [{ op: 'edit', id: 'd', find: 'Words', replace: 'x'.repeat(50_001) }, '一个块最多 50,000 个字符。', 'One block holds at most 50,000 characters.'],
+      [{ op: 'edit', id: 'd', find: 'Words', replace: 'x'.repeat(50_001) }, '一个块最多50,000个字符。', 'One block holds at most 50,000 characters.'],
       [{ op: 'retitle', title: 'x' }, '未能完成这次修改。', "This change couldn't be made."],
     ]) {
       const { problems } = source.apply([op]);
@@ -573,7 +573,7 @@ describe('format problems as words a person reads', () => {
     const { markdownToDocument } = await import('./schema/index.ts');
     const { formatProblemWords } = await import('./source/index.ts');
     const read = markdownToDocument('# T\n\nA <u>b</u> c.\n\n<div>x</div>\n\n###### Deep\n');
-    assert.deepEqual(formatProblemWords(read.problems, 'zh'), ['HTML 保留为文字', '五、六级标题改为四级']);
+    assert.deepEqual(formatProblemWords(read.problems, 'zh'), ['HTML保留为文字', '五、六级标题改为四级']);
   });
 });
 

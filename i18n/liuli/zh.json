@@ -366,7 +366,7 @@
     "defaultMessage": "表情回应"
   },
   "@liuli.message.reaction": {
-    "defaultMessage": "{emoji} {count} 人回应"
+    "defaultMessage": "{emoji} {count}人回应"
   },
   "@liuli.datePresets": {
     "defaultMessage": "快捷范围"
@@ -390,10 +390,10 @@
     "defaultMessage": "来源"
   },
   "@liuli.citation.source": {
-    "defaultMessage": "来源 {number}：{title}{hasSite, select, yes {，{site}} other {}}"
+    "defaultMessage": "来源{number}：{title}{hasSite, select, yes {，{site}} other {}}"
   },
   "@liuli.conversation.latest": {
-    "defaultMessage": "{count, plural, =0 {跳到最新消息} other {跳到最新消息，# 条新消息}}"
+    "defaultMessage": "{count, plural, =0 {跳到最新消息} other {跳到最新消息，#条新消息}}"
   },
   "@liuli.showAll": {
     "defaultMessage": "显示全部（{count}）"
@@ -402,13 +402,13 @@
     "defaultMessage": "收起"
   },
   "@liuli.pageOf": {
-    "defaultMessage": "页码，共 {count} 页"
+    "defaultMessage": "页码，共{count}页"
   },
   "@liuli.optional": {
     "defaultMessage": "选填"
   },
   "@liuli.code.showLines": {
-    "defaultMessage": "显示全部 {count} 行"
+    "defaultMessage": "显示全部{count}行"
   },
   "@liuli.opensWebsite": {
     "defaultMessage": "{label}，打开网页"
@@ -423,7 +423,7 @@
     "defaultMessage": "回车键"
   },
   "@liuli.key.escape": {
-    "defaultMessage": "Esc 键"
+    "defaultMessage": "Esc键"
   },
   "@liuli.command.move": {
     "defaultMessage": "移动"
@@ -438,22 +438,22 @@
     "defaultMessage": "显示{list}"
   },
   "@liuli.code.showUnchanged": {
-    "defaultMessage": "显示 {count} 行未改动的代码"
+    "defaultMessage": "显示{count}行未改动的代码"
   },
   "@liuli.markdown.notes": {
     "defaultMessage": "注释"
   },
   "@liuli.multiSelect.more": {
-    "defaultMessage": "另外 {count} 项"
+    "defaultMessage": "另外{count}项"
   },
   "@liuli.tokenizer.create": {
     "defaultMessage": "添加“{name}”"
   },
   "@liuli.tokenizer.max": {
-    "defaultMessage": "最多 {count} 项"
+    "defaultMessage": "最多{count}项"
   },
   "@liuli.composer.pasted": {
-    "defaultMessage": "{count, plural, other {粘贴的文本，# 行}}"
+    "defaultMessage": "{count, plural, other {粘贴的文本，#行}}"
   },
   "@liuli.composer.pastedTitle": {
     "defaultMessage": "粘贴的文本"
@@ -501,10 +501,10 @@
     "defaultMessage": "暂停日志"
   },
   "@liuli.log.resume": {
-    "defaultMessage": "{count, plural, =0 {继续日志} other {继续日志，# 行新日志}}"
+    "defaultMessage": "{count, plural, =0 {继续日志} other {继续日志，#行新日志}}"
   },
   "@liuli.log.latest": {
-    "defaultMessage": "{count, plural, =0 {跳到最新一行} other {跳到最新一行，# 行新日志}}"
+    "defaultMessage": "{count, plural, =0 {跳到最新一行} other {跳到最新一行，#行新日志}}"
   },
   "@liuli.log.empty": {
     "defaultMessage": "还没有日志"
@@ -519,16 +519,16 @@
     "defaultMessage": "已选"
   },
   "@liuli.transfer.total": {
-    "defaultMessage": "{count, plural, other {# 项}}"
+    "defaultMessage": "{count, plural, other {#项}}"
   },
   "@liuli.transfer.checked": {
-    "defaultMessage": "已勾选 {checked}/{total}"
+    "defaultMessage": "已勾选{checked}/{total}"
   },
   "@liuli.transfer.search": {
     "defaultMessage": "搜索{list}"
   },
   "@liuli.transfer.move": {
-    "defaultMessage": "{count, plural, =0 {移到{list}} other {将 # 项移到{list}}}"
+    "defaultMessage": "{count, plural, =0 {移到{list}} other {将#项移到{list}}}"
   },
   "@liuli.transfer.empty": {
     "defaultMessage": "没有项目"
@@ -573,10 +573,10 @@
     "defaultMessage": "成交量 {volume}"
   },
   "@liuli.chart.flowTo": {
-    "defaultMessage": "流向 {name} {value}"
+    "defaultMessage": "流向{name} {value}"
   },
   "@liuli.chart.flowFrom": {
-    "defaultMessage": "来自 {name} {value}"
+    "defaultMessage": "来自{name} {value}"
   },
   "@liuli.chart.summary.flows": {
     "defaultMessage": "{stages} 个环节，{links} 条流向，共 {total}。最大的一条 {value}，从 {from} 到 {to}。"
@@ -585,10 +585,10 @@
     "defaultMessage": "{stages} 个环节，{links} 条流向，部分流向成环且无源头流入，无法合计。最大的一条 {value}，从 {from} 到 {to}。"
   },
   "@liuli.chart.ofPrevious": {
-    "defaultMessage": "上一环节的 {share}"
+    "defaultMessage": "上一环节的{share}"
   },
   "@liuli.chart.ofFirst": {
-    "defaultMessage": "首环节的 {share}"
+    "defaultMessage": "首环节的{share}"
   },
   "@liuli.chart.summary.funnel": {
     "defaultMessage": "{count} 个环节，从{first}到{last}；{first}中 {kept} 到达{last}。"
@@ -627,7 +627,7 @@
     "defaultMessage": "中位数 {median}，中间一半 {q1}–{q3}，范围 {low}–{high}"
   },
   "@liuli.chart.outliers": {
-    "defaultMessage": "{count} 个离群值"
+    "defaultMessage": "{count}个离群值"
   },
   "@liuli.chart.median": {
     "defaultMessage": "中位数"
@@ -660,7 +660,7 @@
     "defaultMessage": "列表"
   },
   "@liuli.schedule.until": {
-    "defaultMessage": "至 {time}"
+    "defaultMessage": "至{time}"
   },
   "@liuli.schedule.noEvents": {
     "defaultMessage": "本周没有日程"
@@ -684,7 +684,7 @@
     "defaultMessage": "全天"
   },
   "@liuli.schedule.more": {
-    "defaultMessage": "还有 {count} 项"
+    "defaultMessage": "还有{count}项"
   },
   "@liuli.schedule.newOn": {
     "defaultMessage": "新建日程，{day}"
@@ -702,16 +702,16 @@
     "defaultMessage": "回复"
   },
   "@liuli.comments.replies": {
-    "defaultMessage": "{count} 条回复"
+    "defaultMessage": "{count}条回复"
   },
   "@liuli.comments.edited": {
     "defaultMessage": "已编辑"
   },
   "@liuli.comments.pin": {
-    "defaultMessage": "{name} 的评论"
+    "defaultMessage": "{name}的评论"
   },
   "@liuli.comments.pinReplies": {
-    "defaultMessage": "{name} 的评论，{count} 条回复"
+    "defaultMessage": "{name}的评论，{count}条回复"
   },
   "@liuli.comments.place": {
     "defaultMessage": "轻点在此添加评论"
@@ -756,7 +756,7 @@
     "defaultMessage": "早于"
   },
   "@liuli.filter.days": {
-    "defaultMessage": "{count} 天"
+    "defaultMessage": "{count}天"
   },
   "@liuli.filter.matches": {
     "defaultMessage": "匹配的筛选"

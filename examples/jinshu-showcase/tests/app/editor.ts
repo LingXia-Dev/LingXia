@@ -50,7 +50,7 @@ export async function inTable(t: Fixture, name: RegExp) {
 
 const button = (t: Fixture, name: string | RegExp) => t.app.view.getByRole('button', { name }).first();
 /** Words, a block's title, a cell or a header cell, code, and the Markdown of the whole document. */
-const FIELD = ['编辑', '折叠块标题', '提示块标题', '第 ', '代码内容', 'Markdown 文本'].map(name => `textarea[aria-label^="${name}"]`).join(', ');
+const FIELD = ['编辑', '折叠块标题', '提示块标题', '第', '代码内容', 'Markdown文本'].map(name => `textarea[aria-label^="${name}"]`).join(', ');
 
 export async function openFile(t: Fixture, markdown: string): Promise<Editor> {
   const name = `e2e-${Date.now().toString(36)}-${made++}.md`;

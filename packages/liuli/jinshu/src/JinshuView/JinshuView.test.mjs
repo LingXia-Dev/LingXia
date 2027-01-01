@@ -22,7 +22,7 @@ test('Lesson: the file and code chrome speak the page language', async () => {
   const en = await renderExample('JinshuView/JinshuView', 'Lesson');
   assert.ok(en.getByText('12 pages · 470.7 KB'));
   const cn = await renderExample('JinshuView/JinshuView', 'Lesson', zh);
-  assert.ok(cn.getByText('12 页 · 470.7 KB'));
+  assert.ok(cn.getByText('12页 · 470.7 KB'));
   const says = (screen, text) => screen.queryAll(node => node.text === text || node.props.text === text).length > 0;
   const [files, own] = [await renderExample('JinshuView/JinshuView', 'Attachments'), await renderExample('JinshuView/JinshuView', 'Attachments', zh)];
   assert.deepEqual([says(files, 'Open'), says(files, 'Download'), says(own, '打开'), says(own, '下载')], [true, true, true, true]);
@@ -532,7 +532,7 @@ test('agent change while away: the first reader to open is told, in its language
   const source = await sourceOf();
   await agentEditOn(source, 'p1', 'First', 'Away');
   const screen = await live(source, { env: zhEnv.env });
-  assert.ok(has(screen, '你不在时，Codex 修改了 1 处'));
+  assert.ok(has(screen, '你不在时，Codex修改了1处'));
   const again = await live(source);
   assert.ok(!has(again, 'While you were away, Codex changed 1 block'), 'told once');
 });

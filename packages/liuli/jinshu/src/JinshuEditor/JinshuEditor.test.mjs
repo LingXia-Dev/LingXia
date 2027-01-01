@@ -143,7 +143,7 @@ test('agent change while away: the next page opening shows it', async () => {
   const source = createJinshuSource({ key: 'w3', defaultDoc: lessonDoc() });
   await toolsOver({ w3: source }).edit({ key: 'w3', ops: [{ op: 'edit', id: 'p1', find: 'First', replace: 'Away' }], mode: 'direct' });
   const { screen } = await mountLive(source, { ...desk, ...zh.env });
-  assert.ok(screen.getByText('你不在时，Codex 修改了 1 处'));
+  assert.ok(screen.getByText('你不在时，Codex修改了1处'));
 });
 
 test('an agent at work on the paragraph being typed in leaves its field standing, on a phone too', async () => {
@@ -5973,7 +5973,7 @@ test('slash: opens after a word, in a heading, an item and a column, with ／ an
   );
   const { screen, settle } = page;
   const open = async id => {
-    screen.press(id === 'i' ? byLabel(screen, '编辑列表项 1') : openerOf(screen, id));
+    screen.press(id === 'i' ? byLabel(screen, '编辑列表项1') : openerOf(screen, id));
     await settle();
   };
   for (const [id, typed] of [['h', ' /'], ['i', ' /'], ['left', ' ／'], ['p', ' /'], ['e', '、']]) {

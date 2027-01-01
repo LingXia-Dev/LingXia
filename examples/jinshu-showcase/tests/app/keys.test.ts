@@ -45,7 +45,7 @@ test('the keys of a desktop do what their buttons do', async t => {
     await expect(field).toBeFocused();
     await field.fill('段');
     await field.press('Mod+G');
-    await expect(t.app.view.css('[role="status"]').filter({ hasText: '第 2 处，共 2 处' })).toHaveCount(1);
+    await expect(t.app.view.css('[role="status"]').filter({ hasText: '第2处，共2处' })).toHaveCount(1);
     await field.press('Escape');
     await expect(field).toHaveCount(0);
   });

@@ -131,7 +131,7 @@ test('从剪贴板导入: a new Markdown document opens in the editor, its warni
 
   const first = await mount(docPage, { params: { doc: key, mode: 'edit' } });
   assert.equal(first.data.doc.format, 'markdown');
-  assert.deepEqual(first.data.importNotes, ['HTML 保留为文字']);
+  assert.deepEqual(first.data.importNotes, ['HTML保留为文字']);
   first.actions.dismissNotes();
   assert.deepEqual(first.data.importNotes, []);
   await first.unmount();

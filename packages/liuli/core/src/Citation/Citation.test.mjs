@@ -19,7 +19,7 @@ test('Answer: each mark reads its number and is described by its source\'s card;
 
 test('Answer: in Chinese, the pills are named in the page\'s language', async () => {
   const screen = await renderExample('Citation/Citation', 'Answer', { env: { language: 'zh-CN' } });
-  assert.equal(screen.getByTestId('answer-source-notes').props.ariaLabel, '来源 3：Trip notes');
+  assert.equal(screen.getByTestId('answer-source-notes').props.ariaLabel, '来源3：Trip notes');
 });
 
 test('A Citation outside a group, or naming no source, is refused', async () => {
