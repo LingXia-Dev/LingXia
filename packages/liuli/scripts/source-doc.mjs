@@ -96,15 +96,24 @@ function table(heads, rows) {
 const sentence = text => { const all = text.replace(/(^|[.!?] )([a-z])/g, (_, start, letter) => start + letter.toUpperCase()); return all && !/[.!?:]$/.test(all) ? `${all}.` : all; };
 
 /** Its fields: `isGiven` for what the app hands in, where each that may be left out says what happens then. */
-function fields(node, owner, isGiven) {
-  const rows = membersOf(node).filter(member => ts.isPropertySignature(member) || ts.isMethodSignature(member)).map(member => {
+function fields(node, owner, isGiven, other) {
+  const variants = other && new Map(membersOf(other).map(member => [member.name.text, member]));
+  const members = membersOf(node);
+  if (variants) for (const [name, member] of variants) if (!members.some(each => each.name.text === name)) members.push(member);
+  const rows = members.filter(member => ts.isPropertySignature(member) || ts.isMethodSignature(member)).map(member => {
     const symbol = symbolOf(member);
     const doc = docFor(member);
     const fallback = defaultOf(member);
     const isOptional = Boolean(member.questionToken);
     if (isGiven && isOptional && fallback === undefined && !/\b(without|left out|otherwise)\b/i.test(doc)) problems.add(`${owner}.${symbol.name} may be left out, and its comment does not say what happens then: write "@default …" or "Without it …".`);
-    const type = ts.isMethodSignature(member) ? `(${member.parameters.map(written).join(', ')}) => ${written(member.type)}` : written(member.type);
-    return [`${code(isOptional && !isGiven ? `${symbol.name}?` : symbol.name)}${isGiven && !isOptional ? ', required' : ''}`, cell(named(type)), cell([sentence(doc), fallback && `Default: ${/^['"\d[{]|^(true|false)$/.test(fallback) ? code(fallback) : fallback}.`].filter(Boolean).join(' '))];
+    let type = ts.isMethodSignature(member) ? `(${member.parameters.map(written).join(', ')}) => ${written(member.type)}` : written(member.type);
+    const variant = variants?.get(symbol.name);
+    let required = isGiven && !isOptional ? ', required' : '';
+    if (variant && variant !== member) {
+      if (type !== written(variant.type)) type += ` | ${written(variant.type)}`;
+      if (isOptional && !variant.questionToken && symbol.name !== 'saveMode') required = ", required with `saveMode: 'auto'`";
+    }
+    return [`${code(isOptional && !isGiven ? `${symbol.name}?` : symbol.name)}${required}`, cell(named(type)), cell([sentence(doc), fallback && `Default: ${/^['"\d[{]|^(true|false)$/.test(fallback) ? code(fallback) : fallback}.`].filter(Boolean).join(' '))];
   });
   return table([isGiven ? 'Option' : 'Field', 'Type', 'What it is'], rows);
 }
@@ -151,6 +160,8 @@ function cases(node, owner) {
     key ??= own.name.text;
     const values = valuesOf(own);
     const parts = partsOf({ ...shape, members: [...common, ...shape.members] }, own);
+    // Each has a word of its own.
+    if (values.length > 1 && values.every(value => said.has(value))) { for (const value of values) rows.push([value, { text: said.get(value), parts }]); continue; }
     const name = values.join(' or ');
     const text = values.map(value => said.get(value)).filter(Boolean).join(' ') || commentOf(member);
     rows.push([name, { text, parts }]);
@@ -224,6 +235,11 @@ function section(level, name, title = TITLES[name] ?? name) {
   const head = `${'#'.repeat(level)} ${title}`;
   const doc = docOf(symbol);
   if (!doc) problems.add(`${name} has no comment.`);
+  if (name === `${brand}SourceOptions` && unionOf(node)) {
+    const choices = unionOf(node).map(member => declarationOf(exported.get(written(member))));
+    return `${head}\n\n${cases(node, name)}\n\n${fields(choices[0], name, true, choices[1])}`;
+  }
+  if (name === `${brand}AutoOptions` || name === `${brand}ManualOptions`) return `${head}\n\n${doc} See [all options](#what-the-app-gives).`;
   if (unionOf(node)) return `${head}\n\n${cases(node, name)}`;
   const members = membersOf(node);
   if (members) {
@@ -238,17 +254,23 @@ function object(name, onto, title = TITLES[name] ?? name) {
   const own = plainFields(node).map(member => [code(member.name.text), cell(named(written(member.type))), cell(sentence(docFor(member)))]);
   return [`### ${title}`, docOf(exported.get(name)), own.length ? table(['Field', 'Type', 'What it is'], own) : '', methods(node, onto)].filter(Boolean).join('\n\n');
 }
-function functions() {
-  return [...exported].filter(([, symbol]) => symbol.declarations?.some(ts.isFunctionDeclaration)).map(([name, symbol]) => {
-    const forms = symbol.declarations.filter(ts.isFunctionDeclaration).filter((node, _, all) => all.length === 1 || !node.body);
-    const doc = docOf(symbol);
-    if (!doc) problems.add(`${name} has no comment.`);
-    return `### ${name}\n\n\`\`\`ts\n${forms.map(node => `${name}(${node.parameters.map(written).join(', ')}): ${node.type ? written(node.type) : checker.typeToString(checker.getReturnTypeOfSignature(checker.getSignatureFromDeclaration(node)))}`).join('\n')}\n\`\`\`\n\n${doc}`;
-  }).join('\n\n');
+function valueSection([name, symbol]) {
+  const forms = symbol.declarations.flatMap(node => {
+    const value = ts.isVariableDeclaration(node) ? node.initializer : node;
+    return value && (ts.isFunctionDeclaration(value) || ts.isArrowFunction(value)) ? [value] : [];
+  }).filter((node, _, all) => all.length === 1 || !node.body);
+  const calls = forms.map(node => `${name}(${node.parameters.map(written).join(', ')}): ${node.type ? written(node.type) : checker.typeToString(checker.getReturnTypeOfSignature(checker.getSignatureFromDeclaration(node)))}`);
+  if (!calls.length && (symbol.flags & ts.SymbolFlags.BlockScopedVariable)) calls.push(`const ${name}: ${checker.typeToString(checker.getTypeOfSymbol(symbol), undefined, ts.TypeFormatFlags.NoTruncation)}`);
+  if (!calls.length) return '';
+  const doc = docOf(symbol);
+  if (!doc) problems.add(`${name} has no comment.`);
+  return `### ${name}\n\n\`\`\`ts\n${calls.join('\n')}\n\`\`\`\n\n${doc}`;
 }
 
 for (const [name, symbol] of exported) if (isType(symbol)) linked.add(name);
-const sources = section(3, `${brand}SourceOptions`);
+const values = [...exported].filter(([, symbol]) => !isType(symbol));
+const first = exported.has(`${brand}AutoOptions`) ? `create${brand}Sources` : undefined;
+const sources = [...values.filter(([name]) => name === first).map(valueSection), section(3, `${brand}SourceOptions`)].join('\n\n');
 const lender = object(`${brand}Sources`, `${noun}s`);
 const source = object(`${brand}Source`, 'source');
 const agent = object(`${brand}Agent`, 'agent');
@@ -283,13 +305,15 @@ ${rest.filter(isResult).map(name => section(3, name)).filter(Boolean).join('\n\n
 
 ## Other functions
 
-${functions()}
+${values.filter(([name]) => name !== first).map(valueSection).filter(Boolean).join('\n\n')}
 
 ## Other types
 
 ${rest.filter(name => !isResult(name)).map(name => section(3, name)).filter(Boolean).join('\n\n')}
 `;
 
+const headings = new Set([...text.matchAll(/^### (.+)$/gm)].map(([, name]) => name));
+for (const name of exported.keys()) if (!headings.has(TITLES[name] ?? name)) problems.add(`${name} has no section in docs/source.md.`);
 if (problems.size) {
   for (const problem of problems) console.error(problem);
   process.exit(1);

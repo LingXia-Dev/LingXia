@@ -14,11 +14,11 @@ const nameOf = dir => JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')
 
 /**
  * The render helpers for one Liuli package (its folder). Its throwaway apps link that package and
- * core, since every Liuli package builds on core.
+ * core, since every Liuli package builds on core, and the folders in `others`.
  */
-export function harnessFor(packageDir) {
+export function harnessFor(packageDir, others = []) {
   const own = resolve(packageDir);
-  const links = [...new Set([own, core])].map(dir => ({ dir, name: nameOf(dir) }));
+  const links = [...new Set([own, core, ...others.map(dir => resolve(dir))])].map(dir => ({ dir, name: nameOf(dir) }));
 
   let made;
   function app() {

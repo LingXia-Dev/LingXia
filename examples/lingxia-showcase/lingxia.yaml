@@ -87,6 +87,9 @@ resources:
       appId: jinshu-showcase
       path: ../jinshu-showcase
     - type: lxapp
+      appId: huaping-showcase
+      path: ../huaping-showcase
+    - type: lxapp
       appId: lingxia-game
       path: ../lingxia-game
 

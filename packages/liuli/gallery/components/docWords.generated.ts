@@ -1107,6 +1107,38 @@ export const docWords: Readonly<Record<string, Readonly<Record<string, readonly 
       "深浅不一的格子",
       "1ca498df"
     ],
+    "HuapingEditor.examples.Blank": [
+      "空白画板",
+      "b7ce64db"
+    ],
+    "HuapingEditor.lead": [
+      "用 HuapingEditor 让人勾画想法，或查看智能体画了什么。",
+      "f941b960"
+    ],
+    "HuapingEditor.tagline": [
+      "一块白板",
+      "b66fa99f"
+    ],
+    "HuapingView.examples.Empty": [
+      "还没有内容",
+      "bf226f94"
+    ],
+    "HuapingView.examples.InText": [
+      "放在正文里",
+      "fc2b4c15"
+    ],
+    "HuapingView.examples.Previews": [
+      "画板列表",
+      "38db37a0"
+    ],
+    "HuapingView.lead": [
+      "用 HuapingView 显示可以随意移动、缩放的草图或示意图。",
+      "b492f943"
+    ],
+    "HuapingView.tagline": [
+      "查看画作",
+      "d675fa8e"
+    ],
     "Icon.examples.Colors": [
       "图标跟随周围文字的颜色",
       "0c00c2a0"

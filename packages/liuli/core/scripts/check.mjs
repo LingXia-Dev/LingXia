@@ -16,7 +16,7 @@ const pkgName = (() => {
     return '';
   }
 })();
-const wordsNamespace = pkgName.endsWith('/jinshu') ? 'jinshu' : 'liuli';
+const wordsNamespace = /\/(jinshu|huaping)$/.exec(pkgName)?.[1] ?? 'liuli';
 const wordsHelper = `${wordsNamespace}Text`;
 const problems = [];
 

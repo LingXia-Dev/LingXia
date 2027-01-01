@@ -125,7 +125,7 @@ function RowState({ size, drill, column, keepOpen, close, children }: { size: Bu
  * What a panel holds, built only while its menu is open: a docked title, the header, the rows and the footer,
  * inside the rows' state. A closed menu is its trigger and an empty popover.
  */
-function MenuPanel({ size, drill, seen, title, header, footer, rows, entries, keepOpen = false, glass = false, isRound, close }: {
+function MenuPanel({ size, drill, seen, title, header, footer, rows, entries, keepOpen = false, glass = false, isRound, scrolls = false, close }: {
   size: ButtonSize;
   drill: DrillState;
   seen: Local<boolean>;
@@ -137,9 +137,12 @@ function MenuPanel({ size, drill, seen, title, header, footer, rows, entries, ke
   keepOpen?: boolean;
   glass?: boolean;
   isRound: boolean;
+  /** The rows scroll when the panel is capped; an anchored popover does that by itself. */
+  scrolls?: boolean;
   close: () => void;
 }) {
   const column = iconColumn(entries, seen);
+  const items = <view onLayout={column.sync} className={r.items.base}>{rows ?? menuRows('Menu', entries ?? [])}</view>;
   return (
     <MenuGlass.Provider value={glass}>
       <MenuRound.Provider value={isRound}>
@@ -147,7 +150,7 @@ function MenuPanel({ size, drill, seen, title, header, footer, rows, entries, ke
       {title !== undefined && <text aria-hidden className={r.title.base}>{title}</text>}
       {header !== undefined && <view className={r.header.base}>{header}</view>}
       <RowState size={size} drill={drill} column={column.value} keepOpen={keepOpen} close={close}>
-        <view onLayout={column.sync} className={r.items.base}>{rows ?? menuRows('Menu', entries ?? [])}</view>
+        {scrolls ? <scroll className={r.items.scroller}>{items}</scroll> : items}
       </RowState>
       {footer !== undefined && <view className={r.footer.base}>{footer}</view>}
       </>
@@ -219,17 +222,18 @@ export function PointMenu({ target, disabled, className, label, entries, onOpenC
   const drill = useDrill(label, isDocked);
   const seen = useLocal(false);
   const close = () => { ask.set(null); drill.reset(); onOpenChange?.(false); };
-  // At a point: opening toward the inline end (leftward in RTL), kept inside the page by the menu's
-  // measured width (its 192 pt minimum until measured), and opening upward in the lower part of it.
+  // At a point: opening toward the inline end (leftward in RTL), upward in the lower part of the page, and kept
+  // inside it by the menu's measured size (its 192 pt minimum width until measured).
   const box = useElement();
-  const width = box.box?.width ?? 192;
+  const { width, height } = box.box ?? { width: 192, height: 0 };
   const isUpward = at !== null && at.y > env.viewport.height * 0.6;
   const fromStart = at === null ? 0 : env.direction === 'rtl' ? env.viewport.width - at.x : at.x;
   const place = at === null || isDocked
     ? undefined
     : {
         insetInlineStart: Math.max(8, Math.min(fromStart, env.viewport.width - width)),
-        ...(isUpward ? { bottom: env.viewport.height - at.y } : { top: at.y }),
+        maxHeight: env.viewport.height - 16,
+        [isUpward ? 'bottom' : 'top']: Math.max(8, Math.min(isUpward ? env.viewport.height - at.y : at.y, env.viewport.height - height - 8)),
       };
   return (
     <>
@@ -249,7 +253,7 @@ export function PointMenu({ target, disabled, className, label, entries, onOpenC
         style={inset ?? place}
         className={cx(r.menu.base, isDocked ? r.menu[inset ? 'inset' : 'docked'] : cx(r.menu.panel, r.menu.point, r.menu.from[isUpward ? 'above' : 'below']), glass && r.menu.glass, panelClassName)}
       >
-        <MenuPanel size={isDocked ? 'lg' : 'md'} drill={drill.state} seen={seen} title={isDocked ? label : undefined} header={header} footer={footer} entries={entries} keepOpen={keepOpen} glass={glass} isRound={inset !== undefined} close={close} />
+        <MenuPanel size={isDocked ? 'lg' : 'md'} drill={drill.state} seen={seen} title={isDocked ? label : undefined} header={header} footer={footer} entries={entries} keepOpen={keepOpen} glass={glass} isRound={inset !== undefined} scrolls close={close} />
       </popover>
     </>
   );

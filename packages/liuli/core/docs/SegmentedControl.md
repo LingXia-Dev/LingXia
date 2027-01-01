@@ -159,6 +159,7 @@ export function Filter() {
 | `items` (required) | `readonly SegmentedOption<V>[]` |  | Two to five choices, in order; they stack when the row cannot hold them. |
 | `size` | `SegmentedControlSize` | `'md'` |  |
 | `width` | `SegmentedControlWidth` | `'fill'` |  |
+| `keepFocus` | `boolean` | `false` | A press leaves the focused editor editing, its caret, selection and keyboard kept: for a format bar. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the group; each segment gets `<testid>-<value>`. |
 

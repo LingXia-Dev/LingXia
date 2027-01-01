@@ -2,8 +2,8 @@
 name: liuli
 description: >-
   Liuli (@liulidesign/core), the component library for LingXia GPU View pages.
-  TRIGGER when a page imports `@liulidesign/core`, `@liulidesign/charts` or `@liulidesign/jinshu`, or a GPU View
-  needs a button, field, list row, menu, sheet, dialog, banner, toast, table, chart, document or icon. Read before building UI by hand.
+  TRIGGER when a page imports `@liulidesign/core`, `@liulidesign/charts`, `@liulidesign/jinshu` or `@liulidesign/huaping`, or a GPU View
+  needs a button, field, list row, menu, sheet, dialog, banner, toast, table, chart, document, whiteboard, drawing or icon. Read before building UI by hand.
 ---
 
 # Liuli
@@ -26,6 +26,8 @@ Liuli parts are TSX source compiled with your GPU pages: import each from its ow
 - Documents an agent writes or a person edits (notes, reports, lessons) come from
   `@liulidesign/jinshu`: `JinshuView` to read, `JinshuEditor` to edit, `JinshuDiff`; core's `Outline` lists a document's headings.
   Short message text is core's `Markdown`.
+- Sketches, whiteboards and hand-drawn diagrams come from `@liulidesign/huaping`: `HuapingView` to show, `HuapingEditor` to
+  draw, `sketch()` in `/schema` to write one in code. Files are the open `.excalidraw` format, so they open elsewhere too.
 - A tap, double tap, hold or swipe on a surface is useGesture, and pinch-zoom-pan is usePanZoom
   (`import { useGesture, usePanZoom } from '@liulidesign/core/gestures'`); each swipe or hold still needs a visible control doing the same.
 

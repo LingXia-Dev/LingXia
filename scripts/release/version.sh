@@ -455,7 +455,7 @@ def is_local(key, entry):
 locks = [root / "packages/package-lock.json"]
 locks += sorted(root.glob("examples/*/package-lock.json"))
 locks += sorted(root.glob("examples/*/*/package-lock.json"))
-locks = [lock for lock in locks if "jinshu-showcase" not in lock.parts]
+locks = [lock for lock in locks if not {"jinshu-showcase", "huaping-showcase"} & set(lock.parts)]
 
 for lock in locks:
     if not lock.is_file():

@@ -710,6 +710,6 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 ## Limits
 
-- At a point the menu is placed from the size of the page; a very long menu can still reach past its edge.
+- A menu taller than the page scrolls inside itself; group what is asked for least in a submenu before it comes to that.
 
 Related: Button, ActionSheet, Item, Popover.

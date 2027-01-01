@@ -15,6 +15,7 @@
     "@lingxia/view": "*",
     "@liulidesign/charts": "*",
     "@liulidesign/core": "*",
+    "@liulidesign/huaping": "*",
     "@liulidesign/jinshu": "*"
   }
 }

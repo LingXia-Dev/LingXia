@@ -26,7 +26,7 @@ Once per clone, from this directory, with `lingxia` and `lxdev` on `PATH` (at th
 # The @lingxia packages every lxapp links to, built once
 (cd ../../packages && npm install && npm run build)
 # Each lxapp lingxia.yaml bundles; installing writes its types (`./$types`)
-for dir in lxapp conformance browser terminal-settings ../lingxia-showcase-web ../jinshu-showcase ../lingxia-game; do
+for dir in lxapp conformance browser terminal-settings ../lingxia-showcase-web ../jinshu-showcase ../huaping-showcase ../lingxia-game; do
   (cd "$dir" && npm install) || break
 done
 ```

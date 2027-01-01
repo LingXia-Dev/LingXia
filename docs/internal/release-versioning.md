@@ -47,7 +47,7 @@ version all npm packages together; there is no `npm:<package>` component.
 
 ### Liuli
 
-Liuli (`@liulidesign/core`, `charts`, `jinshu`) releases independently.
+Liuli (`@liulidesign/core`, `charts`, `jinshu`, `huaping`) releases independently.
 Its peer range must admit the project's View version. A new SDK line needs
 a corresponding Liuli release when the current range excludes it. The CLI
 checks published peers during project validation. Linked checkouts bypass

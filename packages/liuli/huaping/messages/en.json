@@ -1,0 +1,922 @@
+{
+  "@huaping.accept": {
+    "defaultMessage": "Accept",
+    "description": "Takes a suggestion."
+  },
+  "@huaping.acceptAll": {
+    "defaultMessage": "Accept all",
+    "description": "Accepts all waiting suggestions."
+  },
+  "@huaping.acceptKept": {
+    "defaultMessage": "{count, plural, =0 {Reject all} one {Accept #} other {Accept #}}",
+    "description": "Button while a suggestion is gone through: takes the changes that are kept."
+  },
+  "@huaping.actions": {
+    "defaultMessage": "Actions for the selection",
+    "description": "Name of the bar over the selection."
+  },
+  "@huaping.addHere": {
+    "defaultMessage": "{tool, select, rectangle {Add a rectangle here} diamond {Add a diamond here} ellipse {Add an ellipse here} stickynote {Add a note here} frame {Add a frame here} other {Add text here}}",
+    "description": "Places one item in the middle of the view with the current tool."
+  },
+  "@huaping.agent.edit": {
+    "defaultMessage": "Change “{name}”: {count, plural, one {# edit} other {# edits}}",
+    "description": "Consent card: an agent draws at once."
+  },
+  "@huaping.agent.list": {
+    "defaultMessage": "Look through the drawings",
+    "description": "What an agent does when it lists drawings, for a host that shows its calls."
+  },
+  "@huaping.agent.read": {
+    "defaultMessage": "Read “{name}”",
+    "description": "What an agent does when it reads a drawing, for a host that shows its calls."
+  },
+  "@huaping.agent.suggest": {
+    "defaultMessage": "Suggest {count, plural, one {# change} other {# changes}} to “{name}”",
+    "description": "An agent's change that waits for the person."
+  },
+  "@huaping.agent.undo": {
+    "defaultMessage": "Take back its last change to “{name}”",
+    "description": "Consent card: an agent undoes its edit."
+  },
+  "@huaping.agent.waiting": {
+    "defaultMessage": "Waiting for you on the drawing",
+    "description": "Status after an agent suggested a change."
+  },
+  "@huaping.agentDrew": {
+    "defaultMessage": "{agent} changed the drawing",
+    "description": "Bar after an agent drew directly."
+  },
+  "@huaping.agentName": {
+    "defaultMessage": "The assistant",
+    "description": "An agent without a name."
+  },
+  "@huaping.align": {
+    "defaultMessage": "Align",
+    "description": "A submenu."
+  },
+  "@huaping.alignTo": {
+    "defaultMessage": "{to, select, left {Align left} center {Center across} right {Align right} top {Align top} middle {Center up and down} other {Align bottom}}",
+    "description": "Actions that line up what is selected."
+  },
+  "@huaping.allColors": {
+    "defaultMessage": "All colors",
+    "description": "Name of the palette of every color."
+  },
+  "@huaping.arrange": {
+    "defaultMessage": "Arrange",
+    "description": "Style row: buttons that line up what is selected."
+  },
+  "@huaping.arrowBetween": {
+    "defaultMessage": "Arrow from {ends}",
+    "description": "What a screen reader calls an arrow that joins two things; `ends` is `fromTo`."
+  },
+  "@huaping.arrowKind": {
+    "defaultMessage": "Arrow",
+    "description": "Style row."
+  },
+  "@huaping.arrowKindName": {
+    "defaultMessage": "{kind, select, straight {Straight} curved {Curved} other {Right angles}}",
+    "description": "How an arrow runs."
+  },
+  "@huaping.backToDrawing": {
+    "defaultMessage": "Back to the drawing",
+    "description": "Button shown when nothing of the drawing is in sight: brings it back."
+  },
+  "@huaping.before": {
+    "defaultMessage": "Show original",
+    "description": "Toggle on a waiting suggestion: shows the drawing without it."
+  },
+  "@huaping.board": {
+    "defaultMessage": "Board",
+    "description": "Names the board, and heads what can be done with it."
+  },
+  "@huaping.takeColor": {
+    "defaultMessage": "Take a color from the drawing",
+    "description": "Button in the palette: the next press on the drawing gives the color."
+  },
+  "@huaping.brush": {
+    "defaultMessage": "Style brush",
+    "description": "Menu row: takes the look of what is selected and gives it to all that is pressed next."
+  },
+  "@huaping.cancel": {
+    "defaultMessage": "Cancel",
+    "description": "Dialog button."
+  },
+  "@huaping.canvas": {
+    "defaultMessage": "Drawing",
+    "description": "Name of the drawing area for a screen reader."
+  },
+  "@huaping.changePlace": {
+    "defaultMessage": "Change {place} of {count}",
+    "description": "Bar while a suggestion is gone through one change at a time."
+  },
+  "@huaping.color": {
+    "defaultMessage": "{color, select, ink {Ink} red {Red} green {Green} blue {Blue} yellow {Yellow} none {None} pink {Pink} mint {Mint} sky {Sky} cream {Cream} violet {Violet} teal {Teal} rust {Rust} lilac {Lilac} aqua {Aqua} peach {Peach} other {Custom}}",
+    "description": "A color's name."
+  },
+  "@huaping.colorCode": {
+    "defaultMessage": "Color {code}",
+    "description": "Name of a color that is not in the palette."
+  },
+  "@huaping.colorShade": {
+    "defaultMessage": "{hue, select, gray {Gray} red {Red} orange {Orange} yellow {Yellow} green {Green} teal {Teal} blue {Blue} other {Violet}}, {shade} of 5",
+    "description": "Name of a color in the full palette, 1 the lightest."
+  },
+  "@huaping.commands": {
+    "defaultMessage": "Find a command…",
+    "description": "Menu row and window: finds anything the board can do by its name."
+  },
+  "@huaping.commandsHint": {
+    "defaultMessage": "What would you like to do?",
+    "description": "In the empty search line of that window."
+  },
+  "@huaping.conflict": {
+    "defaultMessage": "This drawing was changed somewhere else",
+    "description": "Save conflict."
+  },
+  "@huaping.connect": {
+    "defaultMessage": "Connect",
+    "description": "Draws an arrow from the first selected shape to the second."
+  },
+  "@huaping.copied": {
+    "defaultMessage": "{what, select, copy {A copy was saved} other {Yours was saved as a copy. This is the other version.}}",
+    "description": "After a copy was saved: of what is shown, or of the person’s version, which settled a conflict."
+  },
+  "@huaping.copy": {
+    "defaultMessage": "Copy",
+    "description": "Action: puts what is selected on the clipboard."
+  },
+  "@huaping.copyPicture": {
+    "defaultMessage": "Copy as picture",
+    "description": "Menu: copies the selection, or the whole board, as a picture other apps paste."
+  },
+  "@huaping.copyStyle": {
+    "defaultMessage": "Copy style",
+    "description": "Menu: takes the look of the selection."
+  },
+  "@huaping.copySvg": {
+    "defaultMessage": "Copy as SVG",
+    "description": "Menu: copies the selection as a picture in SVG."
+  },
+  "@huaping.copyWords": {
+    "defaultMessage": "Copy words",
+    "description": "Menu: copies the words of the selection."
+  },
+  "@huaping.corners": {
+    "defaultMessage": "Corners",
+    "description": "Style row."
+  },
+  "@huaping.cornersName": {
+    "defaultMessage": "{kind, select, round {Round} other {Sharp}}",
+    "description": "Corner style."
+  },
+  "@huaping.crop": {
+    "defaultMessage": "Crop",
+    "description": "Menu entry and button for a picture."
+  },
+  "@huaping.customColor": {
+    "defaultMessage": "Color code",
+    "description": "Label of the field for a color of one's own, like #1971c2."
+  },
+  "@huaping.customColorExample": {
+    "defaultMessage": "#1971c2",
+    "description": "An example color code, shown in the empty field."
+  },
+  "@huaping.cut": {
+    "defaultMessage": "Cut",
+    "description": "Action."
+  },
+  "@huaping.delete": {
+    "defaultMessage": "Delete",
+    "description": "Action."
+  },
+  "@huaping.discardDraft": {
+    "defaultMessage": "Discard it",
+    "description": "Button beside the bar about an unsaved draft that could not be read."
+  },
+  "@huaping.discardDraftText": {
+    "defaultMessage": "It is deleted from this device and cannot be brought back.",
+    "description": "What discarding the draft does."
+  },
+  "@huaping.discardDraftTitle": {
+    "defaultMessage": "Discard what you drew earlier?",
+    "description": "Dialog title."
+  },
+  "@huaping.dismiss": {
+    "defaultMessage": "Dismiss",
+    "description": "Button: closes a message."
+  },
+  "@huaping.distribute": {
+    "defaultMessage": "{axis, select, x {Space evenly across} other {Space evenly up and down}}",
+    "description": "Actions that put the same space between what is selected."
+  },
+  "@huaping.done": {
+    "defaultMessage": "Done",
+    "description": "Button on a touch screen: ends typing on the drawing."
+  },
+  "@huaping.draftWaits": {
+    "defaultMessage": "What you drew here earlier was not saved. It is still on this device, but could not be opened.",
+    "description": "Bar: an unsaved draft could not be read, and is kept."
+  },
+  "@huaping.duplicate": {
+    "defaultMessage": "Duplicate",
+    "description": "Action."
+  },
+  "@huaping.editLink": {
+    "defaultMessage": "Link…",
+    "description": "Action: opens a dialog for the address an element leads to."
+  },
+  "@huaping.editText": {
+    "defaultMessage": "Edit text",
+    "description": "Action."
+  },
+  "@huaping.editing": {
+    "defaultMessage": "Editing",
+    "description": "Heading over the keys for editing."
+  },
+  "@huaping.element": {
+    "defaultMessage": "{type, select, rectangle {Rectangle} diamond {Diamond} ellipse {Ellipse} stickynote {Note} text {Text} arrow {Arrow} line {Line} freedraw {Pen stroke} image {Picture} frame {Frame} magicframe {AI frame} embeddable {Web page} iframe {Web page} other {Shape}}",
+    "description": "An element with no words, for a screen reader."
+  },
+  "@huaping.elementNamed": {
+    "defaultMessage": "{type}: {text}",
+    "description": "An element with words, for a screen reader."
+  },
+  "@huaping.empty": {
+    "defaultMessage": "Nothing drawn yet",
+    "description": "An empty drawing, read only."
+  },
+  "@huaping.emptyEditor": {
+    "defaultMessage": "Pick a tool and start drawing",
+    "description": "An empty drawing in the editor."
+  },
+  "@huaping.endHead": {
+    "defaultMessage": "End",
+    "description": "Style row: what an arrow has at its end."
+  },
+  "@huaping.export": {
+    "defaultMessage": "Export",
+    "description": "Title of the window that saves the board as a picture or a file."
+  },
+  "@huaping.exportDark": {
+    "defaultMessage": "Dark colors",
+    "description": "Switch: the picture in the colors of a dark page."
+  },
+  "@huaping.exportFile": {
+    "defaultMessage": "Drawing",
+    "description": "File type: the drawing itself, which can be edited again."
+  },
+  "@huaping.exportFileNote": {
+    "defaultMessage": "A .excalidraw file, which opens here and in other whiteboards to be edited.",
+    "description": "Under the file type “Drawing”."
+  },
+  "@huaping.exportPaper": {
+    "defaultMessage": "Background",
+    "description": "Switch: whether the paper is in the picture."
+  },
+  "@huaping.exportPart": {
+    "defaultMessage": "Export what is selected",
+    "description": "The same, for the selection only."
+  },
+  "@huaping.exportSize": {
+    "defaultMessage": "Size",
+    "description": "How many pixels: 1×, 2× or 3×."
+  },
+  "@huaping.exportType": {
+    "defaultMessage": "File type",
+    "description": "Choice between PNG, SVG and the drawing itself."
+  },
+  "@huaping.failed": {
+    "defaultMessage": "The drawing could not be opened",
+    "description": "Loading failed."
+  },
+  "@huaping.file.missing": {
+    "defaultMessage": "File not found",
+    "description": "Notice title when the stored file was moved or deleted."
+  },
+  "@huaping.file.missing.detail": {
+    "defaultMessage": "It was moved or deleted.",
+    "description": "The sentence under the missing-file title."
+  },
+  "@huaping.file.revoked": {
+    "defaultMessage": "Can't access this file",
+    "description": "Notice title when access to the stored file was revoked."
+  },
+  "@huaping.file.revoked.detail": {
+    "defaultMessage": "The app no longer has access to it.",
+    "description": "The sentence under the revoked-access title."
+  },
+  "@huaping.fill": {
+    "defaultMessage": "Fill",
+    "description": "Style row: fill color."
+  },
+  "@huaping.fillStyle": {
+    "defaultMessage": "Fill pattern",
+    "description": "Style row."
+  },
+  "@huaping.fillStyleName": {
+    "defaultMessage": "{style, select, solid {Solid} hachure {Hatched} zigzag {Zigzag} other {Cross-hatched}}",
+    "description": "A fill pattern's name."
+  },
+  "@huaping.find": {
+    "defaultMessage": "Find on the board",
+    "description": "Label of the search field, and its shortcut."
+  },
+  "@huaping.findPlaceholder": {
+    "defaultMessage": "Words on the board",
+    "description": "Hint in the empty search field."
+  },
+  "@huaping.findStep": {
+    "defaultMessage": "{way, select, previous {Previous} other {Next}}",
+    "description": "Buttons that step through what was found, or through suggested changes."
+  },
+  "@huaping.fingerDraws": {
+    "defaultMessage": "Draw with a finger",
+    "description": "Toggle, once a pen has drawn: fingers draw instead of moving the paper."
+  },
+  "@huaping.flip": {
+    "defaultMessage": "{axis, select, x {Flip horizontally} other {Flip vertically}}",
+    "description": "Menu: mirrors the selection."
+  },
+  "@huaping.font": {
+    "defaultMessage": "Font",
+    "description": "Style row."
+  },
+  "@huaping.fontName": {
+    "defaultMessage": "{font, select, hand {Hand} sans {Plain} other {Code}}",
+    "description": "A font's name."
+  },
+  "@huaping.fontSize": {
+    "defaultMessage": "Text size",
+    "description": "Style row."
+  },
+  "@huaping.fontSizeName": {
+    "defaultMessage": "{size, select, small {S} medium {M} large {L} other {XL}}",
+    "description": "A text size's name."
+  },
+  "@huaping.foundPlace": {
+    "defaultMessage": "{count, plural, =0 {Nothing found} other {{place} of #}}",
+    "description": "Beside the search field."
+  },
+  "@huaping.frameAround": {
+    "defaultMessage": "Put in a frame",
+    "description": "Menu: draws a frame around the selection."
+  },
+  "@huaping.fromTo": {
+    "defaultMessage": "{from} to {to}",
+    "description": "Name of an arrow: the two things it joins."
+  },
+  "@huaping.gone": {
+    "defaultMessage": "This drawing was deleted",
+    "description": "Bar on a page showing a drawing the app has removed."
+  },
+  "@huaping.grid": {
+    "defaultMessage": "Grid",
+    "description": "Toggle: lines under the drawing that shapes go to."
+  },
+  "@huaping.group": {
+    "defaultMessage": "Group",
+    "description": "Action."
+  },
+  "@huaping.handDid": {
+    "defaultMessage": "{what, select, undone {Undone. Redo brings it back.} other {A finger moves the paper since a pen was used. To draw with it, turn on Draw with a finger under More.}}",
+    "description": "Shown for a moment after two fingers tapped the board, which undoes, or after a finger moved the paper with a drawing tool in hand."
+  },
+  "@huaping.headName": {
+    "defaultMessage": "{head, select, none {Nothing} arrow {Arrow} triangle {Triangle} circle {Dot} bar {Bar} triangle_outline {Open triangle} circle_outline {Open circle} diamond {Diamond} diamond_outline {Open diamond} cardinality_one {One} cardinality_many {Many} cardinality_one_or_many {One or many} cardinality_exactly_one {Exactly one} cardinality_zero_or_one {None or one} cardinality_zero_or_many {None or many} other {Another end}}",
+    "description": "What an arrow has at an end."
+  },
+  "@huaping.hint": {
+    "defaultMessage": "{tool, select, arrow {Drag, or click point by point; double-click or Esc ends it} line {Drag, or click point by point; click the first point to close it} path {Click for the next point; double-click or Esc ends it} pen {Draw freely} text {Click where the words go, or in a shape} stickynote {Click or drag to place a note} eraser {Drag over what should go; hold {alt} to keep it after all} frame {Drag around what belongs together} laser {Press or drag to point at something; it fades by itself} brush {Press what should look the same; Esc or an empty place ends it} take {Press something to take its color; Esc or an empty place ends it} selected {Drag to move, {alt} to copy; Tab goes on to the next shape or adds it, Shift+Enter adds one below} crop {Drag an edge or the picture; Enter or a press outside ends, Esc undoes it} typing {Esc or a press outside ends the words} other {Drag to draw, or click for a usual size; hold Shift for equal sides}}",
+    "description": "One line at the bottom about the tool in hand."
+  },
+  "@huaping.history": {
+    "defaultMessage": "History and saving",
+    "description": "Name of the undo, redo and save bar."
+  },
+  "@huaping.keepChange": {
+    "defaultMessage": "Keep",
+    "description": "Toggle on one suggested change: it is taken with the others."
+  },
+  "@huaping.keepMine": {
+    "defaultMessage": "Keep mine",
+    "description": "Save conflict choice."
+  },
+  "@huaping.keepMineText": {
+    "defaultMessage": "The other version is replaced by yours for everyone and cannot be brought back.",
+    "description": "What keeping one's own version does."
+  },
+  "@huaping.keepMineTitle": {
+    "defaultMessage": "Keep yours?",
+    "description": "Question before the version saved elsewhere is overwritten."
+  },
+  "@huaping.keepSelected": {
+    "defaultMessage": "Add selection",
+    "description": "Button in My shapes."
+  },
+  "@huaping.keepShape": {
+    "defaultMessage": "Add to My shapes",
+    "description": "Menu row."
+  },
+  "@huaping.keepTool": {
+    "defaultMessage": "Keep the tool after drawing",
+    "description": "Toggle: the drawing tool stays chosen after each shape."
+  },
+  "@huaping.keyboard": {
+    "defaultMessage": "Board shortcuts",
+    "description": "Name of the hidden field that takes the keyboard for the board."
+  },
+  "@huaping.leave": {
+    "defaultMessage": "{kept, select, yes {Keep draft and leave} other {Discard and leave}}",
+    "description": "Dialog button; kept is yes when the device holds a draft."
+  },
+  "@huaping.leaveText": {
+    "defaultMessage": "{kept, select, yes {Your changes will stay on this device as a draft.} other {Leaving without saving will erase your unsaved changes.}}",
+    "description": "Dialog text; kept is yes when the device holds a draft."
+  },
+  "@huaping.leaveTitle": {
+    "defaultMessage": "You have unsaved changes",
+    "description": "Dialog title: the drawing has unsaved changes."
+  },
+  "@huaping.line": {
+    "defaultMessage": "Line style",
+    "description": "Style row."
+  },
+  "@huaping.lineColor": {
+    "defaultMessage": "Color",
+    "description": "Style row: the color of an arrow, a pen stroke or a text."
+  },
+  "@huaping.lineName": {
+    "defaultMessage": "{style, select, solid {Solid} dashed {Dashed} other {Dotted}}",
+    "description": "A line style's name."
+  },
+  "@huaping.lines": {
+    "defaultMessage": "Lines",
+    "description": "Button: a menu of the arrow and line tools."
+  },
+  "@huaping.link": {
+    "defaultMessage": "Open link: {text}",
+    "description": "An element that opens a link."
+  },
+  "@huaping.linkAddress": {
+    "defaultMessage": "Address",
+    "description": "Label of the field for an element's link."
+  },
+  "@huaping.linkExample": {
+    "defaultMessage": "https://",
+    "description": "Shown in the empty address field."
+  },
+  "@huaping.linkRefused": {
+    "defaultMessage": "This is not a web or email address",
+    "description": "Under the address field: why the typed link was not applied."
+  },
+  "@huaping.linkTitle": {
+    "defaultMessage": "Link",
+    "description": "Title of the dialog for an element's link."
+  },
+  "@huaping.loading": {
+    "defaultMessage": "Opening the drawing",
+    "description": "While the drawing loads."
+  },
+  "@huaping.lock": {
+    "defaultMessage": "Lock",
+    "description": "Action."
+  },
+  "@huaping.lost": {
+    "defaultMessage": "Not connected. What you draw stays here until it is.",
+    "description": "Bar in the editor: the page lost its connection to the app’s logic."
+  },
+  "@huaping.lostReader": {
+    "defaultMessage": "This drawing is no longer being updated",
+    "description": "Bar in the reader: the page lost its connection to the app’s logic."
+  },
+  "@huaping.measure": {
+    "defaultMessage": "{name, select, width {Width} height {Height} other {Angle in degrees}}",
+    "description": "Names a field of that row."
+  },
+  "@huaping.measures": {
+    "defaultMessage": "Size and angle",
+    "description": "Row of the style panel."
+  },
+  "@huaping.missing": {
+    "defaultMessage": "There is no such drawing",
+    "description": "The app has no drawing by this name."
+  },
+  "@huaping.mixed": {
+    "defaultMessage": "Mixed",
+    "description": "Beside a style row when what is selected does not agree."
+  },
+  "@huaping.more": {
+    "defaultMessage": "More",
+    "description": "Opens a menu of more actions."
+  },
+  "@huaping.moreColors": {
+    "defaultMessage": "More colors",
+    "description": "Button: shows a field for a color code."
+  },
+  "@huaping.moreHeads": {
+    "defaultMessage": "For data diagrams",
+    "description": "Menu row that opens the ends an arrow has in a diagram of data: one, many, and so on."
+  },
+  "@huaping.moreTools": {
+    "defaultMessage": "More tools",
+    "description": "Button: a menu of the other tools."
+  },
+  "@huaping.myShapes": {
+    "defaultMessage": "My shapes",
+    "description": "Window and button: what the person keeps to draw with again."
+  },
+  "@huaping.noShapes": {
+    "defaultMessage": "Select something on the board and add it here to use it again on any board.",
+    "description": "Shown while there are none."
+  },
+  "@huaping.notKept": {
+    "defaultMessage": "This device could not keep what is not saved. Stay here until it is saved.",
+    "description": "Bar when unsaved changes could not be kept on the device."
+  },
+  "@huaping.notWhole": {
+    "defaultMessage": "Part of this file could not be read. It is not saved over, so that nothing in it is lost.",
+    "description": "Bar after opening a file that saving would take something from."
+  },
+  "@huaping.opacity": {
+    "defaultMessage": "Opacity",
+    "description": "Style row."
+  },
+  "@huaping.openLink": {
+    "defaultMessage": "Open link",
+    "description": "Action."
+  },
+  "@huaping.openShapes": {
+    "defaultMessage": "Open file…",
+    "description": "Button: adds the shapes of a library file."
+  },
+  "@huaping.or": {
+    "defaultMessage": "or",
+    "description": "Between two keys that do the same."
+  },
+  "@huaping.order": {
+    "defaultMessage": "{move, select, front {Bring to front} forward {Bring forward} backward {Send backward} other {Send to back}}",
+    "description": "Drawing order actions."
+  },
+  "@huaping.orderMenu": {
+    "defaultMessage": "Order",
+    "description": "A submenu: bring to front, send to back."
+  },
+  "@huaping.paper": {
+    "defaultMessage": "Paper",
+    "description": "Menu of the empty board: the color behind the drawing."
+  },
+  "@huaping.paperColor": {
+    "defaultMessage": "{color, select, gray {Light gray} blue {Pale blue} cream {Pale yellow} rose {Pale rose} other {White}}",
+    "description": "A paper color's name."
+  },
+  "@huaping.paste": {
+    "defaultMessage": "Paste",
+    "description": "Action."
+  },
+  "@huaping.pasteStyle": {
+    "defaultMessage": "Paste style",
+    "description": "Menu: gives the selection the look taken before."
+  },
+  "@huaping.pickSeveral": {
+    "defaultMessage": "Pick several",
+    "description": "Switch on a touch screen: while on, each tap adds to the selection or takes from it."
+  },
+  "@huaping.picturesMissing": {
+    "defaultMessage": "{count, plural, one {A picture of this drawing is missing. Add it again if you have it.} other {# pictures of this drawing are missing. Add them again if you have them.}}",
+    "description": "Bar: elements show pictures that were never saved, as on a full device."
+  },
+  "@huaping.pressToRemove": {
+    "defaultMessage": "Press the ones to remove",
+    "description": "Above My shapes, while a press removes one."
+  },
+  "@huaping.pressToUse": {
+    "defaultMessage": "Press one to put it on the board",
+    "description": "Above My shapes."
+  },
+  "@huaping.preview": {
+    "defaultMessage": "Preview",
+    "description": "Names the picture shown before it is saved."
+  },
+  "@huaping.problem": {
+    "defaultMessage": "{code, select, TOO_LARGE {The drawing is full: delete something, or go on in a new one} TOO_LONG {Too large for the clipboard: select less} TOO_FULL {That is too much for one picture: select less} SHAPES_FAILED {Could not read or save My shapes. Try again} PICTURE_FAILED {The picture could not be made: try again} NOT_CUT {Nothing was cut: try again} PICTURE_LATE {Saved without a picture that is still being added} NOT_ALL_ADDED {Some of that could not be added} COPY_FAILED {The copy could not be saved} NOT_SAVED {Your version could not be saved: try again} NOT_A_DRAWING {The other one could not be read} READ_ONLY {This drawing can only be read} PICTURE_TOO_LARGE {This picture is too large} BAD_PICTURE {The picture could not be added: use PNG, JPEG, WebP or GIF} STALE_ELEMENT {Someone else just changed that} LOCKED_ELEMENT {That is locked by now: unlock it first} NO_ELEMENT {That is no longer on the drawing} CLIPBOARD_CLOSED {The system does not let this app read the clipboard: add a text and paste into it} CLIP_GONE {That was too large for the clipboard: copy it again} UNFINISHED_TEXT {Nothing was saved: finish what is being typed first} NOT_WHOLE {Part of this file could not be read, so it is not saved over: save a copy} UNSAVED {Save what you drew since, then try again} NOT_OPEN {The other drawing is gone, and what was last drawn on it could not be kept} OTHERS_WORK {{by, select, none {That would take away later work, so that part stays} other {That would take away what {name} did, so that part stays}}} WORDS_STAY {{by, select, none {The words that were added later stay} other {{name}’s words stay}}} other {That change could not be made}}",
+    "description": "Why a change was refused."
+  },
+  "@huaping.reconnect": {
+    "defaultMessage": "Connect again",
+    "description": "Button after the connection was lost."
+  },
+  "@huaping.redo": {
+    "defaultMessage": "Redo",
+    "description": "Button."
+  },
+  "@huaping.reject": {
+    "defaultMessage": "Reject",
+    "description": "Refuses a suggestion."
+  },
+  "@huaping.rejectAll": {
+    "defaultMessage": "Reject all",
+    "description": "Rejects all waiting suggestions."
+  },
+  "@huaping.rejected": {
+    "defaultMessage": "Suggestion rejected",
+    "description": "Bar after rejecting, with Undo."
+  },
+  "@huaping.removeLink": {
+    "defaultMessage": "Remove link",
+    "description": "Button."
+  },
+  "@huaping.removeShape": {
+    "defaultMessage": "Remove {name}",
+    "description": "Names a shape while a press removes it."
+  },
+  "@huaping.removeShapes": {
+    "defaultMessage": "Remove shapes",
+    "description": "Button that is on while a press removes a shape from My shapes."
+  },
+  "@huaping.repaired": {
+    "defaultMessage": "{count, plural, one {# value in this drawing is not valid and is shown in a plain way. The file keeps it until you change it.} other {# values in this drawing are not valid and are shown in a plain way. The file keeps them until you change them.}}",
+    "description": "Bar after opening a file with fields that hold what they cannot, such as a color that is a number."
+  },
+  "@huaping.restored": {
+    "defaultMessage": "Your unsaved changes are back",
+    "description": "Bar after reopening: unsaved changes kept on this device were opened."
+  },
+  "@huaping.restoredDiscard": {
+    "defaultMessage": "Go back to the saved version",
+    "description": "Shows the stored drawing in place of the unsaved changes; undo takes it back."
+  },
+  "@huaping.restoredKeep": {
+    "defaultMessage": "Keep them",
+    "description": "Closes the bar about unsaved changes that were opened."
+  },
+  "@huaping.retry": {
+    "defaultMessage": "Try again",
+    "description": "Button after a failure."
+  },
+  "@huaping.reviewEach": {
+    "defaultMessage": "One by one",
+    "description": "Button on a suggestion: goes through its changes one at a time."
+  },
+  "@huaping.reviewKeys": {
+    "defaultMessage": "← → step, Enter keeps or leaves out",
+    "description": "Under a change that is looked at, where there is a keyboard."
+  },
+  "@huaping.reworded": {
+    "defaultMessage": "{from} → {to}",
+    "description": "A change of words in a suggestion: the old ones and the new ones."
+  },
+  "@huaping.roughness": {
+    "defaultMessage": "Hand-drawn look",
+    "description": "Style row."
+  },
+  "@huaping.roughnessName": {
+    "defaultMessage": "{level, select, neat {Neat} sketched {Sketched} other {Loose}}",
+    "description": "How loosely shapes are drawn."
+  },
+  "@huaping.save": {
+    "defaultMessage": "Save",
+    "description": "Button."
+  },
+  "@huaping.saveACopy": {
+    "defaultMessage": "Save a copy",
+    "description": "Button: writes what is shown somewhere else."
+  },
+  "@huaping.saveAndLeave": {
+    "defaultMessage": "Save and leave",
+    "description": "Dialog button."
+  },
+  "@huaping.saveAs": {
+    "defaultMessage": "Save as…",
+    "description": "Button: asks where to save the file."
+  },
+  "@huaping.saveCopy": {
+    "defaultMessage": "Save mine as a copy",
+    "description": "Save conflict choice."
+  },
+  "@huaping.saveFailed": {
+    "defaultMessage": "{auto, select, large {The drawing is too large to be kept by this page: take something off, or go on in a new one} full {This device could not store all of the drawing. Free some space, or take a picture off} yes {The drawing could not be saved yet; it is tried again} other {The drawing could not be saved}}",
+    "description": "Bar after saving failed."
+  },
+  "@huaping.savePicture": {
+    "defaultMessage": "Export…",
+    "description": "Menu: opens the window that saves the selection, or the whole drawing, as a PNG, an SVG or a drawing file."
+  },
+  "@huaping.saveState": {
+    "defaultMessage": "{state, select, saved {Saved} dirty {Not saved yet} saving {Saving} conflict {Changed elsewhere} other {Could not save}}",
+    "description": "Where saving stands."
+  },
+  "@huaping.selectAlike": {
+    "defaultMessage": "Select alike",
+    "description": "Menu: select everything of the same kind and colors."
+  },
+  "@huaping.selectAll": {
+    "defaultMessage": "Select all",
+    "description": "Action."
+  },
+  "@huaping.selectInside": {
+    "defaultMessage": "Select what is inside",
+    "description": "Menu of a frame: selects everything in it."
+  },
+  "@huaping.selected": {
+    "defaultMessage": "{count, plural, one {# selected} other {# selected}}",
+    "description": "How many elements are selected."
+  },
+  "@huaping.shape": {
+    "defaultMessage": "Shape",
+    "description": "Style row: the kind of a shape."
+  },
+  "@huaping.shapeAround": {
+    "defaultMessage": "Put a shape around",
+    "description": "Menu: a rectangle around a text, which takes its words in."
+  },
+  "@huaping.shapeNumber": {
+    "defaultMessage": "Shape {number}",
+    "description": "Names an item without words in My shapes."
+  },
+  "@huaping.shapes": {
+    "defaultMessage": "Shapes",
+    "description": "Button: a menu of shape tools."
+  },
+  "@huaping.shortcut": {
+    "defaultMessage": "{name, select, nudge {Move a little} nudgeFar {Move further} strokeColor {Choose the stroke color} fillColor {Choose the fill color} takeColor {Take the line color from the drawing} takeFill {Take the fill from the drawing} hand {Move around, then back} alignTop {Line up at the top} alignBottom {Line up at the bottom} largerWords {Larger words} smallerWords {Smaller words} placeShape {With a shape tool: place one in the middle} actual {Zoom to 100%} fit {Fit to screen} toSelection {Zoom to the selection} zoomIn {Zoom in} zoomOut {Zoom out} deselect {Select nothing, or put the tool away} endWords {While typing: finish} dragCopy {While dragging: move a copy} straight {While drawing: straight or equal sides} free {While dragging: without lining up or attaching} linePoints {Press the points of a line: pick several} oneOfGroup {Press: one of a group. Drag: a box over anything} nextShape {Next shape; the last one adds another} shapeBelow {Add a connected shape below} previousShape {Previous shape} keepTool {Keep the tool after drawing} other {This list}}",
+    "description": "Rows of the shortcut list without a button of the same name."
+  },
+  "@huaping.shortcuts": {
+    "defaultMessage": "Shortcuts",
+    "description": "Title of the list of keys, and the button that opens it."
+  },
+  "@huaping.show": {
+    "defaultMessage": "Show",
+    "description": "Button: moves to a suggestion that is off screen."
+  },
+  "@huaping.showTheirs": {
+    "defaultMessage": "Show the other one",
+    "description": "Shows the version saved elsewhere, to compare."
+  },
+  "@huaping.startHead": {
+    "defaultMessage": "Start",
+    "description": "Style row: what an arrow has at its start."
+  },
+  "@huaping.stay": {
+    "defaultMessage": "Keep drawing",
+    "description": "Dialog button."
+  },
+  "@huaping.step": {
+    "defaultMessage": "{kind, select, add {New: {name}} addArrow {New arrow: {name}} delete {Delete: {name}} deleteArrow {Delete arrow: {name}} move {Move: {name}} resize {Resize: {name}} turn {Turn: {name}} words {New words: {name}} noWords {Words taken off: {name}} look {New look: {name}} changeArrow {Change arrow: {name}} other {Change: {name}}}",
+    "description": "One change of a suggestion; the name is its words or its kind."
+  },
+  "@huaping.stepLink": {
+    "defaultMessage": "{step}, with a link to {link}",
+    "description": "A change of a suggestion that also gives a link."
+  },
+  "@huaping.stroke": {
+    "defaultMessage": "Stroke",
+    "description": "Style row: line color."
+  },
+  "@huaping.style": {
+    "defaultMessage": "Style",
+    "description": "Button and panel for colors and lines."
+  },
+  "@huaping.styleGroup": {
+    "defaultMessage": "{group, select, arrange {Arrange} shape {Shape} color {Stroke and opacity} fill {Fill} line {Line} arrow {Arrow} other {Text}}",
+    "description": "Buttons down the side, each opening a part of the style."
+  },
+  "@huaping.styleValue": {
+    "defaultMessage": "{name}: {value}",
+    "description": "Name of a button that shows the style in use: \"Start: Triangle\"."
+  },
+  "@huaping.suggestion": {
+    "defaultMessage": "{count, plural, one {{agent} suggests a change} other {{agent} suggests # changes}}",
+    "description": "Bar over the drawing while an agent's suggestion waits."
+  },
+  "@huaping.suggestionPlace": {
+    "defaultMessage": "{place} of {count}",
+    "description": "Position of the current suggestion among those waiting."
+  },
+  "@huaping.summary": {
+    "defaultMessage": "Drawing: {text}",
+    "description": "Name of a drawing that has words in it."
+  },
+  "@huaping.takeTheirs": {
+    "defaultMessage": "Take the other one",
+    "description": "Save conflict choice."
+  },
+  "@huaping.takeTheirsText": {
+    "defaultMessage": "The other version takes the place of what you drew since the last save. Undo brings yours back while the drawing is open.",
+    "description": "Dialog text."
+  },
+  "@huaping.takeTheirsTitle": {
+    "defaultMessage": "Take the other one?",
+    "description": "Dialog title: replaces the person’s drawing in a save conflict."
+  },
+  "@huaping.textAlign": {
+    "defaultMessage": "Text alignment",
+    "description": "Style row."
+  },
+  "@huaping.textAlignName": {
+    "defaultMessage": "{align, select, left {Left} center {Center} other {Right}}",
+    "description": "Text alignments."
+  },
+  "@huaping.textColor": {
+    "defaultMessage": "Text color",
+    "description": "Style row: the color of the words in a shape or on an arrow."
+  },
+  "@huaping.textField": {
+    "defaultMessage": "Text",
+    "description": "Name of the field text is typed in."
+  },
+  "@huaping.tooLarge": {
+    "defaultMessage": "This drawing is larger than a board takes. You can change and delete what is there, but add nothing.",
+    "description": "Bar after opening a file that is over the limits."
+  },
+  "@huaping.tool": {
+    "defaultMessage": "{tool, select, select {Select} hand {Move around} rectangle {Rectangle} diamond {Diamond} ellipse {Ellipse} arrow {Arrow} line {Line} pen {Pen} text {Text} stickynote {Note} frame {Frame} eraser {Eraser} laser {Laser pointer} image {Picture} other {Tool}}",
+    "description": "A tool's name."
+  },
+  "@huaping.tools": {
+    "defaultMessage": "Tools",
+    "description": "Name of the toolbar."
+  },
+  "@huaping.undo": {
+    "defaultMessage": "Undo",
+    "description": "Button."
+  },
+  "@huaping.ungroup": {
+    "defaultMessage": "Ungroup",
+    "description": "Action."
+  },
+  "@huaping.unlock": {
+    "defaultMessage": "Unlock",
+    "description": "Action."
+  },
+  "@huaping.unlockAll": {
+    "defaultMessage": "Unlock all",
+    "description": "Menu: unlocks everything on the board."
+  },
+  "@huaping.unreadable": {
+    "defaultMessage": "{count, plural, one {# thing in this drawing cannot be shown. It stays in the file.} other {# things in this drawing cannot be shown. They stay in the file.}}",
+    "description": "Bar after opening a file with things this version cannot read."
+  },
+  "@huaping.usedColors": {
+    "defaultMessage": "In this drawing",
+    "description": "Label over the drawing's own other colors."
+  },
+  "@huaping.verticalAlign": {
+    "defaultMessage": "Vertical text alignment",
+    "description": "Style row: where words stand in their shape."
+  },
+  "@huaping.verticalAlignName": {
+    "defaultMessage": "{align, select, top {Top} middle {Middle} other {Bottom}}",
+    "description": "A choice of the style row."
+  },
+  "@huaping.waits": {
+    "defaultMessage": "Waiting for your answer",
+    "description": "Beside the save state: the page itself asks the person something, and the board says that it waits."
+  },
+  "@huaping.width": {
+    "defaultMessage": "Line width",
+    "description": "Style row."
+  },
+  "@huaping.widthName": {
+    "defaultMessage": "{width, select, thin {Thin} bold {Bold} other {Extra bold}}",
+    "description": "A line width's name."
+  },
+  "@huaping.withoutWords": {
+    "defaultMessage": "Go on without it",
+    "description": "Button beside “finish what is being typed first”: saves or copies without the words that are still being typed elsewhere."
+  },
+  "@huaping.wordsIn": {
+    "defaultMessage": "Put the words inside",
+    "description": "Menu: with a text and an empty shape or arrow selected, the text becomes its words."
+  },
+  "@huaping.wordsLeft": {
+    "defaultMessage": "This could not go on the drawing:",
+    "description": "Bar above words the person typed that the board could not take, with a Copy button."
+  },
+  "@huaping.wordsOut": {
+    "defaultMessage": "Take the words out",
+    "description": "Menu: the words of a shape become a text of their own."
+  },
+  "@huaping.zoomActual": {
+    "defaultMessage": "Zoom to 100%, now {percent}%",
+    "description": "The button that shows the current zoom."
+  },
+  "@huaping.zoomFit": {
+    "defaultMessage": "Fit to screen",
+    "description": "Button: shows the whole drawing."
+  },
+  "@huaping.zoomIn": {
+    "defaultMessage": "Zoom in",
+    "description": "Button."
+  },
+  "@huaping.zoomLevel": {
+    "defaultMessage": "{percent}%",
+    "description": "The current zoom."
+  },
+  "@huaping.zoomOut": {
+    "defaultMessage": "Zoom out",
+    "description": "Button."
+  }
+}

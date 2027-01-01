@@ -1,0 +1,62 @@
+{
+  "name": "@liulidesign/huaping",
+  "version": "0.2.0",
+  "license": "MIT",
+  "description": "Huaping (画屏): a hand-drawn whiteboard for LingXia GPU pages, with its format, source, reader, editor and agent tools.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/LingXia-Dev/LingXia.git",
+    "directory": "packages/liuli/huaping"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "src",
+    "!src/**/*.test.mjs",
+    "!src/**/*.doc.ts",
+    "!src/**/*.examples.tsx",
+    "!src/testing",
+    "!src/example.tsx",
+    "messages",
+    "tokens.css",
+    "docs",
+    "catalog.json",
+    "NOTICE.md"
+  ],
+  "lingxia": {
+    "catalog": "./catalog.json",
+    "messages": "./messages/en.json",
+    "tokens": "./tokens.css"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./HuapingView": "./src/HuapingView/HuapingView.tsx",
+    "./HuapingEditor": "./src/HuapingEditor/HuapingEditor.tsx",
+    "./schema": "./src/schema/index.ts",
+    "./source": "./src/source/index.ts",
+    "./jinshu": "./src/jinshu.ts",
+    "./catalog.json": "./catalog.json",
+    "./tokens.css": "./tokens.css",
+    "./package.json": "./package.json",
+    "./docs/*": "./docs/*"
+  },
+  "scripts": {
+    "test": "node --import ./scripts/ts-resolve.mjs --test \"src/**/*.test.mjs\"",
+    "precheck": "npm run build --workspace @lingxia/test",
+    "check": "node ../core/scripts/check.mjs . && node ../core/scripts/generate.mjs . --check && lingxia gen i18n --package . --check && node ../scripts/source-doc.mjs --check && node scripts/schema-doc.mjs --check && tsc --noEmit -p tsconfig.json && node scripts/readme-check.mjs && npm run check:names",
+    "check:names": "node ../scripts/check-prop-names.mjs",
+    "generate": "lingxia gen i18n --package . && node ../core/scripts/generate.mjs . && node ../scripts/source-doc.mjs && node scripts/schema-doc.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "peerDependencies": {
+    "@lingxia/logic": ">=0.41.0 <0.42.0",
+    "@lingxia/view": ">=0.41.0 <0.42.0",
+    "@liulidesign/core": "~0.2.0",
+    "@liulidesign/jinshu": "~0.2.0"
+  },
+  "peerDependenciesMeta": {
+    "@liulidesign/jinshu": {
+      "optional": true
+    }
+  }
+}

@@ -107,6 +107,10 @@
     "defaultMessage": "Explore what you can do with LingXia.",
     "description": "Top card of the API list."
   },
+  "api.huapingShowcase": {
+    "defaultMessage": "Open Huaping Showcase",
+    "description": "API list entry (api-huaping-showcase): opens the bundled Huaping whiteboard showcase lxapp."
+  },
   "api.jinshuShowcase": {
     "defaultMessage": "Open Jinshu Showcase",
     "description": "API list entry (api-jinshu-showcase): opens the bundled Jinshu document showcase lxapp."

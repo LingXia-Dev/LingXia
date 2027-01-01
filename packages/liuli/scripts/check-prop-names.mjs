@@ -3,7 +3,7 @@
 // (each package `exports` entry other than `./internal/*`): props, item and option objects, hook
 // options and results, callback parameters and string values.
 //
-//   node scripts/check-prop-names.mjs [--json] [package dir…]   default: core, charts and jinshu
+//   node scripts/check-prop-names.mjs [--json] [package dir…]   default: core, charts, jinshu and huaping
 //
 // Prints findings grouped by rule clause as `file:line  Owner: message`; exits 1 when any is found.
 // Its own test: `node --test scripts/check-prop-names.test.mjs`.
@@ -11,7 +11,7 @@ import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import ts from 'typescript';
-import { copiedLiterals, pastOrProgressive, placeWords, booleanVerb, british, defaultTrue, hasParts, initialTargets, vocabularyExceptions, britishIn, eventTense, facts as sharedFacts, instants, isStandardProp, kebab, kindParameters, nameFindings, physical, standardTypes, statusDomains, statuses, textChangeParameters, timeName, vocabularies, webTwins, words } from '../../../contracts/naming/rules.mjs';
+import { copiedLiterals, pastOrProgressive, placeWords, booleanVerb, british, defaultTrue, hasParts, initialTargets, vocabularyExceptions, britishIn, eventTense, facts as sharedFacts, formatTypes, instants, isStandardProp, kebab, kindParameters, nameFindings, physical, standardTypes, statusDomains, statuses, textChangeParameters, timeName, vocabularies, webTwins, words } from '../../../contracts/naming/rules.mjs';
 
 const liuli = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -63,6 +63,9 @@ export const clauses = {
   staleException: 'every listed exception still matches a name; remove one that does not',
 };
 
+// The rules on how a name or a value is written, which a file format's own types are free of.
+const writtenRules = new Set(['prefix', 'direction', 'kebab', 'unionName', 'status', 'idCasing']);
+
 const isFactIn = (used, name) => facts.has(name) && Boolean(used.add(`facts ${name}`));
 
 /** The packages' public entry files: every `exports` target that is TypeScript, `./internal/*` aside. */
@@ -102,7 +105,7 @@ function inlineObject(node) {
 export function checkNames({ dirs, compilerOptions, base = liuli } = {}) {
   // Stale exceptions are only knowable over every package.
   const whole = !dirs;
-  dirs ??= ['core', 'charts', 'jinshu'].map(name => join(liuli, name));
+  dirs ??= ['core', 'charts', 'jinshu', 'huaping'].map(name => join(liuli, name));
   const used = new Set();
   const isFact = name => isFactIn(used, name);
   const started = performance.now();
@@ -131,6 +134,8 @@ export function checkNames({ dirs, compilerOptions, base = liuli } = {}) {
   };
   const report = (rule, node, owner, name, message) => {
     const at = where(node);
+    const type = `${at.file.split('/')[0]}.${owner.split('.')[0]}`;
+    if (writtenRules.has(rule) && formatTypes.has(type)) return void used.add(`formatTypes ${type}`);
     const key = `${rule}|${at.file}|${at.line}|${name}`;
     if (seen.has(key)) return;
     seen.add(key);
@@ -531,6 +536,7 @@ export function checkNames({ dirs, compilerOptions, base = liuli } = {}) {
     stale('initialTargets', initialTargets.keys());
     stale('facts', facts);
     stale('instants', instants.keys());
+    stale('formatTypes', formatTypes.keys());
   }
   const order = Object.keys(clauses);
   findings.sort((a, b) => order.indexOf(a.rule) - order.indexOf(b.rule) || a.file.localeCompare(b.file) || a.line - b.line || a.name.localeCompare(b.name));

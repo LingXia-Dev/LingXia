@@ -33,7 +33,7 @@ export const AUDIENCES = [
       'tabbar',
       'view', 'view-compiler', 'view-testing', 'view-android', 'view-apple', 'view-harmony',
       'gpu', 'webgpu', 'ui', 'audio', 'network', 'error', 'permission', 'plugin',
-      'liuli', 'liuli-charts', 'charts', 'jinshu', 'gallery',
+      'liuli', 'liuli-charts', 'charts', 'jinshu', 'huaping', 'gallery',
     ],
   },
   {
@@ -47,7 +47,7 @@ export const AUDIENCES = [
   },
   { id: 'native', title: 'Rust native extensions', scopes: ['native', 'native-codegen', 'control', 'control-protocol', 'automation', 'lingxia'] },
   { id: 'tooling', title: 'CLI and CI', scopes: ['cli', 'dev', 'lxdev', 'devtool', 'devtools', 'build', 'install', 'ci', 'release', 'skill', 'runner'] },
-  { id: 'docs', title: 'Docs and examples', scopes: ['docs', 'showcase', 'showcase-gpu', 'showcase-web', 'jinshu-showcase', 'game', 'examples', 'types', 'website'] },
+  { id: 'docs', title: 'Docs and examples', scopes: ['docs', 'showcase', 'showcase-gpu', 'showcase-web', 'jinshu-showcase', 'huaping-showcase', 'game', 'examples', 'types', 'website'] },
 ];
 
 const AUDIENCE_BY_SCOPE = new Map(

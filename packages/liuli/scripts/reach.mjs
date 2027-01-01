@@ -81,7 +81,7 @@ export function pagesReaching(changed, gallery = join(liuli, 'gallery')) {
     if (/\.(test\.(mjs|ts|tsx)|md)$/.test(file) || file.includes('/zz-tests/') || file.includes('/test-results/') || file.includes('/tests/fixtures/') || file.includes('/src/testing/')) continue;
     // Derived or tooling: a catalogue, the generators and their gallery content, which is itself in the diff;
     // the word catalogues are drawn through their generated words.ts; a deleted Liuli file through its importers.
-    if (/\/liuli\/(core|charts|jinshu)\/catalog\.json$|\/liuli\/(\w+\/)?scripts\/|\/i18n\/liuli\/[\w-]+\.json$/.test(file) || (!existsSync(file) && file.startsWith(`${liuli}/`))) continue;
+    if (/\/liuli\/(core|charts|jinshu|huaping)\/catalog\.json$|\/liuli\/(\w+\/)?scripts\/|\/i18n\/liuli\/[\w-]+\.json$/.test(file) || (!existsSync(file) && file.startsWith(`${liuli}/`))) continue;
     // A doc file is drawn through its own examples, and a page's json and logic through its page.
     const drawn = file.replace(/\.doc\.ts$/, '.examples.tsx');
     const owner = pages.find(page => dirname(file) === join(gallery, dirname(page.path)));

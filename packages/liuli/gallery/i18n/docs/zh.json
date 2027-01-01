@@ -1103,6 +1103,38 @@
     "text": "深浅不一的格子",
     "source": "1ca498df"
   },
+  "HuapingEditor.examples.Blank": {
+    "text": "空白画板",
+    "source": "b7ce64db"
+  },
+  "HuapingEditor.lead": {
+    "text": "用 HuapingEditor 让人勾画想法，或查看智能体画了什么。",
+    "source": "f941b960"
+  },
+  "HuapingEditor.tagline": {
+    "text": "一块白板",
+    "source": "b66fa99f"
+  },
+  "HuapingView.examples.Empty": {
+    "text": "还没有内容",
+    "source": "bf226f94"
+  },
+  "HuapingView.examples.InText": {
+    "text": "放在正文里",
+    "source": "fc2b4c15"
+  },
+  "HuapingView.examples.Previews": {
+    "text": "画板列表",
+    "source": "38db37a0"
+  },
+  "HuapingView.lead": {
+    "text": "用 HuapingView 显示可以随意移动、缩放的草图或示意图。",
+    "source": "b492f943"
+  },
+  "HuapingView.tagline": {
+    "text": "查看画作",
+    "source": "d675fa8e"
+  },
   "Icon.examples.Colors": {
     "text": "图标跟随周围文字的颜色",
     "source": "0c00c2a0"

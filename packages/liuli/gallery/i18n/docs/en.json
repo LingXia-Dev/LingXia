@@ -1103,6 +1103,38 @@
     "text": "Shaded cells",
     "source": "1ca498df"
   },
+  "HuapingEditor.examples.Blank": {
+    "text": "An empty board",
+    "source": "b7ce64db"
+  },
+  "HuapingEditor.lead": {
+    "text": "Use HuapingEditor to let people sketch an idea, or to review what an agent drew.",
+    "source": "f941b960"
+  },
+  "HuapingEditor.tagline": {
+    "text": "A whiteboard",
+    "source": "b66fa99f"
+  },
+  "HuapingView.examples.Empty": {
+    "text": "Nothing drawn yet",
+    "source": "bf226f94"
+  },
+  "HuapingView.examples.InText": {
+    "text": "Inside a text",
+    "source": "fc2b4c15"
+  },
+  "HuapingView.examples.Previews": {
+    "text": "A list of drawings",
+    "source": "38db37a0"
+  },
+  "HuapingView.lead": {
+    "text": "Use HuapingView to show a sketch or a diagram people can move around in.",
+    "source": "b492f943"
+  },
+  "HuapingView.tagline": {
+    "text": "A drawing, read",
+    "source": "d675fa8e"
+  },
   "Icon.examples.Colors": {
     "text": "An icon takes the color of the text around it",
     "source": "0c00c2a0"

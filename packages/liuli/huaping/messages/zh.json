@@ -1,0 +1,692 @@
+{
+  "@huaping.accept": {
+    "defaultMessage": "接受"
+  },
+  "@huaping.acceptAll": {
+    "defaultMessage": "全部接受"
+  },
+  "@huaping.acceptKept": {
+    "defaultMessage": "{count, plural, =0 {全部拒绝} other {接受 # 项}}"
+  },
+  "@huaping.actions": {
+    "defaultMessage": "所选内容的操作"
+  },
+  "@huaping.addHere": {
+    "defaultMessage": "{tool, select, rectangle {在此添加矩形} diamond {在此添加菱形} ellipse {在此添加椭圆} stickynote {在此添加便签} frame {在此添加画框} other {在此添加文字}}"
+  },
+  "@huaping.agent.edit": {
+    "defaultMessage": "修改“{name}”：{count} 处"
+  },
+  "@huaping.agent.list": {
+    "defaultMessage": "查看画板列表"
+  },
+  "@huaping.agent.read": {
+    "defaultMessage": "查看“{name}”"
+  },
+  "@huaping.agent.suggest": {
+    "defaultMessage": "为“{name}”提出 {count} 处修改建议"
+  },
+  "@huaping.agent.undo": {
+    "defaultMessage": "撤回它对“{name}”的上一次修改"
+  },
+  "@huaping.agent.waiting": {
+    "defaultMessage": "在画板上等你确认"
+  },
+  "@huaping.agentDrew": {
+    "defaultMessage": "{agent} 修改了画板"
+  },
+  "@huaping.agentName": {
+    "defaultMessage": "助手"
+  },
+  "@huaping.align": {
+    "defaultMessage": "对齐"
+  },
+  "@huaping.alignTo": {
+    "defaultMessage": "{to, select, left {左对齐} center {水平居中} right {右对齐} top {顶部对齐} middle {垂直居中} other {底部对齐}}"
+  },
+  "@huaping.allColors": {
+    "defaultMessage": "全部颜色"
+  },
+  "@huaping.arrange": {
+    "defaultMessage": "排列"
+  },
+  "@huaping.arrowBetween": {
+    "defaultMessage": "箭头，从 {ends}"
+  },
+  "@huaping.arrowKind": {
+    "defaultMessage": "箭头类型"
+  },
+  "@huaping.arrowKindName": {
+    "defaultMessage": "{kind, select, straight {直线} curved {曲线} other {折线}}"
+  },
+  "@huaping.backToDrawing": {
+    "defaultMessage": "回到内容"
+  },
+  "@huaping.before": {
+    "defaultMessage": "查看修改前"
+  },
+  "@huaping.board": {
+    "defaultMessage": "画板"
+  },
+  "@huaping.takeColor": {
+    "defaultMessage": "从画板上取色"
+  },
+  "@huaping.brush": {
+    "defaultMessage": "样式刷"
+  },
+  "@huaping.cancel": {
+    "defaultMessage": "取消"
+  },
+  "@huaping.canvas": {
+    "defaultMessage": "画板"
+  },
+  "@huaping.changePlace": {
+    "defaultMessage": "第 {place} 处，共 {count} 处"
+  },
+  "@huaping.color": {
+    "defaultMessage": "{color, select, ink {墨黑} red {红色} green {绿色} blue {蓝色} yellow {黄色} none {无} pink {粉色} mint {薄荷绿} sky {天蓝} cream {奶油黄} violet {紫色} teal {青色} rust {铁锈红} lilac {淡紫} aqua {水蓝} peach {蜜桃色} other {自定义}}"
+  },
+  "@huaping.colorCode": {
+    "defaultMessage": "颜色 {code}"
+  },
+  "@huaping.colorShade": {
+    "defaultMessage": "{hue, select, gray {灰色} red {红色} orange {橙色} yellow {黄色} green {绿色} teal {青色} blue {蓝色} other {紫色}}，第 {shade} 级，共 5 级"
+  },
+  "@huaping.commands": {
+    "defaultMessage": "查找命令…"
+  },
+  "@huaping.commandsHint": {
+    "defaultMessage": "想做什么？"
+  },
+  "@huaping.conflict": {
+    "defaultMessage": "这个画板已在别处修改"
+  },
+  "@huaping.connect": {
+    "defaultMessage": "连接"
+  },
+  "@huaping.copied": {
+    "defaultMessage": "{what, select, copy {已另存一份} other {你的版本已另存一份，现在显示的是另一版本}}"
+  },
+  "@huaping.copy": {
+    "defaultMessage": "复制"
+  },
+  "@huaping.copyPicture": {
+    "defaultMessage": "复制为图片"
+  },
+  "@huaping.copyStyle": {
+    "defaultMessage": "复制样式"
+  },
+  "@huaping.copySvg": {
+    "defaultMessage": "复制为 SVG"
+  },
+  "@huaping.copyWords": {
+    "defaultMessage": "复制文字"
+  },
+  "@huaping.corners": {
+    "defaultMessage": "边角"
+  },
+  "@huaping.cornersName": {
+    "defaultMessage": "{kind, select, round {圆角} other {直角}}"
+  },
+  "@huaping.crop": {
+    "defaultMessage": "裁剪"
+  },
+  "@huaping.customColor": {
+    "defaultMessage": "颜色代码"
+  },
+  "@huaping.customColorExample": {
+    "defaultMessage": "#1971c2"
+  },
+  "@huaping.cut": {
+    "defaultMessage": "剪切"
+  },
+  "@huaping.delete": {
+    "defaultMessage": "删除"
+  },
+  "@huaping.discardDraft": {
+    "defaultMessage": "放弃这些内容"
+  },
+  "@huaping.discardDraftText": {
+    "defaultMessage": "这些内容将从此设备删除，且无法恢复。"
+  },
+  "@huaping.discardDraftTitle": {
+    "defaultMessage": "放弃之前画的内容？"
+  },
+  "@huaping.dismiss": {
+    "defaultMessage": "关闭"
+  },
+  "@huaping.distribute": {
+    "defaultMessage": "{axis, select, x {水平等距分布} other {垂直等距分布}}"
+  },
+  "@huaping.done": {
+    "defaultMessage": "完成"
+  },
+  "@huaping.draftWaits": {
+    "defaultMessage": "你之前在这里画的内容尚未保存，仍在此设备上，但暂时无法打开。"
+  },
+  "@huaping.duplicate": {
+    "defaultMessage": "创建副本"
+  },
+  "@huaping.editLink": {
+    "defaultMessage": "链接…"
+  },
+  "@huaping.editText": {
+    "defaultMessage": "编辑文字"
+  },
+  "@huaping.editing": {
+    "defaultMessage": "编辑"
+  },
+  "@huaping.element": {
+    "defaultMessage": "{type, select, rectangle {矩形} diamond {菱形} ellipse {椭圆} stickynote {便签} text {文字} arrow {箭头} line {线条} freedraw {笔迹} image {图片} frame {画框} magicframe {AI 画框} embeddable {网页} iframe {网页} other {图形}}"
+  },
+  "@huaping.elementNamed": {
+    "defaultMessage": "{type}：{text}"
+  },
+  "@huaping.empty": {
+    "defaultMessage": "还没有内容"
+  },
+  "@huaping.emptyEditor": {
+    "defaultMessage": "选择工具，开始绘制"
+  },
+  "@huaping.endHead": {
+    "defaultMessage": "终点"
+  },
+  "@huaping.export": {
+    "defaultMessage": "导出"
+  },
+  "@huaping.exportDark": {
+    "defaultMessage": "深色"
+  },
+  "@huaping.exportFile": {
+    "defaultMessage": "可编辑文件"
+  },
+  "@huaping.exportFileNote": {
+    "defaultMessage": ".excalidraw 文件，可在这里和其他白板里继续编辑。"
+  },
+  "@huaping.exportPaper": {
+    "defaultMessage": "背景"
+  },
+  "@huaping.exportPart": {
+    "defaultMessage": "导出所选内容"
+  },
+  "@huaping.exportSize": {
+    "defaultMessage": "尺寸"
+  },
+  "@huaping.exportType": {
+    "defaultMessage": "文件类型"
+  },
+  "@huaping.failed": {
+    "defaultMessage": "无法打开画板"
+  },
+  "@huaping.file.missing": {
+    "defaultMessage": "找不到此文件"
+  },
+  "@huaping.file.missing.detail": {
+    "defaultMessage": "它已被移动或删除。"
+  },
+  "@huaping.file.revoked": {
+    "defaultMessage": "无法访问此文件"
+  },
+  "@huaping.file.revoked.detail": {
+    "defaultMessage": "应用已失去对它的访问权限。"
+  },
+  "@huaping.fill": {
+    "defaultMessage": "填充"
+  },
+  "@huaping.fillStyle": {
+    "defaultMessage": "填充样式"
+  },
+  "@huaping.fillStyleName": {
+    "defaultMessage": "{style, select, solid {纯色} hachure {斜线} zigzag {锯齿线} other {交叉线}}"
+  },
+  "@huaping.find": {
+    "defaultMessage": "在画板上查找"
+  },
+  "@huaping.findPlaceholder": {
+    "defaultMessage": "画板上的文字"
+  },
+  "@huaping.findStep": {
+    "defaultMessage": "{way, select, previous {上一个} other {下一个}}"
+  },
+  "@huaping.fingerDraws": {
+    "defaultMessage": "用手指绘制"
+  },
+  "@huaping.flip": {
+    "defaultMessage": "{axis, select, x {水平翻转} other {垂直翻转}}"
+  },
+  "@huaping.font": {
+    "defaultMessage": "字体"
+  },
+  "@huaping.fontName": {
+    "defaultMessage": "{font, select, hand {手写} sans {普通} other {代码}}"
+  },
+  "@huaping.fontSize": {
+    "defaultMessage": "文字大小"
+  },
+  "@huaping.fontSizeName": {
+    "defaultMessage": "{size, select, small {小} medium {中} large {大} other {特大}}"
+  },
+  "@huaping.foundPlace": {
+    "defaultMessage": "{count, plural, =0 {没有找到} other {{place}/#}}"
+  },
+  "@huaping.frameAround": {
+    "defaultMessage": "放入画框"
+  },
+  "@huaping.fromTo": {
+    "defaultMessage": "{from} 到 {to}"
+  },
+  "@huaping.gone": {
+    "defaultMessage": "这个画板已被删除"
+  },
+  "@huaping.grid": {
+    "defaultMessage": "网格"
+  },
+  "@huaping.group": {
+    "defaultMessage": "编组"
+  },
+  "@huaping.handDid": {
+    "defaultMessage": "{what, select, undone {已撤销，点“重做”可恢复。} other {用过笔之后，手指用来移动画纸。想用手指画，请在“更多”里打开“用手指绘制”。}}"
+  },
+  "@huaping.headName": {
+    "defaultMessage": "{head, select, none {无} arrow {箭头} triangle {三角} circle {圆点} bar {短线} triangle_outline {空心三角} circle_outline {空心圆} diamond {菱形} diamond_outline {空心菱形} cardinality_one {一} cardinality_many {多} cardinality_one_or_many {一或多} cardinality_exactly_one {恰好一} cardinality_zero_or_one {零或一} cardinality_zero_or_many {零或多} other {其他}}"
+  },
+  "@huaping.hint": {
+    "defaultMessage": "{tool, select, arrow {拖动，或逐点点击；双击或按 Esc 结束} line {拖动，或逐点点击；点回起点可闭合} path {点击添加下一个点；双击或按 Esc 结束} pen {自由绘制} text {点击空白处或图形，输入文字} stickynote {点击或拖动，放置便签} eraser {划过要擦除的内容；按住 {alt} 划过可以留下} frame {拖动，框住要放在一起的内容} laser {点按或拖动来指示内容，痕迹会自动消失} brush {点按要变成同样样式的内容；点空白处或按 Esc 结束} take {点按要取色的内容；点空白处或按 Esc 结束} selected {拖动可移动，按住 {alt} 拖动可复制；按 Tab 到下一个图形，没有则添加；按 Shift+Enter 在下方添加} crop {拖动边缘或图片来裁剪；按 Enter 或点击外面完成，按 Esc 还原} typing {按 Esc 或点击外面结束输入} other {拖动绘制，或点击放置默认大小；按住 Shift 保持等边}}"
+  },
+  "@huaping.history": {
+    "defaultMessage": "历史记录与保存"
+  },
+  "@huaping.keepChange": {
+    "defaultMessage": "保留"
+  },
+  "@huaping.keepMine": {
+    "defaultMessage": "保留我的版本"
+  },
+  "@huaping.keepMineText": {
+    "defaultMessage": "所有人看到的都会换成你的版本，另一版本无法找回。"
+  },
+  "@huaping.keepMineTitle": {
+    "defaultMessage": "保留你的版本？"
+  },
+  "@huaping.keepSelected": {
+    "defaultMessage": "加入所选内容"
+  },
+  "@huaping.keepShape": {
+    "defaultMessage": "加入我的图形"
+  },
+  "@huaping.keepTool": {
+    "defaultMessage": "绘制后保留工具"
+  },
+  "@huaping.keyboard": {
+    "defaultMessage": "画板快捷键"
+  },
+  "@huaping.leave": {
+    "defaultMessage": "{kept, select, yes {保留草稿并离开} other {放弃更改并离开}}"
+  },
+  "@huaping.leaveText": {
+    "defaultMessage": "{kept, select, yes {你的更改会以草稿形式保留在本机。} other {不保存就离开，未保存的更改会丢失。}}"
+  },
+  "@huaping.leaveTitle": {
+    "defaultMessage": "有未保存的更改"
+  },
+  "@huaping.line": {
+    "defaultMessage": "线条样式"
+  },
+  "@huaping.lineColor": {
+    "defaultMessage": "颜色"
+  },
+  "@huaping.lineName": {
+    "defaultMessage": "{style, select, solid {实线} dashed {虚线} other {点线}}"
+  },
+  "@huaping.lines": {
+    "defaultMessage": "箭头与线条"
+  },
+  "@huaping.link": {
+    "defaultMessage": "打开链接：{text}"
+  },
+  "@huaping.linkAddress": {
+    "defaultMessage": "地址"
+  },
+  "@huaping.linkExample": {
+    "defaultMessage": "https://"
+  },
+  "@huaping.linkRefused": {
+    "defaultMessage": "这不是网址或邮箱地址"
+  },
+  "@huaping.linkTitle": {
+    "defaultMessage": "链接"
+  },
+  "@huaping.loading": {
+    "defaultMessage": "正在打开画板"
+  },
+  "@huaping.lock": {
+    "defaultMessage": "锁定"
+  },
+  "@huaping.lost": {
+    "defaultMessage": "连接已断开，恢复前你画的内容会先留在这里"
+  },
+  "@huaping.lostReader": {
+    "defaultMessage": "这个画板已停止更新"
+  },
+  "@huaping.measure": {
+    "defaultMessage": "{name, select, width {宽} height {高} other {角度}}"
+  },
+  "@huaping.measures": {
+    "defaultMessage": "大小与角度"
+  },
+  "@huaping.missing": {
+    "defaultMessage": "没有这个画板"
+  },
+  "@huaping.mixed": {
+    "defaultMessage": "混合"
+  },
+  "@huaping.more": {
+    "defaultMessage": "更多"
+  },
+  "@huaping.moreColors": {
+    "defaultMessage": "更多颜色"
+  },
+  "@huaping.moreHeads": {
+    "defaultMessage": "数据关系"
+  },
+  "@huaping.moreTools": {
+    "defaultMessage": "更多工具"
+  },
+  "@huaping.myShapes": {
+    "defaultMessage": "我的图形"
+  },
+  "@huaping.noShapes": {
+    "defaultMessage": "在画板上选中内容并加入这里，就能在任何画板上重复使用。"
+  },
+  "@huaping.notKept": {
+    "defaultMessage": "本机未能暂存未保存的内容。保存前请不要离开。"
+  },
+  "@huaping.notWhole": {
+    "defaultMessage": "文件中有内容无法读取。为避免丢失，不会覆盖保存。"
+  },
+  "@huaping.opacity": {
+    "defaultMessage": "不透明度"
+  },
+  "@huaping.openLink": {
+    "defaultMessage": "打开链接"
+  },
+  "@huaping.openShapes": {
+    "defaultMessage": "打开文件…"
+  },
+  "@huaping.or": {
+    "defaultMessage": "或"
+  },
+  "@huaping.order": {
+    "defaultMessage": "{move, select, front {移到最上层} forward {上移一层} backward {下移一层} other {移到最下层}}"
+  },
+  "@huaping.orderMenu": {
+    "defaultMessage": "层级"
+  },
+  "@huaping.paper": {
+    "defaultMessage": "画纸颜色"
+  },
+  "@huaping.paperColor": {
+    "defaultMessage": "{color, select, gray {浅灰} blue {淡蓝} cream {米黄} rose {淡粉} other {白色}}"
+  },
+  "@huaping.paste": {
+    "defaultMessage": "粘贴"
+  },
+  "@huaping.pasteStyle": {
+    "defaultMessage": "粘贴样式"
+  },
+  "@huaping.pickSeveral": {
+    "defaultMessage": "多选"
+  },
+  "@huaping.picturesMissing": {
+    "defaultMessage": "画板缺少 {count} 张图片，如果你还有原图，请重新添加"
+  },
+  "@huaping.pressToRemove": {
+    "defaultMessage": "点按要移除的图形"
+  },
+  "@huaping.pressToUse": {
+    "defaultMessage": "点按即可放到画板上"
+  },
+  "@huaping.preview": {
+    "defaultMessage": "预览"
+  },
+  "@huaping.problem": {
+    "defaultMessage": "{code, select, TOO_LARGE {画板已满，请删除一些内容，或新建一个画板继续} TOO_LONG {内容太大，剪贴板放不下，请少选一些} TOO_FULL {内容太多，一张图片放不下，请少选一些} SHAPES_FAILED {“我的图形”无法读取或保存：请重试} PICTURE_FAILED {图片未能生成，请再试一次} NOT_CUT {没有剪切，请再试一次} PICTURE_LATE {已保存，但有一张图片还在添加中，尚未包含} NOT_ALL_ADDED {有一部分内容未能添加} COPY_FAILED {未能另存一份} NOT_SAVED {你的版本未能保存，请再试一次} NOT_A_DRAWING {另一版本无法读取} READ_ONLY {这个画板只能查看} PICTURE_TOO_LARGE {图片太大} BAD_PICTURE {图片添加失败，请使用 PNG、JPEG、WebP 或 GIF} STALE_ELEMENT {这里刚被其他人修改过} LOCKED_ELEMENT {这里已被锁定，请先解锁} NO_ELEMENT {这项内容已不在画板上} CLIPBOARD_CLOSED {系统不允许此应用读取剪贴板，请新建文字，再粘贴到输入框里} CLIP_GONE {内容太大，剪贴板放不下，请重新复制} UNFINISHED_TEXT {尚未保存，请先完成正在输入的文字} NOT_WHOLE {文件中有内容无法读取，不能覆盖保存，请另存一份} UNSAVED {请先保存刚才画的内容，再重试} NOT_OPEN {另一个画板已不存在，最后在上面画的内容未能保留} OTHERS_WORK {{by, select, none {这会丢掉之后添加的内容，这部分保持不变} other {这会丢掉{name}添加的内容，这部分保持不变}}} WORDS_STAY {{by, select, none {之后添加的文字会保留} other {{name}写的文字会保留}}} other {修改没有成功}}"
+  },
+  "@huaping.reconnect": {
+    "defaultMessage": "重新连接"
+  },
+  "@huaping.redo": {
+    "defaultMessage": "重做"
+  },
+  "@huaping.reject": {
+    "defaultMessage": "拒绝"
+  },
+  "@huaping.rejectAll": {
+    "defaultMessage": "全部拒绝"
+  },
+  "@huaping.rejected": {
+    "defaultMessage": "已拒绝这条建议"
+  },
+  "@huaping.removeLink": {
+    "defaultMessage": "移除链接"
+  },
+  "@huaping.removeShape": {
+    "defaultMessage": "移除“{name}”"
+  },
+  "@huaping.removeShapes": {
+    "defaultMessage": "移除图形"
+  },
+  "@huaping.repaired": {
+    "defaultMessage": "画板中有 {count} 处数值无效，已按默认样式显示；在你修改之前，文件会保留原值"
+  },
+  "@huaping.restored": {
+    "defaultMessage": "已恢复你未保存的修改"
+  },
+  "@huaping.restoredDiscard": {
+    "defaultMessage": "回到已保存的版本"
+  },
+  "@huaping.restoredKeep": {
+    "defaultMessage": "保留"
+  },
+  "@huaping.retry": {
+    "defaultMessage": "重试"
+  },
+  "@huaping.reviewEach": {
+    "defaultMessage": "逐项查看"
+  },
+  "@huaping.reviewKeys": {
+    "defaultMessage": "← → 切换，按 Enter 保留或去掉"
+  },
+  "@huaping.reworded": {
+    "defaultMessage": "{from} → {to}"
+  },
+  "@huaping.roughness": {
+    "defaultMessage": "手绘程度"
+  },
+  "@huaping.roughnessName": {
+    "defaultMessage": "{level, select, neat {工整} sketched {手绘} other {潦草}}"
+  },
+  "@huaping.save": {
+    "defaultMessage": "保存"
+  },
+  "@huaping.saveACopy": {
+    "defaultMessage": "另存一份"
+  },
+  "@huaping.saveAndLeave": {
+    "defaultMessage": "保存并离开"
+  },
+  "@huaping.saveAs": {
+    "defaultMessage": "另存为…"
+  },
+  "@huaping.saveCopy": {
+    "defaultMessage": "另存我的版本"
+  },
+  "@huaping.saveFailed": {
+    "defaultMessage": "{auto, select, large {画板太大，此页面无法保存：请删去一些内容，或新建一个画板} full {画板未能全部存到本机。请清理空间，或删去一张图片} yes {画板暂未保存，正在重试} other {画板保存失败}}"
+  },
+  "@huaping.savePicture": {
+    "defaultMessage": "导出…"
+  },
+  "@huaping.saveState": {
+    "defaultMessage": "{state, select, saved {已保存} dirty {未保存} saving {正在保存} conflict {已在别处修改} other {保存失败}}"
+  },
+  "@huaping.selectAlike": {
+    "defaultMessage": "选取同类"
+  },
+  "@huaping.selectAll": {
+    "defaultMessage": "全选"
+  },
+  "@huaping.selectInside": {
+    "defaultMessage": "选中画框内容"
+  },
+  "@huaping.selected": {
+    "defaultMessage": "已选 {count} 项"
+  },
+  "@huaping.shape": {
+    "defaultMessage": "形状"
+  },
+  "@huaping.shapeAround": {
+    "defaultMessage": "加上外框"
+  },
+  "@huaping.shapeNumber": {
+    "defaultMessage": "图形 {number}"
+  },
+  "@huaping.shapes": {
+    "defaultMessage": "图形"
+  },
+  "@huaping.shortcut": {
+    "defaultMessage": "{name, select, nudge {微移所选内容} nudgeFar {移动一大步} strokeColor {选择描边颜色} fillColor {选择填充颜色} takeColor {从画板上取描边颜色} takeFill {从画板上取填充颜色} hand {移动画板，再按一次返回} alignTop {顶部对齐} alignBottom {底部对齐} largerWords {放大文字} smallerWords {缩小文字} placeShape {选中图形工具时：在中间放置一个} actual {缩放到 100%} fit {适应屏幕} toSelection {缩放到所选内容} zoomIn {放大} zoomOut {缩小} deselect {取消选择，或放下工具} endWords {输入文字时：完成} dragCopy {拖动时：创建副本} straight {绘制时：水平、垂直或等边} free {拖动时：暂停对齐和吸附} linePoints {点击线条上的点：选中多个点} oneOfGroup {点击：选中组内单个；拖动：框选} nextShape {下一个图形；到末尾时添加} shapeBelow {在下方添加相连的图形} previousShape {上一个图形} keepTool {绘制后保留工具} other {快捷键列表}}"
+  },
+  "@huaping.shortcuts": {
+    "defaultMessage": "快捷键"
+  },
+  "@huaping.show": {
+    "defaultMessage": "定位"
+  },
+  "@huaping.showTheirs": {
+    "defaultMessage": "查看另一版本"
+  },
+  "@huaping.startHead": {
+    "defaultMessage": "起点"
+  },
+  "@huaping.stay": {
+    "defaultMessage": "继续画"
+  },
+  "@huaping.step": {
+    "defaultMessage": "{kind, select, add {新增：{name}} addArrow {新增箭头：{name}} delete {删除：{name}} deleteArrow {删除箭头：{name}} move {移动：{name}} resize {调整大小：{name}} turn {旋转：{name}} words {修改文字：{name}} noWords {去掉文字：{name}} look {修改样式：{name}} changeArrow {修改箭头：{name}} other {修改：{name}}}"
+  },
+  "@huaping.stepLink": {
+    "defaultMessage": "{step}，并链接到 {link}"
+  },
+  "@huaping.stroke": {
+    "defaultMessage": "描边"
+  },
+  "@huaping.style": {
+    "defaultMessage": "样式"
+  },
+  "@huaping.styleGroup": {
+    "defaultMessage": "{group, select, arrange {排列} shape {形状} color {描边与不透明度} fill {填充} line {线条} arrow {箭头} other {文字}}"
+  },
+  "@huaping.styleValue": {
+    "defaultMessage": "{name}：{value}"
+  },
+  "@huaping.suggestion": {
+    "defaultMessage": "{agent} 建议修改 {count} 处"
+  },
+  "@huaping.suggestionPlace": {
+    "defaultMessage": "第 {place} 条，共 {count} 条"
+  },
+  "@huaping.summary": {
+    "defaultMessage": "画板：{text}"
+  },
+  "@huaping.takeTheirs": {
+    "defaultMessage": "使用另一版本"
+  },
+  "@huaping.takeTheirsText": {
+    "defaultMessage": "上次保存之后你画的内容会被另一个版本替换。画板打开期间，可以用“撤销”找回。"
+  },
+  "@huaping.takeTheirsTitle": {
+    "defaultMessage": "使用另一版本？"
+  },
+  "@huaping.textAlign": {
+    "defaultMessage": "文字对齐"
+  },
+  "@huaping.textAlignName": {
+    "defaultMessage": "{align, select, left {左对齐} center {居中} other {右对齐}}"
+  },
+  "@huaping.textColor": {
+    "defaultMessage": "文字颜色"
+  },
+  "@huaping.textField": {
+    "defaultMessage": "文字"
+  },
+  "@huaping.tooLarge": {
+    "defaultMessage": "画板超出上限：可以修改和删除已有内容，但不能再添加。"
+  },
+  "@huaping.tool": {
+    "defaultMessage": "{tool, select, select {选择} hand {移动画板} rectangle {矩形} diamond {菱形} ellipse {椭圆} arrow {箭头} line {线条} pen {画笔} text {文字} stickynote {便签} frame {画框} eraser {橡皮} laser {激光笔} image {图片} other {工具}}"
+  },
+  "@huaping.tools": {
+    "defaultMessage": "工具"
+  },
+  "@huaping.undo": {
+    "defaultMessage": "撤销"
+  },
+  "@huaping.ungroup": {
+    "defaultMessage": "取消编组"
+  },
+  "@huaping.unlock": {
+    "defaultMessage": "解锁"
+  },
+  "@huaping.unlockAll": {
+    "defaultMessage": "全部解锁"
+  },
+  "@huaping.unreadable": {
+    "defaultMessage": "画板中有 {count} 项内容无法显示，它们仍保留在文件中"
+  },
+  "@huaping.usedColors": {
+    "defaultMessage": "画板中的颜色"
+  },
+  "@huaping.verticalAlign": {
+    "defaultMessage": "文字垂直对齐"
+  },
+  "@huaping.verticalAlignName": {
+    "defaultMessage": "{align, select, top {顶部对齐} middle {垂直居中} other {底部对齐}}"
+  },
+  "@huaping.waits": {
+    "defaultMessage": "等待你处理"
+  },
+  "@huaping.width": {
+    "defaultMessage": "线条粗细"
+  },
+  "@huaping.widthName": {
+    "defaultMessage": "{width, select, thin {细} bold {粗} other {特粗}}"
+  },
+  "@huaping.withoutWords": {
+    "defaultMessage": "不含这段文字，继续"
+  },
+  "@huaping.wordsIn": {
+    "defaultMessage": "文字放进图形"
+  },
+  "@huaping.wordsLeft": {
+    "defaultMessage": "这段文字未能放到画板上："
+  },
+  "@huaping.wordsOut": {
+    "defaultMessage": "取出文字"
+  },
+  "@huaping.zoomActual": {
+    "defaultMessage": "缩放到 100%，当前 {percent}%"
+  },
+  "@huaping.zoomFit": {
+    "defaultMessage": "适应屏幕"
+  },
+  "@huaping.zoomIn": {
+    "defaultMessage": "放大"
+  },
+  "@huaping.zoomLevel": {
+    "defaultMessage": "{percent}%"
+  },
+  "@huaping.zoomOut": {
+    "defaultMessage": "缩小"
+  }
+}
