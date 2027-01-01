@@ -14,12 +14,14 @@ the gallery's specs.
 
 ## Start
 
-Liuli is not on npm yet. It lives in the LingXia repository's npm workspace (`packages/`), and an
-lxapp in that workspace depends on it by name:
+A project from `lingxia new` has it. To add it to another GPU lxapp:
 
-```json
-{ "dependencies": { "@lingxia/view": "*", "@liulidesign/core": "*" } }
+```sh
+npm install @liulidesign/core@~0.2.0
 ```
+
+The range belongs to the line of your `@lingxia/view`: this one is for 0.41. `lingxia check` prints the
+right one when the two do not fit, and `lingxia upgrade` moves them together.
 
 A page is a GPU View when it exports a named `render`:
 

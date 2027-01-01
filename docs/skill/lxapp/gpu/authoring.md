@@ -5,7 +5,8 @@ The default View (Android, iOS, macOS, HarmonyOS, Windows). Styling, theme and m
 
 A page whose View (`index.tsx`, Logic stays in `index.ts`) exports a named `render` renders natively;
 one that exports a default component is a WebView page. All pages of an lxapp must agree, or the
-build stops. Add `@lingxia/view` as a dependency.
+build stops. `@lingxia/view` is a dependency on the line of `minRuntime`: for 0.42,
+`npm install @lingxia/view@~0.42.0` (`pnpm add` in a pnpm project). For 0.41 run `lingxia build`, which prints the command.
 There is no DOM. The host owns navbar and tabbar. Build controls, rows, fields and sheets from
 Liuli (`@liulidesign/core`) before composing primitives: `lingxia ui search <what the user sees>`, then `lingxia ui info <Part>`.
 To focus a Liuli control from code, pass it `ref={useElement()}` and call `focus()`; a text field also takes `useEditor()` for its selection and edits. Both work on a controlled field too.

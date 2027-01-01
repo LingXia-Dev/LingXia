@@ -81,37 +81,18 @@ pub(crate) fn plugin_root_of(app_root: &Path) -> Option<PathBuf> {
 }
 
 /// The playground's View resolves `@lingxia/view` up from the plugin, as Node does. A plugin
-/// never installed is installed first, as a build would.
+/// is installed first, as a build would.
 fn require_view(plugin_root: &Path) -> Result<()> {
-    let installed = || {
-        plugin_root.ancestors().any(|dir| {
-            dir.join("node_modules/@lingxia/view/package.json")
-                .is_file()
-        })
-    };
-    if !installed()
-        && plugin_root.join("package.json").is_file()
-        && !plugin_root.join("node_modules").exists()
-    {
-        println!("  ▸ installing plugin dependencies with npm install");
-        let status = std::process::Command::new(crate::npm::command())
-            .args(["install", "--no-audit", "--no-fund"])
-            .current_dir(plugin_root)
-            .status()
-            .with_context(|| format!("Failed to run npm install in {}", plugin_root.display()))?;
-        if !status.success() {
-            bail!("npm install failed in {} ({status})", plugin_root.display());
-        }
+    crate::compat::ensure_target(plugin_root)?;
+    crate::preflight::lxapp(plugin_root, false)?;
+    let installed = plugin_root.ancestors().any(|dir| {
+        dir.join("node_modules/@lingxia/view/package.json")
+            .is_file()
+    });
+    if !installed {
+        bail!("{}", crate::compat::view_not_installed(plugin_root));
     }
-    if installed() {
-        return Ok(());
-    }
-    let install = crate::versions::view_install_spec();
-    bail!(
-        "The plugin playground needs @lingxia/view, which is not installed.\n\
-         Run in {}:\n  npm install -D {install}",
-        plugin_root.display()
-    )
+    crate::compat::ensure_project(plugin_root)
 }
 
 fn read(plugin_root: &Path) -> Result<Playground> {
@@ -461,7 +442,10 @@ mod tests {
         write(
             root,
             "node_modules/@lingxia/view/package.json",
-            r#"{ "version": "0.33.0" }"#,
+            &format!(
+                r#"{{ "name": "@lingxia/view", "version": "{}" }}"#,
+                env!("LINGXIA_SDK_VERSION")
+            ),
         );
     }
 
@@ -696,10 +680,8 @@ mod tests {
         fs::remove_dir_all(root.join("node_modules")).unwrap();
         let err = prepare(&root).unwrap_err().to_string();
         assert!(
-            err.contains("npm install -D ")
-                && err.contains(&crate::versions::view_spec(
-                    &crate::versions::current_versions().sdk
-                )),
+            err.contains("@lingxia/view is not installed. Run there: npm install ")
+                && err.contains(&crate::versions::view_spec()),
             "{err}"
         );
         assert!(!root.join(DEV_HOST_DIR).exists());

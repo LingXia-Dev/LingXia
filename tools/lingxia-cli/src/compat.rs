@@ -51,49 +51,73 @@ fn liuli_error(root: &Path) -> Option<String> {
     if !root.join("lxapp.json").is_file() && !root.join("lxplugin.json").is_file() {
         return None;
     }
-    let installed = |name: &str| -> Option<serde_json::Value> {
-        let package = root
-            .ancestors()
-            .map(|dir| dir.join("node_modules").join(name))
-            .find(|package| package.join("package.json").is_file())?;
-        let real = package.canonicalize().ok()?;
-        if !real.iter().any(|part| part == "node_modules") {
-            return None;
-        }
-        serde_json::from_str(&std::fs::read_to_string(real.join("package.json")).ok()?).ok()
-    };
-    let shown = installed("@lingxia/view")?["version"].as_str()?.to_string();
+    let package = root
+        .ancestors()
+        .map(|dir| dir.join("node_modules").join(compat::VIEW_PACKAGE))
+        .find(|package| package.join("package.json").is_file())?;
+    let shown = compat::installed_manifest(&package)?["version"]
+        .as_str()?
+        .to_string();
     let view = semver::Version::parse(&shown).ok()?;
-    let names = ["core", "charts", "jinshu", "huaping"].map(|name| format!("@liulidesign/{name}"));
-    let refused: Vec<(&String, String)> = names
+    let line = (view.major, view.minor);
+    // Off the line of `minRuntime` the View moves, and Liuli with it.
+    if target_line(root) != line {
+        return None;
+    }
+    let liuli = compat::installed_liuli(root);
+    let refused: Vec<String> = liuli
         .iter()
-        .filter_map(|name| {
-            let package = installed(name)?;
-            let range = package["peerDependencies"]["@lingxia/view"].as_str()?;
+        .filter_map(|(name, package)| {
+            let range = package["peerDependencies"][compat::VIEW_PACKAGE].as_str()?;
             let version = package["version"].as_str()?;
-            (!npm_range_admits(range, &view)?)
-                .then(|| (name, format!("{name} {version} needs {range}")))
+            (!npm_range_admits(range, &view)?).then(|| format!("{name} {version} needs {range}"))
         })
         .collect();
     if refused.is_empty() {
         return None;
     }
-    let needs: Vec<_> = refused.iter().map(|(_, need)| need.as_str()).collect();
-    let fix = if compat::line(&shown) == Some(tool_line()) {
-        let range = crate::versions::liuli_range();
-        let specs: Vec<_> = refused
-            .iter()
-            .map(|(name, _)| format!("{name}@{range}"))
-            .collect();
-        format!("npm install {}", specs.join(" "))
-    } else {
-        "install the versions built for it".to_string()
-    };
+    let range = compat::liuli_range(line)?;
+    let specs: Vec<_> = liuli
+        .iter()
+        .map(|(name, _)| format!("{name}@{range}"))
+        .collect();
     Some(format!(
-        "{}: @lingxia/view {shown} is installed, but {} — fix: {fix}",
+        "{}: @lingxia/view {shown} is installed, but {}. Run there: {} {}",
         root.display(),
-        needs.join(", ")
+        refused.join(", "),
+        compat::package_manager(root).add(),
+        specs.join(" ")
     ))
+}
+
+/// The line an lxapp or plugin builds for: its `minRuntime`, else this CLI's.
+pub(crate) fn target_line(root: &Path) -> compat::Line {
+    let declared = if root.join("lxapp.json").is_file() {
+        compat::read_min_runtime(root).ok()
+    } else {
+        compat::read_plugin_min_runtime(root).ok().flatten()
+    };
+    declared
+        .and_then(|version| compat::patch_line(&version))
+        .unwrap_or_else(tool_line)
+}
+
+/// What a build or a playground says when no `@lingxia/view` resolves from `root`.
+pub fn view_not_installed(root: &Path) -> String {
+    let liuli: Vec<_> = compat::installed_liuli(root)
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+    format!(
+        "{}: @lingxia/view is not installed. Run there: {}",
+        root.display(),
+        compat::install_command(
+            compat::package_manager(root),
+            target_line(root),
+            &[compat::VIEW_PACKAGE],
+            &liuli
+        )
+    )
 }
 
 /// Whether an npm peer range admits `version`, a preview as the release it leads up to. `None`
@@ -108,7 +132,15 @@ pub fn npm_range_admits(range: &str, version: &semver::Version) -> Option<bool> 
 
 /// Fail on any of [`project_errors`].
 pub fn ensure_project(project_root: &Path) -> Result<()> {
-    let errors = project_errors(project_root);
+    refuse(project_errors(project_root))
+}
+
+/// [`ensure_project`] before an install: what the installed packages cannot change.
+pub fn ensure_target(project_root: &Path) -> Result<()> {
+    refuse(compat::target_errors(project_root, tool_line()))
+}
+
+fn refuse(errors: Vec<String>) -> Result<()> {
     if errors.is_empty() {
         return Ok(());
     }
@@ -387,14 +419,62 @@ mod tests {
         install_liuli(dir.path(), "charts", "0.0.9", ">=0.1.0 <0.2.0");
         let error = ensure_project(dir.path()).unwrap_err().to_string();
         let range = crate::versions::liuli_range();
+        // charts peers on core: npm takes the two together.
         assert!(
             error.contains(&format!(
-                "@lingxia/view {major}.{minor}.1 is installed, but @liulidesign/charts 0.0.9 needs >=0.1.0 <0.2.0 — fix: npm install @liulidesign/charts@{range}"
+                "@lingxia/view {major}.{minor}.1 is installed, but @liulidesign/charts 0.0.9 needs >=0.1.0 <0.2.0. Run there: npm install @liulidesign/charts@{range} @liulidesign/core@{range}"
             )),
             "{error}"
         );
         assert!(!print_project_report(dir.path()));
         assert!(!project_report_json(dir.path()).0);
+    }
+
+    #[test]
+    fn a_view_off_min_runtime_is_one_error_that_moves_liuli_too() {
+        let (major, minor) = tool_line();
+        let dir = tempfile::tempdir().unwrap();
+        let app = dir.path().join("app");
+        write_lxapp(&app, &format!("{major}.{minor}.0"));
+        // Hoisted to the workspace root.
+        install(dir.path(), "view", "0.1.0");
+        install_liuli(dir.path(), "core", "0.0.9", ">=0.2.0 <0.3.0");
+        let errors = project_errors(&app);
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        let liuli = crate::versions::liuli_range();
+        assert!(
+            errors[0].contains("@lingxia/view 0.1.0 is installed, but minRuntime is")
+                && errors[0].ends_with(&format!("@liulidesign/core@{liuli}")),
+            "{errors:?}"
+        );
+    }
+
+    #[test]
+    fn stale_packages_wait_for_the_install_and_a_target_out_of_the_window_does_not() {
+        let (major, minor) = tool_line();
+        let dir = tempfile::tempdir().unwrap();
+        write_lxapp(dir.path(), &format!("{major}.{minor}.0"));
+        install(dir.path(), "view", "0.1.0");
+        ensure_target(dir.path()).unwrap();
+        assert!(ensure_project(dir.path()).is_err());
+        write_lxapp(dir.path(), &format!("{major}.{}.0", minor + 1));
+        let error = ensure_target(dir.path()).unwrap_err().to_string();
+        assert!(error.contains("newer than this CLI"), "{error}");
+    }
+
+    #[test]
+    fn a_missing_view_names_the_install_for_min_runtime() {
+        let dir = tempfile::tempdir().unwrap();
+        write_lxapp(dir.path(), "0.41.0");
+        install_liuli(dir.path(), "core", "0.2.0", ">=0.41.0 <0.42.0");
+        assert_eq!(
+            view_not_installed(dir.path()),
+            format!(
+                "{}: @lingxia/view is not installed. Run there: npm install {} @liulidesign/core@~0.2.0",
+                dir.path().display(),
+                compat::view_tarball_on((0, 41))
+            )
+        );
     }
 
     #[test]

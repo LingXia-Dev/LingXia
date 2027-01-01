@@ -89,8 +89,9 @@ pub fn execute(options: BuildExecuteOptions) -> Result<()> {
 
     // Detect project context (current directory)
     let current_dir = env::current_dir()?;
-    // A project outside this CLI's window fails here, not after the build.
-    crate::compat::ensure_project(&current_dir)?;
+    // A project outside this CLI's window fails here, not after the build. Its packages are
+    // checked once they are installed.
+    crate::compat::ensure_target(&current_dir)?;
 
     let (project_root, inferred_platform_from_subdir) =
         match crate::project_context::ProjectContext::discover(&current_dir)? {

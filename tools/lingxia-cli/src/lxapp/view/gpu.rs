@@ -116,12 +116,15 @@ impl MissingModule {
         });
         match (self.package, from_lxapp) {
             (true, true) => format!(
-                "{folder}: `{}` is not installed; add it to package.json and run `npm install` there",
-                self.name
+                "{folder}: `{}` is not installed; add it to package.json and run `{}` there",
+                self.name,
+                crate::npm::install_line(lxapp)
             ),
             (true, false) => format!(
-                "{folder}: `{}`, imported by {}, is not installed; run `npm install` in that package's folder",
-                self.name, self.importer
+                "{folder}: `{}`, imported by {}, is not installed; run `{}` in that package's folder",
+                self.name,
+                self.importer,
+                crate::npm::install_line(Path::new(&self.importer))
             ),
             (false, _) => format!(
                 "{folder}: {} is missing (imported by {}); build or reinstall the package it belongs to",

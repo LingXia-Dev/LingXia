@@ -175,6 +175,9 @@ pub struct LxappCheck<'a> {
     pub name: &'a str,
     pub min_runtime: &'a str,
     pub packages: &'a [Component],
+    /// The installed Liuli packages that peer on the View.
+    pub liuli: &'a [String],
+    pub manager: PackageManager,
 }
 
 /// The single major.minor the pins name, with the first pin's text for
@@ -307,55 +310,121 @@ fn check_packages(lxapp: &LxappCheck<'_>, target: Line, ceiling: Line) -> Result
         name,
         min_runtime,
         packages,
+        liuli,
+        manager,
     } = *lxapp;
-    let behind: Vec<_> = packages
+    let (view, others): (Vec<_>, Vec<_>) = packages
         .iter()
-        .filter(|package| line(&package.version).is_some_and(|parsed| parsed < target))
-        .collect();
-    let ahead: Vec<_> = packages
-        .iter()
-        .filter(|package| line(&package.version).is_some_and(|parsed| parsed > target))
-        .collect();
-    if behind.is_empty() && ahead.is_empty() {
+        .filter(|package| line(&package.version).is_some_and(|parsed| parsed != target))
+        .partition(|package| package.name == VIEW_PACKAGE);
+    let off: Vec<&Component> = view.into_iter().chain(others).collect();
+    if off.is_empty() {
         return Ok(());
     }
-    let mut fixes = Vec::new();
-    let install = |list: &[&Component]| {
-        let specs: Vec<_> = list
-            .iter()
-            .map(|package| format!("{}@~{}.{}.0", package.name, target.0, target.1))
-            .collect();
-        format!("npm install {}", specs.join(" "))
+    let names: Vec<_> = off.iter().map(|package| package.name.as_str()).collect();
+    let installed: Vec<_> = off.iter().map(|package| package.label()).collect();
+    let install = install_command(manager, target, &names, liuli);
+    let lines: Vec<_> = off.iter().filter_map(|p| line(&p.version)).collect();
+    let (oldest, newest) = (lines.iter().min(), lines.iter().max());
+    let fix = match (oldest, newest) {
+        (Some(oldest), Some(newest)) if *oldest > target && *newest <= ceiling => format!(
+            "To keep supporting {}.{} apps, run there: {install}. \
+             To require {}.{} apps, set minRuntime to {}.{}.0.",
+            target.0, target.1, newest.0, newest.1, newest.0, newest.1
+        ),
+        _ => format!("Run there: {install}"),
     };
-    if !behind.is_empty() {
-        fixes.push(install(&behind));
-    }
-    match ahead
-        .iter()
-        .filter_map(|package| line(&package.version))
-        .max()
-    {
-        Some(newest) if newest <= ceiling => fixes.push(format!(
-            "raise lxapp.json minRuntime to {}.{}.0 (its hosts need that line too), or {}",
-            newest.0,
-            newest.1,
-            install(&ahead)
-        )),
-        Some(_) => fixes.push(install(&ahead)),
-        None => {}
-    }
-    let what = behind
-        .iter()
-        .chain(&ahead)
-        .map(|package| package.label())
-        .collect::<Vec<_>>()
-        .join(", ");
     Err(Skew {
         message: format!(
-            "{name}: {what} vs minRuntime {min_runtime} — fix: {}",
-            fixes.join("; ")
+            "{name}: {} {} installed, but minRuntime is {min_runtime}. {fix}",
+            installed.join(", "),
+            if off.len() == 1 { "is" } else { "are" },
         ),
     })
+}
+
+pub const VIEW_PACKAGE: &str = "@lingxia/view";
+
+/// The Liuli line whose peer ranges admit each View line of the build window.
+const LIULI_LINES: &[(Line, Line)] = &[((0, 41), (0, 2))];
+
+/// The npm range of the Liuli packages made for View `view`.
+pub fn liuli_range(view: Line) -> Option<String> {
+    let (_, (major, minor)) = LIULI_LINES.iter().find(|(line, _)| *line == view)?;
+    Some(format!("~{major}.{minor}.0"))
+}
+
+/// What `package.json` names for `@lingxia/view` on `target`. npm has no 0.41.
+pub fn view_spec(target: Line) -> String {
+    match target {
+        (0, 41) => view_tarball_on(target),
+        (major, minor) => format!("~{major}.{minor}.0"),
+    }
+}
+
+/// The copy of `@lingxia/view` on the release of SDK `version`.
+pub fn view_tarball(version: &str) -> String {
+    format!(
+        "https://github.com/LingXia-Dev/LingXia/releases/download/lingxia-sdk-v{version}/lingxia-view-{version}.tgz"
+    )
+}
+
+/// The copy for `line`: this tool's own SDK on its line, else the first of the line.
+pub fn view_tarball_on(target: Line) -> String {
+    let own = env!("CARGO_PKG_VERSION");
+    if line(own) == Some(target) {
+        view_tarball(own)
+    } else {
+        view_tarball(&format!("{}.{}.0", target.0, target.1))
+    }
+}
+
+/// What installs a project's packages.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PackageManager {
+    Npm,
+    Pnpm,
+}
+
+impl PackageManager {
+    /// The command that installs what `package.json` names.
+    pub fn install(self) -> &'static str {
+        match self {
+            Self::Npm => "npm install",
+            Self::Pnpm => "pnpm install",
+        }
+    }
+
+    /// The command that takes the packages to install.
+    pub fn add(self) -> &'static str {
+        match self {
+            Self::Npm => "npm install",
+            Self::Pnpm => "pnpm add",
+        }
+    }
+}
+
+/// The command that puts `packages` on `target`. With the View it names every Liuli package the
+/// project has: npm refuses a View outside the range of one it leaves alone.
+pub fn install_command(
+    manager: PackageManager,
+    target: Line,
+    packages: &[&str],
+    liuli: &[String],
+) -> String {
+    let mut specs: Vec<String> = packages
+        .iter()
+        .map(|name| match view_spec(target) {
+            url if *name == VIEW_PACKAGE && url.starts_with("https:") => url,
+            _ => format!("{name}@~{}.{}.0", target.0, target.1),
+        })
+        .collect();
+    if packages.contains(&VIEW_PACKAGE)
+        && let Some(range) = liuli_range(target)
+    {
+        specs.extend(liuli.iter().map(|name| format!("{name}@{range}")));
+    }
+    format!("{} {}", manager.add(), specs.join(" "))
 }
 
 #[cfg(test)]
@@ -370,6 +439,8 @@ mod tests {
             name,
             min_runtime,
             packages,
+            liuli: &[],
+            manager: PackageManager::Npm,
         }
     }
 
@@ -435,7 +506,7 @@ mod tests {
             .unwrap_err()
             .message;
         assert!(
-            err.contains("raise lxapp.json minRuntime to 0.26.0")
+            err.contains("set minRuntime to 0.26.0")
                 && err.contains("npm install @lingxia/webview@~0.25.0"),
             "{err}"
         );
@@ -443,11 +514,86 @@ mod tests {
         let err = check_lxapp(FLOOR, TOOL, Some((0, 25)), &lxapp("app", "0.25.0", &ahead))
             .unwrap_err()
             .message;
-        assert!(!err.contains("raise"), "{err}");
+        assert!(!err.contains("set minRuntime"), "{err}");
         assert!(
             err.contains("npm install @lingxia/webview@~0.25.0"),
             "{err}"
         );
+    }
+
+    fn view_check(min_runtime: &str, versions: &[(&str, &str)]) -> String {
+        let packages: Vec<_> = versions
+            .iter()
+            .map(|(name, version)| Component::new(*name, *version))
+            .collect();
+        let liuli = ["@liulidesign/charts", "@liulidesign/core"].map(String::from);
+        let check = LxappCheck {
+            liuli: &liuli,
+            ..lxapp("app", min_runtime, &packages)
+        };
+        check_lxapp((0, 41), (0, 43), None, &check)
+            .unwrap_err()
+            .message
+    }
+
+    #[test]
+    fn a_view_off_min_runtime_names_one_install_npm_can_resolve() {
+        // Liuli peers on the View, and the View on @lingxia/test: they move in one command.
+        assert_eq!(
+            view_check(
+                "0.41.0",
+                &[("@lingxia/test", "0.42.0"), ("@lingxia/view", "0.42.1")]
+            ),
+            "app: @lingxia/view 0.42.1, @lingxia/test 0.42.0 are installed, but minRuntime is 0.41.0. \
+             To keep supporting 0.41 apps, run there: npm install \
+             VIEW @lingxia/test@~0.41.0 @liulidesign/charts@~0.2.0 @liulidesign/core@~0.2.0. \
+             To require 0.42 apps, set minRuntime to 0.42.0."
+                .replace("VIEW", &view_tarball_on((0, 41)))
+        );
+        let behind = view_check("0.42.0", &[("@lingxia/view", "0.41.0")]);
+        assert!(
+            behind.starts_with(
+                "app: @lingxia/view 0.41.0 is installed, but minRuntime is 0.42.0. \
+                 Run there: npm install @lingxia/view@~0.42.0"
+            ),
+            "{behind}"
+        );
+        // Other packages move without Liuli.
+        let other = view_check("0.42.0", &[("@lingxia/logic", "0.41.0")]);
+        assert!(
+            other.ends_with("npm install @lingxia/logic@~0.42.0"),
+            "{other}"
+        );
+    }
+
+    #[test]
+    fn a_pnpm_project_is_told_the_command_of_pnpm() {
+        let packages = [Component::new("@lingxia/logic", "0.41.0")];
+        let check = LxappCheck {
+            manager: PackageManager::Pnpm,
+            ..lxapp("app", "0.42.0", &packages)
+        };
+        let error = check_lxapp((0, 41), (0, 42), None, &check)
+            .unwrap_err()
+            .message;
+        assert!(
+            error.ends_with("Run there: pnpm add @lingxia/logic@~0.42.0"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn a_line_names_the_sdk_of_this_tool_or_its_first_release() {
+        let own = env!("CARGO_PKG_VERSION");
+        assert_eq!(view_tarball_on(line(own).unwrap()), view_tarball(own));
+        assert_eq!(view_tarball_on((0, 9)), view_tarball("0.9.0"));
+    }
+
+    #[test]
+    fn only_line_0_41_takes_the_view_from_the_sdk_release() {
+        assert_eq!(view_spec((0, 41)), view_tarball_on((0, 41)));
+        assert_eq!(view_spec((0, 42)), "~0.42.0");
+        assert_eq!(view_spec((1, 0)), "~1.0.0");
     }
 
     #[test]

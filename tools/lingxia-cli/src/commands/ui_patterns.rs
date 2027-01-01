@@ -354,8 +354,9 @@ pub(crate) fn scaffold(
     if !plan.added_packages.is_empty() {
         writeln!(
             err,
-            "package.json: added {}; run npm install",
-            plan.added_packages.join(", ")
+            "package.json: added {}; run {}",
+            plan.added_packages.join(", "),
+            crate::npm::install_line(&plan.root)
         )?;
     }
     writeln!(

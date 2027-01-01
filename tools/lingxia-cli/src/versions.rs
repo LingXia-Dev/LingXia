@@ -9,6 +9,8 @@
 //! the latest published patch on this line (`~M.m.0`) at `lingxia new` / first fetch. Scaffolded crate deps use
 //! the same idea with the base patch as the floor (`~M.m.P`).
 
+use lingxia_control_protocol::dev_session::compat;
+
 /// LingXia component versions used in project templates
 #[derive(Debug, Clone)]
 pub struct LingXiaVersions {
@@ -35,16 +37,13 @@ pub fn npm_compat_range() -> String {
     minor_tilde_range(env!("LINGXIA_BRIDGE_VERSION"))
 }
 
-/// The View package is an asset of the SDK release. CLI hotfixes keep the SDK pin.
-pub fn view_spec(sdk: &str) -> String {
-    format!(
-        "https://github.com/{}/releases/download/lingxia-sdk-v{sdk}/lingxia-view-{sdk}.tgz",
-        crate::github::release_repo()
-    )
+/// What a new or upgraded project names for `@lingxia/view`.
+pub fn view_spec() -> String {
+    compat::view_spec(sdk_line())
 }
 
-pub fn view_install_spec() -> String {
-    view_spec(env!("LINGXIA_SDK_VERSION"))
+fn sdk_line() -> compat::Line {
+    compat::line(env!("LINGXIA_SDK_VERSION")).expect("the SDK version is major.minor.patch")
 }
 
 /// Cargo requirement floored at this CLI's base patch (`~0.11.2`).
@@ -213,6 +212,9 @@ mod tests {
             .unwrap();
             assert_eq!(manifest["version"], LIULI_VERSION, "@liulidesign/{package}");
         }
+        let readme = std::fs::read_to_string(packages.join("core/README.md")).unwrap();
+        let install = format!("npm install @liulidesign/core@{}\n", liuli_range());
+        assert!(readme.contains(&install), "core/README.md: {install}");
         assert_eq!(liuli_range(), minor_tilde_range(LIULI_VERSION));
     }
 
@@ -382,9 +384,29 @@ mod tests {
         }
     }
 
+    /// An error names the Liuli of the project's own line, which outlives this tree's.
     #[test]
-    fn view_tarballs_follow_the_sdk_pin() {
-        assert!(view_spec("0.41.2").ends_with("/lingxia-sdk-v0.41.2/lingxia-view-0.41.2.tgz"));
+    fn every_line_of_the_build_window_names_its_liuli() {
+        let (major, minor) = sdk_line();
+        let (floor_major, floor_minor) = compat::BUILD_TARGET_FLOOR;
+        let first = if major == floor_major { floor_minor } else { 0 };
+        for minor in first..=minor {
+            assert!(
+                compat::liuli_range((major, minor)).is_some(),
+                "add {major}.{minor} to LIULI_LINES"
+            );
+        }
+        let liuli = semver::Version::parse(LIULI_VERSION).unwrap();
+        assert_eq!(
+            compat::liuli_range((major, minor)),
+            Some(format!("~{}.{}.0", liuli.major, liuli.minor)),
+            "LIULI_LINES"
+        );
+        // The crate that names the View's copy is of the SDK this CLI pins.
+        assert_eq!(
+            compat::view_tarball_on(sdk_line()),
+            compat::view_tarball(env!("LINGXIA_SDK_VERSION"))
+        );
     }
 
     #[test]

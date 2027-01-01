@@ -763,7 +763,7 @@ fn verify_engine_manifest(view_pkg: &Path) -> Result<EngineManifest> {
     let rebuild = if checkout {
         format!("run `npm run prepare` in {}", view_pkg.display())
     } else {
-        "reinstall it (`npm install`)".to_string()
+        format!("reinstall it (`{}`)", crate::npm::install_line(view_pkg))
     };
     let manifest_path = view_pkg.join("engine/manifest.json");
     let Ok(manifest) = fs::read_to_string(&manifest_path) else {
@@ -774,19 +774,16 @@ fn verify_engine_manifest(view_pkg: &Path) -> Result<EngineManifest> {
             );
         }
         bail!(
-            "{}: this @lingxia/view ships no compiler engine (engine/manifest.json), so it predates this CLI; \
-             run `npm install {}`",
-            view_pkg.display(),
-            crate::versions::view_install_spec()
+            "{}: engine/manifest.json is missing; {rebuild}",
+            view_pkg.display()
         );
     };
     let manifest: EngineManifest = serde_json::from_str(&manifest)
         .with_context(|| format!("parse {}", manifest_path.display()))?;
     if let Some(problem) = engine_problem(&manifest, |file| fs::read(view_pkg.join(file)).ok()) {
         let fix = match problem {
-            EngineProblem::NewerAbi => "update the CLI: `lingxia upgrade`".to_string(),
-            EngineProblem::OlderAbi => {
-                format!("run `npm install {}`", crate::versions::view_install_spec())
+            EngineProblem::NewerAbi | EngineProblem::OlderAbi => {
+                "run `lingxia upgrade`".to_string()
             }
             EngineProblem::Stale => rebuild,
         };
@@ -1467,10 +1464,7 @@ pub(crate) fn resolve_view_package_dir(project_root: &Path) -> Result<PathBuf> {
             return Ok(dunce::canonicalize(&repo_candidate).unwrap_or(repo_candidate));
         }
     }
-    bail!(
-        "{}: `@lingxia/view` is not installed; add it to package.json and run `npm install` there",
-        project_root.display()
-    )
+    bail!("{}", crate::compat::view_not_installed(project_root))
 }
 
 fn build_utf8_to_utf16_map(source: &str) -> Vec<u32> {

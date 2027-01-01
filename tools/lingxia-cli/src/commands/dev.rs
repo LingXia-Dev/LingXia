@@ -649,8 +649,8 @@ pub fn execute(mut options: DevExecuteOptions) -> Result<()> {
         None
     };
     // Fail before minutes of build when the project is outside this CLI's
-    // window, or its SDK pins and lxapps disagree.
-    crate::compat::ensure_project(&project_root)?;
+    // window, or its SDK pins and lxapps disagree. Packages are checked once installed.
+    crate::compat::ensure_target(&project_root)?;
 
     // After every check, so a command line that would fail never hands back a session; before
     // the name check, as the session to reuse may hold that name.

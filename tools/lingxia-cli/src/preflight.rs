@@ -7,6 +7,7 @@ use crate::config::LingXiaConfig;
 use crate::platform::detector::PlatformType;
 use anyhow::{Context, Result, anyhow, bail};
 use colored::Colorize;
+use lingxia_control_protocol::dev_session::compat;
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -45,6 +46,10 @@ pub(crate) fn host(
         crate::build_prepare::prepare(root)?;
     }
     prepare(&clean(project_root), &roots, ci)?;
+    // Before the native build; a plugin's packages are installed and checked by its own build.
+    for root in &roots {
+        crate::compat::ensure_project(root)?;
+    }
     if sdk_resources {
         self::sdk_resources(project_root, platforms)?;
     }
@@ -155,10 +160,12 @@ fn clean(path: &Path) -> PathBuf {
     dunce::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
-/// Where `npm install` runs for an lxapp: the npm workspace it belongs to, else itself when
-/// it declares dependencies.
+/// Where the install runs for an lxapp: the npm workspace it belongs to, else itself when it
+/// declares dependencies. pnpm finds its own workspace from there.
 fn npm_root(lxapp_root: &Path) -> Option<PathBuf> {
-    if let Some(workspace) = enclosing_workspace(lxapp_root) {
+    if compat::pnpm_root(lxapp_root).is_none()
+        && let Some(workspace) = enclosing_workspace(lxapp_root)
+    {
         return Some(workspace);
     }
     let package = read_json(&lxapp_root.join("package.json"))?;
@@ -225,10 +232,32 @@ fn read_json(path: &Path) -> Option<serde_json::Value> {
     serde_json::from_slice(&fs::read(path).ok()?).ok()
 }
 
-/// Why an npm root needs an install, or `None` when its `node_modules` is current: npm
-/// records each install in `node_modules/.package-lock.json`. Without a `package-lock.json`
-/// another package manager may own `node_modules`, so only its absence counts.
+/// What npm or pnpm writes at each install of `npm_root`.
+fn install_record(npm_root: &Path) -> PathBuf {
+    match compat::pnpm_root(npm_root) {
+        Some(workspace) => workspace.join("node_modules/.modules.yaml"),
+        None => npm_root.join("node_modules/.package-lock.json"),
+    }
+}
+
+/// Why an npm root needs an install, or `None` when its `node_modules` is current by its
+/// [`install_record`]. Without a lockfile another package manager may own `node_modules`, so only
+/// its absence counts.
 fn install_reason(npm_root: &Path) -> Option<&'static str> {
+    if let Some(workspace) = compat::pnpm_root(npm_root) {
+        let record = install_record(npm_root);
+        if !record.is_file() {
+            return Some("node_modules missing");
+        }
+        return stale(
+            &[
+                npm_root.join("package.json"),
+                workspace.join("pnpm-lock.yaml"),
+            ],
+            &[record],
+        )
+        .then_some("node_modules older than pnpm-lock.yaml");
+    }
     let modules = npm_root.join("node_modules");
     if !modules.is_dir() {
         return Some("node_modules missing");
@@ -239,7 +268,7 @@ fn install_reason(npm_root: &Path) -> Option<&'static str> {
     }
     stale(
         &[npm_root.join("package.json"), lock],
-        &[modules.join(".package-lock.json")],
+        &[install_record(npm_root)],
     )
     .then_some("node_modules older than package-lock.json")
 }
@@ -252,8 +281,15 @@ fn ensure_installed(npm_roots: &[PathBuf], ci: bool) -> Result<()> {
             continue;
         }
         if let Some(reason) = install_reason(root) {
-            match npm_install(root, reason, ci) {
-                Ok(()) => {}
+            match crate::npm::install(root, ci, reason) {
+                // An install that changed nothing leaves its record alone; date it so the next
+                // run skips.
+                Ok(()) => {
+                    let record = install_record(root);
+                    if record.is_file() {
+                        let _ = touch(&record);
+                    }
+                }
                 Err(error) => {
                     failures.push(format!("{}: {error:#}", root.display()));
                     continue;
@@ -266,40 +302,11 @@ fn ensure_installed(npm_roots: &[PathBuf], ci: bool) -> Result<()> {
         return Ok(());
     }
     Err(anyhow!(
-        "npm install failed in {} folder{}:\n{}",
+        "installing packages failed in {} folder{}:\n{}",
         failures.len(),
         if failures.len() == 1 { "" } else { "s" },
         failures.join("\n")
     ))
-}
-
-fn npm_install(root: &Path, reason: &str, ci: bool) -> Result<()> {
-    let verb = if ci && root.join("package-lock.json").is_file() {
-        "ci"
-    } else {
-        "install"
-    };
-    println!(
-        "  {} npm {verb} in {} ({reason})",
-        "▸".cyan(),
-        root.display()
-    );
-    // Captured: npm's progress output would interleave with the build's.
-    let output = Command::new(crate::npm::command())
-        .args([verb, "--no-audit", "--no-fund"])
-        .current_dir(root)
-        .stdin(Stdio::null())
-        .output()
-        .context("cannot start npm; install Node.js")?;
-    if !output.status.success() {
-        bail!("{}", tail(&output.stderr, 6));
-    }
-    // npm leaves its record alone when nothing changed; date it so the next run skips.
-    let record = root.join("node_modules/.package-lock.json");
-    if record.is_file() {
-        let _ = touch(&record);
-    }
-    Ok(())
 }
 
 /// Create `path` if needed and date it now; rewriting an empty file would not move its time.
@@ -309,15 +316,6 @@ fn touch(path: &Path) -> std::io::Result<()> {
         .append(true)
         .open(path)?
         .set_modified(SystemTime::now())
-}
-
-fn tail(bytes: &[u8], lines: usize) -> String {
-    let text = String::from_utf8_lossy(bytes);
-    let kept: Vec<&str> = text
-        .lines()
-        .filter(|line| !line.trim().is_empty())
-        .collect();
-    kept[kept.len().saturating_sub(lines)..].join("\n")
 }
 
 /// LingXia `packages/` workspaces an lxapp links its `@lingxia/*` packages from.
@@ -571,7 +569,7 @@ fn build_round(packages: &Path, members: &[Member], order: &[usize], stale: &[bo
                 "building {} in {} failed:\n{}",
                 member.name,
                 packages.display(),
-                tail(&log, 12)
+                crate::npm::tail(&String::from_utf8_lossy(&log), 12)
             );
         }
         if !dist.is_dir() {
@@ -883,6 +881,27 @@ mod tests {
     }
 
     #[test]
+    fn a_member_of_a_pnpm_workspace_follows_the_lockfile_and_record_of_its_root() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let app = root.join("apps/one");
+        write(root, "package.json", r#"{"workspaces":["apps/*"]}"#);
+        let manifest = write(&app, "package.json", r#"{"dependencies":{"a":"1"}}"#);
+        let lock = write(root, "pnpm-lock.yaml", "");
+        assert_eq!(npm_root(&app), Some(app.clone()));
+        assert_eq!(install_reason(&app), Some("node_modules missing"));
+        let record = write(root, "node_modules/.modules.yaml", "{}");
+        age(&manifest, 60);
+        age(&lock, 60);
+        assert_eq!(install_reason(&app), None);
+        age(&record, 120);
+        assert_eq!(
+            install_reason(&app),
+            Some("node_modules older than pnpm-lock.yaml")
+        );
+    }
+
+    #[test]
     fn each_platform_generates_its_own_sdk_resources() {
         let repo = Path::new("/repo");
         let of = |platform| SdkResources::of(repo, &platform).unwrap();
@@ -982,7 +1001,7 @@ mod tests {
             ensure_installed(&[a.clone(), b.clone()], false).unwrap_err()
         );
         assert!(
-            error.starts_with("npm install failed in 2 folders"),
+            error.starts_with("installing packages failed in 2 folders"),
             "{error}"
         );
         for dir in [&a, &b] {
