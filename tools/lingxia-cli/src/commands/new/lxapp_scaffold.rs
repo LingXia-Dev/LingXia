@@ -395,7 +395,7 @@ pub(super) fn build_framework_vars(
     } else {
         fw_runtime_deps.to_string()
     };
-    let view = crate::versions::view_spec(&versions.sdk);
+    let view = crate::versions::view_spec();
     let spec = if fw == "gpu" {
         view.clone()
     } else {
@@ -858,7 +858,11 @@ mod tests {
             let view = package["dependencies"]["@lingxia/view"]
                 .as_str()
                 .or(package["devDependencies"]["@lingxia/view"].as_str());
-            assert!(view.is_some(), "{framework}: {package}");
+            assert_eq!(
+                view,
+                Some(crate::versions::view_spec().as_str()),
+                "{framework}: {package}"
+            );
 
             let readme = fs::read_to_string(plugin.join("README.md")).unwrap();
             for topic in [

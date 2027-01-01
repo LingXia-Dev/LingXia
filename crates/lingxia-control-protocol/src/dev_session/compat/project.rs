@@ -2,7 +2,7 @@
 //! and installed `@lingxia/*` packages. The `project` feature; the app
 //! runtime never compiles this.
 
-use super::{BUILD_TARGET_FLOOR, Component, LxappCheck, SdkPin};
+use super::{BUILD_TARGET_FLOOR, Component, LxappCheck, PackageManager, SdkPin};
 use std::path::{Path, PathBuf};
 
 /// Every crate this repo publishes, all on the workspace version. A project
@@ -133,6 +133,66 @@ pub fn resolved_packages(root: &Path) -> Vec<Component> {
         .collect()
 }
 
+/// The folder whose `pnpm-lock.yaml` is the nearest lockfile of `root`, looked for up to the
+/// repository's own folder.
+pub fn pnpm_root(root: &Path) -> Option<PathBuf> {
+    let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    for dir in root.ancestors() {
+        if dir.join("package-lock.json").is_file() {
+            return None;
+        }
+        if dir.join("pnpm-lock.yaml").is_file() {
+            return Some(dir.to_path_buf());
+        }
+        if dir.join(".git").exists() {
+            return None;
+        }
+    }
+    None
+}
+
+/// What installs the packages of `root`.
+pub fn package_manager(root: &Path) -> PackageManager {
+    match pnpm_root(root) {
+        Some(_) => PackageManager::Pnpm,
+        None => PackageManager::Npm,
+    }
+}
+
+/// The Liuli packages `root` imports that peer on the View, each with its manifest. A linked one is
+/// its checkout's business.
+pub fn installed_liuli(root: &Path) -> Vec<(String, serde_json::Value)> {
+    let mut found = std::collections::BTreeMap::new();
+    for dir in root.ancestors() {
+        let Ok(entries) = std::fs::read_dir(dir.join("node_modules/@liulidesign")) else {
+            continue;
+        };
+        for path in entries.flatten().map(|entry| entry.path()) {
+            let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+                continue;
+            };
+            // The nearest copy wins, a linked one too.
+            found
+                .entry(format!("@liulidesign/{name}"))
+                .or_insert_with(|| installed_manifest(&path));
+        }
+    }
+    found
+        .into_iter()
+        .filter_map(|(name, manifest)| Some((name, manifest?)))
+        .filter(|(_, manifest)| manifest["peerDependencies"][super::VIEW_PACKAGE].is_string())
+        .collect()
+}
+
+/// The manifest of the package at `dir`, unless it links out of `node_modules`.
+pub fn installed_manifest(dir: &Path) -> Option<serde_json::Value> {
+    let real = dir.canonicalize().ok()?;
+    if !real.iter().any(|part| part == "node_modules") {
+        return None;
+    }
+    serde_json::from_str(&std::fs::read_to_string(real.join("package.json")).ok()?).ok()
+}
+
 /// Local lxapp and lxplugin directories a host project bundles via
 /// `resources.bundles[].path`. Reads the manifest without validating it, so an
 /// otherwise-invalid `lingxia.yaml` still has its lxapps checked here and the
@@ -224,6 +284,15 @@ pub fn owning_project_root(entry: &Path) -> PathBuf {
 /// pins and each bundled lxapp, or a standalone lxapp. `tool` is the checking
 /// tool's own line.
 pub fn project_errors(root: &Path, tool: (u64, u64)) -> Vec<String> {
+    window_errors(root, tool, true)
+}
+
+/// [`project_errors`] without the installed packages, which an install may still change.
+pub fn target_errors(root: &Path, tool: (u64, u64)) -> Vec<String> {
+    window_errors(root, tool, false)
+}
+
+fn window_errors(root: &Path, tool: (u64, u64), packages: bool) -> Vec<String> {
     let floor = BUILD_TARGET_FLOOR;
     let mut errors = Vec::new();
     if root.join("lingxia.yaml").is_file() {
@@ -242,10 +311,10 @@ pub fn project_errors(root: &Path, tool: (u64, u64)) -> Vec<String> {
             }
         };
         for dir in host_bundle_dirs(root) {
-            errors.extend(lxapp_error(floor, tool, host_line, &dir));
+            errors.extend(lxapp_error(floor, tool, host_line, &dir, packages));
         }
     } else if root.join("lxapp.json").is_file() || root.join("lxplugin.json").is_file() {
-        errors.extend(lxapp_error(floor, tool, None, root));
+        errors.extend(lxapp_error(floor, tool, None, root, packages));
     }
     errors
 }
@@ -289,6 +358,7 @@ fn lxapp_error(
     tool: (u64, u64),
     host_line: Option<(u64, u64)>,
     dir: &Path,
+    packages: bool,
 ) -> Option<String> {
     let min_runtime = if dir.join("lxapp.json").is_file() {
         read_min_runtime(dir)
@@ -301,7 +371,15 @@ fn lxapp_error(
         Err(message) => return Some(message),
     };
     let name = dir.display().to_string();
-    let packages = resolved_packages(dir);
+    let packages = if packages {
+        resolved_packages(dir)
+    } else {
+        Vec::new()
+    };
+    let liuli: Vec<_> = installed_liuli(dir)
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
     super::check_lxapp(
         floor,
         tool,
@@ -310,6 +388,8 @@ fn lxapp_error(
             name: &name,
             min_runtime: &min_runtime,
             packages: &packages,
+            liuli: &liuli,
+            manager: package_manager(dir),
         },
     )
     .err()
@@ -497,7 +577,7 @@ mod tests {
         assert_eq!(host_bundle_dirs(dir), vec![dir.join("account")]);
         // Omitting the floor builds against the CLI base.
         assert!(
-            lxapp_error((0, 25), (0, 31), Some((0, 30)), &dir.join("account"))
+            lxapp_error((0, 25), (0, 31), Some((0, 30)), &dir.join("account"), true)
                 .unwrap()
                 .contains("newer than the host SDK")
         );
@@ -507,10 +587,10 @@ mod tests {
             r#"{"minRuntime":"0.31.0"}"#,
         )
         .unwrap();
-        let err = lxapp_error((0, 25), (0, 31), Some((0, 30)), &dir.join("account")).unwrap();
+        let err = lxapp_error((0, 25), (0, 31), Some((0, 30)), &dir.join("account"), true).unwrap();
         assert!(err.contains("newer than the host SDK"), "{err}");
         assert_eq!(
-            lxapp_error((0, 25), (0, 31), Some((0, 31)), &dir.join("account")),
+            lxapp_error((0, 25), (0, 31), Some((0, 31)), &dir.join("account"), true),
             None
         );
     }

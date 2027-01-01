@@ -48,8 +48,9 @@ inputs. `lingxia build` runs it before dependency installation on every source
 build, and `lingxia dev` once at start; failure stops the build.
 
 Then each lxapp the build compiles gets `npm install` (`npm ci` with `--release`) in its
-folder, or its npm workspace, when `node_modules` is missing or older than `package-lock.json`;
-one error lists every folder whose install failed.
+folder, or its npm workspace, when `node_modules` is missing or older than the lockfile;
+one error lists every folder whose install failed. Where `pnpm-lock.yaml` is the nearest
+lockfile it is `pnpm install` (`--frozen-lockfile`). Yarn PnP is not supported.
 
 ### Template lifecycles
 
@@ -88,7 +89,7 @@ web page in a hidden Runner.
   `--env prod` Functions call the deployed `prod` Worker. `--mock all` needs
   `--env dev`.
 - **Compatibility.** `dev`, `build` and `lxdev test` build any project from
-  the oldest supported line (0.32) up to this CLI's line. Each lxapp's
+  the oldest supported line up to this CLI's line. Each lxapp's
   `@lingxia/*` packages follow its `minRuntime`, and Liuli must be a release made
   for the installed `@lingxia/view`; a host's SDK pins must agree,
   and no embedded lxapp may be newer than the host. The message names the fix;

@@ -1616,6 +1616,10 @@ jobs:
       - name: Scaffold, check and build every template variant
         run: node tools/lingxia-cli/tests/templates.mjs target/debug/lingxia
 
+      # The ranges themselves, which the test above replaces with this checkout.
+      - name: Install, upgrade and repair projects from a registry
+        run: node tools/lingxia-cli/tests/npm_registry.mjs target/debug/lingxia
+
   build-windows-showcase:
     needs: [changes, fmt, workflow-lint, build-cli-windows]
     if: ${{ !failure() && !cancelled() && needs.build-cli-windows.result == 'success' && needs.changes.outputs.automation_windows == 'true' }}

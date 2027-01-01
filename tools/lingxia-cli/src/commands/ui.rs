@@ -170,9 +170,10 @@ fn discover(cwd: &Path) -> Result<Found> {
         String::new()
     } else {
         format!(
-            "; {} of its dependencies {} not installed, run npm install",
+            "; {} of its dependencies {} not installed, run {}",
             missing.len(),
-            if missing.len() == 1 { "is" } else { "are" }
+            if missing.len() == 1 { "is" } else { "are" },
+            crate::npm::install_line(project)
         )
     };
     Ok(Found::None(format!(

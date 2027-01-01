@@ -34,6 +34,10 @@ existing packages on that host. Neither follows the SDK version automatically.
 reader for their ABI and contract. GPU releases require a target of 0.41 or
 newer. The host reader supplies the JS runtime for that contract.
 
+A project's `@lingxia/*` packages are on the line of its `minRuntime`, which may be
+older than the CLI's. `check`, `build` and `dev` install what `package.json` names, then
+refuse another line and print the command that fixes it. `dev` runs the View runtime of the project's own package.
+
 ## Serving two host generations
 
 Send the linked SDK as `runtimeVersion`. Filter by channel, target and

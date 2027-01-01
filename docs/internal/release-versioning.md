@@ -70,7 +70,8 @@ Liuli is released by hand, and no workspace release waits for it. The release PR
 minor also moves Liuli's version and peer ranges: `version.sh` leaves them, the CLI bakes in
 the Liuli line of its own tree, and a CLI test fails on that PR until the ranges admit the new
 minor. Move them there, not before: on the old line the same test refuses the new range.
-For a new line,
+The same PR adds the line to `LIULI_LINES` (`compat.rs`), which names the Liuli of each
+buildable line in error messages, and the range in the README of `core`. For a new line,
 publish the crates, npm dependencies and SDK, then Liuli, then the CLI. The
 `all` workflow leaves Liuli to its independent release. Before the CLI tag,
 the workflow installs the scaffold's View and Liuli in a clean project. The Liuli
@@ -148,10 +149,9 @@ or skills root exists, so a home without agent tooling is never written to;
 
 ## `lingxia upgrade` mechanics
 
-The project half compares major.minor for framework ranges. The exact View
-asset also follows newer SDK patches on the same line. Applying a newer line updates
+The project half compares major.minor for framework ranges. Applying a newer line updates
 
-- `@lingxia/*` npm ranges, and those of the `@liulidesign/*` packages the project
+- `@lingxia/*` npm ranges, a View from an older SDK release's URL, and the ranges of the `@liulidesign/*` packages the project
   names, to the Liuli line the CLI scaffolds, then runs `npm install`;
 - each app's and plugin's explicit `minRuntime` to `M.m.0` without lowering it.
   Add missing app targets. Plugins without a target inherit the CLI base line.

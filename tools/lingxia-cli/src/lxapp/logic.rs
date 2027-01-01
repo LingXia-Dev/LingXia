@@ -1908,8 +1908,9 @@ fn unresolved_import(
     let Some(installed) = installed else {
         return format!(
             "{from} imports {specifier:?}, but `{package}` is not installed in {}: add it to \
-package.json and run `npm install` there",
-            project_root.display()
+package.json and run `{}` there",
+            project_root.display(),
+            crate::npm::install_line(project_root)
         );
     };
     let real = dunce::canonicalize(&installed).unwrap_or(installed);

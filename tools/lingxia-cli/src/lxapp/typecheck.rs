@@ -333,8 +333,9 @@ pub(crate) fn resolve_tsc(root: &Path) -> Result<PathBuf> {
         .find(|tsc| tsc.is_file())
         .with_context(|| {
             format!(
-                "Type check: TypeScript is not installed for {}; run `npm install` there",
-                root.display()
+                "Type check: TypeScript is not installed for {}; run `{}` there",
+                root.display(),
+                crate::npm::install_line(root)
             )
         })
 }
