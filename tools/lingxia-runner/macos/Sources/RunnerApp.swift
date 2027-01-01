@@ -144,8 +144,6 @@ public class RunnerApp {
         let postureChanged = resolvedPosture?.id != activePosture?.id
         selectedDeviceSize = size
         activePosture = resolvedPosture
-        LingxiaRunnerSPI.GpuPage.setPixelRatio(size.pixelRatio)
-
         let postured = size.withPosture(resolvedPosture)
         if let orientation, postured.supportsOrientation {
             deviceOrientation = orientation
@@ -154,7 +152,10 @@ public class RunnerApp {
             // device-family or foldable-posture change; keep rotation within a flat family.
             deviceOrientation = Self.defaultOrientation(for: postured)
         }
-        applyDeviceConfiguration()
+        LingxiaRunnerSPI.GpuPage.changeDevice {
+            LingxiaRunnerSPI.GpuPage.setPixelRatio(size.pixelRatio)
+            applyDeviceConfiguration()
+        }
     }
 
     /// Switch the active posture of the currently selected foldable device without
