@@ -58,13 +58,13 @@ test('several items are picked and deleted together, one undo brings them back',
   const doc = await openFile(t, '- 甲\n- 乙\n- 丙\n');
   await doc.edit('乙');
   await doc.menu('选择多个列表项');
-  await expect(t.app.view.css('[aria-label^="已选中 1 "]').first()).toBeAttached();
-  const keys = t.app.view.getByRole('textbox', { name: /^已选中 1 / });
+  await expect(t.app.view.css('[aria-label^="已选中1项"]').first()).toBeAttached();
+  const keys = t.app.view.getByRole('textbox', { name: /^已选中1项/ });
   if (!(await keys.count())) {
     const last = await t.app.view.getByRole('button', { name: /：丙$/ }).boundingBox();
     await t.app.view.tap([last.x + last.width / 2, last.y + last.height / 2]);
   } else await keys.press('Shift+ArrowDown');
-  await expect(t.app.view.css('[aria-label^="已选中 2 "]').first()).toBeAttached();
+  await expect(t.app.view.css('[aria-label^="已选中2项"]').first()).toBeAttached();
   await doc.press('删除');
   await doc.is('- 甲\n');
   await doc.press('撤销');

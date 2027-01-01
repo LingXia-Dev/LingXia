@@ -11,7 +11,7 @@ test('Revision: the summary counts each kind and the steppers move between chang
 
 test('Revision: zh renders the wording it always had', async () => {
   const screen = await renderExample('JinshuDiff/JinshuDiff', 'Revision', zh);
-  assert.ok(screen.getByText('共 3 处修改'));
+  assert.ok(screen.getByText('共3处修改'));
   assert.ok(screen.getByText('上一处'));
 });
 
@@ -143,7 +143,7 @@ test('a changed title comes first, counted and stepped to like any change, its w
 test("a Markdown file's changed front matter is a change with its own card", async () => {
   const { renderPage } = await import('../testing/harness.mjs');
   const body = "const a = createDocument({ blocks: [paragraph('Same', { id: 'a' })], meta: { frontMatter: 'tags: one, two\\ndate: today' } });\nconst b = { ...a, meta: { frontMatter: 'tags: one, three\\ndate: today' } };";
-  for (const [env, words] of [[undefined, ['1 change', 'Changed', 'Front matter']], [{ env: { language: 'zh-CN' } }, ['共 1 处修改', '文件头信息']]]) {
+  for (const [env, words] of [[undefined, ['1 change', 'Changed', 'Front matter']], [{ env: { language: 'zh-CN' } }, ['共1处修改', '文件头信息']]]) {
     const screen = await renderPage(linked => page(linked, body), env);
     const texts = shown(screen);
     assert.deepEqual(words.filter(word => !texts.includes(word)), [], JSON.stringify(texts));

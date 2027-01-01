@@ -11,9 +11,9 @@ test('every place found is counted, stepped through, and replaced one by one or 
   await doc.press(/查找与替换/);
   const field = t.app.view.css('input[aria-label^="查找"], textarea[aria-label^="查找"]').first();
   await field.fill('alpha');
-  await said(t, '第 1 处，共 3 处');
+  await said(t, '第1处，共3处');
   await doc.press('下一处');
-  await said(t, '第 2 处，共 3 处');
+  await said(t, '第2处，共3处');
   await doc.press('上一处');
   const to = t.app.view.css('[aria-label="替换为"]').first();
   if (!(await to.count())) await doc.press('替换栏');
@@ -42,12 +42,12 @@ test('capitals are told apart and a pattern is taken, when asked', async t => {
     await expect(t.app.view.css('[role="menu"]')).toHaveCount(0);
   };
   await field.fill('alpha');
-  await said(t, '共 3 处');
+  await said(t, '共3处');
   await option('区分大小写');
-  await said(t, '共 2 处');
+  await said(t, '共2处');
   await option('正则表达式');
   await field.fill('(');
   await said(t, '不是有效的正则表达式');
   await field.fill('[0-9]+');
-  await said(t, '共 2 处');
+  await said(t, '共2处');
 });

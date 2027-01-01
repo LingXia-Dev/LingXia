@@ -63,7 +63,7 @@ test('a divider goes and comes back', async t => {
   } else {
     await doc.edit('结尾');
     await doc.key('Escape');
-    const picked = t.app.view.getByRole('textbox', { name: '已选中 1 个块' });
+    const picked = t.app.view.getByRole('textbox', { name: '已选中1个块' });
     await picked.press('ArrowUp');
     await picked.press('Backspace');
   }
@@ -130,11 +130,11 @@ test('two columns become three, and one is made wider', async t => {
     await doc.press(now);
     await doc.item(name);
   };
-  await choose('2 栏', '3 栏');
-  await expect(t.app.view.css('[role="radio"][aria-checked="true"][aria-label="3 栏"], [role="button"][aria-label="3 栏"]').first()).toBeAttached();
+  await choose('2栏', '3栏');
+  await expect(t.app.view.css('[role="radio"][aria-checked="true"][aria-label="3栏"], [role="button"][aria-label="3栏"]').first()).toBeAttached();
   const width = async () => (await written(t, words).boundingBox()).width;
   const before = await width();
-  await choose('等宽', '加宽第 1 栏');
+  await choose('等宽', '加宽第1栏');
   if (!(await isPhone(t))) await expect.poll(width).toBeGreaterThan(before + 20);
   for (let steps = 0; steps < 12 && (await written(t, words).count()); steps++) await doc.press('撤销');
   await expect(written(t, words)).toHaveCount(0);

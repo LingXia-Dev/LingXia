@@ -89,7 +89,7 @@ test('a paragraph becomes a heading from the toolbar, and typing goes on in it',
   const doc = await openFile(t, TWO);
   await doc.edit('第一段文字', 'end');
   await doc.press('正文');
-  await doc.item('标题 2');
+  await doc.item('标题2');
   await doc.type('接着写');
   await doc.is('## 第一段文字接着写\n\n第二段文字\n');
   expect(await doc.field.count()).toBe(1);
@@ -116,7 +116,7 @@ test('a formula goes into a line of text at the caret', async t => {
   const doc = await openFile(t, '第一段文字\n');
   await doc.edit('第一段文字', 'end');
   await doc.press('公式');
-  await t.app.view.css('[aria-label="LaTeX 公式"]').first().fill('a+b');
+  await t.app.view.css('[aria-label="LaTeX公式"]').first().fill('a+b');
   await doc.press('行内');
   await expect.poll(doc.text, { timeout: 12_000 }).toMatch(/^第一段文字 ?\$a\+b\$ ?\n$/);
   expect(await doc.field.count()).toBe(1);

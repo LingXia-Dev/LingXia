@@ -8,7 +8,7 @@ const TABLE = table('| 周次 | 主题 |', '| --- | --- |', '| 3 | 极限 |', '|
 
 test('cells are filled one after another by Tab, and only their rows change in the file', async t => {
   const doc = await openFile(t, TABLE);
-  await inTable(t, /编辑第 1 行第 2 列/);
+  await inTable(t, /编辑第1行第2列/);
   await doc.place('end');
   await doc.type('改');
   await doc.key('Tab');
@@ -21,7 +21,7 @@ test('cells are filled one after another by Tab, and only their rows change in t
 
 test('Enter in the last row adds a row, the caret in it', async t => {
   const doc = await openFile(t, TABLE);
-  await inTable(t, /编辑第 2 行第 1 列/);
+  await inTable(t, /编辑第2行第1列/);
   await doc.key('Enter');
   await doc.type('新');
   await doc.done();
@@ -37,7 +37,7 @@ test('a row picked by its handle is added to, moved and deleted, one undo each',
     ['删除行', ['| 4 | 连续 |']],
   ] as const) {
     await t.step(name, async () => {
-      await inTable(t, /选中第 1 行/);
+      await inTable(t, /选中第1行/);
       await doc.press(name);
       await doc.is(table('| 周次 | 主题 |', '| --- | --- |', ...rows));
       await doc.press('撤销');
@@ -54,7 +54,7 @@ test('a column picked by its handle moves, is aligned and deleted, one undo each
     ['删除列', /表格前\n\n\| 周次 \|\n\| *-+ *\|\n\| 3 \|\n\| 4 \|\n\n表格后/],
   ] as const) {
     await t.step(name, async () => {
-      await inTable(t, /选中第 2 列/);
+      await inTable(t, /选中第2列/);
       await doc.press(name);
       await expect.poll(doc.text, { timeout: 12_000 }).toMatch(want);
       await doc.press('撤销');
@@ -68,7 +68,7 @@ test('a table is put in from the toolbar, and written in at once', async t => {
   await doc.edit('表格前', 'end');
   await doc.press('插入表格');
   // A mouse picks the size and puts it in at once; a finger picks, then confirms.
-  await t.app.view.getByRole('button', { name: /^(插入|选择) 3 行 2 列/ }).first().click();
+  await t.app.view.getByRole('button', { name: /^(插入|选择)3行2列/ }).first().click();
   const confirm = t.app.view.getByRole('dialog').getByRole('button', { name: /^插入$/ });
   if (await confirm.count()) await confirm.click();
   await doc.field.waitFor();

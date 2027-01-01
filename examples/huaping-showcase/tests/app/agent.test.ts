@@ -43,18 +43,18 @@ test('several suggestions are gone through one by one, and taken all at once, wh
     await expectOnCard(t, 'suggestion', ['suggestion-reject', 'suggestion-accept']);
   }
   const notice = board.part('suggestion');
-  await expect(notice).toContainText('第 1 条，共 2 条');
+  await expect(notice).toContainText('第1条，共2条');
   // The agent's panel beside it leaves a desktop's board too narrow for all the tools: they scroll, on one line.
   expect((await board.part('tool').boundingBox()).height).toBeLessThan(64);
   await board.part('suggestion-next').click();
-  await expect(notice).toContainText('第 2 条，共 2 条');
+  await expect(notice).toContainText('第2条，共2条');
   await board.part('suggestion-more').click();
   await view.getByRole('menuitem', { name: '全部接受' }).click();
   await board.until(elements => elements.filter(({ type }) => type === 'stickynote').length === 2, 'both are in');
   await expect(notice).toHaveCount(0);
   await board.undo();
   await board.until(elements => elements.length === 3, 'one undo takes both back');
-  await expect(notice).toContainText('共 2 条');
+  await expect(notice).toContainText('共2条');
   await board.part('suggestion-more').click();
   await view.getByRole('menuitem', { name: '全部拒绝' }).click();
   await expect(notice).toHaveCount(0);

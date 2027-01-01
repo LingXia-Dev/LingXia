@@ -20,7 +20,7 @@ test('a block moves, is copied and deleted from its menu, and typing goes on in 
 
 test('a paragraph turns into each kind of block and back by undo', async t => {
   const doc = await openFile(t, '一段字\n');
-  for (const [name, want] of [['标题 1', '# 一段字\n'], ['标题 3', '### 一段字\n'], ['无序列表', '- 一段字\n'], ['有序列表', '1. 一段字\n'], ['任务列表', '- [ ] 一段字\n'], ['引用', '> 一段字\n'], ['代码块', '```\n一段字\n```\n']] as const) {
+  for (const [name, want] of [['标题1', '# 一段字\n'], ['标题3', '### 一段字\n'], ['无序列表', '- 一段字\n'], ['有序列表', '1. 一段字\n'], ['任务列表', '- [ ] 一段字\n'], ['引用', '> 一段字\n'], ['代码块', '```\n一段字\n```\n']] as const) {
     await t.step(name, async () => {
       await doc.edit('一段字');
       await doc.menu(name);
@@ -37,7 +37,7 @@ test('the "/" menu finds a block by its name and makes it at the caret', async t
   await doc.writeOn();
   await doc.type('/');
   await doc.type('biaoti');
-  await expect(t.app.view.css('[role="option"], [role^="menuitem"]').filter({ hasText: '标题 2' }).first()).toBeVisible();
+  await expect(t.app.view.css('[role="option"], [role^="menuitem"]').filter({ hasText: '标题2' }).first()).toBeVisible();
   await doc.key('ArrowDown', 'Enter');
   await doc.type('节');
   await doc.done();
@@ -48,10 +48,10 @@ test('several blocks are picked, moved and deleted together, every command in re
   const doc = await openFile(t, FOUR);
   await doc.edit('乙段');
   await doc.menu('选择多个块');
-  const picked = (count: number) => t.app.view.css(`[aria-label="已选中 ${count} 个块"]`).first();
+  const picked = (count: number) => t.app.view.css(`[aria-label="已选中${count}个块"]`).first();
   await expect(picked(1)).toBeAttached();
   // Without a keyboard there is no field for its keys: a finger picks up to the block it taps.
-  const keys = t.app.view.getByRole('textbox', { name: '已选中 1 个块' });
+  const keys = t.app.view.getByRole('textbox', { name: '已选中1个块' });
   if (!(await keys.count())) {
     const third = await t.app.view.getByRole('button', { name: /：丙段$/ }).boundingBox();
     await t.app.view.tap([third.x + third.width / 2, third.y + third.height / 2]);
@@ -77,7 +77,7 @@ test('a block is held and dragged past the next one, or moved by the keys of its
     await finger.moveTo([x + 20, y + height / 2 + 45], { durationMs: 500 });
     await finger.up();
   } else {
-    const grip = t.app.view.css('[aria-label="移动第 1 个块"]').first();
+    const grip = t.app.view.css('[aria-label="移动第1个块"]').first();
     // A first move over a page that just opened can go unheard.
     await t.waitFor(async () => { await row.hover(); return grip.isVisible(); });
     await grip.press('ArrowDown');

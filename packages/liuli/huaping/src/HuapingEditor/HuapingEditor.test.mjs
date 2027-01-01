@@ -252,7 +252,7 @@ test('on a phone the style is behind a button; the words follow the page languag
   screen.press(screen.getByTestId('board-try'));
   screen.press(screen.getByTestId('board-style'));
   assert.ok(named(screen, '描边').length > 0);
-  assert.ok(screen.getByText('已选 1 项'));
+  assert.ok(screen.getByText('已选1项'));
 });
 
 /** A page whose connection to Logic can be cut. */

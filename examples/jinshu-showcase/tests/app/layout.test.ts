@@ -49,7 +49,7 @@ test('opening the title or a table cell to edit moves nothing below it', async t
   await still();
   const file = await openFile(t, '| 甲 | 乙 |\n| --- | --- |\n| 一 | 二 |\n\n表格下面\n');
   const under = await stays(t, t.app.view.getByRole('button', { name: /：表格下面$/ }));
-  await inTable(t, /编辑第 1 行第 2 列/);
+  await inTable(t, /编辑第1行第2列/);
   await file.place('end');
   await under();
 });

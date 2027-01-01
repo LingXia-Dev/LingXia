@@ -63,8 +63,8 @@ const bodyRows = t => (t.headerRow ? t.rows.slice(1) : t.rows);
 test('table: pressing a column bar selects it and its toolbar deletes the column', async () => {
   const doc = createDocument({ blocks: [table(['题号', '错因', '知识点'], [['1', '审题', '极限'], ['2', '计算', '导数']], { id: 't' })] });
   const { screen, state } = await mountEditor(doc);
-  screen.click(button(screen, '选中第 2 列'));
-  assert.ok(screen.getByText('第 2 列'), 'selection toolbar names the column');
+  screen.click(button(screen, '选中第2列'));
+  assert.ok(screen.getByText('第2列'), 'selection toolbar names the column');
   screen.click(button(screen, '删除列'));
   await flush();
   assert.deepEqual(headerCells(state.doc.blocks[0]).map(c => plainText(c.runs)), ['题号', '知识点']);
@@ -74,7 +74,7 @@ test('table: pressing a column bar selects it and its toolbar deletes the column
 test('table: row bar moves a row down and inserts below', async () => {
   const doc = createDocument({ blocks: [table(['A'], [['r1'], ['r2']], { id: 't' })] });
   const { screen, state } = await mountEditor(doc);
-  screen.click(button(screen, '选中第 1 行'));
+  screen.click(button(screen, '选中第1行'));
   screen.click(button(screen, '下移'));
   await flush();
   assert.deepEqual(bodyRows(state.doc.blocks[0]).map(r => plainText(r.cells[0].runs)), ['r2', 'r1']);
@@ -87,13 +87,13 @@ test('table: cells edit in place, Enter moves down and appends a row at the end'
   const doc = createDocument({ blocks: [table(['A', 'B'], [['起点', '']], { id: 't' })] });
   const { screen, state } = await mountEditor(doc);
   screen.click(screen.getByText('起点'));
-  screen.fill(field(screen, '第 1 行第 1 列'), '**极限**');
-  screen.press(field(screen, '第 1 行第 1 列'), 'Enter');
+  screen.fill(field(screen, '第1行第1列'), '**极限**');
+  screen.press(field(screen, '第1行第1列'), 'Enter');
   await flush();
   assert.equal(plainText(bodyRows(state.doc.blocks[0])[0].cells[0].runs), '极限');
   assert.equal(bodyRows(state.doc.blocks[0])[0].cells[0].runs[0].bold, true, 'inline formatting kept');
   assert.equal(bodyRows(state.doc.blocks[0]).length, 2, 'Enter on the last row appended one');
-  assert.ok(field(screen, '第 2 行第 1 列'), 'caret moved to the new row');
+  assert.ok(field(screen, '第2行第1列'), 'caret moved to the new row');
 });
 
 test('paragraph: Bold at a caret wraps only the last word', async () => {
@@ -129,8 +129,8 @@ test('paragraph: opening and leaving an unchanged paragraph emits no ops; edits 
 test('list: Enter on an empty item leaves the list for a new paragraph', async () => {
   const doc = createDocument({ blocks: [list('bullet', [listItem('第一项', { id: 'i1' }), listItem('', { id: 'i2' })], { id: 'l' })] });
   const { screen, state } = await mountEditor(doc);
-  screen.click(button(screen, '编辑列表项 2'));
-  screen.press(field(screen, '编辑列表项 2'), 'Enter');
+  screen.click(button(screen, '编辑列表项2'));
+  screen.press(field(screen, '编辑列表项2'), 'Enter');
   await flush();
   assert.equal(state.doc.blocks[0].items.length, 1);
   assert.equal(state.doc.blocks[1].type, 'paragraph');
@@ -200,7 +200,7 @@ test('bottom toolbar: inserts a 3x4 table from the visual grid picker', async ()
   const doc = createDocument({ blocks: [heading(2, '第一章', { id: 'h1' }), paragraph('正文', { id: 'p1' })] });
   const { screen, state } = await mountEditor(doc);
   screen.click(screen.getByTestId('editor-toolbar-add'));
-  screen.click(button(screen, '插入 3 行 4 列表格'));
+  screen.click(button(screen, '插入3行4列表格'));
   await flush();
   const tbl = state.doc.blocks[2];
   assert.equal(tbl.type, 'table');
@@ -212,7 +212,7 @@ test('math block: editing keeps live rendered preview above LaTeX source', async
   const doc = createDocument({ blocks: [mathBlock('\\frac{1}{2}', { id: 'm1' })] });
   const { screen, state } = await mountEditor(doc);
   screen.click(button(screen, '编辑公式：2 分之 1'));
-  assert.ok(screen.getByText('上方为实时预览 · 按 Esc 完成'), 'live preview hint is shown');
+  assert.ok(screen.getByText('上方为实时预览 · 按Esc完成'), 'live preview hint is shown');
   screen.fill(field(screen, '编辑公式'), '\\frac{3}{4}');
   screen.click(button(screen, '完成'));
   await flush();

@@ -59,7 +59,7 @@ test('the panes sit side by side on a wide screen with arrows across, stacked on
   assert.notEqual(phone.getByTestId('members').props.flexDirection, 'row');
   assert.notEqual(glyphOf(phone, 'add'), glyphOf(wide, 'add'));
   const cn = await renderExample('TransferList/TransferList', 'Columns', zh);
-  assert.ok(cn.getByText('2 项'));
+  assert.ok(cn.getByText('2项'));
   assert.equal(cn.getByTestId('columns-add').props.ariaLabel, '移到Shown');
   assert.throws(() => cn.getByTestId('columns-source-search'));
 });
