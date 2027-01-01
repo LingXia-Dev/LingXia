@@ -65,11 +65,7 @@ use tokio::sync::watch;
 /// Reads one of an lxapp's shared View chunk files by its `_view/` path.
 pub type GpuChunkReader = Arc<dyn Fn(&str) -> Result<String, lingxia_error::Error> + Send + Sync>;
 
-/// How long an isolated page's setup waits for its opener to create the
-/// PageSvc. The opener does that in the same turn it awaits this page, so
-/// exceeding this means nobody is coming — an isolated instance created
-/// outside `lx.nav.go`. Fail loudly instead of leaving the page parked at
-/// `about:blank` with no diagnostic.
+const PAGE_SVC_SLOW: Duration = Duration::from_secs(2);
 const PAGE_SVC_READY_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// The opening main or its launch cover reached `OnReady` (see [`set_launch_reveal_gate`]).
@@ -422,7 +418,7 @@ pub(crate) struct PageInstanceInner {
     webtag: WebTag,
     /// Surface-owned instance with a per-instance webtag; never resolves by
     /// bare path.
-    isolated: bool,
+    isolated: Option<lxapp::PageServiceCreator>,
 
     // Reference to the WebView (optional, set when WebView is ready)
     view: Arc<Mutex<Option<PageView>>>,
@@ -443,11 +439,7 @@ pub(crate) struct PageInstanceInner {
     webview_ready_tx: watch::Sender<Option<WebviewSetupResult>>,
     webview_ready_rx: WebviewReadyReceiver,
 
-    // Isolated surface pages: the opener creates PageSvc on the JS worker
-    // before awaiting this page. Setup must not post CreatePage onto that
-    // same worker or openPage deadlocks.
-    page_svc_ready_tx: watch::Sender<bool>,
-    page_svc_ready_rx: Arc<Mutex<watch::Receiver<bool>>>,
+    isolated_setup: watch::Sender<Option<Result<(), String>>>,
 
     // Runtime-owned scripts installed at the earliest page-start callback.
     document_start_scripts: Vec<Arc<str>>,
@@ -821,7 +813,7 @@ impl PageInstance {
 
     /// Allocate a pending page. Register it before calling `start_webview`.
     pub(crate) fn new(appid: String, path: String, lxapp: &LxApp) -> Self {
-        Self::new_with_isolation(appid, path, lxapp, false)
+        Self::new_with_isolation(appid, path, lxapp, None)
     }
 
     /// `isolated` marks surface-owned pages: they never resolve by bare path
@@ -830,7 +822,7 @@ impl PageInstance {
         appid: String,
         path: String,
         lxapp: &LxApp,
-        isolated: bool,
+        isolated: Option<lxapp::PageServiceCreator>,
     ) -> Self {
         // Build page state from LxApp configuration
         let page_state = Self::build_page_state(lxapp, &path);
@@ -852,7 +844,6 @@ impl PageInstance {
         let bridge_nonce = Self::generate_bridge_nonce();
         let lxapp_arc = lxapp.clone_arc();
         let (ready_tx, ready_rx) = watch::channel(None);
-        let (page_svc_ready_tx, page_svc_ready_rx) = watch::channel(false);
         let (loaded_tx, _) = watch::channel(0u64);
         let (unloaded_tx, _) = watch::channel(0u64);
         let inner = Arc::new(PageInstanceInner {
@@ -872,8 +863,7 @@ impl PageInstance {
             bridge: PageBridge::new(lxapp_arc.clone(), lxapp_arc.executor.clone()),
             webview_ready_tx: ready_tx,
             webview_ready_rx: Arc::new(Mutex::new(ready_rx)),
-            page_svc_ready_tx,
-            page_svc_ready_rx: Arc::new(Mutex::new(page_svc_ready_rx)),
+            isolated_setup: watch::channel(None).0,
             document_start_scripts: lxapp.document_start_scripts_snapshot(),
             page_scripts: lxapp.page_scripts_snapshot(),
             loaded_tx,
@@ -922,7 +912,6 @@ impl PageInstance {
         let webtag = WebTag::new(&appid, &path, Some(lxapp.session.id));
         let lxapp_arc = lxapp.clone_arc();
         let (ready_tx, ready_rx) = watch::channel(None);
-        let (page_svc_ready_tx, page_svc_ready_rx) = watch::channel(false);
         let (loaded_tx, _) = watch::channel(0u64);
         let (unloaded_tx, _) = watch::channel(0u64);
         let inner = Arc::new(PageInstanceInner {
@@ -933,7 +922,7 @@ impl PageInstance {
             appid,
             path,
             webtag,
-            isolated: false,
+            isolated: None,
             last_active_time: Arc::new(Mutex::new(Instant::now())),
             last_shown: Arc::new(Mutex::new(None)),
             state: Arc::new(Mutex::new(page_state)),
@@ -942,8 +931,7 @@ impl PageInstance {
             bridge: PageBridge::new(lxapp_arc.clone(), lxapp_arc.executor.clone()),
             webview_ready_tx: ready_tx,
             webview_ready_rx: Arc::new(Mutex::new(ready_rx)),
-            page_svc_ready_tx,
-            page_svc_ready_rx: Arc::new(Mutex::new(page_svc_ready_rx)),
+            isolated_setup: watch::channel(None).0,
             document_start_scripts: lxapp.document_start_scripts_snapshot(),
             page_scripts: lxapp.page_scripts_snapshot(),
             loaded_tx,
@@ -980,7 +968,7 @@ impl PageInstance {
     /// Surface-owned instance with a per-instance webtag; never resolves by
     /// bare path.
     pub(crate) fn is_isolated(&self) -> bool {
-        self.inner.isolated
+        self.inner.isolated.is_some()
     }
 
     pub(crate) fn is_discarded(&self) -> bool {
@@ -1016,7 +1004,7 @@ impl PageInstance {
     /// Destroy the native WebView without unloading the page. Logic, `data`,
     /// query, and the instance stay; the next show recreates the document.
     pub(crate) fn discard_webview(&self) -> Result<(), lingxia_error::Error> {
-        if self.inner.isolated {
+        if self.is_isolated() {
             return Ok(());
         }
         if self.inner.webview_create_in_flight.load(Ordering::SeqCst) {
@@ -1210,7 +1198,7 @@ impl PageInstance {
         let runtime_for_new_window = lxapp.platform.clone();
         let appid_for_new_window = self.appid();
         let session_id_for_new_window = lxapp.session_id();
-        let isolated = self.inner.isolated;
+        let isolated = self.is_isolated();
         let webtag = self.webtag();
 
         let session = WebViewBuilder::app_page(webtag)
@@ -2044,7 +2032,7 @@ impl PageInstance {
             // handshake while already supposed to be shown — surfaces, an
             // app-service restart — still boot from here. Hidden Idle pages
             // are warm instances, not entries.
-            if Self::handshake_should_request_on_load(&state, self.inner.isolated) {
+            if Self::handshake_should_request_on_load(&state, self.is_isolated()) {
                 Self::request_on_load(&mut state);
             }
             Self::collect_ready_lifecycle_events(&mut state, &mut events_to_fire);
@@ -2585,7 +2573,7 @@ impl PageInstance {
         });
     }
 
-    fn setup_failure(&self) -> Option<String> {
+    pub(crate) fn setup_failure(&self) -> Option<String> {
         let ready = self.inner.webview_ready_tx.borrow();
         let setup = ready.as_ref().filter(|setup| setup.removed_after_failure)?;
         setup.result.as_ref().err().cloned()
@@ -2659,38 +2647,68 @@ impl PageInstance {
         }));
     }
 
-    pub(crate) fn mark_page_svc_ready(&self) {
-        let _ = self.inner.page_svc_ready_tx.send(true);
+    pub(crate) fn finish_isolated_service(&self, result: Result<(), String>) {
+        self.inner.isolated_setup.send_if_modified(|slot| {
+            if matches!(slot, Some(Err(_))) {
+                return false;
+            }
+            *slot = Some(result);
+            true
+        });
     }
 
     pub(crate) async fn wait_page_svc_ready(&self) -> Result<(), String> {
-        let rx = self
-            .inner
-            .page_svc_ready_rx
-            .lock()
-            .map(|r| r.clone())
-            .map_err(|_| "page svc ready receiver poisoned".to_string())?;
-        if *rx.borrow() {
-            return Ok(());
-        }
-        let mut rx = rx;
-        let marked = async {
-            while rx.changed().await.is_ok() {
-                if *rx.borrow() {
-                    return Ok(());
-                }
-            }
-            Err("page svc ready channel closed before the opener created it".to_string())
+        let app = self.owning_lxapp();
+        let Some(creator) = self.inner.isolated else {
+            return app.create_page_service(self).await;
         };
-        tokio::time::timeout(PAGE_SVC_READY_TIMEOUT, marked)
-            .await
-            .unwrap_or_else(|_| {
-                Err(format!(
-                    "no opener created this isolated page's Logic service within {}s; \
-                     an isolated instance must be opened through lx.nav.go with a placement",
-                    PAGE_SVC_READY_TIMEOUT.as_secs()
-                ))
-            })
+        let mut signal = self.inner.isolated_setup.subscribe();
+        let setup = async {
+            if !app.logic_enabled() {
+                return Ok(());
+            }
+            // Logic creates its service inline. Queueing behind its own open can deadlock.
+            tokio::select! {
+                biased;
+                result = signal.wait_for(Option::is_some) => result
+                    .ok().and_then(|value| value.clone())
+                    .unwrap_or_else(|| Err("page service wait closed".into())),
+                result = app.create_page_service(self), if creator == lxapp::PageServiceCreator::Runtime => result,
+            }
+        };
+        let wait = app.session.while_alive(setup);
+        tokio::pin!(wait);
+        let result = match tokio::time::timeout(PAGE_SVC_SLOW, &mut wait).await {
+            Ok(result) => result,
+            Err(_) => {
+                crate::warn!(
+                    "Still waiting for isolated page service after {}s",
+                    PAGE_SVC_SLOW.as_secs()
+                )
+                .with_appid(self.appid())
+                .with_path(self.path());
+                tokio::time::timeout(PAGE_SVC_READY_TIMEOUT - PAGE_SVC_SLOW, wait)
+                    .await
+                    .map_err(|_| {
+                        format!(
+                            "page service creation timed out after {}s",
+                            PAGE_SVC_READY_TIMEOUT.as_secs()
+                        )
+                    })?
+            }
+        };
+        result.ok_or("lxapp session closed during page service creation")??;
+        if !self.is_registered_for_view_setup()
+            || self
+                .inner
+                .isolated_setup
+                .borrow()
+                .as_ref()
+                .is_some_and(Result::is_err)
+        {
+            return Err("isolated page closed during setup".into());
+        }
+        Ok(())
     }
 
     /// Notify that the page's WebView started loading (mirrors WebViewDelegate::on_page_started).
@@ -2764,7 +2782,7 @@ impl PageInstance {
         #[cfg(feature = "webview")]
         self.push_role_style();
 
-        if self.inner.isolated {
+        if self.is_isolated() {
             let lxapp = self.owning_lxapp();
             let revision = lxapp.next_page_chrome_revision();
             if let Err(err) = lxapp.publish_realized_page_chrome(self, revision).await {
@@ -2810,6 +2828,9 @@ impl PageInstance {
     /// This breaks PageInstance -> WebView strong reference and triggers platform Drop when
     /// combined with registry removal.
     pub fn detach_webview(&self) {
+        if self.is_isolated() && !self.inner.initial_setup_succeeded.load(Ordering::SeqCst) {
+            self.finish_isolated_service(Err("isolated page closed during setup".into()));
+        }
         self.cancel_bridge_work();
         self.end_entry();
         let detached = self.inner.view.lock().ok().and_then(|mut view| view.take());
@@ -3927,8 +3948,10 @@ impl PageInstance {
             // from the container when the page surfaces; the windowed
             // runtime has no such callback, and `dispatch_lifecycle_event`
             // de-dupes when both paths fire.
-            dest.dispatch_lifecycle_event(PageLifecycleEvent::OnShow);
-            dest.mark_active();
+            if !lxapp.in_tray() {
+                dest.dispatch_lifecycle_event(PageLifecycleEvent::OnShow);
+                dest.mark_active();
+            }
             lxapp.sync_host_ui();
             Ok(())
         } else {

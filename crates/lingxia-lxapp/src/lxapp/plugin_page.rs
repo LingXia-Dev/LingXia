@@ -786,7 +786,8 @@ impl LxApp {
         if !self.any_native_plugin_flow(waits) {
             return Err(closed_while_opening());
         }
-        let opened = self.open_host_page_surface(request, chrome)?;
+        let opened =
+            self.open_host_page_surface(request, chrome, crate::lxapp::PageServiceCreator::Logic)?;
         let surface_id = opened.id.clone();
         let page = opened
             .page_instance_id

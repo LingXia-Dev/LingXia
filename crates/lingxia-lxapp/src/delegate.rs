@@ -275,30 +275,23 @@ impl LxApp {
             .take_if(|first| first.path == resolved_path);
         self.mark_shown();
 
-        // An aside opens beside the main and a sheet over it: neither hides
-        // the previously active app nor becomes the current one on the
-        // navigation stack — the main keeps selection, and app-targeted
-        // APIs (tabbar, eval) keep resolving to the main.
-        let keeps_main = matches!(
-            self.state.lock().unwrap().startup_options.open_mode,
-            lingxia_platform::traits::app_runtime::LxAppOpenMode::Panel
-                | lingxia_platform::traits::app_runtime::LxAppOpenMode::Sheet
-        );
-
-        // When switching to this app, hide the previously active app (if any).
-        if !keeps_main
-            && !previous_appid.is_empty()
-            && previous_appid != self.appid
-            && let Some(previous) = lxapp::try_get(&previous_appid)
-        {
-            let args = crate::lifecycle::AppServiceEventReason::SwitchAway.to_args();
-            let _ = previous.appservice_notify(AppServiceEvent::OnHide, Some(args));
-        }
-
-        // Move this app to the top of the navigation stack.
-        if !keeps_main && let Some(manager) = lxapp::get_lxapps_manager() {
-            manager.remove_from_stack(&self.appid);
-            manager.push_lxapp_stack(self.appid.clone());
+        let tray = self.in_tray();
+        let on_stack = tray
+            || !matches!(
+                self.state.lock().unwrap().startup_options.open_mode,
+                lingxia_platform::traits::app_runtime::LxAppOpenMode::Panel
+                    | lingxia_platform::traits::app_runtime::LxAppOpenMode::Sheet
+            );
+        if on_stack {
+            if !tray
+                && previous_appid != self.appid
+                && let Some(previous) = lxapp::try_get(&previous_appid)
+            {
+                previous.switch_away();
+            }
+            if let Some(manager) = lxapp::get_lxapps_manager() {
+                manager.place_on_stack(self.appid.clone(), tray);
+            }
         }
 
         let filling = front.is_none();
@@ -334,7 +327,7 @@ impl LxApp {
                 }
             }
             let query = query.unwrap_or_default();
-            let reset_root = self.is_home_lxapp && !keeps_main && at_start;
+            let reset_root = self.is_home_lxapp && on_stack && at_start;
             match self.install_first_page(&resolved_path, &query, presented.as_ref(), reset_root) {
                 None => {
                     front = self.current_page().ok();
@@ -1276,7 +1269,10 @@ mod back_press_tests {
     fn back_and_home_from_a_link_return_to_the_declared_tab() {
         for back in [true, false] {
             let f = BackFixture::new(true);
-            f.app.set_declared_start(format!("{OTHER}?from=start"));
+            crate::__private::declare_home_start(
+                &f.app,
+                &crate::LxAppStartupOptions::new(&format!("{OTHER}?from=start")).start_only(),
+            );
             f.push(HOME);
             if back {
                 assert_eq!(f.app.handle_back_press(), LxAppUiEventResult::Handled);

@@ -10,8 +10,11 @@ use std::sync::{OnceLock, Weak};
 
 static HOSTS: OnceLock<Mutex<HashMap<String, Weak<TestHost>>>> = OnceLock::new();
 
+type Setup = Box<dyn FnOnce() + Send>;
+
 #[derive(Default)]
 pub(crate) struct TestHost {
+    deferred: Mutex<Option<std::sync::mpsc::Sender<Setup>>>,
     pub(crate) outcomes: Mutex<Vec<Result<(), String>>>,
     pub(crate) native_create_error: Mutex<Option<String>>,
     pub(crate) html_error: Mutex<Option<String>>,
@@ -51,11 +54,24 @@ impl TestHost {
         (host, Registration(appid.to_string()))
     }
 
+    pub(crate) fn defer_next_setup(&self) -> std::sync::mpsc::Receiver<Setup> {
+        let (tx, rx) = std::sync::mpsc::channel();
+        *self.deferred.lock().unwrap() = Some(tx);
+        rx
+    }
+
     pub(crate) fn run_setup(
-        &self,
+        self: &Arc<Self>,
         page: &PageInstance,
-        setup: impl Future<Output = Result<(), String>> + Send,
+        setup: impl Future<Output = Result<(), String>> + Send + 'static,
     ) {
+        if let Some(tx) = self.deferred.lock().unwrap().take() {
+            let host = self.clone();
+            let page = page.clone();
+            tx.send(Box::new(move || host.run_setup(&page, setup)))
+                .unwrap();
+            return;
+        }
         let settle = || {
             let rt = tokio::runtime::Builder::new_current_thread()
                 .enable_all()

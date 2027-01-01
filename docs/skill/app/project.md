@@ -406,7 +406,11 @@ A `tray:` entry adds a menu-bar (macOS) or system-tray (Windows) item:
 - **Dock + tray** — `role: main` with `tray:`; the tray summons the window.
 - **Tray only** — add `exclusive: true`: no dock/taskbar icon.
 - **Tray popover** — `role: float` with `tray:`; `tray.size` sets the popover
-  (default 360×420). No `main`.
+  (default 360×420). Omit `main`. Set `page` and optional `query` on the surface.
+
+The popover loads at launch and keeps its stack while hidden. The tray restores
+the current page. Links and notification taps for that lxapp open in the same
+panel. If a main takes over the lxapp, the tray focuses it.
 
 The runtime tray content (`lx.control.tray.*`) and badge (`lx.control.badge.*`) are
 Control-app APIs ([Control app](./control-app.md)).

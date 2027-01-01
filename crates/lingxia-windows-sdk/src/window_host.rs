@@ -717,9 +717,7 @@ impl WindowsWebViewNativeViewHost for PlatformNativeViewHost {
 
     fn destroy_webview_parent(&self, webtag_key: &str, view: WindowsWebViewNativeView) {
         let hwnd = hwnd_from_handle(view.window);
-        // The shared workspace can also be the retiring page's native parent;
-        // it outlives that page and must never be destroyed with it.
-        if stored_primary_host_window() == Some(hwnd) {
+        if outlives_page(hwnd) {
             return;
         }
         // DestroyWindow fails on any thread but the owner's, and a GPU page tears down on
@@ -741,7 +739,7 @@ impl WindowsWebViewNativeViewHost for PlatformNativeViewHost {
         view: WindowsWebViewNativeView,
     ) -> StdResult<ParentRetirement> {
         let hwnd = hwnd_from_handle(view.window);
-        if stored_primary_host_window() == Some(hwnd) {
+        if outlives_page(hwnd) {
             return Ok(ParentRetirement::Ready);
         }
         RETIRING_HOST_WINDOWS
@@ -1283,13 +1281,16 @@ fn present_webview_in_active_group_with_policy(
     // A device frame decorates a page-owned HWND; it does not keep that HWND
     // alive after reLaunch retires its owning WebView. Reusing it here lets
     // the outgoing UI thread destroy the replacement page's parent.
-    let Some(host) = preferred_workspace_host() else {
-        let view = handler.native_view();
+    let Some(host) = popover_for(webtag).or_else(preferred_workspace_host) else {
+        let view = workspace_parent(webtag, None, handler.native_view())?;
         let hwnd = hwnd_from_handle(view.window);
         prepare_shell_window_for_presentation(hwnd)?;
         set_window_handle(webtag.key(), hwnd);
         set_host_active_webtag(hwnd, webtag.key());
         set_primary_host_window(hwnd);
+        if view != handler.native_view() {
+            sync_window_layout(hwnd);
+        }
         handler.set_content_visible(true)?;
         if !first_window::show_host(webtag, hwnd, || show_native_view(view, "", true))? {
             sync_window_layout(hwnd);
@@ -2212,6 +2213,9 @@ fn dismiss_tray_popover_on_deactivate(hwnd: HWND, wparam: WPARAM) {
         return;
     }
     if !is_tray_popover(hwnd) || !host_window_is_visible(hwnd_handle(hwnd)) {
+        return;
+    }
+    if POPOVER_SHOWING.get() {
         return;
     }
     // The cover on it took the keyboard; the flyout would take the cover with it.
@@ -7122,6 +7126,9 @@ fn active_host_window_except(excluded: Option<HWND>) -> Option<HWND> {
 }
 
 fn set_primary_host_window(hwnd: HWND) {
+    if is_tray_popover(hwnd) && stored_primary_host_window().is_some_and(|host| host != hwnd) {
+        return;
+    }
     // A restart may present the successor before the retiring host is
     // destroyed; hand its frame over now, WM_DESTROY is only the fallback.
     if let Some(previous) = stored_primary_host_window()
@@ -7418,6 +7425,7 @@ pub(crate) fn come_forward_for_open(window: isize) -> bool {
 #[cfg(feature = "components")]
 pub(crate) fn has_main_on_screen(appid: &str) -> bool {
     active_host_window()
+        .filter(|host| !is_tray_popover(*host))
         .and_then(active_webtag_key_for_window)
         .is_some_and(|key| key.split_once(':').is_some_and(|(main, _)| main == appid))
 }
@@ -7450,14 +7458,19 @@ fn is_to_come(window: isize) -> bool {
     }
 }
 
+fn outlives_page(hwnd: HWND) -> bool {
+    workspace::outlives_page(
+        hwnd_handle(hwnd),
+        stored_primary_host_window().map(hwnd_handle),
+        TRAY_POPOVER_HWND.load(Ordering::Relaxed),
+    )
+}
+
 fn host_window_owner_is_live(hwnd: HWND) -> bool {
     if host_window_is_retiring(hwnd) {
         return false;
     }
-    // The shared workspace outlives any one page WebView: its original owning
-    // page can be torn down after navigation while the host window keeps
-    // presenting the current page (and any asides attached to it).
-    if stored_primary_host_window() == Some(hwnd) {
+    if outlives_page(hwnd) {
         return true;
     }
     // Native mains own their HWND independently of any WebView controller.
@@ -7475,10 +7488,7 @@ fn host_window_owner_is_live(hwnd: HWND) -> bool {
 }
 
 fn host_window_is_retiring(hwnd: HWND) -> bool {
-    // A workspace host can also be the native parent of the page WebView that
-    // was just navigated away from. That page's parent retirement must not
-    // retire the live primary workspace host.
-    if stored_primary_host_window() == Some(hwnd) {
+    if outlives_page(hwnd) {
         return false;
     }
     RETIRING_HOST_WINDOWS
@@ -7536,7 +7546,7 @@ fn the_workspace_or(candidate: Option<HWND>) -> Option<HWND> {
         .filter(|hwnd| !is_tray_popover(*hwnd) && !DEFAULT_HOST_HEADLESS.load(Ordering::Acquire));
     workspace::host_for(
         candidate
-            .filter(|hwnd| is_live_host_window(*hwnd))
+            .filter(|hwnd| is_live_host_window(*hwnd) && !is_tray_popover(*hwnd))
             .map(host),
         workspace.map(host),
         first_visible_registered_host_window_except(None).map(host),
@@ -7551,7 +7561,10 @@ fn is_separate_shell_window(hwnd: HWND) -> bool {
     let device_framed = crate::device_frame::window_has_device_frame(hwnd_handle(hwnd));
     #[cfg(not(feature = "device-frame"))]
     let device_framed = false;
-    is_native_framed_window(hwnd) || is_full_chrome_window(hwnd) || device_framed
+    is_tray_popover(hwnd)
+        || is_native_framed_window(hwnd)
+        || is_full_chrome_window(hwnd)
+        || device_framed
 }
 
 /// Convergence half of the single-workspace invariant: after presenting
@@ -7561,6 +7574,9 @@ fn is_separate_shell_window(hwnd: HWND) -> bool {
 /// itself is device-framed, another visible device-framed window is a
 /// duplicate runner silhouette and is hidden along with its bezel/overlays.
 fn hide_other_workspace_windows(host: HWND) {
+    if is_tray_popover(host) {
+        return;
+    }
     let host_device_framed = window_is_device_framed(host);
     for hwnd in registered_host_windows() {
         if hwnd == host || !is_window_visible(hwnd) || cover::is_float(hwnd) {
@@ -8290,6 +8306,10 @@ pub(crate) fn dismiss_phone_tab_switcher_if_not_compact(owner: isize) {
 }
 
 pub fn restore_and_focus_host_window(window: isize) -> bool {
+    #[cfg(feature = "runtime")]
+    if is_tray_popover(hwnd_from_handle(window)) {
+        return crate::tray_icon::popover_app_id().is_some_and(crate::tray_icon::restore_popover);
+    }
     // In front now: nothing is left to answer.
     take_act_outside();
     post_to_window_thread(
@@ -8615,6 +8635,9 @@ fn shell_window_style(device_framed: bool) -> WINDOW_STYLE {
 }
 
 fn prepare_shell_window_for_presentation(hwnd: HWND) -> StdResult<()> {
+    if is_tray_popover(hwnd) {
+        return Ok(());
+    }
     set_native_framed_window(hwnd, false);
     apply_shell_window_frame(hwnd)
 }
@@ -9622,6 +9645,11 @@ static HIDE_FROM_TASKBAR: AtomicBool = AtomicBool::new(false);
 /// inherit its TOOLWINDOW / borderless style or they cannot be dragged.
 static TRAY_POPOVER_HWND: AtomicIsize = AtomicIsize::new(0);
 
+thread_local! {
+    /// Coming to the front can deactivate the popover before it activates it.
+    static POPOVER_SHOWING: Cell<bool> = const { Cell::new(false) };
+}
+
 /// Set whether host windows should be hidden from the taskbar (tray-only app).
 /// Read from `ui.json` `launch.hideDockIcon` at init.
 pub fn set_hide_from_taskbar(hide: bool) {
@@ -9646,6 +9674,39 @@ fn chrome_renderer_for(
         return None;
     }
     windows_chrome_renderer()
+}
+
+/// Runs on the window thread after checking the pending click against the mounted page.
+#[cfg(feature = "runtime")]
+pub(crate) fn show_popover_at_icon(window: isize, (x, y, width, height): (i32, i32, i32, i32)) {
+    let hwnd = hwnd_from_handle(window);
+    if !is_tray_popover(hwnd) {
+        return;
+    }
+    take_act_outside();
+    unsafe {
+        if WindowsAndMessaging::SetWindowPos(
+            hwnd,
+            Some(WindowsAndMessaging::HWND_TOPMOST),
+            x,
+            y,
+            width,
+            height,
+            WindowsAndMessaging::SWP_NOACTIVATE,
+        )
+        .is_err()
+        {
+            return;
+        }
+        sync_window_layout(hwnd);
+        POPOVER_SHOWING.set(true);
+        let _ = WindowsAndMessaging::ShowWindow(hwnd, WindowsAndMessaging::SW_SHOW);
+        if let Some(key) = active_webtag_key_for_window(hwnd) {
+            notify_webtag_visibility(&key, true);
+        }
+        bring_to_foreground(hwnd);
+        POPOVER_SHOWING.set(false);
+    }
 }
 
 /// Anchor a host window next to `anchor` (tray icon), clamped to that monitor.
@@ -11421,6 +11482,30 @@ fn converge_on_group_main(webtag: &WebTag, host: HWND) -> bool {
     true
 }
 
+fn popover_for(webtag: &WebTag) -> Option<HWND> {
+    #[cfg(feature = "runtime")]
+    if crate::tray_icon::owns_popover(&webtag.extract_appid()) {
+        return tray_popover_window_handle().map(hwnd_from_handle);
+    }
+    let _ = webtag;
+    None
+}
+
+fn workspace_parent(
+    webtag: &WebTag,
+    workspace: Option<HWND>,
+    parent: WindowsWebViewNativeView,
+) -> StdResult<WindowsWebViewNativeView> {
+    match workspace::main_window(
+        workspace.map(hwnd_handle),
+        parent.window,
+        TRAY_POPOVER_HWND.load(Ordering::Relaxed),
+    ) {
+        Some(window) => Ok(WindowsWebViewNativeView { window }),
+        None => create_webview_parent_window(webtag),
+    }
+}
+
 fn show_webview_window_replacing(
     webtag: &WebTag,
     title: &str,
@@ -11428,25 +11513,19 @@ fn show_webview_window_replacing(
     hide_webtags: Vec<WebTag>,
 ) -> StdResult<()> {
     let handler = find_webview_handler(webtag).ok_or_else(|| handler_not_ready(webtag))?;
-    // Host pick order: a visible sibling's window, the window this page is
-    // already registered on, then the primary host. Only with none of those
-    // does the webview's own parent window become the host. The sibling scan
-    // keys off the visibility REGISTRY, which app deactivation clears for the
-    // active page (WM_ACTIVATEAPP) — so a navigation while the app is not
-    // foreground (e.g. re-navigating to the current page from a background
-    // window) used to find no candidate and jump the app to the webview's raw
-    // parent window, hiding every page in the host the user was looking at
-    // (a stuck white shell) while a duplicate shell window appeared.
-    let native_parent = hwnd_from_handle(handler.native_view().window);
-    let target = the_workspace_or(
-        device_framed_host_window()
-            .or_else(|| stable_host_for_replacement(webtag, &hide_webtags))
-            .or_else(|| {
-                window_handle_for_key(webtag.key()).filter(|hwnd| is_live_host_window(*hwnd))
-            })
-            .or_else(|| primary_host_window_except(None)),
-    )
-    .unwrap_or(native_parent);
+    let target = if let Some(popover) = popover_for(webtag) {
+        popover
+    } else {
+        let workspace = the_workspace_or(
+            device_framed_host_window()
+                .or_else(|| stable_host_for_replacement(webtag, &hide_webtags))
+                .or_else(|| {
+                    window_handle_for_key(webtag.key()).filter(|hwnd| is_live_host_window(*hwnd))
+                })
+                .or_else(|| primary_host_window_except(None)),
+        );
+        hwnd_from_handle(workspace_parent(webtag, workspace, handler.native_view())?.window)
+    };
     prepare_shell_window_for_presentation(target)?;
     #[cfg(feature = "shell-chrome")]
     crate::shell::prime_lxapp_shell_layout(webtag, window_logical_client_width(target));
@@ -11662,7 +11741,7 @@ pub fn navigate_webview_window(
     // replace path below reparents the page into its own native window and
     // reasserts a plain shell frame, which escapes the device frame entirely
     // (the show path already branches this way; navigation must match).
-    if let Some(host) = preferred_workspace_host() {
+    if let Some(host) = popover_for(webtag).or_else(preferred_workspace_host) {
         if window_is_device_framed(host) {
             set_primary_host_window(host);
             return navigate_with_snapshot_slide(host, animation, wanted, || {
@@ -12508,6 +12587,10 @@ fn restore_previous_lxapp_after_hide(host: Option<HWND>, hidden: &WebTag) {
         return;
     }
     let (appid, _, session_id) = lxapp::get_current_lxapp();
+    #[cfg(feature = "runtime")]
+    if crate::tray_icon::owns_popover(&appid) {
+        return;
+    }
     if appid.is_empty() {
         return;
     }
@@ -12803,8 +12886,10 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
             return unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) };
         }
         match msg {
-            WindowsAndMessaging::WM_DPICHANGED if cover::spans_window(hwnd) => {
-                // Its place is its host's window, which gets this message too.
+            WindowsAndMessaging::WM_DPICHANGED
+                if is_tray_popover(hwnd) || cover::spans_window(hwnd) =>
+            {
+                // The cover follows its host. The popover takes its frame from the icon.
                 sync_window_layout(hwnd);
                 invalidate_window(hwnd);
                 LRESULT(0)
@@ -12835,6 +12920,9 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 invalidate_window(hwnd);
                 LRESULT(0)
             }
+            WindowsAndMessaging::WM_GETMINMAXINFO if is_tray_popover(hwnd) => unsafe {
+                WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam)
+            },
             WindowsAndMessaging::WM_GETMINMAXINFO => {
                 let result =
                     unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) };
@@ -13065,6 +13153,7 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 // granted focus); it is shown via SetWindowPos/SWP_SHOWWINDOW
                 // which never sends WM_SHOWWINDOW, so this is the reliable hook.
                 if relaunch_promote_active()
+                    && !is_tray_popover(hwnd)
                     && is_window_visible(hwnd)
                     && !is_minimized(hwnd)
                     && is_top_level_window(hwnd)
@@ -13408,6 +13497,12 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
             }
             WindowsAndMessaging::WM_DESTROY => {
                 hand_over_primary_window_frame(hwnd);
+                let _ = TRAY_POPOVER_HWND.compare_exchange(
+                    hwnd_handle(hwnd),
+                    0,
+                    Ordering::Relaxed,
+                    Ordering::Relaxed,
+                );
                 #[cfg(feature = "shell-chrome")]
                 unwatch_energy_saver(hwnd);
                 #[cfg(all(feature = "shell-chrome", feature = "terminal-runtime"))]
@@ -13669,11 +13764,26 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
 
     unsafe {
         WindowsAndMessaging::RegisterClassW(&class);
-        let (origin_x, origin_y, width, height) = initial_window_frame();
         let user_data = Box::new(webtag.key().to_string());
         let user_data_ptr = Box::into_raw(user_data);
-        let assign_tray_popover = HIDE_FROM_TASKBAR.load(Ordering::Relaxed)
-            && TRAY_POPOVER_HWND.load(Ordering::Relaxed) == 0;
+        #[cfg(not(feature = "runtime"))]
+        let assign_tray_popover = false;
+        // An isolated window can be the first view created by control Logic.
+        #[cfg(feature = "runtime")]
+        let assign_tray_popover = TRAY_POPOVER_HWND.load(Ordering::Relaxed) == 0 && {
+            let (appid, path) = webtag.extract_parts();
+            crate::tray_icon::owns_popover(&appid)
+                && lxapp::try_get(&appid)
+                    .and_then(|app| app.get_page(&path))
+                    .is_some_and(|page| page.webtag() == *webtag)
+        };
+        #[cfg(feature = "runtime")]
+        let frame = assign_tray_popover
+            .then(crate::tray_icon::popover_frame_at_icon)
+            .flatten();
+        #[cfg(not(feature = "runtime"))]
+        let frame = None;
+        let (origin_x, origin_y, width, height) = frame.unwrap_or_else(initial_window_frame);
         let style = if assign_tray_popover {
             // Exclusive tray popover: no caption, no close box. Dismiss is
             // click-outside, tray-toggle, Esc, or Quit — like Steam / Discord / Clash.
@@ -13721,8 +13831,6 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 if assign_tray_popover {
                     TRAY_POPOVER_HWND.store(hwnd_handle(hwnd), Ordering::Relaxed);
                     apply_tray_popover_frame(hwnd);
-                } else {
-                    hide_exclusive_tray_popover();
                 }
                 // Give DWM the final non-client shape while the HWND is still
                 // hidden. WebView2 may attach its composition target before
@@ -14352,7 +14460,7 @@ fn monitor_info(monitor: HMONITOR) -> Option<MONITORINFO> {
         .then_some(info)
 }
 
-fn monitor_dpi(monitor: HMONITOR) -> u32 {
+pub(crate) fn monitor_dpi(monitor: HMONITOR) -> u32 {
     use windows::Win32::UI::HiDpi;
     let (mut dpi_x, mut dpi_y) = (0u32, 0u32);
     let dpi = unsafe {
@@ -14437,7 +14545,7 @@ fn rounded_i32(value: f64) -> Option<i32> {
 }
 
 fn restore_primary_window_frame(hwnd: HWND) {
-    if DEFAULT_HOST_HEADLESS.load(Ordering::Acquire) {
+    if is_tray_popover(hwnd) || DEFAULT_HOST_HEADLESS.load(Ordering::Acquire) {
         return;
     }
     // A simulated device's window is sized by its frame spec, not by the
@@ -14527,7 +14635,8 @@ fn hand_over_primary_window_frame(hwnd: HWND) {
 }
 
 fn persist_window_frame_if_primary(hwnd: HWND) -> bool {
-    if !is_top_level_window(hwnd)
+    if is_tray_popover(hwnd)
+        || !is_top_level_window(hwnd)
         || stored_primary_host_window().is_some_and(|primary| primary != hwnd)
     {
         return false;
@@ -14836,7 +14945,10 @@ fn report_main_window_seen(hwnd: HWND) {
     static SEEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
     static SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     use std::sync::atomic::Ordering;
-    if stored_primary_host_window() != Some(hwnd) || first_window::is_out_of_sight(hwnd) {
+    if is_tray_popover(hwnd)
+        || stored_primary_host_window() != Some(hwnd)
+        || first_window::is_out_of_sight(hwnd)
+    {
         return;
     }
     let seen = is_window_visible(hwnd) && is_in_sight(hwnd);
@@ -14859,7 +14971,11 @@ fn is_in_sight(hwnd: HWND) -> bool {
 
 fn notify_webtag_visibility(webtag_key: &str, visible: bool) {
     // The layout pass that follows the window's return tells it.
-    if visible && window_handle_for_key(webtag_key).is_some_and(is_put_away) {
+    if visible
+        && window_handle_for_key(webtag_key).is_some_and(|host| {
+            is_put_away(host) || is_tray_popover(host) && !is_window_visible(host)
+        })
+    {
         return;
     }
     let visibility = WEBTAG_VISIBILITY.get_or_init(|| Mutex::new(HashMap::new()));
@@ -15135,7 +15251,7 @@ fn destroy_parent_unless_hosting(webtag_key: &str, window: isize) {
                 .iter()
                 .any(|(key, host)| *host == window && key != webtag_key)
         });
-    if hosting || stored_primary_host_window() == Some(hwnd_from_handle(window)) {
+    if hosting || outlives_page(hwnd_from_handle(window)) {
         return;
     }
     cover::before_close(webtag_key);
@@ -15254,6 +15370,40 @@ mod tests {
         assert!(!host_panel_keeps_back(HWND::default()));
         HOST_PANELS.get().unwrap().lock().unwrap().remove(panel);
         lingxia_windows_contract::clear_host_panel_input_handler(panel);
+    }
+
+    #[cfg(feature = "runtime")]
+    #[test]
+    fn a_tray_popover_hides_when_left_but_not_while_it_comes_up() {
+        use super::*;
+        let popover = unsafe {
+            WindowsAndMessaging::CreateWindowExW(
+                WindowsAndMessaging::WS_EX_TOOLWINDOW | WindowsAndMessaging::WS_EX_NOACTIVATE,
+                w!("STATIC"),
+                PCWSTR::null(),
+                WS_POPUP,
+                0,
+                0,
+                1,
+                1,
+                None,
+                None,
+                None,
+                None,
+            )
+        }
+        .unwrap();
+        let marked = TRAY_POPOVER_HWND.swap(hwnd_handle(popover), Ordering::Relaxed);
+        let _ = unsafe { WindowsAndMessaging::ShowWindow(popover, WindowsAndMessaging::SW_SHOWNA) };
+        let left = WPARAM(WindowsAndMessaging::WA_INACTIVE as usize);
+        let stays = [true, false].map(|showing| {
+            POPOVER_SHOWING.set(showing);
+            dismiss_tray_popover_on_deactivate(popover, left);
+            is_window_visible(popover)
+        });
+        TRAY_POPOVER_HWND.store(marked, Ordering::Relaxed);
+        let _ = unsafe { WindowsAndMessaging::DestroyWindow(popover) };
+        assert_eq!(stays, [true, false]);
     }
 
     #[cfg(feature = "shell-chrome")]

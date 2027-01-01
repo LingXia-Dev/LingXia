@@ -249,9 +249,9 @@ another thread**; other threads may block on it.
 - **Ownership**: page ownership and path pins follow
   [`lxapp-container.md`](lxapp-container.md#4-page-ownership-navigation-queue-and-stack-rules). An **isolated surface instance** is never
   path-pinned, so an overlay or window at `/home` never replaces a main or tab page at that route.
-  Because the opener is awaiting `lx.nav.open({ page }, { placement }).opened` on its JS worker, the opener creates the
-  isolated page's Logic service first, and WebView setup waits (bounded) for it before loading the
-  page HTML so the worker channel cannot deadlock.
+  Setup waits for the worker's page-service acknowledgment before loading the View. An opener
+  already on that worker creates the service inline and signals the same wait. Disposal and
+  session close interrupt it. A view-only page skips it.
 - **Page owner and dual surface cascades**: each `PageInstance` records its owner (a page, a
   scene, or the host). Disposal runs two re-entrant-safe cascades: **owner cascade** closes every
   surface this page opened (reason owner-closed, or app-closed on shutdown); **content cascade**

@@ -6,6 +6,13 @@
 use super::*;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PageServiceCreator {
+    Runtime,
+    #[cfg(feature = "js-appservice")]
+    Logic,
+}
+
 /// Host-window focus as last observed and as last reported to Logic, and the app's one native
 /// modal picker. While it is open nothing is reported, so the picker's own focus bounce never
 /// reaches `page.focused`.
@@ -330,28 +337,7 @@ impl LxApp {
         query: Option<PageQueryInput>,
         surface: PresentationKind,
     ) -> Result<CreatedPageInstance, lingxia_error::Error> {
-        let isolated = matches!(owner, PageOwner::Page(_));
-        self.create_page_instance_with_isolation(owner, target, query, surface, isolated)
-    }
-
-    /// `isolated` gives the page its own instance even without an owning page: a
-    /// native-opened surface must never take over the canonical instance at its path.
-    pub(crate) fn create_page_instance_with_isolation(
-        &self,
-        owner: PageOwner,
-        target: PageTarget,
-        query: Option<PageQueryInput>,
-        surface: PresentationKind,
-        isolated: bool,
-    ) -> Result<CreatedPageInstance, lingxia_error::Error> {
-        self.create_page_instance_for_host(
-            owner,
-            target,
-            query,
-            surface,
-            isolated,
-            PageNamedBy::Runtime,
-        )
+        self.create_page_instance_for_host(owner, target, query, surface, PageNamedBy::Runtime)
     }
 
     pub(crate) fn create_page_instance_for_host(
@@ -360,9 +346,17 @@ impl LxApp {
         target: PageTarget,
         query: Option<PageQueryInput>,
         surface: PresentationKind,
-        isolated: bool,
         named_by: PageNamedBy,
     ) -> Result<CreatedPageInstance, lingxia_error::Error> {
+        if matches!(owner, PageOwner::Page(_)) {
+            return self.create_isolated_page_instance(
+                owner,
+                target,
+                query,
+                surface,
+                PageServiceCreator::Runtime,
+            );
+        }
         // A host reacting to this session's close (revealing the "next" app) can still hold
         // it; a page made here would run on no Logic and present nothing.
         if self.session.is_cancelled() {
@@ -390,37 +384,25 @@ impl LxApp {
             .with_appid(self.appid.clone());
         }
 
-        let page = match isolated {
-            true => {
-                let page = self.create_isolated_page_instance(&resolved.path);
-                if !resolved.query.is_empty() {
-                    page.set_query(resolved.query.clone());
-                }
-                page
-            }
-            false => {
-                let opened_path =
-                    (self.clone_arc()).opened_by_host(target_url, self.session.id, named_by);
-                if opened_path.is_empty() {
-                    return Err(lingxia_error::Error::not_supported(
-                        "failed to open page instance for current session",
-                    ));
-                }
-                // An lxapp that was open shows its current page, and opens this one after it.
-                if opened_path != resolved.path {
-                    resolved = self.resolve_page_target(&PageTarget::Path(opened_path), None)?;
-                }
+        let opened_path = (self.clone_arc()).opened_by_host(target_url, self.session.id, named_by);
+        if opened_path.is_empty() {
+            return Err(lingxia_error::Error::not_supported(
+                "failed to open page instance for current session",
+            ));
+        }
+        // An lxapp that was open shows its current page, and opens this one after it.
+        if opened_path != resolved.path {
+            resolved = self.resolve_page_target(&PageTarget::Path(opened_path), None)?;
+        }
 
-                if let Some(page) = self.get_page(&resolved.path) {
-                    page
-                } else {
-                    let page = self.get_or_create_page(&resolved.path);
-                    if !resolved.query.is_empty() {
-                        page.set_query(resolved.query.clone());
-                    }
-                    page
-                }
+        let page = if let Some(page) = self.get_page(&resolved.path) {
+            page
+        } else {
+            let page = self.get_or_create_page(&resolved.path);
+            if !resolved.query.is_empty() {
+                page.set_query(resolved.query.clone());
             }
+            page
         };
         self.upsert_page_instance_runtime_record(&page, owner, surface, resolved.clone());
 
@@ -432,11 +414,33 @@ impl LxApp {
         })
     }
 
-    fn create_isolated_page_instance(&self, path: &str) -> PageInstance {
-        let appid = self.appid.clone();
-        let lxapp_arc = self.clone_arc();
-        let waits_for_page_service = isolated_page_waits_for_page_service(self.logic_enabled());
-        let page = PageInstance::new_with_isolation(appid.clone(), path.to_string(), self, true);
+    pub(crate) fn create_isolated_page_instance(
+        &self,
+        owner: PageOwner,
+        target: PageTarget,
+        query: Option<PageQueryInput>,
+        surface: PresentationKind,
+        creator: PageServiceCreator,
+    ) -> Result<CreatedPageInstance, lingxia_error::Error> {
+        if self.session.is_cancelled() {
+            return Err(lingxia_error::Error::invalid_state(
+                "lxapp session is closed",
+            ));
+        }
+        let resolved = self.resolve_page_target(&target, query.as_ref())?;
+        if creator == PageServiceCreator::Runtime && self.logic_enabled() {
+            self.ensure_app_service_running()?;
+        }
+        let page = PageInstance::new_with_isolation(
+            self.appid.clone(),
+            resolved.path.clone(),
+            self,
+            Some(creator),
+        );
+        if !resolved.query.is_empty() {
+            page.set_query(resolved.query.clone());
+        }
+        // Setup can finish synchronously. Publish the query and lifecycle before it starts.
         {
             let state = self.state.lock().unwrap();
             state
@@ -445,38 +449,17 @@ impl LxApp {
                 .unwrap()
                 .insert(page.instance_id_string(), page.clone());
         }
-        page.start_webview(move |page| {
-            let lxapp_arc = lxapp_arc.clone();
-            let page_clone = page.clone();
-            async move {
-                if waits_for_page_service {
-                    // The opener creates PageSvc on the JS worker (the same
-                    // worker that is awaiting this page). Posting CreatePage
-                    // from here would sit behind that wait forever.
-                    page_clone.wait_page_svc_ready().await?;
-                }
-
-                page_clone
-                    .reload_view()
-                    .map_err(|e| format!("Failed to load HTML for page: {}", e))?;
-                lxapp_arc
-                    .notify_page_instance(&page_clone.instance_id(), PageInstanceEvent::Mounted)
-                    .map_err(|e| format!("Failed to mount page instance: {}", e))?;
-                // Isolated pages are never `current_page()`, so sync_host_ui
-                // would leave chrome:full's drag-strip inset at 0.
-                let revision = lxapp_arc.next_page_chrome_revision();
-                if let Err(err) = lxapp_arc
-                    .publish_realized_page_chrome(&page_clone, revision)
-                    .await
-                {
-                    warn!("Failed to publish isolated page chrome: {}", err)
-                        .with_appid(lxapp_arc.appid.clone())
-                        .with_path(page_clone.path());
-                }
-                Ok(())
-            }
-        });
-        page
+        self.upsert_page_instance_runtime_record(&page, owner, surface, resolved.clone());
+        self.start_page_instance(&page);
+        if let Some(error) = page.setup_failure() {
+            return Err(lingxia_error::Error::internal(error));
+        }
+        Ok(CreatedPageInstance {
+            page_instance_id: page.instance_id(),
+            appid: self.appid.clone(),
+            resolved_path: resolved.path,
+            query: resolved.query,
+        })
     }
 
     pub fn notify_page_instance(
@@ -525,6 +508,7 @@ impl LxApp {
         match event {
             PageInstanceEvent::Mounted => {}
             PageInstanceEvent::Visible => {
+                self.tray_page_visibility(&page, true);
                 page.dispatch_lifecycle_event(crate::lifecycle::PageLifecycleEvent::OnShow);
                 page.mark_active();
             }
@@ -536,6 +520,7 @@ impl LxApp {
                     page.leave_view();
                 }
                 page.dispatch_lifecycle_event(crate::lifecycle::PageLifecycleEvent::OnHide);
+                self.tray_page_visibility(&page, false);
                 if matches!(reason, CloseReason::AppClosed) {
                     self.dispose_page_instance_internal(id, reason, false)?;
                 }
@@ -777,32 +762,43 @@ impl LxApp {
         PageInstance::new(self.appid.clone(), path.to_string(), self)
     }
 
+    pub(crate) async fn create_page_service(&self, page: &PageInstance) -> Result<(), String> {
+        let (ack_tx, ack_rx) = oneshot::channel();
+        self.executor
+            .create_page_svc_with_ack(
+                self.clone_arc(),
+                page.path(),
+                Some(page.instance_id_string()),
+                ack_tx,
+            )
+            .map_err(|e| e.to_string())?;
+        ack_rx
+            .await
+            .map_err(|e| format!("PageInstance service creation channel closed: {e}"))?
+            .map_err(|e| format!("PageInstance service creation failed: {e}"))
+    }
+
     fn start_page_instance(&self, page: &PageInstance) {
-        let lxapp_arc = self.clone_arc();
+        let app = self.clone_arc();
         page.start_webview(move |page| {
-            let lxapp_arc = lxapp_arc.clone();
-            let page_clone = page.clone();
+            let app = app.clone();
+            let page = page.clone();
             async move {
-                // Ensure PageSvc exists before loading HTML (for both regular and plugin pages)
-                let (ack_tx, ack_rx) = oneshot::channel::<Result<(), String>>();
-                lxapp_arc
-                    .executor
-                    .create_page_svc_with_ack(
-                        lxapp_arc.clone(),
-                        page_clone.path(),
-                        Some(page_clone.instance_id_string()),
-                        ack_tx,
-                    )
-                    .map_err(|e| e.to_string())?;
-
-                ack_rx
-                    .await
-                    .map_err(|e| format!("PageInstance service creation channel closed: {}", e))?
-                    .map_err(|e| format!("PageInstance service creation failed: {}", e))?;
-
-                page_clone
-                    .reload_view()
-                    .map_err(|e| format!("Failed to load HTML for page: {}", e))
+                page.wait_page_svc_ready().await?;
+                page.reload_view()
+                    .map_err(|e| format!("Failed to load HTML for page: {e}"))?;
+                if page.is_isolated() {
+                    app.notify_page_instance(&page.instance_id(), PageInstanceEvent::Mounted)
+                        .map_err(|e| format!("Failed to mount page instance: {e}"))?;
+                    // Isolated pages never get chrome through current_page().
+                    let revision = app.next_page_chrome_revision();
+                    if let Err(err) = app.publish_realized_page_chrome(&page, revision).await {
+                        warn!("Failed to publish isolated page chrome: {}", err)
+                            .with_appid(app.appid.clone())
+                            .with_path(page.path());
+                    }
+                }
+                Ok(())
             }
         });
     }
@@ -1727,6 +1723,30 @@ impl LxApp {
         let _ = self.appservice_notify(AppServiceEvent::OnFocusChange, Some(payload));
     }
 
+    /// Only the stack top can speak for the tray. Other windows have their own lifecycle.
+    pub(crate) fn tray_page_visibility(&self, page: &PageInstance, visible: bool) {
+        if page.is_isolated()
+            || !self.in_tray()
+            || !self
+                .current_page()
+                .is_ok_and(|top| top.instance_id() == page.instance_id())
+        {
+            return;
+        }
+        let (event, reason) = if visible {
+            (
+                AppServiceEvent::OnShow,
+                crate::lifecycle::AppServiceEventReason::Open,
+            )
+        } else {
+            (
+                AppServiceEvent::OnHide,
+                crate::lifecycle::AppServiceEventReason::SwitchAway,
+            )
+        };
+        let _ = self.tell_app_service(event, Some(reason.to_args()), false);
+    }
+
     /// `reveal`: the show a closing main sends the lxapp it leaves in front.
     ///
     /// A desktop main that comes in front where nobody can see it hears of it once it can be
@@ -1737,6 +1757,16 @@ impl LxApp {
         payload_json: Option<String>,
         reveal: bool,
     ) -> Result<(), lingxia_error::Error> {
+        // Opening the session releases navigation. Only the panel's own visibility shows it.
+        if matches!(event, AppServiceEvent::OnShow) && self.in_tray() {
+            let _turn = self.show_turn.lock().unwrap_or_else(|e| e.into_inner());
+            if !self.open_shown.load(Ordering::SeqCst) {
+                self.mark_hidden();
+            }
+            self.open_settled();
+            self.opening_moved.send_replace(());
+            return Ok(());
+        }
         if !matches!(event, AppServiceEvent::OnShow) || !self.is_desktop_main() {
             return self.tell_app_service(event, payload_json, reveal);
         }
@@ -1828,7 +1858,7 @@ impl LxApp {
         }
     }
 
-    fn tell_app_service(
+    pub(super) fn tell_app_service(
         &self,
         event: AppServiceEvent,
         mut payload_json: Option<String>,
@@ -2118,13 +2148,6 @@ impl NavCurrent {
     }
 }
 
-fn isolated_page_waits_for_page_service(logic_enabled: bool) -> bool {
-    // Shape C has no AppService or PageSvc. Its surface-owned View must load as
-    // soon as the WebView exists instead of waiting on a service that cannot be
-    // created.
-    logic_enabled
-}
-
 fn effective_page_instance_lifecycle(
     recorded: Option<PageInstanceLifecycleState>,
     current: bool,
@@ -2222,11 +2245,20 @@ impl LxApp {
         self.open_shown.store(false, Ordering::SeqCst);
     }
 
-    /// Another main took this lxapp's place in front of a desktop window.
-    pub(crate) fn leave_front(&self) {
+    // A main switch says nothing about the popover's visibility.
+    pub(crate) fn switch_away(&self) -> bool {
+        if self.in_tray() {
+            return false;
+        }
         let args = crate::lifecycle::AppServiceEventReason::SwitchAway.to_args();
         let _ = self.appservice_notify(AppServiceEvent::OnHide, Some(args));
-        crate::lxapp::notify_current_page_host_visibility(&self.appid, false);
+        true
+    }
+
+    pub(crate) fn leave_front(&self) {
+        if self.switch_away() {
+            crate::lxapp::notify_current_page_host_visibility(&self.appid, false);
+        }
     }
 
     /// Keeps the show of a desktop main's page for after the lxapp's own: an author sets state in
@@ -2347,8 +2379,7 @@ mod host_focus_tests {
 mod tests {
     use super::{
         Leave, PAGE_STACK_MAX, PageInstanceLifecycleState, effective_page_instance_lifecycle,
-        find_matching_page_path, isolated_page_waits_for_page_service, leave_outcome,
-        validate_navigation_stack,
+        find_matching_page_path, leave_outcome, validate_navigation_stack,
     };
     use crate::NavigationType;
 
@@ -2405,12 +2436,6 @@ mod tests {
             effective_page_instance_lifecycle(None, false, "onReady", true),
             "mounted"
         );
-    }
-
-    #[test]
-    fn logic_disabled_isolated_page_does_not_wait_for_page_service() {
-        assert!(!isolated_page_waits_for_page_service(false));
-        assert!(isolated_page_waits_for_page_service(true));
     }
 
     fn navigation_reason(error: lingxia_error::Error) -> String {

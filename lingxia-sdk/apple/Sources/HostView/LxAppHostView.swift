@@ -389,6 +389,13 @@ public final class LxAppHostView: LxAppPlatformView {
         )
     }
 
+    func isMounted(sessionId: UInt64, pageInstanceId: String) -> Bool {
+        guard mountedSession?.id.rawValue == sessionId,
+              case .string(let id)? = mountedSession?.userInfo["pageInstanceId"],
+              id == pageInstanceId else { return false }
+        return webView?.superview === self || gpuView?.superview === self
+    }
+
     /// Unmount the current session from this host view.
     public func unmount(reason: String = "programmatic") {
         if case .string(let pageInstanceId)? = mountedSession?.userInfo["pageInstanceId"] {
@@ -406,6 +413,8 @@ public final class LxAppHostView: LxAppPlatformView {
         webView?.removeFromSuperview()
         webView = nil
         #endif
+        gpuView?.removeFromSuperview()
+        gpuView = nil
         mountedSession = nil
         appId = nil
         currentPath = nil

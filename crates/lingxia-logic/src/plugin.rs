@@ -322,7 +322,7 @@ pub(crate) fn plugin_namespace(ctx: &JSContext, scope: &LxPluginScope) -> JSResu
                                 .height_ratio(height_ratio)
                                 .interaction(interaction);
                                 let opened = lxapp
-                                    .open_surface_with_chrome(request, chrome)
+                                    .open_surface_from_logic(request, chrome)
                                     .map_err(js_error)?;
                                 let surface_id = opened.id.clone();
                                 if let Some(page_instance_id) = opened.page_instance_id.as_deref() {

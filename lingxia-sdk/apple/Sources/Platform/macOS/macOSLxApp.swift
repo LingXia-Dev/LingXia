@@ -277,6 +277,9 @@ extension macOSLxApp {
         pageInstanceId: String,
         sessionId: UInt64
     ) {
+        if LxAppMacAppUIRuntime.active?.presentInIndependentPanel(
+            appId: appId, path: path, pageInstanceId: pageInstanceId, openingSession: sessionId
+        ) == true { return }
         if let s = Self.activeShell() {
             s.openLxApp(appId: appId, path: path, pageInstanceId: pageInstanceId, sessionId: sessionId)
             // Restart and self-close also land here; only the explicit
@@ -299,6 +302,9 @@ extension macOSLxApp {
         pageInstanceId: String?,
         animationType: LxAppAnimation
     ) {
+        if LxAppMacAppUIRuntime.active?.presentInIndependentPanel(
+            appId: appId, path: path, pageInstanceId: pageInstanceId, animation: animationType
+        ) == true { return }
         // An aside lxapp navigates inside its own panel: the main (and a
         // browser covering it) stays as it is.
         if let s = Self.activeShell(),

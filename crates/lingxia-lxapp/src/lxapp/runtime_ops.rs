@@ -382,15 +382,7 @@ pub fn create_page_instance(
 ) -> Result<CreatedPageInstance, lingxia_error::Error> {
     let app = super::runtime_registry::try_get(&req.appid)
         .ok_or_else(|| lingxia_error::Error::not_found(req.appid.clone()))?;
-    let isolated = matches!(req.owner, PageOwner::Page(_));
-    app.create_page_instance_for_host(
-        req.owner,
-        req.target,
-        req.query,
-        req.surface,
-        isolated,
-        req.named_by,
-    )
+    app.create_page_instance_for_host(req.owner, req.target, req.query, req.surface, req.named_by)
 }
 
 pub fn notify_page_instance(
@@ -497,7 +489,8 @@ pub(crate) fn tell_host_seen(appid: Option<&str>, seen: bool) {
         .collect();
     for app in apps {
         let named = appid == Some(app.appid.as_str());
-        let moves = (app.moves_with_host(seen) && !app.is_desktop_main()) || named;
+        let moves =
+            !app.in_tray() && ((app.moves_with_host(seen) && !app.is_desktop_main()) || named);
         if !seen {
             app.move_pages_with_host(false, moves);
         }
@@ -599,6 +592,9 @@ fn notify_selected_page_host_visibility(
         return Ok(false);
     }
     let page = select(&app)?;
+    if visible {
+        app.tray_page_visibility(&page, true);
+    }
     if app.holds_page_show(&page, visible) {
         return Ok(true);
     }
@@ -609,6 +605,8 @@ fn notify_selected_page_host_visibility(
     });
     if visible {
         page.mark_active();
+    } else {
+        app.tray_page_visibility(&page, false);
     }
     Ok(true)
 }

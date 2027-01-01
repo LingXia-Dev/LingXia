@@ -111,6 +111,9 @@ mod tray_badge;
 mod tray_icon;
 #[cfg(all(target_os = "windows", feature = "host-api"))]
 pub mod window_host;
+#[cfg(all(test, not(all(target_os = "windows", feature = "host-api"))))]
+#[path = "window_host/workspace.rs"]
+mod workspace;
 
 #[cfg(all(target_os = "windows", feature = "components"))]
 pub use app_menu::{
@@ -586,16 +589,20 @@ pub fn start_default_host(app: WindowsApp) -> Result<WindowsHost> {
                     };
                     Some(mounted)
                 }
-                None => match open_exclusive_tray_float(&asset_dir, configured_lxapp) {
-                    Ok(Some(app_id)) => Some(MountedContent::LxApp(app_id)),
-                    Ok(None) => {
-                        if configured_lxapp.is_some() {
-                            lingxia::windows::launch_home_control_logic()?;
-                        }
-                        None
+                None => {
+                    let tray = tray_icon::popover_app_id();
+                    if let Some(appid) = tray
+                        && let Err(error) = open_home_app_target(appid, None, None)
+                    {
+                        #[cfg(feature = "shell-chrome")]
+                        shell::set_shell_owner_app_id(&owner);
+                        log::error!("Failed to open tray app {appid}: {error}");
                     }
-                    Err(error) => return Err(WindowsHostError::OpenLxApp(error)),
-                },
+                    if configured_lxapp.is_some() && configured_lxapp != tray {
+                        lingxia::windows::launch_home_control_logic()?;
+                    }
+                    None
+                }
             }
         }
         WindowsContent::Browser(url) => {
@@ -604,66 +611,6 @@ pub fn start_default_host(app: WindowsApp) -> Result<WindowsHost> {
         }
     };
     Ok(WindowsHost { runtime, content })
-}
-
-/// Exclusive tray apps have no `role: main`. Still mount the float so the
-/// host has a page (devtools / native routes) and then hide the window.
-#[cfg(all(target_os = "windows", feature = "runtime"))]
-fn open_exclusive_tray_float(
-    asset_dir: &Path,
-    configured_lxapp: Option<&str>,
-) -> std::result::Result<Option<String>, String> {
-    let ui_path = asset_dir.join("ui.json");
-    let Ok(text) = std::fs::read_to_string(&ui_path) else {
-        return Ok(None);
-    };
-    let ui: serde_json::Value = serde_json::from_str(&text).map_err(|error| error.to_string())?;
-    let Some(surface) = ui
-        .get("surfaces")
-        .and_then(serde_json::Value::as_array)
-        .and_then(|surfaces| {
-            surfaces.iter().find(|surface| {
-                surface.get("role").and_then(serde_json::Value::as_str) == Some("float")
-                    && surface.get("anchor").and_then(serde_json::Value::as_str)
-                        == Some("activator")
-            })
-        })
-    else {
-        return Ok(None);
-    };
-    let content = surface
-        .get("content")
-        .and_then(serde_json::Value::as_object)
-        .ok_or_else(|| "tray float has no content".to_string())?;
-    let app_id = content
-        .get("appId")
-        .and_then(serde_json::Value::as_str)
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .or(configured_lxapp)
-        .ok_or_else(|| "tray float has no lxapp".to_string())?
-        .to_string();
-    let page = content
-        .get("page")
-        .and_then(serde_json::Value::as_str)
-        .map(str::trim)
-        .filter(|value| !value.is_empty());
-    let query = content.get("query");
-    if let Some(size) = surface.get("size")
-        && let (Some(width), Some(height)) = (
-            size.get("width").and_then(serde_json::Value::as_i64),
-            size.get("height").and_then(serde_json::Value::as_i64),
-        )
-        && width > 0
-        && height > 0
-    {
-        lingxia::windows::set_default_window_size(width as i32, height as i32);
-    }
-    open_home_app_target(&app_id, page, query)?;
-    if let Some(window) = window_host::primary_host_window_handle() {
-        let _ = window_host::hide_host_window(window);
-    }
-    Ok(Some(app_id))
 }
 
 #[cfg(all(target_os = "windows", feature = "shell-chrome"))]

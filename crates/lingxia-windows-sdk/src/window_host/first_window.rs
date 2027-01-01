@@ -101,6 +101,11 @@ pub(super) fn show_host(
     host: HWND,
     show: impl FnOnce() -> StdResult<()>,
 ) -> StdResult<bool> {
+    #[cfg(feature = "runtime")]
+    if is_tray_popover(host) {
+        crate::tray_icon::popover_ready(hwnd_handle(host), webtag.key());
+        return Ok(false);
+    }
     if waits(webtag, host) {
         return Ok(false);
     }
@@ -211,7 +216,10 @@ pub(crate) fn reveal() {
     DRAWN.store(true, Ordering::Release);
     if !OVER.swap(true, Ordering::AcqRel) {
         come_up();
-    } else if let Some(host) = primary_host_window_except(None).map(hwnd_handle) {
+    } else if let Some(host) = primary_host_window_except(None)
+        .filter(|hwnd| !is_tray_popover(*hwnd))
+        .map(hwnd_handle)
+    {
         // The limit came first and left the cover out of sight.
         let _ = post_to_window_thread(
             host,
@@ -222,10 +230,12 @@ pub(crate) fn reveal() {
 
 #[cfg(feature = "runtime")]
 fn come_up() {
-    let mut hosts = hosts_out_of_sight().clone();
-    if hosts.is_empty() {
-        hosts.extend(primary_host_window_except(None).map(hwnd_handle));
-    }
+    let held = hosts_out_of_sight().clone();
+    let hosts = rules::launch_hosts(
+        held,
+        || primary_host_window_except(None).map(hwnd_handle),
+        TRAY_POPOVER_HWND.load(Ordering::Relaxed),
+    );
     for host in hosts {
         let _ = post_to_window_thread(
             host,

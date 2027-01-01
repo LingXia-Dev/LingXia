@@ -292,12 +292,16 @@ pub mod __private {
     }
 
     pub fn declare_home_start(home: &crate::LxApp, options: &crate::LxAppStartupOptions) {
-        match options.resolved_url(home) {
-            Ok(url) => home.set_declared_start(url),
-            Err(error) => {
-                crate::warn!("Invalid declared home page: {error}");
-            }
-        }
+        declare_start(&home.platform, &home.appid, options);
+    }
+
+    /// The lxapp may be installed later.
+    pub fn declare_start(
+        platform: &std::sync::Arc<lingxia_platform::Platform>,
+        appid: &str,
+        options: &crate::LxAppStartupOptions,
+    ) {
+        crate::lxapp::declare_start(platform, appid, options.clone());
     }
 }
 

@@ -134,9 +134,25 @@ impl WindowsShell for SdkShell {
     }
 
     fn activate_main(&self, appid: &str, newly_shown: bool) {
+        #[cfg(feature = "runtime")]
+        if crate::tray_icon::restore_popover(appid) {
+            return;
+        }
         #[cfg(feature = "shell-chrome")]
         if self.chrome() {
             crate::shell::request_lxapp_main_activation(appid, newly_shown);
+            return;
+        }
+        // Without chrome no layout pass moves the page out of the popover.
+        #[cfg(feature = "runtime")]
+        if crate::tray_icon::popover_app_id() == Some(appid)
+            && !crate::window_host::has_main_on_screen(appid)
+            && let Some(page) = lxapp::try_get(appid).and_then(|app| app.current_page().ok())
+        {
+            if let Err(error) = crate::window_host::present_webview_in_active_group(&page.webtag())
+            {
+                log::warn!("Failed to present main for {appid}: {error}");
+            }
             return;
         }
         let _ = appid;
