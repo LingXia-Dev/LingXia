@@ -9,7 +9,7 @@ use oxc_allocator::Allocator;
 use oxc_ast::ast::{
     CallExpression, ExportAllDeclaration, ExportFromDeclaration, Expression, ImportDeclaration,
     ImportDeclarationSpecifier, ImportExpression, JSXAttributeItem, JSXAttributeName,
-    JSXAttributeValue, JSXElementName, JSXOpeningElement, ModuleExportName,
+    JSXAttributeValue, JSXElementName, JSXOpeningElement, ModuleExportName, StaticMemberExpression,
 };
 use oxc_ast_visit::{Visit, walk};
 use oxc_parser::Parser;
@@ -48,9 +48,9 @@ pub(crate) fn webview_use(root: &Path) -> Result<Option<String>> {
 /// The first `file:line` of each use of what a host without the GPU renderer cannot show.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct GpuUse {
-    /// A `<canvas context="webgpu">`.
+    /// A `<canvas context="webgpu">`, or code reading `navigator.gpu`.
     pub webgpu: Option<String>,
-    /// A `<video>`.
+    /// A `<video>`, or a kit's `VideoPlayer`.
     pub video: Option<String>,
     /// A `page.videoStream()`, which a `<video>` plays.
     pub video_stream: Option<String>,
@@ -228,6 +228,15 @@ impl<'a> Visit<'a> for Finder {
         walk::walk_call_expression(self, call);
     }
 
+    fn visit_static_member_expression(&mut self, it: &StaticMemberExpression<'a>) {
+        if it.property.name == "gpu"
+            && matches!(&it.object, Expression::Identifier(object) if object.name == "navigator")
+        {
+            self.webgpu.get_or_insert(it.span.start);
+        }
+        walk::walk_static_member_expression(self, it);
+    }
+
     fn visit_jsx_opening_element(&mut self, it: &JSXOpeningElement<'a>) {
         if let JSXElementName::Identifier(name) = &it.name {
             let found = match name.name.as_str() {
@@ -296,6 +305,9 @@ impl<'a> Visit<'a> for Finder {
                         || (imported == "WebView" && from != "@lingxia/view");
                     if shows {
                         self.webview.get_or_insert(specifier.span.start);
+                    }
+                    if imported == "useVideo" || imported == "VideoPlayer" {
+                        self.video.get_or_insert(specifier.span.start);
                     }
                 }
             }
@@ -504,5 +516,25 @@ mod tests {
             ),
         ]);
         assert_eq!(gpu_use(dir.path()), GpuUse::default(), "a WebView page");
+
+        let dir = lxapp(&[
+            MANIFEST,
+            (
+                "pages/home/index.tsx",
+                "import { VideoPlayer } from 'liuli';\nimport { draw } from './draw';\nexport function render() { return <page><VideoPlayer src=\"a.mp4\"/></page>; }",
+            ),
+            (
+                "pages/home/draw.ts",
+                "export const draw = () => navigator.gpu.requestAdapter();",
+            ),
+        ]);
+        assert_eq!(
+            gpu_use(dir.path()),
+            GpuUse {
+                webgpu: Some("pages/home/draw.ts:1".to_string()),
+                video: Some("pages/home/index.tsx:1".to_string()),
+                video_stream: None,
+            }
+        );
     }
 }

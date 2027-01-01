@@ -253,7 +253,12 @@ pub(crate) fn prepare_configured_host_assets_with_pairing(
     let host_assets = config.assets.as_ref().map(|dir| project_root.join(dir));
 
     for platform in platforms {
-        let terminal = config.terminal_enabled(platform.as_str());
+        // Phones ignore the flag, and iOS may share its package, and this file, with macOS.
+        let terminal = match platform.as_str() {
+            "android" | "harmony" => true,
+            "ios" => config.terminal_enabled("macos"),
+            desktop => config.terminal_enabled(desktop),
+        };
         let mut app_json = app_json.clone();
         if !terminal && config.capabilities.as_ref().is_some_and(|c| c.terminal) {
             let mut value: serde_json::Value = serde_json::from_str(&app_json)?;

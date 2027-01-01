@@ -312,6 +312,16 @@ pub(super) fn warn_missing_gpu(
         .map(|platform| platform.as_str())
         .filter(|platform| config.leaves_out_gpu(platform))
         .collect();
+    let terminal = config.capabilities.as_ref().is_some_and(|c| c.terminal);
+    for platform in platforms.iter().filter(|_| terminal) {
+        if matches!(*platform, "macos" | "windows") {
+            eprintln!(
+                "{}: capabilities.terminal is left out of {platform}, which builds without the GPU \
+                 renderer the terminal needs; see {platform}.gpu in {HOST_CONFIG_FILE}",
+                "warning".yellow().bold()
+            );
+        }
+    }
     let Some(resources) = config.resources.as_ref().filter(|_| !platforms.is_empty()) else {
         return;
     };
