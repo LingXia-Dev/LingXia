@@ -1038,10 +1038,10 @@ jobs:
         if: matrix.suite == 'runtime'
         shell: bash
         run: |
-          bash scripts/ci/cargo-test-required.sh -p lingxia-webview --lib windows_document::tests
-          bash scripts/ci/cargo-test-required.sh -p lingxia-webview --lib windows::cancelled::tests
-          cargo test -p lingxia-webview --test cancelled_navigation
-          bash scripts/ci/cargo-test-required.sh -p lingxia-webview --lib windows::controller::tests::document_messages_enqueue_without_reply_wait_and_preserve_fifo
+          bash scripts/ci/cargo-test-required.sh -p lingxia-webview --features webview2 --lib windows_document::tests
+          bash scripts/ci/cargo-test-required.sh -p lingxia-webview --features webview2 --lib windows::cancelled::tests
+          cargo test -p lingxia-webview --features webview2 --test cancelled_navigation
+          bash scripts/ci/cargo-test-required.sh -p lingxia-webview --features webview2 --lib windows::controller::tests::document_messages_enqueue_without_reply_wait_and_preserve_fifo
           # Aside layout bookkeeping the Windows host relies on: the one-wait-
           # per-surface registry, the plan ordering rule, and the Windows-only
           # surface tests (aside retargeting, focus transitions).

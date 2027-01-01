@@ -56,7 +56,7 @@ job_has_text rust-windows-target 'windows::controller::tests::document_messages_
   exit 1
 }
 
-job_has_text rust-windows-target 'cargo-test-required.sh -p lingxia-webview --lib windows_document::tests' || {
+job_has_text rust-windows-target 'cargo-test-required.sh -p lingxia-webview --features webview2 --lib windows_document::tests' || {
   echo "Windows document gate must require a nonempty suite at its current module path" >&2
   exit 1
 }
