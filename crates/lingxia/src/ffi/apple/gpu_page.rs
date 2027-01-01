@@ -253,6 +253,10 @@ mod bridge {
         #[swift_bridge(swift_name = "gpuPageRender")]
         fn gpu_page_render(token: i64, rebuild: bool);
 
+        // The layer no longer holds the page's frame: nothing of it shows until the next one.
+        #[swift_bridge(swift_name = "gpuPageFrameLost")]
+        fn gpu_page_frame_lost(token: i64);
+
         // The presented frame's node `identity` as frame-contract `Node` JSON; empty when gone.
         #[swift_bridge(swift_name = "gpuPageNode")]
         fn gpu_page_node(token: i64, identity: &str) -> String;
@@ -1216,6 +1220,10 @@ fn gpu_page_render(token: i64, rebuild: bool) {
             page.host().redraw()
         }
     });
+}
+
+fn gpu_page_frame_lost(token: i64) {
+    with_page(token, |page| page.host().surface_changed());
 }
 
 fn gpu_page_node(token: i64, identity: &str) -> String {

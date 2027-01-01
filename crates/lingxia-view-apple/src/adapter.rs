@@ -366,6 +366,7 @@ fn rasterize(host: &WeakViewHost<AppleAdapter>, display: DisplayList, generation
                 return Ok(false);
             };
             let adapter = host.adapter();
+            crate::mark_present_turn();
             Ok(adapter.following.show(change, |change| {
                 adapter.shell.present_pixels(adapter.token, &change)
             }))

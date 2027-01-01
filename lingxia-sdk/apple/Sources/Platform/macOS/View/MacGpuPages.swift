@@ -98,6 +98,8 @@ final class GpuPageView: NSView {
     private lazy var cpuPresenter = GpuCpuSurfacePresenter()
     /// Set when a hidden overlay releases its CPU surfaces so re-showing forces a redraw.
     private var cpuNeedsRedraw = false
+    /// The layer's CPU frame is gone, and the next has not come yet.
+    private var cpuFrameLost = false
     /// The layer shows a `CGImage` of a CPU frame `cpuPresenter` could not take.
     private var showsCpuImage = false
 
@@ -310,10 +312,7 @@ final class GpuPageView: NSView {
         gpuPageSetVisible(token, visible)
         if visible {
             let reclaimed = cpuPresenter.setHidden(false)
-            if reclaimed || cpuNeedsRedraw {
-                cpuNeedsRedraw = false
-                gpuPageRender(token, false)
-            }
+            if reclaimed || cpuNeedsRedraw { loseCpuFrame() }
         }
     }
 
@@ -415,7 +414,7 @@ final class GpuPageView: NSView {
         onRevealed = then
         revealsBlank = orBlank
         // The core may answer at once, re-entering `revealed` from this call.
-        gpuPageReveal(token, true)
+        gpuPageReveal(token, !cpuFrameLost)
     }
 
     func revealed(blank: Bool) {
@@ -462,6 +461,12 @@ final class GpuPageView: NSView {
         gpuPageTrim(token)
     }
 
+    private func loseCpuFrame() {
+        cpuNeedsRedraw = false
+        cpuFrameLost = true
+        gpuPageFrameLost(token)
+    }
+
     /// An overlay's window was ordered in, or its parent's occlusion changed.
     func overlayVisibilityChanged() {
         visibilityChanged()
@@ -487,10 +492,7 @@ final class GpuPageView: NSView {
             cpuPresenter.setHidden(true)
         } else {
             let reclaimed = cpuPresenter.setOccluded(!visible)
-            if reclaimed || cpuNeedsRedraw {
-                cpuNeedsRedraw = false
-                gpuPageRender(token, false)
-            }
+            if reclaimed || cpuNeedsRedraw { loseCpuFrame() }
         }
         if !shown, attached, !keepsPresenterHidden {
             // Shown again, the page shows this until its new surface presents.
@@ -1067,6 +1069,7 @@ final class GpuPageView: NSView {
             pixels: pixels, length: length, area: area, width: width, height: height, on: layer)
         {
             cpuNeedsRedraw = false
+            cpuFrameLost = false
             showsCpuImage = false
             // A page off screen still draws the frame it returns to.
             if window == nil || isHiddenOrHasHiddenAncestor { cpuPresenter.setHidden(true) }
@@ -1086,6 +1089,7 @@ final class GpuPageView: NSView {
         layer.contents = image
         showsCpuImage = true
         cpuNeedsRedraw = false
+        cpuFrameLost = false
         return true
     }
 }

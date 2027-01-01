@@ -109,6 +109,8 @@ final class GpuPageView: UIView {
     private lazy var cpuPresenter = GpuCpuSurfacePresenter()
     /// Set when a hidden overlay clears its CPU surfaces so re-showing forces a redraw.
     private var cpuNeedsRedraw = false
+    /// The layer's CPU frame is gone, and the next has not come yet.
+    private var cpuFrameLost = false
     /// The layer shows a `CGImage` of a CPU frame `cpuPresenter` could not take.
     private var showsCpuImage = false
     /// The colours the page asks its host to paint around it; nil before its first frame.
@@ -303,7 +305,7 @@ final class GpuPageView: UIView {
     func reveal(then: @escaping @MainActor () -> Void) {
         onRevealed = then
         // The core may answer at once, re-entering `revealed` from this call.
-        gpuPageReveal(token, true)
+        gpuPageReveal(token, !cpuFrameLost)
     }
 
     func revealed() {
@@ -337,8 +339,13 @@ final class GpuPageView: UIView {
 
     func redrawCpuIfNeeded() {
         guard cpuNeedsRedraw else { return }
+        loseCpuFrame()
+    }
+
+    private func loseCpuFrame() {
         cpuNeedsRedraw = false
-        gpuPageRender(token, false)
+        cpuFrameLost = true
+        gpuPageFrameLost(token)
     }
 
     /// Off screen and not kept: drop the layer's drawables (or CPU `CGImage`); the next attach
@@ -384,7 +391,7 @@ final class GpuPageView: UIView {
 
     @objc private func resume() {
         if window != nil, !isHidden, cpuPresenter.setHidden(false), cover == nil {
-            gpuPageRender(token, false)
+            loseCpuFrame()
         }
         report()
     }
@@ -498,7 +505,7 @@ final class GpuPageView: UIView {
         let visible = window != nil && !isHidden
         gpuPageSetVisible(token, visible)
         if visible, cpuPresenter.setHidden(false), cover == nil {
-            gpuPageRender(token, false)
+            loseCpuFrame()
         }
         armCover()
     }
@@ -1425,6 +1432,7 @@ final class GpuPageView: UIView {
             pixels: pixels, length: length, area: area, width: width, height: height, on: layer)
         {
             cpuNeedsRedraw = false
+            cpuFrameLost = false
             showsCpuImage = false
             // A page off screen still draws the frame it returns to.
             if window == nil || isHidden { cpuPresenter.setHidden(true) }
@@ -1444,6 +1452,7 @@ final class GpuPageView: UIView {
         layer.contents = image
         showsCpuImage = true
         cpuNeedsRedraw = false
+        cpuFrameLost = false
         return true
     }
 }
