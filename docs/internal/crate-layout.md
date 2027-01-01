@@ -98,8 +98,9 @@ Names omit the `lingxia-` prefix.
   behind a native XComponent node, Vulkan presentation with a CPU
   fallback, the accessibility provider and the input method.
 - `view-windows`: the Windows adapter for `view`: a View host per GPU page on
-  its own UI thread, its child window (input, CPU frames through GDI), wgpu
-  presentation on that window and the DWM vsync source.
+  its own UI thread, its child window (input, CPU frames through GDI, or
+  DirectComposition while the page holds a `<webview>`), wgpu presentation on
+  that window and the DWM vsync source.
 - `logic`: the JavaScript (Logic) runtime.
 - `service`: service APIs shared by JS bindings, shell and facade.
 - `media`: media playback and streaming contracts.

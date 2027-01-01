@@ -190,10 +190,10 @@ permission when called and need no entry here.
 
 - `notifications` — `lx.host.notification`
   and, on iOS/Harmony, push tokens. Declaring never prompts.
-- `webview` — WebView pages and the View `<webview>`; off, the app carries no WebView
-  backend on any platform (including `webview2-com` and the NSIS WebView2 Runtime bootstrapper
-  on Windows). WebView pages require it. For an optional embed, check `lx.supports('webview')`
-  in the page's Logic file and only mount the element when supported. Required by `browser`.
+- `webview` — WebView pages and the View `<webview>`; off, the app carries no web engine, and a
+  build whose lxapps use either fails. For an optional embed, call `lx.supports('webview')` in the
+  page's Logic file and mount the element only when true: that page is then allowed. Required by
+  `browser`.
 - `browser` — the in-app browser; see [`browser`](#browser).
 - `terminal` — the built-in terminal (desktop); required by `native: terminal` and by
   [`terminal`](#terminal). Setting `macos.gpu: false` or `windows.gpu: false` disables the
@@ -305,21 +305,23 @@ A campaign screen after launch: [Launch screen](../native/splash.md).
   Optional `gpu: false` (default `true`) compiles out the GPU renderer for a
   smaller CPU-only build.
 
-With `gpu: false` on any platform (`macos`, `windows`, `ios`, `harmony`, or
-CPU-only `android` ABIs), glass is always solid, and WebGPU and `<video>` are
-unavailable (`android` still plays video files, not pushed streams); WebView pages
-and `<webview>` work. The build warns about pages that use either. Handle it
-there: `requestAdapter()` resolves to null, and the video reports `E_NOT_SUPPORTED`
-to `onError`. On desktop `lx.media.preview` of videos only rejects with it too. With the GPU renderer built in, a device
-whose GPU fails draws on the CPU by itself. For lightweight apps (such as tray
-apps), leaving `capabilities.webview` off is also recommended (the CLI does not
-auto-couple `gpu` with `webview`).
-
 `executableName` selects a build target, never a display name. Omit it for a
 single executable; Windows also respects Cargo `default-run`. Ambiguous builds
 require an explicit selection. Product launcher names follow the system language.
 
 Microsoft Store identity mapping: [Distribution](../cli/distribution.md#microsoft-store).
+
+### Without the GPU renderer
+
+`gpu: false` under any platform (`android` also takes the ABIs to keep the GPU for) makes a smaller app whose
+pages the CPU draws. Everything in a page works but [what needs a GPU](../lxapp/gpu/authoring.md#without-a-gpu):
+glass is solid, `requestAdapter()` resolves to null and `<video>` fails with `E_NOT_SUPPORTED` (Android plays
+files, not pushed streams). The build names the pages that use the last two in lxapps bundled by `path`. On desktop, `lx.media.preview` of
+videos alone rejects with the same code, and the [terminal](#terminal) is left out.
+
+With the GPU renderer built in, a device whose GPU fails draws on the CPU by itself, so handle the same cases.
+
+`gpu` and `capabilities.webview` are independent: a tray app or the like can turn both off.
 
 ## Surfaces
 

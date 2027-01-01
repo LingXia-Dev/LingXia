@@ -761,12 +761,13 @@ display-link vsync, native IME/text editing, accessibility, and host chrome); th
 reached through the `swift-bridge` FFI in the `lingxia` crate's Apple bridge.
 When a page leaves its window, Apple trims transient targets and parks the surface at 1×1 while
 retaining scene and image caches.
+CPU frames are written into `IOSurface`s the layer shows, only where a frame changed.
 
 ### HarmonyOS
 
 `lingxia-view-harmony` implements the adapter traits over OHOS N-API and ArkUI (`XComponent`
 native window presentation, vsync, IME, and accessibility). Pages present on Vulkan; a resize
-reaches the swapchain at the next frame.
+reaches the swapchain at the next frame. CPU frames go into the native window's own buffers.
 On Vulkan a video frame is drawn from the decoder's image into an `OH_NativeBuffer` in a
 private EGL context and imported through `VK_OHOS_external_memory`. HarmonyOS surfaces
 retain their last rendered frame while hidden.

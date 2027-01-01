@@ -90,7 +90,7 @@ test('pulling the list refreshes it once', { start: { page: 'feed' } }, async (t
   `t.app.view.advanceFrames(count, deltaMs)`. `t.app.view.settled()` waits until
   no frame presents for 500 ms.
 
-`t.app.metrics({ windowMs? })` reports GPU frame pacing (p50/p95/p99,
+`t.app.metrics({ windowMs? })` reports frame pacing (p50/p95/p99,
 `dropped`, `jank`, `inputToPresent`, `firstPresentMs`, …); `t.app.hud(true)`
 draws it over the page. In View code, `measureFrames(ms)` from `@lingxia/view`
 resolves with the same numbers for a window it opens now: for an in-app meter,

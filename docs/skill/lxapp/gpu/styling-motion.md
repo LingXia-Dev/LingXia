@@ -37,7 +37,7 @@ Classes, style keys and what each refuses: `lingxia api class <family>` (`lingxi
   text-on-accent` for the one primary action. Add no `bg-*`: it covers the glass (`VIEW_GLASS`).
 - Liuli: `variant="glass"` or `"glass-prominent"` on `Button`, `IconButton`, `ButtonGroup`; `glass` on `TopBar`, `Dialog`,
   `Popover`, `SearchField`. In a glass `TopBar` leave out the buttons' `variant`.
-- `glass-merge` on a parent `<view>` without glass or a background of its own joins neighboring glass controls. The device may draw any glass solid: check labels,
+- `glass-merge` on a parent `<view>` without glass or a background of its own joins neighboring glass controls. The device may draw any glass solid, and a page drawn on the CPU always does: check labels,
   focus and selection in both looks (`environment({ glass })` in a test).
 
 ## Theme
@@ -73,7 +73,7 @@ Classes, style keys and what each refuses: `lingxia api class <family>` (`lingxi
 
 ## Low-end devices
 
-Without Vulkan, as on TV boxes and old 32-bit phones, the CPU draws every pixel that changes: a frame at
+[Without a GPU](./authoring.md#without-a-gpu), as on TV boxes, old 32-bit phones and any `gpu: false` build, the CPU draws every pixel that changes: a frame at
 60 fps has 16 ms. Only what moves, or lies over or under it, is drawn again, so cost counts while scrolling
 and animating. Measured on a 1 GHz Cortex-A53 TV, ms a frame for a box covering most of a 1080p screen:
 
