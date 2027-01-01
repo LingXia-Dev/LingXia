@@ -1466,6 +1466,7 @@ name = "lingxia-view"
 version = "0.41.0"
 dependencies = [
  "fontique",
+ "icu_segmenter",
  "image",
  "kurbo",
  "libc",

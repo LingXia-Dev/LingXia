@@ -3065,6 +3065,7 @@ dependencies = [
  "block2",
  "fontique",
  "glifo",
+ "icu_segmenter",
  "image",
  "kurbo",
  "libc",

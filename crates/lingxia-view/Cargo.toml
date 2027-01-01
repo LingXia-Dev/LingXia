@@ -44,6 +44,8 @@ taffy = { workspace = true }
 skrifa = { workspace = true }
 memmap2 = { workspace = true }
 kurbo = { workspace = true }
+# Where a character ends, as parley has it.
+icu_segmenter = { version = "2.3", default-features = false, features = ["compiled_data"] }
 peniko = { workspace = true }
 # Canvas drawings only: their blend modes and filter layers are beyond the page raster.
 vello_cpu = { workspace = true }

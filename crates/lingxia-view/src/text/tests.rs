@@ -600,6 +600,33 @@ mod text_overflow {
         );
     }
 
+    /// A consonant and its vowel sign are two glyphs and one character, also without a font.
+    #[test]
+    fn a_cut_keeps_characters_whole() {
+        let mut lengths = std::collections::HashSet::new();
+        for width in 40..120 {
+            let display = Renderer::default()
+                .layout(
+                    &text(
+                        &"\u{915}\u{93e}".repeat(20),
+                        &[
+                            (field::WIDTH, json!(width)),
+                            (field::WHITE_SPACE, json!("nowrap")),
+                            (field::TEXT_OVERFLOW, json!("ellipsis")),
+                        ],
+                    ),
+                    200,
+                    200,
+                    1.0,
+                )
+                .unwrap();
+            let shown = painted_glyphs(&display) - 1;
+            assert_eq!(shown % 2, 0, "{shown} glyphs in {width}");
+            lengths.insert(shown);
+        }
+        assert!(lengths.len() > 2, "{lengths:?}");
+    }
+
     /// A centered `max-w-full` pill whose value is `min-w-0 grow truncate` stays inside the padded parent;
     /// without the max width it sizes to its min-content, the full nowrap text, as in CSS.
     #[test]

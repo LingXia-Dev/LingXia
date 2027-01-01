@@ -730,7 +730,11 @@ impl Renderer {
             if fits(&mut self.text_cache, &mut whole) {
                 break 'cut None;
             }
-            let ends: Vec<usize> = text.char_indices().map(|(at, _)| at).collect();
+            // Where a character as a reader counts them ends: never inside an emoji or an accent.
+            let mut ends: Vec<usize> = icu_segmenter::GraphemeClusterSegmenter::new()
+                .segment_str(text)
+                .collect();
+            ends.pop();
             // Prefixes of `k` characters for k < count; the whole text is known not to fit.
             let (mut low, mut high) = (0, ends.len().saturating_sub(1));
             let mut best = self.shape_inner(record, style, "\u{2026}", &clipped(0, 3), false)?;
