@@ -249,6 +249,7 @@ struct State {
 /// [`FakePlatform::calls`], script it with [`FakePlatform::fail`].
 #[derive(Clone)]
 pub struct FakePlatform {
+    pub(crate) sensors: crate::sensors::SensorHub,
     data_dir: PathBuf,
     cache_dir: PathBuf,
     asset_dir: PathBuf,
@@ -296,6 +297,7 @@ impl FakePlatform {
             cache_dir: cache_dir.into(),
             locale: locale.into(),
             caps: Self::phone_capabilities(),
+            sensors: Default::default(),
             state: Arc::default(),
         }
     }
