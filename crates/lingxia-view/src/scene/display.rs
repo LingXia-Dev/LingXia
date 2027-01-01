@@ -235,7 +235,6 @@ impl DisplayList {
     }
 
     /// Exchanges the raster with the device's; twice restores it.
-    #[cfg(feature = "gpu")]
     pub(crate) fn swap_raster(&mut self) {
         if let Some(other) = self.device_raster.as_mut() {
             let current = (self.width, self.height, self.scale);

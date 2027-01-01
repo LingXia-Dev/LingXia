@@ -1516,7 +1516,7 @@ impl Page {
                 .ok_or("VIEW_SURFACE: the render thread did not answer")?;
             }
         }
-        Ok(lingxia_view::renderer::cpu::PageScratch::frame(
+        Ok(lingxia_view::renderer::cpu::PageScratch::capture(
             self.host.adapter().scratch.id(),
         ))
     }
