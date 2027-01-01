@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { textOf } from '@lingxia/view/testing/wire';
-import { renderExample } from '../testing/harness.mjs';
+import { renderExample, renderPage } from '../testing/harness.mjs';
 
 const wide = { env: { sizeClass: 'regular', viewport: { width: 1024, height: 768 } } };
 const fold = (direction) => ({
@@ -46,18 +46,28 @@ test('At a fold the list takes the start leaf, in either direction, and the deta
   }
 });
 
+function assertHiddenList({ props }) {
+  assert.notEqual(props.display, 'none');
+  assert.deepEqual([props.position, props.opacity, props.inert, props.ariaHidden, props.pointerEvents], ['absolute', 0, 1, 1, 'none']);
+}
+
+function assertEmptyDetail({ props, children }) {
+  assert.deepEqual([props.display, props.ariaHidden, props.inert, children.length], ['none', 1, 1, 0]);
+}
+
 test('Orders, phone: a row opens its record over the list, which stays mounted; the back button returns', async () => {
   const screen = await renderExample('ListDetail/ListDetail', 'Orders', phone);
-  assert.equal(panes(screen, 'orders')[1], undefined);
+  assertEmptyDetail(panes(screen, 'orders')[1]);
   screen.press(screen.getByTestId('order-ord-101'));
-  assert.equal(panes(screen, 'orders')[0].props.display, 'none');
+  assertHiddenList(panes(screen, 'orders')[0]);
   const heading = screen.queryAll(n => n.tag === 'text' && n.props.role === 'heading')[0];
   assert.equal(textOf(heading), 'Order #101');
   const back = screen.getByTestId('orders-back');
   assert.equal(back.props.ariaLabel, 'Orders', 'named for where it leads');
   screen.press(back);
-  assert.equal(panes(screen, 'orders')[1], undefined);
+  assertEmptyDetail(panes(screen, 'orders')[1]);
   assert.notEqual(panes(screen, 'orders')[0].props.display, 'none');
+  assert.notEqual(panes(screen, 'orders')[0].props.inert, 1);
 });
 
 test('Workspace: `value` with `onChange` drives it, and the detail is capped for prose', async () => {
@@ -76,12 +86,13 @@ test('Workspace: the sidebar button hides the list from the list itself, and bri
   assert.equal(toggle().props.ariaLabel, 'Hide Mail');
   assert.ok(inside(toggle(), screen.getByTestId('workspace-list')), 'on the list it hides');
   screen.press(toggle());
-  assert.equal(panes(screen, 'workspace')[0].props.display, 'none');
+  assertHiddenList(panes(screen, 'workspace')[0]);
   assert.equal(toggle().props.ariaLabel, 'Show Mail', 'named for what it will do');
   assert.ok(inside(toggle(), screen.getByTestId('workspace-detail')), 'where the list stood');
   assert.equal(textOf(screen.getByTestId('workspace-title')), 'Inbox', 'the detail keeps its record');
   screen.press(toggle());
   assert.notEqual(panes(screen, 'workspace')[0].props.display, 'none');
+  assert.notEqual(panes(screen, 'workspace')[0].props.inert, 1);
   const small = await renderExample('ListDetail/ListDetail', 'Workspace', phone);
   assert.equal(small.queryAll(n => n.testId === 'workspace-sidebar').length, 0);
 });
@@ -117,4 +128,111 @@ test('Side by side the panes show the floor of their page; on a phone, where one
   };
   assert.deepEqual(await grounds(wide), [undefined, undefined]);
   assert.deepEqual(await grounds(phone), ['canvas', 'canvas']);
+});
+
+const records = `
+  import { useElement, useEnv, useLocal } from '@lingxia/view';
+  import { ListDetail } from '@liulidesign/core/ListDetail';
+
+  function Pane({ name }) {
+    const count = useLocal(0);
+    const draft = useLocal('');
+    const field = useElement();
+    const button = useElement();
+    return <view>
+      <button ref={button} data-testid={name} onClick={() => count.set(count.value + 1)}>{count.value}</button>
+      <input ref={field} data-testid={name + '-draft'} aria-label={name} bind={draft} />
+      <text data-testid={name + '-size'}>{useEnv().sizeClass}</text>
+    </view>;
+  }
+
+  export function render() {
+    const selected = useLocal(null);
+    return <page>
+      <ListDetail bind={selected} listLabel="Rows" collapsible resizable data-testid="rows">
+        <ListDetail.List>
+          <Pane name="list" />
+          <button data-testid="first" onClick={() => selected.set('a')}>First</button>
+          <button data-testid="second" onClick={() => selected.set('b')}>Second</button>
+        </ListDetail.List>
+        <ListDetail.Detail placeholder={<Pane name="empty" />} actions={<Pane name="actions" />}>
+          <Pane name="detail" />
+        </ListDetail.Detail>
+      </ListDetail>
+    </page>;
+  }`;
+
+function paneState(screen, name) {
+  const button = screen.getByTestId(name);
+  const field = screen.getByTestId(name + '-draft');
+  assert.equal(textOf(screen.getByTestId(name + '-size')), 'compact');
+  assert.ok(button.props.elementId && field.props.elementId);
+  return { count: textOf(button), draft: field.props.inputValue, button: button.props.elementId, field: field.props.elementId };
+}
+
+test('List and selected detail keep edits and element ids through width, folds and collapse', async () => {
+  const screen = await renderPage(records, wide);
+  const press = id => screen.press(screen.getByTestId(id));
+  press('first');
+  for (const name of ['list', 'detail', 'actions']) {
+    press(name);
+    screen.type(screen.getByTestId(name + '-draft'), name + ' draft');
+  }
+  const state = () => ['list', 'detail', 'actions'].map(name => paneState(screen, name));
+  const before = state();
+  const scrolls = () => screen.queryAll(n => n.tag === 'scroll').map(n => n.key);
+  assert.deepEqual(scrolls(), ['', 'a']);
+  const flat = { env: { ...wide.env, hinge: null } };
+  const half = { env: { ...wide.env, hinge: { x: 0, y: 370, width: 1024, height: 16, orientation: 'horizontal', posture: 'half-opened' } } };
+  for (const next of [phone, wide, fold('rtl'), flat, half, flat]) {
+    screen.rerender(next);
+    assert.deepEqual(state(), before);
+    assert.deepEqual(scrolls(), ['', 'a']);
+    assert.equal(screen.getByTestId('rows-detail').props.stateStyles?.starting, undefined);
+  }
+  for (const hidden of [true, false]) {
+    press('rows-sidebar');
+    assert.deepEqual(state(), before);
+    assert.deepEqual(scrolls(), ['', 'a']);
+    assert.equal(screen.queryAll(n => n.testId === 'rows-handle').length, hidden ? 0 : 1);
+  }
+  press('second');
+  assert.deepEqual(scrolls(), ['', 'b']);
+  assert.deepEqual(paneState(screen, 'list'), before[0]);
+  const fresh = paneState(screen, 'detail');
+  assert.deepEqual([fresh.count, fresh.draft], ['0', '']);
+  assert.notEqual(fresh.field, before[1].field);
+  assert.notEqual(fresh.button, before[1].button);
+});
+
+test('Only choosing a row and going Back slide the panes, and an empty phone detail mounts no content', async () => {
+  const screen = await renderPage(records, phone);
+  const noDetail = () => {
+    assert.equal(screen.queryAll(n => ['empty', 'detail', 'actions', 'rows-back'].includes(n.testId)).length, 0);
+    assertEmptyDetail(panes(screen, 'rows')[1]);
+  };
+  noDetail();
+  screen.press(screen.getByTestId('list'));
+  screen.type(screen.getByTestId('list-draft'), 'remember');
+  const list = paneState(screen, 'list');
+  screen.press(screen.getByTestId('first'));
+  const selected = screen.getByTestId('rows-detail');
+  assert.ok(selected.props.stateStyles.starting);
+  assert.ok(selected.props.stateStyles.exit);
+  assert.deepEqual(paneState(screen, 'list'), list);
+  screen.rerender(wide);
+  assert.equal(screen.getByTestId('rows-detail').key, selected.key);
+  screen.rerender(phone);
+  assert.equal(screen.getByTestId('rows-detail').props.stateStyles?.starting, undefined);
+  screen.requestLeave('back');
+  noDetail();
+  assert.notEqual(screen.getByTestId('rows-detail').key, selected.key);
+  assert.ok(screen.getByTestId('rows-list').props.stateStyles.starting);
+  assert.deepEqual(paneState(screen, 'list'), list);
+  screen.rerender(wide);
+  assert.ok(screen.getByTestId('empty'));
+  screen.rerender(phone);
+  noDetail();
+  assert.equal(screen.getByTestId('rows-list').props.stateStyles?.starting, undefined);
+  assert.deepEqual(paneState(screen, 'list'), list);
 });

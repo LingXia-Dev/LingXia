@@ -25,6 +25,7 @@ export const splitRecipe = {
   },
   hingeGap: {
     base: 'shrink-0',
+    hidden: 'hidden',
   },
   /** A strip over the aside's edge, wider than the rule it lights, so a pointer finds it. */
   handle: {

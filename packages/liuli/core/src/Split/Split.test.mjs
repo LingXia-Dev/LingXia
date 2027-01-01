@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { renderExample } from '../testing/harness.mjs';
+import { renderExample, renderPage } from '../testing/harness.mjs';
 import { textOf } from '@lingxia/view/testing/wire';
 // Wire props arrive decoded, built in the page's realm; this copies them into the test's.
 const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
@@ -88,4 +88,90 @@ test('The panes show the floor of their page, so a Split in a sheet is no other 
   const screen = await renderExample('Split/Split', 'Resizable', regularWide);
   for (const part of ['resizable', 'resizable-primary', 'resizable-aside'])
     assert.equal(screen.getByTestId(part).props.background, undefined, part);
+});
+
+const editorSplit = mode => `
+  import { useElement, useEnv, useLocal } from '@lingxia/view';
+  import { Split } from '@liulidesign/core/Split';
+
+  function Pane({ name }) {
+    const count = useLocal(0);
+    const draft = useLocal('');
+    const scroll = useElement();
+    const field = useElement();
+    return <scroll ref={scroll} data-testid={name + '-scroll'}>
+      <button data-testid={name} onClick={() => count.set(count.value + 1)}>{count.value}</button>
+      <input ref={field} data-testid={name + '-draft'} aria-label={name} bind={draft} />
+      <text data-testid={name + '-size'}>{useEnv().sizeClass}</text>
+    </scroll>;
+  }
+
+  export function render() {
+    const open = useLocal(false);
+    return <page>
+      <button data-testid="open" onClick={() => open.set(true)}>Open</button>
+      <Split asideLabel="Notes" aside={<Pane name="aside" />} resizable data-testid="pair"
+        ${mode === 'sheet' ? 'compact="sheet" bind={open}' : ''}>
+        <Pane name="primary" />
+      </Split>
+    </page>;
+  }`;
+
+function paneState(screen, name) {
+  const field = screen.getByTestId(name + '-draft');
+  const scroll = screen.getByTestId(name + '-scroll');
+  assert.ok(scroll.props.elementId && field.props.elementId);
+  return { count: textOf(screen.getByTestId(name)), draft: field.props.inputValue, scroll: scroll.props.elementId, field: field.props.elementId };
+}
+
+function edit(screen, name) {
+  screen.press(screen.getByTestId(name));
+  screen.type(screen.getByTestId(name + '-draft'), name + ' draft');
+  return paneState(screen, name);
+}
+
+test('Both panes keep edits and element ids through stacking, a vertical hinge and a half-open fold', async () => {
+  const screen = await renderPage(editorSplit('stack'), regularWide);
+  const primary = edit(screen, 'primary');
+  const aside = edit(screen, 'aside');
+  const vertical = { env: {
+    ...regularWide.env, direction: 'rtl',
+    hinge: { x: 380, y: 0, width: 12, height: 768, orientation: 'vertical', posture: 'flat' },
+  } };
+  const flat = { env: { ...regularWide.env, hinge: null } };
+  for (const [next, primarySize, asideSize] of [
+    [compact, 'compact', 'compact'], [flat, 'regular', 'compact'],
+    [vertical, 'regular', 'compact'], [flat, 'regular', 'compact'],
+    [tabletopFold, 'regular', 'regular'], [flat, 'regular', 'compact'],
+  ]) {
+    screen.rerender(next);
+    assert.deepEqual(paneState(screen, 'primary'), primary);
+    assert.deepEqual(paneState(screen, 'aside'), aside);
+    assert.equal(textOf(screen.getByTestId('primary-size')), primarySize);
+    assert.equal(textOf(screen.getByTestId('aside-size')), asideSize);
+    assert.equal(screen.queryAll(n => n.testId === 'pair-handle').length, next === flat ? 1 : 0);
+    if (next === vertical) {
+      assert.equal(screen.getByTestId('pair-aside').props.width, 380);
+      assert.equal(screen.getByTestId('pair').children[1].props.width, 12);
+    }
+  }
+});
+
+test('Sheet mode keeps the primary through every layout and mounts the compact aside only while open', async () => {
+  const screen = await renderPage(editorSplit('sheet'), regularWide);
+  const primary = edit(screen, 'primary');
+  const aside = edit(screen, 'aside');
+  screen.rerender(tabletopFold);
+  assert.deepEqual(paneState(screen, 'aside'), aside);
+  assert.deepEqual(paneState(screen, 'primary'), primary);
+  screen.rerender({ env: { ...compact.env, hinge: null } });
+  assert.deepEqual(paneState(screen, 'primary'), primary);
+  assert.equal(screen.queryAll(n => n.testId === 'aside').length, 0);
+  screen.press(screen.getByTestId('open'));
+  assert.ok(screen.getByTestId('aside'));
+  assert.deepEqual(paneState(screen, 'primary'), primary);
+  assert.equal(screen.escape('back'), true);
+  assert.equal(screen.queryAll(n => n.testId === 'aside').length, 0);
+  screen.rerender(regularWide);
+  assert.deepEqual(paneState(screen, 'primary'), primary);
 });

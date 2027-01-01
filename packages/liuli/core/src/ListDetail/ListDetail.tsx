@@ -1,4 +1,4 @@
-import { SizeClassScope, createContext, cx, useBackHandler, useElement, useContext, useEnv, useLocal, type Child, type Local } from '@lingxia/view';
+import { Fragment, SizeClassScope, createContext, cx, useBackHandler, useElement, useContext, useEnv, useLocal, useRef, type Child, type Local } from '@lingxia/view';
 import { Button } from '../Button/Button';
 import { usePaneResize } from '../internal/paneResize';
 import { IconButton } from '../IconButton/IconButton';
@@ -115,20 +115,23 @@ function SidebarButton({ className }: { className: string }) {
 export function ListDetailList({ children, className }: ListDetailListProps) {
   const ctx = useContext(ListDetailContext);
   if (!ctx) throw Error('ListDetail.List must be rendered inside <ListDetail>');
+  const hidden = ctx.isCompact ? ctx.selected !== null : ctx.isCollapsed;
   const pane = (
     <view
       role="group"
       aria-label={ctx.listLabel}
+      inert={hidden}
+      aria-hidden={hidden}
       data-testid={ctx.testId && `${ctx.testId}-list`}
       className={cx(
         r.list.base,
         ctx.isCompact ? r.list.compact : r.list.regular,
-        ctx.isCompact && ctx.selected !== null && r.list.hidden,
-        ctx.isCompact && ctx.wentBack && r.list.returning,
-        !ctx.isCompact && ctx.isCollapsed && r.list.hidden,
+        !hidden && ctx.isCompact && r.list.transition,
+        !hidden && ctx.wentBack && r.list.returning,
         className,
+        hidden && r.list.hidden,
       )}
-      style={ctx.isCompact ? undefined : { width: ctx.paneWidth }}
+      style={ctx.isCompact ? (hidden ? { width: '100%' } : undefined) : { width: ctx.paneWidth }}
     >
       <scroll className={r.scroll.base}>
         <view className={cx(r.listInner.base, ctx.isCompact ? r.listInner.compact : r.listInner.regular)}>{children}</view>
@@ -137,52 +140,64 @@ export function ListDetailList({ children, className }: ListDetailListProps) {
       {ctx.handle}
     </view>
   );
-  return ctx.isCompact ? pane : <SizeClassScope value="compact">{pane}</SizeClassScope>;
+  return <SizeClassScope value="compact">{pane}</SizeClassScope>;
 }
 
 /** The detail pane of a `<ListDetail>`. */
 export function ListDetailDetail({ title, placeholder, actions, children, className }: ListDetailDetailProps) {
   const ctx = useContext(ListDetailContext);
   if (!ctx) throw Error('ListDetail.Detail must be rendered inside <ListDetail>');
-  const hasSelection = ctx.selected !== null;
-  if (ctx.isCompact && !hasSelection) return null;
-  const actionRow = hasSelection && actions !== undefined && (
-    <view className={cx(r.actions.base, ctx.isCompact ? r.actions.compact : r.actions.regular)} data-testid={ctx.testId && `${ctx.testId}-actions`}>{actions}</view>
-  );
-  if (ctx.isCompact) {
-    return (
-      <view role="group" aria-label={title ?? ctx.listLabel} data-testid={ctx.testId && `${ctx.testId}-detail`} className={cx(r.detail.base, r.detail.compact, className)}>
+  const { selected } = ctx;
+  const hasSelection = selected !== null;
+  const hidden = ctx.isCompact && !hasSelection;
+  const wasSelected = useRef(false);
+  const entering = hasSelection && !wasSelected.current;
+  wasSelected.current = hasSelection;
+  const pane = (
+    <view
+      role="group"
+      aria-label={title ?? ctx.listLabel}
+      aria-hidden={hidden}
+      inert={hidden}
+      data-testid={ctx.testId && `${ctx.testId}-detail`}
+      className={cx(
+        r.detail.base,
+        hasSelection && r.detail.transition,
+        ctx.isCompact && hasSelection && r.detail.compact,
+        ctx.isCompact && entering && r.detail.entering,
+        className,
+        hidden && r.detail.hidden,
+      )}
+      style={ctx.hingeGapWidth > 0 && !ctx.isCollapsed ? { marginInlineStart: ctx.hingeGapWidth } : undefined}
+    >
+      {ctx.isCompact && hasSelection && (
         <view className={r.back.base}>
           {ctx.canGoBack && (
             <Button label={ctx.listLabel} startIcon="chevron-start" variant="ghost" size="sm" width="content" className={r.back.button} onClick={ctx.clearSelection} data-testid={ctx.testId && `${ctx.testId}-back`} />
           )}
         </view>
-        <scroll key={ctx.selected ?? ''} className={r.scroll.base}>
-          <view className={cx(r.detailInner.base, r.detailInner.compact)}>{children}</view>
+      )}
+      {hasSelection && (
+        <scroll key={selected} className={r.scroll.base}>
+          <view className={cx(
+            r.detailInner.base,
+            ctx.isCompact ? r.detailInner.compact : r.detailInner.regular,
+            ctx.isCollapsed && r.detailInner.collapsible,
+            !ctx.isCompact && r.detailInner.width[ctx.contentWidth],
+          )}>{children}</view>
         </scroll>
-        {actionRow}
-      </view>
-    );
-  }
+      )}
+      {!ctx.isCompact && !hasSelection && <view className={r.placeholder.base}>{placeholder ?? null}</view>}
+      {hasSelection && actions !== undefined && (
+        <view className={cx(r.actions.base, ctx.isCompact ? r.actions.compact : r.actions.regular)} data-testid={ctx.testId && `${ctx.testId}-actions`}>{actions}</view>
+      )}
+      {ctx.isCollapsed && <SidebarButton className={r.sidebar.inDetail} />}
+    </view>
+  );
+  // Back can draw the departing record only if the empty pane has a different identity.
   return (
     <SizeClassScope value="compact">
-      <view
-        role="group"
-        aria-label={title ?? ctx.listLabel}
-        data-testid={ctx.testId && `${ctx.testId}-detail`}
-        className={cx(r.detail.base, className)}
-        style={ctx.hingeGapWidth > 0 && !ctx.isCollapsed ? { marginInlineStart: ctx.hingeGapWidth } : undefined}
-      >
-        {hasSelection ? (
-          <scroll key={ctx.selected ?? ''} className={r.scroll.base}>
-            <view className={cx(r.detailInner.base, r.detailInner.regular, ctx.collapsible && ctx.isCollapsed && r.detailInner.collapsible, r.detailInner.width[ctx.contentWidth])}>{children}</view>
-          </scroll>
-        ) : (
-          <view className={r.placeholder.base}>{placeholder ?? null}</view>
-        )}
-        {actionRow}
-        {ctx.collapsible && ctx.isCollapsed && <SidebarButton className={r.sidebar.inDetail} />}
-      </view>
+      <Fragment key={hasSelection ? 'record' : 'empty'}>{pane}</Fragment>
     </SizeClassScope>
   );
 }
@@ -202,16 +217,17 @@ export function ListDetail(props: ListDetailProps) {
   const isControlled = typeof props.onChange === 'function';
   const raw = props.bind ? props.bind.value : props.value;
   const selected = raw === undefined || raw === '' ? null : raw;
-  const wentBack = useLocal(false);
+  const isCompact = env.sizeClass !== 'regular';
+  // Widening ends this Back gesture, even if the next narrow view also shows the list.
+  const wentBack = isCompact ? useLocal(false) : null;
   const listCollapsed = useLocal(false);
   // Back leaves the detail only when something can clear the choice; a `value` given without `onChange` would trap it.
   const canGoBack = props.bind !== undefined || isControlled;
   const clearSelection = () => {
-    wentBack.set(true);
+    wentBack?.set(true);
     if (props.bind) props.bind.set(null);
     props.onChange?.(null);
   };
-  const isCompact = env.sizeClass !== 'regular';
   const canCollapse = collapsible && !isCompact;
   const isCollapsed = canCollapse && listCollapsed.value;
   useBackHandler(clearSelection, { enabled: isCompact && selected !== null && canGoBack });
@@ -240,7 +256,7 @@ export function ListDetail(props: ListDetailProps) {
 
   return (
     <ListDetailContext.Provider
-      value={{ isCompact, selected, clearSelection, canGoBack, wentBack: wentBack.value, listLabel, paneWidth: resolvedListWidth, handle: resize.handle, hingeGapWidth, contentWidth, collapsible: canCollapse, isCollapsed, toggleList: () => listCollapsed.set(!listCollapsed.value), testId }}
+      value={{ isCompact, selected, clearSelection, canGoBack, wentBack: wentBack?.value ?? false, listLabel, paneWidth: resolvedListWidth, handle: resize.handle, hingeGapWidth, contentWidth, collapsible: canCollapse, isCollapsed, toggleList: () => listCollapsed.set(!listCollapsed.value), testId }}
     >
       <view ref={root} data-testid={testId} {...dataOf(rest)} className={cx(r.root.base, isCompact ? r.root.compact : r.root.regular, className)}>
         {children}
