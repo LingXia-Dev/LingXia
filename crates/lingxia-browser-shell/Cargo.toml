@@ -6,7 +6,6 @@ rust-version.workspace = true
 description = "Browser shell product module and host registrations for LingXia"
 license = "MIT"
 readme = "README.md"
-homepage = "https://github.com/LingXia-Dev/LingXia"
 documentation = "https://docs.rs/lingxia-browser-shell"
 repository.workspace = true
 keywords = ["lingxia", "browser", "shell", "webview"]
