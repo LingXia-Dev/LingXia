@@ -148,3 +148,29 @@ and two N-API exports, a Win32 message-only window); see `native-extensions.md`,
     is, and tests assert the capabilities they use, never the grant.
   - macOS: WebKit serves web content from its own process. Without the grant, recognize such
     an element by its pid and never read it on the main thread: AX stalls there for seconds.
+
+## 6. Page sensors
+
+`lingxia-platform::sensors` owns one worker, `lx-sensors`, that holds every registration of the process. Pages hold leases on it: one set for Logic (`page.sensors`), one for the GPU View's isolate. The runtime starts hardware discovery at bootstrap, and the first Logic context waits up to five seconds for it, so `lx.supports` is frozen with the right answer.
+
+**Who may read.** Any visible lxapp page. `lingxia::restrict_sensors` narrows that: every restriction must allow, asked before each open and poll on the Logic or View worker, so it must not prompt, wait or do I/O. A caller without an identity is refused. A lease also ends when the system takes its permission away.
+
+**Axes.** `turns` counts the clockwise quarter turns of the device that the display makes up for; a swapped width and height cannot tell the two landscapes apart. While it is unknown a screen lease waits to open and a running one keeps its axes. It is the display of the current activity on Android, of the scene last laid out on iOS, the default display on HarmonyOS and the primary one on Windows. Tilt is positive the way the gyroscope turns: the top edge raised about +x, the right edge lowered about +y.
+
+**Lifetime.** The hiding thread releases Logic's leases itself, so a hung Logic worker keeps no hardware on, and a new page service ends its predecessor's. The View's port belongs to one isolate and checks the shell token and the connection at each call, generation zero of a page without Logic included.
+
+**Rates.** Each input runs at its fastest lease's rate. A rate change keeps accepted samples, shake history, filters and the attitude's origin. Motion samples its inputs at 50 ms or faster, since force and attitude pair only within 150 ms; shake at 20 ms, and Android, HarmonyOS and Windows need a driver that can. A poll gets the newest reading; a buffered lease keeps 256 and drops the oldest. A source silent for a second, or three intervals, makes its leases pending. A failed registration ends its leases, except the optional attitude, whose loss leaves the tilt.
+
+**Time.** Readings carry the sensor's own stamp, turned into monotonic time by the nearest plausible clock, and go out as epoch ms. The offset is read when the first source starts, since monotonic time stands still while a phone sleeps, and kept while any runs, so distances are exact. Hiding a page ends its leases before a phone can sleep; where a source does run across one, as on a desktop, or somebody sets the time, the two clocks part by a second or more and the offset is read again.
+
+| Host | Inputs and limits |
+| --- | --- |
+| Android | NDK event queue, at most 100 Hz. North comes from `ROTATION_VECTOR`; the magnetic field tells interference and stands in without one. Stamps are boot or monotonic time, by device. |
+| iOS | Core Motion, no usage description needed. Activation is asynchronous and may take 100 ms. The compass prefers the magnetic-north frame with the calibrated field of the same sample; starting or ending it resets the attitude. The turning rate comes from device motion, which removes the bias, and the force from the attitude's update unless the accelerometer must run faster. A flip between landscapes lays nothing out, so the orientation is read while sampling. |
+| HarmonyOS | OH Sensor. The SDK's module declares the accelerometer and gyroscope permissions. The compass prefers the magnetic rotation vector (259), motion the game rotation vector (262), API 13 or later. |
+| Windows | WinRT in one MTA. It reports changes only, so the worker repeats the reading at hand each interval. Stamps use `PerformanceCount`, else the wall clock. Signs follow the W3C, all three axes of the force negated. The compass gives the heading itself. |
+| macOS | No sensors. All five keys are false. |
+
+A field outside 15–100 µT, or with less than 2 µT along the ground, makes a heading unreliable whatever the driver says. So does a top edge within 10° of vertical; within 20° it is at most low, because the heading flips there. Without an attitude, gravity is an estimate that discounts acceleration far from 1 g; lasting acceleration still biases it.
+
+The math is unit-tested. Signs, axes and clocks of a driver are not: check them on a phone.

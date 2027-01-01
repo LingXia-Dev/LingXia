@@ -552,6 +552,75 @@ export function render() {
 
 `request(reason)` asks the same question from a button of your own.
 
+## Tilt and heading: `useMotion` and `useCompass`
+
+For a level, a compass or a game that is steered by tilting the phone. There is nothing to declare and
+nobody is asked.
+
+```tsx
+import { useCompass } from '@lingxia/view';
+
+const problems: Record<string, string> = {
+  E_NOT_SUPPORTED: 'This device has no compass.',
+  E_PERMISSION_DENIED: 'This page may not use the compass.',
+};
+
+export function render() {
+  const compass = useCompass({ smoothingMs: 150 });
+  const heading =
+    compass.value && compass.value.accuracy !== 'unreliable'
+      ? `${Math.round(compass.value.headingDeg) % 360}°`
+      : '--';
+  return (
+    <page className="p-4">
+      <text className="text-3xl tabular-nums">{heading}</text>
+      {compass.error && (
+        <text>{problems[compass.error.code] ?? 'The compass stopped working.'}</text>
+      )}
+    </page>
+  );
+}
+```
+
+| `status` | It means |
+| --- | --- |
+| `active` | `value` is the latest sample |
+| `pending` | no sample yet, or none for a while |
+| `paused` | the page is hidden; one under a sheet goes on |
+| `idle` | `enabled` is `false` |
+| `failed` | `error.code` tells why; `enabled` off and on again retries |
+
+`value` is `null` in all of them but `active`.
+
+| `error.code` | It means |
+| --- | --- |
+| `E_NOT_SUPPORTED` | the device has no such sensor; on a desktop that is usual |
+| `E_PERMISSION_DENIED` | the host app keeps this page from it |
+| `E_IO` | the sensor stopped working |
+
+| Option | Meaning |
+| --- | --- |
+| `enabled` | `false` turns the sensor off |
+| `intervalMs` | the shortest time between two samples, 10 to 1000; the device may be slower. 100 if left out, and 16 with `mode: 'frame'` |
+| `smoothingMs` | how long a change takes to settle, 0 (off) to 2000 |
+| `axes` | `'screen'`: x is to the right and y to the top of the page as it is now; `'device'`: of the phone as it is normally held |
+
+- `headingDeg` is where the top edge points, clockwise from magnetic north. Near metal, or with the
+  phone held upright, `accuracy` is `'unreliable'`: do not show a direction then.
+- `tilt.pitchDeg` is positive with the top edge raised, `tilt.rollDeg` with the right edge lowered. A
+  ball on a canvas rolls toward `x: rollDeg, y: pitchDeg`, as a canvas counts y downwards.
+- To set a zero, keep a `tilt` and subtract it. Pitch and roll change places when the screen turns: set
+  it again then, or use `axes: 'device'`.
+- `attitude` is the full rotation, or `null` on a device that cannot tell. Its direction around the
+  vertical is arbitrary, so set that zero anew when `attitude.referenceId` changes.
+
+To draw each frame, `useMotion({ mode: 'frame' })` gives `current` in place of `value`. Read it in
+[`paintFrame`](canvas.md#motion-paintframe) or a handler; the component does not render for new samples.
+Two frames may see the same one: compare `timeStamp`.
+
+Shakes, acceleration and turning rates are read in Logic, with `page.sensors`. No sensor is read while
+the page is hidden, and there is no step counter.
+
 ## Other needs
 
 | Need | Use |

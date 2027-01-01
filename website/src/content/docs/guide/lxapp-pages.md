@@ -148,6 +148,8 @@ lingxia api lx.nav.go
 
 Or browse the [Logic API](../../reference/logic-api/).
 
+Tilt, heading and shakes are on the page, as they stop when it hides: `lingxia api page.sensors`. In a View, use [`useMotion` and `useCompass`](../../view/state-and-data/#tilt-and-heading-usemotion-and-usecompass).
+
 ## Good to know
 
 - Shared code has a home: `logic/` for Logic only, `components/` for the View only, `shared/` for types and plain functions both use. `lingxia check` complains when one reaches into the other.

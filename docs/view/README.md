@@ -103,7 +103,7 @@ at the end, under *Details*.
 | [Video and web content](guide/video-and-web.md) | `<video>` and its player, full screen, `<webview>` and a shared live document |
 | [Inputs and forms](guide/inputs-and-forms.md) | editors, styled text, paste, toggles, radios, sliders, keyboards, pickers |
 | [Lists and scrolling](guide/lists-and-scrolling.md) | `<List>`, `<scroll>`, anchors, reach events, overscroll |
-| [State and data](guide/state-and-data.md) | the three data hooks (`useRead`, `useAction`, `useChannel`), streams, hook keys, `useLocal`, `useRef`, `useElement`, `useEditor`, timers, `useNow`, `useConfirmLeave`, `useBackHandler`, unmounting |
+| [State and data](guide/state-and-data.md) | the three data hooks (`useRead`, `useAction`, `useChannel`), streams, hook keys, `useLocal`, `useRef`, `useElement`, `useEditor`, timers, `useNow`, `useConfirmLeave`, `useBackHandler`, `useMotion`, `useCompass`, unmounting |
 | [Interaction](guide/interaction.md) | buttons, press states, pointers, gestures, hover, file drops, haptics, hit testing, key commands |
 | [Overlays](guide/overlays.md) | dialogs, popovers, menus, sheets, the host bars |
 | [Accessibility](guide/accessibility.md) | labels, roles, headings, live regions, hidden content |

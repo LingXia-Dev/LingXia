@@ -145,6 +145,7 @@ A JS-Logic lxapp that calls Rust routes is still B. B's id rule:
 | What needs a GPU, and what to show without one: glass, WebGPU, PixiJS, three, `<video>` | [lxapp/view/gpu.md](./lxapp/view/gpu.md) |
 | Pages the CPU draws (`gpu: false`, TV boxes, old phones): what stays the same, what is slow | [lxapp/view/cpu.md](./lxapp/view/cpu.md) |
 | `theme.json` and `themes/<id>.json`: which one applies, colours, corners, text sizes, fonts | [lxapp/view/theme.md](./lxapp/view/theme.md) |
+| Device sensors: tilt and motion, compass, acceleration, turning rate, shakes | [lxapp/sensors.md](./lxapp/sensors.md) |
 | View pages: game sound with Web Audio (`AudioContext`, `decodeAudioData`) | [lxapp/view/sound.md](./lxapp/view/sound.md) |
 | Page state, streams, channels | [lxapp/bridge.md](./lxapp/bridge.md) |
 | WebView pages: React/HTML hooks, host facts, leave guard, text inputs, page chrome CSS | [lxapp/webview/guide.md](./lxapp/webview/guide.md) |
