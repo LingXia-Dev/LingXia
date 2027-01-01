@@ -1,4 +1,4 @@
-import { cx, List, useEnv, useLocal, useRead, useAction, useChannel, useConfirmLeave, useElement, useEditor, useCanvas, useView, type Channel, type PageChannel, type Stream, type Props, type ViewProps, type VectorProps, type ButtonProps, type View, type PageView, type Local, type JSX, type TextChangeEvent, type TextBindingProps, type BindingProps, type RangeBindingProps, type OpenProps, type CallAction, type StreamAction, type ViewActions } from '../../src/index.js';
+import { useMotion, useCompass, cx, List, useEnv, useLocal, useRead, useAction, useChannel, useConfirmLeave, useElement, useEditor, useCanvas, useView, type Channel, type PageChannel, type Stream, type Props, type ViewProps, type VectorProps, type ButtonProps, type View, type PageView, type Local, type JSX, type TextChangeEvent, type TextBindingProps, type BindingProps, type RangeBindingProps, type OpenProps, type CallAction, type StreamAction, type ViewActions } from '../../src/index.js';
 
 // A role is typed per element, so a component forwarding to a <view> takes ViewProps.
 function Card(props: ViewProps) { return <view {...props}/>; }
@@ -412,4 +412,25 @@ export function handlers({ actions }: View<LogicActions>) {
   const stream = useAction(actions.progress, { onData: step => { const fraction: number = step.fraction; } });
   const path: string | undefined = stream.result?.path;
   return <view>{handed}{missing}{wrapped}<Icon name="M0 0L1 1" onPointer={() => {}} pointerAxis="x"/><Shell/><Press drag="x" dragSnapPoints={[0, 40]}/></view>;
+}
+
+function SensorBadge() {
+  const compass = useCompass();
+  // @ts-expect-error Only frame mode has current.
+  void compass.current;
+  const motion = useMotion({ mode: 'frame' });
+  // Options kept in a variable pick the same reading.
+  const options = { mode: 'frame' as const, smoothingMs: 45 };
+  void useCompass(options).current?.headingDeg;
+  // @ts-expect-error Frame mode has no value.
+  void useMotion(options).value;
+  const inspect = () => {
+    const sample = motion.current;
+    if (sample) {
+      // @ts-expect-error A device without three-axis tracking has no attitude.
+      void sample.attitude.w;
+      if (sample.attitude) void (sample.attitude.w + sample.tilt.pitchDeg);
+    }
+  };
+  return <button onClick={inspect}>{String(compass.value?.headingDeg ?? 0)}</button>;
 }

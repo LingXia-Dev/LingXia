@@ -425,6 +425,7 @@ impl<A: PlatformAdapter> Clone for ViewHost<A> {
 
 struct Inner<A: PlatformAdapter> {
     adapter: A,
+    sensors: Mutex<std::sync::Weak<Mutex<super::sensors::Link>>>,
     worker: Arc<ViewWorker>,
     lifecycle: Lifecycle,
     logic: bool,
@@ -869,6 +870,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
         Self {
             inner: Arc::new(Inner {
                 adapter,
+                sensors: Default::default(),
                 worker,
                 lifecycle: Lifecycle::new(logic),
                 logic,
@@ -3047,6 +3049,37 @@ impl<A: PlatformAdapter> Inner<A> {
         }
     }
 
+    fn pause_sensors(&self) {
+        if let Some(link) = self.sensors.lock().unwrap().upgrade() {
+            link.lock().unwrap().bind(None);
+        }
+    }
+    fn bind_sensors(&self, session: &ViewSession) {
+        let link = &session.timers.sensors;
+        let mut previous = self.sensors.lock().unwrap();
+        // Serialize the visibility read with unbinding, so a racing job
+        // cannot put the old owner back after a hide.
+        let visible = {
+            let main = self.main();
+            main.visible && !main.disposed && main.reveal.counts_frames()
+        };
+        if !previous.ptr_eq(&Arc::downgrade(link)) {
+            if let Some(old) = previous.upgrade() {
+                old.lock().unwrap().bind(None);
+            }
+            *previous = Arc::downgrade(link);
+        }
+        let generation = self
+            .session_connection
+            .load(std::sync::atomic::Ordering::SeqCst);
+        let owner = self
+            .adapter
+            .sensor_owner()
+            .filter(|_| visible)
+            .map(|token| (token, generation));
+        link.lock().unwrap().bind(owner);
+    }
+
     /// Worker only: whether `session`'s handler failures fail the page, from before its next job.
     fn set_loudness(&self, session: &mut ViewSession) {
         let attached = self
@@ -3087,6 +3120,7 @@ impl<A: PlatformAdapter> Inner<A> {
                     let session = app.page(id)?;
                     inner.set_loudness(session);
                     session.set_shown_time(inner.shown_ms());
+                    inner.bind_sensors(session);
                     crate::session::std_timers::set_host_now(inner.adapter.now());
                     let framed = session.words.marked(crate::engine::words::FRAME);
                     let result = job(&inner, session);
@@ -3343,6 +3377,7 @@ impl<A: PlatformAdapter> Inner<A> {
             (effects, cancelled)
         };
         self.drop_held_input();
+        self.pause_sensors();
         self.timers().reset();
         // Queued input never runs now, and its closures may hold this host: drop them here, as
         // its follow-up might never reach a main thread that is gone.
@@ -3406,6 +3441,9 @@ impl<A: PlatformAdapter> Inner<A> {
             main.visible = visible;
             (main.disposed, shown)
         };
+        if !visible {
+            self.pause_sensors();
+        }
         // Hosts without the reveal protocol show a page by making it visible.
         if shown && !disposed {
             let at = self.adapter.now();

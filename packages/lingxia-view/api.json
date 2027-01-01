@@ -1157,6 +1157,52 @@
       "source": "src/generated/authoring.d.ts:548"
     },
     {
+      "path": "useCompass",
+      "kind": "hook",
+      "entry": "@lingxia/view",
+      "summary": "Where the top edge points, from magnetic north, for drawing each frame: read `current` in `paintFrame`.",
+      "description": "Where the top edge points, from magnetic north, for drawing each frame: read `current` in `paintFrame`.\n\nWhere the top edge points, from magnetic north, while the page is on screen.",
+      "signatures": [
+        {
+          "text": "useCompass(options: SensorOptions & { mode: 'frame' }): FrameReading<CompassSample>",
+          "parameters": [
+            {
+              "name": "options",
+              "type": "SensorOptions & { mode: 'frame' }",
+              "required": true
+            }
+          ],
+          "returns": "FrameReading<CompassSample>",
+          "doc": "Where the top edge points, from magnetic north, for drawing each frame: read `current` in `paintFrame`."
+        },
+        {
+          "text": "useCompass(options?: SensorOptions): SensorReading<CompassSample>",
+          "parameters": [
+            {
+              "name": "options",
+              "type": "SensorOptions",
+              "required": false
+            }
+          ],
+          "returns": "SensorReading<CompassSample>",
+          "doc": "Where the top edge points, from magnetic north, while the page is on screen."
+        }
+      ],
+      "type": null,
+      "types": [
+        "CompassSample",
+        "FrameReading",
+        "LxFailure",
+        "SensorAccuracy",
+        "SensorAxes",
+        "SensorOptions",
+        "SensorReading"
+      ],
+      "tags": {},
+      "examples": [],
+      "source": "src/generated/authoring.d.ts:2074"
+    },
+    {
       "path": "useConfirmLeave",
       "kind": "hook",
       "entry": "@lingxia/view",
@@ -1437,6 +1483,52 @@
       "source": "src/generated/authoring.d.ts:375"
     },
     {
+      "path": "useMotion",
+      "kind": "hook",
+      "entry": "@lingxia/view",
+      "summary": "How the device is held and moved, for drawing each frame: read `current` in `paintFrame`.",
+      "description": "How the device is held and moved, for drawing each frame: read `current` in `paintFrame`.\n\nHow the device is held and moved, while the page is on screen.",
+      "signatures": [
+        {
+          "text": "useMotion(options: SensorOptions & { mode: 'frame' }): FrameReading<MotionSample>",
+          "parameters": [
+            {
+              "name": "options",
+              "type": "SensorOptions & { mode: 'frame' }",
+              "required": true
+            }
+          ],
+          "returns": "FrameReading<MotionSample>",
+          "doc": "How the device is held and moved, for drawing each frame: read `current` in `paintFrame`."
+        },
+        {
+          "text": "useMotion(options?: SensorOptions): SensorReading<MotionSample>",
+          "parameters": [
+            {
+              "name": "options",
+              "type": "SensorOptions",
+              "required": false
+            }
+          ],
+          "returns": "SensorReading<MotionSample>",
+          "doc": "How the device is held and moved, while the page is on screen."
+        }
+      ],
+      "type": null,
+      "types": [
+        "FrameReading",
+        "LxFailure",
+        "MotionSample",
+        "SensorAxes",
+        "SensorOptions",
+        "SensorReading",
+        "SensorVector"
+      ],
+      "tags": {},
+      "examples": [],
+      "source": "src/generated/authoring.d.ts:2070"
+    },
+    {
       "path": "useNow",
       "kind": "hook",
       "entry": "@lingxia/view",
@@ -1695,7 +1787,7 @@
       "summary": "A color the app's theme names, optionally at an alpha percent (`'app.trend-up'`, `'app.trend-up/40'`).",
       "description": "A color the app's theme names, optionally at an alpha percent (`'app.trend-up'`, `'app.trend-up/40'`).",
       "text": "`app.${string}`",
-      "source": "src/generated/authoring.d.ts:2011",
+      "source": "src/generated/authoring.d.ts:2128",
       "kind": "type",
       "fields": []
     },
@@ -2922,7 +3014,7 @@
       "summary": "A transport failure any call can reject with, as the WebView bridge's `BRIDGE_ERROR` defines it.",
       "description": "A transport failure any call can reject with, as the WebView bridge's `BRIDGE_ERROR` defines it.",
       "text": "\"BRIDGE_NOT_READY\" | \"BRIDGE_PROTOCOL_MISMATCH\" | \"BRIDGE_HANDSHAKE_FAILED\" | \"BRIDGE_MALFORMED_MESSAGE\" | \"BRIDGE_METHOD_NOT_FOUND\" | \"BRIDGE_TOPIC_NOT_FOUND\" | \"BRIDGE_CAPABILITY_DENIED\" | \"BRIDGE_OUTBOX_FULL\" | \"BRIDGE_STREAM_OVERFLOW\" | \"BRIDGE_STREAM_CLOSED\" | \"BRIDGE_MESSAGE_TOO_LARGE\"",
-      "source": "src/generated/authoring.d.ts:1962",
+      "source": "src/generated/authoring.d.ts:2079",
       "kind": "type",
       "fields": []
     },
@@ -4271,9 +4363,39 @@
       "summary": "Any CSS color: hex (3, 4, 6 or 8 digits), a named or system color, `transparent`, `currentColor`, a color function, `light-dark()` or `color-mix()`; or a theme role, a role at an alpha percent (`'accent/12'`) or an app color.",
       "description": "Any CSS color: hex (3, 4, 6 or 8 digits), a named or system color, `transparent`,\n`currentColor`, a color function, `light-dark()` or `color-mix()`; or a theme role, a role at an\nalpha percent (`'accent/12'`) or an app color. A role, an app color or a `light-dark()` or\n`color-mix()` of them follows light and dark; a fixed color paints as written in every look.\nWide gamut maps to sRGB. Relative color syntax is not supported.",
       "text": "ColorRole | `${ColorRole}/${number}` | AppColor | NamedColor | SystemColor | \"transparent\" | \"currentColor\" | `#${string}` | `${\"rgb\" | \"rgba\" | \"hsl\" | \"hsla\" | \"hwb\" | \"lab\" | \"lch\" | \"oklab\" | \"oklch\" | \"color\" | \"color-mix\" | \"light-dark\"}(${string})`",
-      "source": "src/generated/authoring.d.ts:2023",
+      "source": "src/generated/authoring.d.ts:2140",
       "kind": "type",
       "fields": []
+    },
+    {
+      "name": "CompassSample",
+      "summary": "Where the top edge points.",
+      "description": "Where the top edge points.",
+      "source": "src/generated/authoring.d.ts:2000",
+      "kind": "interface",
+      "fields": [
+        {
+          "name": "headingDeg",
+          "type": "number",
+          "required": true,
+          "summary": "Degrees clockwise from magnetic north, 0 to below 360.",
+          "description": "Degrees clockwise from magnetic north, 0 to below 360."
+        },
+        {
+          "name": "accuracy",
+          "type": "SensorAccuracy",
+          "required": true,
+          "summary": "How far to trust it; show no direction while `unreliable`.",
+          "description": "How far to trust it; show no direction while `unreliable`."
+        },
+        {
+          "name": "timeStamp",
+          "type": "number",
+          "required": true,
+          "summary": "When the sensor measured it, in epoch ms (the base of `Date.now()`).",
+          "description": "When the sensor measured it, in epoch ms (the base of `Date.now()`)."
+        }
+      ]
     },
     {
       "name": "Component",
@@ -5064,7 +5186,7 @@
       "name": "Env",
       "summary": "The page's environment (`view.env`): read-only, and a change re-renders the page.",
       "description": "The page's environment (`view.env`): read-only, and a change re-renders the page.",
-      "source": "src/generated/authoring.d.ts:1967",
+      "source": "src/generated/authoring.d.ts:2084",
       "kind": "interface",
       "fields": [
         {
@@ -5267,7 +5389,7 @@
       "summary": "A number of px, a length (`em` and `%` of the parent's size), or an absolute or relative keyword.",
       "description": "A number of px, a length (`em` and `%` of the parent's size), or an absolute or relative keyword.",
       "text": "number | `${number}${\"px\" | \"pt\" | \"em\" | \"rem\" | \"%\"}` | \"xx-small\" | \"x-small\" | \"small\" | \"medium\" | \"large\" | \"x-large\" | \"xx-large\" | \"xxx-large\" | \"smaller\" | \"larger\"",
-      "source": "src/generated/authoring.d.ts:2030",
+      "source": "src/generated/authoring.d.ts:2147",
       "kind": "type",
       "fields": []
     },
@@ -5276,7 +5398,16 @@
       "summary": "1 to 1000, a keyword, or `bolder`/`lighter` than the parent.",
       "description": "1 to 1000, a keyword, or `bolder`/`lighter` than the parent.",
       "text": "number | \"normal\" | \"bold\" | \"bolder\" | \"lighter\"",
-      "source": "src/generated/authoring.d.ts:2028",
+      "source": "src/generated/authoring.d.ts:2145",
+      "kind": "type",
+      "fields": []
+    },
+    {
+      "name": "FrameReading",
+      "summary": "A sensor for drawing: a new value does not render the page again.",
+      "description": "A sensor for drawing: a new value does not render the page again.",
+      "text": "Readonly<{ status: SensorReading<T>['status'] pending: boolean error: LxFailure | null /** The newest value, or `null`. Read it in `paintFrame` or an event handler, not while rendering. */ current: T | null }>",
+      "source": "src/generated/authoring.d.ts:2061",
       "kind": "type",
       "fields": []
     },
@@ -5543,7 +5674,7 @@
       "summary": "A generic family: `sans-serif`, `serif` and `monospace` are the theme's faces; `system-ui` and `ui-*` the platform's.",
       "description": "A generic family: `sans-serif`, `serif` and `monospace` are the theme's faces; `system-ui` and `ui-*` the platform's.",
       "text": "\"serif\" | \"sans-serif\" | \"monospace\" | \"cursive\" | \"fantasy\" | \"system-ui\" | \"ui-serif\" | \"ui-sans-serif\" | \"ui-monospace\" | \"ui-rounded\" | \"emoji\" | \"math\" | \"fangsong\"",
-      "source": "src/generated/authoring.d.ts:2026",
+      "source": "src/generated/authoring.d.ts:2143",
       "kind": "type",
       "fields": []
     },
@@ -5575,7 +5706,7 @@
       "summary": "A haptic pulse, as Logic's `lx.device.haptics` names it: `selection` is the light tick for a value that snapped; `short` and `long` are vibrations.",
       "description": "A haptic pulse, as Logic's `lx.device.haptics` names it: `selection` is the light tick for a value that snapped; `short` and `long` are vibrations.",
       "text": "\"selection\" | \"short\" | \"long\"",
-      "source": "src/generated/authoring.d.ts:1964",
+      "source": "src/generated/authoring.d.ts:2081",
       "kind": "type",
       "fields": []
     },
@@ -6453,11 +6584,55 @@
       ]
     },
     {
+      "name": "MotionSample",
+      "summary": "How the device is held and moved.",
+      "description": "How the device is held and moved.",
+      "source": "src/generated/authoring.d.ts:1982",
+      "kind": "interface",
+      "fields": [
+        {
+          "name": "tilt",
+          "type": "Readonly<{ pitchDeg: number; rollDeg: number }>",
+          "required": true,
+          "summary": "Degrees from lying flat, -90 to 90.",
+          "description": "Degrees from lying flat, -90 to 90. Positive: `pitchDeg` with the top edge raised, `rollDeg` with the\nright edge lowered. Face down reads 0 too; `gravity.z` is positive then."
+        },
+        {
+          "name": "gravity",
+          "type": "SensorVector",
+          "required": true,
+          "summary": "The pull toward Earth, in m/s²: z is about -9.8 lying face up.",
+          "description": "The pull toward Earth, in m/s²: z is about -9.8 lying face up."
+        },
+        {
+          "name": "linearAcceleration",
+          "type": "SensorVector",
+          "required": true,
+          "summary": "Acceleration without gravity, in m/s².",
+          "description": "Acceleration without gravity, in m/s²."
+        },
+        {
+          "name": "attitude",
+          "type": "(SensorVector & Readonly<{ w: number; referenceId: number }>) | null",
+          "required": true,
+          "summary": "The rotation from these axes to a world with z up, as a unit quaternion; `null` without three-axis tracking.",
+          "description": "The rotation from these axes to a world with z up, as a unit quaternion; `null` without\nthree-axis tracking. Which way the world's x points is arbitrary and changes with `referenceId`."
+        },
+        {
+          "name": "timeStamp",
+          "type": "number",
+          "required": true,
+          "summary": "When the sensor measured it, in epoch ms (the base of `Date.now()`).",
+          "description": "When the sensor measured it, in epoch ms (the base of `Date.now()`)."
+        }
+      ]
+    },
+    {
       "name": "NamedColor",
       "summary": "A CSS named color; any case is taken.",
       "description": "A CSS named color; any case is taken.",
       "text": "\"aliceblue\" | \"antiquewhite\" | \"aqua\" | \"aquamarine\" | \"azure\" | \"beige\" | \"bisque\" | \"black\" | \"blanchedalmond\" | \"blue\" | \"blueviolet\" | \"brown\" | \"burlywood\" | \"cadetblue\" | \"chartreuse\" | \"chocolate\" | \"coral\" | \"cornflowerblue\" | \"cornsilk\" | \"crimson\" | \"cyan\" | \"darkblue\" | \"darkcyan\" | \"darkgoldenrod\" | \"darkgray\" | \"darkgreen\" | \"darkgrey\" | \"darkkhaki\" | \"darkmagenta\" | \"darkolivegreen\" | \"darkorange\" | \"darkorchid\" | \"darkred\" | \"darksalmon\" | \"darkseagreen\" | \"darkslateblue\" | \"darkslategray\" | \"darkslategrey\" | \"darkturquoise\" | \"darkviolet\" | \"deeppink\" | \"deepskyblue\" | \"dimgray\" | \"dimgrey\" | \"dodgerblue\" | \"firebrick\" | \"floralwhite\" | \"forestgreen\" | \"fuchsia\" | \"gainsboro\" | \"ghostwhite\" | \"gold\" | \"goldenrod\" | \"gray\" | \"green\" | \"greenyellow\" | \"grey\" | \"honeydew\" | \"hotpink\" | \"indianred\" | \"indigo\" | \"ivory\" | \"khaki\" | \"lavender\" | \"lavenderblush\" | \"lawngreen\" | \"lemonchiffon\" | \"lightblue\" | \"lightcoral\" | \"lightcyan\" | \"lightgoldenrodyellow\" | \"lightgray\" | \"lightgreen\" | \"lightgrey\" | \"lightpink\" | \"lightsalmon\" | \"lightseagreen\" | \"lightskyblue\" | \"lightslategray\" | \"lightslategrey\" | \"lightsteelblue\" | \"lightyellow\" | \"lime\" | \"limegreen\" | \"linen\" | \"magenta\" | \"maroon\" | \"mediumaquamarine\" | \"mediumblue\" | \"mediumorchid\" | \"mediumpurple\" | \"mediumseagreen\" | \"mediumslateblue\" | \"mediumspringgreen\" | \"mediumturquoise\" | \"mediumvioletred\" | \"midnightblue\" | \"mintcream\" | \"mistyrose\" | \"moccasin\" | \"navajowhite\" | \"navy\" | \"oldlace\" | \"olive\" | \"olivedrab\" | \"orange\" | \"orangered\" | \"orchid\" | \"palegoldenrod\" | \"palegreen\" | \"paleturquoise\" | \"palevioletred\" | \"papayawhip\" | \"peachpuff\" | \"peru\" | \"pink\" | \"plum\" | \"powderblue\" | \"purple\" | \"rebeccapurple\" | \"red\" | \"rosybrown\" | \"royalblue\" | \"saddlebrown\" | \"salmon\" | \"sandybrown\" | \"seagreen\" | \"seashell\" | \"sienna\" | \"silver\" | \"skyblue\" | \"slateblue\" | \"slategray\" | \"slategrey\" | \"snow\" | \"springgreen\" | \"steelblue\" | \"tan\" | \"teal\" | \"thistle\" | \"tomato\" | \"turquoise\" | \"violet\" | \"wheat\" | \"white\" | \"whitesmoke\" | \"yellow\" | \"yellowgreen\"",
-      "source": "src/generated/authoring.d.ts:2013",
+      "source": "src/generated/authoring.d.ts:2130",
       "kind": "type",
       "fields": []
     },
@@ -8302,6 +8477,148 @@
       ]
     },
     {
+      "name": "SensorAccuracy",
+      "summary": "How far a heading can be trusted; `unreliable` also near metal and with the phone upright.",
+      "description": "How far a heading can be trusted; `unreliable` also near metal and with the phone upright. On Windows the driver alone decides.",
+      "text": "'high' | 'medium' | 'low' | 'unreliable' | 'unknown'",
+      "source": "src/generated/authoring.d.ts:1973",
+      "kind": "type",
+      "fields": []
+    },
+    {
+      "name": "SensorAxes",
+      "summary": "x and y of the page as it is shown now, or of the device as it is normally held.",
+      "description": "x and y of the page as it is shown now, or of the device as it is normally held.",
+      "text": "'screen' | 'device'",
+      "source": "src/generated/authoring.d.ts:1962",
+      "kind": "type",
+      "fields": []
+    },
+    {
+      "name": "SensorKind",
+      "summary": "A sensor a page can read.",
+      "description": "A sensor a page can read.",
+      "text": "keyof SensorSampleMap",
+      "source": "src/generated/authoring.d.ts:2024",
+      "kind": "type",
+      "fields": []
+    },
+    {
+      "name": "SensorOptions",
+      "summary": "How a View reads a sensor; a value out of range throws.",
+      "description": "How a View reads a sensor; a value out of range throws.",
+      "source": "src/generated/authoring.d.ts:2028",
+      "kind": "interface",
+      "fields": [
+        {
+          "name": "enabled",
+          "type": "boolean",
+          "required": false,
+          "summary": "Turn the sensor off without taking the hook away.",
+          "description": "Turn the sensor off without taking the hook away."
+        },
+        {
+          "name": "axes",
+          "type": "SensorAxes",
+          "required": false,
+          "summary": "Which x and y the values use.",
+          "description": "Which x and y the values use."
+        },
+        {
+          "name": "intervalMs",
+          "type": "number",
+          "required": false,
+          "summary": "The shortest time between two values in ms, 10 to 1000; the device may be slower.",
+          "description": "The shortest time between two values in ms, 10 to 1000; the device may be slower. 100 by\ndefault, and 16 in frame mode."
+        },
+        {
+          "name": "smoothingMs",
+          "type": "number",
+          "required": false,
+          "summary": "Evens out jitter: the time in ms in which the value makes about two thirds of a change, 0 (off) to 2000.",
+          "description": "Evens out jitter: the time in ms in which the value makes about two thirds of a change, 0 (off) to 2000."
+        }
+      ]
+    },
+    {
+      "name": "SensorReading",
+      "summary": "What a sensor says now. `pending`: no value yet, or none for a while. `paused`: the page is hidden. `idle`: turned off. `failed` stays until `enabled` goes off and on.",
+      "description": "What a sensor says now. `pending`: no value yet, or none for a while. `paused`: the page is\nhidden. `idle`: turned off. `failed` stays until `enabled` goes off and on.",
+      "text": "| { readonly status: 'active'; readonly pending: false; readonly value: T; readonly error: null } | { readonly status: 'pending'; readonly pending: true; readonly value: null; readonly error: null } | { readonly status: 'idle' | 'paused'; readonly pending: false; readonly value: null; readonly error: null } | { readonly status: 'failed'; readonly pending: false; readonly value: null; readonly error: LxFailure }",
+      "source": "src/generated/authoring.d.ts:2055",
+      "kind": "type",
+      "fields": []
+    },
+    {
+      "name": "SensorSample",
+      "summary": "What every sample carries.",
+      "description": "What every sample carries.",
+      "source": "src/generated/authoring.d.ts:1976",
+      "kind": "interface",
+      "fields": [
+        {
+          "name": "timeStamp",
+          "type": "number",
+          "required": true,
+          "summary": "When the sensor measured it, in epoch ms (the base of `Date.now()`).",
+          "description": "When the sensor measured it, in epoch ms (the base of `Date.now()`)."
+        }
+      ]
+    },
+    {
+      "name": "SensorSampleMap",
+      "summary": "The sample each sensor gives.",
+      "description": "The sample each sensor gives.",
+      "source": "src/generated/authoring.d.ts:2008",
+      "kind": "interface",
+      "fields": [
+        {
+          "name": "motion",
+          "type": "MotionSample",
+          "required": true,
+          "summary": "Tilt, gravity and movement.",
+          "description": "Tilt, gravity and movement."
+        },
+        {
+          "name": "compass",
+          "type": "CompassSample",
+          "required": true,
+          "summary": "Magnetic heading.",
+          "description": "Magnetic heading."
+        },
+        {
+          "name": "accelerometer",
+          "type": "SensorSample & SensorVector",
+          "required": true,
+          "summary": "Acceleration with gravity in m/s²: z is about +9.8 at rest, face up.",
+          "description": "Acceleration with gravity in m/s²: z is about +9.8 at rest, face up."
+        },
+        {
+          "name": "gyroscope",
+          "type": "SensorSample & SensorVector",
+          "required": true,
+          "summary": "Turning rate in rad/s, counterclockwise seen from the end of each axis.",
+          "description": "Turning rate in rad/s, counterclockwise seen from the end of each axis."
+        },
+        {
+          "name": "shake",
+          "type": "SensorSample & { /** The strongest acceleration of the shake, without gravity, in m/s². */ readonly peakAcceleration: number; }",
+          "required": true,
+          "summary": "One shake.",
+          "description": "One shake."
+        }
+      ]
+    },
+    {
+      "name": "SensorVector",
+      "summary": "Three right-handed axes.",
+      "description": "Three right-handed axes.",
+      "text": "Readonly<{ /** Toward the right edge. */ x: number; /** Toward the top edge. */ y: number; /** Out of the display, toward the user. */ z: number; }>",
+      "source": "src/generated/authoring.d.ts:1964",
+      "kind": "type",
+      "fields": []
+    },
+    {
       "name": "Settled",
       "summary": "What a unary action settles with: `undefined`, or nothing returned, arrives `null`, as JSON carries it.",
       "description": "What a unary action settles with: `undefined`, or nothing returned, arrives `null`, as JSON carries it.",
@@ -8511,7 +8828,7 @@
       "summary": "A CSS system color; each is a theme role (`Canvas` is `canvas`), so it follows light and dark.",
       "description": "A CSS system color; each is a theme role (`Canvas` is `canvas`), so it follows light and dark.",
       "text": "\"Canvas\" | \"CanvasText\" | \"AccentColor\" | \"AccentColorText\" | \"Field\" | \"FieldText\" | \"GrayText\" | \"Highlight\" | \"HighlightText\" | \"LinkText\" | \"VisitedText\" | \"ActiveText\" | \"Mark\" | \"MarkText\" | \"ButtonFace\" | \"ButtonText\" | \"ButtonBorder\" | \"SelectedItem\" | \"SelectedItemText\"",
-      "source": "src/generated/authoring.d.ts:2015",
+      "source": "src/generated/authoring.d.ts:2132",
       "kind": "type",
       "fields": []
     },
@@ -15830,6 +16147,16 @@
       "severity": "error",
       "when": "A <select> has invalid options, value, placeholder or selection reply.",
       "fix": "Pass 1..64 unique { value, label } options, a string value/placeholder, and an aria-label."
+    },
+    {
+      "name": "VIEW_SENSOR",
+      "kind": "error",
+      "stages": [
+        "runtime"
+      ],
+      "severity": "error",
+      "when": "An option of useMotion or useCompass is unknown or out of range.",
+      "fix": "Pass only enabled, axes, mode: 'frame', intervalMs (10 to 1000) and smoothingMs (0 to 2000)."
     },
     {
       "name": "VIEW_SHADOW",
@@ -24346,6 +24673,7 @@
     "CloseRequestEvent",
     "Color",
     "ColorRole",
+    "CompassSample",
     "Component",
     "ComponentProps",
     "ComponentResult",
@@ -24388,6 +24716,7 @@
     "FontWeight",
     "Format",
     "Fragment",
+    "FrameReading",
     "FrameStats",
     "FullscreenChangeEvent",
     "GainNode",
@@ -24449,6 +24778,7 @@
     "MessageArgs",
     "MessageKey",
     "MessageRuns",
+    "MotionSample",
     "NamedColor",
     "NumberOptions",
     "OffscreenCanvas",
@@ -24504,6 +24834,14 @@
     "SelectRole",
     "SelectStyle",
     "SelectionChangeEvent",
+    "SensorAccuracy",
+    "SensorAxes",
+    "SensorKind",
+    "SensorOptions",
+    "SensorReading",
+    "SensorSample",
+    "SensorSampleMap",
+    "SensorVector",
     "Settled",
     "SignalOptions",
     "SizeClassScope",
@@ -24621,6 +24959,7 @@
     "useBackHandler",
     "useCanvas",
     "useChannel",
+    "useCompass",
     "useConfirmLeave",
     "useContext",
     "useEditor",
@@ -24631,6 +24970,7 @@
     "useKeyCommand",
     "useList",
     "useLocal",
+    "useMotion",
     "useNow",
     "useRead",
     "useRef",

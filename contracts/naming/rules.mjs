@@ -97,7 +97,7 @@ export const copiedLiterals = new Map([
 ]);
 
 // A resource's `status`, the lifecycle of a load, a stream or a connection, takes these words.
-export const statuses = new Set(['idle', 'pending', 'streaming', 'done', 'failed', 'canceled', 'connecting', 'connected', 'closed']);
+export const statuses = new Set(['idle', 'pending', 'streaming', 'done', 'failed', 'canceled', 'connecting', 'connected', 'active', 'paused', 'closed']);
 // A `status` that is not a resource lifecycle, by `Owner.status`: a domain's own states.
 export const statusDomains = new Map([
   ['AvatarProps.status', "a person's presence (online, away, busy, offline)"],

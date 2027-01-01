@@ -294,6 +294,10 @@ pub trait Feedback {
 
 /// Page-level outcomes the embedding host reacts to.
 pub trait HostEvents {
+    /// The shell that owns this page, fixed by the adapter at creation.
+    fn sensor_owner(&self) -> Option<i64> {
+        None
+    }
     fn loaded(&self);
     fn presented(&self, frame: &FrameSnapshot, timing: &FrameTiming);
     /// The View worker thread: what the View sends Logic for `connection`, in order. It goes

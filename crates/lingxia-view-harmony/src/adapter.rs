@@ -1087,6 +1087,10 @@ impl Feedback for HarmonyAdapter {
 }
 
 impl HostEvents for HarmonyAdapter {
+    fn sensor_owner(&self) -> Option<i64> {
+        Some(self.token)
+    }
+
     fn loaded(&self) {
         self.shell.loaded(self.token);
     }

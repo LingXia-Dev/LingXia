@@ -848,6 +848,10 @@ impl Feedback for WindowsAdapter {
 }
 
 impl HostEvents for WindowsAdapter {
+    fn sensor_owner(&self) -> Option<i64> {
+        Some(self.token)
+    }
+
     fn loaded(&self) {}
     fn uncover(&self) {
         if self.scheme_cover.swap(false, Ordering::AcqRel) {

@@ -82,6 +82,7 @@
     useBackHandler: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return useBackHandler},
     useCanvas: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return useCanvas},
     useChannel: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return useChannel},
+    useCompass: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return useCompass},
     useConfirmLeave: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return useConfirmLeave},
     useEditor: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return useEditor},
     useElement: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return useElement},
@@ -91,6 +92,7 @@
     useKeyCommand: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return useKeyCommand},
     useList: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return useList},
     useLocal: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return useLocal},
+    useMotion: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return useMotion},
     useNow: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return useNow},
     useRead: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return useRead},
     useRef: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return useRef},
@@ -823,16 +825,16 @@ ${trace2}`);
         report2(cause);
       }
     };
-    const finish4 = (event, failed2, discard2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    const finish4 = (event, failed3, discard2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       if (closed2) return;
       closed2 = true;
-      failure2 = failed2;
+      failure2 = failed3;
       if (discard2) {
         queue3.length = 0;
         bytes = 0;
       }
       for (const read3 of reads.splice(0)) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-        if (failed2) read3.reject(failed2);
+        if (failed3) read3.reject(failed3);
         else read3.resolve({ done: true, value: void 0 });
       }
       for (const off of [...offs]) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;off();}
@@ -869,8 +871,8 @@ ${trace2}`);
         if (closed2) throw error("BRIDGE_STREAM_CLOSED", "Channel is closed");
         send(payload2);
       },
-      close(failed2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-        if (!closed2) close2(failed2);
+      close(failed3) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+        if (!closed2) close2(failed3);
       },
       onData(fn, options3) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
         return subscribe(fn, options3);
@@ -899,9 +901,9 @@ ${trace2}`);
     return {
       handle: handle2,
       /** This end closed it: the iterator ends, and `closed` carries `failed`. */
-      closedHere: (failed2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return finish4(failed2, void 0, true)},
+      closedHere: (failed3) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return finish4(failed3, void 0, true)},
       /** Logic closed it; a failure rejects the iterator after the messages already received. */
-      finish: (failed2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return finish4(failed2, failed2, false)},
+      finish: (failed3) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return finish4(failed3, failed3, false)},
       /** The transport failed: what is queued is dropped. */
       reject: (cause) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return finish4(cause, cause, true)},
       push(value) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
@@ -1077,12 +1079,12 @@ ${trace2}`);
           },
           ask(reason) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
             if (!enabled2 || reason !== "back") return Promise.resolve(true);
-            const failed2 = (verb, error) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return fail4(`VIEW_HANDLER: onBack ${verb}: ${error instanceof Error ? error.message : String(error)}`)};
+            const failed3 = (verb, error) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return fail4(`VIEW_HANDLER: onBack ${verb}: ${error instanceof Error ? error.message : String(error)}`)};
             try {
               const result2 = callback?.();
-              if (result2 && typeof result2.then === "function") Promise.resolve(result2).catch((error) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return failed2("rejected", error)});
+              if (result2 && typeof result2.then === "function") Promise.resolve(result2).catch((error) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return failed3("rejected", error)});
             } catch (error) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-              failed2("threw", error);
+              failed3("threw", error);
             }
             return Promise.resolve(false);
           },
@@ -5119,10 +5121,10 @@ ${trace2}`);
           if (requests.length >= 256) throw Error("VIEW_LIMIT: too many pending channel frames");
           queue({ kind: "ch.data", id, seq: outgoing, payload: bounded(payload2, "channel", topic) });
           outgoing++;
-        }, (failed2, cause) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+        }, (failed3, cause) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
           outsideRender("channel close");
           if (!activeChannels.has(id)) return;
-          const wire = !cause ? failed2 === void 0 ? void 0 : closeError(failed2) : throwableCode2(cause.code) ? { code: cause.code, message: cause.message, ...cause.reason === void 0 ? {} : { reason: cause.reason } } : { code: "E_INTERNAL", message: cause.message, data: { code: cause.code, message: cause.message } };
+          const wire = !cause ? failed3 === void 0 ? void 0 : closeError(failed3) : throwableCode2(cause.code) ? { code: cause.code, message: cause.message, ...cause.reason === void 0 ? {} : { reason: cause.reason } } : { code: "E_INTERNAL", message: cause.message, data: { code: cause.code, message: cause.message } };
           if (requests.length >= 512) throw Error("VIEW_LIMIT: too many pending cancellations");
           queue(wire === void 0 ? { kind: "ch.close", id } : { kind: "ch.close", id, error: wire });
           activeChannels.delete(id);
@@ -5233,8 +5235,8 @@ ${trace2}`);
   function actionEpochNow() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     return actionEpoch;
   }
-  function closeError(failed2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-    const { code, message, reason, data } = failed2 ?? {};
+  function closeError(failed3) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    const { code, message, reason, data } = failed3 ?? {};
     if (typeof code !== "string" || code.length > 256 || message !== void 0 && (typeof message !== "string" || message.length > 2048) || reason !== void 0 && (typeof reason !== "string" || reason.length > 256))
       throw Error("VIEW_CHANNEL: close takes { code: string, message?: string, reason?: string, data? }");
     if (loud && !throwableCode2(code))
@@ -5517,7 +5519,7 @@ ${trace2}`);
       call2 = void 0;
       calling?.abort(abortReason("The read was superseded"));
     };
-    const failed2 = (current3, error) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    const failed3 = (current3, error) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       if (mounted && current3 === ticket) update({ status: "failed", stale: snapshot.value !== null, error: resourceError(error, report2) });
     };
     const reload = async () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
@@ -5534,7 +5536,7 @@ ${trace2}`);
           if (mounted && current3 === ticket) update({ status: "done", stale: false, value: settle2(value), error: null });
         } catch (error) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
           if (call2 === controller) call2 = void 0;
-          failed2(current3, error);
+          failed3(current3, error);
         }
         return;
       }
@@ -5550,7 +5552,7 @@ ${trace2}`);
         }
       } catch (error) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
         if (current3 === ticket) stream = void 0;
-        failed2(current3, error);
+        failed3(current3, error);
       }
     };
     return {
@@ -5701,6 +5703,189 @@ ${trace2}`);
         mounted = false;
         ticket++;
         stop();
+      }
+    };
+  }
+
+  // src/runtime/motion.js
+  var RATE = 10;
+  var SPAN_MS = 900;
+  var commits = [];
+  var warned = /* @__PURE__ */ new Set();
+  function watchMotion(kind, site, task) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    if (!marksDropped()) return task();
+    const before = page.updates.writes;
+    try {
+      return task();
+    } finally {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+      if (page.updates.writes !== before) noteCommit(kind, site);
+    }
+  }
+  function noteCommit(kind, site) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    const now3 = performance.now();
+    commits.push(now3);
+    while (commits[0] < now3 - 1e3) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;commits.shift();}
+    if (commits.length <= RATE || now3 - commits[0] < SPAN_MS) return;
+    const key = site || kind;
+    if (warned.has(key)) return;
+    warned.add(key);
+    commits = [];
+    globalThis.__lingxiaWarn?.(`VIEW_PERF: ${kind} callbacks changed state over ${RATE} times a second for a second: for motion use the animation API (transition, animate-*, a spring), or draw in a canvas from requestAnimationFrame${site ? `
+${site}` : ""}`);
+  }
+  function creationSite() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    if (!marksDropped()) return "";
+    const lines = String(Error().stack ?? "").split("\n");
+    return lines.filter((line) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return line.trim() && line.trim() !== "Error"}).slice(2, 6).join("\n");
+  }
+  function resetMotion() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    commits = [];
+    warned.clear();
+  }
+
+  // src/runtime/animation-frame.js
+  var next = 1;
+  var queued = /* @__PURE__ */ new Map();
+  var asked = false;
+  var ran = false;
+  var messageOf = (error) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return error instanceof Error ? `${error.name === "Error" ? "" : `${error.name}: `}${error.message}` : String(error)};
+  function requestAnimationFrame(callback) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    if (typeof callback !== "function") throw TypeError("requestAnimationFrame: the callback must be a function");
+    const id = next++;
+    if (!asked) {
+      asked = true;
+      globalThis.__lingxiaGpuTrace?.("requestAnimationFrame: the first callback queued");
+    }
+    queued.set(id, { callback, site: creationSite() });
+    mark(FRAME);
+    return id;
+  }
+  function cancelAnimationFrame(id) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    queued.delete(id);
+    if (!queued.size) unmark(FRAME);
+  }
+  function animationFrame() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    if (!queued.size) {
+      unmark(FRAME);
+      return 0;
+    }
+    const run = queued;
+    queued = /* @__PURE__ */ new Map();
+    unmark(FRAME);
+    if (!ran) {
+      ran = true;
+      globalThis.__lingxiaGpuTrace?.("requestAnimationFrame: the first callbacks ran");
+    }
+    const time2 = performance.now();
+    for (const { callback, site } of run.values()) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+      try {
+        watchMotion("requestAnimationFrame", site, () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return callback(time2)});
+      } catch (thrown2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+        const error = sited(thrown2);
+        reportHandlerFailure(["requestAnimationFrame", "frame", null], error);
+        failHandler(`VIEW_HANDLER: a requestAnimationFrame callback threw: ${messageOf(error)}`);
+      }
+    }
+    return queued.size;
+  }
+  function resetAnimationFrames() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    queued = /* @__PURE__ */ new Map();
+    asked = ran = false;
+    unmark(FRAME);
+  }
+
+  // src/runtime/sensors.js
+  var wanted = {
+    enabled: [(v) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return typeof v === "boolean"}, "a boolean"],
+    axes: [(v) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return v === "screen" || v === "device"}, "'screen' or 'device'"],
+    mode: [(v) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return v === "frame"}, "'frame', or left out"],
+    intervalMs: [(v) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return Number.isInteger(v) && v >= 10 && v <= 1e3}, "a whole number from 10 to 1000"],
+    smoothingMs: [(v) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return Number.isInteger(v) && v >= 0 && v <= 2e3}, "a whole number from 0 to 2000"]
+  };
+  function sensorDefinition(kind, name2, options3) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    if (options3 === null || typeof options3 !== "object" || Array.isArray(options3)) throw Error(`VIEW_SENSOR: ${name2} takes an options object`);
+    for (const key of Object.keys(options3)) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+      if (!Object.hasOwn(wanted, key)) throw Error(`VIEW_SENSOR: ${name2} has no option '${key}'; it takes ${Object.keys(wanted).join(", ")}`);
+      const [valid, what] = wanted[key];
+      if (options3[key] !== void 0 && !valid(options3[key])) throw Error(`VIEW_SENSOR: ${name2} ${key} must be ${what}`);
+    }
+    const { enabled: enabled2 = true, axes = "screen", mode = "ui", smoothingMs = 0, intervalMs = mode === "frame" ? 16 : 100 } = options3;
+    const request2 = JSON.stringify({ kind, axes, intervalMs, smoothingMs });
+    return { mode, intervalMs, request: request2, key: enabled2 ? mode + request2 : "idle" };
+  }
+  var empty = (key) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return ({ status: key === "idle" ? "idle" : "pending", error: null, value: null })};
+  var failed = (code) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return ({ status: "failed", error: { code, message: "Sensor operation failed: " + code }, value: null })};
+  function sensorResource(state2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    let definition, rendered, lease = 0, task, stop, sample = null;
+    function call2(op) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+      if (!globalThis.__lingxiaSensor) return { error: "E_NOT_SUPPORTED" };
+      try {
+        return JSON.parse(globalThis.__lingxiaSensor(op, lease, definition.request));
+      } catch {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+        return { error: "E_IO" };
+      }
+    }
+    function release2() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+      if (lease) call2("close");
+      lease = 0;
+      sample = null;
+      stop?.();
+      stop = void 0;
+      if (task !== void 0) cancelAnimationFrame(task);
+      task = void 0;
+    }
+    function refresh() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+      task = void 0;
+      const result2 = call2(lease ? "poll" : "open");
+      if (result2.error) {
+        release2();
+        if (result2.error !== "E_ABORT") {
+          state2.set(failed(result2.error));
+          return;
+        }
+        if (state2.value.status !== "paused") state2.set({ status: "paused", value: null, error: null });
+      } else {
+        if (result2.key) lease = result2.key;
+        const news2 = result2.samples?.at(-1);
+        if (news2) sample = immutable(news2, 0, true);
+        else if (result2.pending) sample = null;
+        const status = sample ? "active" : "pending";
+        const ui = definition.mode === "ui";
+        if (state2.value.status !== status || ui && news2) state2.set({ status, error: null, value: ui ? sample : null });
+      }
+      if (definition.mode === "frame" || !lease) task = requestAnimationFrame(refresh);
+      else if (!stop) {
+        try {
+          stop = pageEvery(Math.min(definition.intervalMs, 100), "sensor", refresh);
+        } catch {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+          release2();
+          state2.set(failed("E_QUOTA"));
+        }
+      }
+    }
+    return {
+      render(next2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+        rendered = next2;
+        return definition?.key !== next2.key;
+      },
+      get state() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+        if (render.active && rendered?.key !== definition?.key) return empty(rendered.key);
+        return state2.value ?? empty("idle");
+      },
+      get current() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+        outsideRender("sensor.current read (leave out mode to render a sensor value)");
+        return definition?.mode === "frame" ? sample : null;
+      },
+      commit(next2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+        if (definition?.key === next2.key) return;
+        release2();
+        definition = next2;
+        state2.set(empty(next2.key));
+        if (next2.key !== "idle") task = requestAnimationFrame(refresh);
+      },
+      dispose() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+        release2();
+        definition = void 0;
       }
     };
   }
@@ -6182,7 +6367,7 @@ ${compose(hook, seen)}`;}
     const out = {};
     for (const field2 of fields3) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;Object.defineProperty(out, field2, { enumerable: true, get: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return readResourceState(resource)[field2]} });}
     Object.defineProperty(out, "pending", { enumerable: true, get: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return inFlight(readResourceState(resource).status)} });
-    return Object.freeze(Object.assign(out, methods));
+    return Object.freeze(Object.defineProperties(out, Object.getOwnPropertyDescriptors(methods)));
   }
   function useRead(action, settings) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     const key = hookKey("useRead");
@@ -6426,6 +6611,24 @@ ${compose(hook, seen)}`;}
     viewportRead = false;
     capsuleRead = false;
   }
+  function useSensor(kind, name2, options3) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    const definition = sensorDefinition(kind, name2, options3);
+    const resource = own(hookKey(name2), null, name2, sensorResource, definition);
+    if (resource.render(definition)) markResourceDirty(resource);
+    return view(
+      resource,
+      definition.mode === "frame" ? ["status", "error"] : ["status", "error", "value"],
+      () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return definition.mode === "frame" ? { get current() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+        return resource.current;
+      } } : {}}
+    );
+  }
+  function useMotion(options3 = {}) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    return useSensor("motion", "useMotion", options3);
+  }
+  function useCompass(options3 = {}) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    return useSensor("compass", "useCompass", options3);
+  }
 
   // src/runtime/timers.js
   var { timerMs, everyMs, timers: maxTimers } = limits;
@@ -6486,13 +6689,13 @@ ${compose(hook, seen)}`;}
     if (list.length >= maxTimers)
       throw Error(`VIEW_TIMER: ${what}: the page already has ${maxTimers} timers pending`);
   }
-  var messageOf = (error) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return error instanceof Error ? `${error.name === "Error" ? "" : `${error.name}: `}${error.message}` : String(error)};
+  var messageOf2 = (error) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return error instanceof Error ? `${error.name === "Error" ? "" : `${error.name}: `}${error.message}` : String(error)};
   function call(owner, fn) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     const before = new Map(page.updates);
     const fail4 = (thrown2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       const error = sited(thrown2);
       reportHandlerFailure([owner.kind, "timer", null], error);
-      failHandler(`VIEW_HANDLER: ${owner.where} threw: ${messageOf(error)}`);
+      failHandler(`VIEW_HANDLER: ${owner.where} threw: ${messageOf2(error)}`);
     };
     try {
       const epoch3 = actionEpochNow();
@@ -7286,15 +7489,15 @@ ${compose(hook, seen)}`;}
   // src/runtime/haptic.js
   var due = "";
   var turn2 = false;
-  var warned = false;
+  var warned2 = false;
   function haptics(kind = "selection") {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     outsideRender("haptics");
     if (!hapticKinds.includes(kind)) throw TypeError(`VIEW_HAPTIC: haptics() takes ${hapticKinds.map((k) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return `'${k}'`}).join(", ")}; got ${String(kind).slice(0, 40)}`);
     if (turn2) {
       due = kind;
       mark(HAPTIC);
-    } else if (loudFailures() && !warned) {
-      warned = true;
+    } else if (loudFailures() && !warned2) {
+      warned2 = true;
       console.warn("VIEW_HAPTIC: haptics() played nothing: call it in the handler before any await; a pulse after a result is Logic's lx.device.haptics(), through an action");
     }
   }
@@ -7334,7 +7537,7 @@ ${compose(hook, seen)}`;}
     "error",
     "fullscreen"
   ];
-  var empty = Object.freeze({
+  var empty2 = Object.freeze({
     paused: true,
     ended: false,
     buffering: false,
@@ -7442,7 +7645,7 @@ ${compose(hook, seen)}`;}
   }
   var usePlayer = (name2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return player(hookKey("usePlayer"), name2)};
   function player(key, name2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-    const binding = local2(key, latest2.get(name2) ?? empty, "video");
+    const binding = local2(key, latest2.get(name2) ?? empty2, "video");
     const { cell } = cellOf(binding);
     let reader = cell.videoReader;
     if (!reader) {
@@ -7474,7 +7677,7 @@ ${compose(hook, seen)}`;}
       const failure2 = globalThis.__lingxiaVideoCommand?.(`name:${name2}`, op, typeof value === "number" ? value : 0, typeof value === "string" ? value : "") ?? "VIDEO_NO_PLAYER: this host plays no video";
       if (!failure2) {
         if (op === "seek") {
-          const status = latest2.get(name2) ?? empty;
+          const status = latest2.get(name2) ?? empty2;
           tell(name2, Object.freeze({ ...status, seeking: true, ended: false, currentTime: Math.min(value, status.duration ?? value) }));
         }
         return Promise.resolve();
@@ -7665,7 +7868,7 @@ ${compose(hook, seen)}`;}
     sent2 = encoded;
     return encoded;
   }
-  var messageOf2 = (error) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return error instanceof Error ? `${error.name === "Error" ? "" : `${error.name}: `}${error.message}` : String(error)};
+  var messageOf3 = (error) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return error instanceof Error ? `${error.name === "Error" ? "" : `${error.name}: `}${error.message}` : String(error)};
   function keyCommand(keys2, timeStamp, repeat2 = false) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     outsideRender("a key command");
     const entry = newestBinding(keys2);
@@ -7680,7 +7883,7 @@ ${compose(hook, seen)}`;}
     const fail4 = (thrown2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       const error = sited(thrown2);
       reportHandlerFailure(["useKeyCommand", "key", null], error);
-      failHandler(`VIEW_HANDLER: the useKeyCommand for ${keys2} threw: ${messageOf2(error)}`);
+      failHandler(`VIEW_HANDLER: the useKeyCommand for ${keys2} threw: ${messageOf3(error)}`);
     };
     try {
       const epoch3 = actionEpochNow();
@@ -12772,7 +12975,7 @@ ${compose(hook, seen)}`;}
   var live2 = /* @__PURE__ */ new Map();
   var warn6 = (message) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return globalThis.__lingxiaWarn?.(message)};
   var fail = (message) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return globalThis.__lingxiaCanvasFailed?.(message.slice(0, 2048))};
-  var messageOf3 = (thrown2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+  var messageOf4 = (thrown2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     const error = sited(thrown2);
     return error instanceof Error ? error.message : String(error);
   };
@@ -12946,19 +13149,19 @@ ${compose(hook, seen)}`;}
     const { record: record3 } = state2;
     if (record3 && !record3.ended && (record3.sent[0] !== state2.pixels[0] || record3.sent[1] !== state2.pixels[1] || record3.scale !== state2.scale)) state2.resize = true;
   }
-  var empty2 = (box) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return !box || box.width <= 0 || box.height <= 0};
+  var empty3 = (box) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return !box || box.width <= 0 || box.height <= 0};
   var deviceLost = (device) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return stateOf2(device)?.dead === true};
   function trigger() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     if (!visible) return;
     for (const state2 of live2.values()) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-      if (state2.needs && empty2(state2.box) && !state2.tracedWait) {
+      if (state2.needs && empty3(state2.box) && !state2.tracedWait) {
         state2.tracedWait = true;
         trace(`${state2.name}: shown, waiting for its layout`);
       }
-      if (state2.needs && !state2.opening && !empty2(state2.box) && (!state2.record || state2.record.free)) {
+      if (state2.needs && !state2.opening && !empty3(state2.box) && (!state2.record || state2.record.free)) {
         state2.opening = true;
         nextTask2(() => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return open2(state2)});
-      } else if (state2.resize && state2.record?.state === "settled" && !state2.record.ended && !empty2(state2.box) && !state2.resizing) {
+      } else if (state2.resize && state2.record?.state === "settled" && !state2.record.ended && !empty3(state2.box) && !state2.resizing) {
         state2.resizing = true;
         nextTask2(() => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return deliverResize(state2)});
       }
@@ -12966,7 +13169,7 @@ ${compose(hook, seen)}`;}
   }
   function open2(state2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     state2.opening = false;
-    if (state2.closed || !state2.needs || !visible || empty2(state2.box)) return;
+    if (state2.closed || !state2.needs || !visible || empty3(state2.box)) return;
     state2.needs = false;
     state2.resize = false;
     const controller = new AbortController2();
@@ -12991,10 +13194,10 @@ ${compose(hook, seen)}`;}
     try {
       result2 = state2.onContext(event);
     } catch (error) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-      failed(state2, record3, error);
+      failed2(state2, record3, error);
       return;
     }
-    Promise.resolve(result2).then((disposer) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return settled3(state2, record3, disposer)}, (error) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return failed(state2, record3, error)});
+    Promise.resolve(result2).then((disposer) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return settled3(state2, record3, disposer)}, (error) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return failed2(state2, record3, error)});
   }
   function unload(record3) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     if (record3.counted) return;
@@ -13014,7 +13217,7 @@ ${compose(hook, seen)}`;}
     resized(state2);
     trigger();
   }
-  function failed(state2, record3, error) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+  function failed2(state2, record3, error) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     if (record3.state !== "pending") return;
     unload(record3);
     record3.state = "failed";
@@ -13024,12 +13227,12 @@ ${compose(hook, seen)}`;}
       trigger();
       return;
     }
-    fail(`VIEW_CANVAS: onContext of ${state2.name} threw: ${messageOf3(error)}; the canvas stays empty until it remounts`);
+    fail(`VIEW_CANVAS: onContext of ${state2.name} threw: ${messageOf4(error)}; the canvas stays empty until it remounts`);
   }
   function deliverResize(state2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     state2.resizing = false;
     const { record: record3 } = state2;
-    if (!state2.resize || !visible || state2.closed || record3?.state !== "settled" || record3.ended || empty2(state2.box)) return;
+    if (!state2.resize || !visible || state2.closed || record3?.state !== "settled" || record3.ended || empty3(state2.box)) return;
     state2.resize = false;
     record3.width = state2.pixels[0];
     record3.height = state2.pixels[1];
@@ -13038,7 +13241,7 @@ ${compose(hook, seen)}`;}
     try {
       state2.onResize?.(Object.freeze({ width: state2.box.width, height: state2.box.height, scale: state2.scale, timeStamp: Date.now() }));
     } catch (error) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-      fail(`VIEW_CANVAS: onResize of ${state2.name} threw: ${messageOf3(error)}`);
+      fail(`VIEW_CANVAS: onResize of ${state2.name} threw: ${messageOf4(error)}`);
     }
   }
   function dispose(state2, record3) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
@@ -13049,7 +13252,7 @@ ${compose(hook, seen)}`;}
       try {
         disposer();
       } catch (error) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-        fail(`VIEW_CANVAS: the disposer of ${state2.name} threw: ${messageOf3(error)}; its context ended anyway`);
+        fail(`VIEW_CANVAS: the disposer of ${state2.name} threw: ${messageOf4(error)}; its context ended anyway`);
       }
     }
     releaseDevice(record3);
@@ -14488,7 +14691,7 @@ ${compose(hook, seen)}`;}
     globalThis.__lingxiaCanvasAnimating?.(sent3);
   }
   var fail2 = (message) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return globalThis.__lingxiaCanvasFailed?.(message.slice(0, 2048))};
-  var messageOf4 = (error) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return error instanceof Error ? error.message : String(error)};
+  var messageOf5 = (error) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return error instanceof Error ? error.message : String(error)};
   function canvasCell(props, identity2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     return canvasSource(props.ref) ?? cellOf(local2(identity2, null, "canvas-element")).cell;
   }
@@ -14579,12 +14782,12 @@ ${compose(hook, seen)}`;}
           continue;
         }
         entry.failed = stopped = true;
-        fail2(`VIEW_CANVAS: paintFrame of ${named6(canvas)} threw and stopped until a render passes a new one: ${messageOf4(error)}`);
+        fail2(`VIEW_CANVAS: paintFrame of ${named6(canvas)} threw and stopped until a render passes a new one: ${messageOf5(error)}`);
         if (entry.paint) {
           try {
             paintNow(canvas, entry.paint);
           } catch (cause) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-            fail2(`VIEW_CANVAS: paint of ${named6(canvas)} threw: ${messageOf4(cause)}`);
+            fail2(`VIEW_CANVAS: paint of ${named6(canvas)} threw: ${messageOf5(cause)}`);
           }
         }
         continue;
@@ -14597,15 +14800,15 @@ ${compose(hook, seen)}`;}
   }
   function canvasRepaint(ids2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     if (render.active) return;
-    const wanted = Array.isArray(ids2) ? new Set(ids2) : null;
+    const wanted2 = Array.isArray(ids2) ? new Set(ids2) : null;
     for (const [cell, entry] of committed) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       const canvas = cell.canvas;
-      if (wanted && !wanted.has(canvas.id)) continue;
+      if (wanted2 && !wanted2.has(canvas.id)) continue;
       if (!entry.paint || !canvas.size || framing(entry, canvas)) continue;
       try {
         paintNow(canvas, entry.paint, true);
       } catch (error) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-        fail2(`VIEW_CANVAS: paint of ${named6(canvas)} threw: ${messageOf4(error)}`);
+        fail2(`VIEW_CANVAS: paint of ${named6(canvas)} threw: ${messageOf5(error)}`);
       }
     }
   }
@@ -17951,8 +18154,8 @@ ${compose(hook, seen)}`;}
     const { hour, minute, second } = picker.value;
     const two = (value) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return String(value).padStart(2, "0")};
     const set = (next2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-      const wanted = { ...picker.value, ...next2 };
-      picker.value = timeAllowed(wanted) ? wanted : "second" in next2 ? picker.value : "minute" in next2 ? minuteTime(wanted.hour, wanted.minute) ?? picker.value : hourTimes(wanted.hour).find(timeAllowed) ?? picker.value;
+      const wanted2 = { ...picker.value, ...next2 };
+      picker.value = timeAllowed(wanted2) ? wanted2 : "second" in next2 ? picker.value : "minute" in next2 ? minuteTime(wanted2.hour, wanted2.minute) ?? picker.value : hourTimes(wanted2.hour).find(timeAllowed) ?? picker.value;
       picker.typed = "";
     };
     const hour12 = (value) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return value % 12 + (hour >= 12 ? 12 : 0)};
@@ -18198,93 +18401,6 @@ ${compose(hook, seen)}`;}
   function resetPicker() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     picker = null;
     results = [];
-  }
-
-  // src/runtime/motion.js
-  var RATE = 10;
-  var SPAN_MS = 900;
-  var commits = [];
-  var warned2 = /* @__PURE__ */ new Set();
-  function watchMotion(kind, site, task) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-    if (!marksDropped()) return task();
-    const before = page.updates.writes;
-    try {
-      return task();
-    } finally {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-      if (page.updates.writes !== before) noteCommit(kind, site);
-    }
-  }
-  function noteCommit(kind, site) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-    const now3 = performance.now();
-    commits.push(now3);
-    while (commits[0] < now3 - 1e3) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;commits.shift();}
-    if (commits.length <= RATE || now3 - commits[0] < SPAN_MS) return;
-    const key = site || kind;
-    if (warned2.has(key)) return;
-    warned2.add(key);
-    commits = [];
-    globalThis.__lingxiaWarn?.(`VIEW_PERF: ${kind} callbacks changed state over ${RATE} times a second for a second: for motion use the animation API (transition, animate-*, a spring), or draw in a canvas from requestAnimationFrame${site ? `
-${site}` : ""}`);
-  }
-  function creationSite() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-    if (!marksDropped()) return "";
-    const lines = String(Error().stack ?? "").split("\n");
-    return lines.filter((line) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return line.trim() && line.trim() !== "Error"}).slice(2, 6).join("\n");
-  }
-  function resetMotion() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-    commits = [];
-    warned2.clear();
-  }
-
-  // src/runtime/animation-frame.js
-  var next = 1;
-  var queued = /* @__PURE__ */ new Map();
-  var asked = false;
-  var ran = false;
-  var messageOf5 = (error) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return error instanceof Error ? `${error.name === "Error" ? "" : `${error.name}: `}${error.message}` : String(error)};
-  function requestAnimationFrame(callback) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-    if (typeof callback !== "function") throw TypeError("requestAnimationFrame: the callback must be a function");
-    const id = next++;
-    if (!asked) {
-      asked = true;
-      globalThis.__lingxiaGpuTrace?.("requestAnimationFrame: the first callback queued");
-    }
-    queued.set(id, { callback, site: creationSite() });
-    mark(FRAME);
-    return id;
-  }
-  function cancelAnimationFrame(id) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-    queued.delete(id);
-    if (!queued.size) unmark(FRAME);
-  }
-  function animationFrame() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-    if (!queued.size) {
-      unmark(FRAME);
-      return 0;
-    }
-    const run = queued;
-    queued = /* @__PURE__ */ new Map();
-    unmark(FRAME);
-    if (!ran) {
-      ran = true;
-      globalThis.__lingxiaGpuTrace?.("requestAnimationFrame: the first callbacks ran");
-    }
-    const time2 = performance.now();
-    for (const { callback, site } of run.values()) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-      try {
-        watchMotion("requestAnimationFrame", site, () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return callback(time2)});
-      } catch (thrown2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-        const error = sited(thrown2);
-        reportHandlerFailure(["requestAnimationFrame", "frame", null], error);
-        failHandler(`VIEW_HANDLER: a requestAnimationFrame callback threw: ${messageOf5(error)}`);
-      }
-    }
-    return queued.size;
-  }
-  function resetAnimationFrames() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-    queued = /* @__PURE__ */ new Map();
-    asked = ran = false;
-    unmark(FRAME);
   }
 
   // src/runtime/tree.js

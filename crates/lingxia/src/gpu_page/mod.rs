@@ -528,6 +528,28 @@ fn install_app_package(key: &str, reader: GpuChunkReader, base: String) {
         windows
     ))]
     {
+        lingxia_view::session::sensors::install_factory(|token, generation| {
+            let current = move || {
+                let endpoint = live(token).ok_or("E_ABORT")?;
+                if endpoint.current(generation).is_none() && !endpoint.unconnected(generation) {
+                    return Err("E_ABORT");
+                }
+                let page =
+                    lxapp::find_page_by_instance_id(&endpoint.lease.page).ok_or("E_ABORT")?;
+                Ok((page, endpoint as Arc<dyn GpuPageView>))
+            };
+            let (page, endpoint) = current()?;
+            let mut leases = page.gpu_sensor_page(&endpoint, generation)?;
+            Ok(Box::new(move |op, key, options| {
+                if let Err(code) = current()
+                    .and_then(|(page, endpoint)| page.check_gpu_sensor(&endpoint, generation))
+                {
+                    leases.pause();
+                    return serde_json::json!({"error":code}).to_string();
+                }
+                leases.dispatch(op, key, options).to_string()
+            }))
+        });
         let loader: lingxia_view::ChunkLoader = Arc::new(move |path| match reader(path) {
             Ok(source) => Ok(source),
             Err(error) if error.is(lingxia_error::code::NOT_FOUND) => {

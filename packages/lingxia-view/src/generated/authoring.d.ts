@@ -1958,6 +1958,123 @@ export interface ChoiceOption {
 /** HTML autocomplete tokens for the system autofill and password manager. */
 export type AutoComplete = "off" | "on" | "username" | "current-password" | "new-password" | "one-time-code" | "email" | "tel" | "name" | "given-name" | "family-name" | "street-address" | "postal-code" | "country" | "cc-number" | "cc-exp" | "cc-csc" | "bday";
 
+/** x and y of the page as it is shown now, or of the device as it is normally held. */
+export type SensorAxes = 'screen' | 'device'
+/** Three right-handed axes. */
+export type SensorVector = Readonly<{
+  /** Toward the right edge. */
+  x: number;
+  /** Toward the top edge. */
+  y: number;
+  /** Out of the display, toward the user. */
+  z: number;
+}>
+/** How far a heading can be trusted; `unreliable` also near metal and with the phone upright. On Windows the driver alone decides. */
+export type SensorAccuracy = 'high' | 'medium' | 'low' | 'unreliable' | 'unknown'
+
+/** What every sample carries. */
+export interface SensorSample {
+  /** When the sensor measured it, in epoch ms (the base of `Date.now()`). */
+  readonly timeStamp: number
+}
+
+/** How the device is held and moved. */
+export interface MotionSample extends SensorSample {
+  /**
+   * Degrees from lying flat, -90 to 90. Positive: `pitchDeg` with the top edge raised, `rollDeg` with the
+   * right edge lowered. Face down reads 0 too; `gravity.z` is positive then.
+   */
+  readonly tilt: Readonly<{ pitchDeg: number; rollDeg: number }>
+  /** The pull toward Earth, in m/s²: z is about -9.8 lying face up. */
+  readonly gravity: SensorVector
+  /** Acceleration without gravity, in m/s². */
+  readonly linearAcceleration: SensorVector
+  /**
+   * The rotation from these axes to a world with z up, as a unit quaternion; `null` without
+   * three-axis tracking. Which way the world's x points is arbitrary and changes with `referenceId`.
+   */
+  readonly attitude: (SensorVector & Readonly<{ w: number; referenceId: number }>) | null
+}
+
+/** Where the top edge points. */
+export interface CompassSample extends SensorSample {
+  /** Degrees clockwise from magnetic north, 0 to below 360. */
+  readonly headingDeg: number
+  /** How far to trust it; show no direction while `unreliable`. */
+  readonly accuracy: SensorAccuracy
+}
+
+/** The sample each sensor gives. */
+export interface SensorSampleMap {
+  /** Tilt, gravity and movement. */
+  motion: MotionSample
+  /** Magnetic heading. */
+  compass: CompassSample
+  /** Acceleration with gravity in m/s²: z is about +9.8 at rest, face up. */
+  accelerometer: SensorSample & SensorVector
+  /** Turning rate in rad/s, counterclockwise seen from the end of each axis. */
+  gyroscope: SensorSample & SensorVector
+  /** One shake. */
+  shake: SensorSample & {
+    /** The strongest acceleration of the shake, without gravity, in m/s². */
+    readonly peakAcceleration: number;
+  }
+}
+/** A sensor a page can read. */
+export type SensorKind = keyof SensorSampleMap
+
+
+/** How a View reads a sensor; a value out of range throws. */
+export interface SensorOptions {
+  /**
+   * Turn the sensor off without taking the hook away.
+   * @default true
+   */
+  enabled?: boolean
+  /**
+   * Which x and y the values use.
+   * @default 'screen'
+   */
+  axes?: SensorAxes
+  /**
+   * The shortest time between two values in ms, 10 to 1000; the device may be slower. 100 by
+   * default, and 16 in frame mode.
+   */
+  intervalMs?: number
+  /**
+   * Evens out jitter: the time in ms in which the value makes about two thirds of a change, 0 (off) to 2000.
+   * @default 0
+   */
+  smoothingMs?: number
+}
+
+/**
+ * What a sensor says now. `pending`: no value yet, or none for a while. `paused`: the page is
+ * hidden. `idle`: turned off. `failed` stays until `enabled` goes off and on.
+ */
+export type SensorReading<T> =
+  | { readonly status: 'active'; readonly pending: false; readonly value: T; readonly error: null }
+  | { readonly status: 'pending'; readonly pending: true; readonly value: null; readonly error: null }
+  | { readonly status: 'idle' | 'paused'; readonly pending: false; readonly value: null; readonly error: null }
+  | { readonly status: 'failed'; readonly pending: false; readonly value: null; readonly error: LxFailure }
+/** A sensor for drawing: a new value does not render the page again. */
+export type FrameReading<T> = Readonly<{
+  status: SensorReading<T>['status']
+  pending: boolean
+  error: LxFailure | null
+  /** The newest value, or `null`. Read it in `paintFrame` or an event handler, not while rendering. */
+  current: T | null
+}>
+
+/** How the device is held and moved, for drawing each frame: read `current` in `paintFrame`. */
+export declare function useMotion(options: SensorOptions & { mode: 'frame' }): FrameReading<MotionSample>
+/** How the device is held and moved, while the page is on screen. */
+export declare function useMotion(options?: SensorOptions): SensorReading<MotionSample>
+/** Where the top edge points, from magnetic north, for drawing each frame: read `current` in `paintFrame`. */
+export declare function useCompass(options: SensorOptions & { mode: 'frame' }): FrameReading<CompassSample>
+/** Where the top edge points, from magnetic north, while the page is on screen. */
+export declare function useCompass(options?: SensorOptions): SensorReading<CompassSample>
+
 /** A transport failure any call can reject with, as the WebView bridge's `BRIDGE_ERROR` defines it. */
 export type BridgeErrorCode = "BRIDGE_NOT_READY" | "BRIDGE_PROTOCOL_MISMATCH" | "BRIDGE_HANDSHAKE_FAILED" | "BRIDGE_MALFORMED_MESSAGE" | "BRIDGE_METHOD_NOT_FOUND" | "BRIDGE_TOPIC_NOT_FOUND" | "BRIDGE_CAPABILITY_DENIED" | "BRIDGE_OUTBOX_FULL" | "BRIDGE_STREAM_OVERFLOW" | "BRIDGE_STREAM_CLOSED" | "BRIDGE_MESSAGE_TOO_LARGE";
 /** A haptic pulse, as Logic's `lx.device.haptics` names it: `selection` is the light tick for a value that snapped; `short` and `long` are vibrations. */

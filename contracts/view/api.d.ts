@@ -1968,3 +1968,55 @@ export interface ChoiceOption {
 }
 /** HTML autocomplete tokens for the system autofill and password manager. */
 export type AutoComplete = "off" | "on" | "username" | "current-password" | "new-password" | "one-time-code" | "email" | "tel" | "name" | "given-name" | "family-name" | "street-address" | "postal-code" | "country" | "cc-number" | "cc-exp" | "cc-csc" | "bday";
+
+// Shared sensor declarations
+/** How a View reads a sensor; a value out of range throws. */
+export interface SensorOptions {
+  /**
+   * Turn the sensor off without taking the hook away.
+   * @default true
+   */
+  enabled?: boolean
+  /**
+   * Which x and y the values use.
+   * @default 'screen'
+   */
+  axes?: SensorAxes
+  /**
+   * The shortest time between two values in ms, 10 to 1000; the device may be slower. 100 by
+   * default, and 16 in frame mode.
+   */
+  intervalMs?: number
+  /**
+   * Evens out jitter: the time in ms in which the value makes about two thirds of a change, 0 (off) to 2000.
+   * @default 0
+   */
+  smoothingMs?: number
+}
+
+/**
+ * What a sensor says now. `pending`: no value yet, or none for a while. `paused`: the page is
+ * hidden. `idle`: turned off. `failed` stays until `enabled` goes off and on.
+ */
+export type SensorReading<T> =
+  | { readonly status: 'active'; readonly pending: false; readonly value: T; readonly error: null }
+  | { readonly status: 'pending'; readonly pending: true; readonly value: null; readonly error: null }
+  | { readonly status: 'idle' | 'paused'; readonly pending: false; readonly value: null; readonly error: null }
+  | { readonly status: 'failed'; readonly pending: false; readonly value: null; readonly error: LxFailure }
+/** A sensor for drawing: a new value does not render the page again. */
+export type FrameReading<T> = Readonly<{
+  status: SensorReading<T>['status']
+  pending: boolean
+  error: LxFailure | null
+  /** The newest value, or `null`. Read it in `paintFrame` or an event handler, not while rendering. */
+  current: T | null
+}>
+
+/** How the device is held and moved, for drawing each frame: read `current` in `paintFrame`. */
+export declare function useMotion(options: SensorOptions & { mode: 'frame' }): FrameReading<MotionSample>
+/** How the device is held and moved, while the page is on screen. */
+export declare function useMotion(options?: SensorOptions): SensorReading<MotionSample>
+/** Where the top edge points, from magnetic north, for drawing each frame: read `current` in `paintFrame`. */
+export declare function useCompass(options: SensorOptions & { mode: 'frame' }): FrameReading<CompassSample>
+/** Where the top edge points, from magnetic north, while the page is on screen. */
+export declare function useCompass(options?: SensorOptions): SensorReading<CompassSample>

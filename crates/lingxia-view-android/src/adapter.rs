@@ -1183,6 +1183,10 @@ fn recovery_codes(failure: &Failure) -> (i32, i32) {
 }
 
 impl HostEvents for AndroidAdapter {
+    fn sensor_owner(&self) -> Option<i64> {
+        Some(self.owner)
+    }
+
     fn loaded(&self) {
         self.void(jni_str!("loaded"));
     }

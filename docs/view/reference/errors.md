@@ -86,6 +86,7 @@ Every message starts with its code: `CODE: detail`. **build** codes stop `lingxi
 | `VIEW_SCOPE` | build, runtime | error | A hook or JSX element was evaluated outside render (including JSX at module scope). | Call hooks and construct JSX inside render() or a component/function invoked during render. |
 | `VIEW_SCROLL` | native | error | The host reported an invalid scroll position. | Check the host scroll adapter offset reporting. |
 | `VIEW_SELECT` | runtime, native | error | A <select> has invalid options, value, placeholder or selection reply. | Pass 1..64 unique { value, label } options, a string value/placeholder, and an aria-label. |
+| `VIEW_SENSOR` | runtime | error | An option of useMotion or useCompass is unknown or out of range. | Pass only enabled, axes, mode: 'frame', intervalMs (10 to 1000) and smoothingMs (0 to 2000). |
 | `VIEW_SHADOW` | runtime, native | error | A boxShadow or ring definition is malformed or exceeds the 8-shadow limit. | Use Tailwind shadow-*/ring-* utilities or pass valid shadow/ring objects within bounds. |
 | `VIEW_SLIDER` | runtime, native | error | A <slider> range, step, value, values pair or label is invalid. | Set finite min < max, positive step dividing the range (<= 1e6 steps), aria-label, and valid value or values. |
 | `VIEW_STALE` | runtime | error | A JSX element handle from an earlier render was reused in a later render. | Create fresh JSX elements inside each render instead of caching them across renders. |
