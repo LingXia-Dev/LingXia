@@ -1609,14 +1609,20 @@ pub fn check_web_permission_policy(
     webtag: String,
     native_view_token: String,
     origin: String,
+    microphone: bool,
 ) -> bool {
     #[cfg(feature = "webview")]
     {
-        webview_harmony::check_web_permission_policy(&webtag, &native_view_token, &origin)
+        webview_harmony::check_web_permission_policy(
+            &webtag,
+            &native_view_token,
+            &origin,
+            microphone,
+        )
     }
     #[cfg(not(feature = "webview"))]
     {
-        let _ = (webtag, native_view_token, origin);
+        let _ = (webtag, native_view_token, origin, microphone);
         false
     }
 }

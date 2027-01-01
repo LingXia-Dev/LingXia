@@ -683,7 +683,8 @@ declare module 'liblingxia.so' {
   export function checkWebPermissionPolicy(
     webtag: string,
     nativeViewToken: string,
-    origin: string
+    origin: string,
+    microphone: boolean
   ): boolean;
 
   /**

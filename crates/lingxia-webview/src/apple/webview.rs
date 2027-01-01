@@ -2301,7 +2301,7 @@ define_class!(
             _webview: *mut AnyObject,
             origin: *mut AnyObject,
             frame: *mut AnyObject,
-            _capture_type: objc2::ffi::NSInteger,
+            capture_type: objc2::ffi::NSInteger,
             decision_handler: *mut AnyObject,
         ) {
             // WKPermissionDecision: 0 = Prompt, 1 = Grant, 2 = Deny
@@ -2315,7 +2315,7 @@ define_class!(
                 return;
             };
             let rules = webview.effective_options().rules();
-            if rules.denies_permissions {
+            if rules.denies_permissions || rules.denies_capture {
                 decide(2);
                 return;
             }
@@ -2350,7 +2350,9 @@ define_class!(
                     .unwrap_or_default();
                 (frame_ref.isMainFrame(), resolved)
             };
-            if webview.check_permission_origin(&origin_str, Some(is_main_frame)) {
+            // WKMediaCaptureType: 0 = camera, 1 = microphone, 2 = both.
+            let microphone = capture_type != 0;
+            if webview.check_permission_origin(&origin_str, Some(is_main_frame), microphone) {
                 decide(1);
             } else {
                 decide(2);

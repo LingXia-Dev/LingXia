@@ -717,6 +717,14 @@ fn top_level_load_allowed(
     domain_allowed(host)
 }
 
+/// Whether the web content `app` embeds may take the microphone. A guest needs what lets it
+/// record; home needs nothing more than the system's permission.
+fn may_hear(app: &crate::LxApp) -> bool {
+    let granted = crate::LxAppSecurityPrivilege::new("microphone")
+        .is_ok_and(|microphone| app.is_granted_security_privilege(&microphone));
+    granted || lingxia_host_config::capability::audio_record(&app.appid, false)
+}
+
 /// Verify whether a web permission request (`origin`, `is_main_frame`) belongs
 /// to the currently committed, authorized top-level document.
 fn permission_origin_allowed(
@@ -970,6 +978,8 @@ impl PageInstance {
 
         let perm_policy = policy.clone();
         let perm_account = Arc::clone(&account);
+        let perm_appid = lxapp.appid.clone();
+        let perm_app = Arc::downgrade(&lxapp);
 
         let mut builder = WebViewBuilder::embedded(webtag.clone())
             .delegate(Arc::new(EmbeddedWebViewDelegate(Arc::clone(&account))))
@@ -1012,7 +1022,14 @@ impl PageInstance {
                 }
             })
             .on_download_blocked(report(BlockedReason::Download))
-            .on_permission_origin(move |origin, is_main_frame| {
+            .on_permission_origin(move |origin, is_main_frame, microphone| {
+                if microphone && !perm_app.upgrade().is_some_and(|app| may_hear(&app)) {
+                    crate::warn!(
+                        "a <webview> was refused the microphone: its lxapp has no `microphone` grant"
+                    )
+                    .with_appid(perm_appid.clone());
+                    return false;
+                }
                 // A document may ask before it is drawn.
                 let top_origins: Vec<String> = perm_account
                     .screen()
@@ -1318,7 +1335,7 @@ pub(super) fn destroy_all(
 #[cfg(test)]
 mod tests {
     use super::{
-        EmbeddedErrorCode, LocalOriginScheme, PinnedLocalFile, ResolvedEmbeddedSource,
+        EmbeddedErrorCode, LocalOriginScheme, PinnedLocalFile, ResolvedEmbeddedSource, may_hear,
         permission_origin_allowed, resolve_embedded_source, top_level_load_allowed,
     };
     use std::path::PathBuf;
@@ -1491,6 +1508,36 @@ mod tests {
             android_pinned.public_url("https://embed-7.lx-local.invalid/doc#sec"),
             "embed/demo.html#sec"
         );
+    }
+
+    #[test]
+    fn embedded_pages_hear_only_with_the_lxapps_microphone_grant() {
+        use crate::lxapp::{AppSessionClass, LxApp, register_synthetic_lxapp};
+        use std::sync::Arc;
+        let root = tempfile::tempdir().unwrap();
+        let dir = |name: &str| root.path().join(name).display().to_string();
+        let platform =
+            lingxia_platform::Platform::new(dir("data"), dir("cache"), "en-US".to_string());
+        let platform = Arc::new(platform.unwrap());
+        let workers = crate::appservice::LxAppWorkers::init(1).unwrap();
+        let hears = |privilege: &str| {
+            let id = format!("app.lingxia.embed-hears.{}", uuid::Uuid::new_v4());
+            register_synthetic_lxapp(id.clone());
+            let class = AppSessionClass::StandardApp;
+            let mut guest = LxApp::new_with_session_class_for_test(
+                id,
+                Arc::clone(&platform),
+                Arc::clone(&workers),
+                class,
+            )
+            .unwrap();
+            guest.grant_permissions_for_test(crate::provider::LxAppPermissions::privileges([
+                privilege,
+            ]));
+            may_hear(&guest)
+        };
+        assert!(hears("microphone"));
+        assert!(!hears("downloads"));
     }
 
     #[test]

@@ -85,6 +85,45 @@ pub(crate) fn deny_permissions(webview: &ICoreWebView2) -> StdResult<()> {
     }
 }
 
+/// Camera and microphone: refused, or asked of the person once the document's owner allows them.
+pub(crate) fn judge_capture(
+    webview: &ICoreWebView2,
+    webtag: WebTag,
+    native_view_id: NativeWebViewId,
+    denies: bool,
+) -> StdResult<()> {
+    let mut token = 0;
+    unsafe {
+        webview
+            .add_PermissionRequested(
+                &PermissionRequestedEventHandler::create(Box::new(move |_sender, args| {
+                    let Some(args) = args else {
+                        return Ok(());
+                    };
+                    let mut kind = COREWEBVIEW2_PERMISSION_KIND::default();
+                    args.PermissionKind(&mut kind)?;
+                    let microphone = kind == COREWEBVIEW2_PERMISSION_KIND_MICROPHONE;
+                    if !microphone && kind != COREWEBVIEW2_PERMISSION_KIND_CAMERA {
+                        return Ok(());
+                    }
+                    let mut uri = PWSTR::null();
+                    args.Uri(&mut uri)?;
+                    let uri = CoTaskMemPWSTR::from(uri).to_string();
+                    let allowed = !denies
+                        && find_webview_by_native_view_id(&webtag, native_view_id).is_some_and(
+                            |webview| webview.check_permission_origin(&uri, None, microphone),
+                        );
+                    if !allowed {
+                        args.SetState(COREWEBVIEW2_PERMISSION_STATE_DENY)?;
+                    }
+                    Ok(())
+                })),
+                &mut token,
+            )
+            .map_err(|err| WebViewError::WebView(format!("add_PermissionRequested failed: {err}")))
+    }
+}
+
 pub(crate) fn configure_settings(
     webview: &ICoreWebView2,
     effective_options: &EffectiveWebViewCreateOptions,

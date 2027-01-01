@@ -1315,6 +1315,15 @@ fn build_ui_state(
         configure_settings(&webview, &effective_options)?;
         if effective_options.rules().denies_permissions {
             deny_permissions(&webview)?;
+        } else if effective_options.rules().denies_capture
+            || effective_options.rules().embed_mailbox
+        {
+            judge_capture(
+                &webview,
+                webtag.clone(),
+                native_view_id,
+                effective_options.rules().denies_capture,
+            )?;
         }
         configure_context_menu(&webview, &env, &webtag, &effective_options)?;
         // lxapp pages (non-relaxed) get the runtime-owned selection/copy baseline;
