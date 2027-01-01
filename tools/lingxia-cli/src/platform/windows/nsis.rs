@@ -49,6 +49,12 @@ fn literal(value: &str) -> Result<String> {
     Ok(value.replace('$', "$$").replace('"', "$\\\""))
 }
 
+/// The payload holds the bridge script whenever its app links WebView, also by an SDK release
+/// that always does.
+fn links_webview(config: &LingXiaConfig, payload: &Path) -> bool {
+    config.webview_enabled() || payload.join("assets/bridge-runtime.js").is_file()
+}
+
 pub(super) fn package(
     config: &LingXiaConfig,
     payload: &Path,
@@ -72,7 +78,7 @@ pub(super) fn package(
         dir.path().join("common.nsh"),
         include_str!("../../../templates/windows/common.nsh"),
     )?;
-    if config.webview_enabled() {
+    if links_webview(config, payload) {
         fs::write(
             dir.path().join("webview2.ps1"),
             include_str!("../../../templates/windows/webview2.ps1"),
@@ -142,7 +148,7 @@ fn render(
     ] {
         script.push_str(&format!("!define {key} \"{}\"\n", literal(&value)?));
     }
-    if config.webview_enabled() {
+    if links_webview(config, payload) {
         let webview_script = resources
             .join("webview2.ps1")
             .to_string_lossy()
@@ -244,14 +250,14 @@ mod tests {
     }
     #[test]
     fn uninstall_publisher_is_the_publisher_never_the_app() {
-        let render_with = |yaml: &str| {
+        let render_payload = |yaml: &str, payload: &Path| {
             let config: LingXiaConfig = serde_yaml_ng::from_str(&format!(
                 "app:\n  projectName: test\n  productName: Test App\n  productVersion: 1.2.3\n  packageId: com.lingxia.packaging_test\n  platforms: [windows]\n{yaml}"
             ))
             .unwrap();
             render(
                 &config,
-                Path::new("payload"),
+                payload,
                 OsStr::new("app.exe"),
                 Path::new("out.exe"),
                 WindowsPackageFormat::Portable,
@@ -260,6 +266,7 @@ mod tests {
             )
             .unwrap()
         };
+        let render_with = |yaml: &str| render_payload(yaml, Path::new("payload"));
         assert!(!render_with("").contains("!define PUBLISHER"));
         let script = render_with("windows:\n  publisher: CN=Contoso Ltd, O=Contoso\n");
         assert!(script.contains("!define PUBLISHER \"Contoso\"\n"));
@@ -269,6 +276,10 @@ mod tests {
             !render_with("capabilities:\n  webview: false\n").contains("!define WEBVIEW_SCRIPT")
         );
         assert!(render_with("capabilities:\n  webview: true\n").contains("!define WEBVIEW_SCRIPT"));
+        let linked = tempfile::tempdir().unwrap();
+        fs::create_dir(linked.path().join("assets")).unwrap();
+        fs::write(linked.path().join("assets/bridge-runtime.js"), "").unwrap();
+        assert!(render_payload("", linked.path()).contains("!define WEBVIEW_SCRIPT"));
     }
     #[test]
     fn launcher_waits_while_pumping_messages() {

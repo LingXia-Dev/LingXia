@@ -136,6 +136,24 @@ pub fn needs_crates(features: &[String], without_gpu: bool) -> bool {
             .any(|(krate, name)| features.contains(&format!("{krate}/{name}")))
 }
 
+/// The version of `krate` in `metadata` when it does not have the feature `name`.
+fn lacking(metadata: &serde_json::Value, krate: &str, name: &str) -> Option<String> {
+    let packages = metadata["packages"].as_array()?;
+    let package = packages.iter().find(|package| package["name"] == krate)?;
+    let has = package["features"].get(name).is_some();
+    (!has).then(|| package["version"].as_str().unwrap_or("?").to_string())
+}
+
+/// The release in `metadata` that links WebView on `platform` whatever the project asks for, as
+/// 0.41.0 does: its package then carries what WebView needs.
+pub fn always_links_webview(metadata: &serde_json::Value, platform: &str) -> Option<String> {
+    match platform {
+        "windows" => lacking(metadata, "lingxia-windows-sdk", "webview"),
+        "harmony" => lacking(metadata, "lingxia", "harmony-gpu"),
+        _ => None,
+    }
+}
+
 /// `features` less the switches the crates in `metadata` do not have, so a project on an older
 /// release in the build window still builds. What such a crate cannot leave out is refused.
 pub fn fit_to_crates(
@@ -144,12 +162,7 @@ pub fn fit_to_crates(
     platform: &str,
     without_gpu: bool,
 ) -> Result<Vec<String>> {
-    let lacking = |krate: &str, name: &str| {
-        let packages = metadata["packages"].as_array()?;
-        let package = packages.iter().find(|package| package["name"] == krate)?;
-        let has = package["features"].get(name).is_some();
-        (!has).then(|| package["version"].as_str().unwrap_or("?").to_string())
-    };
+    let lacking = |krate: &str, name: &str| lacking(metadata, krate, name);
     if without_gpu && let Some(version) = lacking("lingxia", &format!("{platform}-gpu")) {
         bail!(
             "{platform}.gpu: false needs a newer `lingxia` crate: {version} always builds the GPU \
@@ -161,6 +174,17 @@ pub fn fit_to_crates(
             let switch = format!("{krate}/{name}");
             features.retain(|feature| *feature != switch);
         }
+    }
+    let webview = "lingxia/webview";
+    if platform == "harmony"
+        && !features.iter().any(|feature| feature == webview)
+        && let Some(version) = always_links_webview(metadata, platform)
+    {
+        eprintln!(
+            "note: `lingxia` {version} does not compile for HarmonyOS without WebView, so this \
+             build links it; `lingxia upgrade` moves to one that leaves it out"
+        );
+        features.push(webview.to_string());
     }
     Ok(features)
 }
@@ -465,6 +489,24 @@ mod tests {
         assert!(!older.iter().any(|f| f == "lingxia/windows-gpu"));
         assert!(!older.iter().any(|f| f == "lingxia-windows-sdk/webview"));
         assert!(older.iter().any(|f| f == "lingxia/webview"), "{older:?}");
+
+        let anyway = |crates, platform| always_links_webview(&crates, platform).is_some();
+        assert!(anyway(crates(true, false), "windows"));
+        assert!(!anyway(crates(true, true), "windows"));
+        assert!(!anyway(serde_json::json!({ "packages": [] }), "windows"));
+        assert!(anyway(crates(false, false), "harmony"));
+        assert!(!anyway(crates(false, false), "android"));
+
+        // 0.41.0 names WebView where HarmonyOS builds without it.
+        let view_only = cargo_features(&["standard", "harmony-gpu"].map(String::from), "harmony");
+        let webview = "lingxia/webview".to_string();
+        let older = crates(false, false);
+        let fitted = fit_to_crates(view_only.clone(), &older, "harmony", false).unwrap();
+        assert!(fitted.contains(&webview), "{fitted:?}");
+        let mut current = older.clone();
+        current["packages"][0]["features"]["harmony-gpu"] = serde_json::json!([]);
+        let fitted = fit_to_crates(view_only.clone(), &current, "harmony", false).unwrap();
+        assert_eq!(fitted, view_only);
 
         assert!(needs_crates(&asked, false) && needs_crates(&[], true));
         assert!(!needs_crates(&["lingxia/standard".to_string()], false));

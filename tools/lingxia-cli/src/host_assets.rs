@@ -56,6 +56,14 @@ pub(crate) fn configured_dir(project_root: &Path, path: &str) -> PathBuf {
     dunce::canonicalize(&dir).unwrap_or(dir)
 }
 
+/// Whether the crates the host at `dir` builds with link WebView without `capabilities.webview`.
+/// Crates that cannot be read fail the build itself, with cargo's own words.
+fn links_webview_anyway(dir: &Path, platform: &str) -> bool {
+    host_metadata(dir, HostCrates::Resolve).is_ok_and(|crates| {
+        crate::native_features::always_links_webview(&crates, platform).is_some()
+    })
+}
+
 /// The device would refuse each page of `dists` compiled for another View contract with
 /// VIEW_COMPAT; a build, or `lingxia check`, says so first.
 pub(crate) fn ensure_host_renders(
@@ -356,6 +364,11 @@ pub(crate) fn prepare_configured_host_assets_with_pairing(
                 let ui_json_hash = ui_json.as_ref().map(|json| sha256_hex(json.as_bytes()));
                 let rawfile_root =
                     crate::platform::harmony::resolve_harmony_rawfile_dir(project_root)?;
+                let linked_runtime = (prepared_runtime.is_none()
+                    && (config.get_rust_lib_name()).is_some_and(|native| {
+                        links_webview_anyway(&project_root.join(native), "harmony")
+                    }))
+                .then(prepare_runtime_asset);
                 prepare_harmony_rawfile_root(
                     &rawfile_root,
                     &app_json,
@@ -363,13 +376,17 @@ pub(crate) fn prepare_configured_host_assets_with_pairing(
                     ui_json.as_deref(),
                     ui_json_hash.as_deref(),
                     &common_bundles,
-                    prepared_runtime.as_ref(),
+                    prepared_runtime.as_ref().or(linked_runtime.as_ref()),
                     &mut cache,
                 )?;
                 sync_host_assets(&rawfile_root, host_assets.as_deref())?;
                 crate::theme::place_fonts(&rawfile_root, fonts)?;
             }
             platform::detector::PlatformType::Windows => {
+                let windows_dir = crate::platform::windows::resolve_windows_dir(project_root)?;
+                let linked_runtime = (prepared_runtime.is_none()
+                    && links_webview_anyway(&windows_dir, "windows"))
+                .then(prepare_runtime_asset);
                 let windows_ui_json =
                     build_windows_ui_json_from_config(config, &prepared_app_ui_icons)?;
                 let windows_ui_json_hash = windows_ui_json
@@ -385,7 +402,7 @@ pub(crate) fn prepare_configured_host_assets_with_pairing(
                     windows_ui_json_hash.as_deref(),
                     &common_bundles,
                     &prepared_app_ui_icons,
-                    prepared_runtime.as_ref(),
+                    prepared_runtime.as_ref().or(linked_runtime.as_ref()),
                     &mut cache,
                 )?;
                 sync_host_assets(&assets_root, host_assets.as_deref())?;
