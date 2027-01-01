@@ -2714,10 +2714,17 @@ mod tests {
         };
         job.run(&display).unwrap();
         let before = pixels(&job);
-        first.release_transient();
-        job.run(&display).unwrap();
+        // A video test running beside this one moves the epoch, which drops every page's scenes.
+        let cached = |job: &mut PrepareJob, hide: &mut dyn FnMut()| loop {
+            let epoch = job.scenes.video_epoch;
+            hide();
+            job.run(&display).unwrap();
+            if job.scenes.video_epoch == epoch {
+                return job.scene_cache_hit;
+            }
+        };
         assert!(
-            job.scene_cache_hit,
+            cached(&mut job, &mut || first.release_transient()),
             "hiding one page must not reset the atlas"
         );
 
@@ -2726,8 +2733,10 @@ mod tests {
         job.run(&display).unwrap();
         assert!(!job.scene_cache_hit, "reused a scene from the old atlas");
         assert!(pixels(&job) == before, "text changed after memory pressure");
-        job.run(&display).unwrap();
-        assert!(job.scene_cache_hit, "new scenes should still be cached");
+        assert!(
+            cached(&mut job, &mut || ()),
+            "new scenes should still be cached"
+        );
     }
 
     #[test]
