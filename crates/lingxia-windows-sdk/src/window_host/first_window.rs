@@ -68,6 +68,105 @@ pub(super) fn set_window_cloaked(hwnd: HWND, cloaked: bool) {
     }
 }
 
+pub(super) const PAGE_TIMER: usize = 0x5A20;
+
+thread_local! {
+    static PAGE_WAITS: std::cell::RefCell<HashMap<isize, (Instant, bool)>> = Default::default();
+}
+
+/// A hidden parent cannot present a swap chain. Map it cloaked and leave the UI
+/// thread free to deliver the page's first frame.
+pub(super) fn show_page(
+    handler: &WindowsWebViewHandler,
+    title: &str,
+    activate: bool,
+) -> StdResult<()> {
+    let view = handler.native_view();
+    let hwnd = hwnd_from_handle(view.window);
+    if is_window_visible(hwnd) || is_tray_popover(hwnd) {
+        let waiting = PAGE_WAITS.with_borrow(|pages| pages.contains_key(&view.window));
+        show_native_view(view, title, activate && !waiting)?;
+        return handler.set_content_visible(true);
+    }
+    let activate = activate && shown_window_comes_forward(hwnd);
+    PAGE_WAITS.with_borrow_mut(|pages| pages.insert(view.window, (Instant::now(), activate)));
+    set_window_cloaked(hwnd, true);
+    let result =
+        show_native_view(view, title, false).and_then(|()| handler.set_content_visible(true));
+    if let Err(error) = result {
+        unsafe {
+            let _ = WindowsAndMessaging::ShowWindow(hwnd, WindowsAndMessaging::SW_HIDE);
+        }
+        cancel_page(hwnd);
+        return Err(error);
+    }
+    if PAGE_WAITS.with_borrow(|pages| pages.contains_key(&view.window))
+        && unsafe { WindowsAndMessaging::SetTimer(Some(hwnd), PAGE_TIMER, 10, None) } == 0
+    {
+        finish_page(hwnd, true);
+    }
+    Ok(())
+}
+
+/// Takes a page's window out of the taskbar. One that was hidden there stays out of sight, so
+/// that [`show_page`] waits for its frame. Who comes forward is for that to say too.
+pub(super) fn restore_page(hwnd: HWND) {
+    let hidden = !is_window_visible(hwnd);
+    let mut placement = WindowsAndMessaging::WINDOWPLACEMENT {
+        length: std::mem::size_of::<WindowsAndMessaging::WINDOWPLACEMENT>() as u32,
+        ..Default::default()
+    };
+    let maximized = unsafe { WindowsAndMessaging::GetWindowPlacement(hwnd, &mut placement) }
+        .is_ok()
+        && placement_is_maximized(&placement);
+    if hidden {
+        set_window_cloaked(hwnd, true);
+    }
+    unsafe {
+        let _ = WindowsAndMessaging::ShowWindow(
+            hwnd,
+            if maximized {
+                WindowsAndMessaging::SW_SHOWMAXIMIZED
+            } else {
+                WindowsAndMessaging::SW_SHOWNOACTIVATE
+            },
+        );
+        if hidden {
+            let _ = WindowsAndMessaging::ShowWindow(hwnd, WindowsAndMessaging::SW_HIDE);
+        }
+    }
+    if hidden {
+        set_window_cloaked(hwnd, false);
+    }
+}
+
+pub(super) fn check_page(hwnd: HWND) {
+    let wait = PAGE_WAITS.with_borrow(|pages| pages.get(&hwnd_handle(hwnd)).copied());
+    let Some((started, _)) = wait else { return };
+    let Some(key) = active_webtag_key_for_visibility(hwnd) else {
+        return cancel_page(hwnd);
+    };
+    if workspace::reveal_page(ground::has_drawn(&key), started.elapsed()) {
+        finish_page(hwnd, true);
+    }
+}
+
+pub(super) fn cancel_page(hwnd: HWND) {
+    finish_page(hwnd, false);
+}
+
+fn finish_page(hwnd: HWND, reveal: bool) {
+    let wait = PAGE_WAITS.with_borrow_mut(|pages| pages.remove(&hwnd_handle(hwnd)));
+    let Some((_, activate)) = wait else { return };
+    unsafe {
+        let _ = WindowsAndMessaging::KillTimer(Some(hwnd), PAGE_TIMER);
+    }
+    set_window_cloaked(hwnd, false);
+    if reveal && activate && is_window_visible(hwnd) && !is_minimized(hwnd) {
+        put_in_front(hwnd);
+    }
+}
+
 /// Before `window` is shown over `host`: it is out of sight as long as that is.
 pub(super) fn match_host(window: HWND, host: HWND) {
     set_window_cloaked(window, is_out_of_sight(host));

@@ -1764,6 +1764,10 @@ pub(super) fn hide_surface(_app_id: &str, id: &str) -> Result<(), Error> {
     let Some(entry) = surface_entry(id) else {
         return Err(Error::invalid_arg(format!("unknown surface: {id}")));
     };
+    // A window still waiting for its WebView must not come up after this; a later show asks again.
+    if entry.kind == SurfaceKind::Window {
+        cancel_present(id);
+    }
     // Both kinds own their host window; hiding it keeps the webview alive so a
     // later show re-presents it.
     hide_entry(&entry);
@@ -1852,7 +1856,7 @@ fn present_surface_when_ready(webtag: WebTag, id: String, target: PresentationTa
                         "Timed out waiting for surface WebView {}; closing surface {id}",
                         webtag.key()
                     );
-                    let _ = close_surface("", &id, "unavailable");
+                    let _ = close_surface("", &id, "failed");
                 }
                 crate::surface_wait::SurfaceWaitTimeout::AlreadyGone => {}
             }
@@ -1928,6 +1932,10 @@ fn present_surface_with_handler(webtag: &WebTag, id: &str, target: PresentationT
     };
     if let Err(err) = present_entry(id, &entry, target) {
         log::warn!("Failed to present surface {}: {}", webtag.key(), err);
+        // Its handle must not outlive a window that never came.
+        if entry.kind == SurfaceKind::Window {
+            let _ = close_surface("", id, "failed");
+        }
         return;
     }
     // Mark the surface page visible: cancels the page-instance dispose timer

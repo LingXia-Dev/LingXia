@@ -35,9 +35,7 @@ use std::collections::{HashMap, HashSet};
 use std::ffi::c_void;
 #[cfg(feature = "components")]
 use std::sync::MutexGuard;
-#[cfg(feature = "terminal-runtime")]
-use std::sync::atomic::AtomicU8;
-use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
@@ -3195,21 +3193,8 @@ pub fn resize_host_window_content(webtag: &WebTag, width: i32, height: i32) -> S
     }
     let snapshot = webview_window_snapshot(webtag)?;
     let hwnd = hwnd_from_handle(snapshot.window_id as isize);
-    // The page asks in CSS px; the window is sized in physical px.
-    let scale = window_css_scale(hwnd);
-    let width = (f64::from(width) * scale).round() as i32;
-    let height = (f64::from(height) * scale).round() as i32;
-    let mut window = RECT::default();
-    unsafe {
-        WindowsAndMessaging::GetWindowRect(hwnd, &mut window)
-            .map_err(|err| WebViewError::WebView(format!("GetWindowRect failed: {err}")))?;
-    }
-    let current_content_width = snapshot.content_width as i32;
-    let current_content_height = snapshot.content_height as i32;
-    let outer_width = (window.right - window.left).max(1);
-    let outer_height = (window.bottom - window.top).max(1);
-    let target_outer_width = (outer_width + width - current_content_width).max(width);
-    let target_outer_height = (outer_height + height - current_content_height).max(height);
+    let (target_outer_width, target_outer_height) =
+        window_size_for_content(&snapshot, Some(width), Some(height));
     unsafe {
         WindowsAndMessaging::SetWindowPos(
             hwnd,
@@ -3225,6 +3210,18 @@ pub fn resize_host_window_content(webtag: &WebTag, width: i32, height: i32) -> S
         .map_err(|err| WebViewError::WebView(format!("SetWindowPos failed: {err}")))?;
     }
     Ok(())
+}
+
+fn window_size_for_content(
+    frame: &WindowsWebViewWindowSnapshot,
+    width: Option<i32>,
+    height: Option<i32>,
+) -> (i32, i32) {
+    let scale = window_css_scale(hwnd_from_handle(frame.window_id as isize));
+    (
+        workspace::outer_extent(width, scale, frame.window_width, frame.content_width),
+        workspace::outer_extent(height, scale, frame.window_height, frame.content_height),
+    )
 }
 
 /// Whether `webtag_key` can be a group-main restore target: any lxapp page
@@ -6644,6 +6641,9 @@ fn handle_window_position_changed(hwnd: HWND, lparam: LPARAM) {
         sync_floating_overlays(hwnd);
     }
     let hidden = flags.0 & WindowsAndMessaging::SWP_HIDEWINDOW.0 != 0;
+    if hidden {
+        first_window::cancel_page(hwnd);
+    }
     if (moved || sized || shown || hidden)
         && let Some(webtag_key) = window_webtag_key(hwnd)
     {
@@ -7201,9 +7201,8 @@ pub(crate) fn repaint_all_host_chrome() {
                     #[cfg(feature = "terminal-runtime")]
                     crate::shell::restyle_terminal_image_preview(host);
                     repaint_shell_chrome(host);
-                    if is_native_framed_window(host) {
-                        apply_native_window_dressing(host);
-                    }
+                } else if is_native_framed_window(host) {
+                    apply_native_window_dressing(host);
                 }
                 #[cfg(not(feature = "shell-chrome"))]
                 apply_native_window_dressing(host);
@@ -8720,9 +8719,7 @@ fn apply_window_style(hwnd: HWND, style: WINDOW_STYLE) -> StdResult<()> {
 /// Extend custom shell chrome through the whole top-level window. The custom
 /// hit test and drag path own every resize edge, so no native frame is needed.
 fn custom_shell_nc_calc_size(hwnd: HWND, wparam: WPARAM, lparam: LPARAM) -> Option<LRESULT> {
-    if chrome_renderer_for(hwnd).is_none() || is_native_framed_window(hwnd) {
-        return None;
-    }
+    chrome_renderer_for(hwnd)?;
     if lparam.0 == 0 {
         return Some(LRESULT(0));
     }
@@ -9666,11 +9663,11 @@ fn is_tray_popover(hwnd: HWND) -> bool {
     marked != 0 && marked == hwnd_handle(hwnd)
 }
 
-/// What draws the shell around `hwnd`. A tray popover is only its page, whatever shell the app has.
+/// The system frame already excludes its caption from the client area.
 fn chrome_renderer_for(
     hwnd: HWND,
 ) -> Option<Arc<dyn lingxia_windows_contract::WindowsChromeRenderer>> {
-    if is_tray_popover(hwnd) {
+    if is_tray_popover(hwnd) || is_native_framed_window(hwnd) {
         return None;
     }
     windows_chrome_renderer()
@@ -9771,30 +9768,46 @@ pub fn center_host_window_on_work_area(window: isize) {
             }
             let width = (current.right - current.left).max(1);
             let height = (current.bottom - current.top).max(1);
-            let monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
-            let mut info = MONITORINFO {
-                cbSize: std::mem::size_of::<MONITORINFO>() as u32,
-                ..Default::default()
-            };
-            if !GetMonitorInfoW(monitor, &mut info).as_bool() {
-                return;
-            }
-            let work = info.rcWork;
-            let width = width.min((work.right - work.left).max(1));
-            let height = height.min((work.bottom - work.top).max(1));
-            let x = work.left + (((work.right - work.left) - width) / 2).max(0);
-            let y = work.top + (((work.bottom - work.top) - height) / 2).max(0);
-            let _ = WindowsAndMessaging::SetWindowPos(
-                hwnd,
-                None,
-                x,
-                y,
-                width,
-                height,
-                WindowsAndMessaging::SWP_NOZORDER | WindowsAndMessaging::SWP_NOACTIVATE,
-            );
+            let _ = place_window(hwnd, (width, height), None);
         }),
     );
+}
+
+fn place_window(hwnd: HWND, size: (i32, i32), origin: Option<(i32, i32)>) -> StdResult<()> {
+    let monitor = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) };
+    let Some(info) = monitor_info(monitor) else {
+        return Err(WebViewError::WebView("no monitor work area".into()));
+    };
+    let work = info.rcWork;
+    let work_size = (
+        (work.right - work.left).max(1),
+        (work.bottom - work.top).max(1),
+    );
+    let (width, height) =
+        if origin.is_some() && unsafe { WindowsAndMessaging::IsZoomed(hwnd) }.as_bool() {
+            work_size
+        } else {
+            workspace::fit_window(size, work_size)
+        };
+    let (x, y) = match origin {
+        Some((x, y)) => (
+            x.clamp(work.left, (work.right - width).max(work.left)),
+            y.clamp(work.top, (work.bottom - height).max(work.top)),
+        ),
+        None => centered_origin(work, width, height),
+    };
+    unsafe {
+        WindowsAndMessaging::SetWindowPos(
+            hwnd,
+            None,
+            x,
+            y,
+            width,
+            height,
+            WindowsAndMessaging::SWP_NOZORDER | WindowsAndMessaging::SWP_NOACTIVATE,
+        )
+        .map_err(|err| WebViewError::WebView(format!("SetWindowPos failed: {err}")))
+    }
 }
 
 /// for the resize cursor.
@@ -11392,41 +11405,58 @@ pub fn show_webview_window_with_chrome(
     height: Option<i32>,
     full_chrome: bool,
 ) -> StdResult<()> {
+    if width.is_some_and(|w| w <= 0) || height.is_some_and(|h| h <= 0) {
+        return Err(WebViewError::WebView("invalid window content size".into()));
+    }
     let handler = find_webview_handler(webtag).ok_or_else(|| handler_not_ready(webtag))?;
-    let hwnd = hwnd_from_handle(handler.native_view().window);
-    // A full-chrome window keeps the custom caption renderer, so it must not
-    // join the native-framed set that renderer skips — but it is still its own
-    // top-level window, which the full-chrome set is what records.
-    set_native_framed_window(hwnd, !full_chrome);
-    set_full_chrome_window(hwnd, full_chrome);
-    if full_chrome {
-        apply_full_chrome_window_frame(hwnd)?;
-    } else {
-        apply_native_window_frame(hwnd)?;
-    }
-    // First: a window whose page is registered elsewhere is not laid out as it shows.
-    set_window_handle(webtag.key(), hwnd);
-    show_native_view(handler.native_view(), title, activate)?;
-    handler.set_content_visible(true)?;
-    set_host_active_webtag(hwnd, webtag.key());
-    mark_active(webtag);
-    notify_webtag_visibility(webtag.key(), true);
-    if width.is_some() || height.is_some() {
-        let snapshot = webview_window_snapshot(webtag)?;
-        // `resize_host_window_content` takes CSS px; the snapshot is physical.
-        let scale = window_css_scale(hwnd);
-        let css = |physical: u32| (f64::from(physical) / scale).round() as i32;
-        let target_width = width.unwrap_or_else(|| css(snapshot.content_width));
-        let target_height = height.unwrap_or_else(|| css(snapshot.content_height));
-        resize_host_window_content(webtag, target_width, target_height)?;
-        sync_window_layout(hwnd);
-        if !is_tray_popover(hwnd) {
-            center_host_window_on_work_area(hwnd_handle(hwnd));
+    let window = handler.native_view().window;
+    let webtag = webtag.clone();
+    let title = title.to_owned();
+    run_on_window_thread_sync(window, move || {
+        let hwnd = hwnd_from_handle(window);
+        let handler = find_webview_handler(&webtag)
+            .filter(|handler| handler.native_view().window == window)
+            .ok_or_else(|| handler_not_ready(&webtag))?;
+        // A hidden page keeps its frame registration. A new page's hidden parent has none.
+        let presented = is_native_framed_window(hwnd) || is_full_chrome_window(hwnd);
+        set_native_framed_window(hwnd, !full_chrome);
+        set_full_chrome_window(hwnd, full_chrome);
+        if full_chrome {
+            apply_full_chrome_window_frame(hwnd)?;
+        } else {
+            apply_native_window_frame(hwnd)?;
         }
-    }
-    #[cfg(feature = "shell-chrome")]
-    sync_chrome_overlays(hwnd, Some(webtag.key()));
-    Ok(())
+        set_window_handle(webtag.key(), hwnd);
+        set_host_active_webtag(hwnd, webtag.key());
+        if !is_tray_popover(hwnd) {
+            use workspace::PagePlacement;
+            if presented && is_minimized(hwnd) {
+                first_window::restore_page(hwnd);
+            }
+            let on_screen = !unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL) }.is_invalid();
+            match workspace::page_placement(presented, on_screen, width, height) {
+                PagePlacement::Open(width, height) => {
+                    let frame = webview_window_snapshot(&webtag)?;
+                    place_window(hwnd, window_size_for_content(&frame, width, height), None)?;
+                }
+                PagePlacement::Keep => {}
+                PagePlacement::Recover => {
+                    let frame = webview_window_snapshot(&webtag)?;
+                    place_window(
+                        hwnd,
+                        (frame.window_width, frame.window_height),
+                        Some((frame.window_left, frame.window_top)),
+                    )?;
+                }
+            }
+        }
+        sync_window_layout(hwnd);
+        first_window::show_page(&handler, &title, activate)?;
+        mark_active(&webtag);
+        notify_webtag_visibility(webtag.key(), true);
+        Ok(())
+    })
+    .map_err(WebViewError::WebView)?
 }
 
 /// Laying out and retiring controllers wait on other threads, and the UI thread
@@ -12926,7 +12956,7 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
             WindowsAndMessaging::WM_GETMINMAXINFO => {
                 let result =
                     unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) };
-                if chrome_renderer_for(hwnd).is_some() && !is_native_framed_window(hwnd) {
+                if chrome_renderer_for(hwnd).is_some() {
                     apply_custom_shell_minmax_info(hwnd, lparam);
                     return LRESULT(0);
                 }
@@ -13054,7 +13084,7 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                     if !active {
                         sidebar_peek::close(hwnd);
                     }
-                    if chrome_renderer_for(hwnd).is_some() && !is_native_framed_window(hwnd) {
+                    if chrome_renderer_for(hwnd).is_some() {
                         invalidate_window_chrome(hwnd);
                     }
                 }
@@ -13114,7 +13144,7 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 #[cfg(feature = "shell-chrome")]
                 report_shell_surface_width(hwnd);
                 sync_window_layout(hwnd);
-                if chrome_renderer_for(hwnd).is_some() && !is_native_framed_window(hwnd) {
+                if chrome_renderer_for(hwnd).is_some() {
                     invalidate_window(hwnd);
                     // Flush buffered chrome + attached native panels synchronously during
                     // live resize instead of letting low-priority WM_PAINT lag behind
@@ -13183,7 +13213,7 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 result
             }
             WindowsAndMessaging::WM_ERASEBKGND => {
-                if chrome_renderer_for(hwnd).is_some() && !is_native_framed_window(hwnd) {
+                if chrome_renderer_for(hwnd).is_some() {
                     return LRESULT(1);
                 }
                 #[cfg(feature = "components")]
@@ -13244,7 +13274,7 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
             }
             WindowsAndMessaging::WM_PAINT => {
-                if chrome_renderer_for(hwnd).is_some() && !is_native_framed_window(hwnd) {
+                if chrome_renderer_for(hwnd).is_some() {
                     paint_window_chrome(hwnd);
                     #[cfg(all(feature = "shell-chrome", feature = "terminal-runtime"))]
                     let _ = sync_terminal_ime_position(hwnd);
@@ -13268,6 +13298,10 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 }
                 unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
             }
+            WindowsAndMessaging::WM_TIMER if wparam.0 == first_window::PAGE_TIMER => {
+                first_window::check_page(hwnd);
+                LRESULT(0)
+            }
             WindowsAndMessaging::WM_TIMER if wparam.0 == crate::refresh_bar::TIMER_ID => {
                 crate::refresh_bar::tick(hwnd, &|webtag_key| page_on_screen(hwnd, webtag_key));
                 LRESULT(0)
@@ -13276,7 +13310,7 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 if cover::is_cover(hwnd) {
                     return LRESULT(WindowsAndMessaging::HTCLIENT as isize);
                 }
-                if chrome_renderer_for(hwnd).is_some() && !is_native_framed_window(hwnd) {
+                if chrome_renderer_for(hwnd).is_some() {
                     return hit_test_window(hwnd, lparam);
                 }
                 unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
@@ -13290,7 +13324,7 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 LRESULT(1)
             }
             WindowsAndMessaging::WM_NCMOUSEMOVE => {
-                if chrome_renderer_for(hwnd).is_some() && !is_native_framed_window(hwnd) {
+                if chrome_renderer_for(hwnd).is_some() {
                     let _ = handle_chrome_mouse_move(
                         hwnd,
                         non_client_lparam_client_point(hwnd, lparam),
@@ -13311,7 +13345,7 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
             }
             WindowsAndMessaging::WM_NCLBUTTONDOWN => {
-                if chrome_renderer_for(hwnd).is_some() && !is_native_framed_window(hwnd) {
+                if chrome_renderer_for(hwnd).is_some() {
                     if frame_button_from_non_client_hit(wparam.0).is_some()
                         && handle_chrome_left_down(
                             hwnd,
@@ -13496,6 +13530,7 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 )
             }
             WindowsAndMessaging::WM_DESTROY => {
+                first_window::cancel_page(hwnd);
                 hand_over_primary_window_frame(hwnd);
                 let _ = TRAY_POPOVER_HWND.compare_exchange(
                     hwnd_handle(hwnd),
@@ -13894,7 +13929,6 @@ pub fn post_to_window_thread(window: isize, callback: Box<dyn FnOnce() + Send>) 
 /// Runs one state transition on the owner thread of `window` and waits for it
 /// to finish. Keeping multi-step host mutations inside one window callback
 /// prevents `WM_PAINT` from observing their intermediate registry state.
-#[cfg(feature = "terminal-runtime")]
 pub(crate) fn run_on_window_thread_sync<T: Send + 'static>(
     window: isize,
     callback: impl FnOnce() -> T + Send + 'static,
@@ -15838,6 +15872,69 @@ mod tests {
         let rect = super::content_rect_for_window(host, tag.key());
         let size = (rect.right - rect.left, rect.bottom - rect.top);
         (super::hwnd_handle(host), size)
+    }
+
+    #[test]
+    fn a_page_window_has_its_final_bounds_when_the_content_first_shows() {
+        with_main_window_and_pages("first-bounds", |_, pages| {
+            use super::*;
+            for ((tag, page), size) in pages.into_iter().zip([400, 10000]) {
+                let hwnd = hwnd_from_handle(page.own);
+                let work =
+                    monitor_info(unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) })
+                        .unwrap()
+                        .rcWork;
+                let first = Arc::new(Mutex::new(None));
+                let seen = first.clone();
+                let showing = page.clone();
+                page.as_it_shows
+                    .lock()
+                    .unwrap()
+                    .push_back(Box::new(move || {
+                        *seen.lock().unwrap() = Some(showing.place());
+                    }));
+                show_webview_window_with_content_size(tag, "", false, Some(size), Some(size))
+                    .unwrap();
+                assert_eq!(*first.lock().unwrap(), Some(filling(hwnd, tag)));
+                let frame = webview_window_snapshot(tag).unwrap();
+                assert!(frame.window_width <= work.right - work.left);
+                assert!(frame.window_height <= work.bottom - work.top);
+                unsafe {
+                    let _ = WindowsAndMessaging::ShowWindow(hwnd, WindowsAndMessaging::SW_HIDE);
+                }
+            }
+        });
+    }
+
+    #[test]
+    fn showing_a_page_again_keeps_its_moved_and_resized_frame() {
+        with_main_window_and_pages("page-frame", |_, pages| {
+            use super::*;
+            for ((tag, page), full) in pages.into_iter().zip([false, true]) {
+                let hwnd = hwnd_from_handle(page.own);
+                let show = || {
+                    show_webview_window_with_chrome(tag, "", false, Some(1000), Some(620), full)
+                        .unwrap()
+                };
+                let frame = || {
+                    let mut rect = RECT::default();
+                    unsafe { WindowsAndMessaging::GetWindowRect(hwnd, &mut rect) }.unwrap();
+                    rect
+                };
+                show();
+                let flags = WindowsAndMessaging::SWP_NOZORDER | WindowsAndMessaging::SWP_NOACTIVATE;
+                unsafe { WindowsAndMessaging::SetWindowPos(hwnd, None, 30, 40, 560, 390, flags) }
+                    .unwrap();
+                let moved = frame();
+                show();
+                assert_eq!(frame(), moved);
+                unsafe {
+                    let _ = WindowsAndMessaging::ShowWindow(hwnd, WindowsAndMessaging::SW_HIDE);
+                }
+                show();
+                assert_eq!(frame(), moved);
+            }
+        });
     }
 
     #[test]

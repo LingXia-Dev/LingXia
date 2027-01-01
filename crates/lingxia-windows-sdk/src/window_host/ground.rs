@@ -529,7 +529,7 @@ pub(super) fn has_drawn(webtag_key: &str) -> bool {
 }
 
 #[cfg(not(feature = "components"))]
-fn has_drawn(_webtag_key: &str) -> bool {
+pub(super) fn has_drawn(_webtag_key: &str) -> bool {
     true
 }
 
