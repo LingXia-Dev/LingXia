@@ -606,7 +606,7 @@ export interface ViewEnvironment {
   contrast?: "standard" | "high" | null;
   /** The clock `useNow` and event `timeStamp`s read, epoch ms, standing still; `null`: the wall clock. `still` alone stops it where it is. */
   now?: number | null;
-  /** What the page's and its tab bar's glass is drawn as, whatever the device would choose; a theme's `solid` and accessibility still hold. Dev builds only. `null`: the device's choice. */
+  /** What the page's and its tab bar's glass is drawn as, whatever the device would choose. A theme's `solid`, accessibility, a page too large for glass and the CPU renderer still draw it solid. Dev builds only. `null`: the device's choice. */
   glass?: "solid" | "glass" | null;
 }
 

@@ -1,5 +1,5 @@
-//! Whether this device shows glass. A page of glass must scroll near 60 frames a second or the
-//! device shows none, and what it shows never changes while the app runs.
+//! Device eligibility for glass stays fixed for the run. A page can still draw a solid
+//! fill when the glass would exceed its texture budget.
 //!
 //! Macs with Apple silicon show it, other computers when they draw on a discrete GPU, and iPhones
 //! and iPads from a certain model on. Any other phone is judged by what it says of itself, which

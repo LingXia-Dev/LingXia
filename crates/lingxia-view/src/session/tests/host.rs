@@ -11199,6 +11199,77 @@ fn a_dev_glass_lock_holds_the_page_and_reports_itself() {
 }
 
 #[test]
+fn large_displays_only_turn_oversized_glass_solid_and_wait_to_restore_it() {
+    let worker = ViewWorker::spawn("test-glass-size").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let full = source(
+        "function render(){return h('view',{style:{width:'100%',height:'100%',glass:'regular'}})}",
+    );
+    let host = platform.host(&worker, &full, false);
+    let size = |side: u16| {
+        let mut env = host.adapter().environment.lock().unwrap();
+        let env = env.as_mut().unwrap();
+        env.width = side;
+        env.height = side;
+        env.scale = 1.0;
+    };
+    size(3944);
+    host.set_visible(true);
+    // At scale 1 the full-page capture uses two mip levels. One more pixel
+    // crosses the budget, one back cannot recover the extra MiB yet.
+    for (side, solid) in [
+        (3944, false),
+        (3945, true),
+        (3944, true),
+        (3945, true),
+        (3900, false),
+    ] {
+        size(side);
+        host.surface_changed();
+        platform.settle(&[&host]);
+        let frame: serde_json::Value =
+            serde_json::from_str(host.snapshot().unwrap().json()).unwrap();
+        let glass = &frame["metrics"]["glass"];
+        assert_eq!(
+            glass["page"],
+            if solid { "solid" } else { "glass" },
+            "at {side}"
+        );
+        assert_eq!(glass["solidBy"].as_str(), solid.then_some("size"));
+    }
+    size(5600);
+    let check_bar = |rect, radius, page, bar, by| {
+        let mut env = host.adapter().environment.lock().unwrap();
+        env.as_mut().unwrap().tab_bar = Some(ChromeShape {
+            rect,
+            radius,
+            lens: None,
+        });
+        drop(env);
+        host.surface_changed();
+        platform.settle(&[&host]);
+        let frame: serde_json::Value =
+            serde_json::from_str(host.snapshot().unwrap().json()).unwrap();
+        let glass = &frame["metrics"]["glass"];
+        assert_eq!(glass["page"].as_str(), page);
+        assert_eq!(glass["bar"].as_str(), bar);
+        assert_eq!(glass["solidBy"].as_str(), by);
+    };
+    let small = [10.0, 140.0, 80.0, 48.0];
+    let large = [0.0, 0.0, 5600.0, 480.0];
+    let (solid, liquid, by) = (Some("solid"), Some("glass"), Some("size"));
+    check_bar(small, 24.0, solid, liquid, by);
+    check_bar(small, 0.0, solid, None, by);
+    host.load(source(
+        "function render(){return h('view',{style:{width:120,height:48,glass:'regular'}})}",
+    ));
+    check_bar(small, 24.0, liquid, liquid, None);
+    check_bar(large, 24.0, liquid, solid, by);
+    host.load(source("function render(){return h('view',{})}"));
+    check_bar(large, 24.0, None, solid, by);
+}
+
+#[test]
 fn a_page_without_a_gpu_surface_leaves_other_pages_their_glass() {
     let worker = ViewWorker::spawn("test-view").unwrap();
     let platform = Platform::new(&[&worker]);

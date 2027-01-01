@@ -105,9 +105,7 @@ pub(crate) fn evaluate(
     environment: &crate::platform::FrameEnvironment,
 ) -> Result<Vec<crate::protocol::Record>, String> {
     let (width, height) = (f32::from(environment.width), f32::from(environment.height));
-    if !width.is_finite() || !height.is_finite() || width <= 0.0 || height <= 0.0 {
-        return Err("VIEW_VIEWPORT: invalid dimensions".into());
-    }
+    crate::viewport::validate(environment.width, environment.height, environment.scale)?;
     let runtime = RongJS::runtime();
     let context = runtime.context();
     crate::engine::compatibility::install(&context)?;

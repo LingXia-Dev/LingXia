@@ -3,9 +3,6 @@
 use crate::scene::display::{ChromeEdge, DisplayList};
 use crate::scene::image::Bitmap;
 
-/// Larger than any phone or tablet surface edge; a snapshot past it is refused.
-const MAX_EDGE: u32 = 8192;
-
 #[derive(Default)]
 pub(crate) struct ChromeSnapshots {
     /// By [`ChromeEdge`].
@@ -33,9 +30,7 @@ impl ChromeSnapshots {
         height: u32,
         rect: [f32; 4],
     ) -> Result<(), String> {
-        if width == 0 || height == 0 || width > MAX_EDGE || height > MAX_EDGE {
-            return Err("VIEW_CHROME: snapshot size out of range".into());
-        }
+        crate::viewport::dimensions("VIEW_CHROME", width, height)?;
         if rgba.len() as u64 != u64::from(width) * u64::from(height) * 4 {
             return Err("VIEW_CHROME: snapshot bytes do not match its size".into());
         }

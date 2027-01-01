@@ -1182,7 +1182,6 @@ impl Drawing {
 
     /// Whether an item erases or composes other than source-over: the drawing must then paint in
     /// a layer of its own.
-    #[cfg(any(test, feature = "gpu"))]
     pub(crate) fn isolates(&self) -> bool {
         self.clears
     }

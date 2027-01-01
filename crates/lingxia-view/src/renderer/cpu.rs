@@ -113,7 +113,9 @@ impl PageScratch {
     /// the raster threads are started. Done once a page; pixels of another size go unused.
     pub fn prepare(self: &Arc<Self>, width: u16, height: u16) {
         use std::sync::atomic::Ordering;
-        if width == 0 || height == 0 || self.prepared.swap(true, Ordering::AcqRel) {
+        if crate::viewport::dimensions("VIEW_VIEWPORT", width.into(), height.into()).is_err()
+            || self.prepared.swap(true, Ordering::AcqRel)
+        {
             return;
         }
         let page = Arc::downgrade(self);

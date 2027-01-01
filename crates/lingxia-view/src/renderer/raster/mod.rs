@@ -261,6 +261,7 @@ impl DisplayList {
     /// Like [`Self::rasterize`], reusing what the page's previous frame left in `scratch`:
     /// only what changed since that frame is drawn again.
     pub fn rasterize_with(self, scratch: &mut Scratch) -> Result<Frame, String> {
+        crate::viewport::validate(self.width, self.height, self.scale)?;
         let (recycled, damage) = scratch.redraw(&self);
         let (pixels, damage) = match self.redrawn(scratch, recycled, damage.as_deref()) {
             Err(e) if e == STALE_BACKDROP && damage.is_some() => {
@@ -454,7 +455,7 @@ impl DisplayList {
         {
             return Ok((recycled.unwrap(), false));
         }
-        let plan = self.composition_plan()?;
+        let (plan, _) = self.composition_for(true)?;
         let keys = match &mut backdrops {
             Some(cache) => {
                 let keys = crate::renderer::backdrop_cache::keys(&plan, self, false);

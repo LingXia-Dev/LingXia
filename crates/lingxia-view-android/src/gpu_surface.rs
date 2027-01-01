@@ -270,7 +270,7 @@ pub(super) fn prepare(
         "renderer": "sparse-strips",
         "loadedImages": display.loaded_image_count(),
         "prepare": {"sceneUs": scene, "imagesUs": images, "encodeUs": encode, "submitUs": submit},
-        "passes": presenter.pass_timings_us(),
+        "passes": presenter.passes(),
         "transientBytes": presenter.transient_bytes(),
         "compositeBytes": presenter.composite_bytes(),
         "composite": presenter.composite_stats(),

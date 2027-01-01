@@ -3,7 +3,7 @@
 //! of capturing and blurring again.
 
 use crate::scene::{
-    composite::{Layer, Plan, Step},
+    composite::{Flattened, Layer, Plan, Step},
     node::ClipSnapshot,
     paint::Paint,
 };
@@ -12,6 +12,8 @@ use std::{collections::VecDeque, sync::Arc};
 /// Everything a filtered backdrop's pixels depend on.
 #[derive(Clone)]
 pub(crate) struct BackdropKey {
+    /// Flattening changes the pixels beneath even with identical commands.
+    flattened: Option<Arc<Flattened>>,
     pub size: [u16; 2],
     pub scale: f32,
     /// The page's background, which no command draws.
@@ -84,6 +86,7 @@ impl BackdropKey {
             && self.saturation == other.saturation
             && self.luma_clamp == other.luma_clamp
             && self.filter_scale == other.filter_scale
+            && self.flattened == other.flattened
     }
 }
 
@@ -109,6 +112,8 @@ pub(crate) fn keys(
     let Some(end) = end else {
         return VecDeque::new();
     };
+    let flattened =
+        (plan.flattened_layers().len() != 0).then(|| Arc::new(plan.flattened_layers().clone()));
     let page = Page::new(&display.commands[..end.min(display.commands.len())]);
     plan.steps()
         .iter()
@@ -177,6 +182,7 @@ pub(crate) fn keys(
                 && (media.clone()).any(|paint| matches!(paint, Paint::WebHole { .. })))
             .then_some((display.web_epoch, display.web_pictures));
             Some(BackdropKey {
+                flattened: flattened.clone(),
                 size: [width, height],
                 scale: display.scale,
                 canvas: display.canvas,
@@ -453,6 +459,7 @@ impl<T: Clone> BackdropCache<T> {
 #[cfg(all(test, feature = "gpu"))]
 pub(crate) fn test_key(index: u16) -> BackdropKey {
     BackdropKey {
+        flattened: None,
         size: [index, 0],
         scale: 1.0,
         canvas: [255; 4],
@@ -508,6 +515,35 @@ mod tests {
     }
 
     #[test]
+    fn a_surviving_backdrop_is_reused_only_with_the_same_flattened_groups() {
+        let list = crate::session::tests::large_display(7680, 4320);
+        let plan = list.composition_plan().unwrap();
+        let frame = [0, 0, 7680, 4320];
+        let card = [0, 0, 32, 32];
+        let fitted = |a, b| {
+            let mut steps = vec![
+                Step::Push(Layer::Opacity(0.5)),
+                Step::Pop,
+                Step::Push(Layer::Opacity(0.5)),
+                Step::Pop,
+            ];
+            steps.extend_from_slice(plan.steps());
+            let mut boxes = vec![a, b];
+            boxes.extend_from_slice(plan.extents());
+            let plan = Plan::bounded(7680, 4320, list.commands.len() + 1, steps, boxes).unwrap();
+            let (plan, lost) = plan.within(crate::scene::composite::plan_budget(7680, 4320));
+            assert_eq!(lost, 1);
+            keys(&plan, &list, false)
+        };
+        let mut cache = BackdropCache::default();
+        cache.insert(fitted(frame, card).pop_front().unwrap(), 7, 4, 64);
+        assert_eq!(cache.get(&fitted(frame, card)[0]), Some(7));
+        let changed = fitted(card, frame);
+        cache.carry(&changed, |_| true);
+        assert_eq!(cache.get(&changed[0]), None);
+    }
+
+    #[test]
     fn a_web_view_getting_ready_makes_the_glass_over_it_anew() {
         let module = crate::session::tests::source(
             "function render(){return h('view',{style:{width:200,height:200}},h('webview',{id:'w','aria-label':'W',src:'https://example.com/',style:{width:200,height:100}}),h('view',{style:{position:'absolute',width:60,height:40,backdropFilter:'blur(12px)'}}))}",
@@ -524,6 +560,7 @@ mod tests {
 
     fn key() -> BackdropKey {
         BackdropKey {
+            flattened: None,
             size: [1084, 2412],
             scale: 3.0,
             canvas: [255; 4],

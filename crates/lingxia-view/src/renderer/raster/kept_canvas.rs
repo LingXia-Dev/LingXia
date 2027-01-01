@@ -45,7 +45,10 @@ impl Kept {
         frame_pixels: i64,
         make: bool,
     ) -> Option<Arc<Self>> {
-        if !(extent[0] > 0.0 && extent[1] > 0.0 && extent[0] <= 8192.0 && extent[1] <= 8192.0) {
+        if !extent
+            .iter()
+            .all(|&v| v > 0.0 && v <= f64::from(crate::viewport::MAX_SIDE))
+        {
             return None;
         }
         let size = extent.map(|v| v.ceil() as i32);

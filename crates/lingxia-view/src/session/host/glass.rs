@@ -1,5 +1,5 @@
-//! Glass in a page's frames. A device shows glass or it does not, the same for the whole run
-//! ([`crate::renderer::glass_gate`]): what a page measures here is only noted for later launches.
+//! Device eligibility stays fixed until the next launch. Each frame also fits its glass
+//! to the space left beside both outputs, without changing the retained layout.
 //! Only presented frames count, never queued or declined work.
 use crate::scene::glass::{GlassShape, GlassTier};
 use crate::scene::paint::Paint;
@@ -227,10 +227,23 @@ impl Cell {
 pub(super) fn apply(commands: &mut [Paint], cap: GlassTier, opaque: bool) -> Applied {
     let mut result = Applied::default();
     let mut transform = kurbo::Affine::IDENTITY;
+    let mut depth = 0;
     for paint in commands {
-        if let Paint::Transform(matrix) = paint {
-            transform = *matrix;
-        } else if let Paint::Backdrop {
+        match paint {
+            Paint::Transform(matrix) => transform = *matrix,
+            Paint::Backdrop { .. } => depth += 1,
+            Paint::Opacity { alpha, .. } => {
+                // A non-root group can need a merged snapshot at capture.
+                result.snapshot |= *alpha == 1.0;
+                depth += 1;
+            }
+            Paint::Mask { .. } | Paint::Blur { .. } => depth += 1,
+            Paint::PopOpacity | Paint::PopBackdrop | Paint::PopMask(_) | Paint::PopBlur => {
+                depth -= 1
+            }
+            _ => {}
+        }
+        if let Paint::Backdrop {
             glass: Some(material),
             ..
         } = paint
@@ -245,7 +258,10 @@ pub(super) fn apply(commands: &mut [Paint], cap: GlassTier, opaque: bool) -> App
             }
             material.mode = material.mode.min(cap);
             result.tier = result.tier.max(Some(material.mode));
-            result.dynamic |= material.mode == GlassTier::Liquid && material.interactive;
+            if material.mode == GlassTier::Liquid {
+                result.dynamic |= material.interactive;
+                result.parents = result.parents.max(depth - 1);
+            }
         }
     }
     result
@@ -259,16 +275,121 @@ pub(super) struct Applied {
     pub dynamic: bool,
     /// Some lies under a rotation or an uneven scale, which only a plain fill can.
     pub turned: bool,
+    parents: u64,
+    snapshot: bool,
+}
+
+/// Fit the page and chrome together. A glass paint that just lost its capture needs
+/// another 1 MiB free to return, so a few pixels of resize cannot toggle it repeatedly.
+pub(super) fn fit(
+    display: &mut crate::DisplayList,
+    previous: &[usize],
+    page: &mut Applied,
+    host: &mut Applied,
+    band: bool,
+) -> Result<Vec<usize>, String> {
+    use crate::scene::composite::{Layer, Step, plan_budget};
+    let liquid = GlassTier::Liquid;
+    if page.tier != Some(liquid) && host.tier != Some(liquid) && !band {
+        return Ok(Vec::new());
+    }
+    let limit = plan_budget(display.width, display.height);
+    let recovery_limit = if previous.is_empty() {
+        limit
+    } else {
+        limit.saturating_sub(1024 * 1024)
+    };
+    // Siblings release scratch before the next capture. Beyond the root and
+    // open groups, three frames cover glass with mips or a colour filter.
+    // Up to 4096 the padded filter also always fits at the coarsest scale.
+    let depth = page.parents.max(host.parents);
+    let frames = 4 + depth + u64::from(page.snapshot || host.snapshot);
+    let frame = u64::from(display.width) * u64::from(display.height) * 4;
+    if display.width.max(display.height) <= 4096 && depth <= 30 && frame * frames <= recovery_limit
+    {
+        return Ok(Vec::new());
+    }
+    let bar = display
+        .animated
+        .iter()
+        .find(|span| band && span.identity == "lingxia:chrome-material")
+        .and_then(|span| {
+            span.commands
+                .clone()
+                .find(|&at| matches!(display.commands[at], Paint::Backdrop { glass: None, .. }))
+        });
+    let lost = |plan: &crate::scene::composite::Plan| {
+        let mut solid = plan.flattened_layers().solid.clone();
+        if let Some(at) = bar
+            && !plan.steps().iter().any(
+                |step| matches!(step, Step::Push(Layer::Backdrop { paint, .. }) if *paint == at),
+            )
+        {
+            solid.push(at);
+        }
+        solid
+    };
+    let (plan, _) = display.composition_plan()?.within(limit);
+    let mut solid = lost(&plan);
+    if !previous.is_empty() {
+        let (recover, _) = plan.within(recovery_limit);
+        for at in lost(&recover) {
+            if previous.contains(&at) && !solid.contains(&at) {
+                solid.push(at);
+            }
+        }
+    }
+    if solid.is_empty() {
+        return Ok(solid);
+    }
+    for &at in &solid {
+        if Some(at) == bar {
+            if let Paint::Rect { color, .. } = &mut display.commands[at + 1] {
+                color[3] = 255;
+            }
+            host.tier = Some(GlassTier::Solid);
+        } else if let Paint::Backdrop {
+            glass: Some(material),
+            ..
+        } = &mut display.commands[at]
+        {
+            material.mode = GlassTier::Solid;
+            material.fallback_fill[3] = 1.0;
+        }
+    }
+    for (at, [fill, border]) in display.solid_washes(&solid).into_iter().rev() {
+        display.commands[at] = border;
+        display.insert_before_paint(at, vec![fill]);
+    }
+    for drawn in [&mut *page, &mut *host] {
+        drawn.dynamic = false;
+        if drawn.tier.is_some() {
+            drawn.tier = Some(GlassTier::Solid);
+        }
+    }
+    for paint in &display.commands {
+        if let Paint::Backdrop {
+            glass: Some(material),
+            ..
+        } = paint
+            && material.mode == liquid
+        {
+            let drawn = if material.chrome {
+                &mut *host
+            } else {
+                &mut *page
+            };
+            drawn.tier = Some(liquid);
+            drawn.dynamic |= material.interactive;
+        }
+    }
+    Ok(solid)
 }
 
 /// Draws solid glass as plain fills, for pages drawn on the CPU: a page with no other backdrop
 /// then needs no composition. A GPU composes cheaper than it draws the page again: on a
 /// Snapdragon 865, plain fills kept it busy 60% of a scroll and composed glass 30%.
-pub(super) fn flatten(display: &mut crate::DisplayList, host: &mut Vec<Paint>) {
-    let scale = display.scale;
-    for (at, mut paints) in plain(host, scale, false).into_iter().rev() {
-        host.splice(at..=at, paints.drain(..));
-    }
+pub(crate) fn flatten(display: &mut crate::DisplayList) {
     flatten_page(display, false);
 }
 
@@ -278,10 +399,18 @@ pub(super) fn flatten_turned(display: &mut crate::DisplayList) {
 }
 
 fn flatten_page(display: &mut crate::DisplayList, turned: bool) {
-    for (at, mut paints) in plain(&display.commands, display.scale, turned)
-        .into_iter()
-        .rev()
-    {
+    let mut replacements = plain(&display.commands, display.scale, turned);
+    if !display.washes.is_empty() {
+        let solid: Vec<_> = replacements.iter().map(|(at, _)| *at).collect();
+        replacements.extend(
+            display
+                .solid_washes(&solid)
+                .into_iter()
+                .map(|(at, pair)| (at, Vec::from(pair))),
+        );
+        replacements.sort_unstable_by_key(|(at, _)| *at);
+    }
+    for (at, mut paints) in replacements.into_iter().rev() {
         let Some(last) = paints.pop() else { continue };
         let at = at + paints.len();
         display.insert_before_paint(at - paints.len(), paints);
@@ -306,7 +435,6 @@ fn plain(commands: &[Paint], scale: f32, turned: bool) -> Vec<(usize, Vec<Paint>
                 glass_shapes,
                 ..
             } if material.mode == GlassTier::Solid
-                && clip.transform.is_none()
                 && !(turned && crate::scene::paint::takes_backdrop(transform, true)) =>
             {
                 let grouped = *opacity < 1.0;
@@ -360,6 +488,56 @@ mod tests {
     }
 
     #[test]
+    fn phone_glass_needs_no_plan_before_the_draw() {
+        use crate::scene::composite::PLANS;
+        let mut list = page("");
+        (list.width, list.height) = (1290, 2796);
+        list.commands.insert(
+            0,
+            Paint::Opacity {
+                node: 0,
+                alpha: 0.5,
+            },
+        );
+        list.commands.push(Paint::PopOpacity);
+        let mut page = apply(&mut list.commands, GlassTier::Liquid, false);
+        assert_eq!(page.tier, Some(GlassTier::Liquid));
+        let plans = || PLANS.with(std::cell::Cell::get);
+        let before = plans();
+        assert!(
+            fit(&mut list, &[], &mut page, &mut Applied::default(), false)
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(plans(), before);
+        list.composition_plan().unwrap();
+        assert_eq!(plans(), before + 1);
+    }
+
+    #[test]
+    fn nested_glass_gets_its_own_solid_fill_and_hairline_when_its_parent_gives_way() {
+        let module = crate::session::tests::source(
+            "function render(){return h('view',{style:{width:'100%',height:'100%',glass:'regular'}},h('view',{style:{width:60,height:40,glass:'clear'}}))}",
+        );
+        let mut session = crate::ViewSession::new(&module).unwrap();
+        session.set_shows_glass(true);
+        let mut list = session.layout(7680, 4320, 2.0).unwrap();
+        let [(at, _, inner)] = list.washes[..] else {
+            panic!("one nested wash")
+        };
+        let (fill, line) = list.retained.glasses[inner].unwrap().on_glass(false);
+        assert!(matches!(list.commands[at], Paint::Rect { color, .. } if color[3] < 255));
+        let mut page = apply(&mut list.commands, GlassTier::Liquid, false);
+        let lost = fit(&mut list, &[], &mut page, &mut Applied::default(), false).unwrap();
+        assert_eq!(lost.len(), 1);
+        assert!(matches!(list.commands[at], Paint::Rect { color, .. } if color == fill));
+        assert!(
+            matches!(list.commands[at + 1], Paint::Border { color, widths, .. }
+            if Some(color) == line && widths == [0.5; 4])
+        );
+    }
+
+    #[test]
     fn a_selected_cell_is_a_lens_only_while_it_slides() {
         let ms = Duration::from_millis;
         let bar = [100., 720., 200., 64.];
@@ -393,7 +571,7 @@ mod tests {
             let mut flat = page(style);
             apply(&mut flat.commands, GlassTier::Solid, false);
             assert!(flat.requires_composition());
-            flatten(&mut flat, &mut Vec::new());
+            flatten(&mut flat);
             assert!(!flat.requires_composition(), "{style}");
             assert_eq!(
                 flat.commands.len(),
@@ -446,7 +624,7 @@ mod tests {
     #[test]
     fn flattening_keeps_other_backdrops_and_what_counts_commands() {
         let mut mixed = page("");
-        flatten(&mut mixed, &mut Vec::new());
+        flatten(&mut mixed);
         assert!(mixed.requires_composition(), "liquid glass stays");
 
         let mut page = page("");
@@ -472,7 +650,7 @@ mod tests {
             }],
         );
         let before = texts(&page);
-        flatten(&mut page, &mut Vec::new());
+        flatten(&mut page);
         assert_eq!(texts(&page), before);
         let over = page.animated.last().unwrap().commands.clone();
         assert!(matches!(

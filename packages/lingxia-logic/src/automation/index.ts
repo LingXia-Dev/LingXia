@@ -1663,7 +1663,7 @@ export interface PageEnvironmentPin extends PageRef {
   contrast?: "standard" | "high";
   /** Clock to show, epoch ms. */
   now?: number;
-  /** What the page's and its tab bar's glass is drawn as, whatever the device would choose; a theme's `solid` and accessibility still hold. Dev builds only. */
+  /** What the page's and its tab bar's glass is drawn as, whatever the device would choose. A theme's `solid`, accessibility, a page too large for glass and the CPU renderer still draw it solid. Dev builds only. */
   glass?: "solid" | "glass";
 }
 

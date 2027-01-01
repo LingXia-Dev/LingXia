@@ -588,7 +588,7 @@ final class GpuPageView: NSView {
     }
 
     /// The core refuses a page longer than this many pixels (`VIEW_VIEWPORT`).
-    private static let longestSide: CGFloat = 4096
+    private static let longestSide: CGFloat = 8192
 
     fileprivate func report() {
         guard !GpuPages.changesDevice else { return }

@@ -2,9 +2,10 @@
 use crate::{
     renderer::gpu::blur::{BlurPass, Edge, Source},
     renderer::gpu::color_filter::SaturationPass,
-    renderer::gpu::kawase::{self, KawaseBlurPass},
+    renderer::gpu::kawase::KawaseBlurPass,
     renderer::gpu::liquid_glass::{GlassPassParams, LiquidGlassPass},
     renderer::gpu::pass::{SceneRenderer, Target},
+    scene::backdrop_region,
     scene::composite::{Backend, Extent, Layer, Step},
     scene::glass::{GlassShape, GlassTier, ResolvedGlassMaterial, union_bounds},
     scene::node::ClipSnapshot,
@@ -231,21 +232,30 @@ impl Compositor {
             .then_some(self.canvas)
     }
 
-    /// Fit `plan` beside the textures earlier frames still hold; a frame that does not fit
-    /// draws its deepest groups flattened rather than failing. Also returns how many.
+    /// Reserve the other output, then let caches yield before flattening further groups.
+    /// The flag marks a temporary downgrade that an unchanged frame should retry.
     pub(crate) fn fit(
         &mut self,
         plan: crate::scene::composite::Plan,
-    ) -> (crate::scene::composite::Plan, u32) {
+        reusing_root: bool,
+    ) -> (crate::scene::composite::Plan, bool) {
         let (width, height) = plan.dimensions();
         self.direct_frames = 0;
         self.pool.start_frame(width, height);
-        // Cached backdrops are only a speedup; they yield before the frame loses a group.
-        while plan.working_bytes() > self.pool.available()
+        // A damaged slot already holds the root charged to this plan.
+        let reused = if reusing_root {
+            u64::from(width) * u64::from(height) * 4
+        } else {
+            0
+        };
+        let limit = crate::scene::composite::plan_budget(width, height);
+        let (plan, reserved) = plan.within(limit);
+        while plan.working_bytes() > self.pool.available() + reused
             && (self.backdrops.evict_oldest() || self.glass_blurs.evict_oldest())
         {}
-        let available = self.pool.available();
-        let (plan, flattened) = plan.within(available);
+        let available = (self.pool.available() + reused).min(limit);
+        let (plan, extra) = plan.within(available);
+        let flattened = reserved + extra;
         if flattened > 0 && !self.budget_warned {
             self.budget_warned = true;
             log::warn!(
@@ -253,7 +263,7 @@ impl Compositor {
                 "VIEW_BUDGET: this page's layers need more GPU texture memory than `leaseFrames` allows ({available} bytes free at {width}x{height}); {flattened} nested group(s) draw flattened"
             );
         }
-        (plan, u32::try_from(flattened).unwrap_or(u32::MAX))
+        (plan, extra > 0)
     }
 
     fn depth_view(
@@ -303,6 +313,8 @@ impl Compositor {
     where
         F: FnMut(Range<usize>, (u16, u16), &mut Scene, &mut TextureBindings) -> Result<(), String>,
     {
+        let (width, height) = plan.dimensions();
+        self.pool.start_frame(width, height);
         self.render_keyed(
             plan,
             device,
@@ -339,7 +351,7 @@ impl Compositor {
             filter_commands: Vec::new(),
             filter_leases: Vec::new(),
             pending: Vec::new(),
-            targets: Vec::new(),
+            root: None,
             reaches,
             kept,
         };
@@ -349,13 +361,7 @@ impl Compositor {
         });
         // A rejected frame can still have published sharp/blur cache entries.
         gpu.flush_filters()?;
-        let surface = result?;
-        for (target, record) in gpu.targets.iter().zip(&mut gpu.resources.draws) {
-            if target.same(&surface) {
-                record.kind = "root";
-            }
-        }
-        Ok(surface)
+        result
     }
 
     /// Backdrop images held for later frames: their count and bytes.
@@ -383,6 +389,15 @@ impl Compositor {
         &self.draws
     }
 
+    pub(super) fn unchanged(&mut self, surface: Surface) -> Surface {
+        self.stats = CompositeStats {
+            flattened: surface.flattened.len() as u32,
+            ..Default::default()
+        };
+        self.draws.clear();
+        surface
+    }
+
     /// Render a retained display using the same text/image encoders as Presenter.
     pub fn render_display(
         &mut self,
@@ -403,9 +418,47 @@ impl Compositor {
         kept: Option<Kept>,
     ) -> Result<Surface, String> {
         let started = std::time::Instant::now();
+        let (plan, mut refit) = self.fit(display.composition_plan()?, kept.is_some());
+        let kept = kept.filter(|k| &k.surface.flattened == plan.flattened_layers());
+        if let Some(kept) = kept.as_ref().filter(|k| k.boxes.is_empty()) {
+            let mut surface = kept.surface.clone();
+            surface.refit = refit;
+            return Ok(self.unchanged(surface));
+        }
+        let result = self.draw_plan(display, device, queue, kept, &plan, started);
+        let (result, plan) = if matches!(&result, Err(error) if error == super::surface::LEASE_LIMIT)
+        {
+            self.backdrops.clear();
+            self.glass_blurs.clear();
+            let frame = u64::from(display.width) * u64::from(display.height) * 4;
+            let (flat, _) = plan.within(frame);
+            refit = true;
+            (
+                self.draw_plan(display, device, queue, None, &flat, started),
+                flat,
+            )
+        } else {
+            (result, plan)
+        };
+        self.stats.flattened = plan.flattened_layers().len() as u32;
+        let mut output = result?;
+        output.flattened = plan.flattened_layers().clone();
+        output.refit = refit;
+        Ok(output)
+    }
+
+    fn draw_plan(
+        &mut self,
+        display: &crate::DisplayList,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        kept: Option<Kept>,
+        plan: &crate::scene::composite::Plan,
+        started: std::time::Instant,
+    ) -> Result<Surface, String> {
         let cull = kept.as_ref().map(|kept| kept.bounds());
-        let (plan, flattened) = self.fit(display.composition_plan()?);
-        let backdrops = crate::renderer::backdrop_cache::keys(&plan, display, true);
+        let washes = display.solid_washes(&plan.flattened_layers().solid);
+        let backdrops = crate::renderer::backdrop_cache::keys(plan, display, true);
         // Scrolling under glass gives it a new key each frame, and an old one does not return.
         self.glass_blurs.retain(|key| backdrops.contains(key));
         let filters = plan
@@ -440,7 +493,7 @@ impl Compositor {
         self.canvas = display.canvas;
         self.holes = display.web_holes()?;
         let result = self.render_keyed(
-            &plan,
+            plan,
             device,
             queue,
             |span, origin, scene, bindings| {
@@ -461,6 +514,7 @@ impl Compositor {
                             span,
                             origin,
                             cull,
+                            &washes,
                         )
                     },
                 )??;
@@ -471,7 +525,7 @@ impl Compositor {
                         .bitmaps()
                         .map(|bitmap| bitmap.pixels().clone())
                         .chain(glyph_images.values().cloned()),
-                );
+                )?;
                 crate::renderer::gpu::video::bind(display, device, bindings);
                 Ok(())
             },
@@ -490,7 +544,6 @@ impl Compositor {
                 .map(|bitmap| bitmap.pixels().clone())
                 .chain(glyph_images.into_values()),
         );
-        self.stats.flattened = flattened;
         self.stats.plan_us = plan_us;
         glyph_cache.maintain();
         self.images = images;
@@ -516,8 +569,8 @@ struct Gpu<'a, F> {
     filter_commands: Vec<wgpu::CommandBuffer>,
     // Keep a blur's scratch and inputs out of the pool until submission.
     filter_leases: Vec<Surface>,
-    /// Each draw's target, beside its record, to mark the output's draws once it is known.
-    targets: Vec<Surface>,
+    // Keep only the root for draw diagnostics. Holding every target pins finished groups.
+    root: Option<Surface>,
     /// What each drawn index can touch; empty when no second backdrop could profit.
     reaches: Vec<[f32; 4]>,
     /// The previous frame's output and the boxes this frame changes: drawn only there.
@@ -613,12 +666,28 @@ impl<F> Gpu<'_, F> {
 
     /// Only hold filter temporaries while the next surface still fits.
     fn overwritten(&mut self, width: u16, height: u16) -> Result<Surface, String> {
-        let lease = self.resources.pool.lease(self.device, width, height);
-        if lease.is_err() && !self.filter_leases.is_empty() {
-            self.flush_filters()?;
-            return self.resources.pool.lease(self.device, width, height);
+        loop {
+            let lease = self.resources.pool.lease(self.device, width, height);
+            if !matches!(&lease, Err(e) if e == super::surface::LEASE_LIMIT) {
+                return lease;
+            }
+            // Admission counts live groups and one filter. Submit finished work and
+            // evict optional captures before letting it displace another group.
+            if !self.filter_commands.is_empty() {
+                self.flush_filters()?;
+            } else if let Some(target) = self
+                .pending
+                .iter()
+                .find(|p| p.held_bytes > 0)
+                .map(|p| p.target.clone())
+            {
+                self.settle(&target)?;
+            } else if !(self.resources.backdrops.evict_oldest()
+                || self.resources.glass_blurs.evict_oldest())
+            {
+                return lease;
+            }
         }
-        lease
     }
 
     fn flush_filters(&mut self) -> Result<(), String> {
@@ -779,13 +848,16 @@ impl<F> Gpu<'_, F> {
         stats.encode_us += encode;
         stats.submit_us += submit;
         self.resources.draws.push(DrawRecord {
-            kind,
+            kind: if self.root.as_ref().is_some_and(|root| root.same(target)) {
+                "root"
+            } else {
+                kind
+            },
             width,
             height,
             encode_us: encode,
             submit_us: submit,
         });
-        self.targets.push(target.clone());
         Ok(())
     }
 }
@@ -854,15 +926,17 @@ where
 
     fn root(&mut self, extent: Extent) -> Result<Surface, String> {
         let (width, height) = size(extent);
-        let Some(kept) = self.kept.as_ref() else {
-            return self.blank_surface(extent);
-        };
-        let size = kept.surface.size();
-        if (size.width, size.height) != (width, height) {
+        let Some(kept) = self.kept.as_ref().filter(|kept| {
+            let size = kept.surface.size();
+            (size.width, size.height) == (width, height)
+        }) else {
             self.kept = None;
-            return self.blank_surface(extent);
-        }
+            let surface = self.blank_surface(extent)?;
+            self.root = Some(surface.clone());
+            return Ok(surface);
+        };
         let surface = kept.surface.clone();
+        self.root = Some(surface.clone());
         let [r, g, b, a] = kept.canvas;
         let boxes: Vec<_> = kept.boxes.iter().map(|b| b.map(f32::from)).collect();
         // The boxes start from the page background, which is opaque: drawn over the kept
@@ -1355,10 +1429,8 @@ impl<F> Gpu<'_, F> {
     /// A `blur-*` group's surface blurred by `radius` device pixels, at a fraction of its
     /// resolution, and that fraction's scale.
     fn blurred(&mut self, source: &Surface, radius: f32) -> Result<(Surface, f64), String> {
-        let scale = crate::scene::backdrop_region::filter_scale(radius);
         let size = source.size();
-        let reduce = |n: u16| (f32::from(n) / scale).ceil().max(1.0) as u16;
-        let (width, height) = (reduce(size.width), reduce(size.height));
+        let (width, height, scale) = backdrop_region::blur_size(size.width, size.height, radius);
         let blurred = self.overwritten(width, height)?;
         let scratch = self.overwritten(width, height)?;
         let mut encoder = self.device.create_command_encoder(&Default::default());
@@ -1666,8 +1738,8 @@ impl<F> Gpu<'_, F> {
                 )?,
                 None => self.overwritten(region.width, region.height)?,
             };
-            let (iterations, kawase_offset) = kawase::schedule(material.blur_radius);
-            let mip_dims = kawase::mip_sizes(region.width, region.height, iterations);
+            let (iterations, kawase_offset) = backdrop_region::schedule(material.blur_radius);
+            let mip_dims = backdrop_region::mip_sizes(region.width, region.height, iterations);
             let mut mips = Vec::with_capacity(mip_dims.len());
             for (mw, mh) in mip_dims {
                 mips.push(self.overwritten(mw, mh)?);
@@ -1858,6 +1930,59 @@ mod retention_tests {
     use std::sync::Arc;
 
     #[test]
+    fn large_displays_fit_both_slots_and_a_partial_redraw_the_same_way() {
+        use crate::scene::composite::{Layer, Plan, Step};
+        for (w, h) in [(4096, 4096), (5120, 2880), (6016, 3384)] {
+            let frame = u64::from(w) * u64::from(h) * 4;
+            for depth in [1, 2] {
+                let mut compositor = Compositor::with_renderer(Default::default());
+                let mut steps = vec![Step::Push(Layer::Opacity(0.5)); depth];
+                steps.push(Step::Draw(0..1));
+                steps.extend(vec![Step::Pop; depth]);
+                let mut first = None;
+                for (outputs, partial) in [(0, false), (1, false), (2, true)] {
+                    compositor.pool.hold_outputs(outputs * frame);
+                    let plan = Plan::new(w, h, 1, steps.clone()).unwrap();
+                    let (plan, pressure) = compositor.fit(plan, partial);
+                    assert!(!pressure);
+                    let removed = plan.flattened_layers().len() as u32;
+                    let expected = u32::from(w == 6016 && depth == 2);
+                    assert_eq!(removed, expected, "{w}x{h}, depth {depth}, held {outputs}");
+                    assert_eq!(
+                        plan.working_bytes(),
+                        frame * (1 + depth as u64 - u64::from(expected))
+                    );
+                    let prior = first.get_or_insert_with(|| plan.flattened_layers().clone());
+                    assert_eq!(&*prior, plan.flattened_layers());
+                }
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "requires a GPU adapter"]
+    fn resizing_keeps_compositor_uploads_and_releases_outputs() {
+        let mut presenter = crate::renderer::gpu::Presenter::headless(Context::default()).unwrap();
+        let (device, queue) = presenter.device_queue().unwrap();
+        let mut compositor = Compositor::new(&device);
+        let pixels = Arc::new(vello_gpu::Pixmap::new(16, 16));
+        let weak = Arc::downgrade(&pixels);
+        drop(
+            compositor
+                .images
+                .bindings(&device, &queue, [pixels])
+                .unwrap(),
+        );
+        presenter.composed[0] = Some(compositor.lease(&device, 96, 96).unwrap());
+        presenter.compositor = Some(compositor);
+        presenter.resized();
+        assert!(presenter.composed.iter().all(Option::is_none));
+        assert!(weak.upgrade().is_some());
+        presenter.compositor.as_mut().unwrap().release_transient();
+        assert!(weak.upgrade().is_none());
+    }
+
+    #[test]
     #[ignore = "requires a GPU adapter; run explicitly with --features gpu -- --ignored"]
     fn overlapping_filters_submit_with_their_consumers() {
         use crate::renderer::backdrop_tests::{READBACK_STRIDE, readback};
@@ -1944,7 +2069,7 @@ mod retention_tests {
         let upload = |c: &mut Compositor| {
             let pixels = Arc::new(vello_gpu::Pixmap::new(64, 64));
             let weak = Arc::downgrade(&pixels);
-            drop(c.images.bindings(device, queue, [pixels]));
+            drop(c.images.bindings(device, queue, [pixels]).unwrap());
             assert!(weak.upgrade().is_some());
             weak
         };

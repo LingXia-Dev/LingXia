@@ -666,15 +666,7 @@ impl ViewSession {
         if !self.ready_to_render() {
             return Err("VIEW_STATE: waiting for first snapshot or bridge ready".into());
         }
-        if width == 0
-            || height == 0
-            || width > 4096
-            || height > 4096
-            || !scale.is_finite()
-            || scale <= 0.0
-        {
-            return Err("VIEW_VIEWPORT: invalid dimensions".into());
-        }
+        crate::viewport::validate(width, height, scale)?;
         self.canvas_answer()?;
         // A WebGPU canvas shows through a player the scene build adds once its ring exists, and a
         // retained layout would never add it.

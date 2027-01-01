@@ -20,7 +20,7 @@ impl ImageTextures {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         pixels: impl IntoIterator<Item = Arc<vello_gpu::Pixmap>>,
-    ) -> vello_gpu::TextureBindings {
+    ) -> Result<vello_gpu::TextureBindings, String> {
         let pixels: Vec<_> = pixels.into_iter().collect();
         let wanted: HashSet<_> = pixels
             .iter()
@@ -37,9 +37,11 @@ impl ImageTextures {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         pixels: impl IntoIterator<Item = Arc<vello_gpu::Pixmap>>,
-    ) -> vello_gpu::TextureBindings {
+    ) -> Result<vello_gpu::TextureBindings, String> {
         let mut bindings = vello_gpu::TextureBindings::new();
+        let limit = device.limits().max_texture_dimension_2d;
         for pixels in pixels {
+            super::texture_size(pixels.width().into(), pixels.height().into(), limit)?;
             let key = Arc::as_ptr(&pixels) as usize;
             let entry = self.images.entry(key).or_insert_with(|| {
                 let size = wgpu::Extent3d {
@@ -75,7 +77,7 @@ impl ImageTextures {
             });
             bindings.insert(vello_gpu::TextureId(key as u64), entry.1.clone());
         }
-        bindings
+        Ok(bindings)
     }
 
     /// Evict cached textures not present in `pixels`.
@@ -222,7 +224,9 @@ mod tests {
             for _ in 0..3 {
                 let mut opaque = vello_gpu::Pixmap::new(size[0], size[1]);
                 opaque.data_as_u8_slice_mut().fill(255);
-                images.bind_retained(device, queue, [Arc::new(opaque)]);
+                images
+                    .bind_retained(device, queue, [Arc::new(opaque)])
+                    .unwrap();
                 let target = texture(device, size, 1, 1, Usage::RENDER_ATTACHMENT);
                 let view = target.create_view(&Default::default());
                 pass(device, queue, &view, None, wgpu::Color::RED, None);
@@ -232,7 +236,7 @@ mod tests {
             let mut mark = vello_gpu::Pixmap::new(size[0], size[1]);
             mark.data_as_u8_slice_mut()[..4].fill(255);
             let mark = Arc::new(mark);
-            images.bind_retained(device, queue, [mark.clone()]);
+            images.bind_retained(device, queue, [mark.clone()]).unwrap();
             let uploaded = images.images[&(Arc::as_ptr(&mark) as usize)].1.clone();
             let layered = texture(device, size, 3, 1, Usage::TEXTURE_BINDING | Usage::COPY_DST);
             queue.write_texture(

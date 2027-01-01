@@ -77,6 +77,7 @@ export class GpuFrameGlassSolidByValues {
   static readonly THEME: string = "theme";
   static readonly TEST: string = "test";
   static readonly DEVICE: string = "device";
+  static readonly SIZE: string = "size";
 }
 
 /** `SemanticAction` variants, by its `kind` key. */

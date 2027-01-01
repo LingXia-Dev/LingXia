@@ -57,17 +57,24 @@ fn only_an_unexpected_loss_invalidates_a_devices_renderers() {
 }
 
 /// What the renderer's pipelines bind, at most per stage: five sampled textures, one
-/// sampler, one uniform buffer, four bind groups, no storage buffers or compute. Surfaces
-/// are capped at 4096 px.
+/// sampler, one uniform buffer, four bind groups, no storage buffers or compute. The least
+/// texture side is what a decoded image needs; a larger page needs a device that has more.
 pub(crate) fn renderer_limits() -> wgpu::Limits {
     wgpu::Limits {
         max_texture_dimension_1d: 4096,
-        max_texture_dimension_2d: 4096,
+        max_texture_dimension_2d: crate::scene::image::MAX_DIMENSION,
         // D3D12 commits one shader-visible descriptor heap of this many views up front: the
         // default million is 61 MB of RAM on an integrated GPU for a few hundred live views.
         max_non_sampler_bindings: 65_536,
         ..wgpu::Limits::downlevel_webgl2_defaults()
     }
+}
+
+fn device_limits(available: wgpu::Limits) -> wgpu::Limits {
+    // Keep the adapter's resolution for padded filters and stacked video layers.
+    renderer_limits()
+        .using_resolution(available.clone())
+        .using_alignment(available)
 }
 
 /// Which renderer limits `adapter` falls short of, as `name has < needed`.
@@ -198,6 +205,11 @@ impl Devices {
         height: u32,
     ) -> Result<RenderSurface<'static>, String> {
         let handle = &self.devices[dev_id];
+        super::texture_size(
+            width,
+            height,
+            handle.device.limits().max_texture_dimension_2d,
+        )?;
         let caps = surface.get_capabilities(&handle.adapter);
         let format = caps
             .formats
@@ -279,6 +291,8 @@ impl Devices {
         width: u32,
         height: u32,
     ) -> Result<(), String> {
+        let device = &self.devices[surface.dev_id].device;
+        super::texture_size(width, height, device.limits().max_texture_dimension_2d)?;
         surface.config.width = width;
         surface.config.height = height;
         // Direct targets are allocated lazily only when a frame draws without `Compositor`,
@@ -414,10 +428,7 @@ impl Devices {
             log::warn!(target: "lingxia_view", "GPU adapter {} falls short: {}", adapter.get_info().name, missing.join(", "));
             return None;
         }
-        // Texture size and alignment follow the adapter: the image atlas scales with them.
-        let required_limits = renderer_limits()
-            .using_resolution(available.clone())
-            .using_alignment(available);
+        let required_limits = device_limits(available);
         #[cfg(any(
             target_os = "android",
             target_env = "ohos",
@@ -640,6 +651,18 @@ mod tests {
     }
 
     #[test]
+    fn large_displays_request_the_available_resolution() {
+        for limit in [4096, u32::from(crate::viewport::MAX_SIDE), 16384] {
+            let available = wgpu::Limits {
+                max_texture_dimension_2d: limit,
+                ..wgpu::Limits::default()
+            };
+            assert!(shortfall(&available).is_empty());
+            assert_eq!(device_limits(available).max_texture_dimension_2d, limit);
+        }
+    }
+
+    #[test]
     fn an_adapter_without_storage_buffers_meets_the_renderer_limits() {
         let downlevel = wgpu::Limits {
             max_storage_buffers_per_shader_stage: 0,
@@ -655,7 +678,7 @@ mod tests {
         assert_eq!(
             shortfall(&small).len(),
             1,
-            "a 4096 px surface needs 4096 px textures"
+            "a decoded image must fit on the device"
         );
     }
 }

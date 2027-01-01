@@ -924,6 +924,7 @@ impl<A: PlatformAdapter> Inner<A> {
         let glass_lock = self.main().host_environment.glass_lock();
         // The first look can wait for the GPU to open: never with the UI thread's lock held.
         let on_cpu = self.adapter.on_cpu();
+        let flatten_glass = on_cpu || !crate::scene::composite::fits_frames(width, height, 2);
         let cap = match glass_lock {
             _ if on_cpu => crate::scene::glass::GlassTier::Solid,
             Some(lock) => lock,
@@ -939,7 +940,7 @@ impl<A: PlatformAdapter> Inner<A> {
         } else {
             cap
         };
-        let solid_by = (cap == solid).then(|| {
+        let mut solid_by = (cap == solid).then(|| {
             if on_cpu {
                 "cpu"
             } else if reduced {
@@ -1017,9 +1018,13 @@ impl<A: PlatformAdapter> Inner<A> {
         session.set_scroll_moves(request.scroll_moves.clone());
         session.set_gliding(request.gliding.clone());
         session.set_scroll_bases(request.bases.clone());
-        let (glass_pointer, glass_press) = {
+        let (glass_pointer, glass_press, previous) = {
             let main = self.main();
-            (main.glass_pointer, main.glass_press)
+            (
+                main.glass_pointer,
+                main.glass_press,
+                main.solid_by_size.clone(),
+            )
         };
         let mut press_glow = glass_press
             .filter(|_| !static_glass)
@@ -1031,7 +1036,8 @@ impl<A: PlatformAdapter> Inner<A> {
         let bar_present = !material.is_empty();
         let (mut page_glass, mut bar_glass) = (None, bar_present.then_some(solid));
         // An opaque fill also spares the CPU blending the page through it.
-        let opaque = reduced || on_cpu;
+        let opaque = reduced || flatten_glass;
+        let mut solid_by_size = Vec::new();
         let prepared = session.prepare_view_sampled(
             width,
             height,
@@ -1047,30 +1053,41 @@ impl<A: PlatformAdapter> Inner<A> {
                     display.hide_caret();
                 }
                 let band = crate::scene::chrome_material::cap_band(&mut material, cap);
-                let host = super::glass::apply(&mut material, cap, opaque);
+                let mut host = super::glass::apply(&mut material, cap, opaque);
                 if cap != solid {
                     crate::scene::chrome_material::page_edges(&mut display, &mut material);
                 }
-                let applied = super::glass::apply(&mut display.commands, cap, opaque);
-                if on_cpu {
-                    super::glass::flatten(&mut display, &mut material);
-                } else if applied.turned {
+                let mut applied = super::glass::apply(&mut display.commands, cap, opaque);
+                if applied.turned {
                     super::glass::flatten_turned(&mut display);
                 }
                 display.push_under_top_layer("lingxia:chrome-material", material);
+                if cap != solid {
+                    let before = (applied.tier, host.tier);
+                    solid_by_size =
+                        super::glass::fit(&mut display, &previous, &mut applied, &mut host, band)?;
+                    if (applied.tier, host.tier) != before {
+                        solid_by = Some("size");
+                    }
+                }
+                if flatten_glass {
+                    super::glass::flatten(&mut display);
+                }
                 page_glass = applied.tier;
                 // A rectangular bar blurs the page: no glass, until the cap leaves a plain fill.
-                bar_glass = if band && cap != solid {
+                bar_glass = if band && cap != solid && host.tier.is_none() {
                     None
                 } else {
                     bar_glass.max(host.tier)
                 };
                 if let Some(overlay) = self.adapter.overlay() {
-                    let redraw = (cap != solid && applied.tier.is_some()).then(|| self.redrawer());
+                    let redraw =
+                        (applied.tier.is_some_and(|tier| tier != solid)).then(|| self.redrawer());
                     crate::renderer::beneath::watch(overlay, redraw);
                 }
-                adaptive_glass = applied.eligible && !reduced;
-                adaptive_bar_glass = (host.eligible || band) && !reduced;
+                adaptive_glass = applied.eligible && !reduced && applied.tier != Some(solid);
+                adaptive_bar_glass =
+                    (host.eligible || band) && !reduced && host.tier != Some(solid);
                 has_glass = (applied.dynamic || host.dynamic) && !static_glass;
                 if has_glass {
                     lights = super::glass::Lights::collect(&display.commands)?;
@@ -1101,6 +1118,9 @@ impl<A: PlatformAdapter> Inner<A> {
         );
         {
             let mut main = self.main();
+            if prepared.is_ok() {
+                main.solid_by_size = solid_by_size;
+            }
             main.glass_lights = lights;
             main.has_liquid_glass = has_glass;
             if !has_glass {

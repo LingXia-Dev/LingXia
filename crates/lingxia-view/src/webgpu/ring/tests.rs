@@ -85,6 +85,12 @@ fn a_frame_drawn_on_the_page_device_shows_on_the_ui_device_without_a_copy() {
     let ring = ring("test:ring:share").unwrap();
     ring.configure(desc([8, 8]), false);
     assert!(!ring.has_new(0));
+    let limit = page.limits().max_texture_dimension_2d;
+    let error = ring
+        .acquire(&page, [limit + 1, 8], 1.5)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains(&format!("{}x8", limit + 1)) && error.contains(&limit.to_string()));
     let (index, texture) = ring.acquire(&page, [8, 8], 1.5).unwrap();
     assert_eq!(texture.size().width, 8);
     // The srgb view the page may make, on a slot made for it.
