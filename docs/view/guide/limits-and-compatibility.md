@@ -77,6 +77,9 @@ A compiled page begins with the exact version of the View language it was built 
 its own. The JavaScript runtime is part of the app; the `@lingxia/view` package in your project is for the
 compiler, types and tests.
 
+`lingxia dev` is the exception: it runs the View runtime of your project's package. A fix in a newer patch of
+`@lingxia/view` can therefore show in `dev` and be missing in a released app that was built with an older patch.
+
 ### Without a graphics processor
 
 Some graphics drivers crash. If two starts in a row crash while the first page is prepared, that driver is
