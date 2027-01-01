@@ -4,7 +4,7 @@
 > mechanics (outside [`bridge-protocol.md`](bridge-protocol.md),
 > [`webview-lifecycle.md`](webview-lifecycle.md), [`storage.md`](storage.md),
 > [`update-pipeline.md`](update-pipeline.md), [`i18n.md`](i18n.md), and
-> [`shell-ui-spec.md`](shell-ui-spec.md)) or the WebView native-component channel.
+> [`surfaces.md`](surfaces.md)) or the WebView native-component channel.
 
 ## 1. Mental Model
 

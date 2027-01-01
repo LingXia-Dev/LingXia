@@ -764,11 +764,7 @@ class SidebarGroupView: NSView, NSTextFieldDelegate {
             return
         }
         pendingReveal = false
-        // Switching the main reveals the incoming group (shell-ui-spec §4.3
-        // accordion; Windows resets `items_collapsed` the same way). A stored
-        // user collapse only applies while the group stays active: honoring
-        // it here left the root's tabs folded away on every return, so a
-        // single header click hid them for good. Clear it with the reveal.
+        // Switching the main reveals the incoming group: a collapse applies only while it stays active.
         if LxAppShellPersistence.groupCollapsed(appId: providerAppId) == true {
             LxAppShellPersistence.setGroupCollapsed(false, appId: providerAppId)
         }

@@ -12,9 +12,9 @@ Signatures are not repeated here: `@lingxia/logic` is the Logic surface,
 
 Related specifications:
 
-- [`shell-ui-spec.md`](./shell-ui-spec.md) is authoritative for shell
-  roles and desktop/mobile projection semantics; this document owns the page
-  viewport and host-chrome geometry contract.
+- [Surfaces](surfaces.md) defines roles. [Adaptive layout](adaptive-layout.md)
+  defines tab bar placement and [desktop shell](desktop-shell.md) defines
+  desktop chrome. This document owns viewport and host-chrome geometry.
 - [`bridge-protocol.md`](./bridge-protocol.md) owns the Logic–View wire. Page
   chrome geometry does not travel on it (§6.1).
 
@@ -52,14 +52,9 @@ Rust: page chrome layout for this page instance
 
 The public tab bar layout vocabulary is `presentation`:
 
-- `"standard"`: the host ends the page above the tab bar, which occupies
-  adjacent space;
-- `"immersive"`: the page extends beneath the tab bar and the host renders the
-  tab bar above it. Phones and compact iPad windows float a bottom capsule.
-  A regular iPad window at least 680 × 440 pt outside a sheet places it at the
-  top: in the navigation row when the page hides its navigation bar and the bar
-  fits beside the host's close controls, else in a row below. GPU pages receive the top overlap and exact capsule shape.
-  WebViews start below the bar and receive zero bottom reservation.
+- `"standard"` reserves adjacent space outside the page.
+- `"immersive"` allows the bar to overlap the page as specified in
+  [adaptive layout §3.2 and §4.3](adaptive-layout.md).
 
 Colours control appearance only and MUST NOT select the layout.
 
@@ -141,7 +136,7 @@ The layers have distinct responsibilities:
    MUST be clamped or omitted before publication.
 7. A visible `standard` tab bar is outside the page viewport and therefore
    contributes no inset.
-8. A visible `immersive` tab bar intersecting the page sets the bottom inset.
+8. A visible `immersive` tab bar intersecting the page sets the inset on that edge.
 9. A capsule is a local occlusion. It MUST NOT force a full-width top inset
    merely because it touches the top edge.
 10. Insets MUST be computed from the current measured layout, not from a
@@ -160,14 +155,8 @@ The layers have distinct responsibilities:
 `tabBar` has two fields: `presentation` (`"standard"` by default, or
 `"immersive"`) and 2 to 10 `items`. The shapes are in `@lingxia/logic`.
 
-- The tab bar has no colour fields; its colours are theme roles (shell UI
-  §6.4).
-- The manifest has no edge or size. The host owns tab bar placement and size.
-- The host grows a bottom bar by the system's bottom area below it (the iOS
-  home indicator, the Android navigation bar or gesture zone, the HarmonyOS
-  gesture zone), and a page's bottom inset is the whole bar. A phone's
-  `immersive` capsule overlaps that area instead, 8 clear of a gesture handle
-  and above navigation buttons.
+- The tab bar has no colour fields. See [theme roles](adaptive-layout.md) §3.4.
+- The manifest has no edge or size. See [projections](adaptive-layout.md) §3.2.
 
 Project templates SHOULD use `"standard"` unless the template is explicitly an
 immersive design.
@@ -290,7 +279,7 @@ reserves nothing; the View MUST NOT receive a second reservation.
 
 The bottom inset of an `immersive` bar runs from the bar's top (a capsule's
 own) to the page viewport bottom. A gap between the bar and the viewport edge,
-including a system gesture region, is part of it. A capsule the keyboard hides
+including a system gesture region, is part of it. A bottom capsule hidden by the keyboard
 covers nothing.
 
 A capsule is a local obstruction rather than a continuous edge band. It is
@@ -604,9 +593,9 @@ frame and radius as the shape its material fills.
 
 iOS MUST maintain explicit mutable constraints for all four page edges.
 `standard` changes the bottom constraint to the tab bar edge. `immersive` pins
-the page to the host content edge and brings the tab bar above it. The bar
-stays a full-width strip with the capsule inside it, and the capsule's frame
-and radius reach the GPU page as its material shape.
+the page to the host content edge and brings the tab bar above it. Pass
+the capsule's frame and radius to the GPU page as its material shape.
+See [adaptive layout §3.2 and §4.3](adaptive-layout.md) for placement.
 
 Frames MUST be converted using UIKit view conversion after
 `layoutIfNeeded()`. Safe-area values already excluded by page constraints
@@ -625,26 +614,18 @@ viewport geometry.
 
 ### 9.4 macOS, Windows, and Runner
 
-Desktop projections use the same contract even when mobile tab bar items are
-rendered as sidebar children rather than a bottom bar. Chrome outside a page
-is not an occlusion. Any Runner device frame that projects a mobile tab bar
-over the simulated page MUST publish the same geometry the real mobile host
-would expose; a simulated phone does not yet float an immersive bar as a
-capsule.
+For desktop and simulated projections see [adaptive layout §3.2](adaptive-layout.md).
+Chrome outside a page is not an occlusion. A Runner device frame projecting
+a mobile tab bar over the simulated page MUST publish the same geometry the
+real mobile host would expose.
 
 This common contract keeps View code independent from the host projection.
 
 ### 9.5 Touch-host chrome in `regular`
 
-On a touch host in `regular`, four pieces of host chrome change a page's
-insets or region:
-
-- **Status band**, while a side column is visible: the page starts below
-  it, and an immersive page does not bleed under it.
-- **Floating tab bar**: the page keeps clear of the strip the bar stands in;
-  an immersive page runs under it.
-- **Tab column**: opaque; it narrows the page rather than covering it.
-- **Docked side panel**: it narrows the main page.
+[Adaptive layout §4](adaptive-layout.md) defines which regions narrow the
+page and which overlap it. Only overlap inside the viewport contributes to
+its insets.
 
 ---
 

@@ -3,7 +3,7 @@
 > **Audience**: framework developers and maintainers working on WebView creation, security profiles,
 > page ownership, presentation, memory reclamation, or teardown across platforms. See
 > [`trusted-control-plane.md`](trusted-control-plane.md#ingress-lock-discipline) for ingress lock
-> discipline, [`shell-ui-spec.md`](shell-ui-spec.md) for surface presentation and host chrome, and
+> discipline, [surfaces](surfaces.md) and [adaptive layout](adaptive-layout.md) for presentation and host chrome, and
 > [`docs/skill/lxapp/lifecycle.md`](../skill/lxapp/lifecycle.md) for the author-facing hook contract.
 
 ## 1. Mental Model
@@ -48,7 +48,7 @@ flowchart TD
 | `lingxia-webview` | Generic core: profiles, registry, single-flight creation, event normalizer, platform backends |
 | `lingxia-lxapp` | `PageInstance` lifecycle, page maps, surfaces, reset/eviction/discard, shutdown |
 | `lingxia-browser` | Browser tabs: tab state and delegate, navigation/download/new-window routing, tab discard ([`browser-runtime.md`](browser-runtime.md)) |
-| Platform SDKs | UI containers that attach views, report visibility, and host surfaces ([`shell-ui-spec.md`](shell-ui-spec.md)) |
+| Platform SDKs | UI containers that attach views, report visibility, and host surfaces ([`surfaces.md`](surfaces.md)) |
 
 ---
 
