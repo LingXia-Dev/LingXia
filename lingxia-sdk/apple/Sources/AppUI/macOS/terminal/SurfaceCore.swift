@@ -1496,7 +1496,10 @@ private final class LingXiaTerminalCanvasView: NSView {
     private var scrollbarVisible = false
     private var scrollbarVisibilityToken: UInt64 = 0
     private var charSize = NSSize(width: 7.2, height: 15)
-    private var lastSentSize: (cols: UInt16, rows: UInt16, cellWidth: UInt16, cellHeight: UInt16)?
+    private typealias GridSize = (cols: UInt16, rows: UInt16, cellWidth: UInt16, cellHeight: UInt16)
+    private var gridSize: GridSize?
+    private var lastSentSize: GridSize?
+    private var sendingSize = false
     private var selectionAnchor: LingXiaTerminalLinePoint?
     private var selectionFocus: LingXiaTerminalLinePoint?
     /// Where the pointer is while it drags a selection, in view coordinates.
@@ -3109,15 +3112,28 @@ private final class LingXiaTerminalCanvasView: NSView {
         let safeRows = UInt16(max(1, min(nextRows, Int(UInt16.max))))
         let cellWidth = max(1, UInt16(clamping: Int((charSize.width * backingScale).rounded())))
         let cellHeight = max(1, UInt16(clamping: Int((charSize.height * backingScale).rounded())))
-        let size = (cols: safeCols, rows: safeRows, cellWidth: cellWidth, cellHeight: cellHeight)
-        if lastSentSize.map({ $0 != size }) ?? true {
-            lxTerminalLog(
-                "canvas.resizeGrid bounds=\(String(format: "%.0fx%.0f", bounds.width, bounds.height)) char=\(String(format: "%.1fx%.1f", charSize.width, charSize.height)) cols=\(safeCols) rows=\(safeRows) scale=\(String(format: "%.1f", backingScale))"
-            )
-            lastSentSize = size
-            onResize?(safeCols, safeRows, cellWidth, cellHeight)
+        gridSize = (cols: safeCols, rows: safeRows, cellWidth: cellWidth, cellHeight: cellHeight)
+        if lastSentSize == nil {
+            sendGridSize()
+        } else if !sendingSize {
+            // A split lays its panes out in steps. A shell told of a narrow one takes its prompt
+            // for wrapped, and redraws it over the lines above.
+            sendingSize = true
+            DispatchQueue.main.async { [weak self] in
+                self?.sendingSize = false
+                self?.sendGridSize()
+            }
         }
         setNeedsRender()
+    }
+
+    private func sendGridSize() {
+        guard let size = gridSize, !bounds.isEmpty, lastSentSize.map({ $0 != size }) ?? true else { return }
+        lxTerminalLog(
+            "canvas.resizeGrid bounds=\(String(format: "%.0fx%.0f", bounds.width, bounds.height)) char=\(String(format: "%.1fx%.1f", charSize.width, charSize.height)) cols=\(size.cols) rows=\(size.rows) scale=\(String(format: "%.1f", backingScale))"
+        )
+        lastSentSize = size
+        onResize?(size.cols, size.rows, size.cellWidth, size.cellHeight)
     }
 
     private var backingScale: CGFloat {

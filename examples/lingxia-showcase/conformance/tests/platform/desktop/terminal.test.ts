@@ -337,3 +337,32 @@ test('runs commands in a chosen pane, reads them back and closes it', {
     await closeHandles(app, '__terminalRunAutomationHandles');
   }
 });
+
+test('keeps the lines above the prompt when a pane is split', {
+  id: 'DESKTOP-TERMINAL-005',
+  timeout: 90_000,
+}, async (t) => {
+  const app = t.automation.lxapp(SHOWCASE_APP_ID);
+  const token = `automation-terminal-lines-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  await app.logic.eval({ timeout: 20_000 }, async ({ lx }, token) => {
+    const handle = await lx.control.terminal.open({ key: token, placement: 'main' });
+    (globalThis as unknown as Record<string, unknown>).__terminalLinesAutomationHandles = { terminal: handle };
+  }, token);
+  const surface = await terminalSurfaceId(app, token);
+  const terminal = t.automation.terminal;
+  try {
+    const paneId = leaves(activeTree(await terminal.snapshot({ surface })))[0].paneId;
+    await terminal.run({ surface, paneId, command: 'echo above-the-prompt' });
+    // The command and its output, which is what stands right above the prompt.
+    const kept = async () => (await terminal.read({ surface, paneId })).text.split('above-the-prompt').length - 1;
+    expect(await kept()).toBe(2);
+    for (const direction of ['right', 'down'] as const) {
+      await terminal.split({ surface, direction });
+      // The shell redraws its prompt once it hears of the new size.
+      await new Promise<void>((resolve) => setTimeout(() => resolve(), 1_000));
+      expect(await kept()).toBe(2);
+    }
+  } finally {
+    await closeHandles(app, '__terminalLinesAutomationHandles');
+  }
+});
