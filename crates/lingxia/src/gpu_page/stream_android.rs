@@ -52,6 +52,9 @@ impl AndroidStreamDecoder {
 pub(crate) fn create_decoder() -> Result<Arc<AndroidStreamDecoder>, String> {
     #[cfg(feature = "android-gpu")]
     {
+        if lingxia_view_android::draws_on_cpu() {
+            return Err("VIDEO_UNSUPPORTED: this device's GPU cannot draw pages, and a pushed stream plays only on it".into());
+        }
         let feed = FeedPlayer::open()?;
         Ok(Arc::new(AndroidStreamDecoder {
             feed,
