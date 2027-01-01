@@ -40,6 +40,7 @@ features:
   fastView: true
 
 capabilities:
+  audioRecord: true
   notifications: true
   webview: true
   browser: true

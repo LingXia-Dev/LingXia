@@ -4,10 +4,14 @@ version = "0.1.0"
 edition = "2024"
 description = "Native library for LingXia example App (builds to .so/.a)"
 
+[package.metadata.lingxia.extension-apps]
+"com.example.speech" = ["lingxia-showcase"]
+
 # Its own workspace root: the repo workspace excludes this package, and the
 # explicit empty table keeps cargo from walking further up (e.g. out of a
 # nested git worktree into the enclosing checkout's workspace).
 [workspace]
+exclude = ["vendor/tinyasr"]
 
 [lib]
 # The SDKs load `liblingxia`; `lingxia build` copies this library to that name.
@@ -25,6 +29,7 @@ crate-type = ["cdylib", "staticlib", "rlib"]
 cloud = []
 
 [dependencies]
+speech = { package = "showcase-speech", path = "speech" }
 # `lingxia build` keeps these `features` lists to lingxia.yaml's shared capability set.
 lingxia = { version = "0.41.0", default-features = false, features = ["browser-shell", "standard", "webview", "webview-input"] }
 lingxia-control-runtime = { version = "0.41.0", default-features = false, features = [] }
@@ -53,6 +58,10 @@ napi-derive-ohos = "1.2"
 debug = "line-tables-only"
 [profile.dev.package."*"]
 debug = false
+# Recognition has to keep up with live speech in every profile.
+[profile.dev.package.tinyasr]
+opt-level = 3
+debug = false
 
 # Release profile: optimize for size
 [profile.release]
@@ -60,6 +69,8 @@ opt-level = 'z'
 lto = true
 codegen-units = 1
 strip = true
+[profile.release.package.tinyasr]
+opt-level = 3
 
 [patch.crates-io]
 lingxia-view = { path = "../../../crates/lingxia-view" }

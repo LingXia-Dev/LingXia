@@ -28,6 +28,10 @@ tinyvec = "1.13.2"
 [build-dependencies]
 lingxia-windows-build = { path = "../../../crates/lingxia-windows-build" }
 
+# Recognition has to keep up with live speech in a debug build too.
+[profile.dev.package.tinyasr]
+opt-level = 3
+
 [patch.crates-io]
 portable-pty = { git = "https://github.com/LingXia-Dev/wezterm.git", rev = "54e669d1aca05de27a6bddcf6e1973dc49b1cfe7", package = "portable-pty" }
 lingxia = { path = "../../../crates/lingxia" }
