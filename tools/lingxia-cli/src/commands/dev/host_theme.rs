@@ -23,14 +23,15 @@ pub(super) fn file() -> Option<&'static Path> {
     FILE.get().map(PathBuf::as_path)
 }
 
-pub(super) enum HostSource {
+pub(crate) enum HostSource {
+    LxApp(PathBuf),
     File(PathBuf),
     Template(TemplateTheme),
     Project(PathBuf),
 }
 
 impl HostSource {
-    pub(super) fn resolve(root: &Path) -> Result<Option<Self>> {
+    pub(crate) fn resolve(root: &Path) -> Result<Option<Self>> {
         if let Some(file) = file() {
             return Ok(Some(Self::File(file.to_owned())));
         }
@@ -43,8 +44,20 @@ impl HostSource {
         Ok(super::runner::host_root_of(root).map(Self::Project))
     }
 
-    pub(super) fn load(&self) -> Result<Option<(PathBuf, crate::theme::LoadedTheme)>> {
+    pub(crate) fn load(&self) -> Result<Option<(PathBuf, crate::theme::LoadedTheme)>> {
         match self {
+            Self::LxApp(path) => {
+                let mut theme = crate::theme::load_lxapp_whole(path)?;
+                if let Some((_, host)) = super::runner_theme(path.parent().unwrap())? {
+                    theme.pack = lingxia_theme::with_host_fonts(theme.pack, &host.font);
+                    theme.fonts.extend(
+                        host.fonts
+                            .into_iter()
+                            .filter(|file| theme.pack.font.files().any(|name| name == &file.name)),
+                    );
+                }
+                Ok(Some((path.clone(), theme)))
+            }
             Self::File(path) => Ok(Some((path.clone(), crate::theme::load_host(path)?))),
             Self::Template(theme) => Ok(Some((theme.path.clone(), theme.load()?))),
             Self::Project(root) => {

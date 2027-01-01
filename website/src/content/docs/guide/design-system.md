@@ -62,11 +62,21 @@ One color is a whole theme. Put it in `theme.json`:
 Light mode, dark mode and high contrast follow from it. If you want more say, set single colors, corner radius or a font as well. See [Theme](../../view/theme/).
 
 ```bash
-lingxia theme preview    # see your app in it
-lingxia theme check      # find text that would be hard to read
+lingxia theme preview
+lingxia theme preview themes/ink.json
+lingxia theme preview --shots out/
+lingxia theme check
 ```
 
-The build checks too. It stops when text and background are too close to read.
+On macOS and Windows, preview opens a sample workspace without building an app. Without a file, it shows the theme of the app or lxapp you are in, or LingXia's own. It also picks up `theme.json` in a plugin or a folder without a project.
+
+Pick a phone in the Runner to see the narrow layout. The sample does not show `shell`, which only the app's window uses. Use `lingxia dev` for your own pages.
+
+Save the theme or a file it extends to update the sample. If a save fails, the terminal names the file and the last good theme stays visible. Press 1–4 to pick a look, Space or Enter to cycle, and q to quit.
+
+`--shots out/` captures each look after it draws, then exits without waiting for input. It replaces only `light.png`, `dark.png`, `high-contrast-light.png` and `high-contrast-dark.png` in that folder. If a capture fails, the command exits with an error.
+
+`lingxia theme check` finds text that would be hard to read. The build runs the same checks and stops if contrast is too low.
 
 New lxapps follow the host's theme. Give an lxapp its own `theme.json` only when its pages need a different look.
 

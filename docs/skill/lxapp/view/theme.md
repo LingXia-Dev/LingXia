@@ -4,6 +4,10 @@ The look of an lxapp (`theme.json` beside `lxapp.json`) or a host (`themes/<id>.
 left out is computed or LingXia's. Run `lingxia theme check` after every edit: it names each problem with its line and
 what to write.
 
+- `lingxia theme preview [FILE] [--shots DIR]` shows a sample in the desktop Runner. Without FILE it uses the app or lxapp
+  theme here, a plugin's or lone `theme.json`, or LingXia's own. Pick a phone for the narrow layout.
+  Only the app's window uses `shell`. Save the theme or a file it extends to update the sample.
+  A failed check leaves the last good theme visible. Use `lingxia dev` for your pages.
 - Pages follow the app's theme by default. Run `lingxia theme new` in the lxapp to replace it with `theme.json`.
 - In an lxapp, `lingxia dev` takes the host theme from `--host-theme FILE`, then the template, then the enclosing app,
   then the default. The log names a file you or the template supplied.

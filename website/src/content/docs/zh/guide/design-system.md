@@ -62,11 +62,21 @@ lingxia ui scaffold settings prefs
 浅色、深色和高对比度都由它推算出来。想管得更细，还可以单独设置某些颜色、圆角或字体。见[主题](../../view/theme/)。
 
 ```bash
-lingxia theme preview    # 用这套主题看你的应用
-lingxia theme check      # 找出看不清的文字
+lingxia theme preview
+lingxia theme preview themes/ink.json
+lingxia theme preview --shots out/
+lingxia theme check
 ```
 
-构建时也会检查。文字和背景太接近，构建就会停下。
+在 macOS 和 Windows 上，预览命令会直接打开示例工作台，无需构建应用。不指定文件时，预览会使用当前应用或 lxapp 的主题。插件目录和普通文件夹里的 `theme.json` 也能直接预览。没有主题时使用 LingXia 的默认主题。
+
+在 Runner 中选一部手机就能看到窄屏布局。只有应用窗口使用 `shell`，示例页不显示它。要看自己的页面，请运行 `lingxia dev`。
+
+保存主题文件或它继承的文件，示例就会更新。如果校验失败，终端会指出出错的文件，示例继续显示上一次通过校验的主题。按 1–4 选择浅色、深色、高对比度浅色或高对比度深色，按空格或回车依次切换，按 q 退出。
+
+`--shots out/` 会等每种外观绘制完成后截图，然后自动退出，无需终端输入。它只会覆盖该目录中的 `light.png`、`dark.png`、`high-contrast-light.png` 和 `high-contrast-dark.png`。截图失败时，命令会报错退出。
+
+`lingxia theme check` 会找出看不清的文字。构建时也会做同样的检查，对比度不足时会停止构建。
 
 新建的 lxapp 默认跟随宿主的主题。只有页面需要不同的样式时，才给这个 lxapp 单独写一份 `theme.json`。
 

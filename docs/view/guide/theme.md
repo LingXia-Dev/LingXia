@@ -12,12 +12,39 @@ light and in dark: the text on a button, the ground of a selected row, the color
 color would be hard to read, it is made a little lighter or darker: `#2563eb` becomes `#2260e7` in light,
 and `#0f766e` stays as it is.
 
-Two commands help:
+Start with these commands.
 
 - `lingxia theme new` writes the file. Its first line, `"$schema": "./.lingxia/theme.schema.json"`, lets
   your editor suggest names, explain each and show the colors.
 - `lingxia theme check` checks the theme your lxapp uses. In a host project it checks every theme in
   `themes/` and the `theme.json` of each local lxapp listed in `resources.bundles`.
+
+## Preview a theme
+
+On macOS or Windows, open a sample print workspace in the Runner without building an app.
+Use `lingxia dev` to see your own pages.
+
+```sh
+lingxia theme preview
+lingxia theme preview themes/ink.json
+lingxia theme preview --shots out/
+```
+
+Without a file, it shows the theme of the app or lxapp you are in, or LingXia's own.
+It also picks up `theme.json` in a plugin or a folder without a project.
+Pick a phone in the Runner to see the narrow layout.
+The sample does not show `shell`, which only the app's window uses.
+
+A file you name takes precedence. The command checks it before opening the window.
+Save the file or any theme it extends to see the change. If a save fails validation,
+the terminal names the problem file and the sample keeps the last good theme.
+
+Press 1 for light, 2 for dark, 3 for high-contrast light or 4 for high-contrast dark. Space and Enter
+advance to the next look. Press q to quit.
+
+`--shots DIR` waits until each look has settled, writes `light.png`, `dark.png`, `high-contrast-light.png` and
+`high-contrast-dark.png`, then closes the Runner. It replaces only those files and exits with an error
+if a capture fails. It needs a desktop session but takes no terminal input.
 
 ## Change more colors
 

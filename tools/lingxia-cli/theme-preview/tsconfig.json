@@ -1,0 +1,32 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "skipLibCheck": true,
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2023", "WebWorker"],
+    "jsx": "react-jsx",
+    "jsxImportSource": "@lingxia/view",
+    "noEmit": true,
+    "paths": {
+      "@lingxia/view": ["../../../packages/lingxia-view/src/index.d.ts"],
+      "@lingxia/view/jsx-runtime": ["../../../packages/lingxia-view/src/jsx-runtime.d.ts"],
+      "@liulidesign/core/Badge": ["../../../packages/liuli/core/src/Badge/Badge.tsx"],
+      "@liulidesign/core/Banner": ["../../../packages/liuli/core/src/Banner/Banner.tsx"],
+      "@liulidesign/core/Button": ["../../../packages/liuli/core/src/Button/Button.tsx"],
+      "@liulidesign/core/Card": ["../../../packages/liuli/core/src/Card/Card.tsx"],
+      "@liulidesign/core/Checkbox": ["../../../packages/liuli/core/src/Checkbox/Checkbox.tsx"],
+      "@liulidesign/core/IconButton": ["../../../packages/liuli/core/src/IconButton/IconButton.tsx"],
+      "@liulidesign/core/Item": ["../../../packages/liuli/core/src/Item/Item.tsx"],
+      "@liulidesign/core/Link": ["../../../packages/liuli/core/src/Link/Link.tsx"],
+      "@liulidesign/core/MessageBubble": ["../../../packages/liuli/core/src/MessageBubble/MessageBubble.tsx"],
+      "@liulidesign/core/NavList": ["../../../packages/liuli/core/src/NavList/NavList.tsx"],
+      "@liulidesign/core/Slider": ["../../../packages/liuli/core/src/Slider/Slider.tsx"],
+      "@liulidesign/core/Switch": ["../../../packages/liuli/core/src/Switch/Switch.tsx"],
+      "@liulidesign/core/Tabs": ["../../../packages/liuli/core/src/Tabs/Tabs.tsx"],
+      "@liulidesign/core/TextInput": ["../../../packages/liuli/core/src/TextInput/TextInput.tsx"],
+      "@liulidesign/charts/BarChart": ["../../../packages/liuli/charts/src/BarChart/BarChart.tsx"]
+    }
+  }
+}

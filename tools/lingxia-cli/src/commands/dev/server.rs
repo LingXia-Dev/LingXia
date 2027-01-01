@@ -145,6 +145,23 @@ impl DevServerHandle {
         }
     }
 
+    pub(super) fn set_runner_source(&self, source: Option<super::HostSource>) -> Result<()> {
+        self.state.lock_host_theme().preview = true;
+        self.state
+            .host_source
+            .set(source)
+            .map_err(|_| anyhow!("Runner theme already resolved"))
+    }
+
+    pub(super) fn request(
+        &self,
+        method: &str,
+        params: serde_json::Value,
+    ) -> Result<serde_json::Value> {
+        self.state
+            .runtime_request(method, params, Duration::from_secs(30))
+    }
+
     pub(super) fn runner_theme(&self) -> Result<Option<(PathBuf, crate::theme::LoadedTheme)>> {
         self.state.load_host_theme()
     }
@@ -383,6 +400,7 @@ mod operator_relay;
 
 #[derive(Default)]
 struct HostTheme {
+    preview: bool,
     saved: bool,
     current: Option<(PathBuf, Arc<crate::theme::LoadedTheme>)>,
     fault: Option<String>,
@@ -1589,6 +1607,7 @@ impl DevServerState {
 
     fn sync_host_theme(&self, connecting: bool) {
         let mut host = self.lock_host_theme();
+        let label = if host.preview { "theme" } else { "host theme" };
         if connecting
             && !host.saved
             && super::host_theme::file().is_none()
@@ -1608,7 +1627,7 @@ impl DevServerState {
             }
             Err(error) => {
                 if let Some(fault) = host.new_fault(format!("{error:#}")) {
-                    eprintln!("  ✗ host theme: {fault}\n  the last good theme stays");
+                    eprintln!("  ✗ {label}: {fault}\n  the last good theme stays");
                 }
                 if !connecting {
                     return;
@@ -1621,10 +1640,10 @@ impl DevServerState {
         if let Some((file, theme)) = current {
             self.push_host(
                 Some(&theme),
-                &format!("host theme {}", crate::theme::shown_host(&file)),
+                &format!("{label} {}", crate::theme::shown_host(&file)),
             );
         } else if saved {
-            self.push_host(None, "host theme");
+            self.push_host(None, label);
         }
     }
 

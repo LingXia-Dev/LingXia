@@ -150,7 +150,11 @@ A scaffold's `prepare` script runs it on `npm install`.
   and each `theme.json` in a local lxapp listed in `resources.bundles`.
   It gives each problem's line and fix and shows how each color written once fits both looks.
 - `check` and `dev` name each bundled lxapp whose own theme replaces the app's on its pages.
-- Run `lingxia theme preview` in an lxapp to see its pages in all four looks.
+- `lingxia theme preview [FILE]` opens a live sample in the macOS or Windows Runner. Without FILE it shows
+  the app or lxapp theme here, a plugin's or lone `theme.json`, or LingXia's own. Pick a phone for the narrow layout.
+  Only the app's window uses `shell`. Use `lingxia dev` for your pages.
+- Press 1–4 to choose a look, Space or Enter to cycle, q to quit. Add `--shots DIR` to write `light.png`, `dark.png`,
+  `high-contrast-light.png` and `high-contrast-dark.png` and exit without terminal input.
 
 ## `lingxia clean`
 

@@ -49,6 +49,7 @@ theme file ──reader──▶ pack ──resolve(preferences)──▶ palett
   No other config holds a color.
 - `theme check` and `dev` report each bundled lxapp that replaces the selected host theme once.
 - In an lxapp, `theme check`, `theme preview` and `dev` resolve the same theme unless a session overrides it.
+- Only the CLI carries the prebuilt preview lxapp. It has no theme of its own, so the dev host theme watcher supplies every look.
 - A page's lease registers the lxapp's pack under the worker before the page's host reads it. The pack stays while any
   page of that worker lives, so a relaunch that replaces pages keeps it.
 - `Appearance::host_roles_changed` tells a host that its theme or the contrast changed. Chrome on screen reads its

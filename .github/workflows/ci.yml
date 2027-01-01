@@ -189,6 +189,8 @@ jobs:
               - 'i18n/**'
             npm:
               - 'packages/**'
+              - 'tools/lingxia-cli/theme-preview/**'
+              - 'tools/lingxia-cli/src/theme/sample.js'
               - 'contracts/**'
               - 'examples/lingxia-showcase/**'
               - 'examples/lingxia-game/**'
@@ -2500,6 +2502,11 @@ jobs:
 
       - name: Check the built desktop media preview page
         run: node crates/lingxia/preview/build.mjs --check
+
+      - name: Check the bundled theme sample
+        run: |
+          node tools/lingxia-cli/theme-preview/build.mjs --check
+          node --test tools/lingxia-cli/theme-preview/page.test.mjs
 
       - name: Check the built Runner Inspector page
         run: node crates/lingxia/inspector/build.mjs --check

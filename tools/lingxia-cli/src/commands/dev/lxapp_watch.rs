@@ -1818,6 +1818,13 @@ impl<'a> HostThemes<'a> {
     fn refresh(&mut self) {
         self.inputs = match self.source {
             HostSource::File(file) => theme_files(file),
+            HostSource::LxApp(file) => {
+                let mut inputs = theme_files(file);
+                if let Ok(Some(source)) = HostSource::resolve(file.parent().unwrap()) {
+                    inputs.extend(HostThemes::new(&source).inputs);
+                }
+                inputs
+            }
             HostSource::Template(theme) => theme_files(&theme.path),
             HostSource::Project(root) => {
                 let mut inputs: BTreeSet<_> = crate::theme::host_files(root)
@@ -2081,13 +2088,20 @@ mod tests {
         assert!(themes.holds(Path::new("/p/themes/brand.json")));
         assert!(!themes.holds(Path::new("/p/themes/notes.md")));
         assert!(!themes.holds(Path::new("/p/lxapp/themes/brand.json")));
-        let source = HostSource::File(app.join("theme.json"));
-        let named = HostThemes::new(&source);
-        assert!(named.holds(&app.join("theme.json")));
-        assert!(named.holds(&shared.join("brand.json")), "it extends it");
-        assert!(!named.holds(&shared.join("other.json")));
-        assert!(!named.holds(&app.join("lxapp.json")));
-        assert_eq!(named.folders(), BTreeSet::from([app, shared.clone()]));
+        for source in [
+            HostSource::File(app.join("theme.json")),
+            HostSource::LxApp(app.join("theme.json")),
+        ] {
+            let named = HostThemes::new(&source);
+            assert!(named.holds(&app.join("theme.json")));
+            assert!(named.holds(&shared.join("brand.json")), "it extends it");
+            assert!(!named.holds(&shared.join("other.json")));
+            assert!(!named.holds(&app.join("lxapp.json")));
+            assert_eq!(
+                named.folders(),
+                BTreeSet::from([app.clone(), shared.clone()])
+            );
+        }
         let folder = project.join("themes");
         write(
             &folder.join("ocean.json"),

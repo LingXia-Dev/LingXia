@@ -44,6 +44,7 @@ mod macos;
 mod runner;
 mod windows;
 
+pub(crate) use host_theme::HostSource;
 pub(crate) use runner::runner_theme;
 
 const RUNNER_DEV_WS_URL_ENV: &str = "LINGXIA_DEV_WS_URL";
@@ -85,6 +86,7 @@ fn dev_native_features(
     features
 }
 
+#[derive(Default)]
 pub struct DevExecuteOptions {
     pub target: Option<String>,
     pub release: bool,
@@ -546,6 +548,19 @@ fn session_owner_is_running(session: &log_store::SessionInfo) -> bool {
         .is_some_and(|process| is_owning_dev_process(process, session))
 }
 
+pub(crate) fn preview_theme(root: PathBuf, preview: crate::theme::preview::Preview) -> Result<()> {
+    let stop = Arc::new(AtomicBool::new(false));
+    let requested = stop.clone();
+    ctrlc::set_handler(move || requested.store(true, Ordering::Release))?;
+    runner::execute_runner_dev(
+        root.clone(),
+        runner::RunnerDevTarget::LxApp(root),
+        DevExecuteOptions::default(),
+        stop,
+        Some(preview),
+    )
+}
+
 /// Execute the dev command.
 ///
 /// For app projects, runs the complete development workflow:
@@ -697,7 +712,7 @@ pub fn execute(mut options: DevExecuteOptions) -> Result<()> {
     }
 
     if let Some(target) = runner_target {
-        return runner::execute_runner_dev(project_root, target, options, stop_requested);
+        return runner::execute_runner_dev(project_root, target, options, stop_requested, None);
     }
 
     println!();
