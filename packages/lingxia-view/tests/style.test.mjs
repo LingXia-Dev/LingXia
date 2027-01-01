@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { h, listTag, describe, configureClasses, reset } from '../src/internal.js';
 import { rendered } from './support/wire.mjs';
 import { mergeStyle } from '../src/style/lower.js';
+import { elements } from '../src/generated/contract.js';
 
 afterEach(() => configureClasses([]));
 const style = (value, tag = 'view') => rendered(() => h(tag, { style: value })).props;
@@ -153,9 +154,13 @@ test('the inline and block shorthands set both flow-relative or both block edges
   assert.deepEqual(mergeStyle('ltr', { paddingLeft: 2, paddingInlineEnd: 3 }, { paddingInline: 5 }), { paddingInline: 5 });
 });
 
-test('userSelect applies to static text, not editors', () => {
+test('userSelect applies to static text; an editor refuses it and takes an inherited one', () => {
   assert.equal(style({ userSelect: 'all' }, 'text').userSelect, 'all');
-  assert.throws(() => style({ userSelect: 'text' }, 'input'), /editors select their text already/);
+  for (const tag of ['input', 'textarea']) {
+    assert.ok(!elements[tag].style.includes('userSelect'), tag);
+    assert.throws(() => style({ userSelect: 'text' }, tag), new RegExp(`userSelect is not supported on <${tag}>`));
+    assert.doesNotThrow(() => rendered(() => h('view', { style: { userSelect: 'text' } }, h(tag, { value: 'a' }))));
+  }
 });
 
 test('typography: CSS line-height multipliers inherit and recompute per font size', () => {

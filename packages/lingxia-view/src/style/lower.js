@@ -468,7 +468,6 @@ export function lowerStyle(tag, style, env, inherited = { fontSize: 14 }, warn, 
         out[key] = option(name, key, axis); break;
       }
       case 'option':
-        if (name === 'userSelect' && ['input', 'textarea'].includes(tag)) throw Error('VIEW_STYLE: editors select their text already; userSelect is for static text');
         out[key] = option(name, key, value); break;
       case 'alignment': out[key] = aligned(name, key, value, alignment, safe); break;
       case 'justification': out[key] = aligned(name, key, value, justification, safe); break;
