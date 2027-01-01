@@ -56,6 +56,24 @@ test('a recalled component keeps its state, and re-runs when a cell it declared 
   assert.deepEqual(texts(describe(render, view())), ['2/b']);
 });
 
+test('a local change re-runs the reader and its ancestors, and every View reader runs on each update', () => {
+  let count;
+  const runs = [];
+  function Counter({ cell }) { runs.push('counter'); return h('text', {}, String(cell.value)); }
+  function Panel({ cell }) { runs.push('panel'); return h('view', {}, h(Counter, { cell })); }
+  function Label() { runs.push('label'); return h('text', {}, useView().data.label); }
+  function Header() { runs.push('header'); return h('view', {}, h(Label)); }
+  const render = () => { count = useLocal(0); return h('view', {}, h(Panel, { cell: count }), h(Header)); };
+  describe(render, view({ label: 'same' }));
+  runs.length = 0;
+  describe(render, view({ label: 'same' }));
+  assert.deepEqual(runs, ['header', 'label']);
+  count.set(1);
+  runs.length = 0;
+  assert.deepEqual(texts(describe(render, view({ label: 'same' }))), ['1', 'same']);
+  assert.deepEqual(runs, ['panel', 'counter', 'header', 'label']);
+});
+
 test('a component reading the View, or marked volatile, re-runs on every render', () => {
   let reads = 0, volatile = 0;
   function Reader() { reads++; return h('text', {}, String(useView().data.n)); }
