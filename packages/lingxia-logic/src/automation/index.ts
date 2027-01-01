@@ -180,6 +180,8 @@ export interface Automation {
   readonly shell: ShellDriver;
   /** Simulated-device selection in a host runner. Requires `host`. */
   readonly device: DeviceDriver;
+  /** Hold the phone in a pose for its sensors, or shake it. Requires `host`. */
+  readonly sensors: SensorDriver;
   /**
    * Session-less local-OS desktop automation (`lxdev desktop`). Windows/macOS
    * only. Gated by the `host` privilege alone, and present only in hosts
@@ -3653,6 +3655,42 @@ export interface DeviceDriver {
    * @throws {E_INVALID_ARG} An unknown preset, appearance or contrast, or values that disagree.
    */
   set(options: DeviceSetOptions): Promise<DeviceState>;
+}
+
+// ======================= sensors (host) =======================
+
+/** How the phone is held, by the edges of its screen as shown now. An angle left out is 0. */
+export interface SensorPose {
+  /** Degrees from flat, positive with the top edge raised. With `rollDeg` at most 90 together. */
+  pitchDeg?: number;
+  /** Degrees from flat, positive with the right edge lowered. */
+  rollDeg?: number;
+  /** Where the top edge points, in degrees clockwise from magnetic north. */
+  headingDeg?: number;
+}
+
+/**
+ * Moves the phone for its sensors: motion, compass, acceleration and turning rate all follow.
+ * In place of a phone's own sensors, and the only ones in the Runner, where it lies flat and
+ * faces north at first. Development hosts only.
+ */
+export interface SensorDriver {
+  /**
+   * Turn the phone to a pose in 0.2 s and keep it there until the test ends.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_NOT_SUPPORTED} The host has no sensors, as most desktops.
+   * @throws {E_INVALID_ARG} An unknown option, or a pose no phone can take.
+   * @throws {E_INVALID_STATE} Outside a host test run, or another run holds the phone.
+   */
+  pose(pose: SensorPose): Promise<void>;
+  /**
+   * Shake the phone once; resolves after a second, once it has lain still and the default
+   * `cooldownMs` of 800 is over. With a longer one, wait before the next shake.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_NOT_SUPPORTED} The host has no sensors, as most desktops.
+   * @throws {E_INVALID_STATE} Outside a host test run, or another run holds the phone.
+   */
+  shake(): Promise<void>;
 }
 
 // ======================= browser (host) =======================

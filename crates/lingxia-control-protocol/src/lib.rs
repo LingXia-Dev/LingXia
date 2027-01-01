@@ -359,6 +359,17 @@ pub mod methods {
             pub const CLEAR: &str = "session.system.clear";
         }
 
+        /// Hold the device in a pose, or shake it, in place of its own sensors. Release builds
+        /// do not register these handlers.
+        pub mod sensors {
+            /// Args: `{ pitchDeg?, rollDeg?, headingDeg? }`, each 0 when left out.
+            pub const POSE: &str = "session.sensors.pose";
+            /// One shake in the pose at hand.
+            pub const SHAKE: &str = "session.sensors.shake";
+            /// Back to the device's own sensors; the Runner lies flat again.
+            pub const RESET: &str = "session.sensors.reset";
+        }
+
         /// The dialog operator: the dev session's hand on the phone's OS
         /// dialogs. Answered by the dev server itself and never relayed to
         /// the runtime; [`PEERS`](operator::PEERS) decides which peer may send

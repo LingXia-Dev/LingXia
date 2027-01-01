@@ -1131,6 +1131,28 @@ test("view.environment pins a GPU page's appearance and stillness or clears it",
     { still: false, textScale: 1.3, contrast: "high" }, { still: false }]);
 });
 
+test("t.sensors poses and shakes the phone through the host, and a refusal fails the step", async () => {
+  const sent = [];
+  const sensors = {
+    async pose(pose) {
+      if (pose.pitchDeg > 90) throw new Error("E_INVALID_ARG: no such pose");
+      sent.push(pose);
+    },
+    async shake() { sent.push("shake"); },
+  };
+  const { attachments } = installFakeHost(createWorld(), { hostTiers: { sensors } });
+
+  lxTest("sensors", async (t) => {
+    await t.sensors.pose({ pitchDeg: 30, rollDeg: -10 });
+    await t.sensors.shake();
+    await assert.rejects(t.sensors.pose({ pitchDeg: 120 }), /no such pose/);
+  });
+
+  const protocol = await globalThis.__LINGXIA_TEST__.run();
+  assert.equal(protocol.failed, 0, protocol.failed ? failedMessage(attachments) : "");
+  assert.deepEqual(sent, [{ pitchDeg: 30, rollDeg: -10 }, "shake"]);
+});
+
 test("t.visual.shot attaches the png with a sidecar naming masks, appearance and settling", async () => {
   const world = createWorld();
   world.add({ testId: "clock", visible: true, rect: { left: 10, top: 20, width: 30, height: 5, viewportWidth: 400, viewportHeight: 800 } });

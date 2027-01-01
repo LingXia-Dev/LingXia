@@ -55,6 +55,8 @@ mod session_network;
 #[cfg(feature = "test-runtime")]
 mod session_profile;
 #[cfg(feature = "test-runtime")]
+mod session_sensors;
+#[cfg(feature = "test-runtime")]
 mod session_system;
 #[cfg(feature = "test-runtime")]
 mod session_test;
@@ -62,6 +64,13 @@ mod util;
 
 #[cfg(feature = "dev-bridge")]
 pub use bridge::start_dev_session_bridge_from_env;
+
+/// The Runner has no sensors: give its pages those of a phone that lies flat until posed.
+/// Call it from `HostAddon::before_init`, as the hardware is looked for once at startup.
+#[cfg(feature = "test-runtime")]
+pub fn stand_for_phone() {
+    lingxia_platform::sensors::simulate::stand_for_phone();
+}
 
 /// Start background telemetry capture for the Runner Inspector (logs, View
 /// fetches, and live Logic network traffic). Idempotent; safe to call at
@@ -173,6 +182,11 @@ pub fn dispatch(request: ControlRequest) -> ControlResponse {
     #[cfg(feature = "test-runtime")]
     if method.starts_with("session.network.") {
         return command_result(id, session_network::handle(&method, params));
+    }
+
+    #[cfg(feature = "test-runtime")]
+    if method.starts_with("session.sensors.") {
+        return command_result(id, session_sensors::handle(&method, params));
     }
 
     #[cfg(feature = "test-runtime")]

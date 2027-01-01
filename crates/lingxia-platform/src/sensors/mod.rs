@@ -1,6 +1,8 @@
 //! Shared device samples. No page handles or JS callbacks cross the producer boundary.
 mod access;
 mod math;
+#[cfg(any(test, feature = "dev"))]
+pub mod simulate;
 #[cfg(not(feature = "fake"))]
 mod worker;
 use math::*;
@@ -64,22 +66,13 @@ fn compass_reading(
     fused: Option<(f64, Quaternion, Accuracy)>,
 ) -> Reading {
     let quality = magnetic_quality(field, gravity, reported);
-    let Some((_, q @ [x, y, z, w], confidence)) =
-        fused.filter(|(t, _, _)| (time - t).abs() <= 150.)
-    else {
+    let Some((_, q, confidence)) = fused.filter(|(t, _, _)| (time - t).abs() <= 150.) else {
         return Reading::Compass {
             north: field,
             gravity,
             accuracy: quality,
         };
     };
-    // Device-to-ENU rotation: its second row is north in device coordinates.
-    // Keep the vector so each lease can project the requested screen frame.
-    let north = [
-        2. * (x * y + w * z),
-        1. - 2. * (x * x + z * z),
-        2. * (y * z - w * x),
-    ];
     use Accuracy::*;
     let accuracy = match (quality, confidence) {
         (Unreliable, _) | (_, Unreliable) => Unreliable,
@@ -88,8 +81,9 @@ fn compass_reading(
         (Medium, _) | (_, Medium) => Medium,
         _ => High,
     };
+    // Keep the vector so each lease can project the requested screen frame.
     Reading::Compass {
-        north,
+        north: north(q),
         gravity: down(q),
         accuracy,
     }

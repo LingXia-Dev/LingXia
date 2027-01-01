@@ -70,6 +70,12 @@ pub(super) fn start(
             let (device, available, fast) = os::Device::probe();
             #[cfg(not(target_os = "windows"))]
             let (available, fast) = os::available();
+            #[cfg(any(test, feature = "dev"))]
+            let (available, fast) = if simulate::is_phone() {
+                ([true; 4], true)
+            } else {
+                (available, fast)
+            };
             let kinds = capabilities(available, fast);
             if kinds.is_empty() {
                 return;
@@ -131,10 +137,31 @@ fn nap(active: &HashMap<Kind, Demand>) -> Duration {
     Duration::from_millis(u64::from(fastest / 4).clamp(8, 100))
 }
 
+/// Whether a developer's pose stands in for the hardware.
+fn posed() -> bool {
+    #[cfg(any(test, feature = "dev"))]
+    {
+        simulate::active()
+    }
+    #[cfg(not(any(test, feature = "dev")))]
+    {
+        false
+    }
+}
+
+/// Ask for an input. A pose does not need the hardware to agree.
+fn register(device: &mut os::Device, input: Input, ms: Option<u16>) -> Result<(), &'static str> {
+    device
+        .set(input, ms)
+        .or_else(|code| if posed() { Ok(()) } else { Err(code) })
+}
+
 fn run(hub: SensorHub, commands: Receiver<Demand>, rotation: bool, mut device: os::Device) {
     let mut active = HashMap::<Kind, Demand>::new();
     let mut rates = [None; INPUTS.len()];
     let mut fusion = Fusion::default();
+    #[cfg(any(test, feature = "dev"))]
+    let mut simulation = None::<Simulation>;
     loop {
         let command = if active.is_empty() {
             commands.recv().ok()
@@ -184,14 +211,14 @@ fn run(hub: SensorHub, commands: Receiver<Demand>, rotation: bool, mut device: o
                     fusion.north = None;
                     fusion.wait_until = None;
                     // The field alone still gives a heading, so this one may fail.
-                    *slot = device.set(input, next).ok().and(next);
+                    *slot = register(&mut device, input, next).ok().and(next);
                     if slot.is_some() {
                         fusion.wait_until = Some(now_ms() + 150.);
                     }
                     continue;
                 }
                 *slot = None;
-                if let Err(code) = device.set(input, next) {
+                if let Err(code) = register(&mut device, input, next) {
                     if input == Input::Rotation {
                         fusion.attitude = None;
                         continue;
@@ -213,10 +240,39 @@ fn run(hub: SensorHub, commands: Receiver<Demand>, rotation: bool, mut device: o
             if let Some(c) = active.get(&kind) {
                 hub.registered(kind, c.generation);
             }
+            #[cfg(any(test, feature = "dev"))]
+            if let Some(simulation) = &mut simulation {
+                simulation.next = now_ms();
+            }
             continue;
         }
         if active.is_empty() {
             break;
+        }
+        #[cfg(any(test, feature = "dev"))]
+        if posed() != simulation.is_some() {
+            // Nothing measured in the one world says anything about the other.
+            simulation = posed().then(|| Simulation { next: now_ms() });
+            fusion = Fusion::default();
+            hub.attitude_restarted();
+        }
+        #[cfg(any(test, feature = "dev"))]
+        if let Some(simulation) = &mut simulation {
+            device.pump(|_| {});
+            let turns = display_turns().unwrap_or(0);
+            simulation.pump(
+                now_ms(),
+                &rates,
+                |time| simulate::frame(time, turns),
+                |event| {
+                    fusion.accept(event, |time, reading| {
+                        if let Some(d) = active.get(&reading.kind()) {
+                            hub.publish(d.generation, time, reading);
+                        }
+                    })
+                },
+            );
+            continue;
         }
         #[cfg(target_os = "windows")]
         if let Some((input, code)) = device.failure.take() {
@@ -232,6 +288,62 @@ fn run(hub: SensorHub, commands: Receiver<Demand>, rotation: bool, mut device: o
                 }
             })
         });
+    }
+}
+
+/// Gives the inputs in use the readings of a pose, each at its time however late the worker is.
+#[cfg(any(test, feature = "dev"))]
+struct Simulation {
+    next: f64,
+}
+#[cfg(any(test, feature = "dev"))]
+impl Simulation {
+    fn pump(
+        &mut self,
+        now: f64,
+        rates: &[Option<u16>],
+        frame: impl Fn(f64) -> Option<simulate::Frame>,
+        mut emit: impl FnMut(Event),
+    ) {
+        let Some(step) = rates.iter().flatten().min().copied() else {
+            return;
+        };
+        let used = |input: Input| rates[input as usize].is_some();
+        self.next = self.next.max(now - 1000.);
+        while self.next <= now {
+            let time = self.next;
+            self.next += f64::from(step);
+            let Some(frame) = frame(time) else {
+                return;
+            };
+            let mut send = |input, data| {
+                emit(Event {
+                    input,
+                    time,
+                    data,
+                    accuracy: Accuracy::High,
+                })
+            };
+            let vector = |[x, y, z]: Vector| [x, y, z, 0.];
+            if used(Input::Rotation) {
+                send(Input::Rotation, frame.attitude);
+            }
+            if used(Input::Force) {
+                send(Input::Force, vector(frame.force));
+            }
+            if used(Input::Rate) {
+                send(Input::Rate, vector(frame.rate));
+            }
+            if used(Input::Field) {
+                send(Input::North, frame.attitude);
+                let field = if cfg!(target_os = "windows") {
+                    [frame.heading_deg, 0., 0.]
+                } else {
+                    frame.field
+                };
+                send(Input::Field, vector(field));
+            }
+        }
     }
 }
 
@@ -311,10 +423,10 @@ impl Fusion {
 
 /// Whether the host declared and the system granted what this kind needs.
 pub(super) fn permitted(kind: Kind) -> bool {
-    os::permitted(kind)
+    posed() || os::permitted(kind)
 }
 pub(super) fn display_turns() -> Option<u8> {
-    os::display_turns()
+    os::display_turns().or_else(|| posed().then_some(0))
 }
 
 /// The age of a sensor's time stamp. Phones stamp events with the time since boot, some with
@@ -489,5 +601,156 @@ mod tests {
         assert_eq!(repeat.time(2, 4., 1120.), Some(1116.));
         assert_eq!(repeat.time(2, 20., 1136.), None);
         assert_eq!(repeat.time(2, 104., 1220.), Some(1220.));
+    }
+
+    /// One input rate for all, from 0 ms on.
+    fn simulated(state: &simulate::State, step: u16, until: f64, turns: u8) -> Vec<(f64, Reading)> {
+        let mut out = Vec::new();
+        let mut fusion = Fusion::default();
+        Simulation { next: 0. }.pump(
+            until,
+            &[Some(step); INPUTS.len()],
+            |time| state.frame(time, turns),
+            |event| fusion.accept(event, |time, reading| out.push((time, reading))),
+        );
+        out
+    }
+    fn last(kind: &str, readings: &[(f64, Reading)], turns: u8) -> Value {
+        let hub = SensorHub::default();
+        for kind in [Kind::Motion, Kind::Compass, Kind::Accelerometer] {
+            hub.enable(kind);
+        }
+        let mut page = hub.page();
+        let options = json!({"kind":kind,"intervalMs":10}).to_string();
+        let key = page.call("open", 0, &options, 0., turns)["key"]
+            .as_u64()
+            .unwrap();
+        let generation = hub.changes()[0].2;
+        for (time, reading) in readings {
+            hub.inject(generation, *time, *reading);
+        }
+        let now = readings.last().unwrap().0;
+        page.call("poll", key, "", now, turns)["samples"][0].clone()
+    }
+
+    #[test]
+    fn every_kind_tells_of_the_same_pose_however_the_screen_is_turned() {
+        for (pitch_deg, roll_deg, heading_deg) in [
+            (0., 0., 0.),
+            (30., 0., 90.),
+            (-20., 0., 200.),
+            (0., 40., 350.),
+            (25., -35., 135.),
+            (60., 10., 270.),
+        ] {
+            let mut state = simulate::State::new();
+            let pose = simulate::Pose {
+                pitch_deg,
+                roll_deg,
+                heading_deg,
+            };
+            state.pose(pose, 0.).unwrap();
+            for turns in 0..4 {
+                let readings = simulated(&state, 20, 300., turns);
+                let close = |value: &Value, wanted: f64| {
+                    let off = (value.as_f64().unwrap() - wanted + 180.).rem_euclid(360.) - 180.;
+                    assert!(off.abs() < 1e-6, "{pose:?} {turns}: {value} for {wanted}");
+                };
+                let motion = last("motion", &readings, turns);
+                close(&motion["tilt"]["pitchDeg"], pitch_deg);
+                close(&motion["tilt"]["rollDeg"], roll_deg);
+                close(&motion["linearAcceleration"]["z"], 0.);
+                let compass = last("compass", &readings, turns);
+                // WinRT's own heading is the device's, so it turns with the screen only when flat.
+                if turns == 0 || !cfg!(target_os = "windows") {
+                    close(&compass["headingDeg"], heading_deg);
+                }
+                assert_eq!(compass["accuracy"], "high");
+                let force = last("accelerometer", &readings, turns);
+                close(&force["x"], -9.80665 * roll_deg.to_radians().sin());
+                close(&force["y"], 9.80665 * pitch_deg.to_radians().sin());
+            }
+        }
+    }
+
+    #[test]
+    fn the_gyroscope_adds_up_to_the_turn_between_two_poses() {
+        let quarter = std::f64::consts::FRAC_PI_2;
+        for (pose, wanted) in [
+            ((90., 0., 0.), [quarter, 0., 0.]),
+            ((0., 90., 0.), [0., quarter, 0.]),
+            // Clockwise from above is against the sense of z.
+            ((0., 0., 90.), [0., 0., -quarter]),
+        ] {
+            let mut state = simulate::State::new();
+            let (pitch_deg, roll_deg, heading_deg) = pose;
+            state
+                .pose(
+                    simulate::Pose {
+                        pitch_deg,
+                        roll_deg,
+                        heading_deg,
+                    },
+                    0.,
+                )
+                .unwrap();
+            let mut sum = [0.; 3];
+            for (_, reading) in simulated(&state, 10, 400., 0) {
+                if let Reading::Gyroscope(rate) = reading {
+                    sum = std::array::from_fn(|i| sum[i] + rate[i] * 0.01);
+                }
+            }
+            for (sum, wanted) in sum.into_iter().zip(wanted) {
+                assert!((sum - wanted).abs() < 1e-6, "{pose:?}: {sum} for {wanted}");
+            }
+        }
+    }
+
+    #[test]
+    fn each_shake_is_one_shake_in_any_pose() {
+        let tilted = simulate::Pose {
+            pitch_deg: 40.,
+            ..Default::default()
+        };
+        for turns in 0..4 {
+            for cooldown in [0., 800.] {
+                let mut state = simulate::State::new();
+                state.pose(tilted, 0.).unwrap();
+                let mut shake = Shake::default();
+                let mut count = 0;
+                // The second starts as soon as the first call resolves.
+                let first = 500.;
+                let second = first + state.shake(first).as_secs_f64() * 1000.;
+                // A pump makes up for one second at most.
+                for (from, until) in [(0., second), (second, second + 900.)] {
+                    if from == second {
+                        state.shake(second);
+                    }
+                    for (time, reading) in simulated(&state, 20, until, turns) {
+                        if let Reading::Motion { linear, .. } = reading
+                            && time >= from
+                            && time < until
+                            && shake.sample(time, linear, SHAKE, cooldown).is_some()
+                        {
+                            count += 1;
+                        }
+                    }
+                }
+                assert_eq!(count, 2, "{turns} {cooldown}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_pose_no_phone_can_take_is_refused() {
+        for (pitch_deg, roll_deg) in [(60., 40.), (120., 0.), (f64::NAN, 0.)] {
+            let pose = simulate::Pose {
+                pitch_deg,
+                roll_deg,
+                heading_deg: 0.,
+            };
+            let refused = simulate::State::new().pose(pose, 0.).unwrap_err();
+            assert!(refused.starts_with("E_INVALID_ARG: "));
+        }
     }
 }

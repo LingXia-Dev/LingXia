@@ -85,8 +85,8 @@ Shipping one binary for both GUI and CLI eliminates CLI/app version drift:
 ### Compile-time dev/product isolation
 Dev and test tooling is excluded from shipped products at **compile time**, not merely
 runtime-gated:
-- `dev-bridge`, `test-runtime` (`session.test.*`, `session.network.*`, `lingxia-automation`,
-  `lingxia-network-dev`), `devtool`, and `desktop-local` are omitted from product builds.
+- `dev-bridge`, `test-runtime` (`session.test.*`, `session.network.*`, `session.sensors.*`,
+  `lingxia-automation`, `lingxia-network-dev`), `devtool`, and `desktop-local` are omitted from product builds.
   Mobile dev-bridge pairing (mDNS browsing, USB bootstrap injection,
   Info.plist Bonjour/Local Network entries, secure pairing storage, and the
   native pairing panel) is compile-time isolated under `dev-bridge` and absent

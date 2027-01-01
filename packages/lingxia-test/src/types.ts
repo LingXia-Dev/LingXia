@@ -43,6 +43,7 @@ import type {
   ScenarioInput,
   ScenarioRuleInfo,
   Screenshot,
+  SensorDriver,
   TerminalDriver,
   ToastRecord,
   NavDriverTarget,
@@ -1644,6 +1645,8 @@ export interface Fixture {
   readonly visual: TestVisual;
   /** Switch the Runner's simulated device by form factor, fold posture and orientation. */
   readonly device: TestDevice;
+  /** Tilt, turn and shake the phone for its sensors, in the Runner too. It ends with the test. */
+  readonly sensors: SensorDriver;
   /**
    * Stop this test and report it `skipped` with `reason`, for a precondition
    * only knowable at run time. Throws; deferred cleanup still runs. Call it

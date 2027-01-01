@@ -219,6 +219,19 @@ assert_lacks "$scratch/local-control-features" 'lingxia-lxapp feature "automatio
   "control-runtime/local-control must not enable lxapp/automation"
 assert_lacks "$scratch/local-control" 'tungstenite' \
   "control-runtime/local-control must not link the dev websocket"
+# Answering system dialogs and posing the sensors are development tools: a product has neither.
+cargo tree -e features -p lingxia-control-runtime --no-default-features \
+  --features local-control,browser,computer-use -i lingxia-platform > "$scratch/product-platform"
+assert_lacks "$scratch/product-platform" 'lingxia-platform feature "dev"' \
+  "control-runtime/local-control must not enable lingxia-platform/dev"
+cargo tree -e features -p lingxia --features computer-use -i lingxia-platform \
+  > "$scratch/facade-platform"
+assert_lacks "$scratch/facade-platform" 'lingxia-platform feature "dev"' \
+  "lingxia/computer-use must not enable lingxia-platform/dev"
+cargo tree -e features -p lingxia-control-runtime --no-default-features \
+  --features test-runtime -i lingxia-platform > "$scratch/test-platform"
+assert_has "$scratch/test-platform" 'lingxia-platform feature "dev"' \
+  "control-runtime/test-runtime must enable lingxia-platform/dev"
 for pkg in lingxia lingxia-lxapp; do
   cargo tree -e features -p lingxia-control-runtime --no-default-features \
     --features dev-bridge -i "$pkg"

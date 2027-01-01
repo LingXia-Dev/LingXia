@@ -13,6 +13,7 @@ mod project;
 mod regex_lowering;
 mod runner;
 mod screenshot;
+mod sensors;
 mod status;
 mod test;
 mod test_bundle;
@@ -89,6 +90,8 @@ enum Commands {
     Browser(lingxia_control_commands::browser::BrowserOptions),
     /// Set the simulated device, fold posture, orientation, appearance, and language
     Simulate(runner::RunnerOptions),
+    /// Hold the phone in a pose, or shake it, in place of its own sensors
+    Sensors(sensors::SensorOptions),
     /// Automate the local desktop OS (needs no session)
     Desktop(lingxia_control_commands::desktop::DesktopOptions),
 }
@@ -225,6 +228,10 @@ fn run() -> Result<()> {
         Commands::Simulate(options) => {
             let info = resolve(&selector)?;
             runner::execute(&info, options)
+        }
+        Commands::Sensors(options) => {
+            let info = resolve(&selector)?;
+            sensors::execute(&info, options)
         }
         Commands::Logs(options) => {
             let info = resolve(&selector)?;
@@ -547,7 +554,7 @@ mod tests {
             names,
             [
                 "status", "logs", "test", "mock", "network", "app", "page", "host", "browser",
-                "simulate", "desktop"
+                "simulate", "sensors", "desktop"
             ]
         );
     }

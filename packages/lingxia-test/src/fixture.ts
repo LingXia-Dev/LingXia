@@ -94,7 +94,7 @@ import {
   MAX_EVAL_BUDGET_MS,
   WEDGED_DEFER_BUDGET_MS,
 } from "./version.js";
-import type { HostRunAutomation as Automation, LxAppDriver, NavDriver, PageDriver, PageGesture, PageInfo, PageKey, PageRef, SystemDialogAnswer, SystemDialogKind, SystemDocument } from "@lingxia/logic/automation";
+import type { HostRunAutomation as Automation, LxAppDriver, NavDriver, PageDriver, PageGesture, PageInfo, PageKey, PageRef, SensorDriver, SensorPose, SystemDialogAnswer, SystemDialogKind, SystemDocument } from "@lingxia/logic/automation";
 
 export { TimeoutError };
 
@@ -718,6 +718,19 @@ export class LiveFixture implements Fixture {
         this.act("device.set", summarise(options), async () => {
           // No fallback: a host that cannot simulate the device fails the step rather than pass on another one.
           await this.hostAutomation.device.set(options);
+        }),
+    };
+  }
+
+  get sensors(): SensorDriver {
+    return {
+      pose: (pose: SensorPose) =>
+        this.act("sensors.pose", summarise(pose), async () => {
+          await this.hostAutomation.sensors.pose(pose);
+        }),
+      shake: () =>
+        this.act("sensors.shake", "", async () => {
+          await this.hostAutomation.sensors.shake();
         }),
     };
   }

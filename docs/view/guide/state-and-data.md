@@ -554,8 +554,8 @@ export function render() {
 
 ## Tilt and heading: `useMotion` and `useCompass`
 
-For a level, a compass or a game that is steered by tilting the phone. There is nothing to declare and
-nobody is asked.
+For a level, a compass or a game that is steered by tilting the phone. It needs no declaration
+and no permission prompt.
 
 ```tsx
 import { useCompass } from '@lingxia/view';
@@ -595,15 +595,15 @@ export function render() {
 | `error.code` | It means |
 | --- | --- |
 | `E_NOT_SUPPORTED` | the device has no such sensor; on a desktop that is usual |
-| `E_PERMISSION_DENIED` | the host app keeps this page from it |
+| `E_PERMISSION_DENIED` | the host app keeps this page from it, or it is a plugin's page |
 | `E_IO` | the sensor stopped working |
 
 | Option | Meaning |
 | --- | --- |
-| `enabled` | `false` turns the sensor off |
+| `enabled` | `false` turns the sensor off; `true` if left out |
 | `intervalMs` | the shortest time between two samples, 10 to 1000; the device may be slower. 100 if left out, and 16 with `mode: 'frame'` |
-| `smoothingMs` | how long a change takes to settle, 0 (off) to 2000 |
-| `axes` | `'screen'`: x is to the right and y to the top of the page as it is now; `'device'`: of the phone as it is normally held |
+| `smoothingMs` | evens out jitter: the time in which the value makes about two thirds of a change, 0 (off, the default) to 2000 |
+| `axes` | `'screen'`, the default: x is to the right and y to the top of the page as it is now; `'device'`: of the phone as it is normally held |
 
 - `headingDeg` is where the top edge points, clockwise from magnetic north. Near metal, or with the
   phone held upright, `accuracy` is `'unreliable'`: do not show a direction then.
@@ -618,8 +618,11 @@ To draw each frame, `useMotion({ mode: 'frame' })` gives `current` in place of `
 [`paintFrame`](canvas.md#motion-paintframe) or a handler; the component does not render for new samples.
 Two frames may see the same one: compare `timeStamp`.
 
-Shakes, acceleration and turning rates are read in Logic, with `page.sensors`. No sensor is read while
-the page is hidden, and there is no step counter.
+The Runner has no sensors, so it stands for a phone that lies flat and faces north. Tilt and turn it
+with `lxdev sensors pose --pitch 30 --heading 90`, or `t.sensors.pose` in a test.
+
+Logic reads shakes, acceleration and turning rates: `page.sensors.open('shake').onSample(…)`, or
+`await page.sensors.read('gyroscope')`. See `lingxia api page.sensors`. There is no step counter.
 
 ## Other needs
 
