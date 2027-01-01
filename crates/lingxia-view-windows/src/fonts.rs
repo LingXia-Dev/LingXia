@@ -22,6 +22,7 @@ pub(crate) fn system_fonts() -> SystemFonts {
             .collect(),
         Some("Consolas".to_owned()),
     )
+    .with_ui_sans(&["Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI"])
 }
 
 #[cfg(test)]
