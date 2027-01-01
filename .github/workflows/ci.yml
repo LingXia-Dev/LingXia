@@ -1177,6 +1177,8 @@ jobs:
           cargo check -p lingxia-windows-sdk --no-default-features --features host-api
           cargo check -p lingxia-windows-sdk --no-default-features --features components
           cargo check -p lingxia-windows-sdk --no-default-features --features terminal-runtime
+          # What a new app ships: no WebView and, with `windows.gpu: false`, no GPU renderer.
+          cargo check -p lingxia-windows-sdk --no-default-features --features standard,shell-chrome
           cargo build --example advanced_host -p lingxia-windows-sdk --no-default-features --features host-api
           cargo build --example advanced_host -p lingxia-windows-sdk --no-default-features --features runtime
 
@@ -1481,6 +1483,9 @@ jobs:
       - name: Build macOS example app
         working-directory: examples/lingxia-showcase
         run: ../../target/debug/lingxia build --platform macos
+      # The example has WebView in; a host without `capabilities.webview` compiles other Swift.
+      - name: Check the macOS SDK without WebView
+        run: LINGXIA_WEBVIEW=0 swift build --package-path lingxia-sdk/apple --target lingxia --scratch-path target/macos-no-webview
       - name: Upload macOS app
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
