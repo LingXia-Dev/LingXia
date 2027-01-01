@@ -4,8 +4,10 @@
     not(any(
         target_os = "ios",
         target_os = "macos",
-        target_os = "android",
-        target_env = "ohos"
+        all(
+            any(target_os = "android", target_env = "ohos"),
+            feature = "browser-shell"
+        )
     )),
     allow(dead_code)
 )]

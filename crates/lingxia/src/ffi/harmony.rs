@@ -397,7 +397,6 @@ pub fn handle_browser_navigation_policy(request_json: String) -> Option<String> 
 }
 
 /// See [`lxapp::url_surface_loads`].
-#[cfg(feature = "webview")]
 #[napi]
 pub fn url_surface_loads(
     surface_id: String,
@@ -405,17 +404,26 @@ pub fn url_surface_loads(
     main_frame: bool,
     new_window: bool,
 ) -> bool {
-    lxapp::url_surface_loads(&surface_id, &url, main_frame, new_window)
+    #[cfg(feature = "webview")]
+    {
+        lxapp::url_surface_loads(&surface_id, &url, main_frame, new_window)
+    }
+    #[cfg(not(feature = "webview"))]
+    {
+        let _ = (surface_id, url, main_frame, new_window);
+        false
+    }
 }
 
 /// See [`lxapp::url_surface_person_acted`].
-#[cfg(feature = "webview")]
 #[napi]
 pub fn url_surface_person_acted(surface_id: String, by_engine: bool) {
+    #[cfg(feature = "webview")]
     lxapp::url_surface_person_acted(&surface_id, by_engine);
+    #[cfg(not(feature = "webview"))]
+    let _ = (surface_id, by_engine);
 }
 
-#[cfg(feature = "webview")]
 #[napi(object)]
 pub struct LoginServer {
     pub name: String,
@@ -424,43 +432,69 @@ pub struct LoginServer {
 }
 
 /// See [`lingxia_webview::login_server`].
-#[cfg(feature = "webview")]
 #[napi]
 pub fn login_server(host: String, page: String) -> LoginServer {
-    let server = lingxia_webview::login_server(&host, &page);
-    LoginServer {
-        name: server.name,
-        elsewhere: server.elsewhere,
-        unprotected: server.unprotected,
+    #[cfg(feature = "webview")]
+    {
+        let server = lingxia_webview::login_server(&host, &page);
+        LoginServer {
+            name: server.name,
+            elsewhere: server.elsewhere,
+            unprotected: server.unprotected,
+        }
+    }
+    #[cfg(not(feature = "webview"))]
+    {
+        let _ = page;
+        LoginServer {
+            name: host,
+            elsewhere: false,
+            unprotected: false,
+        }
     }
 }
 
 /// See [`lxapp::url_surface_dialog_title`]; empty for `None`.
-#[cfg(feature = "webview")]
 #[napi]
 pub fn url_surface_dialog_title(surface_id: String, frame_url: String) -> String {
-    lxapp::url_surface_dialog_title(&surface_id, &frame_url).unwrap_or_default()
+    #[cfg(feature = "webview")]
+    {
+        lxapp::url_surface_dialog_title(&surface_id, &frame_url).unwrap_or_default()
+    }
+    #[cfg(not(feature = "webview"))]
+    {
+        let _ = (surface_id, frame_url);
+        String::new()
+    }
 }
 
 /// See [`lxapp::url_surface_dialog_closed`].
-#[cfg(feature = "webview")]
 #[napi]
 pub fn url_surface_dialog_closed(surface_id: String) {
+    #[cfg(feature = "webview")]
     lxapp::url_surface_dialog_closed(&surface_id);
+    #[cfg(not(feature = "webview"))]
+    let _ = surface_id;
 }
 
 /// See [`lxapp::url_surface_site_answer`].
-#[cfg(feature = "webview")]
 #[napi]
 pub fn url_surface_site_answer(
     surface_id: String,
     origin: String,
     question: String,
 ) -> Option<bool> {
-    lxapp::url_surface_site_answer(&surface_id, &origin, &question)
+    #[cfg(feature = "webview")]
+    {
+        lxapp::url_surface_site_answer(&surface_id, &origin, &question)
+    }
+    #[cfg(not(feature = "webview"))]
+    {
+        let _ = (surface_id, origin, question);
+        None
+    }
 }
 
-#[cfg(feature = "webview")]
 #[napi]
 pub fn url_surface_keep_site_answer(
     surface_id: String,
@@ -468,7 +502,10 @@ pub fn url_surface_keep_site_answer(
     question: String,
     yes: bool,
 ) {
+    #[cfg(feature = "webview")]
     lxapp::url_surface_keep_site_answer(&surface_id, &origin, &question, yes);
+    #[cfg(not(feature = "webview"))]
+    let _ = (surface_id, origin, question, yes);
 }
 
 #[napi]
@@ -1377,10 +1414,12 @@ pub fn on_webview_loading_ended(webtag: String, native_view_token: String) {
     let _ = (webtag, native_view_token);
 }
 
-#[cfg(feature = "webview")]
 #[napi]
 pub fn on_webview_person_acted(webtag: String, native_view_token: String, by_engine: bool) {
+    #[cfg(feature = "webview")]
     webview_harmony::on_person_acted(&webtag, &native_view_token, by_engine);
+    #[cfg(not(feature = "webview"))]
+    let _ = (webtag, native_view_token, by_engine);
 }
 
 #[napi]
@@ -1513,14 +1552,20 @@ pub fn admit_js_dialog(webtag: String, native_view_token: String, frame_url: Str
     }
 }
 
-#[cfg(feature = "webview")]
 #[napi]
 pub fn on_js_dialog_closed(webtag: String, native_view_token: String) -> bool {
-    webview_harmony::on_js_dialog_closed(&webtag, &native_view_token)
+    #[cfg(feature = "webview")]
+    {
+        webview_harmony::on_js_dialog_closed(&webtag, &native_view_token)
+    }
+    #[cfg(not(feature = "webview"))]
+    {
+        let _ = (webtag, native_view_token);
+        false
+    }
 }
 
 /// What the person answered to `question` about `origin` in this view.
-#[cfg(feature = "webview")]
 #[napi]
 pub fn site_answer(
     webtag: String,
@@ -1528,10 +1573,17 @@ pub fn site_answer(
     origin: String,
     question: String,
 ) -> Option<bool> {
-    webview_harmony::site_answer(&webtag, &native_view_token, &origin, &question)
+    #[cfg(feature = "webview")]
+    {
+        webview_harmony::site_answer(&webtag, &native_view_token, &origin, &question)
+    }
+    #[cfg(not(feature = "webview"))]
+    {
+        let _ = (webtag, native_view_token, origin, question);
+        None
+    }
 }
 
-#[cfg(feature = "webview")]
 #[napi]
 pub fn keep_site_answer(
     webtag: String,
@@ -1540,10 +1592,12 @@ pub fn keep_site_answer(
     question: String,
     yes: bool,
 ) {
+    #[cfg(feature = "webview")]
     webview_harmony::keep_site_answer(&webtag, &native_view_token, &origin, &question, yes);
+    #[cfg(not(feature = "webview"))]
+    let _ = (webtag, native_view_token, origin, question, yes);
 }
 
-#[cfg(feature = "webview")]
 #[napi]
 pub fn check_web_permission_policy(
     webtag: String,
