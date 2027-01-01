@@ -46,7 +46,7 @@ const DEFINITION_DEPTH: usize = 5;
 /// The depth counts along references, added up: 1 for every element inside another, 2 for the
 /// target of a `use` and 5 for what a pattern, gradient, mask, clip path, marker, filter or
 /// `feImage` draws. The most is 96: 94 groups in each other, 18 patterns, 31 copies. usvg and
-/// resvg then parse, draw and drop any document on less than 512 KB of stack, in a debug build
+/// [`crate::renderer::svg_raster`] then parse, draw and drop any document on less than 512 KB of stack, in a debug build
 /// too, measured for every kind; the smallest thread that parses has 1 MB.
 pub fn parse(svg: &[u8], options: &usvg::Options) -> Result<usvg::Tree, ImageError> {
     let text = std::str::from_utf8(svg).map_err(invalid)?;

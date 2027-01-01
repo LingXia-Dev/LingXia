@@ -19,6 +19,8 @@ use std::sync::Arc;
 use usvg::tiny_skia_path::PathSegment;
 use vello_cpu::{RenderContext, Resources};
 
+/// The longest side of any picture drawn here: vello rounds one up to 128 pixels, in 16 bits.
+pub(super) const LONGEST: u16 = u16::MAX / 128 * 128;
 /// The longest side of a pattern tile that is too large to keep whole: it is drawn smaller.
 const MAX_PATTERN_TILE: u16 = 2048;
 
@@ -72,6 +74,35 @@ impl Budget {
         self.take(&self.time, (pixels * 4).max(1 << 15))
     }
 
+    /// A layer over `bounds`: cleared and laid over what is beneath it, with some 128 bytes kept
+    /// for each row of tiles.
+    fn layer(&self, bounds: Rect) -> bool {
+        self.take(&self.time, 1024 + (bounds.area() * 8.0) as u64)
+            && self.take(&self.pixels, (bounds.height() * 8.0) as u64)
+    }
+
+    /// The colours vello works out for a shape filled with a gradient, and keeps until the image
+    /// is done: as many as tell its closest stops apart.
+    fn gradient(&self, stops: &[ColorStop]) -> bool {
+        let ends = stops.iter().map(|stop| stop.offset).chain([1.0]);
+        let starts = [0.0]
+            .into_iter()
+            .chain(stops.iter().map(|stop| stop.offset));
+        let closest = ends
+            .zip(starts)
+            .map(|(end, start)| end - start)
+            .filter(|apart| *apart > 0.0)
+            .fold(1.0, f32::min);
+        let told_apart = (closest.recip().ceil() as u64)
+            .min(4096)
+            .next_power_of_two();
+        let least = 256 << stops.len().saturating_sub(2).min(2);
+        self.take(
+            &self.pixels,
+            16 * stops.len() as u64 + told_apart.max(least),
+        )
+    }
+
     /// `width` × `height` pixels kept.
     pub(super) fn keep(&self, [width, height]: [usize; 2]) -> bool {
         self.take(&self.pixels, (width * height) as u64)
@@ -80,7 +111,7 @@ impl Budget {
     /// Whether a tile of `size` is drawn already, or can be kept.
     fn fits_tile(&self, pattern: *const usvg::Pattern, size: [f64; 2]) -> bool {
         let [width, height] = size;
-        size.iter().all(|side| *side <= f64::from(u16::MAX))
+        size.iter().all(|side| *side <= f64::from(LONGEST))
             && (width * height <= self.pixels.get() as f64
                 || (self.tiles.borrow()).contains_key(&(pattern, width as u16, height as u16)))
     }
@@ -205,7 +236,7 @@ pub(crate) fn render(
     let budget = Budget::new();
     let size = [width, height];
     let mut pixmap = None;
-    if budget.keep(size.map(usize::from)) {
+    if width.max(height) <= LONGEST && budget.keep(size.map(usize::from)) {
         let mut context = RenderContext::new(width, height);
         let target = Target {
             size,
@@ -289,8 +320,9 @@ fn render_group(
         let blend =
             (blend_mode != Mix::Normal).then(|| BlendMode::new(blend_mode, Compose::SrcOver));
         let alpha = (opacity < 1.0).then_some(opacity);
-        context.set_transform(Affine::IDENTITY);
-        context.push_layer(None, blend, alpha, None, None);
+        if !push_layer(context, group, transform, blend, alpha, target) {
+            return;
+        }
     }
     match group.mask() {
         Some(mask) => {
@@ -303,6 +335,36 @@ fn render_group(
     if layered {
         context.pop_layer();
     }
+}
+
+/// Opens a layer over the part of the canvas `group` can draw on, as vello clears and lays down
+/// all of an unbounded one. False, with none open, when that is nowhere or the image is out of
+/// budget.
+fn push_layer(
+    context: &mut RenderContext,
+    group: &usvg::Group,
+    transform: Affine,
+    blend: Option<BlendMode>,
+    alpha: Option<f32>,
+    target: Target<'_>,
+) -> bool {
+    let [width, height] = target.size.map(f64::from);
+    let canvas = Rect::new(0.0, 0.0, width, height);
+    let bounds = layer_box(group, transform).intersect(canvas);
+    if bounds.is_zero_area() || !target.budget.layer(bounds) {
+        return false;
+    }
+    let clip = (bounds != canvas).then(|| bounds.to_path(0.1));
+    context.set_transform(Affine::IDENTITY);
+    context.set_fill_rule(Fill::NonZero);
+    context.push_layer(clip.as_ref(), blend, alpha, None, None);
+    true
+}
+
+/// What `group` can draw on. usvg measures a dashed line as a solid one, whose dashes' ends may lie
+/// a little outside.
+fn layer_box(group: &usvg::Group, transform: Affine) -> Rect {
+    device_box(group.layer_bounding_box(), transform).inflate(2.0, 2.0)
 }
 
 /// `group`'s children, filtered and clipped: what its mask, opacity and blend mode apply to.
@@ -322,9 +384,8 @@ fn render_content(
         context.set_transform(clip_transform);
         context.set_fill_rule(*rule);
         context.push_clip_layer(path);
-    } else if clip.is_some() {
-        context.set_transform(Affine::IDENTITY);
-        context.push_layer(None, None, None, None, None);
+    } else if clip.is_some() && !push_layer(context, group, transform, None, None, target) {
+        return;
     }
 
     if group.filters().is_empty() {
@@ -337,7 +398,8 @@ fn render_content(
 
     if let Some(clip) = clip {
         if single.is_none() {
-            apply_complex_clip(context, clip, transform, target.budget);
+            let bounds = layer_box(group, transform);
+            apply_complex_clip(context, clip, transform, bounds, target.budget);
         }
         context.pop_layer();
     }
@@ -606,6 +668,9 @@ fn apply_paint(
             .with_stops(stops.as_slice())
             .with_interpolation_alpha_space(InterpolationAlphaSpace::Unpremultiplied)
             .multiply_alpha(opacity);
+            if !budget.gradient(&stops) {
+                return false;
+            }
             context.set_paint(gradient);
             context.set_paint_transform(Affine::scale(zoom) * to_affine(grad.transform()));
             true
@@ -614,6 +679,9 @@ fn apply_paint(
             let Some(stops) = build_stops(grad.stops()) else {
                 return false;
             };
+            if !budget.gradient(&stops) {
+                return false;
+            }
             let gradient = peniko::Gradient::new_two_point_radial(
                 (f64::from(grad.fx()), f64::from(grad.fy())),
                 grad.fr().get(),
@@ -766,13 +834,20 @@ fn single_clip_path(clip: &usvg::ClipPath) -> Option<(BezPath, Fill, Affine)> {
     Some((bez, rule, transform))
 }
 
-/// Applies a multi-shape or nested SVG `<clipPath>` onto the current isolated layer via `DestIn`.
+/// Applies a multi-shape or nested SVG `<clipPath>` onto the current isolated layer, which covers
+/// `bounds`, via `DestIn`.
 fn apply_complex_clip(
     context: &mut RenderContext,
     clip: &usvg::ClipPath,
     parent_transform: Affine,
+    bounds: Rect,
     budget: &Budget,
 ) {
+    let canvas = [context.width(), context.height()].map(f64::from);
+    let bounds = bounds.intersect(Rect::new(0.0, 0.0, canvas[0], canvas[1]));
+    if !budget.layer(bounds) {
+        return;
+    }
     context.set_transform(Affine::IDENTITY);
     context.push_layer(
         None,
@@ -782,9 +857,9 @@ fn apply_complex_clip(
         None,
     );
     let clip_transform = parent_transform * to_affine(clip.transform());
-    render_clip_group(context, clip.root(), clip_transform, budget);
+    render_clip_group(context, clip.root(), clip_transform, bounds, budget);
     if let Some(nested) = clip.clip_path() {
-        apply_complex_clip(context, nested, clip_transform, budget);
+        apply_complex_clip(context, nested, clip_transform, bounds, budget);
     }
     context.pop_layer();
 }
@@ -793,6 +868,7 @@ fn render_clip_group(
     context: &mut RenderContext,
     group: &usvg::Group,
     parent_transform: Affine,
+    bounds: Rect,
     budget: &Budget,
 ) {
     if !budget.take(&budget.time, 1 << 12) {
@@ -801,12 +877,15 @@ fn render_clip_group(
     let transform = parent_transform * to_affine(group.transform());
     let clip = group.clip_path();
     if clip.is_some() {
+        if !budget.layer(bounds) {
+            return;
+        }
         context.set_transform(Affine::IDENTITY);
         context.push_layer(None, None, None, None, None);
     }
     for node in group.children() {
         match node {
-            usvg::Node::Group(sub) => render_clip_group(context, sub, transform, budget),
+            usvg::Node::Group(sub) => render_clip_group(context, sub, transform, bounds, budget),
             usvg::Node::Path(path) if path.is_visible() => {
                 let bez = to_bez_path(path.data());
                 let size = [context.width(), context.height()];
@@ -822,13 +901,13 @@ fn render_clip_group(
                 context.fill_path(&bez);
             }
             usvg::Node::Text(text) => {
-                render_clip_group(context, text.flattened(), transform, budget);
+                render_clip_group(context, text.flattened(), transform, bounds, budget);
             }
             _ => {}
         }
     }
     if let Some(clip) = clip {
-        apply_complex_clip(context, clip, transform, budget);
+        apply_complex_clip(context, clip, transform, bounds, budget);
         context.pop_layer();
     }
 }
@@ -1425,6 +1504,52 @@ mod tests {
         assert!((100..10_000).contains(&times("M0 0H2048V2048H0Z")));
         let hatch: String = (0..512).map(|x| format!("M{} 0V2048", x * 4)).collect();
         assert!((10..100).contains(&times(&hatch)));
+    }
+
+    #[test]
+    fn a_layer_costs_what_its_group_covers_and_draws_the_same() {
+        let many = |count: usize, body: &str| {
+            format!(
+                r##"<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="2048"><defs>
+                <clipPath id="c"><rect x="4" y="4" width="2" height="4"/>
+                <rect x="6" y="4" width="2" height="4"/></clipPath>
+                <linearGradient id="g"><stop stop-color="red"/><stop offset=".0003"/>
+                <stop offset="1" stop-color="blue"/></linearGradient></defs>{}</svg>"##,
+                body.repeat(count)
+            )
+        };
+        let small = r##"<rect x="3" y="3" width="8" height="8" clip-path="url(#c)"/>"##;
+        let clipped = try_rasterize(&many(2000, small), 2048, 2048).unwrap();
+        assert_eq!(pixel_at(&clipped, 5, 5), [0, 0, 0, 255]);
+        for (x, y) in [(3, 5), (8, 5), (5, 3), (5, 8), (2000, 2000)] {
+            assert_eq!(pixel_at(&clipped, x, y), [0; 4], "at {x}, {y}");
+        }
+        // usvg's box of this dashed line ends at 51, its round end at 53.
+        let dashed = r##"<g opacity=".5"><path d="M10 10H50L10 14" fill="none" stroke="#000"
+            stroke-width="8" stroke-linecap="round" stroke-dasharray="39 200"/></g>"##;
+        let dashed = try_rasterize(&many(1, dashed), 2048, 2048).unwrap();
+        assert!(pixel_at(&dashed, 51, 10)[3] > 64);
+        let large = r##"<g opacity=".5"><path d="M0 0H2048V2048H0zM1 1H9V9z"/></g>"##;
+        assert!(try_rasterize(&many(2000, large), 2048, 2048).is_err());
+        // Each shape's table of colours stays until the image is done.
+        let gradient = r##"<path d="M0 0H9V9z" fill="url(#g)"/>"##;
+        assert!(try_rasterize(&many(1000, gradient), 64, 64).is_ok());
+        assert!(try_rasterize(&many(20_000, gradient), 64, 64).is_err());
+    }
+
+    #[test]
+    fn a_tile_as_long_as_a_picture_can_be_draws() {
+        for side in [65_407, 65_408, 65_409, 65_473, 65_529, 65_533, 65_535] {
+            let svg = format!(
+                r##"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8">
+                <pattern id="p" patternUnits="userSpaceOnUse" width="{side}" height="8">
+                <rect x="-9" width="99999" height="9" fill="#fff"/></pattern>
+                <filter id="f" x="-9" y="-9" width="99" height="99"><feTile/></filter>
+                <rect width="8" height="8" fill="url(#p)"/><g filter="url(#f)">
+                <rect x="-99999" width="199999" height="8" fill="none"/></g></svg>"##
+            );
+            assert_eq!(pixel_at(&rasterize(&svg, 8, 8), 4, 4), [255; 4], "{side}");
+        }
     }
 
     #[test]

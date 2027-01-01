@@ -1,6 +1,7 @@
-//! What drawing an SVG takes, counted before any of it is drawn. resvg gives every layer, pattern
-//! tile and filter result a picture of its own, a layer up to 25 times the size of what it is
-//! drawn into, and a few hundred bytes can ask for any number of them. An allocation that fails
+//! What drawing an SVG takes, counted before any of it is drawn, as for a rasterizer that gives
+//! every layer, pattern tile and filter result a picture of its own, a layer up to 25 times the
+//! size of what it is drawn into: no less than [`crate::renderer::svg_raster`] takes, which counts
+//! on its own what it keeps. A few hundred bytes can ask for any number of them. An allocation that fails
 //! ends the process, and what fits may draw for hours.
 use super::outline::{Outline, Place};
 use std::borrow::Cow;
@@ -113,7 +114,7 @@ pub(super) fn count(
 struct Canvas {
     width: u32,
     height: u32,
-    /// Left, top, right and bottom of what resvg fits a layer over it into. Handed down as they
+    /// Left, top, right and bottom of what a layer over it is fitted into. Handed down as they
     /// are, from the picture's own corner to the layer's.
     bounds: [i64; 4],
 }
@@ -416,7 +417,7 @@ impl Cost {
         Some([edges, passed + looked])
     }
 
-    /// The pixels of the tile resvg draws for one shape and keeps while it fills that: rounded as it
+    /// The pixels of the tile drawn for one shape and kept while that is filled: rounded as it
     /// does, at the size it shows at.
     fn pattern(&mut self, pattern: &Pattern, at: Transform, canvas: Canvas) -> Option<u64> {
         let (x, y) = at.pre_concat(pattern.transform()).get_scale();
@@ -434,7 +435,7 @@ impl Cost {
     fn clip(&mut self, clip: &ClipPath, at: Transform, canvas: Canvas) -> Within {
         let pixels = canvas.pixels();
         self.take(pixels)?;
-        // resvg gives layers in here no room, which only a pattern can hold.
+        // Layers in here get no room, which only a pattern can hold.
         let inner = Canvas {
             bounds: [0, 0, 1, 1],
             ..canvas
@@ -531,7 +532,7 @@ impl Cost {
     }
 }
 
-/// The layer resvg draws `group` into, and where in it; `None` for one it leaves out.
+/// The layer `group` is drawn into, and where in it; `None` for one it leaves out.
 fn layer(group: &Group, at: Transform, canvas: Canvas) -> Option<(Canvas, Transform)> {
     let shown = group.layer_bounding_box().transform(at)?;
     let edge = if group.filters().is_empty() { 2 } else { 0 };

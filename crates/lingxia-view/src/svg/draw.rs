@@ -9,7 +9,7 @@ use usvg::{
 };
 
 /// How far above the canvas a shape that reaches it may begin, in pixels: half of what breaks. A
-/// group drawn into a layer counts from there, but resvg keeps that within three canvas sizes.
+/// group drawn into a layer counts from there, but that stays within three canvas sizes.
 const FAR: f64 = (1u64 << 28) as f64;
 /// The pixels kept in memory while it draws, 32 MB, and the work, about half a second on a laptop,
 /// from which on a picture counts as large.
@@ -90,7 +90,7 @@ impl Picture {
     }
 }
 
-/// Whether everything a group draws can be drawn, each thing where resvg places it.
+/// Whether everything a group draws can be drawn, each thing where it is placed.
 fn group(group: &Group, at: Transform) -> bool {
     group.children().iter().all(|node| match node {
         Node::Group(inner) => {
@@ -155,7 +155,7 @@ fn filter(filter: &filter::Filter, at: Transform) -> bool {
         let filter::Kind::Image(image) = primitive.kind() else {
             return true;
         };
-        // Without a region resvg draws nothing.
+        // Without a region nothing is drawn.
         primitive.rect().transform(at).is_none_or(|region| {
             let (x, y) = at.get_scale();
             group(

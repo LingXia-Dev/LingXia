@@ -37,7 +37,7 @@ pub(super) fn filtered(
         .collect();
     // What lies off the canvas matters as far as the filters carry it back in.
     let side = canvas[0].max(canvas[1]);
-    let far = f64::from(side.min(u16::MAX - side)) / 2.0;
+    let far = f64::from(side.min(svg_raster::LONGEST.saturating_sub(side)) / 2);
     let reach: f64 = filters.iter().map(|filter| reach(filter, transform)).sum();
     let within = |reach: f64| {
         device_box(group.layer_bounding_box(), transform).intersect(Rect::new(
