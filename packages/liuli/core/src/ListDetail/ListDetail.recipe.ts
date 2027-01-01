@@ -35,14 +35,20 @@ export const listDetailRecipe = {
   list: {
     base: 'min-h-0',
     regular: 'relative shrink-0 border-e border-line',
-    compact: 'grow shrink basis-0 bg-canvas transition-transform duration-slow ease-standard',
-    hidden: 'hidden',
+    compact: 'grow shrink basis-0 bg-canvas',
+    transition: 'transition-transform duration-slow ease-standard',
+    // A scroll with no layout loses its range and clamps to the top.
+    hidden: 'absolute inset-y-0 start-0 opacity-0 pointer-events-none',
     returning: 'motion-safe:starting:-translate-x-1/4 rtl:motion-safe:starting:translate-x-1/4',
   },
   /** The detail. On a phone it is pushed in from the end edge and leaves the same way. */
   detail: {
     base: 'grow shrink basis-0 min-w-0 min-h-0',
-    compact: 'bg-canvas transition-transform duration-slow ease-standard motion-safe:starting:translate-x-full motion-safe:exit:translate-x-full rtl:motion-safe:starting:-translate-x-full rtl:motion-safe:exit:-translate-x-full',
+    // Dropping the transition on widening would play the compact exit.
+    transition: 'transition-transform duration-slow ease-standard',
+    compact: 'bg-canvas motion-safe:exit:translate-x-full rtl:motion-safe:exit:-translate-x-full',
+    entering: 'motion-safe:starting:translate-x-full rtl:motion-safe:starting:-translate-x-full',
+    hidden: 'hidden',
   },
   /** Phone: the way back, over the detail and outside its scroll. */
   back: {

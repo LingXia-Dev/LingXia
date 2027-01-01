@@ -57,6 +57,10 @@ export type SplitProps = SplitCompact & {
   'data-testid'?: string;
 };
 
+function paneSize(width: number) {
+  return width >= 600 ? 'regular' : 'compact';
+}
+
 /**
  * The main content and a companion beside it. On a wide screen the aside sits at the end (at a fold, on
  * the end leaf); on a foldable stood half open, the main content takes the upper half and the aside the
@@ -68,14 +72,16 @@ export function Split(props: SplitProps) {
     children, aside, asideLabel, paneWidth = 320, resizable = false, minPaneWidth = 240, maxPaneWidth = 480, onPaneWidthChange,
     compact = 'stack', className, 'data-testid': testId, ...rest
   } = props;
-  const attributes = dataOf(rest);
   const env = useEnv();
   const { hinge, width: viewportWidth, height: contentHeight } = contentHinge(env);
   const root = useElement();
   const line = (state: 'rest' | 'hover' | 'held') => cx(r.handleLine.base, r.handleLine.state[state]);
   const verticalHinge = hinge && hinge.orientation === 'vertical' ? hinge : null;
+  const tabletop = hinge?.orientation === 'horizontal' && hinge.posture === 'half-opened';
+  const sideBySide = !tabletop && env.sizeClass === 'regular';
+  const inSheet = !tabletop && !sideBySide && compact === 'sheet';
   const resize = usePaneResize({
-    isEnabled: resizable && !verticalHinge && env.sizeClass === 'regular',
+    isEnabled: resizable && sideBySide && !verticalHinge,
     width: paneWidth,
     min: minPaneWidth,
     max: maxPaneWidth,
@@ -87,53 +93,41 @@ export function Split(props: SplitProps) {
     testId: testId && `${testId}-handle`,
   });
 
-  // Tabletop L-stand posture: primary on upper leaf, aside on lower leaf. The lower leaf is
-  // sized from the page bottom, which a Split reaches, so whatever sits above it (a header,
-  // page actions) cannot push the seam off the crease.
-  if (hinge && hinge.orientation === 'horizontal' && hinge.posture === 'half-opened') {
-    const gapHeight = Math.max(0, hinge.height);
-    const lowerHeight = Math.max(120, contentHeight - hinge.y - gapHeight);
-    const leafScope: 'compact' | 'regular' = viewportWidth >= 600 ? 'regular' : 'compact';
-    return (
-      <view data-testid={testId} {...attributes} className={cx(r.root.base, r.root.column, className)}>
-        <SizeClassScope value={leafScope}>
-          <view data-testid={testId && `${testId}-primary`} className={r.primary.tabletop}>
-            {children}
-          </view>
-        </SizeClassScope>
-        {gapHeight > 0 && (
-          <view aria-hidden className={r.hingeGap.base} style={{ height: gapHeight }} />
-        )}
-        <SizeClassScope value={leafScope}>
-          <view
-            role="group"
-            aria-label={asideLabel}
-            data-testid={testId && `${testId}-aside`}
-            className={cx(r.aside.base, r.aside.tabletop)}
-            style={{ height: lowerHeight }}
-          >
-            {aside}
-          </view>
-        </SizeClassScope>
-      </view>
-    );
-  }
+  // Measure the lower leaf from the page bottom so a header cannot move the seam.
+  const gapHeight = tabletop ? Math.max(0, hinge.height) : 0;
+  const lowerHeight = tabletop ? Math.max(120, contentHeight - hinge.y - gapHeight) : 0;
+  const hingeGapWidth = sideBySide && verticalHinge ? Math.max(0, verticalHinge.width) : 0;
+  const resolvedAsideWidth = verticalHinge && viewportWidth > 0
+    ? env.direction === 'rtl'
+      ? Math.max(240, verticalHinge.x)
+      : Math.max(240, viewportWidth - verticalHinge.x - hingeGapWidth)
+    : resize.width;
+  const primaryWidth = viewportWidth > 0 ? viewportWidth - resolvedAsideWidth - hingeGapWidth : 0;
+  const columnScope = tabletop ? paneSize(viewportWidth) : env.sizeClass;
+  const primaryScope = sideBySide ? paneSize(primaryWidth) : columnScope;
+  const asideScope = sideBySide ? paneSize(resolvedAsideWidth) : columnScope;
+  const handleOpenChange = (next: boolean) => {
+    if (props.bind) props.bind.set(next);
+    else props.onOpenChange?.(next);
+  };
 
-  if (env.sizeClass !== 'regular') {
-    if (compact === 'sheet') {
-      const sheetOpen = props.bind ? props.bind.value : props.open === true;
-      const handleOpenChange = (next: boolean) => {
-        if (props.bind) props.bind.set(next);
-        else props.onOpenChange?.(next);
-      };
-      return (
-        <view data-testid={testId} {...attributes} className={cx(r.root.base, r.root.column, className)}>
-          <view data-testid={testId && `${testId}-primary`} className={r.primary.base}>
-            {children}
-          </view>
+  return (
+    <view ref={root} data-testid={testId} {...dataOf(rest)} className={cx(r.root.base, sideBySide ? r.root.row : r.root.column, className)}>
+      <SizeClassScope value={primaryScope}>
+        <view data-testid={testId && `${testId}-primary`} className={tabletop ? r.primary.tabletop : r.primary.base}>
+          {children}
+        </view>
+      </SizeClassScope>
+      <view
+        aria-hidden
+        className={hingeGapWidth > 0 || gapHeight > 0 ? r.hingeGap.base : r.hingeGap.hidden}
+        style={tabletop ? { height: gapHeight } : { width: hingeGapWidth }}
+      />
+      <SizeClassScope value={asideScope}>
+        {inSheet ? (
           <Dialog
             placement="bottom"
-            open={sheetOpen}
+            open={props.bind ? props.bind.value : props.open === true}
             onOpenChange={handleOpenChange}
             label={asideLabel}
             labelHidden
@@ -143,59 +137,18 @@ export function Split(props: SplitProps) {
           >
             {aside}
           </Dialog>
-        </view>
-      );
-    }
-
-    return (
-      <view data-testid={testId} {...attributes} className={cx(r.root.base, r.root.column, className)}>
-        <view data-testid={testId && `${testId}-primary`} className={r.primary.base}>
-          {children}
-        </view>
-        <view
-          role="group"
-          aria-label={asideLabel}
-          data-testid={testId && `${testId}-aside`}
-          className={cx(r.aside.base, r.aside.stacked)}
-        >
-          {aside}
-        </view>
-      </view>
-    );
-  }
-
-  const hingeGapWidth = verticalHinge ? Math.max(0, verticalHinge.width) : 0;
-  const resolvedAsideWidth = verticalHinge && viewportWidth > 0
-    ? env.direction === 'rtl'
-      ? Math.max(240, verticalHinge.x)
-      : Math.max(240, viewportWidth - verticalHinge.x - hingeGapWidth)
-    : resize.width;
-  const primaryWidth = viewportWidth > 0 ? viewportWidth - resolvedAsideWidth - hingeGapWidth : 0;
-  const primaryScope: 'compact' | 'regular' = primaryWidth >= 600 ? 'regular' : 'compact';
-  const asideScope: 'compact' | 'regular' = resolvedAsideWidth >= 600 ? 'regular' : 'compact';
-
-  return (
-    <view ref={root} data-testid={testId} {...attributes} className={cx(r.root.base, r.root.row, className)}>
-      <SizeClassScope value={primaryScope}>
-        <view data-testid={testId && `${testId}-primary`} className={r.primary.base}>
-          {children}
-        </view>
-      </SizeClassScope>
-      {hingeGapWidth > 0 && (
-        <view aria-hidden className={r.hingeGap.base} style={{ width: hingeGapWidth }} />
-      )}
-      <SizeClassScope value={asideScope}>
-        <view
-          role="group"
-          aria-label={asideLabel}
-          data-testid={testId && `${testId}-aside`}
-          className={cx(r.aside.base, r.aside.side)}
-          style={{ width: resolvedAsideWidth }}
-        >
-          {aside}
-          {/* Last, so it lies over the aside's own content and reaches back over the main content's edge. */}
-          {resize.handle}
-        </view>
+        ) : (
+          <view
+            role="group"
+            aria-label={asideLabel}
+            data-testid={testId && `${testId}-aside`}
+            className={cx(r.aside.base, sideBySide ? r.aside.side : tabletop ? r.aside.tabletop : r.aside.stacked)}
+            style={sideBySide ? { width: resolvedAsideWidth } : tabletop ? { height: lowerHeight } : undefined}
+          >
+            {aside}
+            {resize.handle}
+          </view>
+        )}
       </SizeClassScope>
     </view>
   );
