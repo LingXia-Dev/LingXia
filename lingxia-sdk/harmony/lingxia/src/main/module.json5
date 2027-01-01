@@ -20,6 +20,12 @@
         "name": "ohos.permission.PUBLISH_AGENT_REMINDER"
       },
       {
+        "name": "ohos.permission.ACCELEROMETER"
+      },
+      {
+        "name": "ohos.permission.GYROSCOPE"
+      },
+      {
         "name": "ohos.permission.LOCATION",
         "reason": "$string:lx_permission_location_reason",
         "usedScene": {

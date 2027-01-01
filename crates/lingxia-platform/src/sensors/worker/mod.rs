@@ -9,7 +9,10 @@ mod os;
 #[cfg(target_os = "ios")]
 #[path = "ios.rs"]
 mod os;
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(target_env = "ohos")]
+#[path = "harmony.rs"]
+mod os;
+#[cfg(not(any(target_os = "android", target_os = "ios", target_env = "ohos")))]
 #[path = "none.rs"]
 mod os;
 
