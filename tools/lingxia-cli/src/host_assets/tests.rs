@@ -11,6 +11,32 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
+#[test]
+fn disabling_webview_removes_the_bridge_even_without_a_cache_stamp() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("bridge-runtime.js");
+    let runtime = super::runtime_asset::PreparedRuntimeAsset {
+        bytes: b"bridge".to_vec(),
+        runtime_hash: "test".into(),
+    };
+    for enabled in [true, false, false, true] {
+        super::prepare_apple_resources_root(
+            dir.path(),
+            "{}",
+            "app",
+            None,
+            None,
+            &[],
+            &[],
+            enabled.then_some(&runtime),
+            &mut Default::default(),
+            &mut Default::default(),
+        )
+        .unwrap();
+        assert_eq!(path.is_file(), enabled);
+    }
+}
+
 fn test_resolved_env() -> ResolvedEnv {
     ResolvedEnv {
         version: AppEnv::Prod,
@@ -224,6 +250,7 @@ fn generated_app_json_embeds_store_listing_ids() {
         store: Some(AppStoreConfig {
             app_id: Some("1234567890".into()),
         }),
+        gpu: None,
     });
     config.macos = Some(MacosConfig {
         bundle_id: None,
@@ -237,6 +264,7 @@ fn generated_app_json_embeds_store_listing_ids() {
         }),
         dmg: None,
         script_interrupt: false,
+        gpu: None,
     });
     let app_json = build_app_json_from_config(&config, None, None, &test_resolved_env()).unwrap();
     let value: serde_json::Value = serde_json::from_str(&app_json).unwrap();

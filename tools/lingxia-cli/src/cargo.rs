@@ -2,6 +2,8 @@
 //! feature set, pinned source and build-graph check for all platforms. A platform adds only
 //! its toolchain environment.
 
+use crate::host_assets::{HostCrates, host_metadata};
+use crate::native_features;
 use crate::platform::doctor::command_version_line;
 use crate::platform::{BuildConfig, BuildProfile, resolve_cargo_target_dir};
 use anyhow::{Context, Result, anyhow};
@@ -104,6 +106,7 @@ const FAST_VIEW_CRATES: &[&str] = &[
     "lingxia-view-apple",
     "lingxia-view-windows",
     "vello_common",
+    "vello_cpu",
     "lingxia-vello-gpu",
     "glifo",
     "lingxia-taffy",
@@ -124,10 +127,26 @@ const FAST_VIEW_CRATES: &[&str] = &[
     "color",
 ];
 
-/// The CPU renderer, the path geometry it fills and strokes, the font outlines it draws text
-/// from, and the colour maths of its gradients. A CPU-only Android ABI draws every pixel
-/// through them, so its release build compiles them at opt-level 3 whatever `fastView` says.
-const CPU_RASTER_CRATES: &[&str] = &["lingxia-view", "kurbo", "skrifa", "read-fonts", "color"];
+/// The CPU renderer, its SIMD kernels, the path geometry it fills and strokes, the font outlines
+/// it draws text from, the colour maths of its gradients, and the photo decoders. A pure-CPU
+/// build draws every pixel through them, so its release build compiles them at opt-level 3
+/// whatever `fastView` says.
+const CPU_RASTER_CRATES: &[&str] = &[
+    "lingxia-view",
+    "vello_cpu",
+    "vello_common",
+    "peniko",
+    "fearless_simd",
+    "kurbo",
+    "skrifa",
+    "read-fonts",
+    "color",
+    "image",
+    "png",
+    "fdeflate",
+    "zune-jpeg",
+    "zune-core",
+];
 
 /// The build's speed choices the profile overrides follow.
 #[derive(Debug, Clone, Copy, Default)]
@@ -222,6 +241,10 @@ impl<'a> HostBuild<'a> {
             .as_ref()
             .and_then(|config| config.features.as_ref())
             .is_some_and(|features| features.fast_view);
+        let gpu_feature = format!("{platform}-gpu");
+        let cpu_raster = config.lingxia_config.is_some()
+            && platform != "android"
+            && !config.native_features.iter().any(|f| f == &gpu_feature);
         Self {
             manifest,
             project_root: &config.project_root,
@@ -231,7 +254,7 @@ impl<'a> HostBuild<'a> {
             profile: config.profile,
             tuning: Tuning {
                 fast_view,
-                cpu_raster: false,
+                cpu_raster,
             },
             features: config.native_features.clone(),
         }
@@ -243,7 +266,7 @@ impl<'a> HostBuild<'a> {
         self
     }
 
-    /// A CPU-only Android ABI: the raster crates are built for speed in a release build.
+    /// A pure-CPU build (such as a CPU-only Android ABI): compile raster crates for speed in release.
     pub fn cpu_raster(mut self) -> Self {
         self.tuning.cpu_raster = true;
         self
@@ -253,7 +276,27 @@ impl<'a> HostBuild<'a> {
         self.manifest.parent().unwrap_or(Path::new("."))
     }
 
-    fn command(&self) -> Command {
+    /// The `--features` list, fitted to the crates the project resolves.
+    fn fitted_features(&self) -> Result<Vec<String>> {
+        let features = self.cargo_features();
+        let without_gpu = self.tuning.cpu_raster && self.platform != "android";
+        if !native_features::needs_crates(&features, without_gpu) {
+            return Ok(features);
+        }
+        // Unreadable crates fail the build itself, with cargo's own words.
+        match host_metadata(self.working_dir(), HostCrates::Resolve) {
+            Ok(crates) => {
+                native_features::fit_to_crates(features, &crates, self.platform, without_gpu)
+            }
+            Err(_) => Ok(features),
+        }
+    }
+
+    fn cargo_features(&self) -> Vec<String> {
+        native_features::cargo_features(&self.features, self.platform)
+    }
+
+    fn command(&self, features: &[String]) -> Command {
         let mut cmd = Command::new("cargo");
         match self.artifact {
             Artifact::Lib { crate_type, .. } => {
@@ -288,7 +331,6 @@ impl<'a> HostBuild<'a> {
         for config in profile_overrides(self.profile, self.tuning, &app_tuned) {
             cmd.arg("--config").arg(config);
         }
-        let features = crate::native_features::cargo_features(&self.features, self.platform);
         if !features.is_empty() {
             cmd.arg("--features").arg(features.join(","));
         }
@@ -297,7 +339,7 @@ impl<'a> HostBuild<'a> {
 
     /// Runs the build; `toolchain` sets the platform's compiler environment.
     pub fn run(self, toolchain: impl FnOnce(&mut Command)) -> Result<()> {
-        let mut cmd = self.command();
+        let mut cmd = self.command(&self.fitted_features()?);
         crate::pin::overrides::apply(&mut cmd, self.working_dir())?;
         toolchain(&mut cmd);
         if let Artifact::Lib {
@@ -646,7 +688,16 @@ mod tests {
         assert!(overrides(BuildProfile::Release, false, false).is_empty());
 
         let raster = overrides(BuildProfile::Release, false, true);
-        assert!(raster.contains(&"profile.release.package.kurbo.opt-level=3".to_string()));
+        for name in [
+            "vello_cpu",
+            "vello_common",
+            "peniko",
+            "fearless_simd",
+            "kurbo",
+        ] {
+            let config = format!("profile.release.package.{name}.opt-level=3");
+            assert!(raster.contains(&config), "{raster:?}");
+        }
         assert!(!raster.iter().any(|c| c.contains("parley")), "{raster:?}");
 
         let both = overrides(BuildProfile::Release, true, true);
@@ -684,7 +735,7 @@ mod tests {
             package: None,
         };
         let args = command_args(
-            &host_build(BuildProfile::Debug, Some("aarch64-linux-android"), lib).command(),
+            &host_build(BuildProfile::Debug, Some("aarch64-linux-android"), lib).command(&[]),
         );
         assert_eq!(
             args[..7],
@@ -717,7 +768,7 @@ mod tests {
                 Some("aarch64-unknown-linux-ohos"),
                 lib,
             )
-            .command(),
+            .command(&[]),
         );
         assert!(args.windows(2).any(|w| w == ["-p", "native"]));
         assert!(args.iter().any(|a| a == "--release"));
@@ -725,8 +776,77 @@ mod tests {
 
     #[test]
     fn an_executable_build_is_a_cargo_build_for_this_machine() {
-        let args = command_args(&host_build(BuildProfile::Debug, None, Artifact::Bin).command());
+        let args = command_args(&host_build(BuildProfile::Debug, None, Artifact::Bin).command(&[]));
         assert_eq!(args[..3], ["build", "--manifest-path", "native/Cargo.toml"]);
         assert!(!args.iter().any(|a| a == "--target" || a == "rustc"));
+    }
+
+    #[test]
+    fn pure_cpu_platform_release_builds_enable_cpu_raster_optimisations() {
+        let host = crate::config::LingXiaConfig::new_android("demo", "com.example.demo", "demo");
+        let resolved_env = host.resolve_env(crate::config::AppEnv::Prod).unwrap();
+        let make_config = |native_features: Vec<String>| BuildConfig {
+            project_root: Path::new(".").to_path_buf(),
+            profile: BuildProfile::Release,
+            targets: Vec::new(),
+            lingxia_config: Some(host.clone()),
+            ipa: false,
+            package: false,
+            dmg: false,
+            android_aab: false,
+            macos_arch: None,
+            native_features,
+            resolved_env: resolved_env.clone(),
+            skip_native_build: false,
+            native_only: false,
+        };
+
+        for platform in ["macos", "windows", "ios", "harmony"] {
+            let gpu_cfg = make_config(vec!["standard".into(), format!("{platform}-gpu")]);
+            let gpu_build = HostBuild::new(
+                &gpu_cfg,
+                platform,
+                Path::new("native/Cargo.toml"),
+                None,
+                Artifact::Bin,
+            );
+            assert!(
+                !gpu_build.tuning.cpu_raster,
+                "{platform} GPU build should not force cpu_raster"
+            );
+
+            let cpu_cfg = make_config(vec!["standard".into()]);
+            let cpu_build = HostBuild::new(
+                &cpu_cfg,
+                platform,
+                Path::new("native/Cargo.toml"),
+                None,
+                Artifact::Bin,
+            );
+            assert!(
+                cpu_build.tuning.cpu_raster,
+                "{platform} pure-CPU build must enable cpu_raster"
+            );
+            let args = command_args(&cpu_build.command(&[]));
+            assert!(
+                args.iter()
+                    .any(|a| a == "profile.release.package.vello_cpu.opt-level=3")
+            );
+            assert!(
+                args.iter()
+                    .any(|a| a == "profile.release.package.fearless_simd.opt-level=3")
+            );
+        }
+
+        // Android selects cpu_raster per-ABI via `.cpu_raster()`, never globally from native_features.
+        let android_cfg = make_config(vec!["standard".into()]);
+        let android_build = HostBuild::new(
+            &android_cfg,
+            "android",
+            Path::new("native/Cargo.toml"),
+            Some("aarch64-linux-android"),
+            Artifact::Bin,
+        );
+        assert!(!android_build.tuning.cpu_raster);
     }
 }

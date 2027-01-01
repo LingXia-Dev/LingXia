@@ -28,6 +28,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::window_host::{find_webview_content_window, post_to_window_thread};
+#[cfg(feature = "webview")]
 use lingxia_webview::WebViewController;
 use lingxia_windows_contract::WindowsWebViewContentWindow;
 use serde_json::{Value, json};
@@ -103,6 +104,7 @@ struct PageContext {
     instance_id: String,
 }
 
+#[cfg(feature = "webview")]
 impl PageContext {
     /// The instance the components were mounted in; a route can have several.
     fn page(&self) -> Option<lxapp::PageInstance> {
@@ -812,28 +814,35 @@ fn emit_event(key: &str, event: &str, detail: Value) {
 }
 
 fn deliver_event(context: &PageContext, component_id: &str, event: &str, detail: Value) {
-    let payload = json!({
-        "action": "component.event",
-        "id": component_id,
-        "componentId": component_id,
-        "event": event,
-        "detail": detail,
-        "pageId": format!("{}:{}", context.appid, context.path),
-    });
-
-    // The view's registered component handler drives the DOM events the
-    // page sees (input/focus/blur/confirm).
-    let view_message = json!({
-        "type": "event",
-        "name": "nativecomponent",
-        "payload": payload,
-    })
-    .to_string();
-    if let Some(page) = context.page()
-        && let Some(webview) = page.webview()
-        && let Err(err) = webview.post_message(&view_message)
+    #[cfg(feature = "webview")]
     {
-        log::debug!("failed to post native-component event to view: {err}");
+        let payload = json!({
+            "action": "component.event",
+            "id": component_id,
+            "componentId": component_id,
+            "event": event,
+            "detail": detail,
+            "pageId": format!("{}:{}", context.appid, context.path),
+        });
+
+        // The view's registered component handler drives the DOM events the
+        // page sees (input/focus/blur/confirm).
+        let view_message = json!({
+            "type": "event",
+            "name": "nativecomponent",
+            "payload": payload,
+        })
+        .to_string();
+        if let Some(page) = context.page()
+            && let Some(webview) = page.webview()
+            && let Err(err) = webview.post_message(&view_message)
+        {
+            log::debug!("failed to post native-component event to view: {err}");
+        }
+    }
+    #[cfg(not(feature = "webview"))]
+    {
+        let _ = (&context.path, component_id, event, detail);
     }
 }
 

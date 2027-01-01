@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicPtr, Ordering};
 struct Quiet;
 
 impl Shell for Quiet {
-    fn present_pixels(&self, _: i64, _: &[u8], _: u32, _: u32) -> bool {
+    fn present_pixels(&self, _: i64, _: &Change) -> bool {
         false
     }
     fn loaded(&self, _: i64) {}

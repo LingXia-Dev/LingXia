@@ -1,3 +1,4 @@
+#if !LINGXIA_NO_WEBVIEW
 #if os(macOS)
 import AppKit
 import WebKit
@@ -93,4 +94,5 @@ enum FaviconLoader {
         return (image, data)
     }
 }
+#endif
 #endif

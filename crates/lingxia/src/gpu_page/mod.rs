@@ -1049,7 +1049,7 @@ mod tests;
 pub(crate) fn warm() {
     #[cfg(target_os = "android")]
     lingxia_view_android::warm();
-    #[cfg(target_env = "ohos")]
+    #[cfg(all(target_env = "ohos", feature = "harmony-gpu"))]
     lingxia_view_harmony::lingxia_view::renderer::surfaces::warm();
 }
 
@@ -1136,9 +1136,12 @@ pub(crate) fn install_stream_video() {
 pub(crate) fn set_pipeline_cache_dir(dir: std::path::PathBuf) {
     #[cfg(all(target_os = "android", feature = "android-gpu"))]
     lingxia_view_android::lingxia_view::webgpu::pipeline_cache::set_pipeline_cache_dir(dir);
-    #[cfg(target_env = "ohos")]
+    #[cfg(all(target_env = "ohos", feature = "harmony-gpu"))]
     lingxia_view_harmony::lingxia_view::webgpu::pipeline_cache::set_pipeline_cache_dir(dir);
-    #[cfg(all(target_os = "android", not(feature = "android-gpu")))]
+    #[cfg(any(
+        all(target_os = "android", not(feature = "android-gpu")),
+        all(target_env = "ohos", not(feature = "harmony-gpu"))
+    ))]
     let _ = dir;
 }
 

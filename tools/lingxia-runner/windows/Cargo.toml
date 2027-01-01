@@ -27,7 +27,7 @@ features = ["dev"]
 # The trusted device-frame runner keeps sessionless desktop automation for
 # tests. Self/aside URL targets must also stay in-app (never the system browser),
 # so its SDK takes the browser engine without the browser-shell webui product.
-lingxia = { workspace = true, features = ["standard", "devtool", "webview-input", "desktop-automation"] }
+lingxia = { workspace = true, features = ["standard", "devtool", "webview-input", "desktop-automation", "windows-gpu"] }
 # The runner links the browser engine (below), so the devtool bridge carries
 # its browser commands too — otherwise `lxdev browser ...` errors on Windows.
 lingxia-control-runtime = { workspace = true, features = ["browser", "dev-bridge", "test-runtime"] }

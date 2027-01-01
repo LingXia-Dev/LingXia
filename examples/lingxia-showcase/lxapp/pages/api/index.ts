@@ -3,7 +3,7 @@ import { definePage, lx } from '@lingxia/logic';
 const WEBSITE = 'https://www.deepseek.com/';
 
 export default definePage({
-  data: { loadCount: 0, desktop: lx.host.info.formFactor === 'desktop' },
+  data: { loadCount: 0, webview: lx.supports('webview'), desktop: lx.host.info.formFactor === 'desktop' },
   setup: page => ({
     onLoad() {
       page.update(d => { d.loadCount += 1; });
@@ -22,6 +22,7 @@ export default definePage({
         else await lx.nav.go({ app: 'lingxia-showcase-web' });
       },
       async openWebsite() {
+        if (!lx.supports('webview')) return lx.openExternal(WEBSITE);
         const choice = await lx.ui.actionSheet({
           items: [{ id: 'self', label: lx.app.t('api.openIn.self') }, { id: 'aside', label: lx.app.t('api.openIn.aside') }, { id: 'external', label: lx.app.t('api.openIn.external') }],
         });

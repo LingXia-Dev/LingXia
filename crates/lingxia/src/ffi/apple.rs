@@ -872,6 +872,9 @@ mod bridge {
         #[swift_bridge(swift_name = "getAppCapabilities")]
         fn get_app_capabilities() -> u32;
 
+        #[swift_bridge(swift_name = "isWebViewSupported")]
+        fn is_webview_supported() -> bool;
+
         #[swift_bridge(swift_name = "shouldEnableWebViewDebugging")]
         fn should_enable_webview_debugging() -> bool;
 
@@ -3221,6 +3224,10 @@ pub fn on_user_capture_screen(lxappid: &str) {
 
 pub fn get_app_capabilities() -> u32 {
     crate::capabilities::app_capabilities()
+}
+
+pub fn is_webview_supported() -> bool {
+    cfg!(feature = "webview")
 }
 
 pub fn should_enable_webview_debugging() -> bool {

@@ -11,7 +11,11 @@ categories = ["web-programming", "api-bindings"]
 
 [features]
 default = []
-webview-input = []
+# Compile the Windows WebView2 COM controller backend (`webview2-com`).
+# When disabled on Windows, `lingxia-webview` retains only the lightweight
+# Win32 native page-window host and shared STA UI thread used by GPU/CPU View pages.
+webview2 = ["dep:base64", "dep:webview2-com"]
+webview-input = ["webview2"]
 # Expose opaque identity constructors so downstream crates can build synthetic
 # lifecycle and binding evidence in their own unit tests.
 test-support = []
@@ -65,8 +69,8 @@ ohos-raw-sys="0.1.0"
 ohos-web-sys="0.0.1"
 
 [target.'cfg(target_os = "windows")'.dependencies]
-base64 = { workspace = true }
-webview2-com = "0.39.1"
+base64 = { workspace = true, optional = true }
+webview2-com = { version = "0.39.1", optional = true }
 windows-core = { workspace = true }
 windows = { workspace = true, features = [
     "Win32_Foundation",

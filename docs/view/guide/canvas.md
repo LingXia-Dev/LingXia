@@ -303,7 +303,7 @@ export function render() {
 - **PixiJS**: import `pixi.js/unsafe-eval`, and create a `WebGPURenderer` with a small `DOMAdapter`.
   There is a complete one in `components/pond/view.ts` of `examples/lingxia-game`.
 
-WebGPU needs Metal, Vulkan or Direct3D 12. Without it, `navigator.gpu?.requestAdapter()` gives null. Show
+WebGPU needs Metal, Vulkan or Direct3D 12, and an app built with its graphics part. Without them, `navigator.gpu?.requestAdapter()` gives null. Show
 a message and a way back.
 
 ## Details

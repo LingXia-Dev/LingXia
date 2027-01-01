@@ -375,9 +375,12 @@ with no text on it does not count). Transforms (`uppercase` etc.) are paint-only
 - Glass whose tint is opaque (`prominent`) captures and blurs nothing.
 - One display list feeds CPU and GPU backends; tests compare their pixels.
 - The CPU renderer is the crate's own (`renderer/raster`); `vello_gpu` and glifo
-  link only with the `gpu` feature. `vello_cpu` draws `<canvas>` drawings alone
-  (`canvas_raster`: blend modes, filter layers, clip paths), on every renderer
-  since flattening and `toImage` raster on the CPU; nothing else may use it.
+  link only with the `gpu` feature. `vello_cpu` draws what needs strokes, blend
+  modes, masks and clip layers: `<canvas>` drawings (`canvas_raster`), on every
+  renderer since flattening and `toImage` raster on the CPU, and SVG images
+  (`svg_raster`). Nothing else may use it: page paint goes through the raster, a
+  host's own vector art through `svg_raster`. The per-pixel steps of SVG filters
+  use the raster's blur and pixel arithmetic, not copies.
   `Pixmap` comes from `vello_common`, shared with `vello_gpu`. In the raster, only `paint.rs` and `backend.rs`
   read the display list; the pixel layer below them does not.
 - Opacity composites a node and its subtree as one group.
@@ -503,7 +506,10 @@ the two display lists into at most three device boxes, takes in whole any backdr
 or blur a box touches (they read pixels around them), and gives up past 60% of the
 frame. The CPU raster draws inside the boxes over the page's kept pixels; Android
 locks the whole window buffer and, by the frame each buffer last held, copies only
-the union of what changed since.
+the union of what changed since. Windows and Apple get a BGRA `Change` of the damage box,
+laid over the frame their window keeps (an `IOSurface` that is not the shown one first copies
+what it missed from it); a change rests on the frame before it, so once a window misses one
+`Following` has the next sent whole.
 The CPU raster keeps each page's filtered backdrops (`BackdropKey`, at most a quarter
 of the frame's bytes), so for it `damage_since` leaves out a backdrop whose push lies
 among the unchanged leading paints: nothing beneath changed and the kept one is placed.
@@ -652,12 +658,13 @@ convert OS events and report pointer state; they compute no geometry.
 Loads are asynchronous and cancellable. Identity is `(src, retryKey)`; the session
 owns settled outcomes and delivers `onLoad`/`onError` once per identity, after
 presentation. Obsolete tokens cancel queued and running loads. Resource authority and
-byte caches stay in lxapp; a `data:image/…` source is decoded there with no authority, since it names no resource. SVG is rasterized by resvg with text, fonts and `<image>` hrefs disabled, and follows the box upward too.
+byte caches stay in lxapp; a `data:image/…` source is decoded there with no authority, since it names no resource. SVG is parsed by usvg and drawn on vello_cpu, with text, fonts and `<image>` hrefs disabled, and follows the box upward too.
 `svg::parse` is the only way to usvg for bytes we do not ship, the Windows shell's icons included: it refuses a
 document nested deeper than its limit, or one that outgrows a budget as its references are followed and its paths stroked.
-`svg::Picture` is the only way to resvg for them: it refuses a shape that begins 2^28 pixels above its canvas and reaches it, on which the rasterizer panics. Before
+`svg::Picture` is the only way to draw them: it refuses a shape that begins 2^28 pixels above its canvas and reaches it, on which the rasterizer panics. Before
 anything is drawn, `svg/budget.rs` counts the memory and the work the drawing takes (every layer, pattern tile, mask, clip path and filter result, in pictures inside filters too).
 One past a limit is drawn smaller as a whole, down to 256 pixels on the longer side, and refused only if that is still too much; its natural size and its box stay.
+The rasterizer counts again as it draws (`svg_raster::Budget`: dashes, curve lines, offscreen pixels); work a small file can multiply must be charged there too. Past it the picture is drawn once more at 256 pixels.
 An SVG that takes 32 MB or more, or about half a second, to draw goes to a thread of its own, one at a time, so two of them never add up and other images do not wait. Decodes are sized to the painted box (half-octave steps per
 side; only growth re-requests; an unsized `<image>` whose picture's size is not known
 yet has no box, so it decodes whole and that decode gives the size, which relays the
@@ -754,12 +761,13 @@ display-link vsync, native IME/text editing, accessibility, and host chrome); th
 reached through the `swift-bridge` FFI in the `lingxia` crate's Apple bridge.
 When a page leaves its window, Apple trims transient targets and parks the surface at 1×1 while
 retaining scene and image caches.
+CPU frames are written into `IOSurface`s the layer shows, only where a frame changed.
 
 ### HarmonyOS
 
 `lingxia-view-harmony` implements the adapter traits over OHOS N-API and ArkUI (`XComponent`
 native window presentation, vsync, IME, and accessibility). Pages present on Vulkan; a resize
-reaches the swapchain at the next frame.
+reaches the swapchain at the next frame. CPU frames go into the native window's own buffers.
 On Vulkan a video frame is drawn from the decoder's image into an `OH_NativeBuffer` in a
 private EGL context and imported through `VK_OHOS_external_memory`. HarmonyOS surfaces
 retain their last rendered frame while hidden.

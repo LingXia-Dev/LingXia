@@ -325,10 +325,16 @@ fn install_players(env: &mut Env) {
 #[cfg(all(feature = "gpu", target_os = "android"))]
 static CPU_PAGES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// Whether pages draw on the CPU for want of a GPU, in a build that has the GPU renderer.
+#[cfg(all(feature = "gpu", target_os = "android"))]
+pub fn draws_on_cpu() -> bool {
+    CPU_PAGES.load(std::sync::atomic::Ordering::Acquire)
+}
+
 /// A GPU build still draws on the CPU once the driver refuses: its players then go on layers.
 #[cfg(all(feature = "gpu", target_os = "android"))]
 fn open_player(source: &str) -> Result<Box<dyn lingxia_view::renderer::video::Player>, String> {
-    if CPU_PAGES.load(std::sync::atomic::Ordering::Acquire) {
+    if draws_on_cpu() {
         layer::open(source)
     } else {
         video::open(source)

@@ -1,5 +1,6 @@
 //! Browser identity emulation used by desktop device-preview hosts.
 
+#[cfg(feature = "webview2")]
 use super::*;
 
 /// Browser form factor exposed by a Windows WebView2 preview.
@@ -17,6 +18,7 @@ pub enum WindowsBrowserEmulationProfile {
 
 static CONFIGURED_PROFILE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 
+#[cfg(feature = "webview2")]
 pub(crate) fn configured_profile() -> Option<WindowsBrowserEmulationProfile> {
     match CONFIGURED_PROFILE.load(std::sync::atomic::Ordering::Acquire) {
         1 => Some(WindowsBrowserEmulationProfile::Desktop),
@@ -33,6 +35,7 @@ pub fn set_windows_browser_emulation_profile_for_new_webviews(
     CONFIGURED_PROFILE.store(profile as u8 + 1, std::sync::atomic::Ordering::Release);
 }
 
+#[cfg(feature = "webview2")]
 pub(crate) fn apply_profile(
     webview: &ICoreWebView2,
     default_user_agent: &str,
@@ -55,6 +58,7 @@ pub(crate) fn apply_profile(
     start_call_devtools_protocol(webview, "Emulation.setUserAgentOverride", &params, resp);
 }
 
+#[cfg(any(feature = "webview2", test))]
 fn override_params(user_agent: &str, profile: WindowsBrowserEmulationProfile) -> serde_json::Value {
     if profile == WindowsBrowserEmulationProfile::Desktop {
         let architecture = windows_architecture(user_agent);
@@ -96,6 +100,7 @@ fn override_params(user_agent: &str, profile: WindowsBrowserEmulationProfile) ->
     })
 }
 
+#[cfg(any(feature = "webview2", test))]
 fn windows_architecture(user_agent: &str) -> &'static str {
     if user_agent.contains("ARM64") || user_agent.contains("AArch64") {
         "arm"
@@ -104,6 +109,7 @@ fn windows_architecture(user_agent: &str) -> &'static str {
     }
 }
 
+#[cfg(any(feature = "webview2", test))]
 fn effective_user_agent(
     default_user_agent: &str,
     profile: WindowsBrowserEmulationProfile,

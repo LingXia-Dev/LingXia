@@ -26,4 +26,6 @@ public interface GpuWebLayer {
     void clearAll();
     /** A CPU page asks for a picture of {@code webId} now; it arrives as any capture does. */
     void picture(String webId);
+    /** Capture every web view again: the page moved between the GPU and the CPU. */
+    void recapture();
 }

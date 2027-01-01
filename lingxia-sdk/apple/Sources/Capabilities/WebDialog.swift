@@ -1,3 +1,4 @@
+#if !LINGXIA_NO_WEBVIEW
 import WebKit
 #if os(macOS)
 import AppKit
@@ -273,3 +274,4 @@ private final class WaitingWebDialog: NSObject {
         dialog?.dismiss()
     }
 }
+#endif

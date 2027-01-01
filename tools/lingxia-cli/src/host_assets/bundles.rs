@@ -300,6 +300,65 @@ fn ensure_webview_capability(
     }
 }
 
+/// An lxapp whose pages need the GPU renderer still builds for a host without it, since a page
+/// can check for WebGPU and handle a video's error; the build names the pages to check.
+pub(super) fn warn_missing_gpu(
+    project_root: &Path,
+    config: &LingXiaConfig,
+    platforms: &[crate::platform::detector::PlatformType],
+) {
+    let platforms: Vec<&str> = platforms
+        .iter()
+        .map(|platform| platform.as_str())
+        .filter(|platform| config.leaves_out_gpu(platform))
+        .collect();
+    let terminal = config.capabilities.as_ref().is_some_and(|c| c.terminal);
+    for platform in platforms.iter().filter(|_| terminal) {
+        if matches!(*platform, "macos" | "windows") {
+            eprintln!(
+                "{}: capabilities.terminal is left out of {platform}, which builds without the GPU \
+                 renderer the terminal needs; see {platform}.gpu in {HOST_CONFIG_FILE}",
+                "warning".yellow().bold()
+            );
+        }
+    }
+    let Some(resources) = config.resources.as_ref().filter(|_| !platforms.is_empty()) else {
+        return;
+    };
+    for bundle in resources.lxapp_bundles() {
+        let Some(path) = bundle.path.as_deref().map(str::trim) else {
+            continue;
+        };
+        let used = lxapp::gpu_use(&project_root.join(path));
+        for platform in &platforms {
+            if let Some(warning) = missing_gpu(platform, &bundle.app_id, &used) {
+                eprintln!("{}: {warning}", "warning".yellow().bold());
+            }
+        }
+    }
+}
+
+fn missing_gpu(platform: &str, app_id: &str, used: &lxapp::GpuUse) -> Option<String> {
+    // Android's own player shows a video file under the page; a pushed stream has none.
+    let video = if platform == "android" {
+        ("pushed video streams", used.video_stream.as_ref())
+    } else {
+        let place = used.video.as_ref().or(used.video_stream.as_ref());
+        ("<video>", place)
+    };
+    let missing: Vec<String> = [("WebGPU", used.webgpu.as_ref()), video]
+        .into_iter()
+        .filter_map(|(what, place)| place.map(|place| format!("{what} ({place})")))
+        .collect();
+    (!missing.is_empty()).then(|| {
+        format!(
+            "lxapp '{app_id}' uses {}, which {platform} builds without the GPU renderer cannot \
+             show; see {platform}.gpu in {HOST_CONFIG_FILE}",
+            missing.join(" and ")
+        )
+    })
+}
+
 struct ResourceBundleSource {
     bundle_dir: PathBuf,
     build: bool,
@@ -1227,6 +1286,27 @@ mod tests {
             .err()
             .unwrap();
         assert!(error.to_string().contains("build stopped"));
+    }
+
+    #[test]
+    fn a_host_without_the_gpu_renderer_names_the_pages_that_need_it() {
+        let used = lxapp::GpuUse {
+            webgpu: Some("pages/a.tsx:3".into()),
+            video: Some("pages/b.tsx:7".into()),
+            video_stream: None,
+        };
+        let warning = missing_gpu("windows", "demo", &used).unwrap();
+        assert!(
+            warning
+                .contains("lxapp 'demo' uses WebGPU (pages/a.tsx:3) and <video> (pages/b.tsx:7)")
+        );
+        assert!(warning.contains("windows.gpu"));
+        let android = missing_gpu("android", "demo", &used).unwrap();
+        assert!(!android.contains("video"), "it plays files: {android}");
+        assert_eq!(
+            missing_gpu("macos", "demo", &lxapp::GpuUse::default()),
+            None
+        );
     }
 
     #[cfg(unix)]

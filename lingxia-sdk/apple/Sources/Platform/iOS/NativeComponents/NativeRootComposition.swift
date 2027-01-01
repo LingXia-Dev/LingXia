@@ -1,3 +1,4 @@
+#if !LINGXIA_NO_WEBVIEW
 #if os(iOS)
 import UIKit
 import WebKit
@@ -183,4 +184,5 @@ class NativeRootContainerView: UIView {
         windowChanged?()
     }
 }
+#endif
 #endif

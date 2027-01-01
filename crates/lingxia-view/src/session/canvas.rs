@@ -373,6 +373,7 @@ pub(super) struct Frames {
     overruns: u32,
     said: [Option<std::time::Instant>; 2],
     /// `requestAnimationFrame` callbacks held back by the page's state were traced.
+    #[cfg(feature = "gpu")]
     held_traced: std::cell::Cell<bool>,
     /// The frame being prepared ran `requestAnimationFrame` or `onFrame` callbacks.
     called: bool,

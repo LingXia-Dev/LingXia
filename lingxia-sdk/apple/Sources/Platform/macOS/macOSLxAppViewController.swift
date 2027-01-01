@@ -1,12 +1,17 @@
 #if os(macOS)
 import Foundation
+#if !LINGXIA_NO_WEBVIEW
 import WebKit
+#endif
 import AppKit
 import CLingXiaRustAPI
 import os.log
 
+#if !LINGXIA_NO_WEBVIEW
+extension macOSLxAppViewController: WKNavigationDelegate {}
+#endif
 @MainActor
-class macOSLxAppViewController: NSViewController, WKNavigationDelegate {
+class macOSLxAppViewController: NSViewController {
     private static let log = OSLog(subsystem: "LingXia", category: "macOSLxAppViewController")
 
     /// Page-navigation slide duration; matches the iOS/Android 300ms transition.
@@ -31,7 +36,9 @@ class macOSLxAppViewController: NSViewController, WKNavigationDelegate {
     nonisolated(unsafe) private var tabBarObserver: NSObjectProtocol?
     nonisolated(unsafe) private var gpuChromeObserver: NSObjectProtocol?
     private var webViewContainer: NSView!
+    #if !LINGXIA_NO_WEBVIEW
     private weak var activeWebView: WKWebView?
+    #endif
     /// The GPU page on screen, when the current page renders natively.
     private weak var activeGpuView: NSView?
     /// Covers a freshly swapped-in webview until its document paints:
@@ -73,7 +80,7 @@ class macOSLxAppViewController: NSViewController, WKNavigationDelegate {
 
         setupLayout()
         setupNotificationObservers()
-        loadWebViewContent()
+        loadPageContent()
     }
 
     override func viewDidLayout() {
@@ -169,15 +176,11 @@ class macOSLxAppViewController: NSViewController, WKNavigationDelegate {
 
     // MARK: - WebView
 
-    private func loadWebViewContent() {
-        if let webView = findManagedWebView(pageInstanceId: currentPageInstanceId) {
-            showWebViewToUser(webView, pageInstanceId: currentPageInstanceId)
-        } else if showGpuPage(pageInstanceId: currentPageInstanceId) {
-            return
-        } else {
+    private func loadPageContent() {
+        if !showPageIfReady(pageInstanceId: currentPageInstanceId, animation: .none) {
             // The first mount can race the page's WebView creation; converge
             // like navigate() does instead of silently staying blank.
-            showWhenWebViewReady(
+            showWhenPageReady(
                 appId: appId,
                 pageInstanceId: currentPageInstanceId,
                 sessionId: sessionId,
@@ -186,6 +189,7 @@ class macOSLxAppViewController: NSViewController, WKNavigationDelegate {
         }
     }
 
+    #if !LINGXIA_NO_WEBVIEW
     private func showWebViewToUser(
         _ webView: WKWebView,
         pageInstanceId: String?,
@@ -279,16 +283,19 @@ class macOSLxAppViewController: NSViewController, WKNavigationDelegate {
         }
     }
 
+    #endif
     /// Show the page's GPU view when it renders natively; false for a WebView page.
     private func showGpuPage(pageInstanceId: String?) -> Bool {
         guard let view = GpuPageMount.view(appId: appId, sessionId: sessionId, pageInstanceId: pageInstanceId)
         else { return false }
         if activeGpuView === view, view.superview === webViewContainer { return true }
         pageTransition.cancelPendingWait()
+        #if !LINGXIA_NO_WEBVIEW
         if let old = activeWebView {
             WebViewManager.detachLxAppWebView(old)
             activeWebView = nil
         }
+        #endif
         // The GPU page on screen stays until this one has its content.
         GpuPageMount.attach(view, to: webViewContainer, over: true)
         activeGpuView = view
@@ -298,12 +305,15 @@ class macOSLxAppViewController: NSViewController, WKNavigationDelegate {
         return true
     }
 
+    #if !LINGXIA_NO_WEBVIEW
     /// Whether the window's first responder is `webView` or a view inside it.
     private func responderIsInside(_ webView: WKWebView) -> Bool {
         guard let responder = view.window?.firstResponder else { return false }
         if responder === webView { return true }
         return (responder as? NSView)?.isDescendant(of: webView) ?? false
     }
+
+    #endif
 
     /// The ground behind the page. Anything that exposes it — a fade, a seam
     /// during a swap, rubber-band overscroll — should show the page's own
@@ -322,6 +332,7 @@ class macOSLxAppViewController: NSViewController, WKNavigationDelegate {
         WebViewManager.configureOpaquePagePlaceholder(view, appId: appId)
     }
 
+    #if !LINGXIA_NO_WEBVIEW
     /// While the incoming webview still loads its document, show the page's
     /// background color instead of WebKit's white pre-commit frame, and fade
     /// it away once the load finishes.
@@ -445,6 +456,7 @@ class macOSLxAppViewController: NSViewController, WKNavigationDelegate {
         }
     }
 
+    #endif
     private func slide(layer: CALayer?, from: CGFloat, to: CGFloat) {
         guard let layer else { return }
         let anim = CABasicAnimation(keyPath: "transform.translation.x")
@@ -457,9 +469,11 @@ class macOSLxAppViewController: NSViewController, WKNavigationDelegate {
         layer.transform = CATransform3DMakeTranslation(to, 0, 0)
     }
 
+    #if !LINGXIA_NO_WEBVIEW
     func currentWebView() -> WKWebView? {
         activeWebView
     }
+    #endif
 
     var presentedPage: (path: String, pageInstanceId: String?) {
         (currentPath, currentPageInstanceId)
@@ -522,12 +536,8 @@ class macOSLxAppViewController: NSViewController, WKNavigationDelegate {
         self.currentPath = path
         self.currentPageInstanceId = pageInstanceId
         updateNavigationBar(appId: appId, path: path)
-        if let webView = findManagedWebView(pageInstanceId: pageInstanceId) {
-            showWebViewToUser(webView, pageInstanceId: pageInstanceId, animation: animationType)
-        } else if showGpuPage(pageInstanceId: pageInstanceId) {
-            // A GPU page has no WebView to wait for.
-        } else {
-            showWhenWebViewReady(
+        if !showPageIfReady(pageInstanceId: pageInstanceId, animation: animationType) {
+            showWhenPageReady(
                 appId: appId,
                 pageInstanceId: pageInstanceId,
                 sessionId: sessionId,
@@ -539,11 +549,19 @@ class macOSLxAppViewController: NSViewController, WKNavigationDelegate {
         }
     }
 
-    /// The page's WebView does not exist yet: show it when the runtime reports
-    /// it. A newer navigation changes the current page, which drops this
-    /// request.
+    private func showPageIfReady(pageInstanceId: String?, animation: LxAppAnimation) -> Bool {
+        #if !LINGXIA_NO_WEBVIEW
+        if let webView = findManagedWebView(pageInstanceId: pageInstanceId) {
+            showWebViewToUser(webView, pageInstanceId: pageInstanceId, animation: animation)
+            return true
+        }
+        #endif
+        return showGpuPage(pageInstanceId: pageInstanceId)
+    }
+
+    /// A newer navigation supersedes the pending mount.
     @MainActor
-    private func showWhenWebViewReady(
+    private func showWhenPageReady(
         appId: String,
         pageInstanceId: String?,
         sessionId: UInt64,
@@ -560,30 +578,25 @@ class macOSLxAppViewController: NSViewController, WKNavigationDelegate {
                   self.sessionId == sessionId,
                   self.currentPath == path,
                   self.currentPageInstanceId == pageInstanceId else { return }
-            if ready, self.findManagedWebView(pageInstanceId: pageInstanceId) == nil,
-               self.showGpuPage(pageInstanceId: pageInstanceId) {
+            if ready, self.showPageIfReady(pageInstanceId: pageInstanceId, animation: animationType) {
                 return
             }
-            guard ready, let webView = self.findManagedWebView(pageInstanceId: pageInstanceId) else {
-                // The page asked for was replaced (an lxapp that relaunches
-                // from `onLaunch`): follow the runtime's current page.
-                let current = getCurrentLxApp()
-                let currentPageId = current.page_instance_id.toString()
-                if pageInstanceId != nil,
-                   current.appid.toString() == appId,
-                   current.session_id == sessionId,
-                   !currentPageId.isEmpty,
-                   currentPageId != pageInstanceId {
-                    self.navigate(
-                        appId: appId,
-                        to: current.path.toString(),
-                        pageInstanceId: currentPageId,
-                        with: .none
-                    )
-                }
-                return
+            // The page asked for was replaced (an lxapp that relaunches
+            // from `onLaunch`): follow the runtime's current page.
+            let current = getCurrentLxApp()
+            let currentPageId = current.page_instance_id.toString()
+            if pageInstanceId != nil,
+               current.appid.toString() == appId,
+               current.session_id == sessionId,
+               !currentPageId.isEmpty,
+               currentPageId != pageInstanceId {
+                self.navigate(
+                    appId: appId,
+                    to: current.path.toString(),
+                    pageInstanceId: currentPageId,
+                    with: .none
+                )
             }
-            self.showWebViewToUser(webView, pageInstanceId: pageInstanceId, animation: animationType)
         }
     }
 
@@ -666,6 +679,7 @@ class macOSLxAppViewController: NSViewController, WKNavigationDelegate {
         NavigationBarStateManager.shared.updateState(appId: appId, path: path)
     }
 
+    #if !LINGXIA_NO_WEBVIEW
     private func findManagedWebView(pageInstanceId: String?) -> WKWebView? {
         WebViewManager.pageWebView(
             appId: appId,
@@ -673,28 +687,35 @@ class macOSLxAppViewController: NSViewController, WKNavigationDelegate {
             pageInstanceId: pageInstanceId
         )
     }
+    #endif
 
     // MARK: - Native Components
 
     @MainActor
     func pauseNativeComponents() {
+        #if !LINGXIA_NO_WEBVIEW
         if let webView = findManagedWebView(pageInstanceId: currentPageInstanceId) {
             MacNativeBridge.notifyPageInactive(for: webView)
         }
+        #endif
     }
 
     @MainActor
     func resumeNativeComponents() {
+        #if !LINGXIA_NO_WEBVIEW
         if let webView = findManagedWebView(pageInstanceId: currentPageInstanceId) {
             MacNativeBridge.notifyPageActive(for: webView)
         }
+        #endif
     }
 
     @MainActor
     func destroyNativeComponents() {
+        #if !LINGXIA_NO_WEBVIEW
         if let webView = findManagedWebView(pageInstanceId: currentPageInstanceId) {
             MacNativeBridge.notifyPageDestroyed(for: webView)
         }
+        #endif
     }
 }
 

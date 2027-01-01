@@ -1,7 +1,8 @@
-# GPU View styling and motion
+# View page styling and motion
 
 Classes, style keys and what each refuses: `lingxia api class <family>` (`lingxia api class bg`),
-`lingxia api <style key>` (`lingxia api cursor`). This page holds what a lookup cannot show.
+`lingxia api <style key>` (`lingxia api cursor`). This page holds what a lookup cannot show, and
+it holds on the GPU and on the CPU. Glass: [gpu.md](./gpu.md#glass); what to avoid on slow devices: [cpu.md](./cpu.md#cost).
 
 ## Colours and steps
 
@@ -28,17 +29,6 @@ Classes, style keys and what each refuses: `lingxia api class <family>` (`lingxi
   `text-caption|footnote|body|callout|title|display`, `rounded-checkbox|segment|control|container|dialog`, `*-control-sm|md|lg`.
   Arbitrary values (`p-[13px]`) stay fixed and do not follow the theme.
 - `sans-serif`/`serif`/`monospace` take the theme's faces; `system-ui`/`ui-*` stay the platform's. Undeclared families fail (`VIEW_FONT`).
-
-## Glass
-
-- What the framework opens and fills is glass by itself: menus, pickers, action sheets, alerts. What you place, or fill
-  with your own content, is solid until you ask. Keep lists, forms and cards solid.
-- Your own element: `glass-regular text-text` on a floating control, `glass-clear` over media, `glass-prominent
-  text-on-accent` for the one primary action. Add no `bg-*`: it covers the glass (`VIEW_GLASS`).
-- Liuli: `variant="glass"` or `"glass-prominent"` on `Button`, `IconButton`, `ButtonGroup`; `glass` on `TopBar`, `Dialog`,
-  `Popover`, `SearchField`. In a glass `TopBar` leave out the buttons' `variant`.
-- `glass-merge` on a parent `<view>` without glass or a background of its own joins neighboring glass controls. The device may draw any glass solid: check labels,
-  focus and selection in both looks (`environment({ glass })` in a test).
 
 ## Theme
 

@@ -78,9 +78,15 @@ impl Coverage for RectCov {
         if vertical >= 1.0 && x0 >= inner0 && x1 <= inner1 {
             return Row::Full;
         }
-        for (i, c) in out.iter_mut().enumerate() {
+        // Between the edges' own columns the row is `vertical` throughout.
+        let len = out.len() as i64;
+        let at = |x: i32| (i64::from(x) - i64::from(x0)).clamp(0, len) as usize;
+        let from = at(inner0);
+        let to = at(inner1).max(from);
+        out[from..to].fill(to_u8(vertical));
+        for i in (0..from).chain(to..out.len()) {
             let x = (x0 + i as i32) as f32;
-            *c = to_u8(vertical * overlap(x, self.x0, self.x1));
+            out[i] = to_u8(vertical * overlap(x, self.x0, self.x1));
         }
         Row::Partial
     }
@@ -412,15 +418,20 @@ impl Coverage for PlacedMask<'_> {
         if row < 0 || row as usize >= m.h {
             return Row::Empty;
         }
-        let start = row as usize * m.w;
-        for (i, c) in out.iter_mut().enumerate() {
-            let col = x0 + i as i32 - mx;
-            *c = if col >= 0 && (col as usize) < m.w {
-                m.data[start + col as usize]
-            } else {
-                0
-            };
+        let line = &m.data[row as usize * m.w..][..m.w];
+        // The columns of `out` the mask has, and where they start in its row.
+        let len = out.len() as i32;
+        let (from, to) = (
+            (mx - x0).clamp(0, len),
+            (mx + m.w as i32 - x0).clamp(0, len),
+        );
+        let (from, to) = (from as usize, to.max(from) as usize);
+        out[..from].fill(0);
+        if from < to {
+            let start = (x0 + from as i32 - mx) as usize;
+            out[from..to].copy_from_slice(&line[start..start + to - from]);
         }
+        out[to..].fill(0);
         Row::Partial
     }
 }
@@ -464,6 +475,11 @@ mod tests {
         assert_eq!(coverage(&rect, 2, 0, 5), [0; 5]);
         let half = RectCov::new(0.0, 0.5, 2.0, 1.0);
         assert_eq!(coverage(&half, 0, 0, 2), [128, 128]);
+        // No whole column inside, and a span wholly to one side.
+        let thin = RectCov::new(1.25, 0.0, 1.75, 1.0);
+        assert_eq!(coverage(&thin, 0, 0, 3), [0, 128, 0]);
+        assert_eq!(coverage(&rect, 0, 6, 8), [0, 0]);
+        assert_eq!(coverage(&rect, 0, -3, -1), [0, 0]);
     }
 
     #[test]

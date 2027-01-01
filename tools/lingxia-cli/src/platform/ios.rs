@@ -90,6 +90,7 @@ impl IosPlatform {
         ios_dir: &Path,
         project_root: &Path,
         profile: BuildProfile,
+        native_features: &[String],
     ) -> Result<()> {
         println!("{}", "Building Swift Package...".cyan());
 
@@ -107,6 +108,11 @@ impl IosPlatform {
             .env("LINGXIA_PROJECT_ROOT", project_root)
             .env("LINGXIA_CARGO_TARGET_DIR", &cargo_target_dir)
             .env("LINGXIA_BUILD_CONFIG", build_config)
+            .env("LINGXIA_NATIVE_FEATURES", native_features.join(","))
+            .env(
+                "LINGXIA_WEBVIEW",
+                super::apple::swift_webview(true, native_features),
+            )
             // Clear any existing SDKROOT to ensure manifest compiles correctly
             .env_remove("SDKROOT")
             .args([
@@ -218,6 +224,7 @@ impl IosPlatform {
             project_root,
             &bundle_config,
             matches!(config.profile, BuildProfile::Release),
+            &config.native_features,
         )?;
         crate::product_i18n::write_apple_product_name_strings(
             &app_bundle,
@@ -392,7 +399,12 @@ impl Platform for IosPlatform {
         }
 
         apple::ensure_sdk_package_dependency(&config.project_root, &ios_dir)?;
-        self.swift_build(&ios_dir, &config.project_root, config.profile)?;
+        self.swift_build(
+            &ios_dir,
+            &config.project_root,
+            config.profile,
+            &config.native_features,
+        )?;
         let app_path =
             self.create_app_bundle(&ios_dir, &config.project_root, config, ios_config)?;
         embed_packet_tunnel_extension_if_present(&ios_dir, &app_path, config.profile)?;

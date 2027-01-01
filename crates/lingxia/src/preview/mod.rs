@@ -227,6 +227,13 @@ impl Previews {
         if request.items.is_empty() {
             return Err(Error::invalid_arg("media.preview needs at least one item"));
         }
+        // Refused rather than opened and closed at once.
+        if !lingxia_view::HAS_GPU && !cfg!(test) && request.items.iter().all(model::is_video) {
+            return Err(Error::not_supported(
+                "media.preview shows no video: this app was built without the GPU renderer \
+                 (`macos.gpu` or `windows.gpu` in lingxia.yaml)",
+            ));
+        }
         let window = (self.overlays.window_of(request.appid.as_deref()))
             .ok_or_else(|| Error::not_supported("media.preview: no window to show it over"))?;
         let id = request.callback_id;

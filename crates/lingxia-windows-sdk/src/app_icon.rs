@@ -282,16 +282,10 @@ fn rasterize_svg_icon(path: &Path) -> Result<image::RgbaImage, String> {
     let scale = (MAX_SVG_SIDE / size.width().max(size.height())).min(1.0);
     let width = (size.width() * scale).max(1.0).round() as u32;
     let height = (size.height() * scale).max(1.0).round() as u32;
-    let transform = tiny_skia::Transform::from_scale(scale, scale);
-    let drawn = lingxia_view::svg::Picture::new(tree, transform, (width, height))
-        .and_then(|picture| picture.draw())
-        .map_err(|err| format!("Failed to draw Windows SVG icon {}: {err}", path.display()))?;
-    image::RgbaImage::from_raw(drawn.width(), drawn.height(), drawn.take()).ok_or_else(|| {
-        format!(
-            "Failed to decode rasterized Windows SVG icon {}",
-            path.display()
-        )
-    })
+    let transform = usvg::Transform::from_scale(scale, scale);
+    lingxia_view::svg::Picture::new(tree, transform, (width, height))
+        .and_then(|picture| picture.draw_straight())
+        .map_err(|err| format!("Failed to draw Windows SVG icon {}: {err}", path.display()))
 }
 
 fn taskbar_is_dark() -> bool {

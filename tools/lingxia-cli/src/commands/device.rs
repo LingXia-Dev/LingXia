@@ -257,6 +257,7 @@ mod tests {
                 swift_version: None,
                 target_name: None,
                 store: None,
+                gpu: None,
             }),
             macos: None,
             harmony: Some(HarmonyConfig {
@@ -265,6 +266,7 @@ mod tests {
                 target_sdk_version: None,
                 vendor: None,
                 store: None,
+                gpu: None,
             }),
             windows: Some(WindowsConfig {
                 portable_data: false,
@@ -275,6 +277,7 @@ mod tests {
                 publisher_display_name: None,
                 store: None,
                 js_engine: Default::default(),
+                gpu: None,
             }),
             features: None,
             capabilities: None,

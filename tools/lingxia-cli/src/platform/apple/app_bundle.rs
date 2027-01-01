@@ -60,6 +60,7 @@ impl AppBundler {
         project_root: &Path,
         config: &AppBundleConfig,
         release: bool,
+        native_features: &[String],
     ) -> Result<PathBuf> {
         println!("{}", "Creating app bundle...".cyan());
 
@@ -67,8 +68,13 @@ impl AppBundler {
         let tmp_package_dir = Self::create_executable_package(package_dir, project_root, config)?;
 
         // 2. Build the executable
-        let build_dir =
-            Self::build_executable(package_dir, &tmp_package_dir, project_root, release)?;
+        let build_dir = Self::build_executable(
+            package_dir,
+            &tmp_package_dir,
+            project_root,
+            release,
+            native_features,
+        )?;
 
         // 3. Create .app bundle structure
         let output_dir = resolve_lingxia_target_dir(project_root).join("ios");
@@ -161,6 +167,7 @@ let package = Package(
         tmp_package_dir: &Path,
         project_root: &Path,
         release: bool,
+        native_features: &[String],
     ) -> Result<PathBuf> {
         println!("  Building executable...");
 
@@ -177,6 +184,11 @@ let package = Package(
             .env("LINGXIA_PROJECT_ROOT", project_root)
             .env("LINGXIA_CARGO_TARGET_DIR", &cargo_target_dir)
             .env("LINGXIA_BUILD_CONFIG", build_config)
+            .env("LINGXIA_NATIVE_FEATURES", native_features.join(","))
+            .env(
+                "LINGXIA_WEBVIEW",
+                super::swift_webview(true, native_features),
+            )
             .env_remove("SDKROOT")
             .args([
                 "build",

@@ -2,8 +2,8 @@
 //! with boxes, rounded corners and shadows in closed form, and glyphs cached as masks or, for
 //! colour glyphs, as images.
 pub(crate) mod backend;
-mod blur;
-mod canvas;
+pub(super) mod blur;
+pub(super) mod canvas;
 mod clip;
 mod color_glyph;
 mod coverage;
@@ -381,6 +381,16 @@ impl DisplayList {
         let shared = self
             .has_blur(&commands)
             .then(|| std::sync::Arc::new(painter::SharedBlurs::new(full, commands.len())));
+        if shared.is_some() {
+            // Before the bands: all of them would find a blur missing at once and each draw it
+            // whole. Nothing shows in an empty band, so only the blurs' own surfaces are
+            // drawn, and the raster threads are free to share the blurring.
+            let mut painter =
+                painter::Painter::band(&mut [], IRect::new(0, 0, 0, 0), &mut scratch.raster);
+            painter.shared = shared.clone();
+            self.paint_raster(&mut painter, Affine::IDENTITY, &commands)?;
+            painter.finish();
+        }
         let draw = |painter: &mut painter::Painter| {
             painter.clips.rect = painter.clips.rect.intersect(&area);
             painter.shared = shared.clone();

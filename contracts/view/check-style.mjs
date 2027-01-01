@@ -127,7 +127,7 @@ const unitSources = [
   ['packages/lingxia-view/src/generated/authoring.d.ts', comments(declarations)],
   ['packages/lingxia-view/api.json (errors)', api.errors.map(error => `${error.when} ${error.fix}`).join('\n')],
   ['packages/lingxia-view/src/style/hints.js', read('packages/lingxia-view/src/style/hints.js')],
-  ...[...markdown('docs/view'), ...markdown('docs/skill/lxapp/gpu')].map(file => [file, read(file)]),
+  ...[...markdown('docs/view'), ...markdown('docs/skill/lxapp/view')].map(file => [file, read(file)]),
 ];
 for (const [file, text] of unitSources) {
   const counts = new Map();

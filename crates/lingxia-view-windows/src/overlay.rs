@@ -7,7 +7,9 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::{Rc, Weak};
 use std::sync::{Arc, Mutex, MutexGuard};
-use windows::Win32::Foundation::{COLORREF, HWND, POINT, RECT};
+#[cfg(feature = "gpu")]
+use windows::Win32::Foundation::COLORREF;
+use windows::Win32::Foundation::{HWND, POINT, RECT};
 use windows::Win32::Graphics::Dwm::{
     DWM_WINDOW_CORNER_PREFERENCE, DWMWA_EXTENDED_FRAME_BOUNDS, DWMWA_WINDOW_CORNER_PREFERENCE,
     DWMWCP_DEFAULT, DWMWCP_ROUND, DWMWCP_ROUNDSMALL, DwmGetWindowAttribute,
@@ -20,11 +22,14 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CHILDID_SELF, EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE, EVENT_OBJECT_LOCATIONCHANGE,
     EVENT_OBJECT_SHOW, GA_ROOT, GWL_EXSTYLE, GWL_STYLE, GetAncestor, GetForegroundWindow,
     GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId, HWND_TOP, IsChild, IsWindow,
-    IsWindowVisible, IsZoomed, LWA_ALPHA, OBJID_WINDOW, SW_HIDE, SW_SHOWNOACTIVATE,
-    SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetForegroundWindow,
-    SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, ShowWindow, WINEVENT_OUTOFCONTEXT,
-    WS_CAPTION, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW,
-    WS_EX_TRANSPARENT, WS_THICKFRAME,
+    IsWindowVisible, IsZoomed, OBJID_WINDOW, SW_HIDE, SW_SHOWNOACTIVATE, SWP_FRAMECHANGED,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos,
+    ShowWindow, WINEVENT_OUTOFCONTEXT, WS_CAPTION, WS_EX_LAYERED, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_THICKFRAME,
+};
+#[cfg(feature = "gpu")]
+use windows::Win32::UI::WindowsAndMessaging::{
+    LWA_ALPHA, SetLayeredWindowAttributes, WS_EX_NOREDIRECTIONBITMAP,
 };
 
 /// The visible top-level window holding `hwnd`.
@@ -48,14 +53,6 @@ pub fn active_window() -> Option<isize> {
     }
 }
 
-/// Why an overlay can no longer show.
-pub enum Gone {
-    /// Its owner window closed.
-    Owner,
-    /// It has no GPU presenter, and a see-through window has no CPU present.
-    NoGpu(String),
-}
-
 struct Owned {
     /// The owner window, which may hold more than one overlay (feedback and a media preview).
     owner: isize,
@@ -63,7 +60,7 @@ struct Owned {
     hook: isize,
     page: Weak<Page>,
     region: Region,
-    closed: Rc<dyn Fn(Gone)>,
+    closed: Rc<dyn Fn()>,
     hidden: bool,
 }
 
@@ -95,23 +92,46 @@ impl Overlay {
         worker: &str,
         owner: isize,
         region: Region,
-        closed: Box<dyn Fn(Gone)>,
+        closed: Box<dyn Fn()>,
     ) -> Result<Self, String> {
         let (bounds, radii) = cover(owner, region);
-        let ex_style = WS_EX_NOREDIRECTIONBITMAP
-            | WS_EX_LAYERED
-            | WS_EX_TRANSPARENT
-            | WS_EX_TOOLWINDOW
-            | WS_EX_NOACTIVATE;
-        let page = Page::with_window(token, shell, worker, true, Scheme::Auto, bounds, || {
-            let popup = view::create_popup(owner, ex_style)?;
-            // SAFETY: the new window of this thread; a layered window needs its alpha before it shows.
-            let _ = unsafe {
-                SetLayeredWindowAttributes(HWND(popup as *mut _), COLORREF(0), 255, LWA_ALPHA)
-            };
-            Ok(popup)
-        })?;
-        page.set_see_through();
+        let base_style = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
+        #[cfg(feature = "gpu")]
+        let use_dcomp = !crate::is_cpu_fallback();
+        #[cfg(feature = "gpu")]
+        let ex_style = if use_dcomp {
+            base_style | WS_EX_NOREDIRECTIONBITMAP
+        } else {
+            base_style
+        };
+        #[cfg(not(feature = "gpu"))]
+        let ex_style = base_style;
+        let page = Page::with_window(
+            token,
+            shell,
+            worker,
+            true,
+            Scheme::Auto,
+            bounds,
+            true,
+            || {
+                let popup = view::create_popup(owner, ex_style)?;
+                // SAFETY: the new window of this thread; a DirectComposition layered window needs its
+                // alpha set before it shows, whereas CPU overlays present via `UpdateLayeredWindow`.
+                #[cfg(feature = "gpu")]
+                if use_dcomp {
+                    let _ = unsafe {
+                        SetLayeredWindowAttributes(
+                            HWND(popup as *mut _),
+                            COLORREF(0),
+                            255,
+                            LWA_ALPHA,
+                        )
+                    };
+                }
+                Ok(popup)
+            },
+        )?;
         let [left, top, width, height] = bounds;
         page.set_bounds(left, top, width, height, radii);
         let mut process = 0;
@@ -172,6 +192,9 @@ impl Overlay {
                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED,
             );
         }
+        if block {
+            crate::layered::block(self.page.hwnd());
+        }
     }
 
     /// The overlay's glass looks at page `token`, wherever that lies on it.
@@ -203,6 +226,7 @@ impl Overlay {
     }
 
     /// Keep the overlay warm and hidden while empty so the next toast reuses its swap chain.
+    /// On the CPU path, release its DIB and scratch pixels while hidden.
     pub fn hide(&self) {
         OWNED.with(|owned| {
             if let Some(entry) = owned.borrow_mut().get_mut(&self.page.hwnd()) {
@@ -210,6 +234,7 @@ impl Overlay {
             }
         });
         self.page.host().set_visible(false);
+        self.page.release_cpu_buffers();
         // SAFETY: this thread's window.
         let _ = unsafe { ShowWindow(self.window(), SW_HIDE) };
     }
@@ -315,11 +340,20 @@ fn corner_radius(window: HWND) -> i32 {
     }
 }
 
-/// The page window `hwnd` got no GPU presenter: its overlay reports it cannot draw.
-pub(crate) fn gpu_unavailable(hwnd: isize, error: &str) {
+/// Whether the overlay `hwnd` was made for DirectComposition, which CPU frames cannot reach.
+#[cfg(feature = "gpu")]
+pub(crate) fn composited(hwnd: isize) -> bool {
+    // SAFETY: a style query on this thread's window.
+    let style = unsafe { GetWindowLongPtrW(HWND(hwnd as *mut _), GWL_EXSTYLE) };
+    style & WS_EX_NOREDIRECTIONBITMAP.0 as isize != 0
+}
+
+/// The attach of the overlay `hwnd` failed: it closes, and opens next in a window for CPU frames.
+#[cfg(feature = "gpu")]
+pub(crate) fn reset(hwnd: isize) {
     let closed = OWNED.with(|owned| owned.borrow().get(&hwnd).map(|o| o.closed.clone()));
     if let Some(closed) = closed {
-        closed(Gone::NoGpu(error.to_owned()));
+        closed();
     }
 }
 
@@ -421,7 +455,7 @@ unsafe extern "system" fn owner_event(
         return;
     }
     match event {
-        EVENT_OBJECT_DESTROY => closed(Gone::Owner),
+        EVENT_OBJECT_DESTROY => closed(),
         EVENT_OBJECT_LOCATIONCHANGE => {
             if let Some(page) = page {
                 fit_to(&page, owner, region);
@@ -437,6 +471,10 @@ unsafe extern "system" fn owner_event(
                         if shown { SW_SHOWNOACTIVATE } else { SW_HIDE },
                     )
                 };
+                // A hidden layered window takes no frame: what changed meanwhile was refused.
+                if shown {
+                    page.host().redraw();
+                }
             }
         }
         _ => {}

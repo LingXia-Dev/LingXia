@@ -11,6 +11,7 @@ pub const CAP_PROXY: u32 = 0x8;
 /// boot so `lx.supports()` and this bitmask answer from one source.
 pub(crate) fn host_build() -> HostBuild {
     HostBuild {
+        webview: cfg!(feature = "webview"),
         browser: cfg!(feature = "browser-shell"),
         terminal: cfg!(feature = "terminal-runtime"),
         proxy: cfg!(feature = "proxy"),

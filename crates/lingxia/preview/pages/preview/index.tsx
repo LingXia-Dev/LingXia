@@ -78,13 +78,15 @@ function Movie({ item, at, loop, report, labels }: { item: Item; at: At; loop: b
   const player: Video = useVideo();
   const playing = !player.paused && !player.ended;
   const toggle = () => { void (playing ? player.pause() : player.play()).catch(() => {}); };
+  const broken = useLocal(false);
   const progress = player.duration ? Math.min(1, player.currentTime / player.duration) : 0;
+  if (broken.value) return <text className="text-on-media/70 text-base">{labels.failed}</text>;
   return (
     <view className="size-full">
       <video player={player} src={item.src} autoPlay loop={loop} aria-label={labels.label} data-testid={`lx-preview-video-${at.index}`}
         onPlaying={() => { void report.loaded(at); }}
         onEnded={() => { void report.ended(at); }}
-        onError={event => { void report.failed({ ...at, message: event.error.message ?? event.error.code }); }}
+        onError={event => { broken.set(true); void report.failed({ ...at, message: event.error.message ?? event.error.code }); }}
         style={{ rotate: item.rotation }}
         className={`size-full ${fits[item.fit]}`} />
       <view className="absolute inset-x-0 bottom-0 flex-row items-center gap-3 px-4 pb-6">

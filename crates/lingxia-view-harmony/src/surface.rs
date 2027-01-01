@@ -55,6 +55,7 @@ impl Drop for NativeWindow {
     }
 }
 
+#[cfg(feature = "gpu")]
 mod gpu {
     use super::NativeWindow;
     use raw_window_handle::{

@@ -5455,7 +5455,7 @@ fn a_page_that_cannot_show_a_video_hears_that_it_failed_until_it_can() {
     let platform = Platform::new(&[&worker]);
     let page = "function render(){const clip=useVideo();const heard=useLocal(0);\
         return h('view',{},h('video',{player:clip,src:'a.mp4',style:{width:16,height:9},onError:()=>heard.set(heard.value+1)}),\
-        h('text',{},`${heard.value} ${clip.error?.message.includes('graphics card')?`${clip.error.code} ${clip.error.recoverable}`:'open'}`))}";
+        h('text',{},`${heard.value} ${/graphics card|GPU renderer/.test(clip.error?.message)?`${clip.error.code} ${clip.error.recoverable}`:'open'}`))}";
     let host = platform.host(&worker, &source(page), false);
     let no_video = &host.adapter().no_video;
     no_video.store(true, std::sync::atomic::Ordering::Release);

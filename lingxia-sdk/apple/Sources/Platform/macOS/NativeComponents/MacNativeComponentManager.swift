@@ -1,3 +1,4 @@
+#if !LINGXIA_NO_WEBVIEW
 #if os(macOS)
 import Foundation
 import AppKit
@@ -417,4 +418,5 @@ final class MacNativeComponentManager {
     }
 }
 
+#endif
 #endif

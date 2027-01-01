@@ -1,4 +1,5 @@
 [
+  {"key":"webview","predicate":"WebView","description":"The host supports WebView pages and the View `<webview>` element."},
   {"key":"automation","predicate":"Automation","description":"This build carries the automation drivers `automation()` returns."},
   {"key":"control.autostart","predicate":"Autostart","description":"`lx.control.autostart` can launch the product at sign-in: macOS or Windows, with `capabilities.autostart`."},
   {"key":"host.notification","predicate":"Notifications","description":"`lx.host.notification` can post local notifications: the host declares `capabilities.notifications`."},

@@ -395,8 +395,8 @@ fn handle_browser_command_impl(
     _args: Option<Value>,
 ) -> Result<Option<Value>, String> {
     Err(format!(
-        "{} is unavailable because lingxia-control-runtime was built without the browser feature",
-        handler
+        "{handler} needs WebView, which this app was built without: set `capabilities.webview: true` \
+         in lingxia.yaml and rebuild"
     ))
 }
 

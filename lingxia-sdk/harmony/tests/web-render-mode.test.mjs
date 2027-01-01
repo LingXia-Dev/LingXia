@@ -9,13 +9,20 @@ const { outputText } = ts.transpileModule(source.slice(source.indexOf('const DOM
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
 });
 
-function boot({ quickStart = true, mode } = {}) {
+function boot({ quickStart = true, mode, web = true } = {}) {
   const calls = [];
   const engineStarted = new Error('stop before native initialization');
   const host = { exports: {},
     LxApp: { getInstance: () => ({ getHomeAppId: () => null }) },
     PermissionManager: { initialize() {} }, DevPairingManager: { bootstrap() {}, startBrowsing() {} },
     hilog: { info() {} }, initNativeBridge() {}, getNativeCallbackFunction() {},
+    isWebViewSupported: () => web,
+    deviceInfo: { deviceType: 'phone' }, setPad() {},
+    i18n: { System: {
+      getPreferredLanguageList: () => ['en'], getSystemLanguage: () => 'en', getSystemRegion: () => 'US',
+    } },
+    ConfigurationConstant: { ColorMode: { COLOR_MODE_DARK: 0 } },
+    lingxiaInit() { calls.push('native'); throw engineStarted; },
     registerCustomSchemes() { calls.push('schemes'); return true; },
     webview: { RenderProcessMode: { MULTIPLE: 1 }, WebviewController: {
       setRenderProcessMode(mode) { calls.push(mode); },
@@ -40,4 +47,9 @@ test('product startup isolates renderers before ArkWeb boots and respects explic
 test('manual hosts and product hosts opting out retain their process-wide ArkWeb setting', () => {
   assert.deepEqual(boot({ quickStart: false }), ['schemes', 'engine']);
   assert.deepEqual(boot({ mode: null }), ['schemes', 'engine']);
+});
+
+test('a build without WebView starts its native side without touching ArkWeb', () => {
+  assert.deepEqual(boot({ web: false }), ['native']);
+  assert.deepEqual(boot({ web: false, mode: 0 }), ['native']);
 });

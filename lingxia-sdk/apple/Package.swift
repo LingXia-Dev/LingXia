@@ -58,6 +58,10 @@ func findProjectRoot() -> String {
 
 let projectRoot = findProjectRoot()
 
+// Direct SwiftPM consumers and the Runner keep the full SDK. The CLI says "0" for a host whose
+// Rust library has no WebView.
+let webViewEnabled = ProcessInfo.processInfo.environment["LINGXIA_WEBVIEW"] != "0"
+
 let buildConfig = ProcessInfo.processInfo.environment["LINGXIA_BUILD_CONFIG"] ?? "release"
 let runnerTargetTriple = ProcessInfo.processInfo.environment["RUNNER_TARGET_TRIPLE"]?.lowercased()
 let cargoTargetDir: String = {
@@ -131,14 +135,15 @@ let package = Package(
                 .headerSearchPath("generated/LingXiaRustAPI"),
                 .headerSearchPath("generated/LingXiaSwiftAPI"),
             ],
+            swiftSettings: webViewEnabled ? [] : [.define("LINGXIA_NO_WEBVIEW")],
             linkerSettings: [
                 .unsafeFlags([iosLibraryPath], .when(platforms: [.iOS])),
                 .unsafeFlags([macosLibraryPath], .when(platforms: [.macOS])),
                 .unsafeFlags(["-Xlinker", "-u", "-Xlinker", "_lingxia_register_host_addon"], .when(platforms: [.iOS])),
                 .unsafeFlags(["-Xlinker", "-u", "-Xlinker", "_lingxia_register_host_addon"], .when(platforms: [.macOS])),
                 .linkedFramework("JavaScriptCore"),
-                .linkedFramework("WebKit"),
                 .linkedFramework("VideoToolbox"),
+                .linkedFramework("IOSurface"),
                 // LZFSE, for the system emoji font's images on iOS.
                 .linkedLibrary("compression"),
                 .linkedFramework("QuickLookThumbnailing", .when(platforms: [.iOS])),
@@ -146,7 +151,7 @@ let package = Package(
                 .linkedFramework("CoreLocation", .when(platforms: [.iOS])),
                 .linkedFramework("QuickLook", .when(platforms: [.iOS])),
                 .linkedFramework("PhotosUI", .when(platforms: [.iOS]))
-            ]
+            ] + (webViewEnabled ? [.linkedFramework("WebKit")] : [])
         ),
         .testTarget(
             name: "LingxiaTests",

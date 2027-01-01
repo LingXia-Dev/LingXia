@@ -1909,7 +1909,11 @@ fn unshown(key: &str) -> bool {
 fn no_picture() -> VideoError {
     VideoError::new(
         "VIDEO_UNSUPPORTED",
-        "this device shows no video while the page draws without the graphics card",
+        if cfg!(feature = "gpu") {
+            "this device shows no video while the page draws without the graphics card"
+        } else {
+            "this app was built without the GPU renderer, which shows a <video>"
+        },
     )
 }
 

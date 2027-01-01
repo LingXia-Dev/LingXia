@@ -1130,6 +1130,7 @@ impl RetainedLayout {
         let mut unseen = vec![false; count];
         let mut shown = vec![1.0f32; count];
         let mut painted = Vec::new();
+        let mut holds_webview = false;
         let mut input_paints = Vec::new();
         let mut selectable_paints = Vec::new();
         let mut unseen_media = Vec::new();
@@ -2325,6 +2326,7 @@ impl RetainedLayout {
                             && visible[3] > 0.0
                             && node.clips.iter().all(|shape| shape.intersects(visible))
                         {
+                            holds_webview = true;
                             painted.push(Paint::WebHole {
                                 key: key.clone(),
                                 picture: picture.clone(),
@@ -2754,6 +2756,7 @@ impl RetainedLayout {
                 }
             }
         }
+        let web_epoch = holds_webview.then(crate::scene::webview::epoch);
         Ok(DisplayList {
             animated: spans,
             images: HashMap::new(),
@@ -2768,6 +2771,7 @@ impl RetainedLayout {
             scale: self.scale,
             device_raster: None,
             web_pictures: false,
+            web_epoch,
             see_through: false,
             #[cfg(feature = "gpu")]
             underlay: None,

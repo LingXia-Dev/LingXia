@@ -2,7 +2,10 @@ use crate::config::LingXiaConfig;
 use crate::platform::{self, BuildProfile};
 use anyhow::{Result, anyhow};
 pub(crate) use bundles::resolve_home_bundle_dir;
-use bundles::{prepare_home_app_bundle, prepare_resource_bundles, prepare_system_lxapp_bundle};
+use bundles::{
+    prepare_home_app_bundle, prepare_resource_bundles, prepare_system_lxapp_bundle,
+    warn_missing_gpu,
+};
 use cache::HostAssetsCache;
 pub(crate) use clean::clean_configured_host_assets;
 use colored::Colorize;
@@ -44,13 +47,21 @@ mod sync;
 mod tests;
 mod ui;
 mod view_contract;
-pub(crate) use view_contract::HostCrates;
+pub(crate) use view_contract::{HostCrates, host_metadata};
 
 /// The folder a `path` of `lingxia.yaml` names. Its real path: builds count and compare the parts of
 /// file names under it, and a `..` left in the middle puts both off.
 pub(crate) fn configured_dir(project_root: &Path, path: &str) -> PathBuf {
     let dir = project_root.join(path);
     dunce::canonicalize(&dir).unwrap_or(dir)
+}
+
+/// Whether the crates the host at `dir` builds with link WebView without `capabilities.webview`.
+/// Crates that cannot be read fail the build itself, with cargo's own words.
+fn links_webview_anyway(dir: &Path, platform: &str) -> bool {
+    host_metadata(dir, HostCrates::Resolve).is_ok_and(|crates| {
+        crate::native_features::always_links_webview(&crates, platform).is_some()
+    })
 }
 
 /// The device would refuse each page of `dists` compiled for another View contract with
@@ -153,6 +164,7 @@ pub(crate) fn prepare_configured_host_assets_with_pairing(
         ));
     }
 
+    warn_missing_gpu(project_root, config, platforms);
     let home_bundle = prepare_home_app_bundle(
         project_root,
         config,
@@ -191,7 +203,7 @@ pub(crate) fn prepare_configured_host_assets_with_pairing(
         value["theme"]["written"] = serde_json::to_value(&theme.written)?;
         app_json = serde_json::to_string_pretty(&value)?;
     }
-    let app_json_hash = sha256_hex(app_json.as_bytes());
+
     let mut common_bundles = home_bundle.into_iter().collect::<Vec<_>>();
     common_bundles.extend(prepare_resource_bundles(
         project_root,
@@ -241,7 +253,7 @@ pub(crate) fn prepare_configured_host_assets_with_pairing(
     let _archives = bundles::stage_locked_plugins(project_root, &mut common_bundles)?;
     let prepared_app_ui_icons = prepare_app_ui_icons(project_root, config)?;
 
-    let prepared_runtime = prepare_runtime_asset();
+    let prepared_runtime = config.webview_enabled().then(prepare_runtime_asset);
 
     // Deduplicate resource destinations (iOS/macOS can share the same Swift package dir).
     let mut prepared_resource_roots: HashSet<PathBuf> = HashSet::new();
@@ -249,6 +261,24 @@ pub(crate) fn prepare_configured_host_assets_with_pairing(
     let host_assets = config.assets.as_ref().map(|dir| project_root.join(dir));
 
     for platform in platforms {
+        // Phones ignore the flag, and iOS may share its package, and this file, with macOS.
+        let terminal = match platform.as_str() {
+            "android" | "harmony" => true,
+            "ios" => config.terminal_enabled("macos"),
+            desktop => config.terminal_enabled(desktop),
+        };
+        let mut app_json = app_json.clone();
+        if !terminal && config.capabilities.as_ref().is_some_and(|c| c.terminal) {
+            let mut value: serde_json::Value = serde_json::from_str(&app_json)?;
+            value["capabilities"]["terminal"] = false.into();
+            app_json = serde_json::to_string_pretty(&value)?;
+        }
+        let app_json_hash = sha256_hex(app_json.as_bytes());
+        let common_bundles = common_bundles
+            .iter()
+            .filter(|bundle| terminal || bundle.asset_name != TERMINAL_SETTINGS.app_id)
+            .cloned()
+            .collect::<Vec<_>>();
         match platform {
             platform::detector::PlatformType::Android => {
                 let ui_json =
@@ -262,7 +292,7 @@ pub(crate) fn prepare_configured_host_assets_with_pairing(
                     ui_json.as_deref(),
                     ui_json_hash.as_deref(),
                     &common_bundles,
-                    Some(&prepared_runtime),
+                    prepared_runtime.as_ref(),
                     &mut cache,
                 )?;
                 sync_host_assets(&assets_root, host_assets.as_deref())?;
@@ -291,7 +321,7 @@ pub(crate) fn prepare_configured_host_assets_with_pairing(
                     ui_json_hash.as_deref(),
                     &common_bundles,
                     &prepared_app_ui_icons,
-                    Some(&prepared_runtime),
+                    prepared_runtime.as_ref(),
                     &mut prepared_resource_roots,
                     &mut cache,
                 )?;
@@ -321,7 +351,7 @@ pub(crate) fn prepare_configured_host_assets_with_pairing(
                     ui_json_hash.as_deref(),
                     &common_bundles,
                     &prepared_app_ui_icons,
-                    Some(&prepared_runtime),
+                    prepared_runtime.as_ref(),
                     &mut prepared_resource_roots,
                     &mut cache,
                 )?;
@@ -334,6 +364,11 @@ pub(crate) fn prepare_configured_host_assets_with_pairing(
                 let ui_json_hash = ui_json.as_ref().map(|json| sha256_hex(json.as_bytes()));
                 let rawfile_root =
                     crate::platform::harmony::resolve_harmony_rawfile_dir(project_root)?;
+                let linked_runtime = (prepared_runtime.is_none()
+                    && (config.get_rust_lib_name()).is_some_and(|native| {
+                        links_webview_anyway(&project_root.join(native), "harmony")
+                    }))
+                .then(prepare_runtime_asset);
                 prepare_harmony_rawfile_root(
                     &rawfile_root,
                     &app_json,
@@ -341,13 +376,17 @@ pub(crate) fn prepare_configured_host_assets_with_pairing(
                     ui_json.as_deref(),
                     ui_json_hash.as_deref(),
                     &common_bundles,
-                    Some(&prepared_runtime),
+                    prepared_runtime.as_ref().or(linked_runtime.as_ref()),
                     &mut cache,
                 )?;
                 sync_host_assets(&rawfile_root, host_assets.as_deref())?;
                 crate::theme::place_fonts(&rawfile_root, fonts)?;
             }
             platform::detector::PlatformType::Windows => {
+                let windows_dir = crate::platform::windows::resolve_windows_dir(project_root)?;
+                let linked_runtime = (prepared_runtime.is_none()
+                    && links_webview_anyway(&windows_dir, "windows"))
+                .then(prepare_runtime_asset);
                 let windows_ui_json =
                     build_windows_ui_json_from_config(config, &prepared_app_ui_icons)?;
                 let windows_ui_json_hash = windows_ui_json
@@ -363,7 +402,7 @@ pub(crate) fn prepare_configured_host_assets_with_pairing(
                     windows_ui_json_hash.as_deref(),
                     &common_bundles,
                     &prepared_app_ui_icons,
-                    Some(&prepared_runtime),
+                    prepared_runtime.as_ref().or(linked_runtime.as_ref()),
                     &mut cache,
                 )?;
                 sync_host_assets(&assets_root, host_assets.as_deref())?;

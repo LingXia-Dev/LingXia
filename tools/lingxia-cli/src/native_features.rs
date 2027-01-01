@@ -5,7 +5,7 @@
 //! set, and the rest (development, per ABI, per platform) is passed as `--features dep/x`.
 
 use crate::config::LingXiaConfig;
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use std::fs;
 use std::path::Path;
 
@@ -20,7 +20,8 @@ fn expand(feature: &str, platform: &str) -> Vec<String> {
         |name: &str| (platform == "windows").then(|| format!("lingxia-windows-sdk/{name}"));
     let mut out: Vec<String> = match feature {
         "standard" | "webview" | "terminal-runtime" | "webview-input" | "proxy" | "android-gpu"
-        | "jscore-interrupt" | "windows-jscore" => {
+        | "ios-gpu" | "harmony-gpu" | "macos-gpu" | "windows-gpu" | "jscore-interrupt"
+        | "windows-jscore" => {
             vec![format!("lingxia/{feature}")]
         }
         "browser-shell" => vec![
@@ -48,7 +49,6 @@ fn expand(feature: &str, platform: &str) -> Vec<String> {
         "devtools" => vec![
             "lingxia/devtool".into(),
             "lingxia-control-runtime/dev-bridge".into(),
-            "lingxia-control-runtime/browser".into(),
             "lingxia-control-runtime/test-runtime".into(),
         ],
         "realtime-capture" => vec!["lingxia/realtime-capture".into()],
@@ -65,12 +65,16 @@ fn expand(feature: &str, platform: &str) -> Vec<String> {
     };
     if matches!(
         feature,
-        "standard" | "browser-shell" | "terminal-runtime" | "webview-input"
+        "standard" | "webview" | "browser-shell" | "terminal-runtime" | "webview-input"
     ) {
         out.extend(windows_sdk(feature));
+        // Desktop lxapp tabs live in the sidebar even without a browser or terminal.
+        if feature == "standard" {
+            out.extend(windows_sdk("shell-chrome"));
+        }
         if feature == "browser-shell" {
             out.extend(
-                ["webview-input", "standard"]
+                ["webview", "webview-input", "standard"]
                     .iter()
                     .filter_map(|f| windows_sdk(f)),
             );
@@ -94,7 +98,95 @@ pub fn cargo_features(features: &[String], platform: &str) -> Vec<String> {
             }
         }
     }
+    // `lxdev browser` drives WebView tabs, and its half in the host links the engine: a dev build
+    // of a host without WebView goes without it, as the product does.
+    let dev_browser = "lingxia-control-runtime/browser";
+    let on = |name: &str| out.iter().any(|feature| feature == name);
+    if on("lingxia-control-runtime/dev-bridge")
+        && (on("lingxia/webview") || on("lingxia/browser-shell"))
+        && !on(dev_browser)
+    {
+        out.push(dev_browser.to_string());
+    }
     out
+}
+
+/// Features a released 0.41.0 crate does not have: it always builds what they turn on.
+const SWITCHES: [(&str, &str); 5] = [
+    ("lingxia", "ios-gpu"),
+    ("lingxia", "macos-gpu"),
+    ("lingxia", "harmony-gpu"),
+    ("lingxia", "windows-gpu"),
+    ("lingxia-windows-sdk", "webview"),
+];
+
+/// Whether `feature` turns on a platform's GPU renderer. It is a platform's own, so it never goes
+/// into the shared dependency line, and it changes no route.
+pub fn is_gpu_switch(feature: &str) -> bool {
+    SWITCHES
+        .iter()
+        .any(|(krate, name)| name.ends_with("-gpu") && feature == format!("{krate}/{name}"))
+}
+
+/// Whether a build with `features` must know its crates first: one of them may lack a switch.
+pub fn needs_crates(features: &[String], without_gpu: bool) -> bool {
+    without_gpu
+        || SWITCHES
+            .iter()
+            .any(|(krate, name)| features.contains(&format!("{krate}/{name}")))
+}
+
+/// The version of `krate` in `metadata` when it does not have the feature `name`.
+fn lacking(metadata: &serde_json::Value, krate: &str, name: &str) -> Option<String> {
+    let packages = metadata["packages"].as_array()?;
+    let package = packages.iter().find(|package| package["name"] == krate)?;
+    let has = package["features"].get(name).is_some();
+    (!has).then(|| package["version"].as_str().unwrap_or("?").to_string())
+}
+
+/// The release in `metadata` that links WebView on `platform` whatever the project asks for, as
+/// 0.41.0 does: its package then carries what WebView needs.
+pub fn always_links_webview(metadata: &serde_json::Value, platform: &str) -> Option<String> {
+    match platform {
+        "windows" => lacking(metadata, "lingxia-windows-sdk", "webview"),
+        "harmony" => lacking(metadata, "lingxia", "harmony-gpu"),
+        _ => None,
+    }
+}
+
+/// `features` less the switches the crates in `metadata` do not have, so a project on an older
+/// release in the build window still builds. What such a crate cannot leave out is refused.
+pub fn fit_to_crates(
+    mut features: Vec<String>,
+    metadata: &serde_json::Value,
+    platform: &str,
+    without_gpu: bool,
+) -> Result<Vec<String>> {
+    let lacking = |krate: &str, name: &str| lacking(metadata, krate, name);
+    if without_gpu && let Some(version) = lacking("lingxia", &format!("{platform}-gpu")) {
+        bail!(
+            "{platform}.gpu: false needs a newer `lingxia` crate: {version} always builds the GPU \
+             renderer on {platform}; update the project (`lingxia upgrade`) or remove the setting"
+        );
+    }
+    for (krate, name) in SWITCHES {
+        if lacking(krate, name).is_some() {
+            let switch = format!("{krate}/{name}");
+            features.retain(|feature| *feature != switch);
+        }
+    }
+    let webview = "lingxia/webview";
+    if platform == "harmony"
+        && !features.iter().any(|feature| feature == webview)
+        && let Some(version) = always_links_webview(metadata, platform)
+    {
+        eprintln!(
+            "note: `lingxia` {version} does not compile for HarmonyOS without WebView, so this \
+             build links it; `lingxia upgrade` moves to one that leaves it out"
+        );
+        features.push(webview.to_string());
+    }
+    Ok(features)
 }
 
 /// Each maintained crate's features that every enabled platform builds with.
@@ -117,6 +209,7 @@ pub fn stable_line(config: &LingXiaConfig) -> Vec<(&'static str, Vec<String>)> {
                     first
                         .iter()
                         .filter(|f| per_platform.iter().all(|other| other.contains(f)))
+                        .filter(|f| !is_gpu_switch(f))
                         .filter_map(|f| f.strip_prefix(&prefix).map(str::to_string))
                         .collect()
                 })
@@ -370,6 +463,59 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_build_leaves_out_what_its_older_crates_cannot_switch() {
+        let crates = |gpu: bool, webview: bool| {
+            let table = |name: &str, on: bool| {
+                let mut table = serde_json::json!({ "standard": [] });
+                if on {
+                    table[name] = serde_json::json!([]);
+                }
+                table
+            };
+            serde_json::json!({ "packages": [
+                { "name": "lingxia", "version": "0.41.0", "features": table("windows-gpu", gpu) },
+                { "name": "lingxia-windows-sdk", "version": "0.41.0",
+                  "features": table("webview", webview) },
+            ] })
+        };
+        let asked = cargo_features(
+            &["standard", "webview", "windows-gpu"].map(String::from),
+            "windows",
+        );
+        let current = fit_to_crates(asked.clone(), &crates(true, true), "windows", false).unwrap();
+        assert_eq!(current, asked);
+        let older = fit_to_crates(asked.clone(), &crates(false, false), "windows", false).unwrap();
+        assert!(!older.iter().any(|f| f == "lingxia/windows-gpu"));
+        assert!(!older.iter().any(|f| f == "lingxia-windows-sdk/webview"));
+        assert!(older.iter().any(|f| f == "lingxia/webview"), "{older:?}");
+
+        let anyway = |crates, platform| always_links_webview(&crates, platform).is_some();
+        assert!(anyway(crates(true, false), "windows"));
+        assert!(!anyway(crates(true, true), "windows"));
+        assert!(!anyway(serde_json::json!({ "packages": [] }), "windows"));
+        assert!(anyway(crates(false, false), "harmony"));
+        assert!(!anyway(crates(false, false), "android"));
+
+        // 0.41.0 names WebView where HarmonyOS builds without it.
+        let view_only = cargo_features(&["standard", "harmony-gpu"].map(String::from), "harmony");
+        let webview = "lingxia/webview".to_string();
+        let older = crates(false, false);
+        let fitted = fit_to_crates(view_only.clone(), &older, "harmony", false).unwrap();
+        assert!(fitted.contains(&webview), "{fitted:?}");
+        let mut current = older.clone();
+        current["packages"][0]["features"]["harmony-gpu"] = serde_json::json!([]);
+        let fitted = fit_to_crates(view_only.clone(), &current, "harmony", false).unwrap();
+        assert_eq!(fitted, view_only);
+
+        assert!(needs_crates(&asked, false) && needs_crates(&[], true));
+        assert!(!needs_crates(&["lingxia/standard".to_string()], false));
+        assert!(fit_to_crates(Vec::new(), &crates(true, true), "windows", true).is_ok());
+        let refused = fit_to_crates(Vec::new(), &crates(false, true), "windows", true);
+        let refused = refused.unwrap_err().to_string();
+        assert!(refused.contains("windows.gpu: false") && refused.contains("0.41.0"));
+    }
+
     /// No capability a release build can ask for reaches the dev session's
     /// code: the dialog operator, shown answers or `lxdev`'s command table.
     #[test]
@@ -474,6 +620,34 @@ mod tests {
         let windows = cargo_features(&["browser-shell".into()], "windows");
         assert!(windows.contains(&"lingxia-windows-sdk/browser-shell".to_string()));
         assert!(windows.contains(&"lingxia-windows-sdk/standard".to_string()));
+        assert!(windows.contains(&"lingxia-windows-sdk/webview".to_string()));
+
+        let windows_no_webview = cargo_features(&["standard".into()], "windows");
+        assert!(windows_no_webview.contains(&"lingxia-windows-sdk/shell-chrome".to_string()));
+        assert!(!windows_no_webview.contains(&"lingxia/webview".to_string()));
+        assert!(!windows_no_webview.contains(&"lingxia-windows-sdk/webview".to_string()));
+
+        let windows_with_webview =
+            cargo_features(&["standard".into(), "webview".into()], "windows");
+        assert!(windows_with_webview.contains(&"lingxia/webview".to_string()));
+        assert!(windows_with_webview.contains(&"lingxia-windows-sdk/webview".to_string()));
+    }
+
+    #[test]
+    fn a_dev_build_links_the_browser_automation_only_with_webview() {
+        let browser = "lingxia-control-runtime/browser".to_string();
+        for platform in PLATFORMS {
+            let without = cargo_features(&["standard".into(), "devtools".into()], platform);
+            assert!(!without.contains(&browser), "{platform}: {without:?}");
+            for order in [["webview", "devtools"], ["devtools", "webview"]] {
+                let with = cargo_features(&order.map(String::from), platform);
+                assert_eq!(
+                    with.iter().filter(|f| **f == browser).count(),
+                    1,
+                    "{platform}: {with:?}"
+                );
+            }
+        }
     }
 
     /// One declared capability turns on both halves; forgetting the second builds a host
@@ -483,6 +657,26 @@ mod tests {
         let features = cargo_features(&["computer-use".into()], "macos");
         assert!(features.contains(&"lingxia/computer-use".to_string()));
         assert!(features.contains(&"lingxia-control-runtime/computer-use".to_string()));
+    }
+
+    #[test]
+    fn platform_gpu_features_expand_to_lingxia_crate() {
+        assert_eq!(
+            cargo_features(&["ios-gpu".into()], "ios"),
+            ["lingxia/ios-gpu"]
+        );
+        assert_eq!(
+            cargo_features(&["harmony-gpu".into()], "harmony"),
+            ["lingxia/harmony-gpu"]
+        );
+        assert_eq!(
+            cargo_features(&["macos-gpu".into()], "macos"),
+            ["lingxia/macos-gpu"]
+        );
+        assert_eq!(
+            cargo_features(&["windows-gpu".into()], "windows"),
+            ["lingxia/windows-gpu"]
+        );
     }
 
     #[test]

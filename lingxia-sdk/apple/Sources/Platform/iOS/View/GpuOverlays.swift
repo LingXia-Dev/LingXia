@@ -221,11 +221,14 @@ final class GpuOverlayHost: NSObject {
         if view.blocking { block(false) }
         if page.holdsKeyboard { focus(false) }
         view.isHidden = true
+        // On the GPU the presenter keeps its surface for the next item.
+        if page.clearCpuContents() { gpuPageTrim(token) }
     }
 
     func show() {
         view.isHidden = false
         restack()
+        page.redrawCpuIfNeeded()
     }
 
     func close() {

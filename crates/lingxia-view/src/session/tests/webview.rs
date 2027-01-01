@@ -339,6 +339,18 @@ fn a_moved_web_view_stays_live_and_a_faded_one_or_a_capture_draws_its_picture() 
         "a new picture left the frame unchanged"
     );
     assert_eq!(pixel(&after.rasterize().unwrap(), 50, 50), [255, 0, 0, 255]);
+
+    // The paints do not say that the document came on screen: its hole is cut all the same.
+    crate::scene::webview::set_ready(wv.scope, &wv.web_id, false);
+    let mut kept = crate::renderer::cpu::Scratch::default();
+    let waiting = page.layout(140, 120, 1.0).unwrap();
+    let frame = waiting.rasterize_with(&mut kept).unwrap();
+    assert_ne!(pixel(&frame, 50, 50), [0, 0, 0, 0]);
+    kept.recycle(frame.pixels);
+    crate::scene::webview::set_ready(wv.scope, &wv.web_id, true);
+    let live = page.layout(140, 120, 1.0).unwrap();
+    let frame = live.rasterize_with(&mut kept).unwrap();
+    assert_eq!(pixel(&frame, 50, 50), [0, 0, 0, 0]);
 }
 
 #[test]

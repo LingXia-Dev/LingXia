@@ -2,12 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createLxMock, mount, setLx } from '../lxapp/node_modules/@lingxia/logic/testing.js';
 
-setLx(createLxMock({ host: { info: { formFactor: 'mobile' } } }));
+setLx(createLxMock({ host: { info: { formFactor: 'mobile' } }, supports: () => true }));
 const { default: apiPage } = await import('../lxapp/pages/api/index.ts');
 
 const WEBSITE = 'https://www.deepseek.com/';
 
-async function fixture({ choice = null, confirm = false, fail } = {}) {
+async function fixture({ choice = null, confirm = false, webview = true, fail } = {}) {
   const calls = [];
   const record = name => async (...args) => {
     calls.push([name, ...structuredClone(args)]);
@@ -16,6 +16,7 @@ async function fixture({ choice = null, confirm = false, fail } = {}) {
   const lx = createLxMock({
     app: { t: key => key },
     host: { info: { formFactor: 'mobile' } },
+    supports: feature => feature === 'webview' && webview,
     control: { exit: record('exit') },
     nav: { go: record('go'), open: (...args) => ({ opened: record('open')(...args) }) },
     openExternal: record('external'),
@@ -42,6 +43,16 @@ test('each website destination opens the page there, and a cancel opens nothing'
     } finally {
       await mounted.unmount();
     }
+  }
+});
+
+test('a website opens outside the app where there is no WebView', async () => {
+  const { mounted, calls } = await fixture({ choice: 'self', webview: false });
+  try {
+    await mounted.actions.openWebsite();
+    assert.deepEqual(calls, [['external', WEBSITE]]);
+  } finally {
+    await mounted.unmount();
   }
 });
 

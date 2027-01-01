@@ -219,6 +219,8 @@ pub(crate) fn release_window(hwnd: HWND) {
     crate::scheme_fade::close(page);
     crate::recovery::forget(page);
     crate::composition::forget(page);
+    crate::cut_out::release(page);
+    crate::layered::release(page);
     crate::uia::window_destroyed(hwnd);
     crate::file_drop::revoke(hwnd);
 }
@@ -300,19 +302,29 @@ pub(crate) fn on_screen(hwnd: isize) -> bool {
     hwnd != 0 && unsafe { IsWindowVisible(HWND(hwnd as *mut _)) }.as_bool()
 }
 
-/// Paint the newest CPU frame now; false when the window cannot show it. A hidden window paints
-/// it as it shows, and `kept` is the answer for that.
-pub(crate) fn repaint(hwnd: isize, kept: bool) -> bool {
+/// Paint the newest CPU frame, or `[x0, y0, x1, y1]` of it, now; false when the window cannot
+/// show it. A hidden window paints it whole as it shows, and `kept` is the answer for that.
+pub(crate) fn repaint(hwnd: isize, area: Option<[u32; 4]>, kept: bool) -> bool {
     if hwnd == 0 {
         return false;
     }
     let hwnd = HWND(hwnd as *mut _);
-    // SAFETY: a window of this thread.
+    let area = area.map(|area| {
+        let [left, top, right, bottom] = area.map(|v| v as i32);
+        RECT {
+            left,
+            top,
+            right,
+            bottom,
+        }
+    });
+    let area = area.as_ref().map(std::ptr::from_ref);
+    // SAFETY: a window of this thread; `area` outlives the call.
     unsafe {
         if !IsWindowVisible(hwnd).as_bool() {
             return kept;
         }
-        let _ = InvalidateRect(Some(hwnd), None, false);
+        let _ = InvalidateRect(Some(hwnd), area, false);
         UpdateWindow(hwnd).as_bool()
     }
 }
@@ -1439,9 +1451,14 @@ fn paint(page: &Page, hwnd: HWND) {
     let mut paint = PAINTSTRUCT::default();
     // SAFETY: Begin/EndPaint pair on this thread's window.
     let dc = unsafe { BeginPaint(hwnd, &mut paint) };
-    {
+    // See-through overlays composite via DirectComposition or `UpdateLayeredWindow`; never paint
+    // an opaque GDI backdrop into them.
+    if !adapter.see_through.load(Ordering::Relaxed) {
         let frame = adapter.cpu_frame.lock().unwrap_or_else(|p| p.into_inner());
+        #[cfg(feature = "gpu")]
         let gpu = adapter.gpu.load(Ordering::Acquire) != 0;
+        #[cfg(not(feature = "gpu"))]
+        let gpu = false;
         draw(dc, paint.rcPaint, frame.as_ref().filter(|_| !gpu), fill);
     }
     // SAFETY: as above.
@@ -1473,13 +1490,20 @@ fn draw(dc: HDC, dirty: RECT, frame: Option<&CpuFrame>, fill: u32) {
                 fill_opaque(dc, &rect, fill);
             }
         }
-        if let Some(frame) = frame {
+        if let Some(frame) = frame
+            && let top = dirty.top.max(0) as u32
+            && let bottom = (dirty.bottom.max(0) as u32).min(frame.height)
+            && top < bottom
+        {
+            // The rows to paint as a bitmap of their own; the DC clips the columns.
+            let rows = bottom - top;
+            let first = top as usize * frame.width as usize * 4;
             let info = BITMAPINFO {
                 bmiHeader: BITMAPINFOHEADER {
                     biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
                     biWidth: frame.width as i32,
                     // Top-down rows.
-                    biHeight: -(frame.height as i32),
+                    biHeight: -(rows as i32),
                     biPlanes: 1,
                     biBitCount: 32,
                     biCompression: BI_RGB.0,
@@ -1490,14 +1514,14 @@ fn draw(dc: HDC, dirty: RECT, frame: Option<&CpuFrame>, fill: u32) {
             SetDIBitsToDevice(
                 dc,
                 0,
-                0,
+                top as i32,
                 frame.width,
-                frame.height,
+                rows,
                 0,
                 0,
                 0,
-                frame.height,
-                frame.bgra.as_ptr().cast(),
+                rows,
+                frame.bgra[first..].as_ptr().cast(),
                 &info,
                 DIB_RGB_COLORS,
             );
@@ -1539,6 +1563,35 @@ fn fill_opaque(dc: HDC, rect: &RECT, color: u32) {
             DIB_RGB_COLORS,
             SRCCOPY,
         );
+    }
+}
+
+#[test]
+fn cpu_frame_commits_before_host_reveal() {
+    use windows::Win32::UI::WindowsAndMessaging::DestroyWindow;
+
+    // SAFETY: both windows belong to this thread. Destroying the parent frees the child.
+    unsafe {
+        let host = CreateWindowExW(
+            WINDOW_EX_STYLE(0),
+            w!("STATIC"),
+            None,
+            WS_POPUP,
+            0,
+            0,
+            64,
+            64,
+            None,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        let child = create(host.0 as isize).unwrap();
+        let committed = repaint(child, None, true);
+        DestroyWindow(host).unwrap();
+        assert!(committed);
+        assert!(!repaint(0, None, true));
     }
 }
 

@@ -13,8 +13,9 @@ categories = ["web-programming", "api-bindings"]
 default = ["standard", "webview"]
 standard = ["js-appservice"]
 # WebView pages (`"renderer": "webview"`), URL surfaces and their bridge. Without it such a page
-# fails to open with a not-supported error and no WebView backend is linked.
-webview = ["dep:lingxia-webview"]
+# fails to open with a not-supported error and no WebView backend (including WebView2 on Windows)
+# is linked.
+webview = ["dep:lingxia-webview", "lingxia-webview/webview2"]
 # Shared automation lower half (target resolution, nav, DOM query script)
 # consumed by the devtool handlers and the lx.automation() JS API.
 automation = []

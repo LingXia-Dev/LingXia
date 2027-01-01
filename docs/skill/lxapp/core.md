@@ -28,8 +28,8 @@ npm install @lingxia/logic@<lingxia-version>
 ```
 
 A WebView lxapp keeps that in `tsconfig.logic.json`; the View has its own config, and the root
-`tsconfig.json` references both. A GPU lxapp has one `tsconfig.json` listing projects the CLI
-generates ([GPU View](./gpu/authoring.md#types-and-build)).
+`tsconfig.json` references both. A View lxapp has one `tsconfig.json` listing projects the CLI
+generates ([View pages](./view/authoring.md#types-and-build)).
 
 ## Finding your way
 
@@ -130,7 +130,7 @@ No lxapp keeps its own copy or offers its own picker.
 
 ## Audio
 
-- Logic plays (`lx.audio`); a GPU View has no `<audio>`: it draws `player.state`
+- Logic plays (`lx.audio`); a View page has no `<audio>`: it draws `player.state`
   (`follow: { audio: player.state }`) and calls play/pause actions.
 - A player made in a shared module without `signal` serves every page; with
   `signal: page.signal` it ends with the page.
@@ -189,5 +189,5 @@ does not say why, `e.reason` does (`'hostUpgradeRequired'`, `'stackFull'`, …):
 ## Logic and native APIs
 
 `lx.*` belongs to Logic. `#[lingxia::native]` routes are called through
-`@lingxia/native` from Logic and from a WebView View; a GPU View reaches them
+`@lingxia/native` from Logic and from a WebView View; a View page reaches them
 through a Logic action. [Native development](../native/development.md).

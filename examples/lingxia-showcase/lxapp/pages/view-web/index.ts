@@ -1,9 +1,12 @@
-import { definePage } from '@lingxia/logic';
+import { definePage, lx } from '@lingxia/logic';
 
 export default definePage({
-  data: {},
+  data: { webview: false },
   setup(page) {
     return {
+      onLoad() {
+        page.set({ webview: lx.supports('webview') });
+      },
     };
   },
 });

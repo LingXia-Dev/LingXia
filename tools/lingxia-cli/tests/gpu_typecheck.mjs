@@ -184,7 +184,7 @@ const viewPackage = JSON.parse(fs.readFileSync(path.join(linkedView, 'package.js
 fs.renameSync(linkedView, `${linkedView}-linked`);
 fs.cpSync(path.join(packages, 'lingxia-view'), linkedView, { recursive: true, filter: file => !/lingxia-view\/(node_modules|tests)(\/|$)/.test(file.replaceAll('\\', '/')) });
 try {
-  const problem = new RegExp(`@lingxia/view ${viewPackage.version.replaceAll('.', '\\.')} is installed, but @liulidesign/core 0\\.0\\.1 needs >=0\\.1\\.0 <0\\.2\\.0 . fix: `);
+  const problem = new RegExp(`@lingxia/view ${viewPackage.version.replaceAll('.', '\\.')} is installed, but @liulidesign/core 0\\.0\\.1 needs >=0\\.1\\.0 <0\\.2\\.0\\. Run there: npm install @liulidesign/core@`);
   refused(problem, 'Liuli built for another View');
   assert.match(run(cli, ['doctor', '--project'], app).output, problem);
 } finally {

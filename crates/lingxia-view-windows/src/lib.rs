@@ -2,6 +2,7 @@
 //! the thread that made it, which must pump messages; every [`Page`] method runs there.
 #![cfg(windows)]
 use lingxia_view::platform::DeviceFacts;
+#[cfg(feature = "gpu")]
 use lingxia_view::renderer::render_thread as render;
 use lingxia_view::session::host::{Failure, ViewHost, ViewWorker};
 use std::cell::{Cell, RefCell};
@@ -23,6 +24,7 @@ mod audio;
 mod clipboard;
 mod composition;
 mod cursors;
+mod cut_out;
 mod dispatch;
 mod environment;
 mod file_drop;
@@ -30,18 +32,21 @@ mod fonts;
 mod ime;
 mod keys;
 mod late;
+mod layered;
 mod overlay;
 #[cfg(test)]
 mod page_tests;
 mod pull;
 mod recovery;
 mod scheme_fade;
+#[cfg(feature = "gpu")]
 mod surface;
 mod text_menu;
 mod touch;
 mod touchpad;
 mod transfer;
 mod uia;
+#[cfg(feature = "gpu")]
 mod video;
 mod view;
 mod vsync;
@@ -53,7 +58,7 @@ pub use adapter::WindowsAdapter;
 pub use dispatch::Dispatcher;
 pub use late::in_callback;
 pub use lingxia_view;
-pub use overlay::{Gone, Overlay, Region, active_window, root_window};
+pub use overlay::{Overlay, Region, active_window, root_window};
 
 thread_local! {
     /// The host thread whose input this page thread shares; 0 for none.
@@ -358,6 +363,17 @@ fn dispatcher_of(hwnd: isize) -> Option<Dispatcher> {
     (pages.iter().find(|p| p.hwnd == hwnd)).map(|p| p.dispatcher)
 }
 
+/// The last GPU attach failed. The next page still tries, unless the renderer's back-off refuses
+/// it; an overlay's window is made for CPU frames, as `UpdateLayeredWindow` rejects a window
+/// created with `WS_EX_NOREDIRECTIONBITMAP`.
+#[cfg(feature = "gpu")]
+static CPU_FALLBACK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(feature = "gpu")]
+pub(crate) fn is_cpu_fallback() -> bool {
+    CPU_FALLBACK.load(Ordering::Acquire)
+}
+
 fn simulation() -> Option<Simulation> {
     SIMULATION.lock().unwrap_or_else(|p| p.into_inner()).clone()
 }
@@ -537,6 +553,9 @@ fn hide_left(hwnd: isize) {
         && !page.visible.get()
     {
         page.show_window(false);
+        if !page.visible.get() {
+            page.release_cpu_buffers();
+        }
     }
 }
 
@@ -575,10 +594,12 @@ pub struct Page {
     parked: Cell<Option<isize>>,
     /// The window is gone (its host destroyed it).
     destroyed: Cell<bool>,
+    #[cfg(feature = "gpu")]
     presenter: Arc<Presenter>,
 }
 
 /// A presenter attach running on the render thread, which must never touch a destroyed window.
+#[cfg(feature = "gpu")]
 #[derive(Default)]
 struct Presenter {
     /// Cleared before the window goes: an attach not yet started skips, one that finishes
@@ -602,12 +623,14 @@ impl Page {
     ) -> Result<Rc<Self>, String> {
         let (width, height) = view::client_size(parent);
         let bounds = [0, 0, width as i32, height as i32];
-        Self::with_window(token, shell, worker, logic, scheme, bounds, || {
+        Self::with_window(token, shell, worker, logic, scheme, bounds, false, || {
             view::create(parent)
         })
     }
 
-    /// A page whose window `create` makes, placed at `[left, top, width, height]`.
+    /// A page whose window `create` makes, placed at `[left, top, width, height]`. `see_through`
+    /// is a window overlay: its frames are clear wherever the page draws nothing.
+    #[allow(clippy::too_many_arguments)]
     fn with_window(
         token: i64,
         shell: Arc<dyn Shell>,
@@ -615,6 +638,7 @@ impl Page {
         logic: bool,
         scheme: Scheme,
         [left, top, width, height]: [i32; 4],
+        see_through: bool,
         create: impl FnOnce() -> Result<isize, String>,
     ) -> Result<Rc<Self>, String> {
         lingxia_view::scene::glass::set_reduce_transparency(environment::reduce_transparency());
@@ -622,11 +646,21 @@ impl Page {
         let dispatcher = Dispatcher::current()?;
         let worker = ViewWorker::shared(worker)?;
         let hwnd = create()?;
+        #[cfg(feature = "gpu")]
         video::install();
         lingxia_view::audio::install_output(audio::open);
         let host = ViewHost::new(WindowsAdapter::new(token, shell, dispatcher), worker, logic);
         let _ = host.adapter().host.set(host.downgrade());
         host.adapter().hwnd.store(hwnd, Ordering::Release);
+        // Known before the bounds are: they attach the window to what draws it.
+        host.adapter()
+            .see_through
+            .store(see_through, Ordering::Relaxed);
+        #[cfg(feature = "gpu")]
+        if see_through && overlay::composited(hwnd) {
+            *(host.adapter().target.lock()).unwrap_or_else(|p| p.into_inner()) =
+                lingxia_view::renderer::surfaces::Target::Waiting;
+        }
         let page = Rc::new(Self {
             host,
             hwnd,
@@ -648,6 +682,7 @@ impl Page {
             left_with_window: Cell::new(false),
             parked: Cell::new(None),
             destroyed: Cell::new(false),
+            #[cfg(feature = "gpu")]
             presenter: Arc::new(Presenter {
                 alive: true.into(),
                 ..Default::default()
@@ -665,15 +700,6 @@ impl Page {
         page.set_bounds(left, top, width, height, [0; 4]);
         page.arrive();
         Ok(page)
-    }
-
-    /// A window overlay: frames are clear wherever the page draws nothing. Before `load`.
-    pub fn set_see_through(&self) {
-        let adapter = self.host.adapter();
-        adapter.see_through.store(true, Ordering::Relaxed);
-        // Frames wait for the GPU presenter: a see-through window cannot show CPU frames.
-        *adapter.target.lock().unwrap_or_else(|p| p.into_inner()) =
-            lingxia_view::renderer::surfaces::Target::Waiting;
     }
 
     pub fn host(&self) -> &ViewHost<WindowsAdapter> {
@@ -770,6 +796,29 @@ impl Page {
         }
     }
 
+    /// Drops cached CPU pixel buffers (GDI frame, layered DIB, and raster scratch) when hidden
+    /// or destroyed so idle/background windows hold minimal RAM.
+    pub(crate) fn release_cpu_buffers(&self) {
+        let adapter = self.host.adapter();
+        *adapter.cpu_frame.lock().unwrap_or_else(|p| p.into_inner()) = None;
+        if adapter.draws_on_cpu() {
+            // The window shows nothing until the next frame, as before the first.
+            self.presented_once.set(false);
+        }
+        layered::release(self.hwnd);
+        cut_out::release(self.hwnd);
+        adapter.following.lose();
+        adapter.scratch.release();
+    }
+
+    /// A hidden page still draws the frame it returns to, whose pixels nobody sees.
+    pub(crate) fn release_hidden_frame(&self) {
+        // SAFETY: a query on this thread's window.
+        if !self.visible.get() && !unsafe { IsWindowVisible(self.window()) }.as_bool() {
+            self.release_cpu_buffers();
+        }
+    }
+
     fn show_window(&self, shown: bool) {
         // SAFETY: this thread's window.
         unsafe {
@@ -828,7 +877,10 @@ impl Page {
     /// for the window's present geometry count, and the first of those may have been drawn
     /// hidden.
     pub(crate) fn presented(&self, width: u32, height: u32, scale: f32) {
-        self.presented_once.set(true);
+        // A hidden page's CPU frame is let go of as soon as it is drawn.
+        if self.visible.get() || !self.host.adapter().draws_on_cpu() {
+            self.presented_once.set(true);
+        }
         if !self.settling.get() || !self.visible.get() {
             if !self.clipped.get() {
                 self.mark_shown(true);
@@ -864,21 +916,7 @@ impl Page {
         // A page that never presented keeps its one-pixel clip over the outgoing page: its
         // window would show a blank surface. Its first frame or its recovery panel settles it.
         if hold && !self.presented_once.get() {
-            log::warn!(target: "lingxia_view", "first frame overdue: the outgoing page stays");
-            // Past the host's slow-load notice, a page that shows nothing still comes forward.
-            let (epoch, hwnd) = (self.settle_epoch.get(), self.hwnd);
-            self.host.adapter().dispatcher.post_after(
-                OVERDUE_LIMIT,
-                Box::new(move || {
-                    if let Some(page) = view::page_for(hwnd)
-                        && page.settle_epoch.get() == epoch
-                    {
-                        log::warn!(target: "lingxia_view", "page shown with no frame after {OVERDUE_LIMIT:?}");
-                        page.settled();
-                    }
-                }),
-            );
-            return;
+            return self.overdue();
         }
         if hold || self.settle_presents.get() >= 2 {
             if hold {
@@ -896,6 +934,28 @@ impl Page {
                 if let Some(page) = view::page_for(hwnd)
                     && page.settle_epoch.get() == epoch
                 {
+                    if page.presented_once.get() {
+                        page.settled();
+                    } else {
+                        page.overdue();
+                    }
+                }
+            }),
+        );
+    }
+
+    /// The page has nothing to show yet, and the outgoing one stays until it does.
+    fn overdue(&self) {
+        log::warn!(target: "lingxia_view", "first frame overdue: the outgoing page stays");
+        // Past the host's slow-load notice, a page that shows nothing still comes forward.
+        let (epoch, hwnd) = (self.settle_epoch.get(), self.hwnd);
+        self.host.adapter().dispatcher.post_after(
+            OVERDUE_LIMIT,
+            Box::new(move || {
+                if let Some(page) = view::page_for(hwnd)
+                    && page.settle_epoch.get() == epoch
+                {
+                    log::warn!(target: "lingxia_view", "page shown with no frame after {OVERDUE_LIMIT:?}");
                     page.settled();
                 }
             }),
@@ -1033,6 +1093,7 @@ impl Page {
             self.parked.set(None);
             // SAFETY: this thread's window.
             let _ = unsafe { ShowWindow(self.window(), SW_HIDE) };
+            self.release_cpu_buffers();
         }
         self.set_parent(parent);
     }
@@ -1049,7 +1110,7 @@ impl Page {
             unsafe { IsWindowVisible(GetAncestor(self.window(), GA_ROOT)) }.as_bool();
         let was_visible = self.root_visible.replace(root_visible);
         if root_visible && !was_visible {
-            let _ = view::repaint(self.hwnd, false);
+            let _ = view::repaint(self.hwnd, None, false);
             composition::commit(self.hwnd);
             self.host.redraw();
         }
@@ -1332,13 +1393,21 @@ impl Page {
 
     /// Bind the content window to a presenter on the render thread; frames wait for it, then
     /// use the CPU when it fails.
+    #[cfg(feature = "gpu")]
     fn attach(&self, width: u32, height: u32) {
         use lingxia_view::renderer::gpu::SurfaceSource;
         use lingxia_view::renderer::surfaces::{self, Target};
         let adapter = self.host.adapter();
+        // DirectComposition does not show in a window made for `UpdateLayeredWindow`.
+        if adapter.see_through.load(Ordering::Relaxed) && !overlay::composited(self.hwnd) {
+            *adapter.target.lock().unwrap_or_else(|p| p.into_inner()) = Target::Unavailable;
+            self.host.surface_attached();
+            return;
+        }
         let Some(window) = surface::Hwnd::new(self.hwnd) else {
             return;
         };
+        let hwnd = self.hwnd;
         let tree = composition::tree(self.hwnd);
         let existing = adapter.gpu.load(Ordering::Acquire);
         *adapter.target.lock().unwrap_or_else(|p| p.into_inner()) = Target::Waiting;
@@ -1382,81 +1451,107 @@ impl Page {
             dispatcher.post(Box::new(move || {
                 let Some(host) = host.upgrade() else { return };
                 let adapter = host.adapter();
-                if let Err(error) = &attached
-                    && adapter.see_through.load(Ordering::Relaxed)
-                {
-                    overlay::gpu_unavailable(adapter.hwnd.load(Ordering::Acquire), error);
-                    return;
-                }
                 let target = surfaces::landed(&adapter.gpu, &attached);
                 match attached {
                     Ok(id) => {
+                        // Pixels `environment` prepared for CPU frames go unused.
+                        if CPU_FALLBACK.swap(false, Ordering::AcqRel) {
+                            adapter.scratch.release();
+                        }
                         let (record, backend) = surfaces::describe(id).unwrap_or_default();
                         adapter::log(&format!(
                             "backend={backend} surface={id} attachMs={ms} adapter={record}"
                         ));
                     }
                     Err(error) => {
+                        CPU_FALLBACK.store(true, Ordering::Release);
                         adapter::log(&format!("GPU unavailable; using CPU renderer: {error}"));
+                        if adapter.see_through.load(Ordering::Relaxed) {
+                            overlay::reset(hwnd);
+                        }
                     }
                 }
                 *adapter.target.lock().unwrap_or_else(|p| p.into_inner()) = target;
-                host.surface_changed();
+                host.surface_attached();
             }));
         });
     }
 
+    #[cfg(not(feature = "gpu"))]
+    fn attach(&self, _width: u32, _height: u32) {
+        adapter::log("GPU disabled at build time; using CPU renderer");
+        self.host.surface_attached();
+    }
+
+    #[cfg(feature = "gpu")]
     fn gpu(&self) -> u64 {
         self.host.adapter().gpu.load(Ordering::Acquire)
     }
 
-    /// The newest GPU frame: width, height and straight RGBA rows; `None` on the CPU path.
+    /// The newest frame: width, height and straight RGBA rows, from GPU or CPU scratch.
     fn readback(&self) -> Result<Option<(u32, u32, Vec<u8>)>, String> {
-        let id = self.gpu();
-        if id == 0 {
-            return Ok(None);
+        #[cfg(feature = "gpu")]
+        {
+            let id = self.gpu();
+            if id != 0 {
+                return run_pumping(CAPTURE_LIMIT, move || {
+                    lingxia_view::renderer::surfaces::readback(id)
+                })
+                .ok_or("VIEW_SURFACE: the render thread did not answer")?;
+            }
         }
-        run_pumping(CAPTURE_LIMIT, move || {
-            lingxia_view::renderer::surfaces::readback(id)
-        })
-        .ok_or("VIEW_SURFACE: the render thread did not answer")?
+        Ok(lingxia_view::renderer::cpu::PageScratch::frame(
+            self.host.adapter().scratch.id(),
+        ))
     }
 
-    /// The newest GPU frame as straight RGBA rows; `None` on the CPU path.
+    /// The newest frame as straight RGBA rows, from GPU or CPU scratch.
     pub fn capture_rgba(&self) -> Result<Option<(u32, u32, Vec<u8>)>, String> {
-        let id = self.gpu();
-        if id == 0 {
-            return Ok(None);
+        #[cfg(feature = "gpu")]
+        {
+            let id = self.gpu();
+            if id != 0 {
+                return run_pumping(CAPTURE_LIMIT, move || {
+                    lingxia_view::renderer::surfaces::capture(id)
+                })
+                .ok_or("VIEW_SURFACE: the render thread did not answer")?;
+            }
         }
-        run_pumping(CAPTURE_LIMIT, move || {
-            lingxia_view::renderer::surfaces::capture(id)
-        })
-        .ok_or("VIEW_SURFACE: the render thread did not answer")?
+        Ok(lingxia_view::renderer::cpu::PageScratch::capture(
+            self.host.adapter().scratch.id(),
+        ))
     }
 
-    /// The newest GPU frame as a PNG; `None` on the CPU path.
+    /// The newest frame as a PNG, from GPU or CPU scratch.
     pub fn screenshot_png(&self) -> Result<Option<Vec<u8>>, String> {
-        let id = self.gpu();
-        if id == 0 {
-            return Ok(None);
+        #[cfg(feature = "gpu")]
+        {
+            let id = self.gpu();
+            if id != 0 {
+                return run_pumping(CAPTURE_LIMIT, move || {
+                    lingxia_view::renderer::surfaces::screenshot_png(id)
+                })
+                .ok_or("VIEW_SURFACE: the render thread did not answer")?;
+            }
         }
-        run_pumping(CAPTURE_LIMIT, move || {
-            lingxia_view::renderer::surfaces::screenshot_png(id)
-        })
-        .ok_or("VIEW_SURFACE: the render thread did not answer")?
+        lingxia_view::renderer::cpu::PageScratch::screenshot_png(self.host.adapter().scratch.id())
     }
 
     /// Hidden: the presenter drops its render targets; the surface keeps its last frame.
     pub fn trim_surface(&self) {
-        let id = self.gpu();
-        if id != 0 {
-            lingxia_view::renderer::beneath::trim(id, move || {
-                render::run(move || lingxia_view::renderer::surfaces::trim(id));
-            });
+        #[cfg(feature = "gpu")]
+        {
+            let id = self.gpu();
+            if id != 0 {
+                lingxia_view::renderer::beneath::trim(id, move || {
+                    render::run(move || lingxia_view::renderer::surfaces::trim(id));
+                });
+            }
         }
     }
 
     /// No attach runs against the window from now on.
+    #[cfg(feature = "gpu")]
     fn retire_presenter(&self) {
         self.presenter.alive.store(false, Ordering::Release);
         pump_until(
@@ -1466,6 +1561,7 @@ impl Page {
     }
 
     /// Release the presenter bound to the window; the window must still exist.
+    #[cfg(feature = "gpu")]
     fn release_surface(&self) {
         let current = self.host.adapter().gpu.swap(0, Ordering::AcqRel);
         let last = self.presenter.surface.swap(0, Ordering::AcqRel);
@@ -1492,20 +1588,26 @@ impl Page {
         self.mark_shown(false);
         leaving().retain(|(page, _)| *page != self.hwnd);
         view::unregister(self.hwnd);
-        self.retire_presenter();
-        *self
-            .host
-            .adapter()
-            .target
-            .lock()
-            .unwrap_or_else(|p| p.into_inner()) = lingxia_view::renderer::surfaces::Target::Waiting;
-        self.release_surface();
+        self.release_cpu_buffers();
+        #[cfg(feature = "gpu")]
+        {
+            self.retire_presenter();
+            *self
+                .host
+                .adapter()
+                .target
+                .lock()
+                .unwrap_or_else(|p| p.into_inner()) =
+                lingxia_view::renderer::surfaces::Target::Waiting;
+            self.release_surface();
+        }
         self.host.surface_lost();
     }
 }
 
 /// Pumps this thread's messages until `done`, at most `limit`: GPU work on the render thread
 /// (creating a swap chain, presenting) can wait on the window's thread. Whether `done` held.
+#[cfg(any(feature = "gpu", test))]
 fn pump_until(mut done: impl FnMut() -> bool, limit: std::time::Duration) -> bool {
     use windows::Win32::UI::WindowsAndMessaging::{
         DispatchMessageW, MSG, PM_REMOVE, PeekMessageW, PostQuitMessage, TranslateMessage, WM_QUIT,
@@ -1535,10 +1637,12 @@ fn pump_until(mut done: impl FnMut() -> bool, limit: std::time::Duration) -> boo
 }
 
 /// How long a page's thread waits for a frame capture on the render thread.
+#[cfg(feature = "gpu")]
 const CAPTURE_LIMIT: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// Runs `task` on the render thread ahead of queued work, pumping this thread's messages while
 /// it waits: `None` past `limit`, the task still queued or running.
+#[cfg(feature = "gpu")]
 fn run_pumping<T: Send + 'static>(
     limit: std::time::Duration,
     task: impl FnOnce() -> T + Send + 'static,
@@ -1576,10 +1680,14 @@ impl Drop for Page {
         vsync::cancel(self.host.adapter().fling_key());
         self.host.dispose();
         // The presenter's swap chain is bound to the window: release it first.
-        self.retire_presenter();
-        self.release_surface();
+        #[cfg(feature = "gpu")]
+        {
+            self.retire_presenter();
+            self.release_surface();
+        }
         if !self.destroyed.get() {
-            // Its own `WM_DESTROY` no longer finds this page.
+            // Unregistered above, the window reaches no page with its `WM_DESTROY`.
+            self.release_cpu_buffers();
             view::release_window(self.window());
             // SAFETY: this thread's window, destroyed once.
             let _ = unsafe { DestroyWindow(self.window()) };

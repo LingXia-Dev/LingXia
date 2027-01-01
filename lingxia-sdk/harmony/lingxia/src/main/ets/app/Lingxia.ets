@@ -31,6 +31,7 @@ import {
   getPageOrientation,
   getAppCapabilities,
   getDisplayLanguage as getRuntimeDisplayLanguage,
+  isWebViewSupported,
   shouldEnableWebViewDebugging,
   onHostAppearanceChanged,
   onMemoryPressure,
@@ -196,19 +197,21 @@ export class Lingxia {
 
     const callbackFunction = getNativeCallbackFunction();
 
-    // Register custom schemes BEFORE WebEngine initialization
-    const schemesRegistered: boolean = registerCustomSchemes();
-    if (!schemesRegistered) {
-      LxLog.e(TAG, 'Failed to register custom schemes');
-      return;
-    }
+    if (isWebViewSupported()) {
+      // Register custom schemes BEFORE WebEngine initialization
+      const schemesRegistered: boolean = registerCustomSchemes();
+      if (!schemesRegistered) {
+        LxLog.e(TAG, 'Failed to register custom schemes');
+        return;
+      }
 
-    // ArkWeb can reuse a closing sheet's renderer for its replacement just
-    // before fast shutdown, terminating the new page too. Isolate each Web.
-    if (Lingxia.renderProcessMode !== null) {
-      webview.WebviewController.setRenderProcessMode(Lingxia.renderProcessMode);
+      // ArkWeb can reuse a closing sheet's renderer for its replacement just
+      // before fast shutdown, terminating the new page too. Isolate each Web.
+      if (Lingxia.renderProcessMode !== null) {
+        webview.WebviewController.setRenderProcessMode(Lingxia.renderProcessMode);
+      }
+      webview.WebviewController.initializeWebEngine();
     }
-    webview.WebviewController.initializeWebEngine();
 
     hilog.info(DOMAIN, TAG, `Calling lingxiaInit with callback and file system paths (FIRST AND ONLY TIME)`);
 
@@ -232,7 +235,7 @@ export class Lingxia {
       hilog.info(DOMAIN, TAG, `Lingxia initialized successfully with home app: ${appId}`);
       LxApp.setHomeAppId(appId);
       Lingxia.capabilities = getAppCapabilities();
-      if (shouldEnableWebViewDebugging()) {
+      if (isWebViewSupported() && shouldEnableWebViewDebugging()) {
         webview.WebviewController.setWebDebuggingAccess(true);
       }
       Lingxia.observeHostAppearance(appContext);

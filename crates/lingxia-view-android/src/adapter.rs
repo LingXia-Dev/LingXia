@@ -587,7 +587,9 @@ fn rasterize(host: &WeakViewHost<AndroidAdapter>, display: DisplayList, generati
     let (epoch, mut scratch) = host.adapter().scratch.take();
     let boxes = lingxia_view::renderer::video::layer_boxes(&display);
     // A page shown again with nothing new: its window still shows this frame.
-    if host.adapter().window_current.load(Ordering::Acquire) && scratch.unchanged(&display) {
+    if host.adapter().window_current.load(Ordering::Acquire)
+        && scratch.unchanged_since_release(&display)
+    {
         host.adapter().scratch.put(epoch, scratch);
         return finish(&host, generation, true, boxes);
     }
@@ -605,6 +607,14 @@ fn rasterize(host: &WeakViewHost<AndroidAdapter>, display: DisplayList, generati
     let (width, height) = (frame.pixels.width(), frame.pixels.height());
     let damage = frame.damage;
     let mut pixels = frame.pixels;
+    // Nothing changed, and the window shows the frame before.
+    if damage.is_some_and(|[x0, y0, x1, y1]| x0 >= x1 || y0 >= y1)
+        && host.adapter().window_current.load(Ordering::Acquire)
+    {
+        scratch.recycle(pixels);
+        host.adapter().scratch.put(epoch, scratch);
+        return finish(&host, generation, true, boxes);
+    }
     let bytes = pixels.data_as_u8_slice_mut();
     let presented = host.adapter().java(|env, platform| {
         #[cfg(target_os = "android")]
@@ -624,11 +634,6 @@ fn rasterize(host: &WeakViewHost<AndroidAdapter>, display: DisplayList, generati
                 return Ok(false);
             }
             let change = damage.filter(|_| shown_before);
-            // Nothing changed: the window already shows this frame.
-            if change.is_some_and(|[x0, y0, x1, y1]| x0 >= x1 || y0 >= y1) {
-                host.adapter().window_current.store(true, Ordering::Release);
-                return Ok(true);
-            }
             let mut kept = host
                 .adapter()
                 .kept
@@ -1412,19 +1417,6 @@ impl HostEvents for AndroidAdapter {
     }
 
     fn sync_webviews(&self, mounts: &[lingxia_view::scene::webview::WebViewMount]) {
-        // A page on the CPU by design draws its web views from pictures Java captures; one
-        // whose GPU attach failed has no such capture.
-        if self.target() == Target::Unavailable
-            && super::gpu_enabled()
-            && let Some(host) = self.host.get().and_then(WeakViewHost::upgrade)
-        {
-            host.refuse_webviews(
-                mounts,
-                lingxia_view::WebViewFailure::Unsupported,
-                "GPU composition is unavailable on this device",
-            );
-            return;
-        }
         if let Some(listener) = STATE_LISTENER.get().filter(|_| self.owner != 0) {
             listener.sync_webviews(self.owner, mounts);
         }
@@ -1432,7 +1424,7 @@ impl HostEvents for AndroidAdapter {
 
     fn picture_webviews(&self, web_ids: &[String], scale: f32) {
         // A GPU page draws its web views from their capture textures instead.
-        if super::gpu_enabled() || web_ids.is_empty() {
+        if self.target() != Target::Unavailable || web_ids.is_empty() {
             return;
         }
         let ids = web_ids.join("\n");

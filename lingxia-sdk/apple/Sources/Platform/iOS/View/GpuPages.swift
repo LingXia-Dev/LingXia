@@ -97,8 +97,22 @@ final class GpuPageView: UIView {
     /// Static-text selection handles and the one a finger holds (end, grab offset).
     var handleLayer: CAShapeLayer?
     var handleGrab: (which: Int32, dx: CGFloat, dy: CGFloat)?
+    #if !LINGXIA_NO_WEBVIEW
     let webContainer: GpuWebViewContainer
+    private var hasWebViews: Bool { webContainer.hasActiveMounts }
+    private var accessibleWebViews: [Any] { webContainer.accessibleWebViews }
+    #else
+    private var hasWebViews: Bool { false }
+    private var accessibleWebViews: [Any] { [] }
+    #endif
     let metalView = GpuMetalSurfaceView()
+    private lazy var cpuPresenter = GpuCpuSurfacePresenter()
+    /// Set when a hidden overlay clears its CPU surfaces so re-showing forces a redraw.
+    private var cpuNeedsRedraw = false
+    /// The layer's CPU frame is gone, and the next has not come yet.
+    private var cpuFrameLost = false
+    /// The layer shows a `CGImage` of a CPU frame `cpuPresenter` could not take.
+    private var showsCpuImage = false
     /// The colours the page asks its host to paint around it; nil before its first frame.
     var hostChrome: GpuHostChrome? {
         didSet {
@@ -117,7 +131,7 @@ final class GpuPageView: UIView {
             isOpaque = !seeThrough
             backgroundColor = seeThrough ? .clear : nil
             layer.backgroundColor = seeThrough ? nil : hostChrome?.canvas.cgColor
-            syncOpacity(hasWeb: webContainer.hasActiveMounts)
+            syncOpacity(hasWeb: hasWebViews)
         }
     }
 
@@ -128,7 +142,7 @@ final class GpuPageView: UIView {
 
     override var accessibilityElements: [Any]? {
         get {
-            let base = semantics.list + webContainer.accessibleWebViews
+            let base = semantics.list + accessibleWebViews
             guard let panel = recoveryPanel else { return base }
             return recoveryCovers ? [panel] : base + [panel]
         }
@@ -141,10 +155,14 @@ final class GpuPageView: UIView {
 
     init(token: Int64) {
         self.token = token
+        #if !LINGXIA_NO_WEBVIEW
         self.webContainer = GpuWebViewContainer(token: token)
+        #endif
         super.init(frame: .zero)
         isOpaque = true
+        #if !LINGXIA_NO_WEBVIEW
         addSubview(webContainer)
+        #endif
         addSubview(metalView)
         addSubview(textInput)
         let center = NotificationCenter.default
@@ -179,7 +197,8 @@ final class GpuPageView: UIView {
 
     /// The web view under `point` that would hand a drag of `translation` to the page.
     fileprivate func handsOff(at point: CGPoint, translation: CGPoint) -> Bool {
-        guard webContainer.hasActiveMounts, !gpuPageInputBlocked(token) else { return false }
+        #if !LINGXIA_NO_WEBVIEW
+        guard hasWebViews, !gpuPageInputBlocked(token) else { return false }
         let webId = gpuPageWebViewAt(token, Float(point.x), Float(point.y)).toString()
         guard !webId.isEmpty, !webContainer.handlesDrags(webId),
               let scroll = webContainer.webView(for: webId)?.scrollView else { return false }
@@ -198,6 +217,9 @@ final class GpuPageView: UIView {
             ? offset.x > -inset.left + 0.5
             : offset.x + bounds.width < size.width + inset.right - 0.5
         return !scrolls
+        #else
+        return false
+        #endif
     }
 
     @objc private func webHandedOff(_ pan: UIPanGestureRecognizer) {
@@ -232,9 +254,10 @@ final class GpuPageView: UIView {
     }
 
     @objc private func suspend() {
-        guard attached else { return }
         // Back from the background, the page shows this until its new surface presents.
-        if window != nil, cover == nil { cover = makeCover(over: metalView.layer) }
+        if attached, window != nil { coverWithLastFrame() }
+        cpuPresenter.setHidden(true)
+        guard attached else { return }
         coverArmed = false
         attached = false
         gpuPageSuspend(token)
@@ -243,10 +266,20 @@ final class GpuPageView: UIView {
     /// Left the window: keep the surface, trimmed, under a snapshot of the last frame. The
     /// retention policy releases it if the page is not kept.
     private func park() {
-        guard attached else { return }
-        if cover == nil { cover = makeCover(over: metalView.layer) }
+        guard attached else {
+            cpuPresenter.setHidden(true)
+            return
+        }
+        coverWithLastFrame()
         coverArmed = false
+        cpuPresenter.setHidden(true)
         gpuPageTrim(token)
+    }
+
+    /// A page of CPU frames needs no copy: its layer keeps the last one.
+    private func coverWithLastFrame() {
+        guard cover == nil, !cpuPresenter.hasPresented else { return }
+        cover = makeCover(over: metalView.layer)
     }
 
     /// Back on screen with a cover: the next frame at the current size takes its place.
@@ -272,7 +305,7 @@ final class GpuPageView: UIView {
     func reveal(then: @escaping @MainActor () -> Void) {
         onRevealed = then
         // The core may answer at once, re-entering `revealed` from this call.
-        gpuPageReveal(token, true)
+        gpuPageReveal(token, !cpuFrameLost)
     }
 
     func revealed() {
@@ -287,12 +320,41 @@ final class GpuPageView: UIView {
         onRevealed = nil
     }
 
-    /// Off screen and not kept: drop the layer's drawables; the next attach sizes the layer
-    /// again. Setting `contents` on a CAMetalLayer stops it showing presented drawables.
+    /// Releases the CPU frame the layer shows; false when it shows none. A CAMetalLayer whose
+    /// `contents` were set stops showing presented drawables, so on the GPU it is not touched.
+    @discardableResult
+    func clearCpuContents() -> Bool {
+        guard cpuPresenter.hasPresented || showsCpuImage else { return false }
+        cpuNeedsRedraw = true
+        cpuPresenter.release(layer: metalView.layer)
+        if showsCpuImage {
+            showsCpuImage = false
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            metalView.layer.contents = nil
+            CATransaction.commit()
+        }
+        return true
+    }
+
+    func redrawCpuIfNeeded() {
+        guard cpuNeedsRedraw else { return }
+        loseCpuFrame()
+    }
+
+    private func loseCpuFrame() {
+        cpuNeedsRedraw = false
+        cpuFrameLost = true
+        gpuPageFrameLost(token)
+    }
+
+    /// Off screen and not kept: drop the layer's drawables (or CPU `CGImage`); the next attach
+    /// sizes the layer again.
     func releaseSurface() {
         guard window == nil, let layer = metalView.layer as? CAMetalLayer else { return }
         suspend()
         uncover()
+        clearCpuContents()
         layer.drawableSize = CGSize(width: 1, height: 1)
     }
 
@@ -328,6 +390,9 @@ final class GpuPageView: UIView {
     }
 
     @objc private func resume() {
+        if window != nil, !isHidden, cpuPresenter.setHidden(false), cover == nil {
+            loseCpuFrame()
+        }
         report()
     }
 
@@ -343,7 +408,9 @@ final class GpuPageView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        #if !LINGXIA_NO_WEBVIEW
         webContainer.frame = bounds
+        #endif
         metalView.frame = bounds
         cover?.frame = metalView.layer.bounds
         report()
@@ -359,18 +426,24 @@ final class GpuPageView: UIView {
            let hit = panel.hitTest(convert(point, to: panel), with: event) {
             return hit
         }
-        if webContainer.hasActiveMounts, !gpuPageInputBlocked(token) {
+        #if !LINGXIA_NO_WEBVIEW
+        if hasWebViews, !gpuPageInputBlocked(token) {
             let webId = gpuPageWebViewAt(token, Float(point.x), Float(point.y)).toString()
             if !webId.isEmpty, let wv = webContainer.webView(for: webId) {
                 let local = convert(point, to: wv)
                 return wv.hitTest(local, with: event) ?? wv
             }
         }
+        #endif
         return self
     }
 
     func syncWebViews(_ json: String) {
+        #if !LINGXIA_NO_WEBVIEW
         let hasWeb = webContainer.sync(json: json)
+        #else
+        let hasWeb = false
+        #endif
         syncOpacity(hasWeb: hasWeb)
         // A frame with web views presents in the main thread's transaction, with their moves.
         (metalView.layer as? CAMetalLayer)?.presentsWithTransaction = hasWeb
@@ -429,7 +502,11 @@ final class GpuPageView: UIView {
             if pending { gpuPageVsync(token) }
         }
         report()
-        gpuPageSetVisible(token, window != nil && !isHidden)
+        let visible = window != nil && !isHidden
+        gpuPageSetVisible(token, visible)
+        if visible, cpuPresenter.setHidden(false), cover == nil {
+            loseCpuFrame()
+        }
         armCover()
     }
 
@@ -1344,17 +1421,38 @@ final class GpuPageView: UIView {
         highlight.update(rects: rects, argb: argb, ringWidth: width)
     }
 
-    func show(pixels: UnsafeRawPointer, length: Int, width: Int, height: Int) -> Bool {
+    /// `pixels` are `area` of a `width` × `height` frame, see `GpuCpuSurfacePresenter.present`.
+    func show(
+        pixels: UnsafeRawPointer, length: Int, area: GpuCpuSurfacePresenter.Area,
+        width: Int, height: Int
+    ) -> Bool {
+        let layer = metalView.layer
+        layer.contentsScale = window?.screen.scale ?? UIScreen.main.scale
+        if cpuPresenter.present(
+            pixels: pixels, length: length, area: area, width: width, height: height, on: layer)
+        {
+            cpuNeedsRedraw = false
+            cpuFrameLost = false
+            showsCpuImage = false
+            // A page off screen still draws the frame it returns to.
+            if window == nil || isHidden { cpuPresenter.setHidden(true) }
+            return true
+        }
+        // A partial frame is not a picture by itself.
         guard width > 0, height > 0, length == width * height * 4,
               let provider = CGDataProvider(data: Data(bytes: pixels, count: length) as CFData),
               let image = CGImage(
                   width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
                   bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                  bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                  bitmapInfo: CGBitmapInfo(
+                      rawValue: CGBitmapInfo.byteOrder32Little.rawValue
+                          | CGImageAlphaInfo.premultipliedFirst.rawValue),
                   provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
         else { return false }
-        metalView.layer.contentsScale = window?.screen.scale ?? UIScreen.main.scale
-        metalView.layer.contents = image
+        layer.contents = image
+        showsCpuImage = true
+        cpuNeedsRedraw = false
+        cpuFrameLost = false
         return true
     }
 }
@@ -1419,12 +1517,18 @@ public enum GpuPages {
         return view
     }
 
-    static func presentPixels(token: Int64, pixels: UInt, length: UInt, width: UInt32, height: UInt32) -> Bool {
+    static func presentPixels(
+        token: Int64, pixels: UInt, length: UInt,
+        x0: UInt32, y0: UInt32, x1: UInt32, y1: UInt32, width: UInt32, height: UInt32
+    ) -> Bool {
         MainActor.assumeIsolated {
             guard let view = views[token], let pointer = UnsafeRawPointer(bitPattern: pixels) else {
                 return false
             }
-            return view.show(pixels: pointer, length: Int(length), width: Int(width), height: Int(height))
+            return view.show(
+                pixels: pointer, length: Int(length),
+                area: .init(x0: Int(x0), y0: Int(y0), x1: Int(x1), y1: Int(y1)),
+                width: Int(width), height: Int(height))
         }
     }
 
@@ -1604,16 +1708,21 @@ public enum GpuPages {
         let ids = (try? JSONDecoder().decode([String].self, from: Data(web_ids.toString().utf8))) ?? []
         MainActor.assumeIsolated {
             guard let view = views[token] else { return }
+            #if !LINGXIA_NO_WEBVIEW
             view.webContainer.picture(ids, scale: CGFloat(scale), backing: view.window?.screen.scale ?? UIScreen.main.scale)
+            #endif
         }
     }
 
     static func dispose(token: Int64) {
         MainActor.assumeIsolated {
             guard let view = views.removeValue(forKey: token) else { return }
+            #if !LINGXIA_NO_WEBVIEW
             view.webContainer.clearAll()
+            #endif
             view.pullToRefresh = nil
             view.removeFromSuperview()
+            view.releaseSurface()
         }
     }
 

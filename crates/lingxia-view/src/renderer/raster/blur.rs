@@ -44,21 +44,49 @@ pub(crate) fn box_blur(px: &mut [Px], w: usize, h: usize, sigma: f32, scratch: &
     if super::exact::held() {
         return super::exact::gaussian(px, w, h, sigma);
     }
+    passes(
+        px,
+        w,
+        h,
+        [boxes(sigma); 2],
+        super::rows_per_piece(h),
+        scratch,
+    );
+}
+
+/// Widest deviation [`blur_axes`] takes: it keeps a pass's sums within `u32`.
+const MAX_SIGMA: f32 = 16384.0;
+
+/// [`box_blur`] with a standard deviation for each axis, on the calling thread alone: an image
+/// decodes beside the frames, which want the raster threads.
+pub(crate) fn blur_axes(px: &mut [Px], w: usize, h: usize, sigma: [f32; 2]) {
+    let sizes = sigma.map(|sigma| boxes(sigma.min(MAX_SIGMA)));
+    passes(px, w, h, sizes, h, &mut Vec::new());
+}
+
+/// Three passes of boxes `[across, down]` wide, shared out `rows` rows at a time.
+fn passes(
+    px: &mut [Px],
+    w: usize,
+    h: usize,
+    [across, down]: [[usize; 3]; 2],
+    rows: usize,
+    scratch: &mut Vec<Px>,
+) {
     scratch.clear();
     scratch.resize(w * h, [0; 4]);
-    for size in boxes(sigma) {
-        let radius = (size - 1) / 2;
-        if radius == 0 {
+    for radii in across.into_iter().zip(down) {
+        let (across, down) = ((radii.0 - 1) / 2, (radii.1 - 1) / 2);
+        if across == 0 && down == 0 {
             continue;
         }
-        let rows = super::rows_per_piece(h) * w;
         let source: &[Px] = px;
-        super::in_chunks(scratch, rows, w * h, &|piece, dst| {
-            horizontal(&source[piece * rows..][..dst.len()], dst, w, radius);
+        super::in_chunks(scratch, rows * w, w * h, &|piece, dst| {
+            horizontal(&source[piece * rows * w..][..dst.len()], dst, w, across);
         });
         let source: &[Px] = scratch;
-        super::in_chunks(px, rows, w * h, &|piece, dst| {
-            vertical(source, dst, w, h, radius, piece * rows / w);
+        super::in_chunks(px, rows * w, w * h, &|piece, dst| {
+            vertical(source, dst, w, h, down, piece * rows);
         });
     }
 }
@@ -182,23 +210,31 @@ pub(crate) fn downsample(
     sw: usize,
     sh: usize,
 ) -> Vec<Px> {
+    debug_assert!(factor <= 8 && w.div_ceil(factor) == sw && h.div_ceil(factor) == sh);
     let mut out = vec![[0u8; 4]; sw * sh];
-    for sy in 0..sh {
-        let (y0, y1) = (sy * factor, ((sy + 1) * factor).min(h));
-        for sx in 0..sw {
-            let (x0, x1) = (sx * factor, ((sx + 1) * factor).min(w));
-            let mut sum = [0u32; 4];
-            for y in y0..y1 {
-                for p in &px[y * w + x0..y * w + x1] {
-                    for c in 0..4 {
-                        sum[c] += u32::from(p[c]);
+    let per = super::rows_per_piece(sh);
+    super::in_chunks(&mut out, per * sw, w * h, &|piece, out| {
+        // Channels summed two to a word, 16 bits apiece: at most 8 × 8 pixels of 255 fit.
+        let mut sums = vec![[0u32; 2]; sw];
+        for (sy, out) in (piece * per..).zip(out.chunks_exact_mut(sw)) {
+            sums.fill([0; 2]);
+            let rows = &px[sy * factor * w..((sy + 1) * factor).min(h) * w];
+            for row in rows.chunks_exact(w) {
+                for (sum, block) in sums.iter_mut().zip(row.chunks(factor)) {
+                    for p in block {
+                        let p = u32::from_le_bytes(*p);
+                        sum[0] += p & 0x00ff_00ff;
+                        sum[1] += (p >> 8) & 0x00ff_00ff;
                     }
                 }
             }
-            let n = ((y1 - y0) * (x1 - x0)) as u32;
-            out[sy * sw + sx] = sum.map(|s| ((s + n / 2) / n) as u8);
+            for (sx, (o, &[even, odd])) in out.iter_mut().zip(&sums).enumerate() {
+                let n = (rows.len() / w * factor.min(w - sx * factor)) as u32;
+                let mean = |s: u32| (((s & 0xffff) + n / 2) / n) as u8;
+                *o = [mean(even), mean(odd), mean(even >> 16), mean(odd >> 16)];
+            }
         }
-    }
+    });
     out
 }
 
@@ -447,6 +483,28 @@ mod tests {
     }
 
     #[test]
+    fn a_shrunk_image_matches_each_block_averaged_alone() {
+        for (w, h) in [(1, 1), (8, 8), (61, 47), (200, 3)] {
+            let px = noise(w * h);
+            for factor in 2..=8 {
+                let (sw, sh) = (w.div_ceil(factor), h.div_ceil(factor));
+                let got = downsample(&px, w, h, factor, sw, sh);
+                for (i, got) in got.iter().enumerate() {
+                    let (sx, sy) = (i % sw * factor, i / sw * factor);
+                    let block = (sy..(sy + factor).min(h))
+                        .flat_map(|y| (sx..(sx + factor).min(w)).map(move |x| y * w + x));
+                    let n = block.clone().count() as u32;
+                    let want: Px = std::array::from_fn(|c| {
+                        let sum: u32 = block.clone().map(|at| u32::from(px[at][c])).sum();
+                        ((sum + n / 2) / n) as u8
+                    });
+                    assert_eq!(*got, want, "{w}x{h} by {factor}, {i}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn an_upsampled_window_matches_each_pixel_filtered_alone() {
         let (sw, sh, factor) = (9, 7, 5);
         let small = noise(sw * sh);
@@ -484,6 +542,44 @@ mod tests {
                 .sum();
             assert!((variance - sigma * sigma).abs() < sigma * sigma * 0.25 + 1.0);
         }
+    }
+
+    #[test]
+    fn each_axis_blurs_by_its_own_deviation() {
+        let (w, h) = (81, 41);
+        let mut source = vec![[0u8; 4]; w * h];
+        for y in 16..25 {
+            source[y * w + 36..y * w + 45].fill([240; 4]);
+        }
+        let blurred = |sigma: [f32; 2]| {
+            let mut px = source.clone();
+            blur_axes(&mut px, w, h, sigma);
+            px
+        };
+        let mut even = source.clone();
+        box_blur(&mut even, w, h, 3.0, &mut Vec::new());
+        assert_eq!(blurred([3.0, 3.0]), even);
+        assert_eq!(blurred([0.0, 0.0]), source);
+
+        let across = blurred([3.0, 0.0]);
+        assert!(across[20 * w + 33][3] > 0 && across[20 * w + 36][3] < 240);
+        assert!(
+            across[..16 * w]
+                .iter()
+                .chain(&across[25 * w..])
+                .all(|p| p[3] == 0)
+        );
+        let down = blurred([0.0, 3.0]);
+        assert!(down[13 * w + 40][3] > 0 && down[16 * w + 40][3] < 240);
+        assert!(
+            down.chunks_exact(w)
+                .all(|row| row[35][3] == 0 && row[45][3] == 0)
+        );
+
+        // The widest a page can ask for stays within the sums, whatever the image's size.
+        let mut white = vec![[255u8; 4]; w * h];
+        blur_axes(&mut white, w, h, [f32::MAX; 2]);
+        assert!(white.iter().all(|p| p[3] <= 1));
     }
 
     #[test]

@@ -719,14 +719,29 @@ fn desktop_runtime_is_baseline_on_desktop_only() {
     assert!(!config.desktop_runtime_enabled("ios"));
     assert!(!config.desktop_runtime_enabled("harmony"));
 
-    // Without the webview capability no platform links WebView code.
-    for platform in ["macos", "windows", "android", "ios", "harmony"] {
-        assert_eq!(
-            config.native_features_for_platform(platform),
-            vec!["standard".to_string()],
-            "{platform}"
-        );
-    }
+    // Without the webview capability no platform links WebView code;
+    // iOS, Harmony, macOS, and Windows enable their GPU feature by default
+    // (Android passes `android-gpu` per ABI in the Android builder).
+    assert_eq!(
+        config.native_features_for_platform("android"),
+        vec!["standard".to_string()]
+    );
+    assert_eq!(
+        config.native_features_for_platform("ios"),
+        vec!["standard".to_string(), "ios-gpu".to_string()]
+    );
+    assert_eq!(
+        config.native_features_for_platform("harmony"),
+        vec!["standard".to_string(), "harmony-gpu".to_string()]
+    );
+    assert_eq!(
+        config.native_features_for_platform("macos"),
+        vec!["standard".to_string(), "macos-gpu".to_string()]
+    );
+    assert_eq!(
+        config.native_features_for_platform("windows"),
+        vec!["standard".to_string(), "windows-gpu".to_string()]
+    );
     // With it, desktop also takes WebView input.
     config.capabilities.as_mut().unwrap().webview = true;
     assert_eq!(
@@ -734,12 +749,150 @@ fn desktop_runtime_is_baseline_on_desktop_only() {
         vec![
             "standard".to_string(),
             "webview".to_string(),
-            "webview-input".to_string()
+            "webview-input".to_string(),
+            "macos-gpu".to_string()
         ]
     );
     assert_eq!(
         config.native_features_for_platform("harmony"),
-        vec!["standard".to_string(), "webview".to_string()]
+        vec![
+            "standard".to_string(),
+            "webview".to_string(),
+            "harmony-gpu".to_string()
+        ]
+    );
+}
+
+#[test]
+fn platform_gpu_defaults_on_and_can_be_disabled_per_platform() {
+    let ios_gpu = "ios-gpu".to_string();
+    let harmony_gpu = "harmony-gpu".to_string();
+    let macos_gpu = "macos-gpu".to_string();
+    let windows_gpu = "windows-gpu".to_string();
+    let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
+
+    // Default: each platform enables only its own GPU feature (Android is per-ABI).
+    for (platform, expected) in [
+        ("ios", &ios_gpu),
+        ("harmony", &harmony_gpu),
+        ("macos", &macos_gpu),
+        ("windows", &windows_gpu),
+    ] {
+        let features = config.native_features_for_platform(platform);
+        assert!(features.contains(expected), "{platform}");
+        for other in [&ios_gpu, &harmony_gpu, &macos_gpu, &windows_gpu] {
+            if other != expected {
+                assert!(!features.contains(other), "{platform} leaked {other}");
+            }
+        }
+    }
+    let android_features = config.native_features_for_platform("android");
+    for feature in [&ios_gpu, &harmony_gpu, &macos_gpu, &windows_gpu] {
+        assert!(!android_features.contains(feature));
+    }
+
+    // Disabling per-platform gpu drops only that platform's GPU feature, keeping webview.
+    config.capabilities.as_mut().unwrap().webview = true;
+    config.ios = Some(serde_yaml_ng::from_str("gpu: false").unwrap());
+    let ios_features = config.native_features_for_platform("ios");
+    assert!(!ios_features.contains(&ios_gpu));
+    assert!(ios_features.contains(&"webview".to_string()));
+    assert!(
+        config
+            .native_features_for_platform("harmony")
+            .contains(&harmony_gpu)
+    );
+    assert!(
+        config
+            .native_features_for_platform("macos")
+            .contains(&macos_gpu)
+    );
+
+    config.ios = Some(serde_yaml_ng::from_str("gpu: true").unwrap());
+    config.harmony = Some(serde_yaml_ng::from_str("gpu: false").unwrap());
+    let harmony_features = config.native_features_for_platform("harmony");
+    assert!(!harmony_features.contains(&harmony_gpu));
+    assert!(harmony_features.contains(&"webview".to_string()));
+    assert!(
+        config
+            .native_features_for_platform("ios")
+            .contains(&ios_gpu)
+    );
+
+    config.harmony = Some(serde_yaml_ng::from_str("gpu: true").unwrap());
+    config.macos = Some(serde_yaml_ng::from_str("gpu: false").unwrap());
+    let macos_features = config.native_features_for_platform("macos");
+    assert!(!macos_features.contains(&macos_gpu));
+    assert!(macos_features.contains(&"webview".to_string()));
+    assert!(
+        config
+            .native_features_for_platform("windows")
+            .contains(&windows_gpu)
+    );
+
+    config.macos = Some(serde_yaml_ng::from_str("gpu: true").unwrap());
+    config.windows = Some(serde_yaml_ng::from_str("gpu: false").unwrap());
+    let windows_features = config.native_features_for_platform("windows");
+    assert!(!windows_features.contains(&windows_gpu));
+    assert!(windows_features.contains(&"webview".to_string()));
+    assert!(
+        config
+            .native_features_for_platform("macos")
+            .contains(&macos_gpu)
+    );
+}
+
+#[test]
+fn a_platform_leaves_out_the_gpu_renderer_only_when_told_to() {
+    let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
+    for platform in ["android", "ios", "macos", "harmony", "windows"] {
+        assert!(!config.leaves_out_gpu(platform), "{platform}");
+    }
+    config.windows = Some(serde_yaml_ng::from_str("gpu: false").unwrap());
+    config.ios = Some(serde_yaml_ng::from_str("gpu: false").unwrap());
+    assert!(config.leaves_out_gpu("windows") && config.leaves_out_gpu("ios"));
+    assert!(!config.leaves_out_gpu("macos"));
+    let android = config.android.as_mut().unwrap();
+    android.gpu = Some(AndroidGpu::Abis(vec!["arm64-v8a".into()]));
+    assert!(config.leaves_out_gpu("android"), "the other ABIs");
+}
+
+#[test]
+fn cpu_desktops_drop_terminal_surfaces_and_features_independently() {
+    let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
+    config.capabilities.as_mut().unwrap().terminal = true;
+    config.surfaces = Some(serde_yaml_ng::from_str(
+        "- {lxapp: my-app, role: main, launch: true}\n- {native: terminal, role: aside, edge: bottom}"
+    ).unwrap());
+    for (mac, win) in [(false, true), (true, false), (false, false)] {
+        config.macos = Some(serde_yaml_ng::from_str(&format!("gpu: {mac}")).unwrap());
+        config.windows = Some(serde_yaml_ng::from_str(&format!("gpu: {win}")).unwrap());
+        for (target, enabled) in [("macos", mac), ("windows", win)] {
+            let features = config
+                .native_features_for_platform_with_extra(target, &["terminal-runtime".into()]);
+            assert_eq!(features.iter().any(|f| f == "terminal-runtime"), enabled);
+            let ui = config.resolved_ui_for_platform(target).unwrap().unwrap();
+            assert_eq!(
+                ui["surfaces"].as_array().unwrap().len(),
+                if enabled { 2 } else { 1 }
+            );
+        }
+    }
+}
+
+#[test]
+fn cpu_terminal_only_host_needs_an_alternative_root() {
+    let mut config = LingXiaConfig::new_android("demo", "com.example.demo", "demo");
+    config.capabilities.as_mut().unwrap().terminal = true;
+    config.macos = Some(serde_yaml_ng::from_str("gpu: false").unwrap());
+    config.surfaces =
+        Some(serde_yaml_ng::from_str("- {native: terminal, role: main, launch: true}").unwrap());
+    assert!(
+        config
+            .resolved_ui_for_platform("macos")
+            .unwrap_err()
+            .to_string()
+            .contains("non-terminal root")
     );
 }
 
@@ -878,6 +1031,7 @@ fn proxy_capability_adds_proxy_feature_on_desktop() {
             "browser-shell".to_string(),
             "webview-input".to_string(),
             "proxy".to_string(),
+            "macos-gpu".to_string(),
         ]
     );
 }
@@ -901,11 +1055,19 @@ fn terminal_capability_enables_macos_and_windows_runtime() {
     assert!(!config.desktop_runtime_enabled("android"));
     assert_eq!(
         config.native_features_for_platform("macos"),
-        vec!["standard".to_string(), "terminal-runtime".to_string()]
+        vec![
+            "standard".to_string(),
+            "terminal-runtime".to_string(),
+            "macos-gpu".to_string(),
+        ]
     );
     assert_eq!(
         config.native_features_for_platform("windows"),
-        vec!["standard".to_string(), "terminal-runtime".to_string()]
+        vec![
+            "standard".to_string(),
+            "terminal-runtime".to_string(),
+            "windows-gpu".to_string(),
+        ]
     );
 }
 

@@ -2,6 +2,7 @@
 pub(crate) mod backdrop_cache;
 pub mod beneath;
 pub(crate) mod canvas_raster;
+pub mod change;
 pub mod cpu;
 pub mod glass_gate;
 #[cfg(feature = "gpu")]
@@ -14,6 +15,9 @@ pub mod render_thread;
 pub mod sentinel;
 #[cfg(feature = "gpu")]
 pub mod surfaces;
+mod svg_effects;
+mod svg_filter;
+pub(crate) mod svg_raster;
 pub mod video;
 pub mod window_buffers;
 

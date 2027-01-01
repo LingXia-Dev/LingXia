@@ -1,7 +1,9 @@
 #if os(iOS)
 import UIKit
 import SwiftUI
+#if !LINGXIA_NO_WEBVIEW
 import WebKit
+#endif
 import os.log
 import Combine
 import CLingXiaRustAPI
@@ -50,10 +52,12 @@ final class LxAppViewController: UIViewController, ObservableObject {
     private var webViewContainer: UIView!
     /// The GPU page on screen, when the current page renders natively.
     private weak var activeGpuView: UIView?
+    #if !LINGXIA_NO_WEBVIEW
     /// Counts page presentations: a slide that ends after a newer one began must not show its page.
     private var presentationSeq = 0
     /// The WebView the latest presentation shows; nil for a GPU page.
     private weak var presentedWebView: WKWebView?
+    #endif
     nonisolated(unsafe) private var gpuChromeObserver: NSObjectProtocol?
     private var globalCapsuleButton: UIView?
     var globalNavigationBar: LingXiaNavigationBar?
@@ -70,7 +74,9 @@ final class LxAppViewController: UIViewController, ObservableObject {
     private var gpuFramePending = false
     private var cancellables = Set<AnyCancellable>()
     private var backEdgePanGesture: UIScreenEdgePanGestureRecognizer?
+    #if !LINGXIA_NO_WEBVIEW
     private var pullToRefreshHelper: PullToRefreshHelper?
+    #endif
     private var currentSessionId: UInt64 = 0
     private var runtimeOrientationMask: UIInterfaceOrientationMask = .allButUpsideDown
     private var runtimePreferredOrientation: UIInterfaceOrientation = .portrait
@@ -91,9 +97,11 @@ final class LxAppViewController: UIViewController, ObservableObject {
     nonisolated(unsafe) private var closeAppObserver: NSObjectProtocol?
     nonisolated(unsafe) private var tabBarObserver: NSObjectProtocol?
 
+    #if !LINGXIA_NO_WEBVIEW
     internal func getCurrentWebView() -> WKWebView? {
         return LxAppCore.getCurrentWebView()
     }
+    #endif
 
     private var isSheetHosted: Bool {
         sheetDismissHandler != nil
@@ -291,12 +299,17 @@ final class LxAppViewController: UIViewController, ObservableObject {
         let appId = chromeAppId
         let dark = appId.flatMap { LxAppAppearanceRegistry.resolvedDark(appId: $0) } ?? false
 
-        if let floor = WebViewManager.floor(appId: appId, shown: presentedWebView?.pageWebTag ?? "") {
-            return floor
-        }
+        #if LINGXIA_NO_WEBVIEW
+        let shown = ""
+        #else
+        let shown = presentedWebView?.pageWebTag ?? ""
+        #endif
+        if let floor = WebViewManager.floor(appId: appId, shown: shown) { return floor }
+        #if !LINGXIA_NO_WEBVIEW
         if let underPage = presentedWebView?.underPageBackgroundColor {
             return underPage
         }
+        #endif
         return UIColor.systemBackground.resolvedColor(
             with: UITraitCollection(userInterfaceStyle: dark ? .dark : .light))
     }
@@ -568,14 +581,18 @@ final class LxAppViewController: UIViewController, ObservableObject {
         // `getCurrentWebView()` already returns a recalled app's own page and
         // the old one would stay visible under it.
         // A sheet's controller never owns the opener's page, which stays live under it.
+        #if !LINGXIA_NO_WEBVIEW
         let outgoingWebView = LxAppCore.currentAppId == appId || sheetDismissHandler != nil
             ? nil : getCurrentWebView()
+        #endif
 
         // Set current app state
         LxAppCore.setCurrentApp(appId: appId, path: path, pageInstanceId: pageInstanceId)
+        #if !LINGXIA_NO_WEBVIEW
         if let outgoingWebView, outgoingWebView !== getCurrentWebView() {
             parkInactiveWebView(outgoingWebView)
         }
+        #endif
         // The core keeps a viewport per session, and a new session in the
         // same view lays nothing out again.
         if isViewLoaded { reportSurfaceWidth(force: true) }
@@ -590,10 +607,12 @@ final class LxAppViewController: UIViewController, ObservableObject {
     /// Tear down the app a sheet hosted. The sheet may already have been replaced as the
     /// current app, so this touches only this controller's own views.
     internal func releaseSheetHostedApp() {
+        #if !LINGXIA_NO_WEBVIEW
         for case let webView as WKWebView in rootContainer?.subviews ?? [] {
             webView.pauseWebView()
             webView.removeFromSuperview()
         }
+        #endif
         currentTabBar?.removeFromSuperview()
         currentTabBar = nil
         currentWebViewTopConstraint?.isActive = false
@@ -669,16 +688,12 @@ final class LxAppViewController: UIViewController, ObservableObject {
 
         pendingNavigationPath = path
         pendingNavigationPageId = pageInstanceId
+        #if !LINGXIA_NO_WEBVIEW
         let currentPath = getCurrentPath()
 
         if let existingWebView = getCurrentWebView(),
            currentPath != path {
             NativeBridge.notifyPageInactive(for: existingWebView)
-        }
-
-        if iOSLxApp.pageWebView(appId: appId, sessionId: currentSessionId, pageInstanceId: pageInstanceId) == nil,
-           showGpuPage(appId: appId, sessionId: currentSessionId, pageInstanceId: pageInstanceId, path: path) {
-            return
         }
 
         if let targetWebView = iOSLxApp.pageWebView(
@@ -713,8 +728,12 @@ final class LxAppViewController: UIViewController, ObservableObject {
             // Pin the target explicitly: the cached current webview can lag
             // this navigation and must never receive the target's pin.
             updateWebViewConstraints(for: appId, webView: targetWebView)
-        } else {
-            showWhenWebViewReady(
+            bringUIElementsToFront()
+            return
+        }
+        #endif
+        if !showGpuPage(appId: appId, sessionId: currentSessionId, pageInstanceId: pageInstanceId, path: path) {
+            showWhenPageReady(
                 appId: appId,
                 path: path,
                 pageInstanceId: pageInstanceId,
@@ -727,10 +746,8 @@ final class LxAppViewController: UIViewController, ObservableObject {
         bringUIElementsToFront()
     }
 
-    /// The page's WebView does not exist yet: show it when the runtime reports
-    /// it. A newer navigation replaces the pending target, which drops this
-    /// request.
-    private func showWhenWebViewReady(
+    /// Both native and WebView pages may become ready after the navigation request.
+    private func showWhenPageReady(
         appId: String,
         path: String,
         pageInstanceId: String?,
@@ -750,58 +767,55 @@ final class LxAppViewController: UIViewController, ObservableObject {
                 return
             }
 
-            if ready,
-               iOSLxApp.pageWebView(appId: appId, sessionId: sessionId, pageInstanceId: pageInstanceId) == nil,
-               self.showGpuPage(appId: appId, sessionId: sessionId, pageInstanceId: pageInstanceId, path: path) {
+            #if !LINGXIA_NO_WEBVIEW
+            if ready, let targetWebView = iOSLxApp.pageWebView(
+                appId: appId, sessionId: sessionId, pageInstanceId: pageInstanceId) {
+                if let existingWebView = self.getCurrentWebView(),
+                   existingWebView !== targetWebView {
+                    switch animationType {
+                    case .push, .pop:
+                        self.performSlideTransition(
+                            from: existingWebView,
+                            to: targetWebView,
+                            animationType: animationType,
+                            appId: appId,
+                            path: path,
+                            pageInstanceId: pageInstanceId
+                        )
+                        return
+                    case .none, .fade:
+                        parkInactiveWebView(existingWebView)
+                    }
+                }
+
+                self.attachWebViewToUI(
+                    webView: targetWebView, for: appId, path: path, pageInstanceId: pageInstanceId)
+                self.updateWebViewConstraints(for: appId, webView: targetWebView)
+                self.bringUIElementsToFront()
                 return
             }
-
-            guard ready,
-                  let targetWebView = iOSLxApp.pageWebView(
-                      appId: appId, sessionId: sessionId, pageInstanceId: pageInstanceId) else {
-                // The page asked for was replaced (an lxapp that relaunches
-                // from `onLaunch`): follow the runtime's current page.
-                let current = getCurrentLxApp()
-                let currentPageId = current.page_instance_id.toString()
-                if pageInstanceId != nil,
-                   current.appid.toString() == appId,
-                   current.session_id == sessionId,
-                   !currentPageId.isEmpty,
-                   currentPageId != pageInstanceId {
-                    self.handleNavigation(
-                        appId: appId,
-                        path: current.path.toString(),
-                        pageInstanceId: currentPageId,
-                        animationType: .none
-                    )
-                    return
-                }
-                os_log("WebView not available for %@:%@", log: Self.log, type: .error, appId, path)
+            #endif
+            if ready, self.showGpuPage(appId: appId, sessionId: sessionId, pageInstanceId: pageInstanceId, path: path) {
                 return
             }
-
-            if let existingWebView = self.getCurrentWebView(),
-               existingWebView !== targetWebView {
-                switch animationType {
-                case .push, .pop:
-                    self.performSlideTransition(
-                        from: existingWebView,
-                        to: targetWebView,
-                        animationType: animationType,
-                        appId: appId,
-                        path: path,
-                        pageInstanceId: pageInstanceId
-                    )
-                    return
-                case .none, .fade:
-                    parkInactiveWebView(existingWebView)
-                }
+            // The page asked for was replaced (an lxapp that relaunches
+            // from `onLaunch`): follow the runtime's current page.
+            let current = getCurrentLxApp()
+            let currentPageId = current.page_instance_id.toString()
+            if pageInstanceId != nil,
+               current.appid.toString() == appId,
+               current.session_id == sessionId,
+               !currentPageId.isEmpty,
+               currentPageId != pageInstanceId {
+                self.handleNavigation(
+                    appId: appId,
+                    path: current.path.toString(),
+                    pageInstanceId: currentPageId,
+                    animationType: .none
+                )
+                return
             }
-
-            self.attachWebViewToUI(
-                webView: targetWebView, for: appId, path: path, pageInstanceId: pageInstanceId)
-            self.updateWebViewConstraints(for: appId, webView: targetWebView)
-            self.bringUIElementsToFront()
+            os_log("Page not available for %@:%@", log: Self.log, type: .error, appId, path)
         }
     }
 
@@ -822,10 +836,12 @@ final class LxAppViewController: UIViewController, ObservableObject {
     }
 
     private func updateTabBar(for appId: String, path: String) {
+        #if !LINGXIA_NO_WEBVIEW
         let oldInset = tabletWebTop
         defer {
             if oldInset != tabletWebTop { updateWebViewConstraints(for: appId) }
         }
+        #endif
         // Tear down the existing tab bar if it belongs to a different mini app
         if let tabBar = currentTabBar, tabBar.appId != appId {
             tabBar.removeFromSuperview()
@@ -938,7 +954,9 @@ final class LxAppViewController: UIViewController, ObservableObject {
         if top || oldTop {
             // A GPU page reads its inset off the bar's laid-out frame.
             view.layoutIfNeeded()
+            #if !LINGXIA_NO_WEBVIEW
             updateWebViewConstraints(for: bar.appId)
+            #endif
         }
         NotificationCenter.default.post(name: GpuHostChrome.barChanged, object: bar)
     }
@@ -949,7 +967,9 @@ final class LxAppViewController: UIViewController, ObservableObject {
             updateCapsulePlacement()
             updateWebViewBottomInset(for: appId)
             // The status band comes and goes as a notched phone turns; the page's top follows the bar.
+            #if !LINGXIA_NO_WEBVIEW
             updateWebViewConstraints(for: appId)
+            #endif
         }
     }
 
@@ -957,21 +977,26 @@ final class LxAppViewController: UIViewController, ObservableObject {
         let bottom = -standardTabBarInset(for: appId)
         guard let constraint = currentWebViewBottomConstraint, constraint.constant != bottom else { return }
         constraint.constant = bottom
+        #if !LINGXIA_NO_WEBVIEW
         presentedWebView?.setNeedsLayout()
+        #endif
     }
 
     private func hideCurrentLxApp() {
         guard LxAppCore.currentAppId != nil else { return }
 
+        #if !LINGXIA_NO_WEBVIEW
         if let webView = getCurrentWebView() {
             parkInactiveWebView(webView)
         }
+        #endif
 
         currentTabBar?.isHidden = true
         globalNavigationBar?.isHidden = true
         globalCapsuleButton?.isHidden = true
     }
 
+    #if !LINGXIA_NO_WEBVIEW
     /// A hidden page stays in the container. Parking it off-screen keeps a guest
     /// page's slide from revealing the lxapp underneath — WKWebView can still
     /// composite a layer that `isHidden` did not remove.
@@ -981,6 +1006,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
         let width = max(rootContainer?.bounds.width ?? view.bounds.width, 1)
         webView.transform = CGAffineTransform(translationX: width, y: 0)
     }
+    #endif
 
     @objc
     private func handleBackEdgePan(_ gesture: UIScreenEdgePanGestureRecognizer) {
@@ -1014,11 +1040,13 @@ final class LxAppViewController: UIViewController, ObservableObject {
         let token = GpuPages.token(appId: appId, sessionId: sessionId, pageInstanceId: pageInstanceId)
         guard token != 0, rootContainer != nil else { return false }
         let view = GpuPages.view(for: token)
+        #if !LINGXIA_NO_WEBVIEW
         presentationSeq += 1
         presentedWebView = nil
         if let existing = getCurrentWebView() {
             parkInactiveWebView(existing)
         }
+        #endif
         if activeGpuView !== view {
             // The GPU page on screen stays until this one has a frame to open on: a first visit
             // opens on its content, not on its bare canvas and then a skeleton.
@@ -1069,6 +1097,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
         return true
     }
 
+    #if !LINGXIA_NO_WEBVIEW
     private func attachWebViewToUI(
         webView: WKWebView,
         for appId: String,
@@ -1160,6 +1189,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
         updatePullToRefreshForCurrentPage()
         bringUIElementsToFront()
     }
+    #endif
 
     /// Calculate the correct top offset for a WebView based on the target page's NavigationBar state
     /// This prevents timing issues where navigationAreaHeight might not be updated yet
@@ -1173,6 +1203,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
         return max(tabletWebTop, showNavbar ? statusBarHeight + NavigationBarState.DEFAULT_HEIGHT : 0)
     }
 
+    #if !LINGXIA_NO_WEBVIEW
     private func updateWebViewConstraints(
         for appId: String,
         topOffset: CGFloat? = nil,
@@ -1215,6 +1246,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
         rootContainer.setNeedsLayout()
         rootContainer.layoutIfNeeded()
     }
+    #endif
 
     private func setupNavigationBar(appId: String) {
         guard LxAppCore.currentAppId == appId,
@@ -1254,7 +1286,9 @@ final class LxAppViewController: UIViewController, ObservableObject {
         // Update WebView constraints to match NavigationBar state without animation
         UIView.performWithoutAnimation {
             updateCapsulePlacement()
+            #if !LINGXIA_NO_WEBVIEW
             updateWebViewConstraints(for: appId)
+            #endif
             view.layoutIfNeeded()
         }
 
@@ -1265,8 +1299,10 @@ final class LxAppViewController: UIViewController, ObservableObject {
         guard LxAppCore.currentAppId == appId else { return }
 
         // Remove WebView
+        #if !LINGXIA_NO_WEBVIEW
         getCurrentWebView()?.removeFromSuperview()
         getCurrentWebView()?.pauseWebView()
+        #endif
 
         // Remove TabBar
         if let tabBar = currentTabBar {
@@ -1288,9 +1324,11 @@ final class LxAppViewController: UIViewController, ObservableObject {
 
         if shouldUseTransparent {
             setCompleteTransparency()
+            #if !LINGXIA_NO_WEBVIEW
             if let webView = getCurrentWebView() {
                 configureWebView(webView)
             }
+            #endif
         } else {
             setOpaqueBackgrounds()
         }
@@ -1360,12 +1398,15 @@ final class LxAppViewController: UIViewController, ObservableObject {
             navController.view.isOpaque = true
         }
 
+        #if !LINGXIA_NO_WEBVIEW
         // Configure current WebView only - no need to iterate all apps
         if let webView = presentedWebView {
             configureWebView(webView)
         }
+        #endif
     }
 
+    #if !LINGXIA_NO_WEBVIEW
     /// On its page's floor, also where the page draws its own navigation bar: no system background shows through.
     private func configureWebView(_ webView: WKWebView) {
         WebViewManager.configureWebViewTransparency(webView, transparent: false)
@@ -1382,6 +1423,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
 
         let _ = onLxappEvent(appId, LxAppEvent.pullDownRefresh, webtag)
     }
+    #endif
 
     private func normalizePath(_ rawPath: String) -> String {
         if rawPath.isEmpty { return "" }
@@ -1437,7 +1479,9 @@ final class LxAppViewController: UIViewController, ObservableObject {
 
     private func restylePage() {
         if activeGpuView != nil || view.isOpaque { setOpaqueBackgrounds() }
+        #if !LINGXIA_NO_WEBVIEW
         pullToRefreshHelper?.restyle()
+        #endif
         asideRegion?.restyle()
     }
 
@@ -1607,6 +1651,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
         return LxAppCore.getCurrentPath()
     }
 
+    #if !LINGXIA_NO_WEBVIEW
     private func setupPullToRefresh(for webView: WKWebView, appId: String, path: String) {
         let normalizedPath = normalizePath(path)
         let enabled = isPullDownRefreshEnabled(appId: appId, path: normalizedPath)
@@ -1652,6 +1697,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
         }
         return helper
     }
+    #endif
 
     /// The pull of the GPU page on screen, when it is the page instance `webtag` names.
     private func gpuRefresh(forPage webtag: String) -> GpuPullToRefresh? {
@@ -1662,9 +1708,13 @@ final class LxAppViewController: UIViewController, ObservableObject {
 
     /// Show the indicator of the page instance `webtag` names.
     internal func startPullDownRefresh(appId: String, webtag: String) {
+        #if !LINGXIA_NO_WEBVIEW
         if let helper = refreshHelper(forPage: webtag) {
             helper.startRefreshing()
-        } else if let refresh = gpuRefresh(forPage: webtag) {
+            return
+        }
+        #endif
+        if let refresh = gpuRefresh(forPage: webtag) {
             refresh.startRefreshing()
         } else {
             // No indicator shows this page: its refresh still runs, as on Android.
@@ -1675,7 +1725,9 @@ final class LxAppViewController: UIViewController, ObservableObject {
 
     /// Hide the indicator of the page instance `webtag` names.
     internal func stopPullDownRefresh(webtag: String) {
+        #if !LINGXIA_NO_WEBVIEW
         refreshHelper(forPage: webtag)?.endRefreshing()
+        #endif
         gpuRefresh(forPage: webtag)?.endRefreshing()
     }
 
@@ -1760,6 +1812,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
     }
 
     /// Finalize WebView attachment after animation completes
+    #if !LINGXIA_NO_WEBVIEW
     private func finalizeWebViewAttachment(
         webView: WKWebView,
         appId: String,
@@ -2065,6 +2118,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
             self.parkInactiveWebView(currentWebView)
         })
     }
+    #endif
 }
 
 extension LxAppViewController: UIGestureRecognizerDelegate {

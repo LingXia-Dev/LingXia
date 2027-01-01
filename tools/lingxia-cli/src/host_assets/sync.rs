@@ -49,7 +49,6 @@ pub(super) fn sync_optional_json_file(
 pub(super) fn sync_runtime_file(
     runtime_path: &Path,
     runtime_asset: Option<&PreparedRuntimeAsset>,
-    prev_runtime_hash: Option<&str>,
 ) -> Result<bool> {
     if let Some(runtime_asset) = runtime_asset {
         if write_if_changed(runtime_path, &runtime_asset.bytes)? {
@@ -63,7 +62,7 @@ pub(super) fn sync_runtime_file(
         return Ok(false);
     }
 
-    if prev_runtime_hash.is_some() && runtime_path.exists() {
+    if runtime_path.exists() {
         fs::remove_file(runtime_path)
             .with_context(|| format!("Failed to remove {}", runtime_path.display()))?;
         println!(

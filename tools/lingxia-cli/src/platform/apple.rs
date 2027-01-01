@@ -37,6 +37,17 @@ use std::process::Command;
 /// hidden `@_cdecl` functions the Rust library calls become local and the link fails.
 pub(crate) const SWIFT_BUILD_SYSTEM: [&str; 2] = ["--build-system", "native"];
 
+/// `LINGXIA_WEBVIEW` for the SDK's Package.swift, which then leaves the same code out as the Rust
+/// library built with `native_features`. Only a `host` with a `lingxia.yaml` can leave WebView out:
+/// a Swift package of its own (the Runner) names its features in its own crate.
+pub(crate) fn swift_webview(host: bool, native_features: &[String]) -> &'static str {
+    if !host || native_features.iter().any(|feature| feature == "webview") {
+        "1"
+    } else {
+        "0"
+    }
+}
+
 /// Get a shared HTTP agent with native root certificates (using rustls)
 pub fn http_agent() -> &'static ureq::Agent {
     crate::http_client::shared_native_roots_agent()
@@ -984,6 +995,15 @@ pub fn ensure_sdk_package_dependency(project_root: &Path, package_dir: &Path) ->
 mod tests {
     use super::*;
     use tempfile::TempDir;
+
+    #[test]
+    fn only_a_host_leaves_webview_out_of_the_swift_sdk() {
+        let standard = ["standard".to_string()];
+        let webview = ["standard".to_string(), "webview".to_string()];
+        assert_eq!(swift_webview(true, &standard), "0");
+        assert_eq!(swift_webview(true, &webview), "1");
+        assert_eq!(swift_webview(false, &[]), "1");
+    }
 
     #[test]
     fn a_macos_deployment_target_leaves_build_dependencies_unstripped() {

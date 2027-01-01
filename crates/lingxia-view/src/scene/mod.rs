@@ -23,6 +23,7 @@ pub(crate) mod paint;
 pub(crate) mod retained;
 pub(crate) mod ring;
 pub(crate) mod shadow;
+mod shrink;
 pub(crate) mod slider;
 pub(crate) mod sticky;
 #[cfg(test)]

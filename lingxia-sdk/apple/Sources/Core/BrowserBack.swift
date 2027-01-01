@@ -1,3 +1,4 @@
+#if !LINGXIA_NO_WEBVIEW
 import WebKit
 
 /// What going back means in the iPhone's browser, as on the other phones.
@@ -62,3 +63,4 @@ extension WKWebView {
         }
     }
 }
+#endif

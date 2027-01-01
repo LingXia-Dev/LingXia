@@ -21,7 +21,10 @@ use std::sync::Arc;
 use view::renderer::video::{Player, install_stream_opener, install_stream_position_transfer};
 use view::scene::video::{Settings, Status, VideoError, VideoOp};
 
-#[cfg(any(target_os = "ios", target_os = "macos"))]
+#[cfg(any(
+    all(target_os = "ios", feature = "ios-gpu"),
+    all(target_os = "macos", feature = "macos-gpu")
+))]
 #[path = "stream_apple.rs"]
 mod platform;
 
@@ -29,13 +32,86 @@ mod platform;
 #[path = "stream_android.rs"]
 mod platform;
 
-#[cfg(target_env = "ohos")]
+#[cfg(all(target_env = "ohos", feature = "harmony-gpu"))]
 #[path = "stream_harmony.rs"]
 mod platform;
 
-#[cfg(windows)]
+#[cfg(all(windows, feature = "windows-gpu"))]
 #[path = "stream_windows.rs"]
 mod platform;
+
+#[cfg(any(
+    all(target_os = "ios", not(feature = "ios-gpu")),
+    all(target_os = "macos", not(feature = "macos-gpu")),
+    all(target_env = "ohos", not(feature = "harmony-gpu")),
+    all(windows, not(feature = "windows-gpu"))
+))]
+mod platform {
+    use super::StreamFrameSource;
+    use lingxia_error::Error;
+    use lingxia_media::stream_session::DecodedFrameObserver;
+    use lingxia_platform::traits::stream_decoder::{
+        AudioFrame, AudioStreamConfig, VideoFrame, VideoStreamConfig, VideoStreamDecoderHandle,
+    };
+    use std::sync::Arc;
+
+    pub(crate) struct UnsupportedStreamDecoder;
+
+    pub(crate) fn create_decoder() -> Result<Arc<UnsupportedStreamDecoder>, String> {
+        #[cfg(target_os = "ios")]
+        {
+            Err("VIDEO_UNSUPPORTED: this app was built without the GPU renderer, which plays a pushed stream (`ios.gpu` in lingxia.yaml)".into())
+        }
+        #[cfg(target_os = "macos")]
+        {
+            Err("VIDEO_UNSUPPORTED: this app was built without the GPU renderer, which plays a pushed stream (`macos.gpu` in lingxia.yaml)".into())
+        }
+        #[cfg(target_env = "ohos")]
+        {
+            Err("VIDEO_UNSUPPORTED: this app was built without the GPU renderer, which plays a pushed stream (`harmony.gpu` in lingxia.yaml)".into())
+        }
+        #[cfg(windows)]
+        {
+            Err("VIDEO_UNSUPPORTED: this app was built without the GPU renderer, which plays a pushed stream (`windows.gpu` in lingxia.yaml)".into())
+        }
+    }
+
+    impl StreamFrameSource for UnsupportedStreamDecoder {
+        fn bind_frame_observer(&self, _observer: DecodedFrameObserver) {}
+        fn has_new_frame(&self) -> bool {
+            false
+        }
+        fn set_muted(&self, _muted: bool) {}
+        fn set_volume(&self, _volume: f32) {}
+        fn muted(&self) -> bool {
+            false
+        }
+        fn volume(&self) -> f32 {
+            1.0
+        }
+    }
+
+    impl VideoStreamDecoderHandle for UnsupportedStreamDecoder {
+        fn reset_stream(&self, _hard: bool) -> Result<(), Error> {
+            Ok(())
+        }
+        fn configure_video(&self, _config: VideoStreamConfig) -> Result<(), Error> {
+            Ok(())
+        }
+        fn configure_audio(&self, _config: AudioStreamConfig) -> Result<(), Error> {
+            Ok(())
+        }
+        fn push_video(&self, _frame: VideoFrame) -> Result<(), Error> {
+            Ok(())
+        }
+        fn push_audio(&self, _frame: AudioFrame) -> Result<(), Error> {
+            Ok(())
+        }
+        fn stop(&self) -> Result<(), Error> {
+            Ok(())
+        }
+    }
+}
 
 /// Platform hardware decoder backing a [`StreamVideoPlayer`].
 pub(crate) trait StreamFrameSource:
@@ -45,10 +121,10 @@ pub(crate) trait StreamFrameSource:
     fn has_new_frame(&self) -> bool;
 
     #[cfg(any(
-        target_os = "ios",
-        target_os = "macos",
-        target_env = "ohos",
-        windows,
+        all(target_os = "ios", feature = "ios-gpu"),
+        all(target_os = "macos", feature = "macos-gpu"),
+        all(target_env = "ohos", feature = "harmony-gpu"),
+        all(windows, feature = "windows-gpu"),
         all(target_os = "android", feature = "android-gpu")
     ))]
     fn next_gpu_frame(
@@ -118,10 +194,10 @@ impl<D: StreamFrameSource> Player for StreamVideoPlayer<D> {
     }
 
     #[cfg(any(
-        target_os = "ios",
-        target_os = "macos",
-        target_env = "ohos",
-        windows,
+        all(target_os = "ios", feature = "ios-gpu"),
+        all(target_os = "macos", feature = "macos-gpu"),
+        all(target_env = "ohos", feature = "harmony-gpu"),
+        all(windows, feature = "windows-gpu"),
         all(target_os = "android", feature = "android-gpu")
     ))]
     fn next_frame(

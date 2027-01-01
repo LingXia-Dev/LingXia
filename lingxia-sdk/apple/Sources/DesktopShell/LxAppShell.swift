@@ -4,7 +4,9 @@ import OSLog
 #if os(macOS)
 import AppKit
 import SwiftUI
+#if !LINGXIA_NO_WEBVIEW
 import WebKit
+#endif
 import Quartz
 import CLingXiaRustAPI
 
@@ -1474,11 +1476,13 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
         return nil
     }
 
-    private static func firstWebView(in view: NSView) -> WKWebView? {
+    private static func firstWebView(in view: NSView) -> NSView? {
+        #if !LINGXIA_NO_WEBVIEW
         if let webView = view as? WKWebView, !webView.isHidden { return webView }
         for subview in view.subviews where !subview.isHidden {
             if let webView = firstWebView(in: subview) { return webView }
         }
+        #endif
         return nil
     }
 
@@ -3051,9 +3055,11 @@ extension LxAppShell: BrowserCoordinatorHost {
         (sidebarWidthConstraint?.constant ?? Layout.sidebarWidth) < Layout.sidebarHiddenThreshold
     }
 
+    #if !LINGXIA_NO_WEBVIEW
     func currentLxAppWebView() -> WKWebView? {
         currentViewController?.currentWebView() ?? LxAppCore.getCurrentWebView()
     }
+    #endif
 }
 
 // MARK: - Panel Methods

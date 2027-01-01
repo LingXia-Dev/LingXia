@@ -2,7 +2,7 @@
 
 [`lxdev test`](./testing.md) is for behaviour that needs the app running. Pure
 helpers are plain TypeScript: test them with a Node runner (`node --test`,
-vitest). A page's Logic and a GPU View component also run in Node; layout
+vitest). A page's Logic and a View page's component also run in Node; layout
 and real input need a device. Options and results are documented
 on the `@lingxia/logic/testing` and `@lingxia/view/testing` declarations.
 
@@ -47,7 +47,7 @@ await notes.unmount();
 - `await notes.refresh()` is a pull to refresh; it rejects `E_INVALID_STATE` on a page without `onRefresh`. `await using notes = await mount(…)`
   unmounts at the end of the scope.
 
-## GPU View: `render`
+## View pages: `render`
 
 ```js
 import { render } from '@lingxia/view/testing';

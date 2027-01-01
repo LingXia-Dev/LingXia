@@ -14704,7 +14704,7 @@
       "description": "A key `lx.supports` answers.",
       "text": "keyof LxFeatureMap",
       "fields": [],
-      "source": "src/generated/logic.ts:5563"
+      "source": "src/generated/logic.ts:5565"
     },
     {
       "name": "LxFeatureMap",
@@ -14913,6 +14913,13 @@
           "required": true,
           "summary": "`lx.pick.directory` has a system folder picker: desktop and iOS.",
           "description": "`lx.pick.directory` has a system folder picker: desktop and iOS."
+        },
+        {
+          "name": "webview",
+          "type": "true",
+          "required": true,
+          "summary": "The host supports WebView pages and the View `<webview>` element.",
+          "description": "The host supports WebView pages and the View `<webview>` element."
         }
       ],
       "source": "src/generated/logic.ts:5501"

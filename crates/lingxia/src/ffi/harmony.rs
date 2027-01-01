@@ -288,7 +288,6 @@ pub fn host_log_enabled(level: i32) -> bool {
 /// Push ArkTS-sampled WebView state (URL/title/back-forward) into the Rust
 /// webview delegate; the ArkWeb C surface cannot query these itself. Empty
 /// strings mean "no sample".
-#[cfg(feature = "webview")]
 #[napi]
 pub fn notify_web_view_state(
     web_tag: String,
@@ -298,6 +297,7 @@ pub fn notify_web_view_state(
     can_go_back: bool,
     can_go_forward: bool,
 ) {
+    #[cfg(feature = "webview")]
     webview_harmony::notify_webview_state(
         &web_tag,
         &native_generation,
@@ -306,17 +306,32 @@ pub fn notify_web_view_state(
         can_go_back,
         can_go_forward,
     );
+    #[cfg(not(feature = "webview"))]
+    let _ = (
+        web_tag,
+        native_generation,
+        url,
+        title,
+        can_go_back,
+        can_go_forward,
+    );
 }
 
 /// Register custom schemes (must be called before WebEngine initialization)
-#[cfg(feature = "webview")]
 #[napi]
 pub fn register_custom_schemes() -> bool {
-    if let Err(e) = webview_harmony::register_custom_schemes() {
-        log::error!("Failed to register custom schemes: {}", e);
+    #[cfg(feature = "webview")]
+    {
+        if let Err(e) = webview_harmony::register_custom_schemes() {
+            log::error!("Failed to register custom schemes: {}", e);
+            false
+        } else {
+            true
+        }
+    }
+    #[cfg(not(feature = "webview"))]
+    {
         false
-    } else {
-        true
     }
 }
 
@@ -382,7 +397,6 @@ pub fn handle_browser_navigation_policy(request_json: String) -> Option<String> 
 }
 
 /// See [`lxapp::url_surface_loads`].
-#[cfg(feature = "webview")]
 #[napi]
 pub fn url_surface_loads(
     surface_id: String,
@@ -390,17 +404,26 @@ pub fn url_surface_loads(
     main_frame: bool,
     new_window: bool,
 ) -> bool {
-    lxapp::url_surface_loads(&surface_id, &url, main_frame, new_window)
+    #[cfg(feature = "webview")]
+    {
+        lxapp::url_surface_loads(&surface_id, &url, main_frame, new_window)
+    }
+    #[cfg(not(feature = "webview"))]
+    {
+        let _ = (surface_id, url, main_frame, new_window);
+        false
+    }
 }
 
 /// See [`lxapp::url_surface_person_acted`].
-#[cfg(feature = "webview")]
 #[napi]
 pub fn url_surface_person_acted(surface_id: String, by_engine: bool) {
+    #[cfg(feature = "webview")]
     lxapp::url_surface_person_acted(&surface_id, by_engine);
+    #[cfg(not(feature = "webview"))]
+    let _ = (surface_id, by_engine);
 }
 
-#[cfg(feature = "webview")]
 #[napi(object)]
 pub struct LoginServer {
     pub name: String,
@@ -409,43 +432,69 @@ pub struct LoginServer {
 }
 
 /// See [`lingxia_webview::login_server`].
-#[cfg(feature = "webview")]
 #[napi]
 pub fn login_server(host: String, page: String) -> LoginServer {
-    let server = lingxia_webview::login_server(&host, &page);
-    LoginServer {
-        name: server.name,
-        elsewhere: server.elsewhere,
-        unprotected: server.unprotected,
+    #[cfg(feature = "webview")]
+    {
+        let server = lingxia_webview::login_server(&host, &page);
+        LoginServer {
+            name: server.name,
+            elsewhere: server.elsewhere,
+            unprotected: server.unprotected,
+        }
+    }
+    #[cfg(not(feature = "webview"))]
+    {
+        let _ = page;
+        LoginServer {
+            name: host,
+            elsewhere: false,
+            unprotected: false,
+        }
     }
 }
 
 /// See [`lxapp::url_surface_dialog_title`]; empty for `None`.
-#[cfg(feature = "webview")]
 #[napi]
 pub fn url_surface_dialog_title(surface_id: String, frame_url: String) -> String {
-    lxapp::url_surface_dialog_title(&surface_id, &frame_url).unwrap_or_default()
+    #[cfg(feature = "webview")]
+    {
+        lxapp::url_surface_dialog_title(&surface_id, &frame_url).unwrap_or_default()
+    }
+    #[cfg(not(feature = "webview"))]
+    {
+        let _ = (surface_id, frame_url);
+        String::new()
+    }
 }
 
 /// See [`lxapp::url_surface_dialog_closed`].
-#[cfg(feature = "webview")]
 #[napi]
 pub fn url_surface_dialog_closed(surface_id: String) {
+    #[cfg(feature = "webview")]
     lxapp::url_surface_dialog_closed(&surface_id);
+    #[cfg(not(feature = "webview"))]
+    let _ = surface_id;
 }
 
 /// See [`lxapp::url_surface_site_answer`].
-#[cfg(feature = "webview")]
 #[napi]
 pub fn url_surface_site_answer(
     surface_id: String,
     origin: String,
     question: String,
 ) -> Option<bool> {
-    lxapp::url_surface_site_answer(&surface_id, &origin, &question)
+    #[cfg(feature = "webview")]
+    {
+        lxapp::url_surface_site_answer(&surface_id, &origin, &question)
+    }
+    #[cfg(not(feature = "webview"))]
+    {
+        let _ = (surface_id, origin, question);
+        None
+    }
 }
 
-#[cfg(feature = "webview")]
 #[napi]
 pub fn url_surface_keep_site_answer(
     surface_id: String,
@@ -453,13 +502,23 @@ pub fn url_surface_keep_site_answer(
     question: String,
     yes: bool,
 ) {
+    #[cfg(feature = "webview")]
     lxapp::url_surface_keep_site_answer(&surface_id, &origin, &question, yes);
+    #[cfg(not(feature = "webview"))]
+    let _ = (surface_id, origin, question, yes);
 }
 
-#[cfg(feature = "webview")]
 #[napi]
 pub fn webview_load_error_document(url: String) -> String {
-    crate::webview_error::load_error_document(&url)
+    #[cfg(feature = "webview")]
+    {
+        crate::webview_error::load_error_document(&url)
+    }
+    #[cfg(not(feature = "webview"))]
+    {
+        let _ = url;
+        String::new()
+    }
 }
 
 #[napi]
@@ -600,8 +659,16 @@ pub fn browser_tab_failed_urls(tab_id: String) -> Vec<String> {
 /// before. See [`lingxia_webview::page_before`].
 #[napi]
 pub fn step_back_past_errors(history: Vec<String>, failed: Vec<String>) -> i32 {
-    lingxia_webview::page_before(&history, &failed)
-        .map_or(0, |index| index as i32 + 1 - history.len() as i32)
+    #[cfg(feature = "webview")]
+    {
+        lingxia_webview::page_before(&history, &failed)
+            .map_or(0, |index| index as i32 + 1 - history.len() as i32)
+    }
+    #[cfg(not(feature = "webview"))]
+    {
+        let _ = (history, failed);
+        0
+    }
 }
 
 /// One-shot: true once after the user's New Tab, when the start page should take focus.
@@ -1130,7 +1197,6 @@ fn on_callback(id: String, success: bool, data: String) -> bool {
     }
 }
 
-#[cfg(feature = "webview")]
 #[napi]
 fn on_web_file_chooser_requested(
     request_id: String,
@@ -1142,16 +1208,33 @@ fn on_web_file_chooser_requested(
     allow_directories: bool,
     capture: bool,
 ) -> bool {
-    lingxia_webview::platform::harmony::on_file_chooser_requested(
-        &webtag,
-        &native_view_token,
-        &request_id,
-        &source_url,
-        &accept_types_json,
-        allow_multiple,
-        allow_directories,
-        capture,
-    )
+    #[cfg(feature = "webview")]
+    {
+        lingxia_webview::platform::harmony::on_file_chooser_requested(
+            &webtag,
+            &native_view_token,
+            &request_id,
+            &source_url,
+            &accept_types_json,
+            allow_multiple,
+            allow_directories,
+            capture,
+        )
+    }
+    #[cfg(not(feature = "webview"))]
+    {
+        let _ = (
+            request_id,
+            webtag,
+            native_view_token,
+            source_url,
+            accept_types_json,
+            allow_multiple,
+            allow_directories,
+            capture,
+        );
+        false
+    }
 }
 
 #[napi]
@@ -1223,30 +1306,43 @@ pub fn camera_take_photo() -> bool {
     camera::camera_take_photo().is_ok()
 }
 
-#[cfg(feature = "webview")]
 #[napi]
 pub fn on_webview_controller_created(webtag: String, native_view_token: String) -> bool {
-    match webview_harmony::webview_controller_created(&webtag, &native_view_token) {
-        Ok(_) => true,
-        Err(e) => {
-            log::error!(
-                "[Harmony] Failed to process webview created callback for {}: {}",
-                webtag,
-                e
-            );
-            false
+    #[cfg(feature = "webview")]
+    {
+        match webview_harmony::webview_controller_created(&webtag, &native_view_token) {
+            Ok(_) => true,
+            Err(e) => {
+                log::error!(
+                    "[Harmony] Failed to process webview created callback for {}: {}",
+                    webtag,
+                    e
+                );
+                false
+            }
         }
+    }
+    #[cfg(not(feature = "webview"))]
+    {
+        let _ = (webtag, native_view_token);
+        false
     }
 }
 
-#[cfg(feature = "webview")]
 #[napi]
 pub fn on_webview_controller_destroyed(webtag: String, native_view_token: String) -> bool {
-    webview_harmony::webview_controller_destroyed(&webtag, &native_view_token);
-    true
+    #[cfg(feature = "webview")]
+    {
+        webview_harmony::webview_controller_destroyed(&webtag, &native_view_token);
+        true
+    }
+    #[cfg(not(feature = "webview"))]
+    {
+        let _ = (webtag, native_view_token);
+        false
+    }
 }
 
-#[cfg(feature = "webview")]
 #[napi]
 pub fn on_webview_page_begin(
     webtag: String,
@@ -1254,13 +1350,20 @@ pub fn on_webview_page_begin(
     page_epoch: String,
     url: String,
 ) -> bool {
-    let Ok(page_epoch) = page_epoch.parse::<u64>() else {
-        return false;
-    };
-    webview_harmony::on_page_begin(&webtag, &native_view_token, page_epoch, &url)
+    #[cfg(feature = "webview")]
+    {
+        let Ok(page_epoch) = page_epoch.parse::<u64>() else {
+            return false;
+        };
+        webview_harmony::on_page_begin(&webtag, &native_view_token, page_epoch, &url)
+    }
+    #[cfg(not(feature = "webview"))]
+    {
+        let _ = (webtag, native_view_token, page_epoch, url);
+        false
+    }
 }
 
-#[cfg(feature = "webview")]
 #[napi]
 pub fn on_webview_document_commit(
     webtag: String,
@@ -1268,13 +1371,20 @@ pub fn on_webview_document_commit(
     page_epoch: String,
     url: String,
 ) -> bool {
-    let Ok(page_epoch) = page_epoch.parse::<u64>() else {
-        return false;
-    };
-    webview_harmony::on_document_commit(&webtag, &native_view_token, page_epoch, &url)
+    #[cfg(feature = "webview")]
+    {
+        let Ok(page_epoch) = page_epoch.parse::<u64>() else {
+            return false;
+        };
+        webview_harmony::on_document_commit(&webtag, &native_view_token, page_epoch, &url)
+    }
+    #[cfg(not(feature = "webview"))]
+    {
+        let _ = (webtag, native_view_token, page_epoch, url);
+        false
+    }
 }
 
-#[cfg(feature = "webview")]
 #[napi]
 pub fn on_webview_page_end(
     webtag: String,
@@ -1282,64 +1392,89 @@ pub fn on_webview_page_end(
     page_epoch: String,
     url: String,
 ) -> bool {
-    let Ok(page_epoch) = page_epoch.parse::<u64>() else {
-        return false;
-    };
-    webview_harmony::on_page_end(&webtag, &native_view_token, page_epoch, &url)
+    #[cfg(feature = "webview")]
+    {
+        let Ok(page_epoch) = page_epoch.parse::<u64>() else {
+            return false;
+        };
+        webview_harmony::on_page_end(&webtag, &native_view_token, page_epoch, &url)
+    }
+    #[cfg(not(feature = "webview"))]
+    {
+        let _ = (webtag, native_view_token, page_epoch, url);
+        false
+    }
 }
 
-#[cfg(feature = "webview")]
 #[napi]
 pub fn on_webview_loading_ended(webtag: String, native_view_token: String) {
+    #[cfg(feature = "webview")]
     webview_harmony::on_loading_ended(&webtag, &native_view_token);
+    #[cfg(not(feature = "webview"))]
+    let _ = (webtag, native_view_token);
 }
 
-#[cfg(feature = "webview")]
 #[napi]
 pub fn on_webview_person_acted(webtag: String, native_view_token: String, by_engine: bool) {
+    #[cfg(feature = "webview")]
     webview_harmony::on_person_acted(&webtag, &native_view_token, by_engine);
+    #[cfg(not(feature = "webview"))]
+    let _ = (webtag, native_view_token, by_engine);
 }
 
-#[cfg(feature = "webview")]
 #[napi]
 pub fn on_webview_render_exited(webtag: String, native_view_token: String) -> bool {
-    webview_harmony::on_render_exited(&webtag, &native_view_token)
+    #[cfg(feature = "webview")]
+    {
+        webview_harmony::on_render_exited(&webtag, &native_view_token)
+    }
+    #[cfg(not(feature = "webview"))]
+    {
+        let _ = (webtag, native_view_token);
+        false
+    }
 }
 
 /// ArkTS → Rust callback for `captureScreenshot`.
 /// `request_id_str` is passed as a string (not number) so JS numeric precision
 /// cannot truncate it.
-#[cfg(feature = "webview")]
 #[napi]
 pub fn on_screenshot_result(request_id_str: String, png_base64: String, error: String) -> bool {
-    let Ok(request_id) = request_id_str.parse::<u64>() else {
-        log::error!(
-            "[Harmony] on_screenshot_result received unparseable request id: {}",
-            request_id_str
-        );
-        return false;
-    };
-    if !error.trim().is_empty() {
-        webview_harmony::complete_pending_screenshot_request(request_id, Err(error));
-        return true;
-    }
-    use base64::Engine as _;
-    match base64::engine::general_purpose::STANDARD.decode(png_base64.as_bytes()) {
-        Ok(bytes) => {
-            webview_harmony::complete_pending_screenshot_request(request_id, Ok(bytes));
-            true
-        }
-        Err(err) => {
-            webview_harmony::complete_pending_screenshot_request(
-                request_id,
-                Err(format!("failed to base64-decode screenshot payload: {err}")),
+    #[cfg(feature = "webview")]
+    {
+        let Ok(request_id) = request_id_str.parse::<u64>() else {
+            log::error!(
+                "[Harmony] on_screenshot_result received unparseable request id: {}",
+                request_id_str
             );
-            false
+            return false;
+        };
+        if !error.trim().is_empty() {
+            webview_harmony::complete_pending_screenshot_request(request_id, Err(error));
+            return true;
         }
+        use base64::Engine as _;
+        match base64::engine::general_purpose::STANDARD.decode(png_base64.as_bytes()) {
+            Ok(bytes) => {
+                webview_harmony::complete_pending_screenshot_request(request_id, Ok(bytes));
+                true
+            }
+            Err(err) => {
+                webview_harmony::complete_pending_screenshot_request(
+                    request_id,
+                    Err(format!("failed to base64-decode screenshot payload: {err}")),
+                );
+                false
+            }
+        }
+    }
+    #[cfg(not(feature = "webview"))]
+    {
+        let _ = (request_id_str, png_base64, error);
+        false
     }
 }
 
-#[cfg(feature = "webview")]
 #[napi]
 pub fn on_navigation_policy(
     webtag: String,
@@ -1349,46 +1484,88 @@ pub fn on_navigation_policy(
     is_main_frame: bool,
     sends_form: bool,
 ) -> bool {
-    webview_harmony::check_navigation_policy(
-        &webtag,
-        &native_view_token,
-        &url,
-        has_user_gesture,
-        is_main_frame,
-        sends_form,
-    )
+    #[cfg(feature = "webview")]
+    {
+        webview_harmony::check_navigation_policy(
+            &webtag,
+            &native_view_token,
+            &url,
+            has_user_gesture,
+            is_main_frame,
+            sends_form,
+        )
+    }
+    #[cfg(not(feature = "webview"))]
+    {
+        let _ = (
+            webtag,
+            native_view_token,
+            url,
+            has_user_gesture,
+            is_main_frame,
+            sends_form,
+        );
+        false
+    }
 }
 
-#[cfg(feature = "webview")]
 #[napi]
 pub fn on_new_window_policy(webtag: String, native_view_token: String, url: String) -> i32 {
-    webview_harmony::check_new_window_policy(&webtag, &native_view_token, &url)
+    #[cfg(feature = "webview")]
+    {
+        webview_harmony::check_new_window_policy(&webtag, &native_view_token, &url)
+    }
+    #[cfg(not(feature = "webview"))]
+    {
+        let _ = (webtag, native_view_token, url);
+        0
+    }
 }
 
-#[cfg(feature = "webview")]
 #[napi]
 pub fn on_web_fullscreen_changed(
     webtag: String,
     native_view_token: String,
     fullscreen: bool,
 ) -> bool {
-    webview_harmony::on_web_fullscreen_changed(&webtag, &native_view_token, fullscreen)
+    #[cfg(feature = "webview")]
+    {
+        webview_harmony::on_web_fullscreen_changed(&webtag, &native_view_token, fullscreen)
+    }
+    #[cfg(not(feature = "webview"))]
+    {
+        let _ = (webtag, native_view_token, fullscreen);
+        false
+    }
 }
 
-#[cfg(feature = "webview")]
 #[napi]
 pub fn admit_js_dialog(webtag: String, native_view_token: String, frame_url: String) -> String {
-    webview_harmony::admit_js_dialog(&webtag, &native_view_token, &frame_url)
+    #[cfg(feature = "webview")]
+    {
+        webview_harmony::admit_js_dialog(&webtag, &native_view_token, &frame_url)
+    }
+    #[cfg(not(feature = "webview"))]
+    {
+        let _ = (webtag, native_view_token, frame_url);
+        String::new()
+    }
 }
 
-#[cfg(feature = "webview")]
 #[napi]
 pub fn on_js_dialog_closed(webtag: String, native_view_token: String) -> bool {
-    webview_harmony::on_js_dialog_closed(&webtag, &native_view_token)
+    #[cfg(feature = "webview")]
+    {
+        webview_harmony::on_js_dialog_closed(&webtag, &native_view_token)
+    }
+    #[cfg(not(feature = "webview"))]
+    {
+        let _ = (webtag, native_view_token);
+        false
+    }
 }
 
 /// What the person answered to `question` about `origin` in this view.
-#[cfg(feature = "webview")]
 #[napi]
 pub fn site_answer(
     webtag: String,
@@ -1396,10 +1573,17 @@ pub fn site_answer(
     origin: String,
     question: String,
 ) -> Option<bool> {
-    webview_harmony::site_answer(&webtag, &native_view_token, &origin, &question)
+    #[cfg(feature = "webview")]
+    {
+        webview_harmony::site_answer(&webtag, &native_view_token, &origin, &question)
+    }
+    #[cfg(not(feature = "webview"))]
+    {
+        let _ = (webtag, native_view_token, origin, question);
+        None
+    }
 }
 
-#[cfg(feature = "webview")]
 #[napi]
 pub fn keep_site_answer(
     webtag: String,
@@ -1408,20 +1592,29 @@ pub fn keep_site_answer(
     question: String,
     yes: bool,
 ) {
+    #[cfg(feature = "webview")]
     webview_harmony::keep_site_answer(&webtag, &native_view_token, &origin, &question, yes);
+    #[cfg(not(feature = "webview"))]
+    let _ = (webtag, native_view_token, origin, question, yes);
 }
 
-#[cfg(feature = "webview")]
 #[napi]
 pub fn check_web_permission_policy(
     webtag: String,
     native_view_token: String,
     origin: String,
 ) -> bool {
-    webview_harmony::check_web_permission_policy(&webtag, &native_view_token, &origin)
+    #[cfg(feature = "webview")]
+    {
+        webview_harmony::check_web_permission_policy(&webtag, &native_view_token, &origin)
+    }
+    #[cfg(not(feature = "webview"))]
+    {
+        let _ = (webtag, native_view_token, origin);
+        false
+    }
 }
 
-#[cfg(feature = "webview")]
 #[napi]
 pub fn on_download_start(
     webtag: String,
@@ -1433,19 +1626,35 @@ pub fn on_download_start(
     content_length: i64,
     cookie: String,
 ) -> bool {
-    webview_harmony::on_download_start(
-        &webtag,
-        &native_view_token,
-        &url,
-        &user_agent,
-        &content_disposition,
-        &mime_type,
-        content_length,
-        &cookie,
-    )
+    #[cfg(feature = "webview")]
+    {
+        webview_harmony::on_download_start(
+            &webtag,
+            &native_view_token,
+            &url,
+            &user_agent,
+            &content_disposition,
+            &mime_type,
+            content_length,
+            &cookie,
+        )
+    }
+    #[cfg(not(feature = "webview"))]
+    {
+        let _ = (
+            webtag,
+            native_view_token,
+            url,
+            user_agent,
+            content_disposition,
+            mime_type,
+            content_length,
+            cookie,
+        );
+        false
+    }
 }
 
-#[cfg(feature = "webview")]
 #[napi]
 pub fn on_load_error(
     webtag: String,
@@ -1455,18 +1664,33 @@ pub fn on_load_error(
     error_code: i32,
     description: String,
 ) -> bool {
-    let Ok(page_epoch) = page_epoch.parse::<u64>() else {
-        return false;
-    };
-    webview_harmony::on_load_error(
-        &webtag,
-        &native_generation,
-        page_epoch,
-        &url,
-        error_code,
-        &description,
-    );
-    true
+    #[cfg(feature = "webview")]
+    {
+        let Ok(page_epoch) = page_epoch.parse::<u64>() else {
+            return false;
+        };
+        webview_harmony::on_load_error(
+            &webtag,
+            &native_generation,
+            page_epoch,
+            &url,
+            error_code,
+            &description,
+        );
+        true
+    }
+    #[cfg(not(feature = "webview"))]
+    {
+        let _ = (
+            webtag,
+            native_generation,
+            page_epoch,
+            url,
+            error_code,
+            description,
+        );
+        false
+    }
 }
 
 #[napi]
@@ -1700,4 +1924,9 @@ pub fn get_app_capabilities() -> u32 {
 #[napi(js_name = "shouldEnableWebViewDebugging")]
 pub fn should_enable_webview_debugging() -> bool {
     crate::should_enable_webview_debugging()
+}
+
+#[napi(js_name = "isWebViewSupported")]
+pub fn is_webview_supported() -> bool {
+    cfg!(feature = "webview")
 }

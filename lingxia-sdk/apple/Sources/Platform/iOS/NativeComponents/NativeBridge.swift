@@ -1,3 +1,4 @@
+#if !LINGXIA_NO_WEBVIEW
 import Foundation
 import WebKit
 import OSLog
@@ -372,4 +373,5 @@ extension NativeBridge {
     }
 }
 
+#endif
 #endif

@@ -311,6 +311,7 @@ final class GpuOverlayHost: NSObject {
         view.keepsPresenterHidden = true
         parent?.removeChildWindow(window)
         window.orderOut(nil)
+        view.trimHiddenOverlay()
     }
 
     func show() {

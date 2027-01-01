@@ -23,6 +23,10 @@ pub struct AppleAdapter {
     /// device drawn for the screen it is on. See [`DisplayList::raster_at`].
     pub(crate) raster_scale: Mutex<Option<f32>>,
     raster: OnceLock<Arc<Mailbox<(DisplayList, CommitTicket)>>>,
+    /// Incremental CPU rasterizer buffers and last frame, shared with readback/screenshots.
+    pub(crate) scratch: Arc<lingxia_view::renderer::cpu::PageScratch>,
+    /// Whether the view shows the last CPU frame drawn.
+    following: lingxia_view::renderer::change::Following,
     /// The attached GPU presenter, or 0.
     #[cfg(feature = "gpu")]
     pub(crate) gpu: std::sync::atomic::AtomicU64,
@@ -30,6 +34,8 @@ pub struct AppleAdapter {
     pub(crate) landing: lingxia_view::renderer::surfaces::Landing,
     #[cfg(feature = "gpu")]
     pub(crate) target: Mutex<lingxia_view::renderer::surfaces::Target>,
+    #[cfg(feature = "gpu")]
+    pub(crate) cpu_fallback: AtomicBool,
     /// The display link runs for video frames, see [`FrameScheduler::tick`].
     #[cfg(feature = "gpu")]
     ticking: Arc<AtomicBool>,
@@ -49,7 +55,7 @@ pub struct AppleAdapter {
 }
 
 impl AppleAdapter {
-    /// Whether the GPU draws the page: only then do web views and videos show in it.
+    /// Whether the GPU draws the page: only then do videos show in it.
     fn composes(&self) -> bool {
         #[cfg(feature = "gpu")]
         let composes = *self.target.lock().unwrap_or_else(|p| p.into_inner())
@@ -68,6 +74,8 @@ impl AppleAdapter {
             facts: Mutex::new(None),
             raster_scale: Mutex::new(None),
             raster: OnceLock::new(),
+            scratch: lingxia_view::renderer::cpu::PageScratch::registered(),
+            following: Default::default(),
             #[cfg(feature = "gpu")]
             gpu: std::sync::atomic::AtomicU64::new(0),
             #[cfg(feature = "gpu")]
@@ -75,6 +83,8 @@ impl AppleAdapter {
             #[cfg(feature = "gpu")]
             // CPU frames until the view attaches a Metal presenter.
             target: Mutex::new(lingxia_view::renderer::surfaces::Target::Unavailable),
+            #[cfg(feature = "gpu")]
+            cpu_fallback: AtomicBool::new(false),
             #[cfg(feature = "gpu")]
             ticking: Default::default(),
             images: Mutex::new(HashMap::new()),
@@ -174,6 +184,7 @@ impl Presenter for AppleAdapter {
             #[cfg(not(feature = "gpu"))]
             display.set_see_through();
         } else {
+            #[cfg(feature = "gpu")]
             lingxia_view::renderer::beneath::presents(self.token, self.gpu.load(Ordering::Acquire));
         }
         #[cfg(feature = "gpu")]
@@ -224,12 +235,12 @@ impl Presenter for AppleAdapter {
     }
 
     fn hold(&self, frame: Frame) {
-        #[cfg(feature = "gpu")]
-        if let Frame::Gpu {
-            surface, revision, ..
-        } = frame
-        {
-            lingxia_view::renderer::surfaces::mark_held(surface, revision);
+        match frame {
+            #[cfg(feature = "gpu")]
+            Frame::Gpu {
+                surface, revision, ..
+            } => lingxia_view::renderer::surfaces::mark_held(surface, revision),
+            Frame::Cpu(display, _) => self.scratch.hold(*display),
         }
     }
 
@@ -320,6 +331,10 @@ impl Presenter for AppleAdapter {
     fn deferred(&self, _: &Frame) -> bool {
         true
     }
+
+    fn release_transient(&self) {
+        self.scratch.release();
+    }
 }
 
 /// Raster thread; the pixels go to the view on the main thread. Every frame is
@@ -328,30 +343,33 @@ fn rasterize(host: &WeakViewHost<AppleAdapter>, display: DisplayList, generation
     let Some(strong) = host.upgrade() else {
         return;
     };
-    let frame = match display.rasterize() {
+    let (epoch, mut scratch) = strong.adapter().scratch.take();
+    let frame = match display.rasterize_with(&mut scratch) {
         Ok(frame) => frame,
         Err(error) => {
+            strong.adapter().scratch.put(epoch, scratch);
             strong.deferred_presented(generation, false);
             return strong.fail(error);
         }
     };
-    drop(strong);
+    let following = &strong.adapter().following;
+    let change = following.change(&frame.pixels, frame.damage);
+    scratch.recycle(frame.pixels);
+    strong.adapter().scratch.put(epoch, scratch);
     let host = host.clone();
-    crate::dispatch::post_after(
-        Duration::ZERO,
+    // One main-thread turn shows the frame and moves its web views.
+    strong.deferred_drawn_then(
+        generation,
+        Default::default(),
         Box::new(move || {
             let Some(host) = host.upgrade() else {
-                return;
+                return Ok(false);
             };
             let adapter = host.adapter();
-            let (width, height) = (frame.pixels.width(), frame.pixels.height());
-            let shown = adapter.shell.present_pixels(
-                adapter.token,
-                frame.pixels.data_as_u8_slice(),
-                u32::from(width),
-                u32::from(height),
-            );
-            host.deferred_presented(generation, shown);
+            crate::mark_present_turn();
+            Ok(adapter.following.show(change, |change| {
+                adapter.shell.present_pixels(adapter.token, &change)
+            }))
         }),
     );
 }
@@ -393,11 +411,20 @@ impl MainThread for AppleAdapter {
 
 impl EnvironmentSource for AppleAdapter {
     fn environment(&self) -> Option<FrameEnvironment> {
-        self.facts
+        let environment = self
+            .facts
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .as_ref()?
-            .environment()
+            .environment()?;
+        #[cfg(feature = "gpu")]
+        let cpu = self.cpu_fallback.load(Ordering::Acquire);
+        #[cfg(not(feature = "gpu"))]
+        let cpu = true;
+        if cpu {
+            self.scratch.prepare(environment.width, environment.height);
+        }
+        Some(environment)
     }
 }
 
@@ -687,16 +714,6 @@ impl HostEvents for AppleAdapter {
         self.composes() || (cfg!(feature = "gpu") && !self.asked_gpu.load(Ordering::Acquire))
     }
     fn sync_webviews(&self, mounts: &[lingxia_view::scene::webview::WebViewMount]) {
-        if !self.composes() {
-            if let Some(host) = self.host.get().and_then(WeakViewHost::upgrade) {
-                host.refuse_webviews(
-                    mounts,
-                    lingxia_view::WebViewFailure::Unsupported,
-                    "GPU composition is unavailable on this device",
-                );
-            }
-            return;
-        }
         self.shell.sync_webviews(self.token, mounts);
     }
     fn picture_webviews(&self, web_ids: &[String], scale: f32) {

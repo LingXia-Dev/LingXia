@@ -51,11 +51,7 @@ pub(super) fn prepare_android_assets_root(
         prev.as_ref().and_then(|s| s.ui_json_hash.as_deref()),
         "ui.json",
     )?;
-    changed |= sync_runtime_file(
-        &assets_root.join("bridge-runtime.js"),
-        runtime_asset,
-        prev.as_ref().and_then(|s| s.runtime_hash.as_deref()),
-    )?;
+    changed |= sync_runtime_file(&assets_root.join("bridge-runtime.js"), runtime_asset)?;
     changed |= sync_resource_bundles(
         assets_root,
         bundles,
@@ -117,11 +113,7 @@ pub(super) fn prepare_apple_resources_root(
         prev.as_ref().and_then(|s| s.ui_json_hash.as_deref()),
         "ui.json",
     )?;
-    changed |= sync_runtime_file(
-        &resources_dir.join("bridge-runtime.js"),
-        runtime_asset,
-        prev.as_ref().and_then(|s| s.runtime_hash.as_deref()),
-    )?;
+    changed |= sync_runtime_file(&resources_dir.join("bridge-runtime.js"), runtime_asset)?;
     changed |= sync_resource_bundles(
         &resources_dir,
         bundles,
@@ -182,11 +174,7 @@ pub(super) fn prepare_harmony_rawfile_root(
         prev.as_ref().and_then(|s| s.ui_json_hash.as_deref()),
         "ui.json",
     )?;
-    changed |= sync_runtime_file(
-        &rawfile_root.join("bridge-runtime.js"),
-        runtime_asset,
-        prev.as_ref().and_then(|s| s.runtime_hash.as_deref()),
-    )?;
+    changed |= sync_runtime_file(&rawfile_root.join("bridge-runtime.js"), runtime_asset)?;
     changed |= sync_resource_bundles(
         rawfile_root,
         bundles,
@@ -244,11 +232,7 @@ pub(super) fn prepare_windows_assets_root(
         prev.as_ref().and_then(|s| s.ui_json_hash.as_deref()),
         "ui.json",
     )?;
-    changed |= sync_runtime_file(
-        &assets_root.join("bridge-runtime.js"),
-        runtime_asset,
-        prev.as_ref().and_then(|s| s.runtime_hash.as_deref()),
-    )?;
+    changed |= sync_runtime_file(&assets_root.join("bridge-runtime.js"), runtime_asset)?;
     changed |= sync_resource_bundles(
         assets_root,
         bundles,

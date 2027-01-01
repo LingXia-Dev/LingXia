@@ -132,7 +132,7 @@ pub enum WebViewFailure {
     Download,
     /// The address leads to another app.
     OpensApp,
-    /// No WebView in this build, or no GPU composition for one.
+    /// No WebView in this build, or no window composition for one.
     Unsupported,
     /// Past the queued-message limit; the oldest was dropped.
     MessageDropped,

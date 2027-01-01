@@ -44,7 +44,7 @@ export default definePage({
 - The call is synchronous; replication is asynchronous. `await page.flush()`
   waits until the View has everything written so far.
 
-GPU View resource hooks take the action itself, e.g. `useRead(actions.find, id ? { params: id } : { enabled: false })`.
+Resource hooks in a View page take the action itself, e.g. `useRead(actions.find, id ? { params: id } : { enabled: false })`.
 Pass it through a component as `View['actions']['find']` or `CallAction<[id: string], User>`. A wrapper loses the action identity.
 
 ## Canceled calls
@@ -103,7 +103,7 @@ export default definePage({
 
 ### Streaming with `useAction`
 
-The same hook in a GPU View and in React (there `useState` holds `reply`):
+The same hook in a View page and in React (there `useState` holds `reply`):
 
 ```tsx
 const reply = useLocal('');
@@ -161,12 +161,12 @@ It opens on mount and reopens when `params` change; `connect()` opens it again
 after `close()` or a failure. `send` throws `BRIDGE_STREAM_CLOSED` while disconnected. A handler whose
 payload is required needs `params` (a type error otherwise). New `params` start a new session:
 `value` and `error` read `null` until its own message. Only a `(params, channel)` action opens one;
-a GPU component handed one types it `ChannelAction<Params, Receive, Send>` from `@lingxia/view`.
+a View component handed one types it `ChannelAction<Params, Receive, Send>` from `@lingxia/view`.
 
 ## Errors
 
 Every call a page makes (an action, a stream, a channel, a native route) fails
-with one shape, `LxError` (`{ code, message, reason?, data? }`), in a GPU or a WebView page; branch on
+with one shape, `LxError` (`{ code, message, reason?, data? }`), in a View or a WebView page; branch on
 `code` and `reason`, never on `message` (English, for a log).
 
 In an action, stream or channel handler, `throw new LxError(message, { code: 'E_NOT_FOUND', data })`
@@ -190,7 +190,7 @@ export default definePage({
     },
   },
 });
-// View: useView<typeof page>() (WebView) or View<typeof page> (GPU)
+// View: useView<typeof page>() (WebView) or View<typeof page> (View page)
 const buy = useAction(actions.buy);
 if (buy.status === 'failed' && isLxError(buy.error, 'OUT_OF_STOCK')) buy.error.data.sku; // string
 ```
@@ -206,5 +206,5 @@ if (buy.status === 'failed' && isLxError(buy.error, 'OUT_OF_STOCK')) buy.error.d
 | any other code | the Logic handler's own failure, e.g. `E_NOT_FOUND` or a declared app code |
 
 The hooks report the same shape in `error`: check `chat.error` once
-`status` is `'failed'`, and `session.error` once its `status` is `'failed'`. In a GPU page, a hook
+`status` is `'failed'`, and `session.error` once its `status` is `'failed'`. In a View page, a hook
 failure the View raised itself is `E_INTERNAL`, with its `VIEW_*` code in `data`.

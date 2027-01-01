@@ -1,3 +1,4 @@
+#if !LINGXIA_NO_WEBVIEW
 #if os(macOS)
 import AppKit
 import WebKit
@@ -54,4 +55,5 @@ enum BrowserTabZoom {
         if let zoom = webView.currentPath.flatMap({ kept[$0] }) { webView.pageZoom = zoom }
     }
 }
+#endif
 #endif

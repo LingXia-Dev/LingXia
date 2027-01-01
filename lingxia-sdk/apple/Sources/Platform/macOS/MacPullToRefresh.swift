@@ -2,7 +2,9 @@
 import AppKit
 import CLingXiaRustAPI
 import ObjectiveC
+#if !LINGXIA_NO_WEBVIEW
 import WebKit
+#endif
 
 /// Pull-to-refresh for an lxapp page on macOS.
 ///
@@ -39,12 +41,14 @@ protocol PullRefreshPage: NSView {
     var refreshBackground: NSColor? { get }
 }
 
+#if !LINGXIA_NO_WEBVIEW
 extension WKWebView: PullRefreshPage {
     var refreshAppId: String? { appId }
     var refreshPath: String? { currentPath }
     var refreshWebTag: String? { pageWebTag }
     var refreshBackground: NSColor? { underPageBackgroundColor }
 }
+#endif
 
 @MainActor
 final class MacPullToRefreshController {
@@ -123,9 +127,13 @@ final class MacPullToRefreshController {
     static func controller(appId: String, webtag: String) -> MacPullToRefreshController? {
         if let known = refreshed.object(forKey: webtag as NSString) { return known }
         if let gpu = GpuPages.view(appId: appId, webtag: webtag) { return gpu.lxPullToRefreshController }
+        #if !LINGXIA_NO_WEBVIEW
         guard let page = WebViewManager.page(appId: appId, webtag: webtag) else { return nil }
         return WebViewManager.pageWebView(appId: appId, pageInstanceId: page.pageInstanceId)?
             .lxPullToRefreshController
+        #else
+        return nil
+        #endif
     }
 
     private init(webView: NSView & PullRefreshPage) {
@@ -155,7 +163,9 @@ final class MacPullToRefreshController {
             indicator.trailingAnchor.constraint(equalTo: container.trailingAnchor),
             height,
         ])
+        #if !LINGXIA_NO_WEBVIEW
         MacNativeBridge.setOverlayOffset(0, in: container)
+        #endif
         refreshEnabledFlag()
     }
 
@@ -386,7 +396,9 @@ final class MacPullToRefreshController {
             completion?()
             return
         }
+        #if !LINGXIA_NO_WEBVIEW
         MacNativeBridge.setOverlayOffset(offset, in: container)
+        #endif
         guard animated else {
             pageTop.constant = offset
             pageBottom.constant = offset

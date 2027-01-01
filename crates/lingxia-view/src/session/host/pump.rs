@@ -1830,7 +1830,12 @@ impl<A: PlatformAdapter> Inner<A> {
         let now = self.adapter.now();
         let gap = {
             let main = self.main();
-            let threshold = if crate::renderer::is_software_gpu() {
+            let cpu_backend = snapshot
+                .counters
+                .get("backend")
+                .and_then(serde_json::Value::as_str)
+                == Some("vello-cpu");
+            let threshold = if cpu_backend || crate::renderer::is_software_gpu() {
                 SOFTWARE_FRAME_GAP
             } else if crate::renderer::is_virtual_gpu() {
                 VIRTUAL_FRAME_GAP

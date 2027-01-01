@@ -12,7 +12,7 @@ categories = ["gui", "os::windows-apis"]
 
 [features]
 # Batteries-included by default so `cargo add lingxia-windows-sdk` just works.
-default = ["standard"]
+default = ["standard", "webview", "gpu"]
 
 # Tier 0 — implement your own `WindowsHostBackend` against the contracts.
 # No view components, no runtime facade, no default shell.
@@ -26,6 +26,20 @@ host-api = [
     "dep:windows",
 ]
 
+# WebView2 runtime support (`"renderer": "webview"`, URL surfaces, native-component WebView bridge).
+# Enabled by `default`, `browser-runtime`, and `webview-input`, or by `lingxia-cli` when
+# `capabilities.webview: true` is declared in `lingxia.yaml`. When disabled, `webview2-com` is omitted.
+webview = [
+    "host-api",
+    "lingxia-webview/webview2",
+    "lxapp?/webview",
+    "lingxia?/webview",
+]
+
+# The GPU renderer for View pages; without it the CPU draws them. `lingxia-cli` names the
+# runtime's own `lingxia/windows-gpu`, from `windows.gpu` in `lingxia.yaml`.
+gpu = ["lingxia?/windows-gpu"]
+
 # Tier 1 (advanced mode) — embeddable view components + native capabilities,
 # mounted into a caller-provided `WindowsHostBackend`. Deliberately does NOT
 # pull the `lingxia` runtime facade, the default shell, or the message loop, so
@@ -37,7 +51,6 @@ components = [
     "dep:lingxia-messaging",
     "dep:lingxia-surface",
     "dep:lxapp",
-    "lxapp/webview",
     "dep:windows-core",
 ]
 
@@ -46,17 +59,14 @@ components = [
 runtime = [
     "components",
     "dep:lingxia",
-    "lingxia/webview",
     "dep:lingxia-host-config",
     "dep:lingxia-surface",
     "dep:lingxia-view",
-    "dep:resvg",
-    "dep:tiny-skia",
     "dep:thiserror",
     "dep:usvg",
 ]
 
-# Tier 3 (quick-start default) — runtime opened in plain webview windows.
+# Tier 3 (quick-start default) — runtime opened in plain host windows.
 standard = ["runtime", "lingxia/standard"]
 
 # Simulated-device frame (bezel/notch/capsule/toolbar + info sheet). Dev-runner
@@ -68,14 +78,11 @@ shell-chrome = [
     "runtime",
     "dep:lingxia-host-config",
     "dep:lingxia-logic",
-    "dep:lingxia-view",
-    "dep:resvg",
-    "dep:tiny-skia",
     "dep:tokio",
-    "dep:usvg",
 ]
 browser-runtime = [
     "shell-chrome",
+    "webview",
     "dep:lingxia-browser",
     "dep:lingxia-browser-shell",
     "lingxia/browser-runtime",
@@ -89,10 +96,10 @@ terminal-runtime = [
     "shell-chrome",
     "dep:lingxia-terminal",
     "dep:lingxia-terminal-config",
-    "lingxia-view/gpu",
+    "gpu",
     "lingxia/terminal-runtime",
 ]
-webview-input = ["host-api", "lingxia?/webview-input"]
+webview-input = ["webview", "lingxia?/webview-input"]
 
 [dependencies]
 lingxia = { workspace = true, default-features = false, optional = true }
@@ -116,10 +123,8 @@ tokio = { workspace = true, optional = true }
 # needs the common raster decoders, not just PNG.
 image = { version = "0.25.10", default-features = false, features = ["png", "ico", "bmp", "jpeg", "gif", "webp"], optional = true }
 log = { workspace = true, optional = true }
-# SVG sidebar/app icons (lxapp icons may be SVG, as on macOS).
-resvg = { workspace = true, optional = true }
-tiny-skia = { workspace = true, optional = true }
-usvg = { workspace = true, optional = true }
+# SVG sidebar/app icons, drawn by lingxia-view.
+usvg = { workspace = true, default-features = false, optional = true }
 lxapp = { workspace = true, default-features = false, optional = true }
 lingxia-messaging = { workspace = true, optional = true }
 lingxia-platform = { workspace = true, optional = true }

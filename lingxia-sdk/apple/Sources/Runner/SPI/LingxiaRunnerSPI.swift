@@ -2,7 +2,9 @@ import Foundation
 
 #if os(macOS)
 import AppKit
+#if !LINGXIA_NO_WEBVIEW
 import WebKit
+#endif
 
 /// Tooling-only SPI consumed by `tools/lingxia-runner`.
 @_spi(Runner) public enum LingxiaRunnerSPI {
@@ -82,6 +84,7 @@ import WebKit
 
     @MainActor
     public enum WebView {
+        #if !LINGXIA_NO_WEBVIEW
         public static func current() -> WKWebView? {
             RunnerBridge.currentWebView()
         }
@@ -89,9 +92,11 @@ import WebKit
         public static func removeCurrentFromSuperview() {
             RunnerBridge.removeCurrentWebViewFromSuperview()
         }
+        #endif
 
         /// The WebView of a page of `appId`: the instance named, or the
         /// app's current page when `pageInstanceId` is nil.
+        #if !LINGXIA_NO_WEBVIEW
         public static func page(appId: String, pageInstanceId: String? = nil) -> WKWebView? {
             RunnerBridge.pageWebView(appId: appId, pageInstanceId: pageInstanceId)
         }
@@ -106,6 +111,7 @@ import WebKit
             LxAppSurface.hostAnchorView = container
             RunnerBridge.attachLxAppWebView(webView, to: container)
         }
+        #endif
 
         public static func configureUserAgentOverride(
             _ userAgent: String?,
@@ -155,9 +161,11 @@ import WebKit
             RunnerBridge.browserCurrentTabId()
         }
 
+        #if !LINGXIA_NO_WEBVIEW
         public static func browserTabWebView(tabId: String) -> WKWebView? {
             RunnerBridge.browserTabWebView(tabId: tabId)
         }
+        #endif
 
         /// Navigate a browser tab via the managed browser runtime (tracks the
         /// tab URL and applies navigation policy) — unlike a raw `WKWebView.load`.

@@ -1,6 +1,8 @@
 import Foundation
 import QuartzCore
+#if !LINGXIA_NO_WEBVIEW
 import WebKit
+#endif
 import CLingXiaRustAPI
 #if os(iOS)
 import UIKit
@@ -8,6 +10,7 @@ import UIKit
 import AppKit
 #endif
 
+#if !LINGXIA_NO_WEBVIEW
 struct GpuWebViewClipSpec: Decodable {
     let bounds: [CGFloat]
     let radius: CGFloat
@@ -171,6 +174,7 @@ private func buildMaskChain(spec: GpuWebViewMountSpec, clipOrigin: CGPoint) -> C
     }
     return root
 }
+#endif
 
 #if os(iOS)
 @MainActor
@@ -189,6 +193,7 @@ final class GpuMetalSurfaceView: UIView {
     required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
 }
 
+#if !LINGXIA_NO_WEBVIEW
 @MainActor
 final class GpuWebViewSlot: UIView {
     let webId: String
@@ -379,6 +384,7 @@ final class GpuWebViewContainer: UIView {
         return !slots.isEmpty
     }
 }
+#endif
 
 #elseif os(macOS)
 @MainActor
@@ -412,6 +418,7 @@ private final class GpuSurfaceLayerDelegate: NSObject, CALayerDelegate, @uncheck
     func action(for layer: CALayer, forKey event: String) -> CAAction? { NSNull() }
 }
 
+#if !LINGXIA_NO_WEBVIEW
 @MainActor
 final class GpuWebViewSlot: NSView {
     let webId: String
@@ -605,4 +612,5 @@ final class GpuWebViewContainer: NSView {
         return !slots.isEmpty
     }
 }
+#endif
 #endif

@@ -1,10 +1,10 @@
 # Lxapp pages
 
-How to write lxapp pages: layout, Logic, `defineApp`, navigation and page chrome. The View is
-a GPU View by default ([authoring](./gpu/authoring.md)); React or HTML in a WebView is the
-second path ([WebView pages](./webview/guide.md)). One kind per lxapp.
+How to write lxapp pages: layout, Logic, `defineApp`, navigation and page chrome. A page is
+a View page by default ([authoring](./view/authoring.md)), or React or HTML in a WebView
+([WebView pages](./webview/guide.md)). One kind per lxapp.
 
-**Which one when** (GPU View names; React pages: [WebView pages](./webview/guide.md)):
+**Which one when** (View page names; React pages: [WebView pages](./webview/guide.md)):
 
 | Need | Use |
 | --- | --- |
@@ -27,7 +27,7 @@ registers it. It holds `index.ts` (Logic); the View exports the page config. A d
 one only groups pages (`pages/spec/flex/` is page `flex`), so names must be unique across groups. `lxapp.ts` holds [`defineApp`](#defineapp). Modules go in `logic/` (Logic only),
 `components/` (View only) or `shared/` (types and pure functions both sides import); `lingxia check` reports an
 import across them, since the imported code would ship in the wrong bundle.
-`lingxia ui scaffold <pattern> <page>` adds a whole GPU page with its tests and catalogue keys ([`lingxia ui`](../cli/lingxia.md#lingxia-api-and-lingxia-ui)).
+`lingxia ui scaffold <pattern> <page>` adds a whole View page with its tests and catalogue keys ([`lingxia ui`](../cli/lingxia.md#lingxia-api-and-lingxia-ui)).
 
 - `lxapp.json` — `appId`, `appName`, `version`, `minRuntime`, and optional
   `languages` ([Product settings](./core.md#product-settings)) and `entry`. The first page is `entry`,
@@ -116,7 +116,7 @@ export default definePage({
 | `opener`, `surface` | The page that opened this one, or this page's surface; absent otherwise. |
 | `after`, `every` | Page timers: [Subscriptions](#subscriptions). |
 | `navigationBar`, `orientation`, `refresh()` | [Navigation bar](#navigation-bar) and its [updates](#runtime-updates); `refresh()` runs [`onRefresh`](#lifecycle). |
-| `env`, `video(id)` | Size class for Logic ([Adaptive UI](./adaptive-ui.md#logic-and-webview-pages)); a GPU page's video by its `<video id>` ([GPU View](./gpu/authoring.md#images-vectors-and-video)). |
+| `env`, `video(id)` | Size class for Logic ([Adaptive UI](./adaptive-ui.md#logic-and-webview-pages)); a View page's video by its `<video id>` ([Video](./view/gpu.md#video)). |
 
 ### Lifecycle
 
@@ -164,7 +164,7 @@ Never keep per-entry state in module scope.
 
 | View | Page data and actions | Text | Why |
 | --- | --- | --- | --- |
-| GPU (`index.tsx` exporting `render`) | `import type { View } from './$types'` ([authoring](./gpu/authoring.md)) | `t(key)` from `@lingxia/view` | The build writes `$types` from the page's Logic, so the View never names the Logic module; `render` reruns on every update and language switch, so `t` is a plain call. |
+| View page (`index.tsx` exporting `render`) | `import type { View } from './$types'` ([authoring](./view/authoring.md)) | `t(key)` from `@lingxia/view` | The build writes `$types` from the page's Logic, so the View never names the Logic module; `render` reruns on every update and language switch, so `t` is a plain call. |
 | React WebView | `useView<typeof page>()` | `const t = useText()` from `@lingxia/webview/react` | Hooks re-render the component on an update or a language switch. |
 | HTML WebView | `getView<typeof page>()`, redraw in `subscribeView` | `t(key)` from `@lingxia/webview/bridge`, redraw in `subscribeLanguage` | No framework re-renders, so the page subscribes and draws again itself. |
 
@@ -282,12 +282,12 @@ host `surfaces`.
 - 2 to 10 `items`; each `page` is a page's directory name. The first is selected.
 - `presentation` (default `"standard"`):
   - `"standard"`: the page ends above the bar; the bar is solid. For forms and dense lists.
-  - `"immersive"` extends the page under the bar. A GPU `<page>` pads content above the glass.
+  - `"immersive"` extends the page under the bar. A View page's `<page>` pads content above the glass.
     Use `bleed="bottom"` for a map or cover. On WebView the plate is solid. Pad scrollable
     content with `--lx-page-chrome-bottom-inset`. The keyboard hides the phone capsule.
 - Bars take the roles of the theme the page renders with (`surface`, `text-muted`, `accent`,
-  `line`; [theme](./gpu/styling-motion.md#theme)); there are no colour keys. An immersive bar
-  over a GPU page draws the selected item in `accent` on a neutral pill and the others in `text`. The desktop sidebar
+  `line`; [theme](./view/styling-motion.md#theme)); there are no colour keys. An immersive bar
+  over a View page draws the selected item in `accent` on a neutral pill and the others in `text`. The desktop sidebar
   is product chrome and takes the host's theme.
 - Put frequent destinations first. A phone shows up to five slots, including **More**
   when items overflow. Narrow capsules and larger text can fold items earlier.
@@ -384,7 +384,7 @@ page makes itself (`lx.nav.go`, `back`, `reset`) are not guarded.
 
 ### Navigation bar
 
-A GPU page writes its own title in the View, `<page title={t('order.title')}>`; Logic changes it
+A View page writes its own title in the View, `<page title={t('order.title')}>`; Logic changes it
 through page data ([Adaptive UI](./adaptive-ui.md#title-bleed-and-folds)). The View's `config` export holds the rest,
 which the host applies before Logic runs, and the title of a WebView page:
 
@@ -405,13 +405,13 @@ An HTML page sets the same fields as `<meta name="lingxia:navigation-bar" conten
 `lingxia:max-text-scale`, `lingxia:pull-to-refresh`).
 The build reads `config` as a literal: write each value out, no variables or spreads. A View `config` edit
 applies to the open page in `lingxia dev`.
-On a GPU page the config title shows only until `<page title>` sets one, and again if it is removed.
+On a View page the config title shows only until `<page title>` sets one, and again if it is removed.
 All fields are optional; `appearance` (`light`, `dark`) pins the page, `maxTextScale` lowers the lxapp's.
 `navigationBar: 'none'` draws no native bar; on mobile the capsule stays over the page's header.
 `orientation` (`portrait`, `landscape`, `auto`) applies unless the page
 calls `page.orientation.lock()`; the lock ends with `unlock()` or when that page
 unloads. Unset (or `auto`), the page follows the host app's orientation: leave it
-unset unless the page only works one way. Adapt layout to the viewport with `useEnv().viewport` in GPU Views or CSS `@media (orientation: landscape)` in WebViews.
+unset unless the page only works one way. Adapt layout to the viewport with `useEnv().viewport` in View pages or CSS `@media (orientation: landscape)` in WebViews.
 
 ### Text in several languages
 
@@ -425,7 +425,7 @@ Catalogues, overrides, formatting and language choice: [i18n](./i18n.md).
 
 `lx.app.tabBar.update()` changes a declared tab bar (it rejects without one);
 `page.navigationBar.update()` patches that page's bar, even while another
-page is on top (on a GPU page, not its title: that is `<page title>`). Each call is one
+page is on top (on a View page, not its title: that is `<page title>`). Each call is one
 transaction: `null` resets a field, omitted fields stay, an invalid patch
 applies nothing.
 

@@ -249,6 +249,7 @@ impl DisplayList {
             && self.same_underlay(previous)
             && self.canvas == previous.canvas
             && self.web_pictures == previous.web_pictures
+            && self.web_epoch == previous.web_epoch
     }
 
     /// An image or web view picture whose pixels changed under the same key, and a player's
@@ -304,6 +305,7 @@ impl DisplayList {
 
     /// [`Self::damage_since`] with the players' frames kept: what a renderer that draws them
     /// on its own redraws.
+    #[cfg(feature = "gpu")]
     pub(crate) fn damage_but_frames(&self, previous: &DisplayList) -> Option<Vec<[u16; 4]>> {
         self.damage(previous, false, true)
     }

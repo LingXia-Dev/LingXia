@@ -552,7 +552,7 @@ pub(super) fn wants_caption(host: HWND) -> bool {
 }
 
 fn draws_own_frame(host: HWND) -> bool {
-    windows_chrome_renderer().is_some() && !is_native_framed_window(host) && !is_tray_popover(host)
+    chrome_renderer_for(host).is_some() && !is_native_framed_window(host)
 }
 
 /// The window `control`, a caption or an edge of `host`, is placed right below: over the

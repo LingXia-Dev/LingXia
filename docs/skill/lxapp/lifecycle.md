@@ -45,7 +45,7 @@ page instance. They advance independently.
   ```
 
   Once chosen, the page can paint its initial `data` while `onLoad` waits.
-  A GPU page marks its loading skeleton `<page aria-busy>`: on a first visit
+  A View page marks its loading skeleton `<page aria-busy>`: on a first visit
   the previous page stays on screen for up to 500 ms while it is busy, so data
   that comes fast opens straight on the content.
   An `onLaunch` that never settles leaves every `onLoad` waiting. `App.onShow`

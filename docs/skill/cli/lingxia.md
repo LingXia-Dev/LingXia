@@ -18,9 +18,9 @@ lingxia new my-terminal -t native-app --main terminal --control native -y
 ```
 
 - `lingxia new .` needs an empty directory or a fresh repository.
-- An lxapp's pages are a GPU View unless you pick React or HTML at the prompt
-  or with `--framework react|html`; `-y` takes the GPU View.
-  A GPU lxapp depends on Liuli (`@liulidesign/core`),
+- An lxapp's pages are View pages unless you pick React or HTML at the prompt
+  or with `--framework react|html`; `-y` takes View pages.
+  A View lxapp depends on Liuli (`@liulidesign/core`),
   has a `theme.json` and declares `en` with its `i18n/en.json`; the starter page
   is built from Liuli parts and worded from that catalogue.
 - `--no-app-service` scaffolds a host whose lxapp has no JS Logic.
@@ -63,7 +63,7 @@ dev rebuilds never rerun `lingxia:prepare`.
 ### Template host
 
 `"host": { "theme": "<path>" }` in `lingxia-template.json` names the host's
-[theme](../lxapp/gpu/theme.md) for `lingxia dev`. Builds ignore it. It comes from the
+[theme](../lxapp/view/theme.md) for `lingxia dev`. Builds ignore it. It comes from the
 installed copy of the template: to edit a theme and see it, use `--host-theme`.
 
 ## `lingxia dev`
@@ -82,7 +82,7 @@ web page in a hidden Runner.
   `lingxia dev stop`; `lxdev status` lists live ones.
 - **Mocks.** `--mock all|none`: [Mocks](../lxapp/mock.md).
 - **Host theme.** `--host-theme FILE` runs the session under that host theme
-  ([which applies without it](../lxapp/gpu/theme.md)); saving the file, or a theme it extends, applies it.
+  ([which applies without it](../lxapp/view/theme.md)); saving the file, or a theme it extends, applies it.
 - **Env.** `--env dev|prod` (default `dev`) selects the Runner cloud server
   saved by `lingxia account login lingxia --server` and reaches the template's
   companion: a Worker template runs its local Worker only in `dev`; with
@@ -124,7 +124,7 @@ Makes the app to ship or hand over, without the dev websocket. To drive it with 
 [native client](../native/development.md#generated-native-client), enforces
 the [View/Logic boundary](../lxapp/guide.md#build), and type-checks an lxapp
 with a root `tsconfig.json`; `lingxia dev` prints type errors as you save
-without holding the reload, and GPU pages show them in a banner: click it to copy
+without holding the reload, and View pages show them in a banner: click it to copy
 every error. Automation and accessibility read it as a button whose value is the report.
 Signing: [Distribution](./distribution.md#app-signing).
 
@@ -184,7 +184,7 @@ finds a UI part by what the user sees, and `lingxia ui info Button` prints its
 import, props and doc path, from the catalogues of the project's direct npm
 dependencies.
 
-`lingxia ui scaffold settings prefs` writes a whole GPU page from a pattern
+`lingxia ui scaffold settings prefs` writes a whole View page from a pattern
 (`lingxia ui patterns` lists them):
 `pages/prefs/` View and Logic, a `tests/pages/` device spec, a `tests/logic/` Node test, its keys (prefixed
 `prefs.`) in the source catalogue. It refuses,

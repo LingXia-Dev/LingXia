@@ -36,8 +36,8 @@ The scaffold's first line points editors at `.lingxia/lingxia.schema.json` for c
 | Section | Required | Purpose |
 |---|---:|---|
 | [`app`](#app) | Yes | Host identity written into `app.json` |
-| [`macos` / `windows`](#macos-and-windows) | Per platform | Desktop bundle, packaging, store identity |
-| `android` / `ios` / `harmony` | Per platform | Mobile platform settings (`ios.teamId`, SDK levels; the scaffold writes them). `android.gpu`: `false` or a list of ABIs (`[arm64-v8a]`) builds the rest CPU-only — much smaller library, slower heavy animation |
+| [`macos` / `windows`](#macos-and-windows) | Per platform | Desktop bundle, packaging, store identity; `gpu: false` builds CPU-only without `wgpu` |
+| `android` / `ios` / `harmony` | Per platform | Mobile platform settings (`ios.teamId`, SDK levels; the scaffold writes them). `android.gpu`: `false` or a list of ABIs (`[arm64-v8a]`) builds the rest CPU-only; `ios.gpu: false` and `harmony.gpu: false` (default `true`) build CPU-only without `wgpu` — much smaller library, slower heavy animation |
 | [`surfaces`](#surfaces) | For product hosts | Adaptive UI (generates `ui.json`) |
 | [`features`](#features) | Recommended | Native Rust compile-time switches |
 | [`capabilities`](#capabilities) | Recommended | Predeclared platform/runtime integrations |
@@ -100,7 +100,7 @@ Desktop Settings target; omitted means no Settings entry. Pick one `kind`:
 ## `theme`
 
 The product's theme is `themes/<id>.json` beside `lingxia.yaml`: the same format as an lxapp's
-`theme.json` ([format](../lxapp/gpu/theme.md)) with one color more, `shell`. Every
+`theme.json` ([format](../lxapp/view/theme.md)) with one color more, `shell`. Every
 lxapp without a `theme.json` of its own renders with it; an lxapp's own theme is completed from the
 LingXia default, never from the host's; only a `font` it leaves out is the host's.
 
@@ -176,7 +176,7 @@ stay with the build env. Read the build env with `lx.host.info.buildEnv` (JS) or
   rejects it. JS-Logic lxapps need it `true`.
 - `devtools` (default `false`) — devtools hooks; `lingxia dev` enables it
   transiently. A `lingxia build --release` refuses it.
-- `fastView` (default `false`) — release builds compile the GPU View's per-frame
+- `fastView` (default `false`) — release builds compile a View page's per-frame
   crates for speed: smoother pages for about 1.6 MB more library. Debug builds
   always optimise the View's hot crates. Don't hand-write `[profile.*.package.*]`
   lists; a crate the host manifest does tune keeps its setting.
@@ -190,11 +190,14 @@ permission when called and need no entry here.
 
 - `notifications` — `lx.host.notification`
   and, on iOS/Harmony, push tokens. Declaring never prompts.
-- `webview` — WebView pages and the GPU View `<webview>`; off, the app carries no WebView
-  code and a build whose lxapps use either fails. Required by `browser`.
+- `webview` — WebView pages and the View `<webview>`; off, the app carries no web engine, and a
+  build whose lxapps use either fails. For an optional embed, call `lx.supports('webview')` in the
+  page's Logic file and mount the element only when true: that page is then allowed. Required by
+  `browser`.
 - `browser` — the in-app browser; see [`browser`](#browser).
 - `terminal` — the built-in terminal (desktop); required by `native: terminal` and by
-  [`terminal`](#terminal).
+  [`terminal`](#terminal). Setting `macos.gpu: false` or `windows.gpu: false` disables the
+  terminal, its surfaces and settings on that target. Provide a non-terminal root there.
 - `proxy` — the in-app browser's HTTP proxy (desktop); requires `browser`.
 - `autostart` — `lx.control.autostart` (macOS/Windows, Control app). Declaring
   never registers the app.
@@ -212,7 +215,7 @@ project-relative `path:` (CLI-built) or an npm `package:` you publish with prebu
 `lxapp.json` + `dist/` (optional `version:`). LingXia ships none; without it the
 chrome hides those entries, and `settingsDestination: browserControlPage` is a
 config error.
-Its entry page, a GPU page, shows over a blank tab. Address-bar words open it
+Its entry page, a View page, shows over a blank tab. Address-bar words open it
 unpresented with the query `{ search, tabId }`: it opens the results with `tabs.open`.
 `platforms` limits the browser runtime to the listed targets; omit it or use an
 empty list for all targets. A mobile-only browser uses `[ios, android, harmony]`.
@@ -286,7 +289,9 @@ A campaign screen after launch: [Launch screen](../native/splash.md).
   `dmg.background`: a 660×400 PNG (`@2x` sibling for Retina) replacing the
   built-in drag arrow behind the `--dmg` window. Optional `scriptInterrupt:
   true` stops a runaway View script at once through JavaScriptCore private
-  SPI; leave it off for the Mac App Store.
+  SPI; leave it off for the Mac App Store. Optional `gpu: false` (default
+  `true`) compiles out the GPU renderer so pages draw on the CPU with a smaller
+  binary and memory footprint.
 - `windows` — optional `executableName`, `publisher` (MSIX Identity Publisher,
   a distinguished name; required for MSIX except `--self-signed`),
   `publisherDisplayName` (default the `O=`/`CN=` of `publisher`; it also feeds
@@ -297,12 +302,26 @@ A campaign screen after launch: [Launch screen](../native/splash.md).
   id (never `productName`, so renaming keeps data); `portableData: true` keeps
   it under `<launcher-dir>/data/<appId>`. `jsEngine: jscore` runs Logic and
   View on JavaScriptCore in place of the default `quickjs`.
+  Optional `gpu: false` (default `true`) compiles out the GPU renderer for a
+  smaller CPU-only build.
 
 `executableName` selects a build target, never a display name. Omit it for a
 single executable; Windows also respects Cargo `default-run`. Ambiguous builds
 require an explicit selection. Product launcher names follow the system language.
 
 Microsoft Store identity mapping: [Distribution](../cli/distribution.md#microsoft-store).
+
+### Without the GPU renderer
+
+`gpu: false` under any platform (`android` also takes the ABIs to keep the GPU for) makes a smaller app whose
+pages the CPU draws. Everything in a page works but [what needs a GPU](../lxapp/view/gpu.md):
+glass is solid, `requestAdapter()` resolves to null and `<video>` fails with `E_NOT_SUPPORTED` (Android plays
+files, not pushed streams). The build names the pages that use the last two in lxapps bundled by `path`. On desktop, `lx.media.preview` of
+videos alone rejects with the same code, and the [terminal](#terminal) is left out.
+
+With the GPU renderer built in, a device whose GPU fails draws on the CPU by itself, so handle the same cases.
+
+`gpu` and `capabilities.webview` are independent: a tray app or the like can turn both off.
 
 ## Surfaces
 

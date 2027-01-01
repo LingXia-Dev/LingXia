@@ -1,23 +1,22 @@
-//! What drawing an SVG takes, counted before any of it is drawn. resvg gives every layer, pattern
-//! tile and filter result a picture of its own, a layer up to 25 times the size of what it is
-//! drawn into, and a few hundred bytes can ask for any number of them. An allocation that fails
+//! What drawing an SVG takes, counted before any of it is drawn, as for a rasterizer that gives
+//! every layer, pattern tile and filter result a picture of its own, a layer up to 25 times the
+//! size of what it is drawn into: no less than [`crate::renderer::svg_raster`] takes, which counts
+//! on its own what it keeps. A few hundred bytes can ask for any number of them. An allocation that fails
 //! ends the process, and what fits may draw for hours.
 use super::outline::{Outline, Place};
-use resvg::{
-    tiny_skia::{self, PathSegment, PathStroker, Point, Rect, Transform},
-    usvg::{
-        BlendMode, ClipPath, Group, ImageKind, Mask, Node, Paint, Path, Pattern, Stroke, Tree,
-        filter,
-    },
-};
 use std::borrow::Cow;
+use usvg::{
+    BlendMode, ClipPath, Group, ImageKind, Mask, Node, Paint, Path, Pattern, Stroke, Tree, filter,
+    tiny_skia_path::{self, PathSegment, PathStroker, Point, Rect, Transform},
+};
 
 /// The most pixels in memory at one time, 256 MB, and the most work. A unit is about a nanosecond on
 /// an Apple M4, where the weights below were measured, and up to four on an Intel laptop.
 pub(super) const LIMITS: [u64; 2] = [64 << 20, 3_000_000_000];
 /// The longest sides tried for a picture that takes too much at the asked size, each with about
 /// half the pixels of the one before.
-const SMALLER: [u32; 8] = [2896, 2048, 1448, 1024, 724, 512, 362, 256];
+const SMALLER: [u32; 8] = [2896, 2048, 1448, 1024, 724, 512, 362, SMALLEST];
+pub(super) const SMALLEST: u32 = 256;
 
 /// What drawing any element takes, in work.
 const ELEMENT: u64 = 192;
@@ -115,7 +114,7 @@ pub(super) fn count(
 struct Canvas {
     width: u32,
     height: u32,
-    /// Left, top, right and bottom of what resvg fits a layer over it into. Handed down as they
+    /// Left, top, right and bottom of what a layer over it is fitted into. Handed down as they
     /// are, from the picture's own corner to the layer's.
     bounds: [i64; 4],
 }
@@ -256,7 +255,7 @@ impl Cost {
     /// Up to a pixel wide it makes none, but paints along the path.
     fn stroke(
         &mut self,
-        path: &tiny_skia::Path,
+        path: &tiny_skia_path::Path,
         stroke: &Stroke,
         at: Transform,
         canvas: Canvas,
@@ -292,7 +291,7 @@ impl Cost {
 
     fn thin(
         &mut self,
-        path: &tiny_skia::Path,
+        path: &tiny_skia_path::Path,
         paint: &Paint,
         at: Transform,
         canvas: Canvas,
@@ -311,7 +310,7 @@ impl Cost {
 
     fn shape(
         &mut self,
-        path: &tiny_skia::Path,
+        path: &tiny_skia_path::Path,
         paint: &Paint,
         at: Transform,
         canvas: Canvas,
@@ -345,7 +344,7 @@ impl Cost {
     /// How many edges the rasterizer sorts for `path`, at most, and how many quarter rows they pass
     /// together, their work counted: it goes from edge to edge in every quarter row, and moves an
     /// edge past each one it crosses, one by one.
-    fn edges(&mut self, path: &tiny_skia::Path, canvas: Canvas) -> Option<[u64; 2]> {
+    fn edges(&mut self, path: &tiny_skia_path::Path, canvas: Canvas) -> Option<[u64; 2]> {
         // Rounded as the rasterizer rounds.
         let row = |y: f32| i64::from(((y * 256.0) as i32).saturating_add(32) >> 6);
         let rows = 4 * i64::from(canvas.height);
@@ -418,7 +417,7 @@ impl Cost {
         Some([edges, passed + looked])
     }
 
-    /// The pixels of the tile resvg draws for one shape and keeps while it fills that: rounded as it
+    /// The pixels of the tile drawn for one shape and kept while that is filled: rounded as it
     /// does, at the size it shows at.
     fn pattern(&mut self, pattern: &Pattern, at: Transform, canvas: Canvas) -> Option<u64> {
         let (x, y) = at.pre_concat(pattern.transform()).get_scale();
@@ -436,7 +435,7 @@ impl Cost {
     fn clip(&mut self, clip: &ClipPath, at: Transform, canvas: Canvas) -> Within {
         let pixels = canvas.pixels();
         self.take(pixels)?;
-        // resvg gives layers in here no room, which only a pattern can hold.
+        // Layers in here get no room, which only a pattern can hold.
         let inner = Canvas {
             bounds: [0, 0, 1, 1],
             ..canvas
@@ -533,7 +532,7 @@ impl Cost {
     }
 }
 
-/// The layer resvg draws `group` into, and where in it; `None` for one it leaves out.
+/// The layer `group` is drawn into, and where in it; `None` for one it leaves out.
 fn layer(group: &Group, at: Transform, canvas: Canvas) -> Option<(Canvas, Transform)> {
     let shown = group.layer_bounding_box().transform(at)?;
     let edge = if group.filters().is_empty() { 2 } else { 0 };
@@ -592,7 +591,7 @@ fn is_thin(width: f32, at: Transform) -> bool {
 
 /// How many pixels a thin stroke of `path` goes along, at most, with some for each line it is made
 /// of, those off the canvas too.
-fn along(path: &tiny_skia::Path, canvas: Canvas) -> u64 {
+fn along(path: &tiny_skia_path::Path, canvas: Canvas) -> u64 {
     let sides = canvas.width as f32 + canvas.height as f32;
     let mut pixels = 0.0;
     let mut part = |points: &[Point]| {
@@ -635,7 +634,7 @@ fn along(path: &tiny_skia::Path, canvas: Canvas) -> u64 {
 }
 
 /// How many dashes a stroke is cut into, at most: the length counted is that of the control points.
-fn dashes(path: &tiny_skia::Path, stroke: &Stroke) -> u64 {
+fn dashes(path: &tiny_skia_path::Path, stroke: &Stroke) -> u64 {
     let Some(dash) = stroke.dasharray() else {
         return 0;
     };

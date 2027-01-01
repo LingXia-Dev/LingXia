@@ -1,6 +1,8 @@
 #if os(macOS)
 import AppKit
+#if !LINGXIA_NO_WEBVIEW
 import WebKit
+#endif
 import os.log
 import CLingXiaRustAPI
 
@@ -39,7 +41,9 @@ protocol BrowserCoordinatorHost: AnyObject {
     /// Whether sidebar is collapsed.
     func isSidebarCollapsed() -> Bool
     /// Current lxapp WKWebView (for DevTools).
+    #if !LINGXIA_NO_WEBVIEW
     func currentLxAppWebView() -> WKWebView?
+    #endif
 }
 
 // MARK: - BrowserTabCoordinator
@@ -143,7 +147,9 @@ final class BrowserTabCoordinator: NSObject {
     private var toolbarHeightConstraint: NSLayoutConstraint?
     private var compactBrowserBarHeightConstraint: NSLayoutConstraint?
     nonisolated(unsafe) private var shortcutMonitor: Any?
+    #if !LINGXIA_NO_WEBVIEW
     private var activeWebView: WKWebView?
+    #endif
     private var backButtonLeadingConstraint: NSLayoutConstraint?
     private var toolbarCenterYConstraints: [NSLayoutConstraint] = []
     /// Tabs the user has interacted with (page click or address navigation).
@@ -210,6 +216,7 @@ final class BrowserTabCoordinator: NSObject {
     /// tab is currently attached), so the sidebar label follows background tabs.
     /// The tab's webview may not exist yet right after open, so retry briefly.
     private func ensureTitleObservation(for id: String, attempt: Int = 0) {
+        #if !LINGXIA_NO_WEBVIEW
         guard tabIds.contains(id), tabTitleObservations[id] == nil else { return }
         guard let webView = findWebView(for: id) else {
             if attempt < Self.attachMaxRetry {
@@ -227,6 +234,7 @@ final class BrowserTabCoordinator: NSObject {
                 self.handleTitleChanged(id: id, title: title)
             }
         }
+        #endif
     }
 
     /// Deactivate browser UI (called when switching to an lxapp tab). Idempotent.
@@ -602,6 +610,7 @@ final class BrowserTabCoordinator: NSObject {
         dockedBrowser = nil
     }
 
+    #if !LINGXIA_NO_WEBVIEW
     private func attachedWebViewForNativeInput(tabId: String) -> WKWebView? {
         let id = tabIdString(tabId)
         guard !id.isEmpty else { return nil }
@@ -621,8 +630,10 @@ final class BrowserTabCoordinator: NSObject {
         window.makeFirstResponder(webView)
         return webView
     }
+    #endif
 
     func prepareNativeInput(tabId: String) -> Bool {
+        #if !LINGXIA_NO_WEBVIEW
         // A docked aside browser owns its webview in the aside panel. Focus it in
         // place rather than relocating the tab into the main browser area (which
         // would empty the aside).
@@ -630,16 +641,23 @@ final class BrowserTabCoordinator: NSObject {
             return docked.focusForInput(browserTabId: tabIdString(tabId))
         }
         return attachedWebViewForNativeInput(tabId: tabId) != nil
+        #else
+        return false
+        #endif
     }
 
     @MainActor
     func consumeSelfTargetNavigationInActiveBrowserTab(urlString: String) -> Bool {
+        #if !LINGXIA_NO_WEBVIEW
         guard activeTabId != nil else { return false }
         guard let webView = activeWebView else { return false }
         let trimmed = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !displayableURL(trimmed).isEmpty else { return true }
         if webView.url?.absoluteString == trimmed { return true }
         return openAddressInActiveTab(trimmed)
+        #else
+        return false
+        #endif
     }
 
     // MARK: - DevTools
@@ -654,6 +672,7 @@ final class BrowserTabCoordinator: NSObject {
 
     // MARK: - WebView Management
 
+    #if !LINGXIA_NO_WEBVIEW
     private func findWebView(for id: String) -> WKWebView? {
         WebViewManager.browserTabWebView(tabId: tabIdString(id))
     }
@@ -742,6 +761,7 @@ final class BrowserTabCoordinator: NSObject {
             }
         }
     }
+    #endif
 
     private func clearWebViewAttachment() {
         titleObservation?.invalidate()
@@ -752,9 +772,11 @@ final class BrowserTabCoordinator: NSObject {
         urlObservation = nil
         canGoBackObservation = nil
         canGoForwardObservation = nil
+        #if !LINGXIA_NO_WEBVIEW
         activeWebView?.leaveScreen()
         activeWebView?.removeFromSuperview()
         activeWebView = nil
+        #endif
         updateBackButtonState(canGoBack: false)
         updateForwardButtonState(canGoForward: false)
     }
@@ -989,6 +1011,7 @@ final class BrowserTabCoordinator: NSObject {
     }
 
     private func attachWebView(for tabId: String, attempt: Int) {
+        #if !LINGXIA_NO_WEBVIEW
         guard activeTabId == tabId else { return }
 
         if let webView = findWebView(for: tabId) {
@@ -1024,41 +1047,56 @@ final class BrowserTabCoordinator: NSObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
             self?.attachWebView(for: tabId, attempt: attempt + 1)
         }
+        #endif
     }
 
     // MARK: - Navigation Actions
 
     @objc private func backClicked() {
+        #if !LINGXIA_NO_WEBVIEW
         guard let webView = activeWebView, let activeTabId else { return }
         webView.goBack(inTab: tabIdString(activeTabId))
         syncAddressFieldSoon(for: webView)
+        #endif
     }
 
     @objc private func forwardClicked() {
+        #if !LINGXIA_NO_WEBVIEW
         guard let webView = activeWebView, webView.canGoForward else { return }
         webView.goForward()
         syncAddressFieldSoon(for: webView)
+        #endif
     }
 
     @objc private func refreshClicked() {
+        #if !LINGXIA_NO_WEBVIEW
         guard activeWebView != nil, let activeTabId else { return }
         _ = browserTabReload(tabIdString(activeTabId))
+        #endif
     }
 
     // MARK: - Page menu / bookmarks
 
     /// The active tab's real page URL (empty for hidden startup pages).
     private func activePageURL() -> String {
+        #if !LINGXIA_NO_WEBVIEW
         guard let activeId = activeTabId else { return "" }
         let raw = logicalURL(for: activeId, webViewURL: activeWebView?.url?.absoluteString)
         return BrowserPageMenu.isPageActionable(raw) ? raw : ""
+        #else
+        return ""
+        #endif
     }
 
     private func activePageTitle() -> String {
+        #if !LINGXIA_NO_WEBVIEW
         guard let activeId = activeTabId else { return "" }
         let title = (activeWebView?.title ?? tabTitles[activeId] ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return title
+        #else
+        return ""
+        #endif
     }
 
     /// Sync the address-bar actions and the sidebar pin button with the page shown.
@@ -1129,11 +1167,13 @@ final class BrowserTabCoordinator: NSObject {
 
     /// The web UI changed the active tab's actions.
     func refreshAddressBarActions() {
+        #if !LINGXIA_NO_WEBVIEW
         guard let activeId = activeTabId else { return }
         updateAddressActions(for: logicalURL(
             for: activeId,
             webViewURL: activeWebView?.url?.absoluteString
         ))
+        #endif
     }
 
     /// Reports the press; the web UI answers by sending the actions again.
@@ -1149,11 +1189,13 @@ final class BrowserTabCoordinator: NSObject {
 
     /// Re-derive pin state after an external mutation (webui page, sidebar tile menu).
     func refreshPageSaveButtons() {
+        #if !LINGXIA_NO_WEBVIEW
         guard let activeId = activeTabId else { return }
         updatePageSaveButtons(for: logicalURL(
             for: activeId,
             webViewURL: activeWebView?.url?.absoluteString
         ))
+        #endif
     }
 
     func setPageActionsVisible(_ visible: Bool) {
@@ -1244,6 +1286,7 @@ final class BrowserTabCoordinator: NSObject {
             pressAddressAction(action.id)
             return true
         }
+        #if !LINGXIA_NO_WEBVIEW
         // In the page itself the key is the page's first.
         if !startPresented, let webView = activeWebView, let browserView, let zoom = BrowserZoom(event),
            let focused = webView.window?.firstResponder as? NSView,
@@ -1252,6 +1295,7 @@ final class BrowserTabCoordinator: NSObject {
             BrowserTabZoom.apply(zoom, to: webView)
             return true
         }
+        #endif
         if flags == [.command], key == "y", browserSystemPagesEnabled() {
             openHistory()
             return true
@@ -1270,6 +1314,7 @@ final class BrowserTabCoordinator: NSObject {
     }
 
     private func submitAddress(_ rawInput: String) {
+        #if !LINGXIA_NO_WEBVIEW
         switch handleBrowserAddressSubmission(
             rawInput: rawInput,
             currentURL: activeWebView?.url?.absoluteString,
@@ -1289,9 +1334,11 @@ final class BrowserTabCoordinator: NSObject {
         case nil:
             return
         }
+        #endif
     }
 
     private func openAddressInActiveTab(_ urlString: String) -> Bool {
+        #if !LINGXIA_NO_WEBVIEW
         guard let webView = activeWebView,
               let url = URL(string: urlString) else { return false }
         addressField.stringValue = urlString
@@ -1313,6 +1360,9 @@ final class BrowserTabCoordinator: NSObject {
             webView.load(URLRequest(url: url))
         }
         return true
+        #else
+        return false
+        #endif
     }
 
     // MARK: - Browser View Setup
@@ -1577,6 +1627,7 @@ final class BrowserTabCoordinator: NSObject {
     }
 
     private func refreshCompactBrowserBar() {
+        #if !LINGXIA_NO_WEBVIEW
         guard let compactBrowserBar else { return }
         compactBrowserBar.setMode(.main(dismissible: host?.graphHasFallbackMain() == true))
         let interacted = activeTabInteracted()
@@ -1596,6 +1647,7 @@ final class BrowserTabCoordinator: NSObject {
                 )
             }
         )
+        #endif
     }
 
     /// The graph's mains changed: the compact bar's dismiss follows whether one is left to show.
@@ -1610,22 +1662,30 @@ final class BrowserTabCoordinator: NSObject {
     }
 
     private var hasPageBefore: Bool {
+        #if !LINGXIA_NO_WEBVIEW
         guard let activeWebView, let activeTabId else { return false }
         return activeWebView.canGoBack(inTab: tabIdString(activeTabId))
+        #else
+        return false
+        #endif
     }
 
     /// The error page has the address that failed, and another page before it.
     private func applyErrorPage() {
+        #if !LINGXIA_NO_WEBVIEW
         guard let activeWebView, let activeTabId else { return }
         syncAddressField(logicalURL(for: activeTabId, webViewURL: activeWebView.url?.absoluteString))
         updateBackButtonState(canGoBack: hasPageBefore)
+        #endif
     }
 
     private func updateBackButtonState(canGoBack: Bool) {
         NavButtonState.apply(backButton, enabled: canGoBack && activeTabInteracted())
+        #if !LINGXIA_NO_WEBVIEW
         if let activeTabId {
             activeWebView?.swipesBetweenPages(true, inTab: tabIdString(activeTabId))
         }
+        #endif
         refreshCompactBrowserBar()
     }
 
@@ -1645,10 +1705,12 @@ final class BrowserTabCoordinator: NSObject {
     func markActiveTabInteracted() {
         guard let id = activeTabId, !interactedTabs.contains(id) else { return }
         interactedTabs.insert(id)
+        #if !LINGXIA_NO_WEBVIEW
         if let webView = activeWebView {
             updateBackButtonState(canGoBack: hasPageBefore)
             updateForwardButtonState(canGoForward: webView.canGoForward)
         }
+        #endif
     }
 
     private func configureButton(_ button: NSButton, iconName: String, action: Selector) {
@@ -1703,6 +1765,7 @@ final class BrowserTabCoordinator: NSObject {
         refreshCompactBrowserBar()
     }
 
+    #if !LINGXIA_NO_WEBVIEW
     private func syncAddressFieldSoon(for webView: WKWebView) {
         guard let activeId = activeTabId else { return }
         syncAddressField(logicalURL(for: activeId, webViewURL: webView.url?.absoluteString), force: true)
@@ -1715,9 +1778,11 @@ final class BrowserTabCoordinator: NSObject {
             )
         }
     }
+    #endif
 
     /// What the sidebar row for main tab `id` shows. The graph decides which rows exist.
     func sidebarRow(id: String) -> (title: String, url: String, favicon: NSImage?) {
+        #if !LINGXIA_NO_WEBVIEW
         if let start = startPageLabel(for: id) {
             return (start.title, "", start.icon)
         }
@@ -1732,6 +1797,7 @@ final class BrowserTabCoordinator: NSObject {
             tabFaviconRequestOrigins[id] = origin
             fetchFavicon(for: origin, tabId: id, webView: webView)
         }
+        #endif
         return (tabTitles[id] ?? L10n.string("lx_browser_new_tab"), lastObservedURLs[id] ?? "", tabFavicons[id])
     }
 
@@ -1762,6 +1828,7 @@ final class BrowserTabCoordinator: NSObject {
         return "\(scheme)://\(host)\(port)"
     }
 
+    #if !LINGXIA_NO_WEBVIEW
     private func fetchFavicon(for origin: String, tabId: String, webView: WKWebView) {
         // Page-declared icon first, /favicon.ico fallback (FaviconLoader waits
         // for the load to settle — the old fetch ran at navigation time and
@@ -1775,6 +1842,7 @@ final class BrowserTabCoordinator: NSObject {
             self.host?.browserTabsDidChange()
         }
     }
+    #endif
 }
 
 // MARK: - Start page
@@ -1818,6 +1886,7 @@ extension BrowserTabCoordinator {
     /// Level-triggered: each apply reads whether the active tab is at its start, so a stale or
     /// repeated signal is harmless.
     fileprivate func applyStartPresentation() {
+        #if !LINGXIA_NO_WEBVIEW
         guard let id = activeTabId, let webView = activeWebView,
               browserTabAtStart(tabIdString(id)),
               let page = liveStartPage() else {
@@ -1863,10 +1932,13 @@ extension BrowserTabCoordinator {
         if browserTakeStartFocus(tabIdString(id)) || focusWasInWebView {
             window?.makeFirstResponder(view)
         }
+        #endif
     }
 
     private func parkStartPage() {
+        #if !LINGXIA_NO_WEBVIEW
         activeWebView?.isHidden = false
+        #endif
         guard startPresented, let page = startPage else { return }
         startPresented = false
         LXLog.debug("start page parked", category: "BrowserTabCoordinator")

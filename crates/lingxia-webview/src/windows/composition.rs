@@ -11,13 +11,25 @@
 
 use super::*;
 
+#[cfg(feature = "webview2")]
 mod dcomp;
+#[cfg(feature = "webview2")]
 mod dragdrop;
+#[cfg(feature = "webview2")]
 mod pointer;
+#[cfg(feature = "webview2")]
 mod surface_window;
 
-pub use dcomp::CompositionSurfacePixels;
+#[cfg(feature = "webview2")]
 use dcomp::DcompTree;
+
+/// BGRA pixels captured from the composition surface HWND (DComp target).
+#[derive(Debug, Clone)]
+pub struct CompositionSurfacePixels {
+    pub width: u32,
+    pub height: u32,
+    pub bgra: Vec<u8>,
+}
 
 /// High-word marker used by LingXia's deterministic `PostMessage` input.
 /// Synthetic moves must not arm `TrackMouseEvent`, whose hover state follows
@@ -25,6 +37,7 @@ use dcomp::DcompTree;
 pub const SYNTHETIC_MOUSE_WPARAM_MARKER: usize = 0x4c58_0000;
 
 /// How a webview's controller is attached to the host window tree.
+#[cfg(feature = "webview2")]
 pub(crate) enum HostingMode {
     /// Classic windowed `ICoreWebView2Controller`: WebView2 owns a
     /// rectangular child HWND positioned in host client coordinates.
@@ -33,6 +46,7 @@ pub(crate) enum HostingMode {
     Composition(Box<CompositionSurface>),
 }
 
+#[cfg(feature = "webview2")]
 pub(crate) struct CompositionSurface {
     /// The `LingXiaWebViewSurface` child window. Created on this webview's
     /// UI thread, but parented into foreign host windows — if such a host is
@@ -92,6 +106,7 @@ fn composition_hosting_enabled() -> bool {
 /// Creates the controller for the configured hosting mode. A composition
 /// failure (old WebView2 runtime, DComp setup error) downgrades to the
 /// windowed controller so webview creation itself never regresses.
+#[cfg(feature = "webview2")]
 pub(crate) fn create_hosting_controller(
     env: &ICoreWebView2Environment,
     parent: HWND,
@@ -110,6 +125,7 @@ pub(crate) fn create_hosting_controller(
     Ok((create_controller(env, parent)?, HostingMode::Windowed))
 }
 
+#[cfg(feature = "webview2")]
 fn create_composition_surface(
     env: &ICoreWebView2Environment,
     parent: HWND,
@@ -160,6 +176,7 @@ fn create_composition_surface(
 /// Binds a surface window to the controller: visual target, input
 /// forwarding, drag-and-drop. Shared by creation and post-teardown
 /// recreation.
+#[cfg(feature = "webview2")]
 fn attach_surface(
     hwnd: HWND,
     dcomp: &DcompTree,
@@ -180,6 +197,7 @@ fn attach_surface(
     Ok(tokens)
 }
 
+#[cfg(feature = "webview2")]
 fn create_composition_controller(
     env3: &ICoreWebView2Environment3,
     hwnd: HWND,
@@ -210,6 +228,7 @@ fn create_composition_controller(
         })
 }
 
+#[cfg(feature = "webview2")]
 impl CompositionSurface {
     /// Recreates the surface window under `parent` when the previous one was
     /// destroyed (its former host window was torn down — DestroyWindow kills

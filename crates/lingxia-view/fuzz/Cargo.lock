@@ -659,7 +659,6 @@ dependencies = [
  "hashbrown",
  "log",
  "peniko",
- "png",
  "skrifa 0.50.0",
  "smallvec",
  "vello_common",
@@ -1477,7 +1476,6 @@ dependencies = [
  "memmap2",
  "parley",
  "peniko",
- "resvg",
  "rong",
  "rong_buffer",
  "rong_core",
@@ -1492,6 +1490,7 @@ dependencies = [
  "simplecss",
  "skrifa 0.44.0",
  "svgtypes",
+ "usvg",
  "vello_common",
  "vello_cpu",
  "windows",
@@ -1947,30 +1946,6 @@ name = "regex-syntax"
 version = "0.8.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
-
-[[package]]
-name = "resvg"
-version = "0.48.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "67e3803f97b999e80cbf7c6ecdd07a8102204d92e1633cf48783720c521196bd"
-dependencies = [
- "bytemuck",
- "log",
- "pico-args",
- "rgb",
- "svgtypes",
- "tiny-skia",
- "usvg",
-]
-
-[[package]]
-name = "rgb"
-version = "0.8.53"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "47b34b781b31e5d73e9fbc8689c70551fd1ade9a19e3e28cfec8580a79290cc4"
-dependencies = [
- "bytemuck",
-]
 
 [[package]]
 name = "ring"
@@ -2517,21 +2492,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "tiny-skia"
-version = "0.12.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "47ffee5eaaf5527f630fb0e356b90ebdec84d5d18d937c5e440350f88c5a91ea"
-dependencies = [
- "arrayref",
- "arrayvec",
- "bytemuck",
- "cfg-if",
- "log",
- "png",
- "tiny-skia-path",
-]
-
-[[package]]
 name = "tiny-skia-path"
 version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2727,7 +2687,6 @@ dependencies = [
  "guillotiere",
  "log",
  "peniko",
- "png",
  "smallvec",
  "thiserror",
 ]
@@ -2743,7 +2702,6 @@ dependencies = [
  "fearless_simd_macros",
  "glifo",
  "hashbrown",
- "png",
  "vello_common",
 ]
 

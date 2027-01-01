@@ -278,14 +278,6 @@ impl DcompTree {
     }
 }
 
-/// BGRA pixels captured from the composition surface HWND (DComp target).
-#[derive(Debug, Clone)]
-pub struct CompositionSurfacePixels {
-    pub width: u32,
-    pub height: u32,
-    pub bgra: Vec<u8>,
-}
-
 /// Premultiplied BGRA wedge bitmap: alpha = 1 − arc coverage (4×4
 /// supersampled, matching the GDI+ card arcs), colored `0xAARGB` shaded by
 /// the same translucent shadow rings `draw_content_card` paints around the

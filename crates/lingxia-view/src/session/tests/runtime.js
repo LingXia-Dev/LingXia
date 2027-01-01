@@ -10404,7 +10404,7 @@ ${compose(hook, seen)}`;}
     for (; ; ) {
       const answer = native2("Adapter")?.();
       if (answer === void 0 || answer === "null") {
-        if (answer === "null") warn2(native2("AdapterWhy")?.() || "this device has no WebGPU adapter: the View renders on the CPU");
+        warn2(answer === void 0 ? "requestAdapter() resolved null: this app was built without the GPU renderer (`<platform>.gpu` in lingxia.yaml)" : native2("AdapterWhy")?.() || "this device has no WebGPU adapter: the View renders on the CPU");
         return null;
       }
       if (answer) {

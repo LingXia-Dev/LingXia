@@ -138,7 +138,14 @@ pub(crate) fn set_page_refreshing(webtag: &str, refreshing: bool) -> bool {
     };
     // The bar is the host's, over either renderer; a WebView page must have its WebView.
     let ready = app.get_page_by_webtag(webtag).is_some_and(|page| {
-        page.renderer() == lxapp::PageRenderer::Gpu || page.webview().is_some()
+        #[cfg(feature = "webview")]
+        {
+            page.renderer() == lxapp::PageRenderer::Gpu || page.webview().is_some()
+        }
+        #[cfg(not(feature = "webview"))]
+        {
+            page.renderer() == lxapp::PageRenderer::Gpu
+        }
     });
     if !ready {
         log::warn!("pull-to-refresh ignored: page is not ready: {webtag}");

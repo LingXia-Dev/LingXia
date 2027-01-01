@@ -39,6 +39,30 @@ pub(crate) fn parse(svg: &str) -> Result<Tree, String> {
     Ok(lingxia_view::svg::parse(svg.as_bytes(), &options)?)
 }
 
+/// An icon as `size` × `size` pixels with straight alpha, scaled to fit and centred.
+#[cfg(feature = "shell-chrome")]
+pub(crate) fn fitted(svg: &str, size: u32) -> Result<image::RgbaImage, String> {
+    let tree = parse(svg).map_err(|err| format!("Failed to parse SVG icon: {err}"))?;
+    let svg_size = tree.size();
+    let max_side = svg_size.width().max(svg_size.height());
+    if max_side <= 0.0 {
+        return Err("SVG icon has an empty viewport".to_string());
+    }
+    let scale = size as f32 / max_side;
+    let offset_x = (size as f32 - svg_size.width() * scale) / 2.0;
+    let offset_y = (size as f32 - svg_size.height() * scale) / 2.0;
+    let transform = usvg::Transform::from_row(scale, 0.0, 0.0, scale, offset_x, offset_y);
+    let image = lingxia_view::svg::Picture::new(tree, transform, (size, size))
+        .and_then(|picture| picture.draw_straight())
+        .map_err(|err| format!("Failed to draw SVG icon: {err}"))?;
+    // One that takes too much to draw above 256 pixels came back smaller.
+    if image.width() != size {
+        use image::imageops::{FilterType, resize};
+        return Ok(resize(&image, size, size, FilterType::Triangle));
+    }
+    Ok(image)
+}
+
 /// The picture an icon embeds as `data:`, by its own header and not by what the icon calls it.
 /// An SVG inside the SVG is left out: it may be compressed, and says nowhere how far it unpacks.
 fn embedded(data: Arc<Vec<u8>>) -> Option<ImageKind> {

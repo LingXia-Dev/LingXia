@@ -238,6 +238,11 @@ impl Bitmap {
         if is_svg(bytes) {
             return Self::rasterize_svg(bytes, bucket, large);
         }
+        Self::decode_raster_to(bytes, bucket)
+    }
+
+    /// [`Bitmap::decode_to`] for anything but an SVG.
+    pub(crate) fn decode_raster_to(bytes: &[u8], bucket: Bucket) -> Result<Self, ImageError> {
         let (mut decoded, _) = decode_raster(bytes)?;
         let (width, height) = (f64::from(decoded.width()), f64::from(decoded.height()));
         // Keep UHD sources useful without increasing the retained texture budget.
@@ -246,11 +251,8 @@ impl Bitmap {
         let scale = budget.min(fit).min(1.0);
         let source = [decoded.width(), decoded.height()];
         if scale < 1.0 {
-            decoded = decoded.resize_exact(
-                ((decoded.width() as f64 * scale).floor() as u32).max(1),
-                ((decoded.height() as f64 * scale).floor() as u32).max(1),
-                ::image::imageops::FilterType::Triangle,
-            );
+            let [width, height] = source.map(|side| ((f64::from(side) * scale) as u32).max(1));
+            decoded = super::shrink::shrink(decoded, width, height);
         }
         let has_alpha = decoded.color().has_alpha();
         let rgba = decoded.into_rgba8();
@@ -297,7 +299,6 @@ impl Bitmap {
         bucket: Bucket,
         large: impl FnOnce() -> Result<(), ImageError>,
     ) -> Result<Self, ImageError> {
-        use resvg::{tiny_skia, usvg};
         let options = usvg::Options {
             image_href_resolver: usvg::ImageHrefResolver {
                 resolve_data: Box::new(|_, _, _| None),
@@ -323,7 +324,7 @@ impl Bitmap {
             ((width * scale).round() as u32).clamp(1, MAX_DIMENSION),
             ((height * scale).round() as u32).clamp(1, MAX_DIMENSION),
         ];
-        let at = tiny_skia::Transform::from_scale(
+        let at = usvg::Transform::from_scale(
             asked[0] as f32 / size.width(),
             asked[1] as f32 / size.height(),
         );
@@ -331,16 +332,13 @@ impl Bitmap {
         if picture.large() {
             large()?;
         }
-        let canvas = picture.draw()?;
-        let target = [canvas.width(), canvas.height()];
+        let pixels = picture.draw()?;
+        let target = [u32::from(pixels.width()), u32::from(pixels.height())];
         // Drawn smaller, it takes too much for any larger box as well.
         let smaller = target != asked;
         if smaller {
             scale = (f64::from(target[0]) / width).min(f64::from(target[1]) / height);
         }
-        // Both are premultiplied RGBA8.
-        let mut pixels = Pixmap::new(target[0] as u16, target[1] as u16);
-        pixels.data_as_u8_slice_mut().copy_from_slice(canvas.data());
         Ok(Self {
             pixels: Arc::new(pixels),
             scale,

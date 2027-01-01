@@ -3,14 +3,13 @@
 //! a panic, and often a second one while the first unwinds, which ends the process. One that ends
 //! as far below may be left out of the picture, and nothing worse.
 use super::{budget, too_large};
-use crate::scene::image::ImageError;
-use resvg::{
-    tiny_skia::{Pixmap, Rect, Transform},
-    usvg::{self, ClipPath, Group, ImageKind, Mask, Node, Paint, filter},
+use crate::{pixmap::Pixmap, renderer::svg_raster, scene::image::ImageError};
+use usvg::{
+    ClipPath, Group, ImageKind, Mask, Node, Paint, Transform, filter, tiny_skia_path::Rect,
 };
 
 /// How far above the canvas a shape that reaches it may begin, in pixels: half of what breaks. A
-/// group drawn into a layer counts from there, but resvg keeps that within three canvas sizes.
+/// group drawn into a layer counts from there, but that stays within three canvas sizes.
 const FAR: f64 = (1u64 << 28) as f64;
 /// The pixels kept in memory while it draws, 32 MB, and the work, about half a second on a laptop,
 /// from which on a picture counts as large.
@@ -25,7 +24,7 @@ pub struct Picture {
 }
 
 impl Picture {
-    /// `tree` as `resvg::render` draws it at `at` into a picture of `asked`. One that takes too
+    /// `tree` as it is drawn at `at` into a picture of `asked`. One that takes too
     /// much memory or time for that is drawn smaller as a whole, down to 256 pixels on the longer
     /// side; refused is what is too much there too, or has a shape too tall for the rasterizer.
     pub fn new(tree: usvg::Tree, at: Transform, asked: (u32, u32)) -> Result<Self, ImageError> {
@@ -57,14 +56,41 @@ impl Picture {
     }
 
     pub fn draw(self) -> Result<Pixmap, ImageError> {
-        let (width, height) = self.size;
-        let mut pixels = Pixmap::new(width, height).ok_or_else(|| too_large("it has no pixels"))?;
-        resvg::render(&self.tree, self.at, &mut pixels.as_mut());
-        Ok(pixels)
+        let whole = self.draw_at(self.size);
+        let longer = self.size.0.max(self.size.1);
+        if whole.is_ok() || longer <= budget::SMALLEST {
+            return whole;
+        }
+        // The rasterizer found more in it than was counted.
+        let side =
+            |side: u32| (u64::from(side) * u64::from(budget::SMALLEST) / u64::from(longer)) as u32;
+        self.draw_at((side(self.size.0).max(1), side(self.size.1).max(1)))
+    }
+
+    fn draw_at(&self, size: (u32, u32)) -> Result<Pixmap, ImageError> {
+        let side = |side: u32| {
+            u16::try_from(side)
+                .ok()
+                .filter(|side| *side > 0)
+                .ok_or_else(|| too_large("it has no pixels, or too many"))
+        };
+        let at = budget::resized(self.at, self.size, size);
+        let at = kurbo::Affine::new([at.sx, at.ky, at.kx, at.sy, at.tx, at.ty].map(f64::from));
+        svg_raster::render(&self.tree, at, side(size.0)?, side(size.1)?)
+            .map_err(|error| too_large(&error))
+    }
+
+    /// Drawn with straight alpha, as an icon is taken.
+    pub fn draw_straight(self) -> Result<image::RgbaImage, ImageError> {
+        let pixels = self.draw()?;
+        let (width, height) = (u32::from(pixels.width()), u32::from(pixels.height()));
+        let pixels = pixels.take_rgba8(peniko::ImageAlphaType::Alpha);
+        image::RgbaImage::from_raw(width, height, pixels)
+            .ok_or_else(|| too_large("it has no pixels"))
     }
 }
 
-/// Whether everything a group draws can be drawn, each thing where resvg places it.
+/// Whether everything a group draws can be drawn, each thing where it is placed.
 fn group(group: &Group, at: Transform) -> bool {
     group.children().iter().all(|node| match node {
         Node::Group(inner) => {
@@ -129,7 +155,7 @@ fn filter(filter: &filter::Filter, at: Transform) -> bool {
         let filter::Kind::Image(image) = primitive.kind() else {
             return true;
         };
-        // Without a region resvg draws nothing.
+        // Without a region nothing is drawn.
         primitive.rect().transform(at).is_none_or(|region| {
             let (x, y) = at.get_scale();
             group(

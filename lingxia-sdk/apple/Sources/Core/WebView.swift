@@ -1,5 +1,7 @@
 import Foundation
+#if !LINGXIA_NO_WEBVIEW
 import WebKit
+#endif
 import CLingXiaRustAPI
 import OSLog
 @preconcurrency import ObjectiveC
@@ -10,6 +12,7 @@ import UIKit
 import AppKit
 #endif
 
+#if !LINGXIA_NO_WEBVIEW
 /// WebView extensions for display-related functionality
 extension WKWebView {
 
@@ -190,20 +193,25 @@ private struct AssociatedKeys {
     nonisolated(unsafe) static var isRegistered: UInt8 = 0
     nonisolated(unsafe) static var drawsTransparentCanvas: UInt8 = 0
 }
+#endif
 
 /// Shared WebView manager
 @MainActor
 final class WebViewManager {
     private static let log = OSLog(subsystem: "LingXia", category: "WebView")
     private static var debuggingEnabled = false
+    #if !LINGXIA_NO_WEBVIEW
     #if os(macOS)
     // Keep the Objective-C-visible browser subclass linked so Rust can instantiate it by name.
     private static let browserContextMenuWebViewClass: AnyClass = BrowserContextMenuWebView.self
     #endif
+    #endif
 
     static func registerRuntimeClasses() {
+        #if !LINGXIA_NO_WEBVIEW
         #if os(macOS)
         _ = browserContextMenuWebViewClass
+        #endif
         #endif
     }
 
@@ -255,6 +263,7 @@ final class WebViewManager {
         return pageInstanceId.isEmpty ? nil : pageInstanceId
     }
 
+    #if !LINGXIA_NO_WEBVIEW
     static func findWebView(pageInstanceId: String) -> WKWebView? {
         let trimmed = pageInstanceId.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
@@ -484,6 +493,7 @@ final class WebViewManager {
         hide(webView)
         #endif
     }
+    #endif
 
     #if os(macOS)
     private static let placeholders = NSMapTable<NSView, NSString>.weakToStrongObjects()
@@ -549,10 +559,12 @@ final class WebViewManager {
     /// A test answers in the core's place.
     static var askFloor: (String, String) -> String = { floorOf($0, $1).toString() }
 
+    #if !LINGXIA_NO_WEBVIEW
     /// The floor of the lxapp page in `webView`; `nil` for a browser's.
     static func pageFloor(_ webView: WKWebView) -> PlatformColor? {
         webView.pageWebTag.flatMap { floor(appId: webView.appId, shown: $0) }
     }
+    #endif
 
     /// The page floor: `canvas` of the theme the lxapp renders with. Chrome that sits over the
     /// page (a load placeholder, an overflow panel, the ground behind a transition) paints it.

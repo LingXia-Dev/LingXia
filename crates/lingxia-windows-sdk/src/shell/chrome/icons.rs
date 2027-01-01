@@ -373,31 +373,7 @@ pub(in crate::shell) fn svg_argb_premultiplied(
 /// straight-alpha RGBA image, fit to the square and centered.
 fn rasterize_svg(svg: &[u8], size: u32) -> Result<image::RgbaImage, String> {
     let svg = std::str::from_utf8(svg).map_err(|err| format!("SVG icon is not UTF-8: {err}"))?;
-    let tree =
-        crate::svg_icon::parse(svg).map_err(|err| format!("Failed to parse SVG icon: {err}"))?;
-    let svg_size = tree.size();
-    let max_side = svg_size.width().max(svg_size.height());
-    if max_side <= 0.0 {
-        return Err("SVG icon has an empty viewport".to_string());
-    }
-    let scale = size as f32 / max_side;
-    let offset_x = (size as f32 - svg_size.width() * scale) / 2.0;
-    let offset_y = (size as f32 - svg_size.height() * scale) / 2.0;
-    let transform = tiny_skia::Transform::from_row(scale, 0.0, 0.0, scale, offset_x, offset_y);
-    let drawn = lingxia_view::svg::Picture::new(tree, transform, (size, size))
-        .and_then(|picture| picture.draw())
-        .map_err(|err| format!("Failed to draw SVG icon: {err}"))?;
-
-    let mut image = image::RgbaImage::new(drawn.width(), drawn.height());
-    for (pixel, out) in drawn.pixels().iter().zip(image.pixels_mut()) {
-        let color = pixel.demultiply();
-        *out = image::Rgba([color.red(), color.green(), color.blue(), color.alpha()]);
-    }
-    // One that takes too much to draw above 256 pixels came back smaller.
-    if image.width() != size {
-        image = image::imageops::resize(&image, size, size, image::imageops::FilterType::Triangle);
-    }
-    Ok(image)
+    crate::svg_icon::fitted(svg, size)
 }
 
 fn create_icon_from_png_bytes(png: &[u8], size: u32) -> Result<isize, String> {

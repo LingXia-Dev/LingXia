@@ -102,6 +102,9 @@ tells you which. Show a "live" mark instead of a progress bar.
 `onError` gives an `event.error`. Show `errorText(event.error)`, and offer `player.retry()` when
 `event.error.recoverable` is true.
 
+Where the processor draws the page, a video fails with `E_NOT_SUPPORTED`; Android still plays files. See
+[Without a graphics processor](./limits-and-compatibility.md#without-a-graphics-processor).
+
 ### Full screen
 
 `player.requestFullscreen()` fills the screen with the picture. To put controls on it, open a `<dialog>`

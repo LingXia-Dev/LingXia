@@ -86,5 +86,10 @@ Some graphics drivers crash. If two starts in a row crash while the first page i
 not used again until it or LingXia is updated (on Apple and Windows also until the app is). Pages are then drawn
 by another graphics card or by the processor.
 
-The processor draws the same picture, with three exceptions: a `<webview>` fails with `E_NOT_SUPPORTED`, so
-does a `<video>` except on Android, and WebGPU's `requestAdapter()` gives null.
+The processor draws the same picture, with glass as a solid fill and two exceptions: a `<video>` fails with
+`E_NOT_SUPPORTED` except on Android, and WebGPU's `requestAdapter()` gives null.
+
+An app can also be built without the graphics part, with `gpu: false` under a platform in `lingxia.yaml`. The
+same exceptions hold for it on every device; Android plays a video file, but not a stream the app pushes. On
+macOS and Windows the terminal is left out too. The build names the pages that use a video or WebGPU.
+Show `errorText(event.error)` from `onError`, or another way to the content.

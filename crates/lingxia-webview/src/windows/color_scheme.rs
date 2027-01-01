@@ -72,6 +72,7 @@ pub(crate) fn lxapp_color_scheme(webtag: &WebTag) -> Option<WindowsPreferredColo
         .and_then(|schemes| schemes.get(&webtag.extract_appid()).copied())
 }
 
+#[cfg(feature = "webview2")]
 pub(crate) fn apply_color_scheme(
     webtag: &WebTag,
     webview: &ICoreWebView2,
@@ -112,6 +113,7 @@ pub(crate) fn apply_color_scheme(
 /// Lays the WebView on its page's floor, or on white once `on_white` says that a web document lies
 /// there; false when it has neither. Over white the engine paints its own dark canvas for a
 /// document that declares `color-scheme: dark`.
+#[cfg(feature = "webview2")]
 pub(crate) fn apply_page_floor(
     webtag: &WebTag,
     controller: &ICoreWebView2Controller,
@@ -128,6 +130,7 @@ pub(crate) fn apply_page_floor(
 }
 
 /// Best-effort like the creation-time paint: older runtimes lack Controller2.
+#[cfg(feature = "webview2")]
 fn set_default_background(controller: &ICoreWebView2Controller, rgb: u32) {
     let [_, r, g, b] = rgb.to_be_bytes();
     if let Ok(controller2) = controller.cast::<ICoreWebView2Controller2>() {

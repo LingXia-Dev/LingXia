@@ -85,13 +85,13 @@ export function GroupPage<G extends GroupId, V extends PageView<any, any>>({ id,
 }
 
 /** The catalogue's first screen: one row per group, with what it holds and how many demos. */
-export function Index() {
+export function Index({ webview }: { webview: boolean }) {
   const t = useSay();
   return (
     <LabPage title={t('title.view')} data-testid="view-index">
       <text className="px-4 text-sm text-muted">{t(chrome.index)}</text>
       <view role="list" className="rounded-2xl border border-line bg-surface divide-y divide-line">
-        {groups.map(group => (
+        {groups.filter(group => group.id !== 'web' || webview).map(group => (
           <view key={group.id} role="listitem">
             <button data-testid={`view-index-${group.id}`} to={{ page: group.page }}
               className="flex-row items-center gap-3 px-4 py-3 active:bg-surface-sunken">

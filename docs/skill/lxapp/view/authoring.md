@@ -1,7 +1,9 @@
-# GPU View authoring
+# View page authoring
 
-The default View (Android, iOS, macOS, HarmonyOS, Windows). Styling, theme and motion:
-[styling-motion.md](./styling-motion.md); tests: [testing.md](../testing.md).
+View pages are the default on Android, iOS, macOS, HarmonyOS and Windows (the CLI's framework name is `gpu`).
+The GPU draws them, or the CPU where there is none or the app leaves it out: the same page either way, less what
+[needs a GPU](./gpu.md). Everything here holds for both. Styling, theme and motion: [styling-motion.md](./styling-motion.md);
+what costs time on the CPU: [cpu.md](./cpu.md); tests: [testing.md](../testing.md).
 
 A page whose View (`index.tsx`, Logic stays in `index.ts`) exports a named `render` renders natively;
 one that exports a default component is a WebView page. All pages of an lxapp must agree, or the
@@ -57,7 +59,7 @@ style key or class family, ask `lingxia api` instead of guessing or reading `.d.
     ]
   }
   ```
-- In `lingxia dev`, saving View code swaps GPU pages in place, keeping component state (`useLocal`, refs, timers), scroll and focus; a component whose hooks changed starts afresh. A save that fails to load or render leaves the page running and shows the error. Logic or config edits rebuild and reopen. `console.*` in View code goes to the app log (`lxdev logs`).
+- In `lingxia dev`, saving View code swaps View pages in place, keeping component state (`useLocal`, refs, timers), scroll and focus; a component whose hooks changed starts afresh. A save that fails to load or render leaves the page running and shows the error. Logic or config edits rebuild and reopen. `console.*` in View code goes to the app log (`lxdev logs`).
 - A component takes the props its type declares, `aria-*` and `data-testid` included: the build refuses any other and names the nearest, unless the component spreads its rest on something that takes it.
 - Build problems carry `file:line:col`. JSX evaluated at module scope fails (`VIEW_SCOPE`): build it inside the component. `VIEW_COMPAT` means the host app and the bundle were built by different LingXia versions. `VIEW_PERF` warnings do not stop the build.
 
@@ -126,20 +128,15 @@ Drag, swipe rows, sheet detents and scroll snap: [Drag and snap](./styling-motio
 - Leaving the page inside the app closes light-dismiss popovers, menus and pickers; dialogs and `manual` popovers stay.
 - `inert` takes a subtree out of input and accessibility (a panel behind a sheet); `pointer-events-none` only passes taps through.
 - In-page overlays are `<dialog>`/popovers; `lx.nav.open({ page }, { placement: 'float' })` is for a surface that stays across pages and sits above the page and its dialogs.
-- `<webview>` embeds a web document; one `useWebView()` handle passed as `webView` to each `<webview>` showing it keeps one live document (a `useVideo()` player goes in `<video player>`); `ref` stays the element's own `useElement()` handle. Its `status` says what the box shows: `idle`, `pending`, `done`, `failed` (`error` is set) or `closed` (the web flow ended); the box is empty in all but `done`, so draw the wait and the failure over it, with `reload()` as Try again when `error.recoverable`. `host` names the site, and the page's Back handler goes back in the document first: `web.goBack()` while `web.canGoBack`. A host app needs `capabilities.webview` in `lingxia.yaml`.
+- `<webview>` embeds a web document; one `useWebView()` handle passed as `webView` to each `<webview>` showing it keeps one live document (a `useVideo()` player goes in `<video player>`); `ref` stays the element's own `useElement()` handle. Its `status` says what the box shows: `idle`, `pending`, `done`, `failed` (`error` is set) or `closed` (the web flow ended); the box is empty in all but `done`, so draw the wait and the failure over it, with `reload()` as Try again when `error.recoverable`. `host` names the site, and the page's Back handler goes back in the document first: `web.goBack()` while `web.canGoBack`. A host app needs `capabilities.webview` in `lingxia.yaml`. For an optional embed, call `lx.supports('webview')` directly in the page's Logic file and pass the result to the View to gate mounting.
 
-## Images, vectors and video
+## Images, vectors and canvas
+
+Video and WebGPU canvases: [gpu.md](./gpu.md).
 
 - `<canvas paint>` records on each render and resize; `paintFrame` redraws per display frame without rendering the page and is for canvas motion only (pass `undefined` under `env.reducedMotion`). `ctx` is a subset of the web 2D context: what is missing is absent from the types (`lingxia api CanvasContext`). Theme roles in canvas colours follow light/dark without a redraw.
 - `new OffscreenCanvas(w, h).getContext('2d')` shares the 2D drawing surface and bitmap limits (≤ 4096 px a side, ≤ 12 MP, counted in the 256 MiB page bitmap budget).
-- PixiJS on a WebGPU canvas: create `new WebGPURenderer()` and drive it from your own `requestAnimationFrame` loop with a minimal `DOMAdapter` (`createCanvas` as an `OffscreenCanvas`, `getCanvasRenderingContext2D`, which Text reads, `getNavigator`, `getFontFaceSet`, `fetch`, `getBaseUrl`), and import `pixi.js/unsafe-eval`. `Application` bundles the WebGL and Canvas renderers and `WebWorkerAdapter` bundles an XML parser, which adds about 150 KiB that never runs.
-- WebGPU follows the standard less a few listed gaps (no `importExternalTexture`, which `copyExternalImageToTexture` sources, at most 4 devices a page): `lingxia api WebGPUCanvas`.
-- three on a WebGPU canvas: `await renderer.compileAsync(scene, camera)` before the first frame builds the scene's pipelines off the page thread; shadow and post pipelines still build at the first render.
-- A WebGPU canvas's `ref` is `useElement()` (its `box`); `useCanvas()` is for 2D canvases only.
-- `onContext` runs again with a new canvas after a device loss: rebuild GPU objects there and keep game state outside it. A device without Metal or Vulkan (Direct3D 12 on Windows) resolves `requestAdapter()` to null: show a designed "needs a newer device" state with a way back. Test both with `loseDevice` and `refuseWebGPU`.
 - Split long loads into steps under ~50 ms with `await scheduler.yield()`, so a frame presents between them. iOS runs page JS without a JIT: time the first frames and step down work when over budget, not by platform name.
 - Charts are Liuli's (`@liulidesign/charts`), drawn with `<vector>`.
 - `<image>` takes package paths, `lx://`, `http(s)` (HTTP-cached, stale while offline) and small `data:` URLs; its background colour shows while it loads. `<image>` and `<webview>` `onError` hear an `LxError` (`E_*` code, registered `reason`), as a player's `error` is; a `<webview>`'s and a player's say `recoverable`.
 - Page code runs as in a Web Worker: `self`, `navigator`, `location` (the package root), `fetch` for resources (package files, granted `http(s)`, `lx://`, `data:`, `blob:`; GET/HEAD, ≤ 64 MiB, the body whole; headers other than `Accept`, `credentials: 'include'` and other methods reject: data with credentials belongs in Logic, read with `useRead`/`useAction`), `Headers`/`Request`/`Response`, `Blob`, `URL.createObjectURL`, `createImageBitmap` (a `Blob`, `ImageData` or `ImageBitmap`; ≤ 4096 px a side, 256 MiB of live bitmaps a page: `close()` one once uploaded), `TextEncoder`/`TextDecoder`, `performance`, `requestAnimationFrame` (the shown page's frames; a hidden page's wait), `EventTarget`, `AudioContext` ([sound](./sound.md)). No DOM. Pages type-check with `lib.webworker`; a worker global View lacks (`WebSocket`, `indexedDB`, …) fails the build with `VIEW_GLOBAL` and its fix.
-- `<video>` `autoPlay` and `muted` set only how a source starts; play, pause, seek (seconds), volume and speed go through `useVideo()` (a finished clip that comes back into view starts over with `autoPlay`, else waits at its start), whose calls and `error` use framework codes (`E_NETWORK`, `E_QUOTA` with reason `videoSessionLimit`, …) with `recoverable` for `retry()`; to play a host-registered Rust pushed stream, call `page.videoStream({ provider, params, credentials })` in Logic and pass the returned `lx-stream://<id>` string to `<video src>` or `sources`.
-  With `duration: null`, `live: true` means a live stream (show a badge, no scrubber) and `live: false` means the length is unknown. Disable seeking when `player.canSeek` is false.

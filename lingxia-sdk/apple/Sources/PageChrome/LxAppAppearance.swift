@@ -1,5 +1,7 @@
 import Foundation
+#if !LINGXIA_NO_WEBVIEW
 import WebKit
+#endif
 
 #if os(iOS)
 import UIKit
@@ -10,7 +12,9 @@ import AppKit
 @MainActor
 enum LxAppAppearanceRegistry {
     private static var schemes: [String: Bool] = [:]
+    #if !LINGXIA_NO_WEBVIEW
     private static var webViews: [String: NSHashTable<WKWebView>] = [:]
+    #endif
     private static var hostLocaleObserver: NSObjectProtocol?
     private static var hostRegionObservers: [NSObjectProtocol] = []
     /// Product pin (`light`/`dark`); `nil` follows the system. Overlay chrome
@@ -179,6 +183,7 @@ enum LxAppAppearanceRegistry {
     )
     #endif
 
+    #if !LINGXIA_NO_WEBVIEW
     static func register(_ webView: WKWebView, appId: String) {
         let table = webViews[appId] ?? NSHashTable<WKWebView>.weakObjects()
         table.add(webView)
@@ -187,12 +192,15 @@ enum LxAppAppearanceRegistry {
             apply(dark, to: webView)
         }
     }
+    #endif
 
     static func set(appId: String, dark: Bool) {
         schemes[appId] = dark
+        #if !LINGXIA_NO_WEBVIEW
         for webView in webViews[appId]?.allObjects ?? [] {
             apply(dark, to: webView)
         }
+        #endif
         GpuPages.schemeChanged(appId: appId)
         #if os(macOS)
         LxAppSurface.schemeChanged(appId: appId)
@@ -206,18 +214,23 @@ enum LxAppAppearanceRegistry {
         #if os(macOS)
         WebViewManager.restylePagePlaceholders()
         #endif
+        #if !LINGXIA_NO_WEBVIEW
         for (appId, table) in webViews {
             guard let dark = schemes[appId] else { continue }
             for webView in table.allObjects { apply(dark, to: webView) }
         }
+        #endif
     }
 
     /// Forget an app whose session ended; its next session applies afresh.
     static func clear(appId: String) {
         schemes.removeValue(forKey: appId)
+        #if !LINGXIA_NO_WEBVIEW
         webViews.removeValue(forKey: appId)
+        #endif
     }
 
+    #if !LINGXIA_NO_WEBVIEW
     static func apply(_ dark: Bool, to webView: WKWebView) {
         #if os(iOS)
         webView.overrideUserInterfaceStyle = dark ? .dark : .light
@@ -244,4 +257,5 @@ enum LxAppAppearanceRegistry {
         }
         #endif
     }
+    #endif
 }

@@ -6,7 +6,9 @@ AutoCloseWindow true
 
 Section
   Call CheckArchitecture
+!ifdef WEBVIEW_SCRIPT
   Call EnsureWebView2
+!endif
   InitPluginsDir
   SetOutPath "$PLUGINSDIR\app"
   ClearErrors

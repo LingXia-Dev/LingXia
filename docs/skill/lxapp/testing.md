@@ -43,7 +43,7 @@ lxdev test tests/pages/notes.test.ts
   an alias, rename or re-export is refused, since reports read test calls from
   the source.
 - The test context has `console`, timers and `fetch`; no app `lx.*`, DOM,
-  filesystem, Node built-ins or dynamic `import()`. A GPU lxapp type-checks
+  filesystem, Node built-ins or dynamic `import()`. A View lxapp type-checks
   `tests/` in a generated project; a WebView one in `tsconfig.tests.json`.
 
 ## Running
@@ -167,7 +167,7 @@ const slow = await t.app.logic.eval({ timeout: 30_000 }, async ({ lx }, key: str
 
 ## Faking the network
 
-`t.app.network` answers the app's Logic `fetch` and `lx.network.sse`, and a GPU page's
+`t.app.network` answers the app's Logic `fetch` and `lx.network.sse`, and a View page's
 `fetch` of an http(s) URL, so tests reach error, loading and streaming states through
 the real data layer; never add test hooks to product code. A page's `fetch` reads a
 body whole: a route's `sse`, or a mock's `sse`, `hang` or `patchJson`, rejects it.
@@ -229,7 +229,7 @@ redacted) as a starting point for scenarios.
   seed and clean up with `t.defer` / `test.reset`, or use
   [`restoreProfile`](./testing-reference.md#isolated-app-data).
 - **Page health fails the test.** A page failing (View error, WebView crash),
-  a shown GPU page owing a frame over 1 s, or a page revealed blank fails it
+  a shown View page owing a frame over 1 s, or a page revealed blank fails it
   `E_PAGE_HEALTH`; a test that breaks one on purpose declares
   `{ expectPageFailure: { page: /re/ } }` (or `{ pageHealth: { frameGap: false } }`). A test
   ends once its pages show the frames they owe, so a stall in its last step fails it too;
@@ -237,7 +237,7 @@ redacted) as a starting point for scenarios.
 - **Logged errors fail the test.** Any error-level log (native, Logic, page
   `console.error`) is `E_UNEXPECTED_ERROR`; declare intended ones with
   `{ expectErrors: [/did not open/] }`.
-- **A failed GPU page fails fast**: locators and actions reject `E_PAGE_FAILED`
+- **A failed View page fails fast**: locators and actions reject `E_PAGE_FAILED`
   with the error, not a timeout.
 - **`fill` sets text without focusing**: no keyboard, no keyboard avoidance.
   To exercise the keyboard, `click()` then `type()`.
@@ -252,9 +252,9 @@ redacted) as a starting point for scenarios.
   loopback; pass reachable fixture URLs with `--arg`. `t.arg('k')` throws when
   missing; pass `{ default }`.
 - **An abandoned test stops the run**: the rest are skipped. Await all work.
-- **A locked screen**: on macOS and Windows a run goes on while its pages are GPU
+- **A locked screen**: on macOS and Windows a run goes on while its pages are View
   pages. A WebView page stops it; unlock and rerun. The clipboard, system
-  dialogs and web content inside a GPU page need an unlocked screen. A lock
+  dialogs and web content inside a View page need an unlocked screen. A lock
   during a run fires `onHide` on macOS, not on Windows.
 - **Mocks follow the session**: a run sees the selection `lxdev mock`
   shows (the header prints it), unless `lxdev test --mock all|none`, a preset

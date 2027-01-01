@@ -3,7 +3,9 @@ import Foundation
 #if os(macOS)
 import AppKit
 import OSLog
+#if !LINGXIA_NO_WEBVIEW
 import WebKit
+#endif
 import CLingXiaRustAPI
 import CLingXiaSwiftAPI
 
@@ -73,6 +75,7 @@ enum RunnerBridge {
         LxAppCore.setCurrentPath(path, pageInstanceId: pageInstanceId)
     }
 
+    #if !LINGXIA_NO_WEBVIEW
     static func currentWebView() -> WKWebView? {
         LxAppCore.getCurrentWebView()
     }
@@ -83,11 +86,13 @@ enum RunnerBridge {
         // leaves them visible over the next page.
         WebViewManager.detachLxAppWebView(webView)
     }
+    #endif
 
     static func homeLxAppId() -> String? {
         LxAppCore.getHomeLxAppId()
     }
 
+    #if !LINGXIA_NO_WEBVIEW
     static func pageWebView(appId: String, pageInstanceId: String?) -> WKWebView? {
         WebViewManager.pageWebView(appId: appId, pageInstanceId: pageInstanceId)
     }
@@ -99,6 +104,7 @@ enum RunnerBridge {
     static func attachLxAppWebView(_ webView: WKWebView, to container: NSView) {
         WebViewManager.attachLxAppWebView(webView, to: container)
     }
+    #endif
 
     static func configureUserAgentOverride(_ userAgent: String?, reloadExisting: Bool) -> Bool {
         LxAppSurface.configureRunnerUserAgentOverride(userAgent, reloadExisting: reloadExisting)
@@ -158,12 +164,14 @@ enum RunnerBridge {
         getBuiltinBrowserAppId().toString()
     }
 
+    #if !LINGXIA_NO_WEBVIEW
     static func browserTabWebView(tabId: String) -> WKWebView? {
         let normalized = tabId.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !normalized.isEmpty else { return nil }
 
         return WebViewManager.browserTabWebView(tabId: normalized)
     }
+    #endif
 
     static func navigateBrowserTab(tabId: String, url: String) -> Bool {
         let normalized = tabId.trimmingCharacters(in: .whitespacesAndNewlines)

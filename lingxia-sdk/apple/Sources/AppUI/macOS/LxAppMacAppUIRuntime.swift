@@ -529,6 +529,7 @@ final class LxAppMacAppUIRuntime: NSObject {
                 }
                 do {
                     try await hostView?.mount(session, notifyVisibleOnMount: false)
+                    #if !LINGXIA_NO_WEBVIEW
                     if let hostView {
                         for _ in 0..<Self.panelFirstPaintMaxPolls {
                             if let webView = hostView.webView,
@@ -540,6 +541,7 @@ final class LxAppMacAppUIRuntime: NSObject {
                             try await Task.sleep(nanoseconds: Self.panelFirstPaintPollNs)
                         }
                     }
+                    #endif
                     try Task.checkCancellation()
                     positionIndependentPanel(panel, for: displayActivatorID)
                     panel.orderFrontRegardless()
@@ -1310,7 +1312,7 @@ final class LxAppMacAppUIRuntime: NSObject {
 
         if openedSurfaceIDs.contains(surface.id) {
             if let pageInstanceId = surfacePageInstanceIDs[surface.id],
-               WebViewManager.findWebView(pageInstanceId: pageInstanceId) != nil {
+               hostView.hasMountedPage(pageInstanceId) {
                 _ = notifyPageInstanceVisible(pageInstanceId)
                 positionIndependentPanel(panel, for: sourceActivatorID)
                 panel.orderFrontRegardless()

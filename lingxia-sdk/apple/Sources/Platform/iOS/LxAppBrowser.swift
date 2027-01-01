@@ -1,3 +1,4 @@
+#if !LINGXIA_NO_WEBVIEW
 #if os(iOS)
 import UIKit
 import WebKit
@@ -1537,4 +1538,5 @@ private func lxAppBrowserIconImage(named iconName: String, size: CGFloat) -> UII
         ctx.cgContext.drawPDFPage(page)
     }
 }
+#endif
 #endif

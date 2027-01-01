@@ -1,3 +1,4 @@
+#if !LINGXIA_NO_WEBVIEW
 import ObjectiveC
 import WebKit
 
@@ -32,3 +33,4 @@ extension WKWebView {
         objc_setAssociatedObject(self, &Self.paintWatchKey, watch, .OBJC_ASSOCIATION_RETAIN)
     }
 }
+#endif

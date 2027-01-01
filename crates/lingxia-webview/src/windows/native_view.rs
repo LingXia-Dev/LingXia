@@ -521,6 +521,7 @@ pub fn set_webview_user_data_dir(path: impl Into<PathBuf>) {
     }
 }
 
+#[cfg(feature = "webview2")]
 pub(crate) fn configured_webview_user_data_dir() -> Option<PathBuf> {
     WEBVIEW_USER_DATA_DIR
         .get()
@@ -532,6 +533,7 @@ pub fn set_webview_devtools_enabled(enabled: bool) {
     WEBVIEW_DEVTOOLS_ENABLED.store(enabled, std::sync::atomic::Ordering::Relaxed);
 }
 
+#[cfg(feature = "webview2")]
 pub(crate) fn webview_devtools_enabled() -> bool {
     WEBVIEW_DEVTOOLS_ENABLED.load(std::sync::atomic::Ordering::Relaxed)
 }
@@ -561,12 +563,14 @@ pub(crate) fn prepare_destroy_webview_parent(
         })
 }
 
+#[cfg(feature = "webview2")]
 pub(crate) fn can_present_in_parent(window: isize) -> bool {
     NATIVE_VIEW_HOST
         .get()
         .is_none_or(|host| host.can_present_in_parent(window))
 }
 
+#[cfg(feature = "webview2")]
 pub(crate) fn webview_parent_bounds(view: WindowsWebViewNativeView) -> StdResult<RECT> {
     let Some(host) = NATIVE_VIEW_HOST.get() else {
         return Err(WebViewError::WebView(
@@ -580,24 +584,28 @@ pub(crate) fn hwnd_from_handle(handle: isize) -> HWND {
     HWND(handle as *mut c_void)
 }
 
+#[cfg(feature = "webview2")]
 pub(crate) fn within_host_reach(window: HWND) -> bool {
     NATIVE_VIEW_HOST
         .get()
         .is_none_or(|host| host.within_reach(window.0 as isize))
 }
 
+#[cfg(feature = "webview2")]
 pub(crate) fn unused_escape(window: isize) {
     if let Some(host) = NATIVE_VIEW_HOST.get() {
         host.unused_escape(window);
     }
 }
 
+#[cfg(feature = "webview2")]
 pub(crate) fn unused_back(window: isize) {
     if let Some(host) = NATIVE_VIEW_HOST.get() {
         host.unused_back(window);
     }
 }
 
+#[cfg(feature = "webview2")]
 pub(crate) fn handle_host_accelerator(webtag: &WebTag, virtual_key: u32) -> bool {
     NATIVE_VIEW_HOST
         .get()

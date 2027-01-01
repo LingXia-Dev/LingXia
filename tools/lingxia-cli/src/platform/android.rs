@@ -16,6 +16,8 @@ pub(crate) mod dialog_operator;
 mod doctor;
 pub use doctor::doctor_checks;
 
+const ARMV7: &str = "armv7-linux-androideabi";
+
 /// Android platform implementation
 pub struct AndroidPlatform;
 
@@ -39,6 +41,13 @@ Supported Rust target triples:\n\
             }
             _ => None,
         }
+    }
+
+    /// Whether a release build compiles the CPU raster for speed. 32-bit devices often have no
+    /// Vulkan and draw every page on the CPU, even in a build with the GPU renderer, and the
+    /// raster's 32-bit loops are slower than plain ones below opt-level 3.
+    fn raster_for_speed(target: &str, gpu: bool) -> bool {
+        !gpu || target == ARMV7
     }
 
     /// Map a Rust target triple to the matching Android ABI name (the form
@@ -329,7 +338,12 @@ gradle.settingsEvaluated {{ settings ->
         let build = if gpu {
             build.with_feature("android-gpu")
         } else {
+            build
+        };
+        let build = if Self::raster_for_speed(target, gpu) {
             build.cpu_raster()
+        } else {
+            build
         };
         build.run(|cmd| {
             // Set Android NDK environment variables
@@ -371,7 +385,7 @@ gradle.settingsEvaluated {{ settings ->
             // Old Android (API < 23) requires DT_HASH, not just DT_GNU_HASH.
             // Rust's armv7 target disables NEON; enabling it lets LLVM vectorize the
             // raster's pixel loops. Cores without NEON (Tegra 2 era) cannot load the library.
-            if target == "armv7-linux-androideabi" {
+            if target == ARMV7 {
                 cmd.env(
                     format!("CARGO_TARGET_{}_RUSTFLAGS", target_upper),
                     "-C link-arg=-Wl,--hash-style=both -C target-feature=+neon",
@@ -2071,6 +2085,21 @@ mod tests {
                 "android.permission.READ_MEDIA_VIDEO"
             ]
         );
+    }
+
+    #[test]
+    fn a_32_bit_build_compiles_the_raster_for_speed_with_or_without_the_gpu() {
+        use super::{ARMV7, AndroidPlatform};
+        assert!(AndroidPlatform::raster_for_speed(ARMV7, true));
+        assert!(AndroidPlatform::raster_for_speed(ARMV7, false));
+        assert!(AndroidPlatform::raster_for_speed(
+            "aarch64-linux-android",
+            false
+        ));
+        assert!(!AndroidPlatform::raster_for_speed(
+            "aarch64-linux-android",
+            true
+        ));
     }
 
     #[test]

@@ -1130,6 +1130,7 @@ pub fn terminal_enabled() -> bool {
 /// (tests, tools) reports nothing rather than over-promising.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct HostBuild {
+    pub webview: bool,
     pub browser: bool,
     pub terminal: bool,
     pub proxy: bool,
@@ -1189,6 +1190,11 @@ pub mod capability {
                 all(target_os = "linux", target_env = "ohos"),
             ))
         }
+    }
+
+    /// The Runner has no capability block and uses its built-in backend.
+    pub fn webview() -> bool {
+        super::host_build().webview && super::capabilities_config().is_none_or(|c| c.webview)
     }
 
     /// Managed browser tabs and the browser shell.

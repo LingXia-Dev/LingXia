@@ -158,7 +158,7 @@ You can browse the same content in this repo at [`docs/skill/SKILL.md`](./skill/
 ### Topic shortcuts
 
 - Page authoring (`definePage`, lifecycle, navigation): [`docs/skill/lxapp/guide.md`](./skill/lxapp/guide.md)
-- GPU View authoring: [`docs/skill/lxapp/gpu/authoring.md`](./skill/lxapp/gpu/authoring.md)
+- GPU View authoring: [`docs/skill/lxapp/view/authoring.md`](./skill/lxapp/view/authoring.md)
 - WebView pages (React/HTML): [`docs/skill/lxapp/webview/guide.md`](./skill/lxapp/webview/guide.md)
 - Logic runtime and typings: [`docs/skill/lxapp/core.md`](./skill/lxapp/core.md)
 - Bridge mechanics (page state, stream, channel): [`docs/skill/lxapp/bridge.md`](./skill/lxapp/bridge.md)

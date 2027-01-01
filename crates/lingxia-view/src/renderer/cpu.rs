@@ -60,6 +60,13 @@ impl Scratch {
         (pixmap, damage)
     }
 
+    /// [`Self::unchanged`] once the last frame's pixels were let go. While they are kept this is
+    /// false without comparing, as drawing over them compares the lists itself and finds nothing
+    /// to draw.
+    pub fn unchanged_since_release(&self, list: &crate::scene::display::DisplayList) -> bool {
+        self.pixmap.is_none() && self.unchanged(list)
+    }
+
     /// `list` draws exactly the last frame drawn, so a window still showing it needs nothing.
     pub fn unchanged(&self, list: &crate::scene::display::DisplayList) -> bool {
         self.previous
@@ -79,6 +86,8 @@ pub struct PageScratch {
     epoch: std::sync::atomic::AtomicU64,
     /// [`PageScratch::prepare`] ran.
     prepared: std::sync::atomic::AtomicBool,
+    /// The newest frame while the page's window takes none, drawn only when it is read.
+    held: std::sync::Mutex<Option<crate::scene::display::DisplayList>>,
 }
 
 /// Every live page's scratch, for memory pressure, which reaches no page by itself.
@@ -129,6 +138,7 @@ impl PageScratch {
     /// Raster thread, before a frame: the scratch and the epoch to hand back with it.
     pub fn take(&self) -> (u64, Scratch) {
         use std::sync::atomic::Ordering;
+        *self.held.lock().unwrap_or_else(|p| p.into_inner()) = None;
         let epoch = self.epoch.load(Ordering::Acquire);
         let scratch = std::mem::take(&mut *self.scratch.lock().unwrap_or_else(|p| p.into_inner()));
         (epoch, scratch)
@@ -147,6 +157,12 @@ impl PageScratch {
                 ..Default::default()
             }
         };
+    }
+
+    /// A frame the page completed without presenting it: [`PageScratch::frame`] reads it until
+    /// another is drawn.
+    pub fn hold(&self, list: crate::scene::display::DisplayList) {
+        *self.held.lock().unwrap_or_else(|p| p.into_inner()) = Some(list);
     }
 
     /// A hidden page lets go of its pixels but keeps the list they showed and its filtered
@@ -178,10 +194,20 @@ impl PageScratch {
         self.id
     }
 
-    /// The frame page `id` last drew, for a window screenshot, which leaves the page's surface
-    /// out: width, height and straight-alpha RGBA rows. Painted again when the page let go of
-    /// its pixels; `None` before its first frame and while one draws.
+    /// The frame page `id` last drew or held, for a window screenshot, which leaves the page's
+    /// surface out: width, height and straight-alpha RGBA rows. Painted again when the page let
+    /// go of its pixels; `None` before its first frame and while one draws.
     pub fn frame(id: u64) -> Option<(u32, u32, Vec<u8>)> {
+        Self::read(id, false)
+    }
+
+    /// The same frame as a picture of the page alone: at the device's pixels, where the window
+    /// shows it at others, and with each web view's picture in the hole it shows through.
+    pub fn capture(id: u64) -> Option<(u32, u32, Vec<u8>)> {
+        Self::read(id, true)
+    }
+
+    fn read(id: u64, alone: bool) -> Option<(u32, u32, Vec<u8>)> {
         let page = PAGE_SCRATCHES
             .lock()
             .unwrap_or_else(|p| p.into_inner())
@@ -195,19 +221,29 @@ impl PageScratch {
                 pixels.data_as_u8_slice().to_vec(),
             )
         };
+        let held = page.held.lock().unwrap_or_else(|p| p.into_inner()).clone();
         let kept = page.scratch.lock().unwrap_or_else(|p| p.into_inner());
-        let list = kept.previous.as_ref()?;
-        let (width, height, mut rgba) = if let Some(pixels) = &kept.pixmap {
-            rows(pixels)
-        } else {
-            let list = list.clone();
-            // The page's next frame takes the scratch meanwhile.
-            drop(kept);
-            let frame = list
-                .rasterize()
-                .inspect_err(|error| log::warn!(target: "lingxia_view", "screenshot: {error}"));
-            rows(&frame.ok()?.pixels)
-        };
+        let newest = held.as_ref().or(kept.previous.as_ref())?;
+        let again = alone && (newest.device_raster().is_some() || newest.draws_webview());
+        let (width, height, mut rgba) =
+            if let (None, Some(pixels), false) = (&held, &kept.pixmap, again) {
+                rows(pixels)
+            } else {
+                let mut list = match held {
+                    Some(held) => held,
+                    None => kept.previous.clone()?,
+                };
+                if again {
+                    list.swap_raster();
+                    list.web_pictures = true;
+                }
+                // The page's next frame takes the scratch meanwhile.
+                drop(kept);
+                let frame = list
+                    .rasterize()
+                    .inspect_err(|error| log::warn!(target: "lingxia_view", "screenshot: {error}"));
+                rows(&frame.ok()?.pixels)
+            };
         for pixel in rgba.as_chunks_mut::<4>().0 {
             let alpha = u16::from(pixel[3]);
             if alpha != 0 && alpha != 255 {
@@ -217,6 +253,19 @@ impl PageScratch {
             }
         }
         Some((width, height, rgba))
+    }
+
+    /// [`PageScratch::capture`] as a PNG, for automation screenshots on the CPU path.
+    pub fn screenshot_png(id: u64) -> Result<Option<Vec<u8>>, String> {
+        use image::ImageEncoder;
+        let Some((width, height, pixels)) = Self::capture(id) else {
+            return Ok(None);
+        };
+        let mut png = Vec::new();
+        image::codecs::png::PngEncoder::new(&mut png)
+            .write_image(&pixels, width, height, image::ExtendedColorType::Rgba8)
+            .map_err(|e| format!("VIEW_SURFACE: screenshot: {e}"))?;
+        Ok(Some(png))
     }
 
     /// Memory pressure: every live page drops what its CPU frames reuse.
@@ -319,5 +368,73 @@ mod tests {
             assert_eq!(PageScratch::frame(page.id()), drawn);
             assert_eq!(PageScratch::frame(page.id()), drawn, "read again");
         }
+    }
+
+    #[test]
+    fn a_capture_shows_web_views_and_the_device_s_own_pixels() {
+        let module = crate::session::tests::source(
+            "function render(){return h('view',{style:{width:40,height:40,backgroundColor:'#ff0000'}},h('webview',{id:'w','aria-label':'W',src:'https://example.com/',style:{width:40,height:20}}))}",
+        );
+        let mut view = crate::ViewSession::new(&module).unwrap();
+        let list = view.layout(40, 40, 1.0).unwrap();
+        let web = list.nodes.iter().find_map(|node| node.webview.clone());
+        let web = web.unwrap();
+        crate::scene::webview::set_ready(web.scope, &web.web_id, true);
+        let mut green = Pixmap::new(20, 10);
+        for pixel in green.data_as_u8_slice_mut().as_chunks_mut::<4>().0 {
+            *pixel = [0, 255, 0, 255];
+        }
+        let key = crate::scene::webview::make_key(web.scope, &web.web_id);
+        assert!(view.bind_web_picture(&key, crate::scene::image::Bitmap::from_pixels(green)));
+        let mut list = view.layout(40, 40, 1.0).unwrap();
+        list.raster_at(0.5);
+        let page = PageScratch::registered();
+        let (epoch, mut scratch) = page.take();
+        let frame = list.rasterize_with(&mut scratch).unwrap();
+        scratch.recycle(frame.pixels);
+        page.put(epoch, scratch);
+        let at = |(width, _, rgba): &(u32, u32, Vec<u8>), x: usize, y: usize| {
+            let at = (y * *width as usize + x) * 4;
+            rgba[at..at + 4].to_vec()
+        };
+        let shown = PageScratch::frame(page.id()).unwrap();
+        assert_eq!((shown.0, shown.1), (20, 20), "as its window shows it");
+        assert_eq!(at(&shown, 10, 5)[3], 0, "the hole");
+        let captured = PageScratch::capture(page.id()).unwrap();
+        assert_eq!((captured.0, captured.1), (40, 40));
+        assert_eq!(at(&captured, 20, 10), [0, 255, 0, 255], "its picture");
+        assert_eq!(at(&captured, 20, 30), [255, 0, 0, 255]);
+        crate::scene::webview::set_ready(web.scope, &web.web_id, false);
+    }
+
+    #[test]
+    fn a_page_whose_window_is_covered_reads_as_the_frame_it_held() {
+        let page = PageScratch::registered();
+        let list = |color: &str| {
+            let module = crate::session::tests::source(&format!(
+                "function render(){{return h('view',{{style:{{height:1,backgroundColor:'{color}'}}}})}}"
+            ));
+            crate::ViewSession::new(&module)
+                .unwrap()
+                .layout(1, 1, 1.0)
+                .unwrap()
+        };
+        let draw = |color| {
+            let (epoch, mut scratch) = page.take();
+            let frame = list(color).rasterize_with(&mut scratch).unwrap();
+            scratch.recycle(frame.pixels);
+            page.put(epoch, scratch);
+        };
+        let read = || PageScratch::frame(page.id()).unwrap().2;
+        draw("#ff0000");
+        page.hold(list("#0000ff"));
+        assert_eq!(read(), [0, 0, 255, 255]);
+        assert_eq!(
+            read(),
+            [0, 0, 255, 255],
+            "read again, it is still the newest"
+        );
+        draw("#00ff00");
+        assert_eq!(read(), [0, 255, 0, 255]);
     }
 }

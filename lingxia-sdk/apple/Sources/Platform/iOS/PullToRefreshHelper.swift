@@ -1,8 +1,11 @@
 #if os(iOS)
 import UIKit
+#if !LINGXIA_NO_WEBVIEW
 import WebKit
+#endif
 import os.log
 
+#if !LINGXIA_NO_WEBVIEW
 /// Pull-to-refresh with a system activity indicator in the host theme's colour.
 @MainActor
 class PullToRefreshHelper: NSObject {
@@ -250,6 +253,7 @@ class PullToRefreshHelper: NSObject {
         if Thread.isMainThread { cleanup() } else { DispatchQueue.main.async(execute: cleanup) }
     }
 }
+#endif
 
 /// Also the spinner of a GPU page's pull (`GpuPullToRefresh`).
 class RefreshIndicatorView: UIView {
