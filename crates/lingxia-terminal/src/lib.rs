@@ -2854,6 +2854,8 @@ fn current_directory_title(pid: Option<u32>) -> Option<String> {
 }
 
 fn compact_path_title(path: &Path) -> String {
+    // Windows reports a process's directory with a closing separator.
+    let path = path.components().as_path();
     let home = std::env::var_os("HOME")
         .filter(|home| !home.is_empty())
         .or_else(|| std::env::var_os("USERPROFILE").filter(|home| !home.is_empty()));
@@ -4482,6 +4484,16 @@ mod tests {
         let _ = child.wait();
         let _ = std::fs::remove_dir_all(&root);
         panic!("process cwd did not follow cd: expected={expected:?} actual={actual:?}");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_title_outside_the_home_folder_ends_without_a_separator() {
+        assert_eq!(
+            compact_path_title(Path::new(r"Q:\work\app\")),
+            r"Q:\work\app"
+        );
+        assert_eq!(compact_path_title(Path::new(r"Q:\")), r"Q:\");
     }
 
     #[cfg(windows)]
