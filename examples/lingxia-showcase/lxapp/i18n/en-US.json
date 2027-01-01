@@ -939,6 +939,10 @@
     "defaultMessage": "Screen information",
     "description": "Device page heading."
   },
+  "device.title.sensors": {
+    "defaultMessage": "Sensor calibration",
+    "description": "Sensor calibration on the device page."
+  },
   "device.title.vibrate": {
     "defaultMessage": "Device vibration",
     "description": "Device page heading."
@@ -4474,6 +4478,86 @@
   "refresh.refreshing": {
     "defaultMessage": "Refreshing...",
     "description": "Text Logic shows natively (toast, dialog, sheet)."
+  },
+  "sensor.accuracy": {
+    "defaultMessage": "Accuracy",
+    "description": "Sensor calibration on the device page."
+  },
+  "sensor.center": {
+    "defaultMessage": "Recenter",
+    "description": "Sensor calibration on the device page."
+  },
+  "sensor.compass": {
+    "defaultMessage": "Compass",
+    "description": "Sensor calibration on the device page."
+  },
+  "sensor.compassHint": {
+    "defaultMessage": "Keep the phone flat. The red needle points to magnetic north. The top marker shows your heading.",
+    "description": "Sensor calibration on the device page."
+  },
+  "sensor.hint": {
+    "defaultMessage": "Set zero on a flat surface. The bubble rises toward the higher edge. The ring turns green within 1° of zero.",
+    "description": "Sensor calibration on the device page."
+  },
+  "sensor.level": {
+    "defaultMessage": "Level",
+    "description": "Sensor calibration on the device page."
+  },
+  "sensor.magnetic": {
+    "defaultMessage": "Magnetic north",
+    "description": "Sensor calibration on the device page."
+  },
+  "sensor.none": {
+    "defaultMessage": "No sensors available",
+    "description": "Sensor calibration on the device page."
+  },
+  "sensor.pause": {
+    "defaultMessage": "Pause",
+    "description": "Sensor calibration on the device page."
+  },
+  "sensor.pitch": {
+    "defaultMessage": "Pitch",
+    "description": "Sensor calibration on the device page."
+  },
+  "sensor.read": {
+    "defaultMessage": "Read acceleration and angular velocity",
+    "description": "Sensor calibration on the device page."
+  },
+  "sensor.roll": {
+    "defaultMessage": "Roll",
+    "description": "Sensor calibration on the device page."
+  },
+  "sensor.start": {
+    "defaultMessage": "Start",
+    "description": "Sensor calibration on the device page."
+  },
+  "sensor.supported": {
+    "defaultMessage": "Supported",
+    "description": "Sensor calibration on the device page."
+  },
+  "sensor.tilt": {
+    "defaultMessage": "Screen tilt",
+    "description": "Sensor calibration on the device page."
+  },
+  "sensor.trail": {
+    "defaultMessage": "Light trail",
+    "description": "Sensor calibration on the device page."
+  },
+  "sensor.trailHint": {
+    "defaultMessage": "Tilt the phone to draw with light. Recenter to clear the trail and start from your current angle.",
+    "description": "Sensor calibration on the device page."
+  },
+  "sensor.unreliable": {
+    "defaultMessage": "Heading unreliable. Move away from magnets and metal, then hold the phone flat. The reading below is for diagnostics only.",
+    "description": "Warning when the compass cannot reliably indicate north."
+  },
+  "sensor.vectors": {
+    "defaultMessage": "Shake and vectors",
+    "description": "Sensor calibration on the device page."
+  },
+  "sensor.zero": {
+    "defaultMessage": "Set zero",
+    "description": "Sensor calibration on the device page."
   },
   "share.chooseFile": {
     "defaultMessage": "Choose File",

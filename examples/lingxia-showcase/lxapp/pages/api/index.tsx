@@ -80,6 +80,7 @@ export const groups: Group[] = [
       device('screen', 'screen', 'api.deviceScreen'),
       device('vibrate', 'vibrate', 'api.deviceVibrate'),
       device('phone', 'dial', 'api.devicePhone'),
+      device('sensors', 'sensors', 'device.title.sensors'),
       device('orientation', 'orientation', 'api.deviceOrientation'),
       device('network', 'networkType', 'api.deviceNetwork'),
       device('localIP', 'localIP', 'api.deviceLocalIP'),

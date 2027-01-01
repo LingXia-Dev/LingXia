@@ -65,6 +65,16 @@ lingxia build --platform windows --release
 
 The Windows executable is written to `../../target/release/LingXiaDemo.exe`.
 
+## Sensor calibration
+
+Open **API → Device → Sensor calibration**.
+
+- **Level** moves the bubble toward the higher edge. Set zero, and the outer ring turns green within 1°.
+- **Compass** keeps the screen heading at the top. Facing east, the red north needle points left.
+- **Light trail** reads `useMotion({ mode: 'frame' }).current` in `paintFrame`. Tilt to draw, pause to hold the trace, or recenter to start from a new angle. With reduced motion enabled, press Start first.
+
+A device without sensors shows the unavailable message and a disabled zero button.
+
 ## Credits
 
 - **Big Buck Bunny** (video demo page) — © Blender Foundation,
