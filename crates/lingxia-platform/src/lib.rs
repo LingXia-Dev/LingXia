@@ -58,6 +58,7 @@ mod extension_modules;
 pub(crate) mod file_handle_bridge;
 pub mod path_file_handle;
 pub(crate) mod rt;
+pub mod sensors;
 #[cfg(feature = "dev")]
 pub mod system_answer;
 pub mod traits;
