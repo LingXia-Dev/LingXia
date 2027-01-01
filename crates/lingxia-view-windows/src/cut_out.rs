@@ -5,10 +5,9 @@
 //! The surface is written through Direct3D's own CPU rasterizer (WARP), which touches no graphics
 //! driver. It lives while the page holds a web view and is on screen.
 use lingxia_view::renderer::change::Change;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
-use std::sync::atomic::{AtomicBool, Ordering};
 use windows::Win32::Foundation::{HMODULE, HWND, POINT, RECT};
 use windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F;
 use windows::Win32::Graphics::Direct3D::{
@@ -37,10 +36,9 @@ struct Layer {
     surface: Option<(IDCompositionSurface, u32, u32)>,
 }
 
-/// No layer could be made in this process: not tried again for every frame.
-static UNAVAILABLE: AtomicBool = AtomicBool::new(false);
-
 thread_local! {
+    /// No layer could be made for this thread's pages: not tried again for every frame.
+    static UNAVAILABLE: Cell<bool> = const { Cell::new(false) };
     /// Each page window's layer, on its page's thread.
     static LAYERS: RefCell<HashMap<isize, Layer>> = RefCell::new(HashMap::new());
 }
@@ -174,7 +172,7 @@ fn write(page: isize, change: &Change) -> Option<bool> {
     LAYERS.with_borrow_mut(|layers| {
         let (mut held, new) = match layers.entry(page) {
             Entry::Occupied(held) => (held, false),
-            Entry::Vacant(_) if UNAVAILABLE.load(Ordering::Relaxed) => return None,
+            Entry::Vacant(_) if UNAVAILABLE.get() => return None,
             Entry::Vacant(place) => {
                 // A window takes one composition target above its children.
                 crate::composition::forget(page);
@@ -182,7 +180,7 @@ fn write(page: isize, change: &Change) -> Option<bool> {
                     Ok(layer) => (place.insert_entry(layer), true),
                     Err(error) => {
                         log::warn!(target: "lingxia_view", "page composition unavailable: {error}");
-                        UNAVAILABLE.store(true, Ordering::Relaxed);
+                        UNAVAILABLE.set(true);
                         return None;
                     }
                 }
@@ -194,7 +192,7 @@ fn write(page: isize, change: &Change) -> Option<bool> {
                 log::warn!(target: "lingxia_view", "page composition: {error}");
                 held.remove();
                 if new {
-                    UNAVAILABLE.store(true, Ordering::Relaxed);
+                    UNAVAILABLE.set(true);
                     return None;
                 }
                 // A lost device among others; the next frame, sent whole, makes the layer anew.
@@ -204,10 +202,16 @@ fn write(page: isize, change: &Change) -> Option<bool> {
     })
 }
 
-/// Whether a page's frames can show above its child windows. A hidden page has no layer, which
-/// says nothing about it.
-pub(crate) fn available() -> bool {
-    !UNAVAILABLE.load(Ordering::Relaxed)
+/// Whether `page`'s frames can show above its child windows: they do, or nothing says they
+/// could not. A hidden page has no layer, which says nothing about it.
+pub(crate) fn available(page: isize) -> bool {
+    !UNAVAILABLE.get() || LAYERS.with_borrow(|layers| layers.contains_key(&page))
+}
+
+/// As when the next layer cannot be made.
+#[cfg(test)]
+pub(crate) fn lose() {
+    UNAVAILABLE.set(true);
 }
 
 /// Lets go of `page`'s layer and its pixels.
@@ -312,7 +316,7 @@ mod tests {
         assert_eq!(present(page, &whole(), false), Some(false), "closed");
         assert_eq!(present(page, &whole(), true), Some(false), "closed");
         assert!(
-            available(),
+            available(page),
             "a page that is gone says nothing about the others"
         );
     }

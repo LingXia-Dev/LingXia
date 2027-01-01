@@ -1,8 +1,9 @@
 //! A page over a real window of the test's thread, with a host that answers nothing.
 use crate::{Page, Pull, Scheme, Shell};
+use lingxia_view::platform::HostEvents;
 use lingxia_view::session::host::Failure;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::Accessibility::UiaRootObjectId;
@@ -21,6 +22,8 @@ struct Quiet {
     frames: AtomicUsize,
     /// How many frames come before the one the page takes as its first.
     early: usize,
+    /// How many web views it was last told to show.
+    web: Mutex<Option<usize>>,
 }
 
 impl Shell for Quiet {
@@ -46,7 +49,9 @@ impl Shell for Quiet {
     fn video_url(&self, _: i64, _: &str) -> Result<String, String> {
         Err("no video".into())
     }
-    fn sync_webviews(&self, _: i64, _: &[lingxia_view::scene::webview::WebViewMount]) {}
+    fn sync_webviews(&self, _: i64, mounts: &[lingxia_view::scene::webview::WebViewMount]) {
+        *self.web.lock().unwrap() = Some(mounts.len());
+    }
     fn picture_webviews(&self, _: i64, _: &[String], _: f32) {}
     fn exit_webview_fullscreen(&self, _: i64, _: &str) {}
     fn command_webview(&self, _: i64, _: &str, _: lingxia_view::WebViewCommand) {}
@@ -153,6 +158,63 @@ fn a_page_without_a_gpu_has_a_first_frame_in_a_window_still_hidden_and_animates_
     let before = frames();
     show(true);
     assert!(reach(before + 10) >= before + 10, "it stands still untold");
+    drop(page);
+    // SAFETY: this thread's window, destroyed once.
+    let _ = unsafe { DestroyWindow(parent) };
+}
+
+/// GDI paints a page beneath its child windows: a web view would stay over it, taking its clicks.
+#[test]
+fn a_page_that_can_no_longer_draw_over_its_web_view_takes_it_away() {
+    let shell = Arc::new(Quiet::default());
+    let parent = host_window();
+    let page = Page::new(
+        3,
+        shell.clone(),
+        "web-view-test",
+        false,
+        parent.0 as isize,
+        Scheme::Auto,
+    )
+    .unwrap();
+    page.attached.set(true);
+    page.set_bounds(0, 0, 64, 64, [0; 4]);
+    page.host().window_covered_watched(false);
+    page.host().load(view_module::view_module(
+        "function render(){return h('view',{style:{width:60,height:60}},h('webview',{id:'w','aria-label':'W',src:'https://example.com/new',style:{width:40,height:40}}))}",
+    ));
+    let told = || *shell.web.lock().unwrap();
+    let wait = |for_: Option<usize>| {
+        crate::pump_until(|| told() == for_, Duration::from_secs(20));
+        told()
+    };
+    assert_eq!(wait(Some(1)), Some(1), "its web view shows");
+    let adapter = page.host().adapter();
+    let new = adapter.web_mounts().clone();
+    // SAFETY: only looks.
+    if !unsafe { IsWindowVisible(GetDesktopWindow()) }.as_bool() {
+        eprintln!("not checked here: a frame of a window that shows");
+        return;
+    }
+    page.set_visible(false);
+    page.release_cpu_buffers();
+    crate::cut_out::lose();
+    let place = SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
+    // SAFETY: this thread's window.
+    unsafe { SetWindowPos(parent, None, 0, 0, 0, 0, SWP_SHOWWINDOW | place) }.unwrap();
+    page.set_visible(true);
+    assert_eq!(wait(Some(0)), Some(0), "it stays over a page drawn beneath");
+
+    // A frame that also brings a new address: the page hears of that one last.
+    let old = new.iter().cloned().map(|mut mount| {
+        mount.src = "https://example.com/old".into();
+        mount
+    });
+    *adapter.web_mounts() = old.collect();
+    adapter.leave_webviews();
+    adapter.sync_webviews(&new);
+    crate::pump_until(|| false, Duration::from_millis(300));
+    assert_eq!(page.host().prepare_web_capture(false), Ok(()));
     drop(page);
     // SAFETY: this thread's window, destroyed once.
     let _ = unsafe { DestroyWindow(parent) };

@@ -623,12 +623,14 @@ impl Page {
     ) -> Result<Rc<Self>, String> {
         let (width, height) = view::client_size(parent);
         let bounds = [0, 0, width as i32, height as i32];
-        Self::with_window(token, shell, worker, logic, scheme, bounds, || {
+        Self::with_window(token, shell, worker, logic, scheme, bounds, false, || {
             view::create(parent)
         })
     }
 
-    /// A page whose window `create` makes, placed at `[left, top, width, height]`.
+    /// A page whose window `create` makes, placed at `[left, top, width, height]`. `see_through`
+    /// is a window overlay: its frames are clear wherever the page draws nothing.
+    #[allow(clippy::too_many_arguments)]
     fn with_window(
         token: i64,
         shell: Arc<dyn Shell>,
@@ -636,6 +638,7 @@ impl Page {
         logic: bool,
         scheme: Scheme,
         [left, top, width, height]: [i32; 4],
+        see_through: bool,
         create: impl FnOnce() -> Result<isize, String>,
     ) -> Result<Rc<Self>, String> {
         lingxia_view::scene::glass::set_reduce_transparency(environment::reduce_transparency());
@@ -649,6 +652,15 @@ impl Page {
         let host = ViewHost::new(WindowsAdapter::new(token, shell, dispatcher), worker, logic);
         let _ = host.adapter().host.set(host.downgrade());
         host.adapter().hwnd.store(hwnd, Ordering::Release);
+        // Known before the bounds are: they attach the window to what draws it.
+        host.adapter()
+            .see_through
+            .store(see_through, Ordering::Relaxed);
+        #[cfg(feature = "gpu")]
+        if see_through && overlay::composited(hwnd) {
+            *(host.adapter().target.lock()).unwrap_or_else(|p| p.into_inner()) =
+                lingxia_view::renderer::surfaces::Target::Waiting;
+        }
         let page = Rc::new(Self {
             host,
             hwnd,
@@ -688,17 +700,6 @@ impl Page {
         page.set_bounds(left, top, width, height, [0; 4]);
         page.arrive();
         Ok(page)
-    }
-
-    /// A window overlay: frames are clear wherever the page draws nothing. Before `load`.
-    pub fn set_see_through(&self) {
-        let adapter = self.host.adapter();
-        adapter.see_through.store(true, Ordering::Relaxed);
-        #[cfg(feature = "gpu")]
-        if overlay::composited(self.hwnd) {
-            *adapter.target.lock().unwrap_or_else(|p| p.into_inner()) =
-                lingxia_view::renderer::surfaces::Target::Waiting;
-        }
     }
 
     pub fn host(&self) -> &ViewHost<WindowsAdapter> {

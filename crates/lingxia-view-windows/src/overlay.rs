@@ -106,19 +106,32 @@ impl Overlay {
         };
         #[cfg(not(feature = "gpu"))]
         let ex_style = base_style;
-        let page = Page::with_window(token, shell, worker, true, Scheme::Auto, bounds, || {
-            let popup = view::create_popup(owner, ex_style)?;
-            // SAFETY: the new window of this thread; a DirectComposition layered window needs its
-            // alpha set before it shows, whereas CPU overlays present via `UpdateLayeredWindow`.
-            #[cfg(feature = "gpu")]
-            if use_dcomp {
-                let _ = unsafe {
-                    SetLayeredWindowAttributes(HWND(popup as *mut _), COLORREF(0), 255, LWA_ALPHA)
-                };
-            }
-            Ok(popup)
-        })?;
-        page.set_see_through();
+        let page = Page::with_window(
+            token,
+            shell,
+            worker,
+            true,
+            Scheme::Auto,
+            bounds,
+            true,
+            || {
+                let popup = view::create_popup(owner, ex_style)?;
+                // SAFETY: the new window of this thread; a DirectComposition layered window needs its
+                // alpha set before it shows, whereas CPU overlays present via `UpdateLayeredWindow`.
+                #[cfg(feature = "gpu")]
+                if use_dcomp {
+                    let _ = unsafe {
+                        SetLayeredWindowAttributes(
+                            HWND(popup as *mut _),
+                            COLORREF(0),
+                            255,
+                            LWA_ALPHA,
+                        )
+                    };
+                }
+                Ok(popup)
+            },
+        )?;
         let [left, top, width, height] = bounds;
         page.set_bounds(left, top, width, height, radii);
         let mut process = 0;
