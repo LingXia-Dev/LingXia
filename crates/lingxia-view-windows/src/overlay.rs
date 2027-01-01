@@ -179,6 +179,9 @@ impl Overlay {
                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED,
             );
         }
+        if block {
+            crate::layered::block(self.page.hwnd());
+        }
     }
 
     /// The overlay's glass looks at page `token`, wherever that lies on it.

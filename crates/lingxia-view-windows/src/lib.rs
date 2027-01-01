@@ -800,6 +800,10 @@ impl Page {
     pub(crate) fn release_cpu_buffers(&self) {
         let adapter = self.host.adapter();
         *adapter.cpu_frame.lock().unwrap_or_else(|p| p.into_inner()) = None;
+        if adapter.draws_on_cpu() {
+            // The window shows nothing until the next frame, as before the first.
+            self.presented_once.set(false);
+        }
         layered::release(self.hwnd);
         cut_out::release(self.hwnd);
         adapter.following.lose();
@@ -872,7 +876,10 @@ impl Page {
     /// for the window's present geometry count, and the first of those may have been drawn
     /// hidden.
     pub(crate) fn presented(&self, width: u32, height: u32, scale: f32) {
-        self.presented_once.set(true);
+        // A hidden page's CPU frame is let go of as soon as it is drawn.
+        if self.visible.get() || !self.host.adapter().draws_on_cpu() {
+            self.presented_once.set(true);
+        }
         if !self.settling.get() || !self.visible.get() {
             if !self.clipped.get() {
                 self.mark_shown(true);
@@ -908,21 +915,7 @@ impl Page {
         // A page that never presented keeps its one-pixel clip over the outgoing page: its
         // window would show a blank surface. Its first frame or its recovery panel settles it.
         if hold && !self.presented_once.get() {
-            log::warn!(target: "lingxia_view", "first frame overdue: the outgoing page stays");
-            // Past the host's slow-load notice, a page that shows nothing still comes forward.
-            let (epoch, hwnd) = (self.settle_epoch.get(), self.hwnd);
-            self.host.adapter().dispatcher.post_after(
-                OVERDUE_LIMIT,
-                Box::new(move || {
-                    if let Some(page) = view::page_for(hwnd)
-                        && page.settle_epoch.get() == epoch
-                    {
-                        log::warn!(target: "lingxia_view", "page shown with no frame after {OVERDUE_LIMIT:?}");
-                        page.settled();
-                    }
-                }),
-            );
-            return;
+            return self.overdue();
         }
         if hold || self.settle_presents.get() >= 2 {
             if hold {
@@ -940,6 +933,28 @@ impl Page {
                 if let Some(page) = view::page_for(hwnd)
                     && page.settle_epoch.get() == epoch
                 {
+                    if page.presented_once.get() {
+                        page.settled();
+                    } else {
+                        page.overdue();
+                    }
+                }
+            }),
+        );
+    }
+
+    /// The page has nothing to show yet, and the outgoing one stays until it does.
+    fn overdue(&self) {
+        log::warn!(target: "lingxia_view", "first frame overdue: the outgoing page stays");
+        // Past the host's slow-load notice, a page that shows nothing still comes forward.
+        let (epoch, hwnd) = (self.settle_epoch.get(), self.hwnd);
+        self.host.adapter().dispatcher.post_after(
+            OVERDUE_LIMIT,
+            Box::new(move || {
+                if let Some(page) = view::page_for(hwnd)
+                    && page.settle_epoch.get() == epoch
+                {
+                    log::warn!(target: "lingxia_view", "page shown with no frame after {OVERDUE_LIMIT:?}");
                     page.settled();
                 }
             }),

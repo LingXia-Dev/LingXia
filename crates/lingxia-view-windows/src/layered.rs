@@ -14,7 +14,7 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GWL_EXSTYLE, GetWindowLongPtrW, GetWindowRect, IsWindow, IsWindowVisible, SetWindowLongPtrW,
-    ULW_ALPHA, UpdateLayeredWindow, WS_EX_LAYERED, WS_EX_NOREDIRECTIONBITMAP,
+    ULW_ALPHA, UpdateLayeredWindow, WS_EX_LAYERED, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TRANSPARENT,
 };
 
 struct Bitmap {
@@ -80,6 +80,45 @@ impl Bitmap {
     }
 }
 
+impl Bitmap {
+    fn bytes(&mut self) -> &mut [u8] {
+        let length = self.width as usize * self.height as usize * 4;
+        // SAFETY: the DIB section holds as many, and is idle: every `UpdateLayeredWindow` of it
+        // is followed by `GdiFlush`.
+        unsafe { std::slice::from_raw_parts_mut(self.pixels, length) }
+    }
+
+    /// Shows the bitmap as `window`, `alpha` of 255 opaque.
+    fn update(&self, window: HWND, alpha: u8) -> bool {
+        let size = SIZE {
+            cx: self.width as i32,
+            cy: self.height as i32,
+        };
+        let blend = BLENDFUNCTION {
+            BlendOp: AC_SRC_OVER as u8,
+            BlendFlags: 0,
+            SourceConstantAlpha: alpha,
+            AlphaFormat: AC_SRC_ALPHA as u8,
+        };
+        // SAFETY: this thread's window and the bitmap's own DC.
+        unsafe {
+            let shown = UpdateLayeredWindow(
+                window,
+                None,
+                None,
+                Some(&size),
+                Some(self.dc),
+                Some(&POINT::default()),
+                COLORREF(0),
+                Some(&blend),
+                ULW_ALPHA,
+            );
+            let _ = GdiFlush();
+            shown.is_ok()
+        }
+    }
+}
+
 impl Drop for Bitmap {
     fn drop(&mut self) {
         // SAFETY: handles created in `Bitmap::new`; deselect bitmap before deleting it.
@@ -94,6 +133,31 @@ impl Drop for Bitmap {
 thread_local! {
     /// Cached DIB sections per layered overlay window on this UI thread.
     static LAYERED: RefCell<HashMap<isize, Bitmap>> = RefCell::new(HashMap::new());
+}
+
+/// Whether clicks are to stop at `window`. Windows passes one on where a layered window is clear,
+/// so a blocking overlay is nowhere quite clear.
+fn blocks(window: HWND) -> bool {
+    // SAFETY: a style query on this thread's window.
+    let style = unsafe { GetWindowLongPtrW(window, GWL_EXSTYLE) };
+    style & (WS_EX_TRANSPARENT.0 as isize) == 0
+}
+
+/// Gives the clear pixels of `bgra` the least alpha there is.
+fn take_clicks(bgra: &mut [u8]) {
+    for pixel in bgra.as_chunks_mut::<4>().0 {
+        pixel[3] = pixel[3].max(1);
+    }
+}
+
+/// The overlay `hwnd` began to block: what it shows takes clicks from now on.
+pub(crate) fn block(hwnd: isize) {
+    LAYERED.with_borrow_mut(|layered| {
+        if let Some(bitmap) = layered.get_mut(&hwnd) {
+            take_clicks(bitmap.bytes());
+            bitmap.update(HWND(hwnd as *mut _), 255);
+        }
+    });
 }
 
 /// Ensures `hwnd` carries `WS_EX_LAYERED` and was not created with `WS_EX_NOREDIRECTIONBITMAP`
@@ -121,9 +185,6 @@ pub(crate) fn present(hwnd: isize, change: &Change) -> bool {
     if hwnd == 0 || width == 0 || height == 0 {
         return false;
     }
-    let expected = (width as usize)
-        .saturating_mul(height as usize)
-        .saturating_mul(4);
     let window = HWND(hwnd as *mut _);
     let mut rect = RECT::default();
     // SAFETY: queries on this thread's window.
@@ -155,41 +216,26 @@ pub(crate) fn present(hwnd: isize, change: &Change) -> bool {
             };
             map.insert(hwnd, bitmap);
         }
-        let Some(bitmap) = map.get(&hwnd) else {
+        let Some(bitmap) = map.get_mut(&hwnd) else {
             return false;
         };
         if change.is_empty() {
             return true;
         }
-        let size = SIZE {
-            cx: width as i32,
-            cy: height as i32,
-        };
-        let origin = POINT::default();
-        let blend = BLENDFUNCTION {
-            BlendOp: AC_SRC_OVER as u8,
-            BlendFlags: 0,
-            SourceConstantAlpha: 255,
-            AlphaFormat: AC_SRC_ALPHA as u8,
-        };
-        // SAFETY: `bitmap.pixels` holds `expected` bytes and is idle because the previous
-        // `UpdateLayeredWindow` was followed by `GdiFlush`.
-        unsafe {
-            change.apply(std::slice::from_raw_parts_mut(bitmap.pixels, expected));
-            let shown = UpdateLayeredWindow(
-                window,
-                None,
-                None,
-                Some(&size),
-                Some(bitmap.dc),
-                Some(&origin),
-                COLORREF(0),
-                Some(&blend),
-                ULW_ALPHA,
-            );
-            let _ = GdiFlush();
-            shown.is_ok()
+        let blocks = blocks(window);
+        let pixels = bitmap.bytes();
+        change.apply(pixels);
+        if blocks {
+            let [left, top, right, bottom] = change.area.map(|side| side as usize);
+            for row in pixels
+                .chunks_exact_mut(width as usize * 4)
+                .take(bottom)
+                .skip(top)
+            {
+                take_clicks(&mut row[left * 4..right * 4]);
+            }
         }
+        bitmap.update(window, 255)
     })
 }
 
@@ -202,34 +248,10 @@ pub(crate) fn release(hwnd: isize) {
     LAYERED.with(|layered| {
         if let Some(bitmap) = layered.borrow_mut().remove(&hwnd) {
             let window = HWND(hwnd as *mut _);
-            // SAFETY: if `window` is still live on this thread, setting `SourceConstantAlpha: 0`
-            // clears DWM's retained layered surface before `bitmap` drops.
-            unsafe {
-                if IsWindow(Some(window)).as_bool() {
-                    let size = SIZE {
-                        cx: bitmap.width as i32,
-                        cy: bitmap.height as i32,
-                    };
-                    let origin = POINT::default();
-                    let blend = BLENDFUNCTION {
-                        BlendOp: AC_SRC_OVER as u8,
-                        BlendFlags: 0,
-                        SourceConstantAlpha: 0,
-                        AlphaFormat: AC_SRC_ALPHA as u8,
-                    };
-                    let _ = UpdateLayeredWindow(
-                        window,
-                        None,
-                        None,
-                        Some(&size),
-                        Some(bitmap.dc),
-                        Some(&origin),
-                        COLORREF(0),
-                        Some(&blend),
-                        ULW_ALPHA,
-                    );
-                    let _ = GdiFlush();
-                }
+            // SAFETY: a query, for a window that may be gone.
+            if unsafe { IsWindow(Some(window)) }.as_bool() {
+                // Clears the layered surface DWM retains before `bitmap` drops.
+                bitmap.update(window, 0);
             }
         }
     });

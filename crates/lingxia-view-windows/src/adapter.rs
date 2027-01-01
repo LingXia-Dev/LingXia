@@ -105,6 +105,18 @@ pub struct WindowsAdapter {
 }
 
 impl WindowsAdapter {
+    /// Whether the page's last frame came from the CPU renderer, which keeps its pixels here.
+    pub(crate) fn draws_on_cpu(&self) -> bool {
+        #[cfg(feature = "gpu")]
+        {
+            *self.target.lock().unwrap_or_else(|p| p.into_inner()) == Target::Unavailable
+        }
+        #[cfg(not(feature = "gpu"))]
+        {
+            true
+        }
+    }
+
     /// Puts `change` into the frame `WM_PAINT` draws and paints the part it covers.
     fn present_opaque(&self, hwnd: isize, change: Change) -> bool {
         let mut kept = self.cpu_frame.lock().unwrap_or_else(|p| p.into_inner());
@@ -500,9 +512,12 @@ fn rasterize(host: &WeakViewHost<WindowsAdapter>, display: DisplayList, generati
             if adapter.see_through.load(Ordering::Relaxed) {
                 return crate::layered::present(hwnd, &change);
             }
-            if holds_webview && let Some(shown) = crate::cut_out::present(hwnd, &change) {
+            let due = adapter.first_due.load(Ordering::Acquire);
+            if holds_webview && let Some(shown) = crate::cut_out::present(hwnd, &change, due) {
                 // GDI has only the page's canvas to paint beneath.
-                *(adapter.cpu_frame.lock()).unwrap_or_else(|p| p.into_inner()) = None;
+                if shown {
+                    *(adapter.cpu_frame.lock()).unwrap_or_else(|p| p.into_inner()) = None;
+                }
                 return shown;
             }
             let shown = adapter.present_opaque(hwnd, change);

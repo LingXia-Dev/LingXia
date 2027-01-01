@@ -26,6 +26,7 @@ use windows::Win32::Graphics::Dxgi::Common::{
     DXGI_ALPHA_MODE_PREMULTIPLIED, DXGI_FORMAT_B8G8R8A8_UNORM,
 };
 use windows::Win32::Graphics::Dxgi::IDXGIDevice;
+use windows::Win32::UI::WindowsAndMessaging::{IsWindow, IsWindowVisible};
 use windows::core::Interface;
 
 struct Layer {
@@ -146,8 +147,30 @@ impl Layer {
 }
 
 /// Shows `change` above the child windows of `page`. `None` where no such surface can be made:
-/// the page shows no web view then. `Some(false)` when a partial change misses its frame.
-pub(crate) fn present(page: isize, change: &Change) -> Option<bool> {
+/// the page shows no web view then. `Some(false)` when a partial change misses its frame, the page
+/// is closed, or nobody sees it, unless a hidden one is `due` a frame to show its window with.
+pub(crate) fn present(page: isize, change: &Change, due: bool) -> Option<bool> {
+    let window = HWND(page as *mut _);
+    // SAFETY: queries, for a window that may be gone.
+    let (open, seen) = unsafe {
+        (
+            IsWindow(Some(window)).as_bool(),
+            IsWindowVisible(window).as_bool(),
+        )
+    };
+    if !open || !(seen || due) {
+        return Some(false);
+    }
+    let held = LAYERS.with_borrow(|layers| layers.contains_key(&page));
+    let shown = write(page, change);
+    if !held && shown == Some(true) {
+        // A failed page's panel keeps its place above the new layer.
+        crate::recovery::layout(page);
+    }
+    shown
+}
+
+fn write(page: isize, change: &Change) -> Option<bool> {
     LAYERS.with_borrow_mut(|layers| {
         let (mut held, new) = match layers.entry(page) {
             Entry::Occupied(held) => (held, false),
@@ -218,7 +241,8 @@ pub(crate) fn clip_above(page: isize, top: Option<f32>) {
 mod tests {
     use super::*;
     use windows::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DestroyWindow, WINDOW_EX_STYLE, WS_POPUP,
+        CreateWindowExW, DestroyWindow, SW_HIDE, SW_SHOWNOACTIVATE, ShowWindow, WINDOW_EX_STYLE,
+        WS_POPUP,
     };
     use windows::core::w;
 
@@ -252,21 +276,44 @@ mod tests {
         }
         .unwrap();
         let page = window.0 as isize;
+        let whole = || change([64, 48], [0, 0, 64, 48]);
         let part = || change([64, 48], [8, 8, 24, 16]);
-        let first = present(page, &part());
+        let show = |how| {
+            // SAFETY: made above.
+            let _ = unsafe { ShowWindow(window, how) };
+        };
+        assert_eq!(
+            present(page, &whole(), false),
+            Some(false),
+            "nobody sees it"
+        );
+        show(SW_SHOWNOACTIVATE);
+        let first = present(page, &part(), false);
         if first.is_none() {
             eprintln!("no desktop to compose on: skipped");
             return;
         }
         assert_eq!(first, Some(false), "nothing beneath it");
-        assert_eq!(present(page, &change([64, 48], [0, 0, 64, 48])), Some(true));
-        assert_eq!(present(page, &part()), Some(true));
-        assert_eq!(present(page, &change([32, 48], [0, 0, 8, 8])), Some(false));
+        assert_eq!(present(page, &whole(), false), Some(true));
+        assert_eq!(present(page, &part(), false), Some(true));
+        assert_eq!(
+            present(page, &change([32, 48], [0, 0, 8, 8]), false),
+            Some(false)
+        );
         release(page);
-        assert_eq!(present(page, &part()), Some(false), "let go of");
-        assert!(available());
+        assert_eq!(present(page, &part(), false), Some(false), "let go of");
+        release(page);
+        show(SW_HIDE);
+        assert_eq!(present(page, &whole(), false), Some(false), "hidden");
+        assert_eq!(present(page, &whole(), true), Some(true), "due its first");
         release(page);
         // SAFETY: made above.
         let _ = unsafe { DestroyWindow(window) };
+        assert_eq!(present(page, &whole(), false), Some(false), "closed");
+        assert_eq!(present(page, &whole(), true), Some(false), "closed");
+        assert!(
+            available(),
+            "a page that is gone says nothing about the others"
+        );
     }
 }
