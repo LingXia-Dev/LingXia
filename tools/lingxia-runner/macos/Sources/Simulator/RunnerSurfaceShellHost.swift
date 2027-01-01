@@ -159,8 +159,10 @@ final class RunnerSurfaceShellHost {
         refreshCurrentPathFromRuntime()
         isHiddenForHostSwitch = true
         // Folding back to the phone frame opens it where this window stood, not where the last phone did.
-        if let window = shell.window { RunnerWindowPlacement.remember(window) }
-        shell.window?.orderOut(nil)
+        if let window = shell.window {
+            RunnerWindowPlacement.remember(window)
+            LingxiaRunnerSPI.GpuPage.hideForAnotherWindow(window)
+        }
     }
 
     /// Realign the host record after the shell switched tabs on its own

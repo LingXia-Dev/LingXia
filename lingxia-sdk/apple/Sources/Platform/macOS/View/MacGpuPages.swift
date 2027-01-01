@@ -526,11 +526,17 @@ final class GpuPageView: NSView {
         report()
     }
 
+    /// The core refuses a page longer than this many pixels (`VIEW_VIEWPORT`).
+    private static let longestSide: CGFloat = 4096
+
     fileprivate func report() {
         guard !GpuPages.changesDevice else { return }
         guard let window, bounds.width > 0, bounds.height > 0 else { return }
         let presentable = !window.isMiniaturized && !NSApp.isHidden
         let scale = pixelScale
+        // A desktop window the Runner hid keeps its size while a phone's pixel ratio applies: too
+        // large for a page. It is measured again on the way back, with the desktop's ratio.
+        if !window.isVisible, max(bounds.width, bounds.height) * scale > Self.longestSide { return }
         let insets = simulation?.safeArea ?? safeAreaInsets
         // The lxapp's chosen scheme, as its WebView pages get it; a float's own window
         // does not carry the main window's appearance.

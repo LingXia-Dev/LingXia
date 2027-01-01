@@ -517,6 +517,18 @@ import WebKit
             GpuPages.changeDevice(change)
         }
 
+        /// Takes `window` off screen for another one, which gets the toasts and dialogs from now on.
+        public static func hideForAnotherWindow(_ window: NSWindow) {
+            window.orderOut(nil)
+            GpuOverlays.replaced(window)
+        }
+
+        /// `window` takes its lxapp's toasts and dialogs: shown again behind another app, it gets
+        /// neither focus nor a visibility change that would tell.
+        public static func shown(_ window: NSWindow) {
+            GpuOverlays.presents(window, touched: true)
+        }
+
         /// The simulated device's pixels per point: GPU pages report it and render at it
         /// whatever screen their window is on. Nil follows the window's screen.
         public static func setPixelRatio(_ ratio: CGFloat?) {

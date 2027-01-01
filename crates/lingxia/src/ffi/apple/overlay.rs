@@ -62,7 +62,8 @@ impl Presentations {
         }
     }
 
-    fn closed(&mut self, window: u64) {
+    /// Nothing is presented in `window` any more; the next one shown takes its place.
+    fn left(&mut self, window: u64) {
         if self.shell.is_some_and(|(shell, _)| shell == window) {
             self.shell = None;
         }
@@ -98,12 +99,18 @@ pub(super) fn presents(appid: Option<&str>, window: u64, touched: bool) {
 
 /// Main thread: `window` closed, or an overlay found no window by that number.
 pub(super) fn window_closed(window: u64) {
-    presentations().closed(window);
+    presentations().left(window);
     if let Some(feedback) = FEEDBACK.get() {
         feedback.window_closed(WindowId(window));
     }
     #[cfg(target_os = "macos")]
     crate::preview::window_closed(WindowId(window));
+}
+
+/// Main thread: another window took `window`'s place. Showing an overlay over a window off
+/// screen would bring that window back.
+pub(super) fn window_replaced(window: u64) {
+    presentations().left(window);
 }
 
 /// Main thread: the app went to the background or memory runs low.
@@ -254,9 +261,20 @@ mod tests {
         places.presents(None, 1, true);
         assert_eq!(places.window_of(Some("a")), Some(1));
         places.presents(Some("a"), 7, true);
-        places.closed(7);
+        places.left(7);
         assert_eq!(places.window_of(Some("a")), Some(1));
-        places.closed(1);
+        places.left(1);
         assert_eq!(places.window_of(None), None);
+    }
+
+    #[test]
+    fn a_window_shown_without_a_touch_takes_the_place_of_one_that_left() {
+        let mut places = Presentations::default();
+        places.presents(None, 1, true);
+        places.presents(None, 2, false);
+        assert_eq!(places.window_of(Some("a")), Some(1));
+        places.left(1);
+        places.presents(None, 2, false);
+        assert_eq!(places.window_of(Some("a")), Some(2));
     }
 }
