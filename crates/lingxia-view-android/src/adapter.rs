@@ -844,6 +844,7 @@ impl AndroidAdapter {
                         (Some(x), Some(y), Some(w), Some(h)) => Some([x, y, w, h]),
                         _ => None,
                     },
+                    solid: facts["tab_bar_solid"].as_bool().unwrap_or(false),
                 })
             }),
         }

@@ -90,6 +90,14 @@ class TabBarInsetsTest {
     }
 
     @Test
+    fun aStandingCapsuleIsCentredOnTheWindowAndClearsItsEnds() {
+        assertEquals(104 to 104, TabBarInsets.standingEndsPx(window = 600, capsule = 392, top = 76, bottom = 8))
+        assertEquals("as near the middle as it fits", 76 to 24,
+            TabBarInsets.standingEndsPx(window = 600, capsule = 500, top = 76, bottom = 8))
+        assertEquals("no room", 76 to 8, TabBarInsets.standingEndsPx(window = 100, capsule = 60, top = 76, bottom = 8))
+    }
+
+    @Test
     fun aCapsuleClearsTheGestureHandleAndStandsAboveButtons() {
         // Gesture navigation, 24 dp area: the handle's top is 14 dp up, the pill 8 dp above it.
         assertEquals(66, TabBarInsets.capsuleBottomGapPx(72, 0, marginPx = 48, density = 3f))
@@ -101,28 +109,69 @@ class TabBarInsetsTest {
     }
 
     @Test
-    fun largeTextReservesRoomForLabelsAndMore() {
-        assertEquals(96 to 2, TabBarInsets.capsuleCells(360, 5, -1, 1.5f))
-        assertEquals(96 to 4, TabBarInsets.capsuleCells(640, 10, 4, 2f))
+    fun windowChoosesTheAxisAndTheAvailableSpanChoosesTheFold() {
+        val bottom = TabBarState.Position.BOTTOM
+        val left = TabBarState.Position.LEFT
+        val right = TabBarState.Position.RIGHT
+        data class Case(
+            val width: Int, val height: Int, val count: Int,
+            val edge: TabBarState.Position, val cell: Int, val fold: Int = -1,
+            val font: Float = 1f, val rtl: Boolean = false, val pane: Int = width,
+            val free: Int = height, val smallest: Int = 600, val regular: Boolean = false,
+            val immersive: Boolean = false, val strip: Boolean = false,
+        )
+        assertEquals(left, TabBarInsets.fit(600.5f, 600f, 600, false, 6, 1f, false).position)
+        for (case in listOf(
+            Case(600, 1000, 6, bottom, 93),
+            Case(600, 600, 10, bottom, 56),
+            Case(1000, 600, 6, left, 64),
+            Case(1366, 1024, 10, left, 64, pane = 683),
+            Case(1024, 1366, 10, bottom, 92, pane = 968),
+            Case(784, 820, 6, bottom, 58, pane = 392),
+            Case(820, 784, 6, left, 64, pane = 410),
+            Case(1000, 600, 10, left, 57),
+            // Two 8 dp end gaps and two 4 dp pads leave exactly ten minimum pitches.
+            Case(1000, 600, 10, left, 52, free = 544),
+            Case(1000, 600, 10, left, 57, 8, free = 543),
+            Case(1000, 600, 10, left, 52, 8, free = 500),
+            Case(1000, 600, 10, left, 64, 0, free = 96),
+            Case(1000, 600, 10, right, 52, 7, rtl = true, free = 440),
+            Case(600, 1000, 10, bottom, 93, 5, font = 1.5f),
+            Case(600, 1000, 6, bottom, 96, 4, font = 2f),
+            Case(580, 450, 6, bottom, 96, strip = true),
+            Case(576, 450, 6, left, 64, regular = true),
+            Case(575, 450, 6, bottom, 96, regular = true, strip = true),
+            Case(852, 393, 6, bottom, 96, 4, smallest = 393, strip = true),
+            Case(852, 393, 6, bottom, 96, 4, smallest = 393, immersive = true),
+        )) {
+            val fit = TabBarInsets.fit(
+                case.width.toFloat(), case.height.toFloat(), case.smallest, case.regular, case.count, case.font, case.rtl,
+                case.pane, case.free, case.immersive, overflowStart = if (case.smallest < 600 && case.count > 5) 4 else -1,
+            )
+            val shape = if (case.strip) TabBarShape.STRIP else TabBarShape.FLOATING
+            val expectedRegular = case.width >= 600 || (case.regular && case.width >= 576)
+            assertEquals(case.toString(), TabBarInsets.Fit(shape, case.edge, case.cell, case.fold, expectedRegular), fit)
+        }
     }
 
     @Test
-    fun capsuleCellsShareTheRoomThenFoldIntoMore() {
-        // 360 dp phone, 320 dp between the margins and padding: three cells stop at 96 dp.
-        assertEquals(96 to -1, TabBarInsets.capsuleCells(360, 3, -1))
-        assertEquals(64 to -1, TabBarInsets.capsuleCells(360, 5, -1))
-        // The runtime's fold (four items and "more") is kept.
-        assertEquals(64 to 4, TabBarInsets.capsuleCells(360, 7, 4))
-        // Narrow: five cells at the 56 dp floor.
-        assertEquals(56 to -1, TabBarInsets.capsuleCells(320, 5, -1))
-        // Narrower still: fewer cells show, "more" takes the rest, and the shown cells share the room.
-        assertEquals(65 to 3, TabBarInsets.capsuleCells(300, 5, -1))
-        assertEquals(66 to 2, TabBarInsets.capsuleCells(240, 7, 4))
-        // A wide phone: cells grow up to 96 dp, never past it.
-        assertEquals(93 to -1, TabBarInsets.capsuleCells(412, 4, -1))
-        assertEquals(96 to -1, TabBarInsets.capsuleCells(480, 2, -1))
-        // A large screen's bar uses the same cells: five fit at the 96 dp ceiling.
-        assertEquals(96 to -1, TabBarInsets.capsuleCells(600, 5, -1))
-        assertEquals(96 to -1, TabBarInsets.capsuleCells(1024, 5, -1))
+    fun phoneCapsulesRespectTheRuntimeFoldAndLargeText() {
+        fun cells(width: Int, count: Int, fold: Int = -1, scale: Float = 1f): Pair<Int, Int> {
+            val fit = TabBarInsets.fit(width.toFloat(), 800f, 360, false, count, scale, false,
+                immersive = true, overflowStart = fold)
+            return fit.cellDp to fit.overflowStart
+        }
+        assertEquals(96 to 2, cells(360, 5, -1, 1.5f))
+        assertEquals(96 to 4, cells(640, 10, 4, 2f))
+        assertEquals(96 to -1, cells(360, 3))
+        assertEquals(64 to -1, cells(360, 5))
+        assertEquals(64 to 4, cells(360, 7, 4))
+        assertEquals(56 to -1, cells(320, 5))
+        assertEquals(65 to 3, cells(300, 5))
+        assertEquals(66 to 2, cells(240, 7, 4))
+        assertEquals(93 to -1, cells(412, 4))
+        assertEquals(96 to -1, cells(480, 2))
+        assertEquals(96 to -1, cells(600, 5))
+        assertEquals(96 to -1, cells(1024, 5))
     }
 }

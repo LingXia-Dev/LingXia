@@ -60,6 +60,67 @@ class TabBarTypographyTest {
         assertEquals(width / 2f, middle, 1f)
     }
 
+    @Test fun oneCapsuleTurnsWithItsSelectionAndKeepsItsFrameWhileTyping() {
+        val bar = TabBar(RuntimeEnvironment.getApplication())
+        val density = bar.resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
+        fun measure(width: Int, height: Int) {
+            bar.measure(View.MeasureSpec.makeMeasureSpec(dp(width), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(dp(height), View.MeasureSpec.EXACTLY))
+            bar.layout(0, 0, bar.measuredWidth, bar.measuredHeight)
+        }
+        val state = TabBarState(backgroundColor = Color.TRANSPARENT, position = TabBarState.Position.LEFT,
+            list = listOf(TabBarItem(0, "a", "First", "", badge = "3"), TabBarItem(1, "b", "Second", "")))
+        bar.setTheme(TabBar.Theme(Color.WHITE, Color.GRAY, Color.BLUE, Color.BLACK, Color.BLACK))
+        bar.setConfig(state, TabBarShape.FLOATING, 52)
+        bar.setPadding(dp(8), dp(8), dp(8), dp(8))
+        measure(88, 128)
+        val strip = bar.getChildAt(0) as ViewGroup
+        assertEquals(dp(8), strip.top)
+        assertEquals(dp(8), bar.height - strip.bottom)
+        val first = strip.getChildAt(0)
+        val second = strip.getChildAt(1)
+        assertTrue(first.width >= dp(48) && first.height >= dp(48))
+        assertEquals("First, 3", first.contentDescription)
+        assertEquals(first.id, second.accessibilityTraversalAfter)
+        val start = bar.materialShape()!!
+        assertEquals(dp(72).toFloat(), start[2], 1f)
+        bar.setSelectedIndex(1, notifyListener = false)
+        val end = bar.materialShape(kept = true)!!
+        assertEquals(start[5], end[5], 0f)
+        assertEquals(dp(52).toFloat(), end[6] - start[6], 1f)
+        assertTrue(bar.setKeyboardUp(true))
+        assertFalse(bar.setKeyboardUp(true))
+        measure(88, 128)
+        assertNull(bar.materialShape())
+        assertEquals(View.INVISIBLE, strip.visibility)
+        assertArrayEquals(end, bar.materialShape(kept = true)!!, 0f)
+        bar.setKeyboardUp(false)
+        bar.setConfig(state.copy(position = TabBarState.Position.BOTTOM), TabBarShape.FLOATING, 80)
+        bar.setPadding(0, 0, 0, 0)
+        measure(600, 64)
+        assertSame(strip, bar.getChildAt(0))
+        val lying = bar.materialShape()!!
+        bar.setSelectedIndex(1, notifyListener = false)
+        val moved = bar.materialShape(kept = true)!!
+        assertEquals(lying[6], moved[6], 0f)
+        assertEquals(dp(80).toFloat(), moved[5] - lying[5], 1f)
+        val cell = strip.getChildAt(0)
+        bar.visibility = View.GONE
+        bar.setConfig(state.copy(position = TabBarState.Position.BOTTOM, selectedIndex = 1), TabBarShape.FLOATING, 72)
+        measure(560, 64)
+        assertSame(cell, strip.getChildAt(0))
+        assertEquals(dp(72), cell.width)
+        assertEquals(View.VISIBLE, bar.visibility)
+        assertFalse(bar.solid)
+        bar.setConfig(state.copy(backgroundColor = Color.WHITE, position = TabBarState.Position.BOTTOM), TabBarShape.FLOATING, 72)
+        measure(560, 64)
+        assertTrue(bar.solid)
+        assertEquals("a solid plate slides its own selection", 5, bar.materialShape()!!.size)
+        bar.setConfig(state.copy(backgroundColor = Color.WHITE, position = TabBarState.Position.BOTTOM), TabBarShape.STRIP)
+        assertNull(bar.materialShape())
+    }
+
     @Test fun largeSystemLabelsFitInsideOpaqueAndTransparentBars() {
         val base = RuntimeEnvironment.getApplication()
         for (fontScale in listOf(1f, 2f)) for (color in listOf(Color.WHITE, Color.TRANSPARENT)) {

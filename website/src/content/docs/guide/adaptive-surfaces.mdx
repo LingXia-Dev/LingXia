@@ -57,6 +57,12 @@ When someone widens the window, the page changes in place and keeps what they ty
 
 A list with a detail is so common that Liuli has it ready. `ListDetail` shows both side by side when there is room. When there is not, it opens the detail over the list, with a way back. `Split` is for a main area with a companion, such as comments: beside it when there is room, below it or in a sheet when there is not. See [Design system](../design-system/).
 
+## Where the tabs go
+
+Phones keep tabs at the bottom. In `regular` windows on Android tablets and unfolded phones, the tabs float at the bottom centre when the window is tall or square. In a wider-than-tall window they float on the left, or on the right in a right-to-left language. On HarmonyOS tablets and with a `standard` bar on iPad, the tabs stay at the bottom; an `immersive` iPad bar sits at the top in large windows.
+
+Opening a side panel keeps the tabs on the same edge. `<page>` makes room for them automatically. The Runner doesn’t show this placement yet. Check it on a device.
+
 ## Open something beside the page
 
 With room to spare, you can open things next to the page or in a window of their own:
@@ -73,7 +79,7 @@ A list of placements means "the first one that works here". To lay out a whole d
 
 ## Good to know
 
-- Near 600 the size does not flicker: it switches up at 624 and back below 576.
+- The layout switches to `regular` at 600 and returns to `compact` below 576.
 - `useEnv().pointer` is `fine` with a mouse and `coarse` with a finger. Use it for hover effects and tighter rows.
 - To try sizes, switch the device in the Runner, fold it, or drag the window.
 - In React or HTML pages, use CSS as usual. React has `useEnv` too; HTML has `getEnv` and `subscribeEnv`.

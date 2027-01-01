@@ -17,9 +17,13 @@ and §5 for how each host draws the result.
 | Main minimum | 360 dp/pt wide | Width aside admission always leaves the main (owned by `lingxia-surface`; hosts read this value) |
 | Aside minimum | 240 dp/pt wide; 180 high at top or bottom | Narrowest docked aside |
 | Visible slots | 2 in `regular`, 1 in `compact` | Ceiling on docked slots |
-| Portrait ratio | 1.2 | Height over width at which a touch host is clearly portrait |
-| Floating tab bar, phone tab capsule | cell (W − 40) ÷ n within 56–96 / 64 high / 4 padding / 32 radius / 16 margin dp/pt | Touch tab bar, floating shape; a phone's `immersive` bottom bar |
-| Tab column | 80 dp | Touch tab bar, column shape |
+| Capsule padding | 4 dp | Inside the plate on every edge |
+| Lying capsule | 64 dp high, radius 32 dp | 16 dp side margins, 12 dp above, phone bottom gap (§3.2) |
+| Lying cell | 56–96 dp wide | Share the main width less 40 dp |
+| Standing capsule | 72 dp wide, radius up to 36 dp | 8 dp clear on each side |
+| Standing strip | 88 dp + system inset | Edge gap + capsule + page gap + inset on that edge |
+| Standing cell | 64 dp pitch, minimum 52 dp | Share the free height (window less status bar, navigation bar height and bottom system area) less 24 dp (8 dp clear at each end plus padding) |
+| Touch target | At least 48 dp | Every tab and **More** |
 | Touch side panel minimum | 320 dp | Narrowest side of a touch host's main / side-panel split |
 | Phone tab slots | 5 | Bottom tab bar slots before **More** |
 
@@ -37,7 +41,7 @@ than its host's maximum ([desktop-shell §1.2](desktop-shell.md)).
 - **Asides**: each slot's edge, requested width, and whether it is collapsed.
 - **Sidebar preference**: whether the user collapsed the desktop sidebar.
 - **Tab bar**: whether the presented main is on a tab page, and how many tabs it
-  shows.
+  shows, font scale and reading direction.
 - **Hinge**: position, orientation and posture, when one crosses the window.
 
 ### 1.3 Procedure
@@ -73,13 +77,12 @@ than its host's maximum ([desktop-shell §1.2](desktop-shell.md)).
    at least the sidebar budget and the user has not collapsed it; otherwise it
    is the icon rail. A `compact` desktop window always shows the rail. With a
    single main whose lxapp has no tab bar there is no sidebar.
-5. **App rail** (touch host in `regular`). None with one main; the rail with
-   several.
-6. **Tab bar shape** (§3.2). On a touch host in `regular`: the floating tab bar
-   when the screen's H ≥ 1.2 × W and the main shows at most five tabs, else
-   the tab column. On a phone: the bottom tab bar.
-7. **Status band** (touch hosts). Present while a side column — the tab column,
-   the app rail or an expanded sidebar — is visible.
+5. **App rail** (§4.2). Hosts that support it show it with several mains.
+6. **Tab bar** (§3.2). Android tablets and open foldables in `regular` use the floating bar
+   of §4.3. It lies at the bottom when H ≥ W and stands at the leading edge
+   when W > H. Fit the cells after choosing the direction. Phones always
+   keep their bottom bar.
+7. **Status band** (§4.4). On Android a docked side panel calls for a band.
 8. **Hinge.** When the host reports a vertical hinge, a docked side panel
    beside it puts its divider on the hinge. A horizontal hinge in the `half-opened` posture reaches the page
    unchanged; the host does not crop the page to one half.
@@ -89,8 +92,8 @@ Outputs: the size class; `canDock`, which is true when the size class is
 form; each slot's visibility, size and overlay state; the tab bar shape; the
 status band; and each page's viewport. What a page reads of them is in
 [view-environment-spec.md](view-environment-spec.md). A page's own size class comes from its own
-viewport, so a narrow aside in a `regular` window reads `compact`. Crossing
-the sidebar budget never changes a size class.
+pane width before tab bar margins, so a narrow aside in a `regular` window
+reads `compact`. Crossing the sidebar budget never changes a size class.
 
 ### 1.4 Worked examples
 
@@ -100,22 +103,26 @@ bar. An aside opens full screen over the main; `canDock` is false. Turned
 sideways (W = 852) the size class is `regular` and the projection is still the
 phone's.
 
-**Tablet, 1024 × 1366 dp, two mains, no aside.** W = 1024: `regular`.
-Smallest width 1024: touch host in `regular`. Two mains: the 56 dp app rail,
-leaving a 968 dp main. H / W = 1.33 ≥ 1.2 and the main shows four tabs: the
-floating tab bar at the main's leading bottom corner. The rail is visible, so
-the status band is on. Turned to 1366 × 1024 with one main and the side panel
-open: no rail; H / W = 0.75, so the tab column; the panel docks at half the
-width, 683 dp, and the tab column moves to the main's left edge. The main's
-pages are 683 − 80 = 603 dp wide and read `regular`.
+The Android examples below assume zero system insets and the default font size.
 
-**Open foldable, 784 × 820 dp, vertical hinge at x = 392, one main, a side
-panel open, the host reporting the hinge.** W = 784: `regular`. Smallest width 784: touch host in `regular`.
-One main: no rail. H / W = 1.05 < 1.2: the tab column, 80 dp. The side panel
-docks with its divider on the hinge, so it takes the right leaf (392 dp) and
-the main the left; the tab column moves to the main's left edge. The main pane
-is 392 − 80 = 312 dp and its pages read `compact`. The tab column is visible,
-so the status band is on.
+**Tablet, 600 × 1000 dp, six tabs.** The window is `regular`. With one main
+the bottom bar has six 93 dp cells (560 ÷ 6 rounded down). The 566 dp
+capsule is centred with 17 dp on each side. At 1000 × 600 it stands at the
+leading edge. Six cells at 64 dp plus padding take 392 dp, or 408 dp
+with end clearance. With ten tabs and 500 dp free, nine cells fit at
+52 dp ((500 − 24) ÷ 9 rounded down). The ninth is **More**.
+
+**Tablet, 1024 × 1366 dp.** Four tabs form a centred 392 dp capsule.
+Turn to 1366 × 1024 with a side panel taking half the width. The navigation
+bar and GPU page span 683 dp. Both presentations give the GPU page an
+88 dp leading inset. A WebView gets 683 − 88 = 595 dp. Both read
+`regular` from the 683 dp main, including on a detail page.
+
+**Open foldable, 784 × 820 dp, one main.** With the divider on a reported
+vertical hinge at x = 392, the left page gets 392 dp and reads `compact`.
+Six bottom cells are 58 dp each. At 820 × 784, with a 410 dp main, the
+bar stands. A GPU page gets 410 dp with an 88 dp leading inset. A WebView
+gets 322 dp. Both read `compact`.
 
 ---
 
@@ -298,8 +305,8 @@ phone in the Runner still uses a strip for immersive tabs.
 |---|---|
 | Desktop, expanded sidebar | Child rows under the lxapp's group header ([desktop-shell §1.2](desktop-shell.md)) |
 | Desktop, icon rail | A page panel that floats out from the lxapp's rail item ([desktop-shell §1.2](desktop-shell.md)) |
-| Touch host in `regular` | The floating tab bar or the tab column (§4.3) |
-| Phone (`compact`) | The bottom tab bar, at the platform's bar height: five slots, the fifth becoming **More** beyond five; a tablet's bar shows all declared tabs. An `immersive` bar on a phone is a centred capsule instead: its cells share the width down to the 56 minimum, then fewer show and **More**, a popover anchored to its cell, takes the rest; its bottom gap overlaps the system's gesture area, 8 clear of a gesture handle, but clears navigation buttons, which keep a scrim; the soft keyboard hides it |
+| Touch host in `regular` | One floating bar on Android. See §4.3 for other hosts. |
+| Phone (`compact`) | The bottom tab bar, at the platform's bar height: five slots, the fifth becoming **More** beyond five. In `compact`, a tablet's bar shows all declared tabs. An `immersive` bar on a phone is a centred capsule instead: its cells share the width down to the 56 minimum, then fewer show and **More**, a popover anchored to its cell, takes the rest; its bottom gap overlaps the system's gesture area, 8 clear of a gesture handle, but clears navigation buttons, which keep a scrim; the soft keyboard hides it |
 | Inside an aside | A 28 pt row of page tabs under the navigation bar: icon and label, scrolling on overflow, a pop-up menu below 240 pt of width; the current tab in the selected colour over a 2 pt underline, without fill chips |
 
 On a desktop only the active main lxapp's group is expanded; switching mains
@@ -377,34 +384,54 @@ true.
 
 ### 4.2 App rail
 
-With one main there is no column. With several (another lxapp, a web tab), a
+Android has no app rail or rail status band. On hosts with an app rail,
+one main needs no column. With several (another lxapp, a web tab), a
 56 dp rail lists them and switches between them. It lists apps only: the
 presented lxapp's tabs are in the touch tab bar, and asides are not mains.
 
 ### 4.3 Touch tab bar
 
-The presented main lxapp's tabs never sit in a sidebar. They form the touch tab
-bar, shown only on a tab page of that main, outside the sidebar budget.
+On Android, show one floating capsule on a tab page of the presented
+main. Choose the edge from the window dimensions before subtracting a
+side panel. Opening, closing or dragging the panel keeps the same edge.
+Lay out the bar and page in the same pass, including on rotation.
 
-- **Floating tab bar**, while the window is clearly portrait (H ≥ 1.2 × W)
-  and the bar has at most five tabs: the phone capsule's pill (§3.2), its
-  cells sharing the main region's width within 56–96 dp, 16 dp in from the
-  main region's leading edge and above the system area, where a phone's bar
-  would be. Five cells clear a fold's crease even beside the app
-  rail. The page keeps clear of the strip the bar stands in (an immersive page
-  runs under it and pads itself by it), and the strip takes the page
-  background. The pill is a plate: labels never sit directly on the page. The
-  soft keyboard hides it while it is up.
-- **Tab column** otherwise: an 80 dp column at the screen's right edge, its
-  cells low, where a holding hand reaches them. A near-square open foldable is
-  held like a book, by its sides, so it takes the column too. The column keeps
-  its edge in right-to-left languages. With a docked side panel it moves to the
-  main's left edge, so the main's tabs stay on the main's outer side. The column
-  is opaque: the page does not run under it, and an immersive bar takes the
-  navigation-bar colour.
+- **Lying** (H ≥ W). Centre the capsule at the bottom of the main region.
+  Divide the main width less 40 dp by the number of cells, round down and
+  cap at 96 dp. The minimum starts at 56 dp and scales with larger text
+  up to 96 dp. Use the phone capsule’s bottom gap (§3.2).
+- **Standing** (W > H). Use the leading edge of the main, left in LTR and
+  right in RTL, by the display language. Reserve the status
+  bar and the navigation bar's height at the top, even on a page that
+  shows neither, so the capsule stays put between tabs. Centre it on
+  the window where that clears both ends, else as near as it fits. Leave 8 dp clear
+  at each end and 4 dp of padding inside each end. Divide the remaining
+  height by the number of cells, round down and cap at 64 dp.
+- Show every declared tab that fits at the minimum. If any would fall
+  below it, fit as many cells as possible and give the last to **More**.
+  Its scrollable popover opens towards the page beside a standing bar
+  or above a lying one. Keep it in the visible window.
+- Both directions share the capsule material and selection pill (§3.4).
+  The pill and finger scrub follow the cell axis. Only a lying bar fades
+  the scroll at the bottom. TalkBack visits standing cells top to bottom
+  and announces each badge with its tab name.
+- The navigation bar and GPU page span the main. Both presentations
+  give the page the whole strip as an inset, so a dialog and its scrim
+  cover the tabs. The native plate is solid for `standard`; the
+  page draws only the scroll fade for it. For
+  `immersive` the GPU draws glass inside the capsule (§3.4).
+  WebViews end beside a standing strip in both presentations. At the
+  bottom they end above a `standard` strip and run under an `immersive` one.
+- The keyboard hides the capsule without resizing the GPU surface.
+  Keep the standing inset while typing and drop the bottom capsule's
+  inset. Leaving the tab page or entering media full screen releases both.
 
-Android and the Runner draw these shapes; iOS and HarmonyOS follow, and meanwhile keep
-the bottom strip on a large screen. On an iPad an `immersive` bar is a centred capsule at
+At the same window sizes HarmonyOS and the macOS Runner keep a full-width
+bottom strip, as does iPad for `standard`. The Windows Runner still floats
+a bottom pill for up to five tabs when H ≥ 1.2 × W. Otherwise it uses an
+80 dp side column, on the right unless a docked panel moves it to the left.
+
+On an iPad an `immersive` bar is a centred capsule at
 the top of a regular window of at least 680 × 440 pt: 44 pt tall, icon and label side by
 side, each cell as wide as the longest label needs within 72–176 pt, folding into **More**
 when the window runs out. It stands in the navigation row when the page hides its
@@ -416,13 +443,11 @@ below it with no bottom reservation. Compact iPad windows use the bottom capsule
 
 ### 4.4 Status band
 
-While a side column (the tab column, the app rail or an expanded sidebar) is
-visible, the status bar is one band in the sidebar colour (the host theme's
-`shell`) with one contrasting tint, and the column and the content both start
-below it; an immersive page does not bleed under it. A real status bar has one tint, and in `regular` its
-clock sits over the column, so the navigation-bar colour cannot reach it.
-Without a side column, as in all of `compact`, the active page's navigation-bar
-colour extends under the status bar and an immersive page bleeds behind it.
+When a side panel docks on Android, one status band spans both panes.
+It uses the GPU page's bar colour, then the visible navigation bar's
+background, then white. The glyph tint contrasts with that colour.
+Tabs alone never request a band. Without a panel the navigation colour
+reaches the status area and immersive pages can bleed behind it.
 
 ### 4.5 Side panel
 
@@ -434,7 +459,8 @@ The divider shows a grip only where there is room to drag it. When the host
 reports a vertical hinge, the divider sits on it. Where the panel cannot dock, or when
 maximized, it covers the main. Collapsed, it leaves the edge handle of §2.3.
 System Back collapses an overlaid side panel before it reaches the main. While
-a page is in media full screen, the panel and the tab column hide. Promote and
+a page is in media full screen, the panel and the tabs hide. Keep the collapsed
+handle and system Back gesture reachable at their edges. Promote and
 demote are the menu items of [surfaces §3.1](surfaces.md).
 
 ### 4.6 Back and gestures
@@ -446,7 +472,7 @@ keyboard Back and no keyboard shortcut for the side panel on a touch host.
 
 ## 5. Phone (`compact`)
 
-Phones, folded foldables, tablet windows narrower than 600, and their Runner
+Phones, folded foldables, tablet windows in `compact`, and their Runner
 device frames.
 
 ### 5.1 Main
@@ -511,8 +537,8 @@ Code uses these roots; only the case changes between languages (Rust
 | Term | Root | TS / JS | Not |
 |---|---|---|---|
 | dock region | `can_dock` | `canDock` | docked |
-| touch tab bar | `touch_tab_bar`; shapes `floating`, `tab_rail` (the tab column) | — | sidebar |
-| tab capsule | `capsule` (a phone's `immersive` bottom bar) | — | pill, island |
+| touch tab bar | `touch_tab_bar` | — | sidebar |
+| tab capsule | `capsule` | — | pill, island |
 | size class | `size_class` | `sizeClass` (`compact` \| `regular`) | medium, expanded, breakpoint |
 | hinge | `hinge` | `env.hinge` | fold |
 | host form | `host_class` | `isMobile()` / `isDesktop()` | pad as a third class |

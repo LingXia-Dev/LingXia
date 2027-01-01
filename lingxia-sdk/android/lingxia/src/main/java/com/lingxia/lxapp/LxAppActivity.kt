@@ -4,9 +4,6 @@ import com.lingxia.app.CurrentLxApp
 
 import com.lingxia.lxapp.chrome.NavigationBarState
 import com.lingxia.lxapp.chrome.NavigationBar
-import com.lingxia.lxapp.chrome.TabBarState
-import com.lingxia.lxapp.chrome.TabBar
-import com.lingxia.lxapp.chrome.TabBarShape
 import com.lingxia.lxapp.chrome.TabBarInsets
 import com.lingxia.lxapp.chrome.TabBarOverflowSheet
 import com.lingxia.lxapp.chrome.CapsuleButton
@@ -350,7 +347,17 @@ class LxAppActivity : AppCompatActivity() {
     private lateinit var rootContainer: FrameLayout
     /** The main region's lxapp; asides get panes of their own. */
     internal lateinit var mainPane: LxAppPane
-    /** One neutral status band over the main and a side column; see [LxAppPane.layoutBesideTabColumn]. */
+    internal var windowWidthPx = 0
+        private set
+    internal var windowHeightPx = 0
+        private set
+    internal var keyboardUp = false
+        private set
+    internal var systemEdges = androidx.core.graphics.Insets.NONE
+        private set
+    private var systemBars = androidx.core.graphics.Insets.NONE
+    private var imeBottom = 0
+
     internal var statusBand: View? = null
     internal var appId: String
         get() = mainPane.appId
@@ -433,7 +440,12 @@ class LxAppActivity : AppCompatActivity() {
             overridePendingTransition(0, 0)
         }
 
-        rootContainer = FrameLayout(this).apply {
+        rootContainer = object : FrameLayout(this) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                measureWindow(View.MeasureSpec.getSize(widthMeasureSpec), View.MeasureSpec.getSize(heightMeasureSpec))
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            }
+        }.apply {
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -478,20 +490,6 @@ class LxAppActivity : AppCompatActivity() {
         window.decorView.layoutDirection = shellConfiguration.layoutDirection
         setContentView(rootContainer)
         mainPane.observeGpuChromeInsets()
-        rootContainer.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
-            if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) {
-                rootContainer.post {
-                    if (::aside.isInitialized) aside.layout()
-                    mainPane.refitTabBarShape()
-                }
-            }
-        }
-        mainPane.root.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
-            if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) {
-                mainPane.root.post { mainPane.refitTabBarShape() }
-            }
-        }
-
         // Cover the home cold start until its page first renders (or times out).
         SplashOverlay.attachIfNeeded(this, appId)
 
@@ -523,50 +521,24 @@ class LxAppActivity : AppCompatActivity() {
 
         // Setup window insets listener
         ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { view, insets ->
+            keyboardUp = insets.isVisible(WindowInsetsCompat.Type.ime())
+            if (mainPane.tabBar?.setKeyboardUp(keyboardUp) == true) mainPane.recaptureGpuBars()
+            systemEdges = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            imeBottom = if (keyboardUp) insets.getInsets(WindowInsetsCompat.Type.ime()).bottom else 0
+            systemBottomInset = resolveContentBottomInset(insets)
+            tappableBottomInset = insets.getInsets(WindowInsetsCompat.Type.tappableElement()).bottom
+            view.requestLayout()
             if (isMediaFullscreen || isPageFullscreen) {
                 imeContentBottomInset = 0
                 view.setPadding(0, 0, 0, 0)
                 mainPane.updateLayoutMargins()
                 return@setOnApplyWindowInsetsListener WindowInsetsCompat.CONSUMED
             }
-            val sysBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            val imeBottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
-            val keyboardVisible = insets.isVisible(WindowInsetsCompat.Type.ime())
             val navVisible = insets.isVisible(WindowInsetsCompat.Type.navigationBars())
             val navBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
-            navBarHasBottomInset = navVisible && maxOf(navBottom, sysBars.bottom) > 0
-            systemBottomInset = resolveContentBottomInset(insets)
-            tappableBottomInset = insets.getInsets(WindowInsetsCompat.Type.tappableElement()).bottom
-            mainPane.tabBar?.setKeyboardUp(keyboardVisible)
-
-            val currentBg = mainPane.tabBar?.config?.backgroundColor ?: tabBarConfig?.backgroundColor
-            val isTabBarTransparent = currentBg == Color.TRANSPARENT ||
-                                     (currentBg?.let { Color.alpha(it) < 255 } == true)
-            // Root padding is only for an opaque TabBar that is *on screen*:
-            // that strip is the bar's own plate continuing under the system
-            // nav. A hidden bar must not take this path — the reserved band
-            // would be empty host chrome. The WebView still stays out of the
-            // gesture / navigation zone via [updateLayoutMargins].
-            val hostOwnsBottom = !isTabBarTransparent && mainPane.tabBar?.visibility == View.VISIBLE &&
-                mainPane.tabBar?.shape != TabBarShape.FLOATING
-
-            // Keep host chrome anchored while resizing only the WebView around the IME.
-            // Applying the IME inset to rootContainer also lifts the TabBar, unlike the
-            // native iOS and Harmony shells where the keyboard covers fixed chrome.
-            val baseBottom = if (hostOwnsBottom) sysBars.bottom else 0
-            val sidePadLeft = if (isTabBarTransparent) 0 else sysBars.left
-            val sidePadRight = if (isTabBarTransparent) 0 else sysBars.right
-            view.setPadding(sidePadLeft, 0, sidePadRight, baseBottom)
-            imeContentBottomInset = if (keyboardVisible) {
-                (imeBottom - baseBottom).coerceAtLeast(0)
-            } else {
-                0
-            }
-
-            // Re-apply TabBar layout so bottom margin reflects latest inset when transparent
-            mainPane.tabBar?.config?.let { cfg ->
-                mainPane.tabBar?.let { tb -> mainPane.applyTabBarLayoutParams(tb, cfg) }
-            }
+            navBarHasBottomInset = navVisible && maxOf(navBottom, systemBars.bottom) > 0
+            applyWindowPadding()
             // A new display size is announced before its status bar height is.
             mainPane.navigationBar?.fitStatusInset(mainPane.statusInset())
             mainPane.updateLayoutMargins()
@@ -576,7 +548,7 @@ class LxAppActivity : AppCompatActivity() {
                 aside.layout()
                 aside.panes.values.forEach { it.updateLayoutMargins() }
             }
-            sheet?.onKeyboardChanged(keyboardVisible)
+            sheet?.onKeyboardChanged(keyboardUp)
             insets
         }
 
@@ -928,6 +900,29 @@ class LxAppActivity : AppCompatActivity() {
     internal lateinit var aside: AsideRegion
     internal var sheet: SheetRegion? = null
 
+    private fun measureWindow(width: Int, height: Int) {
+        if (!mainPane.hasWebViewContainer || width <= 0 || height <= 0) return
+        val resized = width != windowWidthPx || height != windowHeightPx
+        windowWidthPx = width
+        windowHeightPx = height
+        if (resized && ::aside.isInitialized) aside.layout()
+        val changed = mainPane.measureTabBar()
+        applyWindowPadding()
+        if (changed) mainPane.updateLayoutMargins()
+        if (resized) mainPane.layoutKeptPages()
+        if (::aside.isInitialized) aside.placeEar()
+    }
+
+    private fun applyWindowPadding() {
+        if (isMediaFullscreen || isPageFullscreen) return
+        val bar = mainPane.tabBar
+        val edgeToEdge = bar?.floating == true || bar?.config?.isBackgroundTransparent() == true
+        val bottom = if (!edgeToEdge && bar?.visibility == View.VISIBLE) systemBars.bottom else 0
+        rootContainer.setPadding(if (edgeToEdge) 0 else systemBars.left, 0,
+            if (edgeToEdge) 0 else systemBars.right, bottom)
+        imeContentBottomInset = (imeBottom - bottom).coerceAtLeast(0)
+    }
+
     fun contentRoot(): FrameLayout = rootContainer
 
     internal fun hasAsideRegion(): Boolean = ::aside.isInitialized
@@ -968,7 +963,6 @@ class LxAppActivity : AppCompatActivity() {
             }
         }
         if (mainPane.hasWebViewContainer) {
-            mainPane.refitTabBarShape()
             mainPane.updateLayoutMargins()
         }
     }
@@ -1098,7 +1092,7 @@ class LxAppActivity : AppCompatActivity() {
         val overlayHost = rootContainer.findViewWithTag<View>("ComponentOverlay")
         val overlayParams = overlayHost?.layoutParams as? FrameLayout.LayoutParams
         mediaFullscreenState = MediaFullscreenState(
-            tabBarVisibility = tab?.visibility ?: View.GONE,
+            tabBarVisibility = tab?.visibility ?: View.INVISIBLE,
             navigationBarVisibility = navBar?.visibility ?: View.GONE,
             navigationBarIndex = navIndex,
             navigationBarLayoutParams = navBar?.layoutParams,
@@ -1501,12 +1495,7 @@ class LxAppActivity : AppCompatActivity() {
             })
         }
         rootContainer.post { mainPane.reportSurfaceWidthIfNeeded() }
-        // A display-size change keeps the window's pixels but not its dp width.
-        rootContainer.post {
-            mainPane.refitTabBarShape()
-            mainPane.updateLayoutMargins()
-            if (::aside.isInitialized) aside.layout()
-        }
+        rootContainer.requestLayout()
         dispatchUiOrientationChangeIfNeeded()
     }
 

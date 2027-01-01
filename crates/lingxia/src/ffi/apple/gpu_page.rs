@@ -741,6 +741,7 @@ fn tab_bar_shape(
                 rect: [x, y, width, height],
                 radius,
                 lens: tail.try_into().ok(),
+                solid: false,
             })
         }
         _ => None,
@@ -2196,7 +2197,8 @@ mod tests {
             Some(ChromeShape {
                 rect: [51.0, 816.0, 312.0, 60.0],
                 radius: 30.0,
-                lens: None
+                lens: None,
+                solid: false,
             })
         );
         assert_eq!(

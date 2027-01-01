@@ -28,6 +28,7 @@ const s = t.shell;
             <button type="button" aria-pressed={i === 0 ? 'true' : 'false'} data-scenario={d.id}>{d.label}</button>
           ))}
         </div>
+        <button type="button" class="seg-btn" data-rotate hidden>{s.rotate}</button>
       </div>
 
       <div class="mt-3 flex h-8 items-center gap-3 text-sm text-fg-muted" data-width-row hidden>
@@ -152,10 +153,11 @@ const s = t.shell;
   .shell :global(.tb .t.on) { color: var(--color-jade-600); }
   .shell :global(.tb.bottom) { background: rgb(249 249 249 / 0.96); border-top: 0.5px solid #dfe2e5; padding-top: 7px; }
   .shell :global(.home) { position: absolute; left: 50%; bottom: 8px; width: 134px; height: 5px; border-radius: 3px; background: #111; transform: translateX(-50%); }
-  .shell :global(.tb.pill) { border-radius: 30px; background: rgb(255 255 255 / 0.82); backdrop-filter: blur(14px); box-shadow: 0 10px 30px -10px rgb(0 0 0 / 0.28), 0 0 0 0.5px rgb(0 0 0 / 0.1); align-items: center; }
-  .shell :global(.tb.col) { flex-direction: column; justify-content: flex-end; gap: 18px; padding-bottom: 30px; background: #f6f7f5; border-left: 0.5px solid #e3e6e3; }
-  .shell :global(.tb.col.left) { border-left: 0; border-right: 0.5px solid #e3e6e3; }
-  .shell :global(.tb.col .t) { flex: none; }
+  .shell :global(.g.floating-tabs) { overflow: visible; }
+  .shell :global(.tb.pill) { box-sizing: border-box; padding: 4px; border-radius: 999px; background: #fff; box-shadow: 0 4px 16px rgb(0 0 0 / 0.12), 0 0 0 1px rgb(0 0 0 / 0.09); }
+  .shell :global(.tb.pill.standing) { flex-direction: column; }
+  .shell :global(.tb.pill .t) { justify-content: center; border-radius: 999px; font-size: 11px; }
+  .shell :global(.tb.pill .t.on) { background: rgb(17 20 24 / 0.12); font-weight: 600; }
 
   /* rails and sidebar */
   .shell :global(.rail) { background: #eff2ef; border-right: 0.5px solid #e1e5e1; display: flex; flex-direction: column; align-items: center; gap: 12px; padding-top: 14px; }
@@ -249,7 +251,7 @@ const s = t.shell;
     return `<div class="mail${split ? ' split' : ''}"><div class="list"><div class="search">${ICON.search}${s.searchHint}</div>${rows}</div>${detail}</div>${size(w)}`;
   }
   const chat = (s: S, w: number) => `${s.chat.map(([who, t]: string[]) => `<div class="bub ${who}">${t}</div>`).join('')}<div class="ask">${s.ask}</div>${size(w)}`;
-  type Opts = { tabs: number; active: number; collapsed: boolean };
+  type Opts = { tabs: number; active: number; collapsed: boolean; rotated: boolean };
   const KIDS = (s: S) => [
     { tile: `<span class="tile" style="background:${C.ai}">${ICON.sparkle}</span>`, name: s.assistant },
     { tile: `<span class="tile fav" style="background:${C.web}">${ICON.globe}</span>`, name: s.webTitle },
@@ -302,36 +304,36 @@ const s = t.shell;
     } else if (device === 'tablet' || device === 'fold') {
       const fold = device === 'fold';
       W = fold ? 784 : 1024; H = fold ? 820 : 1366;
-      const nav = 50, floating = H >= 1.2 * W && s.tabs.length <= 5;
-      const rail = many ? 56 : 0, colW = floating ? 0 : 80;
-      const band = rail > 0 || colW > 0, st = 28;
-      let mainW = W - rail, panelX = W;
-      if (aside) { panelX = fold ? W / 2 : W / 2; mainW = panelX - rail; }
-      const colLeft = aside;
-      const pageX = rail + (colLeft ? colW : 0), pageW = mainW - colW;
+      if (o.rotated) [W, H] = [H, W];
+      const nav = 50, st = 28, rail = many ? 56 : 0, band = rail > 0;
+      const standing = W > H, panelX = aside ? W / 2 : W;
+      const mainW = panelX - rail, stripW = standing ? 88 : 0;
+      const pageX = rail + stripW, pageW = mainW - stripW;
       R.push({ k: 'status', x: 0, y: 0, w: W, h: st, c: `status slim${band ? ' band' : ''}`, html: `<span>9:41</span><span class="sys"><span class="bat"></span></span>`, tag: band ? s.t.band : undefined, tx: W / 2 - 50, ty: 34, z: 4 });
       if (rail) R.push({ k: 'rail', x: 0, y: st, w: rail, h: H - st, c: 'rail', html: `<span class="tile on" style="background:${C.mail}">${ICON.inbox}</span><span class="tile" style="background:${C.cal}">${ICON.cal}</span><span class="tile" style="background:${C.web}">${ICON.globe}</span>`, tag: s.t.appRail, tx: 62, ty: 60 });
-      R.push({ k: 'nav', x: pageX, y: st, w: pageW, h: nav, c: 'nav', html: s.title });
-      const pageH = H - st - nav - (floating ? 84 : 0);
-      R.push({ k: 'main', x: pageX, y: st + nav, w: pageW, h: pageH, c: 'page', html: mail(s, pageW) });
-      if (floating) {
-        R.push({ k: 'tabs', x: rail + 12, y: H - 72, w: 60 * s.tabs.length, h: 60, c: '', html: tabs(s, 'pill'), tag: s.t.floatingBar, tx: 0, ty: -34, z: 3 });
-      } else {
-        R.push({ k: 'tabs', x: colLeft ? rail : W - 80, y: st, w: 80, h: H - st, c: '', html: tabs(s, `col${colLeft ? ' left' : ''}`), tag: s.t.tabColumn, tx: colLeft ? 6 : -110, ty: H - st - 330, z: 3 });
-      }
+      R.push({ k: 'nav', x: rail, y: st, w: mainW, h: nav, c: 'nav', html: s.title });
+      const freeH = H - st - nav;
+      R.push({ k: 'main', x: pageX, y: st + nav, w: pageW, h: freeH - (standing ? 0 : 92), c: 'page', html: mail(s, mainW) });
+      const count = s.tabs.length;
+      const cell = standing ? 64 : Math.min(96, Math.floor((mainW - 40) / count));
+      const w = standing ? 72 : count * cell + 8, h = standing ? count * cell + 8 : 64;
+      const tabLabel = standing ? s.t.standingBar : s.t.floatingBar;
+      R.push({ k: 'tabs', x: rail + (standing ? 8 : (mainW - w) / 2),
+        y: standing ? st + nav + (freeH - h) / 2 : H - 16 - h, w, h, c: 'floating-tabs',
+        html: tabs(s, standing ? 'pill standing' : 'pill'), tag: tabLabel, z: 3 });
       if (aside) {
         R.push({ k: 'aside-strip', x: panelX, y: st, w: W - panelX, h: 44, c: 'strip aside-edge', html: strip(s, o, W - panelX), tag: s.t.sidePanel, z: 2 });
         R.push({ k: 'aside', x: panelX, y: st + 44, w: W - panelX, h: H - st - 44, c: 'slot aside-edge', html: slot(s, o, W - panelX), z: 2 });
         R.push({ k: 'divider', x: panelX - 5, y: st, w: 10, h: H - st, c: fold ? '' : 'divider', z: 3 });
       }
       if (fold) R.push({ k: 'hinge', x: W / 2 - 1, y: 0, w: 2, h: H, c: 'hinge', z: 5 });
-      rows.push([s.r.projection, s.r.touch], [s.r.window, `${W} dp · regular`], ['canDock', 'true'], [s.r.main, `${Math.round(pageW)} dp · ${klass(pageW)}`]);
+      rows.push([s.r.projection, s.r.touch], [s.r.window, `${W} dp · regular`], ['canDock', 'true'], [s.r.main, `${Math.round(mainW)} dp · ${klass(mainW)}`]);
       if (aside) rows.push([s.r.aside, `${W - panelX} dp · ${klass(W - panelX)}`]);
-      rows.push([s.r.tabs, floating ? s.t.floatingBar : s.t.tabColumn]);
-      why.push(s.w.touch, floating ? s.w.floating : s.w.column);
+      rows.push([s.r.tabs, tabLabel]);
+      why.push(s.w.touch, standing ? s.w.standing : s.w.floating);
       if (rail) why.push(s.w.rail);
       if (aside) why.push(fold ? s.w.hinge : s.w.split);
-      if (aside && pageW < 600) why.push(s.w.narrow);
+      if (aside && mainW < 600) why.push(s.w.narrow);
       if (tucked) { R.push(handle(0, (H + st) / 2, W, s, o)); why.push(s.w.collapsed); }
       if (band) why.push(s.w.band);
     } else {
@@ -381,9 +383,10 @@ const s = t.shell;
     const width = root.querySelector<HTMLInputElement>('[data-width]')!;
     const widthOut = root.querySelector<HTMLOutputElement>('[data-width-out]')!;
     const state = { device: 'phone', scenario: 'one' };
-    const opts: Opts = { tabs: 1, active: 0, collapsed: false };
+    const opts: Opts = { tabs: 1, active: 0, collapsed: false, rotated: false };
     const asideRow = root.querySelector<HTMLElement>('[data-aside-row]')!;
     const tabButtons = root.querySelectorAll<HTMLButtonElement>('[data-tabs]');
+    const rotateBtn = root.querySelector<HTMLButtonElement>('[data-rotate]')!;
     const collapseBtn = root.querySelector<HTMLButtonElement>('[data-collapse]')!;
     const live = new Map<string, HTMLElement>();
 
@@ -395,6 +398,7 @@ const s = t.shell;
     function render() {
       const deskW = Number(width.value);
       widthOut.value = `${deskW} dp`;
+      rotateBtn.hidden = state.device !== 'tablet' && state.device !== 'fold';
       widthRow.hidden = state.device !== 'desktop';
       asideRow.hidden = state.scenario !== 'aside';
       tabButtons.forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.tabs) === opts.tabs)));
@@ -441,6 +445,7 @@ const s = t.shell;
     tabButtons.forEach((b) => b.addEventListener('click', () => {
       opts.tabs = Number(b.dataset.tabs); opts.active = opts.tabs - 1; opts.collapsed = false; render();
     }));
+    rotateBtn.addEventListener('click', () => { opts.rotated = !opts.rotated; render(); });
     collapseBtn.addEventListener('click', () => { opts.collapsed = !opts.collapsed; render(); });
     stage.addEventListener('click', (e) => {
       const t = (e.target as HTMLElement).closest<HTMLElement>('[data-act], .handle');

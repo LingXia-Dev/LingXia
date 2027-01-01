@@ -281,11 +281,15 @@ host `surfaces`.
 ```
 
 - 2 to 10 `items`; each `page` is a page's directory name. The first is selected.
-- `presentation` (default `"standard"`):
-  - `"standard"`: the page ends above the bar; the bar is solid. For forms and dense lists.
-  - `"immersive"` extends the page under the bar. A View page's `<page>` pads content above the glass.
-    Use `bleed="bottom"` for a map or cover. On WebView the plate is solid. Pad scrollable
-    content with `--lx-page-chrome-bottom-inset`. The keyboard hides the phone capsule.
+- On large Android screens the host centres tabs at the bottom in tall or square windows
+  and along the leading edge in wide ones. On View pages, `env.insets` includes the bar
+  in both presentations. `<page>` keeps content clear. Use `bleed` for a map or cover
+  to reach the side edge too; `bleed="bottom"` alone stops beside a standing bar.
+- HarmonyOS tablets and `standard` iPad bars stay at the bottom. An `immersive` iPad bar sits at
+  the top in large windows.
+- `presentation` defaults to `"standard"` (solid). `"immersive"` uses glass on View pages.
+  WebViews end beside a standing bar or above a standard bottom bar. Under an immersive
+  bottom bar, pad WebView content with `--lx-page-chrome-bottom-inset`. The keyboard hides the capsule.
 - Bars take the roles of the theme the page renders with (`surface`, `text-muted`, `accent`,
   `line`; [theme](./view/styling-motion.md#theme)); there are no colour keys. An immersive bar
   over a View page draws the selected item in `accent` on a neutral pill and the others in `text`. The desktop sidebar

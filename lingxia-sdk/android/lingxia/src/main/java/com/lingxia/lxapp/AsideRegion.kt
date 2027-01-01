@@ -25,6 +25,7 @@ import com.lingxia.app.Lingxia
 import com.lingxia.app.NativeApi
 import com.lingxia.lxapp.APIs.LxAppSurface
 import com.lingxia.lxapp.chrome.OverlayPalette
+import com.lingxia.lxapp.chrome.TabBarState
 import org.json.JSONObject
 
 /**
@@ -154,7 +155,7 @@ internal class AsideRegion(private val activity: LxAppActivity, private val host
     /** The docked width: [ratio] of the window, leaving each side at least [SIDE_MIN_DP]. */
     fun dockedWidth(): Int = clampWidth((windowWidth() * ratio).toInt())
 
-    private fun windowWidth() = host.width - host.paddingLeft - host.paddingRight
+    private fun windowWidth() = activity.windowWidthPx - host.paddingLeft - host.paddingRight
 
     /** Whether the window leaves the divider any travel; a narrow one splits it fixed in half. */
     private fun canResize(): Boolean = windowWidth() - 2 * dp(SIDE_MIN_DP) >= dp(MIN_TRAVEL_DP)
@@ -341,19 +342,24 @@ internal class AsideRegion(private val activity: LxAppActivity, private val host
         placeEar()
     }
 
-    /**
-     * Beside a tab column, not over it; the column can refit after the region lays out. Flush with
-     * the edge at the clear position nearest the middle, else centred and inset past the cutout.
-     */
+    /** Keep the handle on the physical edge, clear of cutouts. */
     fun placeEar() {
+        if (ear.visibility != View.VISIBLE) return
         val lp = ear.layoutParams as FrameLayout.LayoutParams
-        val column = activity.mainPane.trailingColumnWidth()
-        val width = dp(if (ear.count > 1) TONGUE_HIT_W_COUNT_DP else TONGUE_HIT_W_DP)
         val edge = rightEdge()
-        val offset = TonguePlacement.place(
-            host.height.toFloat(), edge.blocked, (edge.top + dp(BAR_RESERVE_DP)).toFloat(), (edge.bottom + dp(BAR_RESERVE_DP)).toFloat(),
-            dp(TONGUE_HIT_H_DP).toFloat(), dp(TONGUE_MARGIN_DP).toFloat())
-        val right = column + if (offset == null) edge.inset else 0
+        val height = activity.windowHeightPx
+        val tabs = activity.mainPane.tabBar?.takeIf { it.config.position == TabBarState.Position.RIGHT }
+            ?.standingSpan(height)
+        fun place(blocked: List<Pair<Float, Float>>) = TonguePlacement.place(
+            height.toFloat(), blocked, (edge.top + dp(BAR_RESERVE_DP)).toFloat(),
+            (edge.bottom + dp(BAR_RESERVE_DP)).toFloat(), dp(TONGUE_HIT_H_DP).toFloat(), dp(TONGUE_MARGIN_DP).toFloat(),
+        )
+        // When the tabs fill the edge, the narrower handle still leaves 48 dp of every cell.
+        val clear = tabs?.let { place(edge.blocked + it) }
+        val offset = clear ?: place(edge.blocked)
+        val wide = ear.count > 1 && (tabs == null || clear != null)
+        val width = dp(if (wide) TONGUE_HIT_W_COUNT_DP else TONGUE_HIT_W_DP)
+        val right = if (offset == null) edge.inset else 0
         val gravity = Gravity.RIGHT or if (offset == null) Gravity.CENTER_VERTICAL else Gravity.TOP
         val top = offset?.toInt() ?: 0
         if (lp.rightMargin != right || lp.width != width || lp.gravity != gravity || lp.topMargin != top) {

@@ -1281,6 +1281,48 @@ mod bleed {
     use crate::scene::test_prelude::*;
 
     #[test]
+    fn a_left_bar_insets_the_scroll_and_fixed_controls_but_allows_horizontal_bleed() {
+        let records = vec![
+            node(tag::PAGE, None, "page", &[]),
+            node(
+                tag::VIEW,
+                Some(0),
+                "cover",
+                &[
+                    (field::BLEED, json!("horizontal")),
+                    (field::HEIGHT, json!(40)),
+                ],
+            ),
+            node(tag::SCROLL, Some(0), "content", &[]),
+            node(tag::VIEW, Some(2), "row", &[(field::HEIGHT, json!(800))]),
+            node(
+                tag::VIEW,
+                Some(0),
+                "control",
+                &[
+                    (field::POSITION, json!("fixed")),
+                    (field::INSET_INLINE_START, json!(8)),
+                    (field::INSET_TOP, json!(8)),
+                    (field::WIDTH, json!(48)),
+                    (field::HEIGHT, json!(48)),
+                ],
+            ),
+        ];
+        let mut renderer = Renderer {
+            safe_area: SafeArea {
+                insets: [0.0, 0.0, 0.0, 88.0],
+                keyboard: 0.0,
+            },
+            ..Default::default()
+        };
+        let display = renderer.layout(&records, 1000, 600, 1.0).unwrap();
+        assert_eq!(display.nodes[1].bounds, [0.0, 0.0, 1000.0, 40.0]);
+        assert_eq!(display.nodes[2].bounds, [88.0, 40.0, 912.0, 560.0]);
+        assert_eq!(display.nodes[2].scroll.as_ref().unwrap().max_offset, 240.0);
+        assert_eq!(display.nodes[4].bounds, [96.0, 8.0, 48.0, 48.0]);
+    }
+
+    #[test]
     fn bleed_direct_page_children_extend_to_physical_edges() {
         let records = vec![
             node(tag::PAGE, None, "page", &[]),

@@ -14,10 +14,6 @@ import android.widget.TextView
 import com.lingxia.app.NativeApi
 import com.lingxia.lxapp.CoverLayout
 
-/**
- * The tab items a compact strip could not fit, shown as a panel directly above
- * the bar so the "more" slot reads as an extension of it rather than a modal.
- */
 internal object TabBarOverflowSheet {
     private const val COLUMNS = 5
     private const val PANEL_CORNER_RADIUS_DP = 16f
@@ -44,11 +40,15 @@ internal object TabBarOverflowSheet {
     private const val ROW_ICON_GAP_DP = 12
     private const val ROW_TEXT_SIZE_SP = 15f
 
-    /**
-     * A phone capsule's "more" opens as a popover anchored over its cell, on the capsule's
-     * solid plate: a native overlay cannot sample the page the way the bar's glass does.
-     */
-    data class Popover(val capsule: android.graphics.Rect, val anchorX: Int, val plate: Int, val ink: Int, val selected: Int)
+    data class Popover(
+        val capsule: android.graphics.Rect,
+        val position: TabBarState.Position,
+        val anchorX: Int,
+        val anchorY: Int,
+        val plate: Int,
+        val ink: Int,
+        val selected: Int,
+    )
 
     private data class Ink(val plate: Int, val normal: Int, val accent: Int) {
         fun item(selected: Boolean) = if (selected) accent else normal
@@ -89,12 +89,7 @@ internal object TabBarOverflowSheet {
         return true
     }
 
-    /**
-     * @param anchor the tab strip; the panel floats just above it.
-     * @param indices positions in `state.list` to offer, in order.
-     * @param onPick receives the picked item's declaration index.
-     * @param onDismiss mirrors every exit path back into the strip's state.
-     */
+    /** Folded positions index the filtered list. Picks need the original declaration index. */
     fun show(
         activity: Activity,
         appId: String,
@@ -115,7 +110,9 @@ internal object TabBarOverflowSheet {
             Ink(panelSurface(activity, appId, OverlayPalette.of(activity), bar), bar.color, bar.selectedColor)
         }
         val rootView = activity.window.decorView as ViewGroup
-        val gapBelowAnchor = gapBelowAnchorTop(rootView, anchor)
+        // Leave bottom tabs tappable. A standing strip spans the entire height.
+        val gapBelowAnchor = if (popover == null || popover.position == TabBarState.Position.BOTTOM)
+            gapBelowAnchorTop(rootView, anchor) else 0
 
         val container = CoverLayout(activity).apply {
             layoutParams = FrameLayout.LayoutParams(
@@ -194,7 +191,8 @@ internal object TabBarOverflowSheet {
                 dismiss()
             } else if (slots == nextIndices && shown.list == nextState.list &&
                 shown.selectedIndex == nextState.selectedIndex &&
-                placement?.anchorX == nextPopover?.anchorX && placement?.capsule == nextPopover?.capsule) {
+                placement?.anchorX == nextPopover?.anchorX && placement?.anchorY == nextPopover?.anchorY &&
+                placement?.capsule == nextPopover?.capsule) {
                 paints.update(colors(nextState, nextPopover))
             } else {
                 shown = nextState
@@ -222,8 +220,8 @@ internal object TabBarOverflowSheet {
         enteringPanel.post {
             if (!dismissed && !closing && panel === enteringPanel) {
                 if (popover != null) {
-                    enteringPanel.pivotX = (popover.anchorX - enteringPanel.left).toFloat()
-                    enteringPanel.pivotY = enteringPanel.height.toFloat()
+                    enteringPanel.pivotX = (popover.anchorX - enteringPanel.left).coerceIn(0, enteringPanel.width).toFloat()
+                    enteringPanel.pivotY = (popover.anchorY - enteringPanel.top).coerceIn(0, enteringPanel.height).toFloat()
                     enteringPanel.scaleX = 0.94f
                     enteringPanel.scaleY = 0.94f
                     enteringPanel.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(ENTER_DURATION_MS).start()
@@ -421,14 +419,27 @@ internal object TabBarOverflowSheet {
     /** Screen coordinates already include RTL mirroring. */
     private fun popoverParams(activity: Activity, rootView: ViewGroup, popover: Popover): FrameLayout.LayoutParams {
         val density = activity.resources.displayMetrics.density
-        val width = minOf(popover.capsule.width(), (POPOVER_MAX_WIDTH_DP * density).toInt())
+        val gap = (POPOVER_GAP_DP * density).toInt()
+        val safe = android.graphics.Rect().also { rootView.getWindowVisibleDisplayFrame(it) }
+        val origin = IntArray(2).also(rootView::getLocationOnScreen)
+        safe.offset(-origin[0], -origin[1])
+        if (!safe.intersect(0, 0, rootView.width, rootView.height)) safe.set(0, 0, rootView.width, rootView.height)
+        safe.inset(gap, gap)
+        val capsule = popover.capsule
+        val maxWidth = (POPOVER_MAX_WIDTH_DP * density).toInt()
+        val standing = popover.position != TabBarState.Position.BOTTOM
+        val width = minOf(maxWidth, safe.width(), if (standing) maxWidth else capsule.width())
         return FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             gravity = Gravity.BOTTOM or Gravity.LEFT
-            leftMargin = (popover.anchorX - width / 2).coerceIn(popover.capsule.left, popover.capsule.right - width)
-            val safe = android.graphics.Rect().also { rootView.getWindowVisibleDisplayFrame(it) }
-            val origin = IntArray(2).also(rootView::getLocationOnScreen)
-            topMargin = (safe.top - origin[1]).coerceAtLeast(0) + (8 * density).toInt()
-            bottomMargin = rootView.height - popover.capsule.top + (POPOVER_GAP_DP * density).toInt()
+            val x = when (popover.position) {
+                TabBarState.Position.LEFT -> capsule.right + gap
+                TabBarState.Position.RIGHT -> capsule.left - gap - width
+                TabBarState.Position.BOTTOM -> (popover.anchorX - width / 2).coerceIn(capsule.left, capsule.right - width)
+            }
+            leftMargin = x.coerceIn(safe.left, safe.right - width)
+            topMargin = safe.top
+            val bottom = if (standing) popover.anchorY + (ROW_HEIGHT_DP * density / 2).toInt() else capsule.top - gap
+            bottomMargin = rootView.height - bottom.coerceAtMost(safe.bottom)
         }
     }
 
@@ -492,6 +503,8 @@ internal object TabBarOverflowSheet {
             val side = (ROW_SIDE_PADDING_DP * density).toInt()
             setPadding(side, 0, side, 0)
             isSelected = selected
+            contentDescription = listOfNotNull(item.text?.takeIf { it.isNotBlank() } ?: item.pagePath,
+                item.badge?.takeIf { it.isNotBlank() }).joinToString(", ")
             if (selected) background = GradientDrawable().apply {
                 cornerRadius = ROW_PILL_RADIUS_DP * density
                 paints.bind { setColor(TabBar.pillColor(it.normal)) }
