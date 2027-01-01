@@ -2140,7 +2140,8 @@ true
         /// minimize, maximize, resize, and drag affordances — the runtime owns
         /// a native drag strip across the top and publishes its height as
         /// `topInset` on the page-chrome snapshot, so a page that does nothing
-        /// to opt in still cannot trap the user.
+        /// to opt in still cannot trap the user. A host without
+        /// `nav.window.fullChrome` shows the standard title bar for it.
         ///
         type WindowChrome = r###"'system' | 'full'"###;
 

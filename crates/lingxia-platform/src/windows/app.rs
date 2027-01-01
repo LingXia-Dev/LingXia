@@ -986,7 +986,7 @@ impl HostCapabilities for Platform {
                 banner: true,
                 autostart: true,
                 windows: true,
-                full_chrome: true,
+                full_chrome: lingxia_windows_contract::windows_chrome_renderer().is_some(),
             }),
             handheld: None,
             // Both are drawn, and take a count.
@@ -1056,6 +1056,14 @@ impl Permissions for Platform {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_host_without_a_caption_renderer_only_offers_system_windows() {
+        let platform = Platform::new(String::new(), String::new(), "en-US".into()).unwrap();
+        let desktop = platform.capabilities().desktop.unwrap();
+        assert!(desktop.windows);
+        assert!(!desktop.full_chrome);
+    }
 
     #[test]
     fn app_state_is_keyed_by_app_id_and_moves_once_from_the_product_folder() {
