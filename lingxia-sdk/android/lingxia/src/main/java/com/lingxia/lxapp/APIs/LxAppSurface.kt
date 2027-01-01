@@ -562,9 +562,10 @@ internal object LxAppSurface {
         }
 
         layOut()
-        ViewCompat.setOnApplyWindowInsetsListener(overlay) { _, _ ->
+        ViewCompat.setOnApplyWindowInsetsListener(overlay) { _, insets ->
             layOut()
-            WindowInsetsCompat.CONSUMED
+            // Before Android 11, consuming also keeps them from the views above this one.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) WindowInsetsCompat.CONSUMED else insets
         }
         // Insets can arrive before the new window dimensions are measured.
         overlay.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
@@ -1107,7 +1108,7 @@ internal object LxAppSurface {
         surface: FrameLayout,
         request: Request
     ) {
-        val clearance = resolveBottomClearance(activity, rootView, request)
+        val clearance = resolveBottomClearance(activity, rootView, surface, request)
         if (overlay.paddingBottom != 0) overlay.setPadding(0, 0, 0, 0)
 
         val rootWidth = overlay.width
@@ -1181,6 +1182,7 @@ internal object LxAppSurface {
     private fun resolveBottomClearance(
         activity: Activity,
         rootView: ViewGroup,
+        surface: ViewGroup,
         request: Request
     ): BottomClearance {
         // Only a sheet rests on the navigation area.
@@ -1198,8 +1200,11 @@ internal object LxAppSurface {
         // The activity does not resize for the IME, so a WebView renders
         // beneath the keyboard and the page never sees a visualViewport
         // change. Keep the surface above the IME so the web content relayouts
-        // into the visible area. A lxapp page handles the keyboard itself.
-        val imeInset = if (request.content == CONTENT_URL) {
+        // into the visible area. A lxapp page handles the keyboard itself, save a WebView one
+        // before Android 11: WebView does not tell it of the keyboard there.
+        val deaf = Build.VERSION.SDK_INT < Build.VERSION_CODES.R &&
+            surface.getChildAt(0) is com.lingxia.lxapp.WebPage
+        val imeInset = if (request.content == CONTENT_URL || deaf) {
             val insets = ViewCompat.getRootWindowInsets(rootView)
             if (insets?.isVisible(WindowInsetsCompat.Type.ime()) == true) {
                 (insets.getInsets(WindowInsetsCompat.Type.ime()).bottom - rootView.paddingBottom)
