@@ -148,6 +148,8 @@ lingxia api lx.nav.go
 
 也可以浏览 [Logic API](../../reference/logic-api/)。
 
+倾斜、朝向和摇晃在 `page` 上，页面隐藏时会暂停：`lingxia api page.sensors`。View 里用 [`useMotion` 和 `useCompass`](../../view/state-and-data/#tilt-and-heading-usemotion-and-usecompass)。
+
 ## 还有几点
 
 - 共用代码有固定的位置：`logic/` 只给 Logic 用，`components/` 只给 View 用，两边都用的类型和普通函数放在 `shared/`。越界引用时，`lingxia check` 会提醒。

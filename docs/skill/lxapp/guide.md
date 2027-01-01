@@ -116,6 +116,7 @@ export default definePage({
 | `opener`, `surface` | The page that opened this one, or this page's surface; absent otherwise. |
 | `after`, `every` | Page timers: [Subscriptions](#subscriptions). |
 | `navigationBar`, `orientation`, `refresh()` | [Navigation bar](#navigation-bar) and its [updates](#runtime-updates); `refresh()` runs [`onRefresh`](#lifecycle). |
+| `sensors` | Tilt, heading, acceleration, turning rate, shakes: [Sensors](./sensors.md) |
 | `env`, `video(id)` | Size class for Logic ([Adaptive UI](./adaptive-ui.md#logic-and-webview-pages)); a View page's video by its `<video id>` ([Video](./view/gpu.md#video)). |
 
 ### Lifecycle

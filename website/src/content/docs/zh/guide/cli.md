@@ -46,6 +46,7 @@ lingxia ui info DateInput         # 怎么引入，有哪些属性
 | `lxdev app` | 跳转、重启、Logic |
 | `lxdev network`、`lxdev mock` | 请求，以及由谁应答 |
 | `lxdev simulate` | 设备、语言、深色模式、字号 |
+| `lxdev sensors` | 倾斜、转动和摇晃手机 |
 | `lxdev host` | 窗口、轻提示和对话框 |
 | `lxdev browser` | 应用内浏览器 |
 | `lxdev desktop` | 应用之外的整台电脑 |

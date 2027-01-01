@@ -46,6 +46,7 @@ lingxia ui info DateInput         # its import and props
 | `lxdev app` | Navigation, restart, Logic |
 | `lxdev network`, `lxdev mock` | Requests, and who answers them |
 | `lxdev simulate` | Device, language, dark mode, text size |
+| `lxdev sensors` | Tilt, turn and shake the phone |
 | `lxdev host` | Windows, toasts and dialogs |
 | `lxdev browser` | The in-app browser |
 | `lxdev desktop` | The computer outside your app |

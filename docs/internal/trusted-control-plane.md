@@ -275,7 +275,7 @@ pins it to exactly these routes.
   for outbound work and recheck the generation at native worker delivery.
   GPU Views may call only the page-owned `navigation.setLeaveGuard`,
   `navigation.leave`, and `navigation.setTitle` host routes directly; all three
-  still use normal audience and calling-page admission. Other host APIs go
+  still use normal audience and calling-page admission. Other host routes go
   through Logic. Native leave
   requests capture the endpoint generation and recheck it on the View worker.
 
@@ -287,11 +287,20 @@ pins it to exactly these routes.
   as for every GPU call: the session class from the owning `LxApp`, the calling
   page from the endpoint. They go through the same route table, GPU allowlist,
   audience check and calling-page admission; nothing in the View's message
-  chooses either. Beyond those three it reaches only its own stack's
-  navigation (`<link to>` to a page, tab or back); other lxapps, URLs,
+  chooses either. Beyond those three routes its navigation is limited to its own stack
+  (`<link to>` to a page, tab or back); other lxapps, URLs,
   declared surfaces, actions and channels need Logic and are refused. Its
   host work is held by a host-made connection that page departure and endpoint
   teardown cancel like a Logic connection's.
+
+- The GPU sensor port is a separate in-process path for motion and compass
+  only. It adds no bridge route. Logic and View readers both need an
+  authenticated `AppSessionOnly` caller; any such page may read while visible,
+  unless a host restriction refuses its page, origin or kind. The runtime fills
+  in the caller, and a page without Logic has the distinct origin
+  `ViewWithoutLogic`. Plugins are refused. Every GPU call checks both the shell
+  and the page's current bridge binding, including generation zero. Hiding or
+  replacing the isolate releases its leases.
 
 - No route audience defaults by omission. The Logic route audience table is an
   exhaustive match on purpose — a catch-all makes the next route
