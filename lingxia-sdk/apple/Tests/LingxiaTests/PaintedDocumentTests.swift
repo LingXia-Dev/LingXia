@@ -62,4 +62,17 @@ final class PaintedDocumentTests: XCTestCase {
         try await Task.sleep(nanoseconds: 500_000_000)
         XCTAssertEqual(told, 1)
     }
+
+    func testAppPageAcceptsItsLogicalBaseAndDropsTheCancelledWatch() async {
+        // WebKit refuses a base of a scheme nobody serves.
+        let configuration = WKWebViewConfiguration()
+        configuration.setURLSchemeHandler(SlowStyle(), forURLScheme: "lx")
+        let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 420), configuration: configuration)
+        let painted = expectation(description: "tray page painted")
+        view.whenDocumentHasPainted(appPage: true) { _ in XCTFail("superseded paint") }
+        view.cancelDocumentPaintWatch()
+        view.whenDocumentHasPainted(appPage: true) { _ in painted.fulfill() }
+        view.loadHTMLString("<p>Tray</p>", baseURL: URL(string: "lx://lxapp/host/tray"))
+        await fulfillment(of: [painted], timeout: 10)
+    }
 }

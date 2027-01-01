@@ -41,26 +41,9 @@ struct LxAppUIActionItem: Sendable {
     var sidebarActionSource: SidebarActionSource = .runtime
 }
 
-struct IndependentPanelPage: Equatable {
-    let sessionId: UInt64
-    let instanceId: String
-
-    func isCurrent(sessionId: UInt64, top: String?) -> Bool {
-        self.sessionId == sessionId && instanceId == top
-    }
-
-    // A restart replaces the session in place. A normal open in this session moves it.
-    func receivesOpen(sessionId: UInt64, hasMain: Bool) -> Bool {
-        !hasMain && self.sessionId != sessionId
-    }
-}
-
 @MainActor
 final class LxAppMacAppUIRuntime: NSObject {
     private static let log = OSLog(subsystem: "LingXia", category: "MacAppUI")
-    private static let panelFirstPaintPollNs: UInt64 = 50_000_000
-    private static let panelFirstPaintMaxPolls = 24
-    private static let panelFirstPaintSettleNs: UInt64 = 16_000_000
     private static let shellTerminalSurfaceID = "shell:terminal"
 
     nonisolated(unsafe) static weak var active: LxAppMacAppUIRuntime?
@@ -111,9 +94,9 @@ final class LxAppMacAppUIRuntime: NSObject {
         self?.performActivator(id: actionID)
     }
     private var independentPanelWindows: [String: NSPanel] = [:]
-    private var independentPanelHostViews: [String: LxAppHostView] = [:]
-    private var independentPanelOpenTasks: [String: Task<Void, Never>] = [:]
-    private var independentPanelDisplayTasks: [String: Task<Void, Never>] = [:]
+    private var panelContent: PanelContent?
+    private var panelIntent = PanelIntent()
+    private var panelDisplay: Task<Void, Never>?
     private var independentPanelSourceActivatorIDs: [String: String] = [:]
     private var independentPanelPages: [String: IndependentPanelPage] = [:]
     private var terminalWorkspaces: [String: LingXiaTerminalWorkspaceView] = [:]
@@ -264,13 +247,16 @@ final class LxAppMacAppUIRuntime: NSObject {
             throw LxAppUIError.invalidConfig("failed to register declared surfaces")
         }
         refreshChromeActions()
-        if uiConfig.launch.openOnLaunch ?? true {
+        if isIndependentPanelSurface(rootSurface) {
+            try openIndependentPanelSurface(rootSurface, show: uiConfig.launch.openOnLaunch ?? true)
+            if rootSurface.content.appId == appConfig.homeAppId { return }
+        } else if uiConfig.launch.openOnLaunch ?? true {
             try openSurface(id: uiConfig.launch.initialSurface)
         }
         // Opening an lxapp already starts its worker and dispatches App.onLaunch.
         // Starting it again here races the asynchronous page-stack setup and can
         // expose a Logic-ready app with no current page to automation clients.
-        if !opensLxAppOnLaunch,
+        if !opensLxAppOnLaunch || isIndependentPanelSurface(rootSurface),
            appConfig.homeAppId?.isEmpty == false,
            !launchHomeControlLogic() {
             LXLog.error("Home control Logic failed to launch", category: "MacAppUI")
@@ -278,18 +264,18 @@ final class LxAppMacAppUIRuntime: NSObject {
     }
 
     func initialHomeFailed() {
+        if isIndependentPanelSurface(rootSurface) {
+            panelIntent.opened()
+            showPanelFailure(rootSurface.id)
+            return
+        }
         retryInitialHome = true
         openedSurfaceIDs.remove(rootSurface.id)
         visibleSurfaceIDs.remove(rootSurface.id)
     }
 
     deinit {
-        for (_, task) in independentPanelOpenTasks {
-            task.cancel()
-        }
-        for (_, task) in independentPanelDisplayTasks {
-            task.cancel()
-        }
+        panelDisplay?.cancel()
         if let monitor = independentPanelOutsideClickGlobalMonitor {
             NSEvent.removeMonitor(monitor)
         }
@@ -480,36 +466,39 @@ final class LxAppMacAppUIRuntime: NSObject {
     }
 
     private func independentPanelId(for appId: String) -> String? {
-        independentPanelPages.keys.first { surfaceById[$0]?.content.appId == appId }
+        guard isIndependentPanelSurface(rootSurface), rootSurface.content.appId == appId else { return nil }
+        return rootSurface.id
+    }
+
+    func activateTray(for appId: String) -> Bool {
+        guard let id = independentPanelId(for: appId), mainId(for: appId) == nil else { return false }
+        openSurfaceHandlingError(id: id)
+        return true
     }
 
     func detachIndependentPanel(for appId: String) {
         guard let id = independentPanelId(for: appId) else { return }
         independentPanelWindows[id]?.orderOut(nil)
-        independentPanelHostViews[id]?.unmount()
         visibleSurfaceIDs.remove(id)
         discardOpenedSubtree(rootID: id)
     }
 
     func presentInIndependentPanel(
-        appId: String, path: String, pageInstanceId: String?, openingSession: UInt64? = nil
+        appId: String, path: String, pageInstanceId: String?, openingSession: UInt64? = nil,
+        animation: LxAppAnimation = .none
     ) -> Bool {
-        guard let id = independentPanelId(for: appId), let panel = independentPanelPages[id] else {
+        guard let id = independentPanelId(for: appId) else { return false }
+        let sessionId = getLxAppSessionId(appId)
+        if let openingSession, openingSession != sessionId { return true }
+        if mainId(for: appId) != nil {
+            detachIndependentPanel(for: appId)
             return false
         }
-        let sessionId = getLxAppSessionId(appId)
-        if let openingSession {
-            guard openingSession == sessionId else { return true }
-            guard panel.receivesOpen(sessionId: sessionId, hasMain: mainId(for: appId) != nil) else {
-                detachIndependentPanel(for: appId)
-                return false
-            }
-        }
-        guard let instanceId = WebViewManager.currentPageInstanceId(appId: appId, sessionId: sessionId),
+        guard let instanceId = LxAppHostView.currentPageInstanceId(appId: appId, sessionId: sessionId),
               pageInstanceId == nil || pageInstanceId == instanceId else { return true }
         return handleOpenedPanel(
             appId: appId, path: path, pageInstanceId: instanceId,
-            sessionId: sessionId, panelId: id
+            sessionId: sessionId, panelId: id, animation: animation
         )
     }
 
@@ -518,7 +507,8 @@ final class LxAppMacAppUIRuntime: NSObject {
         path: String,
         pageInstanceId: String,
         sessionId: UInt64,
-        panelId: String
+        panelId: String,
+        animation: LxAppAnimation = .none
     ) -> Bool {
         guard let surface = surfaceById[panelId],
               effectiveRole(for: surface) == .aside || isIndependentPanelSurface(surface) else {
@@ -544,93 +534,12 @@ final class LxAppMacAppUIRuntime: NSObject {
             return true
         }
 
-        if isIndependentPanelSurface(surface),
-           let hostView = independentPanelHostViews[panelId],
-           let panel = independentPanelWindows[panelId] {
-            let hasPendingOpenTask = independentPanelOpenTasks[panelId] != nil
-            if !hasPendingOpenTask && independentPanelPages[panelId] == nil {
-                _ = notifyPageInstanceHidden(pageInstanceId, "programmatic")
-                os_log(
-                    "ignore stale panel-open callback panel=%{public}@ appId=%{public}@ path=%{public}@",
-                    log: Self.log,
-                    type: .info,
-                    panelId,
-                    appId,
-                    path
-                )
-                return true
-            }
-            let shouldShow = hasPendingOpenTask || visibleSurfaceIDs.contains(panelId)
-                || !openedSurfaceIDs.contains(panelId)
+        if isIndependentPanelSurface(surface) {
+            panelIntent.opened()
             let page = IndependentPanelPage(sessionId: sessionId, instanceId: pageInstanceId)
-            if independentPanelPages[panelId] != page { hostView.unmount() }
             independentPanelPages[panelId] = page
             shell.storeSession(sessionId, for: appId)
-            let displayActivatorID = independentPanelSourceActivatorIDs[panelId]
-            let session = LxAppSession(
-                id: LxAppSessionID(rawValue: sessionId),
-                appId: appId,
-                path: path,
-                presentation: .panel,
-                userInfo: [
-                    "appUISurfaceId": .string(panelId),
-                    "pageInstanceId": .string(pageInstanceId),
-                ],
-                openedAt: Date()
-            )
-            independentPanelDisplayTasks[panelId]?.cancel()
-            independentPanelDisplayTasks[panelId] = Task { @MainActor [weak hostView] in
-                defer {
-                    if !Task.isCancelled { independentPanelDisplayTasks[panelId] = nil }
-                    if !Task.isCancelled && independentPanelSourceActivatorIDs[panelId] == displayActivatorID {
-                        independentPanelSourceActivatorIDs.removeValue(forKey: panelId)
-                    }
-                }
-                do {
-                    try Task.checkCancellation()
-                    try await hostView?.mount(session, notifyVisibleOnMount: false)
-                    try Task.checkCancellation()
-                    guard shouldShow else {
-                        _ = notifyPageInstanceHidden(pageInstanceId, "programmatic")
-                        return
-                    }
-                    #if !LINGXIA_NO_WEBVIEW
-                    if let hostView, hostView.webView != nil {
-                        for _ in 0..<Self.panelFirstPaintMaxPolls {
-                            if let webView = hostView.webView,
-                               !webView.isLoading,
-                               webView.url != nil {
-                                try await Task.sleep(nanoseconds: Self.panelFirstPaintSettleNs)
-                                break
-                            }
-                            try await Task.sleep(nanoseconds: Self.panelFirstPaintPollNs)
-                        }
-                    }
-                    #endif
-                    try Task.checkCancellation()
-                    guard page.isCurrent(
-                        sessionId: getLxAppSessionId(appId),
-                        top: WebViewManager.currentPageInstanceId(appId: appId, sessionId: sessionId)
-                    ) else { return }
-                    positionIndependentPanel(panel, for: displayActivatorID)
-                    panel.orderFrontRegardless()
-                    _ = notifyPageInstanceVisible(pageInstanceId)
-                    openedSurfaceIDs.insert(panelId)
-                    visibleSurfaceIDs.insert(panelId)
-                    installIndependentPanelOutsideClickMonitorsIfNeeded()
-                    refreshChromeActions()
-                } catch is CancellationError {
-                    return
-                } catch {
-                    guard !Task.isCancelled else { return }
-                    panel.orderOut(nil)
-                    independentPanelPages.removeValue(forKey: panelId)
-                    openedSurfaceIDs.remove(panelId)
-                    visibleSurfaceIDs.remove(panelId)
-                    updateIndependentPanelOutsideClickMonitors()
-                    LXLog.error("independent panel webview mount failed panel=\(panelId) appId=\(appId) path=\(path)", category: "MacAppUI", error: error)
-                }
-            }
+            displayIndependentPanel(panelId, page: page, appId: appId, path: path, animation: animation)
             return true
         }
 
@@ -691,9 +600,15 @@ final class LxAppMacAppUIRuntime: NSObject {
     /// Whether a toggle hides `id`. What was open when the window went to the Dock or was closed
     /// comes back instead. A popover of the menu bar item has a window of its own.
     private func isOnScreen(_ id: String) -> Bool {
+        if let surface = surfaceById[id], isIndependentPanelSurface(surface) {
+            return visibleSurfaceIDs.contains(id) || isOpeningPanel(id)
+        }
         guard visibleSurfaceIDs.contains(id) else { return false }
-        if let surface = surfaceById[id], isIndependentPanelSurface(surface) { return true }
         return shell.window?.isVisible == true && !shell.isPutAway
+    }
+
+    private func isOpeningPanel(_ id: String) -> Bool {
+        id == rootSurface.id && panelIntent.requested
     }
 
     private func toggleSurface(id: String, sourceActivatorID: String? = nil) {
@@ -931,7 +846,7 @@ final class LxAppMacAppUIRuntime: NSObject {
             return true
         }
         guard let surface = surfaceById[id] else { return false }
-        if visibleSurfaceIDs.contains(id) {
+        if visibleSurfaceIDs.contains(id) || isOpeningPanel(id) {
             if effectiveRole(for: surface) == .main {
                 return closeMainSurface(id: id)
             }
@@ -942,19 +857,12 @@ final class LxAppMacAppUIRuntime: NSObject {
             case .main:
                 break
             case .float:
-                independentPanelOpenTasks[id]?.cancel()
-                independentPanelOpenTasks[id] = nil
-                independentPanelDisplayTasks[id]?.cancel()
-                independentPanelDisplayTasks[id] = nil
-                independentPanelSourceActivatorIDs.removeValue(forKey: id)
-                if let pageInstanceId = independentPanelPages[id]?.instanceId
-                    ?? resolveSurfacePageInstanceId(surface)
-                {
-                    _ = notifyPageInstanceHidden(pageInstanceId, "programmatic")
-                }
                 if isIndependentPanelSurface(surface) {
-                    independentPanelWindows[id]?.orderOut(nil)
+                    hideIndependentPanel(id)
                 } else {
+                    if let page = resolveSurfacePageInstanceId(surface) {
+                        _ = notifyPageInstanceHidden(page, "programmatic")
+                    }
                     shell.hide()
                 }
             case .aside:
@@ -1343,9 +1251,86 @@ final class LxAppMacAppUIRuntime: NSObject {
         refreshChromeActions()
     }
 
+    private func displayIndependentPanel(
+        _ id: String, page: IndependentPanelPage, appId: String, path: String,
+        animation: LxAppAnimation = .none
+    ) {
+        guard let panel = independentPanelWindows[id], let content = panelContent else { return }
+        panelDisplay?.cancel()
+        if !panel.isVisible { positionIndependentPanel(panel, for: independentPanelSourceActivatorIDs[id]) }
+        panelDisplay = Task { @MainActor in
+            guard !Task.isCancelled else { return }
+            let host = content.stage(page)
+            defer {
+                content.discard(host)
+                if !Task.isCancelled { panelDisplay = nil }
+            }
+            do {
+                let session = LxAppSession(
+                    id: LxAppSessionID(rawValue: page.sessionId), appId: appId, path: path,
+                    presentation: .panel,
+                    userInfo: ["appUISurfaceId": .string(id), "pageInstanceId": .string(page.instanceId)]
+                )
+                try await host.preparePanel(
+                    page, session: session, show: self.panelIntent.requested || panel.isVisible
+                ) {
+                    guard page.isCurrent(
+                        sessionId: getLxAppSessionId(appId),
+                        top: LxAppHostView.currentPageInstanceId(appId: appId, sessionId: page.sessionId)
+                    ) else { return }
+                    self.showPanelFailure(id)
+                }
+                try Task.checkCancellation()
+                guard independentPanelPages[id] == page, page.sessionId == getLxAppSessionId(appId) else { return }
+                guard host.isMounted(page) else {
+                    if LxAppHostView.currentPageInstanceId(appId: appId, sessionId: page.sessionId) == page.instanceId {
+                        showPanelFailure(id)
+                    }
+                    return
+                }
+                content.commit(host, animation: panel.isVisible ? animation : .none)
+                openedSurfaceIDs.insert(id)
+                guard panelIntent.requested || panel.isVisible else {
+                    host.parkPanel()
+                    _ = notifyPageInstanceHidden(page.instanceId, "programmatic")
+                    return
+                }
+                revealPanel(id, panel)
+                _ = notifyPageInstanceVisible(page.instanceId)
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled, page.sessionId == getLxAppSessionId(appId) else { return }
+                if let top = LxAppHostView.currentPageInstanceId(appId: appId, sessionId: page.sessionId),
+                   top != page.instanceId { return }
+                LXLog.error("Panel mount failed panel=\(id)", category: "MacAppUI", appId: appId, path: path, error: error)
+                showPanelFailure(id)
+            }
+        }
+    }
+
+    private func revealPanel(_ id: String, _ panel: NSPanel) {
+        if !panel.isVisible { panel.orderFrontRegardless() }
+        panelIntent.shown()
+        independentPanelSourceActivatorIDs.removeValue(forKey: id)
+        visibleSurfaceIDs.insert(id)
+        installIndependentPanelOutsideClickMonitorsIfNeeded()
+        refreshChromeActions()
+    }
+
+    private func showPanelFailure(_ id: String) {
+        guard let panel = independentPanelWindows[id] else { return }
+        panelContent?.showFailure { [weak self] in
+            self?.cancelPanelOpen(id)
+            self?.openSurfaceHandlingError(id: id)
+        }
+        if panelIntent.requested || panel.isVisible { revealPanel(id, panel) }
+    }
+
     private func openIndependentPanelSurface(
         _ surface: LxAppUIConfig.Surface,
-        sourceActivatorID: String? = nil
+        sourceActivatorID: String? = nil,
+        show: Bool = true
     ) throws {
         guard case .lxapp = surface.content.kind,
               let appId = surface.content.appId,
@@ -1369,85 +1354,38 @@ final class LxAppMacAppUIRuntime: NSObject {
             independentPanelSourceActivatorIDs.removeValue(forKey: surface.id)
         }
 
-        let hostView = independentPanelHostViews[surface.id] ?? LxAppHostView(controller: controller)
-        independentPanelHostViews[surface.id] = hostView
-        if hostView.superview == nil || hostView.window !== panel {
+        if panelContent == nil {
             let container = LxAppHostThemeLayerView(role: .pageFloor)
             container.frame = NSRect(origin: .zero, size: panel.contentView?.bounds.size ?? .zero)
             container.layer?.cornerRadius = 10
             container.layer?.masksToBounds = true
             panel.contentView = container
-
-            hostView.translatesAutoresizingMaskIntoConstraints = false
-            container.addSubview(hostView)
-            NSLayoutConstraint.activate([
-                hostView.topAnchor.constraint(equalTo: container.topAnchor),
-                hostView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-                hostView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-                hostView.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-            ])
+            panelContent = PanelContent(container: container, controller: controller)
         }
-
-        if openedSurfaceIDs.contains(surface.id) {
-            let sessionId = getLxAppSessionId(appId)
-            let top = WebViewManager.currentPageInstanceId(appId: appId, sessionId: sessionId)
-            if let page = independentPanelPages[surface.id],
-               page.isCurrent(sessionId: sessionId, top: top),
-               hostView.isMounted(sessionId: sessionId, pageInstanceId: page.instanceId) {
-                _ = notifyPageInstanceVisible(page.instanceId)
-                positionIndependentPanel(panel, for: sourceActivatorID)
-                panel.orderFrontRegardless()
-                visibleSurfaceIDs.insert(surface.id)
-                installIndependentPanelOutsideClickMonitorsIfNeeded()
-                refreshChromeActions()
-                return
-            }
-            independentPanelPages.removeValue(forKey: surface.id)
-            openedSurfaceIDs.remove(surface.id)
-            visibleSurfaceIDs.remove(surface.id)
-            hostView.unmount()
+        if show {
+            panelIntent.request()
+            positionIndependentPanel(panel, for: sourceActivatorID)
+            installIndependentPanelOutsideClickMonitorsIfNeeded()
         }
-
-        // The root's start is registered before control Logic runs. Rust resolves it per session.
-        let usesHomeStart = surface.id == rootSurface.id && appId == appConfig.homeAppId
-        let path = usesHomeStart ? "" : normalizedPath(try surface.content.resolvedLxAppPath(main: false))
-        let surfaceID = surface.id
-        let requestedSourceActivatorID = sourceActivatorID
-        independentPanelDisplayTasks[surface.id]?.cancel()
-        independentPanelOpenTasks[surface.id]?.cancel()
-        independentPanelOpenTasks[surface.id] = Task { @MainActor [weak self, weak panel] in
-            guard let self else { return }
-            defer {
-                if !Task.isCancelled { independentPanelOpenTasks[surfaceID] = nil }
-            }
-
-            do {
-                try Task.checkCancellation()
-                _ = try await controller.open(
-                    LxAppOpenRequest(
-                        appId: appId,
-                        path: path,
-                        presentation: .panel,
-                        panelId: surfaceID,
-                        userInfo: ["appUISurfaceId": .string(surfaceID)]
-                    ),
-                    startOnly: true
-                )
-            } catch is CancellationError {
-                return
-            } catch {
-                if independentPanelSourceActivatorIDs[surfaceID] == requestedSourceActivatorID {
-                    independentPanelSourceActivatorIDs.removeValue(forKey: surfaceID)
-                }
-                independentPanelPages.removeValue(forKey: surfaceID)
-                openedSurfaceIDs.remove(surfaceID)
-                LXLog.error("AppUI failed to open independent panel surface=\(surfaceID)", category: "MacAppUI", error: error)
-                panel?.orderOut(nil)
-                visibleSurfaceIDs.remove(surfaceID)
-                updateIndependentPanelOutsideClickMonitors()
-                refreshChromeActions()
-            }
+        if panelDisplay != nil || panelIntent.preparing {
+            if show, panelContent?.failed == true { revealPanel(surface.id, panel) }
+            return
         }
+        let session = getLxAppSessionId(appId)
+        let top = pageBinding(appId, session, "")
+        let instance = top.page_instance_id.toString()
+        if show, !panel.isVisible, panelContent?.failed == true, top.gpu_token == 0, top.webview_ptr == 0 {
+            revealPanel(surface.id, panel)
+            if instance.isEmpty { return }
+        }
+        if !instance.isEmpty {
+            let page = IndependentPanelPage(sessionId: session, instanceId: instance)
+            independentPanelPages[surface.id] = page
+            displayIndependentPanel(surface.id, page: page, appId: appId, path: top.path.toString())
+            return
+        }
+        guard panelIntent.beginOpen() else { return }
+        if !LxAppActiveHost.requestHome(using: controller) { initialHomeFailed() }
     }
 
     private func openAttachPanelSurface(_ surface: LxAppUIConfig.Surface) throws {
@@ -1675,17 +1613,7 @@ final class LxAppMacAppUIRuntime: NSObject {
             return
         case .float:
             if isIndependentPanelSurface(surface) {
-                independentPanelOpenTasks[id]?.cancel()
-                independentPanelOpenTasks[id] = nil
-                independentPanelDisplayTasks[id]?.cancel()
-                independentPanelDisplayTasks[id] = nil
-                independentPanelSourceActivatorIDs.removeValue(forKey: id)
-                if let pageInstanceId = independentPanelPages[id]?.instanceId
-                    ?? resolveSurfacePageInstanceId(surface)
-                {
-                    _ = notifyPageInstanceHidden(pageInstanceId, "programmatic")
-                }
-                independentPanelWindows[id]?.orderOut(nil)
+                hideIndependentPanel(id)
             } else {
                 shell.hide()
                 if !shell.hasOpenTabs {
@@ -1722,14 +1650,33 @@ final class LxAppMacAppUIRuntime: NSObject {
         os_log("%{public}@", log: Self.log, type: type, message)
     }
 
+    private func cancelPanelOpen(_ id: String) {
+        if id == rootSurface.id {
+            panelDisplay?.cancel()
+            panelDisplay = nil
+            panelIntent.hide()
+        }
+        independentPanelSourceActivatorIDs.removeValue(forKey: id)
+    }
+
+    private func hideIndependentPanel(_ id: String) {
+        cancelPanelOpen(id)
+        panelContent?.host.parkPanel()
+        independentPanelWindows[id]?.orderOut(nil)
+        if let page = independentPanelPages[id] {
+            _ = notifyPageInstanceHidden(page.instanceId, "programmatic")
+        }
+    }
+
     private func discardOpenedSubtree(rootID: String) {
-        independentPanelOpenTasks[rootID]?.cancel()
-        independentPanelOpenTasks[rootID] = nil
-        independentPanelDisplayTasks[rootID]?.cancel()
-        independentPanelDisplayTasks[rootID] = nil
-        independentPanelSourceActivatorIDs.removeValue(forKey: rootID)
+        cancelPanelOpen(rootID)
         openedSurfaceIDs.remove(rootID)
         independentPanelPages.removeValue(forKey: rootID)
+        if rootID == rootSurface.id {
+            panelIntent.opened()
+            panelContent?.host.unmount()
+            panelContent = nil
+        }
         for childID in childrenByParentId[rootID] ?? [] {
             discardOpenedSubtree(rootID: childID)
         }
@@ -2096,12 +2043,9 @@ final class LxAppMacAppUIRuntime: NSObject {
     }
 
     private func visibleIndependentPanelIDs() -> [String] {
-        visibleSurfaceIDs.filter { id in
-            guard let surface = surfaceById[id], isIndependentPanelSurface(surface) else {
-                return false
-            }
-            return independentPanelWindows[id]?.isVisible == true
-        }
+        guard isIndependentPanelSurface(rootSurface) else { return [] }
+        return panelIntent.requested || independentPanelWindows[rootSurface.id]?.isVisible == true
+            ? [rootSurface.id] : []
     }
 
     private func dismissVisibleIndependentPanels() {
@@ -2131,7 +2075,7 @@ final class LxAppMacAppUIRuntime: NSObject {
         }
 
         for id in visiblePanels {
-            if let panel = independentPanelWindows[id], panel.frame.contains(point) {
+            if let panel = independentPanelWindows[id], panel.isVisible, panel.frame.contains(point) {
                 return
             }
         }
@@ -2261,7 +2205,7 @@ final class LxAppMacAppUIRuntime: NSObject {
         guard !appId.isEmpty, let sessionId = shell.resolvedSessionId(for: appId) else {
             return nil
         }
-        return WebViewManager.currentPageInstanceId(appId: appId, sessionId: sessionId)
+        return LxAppHostView.currentPageInstanceId(appId: appId, sessionId: sessionId)
     }
 
     private func resolvedWindowSize(for surface: LxAppUIConfig.Surface) -> CGSize? {
