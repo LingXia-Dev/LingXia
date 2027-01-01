@@ -227,6 +227,8 @@ export interface PageApi<Data, Params, Result, Messages = never, Follow = {}> {
    * when the page unloads.
    */
   readonly env: Live<PageEnvContext>;
+  /** Read sensors while this page is visible. */
+  readonly sensors: import('./sensors.js').PageSensors;
   /**
    * Whether the page is on screen: `onShow` and `onHide`, as a value. Already `true` as `setup`
    * runs for a page that opens showing; `false` for a tab preloaded behind another.
@@ -563,3 +565,5 @@ type ForbidSetupAndActions<S, A> = unknown extends S
     : { setup?: { 'LingXia type error': 'give setup or actions, not both; with setup, return actions from it' } };
 
 export type { JsonValue };
+
+export type * from './sensors.js';

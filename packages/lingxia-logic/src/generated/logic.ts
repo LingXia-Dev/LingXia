@@ -5527,6 +5527,16 @@ export interface LxFeatureMap {
   'device.permission.location': true;
   /** `lx.device.permission` can ask for the photo library. */
   'device.permission.photos': true;
+  /** The host can sample accelerometer data for a page. */
+  'device.sensors.accelerometer': true;
+  /** The host can sample compass data for a page. */
+  'device.sensors.compass': true;
+  /** The host can sample gyroscope data for a page. */
+  'device.sensors.gyroscope': true;
+  /** The host can sample motion data for a page. */
+  'device.sensors.motion': true;
+  /** The host can sample shake data for a page. */
+  'device.sensors.shake': true;
   /** An agent may drive this product's own windows and command line (`capabilities.appUse`, or `computerUse`). */
   'host.appUse': true;
   /** `lx.host.banner` draws the product's banner: desktop only. */

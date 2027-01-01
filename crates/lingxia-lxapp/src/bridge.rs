@@ -983,6 +983,19 @@ impl PageBridge {
         }
     }
 
+    pub(crate) fn matches_gpu_connection(
+        &self,
+        endpoint: &Arc<dyn crate::GpuPageView>,
+        generation: u64,
+    ) -> bool {
+        let handshake = self.inner.handshake.lock().unwrap();
+        matches!(
+            handshake.connection.as_ref().and_then(|c| c.outbound.as_ref()),
+            Some(OutboundContext::Gpu { endpoint: expected, generation: current })
+                if current.get() == generation && expected.ptr_eq(&Arc::downgrade(endpoint))
+        )
+    }
+
     /// A GPU View's report on its typed state writes, admitted like its frames.
     pub(crate) fn handle_gpu_state_signal(
         &self,

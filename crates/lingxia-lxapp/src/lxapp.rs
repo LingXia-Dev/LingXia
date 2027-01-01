@@ -8038,6 +8038,132 @@ mod manifest_reload_tests {
     }
 
     #[test]
+    fn gpu_sensor_admission_requires_the_attached_foreground_connection() {
+        let (_temp, app, page) = gpu_factory_fixture_with_logic(true);
+        let endpoint: Arc<dyn crate::GpuPageView> = Arc::new(FactoryEndpoint::default());
+        let other: Arc<dyn crate::GpuPageView> = Arc::new(FactoryEndpoint::default());
+        page.attach_gpu_view(endpoint.clone()).unwrap();
+        let first = page.bridge().bind_gpu(&page, &endpoint).unwrap();
+        for origin in [crate::SensorOrigin::Logic, crate::SensorOrigin::View] {
+            let caller = page.sensor_caller(origin).unwrap();
+            assert_eq!(caller.class, crate::AppSessionClass::StandardApp);
+            assert_eq!(caller.origin, origin);
+            assert_eq!(caller.session, app.session_id());
+            assert_eq!(caller.page, page.instance_id_string());
+        }
+        assert_eq!(
+            page.check_gpu_sensor(&endpoint, first.get()),
+            Err("E_ABORT")
+        );
+        page.dispatch_lifecycle_event(crate::PageLifecycleEvent::OnShow);
+        assert_eq!(page.check_gpu_sensor(&endpoint, first.get()), Ok(()));
+        assert_eq!(page.check_gpu_sensor(&other, first.get()), Err("E_ABORT"));
+        let second = page.bridge().bind_gpu(&page, &endpoint).unwrap();
+        assert_eq!(
+            page.check_gpu_sensor(&endpoint, first.get()),
+            Err("E_ABORT")
+        );
+        assert_eq!(page.check_gpu_sensor(&endpoint, second.get()), Ok(()));
+        app.mark_hidden();
+        assert_eq!(
+            page.check_gpu_sensor(&endpoint, second.get()),
+            Err("E_ABORT")
+        );
+        page.detach_webview();
+    }
+
+    #[test]
+    fn hiding_the_page_or_app_stops_logic_sensors_without_the_worker() {
+        use lingxia_platform::sensors::{Kind, Sensors};
+        let (_temp, app, page) = gpu_factory_fixture_with_logic(true);
+        let hub = app.platform.sensors();
+        hub.enable(Kind::Gyroscope);
+        let leases = page.logic_sensor_leases();
+        let open = || {
+            let request = r#"{"kind":"gyroscope"}"#;
+            let result = leases.lock().unwrap().dispatch("open", 0, request);
+            assert!(result["key"].is_number());
+            assert!(hub.changes().last().unwrap().1.is_some());
+        };
+        page.dispatch_lifecycle_event(crate::PageLifecycleEvent::OnShow);
+        open();
+        page.dispatch_lifecycle_event(crate::PageLifecycleEvent::OnHide);
+        assert_eq!(hub.changes().last().unwrap().1, None);
+        // The whole app leaves with this page on screen.
+        page.dispatch_lifecycle_event(crate::PageLifecycleEvent::OnShow);
+        open();
+        page.move_with_host(false, true);
+        assert_eq!(hub.changes().last().unwrap().1, None);
+        open();
+        let _ = app.appservice_notify(crate::AppServiceEvent::OnHide, None);
+        assert_eq!(hub.changes().last().unwrap().1, None);
+    }
+
+    #[test]
+    fn a_new_page_service_ends_what_a_stuck_one_still_reads() {
+        use lingxia_platform::sensors::{Kind, Sensors};
+        let (_temp, app, page) = gpu_factory_fixture_with_logic(true);
+        let hub = app.platform.sensors();
+        hub.enable(Kind::Gyroscope);
+        let stuck = page.logic_sensor_leases();
+        let request = r#"{"kind":"gyroscope"}"#;
+        let result = stuck.lock().unwrap().dispatch("open", 0, request);
+        assert!(result["key"].is_number());
+        let fresh = page.logic_sensor_leases();
+        assert_eq!(hub.changes().last().unwrap().1, None);
+        fresh.lock().unwrap().dispatch("open", 0, request);
+        page.pause_logic_sensors();
+        assert_eq!(hub.changes().last().unwrap().1, None);
+        drop(stuck);
+    }
+
+    #[test]
+    fn any_page_reads_sensors_until_the_host_narrows_it() {
+        use lingxia_platform::sensors::{Kind, Sensors};
+        let (_temp, app, page) = gpu_factory_fixture_with_logic(true);
+        let hub = app.platform.sensors();
+        hub.enable(Kind::Compass);
+        hub.enable(Kind::Motion);
+        let mut leases = page.sensor_leases(crate::SensorOrigin::Logic);
+        let compass = r#"{"kind":"compass"}"#;
+        let key = leases.dispatch("open", 0, compass)["key"].as_u64().unwrap();
+        let restricted = page.instance_id_string();
+        crate::restrict_sensors(move |caller, kind| {
+            caller.page != restricted || kind != Kind::Compass
+        });
+        crate::restrict_sensors(|_, _| true);
+        for (op, key) in [("poll", key), ("open", 0)] {
+            let result = leases.dispatch(op, key, compass);
+            assert_eq!(result["error"], "E_PERMISSION_DENIED");
+        }
+        assert!(leases.dispatch("open", 0, r#"{"kind":"motion"}"#)["key"].is_number());
+    }
+
+    #[test]
+    fn unconnected_sensors_require_host_binding_and_refuse_plugins_permanently() {
+        let (_temp, app, page) = gpu_factory_fixture();
+        let endpoint: Arc<dyn crate::GpuPageView> = Arc::new(FactoryEndpoint::default());
+        page.attach_gpu_view(endpoint.clone()).unwrap();
+        page.dispatch_lifecycle_event(crate::PageLifecycleEvent::OnShow);
+        assert_eq!(page.check_gpu_sensor(&endpoint, 0), Err("E_ABORT"));
+        page.bridge()
+            .bind_gpu_without_logic(&page, &endpoint, false)
+            .unwrap();
+        assert_eq!(page.check_gpu_sensor(&endpoint, 0), Ok(()));
+        let plugin = PageInstance::new_headless(
+            page.appid(),
+            crate::build_plugin_page_path("test.plugin", "pages/home/index.js"),
+            &app,
+        );
+        assert!(plugin.sensor_caller(crate::SensorOrigin::Logic).is_none());
+        assert_eq!(
+            plugin.check_gpu_sensor(&endpoint, 0),
+            Err("E_PERMISSION_DENIED")
+        );
+        page.detach_webview();
+    }
+
+    #[test]
     fn gpu_recovery_reloads_only_the_attached_endpoint_and_rebinds_logic() {
         let (_temp, _app, page) = gpu_factory_fixture_with_logic(true);
         let concrete = Arc::new(FactoryEndpoint::default());

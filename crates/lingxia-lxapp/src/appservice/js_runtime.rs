@@ -1097,7 +1097,12 @@ async fn handle_service_message(
             }
             if lxapp
                 .session
-                .while_alive(lxapp.wait_permissions_ready())
+                .while_alive(async {
+                    tokio::join!(
+                        lxapp.wait_permissions_ready(),
+                        lingxia_platform::sensors::wait_for_probe()
+                    );
+                })
                 .await
                 .is_none()
             {

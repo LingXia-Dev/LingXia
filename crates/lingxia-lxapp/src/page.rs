@@ -483,6 +483,7 @@ pub(crate) struct PageInstanceInner {
     initial_setup_succeeded: AtomicBool,
     /// Installed as the start page or by `lx.nav.reset`; Back leaves the app instead of going home.
     reset_root: AtomicBool,
+    logic_sensors: crate::sensors::LogicSensors,
 }
 
 /// A page runs on three independent clocks, and conflating them is what let
@@ -868,6 +869,7 @@ impl PageInstance {
             page_scripts: lxapp.page_scripts_snapshot(),
             loaded_tx,
             unloaded_tx,
+            logic_sensors: Default::default(),
             discarded: AtomicBool::new(false),
             #[cfg(feature = "webview")]
             embedded_documents: Mutex::new(std::collections::HashMap::new()),
@@ -936,6 +938,7 @@ impl PageInstance {
             page_scripts: lxapp.page_scripts_snapshot(),
             loaded_tx,
             unloaded_tx,
+            logic_sensors: Default::default(),
             discarded: AtomicBool::new(false),
             #[cfg(feature = "webview")]
             embedded_documents: Mutex::new(std::collections::HashMap::new()),
@@ -1113,6 +1116,10 @@ impl PageInstance {
                 self.finish_webview_setup(Err(error.to_string()));
             }
         }
+    }
+
+    pub(crate) fn logic_sensors(&self) -> &crate::sensors::LogicSensors {
+        &self.inner.logic_sensors
     }
 
     pub(crate) fn is_registered_for_view_setup(&self) -> bool {
@@ -1425,6 +1432,9 @@ impl PageInstance {
             };
             Self::collect_lifecycle_events(&mut state, event, &mut events);
             state.returns_with_host = !seen;
+        }
+        if !seen {
+            self.pause_logic_sensors();
         }
         self.fire_lifecycle_events(events);
         if seen {
@@ -2329,6 +2339,12 @@ impl PageInstance {
         {
             let mut state = self.inner.state.lock().unwrap();
             Self::collect_lifecycle_events(&mut state, event, &mut events_to_fire);
+        }
+        if matches!(
+            event,
+            PageLifecycleEvent::OnHide | PageLifecycleEvent::OnUnload
+        ) {
+            self.pause_logic_sensors();
         }
 
         //  Fire the collected events outside of the lock to prevent deadlocks.
