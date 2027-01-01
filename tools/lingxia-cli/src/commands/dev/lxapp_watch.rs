@@ -10,6 +10,7 @@
 //! The `src/` of each lxapp's route crate is watched too: a saved `.rs` regenerates the native
 //! clients and type-checks the pages against them, without cargo.
 
+use super::host_theme::HostSource;
 use super::server::{DevServerState, RestartOutcome};
 use crate::lxapp::{DevReport, ViewProblems, view_problems};
 use anyhow::{Context, Result};
@@ -447,18 +448,8 @@ fn run_watch(
             Err(err) => eprintln!("⚠ lxapp watch: {}: {err:#}", root.app_id),
         }
     }
-    // The `--host-theme` file, else the host's `themes/` beside `lingxia.yaml`: a save there
-    // pushes the product's theme.
-    let host_themes = match super::host_theme::file() {
-        Some(file) => Some(HostThemes::File(file.to_path_buf())),
-        None if state.project_root.join("lingxia.yaml").is_file() => {
-            let themes = state.project_root.join(crate::theme::HOST_THEMES_DIR);
-            Some(HostThemes::Dir(
-                dunce::canonicalize(&themes).unwrap_or(themes),
-            ))
-        }
-        None => None,
-    };
+    // A template that cannot be read is named when the app connects; its pages still reload.
+    let mut host_themes = state.host_source().ok().flatten().map(HostThemes::new);
     let mut theme_dirs: BTreeSet<PathBuf> = BTreeSet::new();
     refresh_theme_dirs(
         &mut watcher,
@@ -625,28 +616,23 @@ fn run_watch(
                 }
                 for path in paths {
                     let path_in = strip_verbatim_prefix(&path);
-                    if (is_output(path_in, &outputs) && !is_linked_input(path_in, &external))
+                    // Installed templates can live under .lingxia.
+                    let of_host = host_themes
+                        .as_ref()
+                        .is_some_and(|themes| themes.holds(path_in));
+                    if (!of_host
+                        && is_output(path_in, &outputs)
+                        && !is_linked_input(path_in, &external))
                         || !stamps.changed(&path)
                     {
                         continue;
                     }
-                    let of_host = host_themes
-                        .as_ref()
-                        .is_some_and(|themes| themes.holds(path_in));
                     let of_lxapps: Vec<String> = roots
                         .iter()
                         .filter(|root| is_lxapp_theme(strip_verbatim_prefix(&root.path), path_in))
                         .map(|root| root.app_id.clone())
                         .collect();
                     if of_host || !of_lxapps.is_empty() {
-                        // The save may start it from another file.
-                        refresh_theme_dirs(
-                            &mut watcher,
-                            &roots,
-                            host_themes.as_ref(),
-                            &subtrees,
-                            &mut theme_dirs,
-                        );
                         host_theme_dirty |= of_host;
                         themes_dirty.extend(of_lxapps);
                         continue;
@@ -838,6 +824,19 @@ fn run_watch(
                     } else {
                         mocks_away = false;
                     }
+                }
+                if host_theme_dirty || !themes_dirty.is_empty() {
+                    // Read the new extends chain once the editor has finished replacing files.
+                    if host_theme_dirty && let Some(themes) = &mut host_themes {
+                        themes.refresh();
+                    }
+                    refresh_theme_dirs(
+                        &mut watcher,
+                        &roots,
+                        host_themes.as_ref(),
+                        &subtrees,
+                        &mut theme_dirs,
+                    );
                 }
                 push_themes(
                     &state,
@@ -1773,6 +1772,7 @@ fn refresh_theme_dirs(
         .iter()
         .flat_map(|root| folders_of(&root.path.join(crate::theme::THEME_PATH)));
     let wanted = of_lxapps.chain(host_themes.into_iter().flat_map(HostThemes::folders));
+    dirs.retain(|dir| dir.is_dir());
     for dir in wanted.collect::<BTreeSet<_>>() {
         // A second watch would end the first.
         if dirs.contains(&dir)
@@ -1800,47 +1800,64 @@ fn folders_of(theme: &Path) -> BTreeSet<PathBuf> {
         .collect()
 }
 
-/// Where a session's host theme is saved.
-enum HostThemes {
-    /// The `--host-theme` file, and each it extends.
-    File(PathBuf),
-    /// The project's `themes/`: any `.json` file directly in it, and each one of them extends.
-    Dir(PathBuf),
+struct HostThemes<'a> {
+    source: &'a HostSource,
+    inputs: BTreeSet<PathBuf>,
 }
 
-impl HostThemes {
-    fn themes(&self) -> Vec<PathBuf> {
-        match self {
-            Self::File(file) => vec![file.clone()],
-            Self::Dir(dir) => fs::read_dir(dir)
-                .into_iter()
-                .flatten()
-                .filter_map(|entry| Some(entry.ok()?.path()))
-                .filter(|path| is_json(path))
-                .collect(),
-        }
+impl<'a> HostThemes<'a> {
+    fn new(source: &'a HostSource) -> Self {
+        let mut themes = Self {
+            source,
+            inputs: BTreeSet::new(),
+        };
+        themes.refresh();
+        themes
+    }
+
+    fn refresh(&mut self) {
+        self.inputs = match self.source {
+            HostSource::File(file) => theme_files(file),
+            HostSource::Template(theme) => theme_files(&theme.path),
+            HostSource::Project(root) => {
+                let mut inputs: BTreeSet<_> = crate::theme::host_files(root)
+                    .iter()
+                    .flat_map(|file| theme_files(file))
+                    .collect();
+                inputs.insert(root.join(crate::config::HOST_CONFIG_FILE));
+                inputs.insert(root.join(crate::theme::HOST_THEMES_DIR));
+                inputs
+            }
+        };
+        // A missing base can be repaired by creating its whole folder.
+        let missing: Vec<_> = self
+            .inputs
+            .iter()
+            .flat_map(|file| file.ancestors().skip(1).take_while(|dir| !dir.is_dir()))
+            .map(Path::to_owned)
+            .collect();
+        self.inputs.extend(missing);
     }
 
     fn holds(&self, path: &Path) -> bool {
-        may_be_of_theme(path)
-            && ((is_json(path) && matches!(self, Self::Dir(dir) if path.parent() == Some(dir)))
-                || self
-                    .themes()
-                    .iter()
-                    .any(|theme| theme_files(theme).contains(path)))
+        self.inputs.contains(path)
+            || matches!(self.source, HostSource::Project(root)
+                if is_json(path) && path.parent().is_some_and(|dir| dir == root.join(crate::theme::HOST_THEMES_DIR)))
     }
 
-    /// The folders to watch, `themes/` before it has a file included.
     fn folders(&self) -> BTreeSet<PathBuf> {
-        let mut folders: BTreeSet<PathBuf> = self
-            .themes()
+        let mut folders: BTreeSet<_> = self
+            .inputs
             .iter()
-            .flat_map(|theme| folders_of(theme))
+            .filter_map(|file| file.parent())
+            .filter(|dir| dir.is_dir())
+            .map(Path::to_owned)
             .collect();
-        if let Self::Dir(dir) = self
-            && dir.is_dir()
-        {
-            folders.insert(dir.clone());
+        if let HostSource::Project(root) = self.source {
+            let dir = root.join(crate::theme::HOST_THEMES_DIR);
+            if dir.is_dir() {
+                folders.insert(dir);
+            }
         }
         folders
     }
@@ -2059,11 +2076,13 @@ mod tests {
         assert!(is_lxapp_theme(&app, &shared.join("brand.json")));
         assert!(is_lxapp_theme(&app, &shared.join("missing.json")));
         assert!(!is_lxapp_theme(&app, &shared.join("other.json")));
-        let themes = HostThemes::Dir("/p/themes".into());
+        let source = HostSource::Project("/p".into());
+        let themes = HostThemes::new(&source);
         assert!(themes.holds(Path::new("/p/themes/brand.json")));
         assert!(!themes.holds(Path::new("/p/themes/notes.md")));
         assert!(!themes.holds(Path::new("/p/lxapp/themes/brand.json")));
-        let named = HostThemes::File(app.join("theme.json"));
+        let source = HostSource::File(app.join("theme.json"));
+        let named = HostThemes::new(&source);
         assert!(named.holds(&app.join("theme.json")));
         assert!(named.holds(&shared.join("brand.json")), "it extends it");
         assert!(!named.holds(&shared.join("other.json")));
@@ -2074,10 +2093,43 @@ mod tests {
             &folder.join("ocean.json"),
             r#"{ "extends": "../shared/other.json" }"#,
         );
-        let themes = HostThemes::Dir(folder.clone());
+        let source = HostSource::Project(project.clone());
+        let themes = HostThemes::new(&source);
         assert!(themes.holds(&shared.join("other.json")));
         assert!(!themes.holds(&shared.join("brand.json")));
-        assert_eq!(themes.folders(), BTreeSet::from([folder, shared]));
+        assert_eq!(themes.folders(), BTreeSet::from([project, folder, shared]));
+    }
+
+    #[test]
+    fn an_enclosing_project_can_gain_its_first_theme_and_change_what_it_extends() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = dunce::canonicalize(dir.path()).unwrap();
+        let app = project.join("apps/home");
+        let config = project.join("lingxia.yaml");
+        write(&app.join("lxapp.json"), r#"{"appId":"home"}"#);
+        write(&config, "{}");
+        let source = HostSource::resolve(&app).unwrap().unwrap();
+        let mut themes = HostThemes::new(&source);
+        let folder = project.join("themes");
+        assert!(themes.folders().contains(&project));
+        assert!(themes.holds(&folder));
+        assert!(themes.holds(&config));
+        let theme = folder.join("ocean.json");
+        let base = project.join("shared/base.json");
+        write(&theme, r#"{"extends":"../shared/base.json"}"#);
+        assert!(themes.holds(&theme));
+        themes.refresh();
+        assert!(themes.folders().contains(&folder));
+        assert!(themes.holds(base.parent().unwrap()));
+        write(&base, "{}");
+        themes.refresh();
+        assert!(themes.folders().contains(base.parent().unwrap()));
+        assert!(themes.holds(&base));
+        write(&theme, "{}");
+        themes.refresh();
+        assert!(!themes.holds(&base));
+        fs::remove_file(&theme).unwrap();
+        assert!(themes.holds(&theme));
     }
 
     #[test]
@@ -2093,11 +2145,13 @@ mod tests {
         write(&fonts.join("other.otf"), "");
         assert!(is_lxapp_theme(&app, &fonts.join("brand.otf")));
         assert!(!is_lxapp_theme(&app, &fonts.join("other.otf")));
-        let themes = HostThemes::File(app.join("theme.json"));
+        let source = HostSource::File(app.join("theme.json"));
+        let themes = HostThemes::new(&source);
         assert!(themes.holds(&fonts.join("brand.otf")));
         assert_eq!(themes.folders(), BTreeSet::from([app.clone(), fonts]));
         // A font beside the product's themes is of none of them until one names it.
-        let themes = HostThemes::Dir(app.clone());
+        let source = HostSource::Project(project);
+        let themes = HostThemes::new(&source);
         assert!(!themes.holds(&app.join("spare.ttf")));
     }
 

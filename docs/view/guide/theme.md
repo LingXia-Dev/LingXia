@@ -16,7 +16,8 @@ Two commands help:
 
 - `lingxia theme new` writes the file. Its first line, `"$schema": "./.lingxia/theme.schema.json"`, lets
   your editor suggest names, explain each and show the colors.
-- `lingxia theme check` says whether everything can be read, and what became of your colors.
+- `lingxia theme check` checks the theme your lxapp uses. In a host project it checks every theme in
+  `themes/` and the `theme.json` of each local lxapp listed in `resources.bundles`.
 
 ## Change more colors
 
@@ -301,10 +302,11 @@ themes/forest.json     lingxia dev --host-theme themes/forest.json   # the other
 
 ### See an lxapp in the theme of its app
 
-An lxapp made for one app needs no `theme.json`: delete the one that `lingxia new` wrote. It then takes the theme
-of the app, with its fonts.
+A new lxapp follows the app's theme, including its fonts. Run `lingxia theme new` in the lxapp to give its
+pages their own colors.
 
-`lingxia dev` shows it that way without being told. It takes the first of these:
+Without an lxapp theme, `lingxia dev`, `lingxia theme preview` and `lingxia theme check` use the first
+available host theme from this list.
 
 1. the theme of the template that the lxapp was created from,
 2. the theme of the app project that the lxapp lies in,
@@ -316,7 +318,7 @@ A template names its theme in `lingxia-template.json`, and the font files lie be
 { "host": { "theme": "host/theme.json" } }
 ```
 
-Only `lingxia dev` reads this. In the real app, the theme is the app's. To try another file for one session, use
+In the installed app, the host supplies the theme. To try another file for one session, use
 `lingxia dev --host-theme brand.json`. The terminal says when it uses the template's file or yours.
 
 ## Let people choose the theme

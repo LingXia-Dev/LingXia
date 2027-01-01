@@ -598,6 +598,7 @@ mod tests {
                     None,
                 )
                 .unwrap();
+                assert!(!app.join(crate::theme::THEME_PATH).exists());
                 assert!(!app.join("tests/home.test.ts").exists());
                 let spec = fs::read_to_string(app.join("tests/pages/home.test.ts")).unwrap();
                 let expected = match (mode.enabled(), framework) {
@@ -734,7 +735,57 @@ mod tests {
         assert!(ignore.contains(".lingxia/*"), "{ignore}");
     }
 
-    /// The GPU starter is built from Liuli, themed, and worded from its catalogue.
+    #[test]
+    fn only_an_lxapp_without_a_theme_needs_the_hint() {
+        let output = tempdir().unwrap();
+        let app = output.path();
+        assert_eq!(
+            super::super::theme_hint(app),
+            Some("Run `lingxia theme new` to give this lxapp its own colors.")
+        );
+        fs::write(app.join(crate::theme::THEME_PATH), "{}").unwrap();
+        assert_eq!(super::super::theme_hint(app), None);
+    }
+
+    #[test]
+    fn a_new_host_and_its_pages_share_the_product_theme() {
+        use super::super::types::{MainSurface, Platform, ProjectType};
+
+        let output = tempdir().unwrap();
+        let root = output.path();
+        let config = ProjectConfig {
+            name: "demo".into(),
+            product_name: "Demo".into(),
+            project_type: ProjectType::NativeApp,
+            platforms: vec![Platform::Android],
+            package_id: "com.example.demo".into(),
+            app_link_hosts: vec![],
+            languages: vec![],
+            target_dir: root.to_owned(),
+        };
+        let service = AppServiceMode::Enabled;
+        let info =
+            create_lxapp_project(&config, "home", "gpu", service, &dummy_versions(), "0.16.0")
+                .unwrap();
+        super::super::generate_config_file(&config, Some(&info), MainSurface::LxApp, service)
+            .unwrap();
+        assert_eq!(
+            super::super::theme_hint(root),
+            Some("Run `lingxia theme new themes/brand.json` to give the app its colors.")
+        );
+        fs::create_dir(root.join("themes")).unwrap();
+        fs::write(root.join("themes/warm.json"), r##"{"accent":"#be2440"}"##).unwrap();
+        let app = root.join(&info.dir_name);
+        let project = crate::lxapp::Project::discover(&app).unwrap();
+        crate::lxapp::generate_page_types(&project).unwrap();
+        assert!(!app.join(crate::theme::THEME_PATH).exists());
+        assert!(!app.join(crate::theme::SCHEMA_PATH).exists());
+        assert!(app.join(crate::theme::tokens::TOKENS_PATH).is_file());
+        assert!(crate::theme::project_looks(&app, &project.output_dir).is_null());
+        let (_, theme) = crate::commands::dev::runner_theme(&app).unwrap().unwrap();
+        assert_eq!(theme.pack.accent.unwrap().seed.hex(), "#be2440");
+    }
+
     #[test]
     fn the_gpu_scaffold_builds_its_page_from_liuli() {
         for service in [AppServiceMode::Enabled, AppServiceMode::Disabled] {
@@ -759,9 +810,6 @@ mod tests {
                 package["dependencies"]["@liulidesign/core"],
                 crate::versions::liuli_range().as_str()
             );
-            let theme: serde_json::Value =
-                serde_json::from_str(&fs::read_to_string(app.join("theme.json")).unwrap()).unwrap();
-            assert!(theme["accent"].is_string(), "{theme}");
             let manifest: serde_json::Value =
                 serde_json::from_str(&fs::read_to_string(app.join("lxapp.json")).unwrap()).unwrap();
             assert_eq!(

@@ -20,15 +20,13 @@ use serde_json::Value;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::config::{HOST_CONFIG_FILE, LingXiaConfig};
 use build::Reading;
 use file::Owner;
 pub use fonts::{FontFile, added as fonts_added, place as place_fonts};
 
 /// Where an lxapp keeps its own theme; without one the host's applies, else the default.
 pub const THEME_PATH: &str = "theme.json";
-
-/// The theme of the lxapp a host project embeds.
-const LXAPP_THEME: &str = "lxapp/theme.json";
 
 /// Where a host keeps its themes: `themes/<id>.json`, the file name being the id.
 pub const HOST_THEMES_DIR: &str = "themes";
@@ -62,7 +60,7 @@ pub enum ThemeCommand {
     },
     /// Check that everything reads in light, dark and high contrast, as the build does
     Check {
-        /// The theme file (default: `theme.json`; in a host project `lxapp/theme.json` and every file in `themes/`)
+        /// Defaults to the lxapp's effective theme, or all `themes/*.json` and local lxapp `theme.json` files from `resources.bundles` in a host project
         file: Option<PathBuf>,
     },
     /// Run the current lxapp in the Runner under its theme, one key per look: light, dark and both high-contrast looks
@@ -89,31 +87,110 @@ pub fn run(command: ThemeCommand) -> Result<()> {
             };
             new(&file, accent.as_deref(), extends.as_deref())
         }
-        ThemeCommand::Check { file } => check(file),
+        ThemeCommand::Check { file } => check(Path::new("."), file),
         ThemeCommand::Preview => preview::run(),
     }
 }
 
-/// The themes the project at `root` ships: an lxapp's own, or its lxapp's and all of a host's.
-fn project_files(root: &Path) -> Vec<PathBuf> {
-    let own = root.join(THEME_PATH);
-    if own.is_file() {
-        return vec![own];
-    }
-    let lxapp = Some(root.join(LXAPP_THEME)).filter(|path| path.is_file());
-    lxapp.into_iter().chain(host_files(root)).collect()
+fn bundled_lxapps<'a>(
+    root: &'a Path,
+    config: &'a LingXiaConfig,
+) -> impl Iterator<Item = PathBuf> + 'a {
+    let mut seen = std::collections::HashSet::new();
+    config
+        .resources
+        .iter()
+        .flat_map(|resources| resources.lxapp_bundles())
+        .filter_map(|bundle| bundle.path.as_ref())
+        .map(move |path| root.join(path))
+        .filter(|path| path.join(THEME_PATH).is_file())
+        .filter(move |path| seen.insert(dunce::canonicalize(path).unwrap_or_else(|_| path.clone())))
+        .filter(|path| !crate::lxapp::is_built_bundle_dir(path))
 }
 
-fn check(file: Option<PathBuf>) -> Result<()> {
+pub(crate) fn shown_host(host: &Path) -> String {
+    let shown = file::shown(host);
+    if Path::new(&shown).is_absolute()
+        && let Ok(relative) = path_from(Path::new("."), host)
+        && relative.len() < shown.len()
+    {
+        return relative;
+    }
+    shown
+}
+
+pub(crate) fn replacement_note(lxapp: &Path, host: &Path) -> Option<String> {
+    let own = lxapp.join(THEME_PATH);
+    if !own.is_file() || !host.is_file() || crate::lxapp::is_built_bundle_dir(lxapp) {
+        return None;
+    }
+    if dunce::canonicalize(&own).ok() == dunce::canonicalize(host).ok() {
+        return None;
+    }
+    Some(format!(
+        "note: {} replaces {} on this lxapp's pages; delete it to follow the app",
+        file::shown(&own),
+        shown_host(host)
+    ))
+}
+
+pub(crate) fn replacement_notes(
+    root: &Path,
+    config: &LingXiaConfig,
+    session: Option<&Path>,
+) -> Vec<String> {
+    let host = session.map(Path::to_owned).or_else(|| {
+        let id = config.theme.as_ref().and_then(|theme| theme.id());
+        select_host(&host_files(root), id).ok().flatten().cloned()
+    });
+    let Some(host) = host else { return Vec::new() };
+    bundled_lxapps(root, config)
+        .filter_map(|path| replacement_note(&path, &host))
+        .collect()
+}
+
+fn check(root: &Path, file: Option<PathBuf>) -> Result<()> {
     let files = match file {
         Some(file) if !file.is_file() => bail!("{}", missing(&file)),
         Some(file) => vec![file],
-        None => project_files(Path::new("")),
+        None if root.join(HOST_CONFIG_FILE).is_file() => {
+            let config = LingXiaConfig::load(root)?;
+            let mut files = host_files(root);
+            for line in replacement_notes(root, &config, None) {
+                println!("{line}");
+            }
+            files.extend(bundled_lxapps(root, &config).map(|path| path.join(THEME_PATH)));
+            if files.is_empty() {
+                select_host(&files, config.theme.as_ref().and_then(|theme| theme.id()))?;
+            }
+            files
+        }
+        None if root.join("lxapp.json").is_file() => {
+            let own = root.join(THEME_PATH);
+            let host = crate::commands::dev::runner_theme(root);
+            if own.is_file() {
+                if let Ok(Some((host, _))) = host
+                    && let Some(line) = replacement_note(root, &host)
+                {
+                    println!("{line}");
+                }
+                vec![own]
+            } else {
+                host?.map(|(file, _)| file).into_iter().collect()
+            }
+        }
+        None if root.join(THEME_PATH).is_file() => vec![root.join(THEME_PATH)],
+        None => {
+            let files = host_files(root);
+            if files.is_empty() {
+                bail!("no theme here: name a theme file or run `lingxia theme check` in a project");
+            }
+            files
+        }
     };
     if files.is_empty() {
-        bail!(
-            "no theme here: no {THEME_PATH}, {LXAPP_THEME} or {HOST_THEMES_DIR}/<id>.json; name the theme file"
-        );
+        println!("Using the default theme.");
+        return Ok(());
     }
     let mut faults = Vec::new();
     for file in &files {
@@ -398,7 +475,7 @@ pub(crate) fn files(path: &Path) -> Vec<PathBuf> {
 }
 
 /// Every theme of the host at `root`.
-fn host_files(root: &Path) -> Vec<PathBuf> {
+pub(crate) fn host_files(root: &Path) -> Vec<PathBuf> {
     let mut files: Vec<PathBuf> = match fs::read_dir(root.join(HOST_THEMES_DIR)) {
         Ok(entries) => entries
             .filter_map(|entry| entry.ok().map(|entry| entry.path()))
@@ -413,33 +490,47 @@ fn host_files(root: &Path) -> Vec<PathBuf> {
 /// The host's theme, completed: `id` names one of `themes/<id>.json`; without one, the only file
 /// there. Every file there is checked, so a broken theme fails the build even when unused.
 pub fn host_theme(root: &Path, id: Option<&str>) -> Result<Option<LoadedTheme>> {
+    Ok(host_theme_with_file(root, id)?.map(|(_, theme)| theme))
+}
+
+pub(crate) fn host_theme_with_file(
+    root: &Path,
+    id: Option<&str>,
+) -> Result<Option<(PathBuf, LoadedTheme)>> {
     let files = host_files(root);
-    let mut packs = Vec::new();
+    let selected = select_host(&files, id);
+    let mut theme = None;
     let mut faults: Vec<String> = Vec::new();
     for file in &files {
-        let id = name_of(file, Owner::Host);
         if let Some(fault) = refused_id(file) {
             faults.push(fault);
             continue;
         }
         match load_host(file) {
-            Ok(pack) => packs.push((id, pack)),
+            Ok(pack) if matches!(&selected, Ok(Some(path)) if *path == file) => {
+                theme = Some((file.clone(), pack));
+            }
+            Ok(_) => {}
             Err(error) => faults.push(error.to_string()),
         }
     }
     if !faults.is_empty() {
         bail!("{}", faults.join("\n"));
     }
-    let ids = packs
+    selected.map(|_| theme)
+}
+
+fn select_host<'a>(themes: &'a [PathBuf], id: Option<&str>) -> Result<Option<&'a PathBuf>> {
+    let ids = themes
         .iter()
-        .map(|(id, _)| id.as_str())
+        .map(|file| name_of(file, Owner::Host))
         .collect::<Vec<_>>()
         .join(", ");
     match id {
-        Some(id) => packs
-            .into_iter()
-            .find(|(file_id, _)| file_id == id)
-            .map(|(_, pack)| Some(pack))
+        Some(id) => themes
+            .iter()
+            .find(|file| name_of(file, Owner::Host) == id)
+            .map(Some)
             .with_context(|| match ids.is_empty() {
                 true => format!(
                     "lingxia.yaml names theme {id}, but there is no {HOST_THEMES_DIR}/{id}.json"
@@ -448,10 +539,10 @@ pub fn host_theme(root: &Path, id: Option<&str>) -> Result<Option<LoadedTheme>> 
                     format!("lingxia.yaml names theme {id}, but {HOST_THEMES_DIR}/ holds {ids}")
                 }
             }),
-        None if packs.len() > 1 => bail!(
+        None if themes.len() > 1 => bail!(
             "{HOST_THEMES_DIR}/ holds {ids}; name the product's theme with `theme: <id>` in lingxia.yaml"
         ),
-        None => Ok(packs.pop().map(|(_, pack)| pack)),
+        None => Ok(themes.first()),
     }
 }
 

@@ -145,6 +145,10 @@ impl DevServerHandle {
         }
     }
 
+    pub(super) fn runner_theme(&self) -> Result<Option<(PathBuf, crate::theme::LoadedTheme)>> {
+        self.state.load_host_theme()
+    }
+
     pub fn port(&self) -> u16 {
         self.ws_addr.port()
     }
@@ -377,6 +381,23 @@ mod mock_control;
 #[path = "operator_relay.rs"]
 mod operator_relay;
 
+#[derive(Default)]
+struct HostTheme {
+    saved: bool,
+    current: Option<(PathBuf, Arc<crate::theme::LoadedTheme>)>,
+    fault: Option<String>,
+}
+
+impl HostTheme {
+    fn new_fault(&mut self, fault: String) -> Option<&str> {
+        if self.fault.as_ref() == Some(&fault) {
+            return None;
+        }
+        self.fault = Some(fault);
+        self.fault.as_deref()
+    }
+}
+
 pub(crate) struct DevServerState {
     pub(crate) project_root: PathBuf,
     /// This session's builds and the store it serves them from.
@@ -491,10 +512,9 @@ pub(crate) struct DevServerState {
     synced: Mutex<BTreeMap<String, String>>,
     /// What keeps each lxapp's theme from applying, as the terminal already names it.
     theme_faults: Mutex<BTreeMap<String, String>>,
-    /// The host's theme was saved in this session: an app that connects later was built before.
-    host_theme_saved: AtomicBool,
-    /// The fonts of the host's theme as it was last pushed, which the app asks for by name.
-    host_fonts: Mutex<Vec<crate::theme::FontFile>>,
+    host_source: std::sync::OnceLock<Option<super::host_theme::HostSource>>,
+    // Reconnecting pages still need the last good pack while a save is broken.
+    host_theme: Mutex<HostTheme>,
     /// The app did not take the last host theme.
     host_theme_owed: AtomicBool,
     /// `--installed`: the app was not built by this session, so a View that cannot render
@@ -791,8 +811,8 @@ impl DevServerState {
             stale: Mutex::new(std::collections::BTreeSet::new()),
             synced: Mutex::new(BTreeMap::new()),
             theme_faults: Mutex::new(BTreeMap::new()),
-            host_theme_saved: AtomicBool::new(false),
-            host_fonts: Mutex::new(Vec::new()),
+            host_source: std::sync::OnceLock::new(),
+            host_theme: Mutex::new(HostTheme::default()),
             host_theme_owed: AtomicBool::new(false),
             installed_host: AtomicBool::new(false),
             installed_refusal: Mutex::new(None),
@@ -1500,17 +1520,16 @@ impl DevServerState {
         }
     }
 
-    fn lock_host_fonts(&self) -> std::sync::MutexGuard<'_, Vec<crate::theme::FontFile>> {
-        self.host_fonts
+    fn lock_host_theme(&self) -> std::sync::MutexGuard<'_, HostTheme> {
+        self.host_theme
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     /// The font `name` of the host's theme, as long as its file is still the one that was pushed.
     fn host_font(&self, name: &str) -> Option<Vec<u8>> {
-        let font = (self.lock_host_fonts().iter())
-            .find(|font| font.name.as_str() == name)?
-            .clone();
+        let theme = self.lock_host_theme().current.as_ref()?.1.clone();
+        let font = theme.fonts.iter().find(|font| font.name.as_str() == name)?;
         font.read().ok()
     }
 
@@ -1545,63 +1564,67 @@ impl DevServerState {
         refused
     }
 
-    /// A saved host theme (`themes/<id>.json`, or the `--host-theme` file), checked and pushed to
-    /// every open page of an lxapp without its own theme and to the chrome. A failing theme keeps
-    /// the last good one.
-    pub(crate) fn reload_host_theme(&self) {
-        self.host_theme_saved.store(true, Ordering::SeqCst);
-        if let Some(file) = super::host_theme::file() {
-            return self.push_host_theme_file(file);
+    pub(super) fn host_source(&self) -> Result<Option<&super::host_theme::HostSource>> {
+        if let Some(source) = self.host_source.get() {
+            return Ok(source.as_ref());
         }
-        let id = crate::config::LingXiaConfig::load(&self.project_root)
-            .ok()
-            .and_then(|config| {
-                config
-                    .theme
-                    .as_ref()
-                    .and_then(|theme| theme.id())
-                    .map(str::to_owned)
-            });
-        let pack = match crate::theme::host_theme(&self.project_root, id.as_deref()) {
-            Ok(pack) => pack,
-            Err(error) => {
-                eprintln!("  ✗ host theme: {error:#}\n  the last good theme stays");
-                return;
-            }
-        };
-        self.push_host(pack.as_ref(), "host theme");
+        let source = super::host_theme::HostSource::resolve(&self.project_root)?;
+        Ok(self.host_source.get_or_init(|| source).as_ref())
     }
 
-    /// A standalone lxapp's template names the host its apps run in: the Runner takes that
-    /// host's theme as its own, so pages look as they will there. A host project ships its own,
-    /// so its app only lacks one saved since. `--host-theme` comes before both.
-    pub(crate) fn push_host_theme(&self) {
-        if let Some(file) = super::host_theme::file() {
-            return self.push_host_theme_file(file);
+    fn load_host_theme(&self) -> Result<Option<(PathBuf, crate::theme::LoadedTheme)>> {
+        match self.host_source()? {
+            Some(source) => source.load(),
+            None => Ok(None),
         }
-        if self.project_root.join("lingxia.yaml").is_file() {
-            if self.host_theme_saved.load(Ordering::SeqCst) {
-                self.reload_host_theme();
-            }
+    }
+
+    pub(crate) fn reload_host_theme(&self) {
+        self.sync_host_theme(false);
+    }
+
+    pub(crate) fn push_host_theme(&self) {
+        self.sync_host_theme(true);
+    }
+
+    fn sync_host_theme(&self, connecting: bool) {
+        let mut host = self.lock_host_theme();
+        if connecting
+            && !host.saved
+            && super::host_theme::file().is_none()
+            && self
+                .project_root
+                .join(crate::config::HOST_CONFIG_FILE)
+                .is_file()
+        {
+            // A host build already carries its project's theme.
             return;
         }
-        match crate::commands::template_provider::project_host_theme(&self.project_root) {
-            Ok(Some((file, pack))) => self.push_host(
-                Some(&pack),
-                &format!("host theme from the template, {},", file.display()),
-            ),
-            Ok(None) => {}
-            Err(error) => eprintln!("  ✗ host theme from the template: {error:#}"),
+        match self.load_host_theme() {
+            Ok(theme) => {
+                host.fault = None;
+                host.saved |= !connecting;
+                host.current = theme.map(|(path, theme)| (path, Arc::new(theme)));
+            }
+            Err(error) => {
+                if let Some(fault) = host.new_fault(format!("{error:#}")) {
+                    eprintln!("  ✗ host theme: {fault}\n  the last good theme stays");
+                }
+                if !connecting {
+                    return;
+                }
+            }
         }
-    }
-
-    fn push_host_theme_file(&self, file: &Path) {
-        match crate::theme::load_host(file) {
-            Ok(pack) => self.push_host(Some(&pack), &format!("host theme {}", file.display())),
-            Err(error) => eprintln!(
-                "  ✗ host theme {}: {error:#}\n  the last good theme stays",
-                file.display()
-            ),
+        let current = host.current.clone();
+        let saved = host.saved;
+        drop(host);
+        if let Some((file, theme)) = current {
+            self.push_host(
+                Some(&theme),
+                &format!("host theme {}", crate::theme::shown_host(&file)),
+            );
+        } else if saved {
+            self.push_host(None, "host theme");
         }
     }
 
@@ -1622,7 +1645,6 @@ impl DevServerState {
     }
 
     fn push_host(&self, theme: Option<&crate::theme::LoadedTheme>, what: &str) {
-        *self.lock_host_fonts() = theme.map(|theme| theme.fonts.clone()).unwrap_or_default();
         self.push_theme(
             None,
             theme.map(|theme| &theme.pack),
@@ -7270,6 +7292,133 @@ mod tests {
             let served = super::handle_dev_lxapp_http_request(&state, gone).unwrap();
             assert!(served.is_none(), "{gone}");
         }
+    }
+
+    fn watched_theme_save(
+        state: &Arc<DevServerState>,
+        seen: &mpsc::Receiver<String>,
+        file: &std::path::Path,
+        text: &str,
+    ) -> String {
+        use super::super::lxapp_watch::{LxAppWatch, LxAppWatchOptions};
+        let watch = LxAppWatch::spawn(state.clone(), LxAppWatchOptions { release: false })
+            .unwrap()
+            .unwrap();
+        // The acknowledgement comes after the initial watches are installed.
+        let duplicate = WatchRoot {
+            app_id: "demo".into(),
+            path: state.project_root.clone(),
+        };
+        assert!(
+            state
+                .watch_add(duplicate)
+                .unwrap_err()
+                .to_string()
+                .contains("already watched")
+        );
+        std::fs::write(file, text).unwrap();
+        let pushed = seen.recv_timeout(Duration::from_secs(10));
+        state
+            .stop_flag
+            .store(true, std::sync::atomic::Ordering::Release);
+        assert!(watch.join_within(Duration::from_secs(3)));
+        pushed.unwrap()
+    }
+
+    #[test]
+    fn a_runner_watches_the_enclosing_theme_and_pushes_its_base_without_a_restart() {
+        let project = host_project();
+        let app = project.path().join("lxapp");
+        std::fs::write(app.join("lxapp.json"), r#"{"appId":"demo"}"#).unwrap();
+        let themes = project.path().join("themes");
+        std::fs::create_dir_all(themes.join("shared")).unwrap();
+        let base = themes.join("shared/base.json");
+        std::fs::write(&base, r##"{"accent":"#0f766e"}"##).unwrap();
+        std::fs::write(
+            themes.join("ocean.json"),
+            r#"{"extends":"./shared/base.json"}"#,
+        )
+        .unwrap();
+        let state = Arc::new(session(&app, "aaaaaa"));
+        let (seen, tx) = restarting_runtime(&state);
+        state.claim_runtime_sender(tx);
+        assert_eq!(
+            watched_theme_save(&state, &seen, &base, r##"{"accent":"#b6461c"}"##),
+            "lxapp.page.theme host #b6461c"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_template_theme_under_the_state_directory_updates_the_running_pages() {
+        use crate::commands::template_provider::test_support;
+        let project = host_project();
+        let root = dunce::canonicalize(project.path()).unwrap();
+        let app = root.join("lxapp");
+        std::fs::write(app.join("lxapp.json"), r#"{"appId":"demo"}"#).unwrap();
+        let _home = test_support::use_home(&root);
+        test_support::install(&root, &app, &[]);
+        let template = root.join(".lingxia/templates/example");
+        std::fs::write(
+            template.join("lingxia-template.json"),
+            r#"{"name":"example","template":"template","host":{"theme":"ink.json"}}"#,
+        )
+        .unwrap();
+        let file = template.join("ink.json");
+        std::fs::write(&file, r##"{"accent":"#0f766e"}"##).unwrap();
+        let state = Arc::new(session(&app, "aaaaaa"));
+        let (seen, tx) = restarting_runtime(&state);
+        state.claim_runtime_sender(tx);
+        state.push_host_theme();
+        assert_eq!(seen.try_recv().unwrap(), "lxapp.page.theme host #0f766e");
+        assert_eq!(
+            watched_theme_save(&state, &seen, &file, r##"{"accent":"#6d28d9"}"##),
+            "lxapp.page.theme host #6d28d9"
+        );
+    }
+
+    #[test]
+    fn a_runner_reselects_the_host_theme_and_reconnects_to_the_last_good_save() {
+        let project = host_project();
+        let app = project.path().join("lxapp");
+        std::fs::write(app.join("lxapp.json"), r#"{"appId":"demo"}"#).unwrap();
+        let state = Arc::new(session(&app, "aaaaaa"));
+        let (seen, tx) = restarting_runtime(&state);
+        state.claim_runtime_sender(tx);
+        state.push_host_theme();
+        assert!(seen.try_recv().is_err());
+        let themes = project.path().join("themes");
+        std::fs::create_dir(&themes).unwrap();
+        let ocean = themes.join("ocean.json");
+        std::fs::write(&ocean, r##"{"accent":"#0f766e"}"##).unwrap();
+        state.reload_host_theme();
+        assert_eq!(seen.try_recv().unwrap(), "lxapp.page.theme host #0f766e");
+
+        std::fs::write(&ocean, "{").unwrap();
+        state.reload_host_theme();
+        assert!(seen.try_recv().is_err());
+        let named = state.lock_host_theme().fault.clone().unwrap();
+        assert!(named.contains("ocean.json"), "{named}");
+        assert!(state.lock_host_theme().new_fault(named).is_none());
+        state.push_host_theme();
+        assert_eq!(seen.try_recv().unwrap(), "lxapp.page.theme host #0f766e");
+
+        std::fs::write(&ocean, r##"{"accent":"#b6461c"}"##).unwrap();
+        std::fs::write(themes.join("ink.json"), r##"{"accent":"#6d28d9"}"##).unwrap();
+        let config = project.path().join("lingxia.yaml");
+        for (id, color) in [("ink", "#6d28d9"), ("ocean", "#b6461c")] {
+            std::fs::write(&config, format!("{HOST_YAML}theme: {id}\n")).unwrap();
+            state.reload_host_theme();
+            assert_eq!(
+                seen.try_recv().unwrap(),
+                format!("lxapp.page.theme host {color}")
+            );
+            assert!(state.lock_host_theme().fault.is_none());
+        }
+        std::fs::write(&config, HOST_YAML).unwrap();
+        std::fs::remove_dir_all(themes).unwrap();
+        state.reload_host_theme();
+        assert_eq!(seen.try_recv().unwrap(), "lxapp.page.theme host gone");
     }
 
     #[test]

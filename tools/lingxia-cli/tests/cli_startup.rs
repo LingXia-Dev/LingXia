@@ -85,3 +85,33 @@ fn skill_install_links_claude_to_the_shared_copy_and_leaves_the_project_alone() 
         .expect("a command must not pollute JSON output");
     assert!(!canonical.exists());
 }
+
+#[test]
+fn checking_inside_an_lxapp_names_the_host_theme_from_here() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let app = root.join("home");
+    std::fs::create_dir(&app).unwrap();
+    std::fs::create_dir(root.join("themes")).unwrap();
+    std::fs::write(root.join("lingxia.yaml"), "theme: ocean\n").unwrap();
+    std::fs::write(root.join("themes/ocean.json"), "{}").unwrap();
+    std::fs::write(app.join("lxapp.json"), r#"{"appId":"home"}"#).unwrap();
+    std::fs::write(app.join("theme.json"), "{}").unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_lingxia"))
+        .args(["theme", "check"])
+        .current_dir(&app)
+        .env("HOME", root)
+        .env("LINGXIA_HOME", root.join("state"))
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains("theme.json replaces ../themes/ocean.json"),
+        "{stdout}"
+    );
+}

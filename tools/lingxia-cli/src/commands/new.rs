@@ -201,6 +201,9 @@ pub fn execute(
             println!("  cd {}", name);
         }
         println!("  lingxia dev");
+        if let Some(hint) = theme_hint(&target_dir) {
+            println!("  {hint}");
+        }
         println!();
         return Ok(());
     }
@@ -354,8 +357,21 @@ pub fn execute(
         println!("  cd {}", config.name);
     }
     println!("  lingxia dev");
+    if let Some(hint) = theme_hint(&config.target_dir) {
+        println!("  {hint}");
+    }
     println!();
     Ok(())
+}
+
+fn theme_hint(root: &std::path::Path) -> Option<&'static str> {
+    if root.join(crate::config::HOST_CONFIG_FILE).is_file() {
+        Some("Run `lingxia theme new themes/brand.json` to give the app its colors.")
+    } else if root.join(crate::theme::THEME_PATH).is_file() {
+        None
+    } else {
+        Some("Run `lingxia theme new` to give this lxapp its own colors.")
+    }
 }
 
 fn setup_git_repository(project_dir: &std::path::Path, no_git: bool) {

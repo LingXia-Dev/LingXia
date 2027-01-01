@@ -44,6 +44,8 @@ mod macos;
 mod runner;
 mod windows;
 
+pub(crate) use runner::runner_theme;
+
 const RUNNER_DEV_WS_URL_ENV: &str = "LINGXIA_DEV_WS_URL";
 const BACKGROUND_CHILD_ENV: &str = "LINGXIA_DEV_BACKGROUND_CHILD";
 /// Set on a desktop app a `--background` session launches: it shows its window without taking focus.
@@ -799,6 +801,9 @@ pub fn execute(mut options: DevExecuteOptions) -> Result<()> {
         false,
         options.installed.is_none(),
     )?;
+    for line in crate::theme::replacement_notes(&project_root, &config, host_theme::file()) {
+        eprintln!("{line}");
+    }
 
     // Inject requested provider crate(s); guard restores on drop after serving
     // stops (ctrlc-driven graceful return).

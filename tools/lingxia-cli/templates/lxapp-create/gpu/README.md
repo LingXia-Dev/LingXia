@@ -1,8 +1,8 @@
 # __APP_DISPLAY_NAME__
 
 A LingXia lxapp: each page is Logic (`pages/*/index.ts`) and a GPU View (`pages/*/index.tsx`).
-Views are built from Liuli (`@liulidesign/core`) parts, coloured by
-`theme.json`, and worded from `i18n/en.json`.
+Views use `@liulidesign/core` components and text from `i18n/en.json`.
+Pages follow the app's theme. Run `lingxia theme new` to give this lxapp its own colors.
 
 ```bash
 lingxia ui search date range        # find a part by what the user sees
