@@ -7,7 +7,7 @@ mod font_tests;
 mod fonts;
 #[cfg(test)]
 mod preference_tests;
-mod preview;
+pub(crate) mod preview;
 #[cfg(test)]
 #[path = "../../../crates/lingxia-view/tests/support/font.rs"]
 pub(crate) mod test_font;
@@ -47,7 +47,7 @@ pub fn write_schema(root: &Path) -> Result<()> {
 
 #[derive(Subcommand, Debug)]
 pub enum ThemeCommand {
-    /// Start a theme file from one color; LingXia computes the rest
+    /// Start a theme file from one color
     New {
         /// The file to write: an lxapp's `theme.json`, or an app's `themes/<id>.json`
         file: Option<PathBuf>,
@@ -63,8 +63,17 @@ pub enum ThemeCommand {
         /// Defaults to the lxapp's effective theme, or all `themes/*.json` and local lxapp `theme.json` files from `resources.bundles` in a host project
         file: Option<PathBuf>,
     },
-    /// Run the current lxapp in the Runner under its theme, one key per look: light, dark and both high-contrast looks
-    Preview,
+    /// Preview a live theme sample or save all four looks with `--shots DIR`
+    #[command(
+        after_help = "Press 1–4 to pick a look, Space or Enter to cycle, q to quit.\nUse `lingxia dev` to see your own pages."
+    )]
+    Preview {
+        /// Theme file. Defaults to the app or lxapp theme here, a local theme.json, or LingXia's own
+        file: Option<PathBuf>,
+        /// Save light.png, dark.png, high-contrast-light.png and high-contrast-dark.png, then exit
+        #[arg(long, value_name = "DIR")]
+        shots: Option<PathBuf>,
+    },
 }
 
 pub fn run(command: ThemeCommand) -> Result<()> {
@@ -88,7 +97,7 @@ pub fn run(command: ThemeCommand) -> Result<()> {
             new(&file, accent.as_deref(), extends.as_deref())
         }
         ThemeCommand::Check { file } => check(Path::new("."), file),
-        ThemeCommand::Preview => preview::run(),
+        ThemeCommand::Preview { file, shots } => preview::run(file, shots),
     }
 }
 

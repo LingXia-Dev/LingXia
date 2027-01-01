@@ -1,0 +1,61 @@
+import { packageText } from '@lingxia/view';
+
+const copy = {
+  workspace: ['Print desk', '印务工作台'],
+  overview: ['Overview', '概览'],
+  details: ['Print run', '印刷设置'],
+  notes: ['Updates', '动态'],
+  title: ['Spring catalog', '春季图册'],
+  edition: ['Issue 03', '第 03 期'],
+  process: ['Offset', '胶印'],
+  format: ['A4', 'A4'],
+  review: ['In review', '审核中'],
+  intro: ['The press is booked for Friday. ', '已预约周五开印。'],
+  link: ['Read updates', '查看动态'],
+  progress: ['36 of 48 pages approved', '48 页中已定稿 36 页'],
+  start: ['Mon', '周一'],
+  middle: ['Tue', '周二'],
+  end: ['Today', '今天'],
+  files: ['Proofs', '校样'],
+  cover: ['Cover', '封面'],
+  inside: ['Inside pages', '内页'],
+  index: ['Index', '索引'],
+  ready: ['Approved', '已通过'],
+  waiting: ['Pending', '待审核'],
+  team: ['Production chat', '制作讨论'],
+  question: ['Can we keep the matte cover?', '封面能保留哑光效果吗？'],
+  answer: ['Yes, the paper is reserved for us.', '可以，纸张已经预留好了。'],
+  stock: ['Cover stock', '封面用纸'],
+  matte: ['Matte, 250 gsm', '哑光纸，250 克'],
+  copies: ['Copies', '印数'],
+  blocked: ['On hold', '暂缓开印'],
+  error: ['Order at least 100 copies.', '至少印 100 册。'],
+  ink: ['Ink coverage', '油墨覆盖率'],
+  double: ['Print on both sides', '双面印刷'],
+  proof: ['Send a paper proof', '寄送纸质校样'],
+  save: ['Save draft', '保存草稿'],
+  saved: ['Saved', '已保存'],
+  reset: ['Reset', '重置'],
+  submit: ['Print', '开印'],
+  started: ['Run started', '已开印'],
+  neutral: ['Files received at 10:24', '10:24 收到文件'],
+  info: ['Proofs arrive Thursday', '校样周四送达'],
+  success: ['Cover approved', '封面审核通过'],
+  warning: ['Index due by noon', '请在中午前提交索引'],
+  danger: ['Missing photo on page 42', '第 42 页缺少照片'],
+  remove: ['Discard this draft?', '放弃这份草稿？'],
+  consequence: ['Your team keeps the approved proofs.', '团队仍可查看已通过的校样。'],
+  keep: ['Keep', '保留'],
+  discard: ['Discard', '放弃'],
+  reopen: ['Discard draft', '放弃草稿'],
+} as const;
+
+const catalog = (column: 0 | 1) =>
+  Object.fromEntries(Object.entries(copy).map(([key, pair]) => [key, () => pair[column]]));
+const words = {
+  source: 'en-US',
+  languages: { 'en-US': catalog(0), 'zh-CN': catalog(1) },
+  formatter: () => null,
+};
+
+export const word = (key: keyof typeof copy) => packageText(words, key);

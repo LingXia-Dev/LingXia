@@ -580,7 +580,7 @@ In a host project, it checks `lxapp/` and the host's platform wiring.")]
         command: I18nCommand,
     },
 
-    /// An lxapp's theme: start one, check its contrast, preview it
+    /// Create, check and preview host and lxapp themes
     Theme {
         #[command(subcommand)]
         command: theme::ThemeCommand,

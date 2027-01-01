@@ -130,6 +130,7 @@ pub(super) fn execute_runner_dev(
     target: RunnerDevTarget,
     options: DevExecuteOptions,
     stop_requested: Arc<AtomicBool>,
+    mut preview: Option<crate::theme::preview::Preview>,
 ) -> Result<()> {
     let runner_host = LxAppRunnerHost::detect()?;
     let runner_env = options
@@ -168,16 +169,18 @@ pub(super) fn execute_runner_dev(
     let runner_slot = RunnerSlot::new(&session_root, broker_instance());
     runner_slot.refuse_if_owned()?;
 
-    println!();
-    let mode = match &target {
-        RunnerDevTarget::LxApp(_) => "LxApp",
-        RunnerDevTarget::Web(_) => "Web",
-    };
-    println!(
-        "{}",
-        format!("Development Mode: {mode} -> Runner").bold().cyan()
-    );
-    println!();
+    if preview.is_none() {
+        println!();
+        let mode = match &target {
+            RunnerDevTarget::LxApp(_) => "LxApp",
+            RunnerDevTarget::Web(_) => "Web",
+        };
+        println!(
+            "{}",
+            format!("Development Mode: {mode} -> Runner").bold().cyan()
+        );
+        println!();
+    }
 
     let content_root = match &target {
         RunnerDevTarget::LxApp(path) => path.as_path(),
@@ -196,14 +199,24 @@ pub(super) fn execute_runner_dev(
     let session = server.session().clone();
 
     let run_result = (|| -> Result<()> {
+        if let Some(sample) = &mut preview {
+            server.set_runner_source(sample.source.take())?;
+            // The default phone would show only the first section in a screenshot.
+            let device = "LINGXIA_RUNNER_DEVICE";
+            if env::var_os(device).is_none() && !launch_env.iter().any(|(name, _)| name == device) {
+                launch_env.push((device.into(), "desktop-1280".into()));
+            }
+        }
         // What the Runner loads: this session's build, or a built bundle as it is.
         let mut runnable = None;
         if let RunnerDevTarget::LxApp(lxapp_path) = &target {
             if crate::lxapp::is_built_bundle_dir(lxapp_path) {
-                println!(
-                    "{}",
-                    "Step 1/2: Built lxapp bundle detected — build skipped.".bold()
-                );
+                if preview.is_none() {
+                    println!(
+                        "{}",
+                        "Step 1/2: Built lxapp bundle detected — build skipped.".bold()
+                    );
+                }
                 runnable = Some(lxapp_path.clone());
             } else {
                 println!("{}", "Step 1/2: Building lxapp...".bold());
@@ -238,8 +251,10 @@ pub(super) fn execute_runner_dev(
             content,
         )?;
 
-        println!();
-        println!("{}", "Step 2/2: Launching Runner...".bold());
+        if preview.is_none() {
+            println!();
+            println!("{}", "Step 2/2: Launching Runner...".bold());
+        }
         // The websocket can connect after the first page has drawn.
         if let RunnerDevTarget::LxApp(path) = &target
             && let Some((file, theme)) = server.runner_theme()?
@@ -255,6 +270,16 @@ pub(super) fn execute_runner_dev(
                 "LINGXIA_RUNNER_THEME".to_owned(),
                 path.to_string_lossy().into_owned(),
             ));
+        }
+        // Windows already puts --state-root inside the temporary project.
+        let mut instances = Vec::new();
+        if preview.is_some() && runner_host == LxAppRunnerHost::MacOs {
+            for root in [dirs::data_dir(), dirs::cache_dir()] {
+                instances.push(preview_instance(
+                    &root.context("missing Runner data directory")?,
+                    &runner_slot.data_instance,
+                )?);
+            }
         }
         let mut runner = match (&runner_host, &target) {
             (LxAppRunnerHost::MacOs, RunnerDevTarget::LxApp(path)) => launch_runner_for_lxapp(
@@ -297,11 +322,25 @@ pub(super) fn execute_runner_dev(
             )?,
         };
 
-        print_dev_banner("LxApp Runner", "Ctrl+C or close Runner", &[]);
+        if preview.is_none() {
+            print_dev_banner("LxApp Runner", "Ctrl+C or close Runner", &[]);
+        }
         if matches!(&target, RunnerDevTarget::LxApp(_)) {
             server.watch_lxapps(options.release);
         }
 
+        if let Some(sample) = preview {
+            let result = sample.drive(
+                || Ok(!stop_requested.load(Ordering::Acquire) && runner.try_wait()?.is_none()),
+                || server.runtime_connected(),
+                |method, params| server.request(method, params),
+            );
+            runner.finish_preview()?;
+            for instance in instances {
+                instance.close()?;
+            }
+            return result;
+        }
         wait_for_runner_or_interrupt(&mut runner, stop_requested)?;
         Ok(())
     })();
@@ -316,6 +355,16 @@ pub(super) fn execute_runner_dev(
             Err(run_err)
         }
     }
+}
+
+fn preview_instance(root: &Path, instance: &str) -> Result<tempfile::TempDir> {
+    let parent = root.join("app.lingxia.runner/instances");
+    fs::create_dir_all(&parent)?;
+    // Claim exactly the name passed to the Runner. Never adopt an existing directory.
+    Ok(tempfile::Builder::new()
+        .prefix(instance)
+        .rand_bytes(0)
+        .tempdir_in(parent)?)
 }
 
 pub(super) fn is_standalone_lxapp_project(project_root: &Path) -> bool {
@@ -1094,6 +1143,28 @@ impl RunnerProcess {
         }
     }
 
+    fn finish_preview(&mut self) -> Result<()> {
+        if self.try_wait()?.is_some() {
+            return Ok(());
+        }
+        // A LaunchServices handoff can leave a second process after the child exits.
+        let handed_off = match self {
+            Self::MacOsApp {
+                pid_file, child, ..
+            } => runner_pid_to_end(pid_file, true).filter(|pid| *pid as u32 != child.id()),
+            _ => None,
+        };
+        if let Err(error) = self.terminate()
+            && self.try_wait()?.is_none()
+        {
+            return Err(error);
+        }
+        while handed_off.is_some_and(pid_alive) || self.try_wait()?.is_none() {
+            thread::sleep(Duration::from_millis(10));
+        }
+        Ok(())
+    }
+
     fn terminate(&mut self) -> Result<()> {
         match self {
             RunnerProcess::Child(child) => terminate_child(child, "LingXia Runner"),
@@ -1712,6 +1783,22 @@ mod tests {
     use crate::config::HOST_CONFIG_FILE;
     use std::fs;
     use tempfile::tempdir;
+
+    #[test]
+    fn preview_only_removes_the_exact_instance_it_created() {
+        let root = tempfile::tempdir().unwrap();
+        let name = "theme-preview-a1-work";
+        let instance = super::preview_instance(root.path(), name).unwrap();
+        let parent = root.path().join("app.lingxia.runner/instances");
+        assert_eq!(instance.path(), parent.join(name));
+        let other = parent.join("theme-preview-a1-work-2");
+        std::fs::create_dir(&other).unwrap();
+        assert!(super::preview_instance(root.path(), name).is_err());
+        std::fs::write(instance.path().join("state"), "data").unwrap();
+        drop(instance);
+        assert!(!parent.join(name).exists());
+        assert!(other.is_dir());
+    }
 
     #[test]
     fn another_instances_live_session_is_found_for_stop() {
