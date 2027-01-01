@@ -7,7 +7,7 @@ use lingxia_view_windows::lingxia_view::session::host::{
     Failure, LogicPort, RecoveryMessage, StaleMark,
 };
 use lingxia_view_windows::lingxia_view::session::lifecycle::ConnectionTicket;
-use lingxia_view_windows::{Dispatcher, FileSource, Page, Scheme, Shell};
+use lingxia_view_windows::{Dispatcher, FileSource, Page, Scheme, Shell, TabCapsule};
 use lingxia_webview::WebTag;
 use lingxia_webview::platform::windows::{
     ParentRetirement, ParkOutcome, WindowsNativeContent, WindowsPreferredColorScheme,
@@ -474,6 +474,18 @@ impl Shell for Bridge {
                 ))
             });
         [navigation, tabs]
+    }
+    fn tab_capsule(&self, token: i64) -> Option<TabCapsule> {
+        let [_, tabs] = self.bars(token);
+        let page = gpu_page::page_of(token).filter(|_| tabs)?;
+        let layout = lingxia_windows_contract::current_window_layout(page.webtag().key());
+        let capsule = lingxia_windows_contract::windows_chrome_renderer()?.tab_capsule(&layout)?;
+        Some(TabCapsule {
+            size: capsule.size,
+            bottom_gap: capsule.bottom_gap,
+            reach: capsule.reach,
+            selected: capsule.selected,
+        })
     }
     fn window_top_inset(&self, token: i64) -> f32 {
         let Some(page) = gpu_page::page_of(token) else {

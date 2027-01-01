@@ -1,7 +1,7 @@
 //! The Windows adapter for the GPU View host: one [`Page`] per content window. A page lives on
 //! the thread that made it, which must pump messages; every [`Page`] method runs there.
 #![cfg(windows)]
-use lingxia_view::platform::DeviceFacts;
+use lingxia_view::platform::{ChromeShape, DeviceFacts};
 #[cfg(feature = "gpu")]
 use lingxia_view::renderer::render_thread as render;
 use lingxia_view::session::host::{Failure, ViewHost, ViewWorker};
@@ -143,6 +143,11 @@ pub trait Shell: Send + Sync + 'static {
         let _ = token;
         [false, false]
     }
+    /// The capsule that bar floats as on a simulated phone.
+    fn tab_capsule(&self, token: i64) -> Option<TabCapsule> {
+        let _ = token;
+        None
+    }
     /// Whether the user can get at the page in `window`; false behind a page that covers its
     /// whole window.
     fn within_reach(&self, window: isize) -> bool {
@@ -272,6 +277,49 @@ pub struct Simulation {
     pub hinge: Option<serde_json::Value>,
 }
 
+/// A tab bar floating over the page, centred on the simulated screen, in the device's points.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TabCapsule {
+    pub size: [f32; 2],
+    /// From the capsule to the screen's bottom edge.
+    pub bottom_gap: f32,
+    /// What the page pads by to clear it.
+    pub reach: f32,
+    /// The selected cell in the capsule: left, top, width, height.
+    pub selected: Option<[f32; 4]>,
+}
+
+impl TabCapsule {
+    /// What a page draws the material of, when it is `page_height` high, starts `left` points into
+    /// the screen and ends at its bottom edge. Under a dialog the bar is off the page: without a
+    /// shape it would draw a strip.
+    fn shape(
+        &self,
+        screen_width: f32,
+        left: f32,
+        page_height: f32,
+        under_dialog: bool,
+        scale: f32,
+    ) -> ChromeShape {
+        let [width, height] = self.size;
+        let top = if under_dialog {
+            page_height + height
+        } else {
+            page_height - self.bottom_gap - height
+        };
+        let rect = [(screen_width - width) / 2.0 - left, top, width, height];
+        ChromeShape {
+            rect: rect.map(|v| v * scale),
+            radius: height / 2.0 * scale,
+            lens: self.selected.map(|cell| cell.map(|v| v * scale)),
+            solid: false,
+        }
+    }
+}
+
+#[cfg(feature = "hot-swap")]
+pub use lingxia_view::renderer::glass_gate::SimulatedDevice;
+
 static SIMULATION: Mutex<Option<Simulation>> = Mutex::new(None);
 
 /// Where a page's window sits on the simulated screen, in device points.
@@ -397,6 +445,27 @@ pub fn set_simulation(simulation: Option<Simulation>) {
         }
         *current = simulation;
     }
+    report_simulated();
+}
+
+/// The hardware the simulated device has, which decides whether its pages show glass; `None` is
+/// this computer. Only a dev build can be told.
+#[cfg(feature = "hot-swap")]
+static SIMULATED_DEVICE: Mutex<Option<SimulatedDevice>> = Mutex::new(None);
+
+#[cfg(feature = "hot-swap")]
+pub fn set_simulated_device(device: Option<SimulatedDevice>) {
+    {
+        let mut current = SIMULATED_DEVICE.lock().unwrap_or_else(|p| p.into_inner());
+        if *current == device {
+            return;
+        }
+        *current = device;
+    }
+    report_simulated();
+}
+
+fn report_simulated() {
     let pages = PAGES.lock().unwrap_or_else(|p| p.into_inner()).clone();
     for Live {
         hwnd, dispatcher, ..
@@ -1114,6 +1183,8 @@ impl Page {
             composition::commit(self.hwnd);
             self.host.redraw();
         }
+        // A page whose window became the frame is told of its bars only here.
+        self.report();
     }
 
     pub fn bring_to_front(&self) {
@@ -1217,6 +1288,15 @@ impl Page {
             return;
         }
         composition::set_window_size(self.hwnd, window_width, window_height);
+        #[cfg(feature = "hot-swap")]
+        {
+            let device = SIMULATED_DEVICE
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .clone();
+            self.host
+                .simulate_device(device.as_ref().filter(|_| !self.ignores_simulation.get()));
+        }
         let simulated = self.effective_simulation();
         let placement = simulated.as_ref().and_then(|s| self.screen_placement(s));
         let shown = self.shown_scale();
@@ -1233,6 +1313,11 @@ impl Page {
         let on_edge = |insets: [f32; 4]| -> [f32; 4] {
             std::array::from_fn(|i| if edges[i] { insets[i] } else { 0.0 })
         };
+        let capsule = simulated.as_ref().filter(|_| edges[2]).and_then(|s| {
+            let adapter = self.host.adapter();
+            Some((s, adapter.shell.tab_capsule(adapter.token)?))
+        });
+        let modal = self.host.adapter().modal.load(Ordering::Relaxed);
         let text_scale = simulated
             .as_ref()
             .filter(|s| s.text_scale != 1.0)
@@ -1265,7 +1350,11 @@ impl Page {
                             0.0
                         },
                         0.0,
-                        if tabs { s.tab_bar_reach } else { 0.0 },
+                        match capsule {
+                            Some((_, capsule)) => capsule.reach,
+                            None if tabs => s.tab_bar_reach,
+                            None => 0.0,
+                        },
                         0.0,
                     ])
                     .map(|v| v * scale)
@@ -1288,7 +1377,12 @@ impl Page {
                     None => Some(hinge.clone()),
                 }
             }),
-            tab_bar: None,
+            tab_bar: capsule.map(|(s, capsule)| {
+                let left = placement.map_or(0.0, |p| p.origin[0]);
+                // The window's rounding makes the page up to two points taller than the device.
+                let page_height = height as f32 / scale;
+                capsule.shape(s.viewport[0], left, page_height, modal, scale)
+            }),
         };
         // A simulated device lays out at its own pixels; frames draw at the window's.
         let raster = simulated
@@ -1776,7 +1870,7 @@ mod corner_tests {
 
 #[cfg(test)]
 mod placement_tests {
-    use super::ScreenPlacement;
+    use super::{ScreenPlacement, TabCapsule};
     use serde_json::json;
 
     // An unfolded 784 x 868 pt fold shown at 1.5 px per point.
@@ -1806,6 +1900,41 @@ mod placement_tests {
             ScreenPlacement::new([1179.0, 2556.0], [0.0, 0.0, 1179.0, 2556.0], VIEWPORT),
             None
         );
+    }
+
+    #[test]
+    fn a_page_learns_a_floating_tab_bar_in_its_own_pixels() {
+        let capsule = TabCapsule {
+            size: [360.0, 64.0],
+            bottom_gap: 21.0,
+            reach: 85.0,
+            selected: Some([92.0, 4.0, 88.0, 56.0]),
+        };
+        let shape = capsule.shape(393.0, 0.0, 842.0, false, 2.0);
+        assert_eq!(shape.rect, [33.0, 1514.0, 720.0, 128.0]);
+        assert_eq!(shape.radius, 64.0);
+        assert_eq!(shape.lens, Some([184.0, 8.0, 176.0, 112.0]));
+    }
+
+    #[test]
+    fn a_floating_tab_bar_is_off_a_page_under_a_dialog_whatever_the_window_rounds_to() {
+        let capsule = TabCapsule {
+            size: [360.0, 64.0],
+            bottom_gap: 21.0,
+            reach: 85.0,
+            selected: None,
+        };
+        // An iPhone 15 Pro at 1.5 px per point: the page comes out taller than its 852 points.
+        let page = ScreenPlacement::new([589.0, 1278.0], [0.0, 0.0, 589.0, 1278.0], [393.0, 852.0])
+            .unwrap();
+        let height = page.size[1];
+        assert!(height > 852.0);
+        let bottom = |under_dialog| {
+            let [_, top, _, tall] = capsule.shape(393.0, 0.0, height, under_dialog, 1.0).rect;
+            (top, top + tall)
+        };
+        assert_eq!(bottom(false).1, height - 21.0);
+        assert!(bottom(true).0 > height);
     }
 
     #[test]

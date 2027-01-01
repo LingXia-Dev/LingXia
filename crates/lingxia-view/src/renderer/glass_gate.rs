@@ -16,25 +16,30 @@ use crate::scene::glass::GlassTier;
 use std::sync::{Condvar, Mutex, MutexGuard, OnceLock};
 
 #[derive(Clone, Debug, Default, PartialEq)]
-struct Phone {
+#[cfg_attr(
+    any(feature = "dev", test),
+    derive(serde::Deserialize),
+    serde(default, deny_unknown_fields, rename_all = "camelCase")
+)]
+pub struct Phone {
     /// The Android API level the phone shipped with, not the one it runs. HarmonyOS has none;
     /// its own grade (`deviceInfo.performanceClass`) calls a Mali-G610 of four cores high.
-    shipped: Option<u32>,
+    launch_api: Option<u32>,
     gpu: String,
     vulkan: (u32, u32),
     /// Shader cores, which only Mali reports.
-    cores: Option<u32>,
+    gpu_cores: Option<u32>,
 }
 
 impl Phone {
     fn affords_glass(&self) -> bool {
-        self.shipped.is_none_or(|api| api >= 33) && self.vulkan >= (1, 3) && self.large_gpu()
+        self.launch_api.is_none_or(|api| api >= 33) && self.vulkan >= (1, 3) && self.large_gpu()
     }
 
     fn large_gpu(&self) -> bool {
         let name = self.gpu.to_ascii_lowercase();
-        if let Some(cores) = self.cores {
-            return cores >= 10;
+        if let Some(gpu_cores) = self.gpu_cores {
+            return gpu_cores >= 10;
         }
         if name.contains("adreno") {
             // The first digit is the generation, the second its class: 730, 740, 830. The third
@@ -51,7 +56,7 @@ impl Phone {
 
 /// Whether an iPhone or iPad affords glass, by its `hw.machine`: iPhone 11 (A13) scrolls a page of
 /// glass at 60, and an iPad has twice the pixels, so A14 there. A simulator names the Mac's chip.
-#[cfg(any(target_os = "ios", test))]
+#[cfg(any(target_os = "ios", feature = "dev", test))]
 fn apple_affords_glass(machine: &str) -> bool {
     let from = |family: &str, least: u32| {
         machine.strip_prefix(family).map(|model| {
@@ -65,6 +70,31 @@ fn apple_affords_glass(machine: &str) -> bool {
     from("iPhone", 12)
         .or_else(|| from("iPad", 13))
         .unwrap_or(matches!(machine, "arm64" | "x86_64"))
+}
+
+/// A device a dev host shows pages in, by what its model list says of the hardware. One that says
+/// nothing shows no glass, as such a phone does.
+#[cfg(any(feature = "dev", test))]
+#[derive(Clone, Debug, PartialEq, serde::Deserialize)]
+#[serde(untagged)]
+pub enum SimulatedDevice {
+    Apple { machine: String },
+    Phone(Phone),
+}
+
+#[cfg(any(feature = "dev", test))]
+impl SimulatedDevice {
+    pub(crate) fn look(&self) -> GlassTier {
+        let affords = match self {
+            Self::Apple { machine } => apple_affords_glass(machine),
+            Self::Phone(phone) => phone.affords_glass(),
+        };
+        if affords {
+            GlassTier::Liquid
+        } else {
+            GlassTier::Solid
+        }
+    }
 }
 
 #[cfg(target_os = "ios")]
@@ -173,12 +203,12 @@ fn judged_look() -> GlassTier {
 #[cfg(all(feature = "gpu", any(target_os = "android", target_env = "ohos")))]
 pub(crate) fn judge(adapter: &wgpu::Adapter) {
     let info = adapter.get_info();
-    let (vulkan, cores) = vulkan(adapter).unwrap_or_default();
+    let (vulkan, gpu_cores) = vulkan(adapter).unwrap_or_default();
     let phone = Phone {
-        shipped: shipped(),
+        launch_api: launch_api(),
         gpu: info.name.clone(),
         vulkan,
-        cores,
+        gpu_cores,
     };
     let affords = info.device_type != wgpu::DeviceType::Cpu && phone.affords_glass();
     settle(&info, affords, &phone);
@@ -255,7 +285,7 @@ fn vulkan(adapter: &wgpu::Adapter) -> Option<((u32, u32), Option<u32>)> {
             vk::api_version_minor(version),
         );
         let mut builtins = vk::PhysicalDeviceShaderCoreBuiltinsPropertiesARM::default();
-        let cores = (version >= (1, 1)
+        let gpu_cores = (version >= (1, 1)
             && capabilities.supports_extension(ash::arm::shader_core_builtins::NAME))
         .then(|| {
             let mut properties = vk::PhysicalDeviceProperties2::default().push_next(&mut builtins);
@@ -264,12 +294,12 @@ fn vulkan(adapter: &wgpu::Adapter) -> Option<((u32, u32), Option<u32>)> {
                 .get_physical_device_properties2(hal.raw_physical_device(), &mut properties);
             builtins.shader_core_count
         });
-        Some((version, cores))
+        Some((version, gpu_cores))
     }
 }
 
 #[cfg(target_os = "android")]
-fn shipped() -> Option<u32> {
+fn launch_api() -> Option<u32> {
     unsafe extern "C" {
         fn __system_property_get(
             name: *const std::ffi::c_char,
@@ -291,7 +321,7 @@ fn shipped() -> Option<u32> {
 }
 
 #[cfg(target_env = "ohos")]
-fn shipped() -> Option<u32> {
+fn launch_api() -> Option<u32> {
     None
 }
 
@@ -342,12 +372,12 @@ pub(crate) fn scrolled(smooth: bool) {
 mod tests {
     use super::*;
 
-    fn android(gpu: &str, shipped: u32, vulkan: (u32, u32), cores: Option<u32>) -> bool {
+    fn android(gpu: &str, launch_api: u32, vulkan: (u32, u32), gpu_cores: Option<u32>) -> bool {
         Phone {
-            shipped: Some(shipped),
+            launch_api: Some(launch_api),
             gpu: gpu.into(),
             vulkan,
-            cores,
+            gpu_cores,
         }
         .affords_glass()
     }
@@ -391,6 +421,73 @@ mod tests {
         }
     }
 
+    #[test]
+    fn every_runner_device_shows_glass_or_not() {
+        let runner: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../tools/lingxia-runner/devices.json"
+        ))
+        .unwrap();
+        let looks: Vec<_> = runner["devices"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| {
+                let hardware = entry.get("hardware").map(|hardware| {
+                    let device: SimulatedDevice = serde_json::from_value(hardware.clone()).unwrap();
+                    device.look() == GlassTier::Liquid
+                });
+                (entry["id"].as_str().unwrap(), hardware)
+            })
+            .collect();
+        assert_eq!(
+            looks,
+            [
+                ("iphone-13-mini", Some(true)),
+                ("iphone-13-pro", Some(true)),
+                ("iphone-15-pro", Some(true)),
+                ("iphone-11", Some(true)),
+                ("iphone-15-pro-max", Some(true)),
+                ("huawei-nova-13", Some(false)),
+                ("iphone-duo", Some(true)),
+                ("huawei-mate-x5", Some(false)),
+                ("huawei-mate-xt", Some(false)),
+                ("ipad", Some(false)),
+                ("ipad-pro-12-9", Some(true)),
+                // A desktop shape shows what the computer does.
+                ("desktop-1280", None),
+                ("desktop-1440", None),
+                ("desktop-1920", None),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_simulated_device_is_judged_as_the_real_one() {
+        for (entry, look) in [
+            (r#"{"machine": "iPhone16,1"}"#, GlassTier::Liquid),
+            (r#"{"machine": "iPhone11,8"}"#, GlassTier::Solid),
+            (r#"{"machine": "iPad7,5"}"#, GlassTier::Solid),
+            (r#"{"machine": "iPad14,5"}"#, GlassTier::Liquid),
+            (
+                r#"{"gpu": "Mali-G610", "vulkan": [1, 3], "gpuCores": 4}"#,
+                GlassTier::Solid,
+            ),
+            (
+                r#"{"gpu": "Adreno (TM) 740", "vulkan": [1, 3], "launchApi": 33}"#,
+                GlassTier::Liquid,
+            ),
+            (
+                r#"{"gpu": "Adreno (TM) 740", "vulkan": [1, 3], "launchApi": 32}"#,
+                GlassTier::Solid,
+            ),
+            ("{}", GlassTier::Solid),
+        ] {
+            let device: SimulatedDevice = serde_json::from_str(entry).unwrap();
+            assert_eq!(device.look(), look, "{entry}");
+        }
+        assert!(serde_json::from_str::<SimulatedDevice>(r#"{"glass": true}"#).is_err());
+    }
+
     #[cfg(feature = "gpu")]
     #[test]
     fn a_computer_needs_a_discrete_gpu() {
@@ -403,12 +500,12 @@ mod tests {
 
     #[test]
     fn a_harmony_device_goes_by_its_gpu() {
-        let phone = |gpu: &str, cores| {
+        let phone = |gpu: &str, gpu_cores| {
             Phone {
-                shipped: None,
+                launch_api: None,
                 gpu: gpu.into(),
                 vulkan: (1, 3),
-                cores,
+                gpu_cores,
             }
             .affords_glass()
         };

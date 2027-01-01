@@ -921,13 +921,17 @@ impl<A: PlatformAdapter> Inner<A> {
         // A tab bar floating over the page takes the page theme's material, under an open dialog
         // and the HUD.
         let surface_color = session.renderer.palette.role(lingxia_theme::Role::Surface);
-        let glass_lock = self.main().host_environment.glass_lock();
+        let (glass_lock, held_glass) = {
+            let main = self.main();
+            let host = &main.host_environment;
+            (host.glass_lock(), host.held_glass())
+        };
         // The first look can wait for the GPU to open: never with the UI thread's lock held.
         let on_cpu = self.adapter.on_cpu();
         let flatten_glass = on_cpu || !crate::scene::composite::fits_frames(width, height, 2);
-        let cap = match glass_lock {
+        let cap = match held_glass {
             _ if on_cpu => crate::scene::glass::GlassTier::Solid,
-            Some(lock) => lock,
+            Some((tier, _)) => tier,
             None => crate::renderer::glass_gate::look(),
         };
         // Retained transitions can still carry a lens from before a preference change.
@@ -947,10 +951,8 @@ impl<A: PlatformAdapter> Inner<A> {
                 "accessibility"
             } else if session.renderer.palette.solid_glass() {
                 "theme"
-            } else if glass_lock.is_some() {
-                "test"
             } else {
-                "device"
+                held_glass.map_or("device", |(_, by)| by)
             }
         });
         session.set_shows_glass(cap != solid);
@@ -1089,9 +1091,10 @@ impl<A: PlatformAdapter> Inner<A> {
                         (applied.tier.is_some_and(|tier| tier != solid)).then(|| self.redrawer());
                     crate::renderer::beneath::watch(overlay, redraw);
                 }
-                adaptive_glass = applied.eligible && !reduced && applied.tier != Some(solid);
-                adaptive_bar_glass =
-                    (host.eligible || band) && !reduced && host.tier != Some(solid);
+                // A tier held from outside says nothing of the device's own.
+                let own = !reduced && held_glass.is_none();
+                adaptive_glass = applied.eligible && own && applied.tier != Some(solid);
+                adaptive_bar_glass = (host.eligible || band) && own && host.tier != Some(solid);
                 has_glass = (applied.dynamic || host.dynamic) && !static_glass;
                 if has_glass {
                     lights = super::glass::Lights::collect(&display.commands)?;
@@ -1892,8 +1895,7 @@ impl<A: PlatformAdapter> Inner<A> {
             main.telemetry.presented(now, &snapshot, &timing);
             // A covered window's frames count: they complete on the refresh tick, unpresented.
             if main.visible && main.reveal.counts_frames() {
-                // A locked tier says nothing of the device's own.
-                if !timing.held && main.host_environment.glass_lock().is_none() {
+                if !timing.held {
                     let backlog = main.drawn.as_ref().map_or(Duration::ZERO, |drawn| {
                         super::glass::gpu_backlog(drawn, pacing.interval)
                     });

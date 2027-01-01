@@ -12,7 +12,7 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::core::w;
 
-const TEXT_MASK_SCALE: i32 = 4;
+pub(crate) const TEXT_MASK_SCALE: i32 = 4;
 
 #[derive(Clone, Copy)]
 enum TextComposite {
@@ -20,6 +20,41 @@ enum TextComposite {
     FillTransparent,
     /// Src-over onto an already-premultiplied destination.
     Over,
+}
+
+/// Runs `paint` on a memory surface and the pixels behind it.
+#[cfg(all(test, feature = "shell-chrome"))]
+pub(crate) fn with_test_surface<T>(
+    width: i32,
+    height: i32,
+    paint: impl FnOnce(HDC, &mut [u32]) -> T,
+) -> T {
+    let info = BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER {
+            biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: width,
+            biHeight: -height,
+            biPlanes: 1,
+            biBitCount: 32,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    // SAFETY: the DC and its bitmap outlive `paint`, and the bitmap holds `width × height` pixels.
+    unsafe {
+        let hdc = CreateCompatibleDC(None);
+        let mut bits = std::ptr::null_mut();
+        let bitmap = CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut bits, None, 0).unwrap();
+        let before = SelectObject(hdc, HGDIOBJ(bitmap.0));
+        let painted = paint(
+            hdc,
+            std::slice::from_raw_parts_mut(bits.cast::<u32>(), (width * height) as usize),
+        );
+        SelectObject(hdc, before);
+        let _ = DeleteObject(HGDIOBJ(bitmap.0));
+        let _ = DeleteDC(hdc);
+        painted
+    }
 }
 
 /// Draws text into a 4x white grayscale mask, downsamples its coverage, and

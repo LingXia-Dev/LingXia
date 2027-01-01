@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+@_spi(Runner) import lingxia
 
 private struct RunnerDevicesManifest: Decodable {
     let `default`: String
@@ -90,12 +91,31 @@ public enum RunnerDeviceOrientation: String, Equatable, Hashable, CaseIterable, 
     }
 }
 
+/// What a device's entry knows of its hardware, in the core's own terms.
+public struct DeviceHardware: Equatable, Hashable, Codable, Sendable {
+    /// Apple's `hw.machine`.
+    let machine: String?
+    let gpu: String?
+    let vulkan: [Int]?
+    /// Shader cores, which only Mali reports.
+    let gpuCores: Int?
+    /// The Android API level it shipped with.
+    let launchApi: Int?
+
+    var json: String? {
+        (try? JSONEncoder().encode(self)).flatMap { String(data: $0, encoding: .utf8) }
+    }
+}
+
 /// Predefined device sizes for Runner window sizing.
 public struct MobileDeviceSize: Equatable, Hashable, Decodable, Sendable {
     public let id: String
     public let group: String
     public let browserProfile: RunnerBrowserProfile
     public let name: String
+    /// What its pages are judged by for glass; nil for a desktop shape, which shows what this
+    /// Mac does.
+    public let hardware: DeviceHardware?
     public let width: CGFloat
     public let height: CGFloat
     /// The device's pixels per point: what a GPU page renders at.
@@ -122,6 +142,7 @@ public struct MobileDeviceSize: Equatable, Hashable, Decodable, Sendable {
         case group
         case browserProfile
         case name
+        case hardware
         case width
         case height
         case pixelRatio
@@ -217,6 +238,7 @@ public struct MobileDeviceSize: Equatable, Hashable, Decodable, Sendable {
             group: group,
             browserProfile: browserProfile,
             name: name,
+            hardware: hardware,
             width: posture.width,
             height: posture.height,
             pixelRatio: pixelRatio,
@@ -303,6 +325,7 @@ public struct MobileDeviceSize: Equatable, Hashable, Decodable, Sendable {
             group: group,
             browserProfile: browserProfile,
             name: name,
+            hardware: hardware,
             width: targetWidth,
             height: targetHeight,
             pixelRatio: pixelRatio,
@@ -327,6 +350,7 @@ public struct MobileDeviceSize: Equatable, Hashable, Decodable, Sendable {
             group: group,
             browserProfile: browserProfile,
             name: name,
+            hardware: hardware,
             // Round the size-bearing dimensions together so the frame lands on
             // whole pixels (radii are cosmetic curves — leave them exact).
             width: (width * scale).rounded(),
@@ -376,6 +400,22 @@ public struct MobileDeviceSize: Equatable, Hashable, Decodable, Sendable {
 
     /// The tab bar's reach above the screen's bottom edge, as the page measures it.
     public var tabBarReach: CGFloat { tabBarLift + tabBarHeight + tabBarGrowth }
+
+    /// Device points from a floating tab bar to the screen's bottom edge, as the device's host
+    /// places it (`TabBarMetrics`, `TabBar.ets`).
+    @MainActor public var floatingTabBarGap: CGFloat {
+        let bottom = safeArea.bottom
+        return switch chrome?.host {
+        case "harmony": max(12, bottom - 6)
+        default: LingxiaRunnerSPI.Tabs.floatingGap(safeBottom: bottom)
+        }
+    }
+
+    /// What the page pads by under a floating tab bar. The HarmonyOS host keeps 12 points above its own.
+    @MainActor public var floatingTabBarReach: CGFloat {
+        let margin: CGFloat = chrome?.host == "harmony" ? 12 : 0
+        return margin + LingxiaRunnerSPI.Tabs.floatingHeight + floatingTabBarGap
+    }
 
     /// The skin draws the system bar along the bottom edge itself: on Android and HarmonyOS
     /// phones; an iPhone's home indicator is left to the page.

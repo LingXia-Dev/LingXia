@@ -214,6 +214,14 @@ enum RunnerSupport {
             LingxiaRunnerSPI.Tabs.setCompact(view, compact: compact)
         }
 
+        static func floats(_ config: RunnerTabBarConfig?) -> Bool {
+            config.map { LingxiaRunnerSPI.Tabs.floats($0) } ?? false
+        }
+
+        static func setPhone(_ view: NSView?, screenWidth: CGFloat, gap: CGFloat, page: NSView?) {
+            LingxiaRunnerSPI.Tabs.setPhone(view, screenWidth: screenWidth, gap: gap, page: page)
+        }
+
         static func setDisplayScale(_ view: NSView?, scale: CGFloat) {
             LingxiaRunnerSPI.Tabs.setDisplayScale(view, scale: scale)
         }

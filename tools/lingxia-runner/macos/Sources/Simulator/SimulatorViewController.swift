@@ -121,7 +121,8 @@ public class SimulatorViewController: NSViewController, WKNavigationDelegate {
 
     /// Window points between the screen's bottom edge and the host's tab bar.
     private func tabBarLift() -> CGFloat {
-        simulatedDevice.tabBarLift * displayScale
+        // A floating bar's view runs to the edge, with the gap inside it.
+        RunnerSupport.TabBar.floats(tabBarConfig) ? 0 : simulatedDevice.tabBarLift * displayScale
     }
 
     /// Draws the bottom system bar of a device whose host does not cover it with its own, and
@@ -205,7 +206,9 @@ public class SimulatorViewController: NSViewController, WKNavigationDelegate {
     private func setupTabBarConstraints(tabBar: NSView, config: RunnerTabBarConfig) {
         // The device's host bar, as the page is told it, drawn at the skin's fit.
         let device = simulatedDevice
-        let dimension = device.chrome == nil
+        let dimension = RunnerSupport.TabBar.floats(config)
+            ? (LingxiaRunnerSPI.Tabs.floatingHeight + device.floatingTabBarGap) * displayScale
+            : device.chrome == nil
             ? CGFloat(config.dimension) * displayScale
             : (device.tabBarHeight + device.tabBarGrowth) * displayScale
         NSLayoutConstraint.deactivate(tabBarConstraints)
@@ -276,6 +279,7 @@ public class SimulatorViewController: NSViewController, WKNavigationDelegate {
         if let tabBar,
            let config,
            config.is_visible,
+           !RunnerSupport.TabBar.floats(config),
            !RunnerSupport.TabBar.isTransparent(config.background_color) {
             switch config.position {
             case 0: // bottom
@@ -342,6 +346,7 @@ public class SimulatorViewController: NSViewController, WKNavigationDelegate {
             compact: !simulatedDevice.hasRegularShortSide
         )
         RunnerSupport.TabBar.setDisplayScale(tabBarView, scale: displayScale)
+        floatTabBar()
 
         if let tabBar = tabBarView {
             view.addSubview(tabBar, positioned: .above, relativeTo: nil)
@@ -411,6 +416,7 @@ public class SimulatorViewController: NSViewController, WKNavigationDelegate {
     /// The emulated phone's viewport, safe area and host bars, from the preset in the device's
     /// points: what that device's host gives a page, whatever screen or fit the skin is drawn at.
     private func simulateGpuPhone() {
+        defer { floatTabBar() }
         guard let page = activeGpuView, view.bounds.width > 0 else { return }
         let device = simulatedDevice
         let safe = device.safeArea
@@ -424,7 +430,7 @@ public class SimulatorViewController: NSViewController, WKNavigationDelegate {
         // A dialog hides the bar but the page keeps its padding, as an iOS page raised over its bars does.
         if tabBarView != nil, let config = tabBarConfig,
            config.is_visible, config.position == 0 {
-            chromeBottom = device.tabBarReach
+            chromeBottom = RunnerSupport.TabBar.floats(config) ? device.floatingTabBarReach : device.tabBarReach
         }
         LingxiaRunnerSPI.GpuPage.simulate(
             page,
@@ -433,6 +439,21 @@ public class SimulatorViewController: NSViewController, WKNavigationDelegate {
             chromeTop: chromeTop,
             chromeBottom: chromeBottom
         )
+    }
+
+    /// Gives the bar the phone it floats on and the GPU page it floats over.
+    private func floatTabBar() {
+        let device = simulatedDevice
+        RunnerSupport.TabBar.setPhone(
+            tabBarView, screenWidth: device.width, gap: device.floatingTabBarGap, page: activeGpuView)
+    }
+
+    /// How far the floating bar covers a WebView page from below, in device points: a GPU page
+    /// learns the host's margin above it too.
+    func floatingTabBarInset(for appId: String) -> Double? {
+        guard appId == self.appId, let config = tabBarConfig, config.is_visible,
+              RunnerSupport.TabBar.floats(config) else { return nil }
+        return Double(LingxiaRunnerSPI.Tabs.floatingHeight + simulatedDevice.floatingTabBarGap)
     }
 
     /// While a dialog is open the bars sit under it and take no clicks, as on a phone.
@@ -474,6 +495,7 @@ public class SimulatorViewController: NSViewController, WKNavigationDelegate {
         RunnerSupport.WebView.removeCurrentFromSuperview()
         LingxiaRunnerSPI.GpuPage.detachAll(in: view)
         activeGpuView = nil
+        floatTabBar()
         setTopLayer(false)
         RunnerSupport.WebView.attachLxApp(webView, to: webViewContainer)
         // Scale WebView pages with the phone skin so CSS pixels match the device's viewport.

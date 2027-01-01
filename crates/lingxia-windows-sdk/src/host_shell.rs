@@ -133,6 +133,15 @@ impl WindowsShell for SdkShell {
         None
     }
 
+    fn floating_tab_bar_inset(&self, appid: &str) -> Option<f64> {
+        let _ = appid;
+        #[cfg(all(feature = "device-frame", feature = "shell-chrome"))]
+        if self.chrome() {
+            return crate::shell::tab_capsule_cover(appid);
+        }
+        None
+    }
+
     fn activate_main(&self, appid: &str, newly_shown: bool) {
         #[cfg(feature = "runtime")]
         if crate::tray_icon::restore_popover(appid) {

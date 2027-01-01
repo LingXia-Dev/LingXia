@@ -1,3 +1,27 @@
+import CoreGraphics
+
+/// The list a capsule's "more" opens.
+enum PopoverMetrics {
+    static let cornerRadius: CGFloat = 24
+    static let padding: CGFloat = 4
+    static let rowHeight: CGFloat = 48
+    static let pillInset: CGFloat = 4
+    static let gap: CGFloat = 8
+    static let maxWidth: CGFloat = 240
+    static let iconSize: CGFloat = 24
+    static let iconLabelSpacing: CGFloat = 12
+    static let rowInset: CGFloat = 16
+    /// Between the list and the screen's far edge.
+    static let screenMargin: CGFloat = 8
+
+    static func contentHeight(rows: Int) -> CGFloat { 2 * padding + CGFloat(rows) * rowHeight }
+
+    /// The list over a bar that leaves `room` above it; what does not fit scrolls.
+    static func height(rows: Int, room: CGFloat) -> CGFloat {
+        max(0, min(contentHeight(rows: rows), room - gap - screenMargin))
+    }
+}
+
 #if os(iOS)
 import UIKit
 
@@ -26,15 +50,6 @@ final class LxAppTabBarOverflowPanel: UIView {
         let pill: UIColor
         let surface: UIColor
         let hairline: UIColor
-    }
-
-    private enum PopoverMetrics {
-        static let cornerRadius: CGFloat = 24
-        static let padding: CGFloat = 4
-        static let rowHeight: CGFloat = 48
-        static let pillInset: CGFloat = 4
-        static let gap: CGFloat = 8
-        static let maxWidth: CGFloat = 240
     }
 
     private let panel = UIView()
@@ -612,8 +627,12 @@ final class LxAppTabBarOverflowPanel: NSView {
     private let indices: [Int]
     private var config: TabBar
     private var paintRows: [(TabBar) -> Void] = []
+    private var inkRows: [(PhoneTabInk) -> Void] = []
+    private weak var currentRow: NSView?
     private let appId: String
     private let displayScale: CGFloat
+    /// A simulated phone's capsule opens the phone's list over its "more" instead of the grid.
+    private var popover: (capsule: PhoneTabCapsule, ink: PhoneTabInk)?
     private let onPick: (Int) -> Void
     private let onDismiss: () -> Void
     private var didDismiss = false
@@ -625,6 +644,7 @@ final class LxAppTabBarOverflowPanel: NSView {
         selectedIndex: Int,
         appId: String,
         displayScale: CGFloat = 1,
+        popover: (capsule: PhoneTabCapsule, ink: PhoneTabInk)? = nil,
         onPick: @escaping (Int) -> Void,
         onDismiss: @escaping () -> Void
     ) {
@@ -632,6 +652,7 @@ final class LxAppTabBarOverflowPanel: NSView {
         self.config = config
         self.appId = appId
         self.displayScale = min(1, max(0.4, displayScale))
+        self.popover = popover
         self.onPick = onPick
         self.onDismiss = onDismiss
         super.init(frame: .zero)
@@ -663,6 +684,8 @@ final class LxAppTabBarOverflowPanel: NSView {
         paintPlate()
     }
 
+    var capsule: PhoneTabCapsule? { popover?.capsule }
+
     /// - Parameters:
     ///   - host: the window content view, so the overlay paints above WKWebView.
     ///   - anchor: the tab strip; the card sits just above it.
@@ -673,11 +696,12 @@ final class LxAppTabBarOverflowPanel: NSView {
         // The window-level overlay bypasses the simulated screen's own mask.
         layer?.masksToBounds = true
         paintPlate()
+        let gap = popover == nil ? Metrics.bottomGap : PopoverMetrics.gap
         let bottom = plate.bottomAnchor.constraint(
             equalTo: anchor.topAnchor,
-            constant: -scaled(Metrics.bottomGap)
+            constant: -scaled(gap)
         )
-        NSLayoutConstraint.activate([
+        NSLayoutConstraint.activate(plateEdges(over: anchor) + [
             topAnchor.constraint(equalTo: screen.topAnchor),
             leadingAnchor.constraint(equalTo: screen.leadingAnchor),
             trailingAnchor.constraint(equalTo: screen.trailingAnchor),
@@ -686,30 +710,67 @@ final class LxAppTabBarOverflowPanel: NSView {
             scrim.leadingAnchor.constraint(equalTo: leadingAnchor),
             scrim.trailingAnchor.constraint(equalTo: trailingAnchor),
             scrim.bottomAnchor.constraint(equalTo: bottomAnchor),
-            plate.leadingAnchor.constraint(
-                equalTo: anchor.leadingAnchor,
-                constant: scaled(Metrics.horizontalInset)
-            ),
-            plate.trailingAnchor.constraint(
-                equalTo: anchor.trailingAnchor,
-                constant: -scaled(Metrics.horizontalInset)
-            ),
             bottom
         ])
 
         layoutSubtreeIfNeeded()
+        if popover != nil {
+            let height = PopoverMetrics.height(rows: indices.count, room: bounds.height / displayScale)
+            plate.heightAnchor.constraint(equalToConstant: scaled(height)).isActive = true
+            layoutSubtreeIfNeeded()
+            if let currentRow {
+                currentRow.scrollToVisible(
+                    currentRow.bounds.insetBy(dx: 0, dy: -scaled(PopoverMetrics.padding)))
+            }
+        }
         bottom.constant = plate.frame.height
         layoutSubtreeIfNeeded()
         NSAnimationContext.runAnimationGroup { context in
             context.duration = Metrics.enterDuration
             context.allowsImplicitAnimation = true
-            bottom.animator().constant = -scaled(Metrics.bottomGap)
+            bottom.animator().constant = -scaled(gap)
             layoutSubtreeIfNeeded()
         }
     }
 
+    private func plateEdges(over anchor: NSView) -> [NSLayoutConstraint] {
+        guard let capsule = popover?.capsule else {
+            return [
+                plate.leadingAnchor.constraint(
+                    equalTo: anchor.leadingAnchor,
+                    constant: scaled(Metrics.horizontalInset)
+                ),
+                plate.trailingAnchor.constraint(
+                    equalTo: anchor.trailingAnchor,
+                    constant: -scaled(Metrics.horizontalInset)
+                )
+            ]
+        }
+        // Over "more", within the capsule's width.
+        let width = Self.width(over: capsule)
+        let room = (capsule.size.width - width) / 2
+        let offset = capsule.frame(ofSlot: capsule.fold).midX - capsule.size.width / 2
+        return [
+            plate.widthAnchor.constraint(equalToConstant: scaled(width)),
+            plate.centerXAnchor.constraint(
+                equalTo: anchor.centerXAnchor, constant: scaled(min(room, max(-room, offset))))
+        ]
+    }
+
+    private static func width(over capsule: PhoneTabCapsule) -> CGFloat {
+        min(capsule.size.width, PopoverMetrics.maxWidth)
+    }
+
     func dismissPanel() {
         finishDismiss()
+    }
+
+    func restyle(ink: PhoneTabInk) {
+        popover?.ink = ink
+        paintPlate()
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            inkRows.forEach { $0(ink) }
+        }
     }
 
     func restyle(config: TabBar) {
@@ -719,11 +780,12 @@ final class LxAppTabBarOverflowPanel: NSView {
     }
 
     func paintPlate() {
-        let color: NSColor = TabBarHelper.isTransparent(config.background_color)
+        let color: NSColor = popover?.ink.surface ?? (TabBarHelper.isTransparent(config.background_color)
             ? WebViewManager.overflowPanelColor(appId: appId)
-            : PlatformColor(argb: config.background_color)
+            : PlatformColor(argb: config.background_color))
         effectiveAppearance.performAsCurrentDrawingAppearance {
             plate.layer?.backgroundColor = color.cgColor
+            plate.layer?.borderColor = popover?.ink.hairline.cgColor
         }
     }
 
@@ -745,7 +807,8 @@ final class LxAppTabBarOverflowPanel: NSView {
     private func buildPlate(items: [TabBarItem], selectedIndex: Int) {
         plate.translatesAutoresizingMaskIntoConstraints = false
         plate.wantsLayer = true
-        plate.layer?.cornerRadius = scaled(Metrics.cornerRadius)
+        plate.layer?.cornerRadius = scaled(popover == nil ? Metrics.cornerRadius : PopoverMetrics.cornerRadius)
+        plate.layer?.borderWidth = popover == nil ? 0 : 0.5
         plate.layer?.masksToBounds = false
         plate.layer?.shadowColor = NSColor.black.cgColor
         plate.layer?.shadowOpacity = 0.16
@@ -756,13 +819,19 @@ final class LxAppTabBarOverflowPanel: NSView {
 
         let rows = NSView()
         rows.translatesAutoresizingMaskIntoConstraints = false
-        plate.addSubview(rows)
+        let board: NSView = popover.map { buildBoard(over: $0.capsule) } ?? plate
+        board.addSubview(rows)
+        let padding = popover == nil ? Metrics.panelPadding : PopoverMetrics.padding
 
         // NSStackView's gravity areas can shrink these rows to their fitting
         // width. Pin every row to the plate so short rows keep all five slots.
         var previousRow: NSView?
-        for chunk in indices.chunked(into: Metrics.columns) {
-            let row = buildRow(chunk, items: items, selectedIndex: selectedIndex)
+        for chunk in indices.chunked(into: popover == nil ? Metrics.columns : 1) {
+            let row = popover.map { popover in
+                buildPopoverRow(
+                    index: chunk[0], item: items[chunk[0]],
+                    selected: items[chunk[0]].cachedIndex == selectedIndex, popover: popover)
+            } ?? buildRow(chunk, items: items, selectedIndex: selectedIndex)
             rows.addSubview(row)
             NSLayoutConstraint.activate([
                 row.leadingAnchor.constraint(equalTo: rows.leadingAnchor),
@@ -772,22 +841,130 @@ final class LxAppTabBarOverflowPanel: NSView {
             previousRow = row
         }
         previousRow?.bottomAnchor.constraint(equalTo: rows.bottomAnchor).isActive = true
+        if let popover { inkRows.forEach { $0(popover.ink) } }
 
         NSLayoutConstraint.activate([
-            rows.topAnchor.constraint(equalTo: plate.topAnchor, constant: scaled(Metrics.panelPadding)),
+            rows.topAnchor.constraint(equalTo: board.topAnchor, constant: scaled(padding)),
             rows.leadingAnchor.constraint(
-                equalTo: plate.leadingAnchor,
-                constant: scaled(Metrics.panelPadding)
+                equalTo: board.leadingAnchor,
+                constant: scaled(padding)
             ),
             rows.trailingAnchor.constraint(
-                equalTo: plate.trailingAnchor,
-                constant: -scaled(Metrics.panelPadding)
+                equalTo: board.trailingAnchor,
+                constant: -scaled(padding)
             ),
             rows.bottomAnchor.constraint(
-                equalTo: plate.bottomAnchor,
-                constant: -scaled(Metrics.panelPadding)
+                equalTo: board.bottomAnchor,
+                constant: -scaled(padding)
             )
         ])
+    }
+
+    /// What the phone's list lies on: it scrolls in the plate, clipped to its corners.
+    private func buildBoard(over capsule: PhoneTabCapsule) -> NSView {
+        let scroll = NSScrollView()
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.scrollerStyle = .overlay
+        scroll.wantsLayer = true
+        scroll.layer?.cornerRadius = scaled(PopoverMetrics.cornerRadius)
+        scroll.layer?.masksToBounds = true
+        let board = OverflowBoardView(frame: NSRect(
+            x: 0, y: 0, width: scaled(Self.width(over: capsule)),
+            height: scaled(PopoverMetrics.contentHeight(rows: indices.count))))
+        scroll.documentView = board
+        plate.addSubview(scroll)
+        NSLayoutConstraint.activate([
+            scroll.topAnchor.constraint(equalTo: plate.topAnchor),
+            scroll.bottomAnchor.constraint(equalTo: plate.bottomAnchor),
+            scroll.leadingAnchor.constraint(equalTo: plate.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: plate.trailingAnchor)
+        ])
+        return board
+    }
+
+    private func buildPopoverRow(
+        index: Int, item: TabBarItem, selected: Bool, popover: (capsule: PhoneTabCapsule, ink: PhoneTabInk)
+    ) -> NSView {
+        let row = OverflowCellView()
+        row.translatesAutoresizingMaskIntoConstraints = false
+        row.setAccessibilityElement(true)
+        row.setAccessibilityRole(.button)
+        row.setAccessibilityLabel(
+            [item.spokenName, tabItemBadge(appId: appId, position: index)].compactMap { $0 }.joined(separator: ", "))
+        row.setAccessibilitySelected(selected)
+        row.onPick = { [weak self] in
+            guard let self else { return }
+            self.onPick(item.cachedIndex)
+            self.finishDismiss()
+        }
+        if selected {
+            currentRow = row
+            let pill = NSView()
+            pill.translatesAutoresizingMaskIntoConstraints = false
+            pill.wantsLayer = true
+            inkRows.append { pill.layer?.backgroundColor = $0.pill.cgColor }
+            pill.layer?.cornerRadius = scaled(PopoverMetrics.rowHeight / 2 - PopoverMetrics.pillInset)
+            row.addSubview(pill)
+            NSLayoutConstraint.activate([
+                pill.topAnchor.constraint(equalTo: row.topAnchor, constant: scaled(PopoverMetrics.pillInset)),
+                pill.bottomAnchor.constraint(equalTo: row.bottomAnchor, constant: -scaled(PopoverMetrics.pillInset)),
+                pill.leadingAnchor.constraint(equalTo: row.leadingAnchor),
+                pill.trailingAnchor.constraint(equalTo: row.trailingAnchor)
+            ])
+        }
+
+        var parts: [NSView] = []
+        let path = item.cachedIconPath
+        if !path.isEmpty, let image = findIcon(path: path) {
+            let icon = NSImageView()
+            icon.translatesAutoresizingMaskIntoConstraints = false
+            icon.imageScaling = .scaleProportionallyUpOrDown
+            icon.image = image
+            if TabBarHelper.isTemplateIcon(path) {
+                inkRows.append { icon.contentTintColor = selected ? $0.selected : $0.normal }
+            }
+            NSLayoutConstraint.activate([
+                icon.widthAnchor.constraint(equalToConstant: scaled(PopoverMetrics.iconSize)),
+                icon.heightAnchor.constraint(equalToConstant: scaled(PopoverMetrics.iconSize))
+            ])
+            parts.append(icon)
+        }
+        let label = NSTextField(labelWithString: item.cachedText.isEmpty ? tabItemMonogram(item) : item.cachedText)
+        label.font = NSFont.systemFont(ofSize: scaled(15), weight: selected ? .semibold : .medium)
+        inkRows.append { label.textColor = selected ? $0.selected : $0.normal }
+        label.lineBreakMode = .byTruncatingTail
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        parts.append(label)
+        if let badge = tabItemBadge(appId: appId, position: index) {
+            parts.append(badgeLabel(badge))
+        } else if getTabBarItem(appId, Int32(index))?.has_red_dot == true {
+            parts.append(redDot())
+        }
+
+        // Mirrored by hand: the display language decides, not the Mac's.
+        let mirrored = popover.capsule.rightToLeft
+        let stack = NSStackView(views: mirrored ? parts.reversed() : parts)
+        stack.userInterfaceLayoutDirection = .leftToRight
+        stack.orientation = .horizontal
+        stack.alignment = .centerY
+        stack.spacing = scaled(PopoverMetrics.iconLabelSpacing)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        row.addSubview(stack)
+        let inset = scaled(PopoverMetrics.rowInset)
+        NSLayoutConstraint.activate([
+            row.heightAnchor.constraint(equalToConstant: scaled(PopoverMetrics.rowHeight)),
+            stack.centerYAnchor.constraint(equalTo: row.centerYAnchor),
+            mirrored
+                ? stack.rightAnchor.constraint(equalTo: row.rightAnchor, constant: -inset)
+                : stack.leftAnchor.constraint(equalTo: row.leftAnchor, constant: inset),
+            mirrored
+                ? stack.leftAnchor.constraint(greaterThanOrEqualTo: row.leftAnchor, constant: inset)
+                : stack.rightAnchor.constraint(lessThanOrEqualTo: row.rightAnchor, constant: -inset)
+        ])
+        return row
     }
 
     private func buildRow(
@@ -942,6 +1119,16 @@ final class LxAppTabBarOverflowPanel: NSView {
     }
 
     private func loadIcon(path: String) -> NSImage? {
+        if let image = findIcon(path: path) { return image }
+        guard !path.hasPrefix("SF:") else { return nil }
+        let size = scaled(Metrics.iconSize)
+        let fallback = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)
+        fallback?.isTemplate = true
+        fallback?.size = NSSize(width: size, height: size)
+        return fallback
+    }
+
+    private func findIcon(path: String) -> NSImage? {
         let size = scaled(Metrics.iconSize)
         if path.hasPrefix("SF:") {
             let image = NSImage(
@@ -962,10 +1149,7 @@ final class LxAppTabBarOverflowPanel: NSView {
         if let image = TabBarHelper.tabIconImage(contentsOfFile: fullPath) {
             return TabBarHelper.appKitIcon(image, path: fullPath, size: size)
         }
-        let fallback = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)
-        fallback?.isTemplate = true
-        fallback?.size = NSSize(width: size, height: size)
-        return fallback
+        return nil
     }
 
     private func addMarker(_ marker: NSView, to container: NSView, inset: CGFloat) {
@@ -1028,6 +1212,11 @@ final class LxAppTabBarOverflowPanel: NSView {
 private class OverflowHitView: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseDown(with event: NSEvent) {}
+}
+
+/// Top down, so the list opens at its first row.
+private final class OverflowBoardView: OverflowHitView {
+    override var isFlipped: Bool { true }
 }
 
 private final class OverflowScrimView: OverflowHitView {

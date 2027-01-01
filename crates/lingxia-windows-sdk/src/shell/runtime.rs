@@ -2456,6 +2456,7 @@ fn build_self_browser_tab_bar_layout() -> Option<WindowsShellTabBarLayout> {
         rail_expand_disabled: resolved_shell_size_class(None) == SizeClass::Compact,
         tab_rail: false,
         floating: false,
+        capsule: None,
         items_api_hidden: false,
         items_collapsed: false,
         footer_action_height: 0,
@@ -2987,7 +2988,7 @@ fn build_tab_bars(
     let frame_tab_bar = owner_window.and_then(device_frame_tab_bar);
     let dimension = match position {
         WindowsShellTabBarPosition::Bottom => frame_tab_bar
-            .map(|(band, growth)| band + growth)
+            .map(|(band, growth, _)| band + growth)
             .unwrap_or_else(|| crate::dpi::px(BOTTOM_TABBAR_CONTENT_HEIGHT)),
         WindowsShellTabBarPosition::Left | WindowsShellTabBarPosition::Right => {
             persisted_expanded_sidebar_width()
@@ -2997,6 +2998,41 @@ fn build_tab_bars(
         position,
         WindowsShellTabBarPosition::Left | WindowsShellTabBarPosition::Right
     );
+    let overflow_start_index = tabbar
+        .as_ref()
+        .map(|tabbar| tabbar.compact_overflow_slot_index())
+        .unwrap_or(-1);
+    let tabbar_background_transparent = tabbar.as_ref().is_some_and(|tabbar| {
+        tabbar.presentation == lxapp::page_chrome::TabBarPresentation::Immersive
+    });
+    let capsule = owner_window
+        .filter(|_| tabbar_background_transparent && !desktop_sidebar)
+        .and_then(device_frame_tab_capsule)
+        .map(|screen| {
+            let dark = app
+                .current_page()
+                .map_or_else(
+                    |_| app.appearance_state().resolved,
+                    |page| app.appearance_of(&page),
+                )
+                .is_dark();
+            let mut capsule = super::chrome::WindowsShellTabCapsule::new(
+                screen,
+                items.len(),
+                overflow_start_index,
+                lxapp::display_right_to_left(),
+                dark,
+            );
+            capsule.more_open = owner_window
+                .is_some_and(|window| crate::window_host::tabbar_overflow_open(window, &app.appid));
+            capsule
+        });
+    let dimension = capsule.map_or(dimension, |capsule| capsule.strip_pixels());
+    let capsule_role = |role: lingxia_theme::Role| {
+        capsule
+            .map(|capsule| lxapp::theme::app_role(&app.appid, role, capsule.is_dark()).0)
+            .map(|[r, g, b, _]| u32::from_be_bytes([0, r, g, b]))
+    };
     // A touch host's tabs leave the sidebar: they float at the bottom, where
     // the phone had them, and an app rail switches between several mains.
     let touch_host = owner_window
@@ -3019,9 +3055,6 @@ fn build_tab_bars(
     // The desktop sidebar is product chrome on the shell palette; the mobile bar takes the
     // roles of the lxapp's theme.
     let resolved_style = app.resolved_tabbar_style();
-    let tabbar_background_transparent = tabbar.as_ref().is_some_and(|tabbar| {
-        tabbar.presentation == lxapp::page_chrome::TabBarPresentation::Immersive
-    });
     let items_api_hidden = desktop_sidebar
         && tabbar.as_ref().is_some_and(|tabbar| {
             tabbar.visibility == lxapp::page_chrome::TabBarVisibilityPreference::Hidden
@@ -3038,9 +3071,7 @@ fn build_tab_bars(
         position,
         dimension,
         item_offset: match (position, frame_tab_bar) {
-            (WindowsShellTabBarPosition::Bottom, Some((band, _))) => {
-                ((band - crate::dpi::px(BOTTOM_TABBAR_CONTENT_HEIGHT)) / 2).max(0)
-            }
+            (WindowsShellTabBarPosition::Bottom, Some((_, _, offset))) => offset,
             _ => 0,
         },
         app_name: this_item.map(surface_switcher_title).unwrap_or_else(|| {
@@ -3072,6 +3103,7 @@ fn build_tab_bars(
         rail_expand_disabled: size_class == SizeClass::Compact,
         tab_rail: false,
         floating: false,
+        capsule,
         items_api_hidden,
         items_collapsed: items_api_hidden || items_ui_state.items_collapsed,
         footer_action_height: if desktop_sidebar {
@@ -3084,8 +3116,8 @@ fn build_tab_bars(
         color: if desktop_sidebar {
             super::style::shell_palette().text_muted
         } else {
-            resolved_style
-                .map(|style| style.foreground_color.rgba() >> 8)
+            capsule_role(lingxia_theme::Role::Text)
+                .or_else(|| resolved_style.map(|style| style.foreground_color.rgba() >> 8))
                 .unwrap_or(0x666666)
         },
         selected_color: if desktop_sidebar {
@@ -3100,20 +3132,19 @@ fn build_tab_bars(
         background_color: resolved_style
             .and_then(|style| style.background_color)
             .map(|color| color.rgba() >> 8)
+            .or_else(|| capsule_role(lingxia_theme::Role::Surface))
             .unwrap_or(0),
         paint_items_background: false,
         background_transparent: tabbar_background_transparent,
         border_color: resolved_style
             .and_then(|style| style.divider_color)
             .map(|color| color.rgba() >> 8)
+            .or_else(|| capsule_role(lingxia_theme::Role::Line))
             .unwrap_or(0),
         // A detail page keeps the lxapp group selected but clears every child
         // selection; group and tabbar-item selection are independent levels.
         selected_index: current_tab_index.map(|index| index as i32).unwrap_or(-1),
-        overflow_start_index: tabbar
-            .as_ref()
-            .map(|tabbar| tabbar.compact_overflow_slot_index())
-            .unwrap_or(-1),
+        overflow_start_index,
         items,
         auxiliary_items,
         show_auxiliary_add,
@@ -3135,7 +3166,7 @@ fn build_tab_bars(
             crate::dpi::px(TAB_COLUMN_WIDTH)
         } else {
             frame_tab_bar
-                .map(|(band, growth)| band + growth)
+                .map(|(band, growth, _)| band + growth)
                 .unwrap_or(0)
                 .max(crate::dpi::px(FLOATING_TAB_STRIP_MIN_HEIGHT))
         },
@@ -5850,7 +5881,16 @@ fn dismiss_owner_tabbar_overflow(appid: &str) {
     }
 }
 
-/// Presents the compact strip's folded items in an in-frame grid sheet.
+/// How much of a WebView page of `appid` a simulated phone's floating tab bar covers from below,
+/// in points. A GPU page learns the host's margin above it too.
+#[cfg(feature = "device-frame")]
+pub(crate) fn tab_capsule_cover(appid: &str) -> Option<f64> {
+    let screen = device_frame_tab_capsule(owner_window_handle(appid)?)?;
+    Some(f64::from(screen.strip_height()))
+}
+
+/// Presents the compact strip's folded items: a simulated phone's capsule lists them over "more",
+/// any other strip in an in-frame grid sheet.
 fn show_tabbar_overflow(appid: &str) {
     let Some(app) = lxapp::try_get(appid) else {
         return;
@@ -7499,13 +7539,34 @@ fn device_frame_status_bar_height(window: isize) -> i32 {
 }
 
 #[cfg(feature = "device-frame")]
-/// The simulated host's tab bar: its items' band and the strip below them.
-fn device_frame_tab_bar(window: isize) -> Option<(i32, i32)> {
-    crate::device_frame::device_frame_tab_bar(window).map(|bar| (bar.height, bar.growth))
+/// The simulated host's tab bar: its items' band, the strip below them, and how far its items
+/// stand from the band's top. All at the frame's scale: this thread's may be another.
+fn device_frame_tab_bar(window: isize) -> Option<(i32, i32, i32)> {
+    let (bar, scale) = crate::device_frame::device_frame_tab_bar(window)?;
+    let items = (f64::from(BOTTOM_TABBAR_CONTENT_HEIGHT) * scale).round() as i32;
+    Some((bar.height, bar.growth, ((bar.height - items) / 2).max(0)))
 }
 
 #[cfg(not(feature = "device-frame"))]
-fn device_frame_tab_bar(_window: isize) -> Option<(i32, i32)> {
+fn device_frame_tab_bar(_window: isize) -> Option<(i32, i32, i32)> {
+    None
+}
+
+/// The simulated phone an immersive bar floats on.
+#[cfg(feature = "device-frame")]
+fn device_frame_tab_capsule(window: isize) -> Option<super::chrome::TabCapsuleScreen> {
+    let (width, scale, capsule) = crate::device_frame::device_frame_tab_capsule(window)?;
+    Some(super::chrome::TabCapsuleScreen {
+        width,
+        bottom_gap: capsule.bottom_gap,
+        top_margin: capsule.top_margin,
+        text_percent: capsule.text_percent,
+        scale,
+    })
+}
+
+#[cfg(not(feature = "device-frame"))]
+fn device_frame_tab_capsule(_window: isize) -> Option<super::chrome::TabCapsuleScreen> {
     None
 }
 

@@ -336,6 +336,12 @@ with no text on it does not count). Transforms (`uppercase` etc.) are paint-only
   earlier frames, passes both 20ms and the refresh. A launch where most of 90 consecutive glass
   frames miss is noted in the app's data folder; two in a row turn glass off from the next launch
   until the driver or the View version changes. iPhones, iPads and Apple silicon are not watched.
+- A phone or tablet frame of the Runner shows what the simulated device would, by the same rules over
+  the `hardware` its `devices.json` entry names: `machine` (Apple's `hw.machine`), or `gpu` (its
+  name), `vulkan` (version), `gpuCores` (Mali's shader cores) and `launchApi` (the Android API level
+  it shipped with). Changing the frame changes the look at once. A
+  desktop frame, and any build without `devtool`, judges the computer. Frames drawn for a simulated
+  device are not watched, and `solidBy` says `device`.
 - Solid on such a device is the theme's fallback fill at the least opacity, from 96%, that its ink
   reads over, and a pressed Switch or Slider keeps an opaque knob that does not swell.
   Accessibility and a theme's `"glass": "solid"` keep the fill opaque.

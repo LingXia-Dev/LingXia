@@ -92,10 +92,15 @@ public class RunnerApp {
         deviceSize = initialDevice.oriented(deviceOrientation)
         RunnerUserAgentPolicy.shared.setProfile(selectedDeviceSize.browserProfile)
         LingxiaRunnerSPI.GpuPage.setPixelRatio(selectedDeviceSize.pixelRatio)
+        LingxiaRunnerSPI.GpuPage.setHardware(selectedDeviceSize.hardware?.json)
         LingxiaRunnerSPI.GpuPage.setHinge(Self.encodedHingeJSON(deviceSize.activeHinge))
         RunnerSupport.PageChrome.setCapsuleRectProvider { [weak self] appId in
             self?.sheetController?.capsuleRect(for: appId)
                 ?? self?.windowController?.capsuleRect(for: appId)
+        }
+        LingxiaRunnerSPI.PageChrome.setTabBarInsetProvider { [weak self] appId in
+            self?.sheetController?.floatingTabBarInset(for: appId)
+                ?? self?.windowController?.floatingTabBarInset(for: appId)
         }
         // A page under the simulated status bar refreshes below it, as on a
         // device; the SDK cannot see runner chrome on its own.
@@ -154,6 +159,7 @@ public class RunnerApp {
         }
         LingxiaRunnerSPI.GpuPage.changeDevice {
             LingxiaRunnerSPI.GpuPage.setPixelRatio(size.pixelRatio)
+            LingxiaRunnerSPI.GpuPage.setHardware(size.hardware?.json)
             applyDeviceConfiguration()
         }
     }

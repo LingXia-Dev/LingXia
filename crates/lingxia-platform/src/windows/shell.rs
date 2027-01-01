@@ -37,6 +37,9 @@ pub trait WindowsShell: Send + Sync + 'static {
     /// The capsule's rect as the Page Chrome JSON (`{width,height,top,right,bottom,left}`),
     /// or `None` when the host draws no capsule.
     fn capsule_rect(&self, appid: &str) -> Option<String>;
+    /// Points `appid`'s page keeps clear under a tab bar floating over it, or `None` when none
+    /// does.
+    fn floating_tab_bar_inset(&self, appid: &str) -> Option<f64>;
     /// The app opens `appid` in the main area. `newly_shown`: it was not there before, and brings
     /// the window in front once it shows. Otherwise only a press of the user's does.
     fn activate_main(&self, appid: &str, newly_shown: bool);

@@ -591,8 +591,9 @@ viewport geometry.
 
 For desktop and simulated projections see [adaptive layout §3.2](adaptive-layout.md).
 Chrome outside a page is not an occlusion. The Runner publishes the measured
-overlap of the bar it draws. Device frames still use the placements described
-in [adaptive layout §4.3](adaptive-layout.md).
+overlap of the bar it draws, and a phone frame's capsule also hands the GPU page
+its rectangle, radius and selected cell. Other device frames use the placements
+described in [adaptive layout §4.3](adaptive-layout.md).
 
 This common contract keeps View code independent from the host projection.
 

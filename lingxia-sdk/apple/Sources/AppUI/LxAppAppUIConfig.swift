@@ -119,13 +119,9 @@ struct LxAppUIConfig: Decodable, Sendable {
         case bottom
 
         /// The inline end in the display language's direction: where an aside docks by default.
-        static var inlineEnd: Edge { displayRightToLeft ? .left : .right }
+        static var inlineEnd: Edge { Lingxia.displayRightToLeft ? .left : .right }
 
-        static var inlineStart: Edge { displayRightToLeft ? .right : .left }
-
-        private static var displayRightToLeft: Bool {
-            Locale.characterDirection(forLanguage: Lingxia.displayLanguage) == .rightToLeft
-        }
+        static var inlineStart: Edge { Lingxia.displayRightToLeft ? .right : .left }
     }
 
     /// An edge as `ui.json` declares it; `start` and `end` follow the display language.

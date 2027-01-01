@@ -14,7 +14,8 @@ use lingxia_windows_contract::{
     WindowsAsidePanelTab, WindowsChromeAttachedLayout, WindowsChromeCommand, WindowsChromeHit,
     WindowsChromePanel, WindowsChromePanelLayout, WindowsChromePanelLayoutInput,
     WindowsChromeRenderer, WindowsChromeState, WindowsFrameButton, WindowsHostPanelContent,
-    WindowsPanelPosition, WindowsWindowLayout, aside_panel_tabs, set_windows_chrome_renderer,
+    WindowsPanelPosition, WindowsTabCapsule, WindowsWindowLayout, aside_panel_tabs,
+    set_windows_chrome_renderer,
 };
 use serde_json::json;
 use windows::Win32::Foundation::{HWND, RECT};
@@ -41,6 +42,7 @@ mod notice;
 mod phone_bar;
 mod sidebar;
 mod sidebar_peek;
+mod tab_capsule;
 mod tabbar_overflow;
 mod top_bar;
 pub(crate) use aside_panel::aside_tab_drag_source;
@@ -61,6 +63,10 @@ pub(crate) use sidebar_peek::{
     paint_sidebar_peek, sidebar_peek_dismisses, sidebar_peek_layout, sidebar_shortcut,
     sidebar_toggle_command,
 };
+pub(super) use tab_capsule::TabCapsuleScreen;
+pub use tab_capsule::WindowsShellTabCapsule;
+pub(crate) use tab_capsule::paint_tab_capsule_overlay;
+use tab_capsule::*;
 pub(crate) use tabbar_overflow::*;
 #[cfg(feature = "browser-runtime")]
 pub use top_bar::begin_address_edit;
@@ -488,6 +494,10 @@ impl WindowsChromeRenderer for ShellChromeRenderer {
                 .as_ref()
                 .is_some_and(|tabbar| tabbar.visible && tabbar.floating)
         })
+    }
+
+    fn tab_capsule(&self, layout: &WindowsWindowLayout) -> Option<WindowsTabCapsule> {
+        page_tab_capsule(layout)
     }
 
     fn attached_layout(
@@ -1142,6 +1152,7 @@ fn tabbar_requires_full_repaint(
     old_tabbar.visible != new_tabbar.visible
         || old_tabbar.position != new_tabbar.position
         || old_tabbar.dimension != new_tabbar.dimension
+        || old_tabbar.capsule != new_tabbar.capsule
         || old_tabbar.app_name != new_tabbar.app_name
         || old_tabbar.group_id != new_tabbar.group_id
         || old_tabbar.group_active != new_tabbar.group_active
@@ -1209,12 +1220,7 @@ fn push_tabbar_selected_rects(
             let Some(slot) = new_tabbar.bottom_slot_for_item(index) else {
                 continue;
             };
-            tab_item_rect(
-                rect,
-                new_tabbar.position,
-                new_tabbar.bottom_slot_count(),
-                slot,
-            )
+            new_tabbar.bottom_slot_rect(rect, slot)
         };
         push_dirty_rect(dirty, item_rect, client);
     }
@@ -1566,7 +1572,8 @@ pub(crate) fn transparent_tabbar_overlay_rect(
     {
         return None;
     }
-    compute_chrome_rects(client, layout).tab_bar
+    let strip = compute_chrome_rects(client, layout).tab_bar?;
+    Some(tabbar.capsule.map_or(strip, |capsule| capsule.rect(strip)))
 }
 
 /// Paints an opaque bottom tab bar into a `width × height` overlay surface; false when the
@@ -2206,6 +2213,8 @@ pub(crate) struct LayeredTextRun {
     pub(crate) text: String,
     pub(crate) font_height: i32,
     pub(crate) font_weight: i32,
+    /// Otherwise the text starts at the left edge.
+    pub(crate) centered: bool,
 }
 
 pub(crate) fn paint_transparent_tabbar_overlay(
@@ -3380,7 +3389,7 @@ pub(super) fn sidebar_hit_test(
                 let item_rect = if sidebar {
                     sidebar_item_rect(tabbar_rect, tabbar, slot, scroll_offset)
                 } else {
-                    tab_item_rect(tabbar_rect, tabbar.position, slot_count, slot)
+                    tabbar.bottom_slot_rect(tabbar_rect, slot)
                 };
                 if !rect_contains(&item_rect, point) {
                     continue;
@@ -3544,16 +3553,20 @@ pub(crate) fn chrome_items(state: &WindowsChromeState) -> Vec<ChromeItem> {
             items.extend(sidebar_rows(tabbar_rect, layout));
         }
         WindowsShellTabBarPosition::Bottom => {
-            let count = tabbar.bottom_slot_count();
-            for slot in 0..count {
-                let rect = tab_item_rect(tabbar_rect, tabbar.position, count, slot);
+            for slot in 0..tabbar.bottom_slot_count() {
+                let rect = tabbar.bottom_slot_rect(tabbar_rect, slot);
                 match tabbar.bottom_slot(slot) {
                     Some(BottomSlot::Tab(visible)) => {
                         if let Some(item) = tabbar.items.get(visible) {
                             push(&item.text, "tabBar", selected(item.index), rect);
                         }
                     }
-                    Some(BottomSlot::More) => push("More", "tabBar", false, rect),
+                    Some(BottomSlot::More) => push(
+                        &lingxia_logic::i18n::t(lingxia_logic::I18nKey::TabbarMore),
+                        "tabBar",
+                        tabbar.bottom_selected_slot() == Some(slot),
+                        rect,
+                    ),
                     None => {}
                 }
             }
@@ -4029,6 +4042,7 @@ mod scroll_tests {
             rail_expand_disabled: false,
             tab_rail: false,
             floating: false,
+            capsule: None,
             items_api_hidden: false,
             items_collapsed: false,
             footer_action_height: 0,
@@ -4171,6 +4185,36 @@ mod scroll_tests {
         let _ = std::fs::remove_dir_all(&folder);
         assert_eq!(rows, [0x3070f0, 0xa0a8b0, 0x209040]);
         assert_eq!(cells, [0x3070f0, 0xa0a8b0, 0x209040]);
+    }
+
+    #[test]
+    fn more_is_listed_by_its_own_name_and_selected_for_a_folded_tab() {
+        let mut tabbar = bottom_tabbar(true, false);
+        tabbar.items = (0..3)
+            .map(|index| WindowsShellTabBarItemLayout {
+                index,
+                ..tabbar.items[0].clone()
+            })
+            .collect();
+        tabbar.overflow_start_index = 1;
+        tabbar.selected_index = 2;
+        let layout = WindowsWindowLayout::new(WindowsShellWindowLayout {
+            tab_bar: Some(tabbar),
+            ..Default::default()
+        });
+        let client = RECT {
+            left: 0,
+            top: 0,
+            right: 360,
+            bottom: 640,
+        };
+        let listed: Vec<_> = super::chrome_items(&tooltip_state(client, &layout))
+            .into_iter()
+            .filter(|item| item.scope == "tabBar")
+            .map(|item| (item.label, item.selected))
+            .collect();
+        let more = lingxia_logic::i18n::t(lingxia_logic::I18nKey::TabbarMore);
+        assert_eq!(listed, [("Home".to_string(), false), (more, true)]);
     }
 
     #[test]
@@ -5191,6 +5235,7 @@ mod scroll_tests {
             rail_expand_disabled: false,
             tab_rail: false,
             floating: false,
+            capsule: None,
             items_api_hidden: false,
             items_collapsed: false,
             footer_action_height: 0,
@@ -5268,6 +5313,7 @@ mod scroll_tests {
             rail_expand_disabled: false,
             tab_rail: false,
             floating: false,
+            capsule: None,
             items_api_hidden: false,
             items_collapsed: false,
             footer_action_height: 0,
@@ -5716,6 +5762,7 @@ mod scroll_tests {
             rail_expand_disabled: false,
             tab_rail: false,
             floating: false,
+            capsule: None,
             items_api_hidden: false,
             items_collapsed: false,
             footer_action_height: 0,
@@ -5783,6 +5830,7 @@ mod scroll_tests {
             rail_expand_disabled: false,
             tab_rail: false,
             floating: false,
+            capsule: None,
             items_api_hidden: false,
             items_collapsed: false,
             footer_action_height: 0,

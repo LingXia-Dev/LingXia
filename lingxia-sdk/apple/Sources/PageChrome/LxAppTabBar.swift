@@ -19,6 +19,9 @@ extension Notification.Name {
 
 /// Extensions for TabBar
 extension TabBar {
+    /// On a phone this bar floats over the page as a capsule.
+    var floatsOnPhone: Bool { position == 0 && presentation == 1 }
+
     var positionEnum: TabBarPosition {
         switch position {
         case 1: return .left
@@ -100,6 +103,14 @@ extension TabBarItem {
     var cachedIconPath: String { icon_path.toString() }
     /// What assistive technology calls the tab.
     var spokenName: String { cachedText.isEmpty ? cachedPagePath : cachedText }
+}
+
+/// A first-letter stand-in for an item with neither icon nor label.
+func tabItemMonogram(_ item: TabBarItem) -> String {
+    let parts = item.cachedPagePath.split(separator: "/").map { String($0) }
+        .map { ($0 as NSString).deletingPathExtension }
+        .filter { !$0.isEmpty && $0 != "index" }
+    return parts.last?.first.map { String($0).uppercased() } ?? String(item.cachedIndex + 1)
 }
 
 /// The badge a tab shows, or nil. A bare red dot has no wording of its own.
@@ -207,6 +218,11 @@ enum TabBarMetrics {
         return (cell, slots < items ? overflowStart : -1)
     }
 
+    /// The selection shades the glass, as the system bar's does, and the accent marks the item.
+    static func capsulePill(text: PlatformColor, dark: Bool) -> PlatformColor {
+        dark ? PlatformColor.black.withAlphaComponent(0x3D / 255) : text.withAlphaComponent(0x1F / 255)
+    }
+
     /// The capsule's gap to the screen's bottom edge.
     static func capsuleBottomGap(safeBottom: CGFloat) -> CGFloat {
         max(capsuleSideMargin, safeBottom - capsuleHomeOverlap)
@@ -230,6 +246,71 @@ enum TabBarMetrics {
         if slots > fits { return (cell, fits - 1) }
         return (cell, slots < items ? overflowStart : -1)
     }
+}
+
+/// A simulated phone's floating bar, in the phone's points.
+struct PhoneTabCapsule: Equatable {
+    /// The phone it floats on, `bottomGap` above the screen's bottom edge.
+    struct Screen: Equatable {
+        let width: CGFloat
+        let bottomGap: CGFloat
+    }
+
+    let bottomGap: CGFloat
+    let cell: CGFloat
+    /// The first folded item, which "more" and the rest share a cell with; -1 for none.
+    let fold: Int
+    let slots: Int
+    let textScale: CGFloat
+    let rightToLeft: Bool
+
+    init(screen: Screen, items: Int, overflowStart: Int, textScale: CGFloat = 1, rightToLeft: Bool = false) {
+        // Labels stop growing at 16 points, and the cells with them.
+        let text = min(textScale, 16 / TabBarMetrics.capsuleLabelSize)
+        let layout = TabBarMetrics.capsuleCells(
+            width: screen.width, items: items, overflowStart: overflowStart, textScale: text)
+        bottomGap = screen.bottomGap
+        (cell, fold) = layout
+        slots = fold >= 0 ? fold + 1 : items
+        self.textScale = text
+        self.rightToLeft = rightToLeft
+    }
+
+    var size: CGSize {
+        CGSize(width: CGFloat(slots) * cell + 2 * TabBarMetrics.capsulePadding, height: TabBarMetrics.capsuleHeight)
+    }
+
+    /// The cell that stands for the item at `position`.
+    func slot(ofItem position: Int) -> Int { fold >= 0 ? min(position, fold) : position }
+
+    /// A cell in the capsule.
+    func frame(ofSlot slot: Int) -> CGRect {
+        let padding = TabBarMetrics.capsulePadding
+        let column = rightToLeft ? slots - 1 - slot : slot
+        return CGRect(x: padding + CGFloat(column) * cell, y: padding,
+                      width: cell, height: TabBarMetrics.capsuleHeight - 2 * padding)
+    }
+
+    /// Whether a point in the capsule's box is on it and not past its round ends.
+    func contains(_ point: CGPoint) -> Bool {
+        let radius = size.height / 2
+        let past = max(0, abs(point.x - size.width / 2) - size.width / 2 + radius)
+        return hypot(past, point.y - radius) <= radius
+    }
+
+    /// The capsule on a page `page` in size, whose bottom edge is the screen's.
+    func frame(in page: CGSize) -> CGRect {
+        CGRect(x: (page.width - size.width) / 2, y: page.height - bottomGap - size.height,
+               width: size.width, height: size.height)
+    }
+}
+
+/// What `PhoneTabCapsule` is painted with.
+struct PhoneTabInk {
+    let normal, selected, pill: PlatformColor
+    let surface, line, hairline: PlatformColor
+    /// No page draws a material under the bar, so the bar brings a solid plate.
+    let plated: Bool
 }
 
 #if os(iOS)
@@ -423,6 +504,8 @@ struct MacOSLxAppTabBar: View {
     /// Runner shrinks tall device frames to fit the current display. Native
     /// chrome must shrink with the simulated device or it no longer matches iOS.
     let displayScale: CGFloat
+    /// The floating bar of a simulated phone, its ink and its selection pill, in place of the strip.
+    let capsule: (layout: PhoneTabCapsule, ink: PhoneTabInk, pill: CGRect?)?
 
     init(
         appId: String,
@@ -431,6 +514,7 @@ struct MacOSLxAppTabBar: View {
         compact: Bool = true,
         displayScale: CGFloat = 1,
         overflowPresented: Bool = false,
+        capsule: (layout: PhoneTabCapsule, ink: PhoneTabInk, pill: CGRect?)? = nil,
         onMoreRequested: @escaping () -> Void = {},
         onTabSelected: @escaping (Int, String) -> Void
     ) {
@@ -440,6 +524,7 @@ struct MacOSLxAppTabBar: View {
         self.compact = compact
         self.displayScale = displayScale
         self.overflowPresented = overflowPresented
+        self.capsule = capsule
         self.onMoreRequested = onMoreRequested
         self.onTabSelected = onTabSelected
     }
@@ -449,6 +534,9 @@ struct MacOSLxAppTabBar: View {
 
         Group {
             switch config.positionEnum {
+            case .bottom where capsule != nil:
+                if let capsule { buildCapsule(capsule.layout, ink: capsule.ink, pill: capsule.pill, items: items) }
+
             case .bottom:
                 // Items keep the top band of a bar grown through a system strip below them.
                 buildHorizontalTabBar(items: items)
@@ -460,7 +548,125 @@ struct MacOSLxAppTabBar: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .background(getTabBarBackgroundColor())
+        .background(capsule == nil ? getTabBarBackgroundColor() : .clear)
+    }
+
+    /// The bar's top is the capsule's; what is left below it is the gap to the screen's edge.
+    private func buildCapsule(
+        _ layout: PhoneTabCapsule, ink: PhoneTabInk, pill: CGRect?, items: [TabBarItem]
+    ) -> some View {
+        let size = layout.size
+        return ZStack(alignment: .topLeading) {
+            if ink.plated {
+                Capsule().fill(Color(ink.surface))
+                    .shadow(color: .black.opacity(0.10), radius: 8 * displayScale, y: 4 * displayScale)
+                    .shadow(color: .black.opacity(0.06), radius: displayScale, y: displayScale)
+                Capsule().strokeBorder(Color(ink.line), lineWidth: 0.5)
+            }
+            if let pill {
+                Capsule().fill(Color(ink.pill))
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.18), lineWidth: displayScale / 3))
+                    .frame(width: pill.width * displayScale, height: pill.height * displayScale)
+                    .offset(x: pill.minX * displayScale, y: pill.minY * displayScale)
+            }
+            ForEach(0..<layout.slots, id: \.self) { slot in
+                let cell = layout.frame(ofSlot: slot)
+                Group {
+                    if slot == layout.fold {
+                        buildCapsuleMore(layout, ink: ink, items: items)
+                    } else if slot < items.count {
+                        buildCapsuleItem(layout, ink: ink, item: items[slot], index: slot)
+                    }
+                }
+                .frame(width: cell.width * displayScale, height: cell.height * displayScale)
+                .offset(x: cell.minX * displayScale, y: cell.minY * displayScale)
+            }
+        }
+        // `PhoneTabCapsule` mirrors the cells itself.
+        .environment(\.layoutDirection, .leftToRight)
+        .frame(width: size.width * displayScale, height: size.height * displayScale, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    private func buildCapsuleItem(
+        _ layout: PhoneTabCapsule, ink: PhoneTabInk, item: TabBarItem, index: Int
+    ) -> some View {
+        let selected = !overflowPresented && item.cachedIndex == selectedIndex
+        let badge = tabItemBadge(appId: appId, position: index)
+        let hasIcon = tabIconLoads(item.cachedIconPath)
+        let label = item.cachedText.isEmpty && !hasIcon ? tabItemMonogram(item) : item.cachedText
+        return buildCapsuleCell(
+            layout, ink: ink, label: label, selected: selected, badge: badge,
+            dot: getTabBarItem(appId, Int32(index))?.has_red_dot == true,
+            icon: !hasIcon ? nil : { AnyView(buildTabIcon(item: item, isSelected: selected, forceColor: $0)) },
+            action: { onTabSelected(item.cachedIndex, item.cachedPagePath) }
+        )
+        .accessibilityLabel(item.spokenName)
+        .accessibilityValue(badge ?? "")
+    }
+
+    private func buildCapsuleMore(_ layout: PhoneTabCapsule, ink: PhoneTabInk, items: [TabBarItem]) -> some View {
+        let selected = overflowPresented || items[layout.fold...].contains { $0.cachedIndex == selectedIndex }
+        return buildCapsuleCell(
+            layout, ink: ink, label: tabBarMoreLabel(), selected: selected, badge: nil,
+            dot: overflowHasNotification(from: layout.fold, itemCount: items.count),
+            icon: { AnyView(Image(systemName: "ellipsis").resizable().aspectRatio(contentMode: .fit).foregroundColor($0)) },
+            action: onMoreRequested
+        )
+        .accessibilityLabel(tabBarMoreLabel())
+        .accessibilityValue(
+            tabOverflowValue(appId: appId, items: items, from: layout.fold, selected: selectedIndex) ?? "")
+    }
+
+    private func buildCapsuleCell(
+        _ layout: PhoneTabCapsule, ink: PhoneTabInk, label: String, selected: Bool, badge: String?, dot: Bool,
+        icon: ((Color) -> AnyView)?, action: @escaping () -> Void
+    ) -> some View {
+        let color = Color(selected ? ink.selected : ink.normal)
+        let side = TabBarMetrics.capsuleIconSize * displayScale
+        let text = icon == nil ? TabBarMetrics.capsuleLabelOnlySize : TabBarMetrics.capsuleLabelSize
+        return Button(action: action) {
+            VStack(spacing: TabBarMetrics.capsuleIconLabelSpacing * displayScale) {
+                if let icon {
+                    icon(color)
+                        .frame(width: side, height: side)
+                        .overlay(alignment: .topTrailing) { buildCapsuleMark(badge: badge, dot: dot) }
+                }
+                if !label.isEmpty {
+                    Text(label)
+                        .font(.system(size: text * layout.textScale * displayScale, weight: selected ? .semibold : .medium))
+                        .foregroundColor(color)
+                        .lineLimit(1)
+                        .overlay(alignment: .topTrailing) {
+                            if icon == nil {
+                                // At the end of the label, not over its last letters.
+                                buildCapsuleMark(badge: badge, dot: dot)
+                                    .alignmentGuide(.trailing) { $0[.leading] + 8 * displayScale }
+                            }
+                        }
+                        .frame(maxWidth: (layout.cell - 8) * displayScale)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PlainButtonStyle())
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .hostChrome(label, role: "tab", selected: selected, press: action)
+    }
+
+    @ViewBuilder
+    private func buildCapsuleMark(badge: String?, dot: Bool) -> some View {
+        if let badge {
+            TabBarHelpers.buildBadge(text: badge)
+                .fixedSize()
+                .scaleEffect(displayScale, anchor: .topTrailing)
+                .offset(x: 4 * displayScale, y: -6 * displayScale)
+        } else if dot {
+            TabBarHelpers.buildRedDot()
+                .scaleEffect(displayScale, anchor: .topTrailing)
+                .offset(x: 4 * displayScale, y: -4 * displayScale)
+        }
     }
 
     @ViewBuilder
@@ -658,6 +864,22 @@ struct MacOSLxAppTabBar: View {
         }
     }
 
+    /// Whether `buildTabIcon` has something to draw for `path`.
+    private func tabIconLoads(_ path: String) -> Bool {
+        if path.isEmpty { return false }
+        if path.hasPrefix("SF:") {
+            let symbol = String(path.dropFirst(3))
+            #if os(iOS)
+            return UIImage(systemName: symbol) != nil
+            #else
+            return NSImage(systemSymbolName: symbol, accessibilityDescription: nil) != nil
+            #endif
+        }
+        if path.hasPrefix("/") { return loadPlatformImage(from: path) != nil }
+        return loadBundleImage(named: path) != nil
+            || loadPlatformImage(from: "\(getResourcesPath())/\(appId)/\(path)") != nil
+    }
+
     private func getResourcesPath() -> String {
         return Bundle.main.resourcePath ?? ""
     }
@@ -834,14 +1056,6 @@ private extension TabPillSlide {
     }
 }
 
-/// A first-letter stand-in for an item with neither icon nor label.
-func tabItemMonogram(_ item: TabBarItem) -> String {
-    let parts = item.cachedPagePath.split(separator: "/").map { String($0) }
-        .map { ($0 as NSString).deletingPathExtension }
-        .filter { !$0.isEmpty && $0 != "index" }
-    return parts.last?.first.map { String($0).uppercased() } ?? String(item.cachedIndex + 1)
-}
-
 private final class CapsuleTabButton: UIButton {
     weak var caption: UILabel?
     weak var glyph: UIImageView?
@@ -900,7 +1114,7 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
     /// Immersive horizontal bars share the same capsule in both size classes.
     static func usesCapsule(_ config: TabBar) -> Bool {
         let idiom = UIDevice.current.userInterfaceIdiom
-        return (idiom == .phone || idiom == .pad) && config.position == 0 && config.presentation == 1
+        return (idiom == .phone || idiom == .pad) && config.floatsOnPhone
     }
     var isCapsule: Bool { tabBarConfig.map(Self.usesCapsule) ?? false }
     private var capsule: Bool { isCapsule }
@@ -981,10 +1195,7 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
 
     private func itemInk(config: TabBar) -> ItemInk {
         let dark = chrome?.dark ?? WebViewManager.resolvedDarkAppearance(appId: appId)
-        // The selection shades the glass, as the system bar's does, and the accent marks the item.
-        let pill = { (text: UIColor) in
-            dark ? UIColor.black.withAlphaComponent(0x3D / 255) : text.withAlphaComponent(0x1F / 255)
-        }
+        let pill = { (text: UIColor) in TabBarMetrics.capsulePill(text: text, dark: dark) }
         if let glassInk {
             return ItemInk(normal: glassInk, selected: chrome?.accent ?? glassInk, pill: pill(glassInk))
         }
@@ -2063,9 +2274,122 @@ class macOSTabBarWrapper: NSView, TabBarProtocol, ObservableObject {
     private var onTabSelectedCallback: ((Int, String) -> Void)?
     /// Panel above the strip listing the folded items, while it is open.
     private weak var overflowPanel: LxAppTabBarOverflowPanel?
+    /// The simulated phone an immersive bar floats on; nil draws every bar as a strip.
+    private var phone: PhoneTabCapsule.Screen?
+    /// The GPU page under the floating bar: it draws the material and gives the ink.
+    private weak var page: GpuPageView?
+    /// The selection pill in the capsule, at its cell or on the way there.
+    @Published private var pill: CGRect?
+    private struct PillSlide {
+        let path: TabPillSlide
+        let capsule: PhoneTabCapsule
+        let start: CFTimeInterval
+        let timer: Timer
+    }
+    private var slide: PillSlide?
 
     var config: TabBar? {
         return tabBarConfig
+    }
+
+    private var capsule: PhoneTabCapsule? {
+        guard let phone, let config = tabBarConfig, config.floatsOnPhone else { return nil }
+        return PhoneTabCapsule(
+            screen: phone, items: config.getItems(appId: appId).count,
+            overflowStart: Int(config.overflow_start_index), textScale: GpuPages.simulatedTextScale ?? 1,
+            rightToLeft: Lingxia.displayRightToLeft)
+    }
+
+    /// Float an immersive bar as `phone` does, over `page` when a GPU page is under it.
+    func setPhone(_ phone: PhoneTabCapsule.Screen, page: GpuPageView?) {
+        guard self.phone != phone || self.page !== page else { return placePill(animated: false) }
+        if let old = self.page { NotificationCenter.default.removeObserver(self, name: GpuHostChrome.changed, object: old) }
+        self.phone = phone
+        self.page = page
+        if let page {
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(pageInkChanged), name: GpuHostChrome.changed, object: page)
+        }
+        dismissOverflowPanel()
+        // A page arriving while the pill slides takes the bar's shape at once.
+        showPill(pill, in: capsule)
+        placePill(animated: false)
+        updateSwiftUIView()
+    }
+
+    @objc private func pageInkChanged() {
+        guard capsule != nil else { return }
+        objectWillChange.send()
+        refreshOverflowPanel()
+    }
+
+    /// Gives the open panel the bar's colours as they are now, and closes the list of a capsule
+    /// that has changed.
+    private func refreshOverflowPanel() {
+        guard let panel = overflowPanel, let config = tabBarConfig else { return }
+        if panel.capsule != capsule {
+            dismissOverflowPanel()
+        } else if capsule != nil {
+            panel.restyle(ink: ink(config: config))
+        } else {
+            panel.restyle(config: config)
+        }
+    }
+
+    private func ink(config: TabBar) -> PhoneTabInk {
+        let chrome = page?.chrome
+        let dark = chrome?.dark ?? WebViewManager.resolvedDarkAppearance(appId: appId)
+        let role = { WebViewManager.declaredRoleColor(appId: self.appId, role: $0, dark: dark) }
+        let text = chrome?.content ?? role("text") ?? .labelColor
+        return PhoneTabInk(
+            normal: text,
+            selected: chrome?.accent ?? role("accent") ?? PlatformColor(argb: config.selected_color),
+            pill: TabBarMetrics.capsulePill(text: text, dark: dark),
+            surface: chrome?.bar ?? role("surface") ?? .windowBackgroundColor,
+            line: role("line") ?? .separatorColor,
+            hairline: text.withAlphaComponent(0x14 / 255),
+            plated: chrome == nil)
+    }
+
+    /// Puts the pill on the selected cell, or sets it off there; the page follows it.
+    private func placePill(animated: Bool) {
+        let capsule = self.capsule
+        let target = capsule.flatMap { capsule -> CGRect? in
+            if morePresented, capsule.fold >= 0 { return capsule.frame(ofSlot: capsule.fold) }
+            return tabBarConfig?.getItems(appId: appId).firstIndex { $0.cachedIndex == selectedIndex }
+                .map { capsule.frame(ofSlot: capsule.slot(ofItem: $0)) }
+        }
+        // The runtime confirms a tab switch while the pill is still on its way.
+        if let slide, slide.path.to == target, slide.capsule == capsule { return }
+        endSlide()
+        guard animated, let capsule, let target, let from = pill, from != target,
+              !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        else { return showPill(target, in: capsule) }
+        let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] timer in
+            guard self != nil else { return timer.invalidate() }
+            MainActor.assumeIsolated { self?.movePill() }
+        }
+        slide = PillSlide(
+            path: TabPillSlide(from: from, to: target), capsule: capsule, start: CACurrentMediaTime(), timer: timer)
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    private func showPill(_ rect: CGRect?, in capsule: PhoneTabCapsule?) {
+        if pill != rect { pill = rect }
+        page?.tabCapsule = capsule.map { GpuPageView.TabCapsule(layout: $0, pill: rect) }
+    }
+
+    private func movePill() {
+        guard let slide else { return }
+        let time = CACurrentMediaTime() - slide.start
+        let landed = time > 0.45
+        if landed { endSlide() }
+        showPill(landed ? slide.path.to : slide.path.frame(at: time), in: slide.capsule)
+    }
+
+    private func endSlide() {
+        slide?.timer.invalidate()
+        slide = nil
     }
 
     override init(frame frameRect: NSRect) {
@@ -2085,6 +2409,15 @@ class macOSTabBarWrapper: NSView, TabBarProtocol, ObservableObject {
               alphaValue > 0.01,
               frame.contains(point) else {
             return nil
+        }
+        // The page beside a capsule takes its own clicks.
+        if let capsule {
+            let size = capsule.size.applying(.init(scaleX: displayScale, y: displayScale))
+            let at = convert(point, from: superview)
+            guard capsule.contains(CGPoint(
+                x: (at.x - bounds.midX + size.width / 2) / displayScale,
+                y: (isFlipped ? at.y : bounds.height - at.y) / displayScale))
+            else { return nil }
         }
 
         return super.hitTest(point) ?? self
@@ -2124,6 +2457,7 @@ class macOSTabBarWrapper: NSView, TabBarProtocol, ObservableObject {
             let items = config.getItems(appId: appId)
             guard let item = items.first(where: { $0.cachedIndex == index }) else { return }
             selectedIndex = index
+            placePill(animated: true)
             callback(index, item.page_path.toString())
             return
         }
@@ -2133,6 +2467,7 @@ class macOSTabBarWrapper: NSView, TabBarProtocol, ObservableObject {
         // hosting controller here would replace its root view inside the
         // SwiftUI Button action and briefly restore the stale Rust selection.
         selectedIndex = index
+        placePill(animated: false)
     }
 
     /// The folded items, shown as a floating card above the strip. A desktop
@@ -2151,9 +2486,11 @@ class macOSTabBarWrapper: NSView, TabBarProtocol, ObservableObject {
         guard let host = window?.contentView, let config = tabBarConfig else { return }
         let screen = superview ?? host
         let items = config.getItems(appId: appId)
-        let start = Int(config.overflow_start_index)
+        let capsule = self.capsule
+        let start = capsule?.fold ?? Int(config.overflow_start_index)
         guard start >= 0, start < items.count else { return }
         morePresented = true
+        placePill(animated: true)
 
         let panel = LxAppTabBarOverflowPanel(
             items: items,
@@ -2162,6 +2499,7 @@ class macOSTabBarWrapper: NSView, TabBarProtocol, ObservableObject {
             selectedIndex: selectedIndex,
             appId: appId,
             displayScale: displayScale,
+            popover: capsule.map { ($0, ink(config: config)) },
             onPick: { [weak self] index in
                 self?.setSelectedIndex(index, notifyListener: true)
             },
@@ -2169,6 +2507,7 @@ class macOSTabBarWrapper: NSView, TabBarProtocol, ObservableObject {
                 guard let self else { return }
                 self.morePresented = false
                 self.overflowPanel = nil
+                self.placePill(animated: true)
             }
         )
         panel.present(in: host, above: self, clippedTo: screen)
@@ -2177,7 +2516,9 @@ class macOSTabBarWrapper: NSView, TabBarProtocol, ObservableObject {
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        if !appId.isEmpty, let fresh = getTabBar(appId), let old = tabBarConfig,
+        if capsule != nil {
+            pageInkChanged()
+        } else if !appId.isEmpty, let fresh = getTabBar(appId), let old = tabBarConfig,
            old.background_color != fresh.background_color || old.color != fresh.color
             || old.selected_color != fresh.selected_color || old.border_style != fresh.border_style {
             refreshLayout()
@@ -2226,15 +2567,14 @@ class macOSTabBarWrapper: NSView, TabBarProtocol, ObservableObject {
             return
         }
         let next = TabContents(freshConfig, freshConfig.getItems(appId: appId))
+        // Update cached config with fresh data
+        self.tabBarConfig = freshConfig
         if contents == next {
-            overflowPanel?.restyle(config: freshConfig)
+            refreshOverflowPanel()
         } else {
             dismissOverflowPanel()
         }
         contents = next
-
-        // Update cached config with fresh data
-        self.tabBarConfig = freshConfig
 
         // Update selected index from fresh config
         self.selectedIndex = Int(freshConfig.selected_index)
@@ -2243,10 +2583,11 @@ class macOSTabBarWrapper: NSView, TabBarProtocol, ObservableObject {
         // that keeps the same selected tab would otherwise leave the SwiftUI
         // strip on the previous items.
         objectWillChange.send()
+        placePill(animated: false)
         updateSwiftUIView()
 
         // Apply visibility state
-        self.isHidden = !freshConfig.is_visible
+        self.isHidden = !freshConfig.is_visible || page?.topLayerOpen == true
         self.alphaValue = freshConfig.is_visible ? 1.0 : 0.0
     }
 
@@ -2294,6 +2635,7 @@ class macOSTabBarWrapper: NSView, TabBarProtocol, ObservableObject {
                 compact: wrapper.compact,
                 displayScale: wrapper.displayScale,
                 overflowPresented: wrapper.morePresented,
+                capsule: wrapper.capsule.map { ($0, wrapper.ink(config: config), wrapper.pill) },
                 onMoreRequested: { wrapper.toggleOverflowPanel() }
             ) { index, path in
                 wrapper.setSelectedIndex(index, notifyListener: true)

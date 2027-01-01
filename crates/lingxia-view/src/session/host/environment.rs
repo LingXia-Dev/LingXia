@@ -25,6 +25,9 @@ pub(super) struct HostEnvironment {
     ignores_capsule: bool,
     /// A test run's override (`view.environment`); only automation sets it.
     test: Option<TestOverride>,
+    /// What the device a dev host simulates shows, in place of this computer.
+    #[cfg(feature = "dev")]
+    simulated_glass: Option<crate::scene::glass::GlassTier>,
     /// The largest factor the system text size may scale text by, as the lxapp and page allow.
     max_text_scale: Option<f32>,
     /// Revision and whether the user asked the product for more contrast than the system's.
@@ -303,6 +306,20 @@ impl HostEnvironment {
         return self.test.and_then(|test| test.glass);
         #[cfg(not(feature = "dev"))]
         None
+    }
+
+    /// Replace the simulated device's look; true when it changed.
+    #[cfg(feature = "dev")]
+    pub(super) fn simulate_glass(&mut self, look: Option<crate::scene::glass::GlassTier>) -> bool {
+        std::mem::replace(&mut self.simulated_glass, look) != look
+    }
+
+    /// The tier that stands in for this device's own, and who a solid one is by.
+    pub(super) fn held_glass(&self) -> Option<(crate::scene::glass::GlassTier, &'static str)> {
+        let held = self.glass_lock().map(|tier| (tier, "test"));
+        #[cfg(feature = "dev")]
+        let held = held.or(self.simulated_glass.map(|tier| (tier, "device")));
+        held
     }
 
     pub(super) fn still(&self) -> bool {

@@ -237,6 +237,10 @@ enum RunnerBridge {
         (view as? LingXiaTabBar)?.setDisplayScale(scale)
     }
 
+    static func setTabBarPhone(_ view: NSView?, screenWidth: CGFloat, gap: CGFloat, page: NSView?) {
+        (view as? LingXiaTabBar)?.setPhone(.init(width: screenWidth, bottomGap: gap), page: page as? GpuPageView)
+    }
+
     static func setSimulatedHostClass(mobile: Bool, pad: Bool = false) {
         set_simulated_host_class(mobile)
         set_pad(pad)
