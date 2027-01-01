@@ -1948,6 +1948,23 @@ impl PageInstance {
     }
 
     fn fire_lifecycle_events(&self, events_to_fire: Vec<(PageLifecycleEvent, Option<String>)>) {
+        // A tray launch has no window to reveal. Its document can finish with no
+        // lifecycle event until the first click, but dev can already use the page.
+        if !lingxia_host_config::home_presented()
+            && !self.is_isolated()
+            && self.inner.state.lock().is_ok_and(|state| {
+                state.entry == EntryPhase::Loaded && Self::is_loaded_while_hidden(&state)
+            })
+        {
+            let app = self.owning_lxapp();
+            if app.in_tray()
+                && app
+                    .current_page()
+                    .is_ok_and(|top| top.instance_id() == self.instance_id())
+            {
+                lingxia_host_config::mark_home_presented();
+            }
+        }
         if events_to_fire.is_empty() {
             return;
         }

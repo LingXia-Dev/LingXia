@@ -960,6 +960,7 @@ fn page_startup_runtime_creates_the_tray_and_honours_the_launch_choice() {
     assert!(app.surface_switcher_snapshot().items.is_empty());
     let page = app.current_page().unwrap();
     assert_eq!(page.path(), OTHER);
+    assert!(app.get_page(PATH).is_none());
     page.complete_test_document_load();
     assert_eq!(f.observe().1, json!(["load"]));
     app.notify_page_instance(&page.instance_id(), crate::PageInstanceEvent::Mounted)

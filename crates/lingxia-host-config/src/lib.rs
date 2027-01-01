@@ -870,8 +870,8 @@ pub fn splash_visible_for() -> Option<std::time::Duration> {
 
 static HOME_PRESENTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// The home lxapp's first render was handed to the screen: the launch face lifted, or on a
-/// desktop the first window was revealed. Once per process.
+/// The launch face lifted or the first window was revealed. A tray-only launch
+/// reaches this point when its hidden page loads, before the first click.
 pub fn mark_home_presented() {
     HOME_PRESENTED.store(true, std::sync::atomic::Ordering::Release);
 }

@@ -6084,7 +6084,10 @@ impl LxApp {
                 None => serde_json::json!({ "request": null, "asked": null }),
             };
             wire["number"] = number.into();
-            let _ = self.page_to_present(&startup_options.path, None);
+            // Only the chosen page may claim the tray's hidden window.
+            if !self.in_tray() {
+                let _ = self.page_to_present(&startup_options.path, None);
+            }
             let told = if launched {
                 self.appservice_notify(AppServiceEvent::OnOpen, Some(wire.to_string()))
                     .inspect_err(|_| self.launch_gate.reset())
