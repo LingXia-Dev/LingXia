@@ -353,6 +353,12 @@
   "@liuli.composer.stopDictation": {
     "defaultMessage": "停止语音输入"
   },
+  "@liuli.composer.recognizing": {
+    "defaultMessage": "正在识别语音"
+  },
+  "@liuli.composer.cancelDictation": {
+    "defaultMessage": "取消语音输入"
+  },
   "@liuli.message.addReaction": {
     "defaultMessage": "添加表情回应"
   },

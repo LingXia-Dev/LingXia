@@ -723,6 +723,10 @@
     "text": "What is attached sits inside, over the text",
     "source": "8e00c5c0"
   },
+  "Composer.examples.Dictation": {
+    "text": "Stop the microphone, then press the spinner to cancel recognition",
+    "source": "5a00fb0e"
+  },
   "Composer.examples.RowWithAttach": {
     "text": "With a way to attach: attach, text and send in one row",
     "source": "0faa1997"

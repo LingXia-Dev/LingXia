@@ -6700,7 +6700,7 @@
       "status": "preview",
       "since": "2026-11-15",
       "summary": "Where a message is written and sent",
-      "description": "Composer is one surface holding the text and its buttons. While the draft fits on one line it is a single row: attach, text, send. Past one line the text takes the full width, growing to five lines and then scrolling, and the buttons sit under it. The send button wakes when there is something to send. The keyboard's send key sends too; with a hardware keyboard Shift and Return add a line. The app sends the text and empties the draft. It sits at the bottom of a conversation, where the page keeps it above the keyboard. `endContent` puts the app's buttons before send, a model picker or a mode. `dictation` adds the standard microphone there, its name and look following `listening`; the app's speech recognition writes into the draft. `triggers` open a list at the caret when a word starts with their character, `/` for commands or `@` for people: what follows narrows it, the arrow keys move through it and Return or a press puts the suggestion in the draft.",
+      "description": "Composer is one surface holding the text and its buttons. While the draft fits on one line it is a single row: attach, text, send. Past one line the text takes the full width, growing to five lines and then scrolling, and the buttons sit under it. The send button wakes when there is something to send and dictation is idle. The keyboard's send key sends too; with a hardware keyboard Shift and Return add a line. The app sends the text and empties the draft. It sits at the bottom of a conversation, where the page keeps it above the keyboard. `endContent` puts the app's buttons before send, a model picker or a mode. `dictation` adds a microphone there. It lights while listening and becomes a spinner while the app recognizes speech. You can still type. The send button and key wait for the last words to reach the draft. `triggers` open a list at the caret when a word starts with their character, `/` for commands or `@` for people: what follows narrows it, the arrow keys move through it and Return or a press puts the suggestion in the draft.",
       "keywords": [
         "composer",
         "message input",
@@ -6812,7 +6812,7 @@
           "name": "dictation",
           "type": "ComposerDictation",
           "required": false,
-          "description": "The standard dictation button, after `endContent`: a microphone that the app's speech recognition turns on and off."
+          "description": "A microphone after `endContent`. Typing stays open, but the send button and key wait for dictation to be idle."
         },
         {
           "name": "attachments",
@@ -6830,7 +6830,7 @@
           "name": "disabled",
           "type": "boolean",
           "required": false,
-          "description": "",
+          "description": "A live microphone can still be stopped and recognition canceled.",
           "default": "false"
         },
         {
@@ -6853,6 +6853,37 @@
         }
       ],
       "otherProps": {
+        "ComposerDictation": [
+          {
+            "name": "status",
+            "type": "ComposerDictationStatus",
+            "required": true,
+            "description": "`listening` while the microphone is on, then `recognizing` until the last words are in the draft. Return to `idle` however it ends, failure included.",
+            "values": [
+              "idle",
+              "listening",
+              "recognizing"
+            ]
+          },
+          {
+            "name": "onStart",
+            "type": "() => void",
+            "required": true,
+            "description": "A press while idle. Runs again on another press until `status` changes."
+          },
+          {
+            "name": "onStop",
+            "type": "() => void",
+            "required": true,
+            "description": "A press while listening. The person has finished speaking."
+          },
+          {
+            "name": "onCancel",
+            "type": "(() => void)",
+            "required": false,
+            "description": "A press while recognizing. Discard the pending text and return to `idle`. Without this the button ignores presses then."
+          }
+        ],
         "ComposerTrigger": [
           {
             "name": "char",
@@ -6927,6 +6958,7 @@
         "editor": "textarea",
         "end": "view",
         "dictate": "IconButton",
+        "status": "text",
         "send": "IconButton",
         "measure": "view",
         "line": "text",
@@ -6944,17 +6976,17 @@
         "states": [
           {
             "state": "disabled",
-            "from": "disabled; the send button also while the draft is empty"
+            "from": "`disabled` except for stopping or canceling dictation. Send is also disabled with an empty draft or active dictation."
           },
           {
             "state": "busy",
-            "from": "sending, on the send button, unless `onStop` makes it the stop button"
+            "from": "`recognizing` on the dictation button and `sending` on the send button unless it becomes Stop"
           }
         ],
         "keyboard": [
           {
             "keys": "Return",
-            "effect": "Sends, with a hardware keyboard"
+            "effect": "Sends from a hardware keyboard when dictation is idle"
           },
           {
             "keys": "Shift and Return",
@@ -6983,7 +7015,7 @@
         "contrast": [],
         "notes": [
           "The field is named by `label` and the button by `sendLabel`; neither name is drawn.",
-          "The send button is unavailable while there is nothing to send, and reports busy while sending.",
+          "The dictation button keeps its place in the Tab order while busy, even without `onCancel`. Focus stays where it was when recognition starts.",
           "A draft of only spaces is not sent."
         ]
       },
@@ -7014,9 +7046,14 @@
           "source": "import { useLocal } from '@lingxia/view';\nimport { Composer } from '@liulidesign/core/Composer';\n\n/** While a reply is being written the send button stops it; the next draft can be written meanwhile. */\nexport function Stoppable() {\n  const draft = useLocal('');\n  const isWriting = useLocal(true);\n  return (\n    <view className=\"gap-2\">\n      <text className=\"text-footnote text-muted\" data-testid=\"stoppable-status\">{isWriting.value ? 'Writing a reply…' : 'Stopped'}</text>\n      <Composer bind={draft} label=\"Message\" placeholder=\"Message\" onSubmit={() => isWriting.set(true)}\n        sending={isWriting.value} onStop={() => isWriting.set(false)} data-testid=\"stoppable\" />\n    </view>\n  );\n}"
         },
         {
+          "name": "Dictation",
+          "title": "Dictate a message and wait for the last words",
+          "source": "import { useEditor, useLocal, useTimer } from '@lingxia/view';\nimport { Composer, type ComposerDictationStatus } from '@liulidesign/core/Composer';\n\n/** The wait stands in for the last words arriving after the microphone stops. */\nexport function Dictation() {\n  const draft = useLocal('');\n  const field = useEditor();\n  const status = useLocal<ComposerDictationStatus>('idle');\n  const wait = useTimer();\n  const finish = () => {\n    field.replaceRange(draft.value.length, draft.value.length, 'See you at eight.');\n    status.set('idle');\n  };\n  return (\n    <Composer ref={field} bind={draft} label=\"Message\" onSubmit={() => draft.set('')}\n      dictation={{\n        status: status.value,\n        onStart: () => status.set('listening'),\n        onStop: () => { status.set('recognizing'); wait.after(1200, finish); },\n        onCancel: () => { wait.cancel(); status.set('idle'); },\n      }}\n      data-testid=\"dictation\" />\n  );\n}"
+        },
+        {
           "name": "Triggers",
           "title": "Commands and people at the caret, and a voice button",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { Composer } from '@liulidesign/core/Composer';\n\n/** An assistant's composer: `/` lists commands and `@` people at the caret, and a voice button sits before send. */\nexport function Triggers() {\n  const draft = useLocal('');\n  const said = useLocal('');\n  const listening = useLocal(false);\n  return (\n    <view className=\"gap-2\">\n      <Composer\n        bind={draft}\n        label=\"Message the assistant\"\n        placeholder=\"Ask anything, / for commands, @ for people\"\n        onSubmit={({ text }) => { said.set(`Sent “${text}”`); draft.set(''); }}\n        dictation={{ listening: listening.value, onListeningChange: next => { listening.set(next); said.set(next ? 'Listening' : 'Stopped listening'); } }}\n        triggers={[\n          {\n            char: '/',\n            label: 'Commands',\n            items: [\n              { value: 'summarize', label: 'summarize', description: 'Sum up the conversation' },\n              { value: 'translate', label: 'translate', description: 'Into another language' },\n              { value: 'clear', label: 'clear', description: 'Start a new conversation', insert: '' },\n            ],\n            onSelect: suggestion => { if (suggestion.value === 'clear') said.set('Started a new conversation'); },\n          },\n          {\n            char: '@',\n            label: 'People',\n            items: [\n              { value: 'ana', label: 'Ana Lima', description: 'Design' },\n              { value: 'kai', label: 'Kai Chen', description: 'Trips' },\n              { value: 'noor', label: 'Noor Haddad', description: 'Finance' },\n            ],\n          },\n        ]}\n        data-testid=\"prompt\"\n      />\n      {said.value !== '' && <text role=\"status\" className=\"text-footnote text-muted\">{said.value}</text>}\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { Composer, type ComposerDictationStatus } from '@liulidesign/core/Composer';\n\n/** An assistant's composer: `/` lists commands and `@` people at the caret, and a voice button sits before send. */\nexport function Triggers() {\n  const draft = useLocal('');\n  const said = useLocal('');\n  const status = useLocal<ComposerDictationStatus>('idle');\n  return (\n    <view className=\"gap-2\">\n      <Composer\n        bind={draft}\n        label=\"Message the assistant\"\n        placeholder=\"Ask anything, / for commands, @ for people\"\n        onSubmit={({ text }) => { said.set(`Sent “${text}”`); draft.set(''); }}\n        dictation={{\n          status: status.value,\n          onStart: () => { status.set('listening'); said.set('Listening'); },\n          onStop: () => { status.set('idle'); said.set('Stopped listening'); },\n        }}\n        triggers={[\n          {\n            char: '/',\n            label: 'Commands',\n            items: [\n              { value: 'summarize', label: 'summarize', description: 'Sum up the conversation' },\n              { value: 'translate', label: 'translate', description: 'Into another language' },\n              { value: 'clear', label: 'clear', description: 'Start a new conversation', insert: '' },\n            ],\n            onSelect: suggestion => { if (suggestion.value === 'clear') said.set('Started a new conversation'); },\n          },\n          {\n            char: '@',\n            label: 'People',\n            items: [\n              { value: 'ana', label: 'Ana Lima', description: 'Design' },\n              { value: 'kai', label: 'Kai Chen', description: 'Trips' },\n              { value: 'noor', label: 'Noor Haddad', description: 'Finance' },\n            ],\n          },\n        ]}\n        data-testid=\"prompt\"\n      />\n      {said.value !== '' && <text role=\"status\" className=\"text-footnote text-muted\">{said.value}</text>}\n    </view>\n  );\n}"
         }
       ],
       "gaps": [],
@@ -7097,6 +7134,10 @@
             {
               "name": "StateDisabled",
               "title": "Disabled, with the reason"
+            },
+            {
+              "name": "Dictation",
+              "title": "Stop the microphone, then press the spinner to cancel recognition"
             },
             {
               "name": "Triggers",

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { renderExample, renderPage } from '../testing/harness.mjs';
+import { isSpinner, renderExample, renderPage } from '../testing/harness.mjs';
 import { textOf } from '@lingxia/view/testing/wire';
 // A wire prop as text, to match against: a structured one is its JSON.
 const text = value => typeof value === 'string' ? value : JSON.stringify(value);
@@ -175,6 +175,226 @@ test('Triggers: the end actions sit before the send button, in its place', async
   screen.press(dictate());
   screen.getByText('Stopped listening');
   assert.equal(dictate().props.ariaLabel, 'Dictate');
+});
+
+// The app can report a change long after the press that asked for it.
+const renderDictation = (data = {}, env = {}) => renderPage(`
+  import { Composer } from '@liulidesign/core/Composer';
+  import { useLocal } from '@lingxia/view';
+  export function render({ data }) {
+    const draft = useLocal('Meet me');
+    const log = useLocal('');
+    const note = word => log.set(log.value + word + ' ');
+    return <page>
+      {!data.hidden && <Composer bind={draft} label="Message" data-testid="message"
+        onSubmit={({ text, pasted }) => { note(text + '/' + pasted.join()); draft.set(''); }}
+        longPasteLength={5} disabled={data.disabled} sending={data.sending} onStop={() => note('stop reply')}
+        startContent={data.actions ? <button data-testid="start" onClick={() => note('attach')}>Attach</button> : undefined}
+        endContent={data.actions ? <button data-testid="end" onClick={() => note('mode')}>Mode</button> : undefined}
+        attachments={data.actions ? <button data-testid="file" onClick={() => note('open')}>File</button> : undefined}
+        dictation={data.absent ? undefined : {
+          status: data.status ?? 'idle',
+          onStart: () => note('start'),
+          onStop: () => note('stop'),
+          onCancel: data.noCancel ? undefined : () => note('cancel'),
+        }} />}
+      <text data-testid="log">{log.value}</text>
+    </page>;
+  }`, { data, env });
+
+const mic = screen => screen.getByTestId('message-dictate');
+const logOf = screen => textOf(screen.getByTestId('log')).trim();
+
+test('dictation: the microphone lights only while listening and each press asks for one action', async () => {
+  const screen = await renderDictation();
+  const look = () => {
+    const { props, children } = mic(screen);
+    return [props.ariaLabel, props.ariaBusy, props.background, props.color, children.some(isSpinner)];
+  };
+  assert.deepEqual(look(), ['Dictate', undefined, '#00000000', 'text', false]);
+  screen.press(mic(screen));
+  screen.press(mic(screen));
+  screen.rerender({ data: { status: 'listening' } });
+  assert.deepEqual(look(), ['Stop dictation', undefined, 'accent-soft', 'accent', false]);
+  screen.press(mic(screen));
+  screen.rerender({ data: { status: 'recognizing' } });
+  assert.deepEqual(look(), ['Cancel dictation', 1, '#00000000', 'accent', true]);
+  screen.advance(500);
+  screen.press(mic(screen), { source: 'keyboard' });
+  assert.equal(logOf(screen), 'start start stop cancel');
+});
+
+test('dictation: without cancel the busy button keeps focus and ignores presses', async () => {
+  const screen = await renderDictation({ status: 'listening', noCancel: true });
+  const hint = mic(screen).props.interestFor;
+  screen.rerender({ data: { status: 'recognizing' } });
+  screen.advance(600);
+  screen.press(mic(screen), { source: 'keyboard' });
+  const { ariaLabel, ariaBusy, enabled, keepFocus, interestFor } = mic(screen).props;
+  assert.deepEqual([ariaLabel, ariaBusy, enabled, keepFocus, interestFor], ['Recognizing speech', 1, undefined, 1, hint]);
+  assert.equal(logOf(screen), '');
+});
+
+test('dictation: the names follow the language and the spinner stands still with reduced motion', async () => {
+  const screen = await renderDictation({}, { language: 'zh-CN', reducedMotion: true });
+  assert.equal(mic(screen).props.ariaLabel, '语音输入');
+  screen.rerender({ data: { status: 'listening' } });
+  assert.equal(mic(screen).props.ariaLabel, '停止语音输入');
+  screen.rerender({ data: { status: 'recognizing', noCancel: true } });
+  assert.equal(mic(screen).props.ariaLabel, '正在识别语音');
+  const [mark] = mic(screen).children;
+  assert.equal(mark.tag, 'view');
+  assert.equal(mark.props.animation, undefined);
+  screen.advance(500);
+  screen.rerender({ data: { noCancel: false } });
+  assert.equal(mic(screen).props.ariaLabel, '取消语音输入');
+  screen.press(mic(screen));
+  assert.equal(logOf(screen), 'cancel', 'the wait started before cancel became available');
+});
+
+test('dictation: cancel ignores a second tap at 200 ms and works at 600 ms from recognition', async () => {
+  const screen = await renderDictation({ status: 'listening' });
+  screen.press(mic(screen));
+  screen.advance(900);
+  for (const before of ['stop', 'stop cancel']) {
+    screen.rerender({ data: { status: 'recognizing' } });
+    screen.advance(200);
+    assert.notEqual(mic(screen).props.enabled, 0);
+    screen.press(mic(screen));
+    assert.equal(logOf(screen), before);
+    screen.type(screen.getByTestId('message'), 'Still typing');
+    screen.advance(400);
+    screen.press(mic(screen));
+    assert.equal(logOf(screen), before + ' cancel');
+    screen.rerender({ data: { status: 'idle' } });
+  }
+});
+
+test('dictation: the guard ends on unmount, on leaving recognition or after 500 ms', async () => {
+  const screen = await renderDictation({ status: 'recognizing' });
+  screen.advance(100);
+  screen.rerender({ data: { hidden: true } });
+  assert.equal(screen.host.__lingxiaTimerDue(), -1);
+  screen.rerender({ data: { hidden: false } });
+  screen.advance(400);
+  screen.press(mic(screen));
+  assert.equal(logOf(screen), '');
+  screen.rerender({ data: { status: 'idle' } });
+  assert.equal(screen.host.__lingxiaTimerDue(), -1);
+  screen.rerender({ data: { status: 'recognizing' } });
+  screen.advance(500);
+  assert.equal(screen.host.__lingxiaTimerDue(), -1);
+});
+
+test('dictation: Send and Return keep the draft and held paste until idle, then either sends', async () => {
+  const screen = await renderDictation();
+  const field = () => screen.getByTestId('message');
+  const send = () => screen.getByTestId('message-send');
+  screen.paste(field(), { text: 'notes' });
+  for (const status of ['listening', 'recognizing']) {
+    screen.rerender({ data: { status } });
+    assert.equal(send().props.enabled, 0);
+    assert.throws(() => screen.press(send()), /has no onClick/);
+    screen.key(field(), 'Enter');
+    assert.equal(logOf(screen), '');
+    assert.equal(field().props.inputValue, 'Meet me');
+    screen.getByTestId('message-pasted-0');
+  }
+  screen.rerender({ data: { status: 'idle' } });
+  assert.equal(logOf(screen), '');
+  screen.press(send());
+  assert.equal(logOf(screen), 'Meet me/notes');
+  screen.type(field(), 'Now');
+  screen.key(field(), 'Enter');
+  assert.equal(logOf(screen), 'Meet me/notes Now/');
+});
+
+test('dictation: stopping a reply and dictating the next message are independent', async () => {
+  const screen = await renderDictation({ sending: true });
+  screen.press(mic(screen));
+  screen.rerender({ data: { status: 'listening' } });
+  screen.press(mic(screen));
+  screen.rerender({ data: { status: 'recognizing' } });
+  screen.press(screen.getByTestId('message-send'));
+  assert.equal(logOf(screen), 'start stop stop reply');
+});
+
+test('Dictation: typing while recognizing stays when the last words arrive', async () => {
+  const screen = await renderExample('Composer/Composer', 'Dictation');
+  const field = () => screen.getByTestId('dictation');
+  screen.press(screen.getByTestId('dictation-dictate'));
+  screen.press(screen.getByTestId('dictation-dictate'));
+  screen.type(field(), 'Perfect. ');
+  screen.advance(1200);
+  assert.equal(field().props.inputValue, 'Perfect. See you at eight.');
+  assert.equal(field().props.selectionRequest[1], field().props.inputValue.length);
+  assert.notEqual(screen.getByTestId('dictation-send').props.enabled, 0);
+});
+
+test('dictation: a disabled composer can still stop a live microphone and cancel recognition', async () => {
+  const screen = await renderDictation({ status: 'listening', actions: true });
+  screen.paste(screen.getByTestId('message'), { text: 'notes' });
+  screen.rerender({ data: { disabled: true } });
+  const { editor, surface, send } = partsOf(screen, 'message');
+  assert.deepEqual([surface.props.background, surface.props.borderColor], ['text/5', 'text/8']);
+  assert.equal(surface.props.stateStyles?.focusWithin, undefined, 'focusing Stop leaves the surface dim');
+  assert.ok(mic(screen).props.stateStyles.focusVisible.ring);
+  assert.deepEqual([editor.props.enabled, send.props.enabled], [0, 0]);
+  for (const id of ['start', 'end', 'file']) {
+    const { inert, opacity } = screen.getByTestId(id).parent.props;
+    assert.deepEqual([inert, opacity], [1, 0.4], `${id} is off and looks it`);
+  }
+  assert.equal(screen.getByTestId('message-pasted-0-remove').props.enabled, 0);
+  assert.equal(mic(screen).props.background, 'accent-soft');
+  screen.press(mic(screen));
+  screen.rerender({ data: { status: 'recognizing' } });
+  screen.advance(500);
+  screen.press(mic(screen));
+  assert.equal(logOf(screen), 'stop cancel');
+  screen.rerender({ data: { status: 'idle' } });
+  assert.equal(mic(screen).props.enabled, 0);
+});
+
+test('dictation: one hidden status line announces each recognition once and clears', async () => {
+  const screen = await renderDictation({ absent: true });
+  const read = () => {
+    const lines = screen.queryAll(node => node.props.role === 'status');
+    assert.equal(lines.length, 1);
+    const [line] = lines;
+    assert.equal(line.parent.children[1], line);
+    assert.equal(line.parent, partsOf(screen, 'message').surface.parent);
+    const { position, width, height, opacity, pointerEvents, ariaHidden } = line.props;
+    assert.deepEqual([position, width, height, opacity, pointerEvents, ariaHidden], ['absolute', 1, 1, 0, 'none', undefined]);
+    return textOf(line);
+  };
+  assert.equal(read(), '');
+  screen.rerender({ data: { absent: false, status: 'listening' } });
+  assert.equal(read(), '');
+  for (const noCancel of [false, true]) {
+    screen.rerender({ data: { status: 'recognizing', noCancel } });
+    assert.equal(read(), 'Recognizing speech');
+    screen.type(screen.getByTestId('message'), 'A second line\nhere');
+    screen.advance(600);
+    assert.equal(read(), 'Recognizing speech');
+    screen.rerender({ data: { status: 'idle' } });
+    assert.equal(read(), '');
+  }
+});
+
+test('dictation: the square and row hold at either side of the one-line limit', async () => {
+  const screen = await renderDictation();
+  const parts = () => partsOf(screen, 'message');
+  screen.layout(parts().surface, { width: 320, height: 54 });
+  screen.layout(mic(screen).parent, { width: 84, height: 40 });
+  for (const width of [208, 209]) {
+    screen.layout(parts().line, { width, height: 22 });
+    for (const status of ['idle', 'listening', 'recognizing']) {
+      screen.rerender({ data: { status } });
+      assert.deepEqual([mic(screen).props.width, mic(screen).props.height], [40, 40]);
+      assert.equal(mic(screen).parent, parts().send.parent);
+      assert.equal(isStacked(screen, 'message'), width > 208);
+    }
+  }
 });
 
 test('Attached: a long paste becomes a block beside the draft that previews, removes, and is sent with it', async () => {

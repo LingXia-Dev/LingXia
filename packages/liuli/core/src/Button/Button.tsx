@@ -127,6 +127,8 @@ export function Button({
   const group = useContext(ButtonGroupContext);
   // IconButton's own: the icon alone in a square, the label read, not drawn.
   const isIconOnly = (attributes as { lxIconOnly?: boolean }).lxIconOnly === true;
+  // Composer can cancel the work its spinner shows.
+  const pressWhileLoading = (attributes as { lxPressWhileLoading?: boolean }).lxPressWhileLoading === true;
   // A button never moves between a group's row and its menu: each place mounts its own.
   if (group?.inMenu) {
     const run = (event: ClickEvent) => { onClick?.(event); if (clickAction) runAction(clickAction)?.catch(error => reportFailure(isIconOnly ? 'IconButton' : 'Button', label, error)); };
@@ -173,7 +175,7 @@ export function Button({
   const pending = useLocal(false);
   const busy = loading || pending.value;
   const press = async (event: ClickEvent) => {
-    if (busy) return;
+    if (busy && !pressWhileLoading) return;
     onClick?.(event);
     if (!clickAction) return;
     const result = runAction(clickAction);

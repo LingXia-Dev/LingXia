@@ -1,5 +1,5 @@
 // Generated from the doc file by scripts/generate.mjs; do not edit.
-import { Reply, RowWithAttach, WithAttach, Attached, StateSending, Stoppable, StateDisabled, Triggers } from '../../core/src/Composer/Composer.examples';
+import { Reply, RowWithAttach, WithAttach, Attached, StateSending, Stoppable, StateDisabled, Dictation, Triggers } from '../../core/src/Composer/Composer.examples';
 import { t } from '@lingxia/view';
 import { Lead, PageSection, Stage } from '../components/Layout';
 import { doc } from '../components/docText';
@@ -28,6 +28,9 @@ export function Content() {
         </Stage>
         <Stage caption={doc("Composer.examples.StateDisabled", "Disabled, with the reason")} bare>
           <StateDisabled />
+        </Stage>
+        <Stage caption={doc("Composer.examples.Dictation", "Stop the microphone, then press the spinner to cancel recognition")} bare>
+          <Dictation />
         </Stage>
         <Stage caption={doc("Composer.examples.Triggers", "An assistant's composer: / for commands and @ for people at the caret, a voice button before send")} bare>
           <Triggers />
