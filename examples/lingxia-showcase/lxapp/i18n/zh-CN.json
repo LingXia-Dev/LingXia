@@ -704,6 +704,9 @@
   "device.title.screen": {
     "defaultMessage": "屏幕信息"
   },
+  "device.title.sensors": {
+    "defaultMessage": "传感器校准"
+  },
   "device.title.vibrate": {
     "defaultMessage": "设备振动"
   },
@@ -3355,6 +3358,66 @@
   },
   "refresh.refreshing": {
     "defaultMessage": "正在刷新…"
+  },
+  "sensor.accuracy": {
+    "defaultMessage": "精度"
+  },
+  "sensor.center": {
+    "defaultMessage": "重新居中"
+  },
+  "sensor.compass": {
+    "defaultMessage": "指南针"
+  },
+  "sensor.compassHint": {
+    "defaultMessage": "平放手机。红针指向磁北，顶部三角标记对应当前航向。"
+  },
+  "sensor.hint": {
+    "defaultMessage": "平放后归零。气泡向较高的一侧移动，偏差在 1° 以内时外圈变绿。"
+  },
+  "sensor.level": {
+    "defaultMessage": "水平仪"
+  },
+  "sensor.magnetic": {
+    "defaultMessage": "磁北航向"
+  },
+  "sensor.none": {
+    "defaultMessage": "没有可用传感器"
+  },
+  "sensor.pause": {
+    "defaultMessage": "暂停"
+  },
+  "sensor.pitch": {
+    "defaultMessage": "俯仰角"
+  },
+  "sensor.read": {
+    "defaultMessage": "读取加速度与角速度"
+  },
+  "sensor.roll": {
+    "defaultMessage": "横滚角"
+  },
+  "sensor.start": {
+    "defaultMessage": "开始"
+  },
+  "sensor.supported": {
+    "defaultMessage": "支持的能力"
+  },
+  "sensor.tilt": {
+    "defaultMessage": "屏幕倾斜"
+  },
+  "sensor.trail": {
+    "defaultMessage": "光轨"
+  },
+  "sensor.trailHint": {
+    "defaultMessage": "倾斜手机，用光点画出轨迹。重新居中会清空光轨，以当前姿势为起点。"
+  },
+  "sensor.unreliable": {
+    "defaultMessage": "航向不可靠。请远离磁铁和金属物体，再将手机平放。下方读数仅供诊断。"
+  },
+  "sensor.vectors": {
+    "defaultMessage": "摇一摇与三轴读数"
+  },
+  "sensor.zero": {
+    "defaultMessage": "以当前角度归零"
   },
   "share.chooseFile": {
     "defaultMessage": "选择文件"

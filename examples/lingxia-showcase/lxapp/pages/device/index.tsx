@@ -1,12 +1,14 @@
-import { t, useAction, useEnv, useLocal } from '@lingxia/view';
+import { t, useAction, useEnv, useLocal, useMotion, useCompass, useRef, type MotionSample } from '@lingxia/view';
 import { Banner } from '@liulidesign/core/Banner';
 import { Button } from '@liulidesign/core/Button';
 import { MetadataList } from '@liulidesign/core/MetadataList';
 import { Section } from '@liulidesign/core/Section';
+import { SegmentedControl } from '@liulidesign/core/SegmentedControl';
 import { TextInput } from '@liulidesign/core/TextInput';
+import { drawCompass, drawLevel, LightTrail, relativeTilt } from './instruments';
 import type { View } from './$types';
 
-const titles = ['device', 'screen', 'vibrate', 'dial', 'networkType', 'localIP', 'networkStatus', 'orientation'] as const;
+const titles = ['device', 'screen', 'vibrate', 'dial', 'networkType', 'localIP', 'networkStatus', 'orientation', 'sensors'] as const;
 type DeviceTitle = (typeof titles)[number];
 const yesNo = (value: unknown) => (value === undefined ? '--' : value ? t('common.yes') : t('common.no'));
 const shown = (value: unknown): string => {
@@ -34,6 +36,7 @@ export function render({ data, actions }: View) {
           <text data-testid="device-mode-title" className="text-2xl font-light text-center">
             {t(`device.title.${type}`)}
           </text>
+          {type === 'sensors' && <Sensors data={data} actions={actions} />}
           {type === 'device' && (
             <Section
               title={t('device.getDeviceInformation')}
@@ -150,5 +153,106 @@ export function render({ data, actions }: View) {
         </view>
       </scroll>
     </page>
+  );
+}
+
+const instrumentStyle = 'w-full h-72 rounded-2xl bg-[#0b1929]';
+
+function Level() {
+  const motion = useMotion({ intervalMs: 50, smoothingMs: 70 });
+  const { viewport } = useEnv();
+  const isWide = viewport.width > viewport.height;
+  // Tilt is measured from the screen as it stands: a turned screen needs a new zero.
+  const zero = useLocal<{ tilt: MotionSample['tilt']; isWide: boolean } | null>(null);
+  const m = motion.value;
+  const tilt = m && relativeTilt(m.tilt, zero.value?.isWide === isWide ? zero.value.tilt : null);
+  return (
+    <>
+      <canvas className={instrumentStyle} data-testid="sensor-level" aria-label={t('sensor.level')}
+        paint={(ctx, size) => drawLevel(ctx, size, tilt)} />
+      <text className="text-center text-sm text-muted">{t('sensor.hint')}</text>
+      <Button data-testid="sensor-zero" disabled={!m} label={t('sensor.zero')} onClick={() => m && zero.set({ tilt: m.tilt, isWide })} />
+      <MetadataList label={t('sensor.tilt')} data-testid="sensor-motion" items={[
+        { id: 'pitch', label: t('sensor.pitch'), value: tilt ? number(tilt.pitchDeg, '°') : '--' },
+        { id: 'roll', label: t('sensor.roll'), value: tilt ? number(tilt.rollDeg, '°') : '--' },
+        { id: 'gravity', label: 'g · m/s²', value: m ? [m.gravity.x, m.gravity.y, m.gravity.z].map(v => number(v)).join('  ') : '--' },
+        { id: 'motion', label: 'motion', value: motion.error?.code ?? (m ? (m.attitude ? `attitude · #${m.attitude.referenceId}` : 'tilt') : motion.status) },
+      ]} />
+    </>
+  );
+}
+
+function Compass() {
+  const compass = useCompass({ intervalMs: 80, smoothingMs: 100 });
+  const c = compass.value;
+  const unreliable = c?.accuracy === 'unreliable';
+  return (
+    <>
+      <canvas className={instrumentStyle} data-testid="sensor-compass" aria-label={t('sensor.compass')}
+        paint={(ctx, size) => drawCompass(ctx, size, unreliable ? undefined : c?.headingDeg)} />
+      <text className={unreliable ? 'text-center text-sm text-danger' : 'text-center text-sm text-muted'}>
+        {t(unreliable ? 'sensor.unreliable' : 'sensor.compassHint')}
+      </text>
+      <MetadataList label={t('sensor.compass')} data-testid="sensor-heading" items={[
+        { id: 'magnetic', label: t('sensor.magnetic'), value: compass.error?.code ?? (c ? number(c.headingDeg, '°') : compass.status) },
+        { id: 'quality', label: t('sensor.accuracy'), value: c?.accuracy ?? '--' },
+      ]} />
+    </>
+  );
+}
+
+function Trail() {
+  const { reducedMotion } = useEnv();
+  const playing = useLocal(!reducedMotion);
+  const motion = useMotion({ mode: 'frame', enabled: playing.value, smoothingMs: 45 });
+  const trail = useRef<LightTrail | null>(null);
+  const path = trail.current ??= new LightTrail();
+  const active = motion.status === 'active';
+  return (
+    <>
+      <canvas className={instrumentStyle} data-testid="sensor-trail" aria-label={t('sensor.trail')}
+        frameRate={60}
+        paint={active ? undefined : (ctx, size) => {
+          if (playing.value) path.update(null);
+          path.draw(ctx, size);
+        }}
+        paintFrame={active ? (ctx, frame) => {
+          path.update(motion.current);
+          path.draw(ctx, frame);
+        } : undefined} />
+      <text className="text-center text-sm text-muted">{motion.error?.code ?? t('sensor.trailHint')}</text>
+      <view className="flex-row justify-center gap-3">
+        <Button data-testid="sensor-play" label={t(playing.value ? 'sensor.pause' : 'sensor.start')}
+          onClick={() => playing.set(!playing.value)} />
+        <Button data-testid="sensor-center" disabled={!active} label={t('sensor.center')}
+          onClick={() => path.update(null)} />
+      </view>
+    </>
+  );
+}
+
+function Sensors({ data, actions }: Pick<View, 'data' | 'actions'>) {
+  const mode = useLocal('level');
+  return (
+    <>
+      <SegmentedControl data-testid="sensor-mode" label={t('device.title.sensors')} bind={mode} items={[
+        { value: 'level', label: t('sensor.level') },
+        { value: 'compass', label: t('sensor.compass') },
+        { value: 'trail', label: t('sensor.trail') },
+      ]} />
+      {data.capabilities.length === 0 && <text className="text-center text-muted">{t('sensor.none')}</text>}
+      {mode.value === 'level' && <Level />}
+      {mode.value === 'compass' && <Compass />}
+      {mode.value === 'trail' && <Trail />}
+      <Section title={t('sensor.vectors')}>
+        <MetadataList label={t('sensor.vectors')} data-testid="sensor-vectors" items={[
+          { id: 'shake', label: 'shake', value: data.shake || '--' },
+          { id: 'force', label: 'XYZ · m/s²', value: data.acceleration || '--' },
+          { id: 'gyro', label: 'XYZ · rad/s', value: data.rate || '--' },
+          { id: 'supported', label: t('sensor.supported'), value: data.capabilities.join(', ') || t('sensor.none') },
+        ]} />
+        <Button data-testid="sensor-read" clickAction={actions.readVectors} label={t('sensor.read')} />
+      </Section>
+    </>
   );
 }
