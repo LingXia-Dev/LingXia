@@ -62,7 +62,7 @@ pub(crate) fn create_decoder() -> Result<Arc<AndroidStreamDecoder>, String> {
     }
     #[cfg(not(feature = "android-gpu"))]
     {
-        Err("VIDEO_UNSUPPORTED: pushed stream playback requires android-gpu feature".into())
+        Err("VIDEO_UNSUPPORTED: this app was built without the GPU renderer, which plays a pushed stream (`android.gpu` in lingxia.yaml)".into())
     }
 }
 

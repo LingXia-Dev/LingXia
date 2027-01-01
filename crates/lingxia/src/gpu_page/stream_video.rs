@@ -60,19 +60,19 @@ mod platform {
     pub(crate) fn create_decoder() -> Result<Arc<UnsupportedStreamDecoder>, String> {
         #[cfg(target_os = "ios")]
         {
-            Err("VIDEO_UNSUPPORTED: pushed stream playback requires ios-gpu feature".into())
+            Err("VIDEO_UNSUPPORTED: this app was built without the GPU renderer, which plays a pushed stream (`ios.gpu` in lingxia.yaml)".into())
         }
         #[cfg(target_os = "macos")]
         {
-            Err("VIDEO_UNSUPPORTED: pushed stream playback requires macos-gpu feature".into())
+            Err("VIDEO_UNSUPPORTED: this app was built without the GPU renderer, which plays a pushed stream (`macos.gpu` in lingxia.yaml)".into())
         }
         #[cfg(target_env = "ohos")]
         {
-            Err("VIDEO_UNSUPPORTED: pushed stream playback requires harmony-gpu feature".into())
+            Err("VIDEO_UNSUPPORTED: this app was built without the GPU renderer, which plays a pushed stream (`harmony.gpu` in lingxia.yaml)".into())
         }
         #[cfg(windows)]
         {
-            Err("VIDEO_UNSUPPORTED: pushed stream playback requires windows-gpu feature".into())
+            Err("VIDEO_UNSUPPORTED: this app was built without the GPU renderer, which plays a pushed stream (`windows.gpu` in lingxia.yaml)".into())
         }
     }
 
