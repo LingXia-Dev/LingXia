@@ -527,6 +527,7 @@ final class GpuPageView: NSView {
     }
 
     fileprivate func report() {
+        guard !GpuPages.changesDevice else { return }
         guard let window, bounds.width > 0, bounds.height > 0 else { return }
         let presentable = !window.isMiniaturized && !NSApp.isHidden
         let scale = pixelScale
@@ -1149,6 +1150,19 @@ private extension String {
 /// GPU page views by token; Rust calls these on the main thread.
 public enum GpuPages {
     @MainActor private static var views: [Int64: GpuPageView] = [:]
+
+    @MainActor fileprivate static var changesDevice = false
+
+    /// Changes the simulated device. Pages hear of it once, with the new pixel ratio and the new
+    /// bounds: one of them with the old other can be larger than a page may be.
+    @MainActor static func changeDevice(_ change: () -> Void) {
+        guard !changesDevice else { return change() }
+        changesDevice = true
+        change()
+        for view in views.values { view.window?.contentView?.layoutSubtreeIfNeeded() }
+        changesDevice = false
+        for view in views.values { view.report() }
+    }
 
     /// The simulated device's pixels per point (the Runner): every page reports it and renders
     /// at it, so a page's pixels do not depend on the screen its window is on. Nil follows

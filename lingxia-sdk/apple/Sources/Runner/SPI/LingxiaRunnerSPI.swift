@@ -512,6 +512,11 @@ import WebKit
                 chromeBottom: chromeBottom)
         }
 
+        /// Pages measure themselves once, after all of `change`.
+        public static func changeDevice(_ change: () -> Void) {
+            GpuPages.changeDevice(change)
+        }
+
         /// The simulated device's pixels per point: GPU pages report it and render at it
         /// whatever screen their window is on. Nil follows the window's screen.
         public static func setPixelRatio(_ ratio: CGFloat?) {
