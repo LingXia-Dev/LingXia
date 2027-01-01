@@ -2763,6 +2763,13 @@ impl LxApp {
         chrome: WindowChrome,
         opener: SurfaceOpener,
     ) -> Result<PageSurface, lingxia_error::Error> {
+        // Without the host's caption the window could be neither moved nor closed.
+        let drawn = self.platform.capabilities().desktop;
+        let chrome = if drawn.is_some_and(|desktop| desktop.full_chrome) {
+            chrome
+        } else {
+            WindowChrome::System
+        };
         let owner_page_instance_id = self.current_page().ok().map(|page| page.instance_id());
         let owner = owner_page_instance_id
             .clone()

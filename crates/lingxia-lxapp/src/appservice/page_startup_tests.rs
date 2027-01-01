@@ -2184,3 +2184,38 @@ fn page_startup_only_the_runtimes_own_float_covers_the_whole_window() {
         f.app.close_surface(id, "programmatic").unwrap();
     }
 }
+
+#[test]
+fn page_startup_a_window_keeps_its_caption_where_the_host_draws_no_full_chrome() {
+    use crate::WindowChrome;
+    use lingxia_platform::traits::prelude::*;
+    let _window = crate::lxapp::host_class::simulate(crate::lxapp::host_class::HostClass::Desktop);
+    for (full_chrome, expected) in [(true, WindowChrome::Full), (false, WindowChrome::System)] {
+        let host = lingxia_platform::Platform::desktop();
+        let mut caps = host.capabilities();
+        caps.desktop.as_mut().unwrap().full_chrome = full_chrome;
+        let f = Fixture::start_on(
+            format!(
+                "__registerApp({{}}); __registerPage({PATH:?}, {{}}); __registerPage({OTHER:?}, {{}});"
+            ),
+            false,
+            host.with_capabilities(caps),
+        );
+        f.app.config().logic = Some(LxAppLogicEntry::Enabled(false));
+        f.app.config().pages = [("home", PATH), ("other", OTHER)]
+            .map(|(name, path)| LxAppPageEntry {
+                name: name.into(),
+                path: path.into(),
+            })
+            .into();
+        f.app.set_status(LxAppSessionStatus::Opened);
+        f.app.create_page_for_entry(PATH);
+        let request = surface_request(&f.app, crate::SurfaceKind::Window);
+        let window = f
+            .app
+            .open_surface_with_chrome(request, WindowChrome::Full)
+            .unwrap();
+        assert_eq!(window.chrome, expected);
+        f.app.close_surface(&window.id, "programmatic").unwrap();
+    }
+}
