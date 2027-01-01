@@ -110,6 +110,10 @@ mod bridge {
         #[swift_bridge(swift_name = "gpuPageReveal")]
         fn gpu_page_reveal(token: i64, surface_holds_frame: bool);
 
+        // A panel can order in on a held frame, before the window can present a drawable.
+        #[swift_bridge(swift_name = "gpuPageWatchFrame")]
+        fn gpu_page_watch_frame(token: i64, watch: bool) -> bool;
+
         // The newest frame for a host screenshot: width and height as
         // little-endian u32, then RGBA rows; empty when no frame is held.
         #[swift_bridge(swift_name = "gpuPageReadback")]
@@ -510,6 +514,8 @@ mod bridge {
         fn gpu_pages_haptic(token: i64);
         #[swift_bridge(swift_name = "GpuPages.uncover")]
         fn gpu_pages_uncover(token: i64);
+        #[swift_bridge(swift_name = "GpuPages.frameCompleted")]
+        fn gpu_pages_frame_completed(token: i64);
         #[swift_bridge(swift_name = "GpuPages.revealed")]
         fn gpu_pages_revealed(token: i64, hold: bool);
         // `key` (a DOM name) as the page's window takes it when nothing in it did; whether it
@@ -1424,6 +1430,7 @@ fn gpu_page_window_visible(token: i64, visible: bool) {
     });
 }
 
+use live::gpu_page_watch_frame;
 pub(super) use live::{broadcast_time_changed, install, token_of};
 
 mod live {
@@ -1438,9 +1445,27 @@ mod live {
     thread_local! {
         /// Main thread only: every page call is posted there.
         static PAGES: RefCell<HashMap<Token, Page>> = RefCell::new(HashMap::new());
+        static FRAME_WATCHES: RefCell<std::collections::HashSet<Token>> = RefCell::default();
         static MEASURED_FACTS: RefCell<
             HashMap<Token, (f32, lingxia_view_apple::lingxia_view::platform::DeviceFacts)>,
         > = RefCell::new(HashMap::new());
+    }
+
+    /// Read and subscribe on the same main-thread turn. The next completion is only a
+    /// wake-up: layout or appearance may have changed again by the time Swift acts.
+    pub(super) fn gpu_page_watch_frame(token: Token, watch: bool) -> bool {
+        let mut current = false;
+        with_page(token, |page| {
+            FRAME_WATCHES.with_borrow_mut(|tokens| {
+                if watch {
+                    tokens.insert(token);
+                } else {
+                    tokens.remove(&token);
+                }
+            });
+            current = page.host().frame_is_current();
+        });
+        current
     }
 
     // Transparency changes leave DeviceFacts equal, so measured() alone skips the redraw.
@@ -1508,9 +1533,9 @@ mod live {
         PAGES.with(|pages| pages.borrow_mut().insert(token, page));
     }
 
-    #[cfg(any(feature = "standard", feature = "devtool"))]
     pub(super) fn remove_page(token: Token) -> Option<Page> {
         super::clear_simulated_hinge(token);
+        FRAME_WATCHES.with_borrow_mut(|tokens| tokens.remove(&token));
         MEASURED_FACTS.with(|slot| slot.borrow_mut().remove(&token));
         PAGES.with(|pages| pages.borrow_mut().remove(&token))
     }
@@ -1727,6 +1752,9 @@ mod live {
                 return;
             }
             gpu_page::presented(token, connection);
+            if FRAME_WATCHES.with_borrow_mut(|tokens| tokens.remove(&token)) {
+                super::bridge::gpu_pages_frame_completed(token);
+            }
         }
         fn logic(
             &self,
@@ -2129,10 +2157,7 @@ mod live {
 
         fn dispose(&self, token: Token) {
             lingxia_view_apple::post_main(Box::new(move || {
-                super::clear_simulated_hinge(token);
-                MEASURED_FACTS.with(|slot| slot.borrow_mut().remove(&token));
-                let page = PAGES.with(|pages| pages.borrow_mut().remove(&token));
-                drop(page);
+                drop(remove_page(token));
                 super::bridge::gpu_pages_dispose(token);
             }));
         }

@@ -44,3 +44,11 @@ extension GpuPageView {
         CATransaction.commit()
     }
 }
+
+extension GpuPages {
+    static func frameCompleted(token: Int64) {
+        #if os(macOS)
+        MainActor.assumeIsolated { existingView(for: token)?.panelFrameCompleted() }
+        #endif
+    }
+}

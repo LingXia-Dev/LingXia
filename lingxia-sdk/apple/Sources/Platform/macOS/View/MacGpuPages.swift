@@ -76,6 +76,63 @@ final class GpuPageView: NSView {
     /// Ordered out but kept (an idle window overlay): the presenter stays bound, paused, so the
     /// next item draws without a new surface.
     var keepsPresenterHidden = false
+    lazy var watchFrame: (Bool) -> Bool = { [token] in gpuPageWatchFrame(token, $0) }
+    private var panelFrame: (@MainActor () -> Void)?
+    private var panelNeedsCover = false
+
+    /// A kept panel can complete a frame while ordered out. Its drawable still shows
+    /// the earlier frame until the first real present, even when the held frame is current.
+    func parkPanel() {
+        keepsPresenterHidden = true
+        gpuPageSetVisible(token, false)
+        panelFrame = { [weak self] in self?.panelNeedsCover = true }
+        _ = watchFrame(true)
+    }
+
+    func panelFrameReady(wake: @escaping @MainActor () -> Void) -> Bool {
+        keepsPresenterHidden = true
+        report()
+        gpuPageSetVisible(token, true)
+        // The system may have taken the CPU frame. Its replacement is held until the panel is in
+        // front, so the panel opens on the page's canvas.
+        let reclaimed = cpuPresenter.setHidden(false)
+        if reclaimed || cpuNeedsRedraw, !cpuFrameLost { loseCpuFrame() }
+        let current = watchFrame(true)
+        if cpuFrameLost { panelNeedsCover = true }
+        panelFrame = wake
+        if !current || panelNeedsCover || cover != nil {
+            // A snapshot from before a resize or theme change cannot stand in for this frame.
+            dropSchemeFade()
+            if let surface = metalView.layer, let window {
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                let floor = cover ?? CALayer()
+                floor.contents = nil
+                floor.frame = surface.bounds
+                let canvas = current ? chrome?.canvas.cgColor : nil
+                floor.backgroundColor = canvas ?? window.contentView?.layer?.backgroundColor ?? themeCGColor(.windowBackgroundColor)
+                if cover == nil { surface.addSublayer(floor) }
+                CATransaction.commit()
+                cover = floor
+                armCover()
+            }
+            panelNeedsCover = false
+        }
+        return current || recoveryCovers
+    }
+
+    func panelFrameCompleted() {
+        let wake = panelFrame
+        panelFrame = nil
+        wake?()
+    }
+
+    func stopWatchingPanel() {
+        guard panelFrame != nil else { return }
+        panelFrame = nil
+        _ = watchFrame(false)
+    }
+
     /// Standalone desktop utility window (e.g. Runner Inspector): renders at native Mac DPI
     /// and ignores simulated mobile pixel ratio, text scale, high contrast, and fold hinge.
     var ignoresSimulation = false
@@ -334,6 +391,10 @@ final class GpuPageView: NSView {
         // Left the window: keep the surface, trimmed, under a snapshot of the last frame. The
         // retention policy releases it if the page is not kept.
         if window == nil {
+            if keepsPresenterHidden {
+                stopWatchingPanel()
+                keepsPresenterHidden = false
+            }
             middlePress.end()
             dropSchemeFade()
             cpuPresenter.setHidden(true)
@@ -1279,7 +1340,7 @@ public enum GpuPages {
     /// reaches a view before the runtime has resolved the scheme it should take.
     @MainActor static func schemeChanged(appId: String) {
         for view in views.values where view.refreshAppId == appId {
-            view.beginSchemeFade()
+            if view.window?.isVisible == true { view.beginSchemeFade() }
             view.report()
         }
     }

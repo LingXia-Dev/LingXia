@@ -18,16 +18,36 @@ extension GpuPageView {
         recoveryPanel = nil
         recoveryCovers = false
         guard Self.messages.indices.contains(Int(message)) else { return }
+        let actionKey = Self.actions.indices.contains(Int(action))
+            ? "lx_gpu_recovery_\(Self.actions[Int(action)])" : nil
+        let panel = Self.makeRecoveryPanel(
+            messageKey: "lx_gpu_recovery_\(Self.messages[Int(message)])", actionKey: actionKey,
+            target: self, retry: #selector(recoveryAction(_:)), tag: Int(action),
+            back: back ? #selector(recoveryBack(_:)) : nil, detail: detail
+        )
+        addSubview(panel)
+        recoveryPanel = panel
+        recoveryCovers = covers
+        // Who waits past the core's own limit hears of a failure only here.
+        if covers, !revealsBlank { revealed(blank: false) }
+        recolorRecovery()
+        layoutRecovery()
+        NSAccessibility.post(element: panel, notification: .layoutChanged)
+    }
+
+    static func makeRecoveryPanel(
+        messageKey: String, actionKey: String?, target: AnyObject, retry: Selector,
+        tag: Int = 0, back: Selector? = nil, detail: String = ""
+    ) -> NSView {
         let panel = NSView()
         panel.wantsLayer = true
         panel.setAccessibilityElement(true)
         panel.setAccessibilityRole(.group)
         panel.setAccessibilityIdentifier("lx-recovery")
         let text = NSTextField(wrappingLabelWithString: "")
-        let messageKey = "lx_gpu_recovery_\(Self.messages[Int(message)])"
-        text.followLanguage { [weak self] field in
+        text.followLanguage { [weak panel] field in
             field.stringValue = L10n.string(messageKey)
-            self?.needsLayout = true
+            panel?.superview?.needsLayout = true
         }
         text.alignment = .center
         text.font = .systemFont(ofSize: 15)
@@ -54,40 +74,32 @@ extension GpuPageView {
         let buttons = NSStackView()
         buttons.orientation = .horizontal
         buttons.spacing = 24
-        if back {
-            let button = NSButton(title: "", target: self, action: #selector(recoveryBack(_:)))
+        if let back {
+            let button = NSButton(title: "", target: target, action: back)
             button.followLanguage { $0.title = L10n.string("lx_gpu_recovery_back") }
             button.isBordered = false
             button.setAccessibilityIdentifier("lx-recovery-back")
             buttons.addArrangedSubview(button)
         }
-        if Self.actions.indices.contains(Int(action)) {
-            let button = NSButton(title: "", target: self, action: #selector(recoveryAction(_:)))
-            let actionKey = "lx_gpu_recovery_\(Self.actions[Int(action)])"
+        if let actionKey {
+            let button = NSButton(title: "", target: target, action: retry)
             button.followLanguage { $0.title = L10n.string(actionKey) }
             button.isBordered = false
             button.setAccessibilityIdentifier("lx-recovery-action")
-            button.tag = Int(action)
+            button.tag = tag
             buttons.addArrangedSubview(button)
         }
         if !buttons.arrangedSubviews.isEmpty {
             stack.addArrangedSubview(buttons)
         }
         panel.addSubview(stack)
-        addSubview(panel)
         NSLayoutConstraint.activate([
             stack.centerXAnchor.constraint(equalTo: panel.centerXAnchor),
             stack.centerYAnchor.constraint(equalTo: panel.centerYAnchor),
             stack.widthAnchor.constraint(lessThanOrEqualTo: panel.widthAnchor, constant: -32),
             text.widthAnchor.constraint(lessThanOrEqualToConstant: 360),
         ] + (error.map { [$0.widthAnchor.constraint(lessThanOrEqualToConstant: 480)] } ?? []))
-        recoveryPanel = panel
-        recoveryCovers = covers
-        // Who waits past the core's own limit hears of a failure only here.
-        if covers, !revealsBlank { revealed(blank: false) }
-        recolorRecovery()
-        layoutRecovery()
-        NSAccessibility.post(element: panel, notification: .layoutChanged)
+        return panel
     }
 
     /// Placed by frame: the page's bounds may be a simulated viewport, which constraints to

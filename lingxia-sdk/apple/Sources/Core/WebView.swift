@@ -218,11 +218,8 @@ final class WebViewManager {
     private static var pageWaiters: [UInt64: @MainActor (Bool) -> Void] = [:]
     private static var nextPageWaiterId: UInt64 = 1
 
-    /// Run `completion` once a page has its WebView ready, or with `false`
-    /// when it never will (failed, or no longer there): the instance named,
-    /// or the app's current page when `pageInstanceId` is nil. The page's
-    /// WebView is created asynchronously, so a container asked to show it
-    /// early waits for the runtime instead of polling.
+    /// Despite the bridge name, setup completes for a native View too. The signal
+    /// means the instance can be attached, before its first frame or document paint.
     static func awaitPageWebView(
         appId: String,
         sessionId: UInt64,
@@ -258,9 +255,7 @@ final class WebViewManager {
 
     /// The instance id of the app's current page.
     static func currentPageInstanceId(appId: String, sessionId: UInt64) -> String? {
-        guard sessionId > 0 else { return nil }
-        let pageInstanceId = pageBinding(appId, sessionId, "").page_instance_id.toString()
-        return pageInstanceId.isEmpty ? nil : pageInstanceId
+        LxAppHostView.currentPageInstanceId(appId: appId, sessionId: sessionId)
     }
 
     #if !LINGXIA_NO_WEBVIEW
@@ -317,7 +312,7 @@ final class WebViewManager {
         return webView
     }
 
-    private static func managedWebView(pointer: UInt, pageInstanceId: String) -> WKWebView? {
+    static func managedWebView(pointer: UInt, pageInstanceId: String) -> WKWebView? {
         guard pointer != 0 else { return nil }
         guard let rawPointer = UnsafeRawPointer(bitPattern: pointer) else {
             LXLog.error("Warning: Invalid WebView pointer received from Rust layer", category: "WebView")
