@@ -945,22 +945,109 @@ fn pages_keep_the_classes_of_the_last_theme_that_passed() {
 }
 
 #[test]
+fn checking_an_lxapp_needs_no_theme_but_an_explicit_file_must_exist() {
+    let dir = scratch();
+    let root = dir.path();
+    let app = root.join("home");
+    write(&app.join("lxapp.json"), r#"{"appId":"home"}"#);
+    check(&app, None).unwrap();
+    assert!(check(&app, Some(app.join(THEME_PATH))).is_err());
+    let mut config = LingXiaConfig::new_android("demo", "com.example.demo", "home");
+    config.save(root).unwrap();
+    check(root, None).unwrap();
+    config.theme = Some(serde_yaml_ng::from_str("ocean").unwrap());
+    config.save(root).unwrap();
+    assert!(check(root, None).is_err());
+    write(&root.join("themes/ocean.json"), "{}");
+    check(&app, None).unwrap();
+}
+
+#[test]
+fn each_bundled_lxapp_replacing_the_selected_theme_gets_one_note() {
+    let dir = scratch();
+    let root = dir.path();
+    let mut config = LingXiaConfig::new_android("demo", "com.example.demo", "lxapp");
+    let notes = |config: &LingXiaConfig, session: Option<&Path>| {
+        replacement_notes(root, config, session)
+            .into_iter()
+            .map(|line| short(&line, root))
+            .collect::<Vec<_>>()
+    };
+    write(&root.join("lxapp/lxapp.json"), r#"{"appId":"lxapp"}"#);
+    let own = root.join("lxapp/theme.json");
+    write(&own, "{}");
+    assert!(notes(&config, None).is_empty());
+    assert!(notes(&config, Some(&own)).is_empty());
+    fs::remove_file(&own).unwrap();
+    write(&root.join("themes/brand.json"), "{}");
+    assert!(notes(&config, None).is_empty());
+    write(&own, "{}");
+    let line = "note: lxapp/theme.json replaces themes/brand.json on this lxapp's pages; delete it to follow the app";
+    assert_eq!(notes(&config, None), [line]);
+    config.save(root).unwrap();
+    check(root, None).unwrap();
+
+    let other = root.join("themes/other.json");
+    write(&other, "{}");
+    assert!(notes(&config, None).is_empty());
+    config.theme = Some(serde_yaml_ng::from_str("brand").unwrap());
+    let bundles = &mut config.resources.as_mut().unwrap().bundles;
+    let mut second = bundles[0].clone();
+    second.app_id = "second".into();
+    second.path = Some("apps/second".into());
+    bundles.push(second.clone());
+    second.path = Some("./apps/second".into());
+    bundles.push(second);
+    write(
+        &root.join("apps/second/lxapp.json"),
+        r#"{"appId":"second"}"#,
+    );
+    write(&root.join("apps/second/theme.json"), "{}");
+    write(&root.join("unbundled/theme.json"), "{}");
+    let expected = [line.to_owned(), line.replace("lxapp/", "apps/second/")];
+    assert_eq!(notes(&config, None), expected);
+    assert_eq!(
+        notes(&config, Some(&other)),
+        expected.map(|line| line.replace("brand", "other"))
+    );
+}
+
+#[test]
 fn a_check_without_a_file_checks_every_theme_the_project_ships() {
     let dir = scratch();
     let root = dir.path();
-    assert!(project_files(root).is_empty());
-    let [ocean, sand] = ["themes/ocean.json", "themes/sand.json"].map(|name| root.join(name));
-    write(&sand, "{}");
-    write(&ocean, "{}");
-    write(&root.join("themes/notes.md"), "");
-    write(&root.join("themes/shared/brand.json"), "{}");
-    assert_eq!(project_files(root), [ocean.clone(), sand.clone()]);
-    let lxapp = root.join(LXAPP_THEME);
-    write(&lxapp, "{}");
-    assert_eq!(project_files(root), [lxapp, ocean, sand]);
-    let own = root.join(THEME_PATH);
-    write(&own, "{}");
-    assert_eq!(project_files(root), [own], "all an lxapp ships");
+    let mut config = LingXiaConfig::new_android("demo", "com.example.demo", "home");
+    let bundles = &mut config.resources.as_mut().unwrap().bundles;
+    let mut guest = bundles[0].clone();
+    guest.app_id = "guest".into();
+    guest.path = Some("apps/guest".into());
+    bundles.push(guest);
+    config.theme = Some(serde_yaml_ng::from_str("ocean").unwrap());
+    config.save(root).unwrap();
+    for (dir, id) in [("home", "home"), ("apps/guest", "guest")] {
+        write(
+            &root.join(dir).join("lxapp.json"),
+            &format!(r#"{{"appId":"{id}"}}"#),
+        );
+    }
+    write(&root.join("lxapp/theme.json"), "{");
+    write(&root.join("themes/shared/base.json"), "{");
+    write(&root.join("themes/ocean.json"), "{}");
+    check(root, None).unwrap();
+    let files = [
+        "home/theme.json",
+        "apps/guest/theme.json",
+        "themes/sand.json",
+    ];
+    for file in files {
+        write(&root.join(file), "{");
+    }
+    let error = check(root, None).unwrap_err().to_string();
+    for file in files {
+        assert!(error.contains(file), "{error}");
+        write(&root.join(file), "{}");
+    }
+    check(root, None).unwrap();
 }
 
 /// The form that travels, byte for byte; `LINGXIA_BLESS=1` writes it anew.
@@ -982,11 +1069,9 @@ fn every_theme_of_the_repository_passes() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     for file in [
         "examples/lingxia-game/theme.json",
-        "examples/lingxia-showcase/lxapp/theme.json",
         "examples/lingxia-showcase/conformance/theme.json",
         "packages/liuli/gallery/theme.json",
         "packages/liuli/themes/warm.json",
-        "tools/lingxia-cli/templates/lxapp-create/gpu/theme.json",
     ] {
         load_lxapp(Some(&root.join(file))).unwrap();
     }

@@ -241,18 +241,20 @@ pub(super) fn execute_runner_dev(
         println!();
         println!("{}", "Step 2/2: Launching Runner...".bold());
         // The websocket can connect after the first page has drawn.
-        if let RunnerDevTarget::LxApp(path) = &target {
-            let theme = runner_theme(path)?;
-            if let Some(theme) = theme {
-                std::fs::create_dir_all(&runner_slot.dir)?;
-                crate::theme::place_fonts(&runner_slot.dir, &theme.fonts)?;
-                let path = runner_slot.dir.join("host-theme.json");
-                std::fs::write(&path, serde_json::to_vec(&theme)?)?;
-                launch_env.push((
-                    "LINGXIA_RUNNER_THEME".to_owned(),
-                    path.to_string_lossy().into_owned(),
-                ));
+        if let RunnerDevTarget::LxApp(path) = &target
+            && let Some((file, theme)) = server.runner_theme()?
+        {
+            if let Some(line) = crate::theme::replacement_note(path, &file) {
+                eprintln!("{line}");
             }
+            std::fs::create_dir_all(&runner_slot.dir)?;
+            crate::theme::place_fonts(&runner_slot.dir, &theme.fonts)?;
+            let path = runner_slot.dir.join("host-theme.json");
+            std::fs::write(&path, serde_json::to_vec(&theme)?)?;
+            launch_env.push((
+                "LINGXIA_RUNNER_THEME".to_owned(),
+                path.to_string_lossy().into_owned(),
+            ));
         }
         let mut runner = match (&runner_host, &target) {
             (LxAppRunnerHost::MacOs, RunnerDevTarget::LxApp(path)) => launch_runner_for_lxapp(
@@ -560,21 +562,14 @@ fn manifest_string_field(
         .ok_or_else(|| anyhow!("Missing or empty \"{name}\" in {}", manifest_path.display()))
 }
 
-fn runner_theme(path: &Path) -> Result<Option<crate::theme::LoadedTheme>> {
-    if let Some(file) = super::host_theme::file() {
-        return crate::theme::load_host(file).map(Some);
+pub(crate) fn runner_theme(path: &Path) -> Result<Option<(PathBuf, crate::theme::LoadedTheme)>> {
+    match super::host_theme::HostSource::resolve(path)? {
+        Some(source) => source.load(),
+        None => Ok(None),
     }
-    if let Some((_, theme)) = crate::commands::template_provider::project_host_theme(path)? {
-        return Ok(Some(theme));
-    }
-    let Some(root) = host_root_of(path) else {
-        return Ok(None);
-    };
-    let config = LingXiaConfig::load(&root)?;
-    crate::theme::host_theme(&root, config.theme.as_ref().and_then(|theme| theme.id()))
 }
 
-fn host_root_of(lxapp_path: &Path) -> Option<PathBuf> {
+pub(super) fn host_root_of(lxapp_path: &Path) -> Option<PathBuf> {
     // Resolved first: a target such as `..` has no meaningful parent.
     let lxapp_path = PathBuf::from(log_store::canonical_project_root(lxapp_path));
     lxapp_path
@@ -2019,7 +2014,8 @@ mod tests {
         let themes = temp.path().join("themes");
         fs::create_dir_all(&themes).unwrap();
         fs::write(themes.join("base.json"), r##"{"accent":"#0f766e"}"##).unwrap();
-        let theme = super::runner_theme(&lxapp).unwrap().unwrap();
+        let (file, theme) = super::runner_theme(&lxapp).unwrap().unwrap();
+        assert_eq!(file, dunce::canonicalize(themes.join("base.json")).unwrap());
         assert_eq!(theme.pack.accent.unwrap().seed.hex(), "#0f766e");
         assert_eq!(
             theme.written.colors["accent"][0].unwrap().color.hex(),

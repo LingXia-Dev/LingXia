@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use tungstenite::Error as WsError;
 use tungstenite::protocol::Message;
 
-use super::{THEME_PATH, load_lxapp};
+use super::{THEME_PATH, load_lxapp, shown_host};
 use crate::commands::dev::attach::{connect_host, send_message};
 
 /// Each look as the Runner sets it: its name, the appearance and the contrast.
@@ -26,24 +26,34 @@ const LOOKS: [(&str, &str, &str); 4] = [
 
 pub fn run() -> Result<()> {
     if !Path::new("lxapp.json").is_file() {
-        bail!("run `lingxia theme preview` in an lxapp: it previews that lxapp's {THEME_PATH}");
+        bail!("run `lingxia theme preview` in an lxapp to preview its pages");
     }
-    let theme = Path::new(THEME_PATH);
-    // Fail on the theme's own problems before a build reaches them.
-    let theme = theme.is_file().then_some(theme);
-    load_lxapp(theme)?;
+    let message = preview_message(Path::new("."))?;
     let mut dev = Command::new(std::env::current_exe()?)
         .arg("dev")
         .stdin(Stdio::null())
         .spawn()
         .context("Failed to start `lingxia dev`")?;
-    let result = drive(&mut dev, theme.map_or("the default theme", |_| THEME_PATH));
+    let result = drive(&mut dev, &message);
     let _ = dev.kill();
     let _ = dev.wait();
     result
 }
 
-fn drive(dev: &mut Child, name: &str) -> Result<()> {
+fn preview_message(root: &Path) -> Result<String> {
+    let own = root.join(THEME_PATH);
+    let name = if own.is_file() {
+        load_lxapp(Some(&own))?;
+        THEME_PATH.to_owned()
+    } else if let Some((path, _)) = crate::commands::dev::runner_theme(root)? {
+        shown_host(&path)
+    } else {
+        "the default theme".to_owned()
+    };
+    Ok(format!("Previewing {name}."))
+}
+
+fn drive(dev: &mut Child, message: &str) -> Result<()> {
     let ws_url = session(dev)?;
     let mut look = 0;
     // The Runner registers before its window connects, so the first look waits for it.
@@ -55,7 +65,7 @@ fn drive(dev: &mut Child, name: &str) -> Result<()> {
         std::thread::sleep(Duration::from_millis(500));
     }
     println!(
-        "Previewing {name}: Space or Enter for the next look, 1-4 for light, dark, high-contrast light, high-contrast dark; q quits."
+        "{message} Space or Enter for the next look, 1-4 for light, dark, high-contrast light, high-contrast dark. Press q to quit."
     );
     println!("  {}", LOOKS[look].0);
     let term = Term::stdout();
@@ -133,4 +143,55 @@ fn set(ws_url: &str, look: usize) -> Result<()> {
         }
     }
     bail!("the Runner did not answer runner.set")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::LingXiaConfig;
+    use std::fs;
+
+    #[test]
+    fn preview_names_the_theme_on_the_pages() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dunce::canonicalize(dir.path()).unwrap();
+        let app = root.join("home");
+        fs::create_dir(&app).unwrap();
+        fs::write(app.join("lxapp.json"), r#"{"appId":"home"}"#).unwrap();
+        assert_eq!(
+            preview_message(&app).unwrap(),
+            "Previewing the default theme."
+        );
+        LingXiaConfig::new_android("demo", "com.example.demo", "home")
+            .save(&root)
+            .unwrap();
+        let theme = root.join("themes/ocean.json");
+        fs::create_dir(root.join("themes")).unwrap();
+        fs::write(&theme, "{}").unwrap();
+        assert_eq!(
+            preview_message(&app).unwrap(),
+            format!("Previewing {}.", shown_host(&theme))
+        );
+        #[cfg(unix)]
+        {
+            use crate::commands::template_provider::test_support;
+
+            let _home = test_support::use_home(&root);
+            test_support::install(&root, &app, &[]);
+            let template = root.join(".lingxia/templates/example");
+            let file = template.join("ink.json");
+            fs::write(&file, "{}").unwrap();
+            fs::write(
+                template.join("lingxia-template.json"),
+                r#"{"name":"example","template":"template","host":{"theme":"ink.json"}}"#,
+            )
+            .unwrap();
+            assert_eq!(
+                preview_message(&app).unwrap(),
+                format!("Previewing {}.", shown_host(&file))
+            );
+        }
+        fs::write(app.join(THEME_PATH), "{}").unwrap();
+        assert_eq!(preview_message(&app).unwrap(), "Previewing theme.json.");
+    }
 }

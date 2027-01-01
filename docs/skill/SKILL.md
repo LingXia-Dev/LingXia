@@ -49,8 +49,9 @@ lingxia new hello -t native-app -p macos --package-id com.example.hello -y   # S
 
 The generated tree is the authoritative layout for your CLI version. In
 `pages/home/`, `index.ts` is Logic, `index.tsx` (or `.html`) is the
-View, which also exports the page config. A View lxapp starts on Liuli, with
-`theme.json` and an `i18n/en.json` source catalogue; add a whole page with
+View, which also exports the page config. A View lxapp starts with an `i18n/en.json` source catalogue.
+Pages follow the app's theme. Run `lingxia theme new` in the lxapp for its own colors.
+Add a whole page with
 `lingxia ui scaffold <pattern> <page>` (`lingxia ui patterns` lists them). More forms: [`lingxia new`](./cli/lingxia.md#lingxia-new).
 `lingxia doctor` checks toolchains.
 
@@ -62,7 +63,8 @@ View, which also exports the page config. A View lxapp starts on Liuli, with
 | You changed | Do |
 |---|---|
 | lxapp code (View, Logic, `lxapp.json`), standalone or embedded | Save. [Auto-reload](./cli/dev-reload.md). |
-| host code (`lingxia.yaml`, native Rust, platform projects) | Re-run `lingxia dev`; it takes over the previous session. |
+| Theme files or the `theme:` id in `lingxia.yaml` | Save. Open pages keep their state. |
+| Other host config, native Rust, platform projects | Re-run `lingxia dev`; it takes over the previous session. |
 
 ```bash
 lingxia dev --background     # start (or take over) this project's session; returns when live

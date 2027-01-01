@@ -4,10 +4,9 @@ The look of an lxapp (`theme.json` beside `lxapp.json`) or a host (`themes/<id>.
 left out is computed or LingXia's. Run `lingxia theme check` after every edit: it names each problem with its line and
 what to write.
 
-**Which one a page wears.** Its lxapp's `theme.json`; without one, the host's. An lxapp made for one product leaves the
-file out. In an lxapp, `lingxia dev` finds the host's theme by itself: the one its template names, else the one of the host
-project around it, else LingXia's. `--host-theme FILE` tries another. The log names the file when it is the template's or
-yours.
+- Pages follow the app's theme by default. Run `lingxia theme new` in the lxapp to replace it with `theme.json`.
+- In an lxapp, `lingxia dev` takes the host theme from `--host-theme FILE`, then the template, then the enclosing app,
+  then the default. The log names a file you or the template supplied.
 
 ```json
 {

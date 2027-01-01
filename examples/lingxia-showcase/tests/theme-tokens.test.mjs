@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 const postcss = createRequire(new URL('../../../packages/lingxia-view/package.json', import.meta.url))('postcss');
 
-// The scale tokens are generated from theme.json into .lingxia/theme/; only elevation is hand-written.
+// The build generates scale tokens in .lingxia/theme/, so only elevation needs a stylesheet.
 test('the GPU showcase stylesheet holds elevation only; colours come from theme roles', async () => {
   const props = [];
   for (const name of ['elevation.css'])

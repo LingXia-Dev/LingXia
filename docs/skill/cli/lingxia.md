@@ -20,9 +20,8 @@ lingxia new my-terminal -t native-app --main terminal --control native -y
 - `lingxia new .` needs an empty directory or a fresh repository.
 - An lxapp's pages are View pages unless you pick React or HTML at the prompt
   or with `--framework react|html`; `-y` takes View pages.
-  A View lxapp depends on Liuli (`@liulidesign/core`),
-  has a `theme.json` and declares `en` with its `i18n/en.json`; the starter page
-  is built from Liuli parts and worded from that catalogue.
+  A View lxapp uses `@liulidesign/core` components and text from `i18n/en.json`.
+- A new lxapp follows the app's theme. Run `lingxia theme new` in the lxapp for its own colors.
 - `--no-app-service` scaffolds a host whose lxapp has no JS Logic.
 - `--main terminal|browser` is macOS/Windows only and defaults to native
   control; native control with an lxapp main is rejected.
@@ -63,8 +62,8 @@ dev rebuilds never rerun `lingxia:prepare`.
 ### Template host
 
 `"host": { "theme": "<path>" }` in `lingxia-template.json` names the host's
-[theme](../lxapp/view/theme.md) for `lingxia dev`. Builds ignore it. It comes from the
-installed copy of the template: to edit a theme and see it, use `--host-theme`.
+[theme](../lxapp/view/theme.md) in the installed template. `lingxia dev` and
+`lingxia theme preview` watch it. Builds ignore it.
 
 ## `lingxia dev`
 
@@ -146,9 +145,12 @@ A scaffold's `prepare` script runs it on `npm install`.
 
 ## `lingxia theme`
 
-`new [FILE] --accent '#2563eb'`, `check [FILE]`, `preview` (`--help` for each). Without a file: the
-lxapp's `theme.json`; in a host project `check` takes `lxapp/theme.json` and every file in `themes/`. A host theme is `lingxia theme new themes/<id>.json`.
-`check` names every problem with its line and what to write, and what became of each color written once.
+- `lingxia theme new [FILE] --accent '#2563eb'` writes `theme.json` in an lxapp. For the app, name `themes/<id>.json`.
+- `lingxia theme check [FILE]` checks the lxapp's effective theme. In a host project it checks every theme in `themes/`
+  and each `theme.json` in a local lxapp listed in `resources.bundles`.
+  It gives each problem's line and fix and shows how each color written once fits both looks.
+- `check` and `dev` name each bundled lxapp whose own theme replaces the app's on its pages.
+- Run `lingxia theme preview` in an lxapp to see its pages in all four looks.
 
 ## `lingxia clean`
 

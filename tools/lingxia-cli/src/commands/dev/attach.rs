@@ -121,6 +121,12 @@ fn host_and_attach(request: AttachRequest) -> Result<()> {
     let platform_name = platform_session_name(platform.clone());
     let source = resolve_source(&request.project_root)?;
     let app_id = read_app_id(&source)?;
+    if source.join(crate::theme::THEME_PATH).is_file()
+        && let Ok(Some((host, _))) = super::runner_theme(&source)
+        && let Some(line) = crate::theme::replacement_note(&source, &host)
+    {
+        eprintln!("{line}");
+    }
     take_over_target_session(&source, platform_name)?;
 
     let is_mobile = matches!(

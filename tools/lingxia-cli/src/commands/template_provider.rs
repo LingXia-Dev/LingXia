@@ -451,29 +451,36 @@ fn resolve_project_from(home: &Path, project_root: &Path) -> Result<Option<Insta
         .map(Some)
 }
 
-/// The host theme of the template `project_root` was created from, checked, with its file;
-/// `None` when the project names no template or its template no host theme.
-pub fn project_host_theme(
-    project_root: &Path,
-) -> Result<Option<(PathBuf, crate::theme::LoadedTheme)>> {
+pub struct TemplateTheme {
+    pub path: PathBuf,
+    slug: String,
+}
+
+impl TemplateTheme {
+    pub fn load(&self) -> Result<crate::theme::LoadedTheme> {
+        let mut pack = crate::theme::load_host(&self.path)
+            .with_context(|| format!("Host theme of template `{}`", self.slug))?;
+        // Templates can use the same file name.
+        pack.pack.name.clone_from(&self.slug);
+        Ok(pack)
+    }
+}
+
+pub fn project_host_theme(project_root: &Path) -> Result<Option<TemplateTheme>> {
     match resolve_project(project_root)? {
         Some(template) => host_theme_of(&template),
         None => Ok(None),
     }
 }
 
-fn host_theme_of(
-    template: &InstalledTemplate,
-) -> Result<Option<(PathBuf, crate::theme::LoadedTheme)>> {
+fn host_theme_of(template: &InstalledTemplate) -> Result<Option<TemplateTheme>> {
     let Some(theme) = &template.manifest.host.theme else {
         return Ok(None);
     };
-    let path = resolve_owned_path(&template.root, theme, "host theme")?;
-    let mut pack = crate::theme::load_host(&path)
-        .with_context(|| format!("Host theme of template `{}`", template.slug))?;
-    // Every template may call its file the same; its slug tells them apart in a log.
-    pack.pack.name.clone_from(&template.slug);
-    Ok(Some((path, pack)))
+    Ok(Some(TemplateTheme {
+        path: resolve_owned_path(&template.root, theme, "host theme")?,
+        slug: template.slug.clone(),
+    }))
 }
 
 /// The project's only LingXia file: lifecycles are read from the installed
@@ -1638,7 +1645,11 @@ mod tests {
     fn a_template_names_the_host_theme_its_apps_run_under() {
         let root = tempdir().unwrap();
         write_host_manifest(root.path(), r##"{ "accent": "#0067DF" }"##);
-        let (_, pack) = host_theme_of(&installed(root.path())).unwrap().unwrap();
+        let pack = host_theme_of(&installed(root.path()))
+            .unwrap()
+            .unwrap()
+            .load()
+            .unwrap();
         assert_eq!(pack.name, "example-kit");
         assert_eq!(pack.accent.unwrap().seed.hex(), "#0067df");
 

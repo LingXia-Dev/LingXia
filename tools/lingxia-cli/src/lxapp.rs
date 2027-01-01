@@ -50,7 +50,9 @@ pub(crate) fn generate_types(project: &Project) -> Result<NativeClient> {
 /// [`generate_types`] without the native clients.
 pub(crate) fn generate_page_types(project: &Project) -> Result<()> {
     // Before the tokens: a theme that does not pass is mended with its help.
-    crate::theme::write_schema(&project.root)?;
+    if project.root.join(crate::theme::THEME_PATH).is_file() {
+        crate::theme::write_schema(&project.root)?;
+    }
     crate::theme::tokens::write(&project.root)?;
     page_types::generate(project)
 }

@@ -3,15 +3,15 @@
 `lingxia dev` watches lxapp sources. A save rebuilds that lxapp and reloads
 it by app id. A saved `.rs` in the route crate's `src/` regenerates the native
 clients and type-checks the pages against them; the running host keeps the old
-routes until you run `lingxia dev` again. `lingxia.yaml` and platform projects
-are not watched.
+routes until you run `lingxia dev` again. Restart for platform changes or edits
+to `lingxia.yaml` other than the theme id.
 
 ## What is watched
 
 - A standalone lxapp: the directory that contains `lxapp.json`.
 - A host app: each `resources.bundles[].path` that is a local lxapp, home or
   a bundled guest. A package-only bundle is not watched.
-- Not watched: `node_modules`, `dist`, `target`, `.git`, `.lingxia`,
+- Source scans skip `node_modules`, `dist`, `target`, `.git`, `.lingxia`,
   `test-results`, `.vite`.
 
 A test run pauses the watcher. Saves made during the run rebuild once, when
@@ -21,13 +21,17 @@ the run ends. Keep files a test generates outside the watched tree.
 Saves under `mocks/` reload that lxapp's mocks only.
 [Mocks](../lxapp/mock.md).
 
-A saved `theme.json` (the lxapp's) or `themes/<id>.json` (the host's), or a file
-it extends, reaches the open pages and bars without a rebuild; page state
-stays. It goes out before any other edit saved with it. Deleting it brings back
-what it stood in front of: the host's theme, else the default. A theme that
-fails its contrast check keeps the last good one, and the terminal lists each
-failing pair; page edits still swap, and an edit that needs a rebuild waits
-until the theme passes. An app that was away takes the theme when it connects.
+Save `theme.json`, the host theme or a file either extends to update open pages
+and bars without a rebuild. Page state stays. Theme changes go out first.
+In an lxapp, `lingxia dev` and `lingxia theme preview` watch the template's
+host theme if supplied, otherwise the enclosing project's `themes/` and
+`theme:` id. `lingxia dev --host-theme FILE` takes precedence.
+
+Deleting `theme.json` restores the host theme. With no `theme:` id, deleting
+the last host theme restores the default. A broken theme keeps the last good
+one. The terminal lists failing pairs. Page edits still swap, but rebuilding
+an lxapp waits for its own theme to pass. An app that was away takes the
+theme when it connects.
 
 ## What a save does
 

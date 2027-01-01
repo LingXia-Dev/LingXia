@@ -45,8 +45,10 @@ theme file ──reader──▶ pack ──resolve(preferences)──▶ palett
 | Product chrome on phones: capsule menu, scrim and grabber of a sheet, side panel bar, browser bars | the host's | the lxapp's under it |
 | Dialogs drawn by the host | glass mode and accent of the lxapp | the page's |
 
-- An lxapp's theme is the `theme.json` at its root, a host's is `themes/<id>.json` beside `lingxia.yaml`. No other
-  config holds a color.
+- An lxapp's theme is `theme.json` at its root. The host's is `themes/<id>.json` beside `lingxia.yaml`.
+  No other config holds a color.
+- `theme check` and `dev` report each bundled lxapp that replaces the selected host theme once.
+- In an lxapp, `theme check`, `theme preview` and `dev` resolve the same theme unless a session overrides it.
 - A page's lease registers the lxapp's pack under the worker before the page's host reads it. The pack stays while any
   page of that worker lives, so a relaunch that replaces pages keeps it.
 - `Appearance::host_roles_changed` tells a host that its theme or the contrast changed. Chrome on screen reads its

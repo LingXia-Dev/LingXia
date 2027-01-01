@@ -104,11 +104,15 @@ try {
     const started = Date.now();
     try {
       const project = path.join(root, variant.name);
-      run(cli, ['new', variant.name, ...variant.args, '-y', '--no-git'], root);
+      const created = run(cli, ['new', variant.name, ...variant.args, '-y', '--no-git'], root);
       if (variant.host) {
+        assert(created.includes('Run `lingxia theme new themes/brand.json` to give the app its colors.'), created);
+        assert(!created.includes('give this lxapp its own colors'), created);
         assert(fs.existsSync(path.join(project, 'lingxia.yaml')), `${variant.name}: no lingxia.yaml`);
         // Native routes resolve against this checkout's crates, not the published ones.
         run(cli, ['pin', repo], project);
+      } else if (variant.args.includes('lxapp')) {
+        assert(created.includes('Run `lingxia theme new` to give this lxapp its own colors.'), created);
       }
       if (variant.lxapp) {
         const lxapp = path.join(project, variant.lxapp);

@@ -68,7 +68,7 @@ lingxia theme check      # find text that would be hard to read
 
 The build checks too. It stops when text and background are too close to read.
 
-An lxapp without a `theme.json` takes the look of its host. In an app made of several lxapps, delete the file from each, and they all look like one.
+New lxapps follow the host's theme. Give an lxapp its own `theme.json` only when its pages need a different look.
 
 ## Glass
 
