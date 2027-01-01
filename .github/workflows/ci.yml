@@ -315,6 +315,8 @@ jobs:
               - '.github/workflows/create-release-tag.yml'
               - '.github/workflows/crates-release.yml'
               - '.github/workflows/npm-release.yml'
+              - '.github/workflows/liuli-release.yml'
+              - 'scripts/automation/local-registry.mjs'
               - '.github/workflows/release-cli.yml'
               - '.github/workflows/sdk-release.yml'
       - name: Test matrix selection
@@ -2854,7 +2856,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
 
       - name: Test release tooling
-        run: node --test scripts/release/changelog.test.mjs scripts/release/verify-crate-inventory.test.mjs scripts/release/verify-view-contract.test.mjs scripts/ci/check-release-notes.test.mjs
+        run: node --test scripts/release/changelog.test.mjs scripts/release/verify-crate-inventory.test.mjs scripts/release/verify-view-contract.test.mjs scripts/release/npm-archive.test.mjs scripts/ci/check-release-notes.test.mjs
 
       # Every publishable package must be registered in npm.sh AND in the two
       # release workflows, or it publishes untagged and unverified.

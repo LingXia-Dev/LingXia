@@ -66,6 +66,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/automation/release-source.sh
 
+      - name: Verify the View and Logic its peer ranges start at are on npm
+        if: ${{ !inputs.dry_run }}
+        run: node scripts/release/npm-archive.mjs wait-peers packages/liuli/{core,charts,jinshu,huaping}
+
       - name: Publish (dry run)
         if: inputs.dry_run
         run: bash scripts/release/npm.sh --package liuli --dry-run

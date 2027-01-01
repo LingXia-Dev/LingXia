@@ -204,7 +204,7 @@ Release / 2. Publish Workspace Component (same version)      → publish all or 
    writes its own reviewed notes file. Either way it opens a PR.
 2. **Release / 2. Publish Workspace Component** verifies that same unified
    version on `main`, then publishes `all`, `crates`, `sdk`, `cli`, or `npm`.
-   `all` runs crates → npm packages → SDKs → CLI/Runner. On a new minor it
+   `all` runs crates → npm packages → SDKs with `@lingxia/view` → CLI/Runner. On a new minor it
    stops before the CLI until Liuli is published; then run `component=cli`. GitHub Releases use the notes committed by the
    version PR; the publish step never regenerates prose after review.
 
@@ -220,7 +220,7 @@ bot-dispatched executor; humans cannot start a new real internal publish directl
 | `CI` | Push/PR checks on `main` |
 | `CI goes on` | Repeats CI jobs that got no machine |
 | `Release Executor / Crates (internal)` | crates.io publish dispatched by Release / 2 |
-| `Release Executor / SDK (internal)` | SDK artifact upload dispatched by Release / 2 |
+| `Release Executor / SDK (internal)` | SDK artifact upload, then `@lingxia/view` on npm, dispatched by Release / 2 |
 | `Release Executor / CLI (internal)` | CLI binaries and GitHub Release dispatched by Release / 2 |
 | `Release Executor / NPM (internal)` | npm publish dispatched by Release / 2 |
 
