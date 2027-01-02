@@ -688,6 +688,76 @@ fn growing_ancestors_reserve_a_bounded_scroll_viewport() {
     assert_eq!(frame.nodes[5].scroll.as_ref().unwrap().max_offset, 940.0);
 }
 
+#[test]
+fn a_picture_larger_than_its_box_lengthens_no_scroll() {
+    use crate::protocol::{field, tag};
+    let max_offset = |width: u32, axis: &str| {
+        let records = vec![
+            node(
+                tag::SCROLL,
+                None,
+                "scroll",
+                &[(field::SCROLL_AXIS, json!(axis))],
+            ),
+            node(tag::VIEW, Some(0), "card", &[]),
+            node(
+                tag::IMAGE,
+                Some(1),
+                "logo",
+                &[
+                    (field::IMAGE_SRC, json!("logo")),
+                    (field::WIDTH, json!(width)),
+                    (field::HEIGHT, json!(64)),
+                ],
+            ),
+        ];
+        let mut renderer = Renderer::default();
+        renderer.natural.insert("logo".into(), [1024.0; 2]);
+        let frame = renderer.layout(&records, 100, 100, 1.0).unwrap();
+        assert_eq!(frame.nodes[2].bounds[2..], [width as f32, 64.0]);
+        frame.nodes[0].scroll.as_ref().unwrap().max_offset
+    };
+    assert_eq!(max_offset(64, "vertical"), 0.0);
+    assert_eq!(max_offset(64, "horizontal"), 0.0);
+    assert_eq!(
+        max_offset(150, "horizontal"),
+        50.0,
+        "its own box still does"
+    );
+}
+
+#[test]
+fn text_a_field_scrolls_or_cuts_itself_lengthens_no_scroll_around_it() {
+    let text = "a long line of words ".repeat(60);
+    for (field, axis) in [
+        (
+            format!("h('textarea',{{value:{text:?},style:{{width:80,height:60}}}})"),
+            "overflowY",
+        ),
+        (
+            format!("h('input',{{value:{text:?},style:{{width:80,height:40}}}})"),
+            "overflowX",
+        ),
+        (
+            format!(
+                "h('select',{{value:'a','aria-label':'Plan',options:[{{value:'a',label:{text:?}}}],style:{{width:80,height:40}}}})"
+            ),
+            "overflowX",
+        ),
+    ] {
+        let module = crate::session::tests::source(&format!(
+            "function render(){{return h('scroll',{{style:{{{axis}:'auto'}}}},h('view',{{}},{field}))}}"
+        ));
+        let mut page = crate::ViewSession::new(&module).unwrap();
+        let frame = page.layout(100, 100, 1.0).unwrap();
+        assert_eq!(frame.nodes[2].bounds[2], 80.0, "{field}");
+        let scroll = frame.nodes[0].scroll.as_ref().unwrap();
+        let across = matches!(scroll.axis, crate::scene::node::ScrollAxis::Horizontal);
+        assert_eq!(across, axis == "overflowX", "{field}");
+        assert_eq!(scroll.max_offset, 0.0, "{field}");
+    }
+}
+
 mod box_model {
     use crate::layout::style::SafeArea;
     use crate::protocol::{field, tag};
