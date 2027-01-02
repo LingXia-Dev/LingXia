@@ -108,6 +108,8 @@ browser tab or a platform WebView that asks `lxapp::url_surface_loads` about nav
 `about:blank` tracked by delegate state so a user's `about:blank` is unaffected); and **Embedded
 `<webview>`** (`Embedded`, child tag with reserved `~child~` segment and no page instance id,
 admitting trusted `https://` hosts or single-file `lx://` and torn down with its owning page).
+Its `window.lingxia.postMessage` is attributed by the platform's frame metadata; an Android WebView without message
+listeners has none, so `KeyedMailbox` tells each main-frame document a key of its origin and takes messages by it.
 `web_flow::embed` returns a `WebFlow` bound to a host or plugin GPU View page visit.
 `source()` supplies the single-use `lx-web-flow:` source for that page's `<webview>` (`WebFlow` profile).
 Only native code receives the callback URL through `wait()`.

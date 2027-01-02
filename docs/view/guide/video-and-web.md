@@ -191,7 +191,8 @@ useBackHandler(() => web.goBack(), { enabled: web.canGoBack });
 ### Hear from the web page
 
 The web page calls `window.lingxia.postMessage(data)`, and your `<webview>` gets
-`onMessage({ data, origin })`.
+`onMessage({ data, origin })`. On an Android device with an older WebView, `window.lingxia` can appear
+only after the page's scripts have begun, or after its `load` event: wait until it exists before posting.
 
 ### Move it without loading again
 
