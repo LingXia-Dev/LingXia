@@ -33,16 +33,34 @@ if [ -n "$LINGXIA_LOGIN_SHELL" ]; then
 elif [ -f "$HOME/.bashrc" ]; then
     . "$HOME/.bashrc"
 fi
+# They may be read under `set -u`.
+__lingxia_ran= __lingxia_prompted= __lingxia_last_history= __lingxia_attribute=
+# Bash before 4.4 takes seconds to escape a long command.
+__lingxia_limit=4000
+[ "${BASH_VERSINFO[0]}${BASH_VERSINFO[1]}" -lt 44 ] && __lingxia_limit=1000
+# Sets the attribute that says the command of history entry $1.
+__lingxia_cmdline() {
+    local __command="$1"
+    __lingxia_attribute=
+    [ ${#__command} -gt "$__lingxia_limit" ] && return
+    __command="${__command#*[0-9][* ] }"
+    __command="${__command//\%/%25}"
+    __command="${__command//;/%3B}"
+    __command="${__command//$'\n'/%0A}"
+    __lingxia_attribute=";cmdline_url=${__command//[[:cntrl:]]/ }"
+}
 __lingxia_prompt_command() {
     local __exit_code=$? __history
+    __lingxia_attribute=
     __history="$(HISTTIMEFORMAT= history 1)"
     # Bash before 4.4 has no PS0 to say that a command starts. Most leave an entry in the history.
     if [ "${BASH_VERSINFO[0]}${BASH_VERSINFO[1]}" -lt 44 ] &&
         [ "$__history" != "$__lingxia_last_history" ]; then
         __lingxia_ran=1
+        __lingxia_cmdline "$__history"
     fi
     if [ -n "$__lingxia_prompted" ] && [ -n "$__lingxia_ran" ]; then
-        printf '\e]133;D;%s\e\\' "$__exit_code"
+        printf '\e]133;D;%s%s\e\\' "$__exit_code" "$__lingxia_attribute"
     fi
     __lingxia_ran=
     __lingxia_prompted=1
@@ -52,26 +70,63 @@ __lingxia_prompt_command() {
     # The user's own prompt commands follow, and may show the status.
     return "$__exit_code"
 }
-if [[ "$PROMPT_COMMAND" != *"__lingxia_prompt_command"* ]]; then
-    PROMPT_COMMAND="__lingxia_prompt_command${PROMPT_COMMAND:+;$PROMPT_COMMAND}"
+# Bash before 4.4 cannot mark where output starts, but it can where each line typed does.
+# A shell started from here may inherit the prompts, but never an array.
+__lingxia_marks=(1)
+__lingxia_writable() {
+    local PS1 && local PS2
+} 2>/dev/null
+__lingxia_mark_prompts() {
+    local __exit_code=$?
+    # With a mark in only one of them, a command of several lines would start its output too early.
+    __lingxia_writable || return "$__exit_code"
+    # The empty brackets keep it from a `$` before it.
+    local __mark='\[\]${__lingxia_marks:+\[\e]133;B\e\\\]}'
+    local __more='\[\]${__lingxia_marks:+\[\e]133;B;k=s\e\\\]}'
+    PS1="${PS1-}"
+    PS2="${PS2-}"
+    PS1="${PS1//"$__mark"/}"
+    PS2="${PS2//"$__more"/}"
+    if shopt -q promptvars; then
+        # A lone backslash at the end shows itself, as two do.
+        local __tail="${PS1##*[!\\]}"
+        PS1="$PS1${__tail:0:${#__tail} % 2}$__mark"
+        __tail="${PS2##*[!\\]}"
+        PS2="$PS2${__tail:0:${#__tail} % 2}$__more"
+    fi
+    return "$__exit_code"
+}
+__lingxia_same_status() {
+    return
+}
+# The user's prompt commands run in here, as they may set the prompt anew, and as a command of ours
+# after them would set off a DEBUG trap, which starts their timers.
+__lingxia_prompt() {
+    __lingxia_prompt_command
+    eval "$__lingxia_hooks"
+    __lingxia_mark_prompts
+}
+if [[ "${PROMPT_COMMAND-}" != *"__lingxia_prompt"* ]]; then
+    # What follows `&&` passes the status on, and makes it a failure neither to `set -e` nor to an
+    # ERR trap. The empty loop sets off no DEBUG trap.
+    if [ "${BASH_VERSINFO[0]}${BASH_VERSINFO[1]}" -lt 44 ]; then
+        __lingxia_hooks="${PROMPT_COMMAND:-__lingxia_same_status}"
+        PROMPT_COMMAND='__lingxia_prompt && for __lingxia_none in; do :; done'
+    else
+        PROMPT_COMMAND="__lingxia_prompt_command && :${PROMPT_COMMAND:+;$PROMPT_COMMAND}"
+    fi
 fi
 __lingxia_command_mark() {
     local HISTTIMEFORMAT= __command
     __command="$(history 1)"
     # The shell may keep a command out of its history; then the last entry is an earlier one.
-    if [ "$__command" = "$__lingxia_last_history" ] || [ ${#__command} -gt 4000 ]; then
-        printf '\e]133;C\e\\'
-        return
-    fi
-    __command="${__command#*[0-9][* ] }"
-    __command="${__command//\%/%25}"
-    __command="${__command//;/%3B}"
-    __command="${__command//$'\n'/%0A}"
-    printf '\e]133;C;cmdline_url=%s\e\\' "${__command//[[:cntrl:]]/ }"
+    __lingxia_attribute=
+    [ "$__command" = "$__lingxia_last_history" ] || __lingxia_cmdline "$__command"
+    printf '\e]133;C%s\e\\' "$__lingxia_attribute"
 }
 # PS0 (bash >= 4.4) marks command output start; harmless on older bash. Its arithmetic, unlike its
 # command substitution, runs in this shell, and the empty substring around it prints nothing.
-PS0="$PS0"'${__lingxia_prompted:$((__lingxia_ran=1, 0)):0}$(__lingxia_command_mark)'
+PS0="${PS0-}"'${__lingxia_prompted:$((__lingxia_ran=1, 0)):0}$(__lingxia_command_mark)'
 "#;
 
 const ZSH_INTEGRATION: &str = r#"# LingXia shell integration for zsh.

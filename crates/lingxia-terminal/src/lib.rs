@@ -3481,6 +3481,150 @@ mod tests {
         assert_eq!(exit_code, Some(3), "command exit code from OSC 133 D");
     }
 
+    /// The bash of macOS is 3.2, which cannot mark where output starts.
+    #[test]
+    #[cfg(unix)]
+    fn a_bash_command_has_its_output() {
+        if !Path::new("/bin/bash").exists() {
+            return;
+        }
+        let home = std::env::temp_dir().join(format!("lingxia-bash-home-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        // Slow, and set anew each time, as by a prompt tool.
+        let profile = "unset HISTCONTROL HISTIGNORE HISTTIMEFORMAT HISTFILESIZE PS0 PS2\n\
+                       HISTSIZE=500 PS2='> '\n\
+                       PROMPT_COMMAND='seen=$?; hooked=$n; sleep 0.2; PS1=\"~/tools\\n\\$(echo ready)$\"'\n";
+        for name in [".bashrc", ".bash_profile"] {
+            std::fs::write(home.join(name), profile).unwrap();
+        }
+        let id = terminal_create_with_spec(
+            80,
+            24,
+            TerminalSessionSpec {
+                program: Some("/bin/bash".to_string()),
+                shell_integration: true,
+                env: vec![("HOME".to_string(), home.display().to_string())],
+                ..TerminalSessionSpec::default()
+            },
+        );
+        assert_ne!(id, 0);
+        let wait = |what: &str, done: &dyn Fn(&TerminalSnapshot, &[CommandBlock]) -> bool| {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            loop {
+                let blocks = terminal_command_blocks_data(id).expect("live session");
+                let screen = terminal_snapshot_data(id).expect("live session");
+                if done(&screen, &blocks) {
+                    return blocks;
+                }
+                assert!(
+                    Instant::now() < deadline,
+                    "{what}: {:?} {blocks:?}",
+                    screen.lines
+                );
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        };
+        let shows = |screen: &TerminalSnapshot, prompt: &str| {
+            let last = screen
+                .lines
+                .iter()
+                .rev()
+                .find(|line| !line.trim().is_empty());
+            last.is_some_and(|line| line.trim_end() == prompt)
+        };
+        let prompt = |after: usize| {
+            wait("a prompt", &|screen, blocks| {
+                let open = blocks.last().is_some_and(|block| block.end_line.is_none());
+                open && blocks.len() > after && shows(screen, "ready$")
+            })
+        };
+        let blocks = prompt(0);
+        // Below 4.4 it marks its input.
+        let old = blocks
+            .last()
+            .is_some_and(|block| block.input_line.is_some());
+        let mut count = blocks.len();
+        for (input, output) in [
+            ("echo one\r", "one"),
+            ("(echo two; echo three)\r", "two\nthree"),
+            ("false | true; echo \"${PIPESTATUS[*]}\"\r", "1 0"),
+            ("echo \"a\rb\"\r", "a\nb"),
+            ("trap 'echo failed' ERR; false\r", "failed"),
+            ("trap - ERR\r", ""),
+            ("cat <<EOF\rx\rEOF\r", "x"),
+            ("for i in 1 2\rdo echo $i\rdone\r", "1\n2"),
+            ("echo l\x0c\r", "l"),
+            ("printf abc\r", "abc"),
+            ("!!\r", "abc"),
+            // Just as wide as the pane with its prompt.
+            (&format!("seq 3 #{}\r", "x".repeat(67)), "1\n2\n3"),
+        ] {
+            assert!(terminal_write(id, input));
+            count = prompt(count).len();
+            let printed = terminal_command_output(id, None);
+            assert_eq!(printed.unwrap_or_default(), output, "{input:?}");
+        }
+        // Written as soon as the last command ends, so that the kernel echoes it.
+        assert!(terminal_write(id, "printf def\r"));
+        wait("the end", &|_, blocks| blocks.len() > count);
+        assert!(terminal_write(id, "echo early\r"));
+        count = prompt(count + 1).len();
+        assert_eq!(terminal_command_output(id, None).as_deref(), Some("early"));
+        // Ctrl-C at the second line.
+        assert!(terminal_write(id, "echo \"x\r"));
+        wait("a second line", &|screen, _| shows(screen, ">"));
+        assert!(terminal_write(id, "\x03"));
+        // Bash from 4.4 on does not take it for a command.
+        let blocks = prompt(count);
+        if old {
+            assert_eq!(terminal_command_output(id, None), None);
+        }
+        // A bash started from here inherits the prompt, but must not mark its input.
+        assert!(terminal_write(
+            id,
+            "set -a; /bin/bash --norc\recho $((40+2))\rexit\r"
+        ));
+        count = prompt(blocks.len()).len();
+        let printed = terminal_command_output(id, None).expect("its output");
+        assert!(printed.contains("\n42\n"), "{printed}");
+        // Ctrl-C leaves a status, which neither ends the shell nor is kept from the user's hook.
+        assert!(terminal_write(id, "set +a; set -e\r"));
+        count = prompt(count).len();
+        assert!(terminal_write(id, "\x03"));
+        count = prompt(count).len();
+        assert!(terminal_write(id, "echo seen $((seen > 0)); set +e\r"));
+        count = prompt(count).len();
+        assert_eq!(terminal_command_output(id, None).as_deref(), Some("seen 1"));
+        // Nothing of ours starts a command timer again after the user's hook.
+        if old {
+            assert!(terminal_write(id, "n=0; trap 'n=$((n+1))' DEBUG\r"));
+            count = prompt(count).len();
+            assert!(terminal_write(id, "echo $((n - hooked)); trap - DEBUG\r"));
+            prompt(count);
+            assert_eq!(terminal_command_output(id, None).as_deref(), Some("1"));
+        }
+        // The pane is cleared at the prompt.
+        assert!(terminal_clear(id));
+        let cleared = prompt(0).len();
+        assert!(terminal_write(id, "set -x; (exit 3)\r"));
+        let blocks = prompt(cleared);
+        let block = &blocks[blocks.len() - 2];
+        assert_eq!(block.exit_code, Some(3));
+        assert_eq!(block.command.as_deref(), Some("set -x; (exit 3)"));
+        let printed = terminal_command_output(id, None).expect("its output");
+        assert!(printed.starts_with("+ exit 3"), "{printed}");
+        // A prompt that cannot be set is left alone, and nothing is said of it.
+        assert!(terminal_write(id, "set +x; readonly PS2\r"));
+        count = prompt(blocks.len()).len();
+        assert!(terminal_write(id, "echo x\r"));
+        prompt(count);
+        let screen = terminal_snapshot_data(id).expect("live session").lines;
+        let complains = screen.iter().any(|line| line.contains("readonly variable"));
+        assert!(!complains, "{screen:?}");
+        terminal_close(id);
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
     /// Startup files, history and prompt commands stay the user's under integration.
     #[test]
     #[cfg(unix)]

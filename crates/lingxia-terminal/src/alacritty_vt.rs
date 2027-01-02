@@ -473,6 +473,9 @@ pub struct CommandBlock {
     /// Columns of output on the last row, which the next prompt may share.
     #[serde(skip)]
     end_col: u16,
+    /// Lines of the command typed after the first, each at a prompt of its own.
+    #[serde(skip)]
+    continued: usize,
 }
 
 impl CommandBlock {
@@ -2494,6 +2497,75 @@ impl VtInner {
             .is_some_and(|cell| cell.flags.contains(Flags::WRAPLINE))
     }
 
+    fn count_input(&mut self, continued: bool) {
+        if !self.term.mode().contains(TermMode::ALT_SCREEN)
+            && let Some(block) = &mut self.blocks.current
+        {
+            block.continued = if continued { block.continued + 1 } else { 0 };
+        }
+    }
+
+    /// For a shell that says only at its end what a command was, and not where its output started:
+    /// that is below the line with the last input.
+    fn find_output(&mut self, command: &str) {
+        if self.term.mode().contains(TermMode::ALT_SCREEN) {
+            return;
+        }
+        let Some(block) = &self.blocks.current else {
+            return;
+        };
+        if block.output_line.is_some() {
+            return;
+        }
+        // A command recalled from the history shows all its lines after one prompt.
+        let output_line = block
+            .input_line
+            .filter(|_| command.lines().count() <= block.continued + 1)
+            .filter(|&input| input >= self.evicted)
+            .and_then(|input| self.end_of_input(input, command));
+        if let Some(block) = &mut self.blocks.current {
+            block.output_line = output_line;
+            block.command = Some(command.to_string());
+        }
+    }
+
+    /// The row below the command typed on the line with row `input`.
+    fn end_of_input(&self, input: i64, command: &str) -> Option<i64> {
+        // Rows that wrap lose the blanks at their end.
+        let squash = |text: &str| -> String {
+            let chars = text.chars().filter(|ch| !ch.is_whitespace());
+            chars.collect()
+        };
+        let typed = squash(command.lines().last()?);
+        let grid = self.term.grid();
+        let first = self.evicted + grid.history_size() as i64;
+        let end = self.cursor_row_number();
+        // A line from `start` up to where it ends, or ends in the command.
+        let line_from = |start: i64| {
+            let mut text = String::new();
+            for row in start..end {
+                let cells = row_search_text(&grid[Line((row - first) as i32)], row);
+                text.push_str(&squash(&cells.text));
+                // Readline wraps a row that is just full, and output follows on the next.
+                let ends = text.ends_with(&typed);
+                if ends || !cells.wraps {
+                    return Some((row + 1, ends, text.len() == typed.len()));
+                }
+            }
+            None
+        };
+        let (below, ends, _) = line_from(input)?;
+        if !ends && below > input + 1 {
+            // The history has this line in other words, so the last row may be output.
+            return None;
+        }
+        // With `!!` and the like bash first prints the command it found.
+        match line_from(below) {
+            Some((printed, true, true)) if !ends => Some(printed),
+            _ => Some(below),
+        }
+    }
+
     fn record_control(&mut self, control: TappedControl) {
         match control {
             TappedControl::Osc(osc) => self.record_osc(&osc.body),
@@ -2788,8 +2860,14 @@ impl VtInner {
             OscSemantic::CommandFinished { .. } if self.command_ended => return,
             semantic => semantic,
         };
-        match semantic {
-            OscSemantic::CommandFinished { .. } => self.command_ended = true,
+        match &semantic {
+            OscSemantic::InputStart { continued } => self.count_input(*continued),
+            OscSemantic::CommandFinished { command, .. } => {
+                self.command_ended = true;
+                if let Some(command) = command {
+                    self.find_output(command);
+                }
+            }
             OscSemantic::PromptStart | OscSemantic::OutputStart { .. } => {
                 self.command_ended = false;
             }
@@ -2840,7 +2918,7 @@ impl VtInner {
                 self.update_statuses(ProgramStatuses::end_running);
                 TerminalEventKind::PromptStart { line }
             }
-            OscSemantic::InputStart => TerminalEventKind::InputStart {
+            OscSemantic::InputStart { .. } => TerminalEventKind::InputStart {
                 line: absolute_line(),
             },
             OscSemantic::OutputStart { command } => {
@@ -2875,7 +2953,7 @@ impl VtInner {
                 }
                 return;
             }
-            OscSemantic::CommandFinished { exit_code } => {
+            OscSemantic::CommandFinished { exit_code, .. } => {
                 // A program that crashed leaves them on, and a shell cannot read such input.
                 if let Some(modes) = self.modes_before_command.take() {
                     (self.keyboard, self.color_scheme_reports, self.size_reports) = modes;
@@ -4733,6 +4811,189 @@ TITLE\r\n\r\n[image]\r\n{}\x1b[8A\
         assert!(placement.line + i64::from(placement.rows) <= first + 4);
         screen.feed(b"\x1bc");
         assert!(screen.image_snapshot(0).placements.is_empty());
+    }
+
+    /// What bash 3.2 writes for each `(echoed, output, command)`, after a prompt.
+    fn old_bash(cols: u16, steps: &[(&str, &str, &str)]) -> Vec<Option<String>> {
+        let screen = VtScreen::new_with_options(cols, 8, None, None, None);
+        screen.feed(b"before\r\n\x1b]133;A\x1b\\");
+        let mut outputs = Vec::new();
+        for (echoed, output, command) in steps {
+            let echoed = echoed
+                .replace("<B>", "\x1b]133;B\x1b\\")
+                .replace("<PS2>", "> \x1b]133;B;k=s\x1b\\");
+            screen.feed(format!("{echoed}\r\n{output}").as_bytes());
+            let end = format!("\x1b]133;D;0;cmdline_url={command}\x1b\\\x1b]133;A\x1b\\");
+            screen.feed(end.as_bytes());
+            assert!(screen.at_prompt());
+            let blocks = screen.command_blocks();
+            let text = crate::osc::percent_decode(command.as_bytes());
+            assert_eq!(blocks[blocks.len() - 2].command, text);
+            outputs.push(screen.command_output(None));
+        }
+        outputs
+    }
+
+    #[test]
+    fn output_starts_below_the_last_input_if_the_shell_marks_no_output() {
+        let output = |cols, echoed: &str, output: &str, command: &str| {
+            old_bash(cols, &[(echoed, output, command)])
+                .remove(0)
+                .unwrap_or_default()
+        };
+        assert_eq!(output(40, "$ <B>echo hi", "hi\r\n", "echo hi"), "hi");
+        assert_eq!(
+            output(
+                40,
+                "$ <B>(echo a; echo b)",
+                "a\r\nb\r\n",
+                "(echo a%3B echo b)"
+            ),
+            "a\nb"
+        );
+        assert_eq!(output(40, "$ <B>true", "", "true"), "");
+        let wrapped = "sixteen chars $ <B>echo \r one two three";
+        assert_eq!(
+            output(20, wrapped, "one two three\r\n", "echo one two three"),
+            "one two three"
+        );
+        // Just as wide as the screen.
+        let full = "P> <B>seq 3 #xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx \r\x1b[A";
+        let command = "seq 3 #xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx";
+        assert_eq!(output(40, full, "1\r\n2\r\n3\r\n", command), "1\n2\n3");
+        let full = "$ <B>echo 1234567890123 \r\x1b[A";
+        assert_eq!(
+            output(20, full, "1234567890123\r\n", "echo 1234567890123"),
+            "1234567890123"
+        );
+        assert_eq!(
+            output(20, &full.replace("echo", "true"), "", "true 1234567890123"),
+            ""
+        );
+        // Bash prints what it took from the history.
+        assert_eq!(output(40, "$ <B>!!", "echo hi\r\nhi\r\n", "echo hi"), "hi");
+        assert_eq!(
+            output(40, "$ <B>echo !$ x", "echo hi x\r\nhi x\r\n", "echo hi x"),
+            "hi x"
+        );
+        assert_eq!(output(40, "$ <B>cat f", "cat f\r\n", "cat f"), "cat f");
+        // Return pressed in the first of two rows: readline goes down by itself.
+        let long = "$ <B>echo aaaaaaaaaa bb \rbbbbbbbb\x1b[A\r$ <B>\r\n";
+        assert_eq!(output(20, long, "x\r\n", "echo aaaaaaaaaa bbbbbbbbbb"), "x");
+        assert_eq!(
+            output(40, "~/tools\r\r\n$ <B>ls", "aa1\taa2\r\n", "ls"),
+            "aa1\taa2"
+        );
+        // No prompt, and output that ends as the command does.
+        assert_eq!(
+            output(40, "<B>echo hi", "x echo hi\r\n", "echo hi"),
+            "x echo hi"
+        );
+        // Ctrl-L, and a list of completions.
+        assert_eq!(
+            output(40, "$ <B>echo l\x1b[H\x1b[2J$ <B>echo l", "l\r\n", "echo l"),
+            "l"
+        );
+        let completed = "$ <B>ls aa\x07\r\naa1/ aa2/ \r\n$ <B>ls aa1";
+        assert_eq!(output(40, completed, "x\r\n", "ls aa1"), "x");
+    }
+
+    #[test]
+    fn output_starts_below_every_line_of_the_command() {
+        let output = |echoed: &str, output: &str, command: &str| {
+            old_bash(40, &[(echoed, output, command)]).remove(0)
+        };
+        let some = |text: &str| Some(text.to_string());
+        let two = "echo \"a%0Ab\"";
+        assert_eq!(
+            output("$ <B>echo \"a\r\n<PS2>b\"", "a\r\nb\r\n", two),
+            some("a\nb")
+        );
+        let here = "$ <B>cat <<EOF\r\n<PS2>one\r\n<PS2>EOF";
+        assert_eq!(output(here, "one\r\n", "cat <<EOF"), some("one"));
+        let joined = "for i in 1%3B do echo $i%3B done";
+        let typed = "$ <B>for i in 1\r\n<PS2>do echo $i\r\n<PS2>done";
+        assert_eq!(output(typed, "1\r\n", joined), some("1"));
+        // Just as wide as the screen, and joined in the history.
+        let full = format!(
+            "$ <B>for i in 1 2\r\n<PS2>do echo $i\r\n<PS2>done #{} \r\x1b[A",
+            "x".repeat(32)
+        );
+        let joined = format!("for i in 1 2%3B do echo $i%3B done #{}", "x".repeat(32));
+        assert_eq!(output(&full, "1\r\n2\r\n", &joined), None);
+        // Given up with Ctrl-C.
+        assert_eq!(output("$ <B>echo \"x\r\n<PS2>", "", "echo \"x"), None);
+        // Recalled from the history, its lines come at once: no telling where they end.
+        assert_eq!(output("$ <B>echo \"a\r\n\rb\"", "a\r\nb\r\n", two), None);
+        let redrawn = "$ <B>echo \"a\r\n\rb\"\x1b[H\x1b[2J$ <B>echo \"a\r\n\rb\"";
+        assert_eq!(output(redrawn, "a\r\nb\r\n", two), None);
+    }
+
+    #[test]
+    fn what_the_kernel_echoed_before_the_prompt_is_no_output() {
+        let outputs = old_bash(
+            40,
+            &[
+                (
+                    "$ <B>sleep 1; printf abc",
+                    "echo hi\r\nabc",
+                    "sleep 1%3B printf abc",
+                ),
+                ("$ <B>echo hi", "hi\r\n", "echo hi"),
+                // Typed after the output without a line end, while a slow prompt is made.
+                ("$ <B>printf abc", "abc", "printf abc"),
+                ("echo hi\r\n~/top\r\r\n$ <B>echo hi", "hi\r\n", "echo hi"),
+            ],
+        );
+        let some = |text: &str| Some(text.to_string());
+        assert_eq!(
+            outputs,
+            [some("echo hi\nabc"), some("hi"), some("abc"), some("hi")]
+        );
+    }
+
+    #[test]
+    fn the_last_input_keeps_its_row() {
+        const START: &[u8] = b"\x1b]133;A\x07a long prompt $ \x1b]133;B\x07echo x\r\n";
+        const END: &[u8] = b"out\r\n\x1b]133;D;0;cmdline_url=echo x\x07";
+        let out = Some("out".to_string());
+        // Narrower and wider again while the command runs.
+        let screen = VtScreen::new_with_options(30, 4, None, None, Some(30));
+        screen.feed(START);
+        screen.resize(8, 4, 8, 16).unwrap();
+        screen.feed(END);
+        assert_eq!(screen.command_output(None), out);
+        screen.resize(30, 4, 8, 16).unwrap();
+        assert_eq!(screen.command_output(None), out);
+        // A full-screen program with marks of its own.
+        screen.feed(START);
+        screen.feed(b"\x1b[?1049h\r\n\x1b]133;B;k=s\x07\x1b[?1049l");
+        screen.feed(END);
+        assert_eq!(screen.command_output(None), out);
+        // Cleared at the prompt, which is then drawn again.
+        screen.feed(b"\x1b]133;A\x07$ \x1b]133;B\x07\x1b[H\x1b[2J\x1b[3J");
+        screen.feed(b"\x1b[H\x1b[2J$ \x1b]133;B\x07echo x\r\n");
+        screen.feed(END);
+        assert_eq!(screen.command_output(None), out);
+        // Gone from the history.
+        screen.feed(START);
+        screen.feed(&b"row\r\n".repeat(50));
+        screen.feed(END);
+        assert_eq!(screen.command_blocks().last().unwrap().output_line, None);
+    }
+
+    #[test]
+    fn a_shells_own_marks_are_left_alone() {
+        let screen = VtScreen::new_with_options(40, 6, None, None, None);
+        // `C` wins.
+        screen.feed(b"\x1b]133;A\x07$ \x1b]133;B\x07x\r\n\r\n\x1b]133;C;cmdline_url=x\x07y\r\n");
+        screen.feed(b"\x1b]133;D;0;cmdline_url=z\x07");
+        // One that marks the input, and says neither where output starts nor what was typed.
+        screen.feed(b"\x1b]133;A\x07$ \x1b]133;B\x07x\r\ny\r\n\x1b]133;D;0\x07");
+        let blocks = screen.command_blocks();
+        assert_eq!(blocks[0].output_line, Some(2));
+        assert_eq!(blocks[0].command.as_deref(), Some("x"));
+        assert_eq!((blocks[1].output_line, &blocks[1].command), (None, &None));
     }
 
     #[test]
