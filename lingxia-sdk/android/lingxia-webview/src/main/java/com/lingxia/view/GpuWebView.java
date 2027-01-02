@@ -577,10 +577,7 @@ public final class GpuWebView extends FrameLayout implements GpuWebLayer {
                 && turns(width, height, screen.widthPixels, screen.heightPixels);
         }
 
-        /**
-         * The page's appearance, live: a WebView reads prefers-color-scheme from its creation
-         * context and its theme, and nothing re-dispatches a configuration to it while it lives.
-         */
+        /** The page's appearance, live. */
         void applyDark(boolean dark) {
             View view = webview;
             if (view == null || (view == appliedTo && dark == appliedDark)) {
@@ -591,18 +588,7 @@ public final class GpuWebView extends FrameLayout implements GpuWebLayer {
             if (view instanceof com.lingxia.lxapp.WebView) {
                 ((com.lingxia.lxapp.WebView) view).setPageDark(dark);
             }
-            android.content.res.Configuration config =
-                new android.content.res.Configuration(view.getResources().getConfiguration());
-            int night = dark
-                ? android.content.res.Configuration.UI_MODE_NIGHT_YES
-                : android.content.res.Configuration.UI_MODE_NIGHT_NO;
-            config.uiMode = (config.uiMode & ~android.content.res.Configuration.UI_MODE_NIGHT_MASK) | night;
-            if (view.getContext() instanceof android.view.ContextThemeWrapper) {
-                ((android.view.ContextThemeWrapper) view.getContext()).setTheme(dark
-                    ? androidx.appcompat.R.style.Theme_AppCompat
-                    : androidx.appcompat.R.style.Theme_AppCompat_Light);
-            }
-            view.dispatchConfigurationChanged(config);
+            com.lingxia.webview.WebAppearance.apply(view, dark);
             if (ready) {
                 burstCapture(24);
             }

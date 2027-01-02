@@ -30,6 +30,8 @@ interface WebPage {
     fun resume()
     /** Lays the page's floor under it, as it is now: a page without a background shows it. */
     fun layFloor()
+    /** Its `prefers-color-scheme`, live. */
+    fun applyAppearance(dark: Boolean)
     /** How far its `goBack` goes; 0 without a page before. */
     fun stepBack(): Int
     /** As a link of the page that asks for a new window. */
@@ -115,6 +117,27 @@ object WebViews {
     internal fun layFloors(root: View) {
         if (root is WebPage) root.layFloor()
         else if (root is ViewGroup) for (at in 0 until root.childCount) layFloors(root.getChildAt(at))
+    }
+
+    /** The lxapp's own pages in [root]; a `<webview>` follows the page around it, a browser tab the browser. */
+    internal fun applyAppearance(root: View, appId: String, dark: Boolean) {
+        if (root is WebPage) {
+            if (root.allowsNativeComponentBridge() && root.getAppId() == appId) root.applyAppearance(pin(root) ?: dark)
+        } else if (root is ViewGroup) {
+            for (at in 0 until root.childCount) applyAppearance(root.getChildAt(at), appId, dark)
+        }
+    }
+
+    /** Whether [page], an lxapp's own, is dark: as it pins itself, else as its lxapp is; null before that resolves. */
+    fun isDark(page: WebPage): Boolean? = pin(page) ?: page.getAppId()?.let(LxApp::appearanceDarkFor)
+
+    private fun pin(page: WebPage): Boolean? {
+        val tag = page.getWebTag()?.takeIf { it.isNotEmpty() } ?: return null
+        return when (runCatching { NativeApi.pinOf(page.getAppId().orEmpty(), tag) }.getOrNull()) {
+            "dark" -> true
+            "light" -> false
+            else -> null
+        }
     }
 
     private fun windowBackground(context: Context): Int? {

@@ -11,6 +11,7 @@ import android.view.MotionEvent
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 import com.lingxia.webview.LingXiaWebView
+import com.lingxia.webview.WebAppearance
 
 /** The lxapp page WebView; LingXiaWebView creates it by name. */
 internal class WebView(context: Context) : LingXiaWebView(context), WebPage {
@@ -34,6 +35,7 @@ internal class WebView(context: Context) : LingXiaWebView(context), WebPage {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
             isForceDarkAllowed = false
         }
+        WebAppearance.start(this)
     }
 
     /** The scheme of the View page it is embedded in, which may differ from the app's. */
@@ -47,10 +49,19 @@ internal class WebView(context: Context) : LingXiaWebView(context), WebPage {
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         layFloor()
+        if (allowsNativeComponentBridge()) WebViews.isDark(this)?.let(::applyAppearance)
     }
 
     override fun layFloor() {
         if (hasWhiteGround()) setBackgroundColor(Color.WHITE) else WebViews.layFloor(this, this)
+    }
+
+    private var appearance: Boolean? = null
+
+    override fun applyAppearance(dark: Boolean) {
+        if (appearance == dark) return
+        appearance = dark
+        WebAppearance.apply(this, dark)
     }
 
     override fun openInNewWindow(url: String) {

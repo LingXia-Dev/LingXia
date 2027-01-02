@@ -848,6 +848,11 @@ mod tests {
                     Some(page.theme_role(Role::Canvas)),
                     "{path}: and what its host lays there"
                 );
+                assert_eq!(
+                    app.pin_of(&page.instance_id_string()).unwrap_or(lxapp),
+                    expected,
+                    "{path}: and the scheme its host gives its document"
+                );
                 let bar = app.resolved_navigation_bar_style(path);
                 let capsule = app.resolved_capsule_style(path);
                 assert_eq!(

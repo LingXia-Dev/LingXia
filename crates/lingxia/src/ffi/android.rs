@@ -319,6 +319,27 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_floorOf<'a>(
     .resolve::<LogErrorAndDefault>()
 }
 
+/// The look a page (`shown` is its instance id or webtag) pins, `light` or `dark`; empty where it
+/// follows its lxapp.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_pinOf<'a>(
+    mut env: EnvUnowned<'a>,
+    _class: JClass<'a>,
+    appid: JString<'a>,
+    shown: JString<'a>,
+) -> JString<'a> {
+    env.with_env(|env| -> Result<JString, jni::errors::Error> {
+        let appid = appid.try_to_string(env)?;
+        let shown = shown.try_to_string(env)?;
+        env.new_string(match lxapp::theme::pin_of(&appid, &shown) {
+            Some(look) if look.is_dark() => "dark",
+            Some(_) => "light",
+            None => "",
+        })
+    })
+    .resolve::<LogErrorAndDefault>()
+}
+
 /// The configured minimum hold, in milliseconds.
 ///
 /// Read at dismissal rather than at attach: this resolves from `app.json`,
