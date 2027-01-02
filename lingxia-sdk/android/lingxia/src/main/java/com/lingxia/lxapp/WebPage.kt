@@ -3,6 +3,9 @@ package com.lingxia.lxapp
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.res.Configuration
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.view.MotionEvent
 import android.view.View
@@ -70,6 +73,28 @@ object WebViews {
 
     @JvmStatic
     fun module(): WebViewModule? = module
+
+    /**
+     * The module made a WebView or used the engine without one. Never throws: it runs inside the
+     * page's constructor, whose failure leaves the page a plain view.
+     */
+    @JvmStatic
+    fun created() {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            Handler(Looper.getMainLooper()).post { created() }
+            return
+        }
+        try {
+            LxApp.getCurrentActivity()?.restoreNightMode()
+        } catch (e: Exception) {
+            Log.e(TAG, "Night mode not restored after WebView start", e)
+        }
+    }
+
+    /** [config] in the scheme [dark] names, else in the one of the page's app. */
+    @JvmStatic
+    fun inSchemeOf(page: WebPage, dark: Boolean?, config: Configuration): Configuration =
+        if (dark != null) config.inScheme(dark) else LxApp.inSchemeOf(page.getAppId(), config)
 
     /** See [WebPage.layFloor]. */
     @JvmStatic

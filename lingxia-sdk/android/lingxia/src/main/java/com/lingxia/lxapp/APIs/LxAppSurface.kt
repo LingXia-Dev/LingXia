@@ -540,7 +540,7 @@ internal object LxAppSurface {
             }
             if (!fillsScreen) {
                 foreground = SurfaceLine(this, cornerRadiusPx, seatedSheet).apply {
-                    setStroke(1, OverlayPalette.of(activity).separator)
+                    setStroke(1, OverlayPalette.of(activity, request.appId).separator)
                 }
             }
             clipToOutline = Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP
@@ -987,6 +987,7 @@ internal object LxAppSurface {
         url: String
     ): android.webkit.WebView {
         val webView = android.webkit.WebView(activity)
+        WebViews.created()
         WebViews.module()?.reportPersonActs(webView) { NativeApi.urlSurfacePersonActed(surfaceId, false) }
         webView.apply {
             settings.javaScriptEnabled = true
@@ -1145,13 +1146,13 @@ internal object LxAppSurface {
      * the navigation bar. The page's own floor, so the two are one surface.
      */
     private fun floorColor(activity: Activity, appId: String, id: String): Int =
-        NativeApi.floorColor(appId, id) ?: OverlayPalette.of(activity).surface
+        NativeApi.floorColor(appId, id) ?: OverlayPalette.of(activity, appId).surface
 
     /** Main thread: the theme or the scheme changed under the floats on screen. */
     fun restyleFloors(activity: Activity) {
         synchronized(stateLock) { entries.values.toList() }.forEach { entry ->
             entry.ground?.setColor(floorColor(activity, entry.appId, entry.id))
-            entry.line?.setStroke(1, OverlayPalette.of(activity).separator)
+            entry.line?.setStroke(1, OverlayPalette.of(activity, entry.appId).separator)
         }
     }
 

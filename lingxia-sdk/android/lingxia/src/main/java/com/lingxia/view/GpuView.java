@@ -881,6 +881,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         // Page switches re-dispatch an unchanged configuration before the incoming page is
         // laid out; sampling then would describe the previous page's chrome.
         int changes = hostConfiguration.diff(configuration);
+        recovery.setScheme(configuration);
         recovery.refresh((changes & (android.content.pm.ActivityInfo.CONFIG_DENSITY
             | android.content.pm.ActivityInfo.CONFIG_FONT_SCALE)) != 0);
         if (changes == 0) return;

@@ -523,6 +523,10 @@ impl Feedback {
             .then(|| layer.model.front_appid().map(str::to_owned))
             .flatten();
         let surface = layer.surface.clone();
+        // Under the lock: it carries no revision, so the last one told must be the last one raised.
+        if let (Some((appid, _)), Some(surface)) = (&accent, &surface) {
+            surface.set_raised_by(appid);
+        }
         drop(windows);
         if let (true, Some(surface)) = (shown, &surface) {
             surface.show();

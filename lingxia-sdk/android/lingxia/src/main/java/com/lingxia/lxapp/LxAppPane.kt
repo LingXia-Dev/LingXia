@@ -701,9 +701,7 @@ internal class LxAppPane(
     }
 
     private fun themeRole(role: String): Int? {
-        val dark = gpuChrome?.dark ?: LxApp.appearanceDarkFor(appId)
-            ?: ((activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-                Configuration.UI_MODE_NIGHT_YES)
+        val dark = gpuChrome?.dark ?: LxApp.isDark(appId, activity)
         return NativeApi.themeColor(appId, role, dark)
     }
 
@@ -1162,7 +1160,7 @@ internal class LxAppPane(
      */
     internal fun resolveRefreshSpinnerColor(): Int {
         return gpuChrome?.accent ?: themeRole("accent")
-            ?: com.lingxia.lxapp.chrome.OverlayPalette.of(activity).body
+            ?: com.lingxia.lxapp.chrome.OverlayPalette.of(activity, appId).body
     }
 
     internal fun normalizePath(rawPath: String?): String {
@@ -2444,6 +2442,7 @@ internal class LxAppPane(
             // Update app state (no intent extras needed - we're not switching activities)
             this.appId = appId
             this.currentSessionId = sessionId
+            if (isMain) LxApp.takeMainScheme(activity)
 
             // 1. Necessary preparation (build tabbar, etc.)
             prepareLxApp(appId)
@@ -2453,6 +2452,7 @@ internal class LxAppPane(
 
             // 3. Call navigate as entry point
             navigate(null, AnimationType.NONE)
+            if (isMain) activity.restyleOverlays()
         }
     }
 

@@ -21,6 +21,8 @@ struct Surface {
     /// The host keeps a hidden overlay; `shown` records each hide (false) and show (true).
     keeps: bool,
     shown: Mutex<Vec<bool>>,
+    /// The lxapp of each item in front, as the layer was told.
+    raised_by: Mutex<Vec<String>>,
     /// Each page the layer was told it covers.
     beneath: Mutex<Vec<Option<i64>>>,
     /// The page has not presented a frame yet; `frame` says so until this clears.
@@ -74,6 +76,9 @@ impl OverlaySurface for Handle {
     }
     fn set_input(&self, input: OverlayInput) {
         self.0.inputs.lock().unwrap().push(input);
+    }
+    fn set_raised_by(&self, appid: &str) {
+        self.0.raised_by.lock().unwrap().push(appid.into());
     }
     fn set_beneath(&self, page: Option<i64>) {
         self.0.beneath.lock().unwrap().push(page);
@@ -400,6 +405,18 @@ fn the_layer_takes_the_products_contrast_when_it_opens_and_when_it_changes() {
     assert_eq!(contrast(&surface), 1);
     f.feedback.contrast_changed();
     assert_eq!(contrast(&surface), 2, "an open layer takes the change");
+}
+
+#[test]
+fn the_layer_hears_which_lxapp_raised_the_item_in_front() {
+    let f = Fixture::new();
+    f.feedback.toast("app.a", toast("Saved", None)).unwrap();
+    let _answer = (f.feedback.dialog("app.b", "en-US", confirm("Delete?"))).unwrap();
+    f.feedback.dismiss("app.b");
+    assert_eq!(
+        *f.surface(0).raised_by.lock().unwrap(),
+        ["app.a", "app.b", "app.a"]
+    );
 }
 
 #[test]

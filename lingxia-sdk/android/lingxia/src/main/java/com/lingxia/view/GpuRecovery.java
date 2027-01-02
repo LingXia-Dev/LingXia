@@ -38,7 +38,18 @@ final class GpuRecovery {
     private Runnable retryCallback;
     private androidx.core.util.Supplier<Boolean> backCallback;
 
-    GpuRecovery(FrameLayout host) { this.host = host; }
+    /** The page's scheme; the host's own resources carry only the system's. */
+    private boolean dark;
+
+    GpuRecovery(FrameLayout host) {
+        this.host = host;
+        setScheme(host.getResources().getConfiguration());
+    }
+
+    void setScheme(Configuration configuration) {
+        dark = (configuration.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        paint();
+    }
 
     /** {@code back}, when non-null, offers Back beside the action; false re-enables it.
      *  {@code error}, when not empty, shows under the message: a dev build's own error text. */
@@ -180,8 +191,6 @@ final class GpuRecovery {
 
     private void paint() {
         if (panel == null) return;
-        boolean dark = (host.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
-                == Configuration.UI_MODE_NIGHT_YES;
         Integer plate = banner && bar != null ? bar : canvas;
         panel.setBackgroundColor(plate != null ? plate : dark ? Color.rgb(32, 34, 38) : Color.WHITE);
         if (line != null) line.setBackgroundColor(barLine != null ? barLine : dark ? Color.rgb(60, 62, 68) : Color.rgb(220, 222, 226));

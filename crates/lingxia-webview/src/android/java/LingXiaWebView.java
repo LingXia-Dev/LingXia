@@ -217,6 +217,7 @@ public class LingXiaWebView extends WebView {
     });
     final RequestedServers requestedServers = new RequestedServers();
     private static volatile WebPermissionDelegate sWebPermissionDelegate;
+    private static volatile Runnable sEngineUsedListener;
 
     public interface CustomViewListener {
         void onShowCustomView(View view);
@@ -229,6 +230,16 @@ public class LingXiaWebView extends WebView {
 
     public static void setWebPermissionDelegate(WebPermissionDelegate delegate) {
         sWebPermissionDelegate = delegate;
+    }
+
+    /** {@code listener} runs on the main thread after the engine was used without a page's view. */
+    public static void setEngineUsedListener(Runnable listener) {
+        sEngineUsedListener = listener;
+    }
+
+    private static void engineUsed() {
+        Runnable listener = sEngineUsedListener;
+        if (listener != null) listener.run();
     }
 
     public void setCustomViewListener(CustomViewListener listener) {
@@ -664,6 +675,8 @@ public class LingXiaWebView extends WebView {
                 applyHttpProxyOnMain(host, port, bypassRules, requestRevision, completion);
             } catch (Throwable t) {
                 completion.onReceiveValue("ERROR:" + t.getClass().getSimpleName() + ": " + t.getMessage());
+            } finally {
+                engineUsed();
             }
         });
 
@@ -979,6 +992,8 @@ public class LingXiaWebView extends WebView {
             } catch (Throwable error) {
                 Log.w(TAG, "Failed to clear the shared website data", error);
                 notifySharedDataCleared(requestId, String.valueOf(error));
+            } finally {
+                engineUsed();
             }
         });
     }

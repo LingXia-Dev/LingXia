@@ -183,6 +183,14 @@ public final class GpuOverlays {
         MAIN.post(() -> { Overlay overlay = OVERLAYS.get(token); if (overlay != null) overlay.page.updateEnvironment(update); });
     }
 
+    /** What overlay {@code token} shows was raised by {@code appId}, whose scheme it takes. */
+    public static void raisedBy(long token, String appId) {
+        MAIN.post(() -> {
+            Overlay overlay = OVERLAYS.get(token);
+            if (overlay != null) { overlay.appId = appId; overlay.restyle(); }
+        });
+    }
+
     public static void close(long token) {
         MAIN.post(() -> { Overlay overlay = OVERLAYS.remove(token); if (overlay != null) overlay.close(); });
     }
@@ -218,6 +226,11 @@ public final class GpuOverlays {
         for (Overlay overlay : OVERLAYS.values()) overlay.attach(activity);
     }
 
+    /** Main thread: the scheme under the overlays changed. */
+    static void restyle() {
+        for (Overlay overlay : OVERLAYS.values()) overlay.restyle();
+    }
+
     /** Main thread: {@code activity} is going; its overlays leave its window until the next one. */
     public static void activityDestroyed(Activity activity) {
         if (prewarmedHost == activity) dropPrewarmed();
@@ -230,6 +243,8 @@ public final class GpuOverlays {
         final GpuView page;
         final Root root;
         Activity host;
+        /** The lxapp that raised what it shows, or null: then it looks as the host activity's. */
+        String appId;
         /** Added to the host's window manager; attachment to the window follows a traversal later. */
         boolean added;
         boolean blocking, focused;
@@ -296,6 +311,7 @@ public final class GpuOverlays {
 
         void attach(Activity activity) {
             if (host == activity && added) {
+                restyle();
                 relayout();
                 if (blocking) silence(activity);
                 if (!hidden) page.resume();
@@ -311,15 +327,21 @@ public final class GpuOverlays {
             host = activity;
             activity.getWindowManager().addView(root, params(token));
             added = true;
+            restyle();
             stackedAt = stackCount++;
             if (blocking) silence(activity);
             if (!hidden) page.resume();
+        }
+
+        void restyle() {
+            if (host != null) root.dispatchConfigurationChanged(host.getResources().getConfiguration());
         }
 
         void hide(boolean hide) {
             if (hidden == hide) return;
             hidden = hide;
             if (hide) { focus(false); block(false); page.pause(); }
+            else restyle();
             relayout();
             if (!hide && host != null) page.resume();
         }
@@ -439,6 +461,15 @@ public final class GpuOverlays {
     private static final class Root extends FrameLayout {
         Overlay owner;
         Root(Context context) { super(context); }
+        /** The system hands this window the application's configuration, which lacks any lxapp's scheme. */
+        @Override public void dispatchConfigurationChanged(android.content.res.Configuration configuration) {
+            if (owner != null) {
+                if (owner.host instanceof LxAppActivity)
+                    configuration = LxApp.inSchemeOf(((LxAppActivity) owner.host).getAppId(), configuration);
+                configuration = LxApp.inSchemeOf(owner.appId, configuration);
+            }
+            super.dispatchConfigurationChanged(configuration);
+        }
         @Override public boolean dispatchKeyEvent(KeyEvent event) {
             Overlay o = owner;
             if (o != null && event.getKeyCode() == KeyEvent.KEYCODE_BACK && o.focused) {
