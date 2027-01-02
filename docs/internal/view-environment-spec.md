@@ -139,7 +139,8 @@ The layers have distinct responsibilities:
 9. A capsule is a local occlusion. It MUST NOT force a full-width top inset
    merely because it touches the top edge.
 10. Insets MUST be computed from the current measured layout, not from a
-    configured size.
+    configured size. A page moved down by a pull-to-refresh keeps the insets of
+    where it rests.
 11. Removing host chrome MUST clear its geometry in the same update.
     For temporary keyboard avoidance see [adaptive layout §4.3](adaptive-layout.md).
 12. A Logic promise for a geometry-affecting chrome mutation MUST NOT resolve

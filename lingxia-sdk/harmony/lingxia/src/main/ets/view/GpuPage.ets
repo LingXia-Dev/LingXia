@@ -460,6 +460,10 @@ export struct GpuPage {
    *  where the window configuration lags or hides the system's own. */
   @Prop @Watch('remeasure') appearanceDark: boolean = false;
   private rect: GpuRect = new GpuRect();
+  /** How far pull-to-refresh has the page moved down now, in vp. */
+  pulled: () => number = (): number => 0;
+  /** `rect` without the pull: a pulled page keeps its insets, or its content would jump. */
+  private rest: GpuRect | null = null;
   private win: window.Window | null = null;
   /** This page's own window listeners: `off` without them drops every page's on the window. */
   private onAvoidArea: ((options: window.AvoidAreaOptions) => void) | null = null;
@@ -750,7 +754,7 @@ export struct GpuPage {
       return;
     }
     const context = Lingxia.context as common.UIAbilityContext;
-    const facts = sampleFacts(context, this.win, this.rect, this.chromeInsets, getDisplayLanguage(), this.config,
+    const facts = sampleFacts(context, this.win, this.rest ?? this.rect, this.chromeInsets, getDisplayLanguage(), this.config,
       this.keyboardTop, this.tabBarPill);
     facts.dark = this.appearanceDark;
     this.systemBottom = facts.system_insets[2];
@@ -1251,6 +1255,16 @@ export struct GpuPage {
       this.rect.y = vp2px(area.globalPosition.y ?? 0);
       this.rect.width = vp2px(area.width);
       this.rect.height = vp2px(area.height);
+      const pulled = this.pulled();
+      const rest = new GpuRect();
+      rest.x = this.rect.x;
+      rest.width = this.rect.width;
+      rest.height = this.rect.height;
+      const last = this.rest;
+      // A sheet that grows, or a turn, moves the page's place under the pull.
+      const kept = last !== null && last.width === rest.width && last.height === rest.height;
+      rest.y = pulled <= 0 ? this.rect.y : kept && last !== null ? last.y : this.rect.y - vp2px(pulled);
+      this.rest = rest;
       const x = Number(area.globalPosition.x ?? 0);
       const y = Number(area.globalPosition.y ?? 0);
       if (this.page.origin[0] !== x || this.page.origin[1] !== y) {
