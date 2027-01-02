@@ -710,6 +710,7 @@ extension LxApp {
         var granted = false
     }
 
+    /// Waits as long as the prompt is up: none of these leaves unanswered.
     nonisolated static func deviceRequestPermission(name: RustStr) -> String {
         guard !Thread.isMainThread else { return "denied" }
         let perm = name.toString()
@@ -719,9 +720,9 @@ extension LxApp {
                 return "error:missing NSCameraUsageDescription in Info.plist"
             }
             #if os(iOS)
-            guard let ok = PermissionGates.blocking(timeout: .now() + 60, { done in
+            let ok = PermissionGates.blocking { done in
                 PermissionManager.ensureCameraAccess(for: .camera, completion: done)
-            }) else { return "timeout" }
+            } ?? false
             return ok ? "granted" : devicePermission(name: name)
             #else
             let status = AVCaptureDevice.authorizationStatus(for: .video)
@@ -733,7 +734,7 @@ extension LxApp {
                 box.granted = ok
                 sem.signal()
             }
-            if sem.wait(timeout: .now() + 60) == .timedOut { return "timeout" }
+            sem.wait()
             return box.granted ? "granted" : "denied"
             #endif
         case "microphone":
@@ -741,9 +742,9 @@ extension LxApp {
                 return "error:missing NSMicrophoneUsageDescription in Info.plist"
             }
             #if os(iOS)
-            guard let ok = PermissionGates.blocking(timeout: .now() + 60, { done in
+            let ok = PermissionGates.blocking { done in
                 PermissionManager.ensureMicrophoneAccess(for: .microphone, completion: done)
-            }) else { return "timeout" }
+            } ?? false
             return ok ? "granted" : devicePermission(name: name)
             #else
             let status = AVCaptureDevice.authorizationStatus(for: .audio)
@@ -755,7 +756,7 @@ extension LxApp {
                 box.granted = ok
                 sem.signal()
             }
-            if sem.wait(timeout: .now() + 60) == .timedOut { return "timeout" }
+            sem.wait()
             return box.granted ? "granted" : "denied"
             #endif
         case "photos":
@@ -763,9 +764,9 @@ extension LxApp {
                 return "error:missing NSPhotoLibraryUsageDescription in Info.plist"
             }
             #if os(iOS)
-            guard let ok = PermissionGates.blocking(timeout: .now() + 60, { done in
+            let ok = PermissionGates.blocking { done in
                 PermissionManager.ensurePhotoLibraryAccess(completion: done)
-            }) else { return "timeout" }
+            } ?? false
             return ok ? "granted" : devicePermission(name: name)
             #else
             let current: PHAuthorizationStatus
@@ -789,14 +790,17 @@ extension LxApp {
                     sem.signal()
                 }
             }
-            if sem.wait(timeout: .now() + 60) == .timedOut { return "timeout" }
+            sem.wait()
             return box.granted ? "granted" : "denied"
             #endif
         case "location":
             #if os(iOS)
-            guard let ok = PermissionGates.blocking(timeout: .now() + 60, { done in
+            guard PermissionManager.declaresLocation else {
+                return "error:missing NSLocationWhenInUseUsageDescription in Info.plist"
+            }
+            let ok = PermissionGates.blocking { done in
                 PermissionManager.ensureLocationWhenInUseAccess(for: .location, completion: done)
-            }) else { return "timeout" }
+            } ?? false
             return ok ? "granted" : devicePermission(name: name)
             #elseif os(macOS)
             let sem = DispatchSemaphore(value: 0)
@@ -807,7 +811,7 @@ extension LxApp {
                     sem.signal()
                 }
             }
-            if sem.wait(timeout: .now() + 60) == .timedOut { return "timeout" }
+            sem.wait()
             return box.granted ? "granted" : "denied"
             #else
             return "denied"

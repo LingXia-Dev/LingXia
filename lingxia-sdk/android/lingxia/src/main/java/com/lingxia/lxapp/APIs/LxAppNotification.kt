@@ -12,6 +12,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Looper
 import android.util.AtomicFile
 import android.util.Log
 import androidx.core.content.ContextCompat
@@ -29,7 +30,6 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileNotFoundException
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 /**
  * Local notifications for `lx.host.notification`. Permission is requested on
@@ -55,7 +55,6 @@ internal object LxAppNotification {
     const val EXTRA_LOCAL = "lingxia.local"
     private const val EXTRA_TOKEN = "lingxia.local.token"
     private const val ACTION_FIRE = "com.lingxia.lxapp.LOCAL_NOTIFICATION_FIRE"
-    private const val PROMPT_TIMEOUT_SECONDS = 60L
 
     /** The wall clock; a test moves it. */
     internal var now: () -> Long = System::currentTimeMillis
@@ -80,31 +79,36 @@ internal object LxAppNotification {
         return if (promptable) "default" else "denied"
     }
 
-    /** `granted` / `denied`; empty when the prompt was left unanswered. */
+    /** `granted` / `denied`, once the prompt is gone; `default` when nobody answered it. */
     @JvmStatic
     fun requestPermission(): String {
+        if (Looper.myLooper() == Looper.getMainLooper()) return permission()
         val context = appContext() ?: return "denied"
         if (notificationsEnabled(context)) return "granted"
         // Below Android 13 there is no prompt: the setting is the answer.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return "denied"
-        val activity = LxApp.getCurrentActivity() ?: Lingxia.getLastResumedActivity()
-            ?: return "denied"
+        val activity = promptingActivity() ?: return permission()
+        val post = android.Manifest.permission.POST_NOTIFICATIONS
         val latch = CountDownLatch(1)
         var granted = false
-        PermissionManager.ensurePermissions(
-            activity,
-            PermissionFeature.NOTIFICATION,
-            arrayOf(android.Manifest.permission.POST_NOTIFICATIONS)
-        ) { ok ->
+        PermissionManager.ensurePermissions(activity, PermissionFeature.NOTIFICATION, arrayOf(post)) { ok ->
             granted = ok
             latch.countDown()
         }
-        if (!latch.await(PROMPT_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
-            lastError = "notification permission prompt was not answered"
-            return ""
-        }
+        latch.await()
+        granted = granted || notificationsEnabled(context)
+        val refused = PermissionGates.blocked(context, post) || PermissionGates.rationale(activity, post)
+        if (!granted && !refused) return "default"
         prefs(context).edit().putBoolean(PREF_ASKED, true).apply()
-        return if (granted || notificationsEnabled(context)) "granted" else "denied"
+        return if (granted) "granted" else "denied"
+    }
+
+    /** At launch, waits for the first. Null in the background, where a prompt reaches nobody. */
+    private fun promptingActivity(): Activity? {
+        if (Lingxia.inBackground) return null
+        return (LxApp.getCurrentActivity() ?: Lingxia.getLastResumedActivity())
+            ?.takeUnless { it.isFinishing || it.isDestroyed }
+            ?: LxApp.awaitCurrentActivity()
     }
 
     private fun devicePermissionSpec(name: String): Pair<PermissionFeature, Array<String>>? = when (name) {
@@ -162,23 +166,16 @@ internal object LxAppNotification {
         return "denied"
     }
 
-    /** As [devicePermission] after the prompt; empty when it was left unanswered. */
+    /** As [devicePermission], once the prompt is gone. */
     @JvmStatic
     fun deviceRequestPermission(name: String): String {
-        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
-            return "denied"
-        }
+        if (Looper.myLooper() == Looper.getMainLooper()) return "denied"
         val (feature, perms) = devicePermissionSpec(name) ?: return "denied"
         if (devicePermission(name) == "granted") return "granted"
-        val activity = LxApp.getCurrentActivity() ?: Lingxia.getLastResumedActivity()
-            ?: return "denied"
-        if (activity.isFinishing || activity.isDestroyed) return "denied"
+        val activity = promptingActivity() ?: return devicePermission(name)
         val latch = CountDownLatch(1)
         PermissionManager.ensurePermissions(activity, feature, perms) { latch.countDown() }
-        if (!latch.await(PROMPT_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
-            lastError = "$name permission prompt was not answered"
-            return ""
-        }
+        latch.await()
         return devicePermission(name)
     }
 
@@ -222,9 +219,13 @@ internal object LxAppNotification {
             // Still an upsert: whatever the id held must not outlive this call.
             return if (cancel(id)) "suppressed" else ""
         }
-        val permission = requestPermission()
+        val permission = permission().let { if (it == "default") requestPermission() else it }
         if (permission != "granted") {
-            if (permission.isNotEmpty()) lastError = "notification permission is $permission"
+            lastError = if (permission == "default") {
+                "the notification permission prompt was not answered"
+            } else {
+                "notification permission is $permission"
+            }
             return ""
         }
         val ok = withSchedules(context) { file, entries ->

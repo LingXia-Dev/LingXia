@@ -1238,11 +1238,6 @@ fn notification_word(word: String) -> Result<String, Error> {
 }
 
 fn device_permission_word(name: &str, raw: String) -> Result<String, Error> {
-    if raw == "timeout" {
-        return Err(Error::internal(format!(
-            "{name} permission request timed out"
-        )));
-    }
     if let Some(detail) = raw.strip_prefix("error:") {
         return Err(Error::internal(detail.to_string()));
     }

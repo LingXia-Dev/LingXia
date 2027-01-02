@@ -5,8 +5,9 @@ import Photos
 import UIKit
 
 enum PermissionManager {
+    /// Each is kept until it is answered; the system answers all of them at once.
     @MainActor
-    private static var locationRequester: LocationPermissionRequester?
+    private static var locationRequesters: [LocationPermissionRequester] = []
 
     @MainActor
     static func ensureCameraAccess(
@@ -114,12 +115,17 @@ enum PermissionManager {
         }
     }
 
+    /// Without it the system shows no location prompt, and never answers.
+    static var declaresLocation: Bool {
+        Bundle.main.object(forInfoDictionaryKey: "NSLocationWhenInUseUsageDescription") != nil
+    }
+
     @MainActor
     static func ensureLocationWhenInUseAccess(
         for feature: PermissionFeature,
         completion: @escaping (Bool) -> Void
     ) {
-        guard CLLocationManager.locationServicesEnabled() else {
+        guard declaresLocation, CLLocationManager.locationServicesEnabled() else {
             completion(false)
             return
         }
@@ -140,12 +146,12 @@ enum PermissionManager {
                 completion(false)
                 return
             }
-            let requester = LocationPermissionRequester { granted in
-                Self.locationRequester = nil
+            let requester = LocationPermissionRequester { requester, granted in
+                Self.locationRequesters.removeAll { $0 === requester }
                 finish(granted ? .granted : .deniedPermanently)
                 completion(granted)
             }
-            Self.locationRequester = requester
+            Self.locationRequesters.append(requester)
             requester.requestWhenInUseAuthorization()
         }
     }
@@ -154,12 +160,25 @@ enum PermissionManager {
 @MainActor
 private final class LocationPermissionRequester: NSObject {
     private let manager = CLLocationManager()
-    private let completion: (Bool) -> Void
+    private let completion: (LocationPermissionRequester, Bool) -> Void
 
-    init(completion: @escaping (Bool) -> Void) {
+    init(completion: @escaping (LocationPermissionRequester, Bool) -> Void) {
         self.completion = completion
         super.init()
         manager.delegate = self
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(becameActive),
+            name: UIApplication.didBecomeActiveNotification,
+            object: nil
+        )
+    }
+
+    /// In the background the system drops the request without an answer.
+    @objc private func becameActive() {
+        if manager.authorizationStatus == .notDetermined {
+            requestWhenInUseAuthorization()
+        }
     }
 
     func requestWhenInUseAuthorization() {
@@ -170,13 +189,13 @@ private final class LocationPermissionRequester: NSObject {
         let status = manager.authorizationStatus
         switch status {
         case .authorizedAlways, .authorizedWhenInUse:
-            completion(true)
+            completion(self, true)
         case .denied, .restricted:
-            completion(false)
+            completion(self, false)
         case .notDetermined:
             break
         @unknown default:
-            completion(false)
+            completion(self, false)
         }
     }
 }

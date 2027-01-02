@@ -92,7 +92,11 @@ object Lingxia {
     @Volatile
     private var lifecycleCallbacksRegistered: Boolean = false
     // Main-thread only, like every ActivityLifecycleCallbacks method.
-    private var startedActivities: Int = 0
+    private val startedActivities = mutableSetOf<Activity>()
+    /** No activity is on screen, so none can show a prompt. False until one has been. */
+    @Volatile
+    internal var inBackground: Boolean = false
+        private set
 
     /**
      * Product-app entry point. Loads liblingxia, registers the host crate's addon and routes
@@ -250,15 +254,15 @@ object Lingxia {
                 // bootstrap one); count it, or its stop would read as the
                 // process leaving the foreground. initializeRuntime is called
                 // from that activity's onCreate, on the main thread, like the
-                // lifecycle callbacks that own this counter.
+                // lifecycle callbacks that own this set.
                 if (android.os.Looper.getMainLooper() != android.os.Looper.myLooper()) {
-                    Log.w(TAG, "initializeRuntime off the main thread; foreground count may drift")
+                    Log.w(TAG, "initializeRuntime off the main thread; foreground state may drift")
                 }
                 val owner = context as? androidx.lifecycle.LifecycleOwner
                 if (lifecycleCallbacksRegistered &&
                     owner?.lifecycle?.currentState?.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) == true
                 ) {
-                    startedActivities += 1
+                    (context as? Activity)?.let(startedActivities::add)
                 }
             }
 
@@ -694,14 +698,16 @@ object Lingxia {
             // only source: a process started without one (push, JobService)
             // stays at Rust's initial `true` until an activity starts and stops.
             override fun onActivityStarted(activity: Activity) {
-                startedActivities += 1
-                if (startedActivities == 1) NativeApi.onHostForegroundChanged(true)
+                startedActivities += activity
+                inBackground = false
+                if (startedActivities.size == 1) NativeApi.onHostForegroundChanged(true)
             }
             override fun onActivityPaused(activity: Activity) {}
             override fun onActivityStopped(activity: Activity) {
-                // Clamped: an uncounted activity started before registration.
-                startedActivities = maxOf(0, startedActivities - 1)
-                if (startedActivities == 0 && !activity.isChangingConfigurations) {
+                // One that started before registration is not in the set.
+                startedActivities -= activity
+                if (startedActivities.isEmpty() && !activity.isChangingConfigurations) {
+                    inBackground = true
                     NativeApi.onHostForegroundChanged(false)
                 }
             }

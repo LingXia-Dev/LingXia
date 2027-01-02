@@ -849,8 +849,7 @@ impl JniStringResult for jni::objects::JValueOwned<'_> {
     }
 }
 
-/// `permission` / `requestPermission`: a status word, or empty with the reason
-/// left in `takeLastError`.
+/// `permission` / `requestPermission`: a status word.
 fn notification_word_call(prompt: bool) -> Result<String, Error> {
     with_env(|env| -> Result<String, Error> {
         let class: &JClass = super::get_cached_class(super::CachedClass::LxAppNotification)
@@ -870,11 +869,7 @@ fn notification_word_call(prompt: bool) -> Result<String, Error> {
                 &[],
             )?
         };
-        let word = jstring_from_result(env, result)?;
-        if word.is_empty() {
-            return Err(Error::internal(notification_last_error(env, class)));
-        }
-        Ok(word)
+        jstring_from_result(env, result)
     })
     .map_err(|e| Error::internal(format!("Failed to read notification permission: {e}")))
 }
@@ -895,11 +890,7 @@ fn device_permission_word_call(name: &str, prompt: bool) -> Result<String, Error
             jni_sig!("(Ljava/lang/String;)Ljava/lang/String;"),
             &[JValue::Object(&name_jstring)],
         )?;
-        let word = jstring_from_result(env, result)?;
-        if word.is_empty() {
-            return Err(Error::internal(notification_last_error(env, class)));
-        }
-        Ok(word)
+        jstring_from_result(env, result)
     })
     .map_err(|e| Error::internal(format!("Failed to read device permission '{name}': {e}")))
 }
