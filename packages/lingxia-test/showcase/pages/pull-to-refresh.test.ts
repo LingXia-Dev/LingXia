@@ -232,11 +232,13 @@ test("a fling carries the page past where the finger stopped", { id: "PULL-004",
   await app.nav.reset({ page: 'pull-to-refresh' });
   const view = (await app.page({ name: 'pull-to-refresh' }, { timeout: 30_000 })).view;
   await view.testId('pull-refresh-page').waitFor({ timeout: 30_000 });
-  const lastRow = view.testId('pull-refresh-row').last();
-  await expect(lastRow).not.toBeInViewport();
-  // A slow swipe of the same finger travel stops well short of the end.
+  const row = view.testId('pull-refresh-row').last();
+  const top = async () => (await row.boundingBox()).y;
+  const start = await top();
+  // At 4000 px/s the finger is down for 80 ms, 320 px. A slow swipe of more than that stops with the finger.
   await view.swipe({ from: await at(view, 0.5, 0.68), to: await at(view, 0.5, 0.26), durationMs: 400 });
-  await expect(lastRow).not.toBeInViewport();
+  const slow = await top();
+  expect(slow).toBeLessThan(start);
   await view.fling('up', 4000);
-  await expect(lastRow).toBeInViewport({ timeout: 3_000 });
+  await eventually(top, (now) => slow - now > 640, { describe: 'the distance of the fling', timeoutMs: 3_000 });
 });
