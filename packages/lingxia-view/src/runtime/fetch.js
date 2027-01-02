@@ -1,6 +1,7 @@
 // `fetch` with `Headers`, `Request` and `Response`, wrapping the host's transport; `Blob`, `URL` and the encoders are rong's globals.
 // Package paths resolve from the package root, as `location.href` names it; `data:` and `blob:` URLs resolve here.
 import { AbortController } from './abort.js';
+import { bridgeError } from './errors.js';
 
 /** The most one fetch reads, bytes; a larger body rejects. */
 export const FETCH_BYTES = 64 << 20;
@@ -301,7 +302,7 @@ export function fetch(input, init) {
 /**
  * Native: fetch `id` arrived (take its bytes now) with its `status` and `contentType` when the
  * shell knows them, or failed with `error`, `{ code, message }`: `code` is `not-found`,
- * `too-large`, `network` or `refused`.
+ * `too-large`, `network`, `refused` or `E_PERMISSION_DENIED`.
  */
 export function fetchDone(id, error, status, contentType) {
   const wait = fetching.get(id);
@@ -313,7 +314,9 @@ export function fetchDone(id, error, status, contentType) {
     if (error.code === 'not-found') return wait.resolve(arrived(null, 404, 'Not Found', url, ''));
     if (error.code === 'too-large') return wait.reject(networkError(`${url} is larger than ${FETCH_BYTES >> 20} MiB, the most one fetch reads`));
     globalThis.__lingxiaWarn?.(`fetch: ${url} failed: ${error.message}`);
-    return wait.reject(networkError(`${url}: ${error.code === 'network' ? 'network error' : 'refused'}: ${error.message}`));
+    const failure = networkError(`${url}: ${error.code === 'network' ? 'network error' : 'refused'}: ${error.message}`);
+    if (error.code === 'E_PERMISSION_DENIED') failure.cause = bridgeError(error.code, error.message);
+    return wait.reject(failure);
   }
   const buffer = globalThis.__lingxiaTakeBytes?.(id);
   if (!(buffer instanceof ArrayBuffer)) return wait.reject(networkError(`${url} arrived but could not be read`));

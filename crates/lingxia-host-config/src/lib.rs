@@ -33,6 +33,7 @@ fn runner_identity(registered: bool, marker: Option<&str>) -> bool {
     registered || marker.is_some_and(|value| !value.trim().is_empty())
 }
 
+pub mod network;
 pub mod service_env;
 pub mod update;
 pub use service_env::{
@@ -400,6 +401,9 @@ pub struct AppConfig {
         skip_serializing_if = "BTreeMap::is_empty"
     )]
     pub store_listing_ids: BTreeMap<String, String>,
+
+    #[serde(rename = "privateNetwork", skip_serializing_if = "Option::is_none")]
+    pub private_network: Option<network::PrivateNetwork>,
 
     /// The hosts each bundled guest lxapp may reach, from `resources.bundles[].permissions.network`.
     #[serde(
@@ -786,6 +790,9 @@ impl AppConfig {
             destination
                 .validate()
                 .map_err(AppContextError::InvalidConfig)?;
+        }
+        if let Some(network) = &self.private_network {
+            network.validate().map_err(AppContextError::InvalidConfig)?;
         }
         validate_panels(self.panels.as_ref())
     }
@@ -1448,6 +1455,7 @@ mod tests {
             update_channels: BTreeMap::new(),
             update_check_interval_secs: None,
             store_listing_ids: BTreeMap::new(),
+            private_network: None,
             guest_network: BTreeMap::new(),
         }
     }

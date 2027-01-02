@@ -3345,11 +3345,15 @@ impl PageInstance {
         let app = self.owning_lxapp();
         // Scheme, grant and session, judged now: a cache hit answers to the policy as it is.
         crate::network_access::check_url_policy(&app, source).map_err(|error| {
-            lingxia_error::Error::invalid_arg(format!(
-                "{} URL is not allowed: {}",
-                kind.name(),
-                error.message()
-            ))
+            use lingxia_error::code;
+            let code = match error {
+                crate::network_access::UrlCheckError::Denied(_) => code::PERMISSION_DENIED,
+                _ => code::INVALID_ARG,
+            };
+            lingxia_error::Error::new(
+                code,
+                format!("{} URL is not allowed: {}", kind.name(), error.message()),
+            )
         })?;
         // A plugin's pages keep their bytes apart from the host lxapp's, as its files are.
         let partition = match self.plugin_id() {
@@ -4489,6 +4493,7 @@ fn http_status(error: &lingxia_transfer::store::FetchError) -> Option<u16> {
 pub(crate) fn store_error(error: lingxia_transfer::store::FetchError) -> lingxia_error::Error {
     use lingxia_transfer::store::FetchErrorKind;
     match error.kind {
+        FetchErrorKind::Denied => lingxia_error::Error::permission_denied(error.message),
         FetchErrorKind::Status(404 | 410) => lingxia_error::Error::not_found(error.message),
         FetchErrorKind::TooLarge => lingxia_error::Error::invalid_data(error.message),
         FetchErrorKind::Timeout => lingxia_error::Error::timeout(error.message),
@@ -4503,6 +4508,16 @@ pub(crate) fn store_error(error: lingxia_transfer::store::FetchError) -> lingxia
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_refused_fetch_reports_permission_denied() {
+        use lingxia_transfer::store::{FetchError, FetchErrorKind};
+        let error = store_error(FetchError {
+            kind: FetchErrorKind::Denied,
+            message: "refused".into(),
+        });
+        assert_eq!(error.code(), "E_PERMISSION_DENIED");
+    }
 
     #[test]
     fn full_screen_video_follows_the_short_display_edge_across_folds() {

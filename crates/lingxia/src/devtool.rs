@@ -231,6 +231,7 @@ fn build_default_host_app_config(
         update_channels: Default::default(),
         update_check_interval_secs: None,
         store_listing_ids: Default::default(),
+        private_network: None,
         guest_network: Default::default(),
     }
 }

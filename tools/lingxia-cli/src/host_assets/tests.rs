@@ -78,6 +78,7 @@ fn lingxia_id_is_not_suffixed_by_env() {
         surfaces: None,
         app_links: None,
         web_credentials: None,
+        private_network: None,
         resources: None,
         splash: None,
         assets: None,
@@ -363,6 +364,7 @@ fn generated_app_json_excludes_ui_fields() {
         surfaces: None,
         app_links: None,
         web_credentials: None,
+        private_network: None,
         resources: None,
         splash: None,
         assets: None,
@@ -464,6 +466,7 @@ fn generated_app_json_includes_dev_ws_url_when_configured() {
         surfaces: None,
         app_links: None,
         web_credentials: None,
+        private_network: None,
         resources: None,
         splash: None,
         assets: None,
@@ -524,6 +527,7 @@ fn generated_app_json_includes_app_link_hosts() {
             hosts: AppLinkHosts::Single(vec!["www.example.com".into()]),
         }),
         web_credentials: None,
+        private_network: None,
         resources: None,
         splash: None,
         assets: None,
@@ -579,6 +583,7 @@ fn generated_app_json_selects_per_env_app_link_hosts() {
             }),
         }),
         web_credentials: None,
+        private_network: None,
         resources: None,
         splash: None,
         assets: None,
@@ -649,6 +654,7 @@ fn generated_app_json_keeps_both_lingxia_servers() {
         surfaces: None,
         app_links: None,
         web_credentials: None,
+        private_network: None,
         resources: None,
         splash: None,
         assets: None,
@@ -717,6 +723,7 @@ fn generated_app_json_includes_capabilities() {
         surfaces: None,
         app_links: None,
         web_credentials: None,
+        private_network: None,
         resources: None,
         splash: None,
         assets: None,
@@ -777,6 +784,7 @@ fn generated_ui_json_preserves_generated_ui_config() {
         surfaces: None,
         app_links: None,
         web_credentials: None,
+        private_network: None,
         resources: None,
         splash: None,
         assets: None,
@@ -826,6 +834,7 @@ fn generated_ui_json_rewrites_app_ui_icons() {
         surfaces: None,
         app_links: None,
         web_credentials: None,
+        private_network: None,
         resources: None,
         splash: None,
         assets: None,
@@ -881,6 +890,7 @@ fn generated_windows_ui_json_rewrites_app_ui_icons_to_png() {
         surfaces: None,
         app_links: None,
         web_credentials: None,
+        private_network: None,
         resources: None,
         splash: None,
         assets: None,
@@ -1039,6 +1049,7 @@ fn generated_ui_json_rejects_terminal_when_capability_disabled() {
         surfaces: None,
         app_links: None,
         web_credentials: None,
+        private_network: None,
         resources: None,
         splash: None,
         assets: None,
@@ -1091,6 +1102,7 @@ fn generated_ui_json_prunes_surfaces_for_target_platform() {
         surfaces: None,
         app_links: None,
         web_credentials: None,
+        private_network: None,
         resources: None,
         splash: None,
         assets: None,
@@ -1153,6 +1165,7 @@ fn app_ui_icon_preparation_requires_svg() {
         surfaces: None,
         app_links: None,
         web_credentials: None,
+        private_network: None,
         resources: None,
         splash: None,
         assets: None,
@@ -1163,4 +1176,38 @@ fn app_ui_icon_preparation_requires_svg() {
         .unwrap_err()
         .to_string();
     assert!(err.contains("only SVG source icons"));
+}
+
+#[test]
+fn private_and_guest_hosts_reach_app_json() {
+    let config: LingXiaConfig = serde_yaml_ng::from_str(
+        r#"
+app:
+  projectName: demo
+  packageId: com.example.demo
+  productName: Demo
+  productVersion: 1.0.0
+  platforms: [android]
+  controlAppId: home
+privateNetwork:
+  hosts: [erp.corp.example.com, '*.intra.example.com']
+resources:
+  bundles:
+    - appId: home
+    - appId: guest
+      permissions:
+        network: ['*.corp.example.com']
+"#,
+    )
+    .unwrap();
+    config.validate().unwrap();
+    let json = build_app_json_from_config(&config, None, None, &test_resolved_env()).unwrap();
+    let app = lingxia_host_config::AppConfig::parse_and_validate(&json).unwrap();
+    let network = app.private_network.unwrap();
+    assert!(network.contains("ERP.CORP.EXAMPLE.COM."));
+    assert!(network.contains("a.b.intra.example.com"));
+    assert!(!network.contains("intra.example.com"));
+    assert!(!network.contains("otherintra.example.com"));
+    assert!(!network.contains("sub.erp.corp.example.com"));
+    assert_eq!(app.guest_network["guest"], ["*.corp.example.com"]);
 }

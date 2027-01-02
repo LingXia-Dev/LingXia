@@ -443,6 +443,7 @@ async fn fetch_remote(
 
 fn sound_fetch_error(error: FetchError) -> AudioError {
     let code = match error.kind {
+        FetchErrorKind::Denied => AudioErrorCode::NetworkDenied,
         FetchErrorKind::TooLarge => {
             return AudioError::new(
                 AudioErrorCode::SourceTooLarge,
@@ -464,6 +465,15 @@ fn sound_fetch_error(error: FetchError) -> AudioError {
         FetchErrorKind::StorageFull => AudioErrorCode::StorageFull,
     };
     AudioError::new(code, error.message)
+}
+
+#[test]
+fn a_refused_sound_load_reports_permission_denied() {
+    let error = sound_fetch_error(FetchError {
+        kind: FetchErrorKind::Denied,
+        message: "refused".into(),
+    });
+    assert_eq!(super::audio_error_meta(&error).0, "E_PERMISSION_DENIED");
 }
 
 fn play_voice(

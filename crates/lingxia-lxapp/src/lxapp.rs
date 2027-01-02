@@ -101,6 +101,7 @@ pub mod page_chrome;
 pub(crate) mod page_discard;
 mod page_instance_host;
 mod permissions;
+pub(crate) use permissions::DomainGrant;
 #[cfg(feature = "js-appservice")]
 pub mod plugin_page;
 pub(crate) mod registry;
@@ -2159,12 +2160,17 @@ impl LxAppSession {
         *self.shutdown_sender().borrow()
     }
 
+    /// A reopened instance gets a new channel. The old one stays cancelled.
+    pub(crate) fn shutdown_signal(&self) -> tokio::sync::watch::Receiver<bool> {
+        self.shutdown_sender().subscribe()
+    }
+
     pub(crate) fn is_retired(&self) -> bool {
         self.retired.load(Ordering::SeqCst)
     }
 
     pub(crate) async fn while_alive<F: std::future::Future>(&self, future: F) -> Option<F::Output> {
-        let mut shutdown = self.shutdown_sender().subscribe();
+        let mut shutdown = self.shutdown_signal();
         tokio::select! {
             biased;
             _ = shutdown.wait_for(|cancelled| *cancelled) => None,
@@ -5111,8 +5117,12 @@ impl LxApp {
 
     /// Check if a domain is allowed for network access
     pub fn is_domain_allowed(&self, domain: &str) -> bool {
+        self.domain_grant(domain) != DomainGrant::Denied
+    }
+
+    pub(crate) fn domain_grant(&self, domain: &str) -> DomainGrant {
         self.host_permissions
-            .is_domain_allowed(domain, crate::is_dev_session())
+            .domain_grant(domain, crate::is_dev_session())
     }
 
     /// Whether this app may call extension `id`'s routes: its manifest declares it.

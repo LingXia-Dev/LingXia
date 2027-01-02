@@ -101,6 +101,14 @@ test('a missing file answers 404 from its code; too large, network and refused r
   assert.equal(io.asked.length, 5, 'nothing else reached the host');
 });
 
+test('a guard denial gives fetch a permission error as its cause', async t => {
+  const io = host(t, {});
+  const denied = fetch('https://erp.corp.example.com/');
+  io.answer(1, { code: 'E_PERMISSION_DENIED', message: 'private address' });
+  await assert.rejects(denied, error => error instanceof TypeError && error.cause.name === 'LxError'
+    && error.cause.code === 'E_PERMISSION_DENIED' && error.cause.message === 'private address');
+});
+
 test('fetch takes a Request and its headers, and an abort rejects it with the reason', async t => {
   const io = host(t, { 'a.bin': [1, 2, 3] });
   const controller = new AbortController();

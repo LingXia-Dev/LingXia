@@ -117,6 +117,9 @@ impl super::ViewSession {
 /// `{ code, message }` for a failed fetch: the transport's error code, as `fetch` tells it apart.
 fn fetch_error(error: &str) -> serde_json::Value {
     use crate::scene::image::{ImageError, ImageErrorCode};
+    if let Some(message) = error.strip_prefix("E_PERMISSION_DENIED: ") {
+        return serde_json::json!({ "code": "E_PERMISSION_DENIED", "message": message });
+    }
     let error = ImageError::from_loader(error);
     let code = match error.code {
         ImageErrorCode::NotFound => "not-found",

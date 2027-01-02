@@ -62,6 +62,7 @@ futures = { workspace = true }
 tokio-util = { workspace = true }
 urlencoding = { workspace = true }
 base64 = { workspace = true }
+log = { workspace = true }
 language-tags = { workspace = true }
 bytes = { workspace = true }
 http-body-util = { workspace = true }

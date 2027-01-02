@@ -19287,7 +19287,9 @@ ${compose(hook, seen)}`;}
       if (error.code === "not-found") return wait.resolve(arrived(null, 404, "Not Found", url, ""));
       if (error.code === "too-large") return wait.reject(networkError(`${url} is larger than ${FETCH_BYTES >> 20} MiB, the most one fetch reads`));
       globalThis.__lingxiaWarn?.(`fetch: ${url} failed: ${error.message}`);
-      return wait.reject(networkError(`${url}: ${error.code === "network" ? "network error" : "refused"}: ${error.message}`));
+      const failure2 = networkError(`${url}: ${error.code === "network" ? "network error" : "refused"}: ${error.message}`);
+      if (error.code === "E_PERMISSION_DENIED") failure2.cause = bridgeError(error.code, error.message);
+      return wait.reject(failure2);
     }
     const buffer = globalThis.__lingxiaTakeBytes?.(id);
     if (!(buffer instanceof ArrayBuffer)) return wait.reject(networkError(`${url} arrived but could not be read`));

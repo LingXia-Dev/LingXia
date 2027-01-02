@@ -1,3 +1,5 @@
+use super::DomainGrant;
+use lingxia_host_config::network::{ends_in_number, matches_name, normalize_trusted_domain};
 use std::collections::HashSet;
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
@@ -7,7 +9,7 @@ use std::sync::Arc;
 pub struct NetworkSecurity {
     /// Normalized domains that are trusted for network requests.
     ///
-    /// Empty means deny all. Use `"*"` to explicitly allow all domains.
+    /// Empty denies all. `"*"` grants the public network.
     trusted_domains: HashSet<String>,
 }
 
@@ -19,50 +21,40 @@ impl NetworkSecurity {
         }
     }
 
-    /// Checks if a domain is allowed for network access.
-    ///
-    /// Empty means deny all. Use `"*"` to explicitly allow all domains.
-    ///
-    /// `dev_session` relaxes exactly one rule: a non-public address the lxapp
-    /// trusts becomes reachable, so a suite can run against a fixture server
-    /// on loopback instead of against the public internet.
-    ///
-    /// This grants no new authority. A dev session already carries an
-    /// automation channel that evaluates arbitrary code in the Logic runtime,
-    /// so anything this permits was reachable already; what it buys is a
-    /// deterministic fixture. The gate is the dev session, not the spelling of
-    /// the entry — `"*"` and a named host both work, and a release build has
-    /// no dev session at all.
+    #[cfg(test)]
     pub fn is_domain_allowed_in(&self, domain: &str, dev_session: bool) -> bool {
+        self.domain_grant(domain, dev_session) != DomainGrant::Denied
+    }
+
+    pub(super) fn domain_grant(&self, domain: &str, dev_session: bool) -> DomainGrant {
         let runtime_host = domain.trim().trim_end_matches('.');
         let ip_host = runtime_host
             .strip_prefix('[')
             .and_then(|host| host.strip_suffix(']'))
             .unwrap_or(runtime_host);
-        let parsed_address = ip_host.parse::<IpAddr>().ok();
-        if parsed_address.is_some_and(|address| !is_public_network_address(address)) {
-            if !dev_session {
-                return false;
+        let named = if let Ok(address) = ip_host.parse::<IpAddr>() {
+            if !address_allowed(address, |_| dev_session) {
+                return DomainGrant::Denied;
             }
-            return self.trusted_domains.contains("*")
-                || normalize_trusted_domain(domain)
-                    .is_some_and(|host| self.trusted_domains.contains(&host));
-        }
-        if parsed_address.is_none() && !runtime_host.contains('.') {
-            return false;
-        }
-        let Some(domain) = normalize_trusted_domain(domain) else {
-            return self.trusted_domains.contains("*") && ip_host.parse::<Ipv6Addr>().is_ok();
+            self.trusted_domains.contains(&address.to_string())
+        } else {
+            if !runtime_host.contains('.') || ends_in_number(runtime_host) {
+                return DomainGrant::Denied;
+            }
+            let Some(domain) = normalize_trusted_domain(domain) else {
+                return DomainGrant::Denied;
+            };
+            self.trusted_domains
+                .iter()
+                .any(|entry| entry != "*" && matches_name(entry, &domain))
         };
-        if self.trusted_domains.contains("*") {
-            return true;
-        };
-        self.trusted_domains.contains(&domain)
-            || self.trusted_domains.iter().any(|trusted| {
-                trusted
-                    .strip_prefix("*.")
-                    .is_some_and(|suffix| domain.ends_with(&format!(".{suffix}")))
-            })
+        if named {
+            DomainGrant::HomeOrNamed
+        } else if self.trusted_domains.contains("*") {
+            DomainGrant::Wildcard
+        } else {
+            DomainGrant::Denied
+        }
     }
 
     pub(crate) fn domains(&self) -> Vec<String> {
@@ -87,9 +79,43 @@ impl NetworkSecurity {
 /// Local, private, link-local, documentation, benchmark, multicast, and other
 /// special-use ranges are intentionally excluded.
 pub fn is_public_network_address(address: IpAddr) -> bool {
-    match address {
-        IpAddr::V4(address) => is_public_ipv4(address),
-        IpAddr::V6(address) => is_public_ipv6(address),
+    address_allowed(address, |_| false)
+}
+
+/// Each embedded address must be public or covered by the caller's exception.
+pub(crate) fn address_allowed(address: IpAddr, exception: impl Fn(IpAddr) -> bool) -> bool {
+    let allowed = |ip| {
+        exception(ip)
+            || match ip {
+                IpAddr::V4(ip) => is_public_ipv4(ip),
+                IpAddr::V6(ip) => is_public_ipv6(ip),
+            }
+    };
+    let IpAddr::V6(ip) = address else {
+        return allowed(address);
+    };
+    let b = ip.octets();
+    let tail = IpAddr::V4(Ipv4Addr::new(b[12], b[13], b[14], b[15]));
+    match ip.segments() {
+        [0x64, 0xff9b, 0, 0, 0, 0, ..] | [0, 0, 0, 0, 0, 0xffff, ..] => allowed(tail),
+        [0x64, 0xff9b, 1, ..] => {
+            // The translator's prefix may be this /48 or a /56, /64 or /96 inside it, each with its
+            // own layout (RFC 6052). What a wrong one reads is mostly no host at all; every host
+            // read has to be allowed.
+            let mut hosts = [
+                Ipv4Addr::new(b[6], b[7], b[9], b[10]),
+                Ipv4Addr::new(b[7], b[9], b[10], b[11]),
+                Ipv4Addr::new(b[9], b[10], b[11], b[12]),
+                Ipv4Addr::new(b[12], b[13], b[14], b[15]),
+            ]
+            .into_iter()
+            .filter(|ip| !matches!(ip.octets()[0], 0 | 224..))
+            .peekable();
+            hosts.peek().is_some() && hosts.all(|ip| allowed(ip.into()))
+        }
+        [0x2002, ..] => allowed(Ipv4Addr::new(b[2], b[3], b[4], b[5]).into()),
+        [0x2001, 0, ..] => false, // Teredo
+        _ => allowed(address),
     }
 }
 
@@ -180,58 +206,6 @@ impl fmt::Display for LxAppSecurityPrivilege {
     }
 }
 
-pub(crate) fn normalize_trusted_domain(domain: &str) -> Option<String> {
-    let trimmed = domain.trim().trim_end_matches('.');
-    if trimmed == "*" {
-        return Some("*".to_string());
-    }
-    if trimmed.is_empty()
-        || trimmed.contains("://")
-        || trimmed.contains('/')
-        || trimmed.contains('\\')
-        || trimmed.contains(':')
-        || trimmed.chars().any(char::is_whitespace)
-    {
-        return None;
-    }
-
-    if let Some(suffix) = trimmed.strip_prefix("*.") {
-        if suffix.contains('*') || !suffix.contains('.') {
-            return None;
-        }
-        return is_valid_trusted_host(suffix).then(|| format!("*.{}", suffix.to_ascii_lowercase()));
-    }
-
-    if trimmed.contains('*') {
-        return None;
-    }
-
-    if is_valid_trusted_host(trimmed) {
-        Some(trimmed.to_ascii_lowercase())
-    } else {
-        None
-    }
-}
-
-pub(crate) fn is_valid_trusted_host(host: &str) -> bool {
-    if host.is_empty() || host.len() > 253 {
-        return false;
-    }
-    if host.parse::<std::net::Ipv4Addr>().is_ok() {
-        return true;
-    }
-
-    host.split('.').all(|label| {
-        !label.is_empty()
-            && label.len() <= 63
-            && !label.starts_with('-')
-            && !label.ends_with('-')
-            && label
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b'-')
-    })
-}
-
 pub(crate) fn normalize_security_privilege_id(privilege: &str) -> Option<String> {
     let trimmed = privilege.trim();
     if trimmed.is_empty()
@@ -256,7 +230,7 @@ pub(crate) fn normalize_security_privilege_id(privilege: &str) -> Option<String>
 #[cfg(test)]
 mod tests {
     use super::{
-        LxAppSecurityPrivilege, NetworkSecurity, is_public_network_address, is_valid_trusted_host,
+        LxAppSecurityPrivilege, NetworkSecurity, is_public_network_address,
         normalize_security_privilege_id, normalize_trusted_domain,
     };
     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
@@ -289,6 +263,10 @@ mod tests {
         assert!(security.is_domain_allowed_in("api.lingxia.app", false));
         assert!(!security.is_domain_allowed_in("localhost", false));
         assert!(!security.is_domain_allowed_in("127.0.0.1", false));
+        for host in ["127.1", "0x7f.1", "example.0Xff."] {
+            assert!(!security.is_domain_allowed_in(host, false));
+            assert!(!security.is_domain_allowed_in(host, true));
+        }
     }
 
     #[test]
@@ -305,6 +283,16 @@ mod tests {
         // Public hosts are unaffected either way.
         assert!(security.is_domain_allowed_in("example.com", false));
         assert!(!security.is_domain_allowed_in("other.example", true));
+    }
+
+    #[test]
+    fn a_grant_matches_ipv6_with_and_without_url_brackets() {
+        let mut security = NetworkSecurity::new();
+        security.set_domains(&["2606:4700:4700::1111".into(), "::1".into()]);
+        assert!(security.is_domain_allowed_in("[2606:4700:4700::1111]", false));
+        assert!(security.is_domain_allowed_in("2606:4700:4700::1111", false));
+        assert!(!security.is_domain_allowed_in("[::1]", false));
+        assert!(security.is_domain_allowed_in("::1", true));
     }
 
     #[test]
@@ -369,8 +357,8 @@ mod tests {
 
     #[test]
     fn accepts_localhost_and_ipv4_hosts() {
-        assert!(is_valid_trusted_host("localhost"));
-        assert!(is_valid_trusted_host("127.0.0.1"));
+        assert!(normalize_trusted_domain("localhost").is_some());
+        assert!(normalize_trusted_domain("127.0.0.1").is_some());
         assert_eq!(
             normalize_trusted_domain("LOCALHOST"),
             Some("localhost".to_string())

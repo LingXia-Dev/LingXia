@@ -167,6 +167,9 @@ pub(super) fn build_app_json_from_config_with_pairing(
         }
     }
 
+    if let Some(network) = &config.private_network {
+        obj.insert("privateNetwork".into(), serde_json::to_value(network)?);
+    }
     let guest_network: BTreeMap<&str, &Vec<String>> = config
         .resources
         .iter()
