@@ -694,7 +694,6 @@
     "setTimeout": "setTimeout(callback: () => void, delay?: number): number"
   },
   "absent": {
-    "WebSocket": "Not available in Logic yet.",
     "XMLHttpRequest": "Use `fetch`.",
     "document": "Logic has no DOM; the page is a View.",
     "localStorage": "Use `lx.storage`.",

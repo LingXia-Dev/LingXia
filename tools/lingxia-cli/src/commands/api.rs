@@ -2367,9 +2367,10 @@ mod tests {
     #[test]
     fn an_absent_name_says_what_to_use() {
         assert_eq!(
-            missed("WebSocket"),
-            "\"WebSocket\" is not in the Logic API. Not available in Logic yet."
+            missed("process"),
+            "\"process\" is not in the Logic API. Logic has no Node globals."
         );
+        assert!(found("WebSocket").contains("lx.network.webSocket"));
         assert!(missed("localStorage").contains("`lx.storage`"));
         assert!(Catalogue::embedded().member("lx.storage").is_some());
     }
