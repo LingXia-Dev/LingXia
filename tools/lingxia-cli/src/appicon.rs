@@ -752,6 +752,54 @@ pub fn generate_harmony_icons(
     Ok(())
 }
 
+/// Clear the corners of a square picture outside `radius`, with a soft edge.
+pub fn apply_rounded_corner_mask(img: &mut image::RgbaImage, radius: f32) {
+    let (w, h) = img.dimensions();
+    let r = radius.clamp(1.0, (w.min(h) as f32) * 0.5);
+    let left = r;
+    let top = r;
+    let right = (w as f32) - r;
+    let bottom = (h as f32) - r;
+
+    for y in 0..h {
+        for x in 0..w {
+            let xf = x as f32 + 0.5;
+            let yf = y as f32 + 0.5;
+            let cx = if xf < left {
+                left
+            } else if xf > right {
+                right
+            } else {
+                xf
+            };
+            let cy = if yf < top {
+                top
+            } else if yf > bottom {
+                bottom
+            } else {
+                yf
+            };
+
+            let dx = xf - cx;
+            let dy = yf - cy;
+            let dist = (dx * dx + dy * dy).sqrt();
+            if dist <= r - 1.0 {
+                continue;
+            }
+
+            let px = img.get_pixel_mut(x, y);
+            if dist >= r {
+                px.0[3] = 0;
+                continue;
+            }
+
+            let edge_alpha = ((r - dist) * 255.0).clamp(0.0, 255.0) as u8;
+            let current_alpha = px.0[3];
+            px.0[3] = ((current_alpha as u16 * edge_alpha as u16) / 255) as u8;
+        }
+    }
+}
+
 /// Parse a hex color string into [R, G, B, A] bytes.
 pub fn parse_hex_color(color: &str) -> Result<[u8; 4]> {
     let hex = color.trim().trim_start_matches('#');

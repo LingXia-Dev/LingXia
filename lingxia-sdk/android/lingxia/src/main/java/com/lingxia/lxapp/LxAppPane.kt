@@ -313,7 +313,8 @@ internal class LxAppPane(
             syncNavigationBarToTabBar(tabBar?.visibility == View.VISIBLE)
             val controller = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
             applyStatusBarGlyphs(null)
-            if (controller.isAppearanceLightNavigationBars != !chrome.dark) controller.isAppearanceLightNavigationBars = !chrome.dark
+            val light = SplashOverlay.lightBars(activity) ?: !chrome.dark
+            if (controller.isAppearanceLightNavigationBars != light) controller.isAppearanceLightNavigationBars = light
         }
     }
 
@@ -2163,9 +2164,29 @@ internal class LxAppPane(
         }
     }
 
+    private var barGlyphsUnderCover: NavigationBarState? = null
+
+    /** The bar icons suit the launch cover until it lifts, then the page. */
+    internal fun holdBarGlyphs() {
+        if (!SplashOverlay.doOnCoverGone(::restoreBarGlyphs)) restoreBarGlyphs()
+    }
+
+    private fun restoreBarGlyphs() {
+        applyStatusBarGlyphs(barGlyphsUnderCover)
+        barGlyphsUnderCover = null
+        val dark = gpuChrome?.dark ?: ((activity.resources.configuration.uiMode and
+            Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES)
+        WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+            .isAppearanceLightNavigationBars = !dark
+    }
+
     /** Keep status bar glyphs legible against native chrome or custom content. */
     internal fun applyStatusBarGlyphs(navbarState: NavigationBarState?) {
         if (!isMain) return
+        if (SplashOverlay.lightBars(activity) != null) {
+            barGlyphsUnderCover = navbarState
+            return
+        }
         val band = activity.statusBand?.takeIf { it.visibility == View.VISIBLE }
         val bandColor = (band?.background as? android.graphics.drawable.ColorDrawable)?.color
         val lightGlyphs = bandColor?.let { NavigationBar.ColorUtils.isColorDark(it) } ?: gpuChrome?.dark ?: if (navbarState != null) {

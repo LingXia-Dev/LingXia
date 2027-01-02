@@ -457,6 +457,12 @@ impl Platform for IosPlatform {
                     &config.project_root,
                     splash_config,
                     theme_id,
+                )?
+                .with_apple_app_icon(
+                    &env_staged
+                        .as_ref()
+                        .unwrap_or(&resources_dir)
+                        .join("Assets.xcassets"),
                 )?;
                 // Also install the images as plain bundle resources: the
                 // runtime overlay reads those, so it survives an actool

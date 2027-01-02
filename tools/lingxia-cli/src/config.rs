@@ -181,23 +181,21 @@ impl UpdateSigningConfig {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SplashConfig {
-    /// The launch art (PNG), path relative to the project root. Rendered
-    /// full-screen (aspect-fill) as the app's first frame on every cold
-    /// start, and carried by the OS launch frame itself where the platform
-    /// allows it (HarmonyOS start window, iOS launch storyboard) — so the
-    /// launch reads as "tap the icon, see the art", with no handoff to see.
-    /// Omit for a placeholder-only launch. One image, drawn in every
-    /// appearance.
+    /// The launch art for an upright window (PNG, not wider than high), path
+    /// relative to the project root. Fills an upright phone whatever its
+    /// shape, and a larger window where at least 70 % of it stays in sight;
+    /// elsewhere the ground colour with the icon stands in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,
-    /// The brand mark (PNG) shown centered on the launch placeholder, at the
-    /// pixel size it should occupy on screen, path relative to the project
-    /// root. OS launch frames draw small images unscaled — the one form
-    /// their compositors keep sharp, where any full-bleed bitmap goes soft.
-    /// Used where the frame accepts a custom image (HarmonyOS
-    /// `startWindowIcon`, iOS `UILaunchScreen`); Android 12+ keeps the real
-    /// app icon, whose launcher-zoom morph must not be broken.
-    ///
+    /// The launch art for a window wider than high (PNG, not higher than
+    /// wide). Keep what matters in the middle: a wide phone cuts the top and
+    /// bottom, a 4:3 tablet the sides.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub landscape_image: Option<String>,
+    /// The icon (PNG) centred on the ground colour where no image suits the
+    /// window, at three pixels to a point and never scaled with the window.
+    /// Without one, the app icon. An Android launch without art keeps the
+    /// launcher icon.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mark: Option<String>,
     /// Minimum time the launch face stays on screen, in milliseconds

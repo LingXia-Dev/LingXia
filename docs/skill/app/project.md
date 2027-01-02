@@ -285,13 +285,14 @@ session. TLS trusts public CAs only. A company CA fails.
 
 A generated launch screen, held until the home page renders, then faded out.
 
-- `image` — PNG, full-screen aspect-fill; also the OS launch frame where the
-  platform allows.
-- `mark` — PNG centred by the OS frame when there is no `image`.
+- `image` — aim for a 9:16 PNG. Upright phones always show it. Other windows need at least 70% in sight.
+- `landscapeImage` — PNG near 16:10 for windows wider than high. Keep text and logos centred in both images.
+- `mark` — PNG where neither image fits. Aim for 288–576 px of visible artwork at 3 px per point. Defaults to the app icon.
+- On HarmonyOS only tablets wait for a window size. Other devices keep `image` even sideways or unfolded.
 - `minDuration` — ms from process start (default 600).
 - The ground is the dominant colour of the `image`'s border, in both
-  appearances. Without an `image`, it is the host theme's `canvas`, light
-  and dark. Give the art a flat edge.
+  appearances; give both images the same flat edge. Without an image, it is the
+  host theme's `canvas`, light and dark.
 
 A campaign screen after launch: [Launch screen](../native/splash.md).
 
