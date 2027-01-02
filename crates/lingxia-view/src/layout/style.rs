@@ -886,6 +886,15 @@ pub(crate) fn node_style(
                 x: Overflow::Hidden,
                 y: Overflow::Hidden,
             }
+        } else if matches!(
+            record.tag,
+            tag::IMAGE | tag::INPUT | tag::TEXTAREA | tag::SELECT
+        ) {
+            // These keep their content inside the box: more of it lengthens no scroll around it.
+            Point {
+                x: Overflow::Clip,
+                y: Overflow::Clip,
+            }
         } else {
             Point {
                 x: if record.string(field::SCROLL_AXIS) == Some("horizontal") {
