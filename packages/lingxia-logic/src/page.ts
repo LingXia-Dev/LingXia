@@ -209,8 +209,8 @@ export interface PageApi<Data, Params, Result, Messages = never, Follow = {}> {
   videoStream(options: VideoStreamOptions): string;
   /**
    * Lock the window to `portrait` or `landscape` while this page is current.
-   * The lock beats `config.orientation`; only a full-screen video beats it. It
-   * ends when the page unloads, so the next page gets its own orientation.
+   * The lock overrides `config.orientation` until the page unloads. A full-screen
+   * video overrides the lock on a phone. On a tablet the page keeps its lock.
    */
   readonly orientation: {
     /**

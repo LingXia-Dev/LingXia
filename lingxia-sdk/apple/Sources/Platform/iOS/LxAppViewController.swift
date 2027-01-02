@@ -457,12 +457,19 @@ final class LxAppViewController: UIViewController, ObservableObject {
     }
 
     @discardableResult
-    public func applyOrientationFromRuntime(for appId: String) -> Bool {
+    public func applyOrientationFromRuntime(for appId: String, displayChanged: Bool = false) -> Bool {
         guard !appId.isEmpty else { return false }
 
         let currentPath = (LxAppCore.currentAppId == appId) ? LxAppCore.getCurrentPath() : ""
         let runtimeOrientation = lingxia.getPageOrientation(appId, currentPath)
         let mapped = mapRuntimeOrientation(runtimeOrientation)
+        if pendingRelease == nil, displayChanged || mapped.mask == .allButUpsideDown,
+           mapped.mask == runtimeOrientationMask,
+           mapped.preferred == runtimePreferredOrientation { return true }
+        if displayChanged {
+            // A lock lifted by a larger display has no previous shape to restore there.
+            orientationBeforeLock = nil
+        }
 
         let scene = view.window?.windowScene
         let current = sceneOrientation
@@ -543,6 +550,9 @@ final class LxAppViewController: UIViewController, ObservableObject {
             guard let self else { return }
             self.rotationsInFlight -= 1
             self.releaseIfReturned()
+            if self.mediaFullscreen, let appId = self.chromeAppId, appId == LxAppCore.currentAppId {
+                _ = self.applyOrientationFromRuntime(for: appId, displayChanged: true)
+            }
         }
     }
 

@@ -1127,6 +1127,8 @@ class LxAppActivity : AppCompatActivity() {
         tab?.visibility = View.GONE
         mainPane.updateCapsuleButton()
         rootContainer.setPadding(0, 0, 0, 0)
+        // A tablet's window keeps its size, so no resize takes the side panel away.
+        if (::aside.isInitialized) aside.layout()
         mainPane.updateLayoutMargins()
         rootContainer.requestApplyInsets()
     }
@@ -1174,6 +1176,7 @@ class LxAppActivity : AppCompatActivity() {
             mainPane.root.findViewWithTag<View>("capsule_button")?.let { mainPane.root.bringChildToFront(it) }
             shouldRestoreOverlayOrder = false
         }
+        if (::aside.isInitialized) aside.layout()
         mainPane.updateLayoutMargins()
         rootContainer.requestApplyInsets()
         // Ensure WebView top margin is recalculated after NavigationBar has been re-attached/measured.
@@ -1211,7 +1214,7 @@ class LxAppActivity : AppCompatActivity() {
             .getOrDefault(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED)
     }
 
-    private fun updateRequestedOrientation(orientation: Int) {
+    private fun updateRequestedOrientation(orientation: Int, displayChanged: Boolean = false) {
         val targetOrientation = resolveScreenOrientation(orientation)
         if (appliedOrientation == targetOrientation) return
         val free = hostOrientation
@@ -1225,7 +1228,8 @@ class LxAppActivity : AppCompatActivity() {
             requestedOrientation = targetOrientation
             return
         }
-        val before = orientationBeforeForce
+        // A fold releases the lock directly. The old shape belonged to another display.
+        val before = orientationBeforeForce.takeUnless { displayChanged }
         if (before == null || before == windowOrientation()) {
             orientationBeforeForce = null
             requestedOrientation = free
@@ -1474,6 +1478,13 @@ class LxAppActivity : AppCompatActivity() {
         super.onConfigurationChanged(newConfig)
         if (!presenterReady) return
         releaseOrientationIfReturned()
+        // A fold can change the display without changing the picture or the window's shape.
+        if (videoFullscreenUi != null) {
+            mainPane.currentWebView?.getCurrentPath()?.let { path ->
+                val orientation = NativeApi.getPageOrientation(appId, mainPane.normalizePath(path))
+                updateRequestedOrientation(orientation, displayChanged = true)
+            }
+        }
 
         NativeApi.onHostAppearanceChanged()
         refreshShellConfiguration()

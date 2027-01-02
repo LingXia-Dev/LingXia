@@ -70,27 +70,13 @@ impl NativeDevice for Platform {
 
     fn screen_info(&self) -> ScreenInfo {
         let result = with_env(|env| -> Result<ScreenInfo, Box<dyn std::error::Error>> {
-            // Use the registered application context — available from
-            // `lingxia_platform::Platform::from_java` onward, well before any
-            // Activity has a chance to attach. This sidesteps the timing
-            // window where lxapp module-level JS calls getScreenInfo before
-            // the first Activity reaches onCreate.
             let context_obj = host_context(env)?;
-
-            let resources: JObject = env
-                .call_method(
-                    context_obj,
-                    jni_str!("getResources"),
-                    jni_sig!("()Landroid/content/res/Resources;"),
-                    &[],
-                )?
-                .l()?;
             let metrics: JObject = env
-                .call_method(
-                    resources,
-                    jni_str!("getDisplayMetrics"),
-                    jni_sig!("()Landroid/util/DisplayMetrics;"),
-                    &[],
+                .call_static_method(
+                    get_lxapp_device_class()?,
+                    jni_str!("screenMetrics"),
+                    jni_sig!("(Landroid/content/Context;)Landroid/util/DisplayMetrics;"),
+                    &[JValue::Object(&context_obj)],
                 )?
                 .l()?;
 

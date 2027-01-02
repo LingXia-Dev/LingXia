@@ -567,6 +567,9 @@ export struct LxAppContainer {
   }
 
   aboutToDisappear() {
+    if (this.mediaFullscreen) {
+      this.watchVideoDisplay(false);
+    }
     this.moveLens(-1, 0);
     if (this.capsuleEnvironment >= 0) {
       (Lingxia.context as common.UIAbilityContext).getApplicationContext().off('environment', this.capsuleEnvironment);
@@ -1695,11 +1698,31 @@ export struct LxAppContainer {
   private systemBarsHidden: boolean = false;
   private systemBarsOp: number = 0;
 
+  private videoDisplayChanged = (): void => {
+    if (!this.hidden && this.isGpuVideoFullscreen()) {
+      Lingxia.updateOrientationUI(this.appId, this.path, true);
+    }
+  };
+
+  private watchVideoDisplay(on: boolean): void {
+    try {
+      if (on) {
+        display.on('change', this.videoDisplayChanged);
+      } else {
+        display.off('change', this.videoDisplayChanged);
+      }
+    } catch (error) {
+      LxLog.e(TAG, `full-screen display listener: ${error}`);
+    }
+  }
+
   /** A GPU page's player full screen: the side panel steps aside and the system bars hide. */
   private applyMediaFullscreen(): void {
-    const gpu = this.isGpuVideoFullscreen();
+    // Under another lxapp the window is that app's.
+    const gpu = !this.hidden && this.isGpuVideoFullscreen();
     if (gpu !== this.mediaFullscreen) {
       this.mediaFullscreen = gpu;
+      this.watchVideoDisplay(gpu);
       AsideRegionModel.setMediaFullscreen(gpu);
     }
     if (gpu !== this.systemBarsHidden) {
@@ -3055,7 +3078,10 @@ export struct LxAppContainer {
    */
   /** Back from under another lxapp: a surface given up meanwhile comes back with a reveal. */
   onHiddenChanged(): void {
+    this.applyMediaFullscreen();
     if (this.hidden) return;
+    // The display may have changed while another app owned the window.
+    this.videoDisplayChanged();
     const page = this.gpuPages.get(this.currentWebTag);
     if (page !== undefined && !page.surfaceKept) {
       GpuPages.reveal(page, () => {});

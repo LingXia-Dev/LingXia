@@ -8904,7 +8904,7 @@
       "entry": "@lingxia/logic",
       "audience": "any",
       "summary": "Lock the window to `portrait` or `landscape` while this page is current.",
-      "description": "Lock the window to `portrait` or `landscape` while this page is current.\nThe lock beats `config.orientation`; only a full-screen video beats it. It\nends when the page unloads, so the next page gets its own orientation.",
+      "description": "Lock the window to `portrait` or `landscape` while this page is current.\nThe lock overrides `config.orientation` until the page unloads. A full-screen\nvideo overrides the lock on a phone. On a tablet the page keeps its lock.",
       "signatures": [],
       "types": [],
       "tags": {},
@@ -17401,7 +17401,7 @@
           "type": "{ lock(orientation: DeviceOrientation): void; unlock(): void; }",
           "required": true,
           "summary": "Lock the window to `portrait` or `landscape` while this page is current.",
-          "description": "Lock the window to `portrait` or `landscape` while this page is current.\nThe lock beats `config.orientation`; only a full-screen video beats it. It\nends when the page unloads, so the next page gets its own orientation."
+          "description": "Lock the window to `portrait` or `landscape` while this page is current.\nThe lock overrides `config.orientation` until the page unloads. A full-screen\nvideo overrides the lock on a phone. On a tablet the page keeps its lock."
         },
         {
           "name": "env",
