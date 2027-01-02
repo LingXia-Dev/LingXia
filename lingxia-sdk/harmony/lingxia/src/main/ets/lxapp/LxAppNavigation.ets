@@ -127,7 +127,7 @@ const EDGE_SWIPE_MAX_HOLD_MS: number = 3000;
 // Edge-swipe back gesture area (system gesture-back is disabled in LingxiaBaseAbility).
 // Exported: each lxapp container lays the same strip over its own Web.
 export const EDGE_BACK_SWIPE_ZONE_WIDTH_VP: number = 40;
-// Within the system edge zone, defer the page check until the swipe would fire.
+// A swipe that starts within this goes back over anything that scrolls.
 const EDGE_BACK_SYSTEM_ZONE_VP: number = 16;
 const EDGE_BACK_SWIPE_TRIGGER_DISTANCE_VP: number = 18;
 const EDGE_BACK_SWIPE_MAX_VERTICAL_DRIFT_VP: number = 200;
@@ -440,10 +440,15 @@ export struct LxAppNavigation {
     return null;
   }
 
-  private gpuPageScrollsRightAt(touch: TouchObject): boolean {
+  /** The page keeps the swipe: at the screen's very edge for a pinch or a pen, elsewhere also for a scroller. */
+  private gpuPageKeepsSwipe(touch: TouchObject, startX: number): boolean {
     const sheetAppId: string = this.sheetAppId();
     const appId: string = sheetAppId.length > 0 ? sheetAppId : (getCurrentLxapp()?.appid ?? '');
-    return appId.length > 0 && LxAppContainer.gpuScrollsRightAt(appId, touch.displayX, touch.displayY);
+    if (appId.length === 0) {
+      return false;
+    }
+    return startX < EDGE_BACK_SYSTEM_ZONE_VP ? LxAppContainer.gpuHoldsTouches(appId)
+      : LxAppContainer.gpuScrollsRightAt(appId, touch.displayX, touch.displayY);
   }
 
   private handleEdgeBackSwipeTouch(event: TouchEvent): void {
@@ -468,7 +473,7 @@ export struct LxAppNavigation {
     const firstTouch: TouchObject = event.changedTouches[0];
 
     if (event.type === TouchType.Down) {
-      if (firstTouch.windowX >= EDGE_BACK_SYSTEM_ZONE_VP && this.gpuPageScrollsRightAt(firstTouch)) {
+      if (this.gpuPageKeepsSwipe(firstTouch, firstTouch.windowX)) {
         this.resetEdgeBackSwipe();
         return;
       }
@@ -514,7 +519,7 @@ export struct LxAppNavigation {
         Math.abs(deltaY) <= this.edgeBackSwipeMaxVerticalDriftPx &&
         deltaX > (Math.abs(deltaY) + this.edgeBackSwipeHorizontalTriggerBiasPx)
       ) {
-        if (this.gpuPageScrollsRightAt(trackingTouch)) {
+        if (this.gpuPageKeepsSwipe(trackingTouch, this.edgeBackSwipeStartX)) {
           this.resetEdgeBackSwipe();
           return;
         }

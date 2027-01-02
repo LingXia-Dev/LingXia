@@ -2907,6 +2907,10 @@ impl<A: PlatformAdapter> ViewHost<A> {
             .can_scroll_horizontally_at(point[0], point[1], direction)
     }
 
+    pub fn holds_touches(&self) -> bool {
+        self.inner.main().interaction.holds_touches()
+    }
+
     pub fn keyboard_focus(&self) -> Option<usize> {
         self.inner.main().interaction.keyboard_focus()
     }

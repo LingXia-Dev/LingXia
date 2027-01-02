@@ -1058,6 +1058,13 @@ pub fn gpu_page_scrolls_right_at(token: i64, screen_x: f64, screen_y: f64) -> bo
     .unwrap_or(false)
 }
 
+/// Edge back from the screen's very edge asks only whether a pinch or a pen beside other contacts
+/// is under way.
+#[napi]
+pub fn gpu_page_holds_touches(token: i64) -> bool {
+    with_page(token, |page| page.holds_touches()).unwrap_or(false)
+}
+
 /// The text menu's actions, in `GpuTextMenu.ACTIONS` order.
 #[napi]
 pub fn gpu_page_text_menu_action(token: i64, action: i32) -> bool {

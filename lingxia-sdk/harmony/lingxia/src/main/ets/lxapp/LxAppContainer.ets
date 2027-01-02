@@ -29,7 +29,7 @@ import { NavigationBar, NavigationBarState, NAVBAR_TOTAL_HEIGHT, isColorDark } f
 import { NavigationButton, CapsuleButton, CAPSULE_ID, CAPSULE_ROW_ID } from './LxAppDrawables';
 import { TabBar, tabBarExtraBottomHeight, capsuleOcclusion, capsulePillWidth, capsuleCells, TAB_BAR_CAPSULE_PADDING, TAB_BAR_CAPSULE_HEIGHT, TAB_BAR_CAPSULE_MARGIN } from './TabBar';
 import { TabBarPosition, TabBarItem, UiEventType } from 'liblingxia.so';
-import liblingxia, { gpuPageChromeSnapshot, gpuPageDeclineChromeSnapshot, gpuPageCloseRequest, gpuPageCanScrollVertically, gpuPageScrollsRightAt, tabBarVisibleOn, gpuPageTransitionStart, gpuPageTransitionFrame, gpuPageTransitionEnd, TabBarState, getNavigationBarState, isPullDownRefreshEnabled, reportPullRefreshIndicator, onPageShow, onLxappEvent, setSurfaceViewport, setSurfaceWidth, themeRole, syncLxappHostUI } from 'liblingxia.so';
+import liblingxia, { gpuPageChromeSnapshot, gpuPageDeclineChromeSnapshot, gpuPageCloseRequest, gpuPageCanScrollVertically, gpuPageScrollsRightAt, gpuPageHoldsTouches, tabBarVisibleOn, gpuPageTransitionStart, gpuPageTransitionFrame, gpuPageTransitionEnd, TabBarState, getNavigationBarState, isPullDownRefreshEnabled, reportPullRefreshIndicator, onPageShow, onLxappEvent, setSurfaceViewport, setSurfaceWidth, themeRole, syncLxappHostUI } from 'liblingxia.so';
 import { notePageOrigin, noteTabBarHeight, clearTabBarHeight, dropTabBarHeight, setCapsuleGeometryListener } from './capsuleGeometry';
 import { NAVIGATION_ACTION_BACK, NAVIGATION_ACTION_HOME, CAPSULE_ACTION_CLOSE } from '../app/NativeBridge';
 import { AnimationType, EDGE_BACK_SWIPE_ZONE_WIDTH_VP } from './LxAppNavigation';
@@ -2374,6 +2374,13 @@ export struct LxAppContainer {
     const container = LxAppContainer.activeContainers.get(appId);
     const page = container ? GpuPages.byWebTag(container.currentWebTag) : undefined;
     return page !== undefined && gpuPageScrollsRightAt(page.token, vp2px(displayX), vp2px(displayY));
+  }
+
+  /** Edge back: a pinch, or a pen beside other contacts, is under way on the shown GPU page of `appId`. */
+  static gpuHoldsTouches(appId: string): boolean {
+    const container = LxAppContainer.activeContainers.get(appId);
+    const page = container ? GpuPages.byWebTag(container.currentWebTag) : undefined;
+    return page !== undefined && gpuPageHoldsTouches(page.token);
   }
 
   /** The GPU page on screen has a dialog open: the page then lies over the host bars, scrim and all. */

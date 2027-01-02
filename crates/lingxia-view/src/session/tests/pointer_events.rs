@@ -888,10 +888,12 @@ fn plain_content_claims_both_axes_only_from_overlap_until_the_last_lift() {
         assert!(!effects(&host).contains(&claim));
         assert!(!host.can_scroll_horizontally_at([10.0, 10.0], -1));
         assert!(!host.can_scroll_vertically_at([10.0, 10.0], -1));
+        assert!(!host.holds_touches());
         host.pointer(second);
         let overlap = effects(&host);
         assert!(overlap.contains(&claim) && !overlap.contains(&release));
         assert!(host.can_scroll_horizontally_at([10.0, 10.0], -1));
+        assert!(host.holds_touches());
         host.pointer(Pointer {
             phase: PointerPhase::Up,
             ..first
@@ -905,6 +907,7 @@ fn plain_content_claims_both_axes_only_from_overlap_until_the_last_lift() {
         assert!(effects(&host).contains(&release));
         assert!(!host.can_scroll_horizontally_at([10.0, 10.0], -1));
         assert!(!host.can_scroll_vertically_at([10.0, 10.0], -1));
+        assert!(!host.holds_touches());
     }
 }
 

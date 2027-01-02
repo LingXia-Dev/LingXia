@@ -110,6 +110,11 @@ impl ViewInteraction {
         self.keeps_at(x, y, direction, ScrollAxis::Horizontal)
     }
 
+    /// A pinch, or a pen down beside other contacts: no host gesture starts in the middle of one.
+    pub fn holds_touches(&self) -> bool {
+        self.touch_pinch() || !self.pen_claim.is_empty()
+    }
+
     /// A scroll that can move, an `onWheel` or `onPointer` element that keeps the axis, or a
     /// pinch or overlapping pen and touch contacts.
     fn keeps_at(&self, x: f32, y: f32, direction: i32, axis: ScrollAxis) -> bool {
@@ -126,8 +131,7 @@ impl ViewInteraction {
                     .on_pointer_event
                     .is_some_and(|(_, keeps)| keeps[usize::from(!horizontal)])
             })
-            || self.touch_pinch()
-            || !self.pen_claim.is_empty()
+            || self.holds_touches()
     }
 
     /// Scrolls the region under the gesture's start, or reports to the `onWheel` element there;

@@ -632,6 +632,11 @@ impl Page {
         .unwrap_or(false)
     }
 
+    /// Whether a pinch, or a pen beside other contacts, is under way on the page.
+    pub fn holds_touches(&self) -> bool {
+        pages::with(self.token, |host| host.holds_touches()).unwrap_or(false)
+    }
+
     /// Credential field `identity`'s autofill proxy now holds `text` (typed or filled).
     pub fn autofill_text(&self, identity: &str, text: &str) {
         ime::proxy_text(self.token, identity, text);
