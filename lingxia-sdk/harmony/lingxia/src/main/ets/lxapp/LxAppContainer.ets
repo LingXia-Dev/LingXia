@@ -2786,6 +2786,7 @@ export struct LxAppContainer {
         pageVisible: this.isGpuPageShown(page.webTag),
         floor: resolveCanvasColor(this.appId, page.webTag, this.pageAppearanceDark(page.webTag), this.rolesRevision),
         appearanceDark: this.pageAppearanceDark(page.webTag),
+        pulled: (): number => this.pullOffsetVp,
       })
         .translate(this.getRenderTranslation(page.webTag))
         .visibility(this.getRenderVisibility(page.webTag))
