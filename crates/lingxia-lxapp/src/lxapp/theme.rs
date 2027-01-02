@@ -89,6 +89,11 @@ pub fn floor_of(appid: &str, shown: &str) -> Option<Rgba> {
     super::try_get(appid)?.floor_of(shown)
 }
 
+/// The look the page `shown` (its instance id or webtag) pins; `None` where it follows its lxapp.
+pub fn pin_of(appid: &str, shown: &str) -> Option<super::page_chrome::ResolvedAppearance> {
+    super::try_get(appid)?.pin_of(shown)
+}
+
 /// `role` in the theme and look of what [`floor_of`] answers for, for the edge round it.
 pub fn role_of(appid: &str, shown: &str, role: &str) -> Option<Rgba> {
     super::try_get(appid)?.role_of(shown, role)
@@ -261,6 +266,11 @@ impl super::LxApp {
             Role::Canvas
         };
         Some(self.role_on(&shown, floor))
+    }
+
+    /// See [`pin_of`].
+    pub(crate) fn pin_of(&self, shown: &str) -> Option<super::page_chrome::ResolvedAppearance> {
+        self.shown(shown)?.page?.appearance_pin()
     }
 
     /// See [`role_of`].

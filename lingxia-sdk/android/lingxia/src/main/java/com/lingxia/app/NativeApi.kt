@@ -160,6 +160,10 @@ internal object NativeApi {
     @JvmStatic
     external fun floorOf(appId: String, shown: String): String
 
+    /** The look a page ([shown] is its instance id or webtag) pins, `light` or `dark`; empty for its lxapp's. */
+    @JvmStatic
+    external fun pinOf(appId: String, shown: String): String
+
     /** [floorOf] as a colour; null when there is none. */
     fun floorColor(appId: String, shown: String): Int? = colorOf { floorOf(appId, shown) }
 

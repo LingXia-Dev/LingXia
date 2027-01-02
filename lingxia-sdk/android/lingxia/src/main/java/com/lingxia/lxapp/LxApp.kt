@@ -177,8 +177,13 @@ object LxApp {
         getCurrentActivity()?.let { activity ->
             activity.runOnUiThread {
                 if (!activity.canPresentLxApp) return@runOnUiThread
-                if (activity.getAppId() == appId) restyle(activity, appId, dark)
-                else if (changed) refreshLook(activity, appId)
+                if (activity.getAppId() == appId) {
+                    restyle(activity, appId, dark)
+                } else if (changed) {
+                    refreshLook(activity, appId, dark)
+                    // Its page may still be in a pane beside another app's.
+                    WebViews.applyAppearance(activity.window.decorView, appId, dark)
+                }
             }
         }
         // Queued after the host restyle: the browser overlay sits over every
@@ -204,12 +209,13 @@ object LxApp {
 
     private fun restyle(activity: LxAppActivity, appId: String, dark: Boolean) {
         if (activity.delegate.localNightMode == nightMode(dark)) {
-            refreshLook(activity, appId)
+            refreshLook(activity, appId, dark)
             return
         }
         SchemeFade.begin(activity) {
-            activity.delegate.localNightMode = nightMode(appearanceDarkFor(appId) ?: dark)
-            refreshLook(activity, appId)
+            val now = appearanceDarkFor(appId) ?: dark
+            activity.delegate.localNightMode = nightMode(now)
+            refreshLook(activity, appId, now)
         }
     }
 
@@ -229,13 +235,14 @@ object LxApp {
     }
 
     /** Pages, bars and overlays on [activity] take the scheme of their own app; [appId]'s changed. */
-    private fun refreshLook(activity: LxAppActivity, appId: String) {
+    private fun refreshLook(activity: LxAppActivity, appId: String, dark: Boolean) {
         // uiMode is a declared configChange, so nothing re-dispatches the
         // updated configuration to attached views; WebViews re-evaluate
         // prefers-color-scheme only when it reaches them.
         activity.window.decorView.dispatchConfigurationChanged(
             activity.resources.configuration
         )
+        WebViews.applyAppearance(activity.window.decorView, appId, dark)
         LxAppActivity.updateNavBarUI(appId)
         LxAppActivity.updateTabBarUI(appId)
         activity.restyleOverlays()
