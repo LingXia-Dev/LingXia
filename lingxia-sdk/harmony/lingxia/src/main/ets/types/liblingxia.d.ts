@@ -783,6 +783,8 @@ declare module 'liblingxia.so' {
   export function gpuPageCanScrollVertically(token: number, x: number, y: number, direction: number): boolean;
   /** Edge back: whether a rightward drag from a screen point (device pixels) scrolls the page. */
   export function gpuPageScrollsRightAt(token: number, screenX: number, screenY: number): boolean;
+  /** Edge back: whether a pinch, or a pen beside other contacts, is under way on the page. */
+  export function gpuPageHoldsTouches(token: number): boolean;
   export function gpuPageTextMenuAction(token: number, action: number): boolean;
   export function gpuPageTextMenuDismissed(token: number): void;
   /** A pasted or dropped file, open for the length of the call it is passed to. */

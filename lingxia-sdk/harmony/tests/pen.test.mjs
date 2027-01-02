@@ -13,7 +13,9 @@ const RefreshStatus = { Drag: 1, OverDrag: 2 }, HitTestMode = { Default: 0 };
 const vp2px = n => n;
 ${part(container, 'const PULL_TRIGGER_VP', '// A refresh that ends')}
 ${part(navigation, 'const EDGE_BACK_SYSTEM_ZONE_VP', '/**')}
-export const core = { keeps: false };
+export const core = { keeps: false, holds: false };
+const getCurrentLxapp = () => ({ appid: 'app' });
+const LxAppContainer = { gpuScrollsRightAt: () => core.keeps || core.holds, gpuHoldsTouches: () => core.holds };
 const gpuPageCanScrollVertically = () => core.keeps;
 export class Pull {
   pullRefreshEnabled = true;
@@ -32,9 +34,9 @@ export class Pull {
 export class Edge {
   backs = 0;
   edgeBackSwipeHeld = false;
-  gpuPageScrollsRightAt() { return core.keeps; }
+  sheetAppId() { return ''; }
   handleSystemBackPress() { this.backs++; return true; }
-  ${part(navigation, '  private resetEdgeBackSwipe()', '  private gpuPageScrollsRightAt(')}
+  ${part(navigation, '  private resetEdgeBackSwipe()', '  private handleEdgeBackSwipeTouch(')}
   ${part(navigation, '  private handleEdgeBackSwipeTouch(', '  // Bubbles up')}
 }
 `;
@@ -88,17 +90,32 @@ test('an armed pull stays cancelled through release, then a lone pen can refresh
   assert.equal(pull.refreshes, 1);
 });
 
-test('edge back checks the page at the trigger even inside the system strip', () => {
-  for (const x of [5, 25]) {
+test('edge back yields to a scroller under the finger except from the very edge', () => {
+  for (const [x, backs] of [[5, 1], [25, 0]]) {
     const edge = new Edge();
     edge.handleEdgeBackSwipeTouch(event(0, x, 0));
     core.keeps = true;
     edge.handleEdgeBackSwipeTouch(event(1, x + 24, 0));
     core.keeps = false;
     edge.handleEdgeBackSwipeTouch(event(1, x + 30, 0));
-    assert.equal(edge.backs, 0);
-    edge.handleEdgeBackSwipeTouch(event(0, x, 1));
-    edge.handleEdgeBackSwipeTouch(event(1, x + 24, 1));
-    assert.equal(edge.backs, 1);
+    assert.equal(edge.backs, backs, `from ${x}`);
+  }
+});
+
+test('edge back yields to a pinch or a pen beside a hand, from the very edge too', () => {
+  for (const x of [5, 25]) {
+    for (const begunBefore of [true, false]) {
+      const edge = new Edge();
+      core.holds = begunBefore;
+      edge.handleEdgeBackSwipeTouch(event(0, x, 0));
+      core.holds = true;
+      edge.handleEdgeBackSwipeTouch(event(1, x + 24, 0));
+      core.holds = false;
+      edge.handleEdgeBackSwipeTouch(event(1, x + 30, 0));
+      assert.equal(edge.backs, 0);
+      edge.handleEdgeBackSwipeTouch(event(0, x, 1));
+      edge.handleEdgeBackSwipeTouch(event(1, x + 24, 1));
+      assert.equal(edge.backs, 1);
+    }
   }
 });
