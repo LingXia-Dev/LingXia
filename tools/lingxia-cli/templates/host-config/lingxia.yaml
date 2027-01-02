@@ -67,10 +67,12 @@ capabilities:
 #   settings:
 #     package: '@lingxia/terminal-settings'
 
-# Paths relative to the host project root; image/mark must be PNG.
+# Paths relative to the host project root; all PNG. landscapeImage is for a window
+# wider than high; the mark shows where no image suits the window.
 # The splash ground is the image's edge colour; without an image, the theme's canvas.
 # splash:
 #   image: design/splash.png
+#   landscapeImage: design/splash-landscape.png
 #   mark: design/splash-mark.png
 #   minDuration: 600
 

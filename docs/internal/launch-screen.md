@@ -2,8 +2,8 @@
 
 The launch screen of a mobile host: the OS launch frame, the cover the app
 draws on its first frame, and the campaign a host may show after them. The
-`splash:` block of `lingxia.yaml` (`background`, optional `image`, `mark`,
-`minDuration`) drives all of it; hosts build none of it by hand.
+`splash:` block of `lingxia.yaml` (`image`, `landscapeImage`, `mark`,
+`minDuration`, all optional) drives all of it; hosts build none of it by hand.
 
 | Piece | Owner |
 | --- | --- |
@@ -17,31 +17,63 @@ Invariants:
 - The launch face is build-time art. No runtime hook may substitute it.
 - Nothing heavier than building the first app frame runs before it: runtime
   initialization happens under the cover, never in front of it.
-- A 6 s timeout always dismisses the cover and is not configurable.
+- The cover timeout is fixed at 6 s, with a grace period for late Android home starts.
 - `splash:` has one face for every appearance.
+
+## The face of a window
+
+Android, iOS and HarmonyOS tablets choose in this order:
+
+1. The window is wider than high and there is a `landscapeImage`: that image.
+2. The window is an upright phone's, not wider than high and under 600 points
+   wide (dp, vp): `image`, whatever its shape.
+3. Filling the window leaves at least 70 % of `image` in sight: `image`.
+4. The ground with the centred icon: `mark`, or without one the app icon.
+
+It is one pure function per platform with the same test cases: `Face::choose`
+(CLI), `LaunchFace.choose` (Android, Apple), `chooseLaunchFace` (HarmonyOS).
+Change all four together.
+
+- The icon never scales with the window. A mark is three pixels to a point
+  (dp, vp); the app icon is 96 points.
+- An `image` wider than high, or a `landscapeImage` higher than wide, fails the
+  build. The CLI warns if an upright tablet (768×1024) shows the icon instead of
+  `image` and notes a sideways fallback (1024×768) without `landscapeImage`.
+  Different edge colours and marks over 192 visible points also trigger warnings.
+  The CLI trims clear margins symmetrically and rejects marks over 1024 px
+  on either side after trimming.
+- The cover chooses again when the window turns under it.
 
 ## Two beats
 
 The OS composes two frames: the launch frame, then the app's first frame,
-which is the cover (`image`, aspect-fill over the same `background`), held
-until the chosen page first renders. One shared `background` makes the launch
-frame read as the cover's entrance. `background` is the only required field.
-
-The launch frame carries only what the OS can render sharp and on time:
+which is the cover, held until the chosen page first renders. Both show the
+same face, so nothing moves between them. Where the OS cannot know the window,
+its frame is the ground alone: never one picture and then another. The ground
+is the edge colour of `image`, else of `landscapeImage`, else the host theme's
+`canvas`.
 
 | Platform | Launch frame |
 | --- | --- |
-| HarmonyOS | `image` full-screen in the start window (fit `Cover`, blank `startWindowIcon`); without `image`, `mark` centred and unscaled |
-| iOS | A generated launch storyboard: cover (aspect-fill), centred mark, or plain `background` |
-| Android 12+ | `background` and the icon slot only: the slot is blank when `image` is set and keeps the launcher icon otherwise; `mark` is unused |
+| iOS | A generated launch storyboard whose constraints follow the rule, for any window |
+| HarmonyOS devices other than tablets | `image` full-screen in the start window (fit `Cover`, blank `startWindowIcon`) |
+| HarmonyOS tablet | The ground alone, from the `tablet` profile |
+| HarmonyOS without art | `mark`, else the project's own icon, centred at its own pixels |
+| Android 12+ | The ground and the icon slot only: blank with art, the launcher icon without; `mark` is unused |
+| Android before 12 | The ground, as the window background |
 
-The cover is fully opaque, so on HarmonyOS and iOS it continues the launch
-frame without a seam; on Android the system splash's own exit is the one
-transition onto it.
+- On HarmonyOS only a `tablet` waits on the ground for a window size and
+  chooses again on rotation. All other devices keep the start window's `image`
+  from the first frame, even before layout, sideways or unfolded.
+- The iOS storyboard ships precompiled, so the image's limits are not in it:
+  the CLI replaces two placeholder multipliers in the compiled nib. Neither size
+  classes nor code could tell an iPad's two ways.
+- The cover is fully opaque. On Android the system splash's own exit is the one
+  transition onto it.
 
-Without `image` the app holds instead: Android suspends the first draw so the
+Without art the app holds instead: Android suspends the first draw so the
 system splash stays until home is ready; HarmonyOS and iOS draw a first frame
-that reproduces the launch frame exactly.
+that reproduces the launch frame.
 
 ## Dismissal
 
@@ -64,8 +96,12 @@ that reproduces the launch frame exactly.
   until it has drawn.
 - A page that fails counts as rendered so the recovery panel can show at once.
   A native main without home, a tray popover and a headless host need no home frame.
-- The 6 s timeout dismisses regardless, so a broken home page cannot strand
-  the user on the cover.
+- Android counts the 6 s timeout from bootstrap. For a cover with art, the
+  watchdog gives home at least 1.5 s from attachment to draw. Home readiness
+  can still lift the cover sooner.
+- On Android both activities lay the cover out under the system bars, so they
+  choose one face, and the bar icons keep `lingxia_splash_light_bars` until it
+  lifts.
 - While up, the cover swallows input.
 
 ## One face, every appearance
@@ -103,16 +139,19 @@ Generated resource names are the contract between the CLI and the SDKs:
 
 | Platform | Names |
 | --- | --- |
-| Android | `lingxia_splash_background`, `lingxia_splash_image`, `lingxia_splash_light_bars`, `Theme.LingXia.Splash` |
-| Apple | `LingXiaSplashBackground`, `LingXiaSplash`, `LingXiaSplashMark`, `LingXiaSplashGround`, `LingXiaLaunchMark`, storyboard `LingXiaLaunchScreen` |
-| HarmonyOS | `$color:lingxia_splash_background`, `$media:lingxia_splash`, `$media:lingxia_splash_mark`, `$media:lingxia_splash_blank` |
+| Android | `lingxia_splash_background`, `lingxia_splash_image`, `lingxia_splash_landscape`, `lingxia_splash_mark`, `lingxia_splash_light_bars`, `Theme.LingXia.Splash` |
+| Apple | `LingXiaSplashBackground`, `LingXiaSplash`, `LingXiaSplashLandscape`, `LingXiaSplashMark`, `LingXiaSplashGround`, `LingXiaLaunchMark`, storyboard `LingXiaLaunchScreen` |
+| HarmonyOS | `$color:lingxia_splash_background`, `$media:lingxia_splash`, `$media:lingxia_splash_landscape`, `$media:lingxia_splash_mark`, `$media:lingxia_splash_blank`, `$profile:start_window` (base and `tablet`); reads the project's `$media:startIcon` |
+
+A build without `splash:` takes the generated HarmonyOS resources back out of the
+module and gives its ability a new project's start window.
 
 Without splash resources only a cold `quickStart` holds the first frame. iOS
 keeps the window background, HarmonyOS uses `start_window_background` and Android
 holds the first draw on its normal theme. None adds a minimum hold.
 
 On Apple the runtime half must not depend on the compiled asset catalog,
-because `actool` can fail: the cover and mark ship as plain bundle resources
+because `actool` can fail: the art and the icon ship as plain bundle resources
 and the colour as the `LingXiaSplashBackground` Info.plist key. The catalog
 colour is only a fallback when that key is absent.
 

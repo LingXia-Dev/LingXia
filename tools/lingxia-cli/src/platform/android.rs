@@ -1111,23 +1111,14 @@ fn play_manifest_overlay(host_manifest: &str) -> Result<String> {
 /// The `android:screenOrientation` the launcher activity should declare,
 /// resolved from the home lxapp's entry-page config at build time.
 ///
-/// The launch face must come up in the orientation the home page will
-/// actually use: pages default to portrait and apply it once the runtime
-/// opens them, but everything before that — the OS splash window and the
-/// bootstrap activity — follows the manifest, and an unspecified manifest
-/// follows the sensor. A device lying flat then launches landscape and
-/// rotates to portrait mid-splash, which both looks broken and leaves any
-/// WebView warmed while hidden with a stale visual viewport from the
-/// landscape beat.
-///
-/// Every failure path lands on "portrait" because that is the runtime's own
-/// page default; a host whose entry page's config sets `orientation: 'auto'`
-/// or `landscape` gets the matching manifest value instead.
+/// The OS launch window and the bootstrap activity follow the manifest, the home page follows its
+/// config: where the two differ the device turns in the middle of the launch. A page that names
+/// no orientation follows the device, and so does its launch.
 fn launch_orientation(
     project_root: &Path,
     config: Option<&crate::config::LingXiaConfig>,
 ) -> Result<&'static str> {
-    const DEFAULT: &str = "portrait";
+    const DEFAULT: &str = "unspecified";
     let Some(config) = config else {
         return Ok(DEFAULT);
     };
@@ -1154,7 +1145,7 @@ fn launch_orientation(
             .and_then(|page| page.orientation())
         {
             Some("landscape") => "sensorLandscape",
-            Some("auto") => "unspecified",
+            Some("portrait") => "portrait",
             _ => DEFAULT,
         },
     )
@@ -2394,37 +2385,22 @@ resources:
             )
         }
 
-        /// Portrait is the runtime's own page default, so it is also what an
-        /// entry page with no orientation config launches in.
         #[test]
-        fn defaults_to_portrait() {
-            let (dir, config) = project(Some("{ navigationBar: 'none' }"));
-            assert_eq!(
-                launch_orientation(dir.path(), Some(&config)).unwrap(),
-                "portrait"
-            );
-            let (dir, config) = project(None);
-            assert_eq!(
-                launch_orientation(dir.path(), Some(&config)).unwrap(),
-                "portrait"
-            );
-        }
-
-        /// An entry page that declares an orientation launches in it — the
-        /// whole point of resolving this at build time is that the OS splash
-        /// window can only be steered through the manifest.
-        #[test]
-        fn respects_the_entry_page_config() {
-            let (dir, config) = project(Some("{ orientation: 'landscape' }"));
-            assert_eq!(
-                launch_orientation(dir.path(), Some(&config)).unwrap(),
-                "sensorLandscape"
-            );
-            let (dir, config) = project(Some("{ orientation: 'auto' }"));
-            assert_eq!(
-                launch_orientation(dir.path(), Some(&config)).unwrap(),
-                "unspecified"
-            );
+        fn the_launch_turns_as_the_entry_page_does() {
+            for (page, expected) in [
+                (None, "unspecified"),
+                (Some("{ navigationBar: 'none' }"), "unspecified"),
+                (Some("{ orientation: 'auto' }"), "unspecified"),
+                (Some("{ orientation: 'portrait' }"), "portrait"),
+                (Some("{ orientation: 'landscape' }"), "sensorLandscape"),
+            ] {
+                let (dir, config) = project(page);
+                assert_eq!(
+                    launch_orientation(dir.path(), Some(&config)).unwrap(),
+                    expected,
+                    "{page:?}"
+                );
+            }
         }
 
         /// The manifest path names the View, with or without its extension.
@@ -2443,16 +2419,15 @@ resources:
             }
         }
 
-        /// Anything unreadable falls back to portrait rather than failing the
-        /// build: the launch orientation is polish, not correctness.
+        /// The launch orientation is polish: what cannot be read does not fail the build.
         #[test]
-        fn malformed_config_falls_back_to_portrait() {
+        fn an_unreadable_config_follows_the_device() {
             let (dir, config) = project(Some("{ orientation: sideways }"));
             assert_eq!(
                 launch_orientation(dir.path(), Some(&config)).unwrap(),
-                "portrait"
+                "unspecified"
             );
-            assert_eq!(launch_orientation(dir.path(), None).unwrap(), "portrait");
+            assert_eq!(launch_orientation(dir.path(), None).unwrap(), "unspecified");
         }
     }
 }

@@ -1,0 +1,348 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- LingXia launch screen. Compiled by compile.sh; see there.
+
+     A launch screen runs no code and an iPad has one size class whichever way it
+     is held, so constraints choose the face. A hidden view is as wide as the window
+     is past a limit, zero within it. Three steps then widen that: each is 4096
+     times the one before, but no wider than the window. The last one moves the
+     art's leading edge, so a hundredth of a pixel past the limit leaves the art no
+     width. One large factor instead of three is beyond the layout engine's precision.
+
+     The two odd multipliers, 0.123 and 0.321, stand for the narrowest and the
+     widest window that suits the host's image; the CLI writes the real ones.
+
+     Bottom to top: ground, icon, upright art where it suits the window, the same
+     art for an upright window under 600 points, landscape art. -->
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="22505" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" launchScreen="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES" initialViewController="lxVC">
+    <dependencies>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="22504"/>
+    </dependencies>
+    <scenes>
+        <scene sceneID="lxScene">
+            <objects>
+                <viewController id="lxVC" sceneMemberID="viewController">
+                    <view key="view" contentMode="scaleToFill" id="lxRoot">
+                        <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+                        <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+                        <subviews>
+                            <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleToFill" image="LingXiaSplashGround" translatesAutoresizingMaskIntoConstraints="NO" id="lxGround">
+                                <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+                            </imageView>
+                            <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="center" image="LingXiaLaunchMark" translatesAutoresizingMaskIntoConstraints="NO" id="lxIcon">
+                                <rect key="frame" x="156.5" y="386" width="80" height="80"/>
+                            </imageView>
+                            <!-- cover -->
+                            <view hidden="YES" userInteractionEnabled="NO" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="lxWidest">
+                                <rect key="frame" x="0.0" y="0.0" width="0.0" height="0.0"/>
+                            </view>
+                            <view hidden="YES" userInteractionEnabled="NO" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="lxTooWide">
+                                <rect key="frame" x="0.0" y="0.0" width="0.0" height="0.0"/>
+                            </view>
+                            <view hidden="YES" userInteractionEnabled="NO" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="lxNarrowest">
+                                <rect key="frame" x="0.0" y="0.0" width="0.0" height="0.0"/>
+                            </view>
+                            <view hidden="YES" userInteractionEnabled="NO" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="lxTooNarrow">
+                                <rect key="frame" x="0.0" y="0.0" width="0.0" height="0.0"/>
+                            </view>
+                            <view hidden="YES" userInteractionEnabled="NO" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="lxCoverPush0">
+                                <rect key="frame" x="0.0" y="0.0" width="0.0" height="0.0"/>
+                            </view>
+                            <view hidden="YES" userInteractionEnabled="NO" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="lxCoverPush1">
+                                <rect key="frame" x="0.0" y="0.0" width="0.0" height="0.0"/>
+                            </view>
+                            <view hidden="YES" userInteractionEnabled="NO" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="lxCoverSum">
+                                <rect key="frame" x="0.0" y="0.0" width="0.0" height="0.0"/>
+                            </view>
+                            <view hidden="YES" userInteractionEnabled="NO" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="lxCoverPushMore">
+                                <rect key="frame" x="0.0" y="0.0" width="0.0" height="0.0"/>
+                            </view>
+                            <view hidden="YES" userInteractionEnabled="NO" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="lxCoverPushFull">
+                                <rect key="frame" x="0.0" y="0.0" width="0.0" height="0.0"/>
+                            </view>
+                            <view clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="lxCover">
+                                <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+                                <subviews>
+                                    <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleToFill" image="LingXiaSplashGround" translatesAutoresizingMaskIntoConstraints="NO" id="lxCoverGround">
+                                        <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+                                    </imageView>
+                                    <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFill" image="LingXiaSplash" translatesAutoresizingMaskIntoConstraints="NO" id="lxCoverArt">
+                                        <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+                                    </imageView>
+                                </subviews>
+                            </view>
+                            <view hidden="YES" userInteractionEnabled="NO" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="lxPhoneLimit">
+                                <rect key="frame" x="0.0" y="0.0" width="0.0" height="0.0"/>
+                            </view>
+                            <view hidden="YES" userInteractionEnabled="NO" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="lxOverLimit">
+                                <rect key="frame" x="0.0" y="0.0" width="0.0" height="0.0"/>
+                            </view>
+                            <view hidden="YES" userInteractionEnabled="NO" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="lxHeight">
+                                <rect key="frame" x="0.0" y="0.0" width="0.0" height="0.0"/>
+                            </view>
+                            <view hidden="YES" userInteractionEnabled="NO" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="lxOverHeight">
+                                <rect key="frame" x="0.0" y="0.0" width="0.0" height="0.0"/>
+                            </view>
+                            <view hidden="YES" userInteractionEnabled="NO" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="lxPhonePush0">
+                                <rect key="frame" x="0.0" y="0.0" width="0.0" height="0.0"/>
+                            </view>
+                            <view hidden="YES" userInteractionEnabled="NO" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="lxPhonePush1">
+                                <rect key="frame" x="0.0" y="0.0" width="0.0" height="0.0"/>
+                            </view>
+                            <view hidden="YES" userInteractionEnabled="NO" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="lxPhoneSum">
+                                <rect key="frame" x="0.0" y="0.0" width="0.0" height="0.0"/>
+                            </view>
+                            <view hidden="YES" userInteractionEnabled="NO" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="lxPhonePushMore">
+                                <rect key="frame" x="0.0" y="0.0" width="0.0" height="0.0"/>
+                            </view>
+                            <view hidden="YES" userInteractionEnabled="NO" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="lxPhonePushFull">
+                                <rect key="frame" x="0.0" y="0.0" width="0.0" height="0.0"/>
+                            </view>
+                            <view clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="lxPhone">
+                                <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+                                <subviews>
+                                    <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleToFill" image="LingXiaSplashGround" translatesAutoresizingMaskIntoConstraints="NO" id="lxPhoneGround">
+                                        <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+                                    </imageView>
+                                    <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFill" image="LingXiaSplash" translatesAutoresizingMaskIntoConstraints="NO" id="lxPhoneArt">
+                                        <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+                                    </imageView>
+                                </subviews>
+                            </view>
+                            <!-- /cover -->
+                            <!-- landscape -->
+                            <view hidden="YES" userInteractionEnabled="NO" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="lxSquare">
+                                <rect key="frame" x="0.0" y="0.0" width="0.0" height="0.0"/>
+                            </view>
+                            <view hidden="YES" userInteractionEnabled="NO" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="lxUpright">
+                                <rect key="frame" x="0.0" y="0.0" width="0.0" height="0.0"/>
+                            </view>
+                            <view hidden="YES" userInteractionEnabled="NO" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="lxLandscapePush0">
+                                <rect key="frame" x="0.0" y="0.0" width="0.0" height="0.0"/>
+                            </view>
+                            <view hidden="YES" userInteractionEnabled="NO" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="lxLandscapeSum">
+                                <rect key="frame" x="0.0" y="0.0" width="0.0" height="0.0"/>
+                            </view>
+                            <view hidden="YES" userInteractionEnabled="NO" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="lxLandscapePushMore">
+                                <rect key="frame" x="0.0" y="0.0" width="0.0" height="0.0"/>
+                            </view>
+                            <view hidden="YES" userInteractionEnabled="NO" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="lxLandscapePushFull">
+                                <rect key="frame" x="0.0" y="0.0" width="0.0" height="0.0"/>
+                            </view>
+                            <view clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="lxLandscape">
+                                <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+                                <subviews>
+                                    <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleToFill" image="LingXiaSplashGround" translatesAutoresizingMaskIntoConstraints="NO" id="lxLandscapeGround">
+                                        <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+                                    </imageView>
+                                    <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFill" image="LingXiaSplashLandscape" translatesAutoresizingMaskIntoConstraints="NO" id="lxLandscapeArt">
+                                        <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+                                    </imageView>
+                                </subviews>
+                            </view>
+                            <!-- /landscape -->
+                        </subviews>
+                        <viewLayoutGuide key="safeArea" id="lxSafeArea"/>
+                        <constraints>
+                            <constraint firstItem="lxGround" firstAttribute="top" secondItem="lxRoot" secondAttribute="top" id="lxC01"/>
+                            <constraint firstItem="lxGround" firstAttribute="leading" secondItem="lxRoot" secondAttribute="leading" id="lxC02"/>
+                            <constraint firstItem="lxGround" firstAttribute="trailing" secondItem="lxRoot" secondAttribute="trailing" id="lxC03"/>
+                            <constraint firstItem="lxGround" firstAttribute="bottom" secondItem="lxRoot" secondAttribute="bottom" id="lxC04"/>
+                            <constraint firstItem="lxIcon" firstAttribute="centerX" secondItem="lxRoot" secondAttribute="centerX" id="lxC05"/>
+                            <constraint firstItem="lxIcon" firstAttribute="centerY" secondItem="lxRoot" secondAttribute="centerY" id="lxC06"/>
+                            <!-- cover -->
+                            <constraint firstItem="lxWidest" firstAttribute="top" secondItem="lxRoot" secondAttribute="top" id="lxC132"/>
+                            <constraint firstItem="lxWidest" firstAttribute="height" constant="0" id="lxC133"/>
+                            <constraint firstItem="lxWidest" firstAttribute="leading" secondItem="lxRoot" secondAttribute="leading" id="lxC134"/>
+                            <constraint firstItem="lxWidest" firstAttribute="width" secondItem="lxRoot" secondAttribute="height" multiplier="0.321" id="lxC135"/>
+                            <constraint firstItem="lxTooWide" firstAttribute="top" secondItem="lxRoot" secondAttribute="top" id="lxC136"/>
+                            <constraint firstItem="lxTooWide" firstAttribute="height" constant="0" id="lxC137"/>
+                            <constraint firstItem="lxTooWide" firstAttribute="leading" secondItem="lxWidest" secondAttribute="trailing" id="lxC138"/>
+                            <constraint firstItem="lxTooWide" firstAttribute="trailing" relation="greaterThanOrEqual" secondItem="lxRoot" secondAttribute="trailing" id="lxC139"/>
+                            <constraint firstItem="lxTooWide" firstAttribute="width" relation="greaterThanOrEqual" constant="0" id="lxC140"/>
+                            <constraint firstItem="lxTooWide" firstAttribute="width" constant="0" priority="250" id="lxC141"/>
+                            <constraint firstItem="lxNarrowest" firstAttribute="top" secondItem="lxRoot" secondAttribute="top" id="lxC142"/>
+                            <constraint firstItem="lxNarrowest" firstAttribute="height" constant="0" id="lxC143"/>
+                            <constraint firstItem="lxNarrowest" firstAttribute="leading" secondItem="lxRoot" secondAttribute="leading" id="lxC144"/>
+                            <constraint firstItem="lxNarrowest" firstAttribute="width" secondItem="lxRoot" secondAttribute="height" multiplier="0.123" id="lxC145"/>
+                            <constraint firstItem="lxTooNarrow" firstAttribute="top" secondItem="lxRoot" secondAttribute="top" id="lxC146"/>
+                            <constraint firstItem="lxTooNarrow" firstAttribute="height" constant="0" id="lxC147"/>
+                            <constraint firstItem="lxTooNarrow" firstAttribute="leading" secondItem="lxRoot" secondAttribute="trailing" id="lxC148"/>
+                            <constraint firstItem="lxTooNarrow" firstAttribute="trailing" relation="greaterThanOrEqual" secondItem="lxNarrowest" secondAttribute="trailing" id="lxC149"/>
+                            <constraint firstItem="lxTooNarrow" firstAttribute="width" relation="greaterThanOrEqual" constant="0" id="lxC150"/>
+                            <constraint firstItem="lxTooNarrow" firstAttribute="width" constant="0" priority="250" id="lxC151"/>
+                            <constraint firstItem="lxCoverPush0" firstAttribute="top" secondItem="lxRoot" secondAttribute="top" id="lxC07"/>
+                            <constraint firstItem="lxCoverPush0" firstAttribute="height" constant="0" id="lxC08"/>
+                            <constraint firstItem="lxCoverPush0" firstAttribute="width" relation="lessThanOrEqual" secondItem="lxRoot" secondAttribute="width" id="lxC09"/>
+                            <constraint firstItem="lxCoverPush0" firstAttribute="width" relation="greaterThanOrEqual" constant="0" id="lxC10"/>
+                            <constraint firstItem="lxCoverPush0" firstAttribute="width" relation="greaterThanOrEqual" secondItem="lxTooWide" secondAttribute="width" multiplier="4096" priority="999" id="lxC11"/>
+                            <constraint firstItem="lxCoverPush0" firstAttribute="width" constant="0" priority="250" id="lxC12"/>
+                            <constraint firstItem="lxCoverPush0" firstAttribute="leading" secondItem="lxRoot" secondAttribute="leading" id="lxC13"/>
+                            <constraint firstItem="lxCoverPush1" firstAttribute="top" secondItem="lxRoot" secondAttribute="top" id="lxC14"/>
+                            <constraint firstItem="lxCoverPush1" firstAttribute="height" constant="0" id="lxC15"/>
+                            <constraint firstItem="lxCoverPush1" firstAttribute="width" relation="lessThanOrEqual" secondItem="lxRoot" secondAttribute="width" id="lxC16"/>
+                            <constraint firstItem="lxCoverPush1" firstAttribute="width" relation="greaterThanOrEqual" constant="0" id="lxC17"/>
+                            <constraint firstItem="lxCoverPush1" firstAttribute="width" relation="greaterThanOrEqual" secondItem="lxTooNarrow" secondAttribute="width" multiplier="4096" priority="999" id="lxC18"/>
+                            <constraint firstItem="lxCoverPush1" firstAttribute="width" constant="0" priority="250" id="lxC19"/>
+                            <constraint firstItem="lxCoverPush1" firstAttribute="leading" secondItem="lxCoverPush0" secondAttribute="trailing" id="lxC20"/>
+                            <constraint firstItem="lxCoverSum" firstAttribute="top" secondItem="lxRoot" secondAttribute="top" id="lxC21"/>
+                            <constraint firstItem="lxCoverSum" firstAttribute="height" constant="0" id="lxC22"/>
+                            <constraint firstItem="lxCoverSum" firstAttribute="leading" secondItem="lxRoot" secondAttribute="leading" id="lxC23"/>
+                            <constraint firstItem="lxCoverSum" firstAttribute="trailing" secondItem="lxCoverPush1" secondAttribute="trailing" id="lxC24"/>
+                            <constraint firstItem="lxCoverPushMore" firstAttribute="top" secondItem="lxRoot" secondAttribute="top" id="lxC25"/>
+                            <constraint firstItem="lxCoverPushMore" firstAttribute="height" constant="0" id="lxC26"/>
+                            <constraint firstItem="lxCoverPushMore" firstAttribute="width" relation="lessThanOrEqual" secondItem="lxRoot" secondAttribute="width" id="lxC27"/>
+                            <constraint firstItem="lxCoverPushMore" firstAttribute="width" relation="greaterThanOrEqual" constant="0" id="lxC28"/>
+                            <constraint firstItem="lxCoverPushMore" firstAttribute="width" relation="greaterThanOrEqual" secondItem="lxCoverSum" secondAttribute="width" multiplier="4096" priority="999" id="lxC29"/>
+                            <constraint firstItem="lxCoverPushMore" firstAttribute="width" constant="0" priority="250" id="lxC30"/>
+                            <constraint firstItem="lxCoverPushMore" firstAttribute="leading" secondItem="lxRoot" secondAttribute="leading" id="lxC31"/>
+                            <constraint firstItem="lxCoverPushFull" firstAttribute="top" secondItem="lxRoot" secondAttribute="top" id="lxC32"/>
+                            <constraint firstItem="lxCoverPushFull" firstAttribute="height" constant="0" id="lxC33"/>
+                            <constraint firstItem="lxCoverPushFull" firstAttribute="width" relation="lessThanOrEqual" secondItem="lxRoot" secondAttribute="width" id="lxC34"/>
+                            <constraint firstItem="lxCoverPushFull" firstAttribute="width" relation="greaterThanOrEqual" constant="0" id="lxC35"/>
+                            <constraint firstItem="lxCoverPushFull" firstAttribute="width" relation="greaterThanOrEqual" secondItem="lxCoverPushMore" secondAttribute="width" multiplier="4096" priority="999" id="lxC36"/>
+                            <constraint firstItem="lxCoverPushFull" firstAttribute="width" constant="0" priority="250" id="lxC37"/>
+                            <constraint firstItem="lxCoverPushFull" firstAttribute="leading" secondItem="lxRoot" secondAttribute="leading" id="lxC38"/>
+                            <constraint firstItem="lxCover" firstAttribute="top" secondItem="lxRoot" secondAttribute="top" id="lxC39"/>
+                            <constraint firstItem="lxCover" firstAttribute="bottom" secondItem="lxRoot" secondAttribute="bottom" id="lxC40"/>
+                            <constraint firstItem="lxCover" firstAttribute="trailing" secondItem="lxRoot" secondAttribute="trailing" id="lxC41"/>
+                            <constraint firstItem="lxCover" firstAttribute="leading" secondItem="lxCoverPushFull" secondAttribute="trailing" id="lxC42"/>
+                            <constraint firstItem="lxCoverGround" firstAttribute="top" secondItem="lxRoot" secondAttribute="top" id="lxC43"/>
+                            <constraint firstItem="lxCoverGround" firstAttribute="leading" secondItem="lxRoot" secondAttribute="leading" id="lxC44"/>
+                            <constraint firstItem="lxCoverGround" firstAttribute="trailing" secondItem="lxRoot" secondAttribute="trailing" id="lxC45"/>
+                            <constraint firstItem="lxCoverGround" firstAttribute="bottom" secondItem="lxRoot" secondAttribute="bottom" id="lxC46"/>
+                            <constraint firstItem="lxCoverArt" firstAttribute="top" secondItem="lxRoot" secondAttribute="top" id="lxC47"/>
+                            <constraint firstItem="lxCoverArt" firstAttribute="leading" secondItem="lxRoot" secondAttribute="leading" id="lxC48"/>
+                            <constraint firstItem="lxCoverArt" firstAttribute="trailing" secondItem="lxRoot" secondAttribute="trailing" id="lxC49"/>
+                            <constraint firstItem="lxCoverArt" firstAttribute="bottom" secondItem="lxRoot" secondAttribute="bottom" id="lxC50"/>
+                            <constraint firstItem="lxPhoneLimit" firstAttribute="top" secondItem="lxRoot" secondAttribute="top" id="lxC152"/>
+                            <constraint firstItem="lxPhoneLimit" firstAttribute="height" constant="0" id="lxC153"/>
+                            <constraint firstItem="lxPhoneLimit" firstAttribute="leading" secondItem="lxRoot" secondAttribute="leading" id="lxC154"/>
+                            <constraint firstItem="lxPhoneLimit" firstAttribute="width" constant="599.99" id="lxC155"/>
+                            <constraint firstItem="lxOverLimit" firstAttribute="top" secondItem="lxRoot" secondAttribute="top" id="lxC156"/>
+                            <constraint firstItem="lxOverLimit" firstAttribute="height" constant="0" id="lxC157"/>
+                            <constraint firstItem="lxOverLimit" firstAttribute="leading" secondItem="lxPhoneLimit" secondAttribute="trailing" id="lxC158"/>
+                            <constraint firstItem="lxOverLimit" firstAttribute="trailing" relation="greaterThanOrEqual" secondItem="lxRoot" secondAttribute="trailing" id="lxC159"/>
+                            <constraint firstItem="lxOverLimit" firstAttribute="width" relation="greaterThanOrEqual" constant="0" id="lxC160"/>
+                            <constraint firstItem="lxOverLimit" firstAttribute="width" constant="0" priority="250" id="lxC161"/>
+                            <constraint firstItem="lxHeight" firstAttribute="top" secondItem="lxRoot" secondAttribute="top" id="lxC162"/>
+                            <constraint firstItem="lxHeight" firstAttribute="height" constant="0" id="lxC163"/>
+                            <constraint firstItem="lxHeight" firstAttribute="leading" secondItem="lxRoot" secondAttribute="leading" id="lxC164"/>
+                            <constraint firstItem="lxHeight" firstAttribute="width" secondItem="lxRoot" secondAttribute="height" id="lxC165"/>
+                            <constraint firstItem="lxOverHeight" firstAttribute="top" secondItem="lxRoot" secondAttribute="top" id="lxC166"/>
+                            <constraint firstItem="lxOverHeight" firstAttribute="height" constant="0" id="lxC167"/>
+                            <constraint firstItem="lxOverHeight" firstAttribute="leading" secondItem="lxHeight" secondAttribute="trailing" id="lxC168"/>
+                            <constraint firstItem="lxOverHeight" firstAttribute="trailing" relation="greaterThanOrEqual" secondItem="lxRoot" secondAttribute="trailing" id="lxC169"/>
+                            <constraint firstItem="lxOverHeight" firstAttribute="width" relation="greaterThanOrEqual" constant="0" id="lxC170"/>
+                            <constraint firstItem="lxOverHeight" firstAttribute="width" constant="0" priority="250" id="lxC171"/>
+                            <constraint firstItem="lxPhonePush0" firstAttribute="top" secondItem="lxRoot" secondAttribute="top" id="lxC51"/>
+                            <constraint firstItem="lxPhonePush0" firstAttribute="height" constant="0" id="lxC52"/>
+                            <constraint firstItem="lxPhonePush0" firstAttribute="width" relation="lessThanOrEqual" secondItem="lxRoot" secondAttribute="width" id="lxC53"/>
+                            <constraint firstItem="lxPhonePush0" firstAttribute="width" relation="greaterThanOrEqual" constant="0" id="lxC54"/>
+                            <constraint firstItem="lxPhonePush0" firstAttribute="width" relation="greaterThanOrEqual" secondItem="lxOverLimit" secondAttribute="width" multiplier="4096" priority="999" id="lxC55"/>
+                            <constraint firstItem="lxPhonePush0" firstAttribute="width" constant="0" priority="250" id="lxC56"/>
+                            <constraint firstItem="lxPhonePush0" firstAttribute="leading" secondItem="lxRoot" secondAttribute="leading" id="lxC57"/>
+                            <constraint firstItem="lxPhonePush1" firstAttribute="top" secondItem="lxRoot" secondAttribute="top" id="lxC58"/>
+                            <constraint firstItem="lxPhonePush1" firstAttribute="height" constant="0" id="lxC59"/>
+                            <constraint firstItem="lxPhonePush1" firstAttribute="width" relation="lessThanOrEqual" secondItem="lxRoot" secondAttribute="width" id="lxC60"/>
+                            <constraint firstItem="lxPhonePush1" firstAttribute="width" relation="greaterThanOrEqual" constant="0" id="lxC61"/>
+                            <constraint firstItem="lxPhonePush1" firstAttribute="width" relation="greaterThanOrEqual" secondItem="lxOverHeight" secondAttribute="width" multiplier="4096" priority="999" id="lxC62"/>
+                            <constraint firstItem="lxPhonePush1" firstAttribute="width" constant="0" priority="250" id="lxC63"/>
+                            <constraint firstItem="lxPhonePush1" firstAttribute="leading" secondItem="lxPhonePush0" secondAttribute="trailing" id="lxC64"/>
+                            <constraint firstItem="lxPhoneSum" firstAttribute="top" secondItem="lxRoot" secondAttribute="top" id="lxC65"/>
+                            <constraint firstItem="lxPhoneSum" firstAttribute="height" constant="0" id="lxC66"/>
+                            <constraint firstItem="lxPhoneSum" firstAttribute="leading" secondItem="lxRoot" secondAttribute="leading" id="lxC67"/>
+                            <constraint firstItem="lxPhoneSum" firstAttribute="trailing" secondItem="lxPhonePush1" secondAttribute="trailing" id="lxC68"/>
+                            <constraint firstItem="lxPhonePushMore" firstAttribute="top" secondItem="lxRoot" secondAttribute="top" id="lxC69"/>
+                            <constraint firstItem="lxPhonePushMore" firstAttribute="height" constant="0" id="lxC70"/>
+                            <constraint firstItem="lxPhonePushMore" firstAttribute="width" relation="lessThanOrEqual" secondItem="lxRoot" secondAttribute="width" id="lxC71"/>
+                            <constraint firstItem="lxPhonePushMore" firstAttribute="width" relation="greaterThanOrEqual" constant="0" id="lxC72"/>
+                            <constraint firstItem="lxPhonePushMore" firstAttribute="width" relation="greaterThanOrEqual" secondItem="lxPhoneSum" secondAttribute="width" multiplier="4096" priority="999" id="lxC73"/>
+                            <constraint firstItem="lxPhonePushMore" firstAttribute="width" constant="0" priority="250" id="lxC74"/>
+                            <constraint firstItem="lxPhonePushMore" firstAttribute="leading" secondItem="lxRoot" secondAttribute="leading" id="lxC75"/>
+                            <constraint firstItem="lxPhonePushFull" firstAttribute="top" secondItem="lxRoot" secondAttribute="top" id="lxC76"/>
+                            <constraint firstItem="lxPhonePushFull" firstAttribute="height" constant="0" id="lxC77"/>
+                            <constraint firstItem="lxPhonePushFull" firstAttribute="width" relation="lessThanOrEqual" secondItem="lxRoot" secondAttribute="width" id="lxC78"/>
+                            <constraint firstItem="lxPhonePushFull" firstAttribute="width" relation="greaterThanOrEqual" constant="0" id="lxC79"/>
+                            <constraint firstItem="lxPhonePushFull" firstAttribute="width" relation="greaterThanOrEqual" secondItem="lxPhonePushMore" secondAttribute="width" multiplier="4096" priority="999" id="lxC80"/>
+                            <constraint firstItem="lxPhonePushFull" firstAttribute="width" constant="0" priority="250" id="lxC81"/>
+                            <constraint firstItem="lxPhonePushFull" firstAttribute="leading" secondItem="lxRoot" secondAttribute="leading" id="lxC82"/>
+                            <constraint firstItem="lxPhone" firstAttribute="top" secondItem="lxRoot" secondAttribute="top" id="lxC83"/>
+                            <constraint firstItem="lxPhone" firstAttribute="bottom" secondItem="lxRoot" secondAttribute="bottom" id="lxC84"/>
+                            <constraint firstItem="lxPhone" firstAttribute="trailing" secondItem="lxRoot" secondAttribute="trailing" id="lxC85"/>
+                            <constraint firstItem="lxPhone" firstAttribute="leading" secondItem="lxPhonePushFull" secondAttribute="trailing" id="lxC86"/>
+                            <constraint firstItem="lxPhoneGround" firstAttribute="top" secondItem="lxRoot" secondAttribute="top" id="lxC87"/>
+                            <constraint firstItem="lxPhoneGround" firstAttribute="leading" secondItem="lxRoot" secondAttribute="leading" id="lxC88"/>
+                            <constraint firstItem="lxPhoneGround" firstAttribute="trailing" secondItem="lxRoot" secondAttribute="trailing" id="lxC89"/>
+                            <constraint firstItem="lxPhoneGround" firstAttribute="bottom" secondItem="lxRoot" secondAttribute="bottom" id="lxC90"/>
+                            <constraint firstItem="lxPhoneArt" firstAttribute="top" secondItem="lxRoot" secondAttribute="top" id="lxC91"/>
+                            <constraint firstItem="lxPhoneArt" firstAttribute="leading" secondItem="lxRoot" secondAttribute="leading" id="lxC92"/>
+                            <constraint firstItem="lxPhoneArt" firstAttribute="trailing" secondItem="lxRoot" secondAttribute="trailing" id="lxC93"/>
+                            <constraint firstItem="lxPhoneArt" firstAttribute="bottom" secondItem="lxRoot" secondAttribute="bottom" id="lxC94"/>
+                            <!-- /cover -->
+                            <!-- landscape -->
+                            <constraint firstItem="lxSquare" firstAttribute="top" secondItem="lxRoot" secondAttribute="top" id="lxC172"/>
+                            <constraint firstItem="lxSquare" firstAttribute="height" constant="0" id="lxC173"/>
+                            <constraint firstItem="lxSquare" firstAttribute="leading" secondItem="lxRoot" secondAttribute="leading" id="lxC174"/>
+                            <constraint firstItem="lxSquare" firstAttribute="width" secondItem="lxRoot" secondAttribute="height" id="lxC175"/>
+                            <constraint firstItem="lxUpright" firstAttribute="top" secondItem="lxRoot" secondAttribute="top" id="lxC176"/>
+                            <constraint firstItem="lxUpright" firstAttribute="height" constant="0" id="lxC177"/>
+                            <constraint firstItem="lxUpright" firstAttribute="leading" secondItem="lxRoot" secondAttribute="trailing" id="lxC178"/>
+                            <constraint firstItem="lxUpright" firstAttribute="trailing" relation="greaterThanOrEqual" secondItem="lxSquare" secondAttribute="trailing" constant="0.01" id="lxC179"/>
+                            <constraint firstItem="lxUpright" firstAttribute="width" relation="greaterThanOrEqual" constant="0" id="lxC180"/>
+                            <constraint firstItem="lxUpright" firstAttribute="width" constant="0" priority="250" id="lxC181"/>
+                            <constraint firstItem="lxLandscapePush0" firstAttribute="top" secondItem="lxRoot" secondAttribute="top" id="lxC95"/>
+                            <constraint firstItem="lxLandscapePush0" firstAttribute="height" constant="0" id="lxC96"/>
+                            <constraint firstItem="lxLandscapePush0" firstAttribute="width" relation="lessThanOrEqual" secondItem="lxRoot" secondAttribute="width" id="lxC97"/>
+                            <constraint firstItem="lxLandscapePush0" firstAttribute="width" relation="greaterThanOrEqual" constant="0" id="lxC98"/>
+                            <constraint firstItem="lxLandscapePush0" firstAttribute="width" relation="greaterThanOrEqual" secondItem="lxUpright" secondAttribute="width" multiplier="4096" priority="999" id="lxC99"/>
+                            <constraint firstItem="lxLandscapePush0" firstAttribute="width" constant="0" priority="250" id="lxC100"/>
+                            <constraint firstItem="lxLandscapePush0" firstAttribute="leading" secondItem="lxRoot" secondAttribute="leading" id="lxC101"/>
+                            <constraint firstItem="lxLandscapeSum" firstAttribute="top" secondItem="lxRoot" secondAttribute="top" id="lxC102"/>
+                            <constraint firstItem="lxLandscapeSum" firstAttribute="height" constant="0" id="lxC103"/>
+                            <constraint firstItem="lxLandscapeSum" firstAttribute="leading" secondItem="lxRoot" secondAttribute="leading" id="lxC104"/>
+                            <constraint firstItem="lxLandscapeSum" firstAttribute="trailing" secondItem="lxLandscapePush0" secondAttribute="trailing" id="lxC105"/>
+                            <constraint firstItem="lxLandscapePushMore" firstAttribute="top" secondItem="lxRoot" secondAttribute="top" id="lxC106"/>
+                            <constraint firstItem="lxLandscapePushMore" firstAttribute="height" constant="0" id="lxC107"/>
+                            <constraint firstItem="lxLandscapePushMore" firstAttribute="width" relation="lessThanOrEqual" secondItem="lxRoot" secondAttribute="width" id="lxC108"/>
+                            <constraint firstItem="lxLandscapePushMore" firstAttribute="width" relation="greaterThanOrEqual" constant="0" id="lxC109"/>
+                            <constraint firstItem="lxLandscapePushMore" firstAttribute="width" relation="greaterThanOrEqual" secondItem="lxLandscapeSum" secondAttribute="width" multiplier="4096" priority="999" id="lxC110"/>
+                            <constraint firstItem="lxLandscapePushMore" firstAttribute="width" constant="0" priority="250" id="lxC111"/>
+                            <constraint firstItem="lxLandscapePushMore" firstAttribute="leading" secondItem="lxRoot" secondAttribute="leading" id="lxC112"/>
+                            <constraint firstItem="lxLandscapePushFull" firstAttribute="top" secondItem="lxRoot" secondAttribute="top" id="lxC113"/>
+                            <constraint firstItem="lxLandscapePushFull" firstAttribute="height" constant="0" id="lxC114"/>
+                            <constraint firstItem="lxLandscapePushFull" firstAttribute="width" relation="lessThanOrEqual" secondItem="lxRoot" secondAttribute="width" id="lxC115"/>
+                            <constraint firstItem="lxLandscapePushFull" firstAttribute="width" relation="greaterThanOrEqual" constant="0" id="lxC116"/>
+                            <constraint firstItem="lxLandscapePushFull" firstAttribute="width" relation="greaterThanOrEqual" secondItem="lxLandscapePushMore" secondAttribute="width" multiplier="4096" priority="999" id="lxC117"/>
+                            <constraint firstItem="lxLandscapePushFull" firstAttribute="width" constant="0" priority="250" id="lxC118"/>
+                            <constraint firstItem="lxLandscapePushFull" firstAttribute="leading" secondItem="lxRoot" secondAttribute="leading" id="lxC119"/>
+                            <constraint firstItem="lxLandscape" firstAttribute="top" secondItem="lxRoot" secondAttribute="top" id="lxC120"/>
+                            <constraint firstItem="lxLandscape" firstAttribute="bottom" secondItem="lxRoot" secondAttribute="bottom" id="lxC121"/>
+                            <constraint firstItem="lxLandscape" firstAttribute="trailing" secondItem="lxRoot" secondAttribute="trailing" id="lxC122"/>
+                            <constraint firstItem="lxLandscape" firstAttribute="leading" secondItem="lxLandscapePushFull" secondAttribute="trailing" id="lxC123"/>
+                            <constraint firstItem="lxLandscapeGround" firstAttribute="top" secondItem="lxRoot" secondAttribute="top" id="lxC124"/>
+                            <constraint firstItem="lxLandscapeGround" firstAttribute="leading" secondItem="lxRoot" secondAttribute="leading" id="lxC125"/>
+                            <constraint firstItem="lxLandscapeGround" firstAttribute="trailing" secondItem="lxRoot" secondAttribute="trailing" id="lxC126"/>
+                            <constraint firstItem="lxLandscapeGround" firstAttribute="bottom" secondItem="lxRoot" secondAttribute="bottom" id="lxC127"/>
+                            <constraint firstItem="lxLandscapeArt" firstAttribute="top" secondItem="lxRoot" secondAttribute="top" id="lxC128"/>
+                            <constraint firstItem="lxLandscapeArt" firstAttribute="leading" secondItem="lxRoot" secondAttribute="leading" id="lxC129"/>
+                            <constraint firstItem="lxLandscapeArt" firstAttribute="trailing" secondItem="lxRoot" secondAttribute="trailing" id="lxC130"/>
+                            <constraint firstItem="lxLandscapeArt" firstAttribute="bottom" secondItem="lxRoot" secondAttribute="bottom" id="lxC131"/>
+                            <!-- /landscape -->
+                        </constraints>
+                    </view>
+                </viewController>
+                <placeholder placeholderIdentifier="IBFirstResponder" id="lxResponder" userLabel="First Responder" sceneMemberID="firstResponder"/>
+            </objects>
+        </scene>
+    </scenes>
+    <resources>
+        <image name="LingXiaSplashGround" width="16" height="16"/>
+        <image name="LingXiaLaunchMark" width="80" height="80"/>
+        <!-- cover -->
+        <image name="LingXiaSplash" width="1024" height="2048"/>
+        <!-- /cover -->
+        <!-- landscape -->
+        <image name="LingXiaSplashLandscape" width="2048" height="1280"/>
+        <!-- /landscape -->
+    </resources>
+</document>

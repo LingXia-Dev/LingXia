@@ -10,14 +10,15 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
+import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.lingxia.app.Lingxia
 import com.lingxia.app.NativeApi
 
 /**
- * Runtime half of the launch screen: renders the cover — bundled, or the
- * hook's pick for this launch — as the app's very first frame, so the OS
- * splash (brand color + app icon) exits straight onto it and the launch
+ * Runtime half of the launch screen: renders the cover — the bundled art that
+ * suits the window, or the icon where none does — as the app's very first
+ * frame, so the OS splash (the plain ground) exits straight onto it and the launch
  * reads "tap the icon, see the cover". The runtime boots underneath the
  * cover, never in front of it: the bootstrap activity shows the cover as its
  * own content before initialization, and the home activity re-covers itself
@@ -27,13 +28,14 @@ import com.lingxia.app.NativeApi
  * so a broken page never leaves it stuck.
  *
  * Resources are looked up by the names the CLI generates
- * (`lingxia_splash_background` color, `lingxia_splash_image` drawable); when
+ * (`lingxia_splash_background` color, the drawables of [LaunchArt]); when
  * the color is absent, the normal activity theme remains the starting window
  * until home is ready. This fallback never marks a branded launch face or
  * introduces a minimum display duration.
  */
 internal object SplashOverlay {
     private const val TIMEOUT_MS = 6_000L
+    private const val HOME_GRACE_MS = 1_500L
     /// The campaign's fade-in and the face's lift. Both match iOS and Harmony
     /// to the millisecond: one launch experience, three renderers.
     private const val FADE_MS = 200L
@@ -54,7 +56,7 @@ internal object SplashOverlay {
     /** One launch face per process, shared by the bootstrap and home activities. */
     private var launchResolved = false
     private var launchBackground: Int? = null
-    private var launchCover: Drawable? = null
+    private var launchArt: LaunchArt? = null
 
     /** Whether the runtime has been told this launch has a face. */
     private var launchFaceMarked = false
@@ -64,6 +66,9 @@ internal object SplashOverlay {
 
     /** Exact campaign deadline; the visible counter is deliberately separate. */
     private var campaignDismiss: Runnable? = null
+
+    /** Bootstrap deadline in uptime. */
+    private var deadline = -1L
 
     /** The launch watchdog, held by reference so a campaign can call it off. */
     private var watchdog: Runnable? = null
@@ -79,8 +84,27 @@ internal object SplashOverlay {
 
     private var firstDrawHolds = 0
 
+    private fun remainingMs(): Long {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (deadline < 0) deadline = now + TIMEOUT_MS
+        return deadline - now
+    }
+
+    /**
+     * Whether system bar icons are dark, while the face owns what lies under the bars: from
+     * before it is attached until it lifts. Null leaves them to the page.
+     */
+    fun lightBars(context: Context): Boolean? {
+        if (launchArt == null) return null
+        if (overlay == null && (homeReadySeen || shownThisProcess)) return null
+        val id = context.resources.getIdentifier(
+            "lingxia_splash_light_bars", "bool", context.packageName
+        )
+        return if (id == 0) null else context.resources.getBoolean(id)
+    }
+
     /** Covers and theme-only launch windows both need a seamless activity handoff. */
-    fun launchActive(): Boolean = !homeReadySeen && (launchCover != null || firstDrawHolds > 0)
+    fun launchActive(): Boolean = !homeReadySeen && (launchArt != null || firstDrawHolds > 0)
 
     /** Queued for the moment the cover starts lifting. */
     private val onCoverGone = mutableListOf<() -> Unit>()
@@ -136,13 +160,15 @@ internal object SplashOverlay {
     fun attachBootstrap(activity: Activity): Boolean {
         resolveResources(activity)
         if (homeReadySeen) return false
-        val cover = launchCover
-        if (cover == null) {
+        remainingMs()
+        val art = launchArt
+        if (art == null) {
             holdFirstDraw(activity)
             return false
         }
-        val (view, _) = buildCoverView(activity, cover)
-        activity.setContentView(view)
+        // The home activity's window, so that both frames have one size and choose one face.
+        (activity as? AppCompatActivity)?.let { LxAppActivity.configureTransparentSystemBars(it) }
+        activity.setContentView(buildCoverView(activity, art))
         hookReveal(activity)
         android.util.Log.i("SplashOverlay", "bootstrap cover shown")
         return true
@@ -276,8 +302,8 @@ internal object SplashOverlay {
             return
         }
 
-        val cover = launchCover
-        if (cover == null) {
+        val art = launchArt
+        if (art == null) {
             if (launchBackground == null && !launchActive()) return
             // API 21/22 retains the theme's starting window; API 31+ retains
             // the system splash. Neither needs custom splash resources.
@@ -288,9 +314,10 @@ internal object SplashOverlay {
             return
         }
 
+        val remaining = remainingMs().coerceAtLeast(HOME_GRACE_MS)
         // The cover rides this activity's very first frame too, so the
         // handoff from the bootstrap activity underneath is invisible.
-        val (view, _) = buildCoverView(activity, cover)
+        val view = buildCoverView(activity, art)
         decor.addView(
             view,
             ViewGroup.LayoutParams(
@@ -304,7 +331,7 @@ internal object SplashOverlay {
         android.util.Log.i("SplashOverlay", "cover overlay shown")
         val watchdog = Runnable { dismiss(force = true) }
         this.watchdog = watchdog
-        mainHandler.postDelayed(watchdog, TIMEOUT_MS)
+        mainHandler.postDelayed(watchdog, remaining)
     }
 
     /** Runtime signal (via [LxApp.onHomeFirstReady]): home page rendered its first frame. */
@@ -319,27 +346,21 @@ internal object SplashOverlay {
      * own exit is the only transition onto it, so nothing may still be
      * fading when that reveal happens.
      */
-    private fun buildCoverView(activity: Activity, cover: Drawable): Pair<View, ImageView> {
-        val image = ImageView(activity).apply {
-            setImageDrawable(cover)
-            scaleType = ImageView.ScaleType.CENTER_CROP
-        }
-        val frame = CoverLayout(activity, takesFocus = false).apply {
+    private fun buildCoverView(activity: Activity, art: LaunchArt): View =
+        CoverLayout(activity, takesFocus = false).apply {
             launchBackground?.let { setBackgroundColor(it) }
             addView(
-                image,
+                LaunchFaceView(activity, art),
                 FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT
                 )
             )
         }
-        return frame to image
-    }
 
     /**
      * Resolve the launch face from resources alone, once per process: the
-     * background color and the bundled cover. Deliberately no native calls —
+     * background color and the bundled art. Deliberately no native calls —
      * this runs on the first-frame path, where every millisecond is the
      * system splash lingering on screen.
      */
@@ -348,7 +369,7 @@ internal object SplashOverlay {
         launchResolved = true
         launchBackground = resolveBackgroundColor(activity)
         if (launchBackground == null) return
-        launchCover = resolveBundledCover(activity)
+        launchArt = LaunchArt.find(activity)
     }
 
     /**
@@ -412,7 +433,7 @@ internal object SplashOverlay {
         firstDrawHolds += 1
         observer.addOnPreDrawListener(draw)
         content.addOnAttachStateChangeListener(attach)
-        mainHandler.postDelayed(timeout, TIMEOUT_MS)
+        mainHandler.postDelayed(timeout, remainingMs().coerceAtLeast(0))
     }
 
     /**
@@ -436,7 +457,10 @@ internal object SplashOverlay {
         .coerceAtLeast(0L)
 
     private fun dismiss(force: Boolean = false) {
-        val view = overlay ?: return
+        val view = overlay ?: run {
+            if (homeReadySeen && !lifting) releaseArt()
+            return
+        }
         if (!force) {
             // Hold until the cover has been on screen long enough — the
             // system splash may still be covering it, or has only just left.
@@ -472,6 +496,7 @@ internal object SplashOverlay {
             finished = true
             lifting = false
             (view.parent as? ViewGroup)?.removeView(view)
+            releaseArt()
             // A beat later, so the page beneath has composited and the restore
             // cannot be seen — via the main handler, never the removed view.
             val drain = Runnable {
@@ -496,6 +521,11 @@ internal object SplashOverlay {
         mainHandler.postDelayed({ finishDismiss() }, DISMISS_MS + 100L)
     }
 
+    private fun releaseArt() {
+        launchArt?.release()
+        launchArt = null
+    }
+
     /** The launch background, or null when this host configures no splash. */
     fun backgroundColor(context: Context): Int? = resolveBackgroundColor(context)
 
@@ -505,14 +535,6 @@ internal object SplashOverlay {
         )
         if (id == 0) return null
         return ContextCompat.getColor(context, id)
-    }
-
-    private fun resolveBundledCover(context: Context): Drawable? {
-        val id = context.resources.getIdentifier(
-            "lingxia_splash_image", "drawable", context.packageName
-        )
-        if (id == 0) return null
-        return ContextCompat.getDrawable(context, id)
     }
 }
 

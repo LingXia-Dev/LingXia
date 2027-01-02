@@ -104,6 +104,11 @@ impl Platform for HarmonyPlatform {
                     "[Harmony]".cyan()
                 );
             }
+        } else if crate::splash::clear_harmony_splash(&harmony_dir)? {
+            println!(
+                "{} Removed the Harmony splash start-window resources",
+                "[Harmony]".cyan()
+            );
         }
 
         println!(

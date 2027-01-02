@@ -9,7 +9,8 @@ import { LxAppContainer, RunOnFrame } from './LxAppContainer';
 import { HostOverlays } from './HostOverlays';
 import { HostPalette, floorColor } from './HostRole';
 import { CapsuleMenuBottomSheetComponent } from './CapsuleMenuBottomSheet';
-import { SplashResources } from './SplashOverlay';
+import { LaunchFace } from './LaunchFace';
+import { LaunchPicture, SplashResources } from './SplashOverlay';
 import { extractWebTag, pauseAllComponentsByAppId } from './WebViewBridge';
 import { openInitialHome, onLxappOpened, onLxappClosed, onLxappSheetPresented, getTabBar, TabBarItem, TabBarState, getCurrentLxapp, CurrentLxApp, onLxappEvent, UiEventType, splashMarkLaunchFace, gpuPagesCancelTouches } from 'liblingxia.so';
 import { AnimatorResult, window } from '@kit.ArkUI';
@@ -169,8 +170,8 @@ export struct LxAppNavigation {
   @State private splashOpacity: number = 1
   @State private splashScale: number = 1
   @State private splashBackground: number = 0xFFFFFFFF
-  @State private splashImage: image.PixelMap | null = null
-  @State private splashIsMark: boolean = false
+  @State private splashPicture: LaunchPicture | null = null
+  private splashFace: LaunchFace | null = null
   // Campaign: the host's own screen, handed the launch layer once the launch
   // face has done its job. Its own art, its own countdown, skippable.
   @State private campaignImage: image.PixelMap | null = null
@@ -1549,20 +1550,14 @@ export struct LxAppNavigation {
       // first renders (or the timeout), then fades.
       if (this.splashVisible) {
         Stack() {
-          if (this.splashImage && this.splashIsMark) {
-            // No launch art configured: the start window's own mark, unscaled
-            // and centered — pixel-identical to the frame it replaces.
-            Image(this.splashImage)
-              .width(this.getUIContext().px2vp(this.splashImage.getImageInfoSync().size.width))
-              .height(this.getUIContext().px2vp(this.splashImage.getImageInfoSync().size.height))
-              .objectFit(ImageFit.Contain)
-          } else if (this.splashImage) {
-            // The launch face: full bleed, opaque from the first frame — the
-            // start window's exit is the transition onto it.
-            Image(this.splashImage)
-              .width('100%')
-              .height('100%')
-              .objectFit(ImageFit.Cover)
+          // Opaque from the first frame — the start window's exit is the
+          // transition onto it.
+          if (this.splashPicture) {
+            Image(this.splashPicture.pixels)
+              .width(this.splashPicture.width > 0 ? this.splashPicture.width : '100%')
+              .height(this.splashPicture.height > 0 ? this.splashPicture.height : '100%')
+              .borderRadius(this.splashPicture.radius)
+              .objectFit(this.splashPicture.width > 0 ? ImageFit.Contain : ImageFit.Cover)
           }
           if (this.campaignImage) {
             // The campaign fades in over the launch face rather than cutting:
@@ -1605,6 +1600,8 @@ export struct LxAppNavigation {
         // `HitTestMode.Block` never lets the skip control see a touch either,
         // which makes a countdown the user cannot actually skip.
         .onClick(() => {})
+        // The window's first size, and a turn while the layer is up.
+        .onAreaChange(() => this.applySplashFace())
         .expandSafeArea([SafeAreaType.SYSTEM, SafeAreaType.CUTOUT], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
         .zIndex(20000)
       }
@@ -1729,11 +1726,9 @@ export struct LxAppNavigation {
       return;
     }
     this.splashBackground = background;
-    // The launch face is build-time art, and the only art that can be
-    // identical to the frame the start window already drew — so it is what
-    // this layer shows, full bleed and opaque in its very first frame. With
-    // no art configured the layer instead reproduces the start window
-    // exactly: the same mark, centered at its own pixels.
+    // The launch face is build-time art: nothing else can be identical to the
+    // frame the start window already drew. Where that frame was the ground
+    // alone, this one brings the face.
     //
     // The appearance is the platform's: resources here resolve out of the same
     // bucket the start window already resolved, which is what lets this frame
@@ -1742,14 +1737,27 @@ export struct LxAppNavigation {
     const dark: boolean =
       context.config?.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
     splashMarkLaunchFace(dark);
-    const cover: image.PixelMap | null = SplashResources.loadImage(context);
-    if (cover) {
-      this.splashImage = cover;
-      this.splashIsMark = false;
-    } else {
-      this.splashImage = SplashResources.loadMark(context);
-      this.splashIsMark = true;
+    this.applySplashFace();
+  }
+
+  /** Show the face that suits the window as it is now. */
+  private applySplashFace(): void {
+    if (this.plainBackground || SplashResources.homeReadySeen) {
+      return;
     }
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    let rect: window.Rect | undefined;
+    try {
+      rect = Lingxia.windowStage?.getMainWindowSync().getWindowProperties().windowRect;
+    } catch (error) {
+      hilog.warn(DOMAIN, TAG, `splash window size unavailable: ${error}`);
+    }
+    const face = SplashResources.faceFor(context, rect?.width ?? 0, rect?.height ?? 0, this.getUIContext().vp2px(1));
+    if (face === null || face === this.splashFace) {
+      return;
+    }
+    this.splashFace = face;
+    this.splashPicture = SplashResources.load(context, face, (px: number): number => this.getUIContext().px2vp(px));
   }
 
   /// Hand the launch layer to the host's campaign: same layer, new art, and a
@@ -1826,7 +1834,8 @@ export struct LxAppNavigation {
       curve: Curve.EaseOut,
       onFinish: () => {
         this.splashVisible = false;
-        this.splashImage = null;
+        this.splashPicture = null;
+        SplashResources.release();
         this.campaignImage = null;
       }
     }, () => {

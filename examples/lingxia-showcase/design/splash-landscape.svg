@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="1280" viewBox="0 0 2048 1280">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.35" y2="1">
+      <stop offset="0" stop-color="#1D242C"/>
+      <stop offset="0.55" stop-color="#171C22"/>
+      <stop offset="1" stop-color="#10151A"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.55">
+      <stop offset="0" stop-color="#14CF95" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#14CF95" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="2048" height="1280" fill="url(#bg)"/>
+  <rect width="2048" height="1280" fill="url(#glow)"/>
+
+  <!-- All words lie in the middle 920 px of the height and 1700 px of the
+       width, so a wide phone and a 4:3 tablet both show them whole. -->
+  <g transform="translate(1024 640) scale(3.6) translate(-50 -50)">
+    <path d="M 28.1 44 L 28.1 57.4 Q 28.1 67.6 38.3 67.6 L 61.7 67.6 Q 71.9 67.6 71.9 57.4 L 71.9 44"
+          fill="none" stroke="#F2F7F4" stroke-width="9.4" stroke-linecap="round"/>
+    <circle cx="50" cy="41.5" r="10" fill="#14CF95"/>
+  </g>
+
+  <text x="1024" y="862" text-anchor="middle"
+        font-family="PingFang SC, -apple-system, Helvetica Neue, sans-serif"
+        font-size="74" font-weight="600" letter-spacing="5" fill="#F2F7F4">LingXia</text>
+
+  <text x="1024" y="926" text-anchor="middle"
+        font-family="PingFang SC, -apple-system, Helvetica Neue, sans-serif"
+        font-size="29" letter-spacing="6.4" fill="#F2F7F4" fill-opacity="0.5">Cross-Platform App Runtime</text>
+
+  <text x="1024" y="1076" text-anchor="middle"
+        font-family="PingFang SC, -apple-system, Helvetica Neue, sans-serif"
+        font-size="23" letter-spacing="3.2" fill="#F2F7F4" fill-opacity="0.35">lingxia.app</text>
+</svg>

@@ -8,8 +8,8 @@ private let splashLog = OSLog(subsystem: "LingXia", category: "Splash")
 
 /// Runtime half of the launch screen: covers the screen from the home app's
 /// cold start until its page first renders, drawing the same composition the
-/// generated launch storyboard just handed over — the bundled art, filled, on
-/// the brand ground — so there is nothing to see at the handoff. Dismissed by
+/// generated launch storyboard just handed over — the bundled art that suits the
+/// window, else the icon, on the brand ground — so there is nothing to see at the handoff. Dismissed by
 /// the runtime's onHomeFirstReady signal, or handed to the host's campaign
 /// screen first, with a timeout fallback so a broken page never leaves it
 /// stuck.
@@ -19,8 +19,8 @@ private let splashLog = OSLog(subsystem: "LingXia", category: "Splash")
 /// right after startup, either of which would bury a plain subview overlay.
 ///
 /// Assets are looked up by the names the CLI generates
-/// (`LingXiaSplashBackground` color, `LingXiaSplash` cover,
-/// `LingXiaSplashMark` mark). Without them the window background stays until first draw.
+/// (`LingXiaSplashBackground` color, `LingXiaSplash` upright and
+/// `LingXiaSplashLandscape` landscape art, `LingXiaSplashMark` icon). Without them the window background stays until first draw.
 ///
 /// The art is one face in every appearance; the ground is its edge colour, or
 /// without art the host theme's canvas for the appearance the OS frame drew.
@@ -79,39 +79,16 @@ enum LingXiaSplashOverlay {
 
         let host = UIViewController()
         host.view.backgroundColor = background ?? window.backgroundColor ?? .systemBackground
-        let coverImage = plainBackground ? nil : resolveCover()
-        if let coverImage {
-            // The launch face: full bleed, fully opaque from the very first
-            // frame — the launch frame's handoff is the only transition onto
-            // it. Any fade here would cross-blend the art with what sits
-            // beneath, a beat the other platforms never show. Build-time art,
-            // deliberately: nothing chosen at runtime can match a frame the OS
-            // composed before this process existed.
-            let cover = UIImageView(image: coverImage)
-            cover.frame = host.view.bounds
-            cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-            cover.contentMode = .scaleAspectFill
-            cover.clipsToBounds = true
-            host.view.addSubview(cover)
-        } else if !plainBackground, let mark = resolveMark() {
-            // No cover configured: reproduce the launch frame's own
-            // composition — brand color plus the centered mark — so the only
-            // transition the user ever sees is into the home page. The
-            // catalog ships the mark as a 3x entry, so the frame draws it at
-            // pixels/3 points; match that, not the screen scale.
-            let size = CGSize(width: mark.size.width / 3, height: mark.size.height / 3)
-            let view = UIImageView(image: mark)
-            view.frame = CGRect(
-                x: (host.view.bounds.width - size.width) / 2,
-                y: (host.view.bounds.height - size.height) / 2,
-                width: size.width,
-                height: size.height
-            )
-            view.autoresizingMask = [
-                .flexibleLeftMargin, .flexibleRightMargin,
-                .flexibleTopMargin, .flexibleBottomMargin,
-            ]
-            host.view.addSubview(view)
+        if !plainBackground {
+            // The launch face, fully opaque from the very first frame — the
+            // launch frame's handoff is the only transition onto it. Any fade
+            // here would cross-blend the art with what sits beneath, a beat
+            // the other platforms never show. Build-time art, deliberately:
+            // nothing chosen at runtime can match a frame the OS composed
+            // before this process existed.
+            let face = LaunchFaceView(frame: host.view.bounds)
+            face.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            host.view.addSubview(face)
         }
 
         let splash = UIWindow(windowScene: scene)
@@ -122,8 +99,7 @@ enum LingXiaSplashOverlay {
         splashWindow = splash
         shownThisProcess = true
         shownAt = CFAbsoluteTimeGetCurrent()
-        os_log("splash shown (art: %{public}@)", log: splashLog, type: .info,
-               coverImage == nil ? "none" : "bundled")
+        os_log("splash shown", log: splashLog, type: .info)
 
         DispatchQueue.main.asyncAfter(deadline: .now() + timeoutSeconds) {
             // A campaign is on screen with a countdown of its own; the
@@ -226,24 +202,6 @@ enum LingXiaSplashOverlay {
         )
     }
 
-    /// Plain bundle resources, deliberately not the catalog: `actool` is an
-    /// external tool that can fail and leave the compiled catalog out of the
-    /// app, and the overlay must not lose its images when it does.
-    private static func bundleImage(_ name: String) -> UIImage? {
-        guard let url = Bundle.main.url(forResource: name, withExtension: "png") else {
-            return nil
-        }
-        return UIImage(contentsOfFile: url.path)
-    }
-
-    private static func resolveCover() -> UIImage? {
-        bundleImage("LingXiaSplash")
-    }
-
-    private static func resolveMark() -> UIImage? {
-        bundleImage("LingXiaSplashMark")
-    }
-
     /// The ground from Info.plist (the art's edge, else the host theme's
     /// canvas, light and dark), else the asset-catalog colour.
     /// Dynamic, so it is the ground the OS launch frame drew in this appearance.
@@ -256,6 +214,69 @@ enum LingXiaSplashOverlay {
             return UIColor { traits in traits.userInterfaceStyle == .dark ? dark : light }
         }
         return UIColor(named: "LingXiaSplashBackground")
+    }
+}
+
+/// The bundled art that suits the view's size, else the icon. Chooses again when
+/// the window turns.
+@MainActor
+private final class LaunchFaceView: UIView {
+    private let upright = LaunchFaceView.bundleImage("LingXiaSplash")
+    private let landscape = LaunchFaceView.bundleImage("LingXiaSplashLandscape")
+    private let picture = UIImageView()
+    private var face: LaunchFace?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        picture.clipsToBounds = true
+        addSubview(picture)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { nil }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard bounds.width > 0, bounds.height > 0 else { return }
+        let scale = max(traitCollection.displayScale, 1)
+        let next = LaunchFace.choose(
+            width: Int((bounds.width * scale).rounded()),
+            height: Int((bounds.height * scale).rounded()),
+            scale: scale,
+            image: upright.map { (width: Int($0.size.width), height: Int($0.size.height)) },
+            hasLandscape: landscape != nil
+        )
+        if next != face {
+            face = next
+            picture.contentMode = next == .icon ? .scaleAspectFit : .scaleAspectFill
+            picture.image = switch next {
+            case .image: upright
+            case .landscape: landscape
+            case .icon: Self.bundleImage("LingXiaSplashMark")
+            }
+        }
+        guard next == .icon, let icon = picture.image else {
+            picture.frame = bounds
+            return
+        }
+        // Three pixels to a point, as the launch storyboard draws it.
+        let size = CGSize(width: icon.size.width / 3, height: icon.size.height / 3)
+        picture.frame = CGRect(
+            x: (bounds.width - size.width) / 2,
+            y: (bounds.height - size.height) / 2,
+            width: size.width,
+            height: size.height
+        )
+    }
+
+    /// Plain bundle resources, deliberately not the catalog: `actool` is an
+    /// external tool that can fail and leave the compiled catalog out of the
+    /// app, and the overlay must not lose its images when it does.
+    private static func bundleImage(_ name: String) -> UIImage? {
+        guard let url = Bundle.main.url(forResource: name, withExtension: "png") else {
+            return nil
+        }
+        return UIImage(contentsOfFile: url.path)
     }
 }
 

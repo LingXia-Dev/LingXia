@@ -297,7 +297,7 @@ class LxAppActivity : AppCompatActivity() {
 
             val darkTheme = (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
                 Configuration.UI_MODE_NIGHT_YES
-            val lightGlyphs = lightStatusBarIcons ?: darkTheme
+            val lightGlyphs = lightStatusBarIcons ?: SplashOverlay.lightBars(activity)?.not() ?: darkTheme
             WindowCompat.getInsetsController(activity.window, activity.window.decorView).apply {
                 // isAppearanceLight* == true means "bar over a LIGHT background",
                 // i.e. dark glyphs — the inverse of light icons.
@@ -492,7 +492,9 @@ class LxAppActivity : AppCompatActivity() {
         setContentView(rootContainer)
         mainPane.observeGpuChromeInsets()
         // Cover the home cold start until its page first renders (or times out).
+        val launchBars = SplashOverlay.lightBars(this) != null
         SplashOverlay.attachIfNeeded(this, appId)
+        if (launchBars) mainPane.holdBarGlyphs()
 
         // After the cover, so the canvas can take the launch background while
         // one is on screen.

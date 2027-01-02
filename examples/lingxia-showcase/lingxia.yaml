@@ -118,4 +118,5 @@ appLinks:
 
 splash:
   image: design/splash.png
+  landscapeImage: design/splash-landscape.png
   mark: design/splash-mark.png
