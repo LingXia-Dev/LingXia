@@ -129,8 +129,8 @@ that shows neither the dialog gone nor still the app's is `ambiguous`.
 
 See `dev-session.md`, "Dialog operator". A stop during a start wins: what the
 start produced is stopped. `doctor` never starts anything. The operator needs
-the phone on USB, read from `adb devices -l` (a `usb:` field); doctor and the
-backend use the same reading.
+the phone on USB, read from `adb devices -l` (a `usb:` field, or the bare port
+of a newer adb); doctor and the backend use the same reading.
 
 ## HarmonyOS
 
