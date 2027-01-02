@@ -2539,6 +2539,8 @@ impl PageInstance {
             });
         }
         self.push_text_scale_limit();
+        // The first run already words the page: text a View keeps from it is never translated again.
+        self.push_display_language();
         // A new View starts unpinned and floats over nothing.
         if self.appearance_pin().is_some() {
             self.push_appearance_pin();
