@@ -1,4 +1,5 @@
 import { expect, test } from '@lingxia/test';
+import { surface } from './harmony-screen';
 import { openUnderTabs } from './open-demo';
 import { harmonyDevice, type HarmonyNode } from '@lingxia/test/showcase/helpers/harmony-device.js';
 
@@ -21,14 +22,16 @@ test('the nav bar takes the GPU page palette in light and in dark', {
   // The View tab titles its bar after the group it shows.
   const shown = (await app.info()).navigationBar?.title ?? '';
   const colours = async () => {
-    const layout = await device.nodes();
+    const { layout, left, top, scale } = await surface(t);
     const title = layout.filter(node => node.text === shown).sort((a, b) => a.bounds[1] - b.bounds[1])[0];
-    // The Dialog card's status line: its row just past the words is the card's own surface.
-    const card = layout.find(node => node.text === 'Last: none');
-    if (!title || !card) throw new Error('no nav title or dialog card on screen');
-    const width = Math.max(...layout.map(node => node.bounds[2]));
-    const [nav, surface] = await device.pixels([[Math.round(width * 0.1), centre(title)[1]], [card.bounds[2] + 40, centre(card)[1]]]);
-    return { nav, surface };
+    if (!title) throw new Error('no nav title on screen');
+    const card = await app.view.testId('lab-dialog-demo').boundingBox();
+    // The status text can span the row. Sample inside the card's trailing padding.
+    const [nav, own] = await device.pixels([
+      [Math.round(left + (card.x + card.width / 4) * scale), centre(title)[1]],
+      [Math.round(left + (card.x + card.width - 9) * scale), Math.round(top + (card.y + card.height / 2) * scale)],
+    ]);
+    return { nav, surface: own };
   };
   try {
     for (const scheme of ['dark', 'light'] as const) {

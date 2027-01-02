@@ -7,11 +7,12 @@ test('a popover opens beside its button, flips sides, and falls back under a wid
   const view = t.app.view;
   const note = view.testId('lab-beside-note');
   const state = view.testId('lab-beside-state');
-  const screen = await view.viewport();
+  const screen = (await t.app.metrics()).contentArea?.area;
+  if (!screen) throw new Error('no unobscured page area');
   const near = (a: number, b: number) => Math.abs(a - b) <= 1.5;
-  // Level with its button; beside one at the bottom edge it is pushed up to stay on screen, still beside it.
-  const level = (anchor: { y: number }, box: { y: number; height: number }) => near(box.y, anchor.y)
-    || (box.y < anchor.y && box.y + box.height > anchor.y && box.y + box.height <= screen.top + screen.height - 8 + 1.5);
+  // A button can scroll below the safe bottom while its note stays clear of it.
+  const level = (anchor: { y: number }, box: { y: number; height: number }) =>
+    near(box.y, Math.max(screen.top + 8, Math.min(anchor.y, screen.top + screen.height - 8 - box.height)));
 
   // Where the note belongs follows the room around the button: a wide window has room a phone does not.
   const placed = async (id: string) => {

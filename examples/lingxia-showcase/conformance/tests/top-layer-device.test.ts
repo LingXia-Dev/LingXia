@@ -1,4 +1,7 @@
 import { expect, test } from '@lingxia/test';
+import { surface, tabCells } from './harmony-screen';
+import { videoWindow } from './video-window';
+import { pressBar } from './press';
 import { openDemo, openUnderTabs } from './open-demo';
 import { harmonyDevice, type HarmonyNode } from '@lingxia/test/showcase/helpers/harmony-device.js';
 
@@ -78,26 +81,48 @@ test('a finger on the covered tab bar strip in full screen stays with the video'
 }, async (t) => {
   const view = t.app.view;
   const device = harmonyDevice(t);
+  const window = await videoWindow(t);
+  const inline = await view.viewport();
+  const tabs = await t.waitFor(() => tabCells(t), {
+    until: cells => cells.some(cell => cell.selected) && cells.some(cell => !cell.selected),
+  });
   await view.testId('lab-video-player-controls-fullscreen').click();
   const layer = view.testId('lab-video-player-controls-fullscreen-view');
   await expect(layer).toBeVisible();
-  // A landscape picture turns the window.
-  await expect.poll(async () => { const area = await view.viewport(); return area.width > area.height; }, { timeout: 5_000 }).toBe(true);
-  await new Promise<void>(resolve => setTimeout(() => resolve(), 500));
-  // The tab bar steps aside while the video holds the window; a finger along the strip it held
-  // reaches the video, never a tab.
-  const labels = ['Home', '首页', 'API', '接口', 'View Lab', '实验室', 'Perf', '性能', 'ToDo', '待办'];
-  const nodes = await device.nodes();
-  expect(nodes.filter(node => labels.includes(node.text)), 'no tab item under the video').toEqual([]);
-  const right = Math.max(...nodes.map(node => node.bounds[2]));
-  const bottom = Math.max(...nodes.map(node => node.bounds[3]));
-  for (const share of [0.15, 0.38, 0.62, 0.85]) {
-    await device.click(Math.round(right * share), Math.round(bottom - 40));
-    await new Promise<void>(resolve => setTimeout(() => resolve(), 400));
+  await window.check(window.full(true));
+  await expect.poll(() => tabCells(t)).toEqual([]);
+
+  const { layout, left, top, scale } = await surface(t);
+  const labels = tabs.map(tab => tab.label).filter(Boolean);
+  expect(layout.filter(n => labels.includes(n.text) || labels.includes(n.description)), 'no tab under the video').toEqual([]);
+  const full = await view.viewport();
+  const controls: Awaited<ReturnType<typeof layer.touchTarget>>[] = [];
+  for (const part of ['play', 'scrub', 'settings', 'mute', 'fullscreen', 'close', 'start', 'retry']) {
+    const control = view.testId('lab-video-player-controls-full-' + part);
+    if ((part === 'start' || part === 'retry') && !(await control.count())) continue;
+    controls.push(await control.touchTarget());
   }
-  expect((await t.app.nav.current()).name).toBe('view');
-  await expect(layer).toBeVisible();
-  await view.testId('lab-video-player-controls-full-fullscreen').click();
+  // Only a phone turns, carrying its centred strip to the new bottom edge.
+  // Probe every other tab, lower in its cell if the scrubber overlaps the centre.
+  let tapped = 0;
+  for (const { selected, bounds: [x, y, w, h], label } of tabs) {
+    if (selected || w <= 0 || h <= 0) continue;
+    const point = [0.5, 0.75].map(fraction => ({
+      x: x + w / 2 + (full.width - inline.width) / 2,
+      y: y + h * fraction + full.height - inline.height,
+    })).find(({ x, y }) => x > 0 && x < full.width && y > 0 && y < full.height && !controls.some(box =>
+      x >= box.x - 1 && x <= box.x + box.width + 1 && y >= box.y - 1 && y <= box.y + box.height + 1));
+    if (!point) continue;
+    await device.click(Math.round(left + point.x * scale), Math.round(top + point.y * scale));
+    tapped++;
+    await new Promise<void>(resolve => setTimeout(resolve, 400));
+    expect((await t.app.nav.current()).name, `tap over ${label}`).toBe('view');
+    await expect(layer).toBeVisible();
+    await expect(view.testId('lab-video-player-controls-full-menu')).not.toBeAttached();
+  }
+  expect(tapped, 'unselected tabs clear of the player controls').toBeGreaterThan(0);
+  await pressBar(view, 'lab-video-player', 'fullscreen');
   await expect(layer).not.toBeAttached();
-  await expect.poll(async () => { const area = await view.viewport(); return area.height > area.width; }, { timeout: 5_000 }).toBe(true);
+  await window.check(window.inline);
+  await expect.poll(async () => (await tabCells(t)).length).toBe(tabs.length);
 });

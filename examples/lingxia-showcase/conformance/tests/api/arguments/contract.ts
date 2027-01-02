@@ -14,6 +14,8 @@ export const NS = '{ns}';
 const ARGUMENT_STAGE = new Set(['E_INVALID_ARG', 'E_ABORT']);
 
 export interface RowOptions {
+  /** Allow more time on displays whose shorter side is at least 600 logical pixels. */
+  readonly largeDisplaySettleMs?: number;
   /** Read (or call, when a method) this member off the result and settle it too. */
   readonly then?: string;
   /** Run this `lx` member instead of the table's, to set up state for later rows. */
@@ -49,6 +51,7 @@ interface Call {
   readonly api: string;
   readonly args: readonly JsonValue[];
   readonly then: string | null;
+  readonly settleMs: number;
 }
 
 /**
@@ -69,15 +72,23 @@ export function argumentContracts(table: Readonly<Record<string, ApiContract | r
         throw new Error(`lx.${api} is refuse-only: an 'ok' row would act`);
       }
       const { app, namespace } = bindFixture(t, id);
+      const largeDisplay = contract.rows.some(([, , , options]) => options?.largeDisplaySettleMs !== undefined)
+        && await app.logic.eval(({ lx }) => {
+          const { width, height } = lx.device.screen.get();
+          return Math.min(width, height) >= 600;
+        });
       const calls: Call[] = contract.rows.map(([label, args, , options]) => ({
         label, api: options?.via ?? api, args, then: options?.then ?? null,
+        settleMs: largeDisplay ? options?.largeDisplaySettleMs ?? 3_000 : 3_000,
       }));
       const cleanup: Call[] = (contract.cleanup ?? []).map(([cleanupApi, args]) => ({
-        label: 'cleanup', api: cleanupApi, args, then: null,
+        label: 'cleanup', api: cleanupApi, args, then: null, settleMs: 3_000,
       }));
+      const longest = Math.max(...calls.map(c => c.settleMs));
+      const timeout = longest > 3_000 ? longest + 5_000 : undefined;
       // Strict dialogs: a regression that accepts a bad dialog call fails here instead of drawing.
       const run = await app.dialogs.withAnswerMode({ modals: 'strict', actionSheets: 'strict' }, () =>
-        app.logic.eval(async ({ lx }, calls, cleanup, namespace, feature) => {
+        app.logic.eval({ timeout }, async ({ lx }, calls, cleanup, namespace, feature) => {
           const live = (value: unknown): unknown => {
             if (typeof value === 'string') return value.split('{ns}').join(namespace);
             if (Array.isArray(value)) return value.map(live);
@@ -96,11 +107,11 @@ export function argumentContracts(table: Readonly<Record<string, ApiContract | r
             return value;
           };
           // A call that neither settles nor throws has started acting (a picker, a dialog).
-          const settle = async (value: unknown): Promise<unknown> => {
+          const settle = async (value: unknown, timeout = 3_000): Promise<unknown> => {
             if (!value || typeof (value as { then?: unknown }).then !== 'function') return value;
             let timer: ReturnType<typeof setTimeout> | undefined;
             const pending = new Promise((_, reject) => {
-              timer = setTimeout(() => reject({ code: 'PENDING' }), 3_000);
+              timer = setTimeout(() => reject({ code: 'PENDING' }), timeout);
             });
             try {
               return await Promise.race([value, pending]);
@@ -125,7 +136,7 @@ export function argumentContracts(table: Readonly<Record<string, ApiContract | r
           };
           const supported = feature === null || lx.supports(feature as never);
           const call = async (item: unknown) => {
-            const { api, args, then } = item as { api: string; args: unknown[]; then: string | null };
+            const { api, args, then, settleMs } = item as Call;
             try {
               const path = api.split('.');
               let owner: unknown = lx;
@@ -133,7 +144,7 @@ export function argumentContracts(table: Readonly<Record<string, ApiContract | r
               const fn = (owner as Record<string, (...values: unknown[]) => unknown> | undefined)?.[path[path.length - 1]];
               // Optional namespaces are only injected where the host has the feature.
               if (typeof fn !== 'function') return 'ABSENT';
-              let value = await settle(fn.apply(owner, live(args) as unknown[]));
+              let value = await settle(fn.apply(owner, live(args) as unknown[]), settleMs);
               if (then !== null) {
                 const member = (value as Record<string, unknown>)[then];
                 value = await settle(typeof member === 'function' ? (member as () => unknown).call(value) : member);

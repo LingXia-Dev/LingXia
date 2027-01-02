@@ -1,4 +1,5 @@
 import { expect, test, type Fixture } from '@lingxia/test';
+import { surface as pageSurface, settledBox, typeLetter } from './harmony-screen';
 import { openDemo, rootOf } from './open-demo';
 import { harmonyDevice } from '@lingxia/test/showcase/helpers/harmony-device.js';
 
@@ -57,44 +58,35 @@ test('a focused editor scrolled off screen keeps focus and the keyboard, and typ
   const device = harmonyDevice(t);
   const notes = view.testId('lab-controls-notes');
   await notes.fill('');
-  const surface = (await device.nodes()).filter(node => node.type === 'XComponent')
-    .reduce((a, b) => ((b.bounds[2] - b.bounds[0]) * (b.bounds[3] - b.bounds[1]) > (a.bounds[2] - a.bounds[0]) * (a.bounds[3] - a.bounds[1]) ? b : a));
-  const scale = (surface.bounds[2] - surface.bounds[0]) / (await view.viewport()).width;
-  // The layout dump clips the surface under the status bar; the page draws from its bottom edge up.
-  const top = surface.bounds[3] - (await view.viewport()).height * scale;
-  const screen = (x: number, y: number) => [Math.round(surface.bounds[0] + x * scale), Math.round(top + y * scale)] as const;
-  // A finger brings the editor on screen, then a tap focuses it and raises the keyboard.
-  const area = await view.viewport();
-  for (let swipe = 0; swipe < 6; swipe++) {
-    const at = await notes.boundingBox();
-    if (at.y + at.height <= area.top + area.height - 40) break;
-    const [x, y1] = screen(area.left + area.width / 2, area.top + area.height - 40);
-    const [, y2] = screen(0, area.top + area.height / 2);
-    await device.swipe({ x1: x, y1, x2: x, y2, velocity: 600 });
-  }
-  const box = await notes.boundingBox();
+  const { left, top, scale } = await pageSurface(t);
+  const screen = (x: number, y: number) => [Math.round(left + x * scale), Math.round(top + y * scale)] as const;
+  await notes.scrollIntoView();
+  const box = await settledBox(t, notes);
   await device.click(...screen(box.x + box.width / 2, box.y + box.height / 2));
   await expect(notes).toBeFocused();
   const page = view.testId(rootOf('controls'));
   await expect.poll(async () => Number(await page.getAttribute('data-keyboard'))).toBeGreaterThan(0);
-  // Finger swipes up until the editor leaves the top of the screen.
+  // The viewport extends behind the keyboard. Start in the scroller's exposed margin.
+  const area = await view.viewport();
+  const content = (await t.app.metrics()).contentArea?.area;
+  if (!content) throw new Error('no unobscured page area');
   for (let swipe = 0; swipe < 6; swipe++) {
     const at = await notes.boundingBox().catch(() => null);
-    if (!at || at.y + at.height <= area.top) break;
-    const [x, y1] = screen(area.left + area.width / 2, area.top + Math.min(area.height - 40, 400));
-    const [, y2] = screen(0, area.top + 40);
+    if (!at || at.y + at.height <= content.top) break;
+    const keyboard = Number(await page.getAttribute('data-keyboard'));
+    const bottom = Math.min(content.top + content.height, area.top + area.height - keyboard);
+    const [x, y1] = screen(content.left + 28, bottom - 24);
+    const [, y2] = screen(0, content.top + 16);
     await device.swipe({ x1: x, y1, x2: x, y2, velocity: 1500 });
   }
   await expect(notes).not.toBeInViewport();
+  await expect(view.testId('lab-controls-values')).toHaveAttribute('data-state', /notes=0$/);
   await expect(notes).toBeFocused();
   expect(Number(await page.getAttribute('data-keyboard'))).toBeGreaterThan(0);
-  // Injected key events bypass the system keyboard's editor binding, so a finger taps its Q key
-  // (left end of the top letter row on the Huawei keyboard). In pinyin mode the tap only starts a
-  // composition, so the keyboard must be in Latin mode.
-  const keyboard = Number(await page.getAttribute('data-keyboard'));
-  const bottom = Math.max(...(await device.nodes()).map(node => node.bounds[3]));
-  await device.click(Math.round(surface.bounds[0] + (surface.bounds[2] - surface.bounds[0]) * 0.06), Math.round(bottom - keyboard * scale * 0.75));
-  await expect(view.testId('lab-controls-values')).toHaveAttribute('data-state', /notes=1$/);
+  // A tap on a letter exercises the keyboard's editor binding.
+  await typeLetter(t, 0, Number(await page.getAttribute('data-keyboard')),
+    async () => /^q$/i.test(await notes.inputValue()));
+  await expect(notes).toHaveValue(/^q$/i);
   await expect(notes).toBeInViewport({ timeout: 3_000 });
 });
 

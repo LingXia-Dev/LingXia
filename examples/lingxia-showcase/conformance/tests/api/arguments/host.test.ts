@@ -64,7 +64,8 @@ argumentContracts({
   'control.screenshot': [
     ['options not object', ['x'], 'E_INVALID_ARG'],
     ['window id not a window', [{ windowId: 'x' }], 'E_INVALID_ARG'],
-    ['current window', [], 'ok'],
+    // A large window needs a full capture, composite and downsample in a debug host.
+    ['current window', [], 'ok', { largeDisplaySettleMs: 20_000 }],
   ],
   'control.preferences.appearance.set': { refuseOnly: true, rows: preferenceSetRows('purple') },
   'control.preferences.contrast.set': { refuseOnly: true, rows: preferenceSetRows('max') },

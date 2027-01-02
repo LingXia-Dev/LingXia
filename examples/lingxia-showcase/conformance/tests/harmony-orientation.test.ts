@@ -10,8 +10,7 @@ test('Harmony releases the landscape request after swiping back to an auto page'
 }, async t => {
   const { app } = t;
   const device = harmonyDevice(t);
-  // The Showcase host declares auto_rotation_restricted. A portrait lock would
-  // leave the same viewport shape on an upright phone after going back.
+  // The requested mode distinguishes auto from a lock of the same shape.
   const autoRotationRestricted = 8;
   const landscape = 2;
   const wide = async () => {
@@ -19,7 +18,7 @@ test('Harmony releases the landscape request after swiping back to an auto page'
     return width > height;
   };
   await expect(app.view.testId('nav-lab')).toBeVisible();
-  await expect.poll(wide).toBe(false);
+  const startedWide = await wide();
   await expect.poll(device.requestedOrientation).toBe(autoRotationRestricted);
   await app.nav.go({ page: 'wifi' });
   await waitForCurrentPage(app, 'wifi');
@@ -28,7 +27,7 @@ test('Harmony releases the landscape request after swiping back to an auto page'
   await expect(app.view.testId('wifi-current')).toBeVisible();
   await t.step('gesture.swipe back', () => device.edgeBack());
   await waitForCurrentPage(app, 'nav-lab');
-  await expect.poll(wide, { timeout: 20_000 }).toBe(false);
+  await expect.poll(wide, { timeout: 20_000 }).toBe(startedWide);
   await expect.poll(device.requestedOrientation).toBe(autoRotationRestricted);
   await expect(app.view.testId('nav-lab')).toBeVisible();
 });
