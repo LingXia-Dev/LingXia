@@ -16,6 +16,12 @@ final class AutomationPressTests: XCTestCase {
         XCTAssertFalse(try press(number: 0).isInjected)
     }
 
+    func testAWebViewTakesAutomationsFirstPress() throws {
+        let view = InputReportingWebView(frame: NSRect(x: 0, y: 0, width: 100, height: 100))
+        XCTAssertTrue(view.acceptsFirstMouse(for: try press(number: NSEvent.injectedNumber)))
+        XCTAssertFalse(view.acceptsFirstMouse(for: try press(number: 0)))
+    }
+
     /// The Rust side writes the number and the SDK reads it.
     func testTheNumberIsTheOneAutomationWrites() throws {
         let root = URL(fileURLWithPath: #filePath)

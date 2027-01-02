@@ -42,6 +42,12 @@ class InputReportingWebView: WKWebView {
         NotificationCenter.default.post(name: Self.movedToWindow, object: self)
     }
 
+    /// AppKit drops the first press in a window that is not key. Automation's reaches the page
+    /// without bringing the app in front.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        event?.isInjected == true || super.acceptsFirstMouse(for: event)
+    }
+
     override func mouseDown(with event: NSEvent) {
         personActed()
         super.mouseDown(with: event)
