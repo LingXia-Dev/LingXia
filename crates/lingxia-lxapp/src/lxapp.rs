@@ -9461,12 +9461,14 @@ mod manifest_reload_tests {
             page.attach_gpu_view(endpoint.clone()).unwrap();
             // The created View already holds its module: the cold open does not reload it.
             page.reload_view().unwrap();
-            // Attaching hands the View its text-scale limit and the host's contrast; nothing else.
+            // Attaching hands the View its text-scale limit, its language and the host's contrast;
+            // nothing else.
             let calls = std::mem::take(&mut *endpoint.0.lock().unwrap());
             assert!(
-                calls.len() == 2
+                calls.len() == 3
                     && calls[0].starts_with("TextScaleLimit")
-                    && calls[1].starts_with("Contrast"),
+                    && calls[1].starts_with("DisplayLanguage")
+                    && calls[2].starts_with("Contrast"),
                 "{calls:?}"
             );
             assert!(page.has_live_view());
