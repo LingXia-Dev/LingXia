@@ -1043,22 +1043,10 @@ pub(crate) fn console(token: Token, level: log::Level, message: &str) {
     }
 }
 
-/// A full-screen video on page `token` locks the window to its shape, or (`None`) gives the
-/// window back to the page's own orientation. The lock lives on the page, so the host's
-/// own reapplies (page switches, resume) keep it while that page shows.
+/// Remember the full-screen picture's shape until the video goes inline (`None`).
 pub(crate) fn video_orientation(token: Token, orientation: Option<lxapp::PageOrientation>) {
-    use lingxia_platform::traits::prelude::*;
-    let Some(page) = page_of(token) else {
-        return;
-    };
-    if !page.set_presentation_orientation(orientation) {
-        return;
-    }
-    let Some(app) = lxapp::try_get(&page.appid()) else {
-        return;
-    };
-    if let Err(error) = app.platform.update_orientation_ui(app.appid.clone()) {
-        log::warn!("full-screen orientation: {error}");
+    if let Some(page) = page_of(token) {
+        page.set_presentation_orientation(orientation);
     }
 }
 

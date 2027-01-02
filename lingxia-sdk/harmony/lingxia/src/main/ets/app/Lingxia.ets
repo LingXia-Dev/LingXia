@@ -443,24 +443,23 @@ export class Lingxia {
    * state is host-scope; the page path that drives the choice comes from the
    * active LxApp.
    */
-  public static updateOrientationUI(appId: string, pathOverride?: string): boolean {
+  public static updateOrientationUI(appId: string, pathOverride?: string, displayChanged: boolean = false): boolean {
     if (!Lingxia.windowStage) {
       hilog.warn(DOMAIN, TAG, `updateOrientationUI skipped: windowStage unavailable (${appId})`);
       return false;
     }
 
-    let path: string = '';
-    if (pathOverride && pathOverride.length > 0) {
-      path = pathOverride;
-    } else {
-      try {
-        const current: CurrentLxApp = getCurrentLxapp();
-        if (current && current.appid === appId) {
-          path = current.path;
-        }
-      } catch (error) {
-        hilog.warn(DOMAIN, TAG, `updateOrientationUI getCurrentLxapp failed: ${error}`);
+    let path: string;
+    try {
+      // A delayed page show or a video going inline can arrive after another app took over.
+      const current: CurrentLxApp = getCurrentLxapp();
+      if (!current || current.appid !== appId) {
+        return true;
       }
+      path = pathOverride || current.path;
+    } catch (error) {
+      hilog.warn(DOMAIN, TAG, `updateOrientationUI getCurrentLxapp failed: ${error}`);
+      return false;
     }
 
     const orientation: number = getPageOrientation(appId, path);
@@ -476,6 +475,16 @@ export class Lingxia {
       if (!mainWindow) {
         hilog.warn(DOMAIN, TAG, `updateOrientationUI skipped: mainWindow unavailable (${appId})`);
         return false;
+      }
+      // An overlay frees the window on its own, so a lock asked for again is applied again.
+      const free: window.Orientation = Lingxia.hostOrientation();
+      if ((displayChanged || (!pathOverride && targetOrientation === free)) && Lingxia.releaseListener === null &&
+        targetOrientation === (Lingxia.appliedOrientation ?? free)) {
+        return true;
+      }
+      if (displayChanged) {
+        // A fold releases the lock directly. The old shape belonged to another display.
+        Lingxia.freeShape = null;
       }
       Lingxia.applyOrientation(mainWindow, targetOrientation);
       return true;

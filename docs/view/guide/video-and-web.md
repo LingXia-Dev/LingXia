@@ -110,6 +110,8 @@ Where the processor draws the page, a video fails with `E_NOT_SUPPORTED`; Androi
 `player.requestFullscreen()` fills the screen with the picture. To put controls on it, open a `<dialog>`
 that holds a `<video>` with the same `player` and no source. The picture moves there without starting
 again. Back or `player.exitFullscreen()` leaves.
+On a phone the window turns to match the picture. On a tablet or a foldable opened to tablet size,
+the picture fits the window.
 
 ### Several qualities
 

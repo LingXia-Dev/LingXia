@@ -9732,6 +9732,65 @@ mod manifest_reload_tests {
     }
 
     #[test]
+    fn leaving_full_screen_after_unfolding_notifies_the_host_and_clears_the_lock() {
+        use crate::PageOrientation::Landscape;
+        use lingxia_platform::fake::Call;
+
+        let (_temp, app, page) = popped_fixture("gpu");
+        let phone = app.platform.screen_info();
+        assert!(page.set_presentation_orientation(Some(Landscape)));
+        assert_eq!(app.get_page_orientation(&page.path()).mode, Landscape);
+        let update = Call::UpdateOrientation {
+            app: app.appid.clone(),
+        };
+        assert_eq!(
+            app.platform.calls_to("update_orientation_ui"),
+            std::slice::from_ref(&update)
+        );
+        app.platform.set_screen_info(lingxia_platform::ScreenInfo {
+            width: 600.0,
+            ..phone.clone()
+        });
+
+        // Exit before the display listener has had a chance to release the phone lock.
+        assert!(page.set_presentation_orientation(None));
+        assert!(!page.set_presentation_orientation(None));
+        assert_eq!(
+            app.platform.calls_to("update_orientation_ui"),
+            [update.clone(), update]
+        );
+        assert_eq!(
+            app.get_page_orientation(&page.path()),
+            OrientationConfig::default()
+        );
+        app.platform.set_screen_info(phone);
+        assert_eq!(
+            app.get_page_orientation(&page.path()),
+            OrientationConfig::default()
+        );
+    }
+
+    #[test]
+    fn folding_back_restores_the_full_screen_picture_over_the_page_lock() {
+        use crate::PageOrientation::{Landscape, Portrait};
+
+        let (_temp, app, page) = popped_fixture("gpu");
+        let phone = app.platform.screen_info();
+        page.set_orientation_lock(OrientationConfig::from_label("portrait"));
+        assert!(page.set_presentation_orientation(Some(Landscape)));
+        let mode = || app.get_page_orientation(&page.path()).mode;
+        assert_eq!(mode(), Landscape);
+        app.platform.set_screen_info(lingxia_platform::ScreenInfo {
+            width: 1077.0,
+            height: 674.0,
+            scale: phone.scale,
+        });
+        assert_eq!(mode(), Portrait);
+        app.platform.set_screen_info(phone);
+        assert_eq!(mode(), Landscape);
+    }
+
+    #[test]
     fn unlocking_orientation_hands_a_page_without_its_own_back_to_the_app_default() {
         let (_temp, app, detail) = popped_fixture("gpu");
         let path = detail.path();

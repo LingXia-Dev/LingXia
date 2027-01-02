@@ -130,6 +130,9 @@ There are three roles:
 - The host owns the window's orientation. A page that declares none follows
   the orientation the host app declares (on Android, its activity's), so
   presenting such a page never rotates the device.
+  A full-screen video overrides the page orientation to match its picture only
+  while the display's shorter side is below 600 dp, pt or vp, including across
+  folds and in split windows.
 - Page navigation is per page instance: a route may be on the stack more than
   once with different params, and opening a page creates a new instance.
 - The URL duplication policy affects browser-tab reuse only. Navigation and

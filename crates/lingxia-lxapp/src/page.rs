@@ -565,7 +565,7 @@ pub struct PageState {
     max_text_scale: Option<f64>,
     /// The page's `appearance` pin from page.json.
     appearance: Option<crate::lxapp::page_chrome::ResolvedAppearance>,
-    /// A full-screen video's lock; it outranks the page and app orientation while set.
+    /// Keep the picture's shape across folds, even when it has no lock.
     presentation_orientation: Option<PageOrientation>,
     /// `page.orientation.lock` from Logic; ends with the instance, at `onUnload`.
     orientation_lock: Option<OrientationConfig>,
@@ -728,6 +728,10 @@ pub type GpuFileSource<'a> = lingxia_service::storage::TempFileSource<'a>;
 
 fn default_theme() -> lingxia_theme::Worn {
     lingxia_theme::Worn::new(lingxia_theme::default_pack(), Default::default())
+}
+
+fn video_turns_display(screen: &lingxia_platform::ScreenInfo) -> bool {
+    screen.width.min(screen.height) < lingxia_surface::COMPACT_MAX
 }
 
 impl PageInstance {
@@ -2455,11 +2459,8 @@ impl PageInstance {
     }
 
     pub fn presentation_orientation(&self) -> Option<PageOrientation> {
-        self.inner
-            .state
-            .lock()
-            .ok()
-            .and_then(|state| state.presentation_orientation)
+        let picture = self.inner.state.lock().ok()?.presentation_orientation?;
+        video_turns_display(&self.owning_lxapp().platform.screen_info()).then_some(picture)
     }
 
     /// The lock this page's Logic placed with `page.orientation.lock`.
@@ -2480,13 +2481,22 @@ impl PageInstance {
         }
     }
 
-    /// Lock the window while this page shows a full-screen video, or release it (`None`);
-    /// true when it changed.
+    /// Record the shape of the full-screen picture (`None` once it ends) and have the host read the
+    /// page's orientation again. True when it changed.
     pub fn set_presentation_orientation(&self, orientation: Option<PageOrientation>) -> bool {
         let Ok(mut state) = self.inner.state.lock() else {
             return false;
         };
-        std::mem::replace(&mut state.presentation_orientation, orientation) != orientation
+        let changed =
+            std::mem::replace(&mut state.presentation_orientation, orientation) != orientation;
+        drop(state);
+        if changed {
+            let app = self.owning_lxapp();
+            if let Err(error) = app.platform.update_orientation_ui(app.appid.clone()) {
+                warn!("Full-screen orientation: {error}").with_appid(app.appid.clone());
+            }
+        }
+        changed
     }
 
     /// Get WebView if available
@@ -4486,6 +4496,21 @@ pub(crate) fn store_error(error: lingxia_transfer::store::FetchError) -> lingxia
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn full_screen_video_follows_the_short_display_edge_across_folds() {
+        let turns = |width, height| {
+            video_turns_display(&lingxia_platform::ScreenInfo {
+                width,
+                height,
+                scale: 2.5,
+            })
+        };
+        assert!(turns(599.0, 960.0));
+        assert!(!turns(600.0, 960.0));
+        assert!(!turns(1077.0, 674.0));
+        assert!(turns(960.0, 390.0));
+    }
 
     #[test]
     fn launch_reveal_lifts_on_home_when_the_gate_declines() {

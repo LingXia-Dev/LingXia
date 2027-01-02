@@ -10,6 +10,7 @@ import android.os.Environment
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.util.DisplayMetrics
 import android.view.HapticFeedbackConstants
 import android.view.View
 import org.json.JSONObject
@@ -24,6 +25,24 @@ import java.io.File
  */
 internal object LxAppDevice {
     private const val TAG = "LingXia.Device"
+
+    /** Resource metrics can shrink to a split window. The display is also available before launch. */
+    @JvmStatic
+    @Suppress("DEPRECATION")
+    fun screenMetrics(context: Context): DisplayMetrics {
+        val activity = LxApp.getCurrentActivity()
+        val metrics = DisplayMetrics()
+        if (Build.VERSION.SDK_INT >= 30 && activity != null) {
+            val bounds = activity.windowManager.maximumWindowMetrics.bounds
+            metrics.setTo(activity.resources.displayMetrics)
+            metrics.widthPixels = bounds.width()
+            metrics.heightPixels = bounds.height()
+        } else {
+            val manager = context.getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager
+            manager.defaultDisplay.getRealMetrics(metrics)
+        }
+        return metrics
+    }
 
     @JvmStatic
     @Suppress("DEPRECATION")

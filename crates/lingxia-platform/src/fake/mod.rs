@@ -245,6 +245,7 @@ struct State {
     file_handle_reads: usize,
     retained_file_handles: Vec<String>,
     dark: bool,
+    screen: Option<ScreenInfo>,
     /// What `input_receiver` answers; not-supported while unset.
     input_receiver: Option<crate::traits::gesture::InputReceiver>,
 }
@@ -491,6 +492,11 @@ impl FakePlatform {
         self.state().dark = dark;
     }
 
+    /// Change the display seen by every clone of this platform.
+    pub fn set_screen_info(&self, screen: ScreenInfo) {
+        self.state().screen = Some(screen);
+    }
+
     /// Record `call`; a scripted failure for its method is returned instead of
     /// letting the call succeed.
     fn record(&self, call: Call) -> Result<(), Error> {
@@ -555,11 +561,11 @@ impl NativeDevice for FakePlatform {
     }
 
     fn screen_info(&self) -> ScreenInfo {
-        ScreenInfo {
+        self.state().screen.clone().unwrap_or(ScreenInfo {
             width: 390.0,
             height: 844.0,
             scale: 3.0,
-        }
+        })
     }
 }
 
