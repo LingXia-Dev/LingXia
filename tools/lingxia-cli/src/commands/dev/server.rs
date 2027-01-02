@@ -6575,7 +6575,12 @@ mod tests {
         let (tx, _rx) = mpsc::channel();
         let (id, _) = state.claim_runtime_sender(tx);
         DevServerState::drop_runtime(&state, id);
-        thread::sleep(Duration::from_millis(120));
+        // The plain grace, not the longer one of a test run.
+        assert!(state.interrupted_test_run().is_none());
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !stop.load(std::sync::atomic::Ordering::Acquire) && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(5));
+        }
         assert!(
             stop.load(std::sync::atomic::Ordering::Acquire),
             "closing the runtime should end a desktop/Runner session"
