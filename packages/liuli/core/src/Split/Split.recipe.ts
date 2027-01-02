@@ -10,16 +10,19 @@ export const splitParts = {
 export const splitRecipe = {
   root: {
     base: 'grow min-h-0',
-    row: 'flex-row',
+    row: 'flex-row overflow-hidden',
     column: 'flex-col',
   },
   primary: {
-    base: 'grow shrink basis-0 min-w-0 min-h-0 flex-col',
-    tabletop: 'grow shrink basis-0 min-w-0 min-h-0 flex-col border-b border-line',
+    base: 'grow min-w-0 min-h-0 flex-col',
+    reserved: 'shrink-0 max-w-full',
+    fill: 'shrink basis-0',
+    tabletop: 'border-b border-line',
   },
   aside: {
     base: 'min-w-0 flex-col',
-    side: 'relative shrink-0 border-s border-line',
+    side: 'relative shrink border-s border-line',
+    fold: 'relative shrink-0 border-s border-line',
     stacked: 'grow shrink basis-0 min-h-0 border-t border-line',
     tabletop: 'shrink-0 min-h-0',
   },

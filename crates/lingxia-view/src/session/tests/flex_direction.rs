@@ -41,6 +41,69 @@ fn flex_container_directions_reflow_without_changing_identity() {
     }
 }
 
+#[cfg(feature = "hot-swap")]
+#[test]
+fn list_detail_and_split_fit_their_panes_in_both_directions() {
+    let module = super::hot_swap::written_page_module(
+        r#"
+import { useLocal } from '@lingxia/view';
+import { ListDetail, Split } from '@liulidesign/core';
+
+export function render() {
+  const selected = useLocal<string | null>('first');
+  return (
+    <page>
+      <ListDetail bind={selected} listLabel="Rows" data-testid="rows">
+        <ListDetail.List><text>First</text></ListDetail.List>
+        <ListDetail.Detail><text>Record</text></ListDetail.Detail>
+      </ListDetail>
+      <Split asideLabel="Notes" aside={<text>Notes</text>} data-testid="pair">
+        <text>Document</text>
+      </Split>
+    </page>
+  );
+}
+"#,
+    );
+    for language in ["en", "ar"] {
+        let mut page = ViewSession::new(&module).unwrap();
+        // The host keeps regular down to 576 when a window narrows.
+        page.set_environment(json!({
+            "appearance": "light", "insets": {"top": 0, "right": 0, "bottom": 0, "left": 0},
+            "keyboard": {"height": 0}, "os": "unknown", "language": language,
+            "canDock": false, "sizeClass": "regular",
+        }))
+        .unwrap();
+        for (width, list, detail, primary, aside) in [
+            (1024, 360.0, 664.0, 704.0, 320.0),
+            (720, 360.0, 360.0, 400.0, 320.0),
+            (600, 240.0, 360.0, 360.0, 240.0),
+            (576, 240.0, 336.0, 336.0, 240.0),
+        ] {
+            let frame = page.layout(width, 800, 1.0).unwrap();
+            let bounds = |id: &str| {
+                let node = frame.nodes.iter().find(|node| node.test_id == id).unwrap();
+                (node.bounds[0], node.bounds[2])
+            };
+            for (start, end, leading, trailing) in [
+                ("rows-list", "rows-detail", list, detail),
+                ("pair-primary", "pair-aside", primary, aside),
+            ] {
+                let expected = if language == "ar" {
+                    [(trailing, leading), (0.0, trailing)]
+                } else {
+                    [(0.0, leading), (leading, trailing)]
+                };
+                assert_eq!(
+                    [bounds(start), bounds(end)],
+                    expected,
+                    "{start} and {end} at {width} in {language}"
+                );
+            }
+        }
+    }
+}
+
 #[test]
 fn wire_keeps_flex_layout_options_bounded_and_container_specific() {
     assert_eq!(

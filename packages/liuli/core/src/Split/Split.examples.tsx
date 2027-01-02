@@ -26,7 +26,6 @@ export function LiveStreamSplit() {
   return (
     <view className={cx('overflow-hidden rounded-container border border-line', env.sizeClass === 'regular' ? 'h-100' : 'h-150')}>
       <Split
-        paneWidth={300}
         asideLabel="Live chat"
         aside={
           <view className="grow min-h-0">
@@ -88,7 +87,6 @@ export function DocumentSheetSplit() {
         compact="sheet"
         bind={commentsOpen}
         asideLabel="Comments"
-        paneWidth={300}
         aside={
           <view className="h-full min-h-0">
             <text role="heading" aria-level={2} className="px-4 pt-3 pb-2 text-callout font-semibold text-text">Comments</text>
@@ -172,7 +170,7 @@ export function Resizable() {
         <view className="h-100 overflow-hidden rounded-container border border-line">
           <Split
             resizable
-            paneWidth={300}
+            paneWidth={360}
             asideLabel="Comments"
             onPaneWidthChange={width => say(`Comments kept at ${width} pt`)}
             aside={

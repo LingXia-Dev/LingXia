@@ -1,8 +1,7 @@
-import { SizeClassScope, cx, useElement, useEnv, type Child, type Local } from '@lingxia/view';
+import { SizeClassScope, cx, useEnv, type Child, type Local } from '@lingxia/view';
 import { Dialog } from '../Dialog/Dialog';
 import { dataOf } from '../internal/data';
-import { contentHinge } from '../internal/hinge';
-import { usePaneResize } from '../internal/paneResize';
+import { paneSize, usePaneFrame, usePaneResize } from '../internal/paneResize';
 import { splitRecipe as r } from './Split.recipe';
 
 export type SplitCompactMode = 'stack' | 'sheet';
@@ -39,27 +38,23 @@ export type SplitProps = SplitCompact & {
   aside: Child;
   /** Names the companion for a screen reader in every form, beside, below or in a sheet: "Live chat", "Comments". Not drawn; start `aside` with its own heading. */
   asideLabel: string;
-  /** The aside's width in pt beside the main content, when no fold crosses the page; with `resizable`, where it starts. @default 320 */
+  /** The aside shrinks to 240 pt if needed and keeps any smaller width you set. @default 320 */
   paneWidth?: number;
   /**
-   * The aside's edge can be dragged, or stepped with the arrow keys, to widen or narrow it beside
-   * the main content, which keeps at least 320 pt. Not on a phone or at a fold. @default false
+   * Drag the aside's edge or use the arrow keys to resize it. The aside shrinks to 240 pt before
+   * the main content drops below 360 pt. No handle on a phone, at a fold or without room to drag. @default false
    */
   resizable?: boolean;
-  /** The narrowest the aside is dragged to. @default 240 */
+  /** You can drag the aside down to this width, even below 240 pt. @default 240 */
   minPaneWidth?: number;
   /** The widest the aside is dragged to. @default 480 */
   maxPaneWidth?: number;
-  /** Runs with the aside's width when a drag or a key step ends: to keep it for the next visit. */
+  /** Reports the aside's width in whole points after a drag or key step. */
   onPaneWidthChange?: (width: number) => void;
   className?: string;
   /** On the root; the panes get `<testid>-primary` and `<testid>-aside`, the sheet `<testid>-sheet`. */
   'data-testid'?: string;
 };
-
-function paneSize(width: number) {
-  return width >= 600 ? 'regular' : 'compact';
-}
 
 /**
  * The main content and a companion beside it. On a wide screen the aside sits at the end (at a fold, on
@@ -69,23 +64,24 @@ function paneSize(width: number) {
  */
 export function Split(props: SplitProps) {
   const {
-    children, aside, asideLabel, paneWidth = 320, resizable = false, minPaneWidth = 240, maxPaneWidth = 480, onPaneWidthChange,
+    children, aside, asideLabel, paneWidth = 320, resizable = false, minPaneWidth, maxPaneWidth = 480, onPaneWidthChange,
     compact = 'stack', className, 'data-testid': testId, ...rest
   } = props;
   const env = useEnv();
-  const { hinge, width: viewportWidth, height: contentHeight } = contentHinge(env);
-  const root = useElement();
+  const { hinge, total, height: contentHeight, onLayout } = usePaneFrame();
   const line = (state: 'rest' | 'hover' | 'held') => cx(r.handleLine.base, r.handleLine.state[state]);
   const verticalHinge = hinge && hinge.orientation === 'vertical' ? hinge : null;
   const tabletop = hinge?.orientation === 'horizontal' && hinge.posture === 'half-opened';
   const sideBySide = !tabletop && env.sizeClass === 'regular';
+  const reserve = sideBySide && !verticalHinge;
+  const asideLayout = sideBySide ? (verticalHinge ? 'fold' : 'side') : (tabletop ? 'tabletop' : 'stacked');
   const inSheet = !tabletop && !sideBySide && compact === 'sheet';
   const resize = usePaneResize({
-    isEnabled: resizable && sideBySide && !verticalHinge,
+    isEnabled: resizable && reserve,
     width: paneWidth,
     min: minPaneWidth,
     max: maxPaneWidth,
-    total: root.box?.width,
+    total,
     side: 'end',
     label: asideLabel,
     classes: { handle: r.handle.base, line: { rest: line('rest'), hover: line('hover'), held: line('held') } },
@@ -97,24 +93,28 @@ export function Split(props: SplitProps) {
   const gapHeight = tabletop ? Math.max(0, hinge.height) : 0;
   const lowerHeight = tabletop ? Math.max(120, contentHeight - hinge.y - gapHeight) : 0;
   const hingeGapWidth = sideBySide && verticalHinge ? Math.max(0, verticalHinge.width) : 0;
-  const resolvedAsideWidth = verticalHinge && viewportWidth > 0
+  const resolvedAsideWidth = verticalHinge
     ? env.direction === 'rtl'
-      ? Math.max(240, verticalHinge.x)
-      : Math.max(240, viewportWidth - verticalHinge.x - hingeGapWidth)
+      ? Math.max(0, verticalHinge.x)
+      : Math.max(0, total - verticalHinge.x - hingeGapWidth)
     : resize.width;
-  const primaryWidth = viewportWidth > 0 ? viewportWidth - resolvedAsideWidth - hingeGapWidth : 0;
-  const columnScope = tabletop ? paneSize(viewportWidth) : env.sizeClass;
-  const primaryScope = sideBySide ? paneSize(primaryWidth) : columnScope;
-  const asideScope = sideBySide ? paneSize(resolvedAsideWidth) : columnScope;
+  const asideWidth = verticalHinge ? resolvedAsideWidth : resize.fittedWidth;
+  const primaryWidth = total - asideWidth - hingeGapWidth;
+  const primaryScope = sideBySide ? paneSize(primaryWidth) : tabletop ? paneSize(total) : env.sizeClass;
+  const asideScope = sideBySide ? paneSize(asideWidth) : primaryScope;
   const handleOpenChange = (next: boolean) => {
     if (props.bind) props.bind.set(next);
     else props.onOpenChange?.(next);
   };
 
   return (
-    <view ref={root} data-testid={testId} {...dataOf(rest)} className={cx(r.root.base, sideBySide ? r.root.row : r.root.column, className)}>
+    <view onLayout={onLayout} data-testid={testId} {...dataOf(rest)} className={cx(r.root.base, sideBySide ? r.root.row : r.root.column, className)}>
       <SizeClassScope value={primaryScope}>
-        <view data-testid={testId && `${testId}-primary`} className={tabletop ? r.primary.tabletop : r.primary.base}>
+        <view
+          data-testid={testId && `${testId}-primary`}
+          className={cx(r.primary.base, reserve ? r.primary.reserved : r.primary.fill, tabletop && r.primary.tabletop)}
+          style={reserve ? { flexBasis: resize.mainBasis } : undefined}
+        >
           {children}
         </view>
       </SizeClassScope>
@@ -142,8 +142,8 @@ export function Split(props: SplitProps) {
             role="group"
             aria-label={asideLabel}
             data-testid={testId && `${testId}-aside`}
-            className={cx(r.aside.base, sideBySide ? r.aside.side : tabletop ? r.aside.tabletop : r.aside.stacked)}
-            style={sideBySide ? { width: resolvedAsideWidth } : tabletop ? { height: lowerHeight } : undefined}
+            className={cx(r.aside.base, r.aside[asideLayout])}
+            style={sideBySide ? { width: resolvedAsideWidth, minWidth: resize.minWidth } : tabletop ? { height: lowerHeight } : undefined}
           >
             {aside}
             {resize.handle}

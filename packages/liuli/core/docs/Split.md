@@ -8,7 +8,7 @@ The main content and a companion beside it: side by side on a wide screen, one a
 import { Split } from '@liulidesign/core/Split';
 ```
 
-Split pairs the main content (a video, a document, a basket) with a companion `aside` (a live chat, comments, an inspector, a summary). On a wide screen the aside sits at the end, `paneWidth` wide, and at a fold that crosses the page it takes the end leaf. On a foldable stood half open like a laptop, the main content takes the upper half and the aside the lower. On a phone, `compact="stack"` puts the aside under the main content, and `compact="sheet"` puts it in a bottom sheet the page opens. Moving the aside into or out of the sheet resets its local state, and closing the sheet unmounts it.
+Split pairs the main content (a video, a document, a basket) with a companion `aside` (a live chat, comments, an inspector, a summary). On a flat page the panes sit side by side whenever the caller reads `regular`, even in a narrower container. The aside starts at `paneWidth` (320 pt by default) and shrinks to 240 pt before the main content drops below 360 pt. At 576 pt that leaves 336 pt for the main content. A `paneWidth` below 240 pt stays as set. Side by side or on a half-open fold, each pane becomes `regular` at 600 pt of its own width. Stacked panes inherit the surrounding size class. Split starts with the page width and uses its own width once measured. A vertical fold sets the seam only when Split spans the page and both leaves are at least 240 pt wide. At a half-open horizontal fold the main content takes the upper half and the aside the lower, even with side padding. On a phone, `compact="stack"` puts the aside under the main content, and `compact="sheet"` puts it in a bottom sheet the page opens. Moving the aside into or out of the sheet resets its local state, and closing the sheet unmounts it.
 
 ## Examples
 
@@ -38,7 +38,7 @@ export function Resizable() {
         <view className="h-100 overflow-hidden rounded-container border border-line">
           <Split
             resizable
-            paneWidth={300}
+            paneWidth={360}
             asideLabel="Comments"
             onPaneWidthChange={width => say(`Comments kept at ${width} pt`)}
             aside={
@@ -105,7 +105,6 @@ export function LiveStreamSplit() {
   return (
     <view className={cx('overflow-hidden rounded-container border border-line', env.sizeClass === 'regular' ? 'h-100' : 'h-150')}>
       <Split
-        paneWidth={300}
         asideLabel="Live chat"
         aside={
           <view className="grow min-h-0">
@@ -177,7 +176,6 @@ export function DocumentSheetSplit() {
         compact="sheet"
         bind={commentsOpen}
         asideLabel="Comments"
-        paneWidth={300}
         aside={
           <view className="h-full min-h-0">
             <text role="heading" aria-level={2} className="px-4 pt-3 pb-2 text-callout font-semibold text-text">Comments</text>
@@ -244,11 +242,11 @@ export function DocumentSheetSplit() {
 | `children` | `Child` |  | The main content: a video, a document, a canvas. |
 | `aside` (required) | `Child` |  | The companion beside it: a live chat, comments, an inspector. |
 | `asideLabel` (required) | `string` |  | Names the companion for a screen reader in every form, beside, below or in a sheet: "Live chat", "Comments". Not drawn; start `aside` with its own heading. |
-| `paneWidth` | `number` | `320` | The aside's width in pt beside the main content, when no fold crosses the page; with `resizable`, where it starts. |
-| `resizable` | `boolean` | `false` | The aside's edge can be dragged, or stepped with the arrow keys, to widen or narrow it beside the main content, which keeps at least 320 pt. Not on a phone or at a fold. |
-| `minPaneWidth` | `number` | `240` | The narrowest the aside is dragged to. |
+| `paneWidth` | `number` | `320` | The aside shrinks to 240 pt if needed and keeps any smaller width you set. |
+| `resizable` | `boolean` | `false` | Drag the aside's edge or use the arrow keys to resize it. The aside shrinks to 240 pt before the main content drops below 360 pt. No handle on a phone, at a fold or without room to drag. |
+| `minPaneWidth` | `number` | `240` | You can drag the aside down to this width, even below 240 pt. |
 | `maxPaneWidth` | `number` | `480` | The widest the aside is dragged to. |
-| `onPaneWidthChange` | `((width: number) => void)` |  | Runs with the aside's width when a drag or a key step ends: to keep it for the next visit. |
+| `onPaneWidthChange` | `((width: number) => void)` |  | Reports the aside's width in whole points after a drag or key step. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the root; the panes get `<testid>-primary` and `<testid>-aside`, the sheet `<testid>-sheet`. |
 
@@ -288,7 +286,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Use `compact="sheet"`, with `bind` or `open` and `onOpenChange`, and a button that shows only on a phone, when the companion can wait (comments, filters).
 - Do: Start the companion with its own heading; `asideLabel` names it for a screen reader and the opening button, and is not drawn.
 - Do: For an aside that ends in a field, such as a chat or comments with a reply: the list grows and scrolls, and the field is pinned last (`h-full` on the aside, a `grow min-h-0` scroll, then the field).
-- Do: Let it fill the page to its bottom edge and across its width: the seam is placed from those edges, so it meets the crease whatever sits above.
+- Do: Span the page width for a vertical fold. For tabletop layout, extend Split to the bottom of the page so the seam meets the crease.
 - Do: For three panes, put a ListDetail (or another Split) as the main content: each pair keeps its own edge, drag and phone form.
 - Don't: Read the fold or the platform in page code to move the video and the chat; Split does that.
 

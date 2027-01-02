@@ -8,7 +8,7 @@ A list and the detail of the row chosen in it: side by side on a wide screen, on
 import { ListDetailList, ListDetailDetail, ListDetail } from '@liulidesign/core/ListDetail';
 ```
 
-ListDetail lays out a list and the record chosen in it from one tree, driven by one value: the chosen row's id. On a wide screen the list sits at the start, `paneWidth` wide, and the detail beside it, capped so lines stay readable; at a fold that crosses the page the list takes the start leaf and the detail the other. On a phone the list fills the screen; choosing a row opens its detail over it, under a way back, and Back returns to the list where it was scrolled. Each pane scrolls on its own, and the detail starts at its top for each new choice. A deep link that sets the value opens the record directly. With `resizable` the list's edge drags, or steps with the arrow keys, between `minPaneWidth` and `maxPaneWidth`, and `onPaneWidthChange` reports where it ended.
+ListDetail lays out a list and the record chosen in it from one tree, driven by one value: the chosen row's id. The panes sit side by side whenever the caller reads `regular`, even in a narrower container. The list starts at `paneWidth` (360 pt by default) and shrinks to 240 pt before the detail drops below 360 pt. At 576 pt the default list takes 240 pt and the detail takes 336 pt. A `paneWidth` below 240 pt stays as set. The list stays `compact`. The detail stays `compact` on a compact page. Otherwise it becomes `regular` at 600 pt of its own width, even with the list hidden. Below 480 pt it uses 16 pt side padding. ListDetail starts with the page width and uses its own width once measured. A vertical fold sets the seam only when ListDetail spans the page and both leaves are at least 240 pt wide. On a phone the list fills the screen; choosing a row opens its detail over it, under a way back, and Back returns to the list where it was scrolled. The list and selected record keep edits and scroll positions across resizes and folds. The placeholder does too until a row is selected. Choosing a different row starts the detail at the top. A deep link that sets the value opens the record directly. With `resizable` the list's edge drags, or steps with the arrow keys, between `minPaneWidth` and `maxPaneWidth`, and `onPaneWidthChange` reports where it ended.
 
 ## Examples
 
@@ -100,13 +100,13 @@ export function Workspace() {
   return (
     // A window's worth of page: in an app it fills the page itself.
     <view className="h-90 overflow-hidden rounded-container border border-line">
-      <ListDetail value={current.value} onChange={next => current.set(next)} listLabel="Mail" paneWidth={200} resizable minPaneWidth={160} maxPaneWidth={320} contentWidth="prose" collapsible data-testid="workspace">
+      <ListDetail value={current.value} onChange={next => current.set(next)} listLabel="Mail" paneWidth={280} resizable maxPaneWidth={400} contentWidth="prose" collapsible data-testid="workspace">
         <ListDetail.List>
           <NavList label="Mailboxes" sections={sections} value={current.value ?? ''} onChange={next => current.set(next)} data-testid="workspace-nav" />
         </ListDetail.List>
         <ListDetail.Detail title={title} actions={<Button label={isArchived ? 'Archived' : 'Archive all'} disabled={isArchived} onClick={() => current.value !== null && archived.set([...archived.value, current.value])} data-testid="archive" />}>
           <text role="heading" aria-level={1} className="text-title font-semibold text-text" data-testid="workspace-title">{title}</text>
-          <text className="text-body text-muted">Each pane scrolls on its own. Beside the list the detail keeps a gutter from it; on a phone it takes the screen.</text>
+          <text className="text-body text-muted">Each pane scrolls on its own. The list shrinks to 240 pt before the message gets less than 360 pt. On a phone the message fills the screen.</text>
         </ListDetail.Detail>
       </ListDetail>
     </view>
@@ -122,11 +122,11 @@ export function Workspace() {
 | `value` | `string \| null` |  | The chosen row's id, held by the caller: in Logic state, or from a deep link. `null` while none is. |
 | `onChange` | `((value: string \| null) => void)` |  | Runs with `null` when Back or the back button leaves the detail on a phone. Required with `value`. With `bind`, the optional callback runs once after the cell is updated. |
 | `listLabel` (required) | `string` |  | Names the list pane: what it lists, "Orders". It is also the back button's label on a phone. |
-| `paneWidth` | `number` | `360` | The list's width in pt beside the detail, when no fold crosses the page; with `resizable`, where it starts. |
-| `resizable` | `boolean` | `false` | The list's edge can be dragged, or stepped with the arrow keys, to widen or narrow it beside the detail, which keeps at least 320 pt. Not on a phone or at a fold. |
-| `minPaneWidth` | `number` | `240` | The narrowest the list is dragged to. |
+| `paneWidth` | `number` | `360` | The list shrinks to 240 pt if needed and keeps any smaller width you set. |
+| `resizable` | `boolean` | `false` | Drag the list's edge or use the arrow keys to resize it. The list shrinks to 240 pt before the detail drops below 360 pt. No handle on a phone, at a fold or without room to drag. |
+| `minPaneWidth` | `number` | `240` | You can drag the list down to this width, even below 240 pt. |
 | `maxPaneWidth` | `number` | `480` | The widest the list is dragged to. |
-| `onPaneWidthChange` | `((width: number) => void)` |  | Runs with the list's width when a drag or a key step ends: to keep it for the next visit. |
+| `onPaneWidthChange` | `((width: number) => void)` |  | Reports the list's width in whole points after a drag or key step. |
 | `contentWidth` | `ListDetailContentWidth` | `'wide'` | How wide the detail may grow; past it the surplus falls on the far side. |
 | `collapsible` | `boolean` | `false` | On a wide screen, a sidebar button at the list's top end hides it, giving the detail the window; the button then stands at the detail's top start and brings it back. A phone shows one pane at a time already. |
 | `children` | `Child` |  | `<ListDetail.List>` and `<ListDetail.Detail>`. |
@@ -147,7 +147,7 @@ export function Workspace() {
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `title` | `string` |  | The chosen record's title, as the detail pane's name; the detail shows its own heading. |
-| `placeholder` | `Child` |  | Shown beside the list while nothing is chosen, on a wide screen: what choosing a row will show. |
+| `placeholder` | `Child` |  | Shown beside the list while nothing is chosen; it keeps its state across a resize, and goes when a row is chosen. |
 | `actions` | `Child` |  | Actions on the chosen record, such as Approve: a row under the detail, outside its scroll, so they stay in view. |
 | `children` | `Child` |  | The chosen record's detail; it scrolls on its own and starts at its top for each new choice. |
 | `className` | `string` |  |  |
@@ -205,6 +205,5 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 ## Limits
 
 - On a phone the detail slides over the list, so both stay `canvas`, also in a page shown as a sheet or drawer, whose floor is `surface-overlay`; side by side they take the page's floor.
-- At a fold, a start leaf narrower than 200 pt still gets a 200 pt list, which then reaches past the crease.
 
 Related: Split, Item, NavList.

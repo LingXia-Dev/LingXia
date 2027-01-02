@@ -494,7 +494,22 @@ presentations `env.insets` includes the overlap on each edge.
     holds until below 576), computed from the page's own viewport, so a narrow aside in a
     `regular` window reads `compact`. Crossing the 820 dp sidebar budget never
     changes it. `<ListDetail>` and `<Split>` scope it, and `regular:` classes,
-    for a subtree through `<SizeClassScope>`; nothing else does. A `<dialog>`
+    for a subtree through `<SizeClassScope>`. Both follow the caller's size
+    class for layout. In a regular scope the panes stay side by side even
+    if the component measures narrower. The list stays compact. The detail
+    stays compact in a compact scope. In a regular scope it becomes regular
+    at 600 pt of its own width, even with the list hidden. Below 480 pt the
+    detail uses 16 pt side padding. Each Split pane becomes regular at 600 pt
+    of its own width side by side or in tabletop posture. Stacked panes
+    inherit the surrounding size class.
+    The list (default 360) or aside (default 320) shrinks to 240 before the
+    detail or main pane drops below 360. A smaller preference keeps its width.
+    Nested layouts start with the page content width and hinge. After layout
+    a width differing by more than 0.5 pt takes precedence and excludes a
+    vertical hinge. A vertical fold needs at least 240 pt on each leaf.
+    A half-open horizontal fold puts Split in tabletop layout in either
+    size class, even with side padding. Split measures the lower leaf from
+    the page bottom. A `<dialog>`
     covers the page, so a scope around its opener stops at it: a dialog opened
     inside a compact pane, or inside a scope that previews a phone frame,
     reads the page's `sizeClass`. To show phone layout in a dialog, put the

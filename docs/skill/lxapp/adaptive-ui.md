@@ -58,14 +58,21 @@ export function render({ data }: View) {
 
 - A list and the detail of the chosen item: `<ListDetail>` from `@liulidesign/core/ListDetail`,
   driven by the selection (`value` with `onChange`, or `bind`). On `compact` it drills into the
-  detail and Back returns to the list; on `regular` the panes sit side by side.
+  detail and Back returns to the list.
 - A main area with a companion pane: `<Split aside={…} asideLabel="Comments">` from
   `@liulidesign/core/Split`; on `compact` the aside stacks below, or opens as a sheet with
-  `compact="sheet"` plus `bind` (or `open` and `onOpenChange`).
+  `compact="sheet"` plus `bind` (or `open` and `onOpenChange`). Moving the aside into or out of
+  a sheet resets its local state. Keep drafts above `<Split>` in that mode.
+- Both components follow the caller's `env.sizeClass` for layout. On `regular` the panes stay
+  side by side even in a narrow container. The list or aside shrinks to 240 pt before the
+  other pane drops below 360 pt. A smaller `paneWidth` keeps its width. Inline panes stay mounted.
+  A placeholder keeps its state across resizes until a row is selected.
 - Columns and visibility by class: `grid-cols-1 regular:grid-cols-2`, `regular:hidden`.
-  `regular:` follows the nearest `<SizeClassScope value>`, then `env.sizeClass`. `<Split>` sets it
-  from each pane's width; `<ListDetail>` makes both panes `compact`, so `regular:` never applies inside
-  them. A `<dialog>` takes the page's `env.sizeClass`, not its opener's scope; put a scope inside it to change that.
+  `regular:` follows the nearest `<SizeClassScope value>`, then `env.sizeClass`. The list stays
+  `compact`. On a `regular` page the detail becomes `regular` at 600 pt of its own width,
+  even with the list hidden. Otherwise it stays `compact`. Below 480 pt it uses 16 pt side padding.
+  Side by side or in tabletop layout, each `<Split>` pane becomes `regular` at 600 pt.
+  A `<dialog>` takes the page's `env.sizeClass`. Put a scope inside it to change that.
   `<SizeClassScope value="page">` ends any outer scope: a component that chooses a `<dialog>`'s form from the size
   class wraps itself in it, since its own body still runs under the opener's scope.
 - `useBackHandler(onBack, { enabled })` takes Back (never Home) while `enabled` (default true), the latest first. On
@@ -96,8 +103,9 @@ export function render({ data }: View) {
   page's direction.
 - `env.hinge` is a fold's crease in page-local coordinates, clipped to the page (`x`, `y`,
   `width`, `height`, `orientation`, `posture: 'flat' | 'half-opened'`); `null` when it does not
-  cross the page. `<ListDetail>` and `<Split>`
-  already keep their seam on it; read it only for a layout of your own.
+  cross the page. `<ListDetail>` and `<Split>` use a vertical fold only when they span the
+  page width and both leaves have at least 240 pt. At a half-open horizontal fold, extend
+  `<Split>` to the page bottom for tabletop layout. Side padding is fine.
 
 ## Logic and WebView pages
 

@@ -24,7 +24,7 @@ export const listDetailParts = {
 export const listDetailRecipe = {
   root: {
     base: 'grow min-h-0',
-    regular: 'flex-row',
+    regular: 'flex-row overflow-hidden',
     // A pane that slides is cut at the root's own edge, and all three are one opaque ground meanwhile.
     compact: 'overflow-hidden bg-canvas',
   },
@@ -34,7 +34,9 @@ export const listDetailRecipe = {
    */
   list: {
     base: 'min-h-0',
-    regular: 'relative shrink-0 border-e border-line',
+    regular: 'relative border-e border-line',
+    side: 'shrink',
+    fold: 'shrink-0',
     compact: 'grow shrink basis-0 bg-canvas',
     transition: 'transition-transform duration-slow ease-standard',
     // A scroll with no layout loses its range and clamps to the top.
@@ -43,12 +45,14 @@ export const listDetailRecipe = {
   },
   /** The detail. On a phone it is pushed in from the end edge and leaves the same way. */
   detail: {
-    base: 'grow shrink basis-0 min-w-0 min-h-0',
+    base: 'grow min-w-0 min-h-0',
+    reserved: 'shrink-0 max-w-full',
+    fill: 'shrink basis-0',
     // Dropping the transition on widening would play the compact exit.
     transition: 'transition-transform duration-slow ease-standard',
     compact: 'bg-canvas motion-safe:exit:translate-x-full rtl:motion-safe:exit:-translate-x-full',
     entering: 'motion-safe:starting:translate-x-full rtl:motion-safe:starting:-translate-x-full',
-    hidden: 'hidden',
+    hidden: 'absolute inset-0 opacity-0 pointer-events-none',
   },
   /** Phone: the way back, over the detail and outside its scroll. */
   back: {
@@ -68,6 +72,7 @@ export const listDetailRecipe = {
   },
   detailInner: {
     base: 'w-full self-start',
+    narrow: 'px-4 pt-6 pb-12 gap-8',
     regular: 'ps-10 pe-8 pt-6 pb-12 gap-8',
     compact: 'px-4 pt-2 pb-8 gap-6',
     // With the list hidden: room in the start gutter for the sidebar button, level with the detail's first line.
@@ -81,11 +86,14 @@ export const listDetailRecipe = {
   },
   /** Wide screen, nothing chosen: the placeholder, centered in the pane. */
   placeholder: {
-    base: 'grow items-center justify-center p-8',
+    base: 'grow items-center justify-center py-8',
+    narrow: 'px-4',
+    regular: 'px-8',
   },
   /** The record's actions, under its scroll behind a hairline, starting on the detail's own edge. */
   actions: {
     base: 'flex-row flex-wrap items-center gap-2 border-t border-line',
+    narrow: 'px-4 py-3',
     regular: 'ps-10 pe-8 py-3',
     compact: 'px-4 pt-3 pb-1',
   },

@@ -76,13 +76,13 @@ export function Workspace() {
   return (
     // A window's worth of page: in an app it fills the page itself.
     <view className="h-90 overflow-hidden rounded-container border border-line">
-      <ListDetail value={current.value} onChange={next => current.set(next)} listLabel="Mail" paneWidth={200} resizable minPaneWidth={160} maxPaneWidth={320} contentWidth="prose" collapsible data-testid="workspace">
+      <ListDetail value={current.value} onChange={next => current.set(next)} listLabel="Mail" paneWidth={280} resizable maxPaneWidth={400} contentWidth="prose" collapsible data-testid="workspace">
         <ListDetail.List>
           <NavList label="Mailboxes" sections={sections} value={current.value ?? ''} onChange={next => current.set(next)} data-testid="workspace-nav" />
         </ListDetail.List>
         <ListDetail.Detail title={title} actions={<Button label={isArchived ? 'Archived' : 'Archive all'} disabled={isArchived} onClick={() => current.value !== null && archived.set([...archived.value, current.value])} data-testid="archive" />}>
           <text role="heading" aria-level={1} className="text-title font-semibold text-text" data-testid="workspace-title">{title}</text>
-          <text className="text-body text-muted">Each pane scrolls on its own. Beside the list the detail keeps a gutter from it; on a phone it takes the screen.</text>
+          <text className="text-body text-muted">Each pane scrolls on its own. The list shrinks to 240 pt before the message gets less than 360 pt. On a phone the message fills the screen.</text>
         </ListDetail.Detail>
       </ListDetail>
     </view>
