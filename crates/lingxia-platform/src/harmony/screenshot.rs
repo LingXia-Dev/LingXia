@@ -1,6 +1,7 @@
 use super::app::Platform;
 use crate::traits::screenshot::{
-    CapturedSurface, NativeScreenshot, WindowInfo, composite_surfaces,
+    CapturedSurface, EncodedScreenshot, NativeScreenshot, ScreenshotQuality, WindowInfo,
+    composite_surfaces,
 };
 use async_trait::async_trait;
 use base64::Engine as _;
@@ -43,6 +44,17 @@ impl NativeScreenshot for Platform {
     }
 
     async fn take_app_screenshot(&self, window_id: Option<&str>) -> Result<Vec<u8>, Error> {
+        Ok(self
+            .take_app_screenshot_with_quality(window_id, ScreenshotQuality::High)
+            .await?
+            .bytes)
+    }
+
+    async fn take_app_screenshot_with_quality(
+        &self,
+        window_id: Option<&str>,
+        quality: ScreenshotQuality,
+    ) -> Result<EncodedScreenshot, Error> {
         // One window: an id that is not its own is refused, not ignored.
         if window_id.is_some() {
             self.resolve_app_window(window_id).await?;
@@ -55,7 +67,7 @@ impl NativeScreenshot for Platform {
         })
         .await?;
 
-        tokio::task::spawn_blocking(move || -> Result<Vec<u8>, Error> {
+        tokio::task::spawn_blocking(move || -> Result<EncodedScreenshot, Error> {
             let envelope: ScreenshotEnvelope =
                 serde_json::from_str(&envelope_json).map_err(|e| {
                     Error::internal(format!(
@@ -78,7 +90,7 @@ impl NativeScreenshot for Platform {
                 .map_err(|e| {
                     Error::internal(format!("Failed to decode app screenshot base64: {}", e))
                 })?;
-            composite_surfaces(capture, &envelope.surfaces)
+            composite_surfaces(capture, &envelope.surfaces, quality)
         })
         .await
         .map_err(|e| Error::internal(format!("app screenshot worker failed: {e}")))?
