@@ -45,11 +45,12 @@ import { usePictures } from '../internal/usePictures';
 import { ZoomBar } from '../internal/ZoomBar';
 import { type HuapingEditorTool, type HuapingImageOptions, type HuapingNavHandle, readOnlyCalls, tellNav, useNavBoard, useNavPlace } from '../nav';
 import { PAPER, PEN_WIDTHS, canHoldText, fontOf } from '../schema/defaults';
-import { type DrawingOp, type PlainShape, isPlainShape, isSameValue, writtenIn } from '../schema/ops';
+import { type DrawingOp, type PlainShape, isPlainShape, writtenIn } from '../schema/ops';
 import { type Near, amongIn, labelIn, nearIn } from '../schema/near';
 import { runRecipe } from '../schema/recipe';
 import { type Sketch, SketchError, sketch } from '../schema/sketch';
 import type { Drawing, DrawingElement, ImageElement, Point, Problem, TextElement } from '../schema/types';
+import { isNearValue } from '../source/began';
 import { report } from '../source/report';
 import type { BoardProblem, KeptShape, PersonsHand, PictureChoice, Suggestion, WaitingKind } from '../source/types';
 import { BesideSelection } from './BesideSelection';
@@ -261,6 +262,8 @@ const LASER_STEP = 1.5;
 /** Two fingers that touch and lift within this time, and as good as in place, undo. */
 const TAP_MS = 300;
 const TAP_SLIP = 12;
+/** Whether two states of a picture show the same part of it at the same place. */
+const isCutAs = (a: ImageElement, b: ImageElement) => (['x', 'y', 'width', 'height', 'crop'] as const).every(key => isNearValue(a[key], b[key]));
 /** What makes something new: no key takes it away while it is drawn. */
 const MAKES: ReadonlySet<string> = new Set(['shape', 'line', 'stroke', 'text']);
 /** So long after the pen, two touches are the hand that comes to rest. */
@@ -588,7 +591,7 @@ function Board({ live, kept = {}, drawing: own, events, label = live.state?.labe
   const dropper = useLocal<PaletteName | null>(null);
   const dropperAt = useRef<Point | null>(null);
   /** The picture being cropped, as it was, and the step its changes make together. */
-  const cropped = useLocal<{ readonly was: ImageElement; readonly step: string; /** Something else was done to it since it began. */ readonly isMixed?: boolean } | null>(null);
+  const cropped = useLocal<{ readonly was: ImageElement; /** As it was before the step. */ readonly from: ImageElement; readonly step: string; /** Something else was done to it since it began. */ readonly isMixed?: boolean } | null>(null);
   /** Where the board stood before it came closer for words too small to read, and how near it came. */
   const beforeTyping = useRef<{ readonly camera: Camera | null; readonly zoom: number } | null>(null);
   const toolWidth = useLocal(USUAL_TOOLS);
@@ -784,9 +787,11 @@ function Board({ live, kept = {}, drawing: own, events, label = live.state?.labe
     // From the first change on, the drawing no longer moves to fit itself.
     if (!camera.value) camera.set(rest);
     const isMade = source.commit(ops, stepId) === null;
-    if (isMade) lastStep.current = stepId ?? null;
+    const picture = isMade && cropped.value ? nearIn(now()).get(cropped.value.was.id) : undefined;
+    // Cropped there and back leaves no step: an undo is of what came before.
+    if (isMade) lastStep.current = stepId === undefined || (stepId === cropped.value?.step && picture && isImage(picture) && isCutAs(picture, cropped.value.from)) ? null : stepId;
     // Undo takes back one after the other, so what is cropped after something else is a step of its own.
-    if (isMade && cropped.value && stepId !== cropped.value.step) cropped.set({ ...cropped.value, step: newId(), isMixed: true });
+    if (isMade && cropped.value && stepId !== cropped.value.step) cropped.set({ ...cropped.value, ...(picture && isImage(picture) ? { from: picture } : {}), step: newId(), isMixed: true });
     // Steps of the arrow keys are one only while nothing else comes between them.
     if (stepId === undefined || stepId !== nudged.current.id) nudged.current.at = -Infinity;
     keepPoints();
@@ -881,7 +886,7 @@ function Board({ live, kept = {}, drawing: own, events, label = live.state?.labe
     beforeTyping.current = null;
     if (before && Math.abs(at().zoom - before.zoom) < 1e-6) settle(before.camera ?? rest);
   };
-  const startCrop = (element: ImageElement) => cropped.set({ was: element, step: newId() });
+  const startCrop = (element: ImageElement) => cropped.set({ was: element, from: element, step: newId() });
   /** Ends cropping; `isUndone` puts the picture back as it was. */
   const endCrop = (isUndone = false) => {
     const { value } = cropped;
@@ -891,7 +896,7 @@ function Board({ live, kept = {}, drawing: own, events, label = live.state?.labe
     // Taken back, unless something else was done since.
     if (lastStep.current === value.step && !value.isMixed) return turn('undo');
     const { x, y, width, height, crop } = value.was;
-    if (current.x === x && current.y === y && current.width === width && current.height === height && isSameValue(current.crop, crop)) return;
+    if (isCutAs(current, value.was)) return;
     commit(replaceOps(now(), { ...current, x, y, width, height, crop }, meter), value.step);
   };
   const typeOn = (id: string) => {

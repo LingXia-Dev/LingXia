@@ -539,6 +539,79 @@ test('what was taken back without Logic can be brought back once it is there aga
   assert.deepEqual([alive(source).at(-1).id, screen.getByTestId('redo-state').text], ['last', 'false']);
 });
 
+test('what is changed there and back without Logic is no step, and nothing is sent of it', async () => {
+  const { screen, line, source } = await twoDrawings(`const live = useDrawing(actions.syncDrawing, 'a', 'editor');
+  const first = live.now()?.elements[0];
+  const move = (by: number, step: string) => live.commit([{ op: 'update', id: first!.id, set: { x: live.now()!.elements[0].x + by } }], step);
+  return <page>
+    <button aria-label="Right" data-testid="right" onClick={() => move(0.1, 'held')} />
+    <button aria-label="Left" data-testid="left" onClick={() => move(-0.1, 'held')} />
+    <button aria-label="Other" data-testid="other" onClick={() => move(50, 'other')} />
+    <button aria-label="Undo" data-testid="undo" onClick={() => live.say({ t: 'undo' })} />
+    <button aria-label="Retry" data-testid="retry" onClick={() => void live.retry()} />
+    <text data-testid="stand">{[first?.x, live.state?.canUndo, live.hasUnsent].join()}</text>
+  </page>;`);
+  const press = async id => {
+    screen.press(screen.getByTestId(id));
+    await screen.settle();
+    return screen.getByTestId('stand').text;
+  };
+  const { x } = source.getState().drawing.elements[0];
+  line.live.close({ code: 'E_NETWORK', message: 'gone' });
+  await screen.settle();
+  await press('right');
+  assert.equal(await press('left'), `${x},false,false`);
+  await press('other');
+  await press('right');
+  assert.equal(await press('left'), `${x + 50},true,true`);
+  assert.equal(await press('undo'), `${x},false,false`, 'one undo takes back what is seen');
+  await press('retry');
+  assert.deepEqual([source.getState().drawing.elements[0].x, source.getState().canUndo], [x, false]);
+});
+
+for (const [when, way] of Object.entries({
+  'each answered at once': {},
+  'while the answers are late': { isSlow: true },
+  'over a connection lost before the first answer': { isSlow: true, isCut: true },
+}))
+  test(`the page shows what Logic has after steps there and back that rounding does not bring to where they began, ${when}`, async () => {
+    const { screen, line, catchUp, source } = await twoDrawings(`const live = useDrawing(actions.syncDrawing, 'a', 'editor');
+  // On nothing and with nothing on it: then Logic has no other reason to send more than it was told.
+  const box = live.now()?.elements.find(({ id }) => id === 'box');
+  const move = (x: number, step: string) => live.commit([{ op: 'update', id: 'box', set: { x } }], step);
+  const by = (dx: number) => move(box!.x + dx, 'held');
+  return <page>
+    <button aria-label="Start" data-testid="start" onClick={() => live.commit([{ op: 'add', elements: [{ ...live.now()!.elements[0], id: 'box', boundElements: null, x: 90 }] }], 'start')} />
+    <button aria-label="Far" data-testid="far" onClick={() => move(15.274, 'drag')} />
+    <button aria-label="Right" data-testid="right" onClick={() => by(1)} />
+    <button aria-label="Left" data-testid="left" onClick={() => by(-1)} />
+    <button aria-label="Undo" data-testid="undo" onClick={() => live.say({ t: 'undo' })} />
+    <button aria-label="Retry" data-testid="retry" onClick={() => void live.retry()} />
+    <text data-testid="x">{box?.x}</text>
+  </page>;`);
+    const press = async (...ids) => {
+      for (const id of ids) {
+        screen.press(screen.getByTestId(id));
+        await screen.settle();
+      }
+    };
+    const both = () => [Number(screen.getByTestId('x').text), byId(source.getState().drawing, 'box').x];
+    await press('start', 'far');
+    line.isSlow = Boolean(way.isSlow);
+    await press('right', 'right', 'right', 'left', 'left', 'left');
+    if (way.isCut) {
+      line.live.close({ code: 'E_NETWORK', message: 'gone' });
+      line.held.length = 0;
+      line.isSlow = false;
+      await screen.settle();
+      await press('retry');
+    }
+    await catchUp();
+    assert.deepEqual(both(), [15.274, 15.274]);
+    await press('undo');
+    assert.deepEqual(both(), [90, 90]);
+  });
+
 test('one redo brings back what was taken back without Logic, though an undo since found nothing or was brought back elsewhere', async () => {
   const { screen, line, source } = await twoDrawings(hands);
   const press = async id => {

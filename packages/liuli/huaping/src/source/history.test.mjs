@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { deleteOps, moveOps, styleOps } from '../edit/edit.ts';
-import { sketch } from '../schema/index.ts';
+import { serializeDrawing, sketch } from '../schema/index.ts';
 import { channel, reader } from '../testing/make.mjs';
 import { joined, trimmed } from './history.ts';
 import { createHuapingSource } from './source.ts';
@@ -60,5 +60,47 @@ test('a key held down is one step to take back and to do again, whatever an agen
   assert.deepEqual(stand(), [[15, '#1e1e1e'], [300, '#1971c2'], true], 'what came before the agent is a step of its own');
   source.undo();
   assert.deepEqual(stand(), [[0, '#1e1e1e'], [300, '#1971c2'], false]);
+  await source.close({ force: true });
+});
+
+test('a change there and back that writes over what could not be read stays a step, which can be taken back and done again', async () => {
+  const file = sketch().shape('a', 'rectangle', [0, 0, 90, 60]).drawing();
+  const source = createHuapingSource({ key: 'k', load: async () => ({ text: JSON.stringify({ ...file, elements: file.elements.map(element => ({ ...element, opacity: 'much' })) }), version: '1' }) });
+  await source.open();
+  const page = channel();
+  source.serve({ role: 'editor' }, page);
+  const stand = () => [source.getState().drawing.elements[0].x, source.getState().canUndo, source.getState().canRedo];
+  const say = (id, step, set) => page.say({ t: 'ops', id, step, at: 1, ops: [{ op: 'update', id: 'a', set }] });
+  say('1', 'moved', { x: 5 });
+  say('2', 'slider', { opacity: 50 });
+  say('3', 'slider', { opacity: 100 });
+  assert.equal(JSON.parse(serializeDrawing(source.getState().drawing)).elements[0].opacity, 100);
+  source.undo();
+  assert.deepEqual(stand(), [5, true, true]);
+  assert.equal(JSON.parse(serializeDrawing(source.getState().drawing)).elements[0].opacity, 'much');
+  source.undo();
+  source.redo();
+  assert.deepEqual(stand(), [5, true, true]);
+  source.redo();
+  assert.deepEqual(stand(), [5, true, false]);
+  await source.close({ force: true });
+});
+
+test('a step gone on with after what an agent did in between was taken out is measured by where all of it began', async () => {
+  const source = createHuapingSource({ key: 'k', load: async () => ({ drawing: sketch().shape('a', 'rectangle', [0, 0, 90, 60]).shape('b', 'ellipse', [300, 0, 90, 60]).drawing(), version: '1' }) });
+  await source.open();
+  const page = channel();
+  source.serve({ role: 'editor' }, page);
+  const stand = () => [source.getState().drawing.elements[0].x, source.getState().canUndo];
+  let n = 0;
+  const go = x => page.say({ t: 'ops', id: `o${n++}`, step: 'held', at: 1, ops: [{ op: 'update', id: 'a', set: { x } }] });
+  [1, 2].forEach(go);
+  const { batchId } = reader(source, { id: 'ada', label: 'Ada' }).apply([{ op: 'update', id: 'b', set: { strokeColor: '#1971c2' } }], { mode: 'direct' });
+  [3, 4].forEach(go);
+  source.undo(batchId);
+  go(2);
+  assert.deepEqual(stand(), [2, true]);
+  source.undo();
+  assert.deepEqual(stand(), [0, false]);
   await source.close({ force: true });
 });
