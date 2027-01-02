@@ -435,12 +435,16 @@ pub enum OscSemantic {
     },
     /// OSC 133 A/B/C/D shell integration marks.
     PromptStart,
-    InputStart,
+    InputStart {
+        /// By the prompt for one more line of the same command (`k=s`).
+        continued: bool,
+    },
     OutputStart {
         command: Option<String>,
     },
     CommandFinished {
         exit_code: Option<i32>,
+        command: Option<String>,
     },
 }
 
@@ -540,13 +544,11 @@ pub fn parse_osc(body: &[u8]) -> Option<OscSemantic> {
         b"1337" => reported_directory(body.strip_prefix(b"1337;CurrentDir=")?),
         b"133" => match parts.next()? {
             b"A" => Some(OscSemantic::PromptStart),
-            b"B" => Some(OscSemantic::InputStart),
+            b"B" => Some(OscSemantic::InputStart {
+                continued: parts.any(|part| part == b"k=s"),
+            }),
             b"C" => {
-                let command = parts
-                    .find_map(|part| part.strip_prefix(b"cmdline_url="))
-                    .and_then(percent_decode)
-                    .map(|command| command.trim().to_string())
-                    .filter(|command| !command.is_empty() && command.len() <= COMMAND_LIMIT);
+                let command = parts.find_map(command_text);
                 Some(OscSemantic::OutputStart { command })
             }
             b"D" => {
@@ -554,12 +556,19 @@ pub fn parse_osc(body: &[u8]) -> Option<OscSemantic> {
                     let raw = std::str::from_utf8(raw).ok()?;
                     raw.trim().parse::<i32>().ok()
                 });
-                Some(OscSemantic::CommandFinished { exit_code })
+                let command = parts.find_map(command_text);
+                Some(OscSemantic::CommandFinished { exit_code, command })
             }
             _ => None,
         },
         _ => None,
     }
+}
+
+fn command_text(part: &[u8]) -> Option<String> {
+    let command = percent_decode(part.strip_prefix(b"cmdline_url=")?)?;
+    let command = command.trim();
+    (!command.is_empty() && command.len() <= COMMAND_LIMIT).then(|| command.to_string())
 }
 
 /// A directory given as a path, which says nothing of the machine it is on.
@@ -746,7 +755,10 @@ mod tests {
         assert_eq!(tapped.len(), 1);
         assert_eq!(
             parse_osc(&tapped[0].body),
-            Some(OscSemantic::CommandFinished { exit_code: Some(9) })
+            Some(OscSemantic::CommandFinished {
+                exit_code: Some(9),
+                command: None
+            })
         );
     }
 
@@ -913,7 +925,14 @@ mod tests {
     fn parses_semantic_marks() {
         assert_eq!(parse_osc(b"133;A"), Some(OscSemantic::PromptStart));
         assert_eq!(parse_osc(b"133;A;aid=x"), Some(OscSemantic::PromptStart));
-        assert_eq!(parse_osc(b"133;B"), Some(OscSemantic::InputStart));
+        assert_eq!(
+            parse_osc(b"133;B"),
+            Some(OscSemantic::InputStart { continued: false })
+        );
+        assert_eq!(
+            parse_osc(b"133;B;k=s"),
+            Some(OscSemantic::InputStart { continued: true })
+        );
         assert_eq!(
             parse_osc(b"133;C"),
             Some(OscSemantic::OutputStart { command: None })
@@ -926,11 +945,24 @@ mod tests {
         );
         assert_eq!(
             parse_osc(b"133;D;0"),
-            Some(OscSemantic::CommandFinished { exit_code: Some(0) })
+            Some(OscSemantic::CommandFinished {
+                exit_code: Some(0),
+                command: None
+            })
         );
         assert_eq!(
             parse_osc(b"133;D"),
-            Some(OscSemantic::CommandFinished { exit_code: None })
+            Some(OscSemantic::CommandFinished {
+                exit_code: None,
+                command: None
+            })
+        );
+        assert_eq!(
+            parse_osc(b"133;D;1;cmdline_url=a%3B b"),
+            Some(OscSemantic::CommandFinished {
+                exit_code: Some(1),
+                command: Some("a; b".to_string())
+            })
         );
     }
 

@@ -44,6 +44,18 @@ flowchart LR
     `.zshenv`, before any other file; bash ignores `--rcfile` in a login shell, so the script runs
     the login files itself.
   - The user's prompt commands still see the last command's `$?`.
+  - Bash before 4.4, as on macOS, cannot mark where output starts. There `PS1` and `PS2` end with
+    an input mark (`B`), and output starts below the line with the last one (`find_output`).
+    - The user's `PROMPT_COMMAND` runs inside ours there, before the marks are put back: a failure in
+      it sets off neither an ERR trap nor `set -e`, and a `declare` in it is local.
+    - A tool that sets its `DEBUG` trap at the first prompt misses the first command.
+    - If `PS1` or `PS2` is `readonly`, both are left alone.
+    - While a command runs, the pane still looks like one that waits at its prompt.
+    - A command of several lines recalled from the history has no output, nor has one longer than
+      1000 characters, which that bash takes too long to escape.
+    - Nor has one the history joins with `;` if its last line reaches the end of the row.
+    - A command that leaves no new entry in the history (`ignoredups`, `HISTSIZE=0`) does not end
+      as one: no block, no status.
 - **Login shell**: macOS opens one by default, because an app started from the Finder has only the
   system `PATH`.
 - **Rows**: selections, images and command blocks are numbered from the session's start. A frame's
