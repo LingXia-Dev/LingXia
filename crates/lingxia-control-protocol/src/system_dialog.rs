@@ -21,7 +21,7 @@ pub const IOS_OPERATOR_PROTOCOL: u32 = 1;
 /// The protocol the Android operator speaks; `Protocol.kt` holds the same number.
 pub const ANDROID_OPERATOR_PROTOCOL: u32 = 1;
 /// Android API levels a phone has passed the operator's device checks on.
-pub const ANDROID_VERIFIED_API: &[u32] = &[31, 34];
+pub const ANDROID_VERIFIED_API: &[u32] = &[29, 31, 34];
 /// MediaStore's `relative_path` and `is_pending` need Android 10.
 pub const ANDROID_MIN_API: u32 = 29;
 

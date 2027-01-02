@@ -645,7 +645,15 @@ impl Pickers for AndroidPickers {
                     let folder = super::present::find(&snapshot["nodes"], &|node| {
                         text_field(node, "id").is_some_and(|id| id.ends_with(":id/breadcrumb_text"))
                     })
-                    .and_then(|node| text_field(node, "text"));
+                    .and_then(|node| text_field(node, "text"))
+                    // Android 10 has no breadcrumb at a root: the toolbar's title, without an id.
+                    .or_else(|| {
+                        super::present::find(&snapshot["nodes"], &|node| {
+                            text_field(node, "id").is_none_or(str::is_empty)
+                                && text_field(node, "text") == Some(shown.as_str())
+                        })
+                        .map(|_| shown.as_str())
+                    });
                     if folder != Some(shown.as_str()) {
                         return Err(Miss::wrong(format!(
                             "the picker shows {folder:?}, not {shown:?}"
@@ -1121,6 +1129,8 @@ mod tests {
         let crumb = |folder: &str| json!({ "ref": "c1", "role": "text", "text": folder, "id": "com.android.documentsui:id/breadcrumb_text" });
         let downloads = json!({ "nodes": [crumb("下载"), title("f1", "a.md")] });
         assert_eq!((route[2].locate)(&downloads).ok().as_deref(), Some("f1"));
+        let titled = json!({ "nodes": [json!({ "ref": "t1", "role": "text", "text": "下载" }), title("f1", "a.md")] });
+        assert_eq!((route[2].locate)(&titled).ok().as_deref(), Some("f1"));
         // Recent lists the name too: not chosen there, and not retried into a wrong pick.
         let elsewhere = json!({ "nodes": [crumb("最近"), title("f1", "a.md")] });
         assert!(!(route[2].locate)(&elsewhere).err().unwrap().retry);
