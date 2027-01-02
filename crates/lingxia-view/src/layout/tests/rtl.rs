@@ -138,3 +138,83 @@ fn rtl_horizontal_scrolls_start_at_the_inline_start_and_move_toward_the_left() {
         assert_eq!(bounds(&end, "first")[0], scrolled, "{language}");
     }
 }
+
+/// Where the one line of each text and field lies in its box: 0 at the left, 1 at the right.
+fn sides(display: &crate::DisplayList) -> Vec<f32> {
+    let texts = display.retained.selectables.iter().flatten();
+    let fields = display.retained.inputs.iter().flatten();
+    let side = |offset: f32, advance: f32| offset / (200.0 - advance);
+    texts
+        .map(|text| text.layout.lines().next().unwrap())
+        .map(|line| side(line.metrics().offset, line.metrics().advance))
+        .chain(fields.map(|field| {
+            let line = field.layout.lines().next().unwrap();
+            side(line.metrics().offset, line.metrics().advance)
+        }))
+        .collect()
+}
+
+#[test]
+fn match_parent_takes_the_parents_alignment_in_the_parents_direction() {
+    let texts = |dir: &str| {
+        format!(
+            "h('text',{{dir:'{dir}',style:{{userSelect:'text',textAlign:'match-parent'}}}},'abc'),h('textarea',{{dir:'{dir}',value:'abc',style:{{width:200,height:30,padding:0,borderWidth:0,textAlign:'match-parent'}}}}),h('input',{{dir:'{dir}',value:'abc',style:{{width:200,height:30,padding:0,borderWidth:0,textAlign:'match-parent'}}}})"
+        )
+    };
+    for (align, ltr, rtl) in [
+        ("undefined", 0.0, 1.0),
+        ("'start'", 0.0, 1.0),
+        ("'end'", 1.0, 0.0),
+        ("'left'", 0.0, 0.0),
+        ("'right'", 1.0, 1.0),
+        ("'center'", 0.5, 0.5),
+        ("'justify'", 0.0, 1.0),
+    ] {
+        for own in ["ltr", "rtl"] {
+            // Justified lines start by the text's own direction, in CSS too.
+            let [ltr, rtl] = match (align, own) {
+                ("'justify'", "ltr") => [0.0, 0.0],
+                ("'justify'", _) => [1.0, 1.0],
+                _ => [ltr, rtl],
+            };
+            for (language, dir, expected) in [
+                ("en", "undefined", ltr),
+                ("he", "undefined", rtl),
+                // A parent with a direction of its own, unlike the page's.
+                ("en", "'rtl'", rtl),
+                ("he", "'ltr'", ltr),
+            ] {
+                let texts = texts(own);
+                let direct = format!(
+                    "h('view',{{dir:{dir},style:{{width:200,textAlign:{align}}}}},{texts})"
+                );
+                let through = format!(
+                    "h('view',{{dir:{dir},style:{{width:200,textAlign:{align}}}}},h('view',{{}},{texts}))"
+                );
+                for source in [direct, through] {
+                    let display = page(&source, language).layout(200, 200, 1.0).unwrap();
+                    let sides = sides(&display);
+                    assert_eq!(sides.len(), 3, "a text and two fields");
+                    assert!(
+                        sides.iter().all(|side| (side - expected).abs() < 0.01),
+                        "{own} in {align}, {language}, {dir}: {sides:?}, not {expected}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_child_inherits_the_side_match_parent_found_and_a_language_switch_moves_it() {
+    // `start` of the page reaches the inner text as a side, whatever the directions between.
+    let source = "h('view',{style:{width:200}},h('view',{dir:'ltr',style:{textAlign:'match-parent'}},h('text',{style:{userSelect:'text'}},'abc')))";
+    let mut session = page(source, "en");
+    let before = session.layout(200, 100, 1.0).unwrap();
+    assert!(sides(&before)[0] < 0.01);
+    session.set_environment(environment("he")).unwrap();
+    let after = session
+        .prepare_native(200, 100, 1.0, false, None, Ok)
+        .unwrap();
+    assert!(sides(&after)[0] > 0.99, "{:?}", sides(&after));
+}

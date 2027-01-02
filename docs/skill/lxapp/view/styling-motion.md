@@ -8,7 +8,8 @@ it holds on the GPU and on the CPU. Glass: [gpu.md](./gpu.md#glass); what to avo
 
 - Style with complete Tailwind classes. `style` (CSS-named: `backgroundColor`) is only for values computed at
   render time; a `style` of fixed values warns `VIEW_STYLE_STATIC`. Each element accepts only styles it renders.
-- RTL: use `ps`/`ms`/`start-`/`text-start`; they mirror with `env.direction` or a `dir` prop. Mirror icons with `rtl:-scale-x-100`.
+- RTL: use `ps`/`ms`/`start-`/`text-start`; they mirror with `env.direction` or a `dir` prop. `dir` on a text also moves its
+  `text-start`; `[text-align:match-parent]` keeps it on the page's side. Mirror icons with `rtl:-scale-x-100`.
 - One colour grammar everywhere (classes, `style`, gradients, vectors, canvas, theme): any CSS colour,
   `light-dark()`, `color-mix()`, a role (`accent/12`) or `app.<name>`; `rgb(from …)` is refused.
   A bad literal fails the build (`VIEW_COLOR`); a bad run-time value is dropped and logged, which fails `lxdev test`.

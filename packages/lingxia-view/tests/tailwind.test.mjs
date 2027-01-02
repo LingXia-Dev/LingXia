@@ -924,6 +924,16 @@ test('group-active: paints while the enclosing control is pressed', async () => 
   assert.equal(button.props.stateStyles?.pressed, undefined);
 });
 
+test('[text-align:match-parent] and its style value reach the wire; another word is refused as written', async () => {
+  await use(['[text-align:match-parent]', 'text-center']);
+  const root = rendered(() => h('view', {}, h('text', { className: '[text-align:match-parent]' }, 'a'), h('text', { style: { textAlign: 'match-parent' } }, 'b'),
+    h('text', { className: '[text-align:match-parent] text-center' }, 'c')));
+  assert.deepEqual(root.children.map(child => child.props.textAlign), ['match-parent', 'match-parent', 'center'], 'a later class wins');
+  const [rule] = await compileUtilities(new Set(['[text-align:parent]']), '');
+  assert.ok(rule.error, 'a class with a wrong word fails the build');
+  assert.throws(() => rendered(() => h('text', { style: { textAlign: 'parent' } }, 'x')), /VIEW_STYLE_VALUE.*textAlign/);
+});
+
 test('dir="auto" takes the direction of the content\'s first strong character', () => {
   const root = rendered(() => h('view', {}, h('text', { dir: 'auto' }, '42 שלום world'), h('text', { dir: 'auto' }, '123 hello'),
     h('view', { style: { flexDirection: 'row' }, dir: 'auto' }, h('text', {}, 'مرحبا')), h('text', { dir: 'auto' }, '123')));

@@ -132,6 +132,8 @@ mirrors rows, column cross-alignment, grid placement and absolute positions.
 Flow-relative utilities (`ps`/`pe`, `ms`/`me`, `start-`/`end-`, `border-s`/`-e`,
 `rounded-s`/`-e`, `text-start`/`-end`) stay logical on the wire and resolve natively
 against each node's own direction, so a language switch relays out without the View.
+The exception is `text-align: match-parent`: it takes the parent's alignment, its
+`start`/`end` resolved against the parent's direction, and is inherited as that side.
 When a node carries both, the flow-relative value wins on its side. `rtl:`/`ltr:`
 match the inherited direction like `dark:` matches the theme; mirror icons with
 `rtl:-scale-x-100`. Editors take their box's direction; `dir="auto"` (editors only)

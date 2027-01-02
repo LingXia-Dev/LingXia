@@ -186,6 +186,21 @@ A phone number or code is written from left to right in every language. Put `dir
 first example. For what people wrote, such as a chat message, use `dir="auto"`: it goes by the first
 letter that has a direction.
 
+`dir` also moves *start* and *end* of that text: a name in Latin letters that fills its row on an Arabic
+page lies at the left. To keep it on the page's side, add `[text-align:match-parent]`. The letters keep
+their own order:
+
+```tsx
+export function render() {
+  return (
+    <page dir="rtl" className="p-4 gap-1">
+      <text dir="ltr" className="text-text [text-align:match-parent]">Version 2.4 (beta)</text>
+      <text className="text-muted">محدّث</text>
+    </page>
+  );
+}
+```
+
 ## Mark text that stays the same
 
 With more than one language, the build refuses text that you wrote directly into the page. A product name

@@ -382,6 +382,13 @@ pub(crate) fn computed(records: &[Record], directions: &[bool]) -> Vec<TextStyle
             Some("justify") => Alignment::Justify,
             Some("end") => Alignment::End,
             Some("start") => Alignment::Start,
+            Some("match-parent") => match (parent.as_ref().map(|p| p.align), record.parent) {
+                (Some(Alignment::Start), Some(p)) if directions[p] => Alignment::Right,
+                (Some(Alignment::Start), Some(_)) => Alignment::Left,
+                (Some(Alignment::End), Some(p)) if directions[p] => Alignment::Left,
+                (Some(Alignment::End), Some(_)) => Alignment::Right,
+                (align, _) => align.unwrap_or(Alignment::Start),
+            },
             _ if record.tag == tag::BUTTON => Alignment::Center,
             _ => parent.as_ref().map(|p| p.align).unwrap_or(Alignment::Start),
         };
