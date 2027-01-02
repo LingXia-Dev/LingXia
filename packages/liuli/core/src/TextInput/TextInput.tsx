@@ -11,6 +11,7 @@ import { inputGroupRecipe } from '../InputGroup/InputGroup.recipe';
 import { joinedCorners, joinedPlace, useJoined } from '../internal/joined';
 import { useInCluster } from '../internal/cluster';
 import { dataOf } from '../internal/data';
+import { dataDirection } from '../internal/direction';
 import { editingOf } from '../internal/editing';
 
 /** Controlled by the app (`value` + `onChange`), or bound to a View-local cell (`bind`). */
@@ -151,7 +152,9 @@ export function TextInput(props: TextInputProps) {
     onClear?.();
     field.focus();
   };
-  const inputClass = cx(r.input.base, r.input.size[size]);
+  const inputClass = cx(r.input.base, r.input.size[size], type === 'tel' && r.input.tel);
+  // A phone number is written from left to right in every language; its placeholder may be words.
+  const dir = type !== 'tel' ? undefined : text === '' ? dataDirection(placeholder) : 'ltr';
   const id = useId();
   const [prefixId, suffixId] = [`${id}-prefix`, `${id}-suffix`];
   return (
@@ -184,6 +187,7 @@ export function TextInput(props: TextInputProps) {
               data-testid={testId} {...dataOf(props)}
               placeholder={placeholder}
               type={editorType}
+              dir={dir}
               inputMode={inputMode}
               autoComplete={autoComplete}
               enterKeyHint={enterKeyHint}
@@ -213,6 +217,7 @@ export function TextInput(props: TextInputProps) {
               data-testid={testId} {...dataOf(props)}
               placeholder={placeholder}
               type={editorType}
+              dir={dir}
               inputMode={inputMode}
               autoComplete={autoComplete}
               enterKeyHint={enterKeyHint}

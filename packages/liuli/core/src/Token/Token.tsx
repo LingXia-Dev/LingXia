@@ -65,7 +65,7 @@ export function Token({ label, startIcon, hue, onClick, selected = false, size =
   // A token that both opens and can be removed is two buttons side by side, never one inside the other.
   if (onClick !== undefined && onRemove === undefined) {
     return (
-      <button aria-label={label} aria-pressed={selected} disabled={disabled} onClick={onClick} data-testid={testId} {...dataOf(attributes)} className={cx(classes, r.root.pressable)}>
+      <button aria-label={label} aria-pressed={selected} disabled={disabled} onClick={onClick} data-testid={testId} {...dataOf(attributes)} className={cx(r.root.button, classes, r.root.pressable)}>
         {content}
       </button>
     );

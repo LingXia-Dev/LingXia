@@ -85,7 +85,8 @@ export function PickerField(props: PickerFieldProps) {
       {control => {
         const shared = {
           type,
-          dir: 'ltr' as const,
+          // By the text shown: a date is written in the page's language, a placeholder in any.
+          dir: 'auto' as const,
           'aria-label': control['aria-label'],
           'aria-describedby': control['aria-describedby'],
           'aria-invalid': control['aria-invalid'],

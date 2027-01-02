@@ -74,7 +74,7 @@ export const itemRecipe = {
     base: 'grow shrink basis-0 min-w-0 gap-0.5',
   },
   label: {
-    base: 'text-body break-words',
+    base: 'text-body break-words [text-align:match-parent]',
     variant: {
       default: 'text-text',
       destructive: 'text-danger',
@@ -98,7 +98,7 @@ export const itemRecipe = {
     base: 'mt-0.5',
   },
   description: {
-    base: 'text-footnote text-muted break-words whitespace-pre-line',
+    base: 'text-footnote text-muted break-words whitespace-pre-line [text-align:match-parent]',
     node: 'gap-1 text-footnote text-muted',
   },
   end: {

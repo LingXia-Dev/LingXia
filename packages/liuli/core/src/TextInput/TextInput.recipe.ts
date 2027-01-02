@@ -39,6 +39,8 @@ export const textInputRecipe = {
      * box ends in an ellipsis; so does a value, until the editor takes focus.
      */
     base: 'grow basis-0 min-w-0 truncate self-stretch px-0 bg-transparent text-text placeholder:text-muted disabled:text-faint',
+    /** A phone number, which has a direction of its own. */
+    tel: '[text-align:match-parent]',
     /** Matches the Button label at each size. */
     size: { sm: 'text-footnote', md: 'text-body', lg: 'text-callout' } satisfies Record<FieldSize, string>,
   },

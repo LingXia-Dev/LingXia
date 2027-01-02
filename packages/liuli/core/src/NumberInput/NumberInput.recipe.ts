@@ -20,7 +20,7 @@ export const numberInputRecipe = {
     base: 'pe-0 overflow-hidden',
   },
   input: {
-    base: 'tabular-nums',
+    base: 'tabular-nums [text-align:match-parent]',
   },
   steppers: {
     base: 'flex-row self-stretch',

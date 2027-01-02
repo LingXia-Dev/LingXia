@@ -14,7 +14,8 @@ export interface MetadataItem {
   label: string;
   /**
    * The value. Text is read with its label as one phrase, "Owner: Ana Lima"; anything else (a Badge,
-   * an Avatar with a name) is read as itself after the label.
+   * an Avatar with a name) is read as itself after the label. Text lies on the page's side whatever its
+   * language; anything else keeps its own side.
    */
   value: Child;
 }

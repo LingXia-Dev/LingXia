@@ -44,7 +44,7 @@ export const badgeRecipe = {
     hue: { 1: 'bg-hue-1', 2: 'bg-hue-2', 3: 'bg-hue-3', 4: 'bg-hue-4', 5: 'bg-hue-5', 6: 'bg-hue-6', 7: 'bg-hue-7', 8: 'bg-hue-8' } satisfies Record<Hue, string>,
   },
   label: {
-    base: 'font-medium',
+    base: 'font-medium [text-align:match-parent]',
     size: { sm: 'text-caption', md: 'text-footnote' } satisfies Record<BadgeSize, string>,
   },
 } as const;

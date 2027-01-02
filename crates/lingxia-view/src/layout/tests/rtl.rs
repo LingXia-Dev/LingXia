@@ -218,3 +218,23 @@ fn a_child_inherits_the_side_match_parent_found_and_a_language_switch_moves_it()
         .unwrap();
     assert!(sides(&after)[0] > 0.99, "{:?}", sides(&after));
 }
+
+#[test]
+fn a_parents_new_alignment_moves_a_match_parent_child() {
+    let source = crate::session::tests::source(
+        "function render(){const end=useLocal(false);return h('view',{dir:'rtl',style:{width:200,textAlign:end.value?'end':'start'}},h('button',{'data-testid':'turn',onClick(){end.set(!end.value)}},'T'),h('text',{dir:'ltr',style:{userSelect:'text',textAlign:'match-parent'}},'abc'),h('input',{dir:'ltr',value:'abc',style:{width:200,height:30,padding:0,borderWidth:0,textAlign:'match-parent'}}))}",
+    );
+    let mut page = crate::ViewSession::new(&source).unwrap();
+    for expected in [1.0, 0.0, 1.0] {
+        let display = page.layout(200, 200, 1.0).unwrap();
+        let sides = sides(&display);
+        assert_eq!(sides.len(), 2);
+        assert!(
+            sides.iter().all(|side| (side - expected).abs() < 0.01),
+            "{sides:?}, not {expected}"
+        );
+        let turn = display.nodes.iter().find(|node| node.test_id == "turn");
+        let click = turn.unwrap().on_click.unwrap();
+        page.click(page.generation(), click).unwrap();
+    }
+}

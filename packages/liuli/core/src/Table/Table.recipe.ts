@@ -140,7 +140,7 @@ export const tableRecipe = {
   /** Each column's summary, under its heading: a total, in the text color so it reads as a result. */
   summary: {
     base: 'grid items-center gap-x-3',
-    text: 'text-footnote font-semibold text-text tabular-nums',
+    text: 'text-footnote font-semibold text-text tabular-nums [text-align:match-parent]',
     /** Stacked: each summary beside its heading, in a line under the sort bar. */
     stacked: 'flex-row flex-wrap gap-x-4 gap-y-1 py-2 border-b border-line self-stretch',
     pair: 'flex-row items-baseline gap-1.5',
@@ -196,12 +196,14 @@ export const tableRecipe = {
   cell: {
     // The text takes the cell's width, so a long value wraps inside its column.
     base: 'min-w-0 items-stretch',
+    /** The side its text takes from here. */
+    align: { start: 'text-start', end: 'text-end' } satisfies Record<TableAlign, string>,
   },
   text: {
     // Whole words, so that stacked the longest one is what pushes the figure to the next line.
-    base: 'text-body text-text break-words',
+    base: 'text-body text-text break-words [text-align:match-parent]',
     lead: 'font-medium',
-    align: { start: 'text-start', end: 'text-end tabular-nums whitespace-nowrap' } satisfies Record<TableAlign, string>,
+    align: { start: '', end: 'tabular-nums whitespace-nowrap' } satisfies Record<TableAlign, string>,
   },
   custom: {
     base: 'min-w-0 flex-row items-center',
@@ -240,7 +242,7 @@ export const tableRecipe = {
     base: 'shrink-0 text-footnote text-muted',
   },
   pairValue: {
-    base: 'shrink min-w-0 text-footnote text-text break-words',
+    base: 'shrink min-w-0 text-footnote text-text break-words [text-align:match-parent]',
   },
   /** Placeholder bars while the rows load: text bars of varied widths, a number's short and at the end. */
   loading: {
