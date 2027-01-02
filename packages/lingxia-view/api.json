@@ -19877,11 +19877,11 @@
     {
       "name": "textAlign",
       "kind": "style",
-      "type": "\"start\" | \"end\" | \"left\" | \"center\" | \"right\" | \"justify\"",
+      "type": "\"start\" | \"end\" | \"left\" | \"center\" | \"right\" | \"justify\" | \"match-parent\"",
       "css": [
         "text-align"
       ],
-      "doc": "Horizontal alignment of lines; `start` and `end` follow the text direction.",
+      "doc": "Horizontal alignment of lines; `start` and `end` follow the element's own direction. `match-parent` takes the parent's alignment, its `start` and `end` in the parent's direction: for a text with a `dir` of its own among the page's.",
       "elements": [
         "view",
         "popover",

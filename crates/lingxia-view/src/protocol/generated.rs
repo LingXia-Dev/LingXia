@@ -7,7 +7,7 @@ pub const VIEW_ABI: u32 = 8;
 pub const MAX_FRAME_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
 
 /// The exact View contract: a bundle loads only on a host built from the same schema.
-pub const VIEW_CONTRACT: &str = "5840c19cd02bf310";
+pub const VIEW_CONTRACT: &str = "f6f260b8a013505a";
 
 /// `haptics(kind)`'s kinds, from Logic's `HapticKind`.
 pub const HAPTIC_KINDS: &[&str] = &["selection", "short", "long"];
@@ -725,7 +725,7 @@ pub fn options(kind: &str) -> Option<&'static [&'static str]> {
         "text-autospace" => Some(&["normal", "no-autospace"]),
         "overflow-wrap" => Some(&["normal", "break-word", "anywhere"]),
         "text-decoration-line" => Some(&["none", "line-through", "underline"]),
-        "text-alignment" => Some(&["start", "end", "left", "center", "right", "justify"]),
+        "text-alignment" => Some(&["start", "end", "left", "center", "right", "justify", "match-parent"]),
         "alignment" => Some(&["start", "center", "end", "stretch", "baseline"]),
         "justification" => Some(&["start", "center", "end", "between", "around", "evenly"]),
         "position" => Some(&["relative", "absolute", "fixed", "sticky"]),

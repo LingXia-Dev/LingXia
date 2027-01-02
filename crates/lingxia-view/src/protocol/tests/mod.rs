@@ -732,7 +732,15 @@ fn vector_wire_requires_source_and_enforces_frame_geometry_budget() {
 
 #[test]
 fn text_alignment_wire_values_are_validated() {
-    for value in ["start", "end", "left", "center", "right", "justify"] {
+    for value in [
+        "start",
+        "end",
+        "left",
+        "center",
+        "right",
+        "justify",
+        "match-parent",
+    ] {
         assert!(
             decode_strict(
                 json!([2, -1, "", "", "Text", 1, 71, value])

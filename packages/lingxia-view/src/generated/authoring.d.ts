@@ -2374,8 +2374,8 @@ export interface Style {
   fontVariantNumeric?: string;
   /** Whether its text can be selected and copied; inherited. */
   userSelect?: "none" | "text" | "all";
-  /** Horizontal alignment of lines; `start` and `end` follow the text direction. */
-  textAlign?: "start" | "end" | "left" | "center" | "right" | "justify";
+  /** Horizontal alignment of lines; `start` and `end` follow the element's own direction. `match-parent` takes the parent's alignment, its `start` and `end` in the parent's direction: for a text with a `dir` of its own among the page's. */
+  textAlign?: "start" | "end" | "left" | "center" | "right" | "justify" | "match-parent";
   /** Underline or strike-through. */
   textDecorationLine?: "none" | "line-through" | "underline";
   /** Line style of the decoration. */
@@ -2669,8 +2669,8 @@ export namespace StyleGroup {
     letterSpacing?: number | `${number}em`;
     /** Numeric glyph variants such as `tabular-nums`; inherited. */
     fontVariantNumeric?: string;
-    /** Horizontal alignment of lines; `start` and `end` follow the text direction. */
-    textAlign?: "start" | "end" | "left" | "center" | "right" | "justify";
+    /** Horizontal alignment of lines; `start` and `end` follow the element's own direction. `match-parent` takes the parent's alignment, its `start` and `end` in the parent's direction: for a text with a `dir` of its own among the page's. */
+    textAlign?: "start" | "end" | "left" | "center" | "right" | "justify" | "match-parent";
     /** Underline or strike-through. */
     textDecorationLine?: "none" | "line-through" | "underline";
     /** Line style of the decoration. */
