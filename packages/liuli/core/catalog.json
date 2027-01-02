@@ -11620,7 +11620,7 @@
           "name": "description",
           "type": "Child",
           "required": false,
-          "description": "Under the label; read as the row's description when it is pressable. A string wraps; for several facts pass one `<text>` per fact in a fragment: each wraps within itself, 4 pt from the next."
+          "description": "Under the label; read as the row's description when it is pressable. A string wraps; for several facts pass one `<text>` per fact in a fragment: each wraps within itself, 4 pt from the next. A string lies on the page's side whatever its language; a node keeps its own side."
         },
         {
           "name": "descriptionLines",
@@ -15698,7 +15698,7 @@
             "name": "value",
             "type": "Child",
             "required": true,
-            "description": "The value. Text is read with its label as one phrase, \"Owner: Ana Lima\"; anything else (a Badge, an Avatar with a name) is read as itself after the label."
+            "description": "The value. Text is read with its label as one phrase, \"Owner: Ana Lima\"; anything else (a Badge, an Avatar with a name) is read as itself after the label. Text lies on the page's side whatever its language; anything else keeps its own side."
           }
         ]
       },

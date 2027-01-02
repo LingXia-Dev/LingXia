@@ -15,7 +15,7 @@ export const dateInputRecipe = {
   },
   input: {
     /** A long placeholder ends in an ellipsis, the same as TextInput's. */
-    base: 'grow basis-0 truncate self-stretch px-0 bg-transparent text-text tabular-nums placeholder:text-muted disabled:text-faint',
+    base: 'grow basis-0 truncate self-stretch px-0 bg-transparent text-text tabular-nums placeholder:text-muted disabled:text-faint [text-align:match-parent]',
     /** The View keeps a date field as wide as its widest value, so it needs no minimum of its own. */
     size: { sm: 'text-footnote', md: 'text-body', lg: 'text-callout' } satisfies Record<FieldSize, string>,
   },

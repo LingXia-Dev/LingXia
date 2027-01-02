@@ -593,6 +593,7 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
     </view>
   );
   const header = isSplit ? <view className={cx(!hasTop && edge, r.header.select)}>{selectAll}{headings}{hasMoreButton && <view className={moreSlot} />}{gripSlot}</view> : headings;
+  const summaryText = (text: string, className?: string) => <text aria-hidden dir={dataDirection(text)} className={cx(r.summary.text, className)}>{text}</text>;
   // The summaries sit under the headings and go with them; each is read with its column's heading.
   const summaries = hasSummary && (
     isStacked
@@ -601,7 +602,7 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
           {columns.map(column => column.summary && (
             <view key={column.field} role="gridcell" aria-label={`${column.header}: ${column.summary(rows)}`} className={r.summary.pair}>
               <text aria-hidden className={r.pairHeading.base}>{column.header}</text>
-              <text aria-hidden className={r.summary.text}>{column.summary(rows)}</text>
+              {summaryText(column.summary(rows))}
             </view>
           ))}
         </view>
@@ -611,8 +612,8 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
           {hasLead && <view style={selectDrawn !== undefined ? { width: selectDrawn } : undefined} className={cx(r.select.base, selectHeld)}>{leadSpacer}{isMulti && <view className={checkboxRecipe.box.size.sm} />}</view>}
           <view style={tracks} className={cx(r.summary.base, isSplit && r.header.grow, r.header.density[density], sides)}>
             {columns.map(column => (
-              <view key={column.field} {...(column.summary ? { role: 'gridcell' as const, 'aria-label': `${column.header}: ${column.summary(rows)}` } : {})} style={column === columns[0] ? pin?.at : undefined} className={cx(r.cell.base, column === columns[0] && firstHeld)}>
-                {column.summary && <text aria-hidden className={cx(r.summary.text, r.text.align[column.align ?? 'start'])}>{column.summary(rows)}</text>}
+              <view key={column.field} {...(column.summary ? { role: 'gridcell' as const, 'aria-label': `${column.header}: ${column.summary(rows)}` } : {})} style={column === columns[0] ? pin?.at : undefined} className={cx(r.cell.base, r.cell.align[column.align ?? 'start'], column === columns[0] && firstHeld)}>
+                {column.summary && summaryText(column.summary(rows), r.text.align[column.align ?? 'start'])}
               </view>
             ))}
           </view>
@@ -930,19 +931,21 @@ function TableRowView({ row, rowKey: key, columns, look, selected, isChecked, it
       return <view aria-hidden={isRead || undefined} style={style} className={cx(r.custom.base, r.custom.align[column.align ?? 'start'])}>{column.renderCell(row)}</view>;
     }
     const text = textOf(row, column);
-    return <text aria-hidden={isRead || undefined} dir={dataDirection(text)} style={style} className={className}>{text}</text>;
+    const words = <text aria-hidden={isRead || undefined} dir={dataDirection(text)} className={className}>{text}</text>;
+    // Around the text: its own start may be the page's end.
+    return style ? <view style={style}>{words}</view> : words;
   };
   const read = (column: TableColumn, isRead: boolean) => (isRead ? { role: 'gridcell' as const, 'aria-label': `${column.header}: ${textOf(row, column)}` } : {});
   const cells = (isRead: boolean) => (!isStacked
     ? columns.map(column => (
-      <view key={column.field} {...read(column, isRead)} style={column === columns[0] ? pin?.at : undefined} className={cx(r.cell.base, column === columns[0] && firstHeld)}>
+      <view key={column.field} {...read(column, isRead)} style={column === columns[0] ? pin?.at : undefined} className={cx(r.cell.base, !column.renderCell && r.cell.align[column.align ?? 'start'], column === columns[0] && firstHeld)}>
         {drawn(column, isRead, cx(r.text.base, r.text.align[column.align ?? 'start']))}
       </view>
     ))
     : [
       <view key="lead" style={indent} className={r.lead.base}>
         {lead && <view {...read(lead, isRead)} className={r.leadCell.base}>{drawn(lead, isRead, cx(r.text.base, r.text.lead))}</view>}
-        {figure && <view {...read(figure, isRead)} className={r.figure.base}>{drawn(figure, isRead, cx(r.text.base, r.text.align.end))}</view>}
+        {figure && <view {...read(figure, isRead)} className={cx(r.figure.base, !figure.renderCell && r.cell.align.end)}>{drawn(figure, isRead, cx(r.text.base, r.text.align.end))}</view>}
       </view>,
       rest.length > 0 && (
         <view key="rest" style={indent} className={r.pairs.base}>

@@ -85,7 +85,8 @@ export type ItemProps = ItemAction & {
   variant?: ItemVariant;
   /**
    * Under the label; read as the row's description when it is pressable. A string wraps; for several facts pass
-   * one `<text>` per fact in a fragment: each wraps within itself, 4 pt from the next.
+   * one `<text>` per fact in a fragment: each wraps within itself, 4 pt from the next. A string lies on the page's
+   * side whatever its language; a node keeps its own side.
    */
   description?: string | Child;
   /** Cuts a string `description` to this many lines, ending in an ellipsis. A node's texts set their own. */

@@ -31,7 +31,7 @@ export const metadataListRecipe = {
   },
   value: {
     // A long token (an address, a path) breaks inside rather than running past the row.
-    base: 'text-body text-text break-words',
+    base: 'text-body text-text break-words [text-align:match-parent]',
     layout: { rows: 'min-w-0', stacked: '' } satisfies Record<MetadataListLayout, string>,
   },
   content: {

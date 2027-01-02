@@ -18,7 +18,7 @@ export const inputGroupRecipe = {
     alone: 'rounded-control',
   },
   textLabel: {
-    base: 'text-muted whitespace-nowrap tabular-nums',
+    base: 'text-muted whitespace-nowrap tabular-nums [text-align:match-parent]',
     disabled: 'text-faint',
     size: { sm: 'text-footnote', md: 'text-body', lg: 'text-callout' } satisfies Record<FieldSize, string>,
   },

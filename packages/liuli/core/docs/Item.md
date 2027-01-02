@@ -496,7 +496,7 @@ export function Reorder() {
 | `selected` | `boolean` | `false` | The current choice among rows that select, such as a sidebar's open page: an accent wash and a heavier label, read as selected. Pass `false` on the other rows so they read as not selected. |
 | `label` (required) | `string` |  | The row's main text, and its accessible name when it is pressable. |
 | `variant` | `ItemVariant` | `'default'` | `destructive` draws the label in the danger role, for a row that deletes or ends something. |
-| `description` | `Child` |  | Under the label; read as the row's description when it is pressable. A string wraps; for several facts pass one `<text>` per fact in a fragment: each wraps within itself, 4 pt from the next. |
+| `description` | `Child` |  | Under the label; read as the row's description when it is pressable. A string wraps; for several facts pass one `<text>` per fact in a fragment: each wraps within itself, 4 pt from the next. A string lies on the page's side whatever its language; a node keeps its own side. |
 | `descriptionLines` | `number` |  | Cuts a string `description` to this many lines, ending in an ellipsis. A node's texts set their own. |
 | `startContent` | `Child` |  | Before the text: an icon or an avatar. Hidden from assistive tech on a pressable row. |
 | `startIcon` | `IconRef` |  | An icon before the text, by name or as a definition, in a quiet tinted square: for rows that name a place or a kind. Not read. |
@@ -604,7 +604,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: For a dense screen set `density` on the ItemList, or wrap the screen in a DensityProvider with `compact` so every list and table in it follows.
 - Do: Use `onClick` with `hasChevron` for a row that opens another page.
 - Do: Give a row one control of its own with `endButton`, named for the row ("Remove Lena's tablet"); such a row rarely wants a chevron. It takes `onClick`, or `to` for a page of its own. Its `variant` stays `default` for a remove that asks first; `destructive` is for an action that destroys or ends something at once, with no confirmation.
-- Do: Set `dir` on a value whose direction differs from the page's, such as a Latin "2 h" in a Hebrew row; a row does not isolate it.
+- Do: Set `dir` on a value whose direction differs from the page's, such as a Latin "2 h" in a Hebrew row; a row does not isolate it. `dir` moves its start too: add `[text-align:match-parent]` to keep it on the page's side. Strings in `label` and `description` need neither.
 - Do: Keep the label short and put detail in `description`. For several facts pass one `<text>` per fact in a fragment, so a fact wraps within itself, 4 pt from the next; a screen reader still runs the facts together, with a space between.
 - Do: At large text, keep `endContent` to a short value or badge: it keeps its whole width and the label and description wrap beside it.
 - Do: Group rows in an ItemList, so the rows are divided and read with their position.

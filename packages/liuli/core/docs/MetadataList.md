@@ -77,7 +77,7 @@ export function Stacked() {
 | --- | --- | --- | --- |
 | `id` (required) | `string` |  | Identifies the pair; its value carries the test id `<testid>-<id>`. |
 | `label` (required) | `string` |  | What the value is: "Owner", "Created". |
-| `value` (required) | `Child` |  | The value. Text is read with its label as one phrase, "Owner: Ana Lima"; anything else (a Badge, an Avatar with a name) is read as itself after the label. |
+| `value` (required) | `Child` |  | The value. Text is read with its label as one phrase, "Owner: Ana Lima"; anything else (a Badge, an Avatar with a name) is read as itself after the label. Text lies on the page's side whatever its language; anything else keeps its own side. |
 
 ## Anatomy
 

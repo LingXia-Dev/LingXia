@@ -30,7 +30,7 @@ test('Invoices: a cell is read with its heading and its formatted value; numbers
   assert.deepEqual(cells.map(cell => [cell.props.role, cell.props.ariaLabel]), [['gridcell', 'Customer: Blue Harbor'], ['gridcell', 'Due: 9 Nov'], ['gridcell', 'Amount: $420.50']]);
   assert.ok(cells.every(cell => cell.children[0].props.ariaHidden === 1), 'the text is not read a second time');
   const amount = cells[2].children[0];
-  assert.deepEqual([amount.text, amount.props.textAlign, amount.props.fontVariantNumeric, amount.props.whiteSpace], ['$420.50', 'end', 'tabular-nums', 'nowrap']);
+  assert.deepEqual([amount.text, cells[2].props.textAlign, amount.props.fontVariantNumeric, amount.props.whiteSpace], ['$420.50', 'end', 'tabular-nums', 'nowrap']);
   const heading = screen.getByTestId('invoices').children[0].children[2];
   assert.equal(heading.props.textAlign, 'end', 'the heading sits over its numbers');
 });
@@ -90,7 +90,7 @@ test('Members: where a text column is too narrow the records stack; measured wid
   const [first, pairs] = block.children;
   assert.deepEqual(first.children.map(cell => [cell.props.role, cell.props.ariaLabel]), [['gridcell', 'Name: Ben Okafor'], ['gridcell', 'Hours: 918.0']]);
   const [name, hours] = first.children.map(cell => cell.children[0]);
-  assert.deepEqual([name.props.fontWeight, hours.props.textAlign, hours.props.fontVariantNumeric], [500, 'end', 'tabular-nums'], 'the name leads; the number keeps the end edge and its figures');
+  assert.deepEqual([name.props.fontWeight, first.children[1].props.textAlign, hours.props.fontVariantNumeric], [500, 'end', 'tabular-nums'], 'the name leads; the number keeps the end edge and its figures');
   assert.equal(first.children[1].props.shrink, 0, 'the number is never squeezed');
   assert.deepEqual(pairs.children.map(pair => [pair.props.ariaLabel, pair.children.map(part => part.text).join(' ')]), [['Role: Designer', 'Role Designer'], ['Joined: 3 Mar 2023', 'Joined 3 Mar 2023']]);
   assert.deepEqual(pairs.children[0].children.map(part => [part.props.color, part.props.fontSize]), [['text-muted', 13], ['text', 13]]);
@@ -998,4 +998,16 @@ test('layout="scroll" with details: the disclosure is held at the start with the
   screen.press(screen.getByTestId('t-a-expand'));
   const detailRow = screen.getByTestId('t-a-detail').parent;
   assert.deepEqual([detailRow.props.position, detailRow.props.width], ['sticky', 326]);
+});
+
+test('A table in centered text: a summary keeps its column\'s side, as the cells under it do', async () => {
+  const screen = await renderPage(`
+    import { Table } from '@liulidesign/core/Table';
+    export function render() {
+      return <page><Table keyField="id" label="T" data-testid="t" layout="columns" className="text-center" rows={[{ id: 'a', n: 2 }]}
+        columns={[{ field: 'id', header: 'Id', summary: () => 'One row' }, { field: 'n', header: 'N', align: 'end', summary: () => '2 in all' }]} /></page>;
+    }`);
+  const sides = text => [screen.getByText(text), screen.getByText(text).parent].map(node => node.props.textAlign);
+  assert.deepEqual(['One row', 'a'].map(sides), [['match-parent', 'start'], ['match-parent', 'start']]);
+  assert.deepEqual(['2 in all', '2'].map(sides), [['match-parent', 'end'], ['match-parent', 'end']]);
 });
