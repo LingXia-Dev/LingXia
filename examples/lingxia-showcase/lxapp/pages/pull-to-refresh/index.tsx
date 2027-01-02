@@ -7,8 +7,8 @@ import type { PageConfig } from '@lingxia/view';
 
 export const config = { pullToRefresh: true } satisfies PageConfig;
 
-// Enough rows to scroll on a phone, so a pull below the top scrolls instead.
-const ROWS = Array.from({ length: 24 }, (_, i) => i + 1);
+// Well over a tablet's height, so a pull below the top scrolls instead and a slow swipe ends before the last row.
+const ROWS = Array.from({ length: 48 }, (_, i) => i + 1);
 
 export function render({ data, actions }: View) {
   const refreshing = data.isRefreshing;
