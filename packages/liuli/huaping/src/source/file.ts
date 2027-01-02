@@ -9,7 +9,7 @@ import type { HuapingAutoOptions, HuapingStorage, SaveAnswer } from './types.ts'
 export interface HuapingFile {
   /** The label of the drawing. */
   readonly name: string;
-  /** Checks for a change without reading the file. */
+  /** Returns the current version and whether the file is writable. */
   stat(): Promise<{ readonly version: string; readonly writable: boolean }>;
   /** Reads the text and the version it belongs to together. */
   readText(): Promise<{ readonly text: string; readonly version: string; readonly writable: boolean }>;

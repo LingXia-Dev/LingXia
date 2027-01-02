@@ -137,14 +137,21 @@ must free beyond LingXia's caches. Room is made in the usercache root
 app's `lx.storage` file (one per app, channel and data profile), not in it:
 `lx.storage.clear()` and the KV quota never reach them. Writes are atomic
 renames. A record holds the opaque OS grant, which never leaves the core, and
-the first content seen under a racy mtime (within 2 s of this device's clock),
-so a later edit in that tick conflicts even across a restart; `stat` reads
-content while the mtime is that recent. A provider whose clock is 2 s or more
-behind the device's makes no record, so a same-tick edit there goes unseen.
-Where the grant is not stable, it also holds the file's identity. The in-memory
-registry in `lingxia-logic` is a cache that loads a store on first touch; every
-change to it writes the store, except `lastUsedMs`, which reaches disk at most
-every ten minutes.
+the file's identity where the grant is unstable. The in-memory registry in
+`lingxia-logic` loads a store on first touch. Changes to stored fields write
+the store, except `lastUsedMs`, which reaches disk at most every ten minutes.
+
+For a racy mtime (within 2 s of this device's clock or in the future), `stat`
+reads the file. The record keeps the first digest seen under that mtime so a
+later edit in the same tick conflicts even across a restart. If the provider's
+clock lags by 2 s or more, a same-tick edit can go unseen.
+
+The record also keeps the last known content digest, the version returned to
+the app and the version derived from the stamp. When the stamp changes, `stat`
+and guarded writes keep the app's version if a read confirms the digest. If
+different bytes would get that same version, the digest salts the new version.
+A read refused for size clears the last known content so a settled `stat`
+can use the stamp alone.
 
 - Limits: 64 stored handles per (app, plugin), 100 per host; Android's SDK
   keeps at most 28 read-only pick grants, so all stay under its 128 persisted

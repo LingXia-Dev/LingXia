@@ -6,7 +6,7 @@ import type { JinshuDraftStorage, JinshuMissingReason, JinshuSourceOptions, Save
 export interface JinshuFile {
   /** Its file name. */
   readonly name: string;
-  /** Its version now, without reading it. */
+  /** Returns the current version and whether the file is writable. */
   stat(): Promise<{ readonly version: string; readonly writable: boolean }>;
   /** Its text, and the version that is. */
   readText(): Promise<{ readonly text: string; readonly version: string; readonly writable: boolean }>;

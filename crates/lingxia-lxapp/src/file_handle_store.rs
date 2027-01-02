@@ -27,6 +27,14 @@ pub struct StoredRacy {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct StoredContent {
+    pub stamp_version: String,
+    pub digest: String,
+    pub version: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct StoredHandle {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -37,6 +45,8 @@ pub struct StoredHandle {
     pub last_used_ms: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub racy: Option<StoredRacy>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_content: Option<StoredContent>,
     /// The platform's name for the file, kept so a pick after a restart finds this handle.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub identity: Option<String>,
@@ -199,6 +209,7 @@ mod tests {
                 modified_ns: i128::MAX.to_string(),
                 digest: "ab".to_string(),
             }),
+            last_content: None,
             identity: Some(format!("doc:{id}")),
         }
     }
