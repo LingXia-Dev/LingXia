@@ -10,7 +10,8 @@ test('editors take text through their accessible names', { id: 'VIEW-INPUT-001',
 });
 
 // The system counts the two presses as one double click: the word under them is selected, which two separate presses never select.
-test('a double click selects the word under it in a selectable text', { covers: ['view:text'], requires: { input: ['mouse'] }, start: openDemo('selecting') }, async (t) => {
+// A coarse pointer presses with a finger, whose long press selects the word; the host's mouse there only drags and turns its wheel.
+test('a double click selects the word under it in a selectable text', { covers: ['view:text'], requires: { input: ['mouse'], pointer: 'fine' }, start: openDemo('selecting') }, async (t) => {
   const text = t.app.view.testId('lab-select-text');
   const length = (await text.textContent())!.length;
   expect(await text.selection()).toBeNull();
