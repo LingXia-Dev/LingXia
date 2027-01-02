@@ -40,12 +40,10 @@ val lingxiaSplashTheme = providers
     .orElse("@style/Theme.AppCompat.DayNight.NoActionBar")
     .get()
 // Launcher activity orientation. `lingxia build` derives it from the home
-// lxapp's entry-page config; the fallback matches the runtime's own page
-// default (portrait), so the OS splash never comes up sideways and rotates
-// mid-launch on a device lying flat.
+// lxapp's entry-page config, so the device does not turn in the middle of the launch.
 val lingxiaLaunchOrientation = providers
     .gradleProperty("lingxia.launchOrientation")
-    .orElse("portrait")
+    .orElse("unspecified")
     .get()
 // Overridden by `lingxia build` from `app.productVersion`. Fallbacks are
 // only for opening the project in Android Studio without the CLI.
