@@ -5,6 +5,7 @@ import { androidDevice, type AndroidNode } from '@lingxia/test/showcase/helpers/
 
 const centre = (node: AndroidNode): [number, number] =>
   [Math.round((node.bounds[0] + node.bounds[2]) / 2), Math.round((node.bounds[1] + node.bounds[3]) / 2)];
+const sum = (rgb: number[]) => rgb[0] + rgb[1] + rgb[2];
 const same = (a: number[], b: number[]) => a.every((channel, i) => Math.abs(channel - b[i]) <= 8);
 
 // What the docs promise about a float: it is not part of the page that opened it, so it stays open
@@ -42,18 +43,21 @@ test('a float outlives its opener navigating away and stays above a page dialog'
     const right = Math.max(...shown.map(node => node.bounds[2]));
     const middle = Math.round(shown.reduce((sum, node) => sum + centre(node)[1], 0) / shown.length);
     const float = [0.25, 0.5, 0.75].map(f => [Math.round(left + (right - left) * f), middle] as [number, number]);
-    // A page point beside the float, which the full-width sheet below covers.
+    // Page points beside the float and above the sheet, where its scrim dims the page. Further
+    // down a white card under the white sheet would read as no change.
     expect(left).toBeGreaterThan(20);
-    const page: [number, number] = [Math.round(left / 4), middle];
-    const points = [...float, page];
-    const before = await device.pixels(points);
+    const { height } = await device.size();
+    const page = [0.14, 0.18, 0.22, 0.26, 0.3].map(f => [Math.round(left / 4), Math.round(height * f)] as [number, number]);
+    const before = await device.pixels([...float, ...page]);
 
     const lab = (await app.page({ name: 'view' })).view;
     await lab.testId('lab-detents-open').click();
     await expect(lab.getByRole('dialog', { name: 'Places' })).toBeVisible();
-    const after = await device.pixels(points);
-
-    expect(same(before[before.length - 1], after[after.length - 1]), 'the page dialog shows where the float is not').toBe(false);
+    let after = before;
+    await expect.poll(async () => {
+      after = await device.pixels([...float, ...page]);
+      return page.filter((_, i) => sum(after[float.length + i]) < 0.9 * sum(before[float.length + i])).length;
+    }, { timeout: 10_000, message: 'the page dialog dims most of the page where the float is not' }).toBeGreaterThanOrEqual(3);
     for (let i = 0; i < float.length; i++)
       expect(same(before[i], after[i]), `float pixel ${i} unchanged by the page dialog`).toBe(true);
   } finally {
