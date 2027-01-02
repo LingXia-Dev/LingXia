@@ -31,6 +31,8 @@ internal class CapsuleButton(
         gravity = Gravity.CENTER_VERTICAL
         tag = "capsule_button"
         elevation = 1000f
+        // Only for its place on top: a shadow this high greys half the page.
+        outlineProvider = null
 
         val density = resources.displayMetrics.density
 
