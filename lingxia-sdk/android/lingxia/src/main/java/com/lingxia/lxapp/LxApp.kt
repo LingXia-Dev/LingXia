@@ -2,10 +2,13 @@ package com.lingxia.lxapp
 
 import com.lingxia.app.CurrentLxApp
 
+import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import com.lingxia.app.Lingxia
 import com.lingxia.app.LxLog
@@ -15,6 +18,27 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
+
+private fun Configuration.night(): Int = uiMode and Configuration.UI_MODE_NIGHT_MASK
+
+internal fun Configuration.inScheme(dark: Boolean): Configuration = Configuration(this).apply {
+    uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
+        if (dark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+}
+
+/**
+ * The process's first WebView gives the activity new resources without the night mode AppCompat
+ * put in them, and AppCompat looks again only when told of a configuration.
+ */
+internal fun AppCompatActivity.restoreNightMode() {
+    val night = when (delegate.localNightMode) {
+        AppCompatDelegate.MODE_NIGHT_YES -> Configuration.UI_MODE_NIGHT_YES
+        AppCompatDelegate.MODE_NIGHT_NO -> Configuration.UI_MODE_NIGHT_NO
+        else -> return
+    }
+    val current = resources.configuration
+    if (current.night() != night) delegate.onConfigurationChanged(current)
+}
 
 /**
  * JNI bridge / static facade for LxApp-scope operations. Host-scope SDK APIs
@@ -50,6 +74,7 @@ object LxApp {
         currentActivity = activity
         UpdateManager.init(activity)
         if (activity == null) return
+        activity.restoreNightMode()
         GpuOverlays.restack()
         if (activityWaiters.isNotEmpty()) {
             val prompts = activityWaiters.toList()
@@ -128,18 +153,34 @@ object LxApp {
     @JvmStatic
     fun appearanceDarkFor(appId: String): Boolean? = appearanceByApp[appId]
 
+    /** Whether what the host shows for [appId] is dark: in the app's scheme, else in [context]'s. */
+    internal fun isDark(appId: String?, context: Context): Boolean =
+        appId?.let(::appearanceDarkFor)
+            ?: (context.resources.configuration.night() == Configuration.UI_MODE_NIGHT_YES)
+
+    /** [config] in [appId]'s scheme, for a page: its own resources carry only the system's. */
+    @JvmStatic
+    @JvmName("inSchemeOf")
+    internal fun inSchemeOf(appId: String?, config: Configuration): Configuration =
+        appId?.let(::appearanceDarkFor)?.let(config::inScheme) ?: config
+
     @JvmStatic
     fun hostAppearanceDark(): Boolean {
         // Activity resources may already carry an lxapp-local night override.
         val resources = Lingxia.applicationContext()?.resources ?: return false
-        return (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
-            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        return resources.configuration.night() == Configuration.UI_MODE_NIGHT_YES
     }
 
     @JvmStatic
     fun applyAppearance(appId: String, dark: Boolean): Boolean {
-        appearanceByApp[appId] = dark
-        getCurrentActivity()?.takeIf { it.getAppId() == appId }?.let { restyle(it, appId, dark) }
+        val changed = appearanceByApp.put(appId, dark) != dark
+        getCurrentActivity()?.let { activity ->
+            activity.runOnUiThread {
+                if (!activity.canPresentLxApp) return@runOnUiThread
+                if (activity.getAppId() == appId) restyle(activity, appId, dark)
+                else if (changed) refreshLook(activity, appId)
+            }
+        }
         // Queued after the host restyle: the browser overlay sits over every
         // activity, follows its own built-in app, and must win the bars.
         LxAppBrowser.onAppearanceChanged()
@@ -162,20 +203,33 @@ object LxApp {
     }
 
     private fun restyle(activity: LxAppActivity, appId: String, dark: Boolean) {
-        activity.runOnUiThread {
-            if (!activity.canPresentLxApp) return@runOnUiThread
-            val mode = if (dark) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
-            if (activity.delegate.localNightMode == mode) applyScheme(activity, appId, dark)
-            else SchemeFade.begin(activity) { applyScheme(activity, appId, dark) }
+        if (activity.delegate.localNightMode == nightMode(dark)) {
+            refreshLook(activity, appId)
+            return
+        }
+        SchemeFade.begin(activity) {
+            activity.delegate.localNightMode = nightMode(appearanceDarkFor(appId) ?: dark)
+            refreshLook(activity, appId)
         }
     }
 
-    private fun applyScheme(activity: LxAppActivity, appId: String, dark: Boolean) {
-        activity.delegate.localNightMode = if (dark) {
-            AppCompatDelegate.MODE_NIGHT_YES
-        } else {
-            AppCompatDelegate.MODE_NIGHT_NO
-        }
+    private fun nightMode(dark: Boolean): Int =
+        if (dark) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
+
+    /**
+     * Main thread: [activity]'s main region is another app's from now on. The caller restyles
+     * the chrome once the outgoing page is gone.
+     */
+    internal fun takeMainScheme(activity: LxAppActivity) {
+        SchemeFade.cancel(activity)
+        val mode = nightMode(appearanceDarkFor(activity.getAppId()) ?: return)
+        if (activity.delegate.localNightMode == mode) return
+        activity.delegate.localNightMode = mode
+        activity.window.decorView.dispatchConfigurationChanged(activity.resources.configuration)
+    }
+
+    /** Pages, bars and overlays on [activity] take the scheme of their own app; [appId]'s changed. */
+    private fun refreshLook(activity: LxAppActivity, appId: String) {
         // uiMode is a declared configChange, so nothing re-dispatches the
         // updated configuration to attached views; WebViews re-evaluate
         // prefers-color-scheme only when it reaches them.

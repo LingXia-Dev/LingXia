@@ -588,6 +588,9 @@ public final class GpuWebView extends FrameLayout implements GpuWebLayer {
             }
             appliedTo = view;
             appliedDark = dark;
+            if (view instanceof com.lingxia.lxapp.WebView) {
+                ((com.lingxia.lxapp.WebView) view).setPageDark(dark);
+            }
             android.content.res.Configuration config =
                 new android.content.res.Configuration(view.getResources().getConfiguration());
             int night = dark

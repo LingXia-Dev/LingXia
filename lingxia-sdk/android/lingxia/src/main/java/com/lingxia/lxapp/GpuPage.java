@@ -85,6 +85,18 @@ public final class GpuPage extends FrameLayout {
     /** Hears a value this page reports; java.util.function needs API 24. */
     public interface Listener<T> { void accept(GpuPage page, T value); }
 
+    /** Its tree carries the activity's scheme, which is the main lxapp's; the page keeps its own. */
+    @Override public void dispatchConfigurationChanged(android.content.res.Configuration configuration) {
+        super.dispatchConfigurationChanged(LxApp.inSchemeOf(appId, configuration));
+    }
+
+    /** Made on the application's context, it takes the configuration of the tree it joins before its first frame there. */
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        if (getParent() instanceof android.view.View)
+            dispatchConfigurationChanged(((android.view.View) getParent()).getResources().getConfiguration());
+    }
+
     private Listener<GpuView.Chrome> chromeListener;
     private Listener<Boolean> topLayerListener;
     private boolean topLayer;

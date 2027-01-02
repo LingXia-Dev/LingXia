@@ -8,7 +8,6 @@ import com.lingxia.lxapp.LxAppInfo
 
 import android.app.Activity
 import android.content.Context
-import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
@@ -49,8 +48,7 @@ internal object CapsuleMenuBottomSheet {
     private var shownPalette: OverlayPalette? = null
 
     private fun palette(activity: Activity, appId: String) =
-        com.lingxia.lxapp.LxApp.appearanceDarkFor(appId)?.let { OverlayPalette.forScheme(it) }
-            ?: OverlayPalette.of(activity)
+        OverlayPalette.of(activity, appId)
 
     /** An open menu takes the colors in effect now. */
     fun refresh(force: Boolean = false) {
@@ -116,7 +114,7 @@ internal object CapsuleMenuBottomSheet {
         container.addView(mask)
 
         // Create menu content
-        val menuView = createMenuView(activity, lxappInfo, items, palette) { action ->
+        val menuView = createMenuView(activity, lxappInfo, items, palette, com.lingxia.lxapp.LxApp.isDark(appId, activity)) { action ->
             rootView.removeView(container)
             NativeApi.onLxappEvent(appId, NativeApi.UI_EVENT_CAPSULE_CLICK, action)
         }
@@ -170,6 +168,7 @@ internal object CapsuleMenuBottomSheet {
         lxappInfo: LxAppInfo,
         items: List<MenuItem>,
         palette: OverlayPalette,
+        dark: Boolean,
         onItemClick: (String) -> Unit
     ): FrameLayout {
         val density = context.resources.displayMetrics.density
@@ -182,7 +181,7 @@ internal object CapsuleMenuBottomSheet {
         }
 
         // Add header with app info
-        val headerView = createHeaderView(context, lxappInfo, palette)
+        val headerView = createHeaderView(context, lxappInfo, palette, dark)
         menuContainer.addView(headerView)
 
         // Add separator
@@ -217,11 +216,10 @@ internal object CapsuleMenuBottomSheet {
     private fun createHeaderView(
         context: Context,
         lxappInfo: LxAppInfo,
-        palette: OverlayPalette
+        palette: OverlayPalette,
+        dark: Boolean
     ): LinearLayout {
         val density = context.resources.displayMetrics.density
-        val dark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-            Configuration.UI_MODE_NIGHT_YES
         val badge = releaseBadgeFor(lxappInfo.releaseType, dark)
 
         val nameView = TextView(context).apply {

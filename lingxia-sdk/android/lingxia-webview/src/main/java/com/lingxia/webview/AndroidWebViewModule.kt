@@ -5,6 +5,7 @@ import android.content.Context
 import android.util.Log
 import android.webkit.WebView
 import com.lingxia.lxapp.WebViewModule
+import com.lingxia.lxapp.WebViews
 import com.lingxia.view.GpuView
 import com.lingxia.view.GpuWebLayer
 import com.lingxia.view.GpuWebView
@@ -18,11 +19,13 @@ object AndroidWebViewModule : WebViewModule {
         LingXiaWebView.setWebPermissionDelegate { requested, callback ->
             permissions(requested) { granted -> callback.onReceiveValue(granted) }
         }
+        LingXiaWebView.setEngineUsedListener(WebViews::created)
     }
 
     override fun enableDebugging() {
         // Affects every WebView created after this call.
         WebView.setWebContentsDebuggingEnabled(true)
+        WebViews.created()
         Log.d(TAG, "WebView debugging enabled globally")
     }
 

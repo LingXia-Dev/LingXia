@@ -1,7 +1,6 @@
 package com.lingxia.lxapp.chrome
 
 import android.app.Activity
-import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
@@ -107,7 +106,7 @@ internal object TabBarOverflowSheet {
         fun colors(bar: TabBarState, style: Popover?): Ink = if (style != null) {
             Ink(style.plate, style.ink, style.selected)
         } else {
-            Ink(panelSurface(activity, appId, OverlayPalette.of(activity), bar), bar.color, bar.selectedColor)
+            Ink(panelSurface(activity, appId, OverlayPalette.of(activity, appId), bar), bar.color, bar.selectedColor)
         }
         val rootView = activity.window.decorView as ViewGroup
         // Leave bottom tabs tappable. A standing strip spans the entire height.
@@ -261,9 +260,7 @@ internal object TabBarOverflowSheet {
     ): Int {
         if (!state.isBackgroundTransparent()) return state.backgroundColor
         NativeApi.floorColor(appId, "")?.let { return it }
-        val dark = com.lingxia.lxapp.LxApp.appearanceDarkFor(appId)
-            ?: ((activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-                Configuration.UI_MODE_NIGHT_YES)
+        val dark = com.lingxia.lxapp.LxApp.isDark(appId, activity)
         NativeApi.themeColor(appId, "canvas", dark)?.let { return it }
         return palette.surface
     }

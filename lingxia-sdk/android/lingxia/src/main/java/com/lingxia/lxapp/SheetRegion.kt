@@ -3,7 +3,6 @@ package com.lingxia.lxapp
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
-import android.content.res.Configuration
 import android.graphics.Outline
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
@@ -350,9 +349,7 @@ internal class SheetRegion(private val activity: LxAppActivity) {
                 sheetCard.layoutParams = lp
             }
         }
-        val dark = activeAppId?.let(LxApp::appearanceDarkFor)
-            ?: ((activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-                Configuration.UI_MODE_NIGHT_YES)
+        val dark = LxApp.isDark(activeAppId, activity)
         // The page's own floor, so the card and the page on it are one surface.
         sheetCard.setBackgroundColor(
             activeAppId?.let { NativeApi.floorColor(it, activePane?.getCurrentPageWebTag().orEmpty()) }

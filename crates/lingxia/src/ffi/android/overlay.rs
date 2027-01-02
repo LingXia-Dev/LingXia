@@ -176,6 +176,24 @@ struct AndroidSurface {
 }
 
 impl AndroidSurface {
+    /// `GpuOverlays.<name>(token, text)`.
+    fn call_with(&self, name: &'static jni::strings::JNIStr, text: &str) {
+        let Some(class) = CLASS.get() else { return };
+        let sent = with_env(|env| {
+            let text = env.new_string(text)?;
+            env.call_static_method(
+                class,
+                name,
+                jni_sig!("(JLjava/lang/String;)V"),
+                &[self.token.into(), (&text).into()],
+            )?;
+            Ok::<_, jni::errors::Error>(())
+        });
+        if let Err(error) = sent {
+            log::warn!("window overlay call failed: {error}");
+        }
+    }
+
     /// Held until the page is connected, so nothing goes ahead of what came before it.
     fn deliver(&self, item: Held) {
         let mut held = held();
@@ -210,6 +228,10 @@ impl OverlaySurface for AndroidSurface {
         );
     }
 
+    fn set_raised_by(&self, appid: &str) {
+        self.call_with(jni_str!("raisedBy"), appid);
+    }
+
     fn set_beneath(&self, page: Option<i64>) {
         lingxia_view_android::lingxia_view::renderer::beneath::set(self.token, page);
         let Some(class) = CLASS.get() else { return };
@@ -232,20 +254,7 @@ impl OverlaySurface for AndroidSurface {
     }
 
     fn update_environment(&self, update: serde_json::Value) {
-        let Some(class) = CLASS.get() else { return };
-        let sent = with_env(|env| {
-            let update = env.new_string(update.to_string())?;
-            env.call_static_method(
-                class,
-                jni_str!("updateEnvironment"),
-                jni_sig!("(JLjava/lang/String;)V"),
-                &[self.token.into(), (&update).into()],
-            )?;
-            Ok::<_, jni::errors::Error>(())
-        });
-        if let Err(error) = sent {
-            log::warn!("window overlay environment: {error}");
-        }
+        self.call_with(jni_str!("updateEnvironment"), &update.to_string());
     }
 
     fn keep_hidden(&self) -> bool {

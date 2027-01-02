@@ -2,6 +2,7 @@ package com.lingxia.lxapp
 
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
@@ -19,6 +20,7 @@ internal class WebView(context: Context) : LingXiaWebView(context), WebPage {
     }
 
     init {
+        WebViews.created()
         // No algorithmic darkening: the runtime owns page theming through the
         // data-theme/colorScheme stamp, and Chromium's inversion fights it —
         // a page explicitly rendering light under a dark-created webview gets
@@ -33,6 +35,13 @@ internal class WebView(context: Context) : LingXiaWebView(context), WebPage {
             isForceDarkAllowed = false
         }
     }
+
+    /** The scheme of the View page it is embedded in, which may differ from the app's. */
+    var pageDark: Boolean? = null
+
+    // The tree carries the activity's scheme, which is the main lxapp's.
+    override fun dispatchConfigurationChanged(newConfig: Configuration) =
+        super.dispatchConfigurationChanged(WebViews.inSchemeOf(this, pageDark, newConfig))
 
     // Before it can be seen, and again wherever it is shown next.
     override fun onAttachedToWindow() {

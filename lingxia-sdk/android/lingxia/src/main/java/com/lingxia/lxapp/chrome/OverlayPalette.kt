@@ -1,16 +1,16 @@
 package com.lingxia.lxapp.chrome
 
 import android.content.Context
-import android.content.res.Configuration
 import android.graphics.Color
 import com.lingxia.app.NativeApi
+import com.lingxia.lxapp.LxApp
+import com.lingxia.lxapp.LxAppActivity
 
 /**
  * Colors for chrome that belongs to no single page — sheets, menus and the aside's bar: the
  * host theme's roles, or fixed greys when the product ships no theme.
- * Resolved per presentation from the activity's ui mode: an lxapp that pinned
- * its own scheme sets the activity's night mode, so this follows the lxapp
- * first and the system second.
+ * Resolved per presentation: the scheme of the lxapp it belongs to first (the
+ * activity's unless named), the activity's ui mode second.
  */
 internal data class OverlayPalette(
     val scrim: Int,
@@ -26,11 +26,10 @@ internal data class OverlayPalette(
     val separator: Int
 ) {
     companion object {
-        fun of(context: Context): OverlayPalette {
-            val dark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-                Configuration.UI_MODE_NIGHT_YES
-            return forScheme(dark)
-        }
+        fun of(
+            context: Context,
+            appId: String? = (context as? LxAppActivity)?.takeIf { it.hasAppId }?.getAppId()
+        ): OverlayPalette = forScheme(LxApp.isDark(appId, context))
 
         fun forScheme(dark: Boolean): OverlayPalette {
             return ofHost(dark) ?: if (dark) {

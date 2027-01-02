@@ -362,7 +362,7 @@ class LxAppActivity : AppCompatActivity() {
     internal var appId: String
         get() = mainPane.appId
         set(value) { mainPane.appId = value }
-    private val hasAppId: Boolean get() = ::mainPane.isInitialized && mainPane.hasAppId
+    internal val hasAppId: Boolean get() = ::mainPane.isInitialized && mainPane.hasAppId
     private var currentSessionId: Long
         get() = mainPane.currentSessionId
         set(value) { mainPane.currentSessionId = value }
@@ -1032,6 +1032,7 @@ class LxAppActivity : AppCompatActivity() {
         sheet?.restyle()
         com.lingxia.lxapp.chrome.CapsuleMenuBottomSheet.refresh()
         com.lingxia.lxapp.APIs.LxAppSurface.restyleFloors(this)
+        GpuOverlays.restyle()
         WebViews.layFloors(window.decorView)
     }
     fun getCapsuleRectJSON(requestingAppId: String): String = mainPane.getCapsuleRectJSON(requestingAppId)

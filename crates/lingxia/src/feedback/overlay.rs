@@ -57,6 +57,11 @@ pub trait OverlaySurface: Send + Sync {
     fn write_state(&self, write: StateWrite);
     fn send(&self, message: ToView);
     fn set_input(&self, input: OverlayInput);
+    /// The lxapp whose item the overlay shows from now on; its appearance is that lxapp's where
+    /// the host can tell them apart.
+    fn set_raised_by(&self, appid: &str) {
+        let _ = appid;
+    }
     /// The GPU page the overlay covers, for its glass to look at; `None` for a WebView page or
     /// nothing to cover, where glass is solid.
     fn set_beneath(&self, page: Option<i64>) {
